@@ -1,6 +1,6 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { App, InputNumber, Select } from 'antd';
+import { App, Button, Flex, InputNumber, Select } from 'antd';
 import { formatQuantity, formatBusinessDateOnly } from '../../../../../utils/format';
 import { resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import { deliveryNoticeApi, type DeliveryNoticePullLine } from '../../../services/delivery-notice';
@@ -69,6 +69,8 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
     const pullSourceWorkOrderIdRef = useRef<number | undefined>(undefined);
     const pullSourceOutsourceIdRef = useRef<number | undefined>(undefined);
     const pullSourceDeliveryIdRef = useRef<number | undefined>(undefined);
+    /** 销售出库取单：draft=保存为草稿；confirm=提交审核 */
+    const salesDeliveryPushModeRef = useRef<'draft' | 'confirm'>('draft');
     const [pullSourceSalesOrderId, setPullSourceSalesOrderId] = useState<number | undefined>();
     const [pullSourceNoticeId, setPullSourceNoticeId] = useState<number | undefined>();
     const [pullSourceWorkOrderId, setPullSourceWorkOrderId] = useState<number | undefined>();
@@ -311,7 +313,11 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           const res = await warehouseApi.salesDelivery.pullFromSalesOrderItems(
             selectedIds,
             deliveryQuantities,
-            { lineWarehouses, lineLocationIds },
+            {
+              lineWarehouses,
+              lineLocationIds,
+              pushMode: salesDeliveryPushModeRef.current,
+            },
           );
           messageApi.success(
             res.message ||
@@ -500,6 +506,7 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
         try {
           const res = await warehouseApi.salesDelivery.pullFromShipmentNoticeItems(selectedIds, {
             lineWarehouses,
+            pushMode: salesDeliveryPushModeRef.current,
           });
           messageApi.success(
             res.message ||
@@ -882,6 +889,24 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           render: formatQuantity,
         },
         {
+          title: t('app.kuaizhizao.warehouseCommon.colUnitPrice'),
+          dataIndex: 'unit_price',
+          width: 100,
+          align: 'right' as const,
+        },
+        {
+          title: t('app.kuaizhizao.salesOrder.taxRate'),
+          dataIndex: 'tax_rate',
+          width: 80,
+          align: 'right' as const,
+        },
+        {
+          title: t('app.kuaizhizao.warehouseCommon.colAmount'),
+          dataIndex: 'line_amount',
+          width: 110,
+          align: 'right' as const,
+        },
+        {
           title: t('app.kuaizhizao.salesOrder.colPushQty'),
           key: 'push_quantity',
           width: 130,
@@ -1256,6 +1281,35 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           onScopeChange={pullFromSalesOrderQuery.handleScopeChange}
           okText={t('app.kuaizhizao.warehouseOutbound.pull.so.ok')}
           footerHint={t('app.kuaizhizao.warehouseOutbound.pull.warehouseLocationHint')}
+          footer={(
+            <Flex justify="flex-end" gap={8}>
+              <Button
+                onClick={pullFromSalesOrderQuery.closeModal}
+                disabled={pullFromSalesOrderQuery.confirmLoading}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                loading={pullFromSalesOrderQuery.confirmLoading}
+                onClick={() => {
+                  salesDeliveryPushModeRef.current = 'draft';
+                  void pullFromSalesOrderQuery.handleConfirm();
+                }}
+              >
+                {t('components.layoutTemplates.documentFormPage.saveDraft')}
+              </Button>
+              <Button
+                type="primary"
+                loading={pullFromSalesOrderQuery.confirmLoading}
+                onClick={() => {
+                  salesDeliveryPushModeRef.current = 'confirm';
+                  void pullFromSalesOrderQuery.handleConfirm();
+                }}
+              >
+                {t('app.kuaizhizao.warehouseOutbound.toolbar.submitReview')}
+              </Button>
+            </Flex>
+          )}
         />
 
         <UniPullQueryModal<PullShipmentNoticeCandidate>
@@ -1333,6 +1387,38 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           onScopeChange={pullFromShipmentNoticeQuery.handleScopeChange}
           okText={t('app.kuaizhizao.warehouseOutbound.pull.sn.ok')}
           footerHint={t('app.kuaizhizao.warehouseOutbound.pull.warehouseHint')}
+          footer={(
+            <Flex justify="flex-end" gap={8}>
+              <Button
+                onClick={() => {
+                  if (pullFromShipmentNoticeQuery.confirmLoading) return;
+                  pullFromShipmentNoticeQuery.closeModal();
+                }}
+                disabled={pullFromShipmentNoticeQuery.confirmLoading}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                loading={pullFromShipmentNoticeQuery.confirmLoading}
+                onClick={() => {
+                  salesDeliveryPushModeRef.current = 'draft';
+                  void pullFromShipmentNoticeQuery.handleConfirm();
+                }}
+              >
+                {t('components.layoutTemplates.documentFormPage.saveDraft')}
+              </Button>
+              <Button
+                type="primary"
+                loading={pullFromShipmentNoticeQuery.confirmLoading}
+                onClick={() => {
+                  salesDeliveryPushModeRef.current = 'confirm';
+                  void pullFromShipmentNoticeQuery.handleConfirm();
+                }}
+              >
+                {t('app.kuaizhizao.warehouseOutbound.toolbar.submitReview')}
+              </Button>
+            </Flex>
+          )}
         />
 
         <UniPullQueryModal<PullOutsourceWoCandidate>

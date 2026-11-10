@@ -14,7 +14,11 @@ import {
   type WarehouseTrackingFlags,
 } from './warehouseTrackingFlags';
 import type { ConfirmPreviewMaterialMeta } from '../inbound/inboundItemTracking';
-import { isValidOutboundBatchAllocations } from '../outbound/outboundBatchAllocation';
+import {
+  isValidOutboundBatchAllocations,
+  pickAndAllocateBatchesFifo,
+  type OutboundBatchAllocation,
+} from '../outbound/outboundBatchAllocation';
 import type { InventoryPickOption } from '../outbound/outboundConfirmInventoryOptions';
 
 export function resolveOutboundConfirmLineQuantity(
@@ -72,6 +76,19 @@ export async function hydrateOutboundDetailLinesDefaultLocation(
   return out;
 }
 
+function normalizeLineBatchAllocations(raw: unknown): OutboundBatchAllocation[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((a) => {
+      const row = a as { batchNo?: string; batch_number?: string; quantity?: number };
+      return {
+        batchNo: String(row.batchNo ?? row.batch_number ?? '').trim(),
+        quantity: Number(row.quantity ?? 0),
+      };
+    })
+    .filter((a) => a.batchNo && a.quantity > 0);
+}
+
 export function formValuesFromOutboundDetailLines(lines: Record<string, unknown>[]): Record<string, unknown> {
   const vals: Record<string, unknown> = {};
   for (const it of lines) {
@@ -89,8 +106,8 @@ export function formValuesFromOutboundDetailLines(lines: Record<string, unknown>
     if (locCode) vals[`location_code_${lineId}`] = locCode;
     const batch = String(it.batch_number ?? '').trim();
     if (batch) vals[`batch_${lineId}`] = batch;
-    const allocs = it.batch_allocations;
-    if (Array.isArray(allocs) && allocs.length) {
+    const allocs = normalizeLineBatchAllocations(it.batch_allocations);
+    if (allocs.length) {
       vals[`batch_alloc_${lineId}`] = allocs;
     }
     if (Array.isArray(it.serial_numbers)) {
@@ -98,6 +115,73 @@ export function formValuesFromOutboundDetailLines(lines: Record<string, unknown>
     }
   }
   return vals;
+}
+
+/**
+ * 确认出库前：批号管理行若未存批号，按在库可选批 FIFO 分摊写入本次确认载荷。
+ * 与编辑态「按可用量分摊」同一真源；解决已审核不可编辑时无法补选批号的死锁。
+ */
+export function hydrateOutboundDetailLinesDefaultBatch(options: {
+  outboundType: OutboundIssueType;
+  lines: Record<string, unknown>[];
+  materialMeta: Record<number, ConfirmPreviewMaterialMeta>;
+  trackingFlags: WarehouseTrackingFlags;
+  batchOptionsByKey: Record<string, InventoryPickOption[]>;
+  lineBatchKey: (materialId: number, warehouseId: number) => string;
+  headerWarehouseId?: number;
+}): Record<string, unknown>[] {
+  const {
+    outboundType,
+    lines,
+    materialMeta,
+    trackingFlags,
+    batchOptionsByKey,
+    lineBatchKey,
+    headerWarehouseId,
+  } = options;
+  return lines.map((it) => {
+    const mid = Number(it.material_id);
+    const rowId = Number(it.id);
+    const meta = materialMeta[rowId] ?? materialMeta[mid];
+    if (!isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) return it;
+    const qty = resolveOutboundConfirmLineQuantity(outboundType, it);
+    if (!(qty > 0)) return it;
+    const whId = Number(it.warehouse_id ?? headerWarehouseId ?? 0);
+    if (!(whId > 0)) return it;
+    const opts = batchOptionsByKey[lineBatchKey(mid, whId)] ?? [];
+    if (!opts.length) return it;
+
+    const existing = normalizeLineBatchAllocations(it.batch_allocations);
+    if (existing.length && isValidOutboundBatchAllocations(existing, opts, qty)) {
+      return it;
+    }
+    const batchStr = String(it.batch_number ?? '').trim();
+    if (batchStr && !existing.length) {
+      // 单批已落库：补成 allocations，便于确认 payload 统一走分摊字段
+      const single = [{ batchNo: batchStr, quantity: qty }];
+      if (isValidOutboundBatchAllocations(single, opts, qty)) {
+        return { ...it, batch_allocations: single };
+      }
+      return it;
+    }
+    if (batchStr) return it;
+
+    let allocs = pickAndAllocateBatchesFifo(qty, opts);
+    if (
+      isMaterialSerialEntryEnabled(trackingFlags, meta?.serialManaged) &&
+      allocs.length > 1
+    ) {
+      const one = opts.find((o) => Number(o.quantity) >= qty);
+      if (!one) return it;
+      allocs = [{ batchNo: String(one.value).trim(), quantity: qty }];
+    }
+    if (!isValidOutboundBatchAllocations(allocs, opts, qty)) return it;
+    return {
+      ...it,
+      batch_allocations: allocs,
+      batch_number: allocs[0]?.batchNo,
+    };
+  });
 }
 
 export function buildOutboundConfirmPayloadFromDetail(
@@ -166,13 +250,7 @@ export async function validateOutboundDetailBeforeConfirm(
     if (isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) {
       const key = lineBatchKey(mid, whId);
       const opts = batchOptionsByKey[key] ?? [];
-      const allocs = Array.isArray(it.batch_allocations)
-        ? (it.batch_allocations as Array<{ batchNo?: string; batch_number?: string; quantity?: number }>)
-        : [];
-      const normalized = allocs.map((a) => ({
-        batchNo: String(a.batchNo ?? a.batch_number ?? '').trim(),
-        quantity: Number(a.quantity ?? 0),
-      }));
+      const normalized = normalizeLineBatchAllocations(it.batch_allocations);
       const batchStr = String(it.batch_number ?? '').trim();
       if (normalized.length) {
         if (!isValidOutboundBatchAllocations(normalized, opts, qty)) {

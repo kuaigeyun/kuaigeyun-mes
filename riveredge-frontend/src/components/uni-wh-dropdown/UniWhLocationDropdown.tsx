@@ -2,7 +2,7 @@
  * 统一库位下拉：按仓库加载库区库位 + 独立仓位；可选按物料展示库位库存。
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Select } from 'antd';
 import { ProFormSelect } from '@ant-design/pro-components';
 import { useTranslation } from 'react-i18next';
@@ -57,6 +57,9 @@ export const UniWhLocationDropdown: React.FC<UniWhLocationDropdownProps> = ({
   const [loading, setLoading] = useState(false);
   const [stockMaps, setStockMaps] = useState<LocationStockMaps>({ byId: {}, byCode: {} });
   const [stockStatus, setStockStatus] = useState<'idle' | 'loading' | 'ready'>('idle');
+  /** 同一仓库仅自动带入一次，避免 ProForm/无 value 路径重复触发 onChange */
+  const autoFilledForWhRef = useRef<number | null>(null);
+  const prevWhForAutoRef = useRef(0);
 
   const whId = Number(warehouseId ?? 0);
   const mid = Number(materialId ?? 0);
@@ -113,6 +116,35 @@ export const UniWhLocationDropdown: React.FC<UniWhLocationDropdownProps> = ({
   useEffect(() => {
     void refreshStock();
   }, [refreshStock]);
+
+  // 仓下仅 1 个库位时自动带入，避免批量领料等明细逐行手点。
+  useEffect(() => {
+    if (prevWhForAutoRef.current !== whId) {
+      prevWhForAutoRef.current = whId;
+      autoFilledForWhRef.current = null;
+    }
+    if (!(whId > 0)) return;
+    if (loading || baseOptions.length !== 1) return;
+    const only = baseOptions[0];
+    const onlyId = Number(only?.value ?? 0);
+    if (!(onlyId > 0)) return;
+    const current =
+      value == null || value === ''
+        ? NaN
+        : Number(value);
+    if (Number.isFinite(current) && current > 0) {
+      autoFilledForWhRef.current = whId;
+      return;
+    }
+    if (autoFilledForWhRef.current === whId) return;
+    autoFilledForWhRef.current = whId;
+    const payload: UniWhLocationChangePayload = {
+      id: onlyId,
+      code: String(only.code || '').trim(),
+      label: String(only.label || only.code || onlyId),
+    };
+    onChange?.(onlyId, payload);
+  }, [baseOptions, loading, onChange, value, whId]);
 
   const options: UniWhLocationOption[] = useMemo(() => {
     const showQty = stockEnabled && stockStatus === 'ready';

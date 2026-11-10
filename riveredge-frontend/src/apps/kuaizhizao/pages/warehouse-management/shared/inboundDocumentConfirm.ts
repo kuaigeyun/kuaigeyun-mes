@@ -47,6 +47,13 @@ function resolveInboundConfirmLineQuantity(it: InboundConfirmLineInput): number 
   return Number(it.receipt_quantity ?? it.inbound_quantity ?? it.return_quantity ?? 0);
 }
 
+function isServicePurchaseReceipt(
+  receiptType: InboundReceiptType,
+  detail: Record<string, unknown>,
+): boolean {
+  return receiptType === 'purchase' && String(detail.order_type ?? '').trim() === '服务采购';
+}
+
 export type InboundConfirmReceiverPayload = {
   receiver_id?: number;
   receiver_name?: string;
@@ -60,6 +67,7 @@ async function validateInboundLinesForConfirm(
   items: InboundConfirmLineInput[],
   materialMeta: Record<number, ConfirmPreviewMaterialMeta>,
   trackingFlags: WarehouseTrackingFlags,
+  servicePurchase = false,
 ): Promise<InboundConfirmLineInput[]> {
   const filtered = items.filter((it) => it.material_id != null && it.id != null);
   for (const it of filtered) {
@@ -70,6 +78,9 @@ async function validateInboundLinesForConfirm(
           material: it.material_code || it.material_name || '-',
         }),
       );
+    }
+    if (servicePurchase) {
+      continue;
     }
     const lineWh = Number(it.warehouse_id ?? 0);
     if (!(lineWh > 0)) {
@@ -204,12 +215,13 @@ export async function executeInboundConfirmFromDetail(options: {
     throw new Error(t('app.kuaizhizao.warehouseInbound.msg.noInboundLines'));
   }
 
+  const servicePurchase = isServicePurchaseReceipt(receiptType, detail);
   const detailHeaderWhId = Number(detail.warehouse_id ?? 0);
   const detailHeaderWhName = String(detail.warehouse_name ?? '');
   const items = rawItems.map((it) => ({
     ...it,
-    warehouse_id: Number(it.warehouse_id ?? detailHeaderWhId),
-    warehouse_name: String(it.warehouse_name ?? detailHeaderWhName),
+    warehouse_id: Number(it.warehouse_id ?? detailHeaderWhId) || undefined,
+    warehouse_name: String(it.warehouse_name ?? detailHeaderWhName) || undefined,
   }));
 
   let materialMeta = options.materialMeta;
@@ -224,6 +236,7 @@ export async function executeInboundConfirmFromDetail(options: {
     items,
     materialMeta,
     trackingFlags,
+    servicePurchase,
   );
   const mappedItems = mapInboundConfirmItems(receiptType, validated, String(detail.status ?? ''));
   const headerWh = Number(mappedItems[0]?.warehouse_id ?? detail.warehouse_id ?? 0);
@@ -239,10 +252,11 @@ export async function executeInboundConfirmFromDetail(options: {
       const qty = Number(src.receipt_quantity ?? 0);
       // 与其他入库一致：详情 API 真源是 aux_quantity，确认体 secondary 须回落行副数量
       const secondaryRaw = src.secondary_quantity ?? src.aux_quantity;
+      const lineWh = Number(src.warehouse_id) || 0;
       return {
         item_id: rowId,
-        warehouse_id: Number(src.warehouse_id),
-        warehouse_name: String(src.warehouse_name ?? ''),
+        warehouse_id: lineWh > 0 ? lineWh : undefined,
+        warehouse_name: lineWh > 0 ? String(src.warehouse_name ?? '') : undefined,
         location_id:
           src.location_id != null && Number(src.location_id) > 0 ? Number(src.location_id) : undefined,
         location_code: src.location_code ? String(src.location_code) : undefined,
@@ -256,8 +270,8 @@ export async function executeInboundConfirmFromDetail(options: {
       };
     });
     const resp = await warehouseApi.purchaseReceipt.confirm(idStr, {
-      warehouse_id: headerWh,
-      warehouse_name: headerWhName,
+      warehouse_id: headerWh > 0 ? headerWh : undefined,
+      warehouse_name: headerWh > 0 ? headerWhName : undefined,
       items: confirmItems,
       ...receiverPayload,
       ...receiptTimePayload,

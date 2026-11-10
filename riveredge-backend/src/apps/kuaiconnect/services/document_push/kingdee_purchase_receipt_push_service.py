@@ -71,6 +71,10 @@ def purchase_receipt_push_skip_reason(
     already_pushed: bool = False,
     items: Optional[List[PurchaseReceiptItem]] = None,
 ) -> Optional[str]:
+    from apps.kuaizhizao.constants.purchase_order_type import is_service_purchase_order_type
+
+    if is_service_purchase_order_type(getattr(receipt, "order_type", None)):
+        return "服务采购入库单不外推金蝶"
     if already_pushed:
         return "已推送过金蝶采购入库单"
     status = str(getattr(receipt, "status", None) or "").strip()
@@ -248,22 +252,26 @@ def build_kingdee_purchase_receipt_model(
             entry["expirydate"] = _date_string(item.expiry_date)
         if item.notes:
             entry["entrycomment"] = str(item.notes)
-        # 提交/审核要求明细金额、税率；单据头税率优先，其次配置缺省
+        # 提交/审核要求明细金额、税率；行税率优先，行无则头表；0% 原样推送，不用配置兜底
         price = _to_float(item.unit_price)
         if price <= 0:
             price = _to_float(config.get("default_price"))
         if price <= 0:
             price = 1.0
         amount = _to_float(item.total_amount) or round(price * qty, 4)
-        taxrate = _to_float(getattr(receipt, "tax_rate", None))
-        if taxrate <= 0:
-            taxrate = _to_float(config.get("taxrate"))
-        if taxrate <= 0:
-            taxrate = 13.0
-        taxrateid = str(config.get("taxrateid_number") or "").strip()
-        if not taxrateid:
-            taxrateid = f"V{int(taxrate)}" if float(taxrate).is_integer() else "V13"
-        taxrateid = taxrateid or "V13"
+        raw_tax = getattr(item, "tax_rate", None)
+        if raw_tax is None:
+            raw_tax = getattr(receipt, "tax_rate", None)
+        if raw_tax is None:
+            label = str(item.material_code or item.id or "")
+            raise BusinessLogicError(f"采购入库明细缺少税率，无法推送金蝶：{label}")
+        taxrate = _to_float(raw_tax)
+        if not float(taxrate).is_integer():
+            label = str(item.material_code or item.id or "")
+            raise BusinessLogicError(
+                f"采购入库明细税率 {taxrate} 无法对应金蝶税率编码：{label}"
+            )
+        taxrateid = f"V{int(taxrate)}"
         priceandtax = round(price * (1 + taxrate / 100.0), 6)
         amountandtax = round(amount * (1 + taxrate / 100.0), 4)
         entry["price"] = price
@@ -420,6 +428,9 @@ class KingdeePurchaseReceiptPushService:
             receipt_id=purchase_receipt_id,
             deleted_at__isnull=True,
         ).order_by("id")
+        early_skip = purchase_receipt_push_skip_reason(receipt, items=list(items))
+        if early_skip:
+            return {"success": True, "skipped": True, "message": early_skip}
 
         biz_config = await BusinessConfigService().get_business_config(tenant_id)
         warehouse = (biz_config.get("parameters", {}) or {}).get("warehouse", {}) or {}

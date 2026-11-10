@@ -12,6 +12,27 @@ from apps.kuaizhizao.schemas.purchase_receipt_sync import (
 
 
 class PurchaseReceiptSyncService:
+    async def filter_purchase_receipt_ids_for_outbound_sync(
+        self, tenant_id: int, receipt_ids: list[int]
+    ) -> list[int]:
+        """出站外推/同步候选：排除服务采购入库单。"""
+        from apps.kuaizhizao.constants.purchase_order_type import is_service_purchase_order_type
+        from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+
+        ids = sorted({int(rid) for rid in receipt_ids if int(rid or 0) > 0})
+        if not ids:
+            return []
+        rows = await PurchaseReceipt.filter(
+            tenant_id=tenant_id,
+            id__in=ids,
+            deleted_at__isnull=True,
+        ).values("id", "order_type")
+        return [
+            int(row["id"])
+            for row in rows
+            if not is_service_purchase_order_type(row.get("order_type"))
+        ]
+
     def serialize_push_binding(
         self, row: Optional[PurchaseReceiptSyncBinding]
     ) -> PurchaseReceiptPushBindingOut:

@@ -236,6 +236,17 @@ class InventorySyncService:
 
         started_at = resolve_business_datetime()
         try:
+            from apps.kuaiconnect.services.document_push.warehouse_kingdee_alignment import (
+                list_inventory_pull_blockers,
+            )
+            from infra.exceptions.exceptions import BusinessLogicError
+
+            blockers = await list_inventory_pull_blockers(tenant_id)
+            if blockers:
+                preview = "；".join(blockers[:8])
+                raise BusinessLogicError(
+                    f"仓储单据与金蝶未对齐，禁止用即时库存覆盖本地批次：{preview}"
+                )
             await emit_sync_progress("开始同步即时库存…")
             rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
                 tenant_id,

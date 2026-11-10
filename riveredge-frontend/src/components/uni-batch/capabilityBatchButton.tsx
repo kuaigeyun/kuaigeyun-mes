@@ -31,6 +31,13 @@ export interface RunCapabilityBatchOptions<T extends { id?: number }> {
 /** 工具栏「审核」禁止走 capability 直调 API，须经 useAuditBatchRunner / UniAuditBatchMenuButton 开 UniAuditModal */
 const AUDIT_MODAL_ONLY_CAPABILITY_KEYS = new Set(['approve']);
 
+function readExternalPushMessage(result: unknown): string | undefined {
+  if (!result || typeof result !== 'object') return undefined;
+  const msg = (result as { externalPushMessage?: unknown }).externalPushMessage;
+  const text = typeof msg === 'string' ? msg.trim() : '';
+  return text || undefined;
+}
+
 export async function runCapabilityBatchLoop(
   options: RunCapabilityBatchOptions<unknown> & {
     onRun: (id: number) => Promise<unknown>;
@@ -80,10 +87,13 @@ export async function runCapabilityBatchLoop(
   let success = 0;
   let failed = 0;
   let lastError: unknown = null;
+  const pushWarnings: string[] = [];
   for (const id of eligibleIds) {
     try {
-      await onRun(id);
+      const result = await onRun(id);
       success += 1;
+      const pushMessage = readExternalPushMessage(result);
+      if (pushMessage) pushWarnings.push(pushMessage);
     } catch (error) {
       failed += 1;
       lastError = error;
@@ -92,6 +102,9 @@ export async function runCapabilityBatchLoop(
 
   if (success > 0) {
     message.success(t(`${i18nPrefix}.success`, { count: success }));
+  }
+  if (pushWarnings.length > 0) {
+    message.warning(pushWarnings.slice(0, 3).join('；'));
   }
   if (failed > 0) {
     const reason = getApiErrorMessage(lastError, '');

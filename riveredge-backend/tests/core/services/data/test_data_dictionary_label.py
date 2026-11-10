@@ -23,14 +23,16 @@ class TestDataDictionaryLabel(unittest.TestCase):
         self.assertEqual(label_map.get("LOGISTICS"), "物流")
 
     def test_exact_preset_keeps_two_purchase_order_types(self):
+        allowed = {"标准采购", "资产采购", "服务采购"}
         retire = dictionary_item_ids_outside_exact_preset(
             [
                 (10, "标准采购"),
                 (11, "框架协议"),
                 (20, "资产采购"),
                 (21, "资产采购"),
+                (30, "服务采购"),
             ],
-            {"标准采购", "资产采购"},
+            allowed,
         )
         self.assertEqual(retire, [11, 21])
 

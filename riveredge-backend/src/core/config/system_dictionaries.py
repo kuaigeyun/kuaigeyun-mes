@@ -185,6 +185,7 @@ SYSTEM_DICTIONARIES: List[Dict[str, Any]] = [
         "items": [
             {"label": "标准采购", "value": "标准采购", "description": "常规采购订单与标准采购入库", "sort_order": 1},
             {"label": "资产采购", "value": "资产采购", "description": "固定资产类采购订单与资产采购入库", "sort_order": 2},
+            {"label": "服务采购", "value": "服务采购", "description": "服务费用劳务类采购，不入库存、不外推金蝶", "sort_order": 3},
         ],
     },
     {

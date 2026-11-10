@@ -3638,6 +3638,32 @@ class ApprovalInstanceService:
         return None
 
     @staticmethod
+    def _parse_branch_choice_index(value: Any, branch_count: int, *, label: str) -> int:
+        """把审核提交的选边值解析成出边下标。
+
+        数字（含数字字符串）就是下标。「0」「1」不得再当成否/是，
+        否则第二条「否」会被写成第一条，走进总经理节点。
+        仅 true/false/yes/no/on/off 仍按旧布尔选边。
+        """
+        last = max(branch_count, 1) - 1
+        if isinstance(value, bool):
+            return 0 if value else last
+        if isinstance(value, str):
+            lowered = value.strip().lower()
+            if lowered in ("true", "yes", "on"):
+                return 0
+            if lowered in ("false", "no", "off"):
+                return last
+            try:
+                return int(lowered)
+            except (TypeError, ValueError) as exc:
+                raise ValidationError(f"请选择「{label}」后再审核通过") from exc
+        try:
+            return int(value)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError(f"请选择「{label}」后再审核通过") from exc
+
+    @staticmethod
     def _condition_node_route_mode(
         condition_node: dict,
         *,
@@ -3943,7 +3969,15 @@ class ApprovalInstanceService:
             is_default = bool(cond.get("isDefault") or cond.get("is_default"))
             if is_default and default_index is None:
                 default_index = i
-            branches.append({"index": i, "label": branch_label, "isDefault": is_default})
+            target_node = by_id.get(str(edge.get("target") or ""))
+            branches.append(
+                {
+                    "index": i,
+                    "label": branch_label,
+                    "isDefault": is_default,
+                    "targetLabel": ApprovalInstanceService._node_display_label(target_node),
+                }
+            )
         index_field = ApprovalInstanceService._condition_branch_index_key(condition_id)
         first_label = branches[0]["label"] if branches else "是"
         last_label = branches[-1]["label"] if branches else "否"
@@ -4133,25 +4167,7 @@ class ApprovalInstanceService:
         value = patch[field]
         branches = spec.get("branches") if isinstance(spec.get("branches"), list) else []
         branch_count = len(branches) if branches else 2
-        edge_index: Optional[int] = None
-        if isinstance(value, bool):
-            edge_index = 0 if value else branch_count - 1
-        elif isinstance(value, str):
-            lowered = value.strip().lower()
-            if lowered in ("true", "1", "yes", "on"):
-                edge_index = 0
-            elif lowered in ("false", "0", "no", "off"):
-                edge_index = branch_count - 1
-            else:
-                try:
-                    edge_index = int(value.strip())
-                except (TypeError, ValueError) as exc:
-                    raise ValidationError(f"审批分支决策 {field!r} 须为分支下标") from exc
-        else:
-            try:
-                edge_index = int(value)
-            except (TypeError, ValueError) as exc:
-                raise ValidationError(f"请选择「{label}」后再审核通过") from exc
+        edge_index = ApprovalInstanceService._parse_branch_choice_index(value, branch_count, label=label)
         if edge_index is None or edge_index < 0 or edge_index >= branch_count:
             raise ValidationError(f"分支选择下标无效，须在 0～{branch_count - 1} 之间")
         data = dict(instance.data or {})

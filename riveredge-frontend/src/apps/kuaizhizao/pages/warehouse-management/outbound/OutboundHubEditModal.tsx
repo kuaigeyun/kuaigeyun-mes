@@ -636,6 +636,40 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
     loadPickingBatchOptions,
   ]);
 
+  // 销售出库编辑：仓下仅 1 个库位时自动带入（与 UniWhLocationDropdown 契约一致）
+  useEffect(() => {
+    if (!open || !isDeliveryLike) return;
+    setEditableDeliveryLocations((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const [ridStr, wh] of Object.entries(editableDeliveryWarehouses)) {
+        const rid = Number(ridStr);
+        const whId = Number(wh?.id ?? 0);
+        if (!(rid > 0) || !(whId > 0)) continue;
+        if (whHasLoc[whId] === false) continue;
+        const opts = locOptionsByWarehouse[whId];
+        if (!opts || opts.length !== 1) continue;
+        const existing = Number(next[rid]?.id ?? 0);
+        if (existing > 0) continue;
+        const only = opts[0];
+        const locId = Number(only?.value ?? 0);
+        if (!(locId > 0)) continue;
+        next[rid] = {
+          id: locId,
+          code: String(only.code ?? '').trim() || undefined,
+        };
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [
+    open,
+    isDeliveryLike,
+    editableDeliveryWarehouses,
+    locOptionsByWarehouse,
+    whHasLoc,
+  ]);
+
   const handleClose = () => {
     resetState();
     onClose();

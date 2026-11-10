@@ -66,9 +66,9 @@ export function buildOutboundConfirmPayloadFromForm(
       if (!Number.isFinite(lineId) || lineId <= 0) return null;
       const allocRaw = formValues[`batch_alloc_${lineId}`];
       const allocs = Array.isArray(allocRaw)
-        ? (allocRaw as Array<{ batchNo?: string; quantity?: number }>)
+        ? (allocRaw as Array<{ batchNo?: string; batch_number?: string; quantity?: number }>)
             .map((a) => ({
-              batch_number: String(a?.batchNo ?? '').trim(),
+              batch_number: String(a?.batchNo ?? a?.batch_number ?? '').trim(),
               quantity: Number(a?.quantity ?? 0),
             }))
             .filter((a) => a.batch_number && a.quantity > 0)

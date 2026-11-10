@@ -472,6 +472,7 @@ function resolveDefaultPurchaseOrderBuyer(): {
 const ORDER_TYPE_FALLBACK_ITEMS: Pick<DictionaryItem, 'value' | 'label' | 'is_system_managed' | 'sort_order'>[] = [
   { value: '标准采购', label: '标准采购', is_system_managed: true, sort_order: 0 },
   { value: '资产采购', label: '资产采购', is_system_managed: true, sort_order: 1 },
+  { value: '服务采购', label: '服务采购', is_system_managed: true, sort_order: 2 },
 ];
 
 const PURCHASE_ORDER_RESOURCE = 'kuaizhizao:purchase-order';
@@ -552,7 +553,7 @@ const PurchaseOrdersPage: React.FC = () => {
   /** 列表当前页数据（唯一源：UniTable onTableDataChange，与表格展示一致） */
   const [tableOrders, setTableOrders] = useState<PurchaseOrder[]>([]);
   const purchaseOrderListPersistenceId =
-    'apps.kuaizhizao.pages.purchase-management.purchase-orders-width-v2';
+    'apps.kuaizhizao.pages.purchase-management.purchase-orders-width-v3';
   const [viewTypeState, setViewTypeState] = useState<'table' | 'detailTable' | 'help'>(() =>
     readPersistedUniTableViewType(purchaseOrderListPersistenceId, 'table', [
       'table',
@@ -797,6 +798,7 @@ const PurchaseOrdersPage: React.FC = () => {
 
   const leavePurchaseOrderFormPage = useLeaveFormTab(PURCHASE_ORDER_LIST_PATH);
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
+  const [materialPickSourceType, setMaterialPickSourceType] = useState<string | undefined>();
   const [importModalVisible, setImportModalVisible] = useState(false);
   /** 未税金额正在编辑的行：失焦时反算单价（index/value 用 ref，避免 Form.Item shouldUpdate 闭包过期） */
   const [editingExcl, setEditingExcl] = useState<{ index: number; value: number | null } | null>(null);
@@ -2893,6 +2895,9 @@ const PurchaseOrdersPage: React.FC = () => {
         ...rawValues
       } = flowBody;
       const hydrated = hydrateDocumentFlowCreateFormValues(rawValues);
+      const flowPriceType = purchaseFormPriceType(
+        (hydrated.price_type as string | undefined) ?? (hydrated.priceType as string | undefined),
+      );
       const items = normalizeFormListItems<any>(hydrated.items).map((item) => {
         const midRaw = item.material_id ?? item.materialId;
         const mid = midRaw != null ? Number(midRaw) : NaN;
@@ -2922,7 +2927,17 @@ const PurchaseOrdersPage: React.FC = () => {
               : item.unitConversionRate != null
                 ? Number(item.unitConversionRate)
                 : undefined,
-          unit_price: Number(item.unit_price ?? item.unitPrice) || 0,
+          unit_price: (() => {
+            const entered = readPurchaseOrderEnteredUnitPrice(
+              {
+                display_unit_price: item.display_unit_price ?? item.displayUnitPrice,
+                unit_price: item.unit_price ?? item.unitPrice,
+              },
+              flowPriceType,
+            );
+            if (entered != null) return entered;
+            return Number(item.unit_price ?? item.unitPrice) || 0;
+          })(),
           tax_rate: (() => {
             const raw = Number(item.tax_rate ?? item.taxRate);
             return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_PURCHASE_TAX_RATE_PERCENT;
@@ -3947,10 +3962,25 @@ const PurchaseOrdersPage: React.FC = () => {
           flowExtrasRaw &&
           String(flowExtrasRaw.documentFlowSourceType || '') === 'purchase_requisition_items'
         ) {
+          const rawIds = (
+            Array.isArray(flowExtrasRaw.documentFlowRequisitionItemIds)
+              ? flowExtrasRaw.documentFlowRequisitionItemIds
+              : []
+          )
+            .map((v: unknown) => Number(v))
+            .filter((n: number) => Number.isFinite(n) && n > 0);
+          let unusedRaw = [...rawIds];
           const qtyMap: Record<number, number> = {};
           const sourceIds: number[] = [];
           for (const it of itemsPayload) {
-            const sid = Number(it.source_id);
+            let sid = Number(it.source_id);
+            if (!(sid > 0) && unusedRaw.length > 0) {
+              sid = unusedRaw.shift() as number;
+              it.source_id = sid;
+              it.source_type = it.source_type || 'purchase_requisition';
+            } else if (sid > 0) {
+              unusedRaw = unusedRaw.filter((id) => id !== sid);
+            }
             const qty = Number(it.ordered_quantity) || 0;
             if (!(sid > 0) || qty <= 0) continue;
             sourceIds.push(sid);
@@ -3958,8 +3988,12 @@ const PurchaseOrdersPage: React.FC = () => {
           }
           flowExtras = {
             ...flowExtrasRaw,
-            documentFlowRequisitionItemIds: sourceIds,
-            documentFlowItemQuantities: Object.keys(qtyMap).length ? qtyMap : undefined,
+            // 明细丢 source 时不得清空 handoff 的申请行 id，否则 finalize 直接跳过
+            documentFlowRequisitionItemIds: sourceIds.length > 0 ? sourceIds : rawIds,
+            documentFlowItemQuantities:
+              Object.keys(qtyMap).length > 0
+                ? qtyMap
+                : flowExtrasRaw.documentFlowItemQuantities,
           };
         }
         const createPayload =
@@ -4203,6 +4237,15 @@ const PurchaseOrdersPage: React.FC = () => {
           />
         </Col>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <ProForm.Item name="order_type" label={t('app.kuaizhizao.purchaseOrder.form.orderType')} initialValue="标准采购">
+            <UniDropdown
+              placeholder={t('app.kuaizhizao.purchaseOrder.form.orderTypePlaceholder')}
+              options={orderTypeOptions}
+              loading={orderTypeLoading}
+            />
+          </ProForm.Item>
+        </Col>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProForm.Item
             name="supplier_id"
             label={t('app.kuaizhizao.purchaseOrder.form.supplier')}
@@ -4406,15 +4449,6 @@ const PurchaseOrdersPage: React.FC = () => {
           />
         </Col>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <ProForm.Item name="order_type" label={t('app.kuaizhizao.purchaseOrder.form.orderType')} initialValue="标准采购">
-            <UniDropdown
-              placeholder={t('app.kuaizhizao.purchaseOrder.form.orderTypePlaceholder')}
-              options={orderTypeOptions}
-              loading={orderTypeLoading}
-            />
-          </ProForm.Item>
-        </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProFormText
             name="supplier_contact"
             label={t('app.kuaizhizao.purchaseOrder.form.contact')}
@@ -4517,7 +4551,11 @@ const PurchaseOrdersPage: React.FC = () => {
                     <Button
                       type="default"
                       icon={<AppstoreAddOutlined />}
-                      onClick={() => setMaterialPickerOpen(true)}
+                      onClick={() => {
+                        const orderType = String(formRef.current?.getFieldValue('order_type') ?? '').trim();
+                        setMaterialPickSourceType(orderType === '服务采购' ? 'Service' : undefined);
+                        setMaterialPickerOpen(true);
+                      }}
                     >
                       {t('app.kuaizhizao.common.materialBatchSelect')}
                     </Button>
@@ -4530,52 +4568,80 @@ const PurchaseOrdersPage: React.FC = () => {
                   width: DOCUMENT_DETAIL_COL_WIDTH.material,
                   ...DOCUMENT_DETAIL_TEXT_COL,
                     render: (_: any, __: any, index: number) => (
-                      <AntForm.Item noStyle shouldUpdate={(prev: any, curr: any) => prev?.items?.[index] !== curr?.items?.[index]}>
+                      <AntForm.Item
+                        noStyle
+                        shouldUpdate={(prev: any, curr: any) =>
+                          prev?.order_type !== curr?.order_type || prev?.items?.[index] !== curr?.items?.[index]
+                        }
+                      >
                         {({ getFieldValue }: any) => {
+                          const materialSourceType =
+                            String(getFieldValue('order_type') ?? '').trim() === '服务采购'
+                              ? 'Service'
+                              : undefined;
                           const row = normalizeFormListItems<any>(getFieldValue('items'))[index];
                           const mid = row?.material_id ? Number(row.material_id) : null;
                           const fallback = mid && (row?.material_code || row?.material_name)
                             ? { value: mid, label: `${row.material_code || ''} - ${row.material_name || ''}`.trim() || String(mid) }
                             : undefined;
                           return (
-                            <UniMaterialSelect
-                              name={[index, 'material_id']}
-                              label=""
-                              placeholder={t('app.kuaizhizao.salesOrder.selectMaterial')}
-                              required
-                              size={DOCUMENT_DETAIL_CONTROL_SIZE}
-                              listFieldKey={index}
-                              listFieldName="items"
-                              fillMapping={withMaterialLineFillMapping()}
-                              onChange={(_val, material) => {
-                                if (!material) return;
-                                formRef.current?.setFieldValue(
-                                  ['items', index, 'unit'],
-                                  resolveMaterialScenarioUnit(material, 'purchase'),
-                                );
-                                void applyPurchaseDocumentLineMaterialPricing(
-                                  formRef.current,
-                                  index,
-                                  material,
-                                  {
-                                    asOfField: 'order_date',
-                                    unitPriceField: 'unit_price',
-                                    fallbackTaxRate: resolveSupplierDefaultTaxRatePercent(
-                                      (supplierList.find(
-                                        (x) =>
-                                          Number(x.id) ===
-                                          Number(formRef.current?.getFieldValue('supplier_id')),
-                                      ) as Record<string, unknown> | undefined) ?? null,
-                                    ),
-                                  },
-                                );
-                              }}
-                              fallbackOption={fallback}
-                              formItemProps={{ style: { margin: 0 } }}
-                              showQuickCreate
-                              showAdvancedSearch
-                            skipFuzzyPinyinClientFilter
-                            />
+                            <>
+                              <UniMaterialSelect
+                                name={[index, 'material_id']}
+                                label=""
+                                placeholder={t('app.kuaizhizao.salesOrder.selectMaterial')}
+                                required
+                                size={DOCUMENT_DETAIL_CONTROL_SIZE}
+                                listFieldKey={index}
+                                listFieldName="items"
+                                fillMapping={withMaterialLineFillMapping()}
+                                onChange={(_val, material) => {
+                                  if (!material) return;
+                                  formRef.current?.setFieldValue(
+                                    ['items', index, 'unit'],
+                                    resolveMaterialScenarioUnit(material, 'purchase'),
+                                  );
+                                  void applyPurchaseDocumentLineMaterialPricing(
+                                    formRef.current,
+                                    index,
+                                    material,
+                                    {
+                                      asOfField: 'order_date',
+                                      unitPriceField: 'unit_price',
+                                      fallbackTaxRate: resolveSupplierDefaultTaxRatePercent(
+                                        (supplierList.find(
+                                          (x) =>
+                                            Number(x.id) ===
+                                            Number(formRef.current?.getFieldValue('supplier_id')),
+                                        ) as Record<string, unknown> | undefined) ?? null,
+                                      ),
+                                    },
+                                  );
+                                }}
+                                fallbackOption={fallback}
+                                formItemProps={{ style: { margin: 0 } }}
+                                showQuickCreate
+                                showAdvancedSearch
+                                sourceType={materialSourceType}
+                              skipFuzzyPinyinClientFilter
+                              />
+                              {/* 取单/下推行来源须注册，否则 onFinish 丢 source_id，申请行不会占用 */}
+                              <AntForm.Item name={[index, 'source_type']} hidden preserve>
+                                <Input type="hidden" />
+                              </AntForm.Item>
+                              <AntForm.Item name={[index, 'source_id']} hidden preserve>
+                                <Input type="hidden" />
+                              </AntForm.Item>
+                              <AntForm.Item name={[index, 'demand_computation_item_id']} hidden preserve>
+                                <Input type="hidden" />
+                              </AntForm.Item>
+                              <AntForm.Item name={[index, 'work_order_id']} hidden preserve>
+                                <Input type="hidden" />
+                              </AntForm.Item>
+                              <AntForm.Item name={[index, 'work_order_code']} hidden preserve>
+                                <Input type="hidden" />
+                              </AntForm.Item>
+                            </>
                           );
                         }}
                       </AntForm.Item>
@@ -4944,6 +5010,7 @@ const PurchaseOrdersPage: React.FC = () => {
     <>
         <UniMaterialBatchPicker
           open={materialPickerOpen}
+          sourceType={materialPickSourceType}
           onCancel={() => setMaterialPickerOpen(false)}
           onConfirm={appendPurchaseItemsFromMaterials}
         />
@@ -5736,13 +5803,14 @@ const PurchaseOrdersPage: React.FC = () => {
                         {
                           title: t('app.kuaizhizao.salesOrder.colPushQty'),
                           key: 'push_qty',
-                          width: 120,
+                          width: 168,
                           align: 'right' as const,
                           render: (_: unknown, row: DocumentPushPreview['items'][number]) => {
                             const itemId = Number(row?.item_id);
                             if (!Number.isFinite(itemId) || itemId <= 0) return null;
                             const maxQty = Number(row?.max_push_quantity ?? 0);
                             const selected = pushPreviewSelectedItemIds.includes(itemId);
+                            const unitLabel = String(row?.unit ?? '').trim();
                             return (
                               <InputNumber
                                 min={0}
@@ -5755,7 +5823,8 @@ const PurchaseOrdersPage: React.FC = () => {
                                     [itemId]: Number(v) || 0,
                                   }));
                                 }}
-                                style={{ width: 100 }}
+                                addonAfter={unitLabel || undefined}
+                                style={{ width: '100%' }}
                               />
                             );
                           },

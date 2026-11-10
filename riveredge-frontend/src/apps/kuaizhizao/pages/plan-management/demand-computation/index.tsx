@@ -881,7 +881,7 @@ const DemandComputationPage: React.FC = () => {
   const [pushPanelSubmitting, setPushPanelSubmitting] = useState(false)
   const [pushPreviewLoadError, setPushPreviewLoadError] = useState<string | null>(null)
   const [pushMode, setPushMode] = useState<'draft' | 'confirm'>('draft')
-  const [workOrderGranularity, setWorkOrderGranularity] = useState<'grouped' | 'individual'>('grouped')
+  const [workOrderGranularity, setWorkOrderGranularity] = useState<'grouped' | 'individual'>('individual')
   const [pushSelectedItemIds, setPushSelectedItemIds] = useState<number[]>([])
   const [pushPreviewFilters, setPushPreviewFilters] = useState<DemandPushPreviewFilters>(
     EMPTY_DEMAND_PUSH_PREVIEW_FILTERS,
@@ -981,7 +981,8 @@ const DemandComputationPage: React.FC = () => {
       }
     }
     if (pushConfig.purchase) params.purchase = pushConfig.purchase
-    if (pushConfig.purchase === 'purchase_order') params.push_mode = pushMode
+    // 采购申请 / 采购订单预览与提交都带 push_mode（草稿下推 vs 正式下推）
+    if (pushConfig.purchase || pushConfig.production) params.push_mode = pushMode
     setPushPreviewLoadError(null)
     getPushPreview(pushPanelRecord.id!, Object.keys(params).length ? params : undefined)
       .then((data) => {

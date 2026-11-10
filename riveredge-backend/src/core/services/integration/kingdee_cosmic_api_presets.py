@@ -56,7 +56,7 @@ IM_PURINBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX = "batch_update_im_purinbill"
 IM_PURINBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchSubmit"
 IM_PURINBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchAudit"
 IM_PURINBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchUnaudit"
-IM_PURINBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchUnsubmit"
+IM_PURINBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchUnSubmit"
 IM_PURINBILL_BATCH_DELETE_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchDelete"
 # 库存管理：销售出库单批量新增（出站）
 BIZ_IM_SALOUTBILL = "im_saloutbill"
@@ -66,7 +66,7 @@ IM_SALOUTBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX = "batch_update_im_saloutbill"
 IM_SALOUTBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchSubmit"
 IM_SALOUTBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchAudit"
 IM_SALOUTBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchUnaudit"
-IM_SALOUTBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchUnsubmit"
+IM_SALOUTBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchUnSubmit"
 IM_SALOUTBILL_BATCH_DELETE_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchDelete"
 IM_SALOUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_saloutbill"
 # 库存管理：其他出库单批量新增（出站）
@@ -77,7 +77,7 @@ IM_OTHEROUTBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX = "batch_update_im_otheroutbill"
 IM_OTHEROUTBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchSubmit"
 IM_OTHEROUTBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/billbatchAudit"
 IM_OTHEROUTBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnaudit"
-IM_OTHEROUTBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnsubmit"
+IM_OTHEROUTBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnSubmit"
 IM_OTHEROUTBILL_BATCH_DELETE_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchDelete"
 IM_OTHEROUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_otheroutbill"
 IM_OTHEROUTBILL_PRODUCTION_PICKING_BATCH_UPDATE_PRESET_CODE_SUFFIX = (
@@ -109,7 +109,7 @@ IM_OTHERINBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchSubmit
 # 开放平台 API 编码 billbatchAudit（非 im_saloutbill 等使用的 batchAudit）
 IM_OTHERINBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/billbatchAudit"
 IM_OTHERINBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchUnaudit"
-IM_OTHERINBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchUnsubmit"
+IM_OTHERINBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchUnSubmit"
 IM_OTHERINBILL_BATCH_DELETE_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchDelete"
 IM_OTHERINBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_otherinbill"
 # 成品入库：同路径 im_otherinbill/batchAdd，关联单据 finished_goods_receipt；单据类型须为本环境「生产完工入库」
@@ -126,7 +126,7 @@ IM_SURPLUSBILL_BATCH_UPDATE_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchUpdate
 IM_SURPLUSBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchSubmit"
 IM_SURPLUSBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchAudit"
 IM_SURPLUSBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchUnaudit"
-IM_SURPLUSBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchUnsubmit"
+IM_SURPLUSBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchUnSubmit"
 IM_SURPLUSBILL_BATCH_DELETE_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchDelete"
 IM_SURPLUSBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_surplusbill"
 IM_SURPLUSBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX = "batch_update_im_surplusbill"
@@ -137,7 +137,7 @@ IM_DEFICITBILL_BATCH_UPDATE_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchUpdate
 IM_DEFICITBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchSubmit"
 IM_DEFICITBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchAudit"
 IM_DEFICITBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchUnaudit"
-IM_DEFICITBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchUnsubmit"
+IM_DEFICITBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchUnSubmit"
 IM_DEFICITBILL_BATCH_DELETE_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchDelete"
 IM_DEFICITBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_deficitbill"
 IM_DEFICITBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX = "batch_update_im_deficitbill"
@@ -1524,8 +1524,8 @@ def build_im_purinbill_batch_unsubmit_preset() -> KingdeeCosmicApiPreset:
         "code_suffix": "batch_unsubmit_im_purinbill",
         "name": "苍穹采购入库单批量撤销提交",
         "description": (
-            f"库存管理采购入库单批量撤销提交（开放平台 API 编码 batchUnsubmit）。"
-            f"请求地址 /v2/im/{BIZ_IM_PURINBILL}/batchUnsubmit。"
+            f"库存管理采购入库单批量撤销提交（开放平台 API 编码 batchUnSubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_PURINBILL}/batchUnSubmit。"
             "请求体 data 为 Map，含 id/ids/billno；MES 撤回入库时在反审核后调用。"
         ),
         "path": IM_PURINBILL_BATCH_UNSUBMIT_PATH,
@@ -1857,8 +1857,8 @@ def build_im_saloutbill_batch_unsubmit_preset() -> KingdeeCosmicApiPreset:
         code_suffix="batch_unsubmit_im_saloutbill",
         name="苍穹销售出库单批量撤销提交",
         description=(
-            f"库存管理销售出库单批量撤销提交（开放平台 API 编码 batchUnsubmit）。"
-            f"请求地址 /v2/im/{BIZ_IM_SALOUTBILL}/batchUnsubmit。"
+            f"库存管理销售出库单批量撤销提交（开放平台 API 编码 batchUnSubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_SALOUTBILL}/batchUnSubmit。"
             "请求体 data 为 Map，含 id/ids/billno。"
         ),
         path=IM_SALOUTBILL_BATCH_UNSUBMIT_PATH,
@@ -1918,8 +1918,8 @@ def build_im_otheroutbill_batch_unsubmit_preset() -> KingdeeCosmicApiPreset:
         code_suffix="batch_unsubmit_im_otheroutbill",
         name="苍穹其他出库单批量撤销提交",
         description=(
-            f"库存管理其他出库单批量撤销提交（开放平台 API 编码 batchUnsubmit）。"
-            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnsubmit。"
+            f"库存管理其他出库单批量撤销提交（开放平台 API 编码 batchUnSubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnSubmit。"
             "请求体 data 为 Map，含 id/ids/billno。"
         ),
         path=IM_OTHEROUTBILL_BATCH_UNSUBMIT_PATH,
@@ -1960,8 +1960,8 @@ def build_im_otheroutbill_production_picking_batch_unsubmit_preset() -> KingdeeC
         code_suffix="batch_unsubmit_im_otheroutbill_production_picking",
         name="苍穹生产领料其他出库批量撤销提交",
         description=(
-            "MES 生产领料外推专用：其他出库单 batchUnsubmit，"
-            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnsubmit。"
+            "MES 生产领料外推专用：其他出库单 batchUnSubmit，"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnSubmit。"
             "与标准其他出库同路径，关联单据 production_picking。"
         ),
         path=IM_OTHEROUTBILL_BATCH_UNSUBMIT_PATH,
@@ -2045,8 +2045,8 @@ def build_im_otherinbill_batch_unsubmit_preset() -> KingdeeCosmicApiPreset:
         code_suffix="batch_unsubmit_im_otherinbill",
         name="苍穹其他入库单批量撤销提交",
         description=(
-            f"库存管理其他入库单批量撤销提交（开放平台 API 编码 batchUnsubmit）。"
-            f"请求地址 /v2/im/{BIZ_IM_OTHERINBILL}/batchUnsubmit。"
+            f"库存管理其他入库单批量撤销提交（开放平台 API 编码 batchUnSubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHERINBILL}/batchUnSubmit。"
             "请求体 data 为 Map，含 id/ids/billno。"
         ),
         path=IM_OTHERINBILL_BATCH_UNSUBMIT_PATH,
@@ -2087,8 +2087,8 @@ def build_im_otherinbill_finished_goods_batch_unsubmit_preset() -> KingdeeCosmic
         code_suffix="batch_unsubmit_im_otherinbill_finished_goods_receipt",
         name="苍穹成品入库其他入库批量撤销提交",
         description=(
-            "MES 成品入库外推专用：其他入库单 batchUnsubmit，"
-            f"请求地址 /v2/im/{BIZ_IM_OTHERINBILL}/batchUnsubmit。"
+            "MES 成品入库外推专用：其他入库单 batchUnSubmit，"
+            f"请求地址 /v2/im/{BIZ_IM_OTHERINBILL}/batchUnSubmit。"
             "与标准其他入库同路径，关联单据 finished_goods_receipt。"
         ),
         path=IM_OTHERINBILL_BATCH_UNSUBMIT_PATH,
@@ -2467,8 +2467,8 @@ def build_im_surplusbill_batch_unsubmit_preset() -> KingdeeCosmicApiPreset:
         code_suffix="batch_unsubmit_im_surplusbill",
         name="苍穹盘盈单批量撤销提交",
         description=(
-            f"库存管理盘盈单批量撤销提交（开放平台 API 编码 batchUnsubmit）。"
-            f"请求地址 /v2/im/{BIZ_IM_SURPLUSBILL}/batchUnsubmit。"
+            f"库存管理盘盈单批量撤销提交（开放平台 API 编码 batchUnSubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_SURPLUSBILL}/batchUnSubmit。"
             "请求体 data 为 Map，含 id/ids/billno。"
         ),
         path=IM_SURPLUSBILL_BATCH_UNSUBMIT_PATH,
@@ -2615,8 +2615,8 @@ def build_im_deficitbill_batch_unsubmit_preset() -> KingdeeCosmicApiPreset:
         code_suffix="batch_unsubmit_im_deficitbill",
         name="苍穹盘亏单批量撤销提交",
         description=(
-            f"库存管理盘亏单批量撤销提交（开放平台 API 编码 batchUnsubmit）。"
-            f"请求地址 /v2/im/{BIZ_IM_DEFICITBILL}/batchUnsubmit。"
+            f"库存管理盘亏单批量撤销提交（开放平台 API 编码 batchUnSubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_DEFICITBILL}/batchUnSubmit。"
             "请求体 data 为 Map，含 id/ids/billno。"
         ),
         path=IM_DEFICITBILL_BATCH_UNSUBMIT_PATH,

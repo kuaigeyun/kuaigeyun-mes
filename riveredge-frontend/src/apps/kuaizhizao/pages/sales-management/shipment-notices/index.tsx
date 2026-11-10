@@ -1015,7 +1015,11 @@ const ShipmentNoticesPage: React.FC = () => {
 
   const executeNotify = useCallback(async (
     record: ShipmentNotice,
-    warehouse?: { warehouse_id: number; warehouse_name?: string },
+    warehouse?: {
+      warehouse_id: number;
+      warehouse_name?: string;
+      push_mode?: 'draft' | 'confirm';
+    },
   ) => {
     const res = (await shipmentNoticeApi.notify(record.id!.toString(), warehouse)) as ShipmentNotice;
     messageApi.success(
@@ -1092,7 +1096,7 @@ const ShipmentNoticesPage: React.FC = () => {
     [loadNotifyPreview, notifyPreviewTarget],
   );
 
-  const handleNotifyPreviewConfirm = useCallback(async () => {
+  const handleNotifyPreviewConfirm = useCallback(async (pushMode: 'draft' | 'confirm') => {
     if (!notifyPreviewTarget?.id || !notifyPreviewData) return;
     if (notifyPreviewData.has_blocking_issues) return;
     const warehouseId = notifyPreviewWarehouseId ?? notifyPreviewData.warehouse_id ?? notifyPreviewTarget.warehouse_id;
@@ -1105,6 +1109,7 @@ const ShipmentNoticesPage: React.FC = () => {
       await executeNotify(notifyPreviewTarget, {
         warehouse_id: Number(warehouseId),
         warehouse_name: notifyPreviewWarehouseName || notifyPreviewTarget.warehouse_name || undefined,
+        push_mode: pushMode,
       });
       resetNotifyPreviewModal();
       setSelectedRowKeys([]);
@@ -2549,12 +2554,39 @@ const ShipmentNoticesPage: React.FC = () => {
         title={t('app.kuaizhizao.shipmentNotice.notifyWarehouse')}
         open={notifyPreviewOpen}
         width={1100}
-        onCancel={resetNotifyPreviewModal}
-        okText={t('app.kuaizhizao.shipmentNotice.notifyWarehouse')}
-        cancelText={t('common.cancel')}
-        confirmLoading={notifyPreviewConfirming}
-        onOk={() => void handleNotifyPreviewConfirm()}
-        okButtonProps={{ disabled: notifyPreviewLoading || !notifyPreviewData || !!notifyPreviewData?.has_blocking_issues }}
+        onCancel={() => {
+          if (notifyPreviewConfirming) return;
+          resetNotifyPreviewModal();
+        }}
+        footer={(
+          <Space>
+            <Button
+              onClick={resetNotifyPreviewModal}
+              disabled={notifyPreviewConfirming}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              loading={notifyPreviewConfirming}
+              disabled={
+                notifyPreviewLoading || !notifyPreviewData || !!notifyPreviewData?.has_blocking_issues
+              }
+              onClick={() => void handleNotifyPreviewConfirm('draft')}
+            >
+              {t('components.layoutTemplates.documentFormPage.saveDraft')}
+            </Button>
+            <Button
+              type="primary"
+              loading={notifyPreviewConfirming}
+              disabled={
+                notifyPreviewLoading || !notifyPreviewData || !!notifyPreviewData?.has_blocking_issues
+              }
+              onClick={() => void handleNotifyPreviewConfirm('confirm')}
+            >
+              {t('app.kuaizhizao.warehouseOutbound.toolbar.submitReview')}
+            </Button>
+          </Space>
+        )}
       >
         {notifyPreviewLoading ? (
           <div style={{ minHeight: 120, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12 }}>

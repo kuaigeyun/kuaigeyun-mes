@@ -593,12 +593,15 @@ const MaterialBorrowsPage: React.FC = () => {
   const executeConfirm = async (record: MaterialBorrow) => {
     if (record.id == null) return;
     try {
-      await runOutboundHubConfirmFromRecord({
+      const confirmed = await runOutboundHubConfirmFromRecord({
         t,
         record: { id: record.id, outbound_type: 'material_borrow' },
         trackingFlags,
       });
       messageApi.success(t('app.kuaizhizao.materialBorrow.msg.confirmSuccess'));
+      if (confirmed.externalPushMessage) {
+        messageApi.warning(confirmed.externalPushMessage);
+      }
       invalidateMenuBadgeCounts();
       actionRef.current?.reload();
     } catch (error: unknown) {

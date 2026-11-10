@@ -331,28 +331,51 @@ def build_kingdee_sales_delivery_model(
             entry["outinvstatus_number"] = out_invstatus
         if out_invtype:
             entry["outinvtype_number"] = out_invtype
-        # 提交/审核要求明细金额、税率；苍穹金额/价税合计小数最多 2 位
+        # 价税以出库单行为真源。税率缺失则失败，不用连接器配置里的 13 代替单据。
+        from decimal import Decimal
+
+        from apps.kuaizhizao.constants.price_type import normalize_price_type
+        from apps.kuaizhizao.utils.sales_price_amount import calc_sales_line_amounts
+
+        raw_tax = getattr(item, "tax_rate", None)
+        if raw_tax is None:
+            label = str(getattr(item, "material_code", "") or getattr(item, "id", ""))
+            raise BusinessLogicError(f"销售出库明细缺少税率，无法推送金蝶：{label}")
+        taxrate = _to_float(raw_tax)
+        if not float(taxrate).is_integer():
+            label = str(getattr(item, "material_code", "") or getattr(item, "id", ""))
+            raise BusinessLogicError(
+                f"销售出库明细税率 {taxrate} 无法对应金蝶税率编码：{label}"
+            )
         price = _to_float(item.unit_price)
-        if price <= 0:
+        if price <= 0 and not bool(getattr(item, "is_gift", False)):
             price = _to_float(config.get("default_price"))
-        if price <= 0:
+        if price <= 0 and not bool(getattr(item, "is_gift", False)):
             price = 1.0
         price = round(price, 2)
-        amount = _to_float(item.total_amount) or round(price * qty, 2)
-        amount = round(amount, 2)
-        taxrate = _to_float(config.get("taxrate"))
-        if taxrate <= 0:
-            taxrate = 13.0
-        taxrateid = str(config.get("taxrateid_number") or "").strip()
-        if not taxrateid:
-            taxrateid = f"V{int(taxrate)}" if float(taxrate).is_integer() else "V13"
-        taxrateid = taxrateid or "V13"
-        entry["price"] = price
-        entry["amount"] = amount
+        price_type = normalize_price_type(getattr(delivery, "price_type", None))
+        excl_amt, _, incl_amt = calc_sales_line_amounts(
+            Decimal(str(qty)),
+            Decimal(str(price)),
+            Decimal(str(taxrate)),
+            price_type,
+        )
+        if price_type == "tax_inclusive":
+            entry_price = round(float(excl_amt) / qty, 2) if qty else 0
+            entry_amount = round(float(excl_amt), 2)
+            entry_price_tax = price
+            entry_amount_tax = round(float(incl_amt), 2)
+        else:
+            entry_price = price
+            entry_amount = round(float(excl_amt), 2)
+            entry_price_tax = round(float(incl_amt) / qty, 2) if qty else 0
+            entry_amount_tax = round(float(incl_amt), 2)
+        entry["price"] = entry_price
+        entry["amount"] = entry_amount
         entry["taxrate"] = taxrate
-        entry["taxrateid_number"] = taxrateid
-        entry["priceandtax"] = round(price * (1 + taxrate / 100.0), 2)
-        entry["amountandtax"] = round(amount * (1 + taxrate / 100.0), 2)
+        entry["taxrateid_number"] = f"V{int(taxrate)}"
+        entry["priceandtax"] = entry_price_tax
+        entry["amountandtax"] = entry_amount_tax
         if not entry.get("linetype_number"):
             entry.pop("linetype_number", None)
         entries.append(entry)

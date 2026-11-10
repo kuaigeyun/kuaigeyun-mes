@@ -502,6 +502,23 @@ export async function rejectSalesOrder(id: number, rejectionReason: string): Pro
 /**
  * 下推预览响应（通用）
  */
+/**
+ * 下推预览默认本次数量：有 base_push_quantity（不含超发容差）时优先用它，
+ * 仍受 max_push_quantity 上限约束；无 base 时回落 max（工单/请购等）。
+ */
+export function resolveDefaultPushQuantity(row: {
+  base_push_quantity?: number | null;
+  max_push_quantity?: number | null;
+}): number {
+  const maxQty = Number(row.max_push_quantity ?? 0);
+  const base = Number(row.base_push_quantity);
+  if (Number.isFinite(base) && base > 0) {
+    if (Number.isFinite(maxQty) && maxQty > 0) return Math.min(base, maxQty);
+    return base;
+  }
+  return Number.isFinite(maxQty) && maxQty > 0 ? maxQty : 0;
+}
+
 export interface PushPreviewResponse {
   target_type: string;
   summary: string;
@@ -512,7 +529,10 @@ export interface PushPreviewResponse {
     material_name: string;
     quantity: number;
     pushed_quantity?: number;
+    /** 不含超发容差的可下推量（发货通知/销售出库等） */
+    base_push_quantity?: number;
     max_push_quantity?: number;
+    over_issue_tolerance_pct?: number;
     on_hand_quantity?: number;
     available_quantity?: number;
     other_sales_committed_quantity?: number;

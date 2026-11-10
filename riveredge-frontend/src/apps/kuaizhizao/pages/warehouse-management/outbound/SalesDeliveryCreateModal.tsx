@@ -24,6 +24,8 @@ import {
 import { PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
+import { recalcDocumentStoredLineAmount } from '../../../utils/documentLineAmounts';
+import { DEFAULT_SALES_PRICE_TYPE } from '../../sales-management/shared/salesPriceType';
 import { useQuery } from '@tanstack/react-query';
 import { FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
@@ -118,6 +120,7 @@ const defaultLineItem = {
   id: undefined as number | undefined,
   delivery_quantity: 1,
   unit_price: 0,
+  tax_rate: 0,
   warehouse_id: undefined as number | undefined,
   warehouse_name: undefined as string | undefined,
   location_id: undefined as number | undefined,
@@ -550,6 +553,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
       delivery_time: dayjs(),
       currency_code: 'CNY',
       exchange_rate: 1,
+      price_type: DEFAULT_SALES_PRICE_TYPE,
       deliverer_id: defaultPerson.id,
       deliverer_name: defaultPerson.name,
       revenue_recognition: orgRevenueRecognitionDefault,
@@ -642,6 +646,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
             material_unit: String(line.material_unit ?? ''),
             delivery_quantity: Number(line.delivery_quantity) || 1,
             unit_price: Number(line.unit_price) || 0,
+            tax_rate: Number(line.tax_rate) || 0,
             warehouse_id: Number(line.warehouse_id) > 0 ? Number(line.warehouse_id) : undefined,
             warehouse_name: String(line.warehouse_name ?? ''),
             location_id: Number(line.location_id) > 0 ? Number(line.location_id) : undefined,
@@ -676,6 +681,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
           deliverer_id: detailDelivererId ?? defaultPerson.id,
           deliverer_name: detailDelivererName || defaultPerson.name,
           delivery_time: deliveryTimeRaw ? dayjs(String(deliveryTimeRaw)) : dayjs(),
+          price_type: String(detail.price_type ?? DEFAULT_SALES_PRICE_TYPE),
           currency_code: String(detail.currency_code ?? 'CNY').trim() || 'CNY',
           exchange_rate: Number(detail.exchange_rate) > 0 ? Number(detail.exchange_rate) : 1,
           notes: String(detail.notes ?? ''),
@@ -1060,6 +1066,44 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
           </AntForm.Item>
         ),
       },
+      {
+        title: t('app.kuaizhizao.salesOrder.taxRate'),
+        dataIndex: 'tax_rate',
+        width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
+        ...DOCUMENT_DETAIL_NUM_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <AntForm.Item name={[index, 'tax_rate']} noStyle>
+            <InputNumber
+              size={DOCUMENT_DETAIL_CONTROL_SIZE}
+              style={{ width: '100%' }}
+              min={0}
+              max={100}
+            />
+          </AntForm.Item>
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.warehouseCommon.colAmount'),
+        dataIndex: 'total_amount',
+        width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
+        ...DOCUMENT_DETAIL_NUM_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <AntForm.Item noStyle shouldUpdate>
+            {() => {
+              const row = formRef.current?.getFieldValue(['items', index]) ?? {};
+              return recalcDocumentStoredLineAmount(
+                {
+                  qty: row.delivery_quantity,
+                  unit_price: row.unit_price,
+                  tax_rate: row.tax_rate,
+                  is_gift: row.is_gift,
+                },
+                formRef.current?.getFieldValue('price_type'),
+              );
+            }}
+          </AntForm.Item>
+        ),
+      },
       buildDocumentLineAttachmentsFormColumn(
         t,
         DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY.salesDelivery,
@@ -1231,6 +1275,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
           deliverer_id: values.deliverer_id != null ? Number(values.deliverer_id) : undefined,
           deliverer_name: String(values.deliverer_name ?? '').trim() || undefined,
           notes: String(values.notes ?? '').trim() || undefined,
+          price_type: String(values.price_type ?? DEFAULT_SALES_PRICE_TYPE),
           items: validItems.map((it) => {
             const qty = Number(it.delivery_quantity) || 0;
             const lineWhId = Number(it.warehouse_id) || 0;
@@ -1238,6 +1283,8 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
             const payload: Record<string, unknown> = {
               id: Number(it.id),
               delivery_quantity: qty,
+              unit_price: Number(it.unit_price) || 0,
+              tax_rate: Number(it.tax_rate) || 0,
               warehouse_id: lineWhId,
               warehouse_name: String(it.warehouse_name ?? '').trim() || undefined,
               location_id:
@@ -1285,9 +1332,16 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
           currency_code: String(values.currency_code ?? 'CNY').trim() || 'CNY',
           exchange_rate: values.exchange_rate != null ? Number(values.exchange_rate) : 1,
           notes: String(values.notes ?? '').trim() || undefined,
+          price_type: String(values.price_type ?? DEFAULT_SALES_PRICE_TYPE),
           items: validItems.flatMap((it) => {
             const qty = Number(it.delivery_quantity) || 0;
             const price = Number(it.unit_price) || 0;
+            const taxRate = Number(it.tax_rate) || 0;
+            const lineAmount = (lineQty: number) =>
+              recalcDocumentStoredLineAmount(
+                { qty: lineQty, unit_price: price, tax_rate: taxRate, is_gift: it.is_gift },
+                String(values.price_type ?? DEFAULT_SALES_PRICE_TYPE),
+              );
             const lineWhId = Number(it.warehouse_id) || 0;
             const allocs = lineBatchAllocations(it, qty);
             const base = {
@@ -1302,6 +1356,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
               unit_conversion_rate:
                 it.unit_conversion_rate != null ? Number(it.unit_conversion_rate) : undefined,
               unit_price: price,
+              tax_rate: taxRate,
               warehouse_id: lineWhId,
               warehouse_name: String(it.warehouse_name ?? '').trim() || undefined,
               location_id:
@@ -1322,7 +1377,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
               return allocs.map((a) => ({
                 ...base,
                 delivery_quantity: a.quantity,
-                total_amount: Number((a.quantity * price).toFixed(2)),
+                total_amount: lineAmount(a.quantity),
                 batch_number: a.batchNo,
               }));
             }
@@ -1331,7 +1386,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
               {
                 ...base,
                 delivery_quantity: qty,
-                total_amount: Number((qty * price).toFixed(2)),
+                total_amount: lineAmount(qty),
                 batch_number: batchNo,
               },
             ];
@@ -1510,6 +1565,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
       />
 
+      <ProFormText name="price_type" hidden initialValue={DEFAULT_SALES_PRICE_TYPE} />
       <Row gutter={16}>
         <Col span={24}>
           <ProFormTextArea

@@ -93,6 +93,8 @@ export interface ShipmentNoticeItem {
 export interface ShipmentNoticeNotifyPayload {
   warehouse_id?: number;
   warehouse_name?: string;
+  /** draft=保存为草稿；confirm=提交审核（免审则已通过） */
+  push_mode?: 'draft' | 'confirm';
 }
 
 export interface ShipmentNoticePushPreviewResponse {

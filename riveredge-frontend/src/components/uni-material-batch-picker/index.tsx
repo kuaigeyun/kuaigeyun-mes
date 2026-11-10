@@ -74,6 +74,7 @@ export const UniMaterialBatchPicker: React.FC<UniMaterialBatchPickerProps> = ({
   width = DEFAULT_WIDTH,
   hostResource,
   warehouseId,
+  sourceType: fixedSourceType,
 }) => {
   const { t } = useTranslation();
   const { message } = App.useApp();
@@ -230,11 +231,11 @@ export const UniMaterialBatchPicker: React.FC<UniMaterialBatchPickerProps> = ({
     setSearchDraft('');
     setSearchKeyword('');
     setGroupId(undefined);
-    setSourceType(undefined);
+    setSourceType(fixedSourceType);
     setPage(1);
     setSelectedMap(new Map());
     setCrossPageMode('page');
-  }, [open]);
+  }, [open, fixedSourceType]);
 
   /** 筛选 / 分页变化时拉列表（open 纳入依赖，保证首次打开也会请求） */
   useEffect(() => {
@@ -563,7 +564,8 @@ export const UniMaterialBatchPicker: React.FC<UniMaterialBatchPickerProps> = ({
           getPopupContainer={popupContainer}
         />
         <Select
-          allowClear
+          allowClear={!fixedSourceType}
+          disabled={Boolean(fixedSourceType)}
           placeholder={t('app.kuaizhizao.common.materialBatchSourcePlaceholder')}
           style={{ flex: 1, minWidth: 0 }}
           value={sourceType}

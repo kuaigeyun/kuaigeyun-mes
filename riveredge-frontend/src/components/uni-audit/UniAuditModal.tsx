@@ -1522,16 +1522,21 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
                 {(nodeDecision.branches?.length
                   ? nodeDecision.branches
                   : [
-                      { index: 0, label: nodeDecision.trueBranchLabel || t('common.yes') },
-                      { index: 1, label: nodeDecision.falseBranchLabel || t('common.no') },
+                      { index: 0, label: nodeDecision.trueBranchLabel || t('common.yes'), targetLabel: '' },
+                      { index: 1, label: nodeDecision.falseBranchLabel || t('common.no'), targetLabel: '' },
                     ]
-                ).map((b) => (
+                ).map((b) => {
+                  const target = (b.targetLabel || '').trim();
+                  const shown =
+                    target && !b.label.includes(target) ? `${b.label} → ${target}` : b.label;
+                  return (
                   <Radio.Button key={b.index} value={b.index}>
                     {b.isDefault
-                      ? `${b.label}（${t('pages.approval.branchDefaultMark')}）`
-                      : b.label}
+                      ? `${shown}（${t('pages.approval.branchDefaultMark')}）`
+                      : shown}
                   </Radio.Button>
-                ))}
+                  );
+                })}
               </Radio.Group>
             </div>
           ) : null}

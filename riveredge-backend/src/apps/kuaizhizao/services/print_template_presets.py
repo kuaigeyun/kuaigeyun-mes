@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import copy
+
 from loguru import logger
 
 from apps.kuaizhizao.print.preset_templates import KUAIZHIZAO_PRESET_PRINT_TEMPLATES
@@ -141,6 +143,255 @@ async def upgrade_kuaizhizao_red_voucher_print_templates(tenant_id: int) -> int:
     return upgraded
 
 
+def patch_purchase_requisition_print_line_no(schema: dict) -> bool:
+    """采购申请明细表缺行号时插到第一列。已有 line_no 则不改。"""
+    changed = False
+
+    def visit(block: dict) -> None:
+        nonlocal changed
+        if block.get("type") != "detail_table":
+            return
+        if str(block.get("collection") or "items") != "items":
+            return
+        columns = block.get("columns")
+        if not isinstance(columns, list):
+            return
+        if any(isinstance(col, dict) and col.get("key") == "line_no" for col in columns):
+            return
+        block["columns"] = [{"key": "line_no", "label": "行号", "type": "text"}, *columns]
+        changed = True
+
+    def walk(blocks: object) -> None:
+        if not isinstance(blocks, list):
+            return
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            visit(block)
+            walk(block.get("blocks"))
+            cols = block.get("cols")
+            if isinstance(cols, list):
+                for col in cols:
+                    if isinstance(col, dict):
+                        walk(col.get("blocks"))
+
+    walk(schema.get("blocks"))
+    return changed
+
+
+async def upgrade_purchase_requisition_print_line_no(tenant_id: int) -> int:
+    """已落地的采购申请打印模板补行号列，并重编译版式。"""
+    from apps.kuaizhizao.print.red_voucher_presets import recompile_designer_schema
+
+    upgraded = 0
+    templates = await PrintTemplate.filter(
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+        config__contains={"document_type": "purchase_requisition"},
+    ).all()
+    for tpl in templates:
+        config_raw = tpl.config
+        if not isinstance(config_raw, dict):
+            continue
+        schema = config_raw.get("designer_schema")
+        if not isinstance(schema, dict):
+            continue
+        schema_copy = copy.deepcopy(schema)
+        if not patch_purchase_requisition_print_line_no(schema_copy):
+            continue
+        try:
+            tpl.content = recompile_designer_schema(schema_copy)
+        except Exception as e:
+            logger.warning(
+                "编译采购申请打印模板失败 tenant={} code={}: {}",
+                tenant_id,
+                tpl.code,
+                e,
+            )
+            continue
+        next_config = dict(config_raw)
+        next_config["designer_schema"] = schema_copy
+        tpl.config = next_config
+        await tpl.save()
+        upgraded += 1
+        logger.info("采购申请打印模板已补行号 tenant={} code={}", tenant_id, tpl.code)
+    return upgraded
+
+
+_PO_PRINT_TOTALS = "总数量：{{ total_quantity | number }}    总金额：{{ total_amount | money }}"
+_PO_PRINT_TOTALS_WITH_INCLUSIVE = (
+    _PO_PRINT_TOTALS + "    含税金额：{{ tax_inclusive_amount | money }}"
+)
+
+
+def patch_purchase_order_print_tax_inclusive_amount(schema: dict) -> bool:
+    """采购订单明细在金额后补含税金额。已有该列则不改。"""
+    changed = False
+
+    def visit(block: dict) -> None:
+        nonlocal changed
+        if block.get("type") == "detail_table" and str(block.get("collection") or "items") == "items":
+            columns = block.get("columns")
+            if isinstance(columns, list) and not any(
+                isinstance(col, dict) and col.get("key") == "tax_inclusive_amount" for col in columns
+            ):
+                column = {"key": "tax_inclusive_amount", "label": "含税金额", "type": "text"}
+                insert_at = next(
+                    (
+                        index + 1
+                        for index, col in enumerate(columns)
+                        if isinstance(col, dict) and col.get("key") == "total_amount"
+                    ),
+                    len(columns),
+                )
+                columns.insert(insert_at, column)
+                changed = True
+        if block.get("type") == "text" and block.get("content") == _PO_PRINT_TOTALS:
+            block["content"] = _PO_PRINT_TOTALS_WITH_INCLUSIVE
+            changed = True
+
+    def walk(blocks: object) -> None:
+        if not isinstance(blocks, list):
+            return
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            visit(block)
+            walk(block.get("blocks"))
+            cols = block.get("cols")
+            if isinstance(cols, list):
+                for col in cols:
+                    if isinstance(col, dict):
+                        walk(col.get("blocks"))
+
+    walk(schema.get("blocks"))
+    return changed
+
+
+async def upgrade_purchase_order_print_tax_inclusive_amount(tenant_id: int) -> int:
+    """已落地的采购订单打印模板补含税金额列，并重编译版式。"""
+    from apps.kuaizhizao.print.red_voucher_presets import recompile_designer_schema
+
+    upgraded = 0
+    templates = await PrintTemplate.filter(
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+        config__contains={"document_type": "purchase_order"},
+    ).all()
+    for tpl in templates:
+        config_raw = tpl.config
+        if not isinstance(config_raw, dict):
+            continue
+        schema = config_raw.get("designer_schema")
+        if not isinstance(schema, dict):
+            continue
+        schema_copy = copy.deepcopy(schema)
+        if not patch_purchase_order_print_tax_inclusive_amount(schema_copy):
+            continue
+        try:
+            tpl.content = recompile_designer_schema(schema_copy)
+        except Exception as e:
+            logger.warning(
+                "编译采购订单打印模板失败 tenant={} code={}: {}",
+                tenant_id,
+                tpl.code,
+                e,
+            )
+            continue
+        next_config = dict(config_raw)
+        next_config["designer_schema"] = schema_copy
+        tpl.config = next_config
+        await tpl.save()
+        upgraded += 1
+        logger.info("采购订单打印模板已补含税金额 tenant={} code={}", tenant_id, tpl.code)
+    return upgraded
+
+
+def patch_quotation_print_valid_until(schema: dict) -> bool:
+    """报价单基本信息补报价有效期。已有 valid_until 时只把旧标题「有效期至」改成「报价有效期」。"""
+    changed = False
+    found = False
+
+    def walk(blocks: object, *, insert: bool) -> bool:
+        nonlocal changed, found
+        if not isinstance(blocks, list):
+            return False
+        for index, block in enumerate(list(blocks)):
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "field" and block.get("key") == "valid_until":
+                found = True
+                if block.get("label") == "有效期至":
+                    block["label"] = "报价有效期"
+                    changed = True
+            if insert and not found and block.get("type") == "field" and block.get("key") == "quotation_date":
+                blocks.insert(
+                    index + 1,
+                    {
+                        "id": "fld-quotation-valid-until",
+                        "type": "field",
+                        "key": "valid_until",
+                        "label": "报价有效期",
+                        "showLabel": True,
+                    },
+                )
+                found = True
+                changed = True
+                return True
+            if walk(block.get("blocks"), insert=insert):
+                return True
+            cols = block.get("cols")
+            if isinstance(cols, list):
+                for col in cols:
+                    if isinstance(col, dict) and walk(col.get("blocks"), insert=insert):
+                        return True
+        return False
+
+    walk(schema.get("blocks"), insert=False)
+    if not found:
+        walk(schema.get("blocks"), insert=True)
+    return changed
+
+
+async def upgrade_quotation_print_valid_until(tenant_id: int) -> int:
+    """已落地的报价单打印模板补报价有效期，并重编译版式。"""
+    from apps.kuaizhizao.print.red_voucher_presets import recompile_designer_schema
+
+    upgraded = 0
+    templates = await PrintTemplate.filter(
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+        config__contains={"document_type": "quotation"},
+    ).all()
+    for tpl in templates:
+        config_raw = tpl.config
+        if not isinstance(config_raw, dict):
+            continue
+        schema = config_raw.get("designer_schema")
+        if not isinstance(schema, dict):
+            continue
+        schema_copy = copy.deepcopy(schema)
+        if not patch_quotation_print_valid_until(schema_copy):
+            continue
+        try:
+            tpl.content = recompile_designer_schema(schema_copy)
+        except Exception as e:
+            logger.warning(
+                "编译报价单打印模板失败 tenant={} code={}: {}",
+                tenant_id,
+                tpl.code,
+                e,
+            )
+            continue
+        next_config = dict(config_raw)
+        next_config["designer_schema"] = schema_copy
+        tpl.config = next_config
+        await tpl.save()
+        upgraded += 1
+        logger.info("报价单打印模板已补报价有效期 tenant={} code={}", tenant_id, tpl.code)
+    return upgraded
+
+
 async def load_kuaizhizao_print_template_presets(tenant_id: int) -> int:
     """按 code 去重：创建缺失模板；非可视化预置可升级一次。"""
     created = 0
@@ -172,4 +423,16 @@ async def load_kuaizhizao_print_template_presets(tenant_id: int) -> int:
         created += await upgrade_purchase_receipt_red_voucher_templates(tenant_id)
     except Exception as e:
         logger.warning("升级采购入库红框打印模板失败 tenant={}: {}", tenant_id, e)
+    try:
+        created += await upgrade_purchase_requisition_print_line_no(tenant_id)
+    except Exception as e:
+        logger.warning("升级采购申请打印行号失败 tenant={}: {}", tenant_id, e)
+    try:
+        created += await upgrade_purchase_order_print_tax_inclusive_amount(tenant_id)
+    except Exception as e:
+        logger.warning("升级采购订单打印含税金额失败 tenant={}: {}", tenant_id, e)
+    try:
+        created += await upgrade_quotation_print_valid_until(tenant_id)
+    except Exception as e:
+        logger.warning("升级报价单打印有效期失败 tenant={}: {}", tenant_id, e)
     return created

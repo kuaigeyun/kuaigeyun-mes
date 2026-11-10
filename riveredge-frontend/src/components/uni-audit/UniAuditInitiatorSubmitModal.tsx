@@ -140,12 +140,17 @@ const UniAuditInitiatorSubmitModal: React.FC<UniAuditInitiatorSubmitModalProps> 
             <Select
               allowClear={!cond.required}
               placeholder={t('pages.approval.submitInitiatorBranchPlaceholder')}
-              options={(cond.branches || []).map((b) => ({
-                label: b.is_default
-                  ? `${b.label}（${t('pages.approval.branchDefaultMark')}）`
-                  : b.label,
-                value: b.index,
-              }))}
+              options={(cond.branches || []).map((b) => {
+                const target = (b.target_label || '').trim();
+                const shown =
+                  target && !b.label.includes(target) ? `${b.label} → ${target}` : b.label;
+                return {
+                  label: b.is_default
+                    ? `${shown}（${t('pages.approval.branchDefaultMark')}）`
+                    : shown,
+                  value: b.index,
+                };
+              })}
             />
           </Form.Item>
         ))}

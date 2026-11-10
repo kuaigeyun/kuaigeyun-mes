@@ -554,6 +554,17 @@ function pickPartnerMaterialSnapshotFields(
   return { partner_material_code: code, partner_material_name: name };
 }
 
+/** 行上物料 uuid：选料写 `_masterMaterialUuid`，部分下推行写 `material_uuid` */
+function readLineMaterialUuid(line: Record<string, unknown>): string | undefined {
+  const raw =
+    line.material_uuid ??
+    line.materialUuid ??
+    line._masterMaterialUuid ??
+    line.masterMaterialUuid;
+  const uuid = String(raw ?? '').trim();
+  return uuid || undefined;
+}
+
 const toSafeNumber = (value: unknown): number => {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
@@ -593,6 +604,11 @@ export async function applySalesDocumentLineMaterialPricing(
   options?: {
     materialList?: Array<Material | Record<string, unknown>>;
     asOfField?: string;
+    /**
+     * 改数量重算：只更新价税与 pricing_snapshot。
+     * 禁止覆盖行上已有规格/型号/伙伴料号快照（选料 stub 常缺 uuid，重读会写成空串）。
+     */
+    priceOnly?: boolean;
   },
 ): Promise<void> {
   if (!form) return;
@@ -647,27 +663,44 @@ export async function applySalesDocumentLineMaterialPricing(
   if (pt === 'tax_inclusive' && up > 0) {
     up = convertUnitPriceByPriceType(up, taxRate, 'tax_exclusive', 'tax_inclusive');
   }
+  const priceOnly = options?.priceOnly === true;
   const items = [...normalizeFormListItems<Record<string, unknown>>(form.getFieldValue('items'))];
   if (!items[index]) return;
-  items[index] = {
+  // 改数量重算：价本未命中时保留行上已有单价/税率，避免下推打开页把来源价冲成 0
+  if (priceOnly && !(up > 0)) {
+    const existingPrice = Number(items[index]?.unit_price);
+    if (Number.isFinite(existingPrice) && existingPrice > 0) {
+      up = existingPrice;
+      const existingTax = Number(items[index]?.tax_rate);
+      if (Number.isFinite(existingTax) && existingTax >= 0) {
+        taxRate = existingTax;
+      }
+    }
+  }
+  const nextRow: Record<string, unknown> = {
     ...items[index],
     unit_price: up,
     tax_rate: taxRate,
     pricing_snapshot: snapshot ?? null,
-    material_spec: materialSpec,
-    material_model: materialModel,
-    partner_material_code: partnerSnapshot.partner_material_code,
-    partner_material_name: partnerSnapshot.partner_material_name,
   };
+  if (!priceOnly) {
+    nextRow.material_spec = materialSpec;
+    nextRow.material_model = materialModel;
+    nextRow.partner_material_code = partnerSnapshot.partner_material_code;
+    nextRow.partner_material_name = partnerSnapshot.partner_material_name;
+  }
+  items[index] = nextRow;
   form.setFieldsValue({ items });
   // 嵌套字段显式写入，避免 Form.List 行内 InputNumber 与 store 不同步
   form.setFieldValue?.(['items', index, 'unit_price'], up);
   form.setFieldValue?.(['items', index, 'tax_rate'], taxRate);
   form.setFieldValue?.(['items', index, 'pricing_snapshot'], snapshot ?? null);
-  form.setFieldValue?.(['items', index, 'material_spec'], materialSpec);
-  form.setFieldValue?.(['items', index, 'material_model'], materialModel);
-  form.setFieldValue?.(['items', index, 'partner_material_code'], partnerSnapshot.partner_material_code);
-  form.setFieldValue?.(['items', index, 'partner_material_name'], partnerSnapshot.partner_material_name);
+  if (!priceOnly) {
+    form.setFieldValue?.(['items', index, 'material_spec'], materialSpec);
+    form.setFieldValue?.(['items', index, 'material_model'], materialModel);
+    form.setFieldValue?.(['items', index, 'partner_material_code'], partnerSnapshot.partner_material_code);
+    form.setFieldValue?.(['items', index, 'partner_material_name'], partnerSnapshot.partner_material_name);
+  }
 }
 
 export type ResolvedPurchaseMaterialLinePricing = {
@@ -898,24 +931,30 @@ export async function applyPurchaseDocumentLineMaterialPricing(
       up = existing;
     }
   }
+  /** 改数量重算与销售一致：只动价税，不冲行规格/型号/伙伴料号快照 */
+  const priceOnly = options?.preserveUnitPriceWhenUnresolved === true;
   const nextRow: Record<string, unknown> = {
     ...items[index],
     [unitPriceField]: up,
-    material_spec: materialSpec,
-    material_model: materialModel,
-    partner_material_code: partnerSnapshot.partner_material_code,
-    partner_material_name: partnerSnapshot.partner_material_name,
   };
+  if (!priceOnly) {
+    nextRow.material_spec = materialSpec;
+    nextRow.material_model = materialModel;
+    nextRow.partner_material_code = partnerSnapshot.partner_material_code;
+    nextRow.partner_material_name = partnerSnapshot.partner_material_name;
+  }
   if (includeTaxRate) {
     nextRow.tax_rate = taxRate;
   }
   items[index] = nextRow;
   form.setFieldsValue({ items });
   form.setFieldValue?.(['items', index, unitPriceField], up);
-  form.setFieldValue?.(['items', index, 'material_spec'], materialSpec);
-  form.setFieldValue?.(['items', index, 'material_model'], materialModel);
-  form.setFieldValue?.(['items', index, 'partner_material_code'], partnerSnapshot.partner_material_code);
-  form.setFieldValue?.(['items', index, 'partner_material_name'], partnerSnapshot.partner_material_name);
+  if (!priceOnly) {
+    form.setFieldValue?.(['items', index, 'material_spec'], materialSpec);
+    form.setFieldValue?.(['items', index, 'material_model'], materialModel);
+    form.setFieldValue?.(['items', index, 'partner_material_code'], partnerSnapshot.partner_material_code);
+    form.setFieldValue?.(['items', index, 'partner_material_name'], partnerSnapshot.partner_material_name);
+  }
   if (includeTaxRate) {
     form.setFieldValue?.(['items', index, 'tax_rate'], taxRate);
   }
@@ -949,7 +988,7 @@ export async function repriceUnlockedPurchaseDocumentLineIfNeeded(
 
   const stub = options?.material ?? {
     id: materialId,
-    uuid: line.material_uuid ?? line.materialUuid,
+    uuid: readLineMaterialUuid(line),
   };
   const material = await resolveMaterialForPricing(stub, options?.materialList);
 
@@ -984,7 +1023,7 @@ export async function repriceUnlockedPurchaseDocumentLineIfNeeded(
   });
 }
 
-/** 未锁定来源行：按 required_quantity 重算销售单价 */
+/** 未锁定来源行：按数量重算销售单价（只动价税，不覆盖行规格快照） */
 export async function repriceUnlockedSalesDocumentLineIfNeeded(
   form: FormWithLineItems | null | undefined,
   index: number,
@@ -1006,13 +1045,13 @@ export async function repriceUnlockedSalesDocumentLineIfNeeded(
 
   const stub = options?.material ?? {
     id: materialId,
-    uuid: line.material_uuid ?? line.materialUuid,
+    uuid: readLineMaterialUuid(line),
   };
   const material = await resolveMaterialForPricing(stub, options?.materialList);
 
   await applySalesDocumentLineMaterialPricing(form, index, material, {
     materialList: options?.materialList,
     asOfField: options?.asOfField,
-    customerId: options?.customerId,
+    priceOnly: true,
   });
 }

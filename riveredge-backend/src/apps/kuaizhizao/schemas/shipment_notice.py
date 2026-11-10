@@ -75,6 +75,10 @@ class ShipmentNoticeNotify(BaseSchema):
     """通知仓库请求体（单据未指定仓库时须传入 warehouse_id）。"""
     warehouse_id: Optional[int] = Field(None, description="出库仓库ID")
     warehouse_name: Optional[str] = Field(None, max_length=100, description="出库仓库名称")
+    push_mode: Optional[str] = Field(
+        "draft",
+        description="生成销售出库：draft=保存为草稿；confirm=提交审核（免审则已通过）",
+    )
 
 
 class ShipmentNoticeResponse(ShipmentNoticeBase):

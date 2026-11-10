@@ -177,6 +177,16 @@ export const OutboundDetailDrawer: React.FC<OutboundDetailDrawerProps> = ({
             return sum;
           },
         },
+        ...(showAmount && effective.outbound_type === 'sales_delivery'
+          ? [
+              {
+                title: t('app.kuaizhizao.warehouseCommon.colAmount'),
+                dataIndex: 'total_amount' as const,
+                render: (_: unknown, record: OutboundDetailRecord) =>
+                  record.total_amount != null ? String(record.total_amount) : '-',
+              },
+            ]
+          : []),
         {
           title: t('app.kuaizhizao.warehouseOutbound.col.totalSku'),
           dataIndex: 'total_items',
@@ -203,7 +213,7 @@ export const OutboundDetailDrawer: React.FC<OutboundDetailDrawerProps> = ({
             ]
           : []),
       ] as ProDescriptionsItemProps<OutboundDetailRecord>[]),
-    [effective.customer_name, effective.outbound_type, effective.work_order_code, notesEditor, showNotes, t],
+    [effective.customer_name, effective.outbound_type, effective.work_order_code, notesEditor, showAmount, showNotes, t],
   );
 
   const items = (Array.isArray(effective.items) ? effective.items : []) as Array<Record<string, unknown>>;

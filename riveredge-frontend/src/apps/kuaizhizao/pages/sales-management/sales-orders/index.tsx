@@ -268,6 +268,7 @@ import {
   getSalesOrderSyncBinding,
   SalesOrder,
   SalesOrderItem,
+  resolveDefaultPushQuantity,
   type SalesOrderListParams,
   type PushPreviewResponse,
 } from '../../../services/sales-order';
@@ -2378,7 +2379,8 @@ const SalesOrdersPage: React.FC = () => {
           rows.forEach((row) => {
             const itemId = Number((row as any).item_id);
             if (!Number.isFinite(itemId) || itemId <= 0) return;
-            const defaultQty = Number((row as any).max_push_quantity ?? row.quantity ?? 0);
+            // 发货/出库：默认按 base_push（订单可发），不灌超发上限；其它目标无 base 时仍用 max
+            const defaultQty = resolveDefaultPushQuantity(row as any);
             if (Number.isFinite(defaultQty) && defaultQty > 0) {
               ids.push(itemId);
             }

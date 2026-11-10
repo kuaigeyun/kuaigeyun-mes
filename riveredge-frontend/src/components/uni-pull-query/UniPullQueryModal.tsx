@@ -69,6 +69,7 @@ export function UniPullQueryModal<T extends object>({
   okText,
   cancelText,
   okButtonProps,
+  footer,
   width = MODAL_CONFIG.PULL_QUERY_WIDTH,
   zIndex,
   destroyOnHidden = true,
@@ -311,24 +312,27 @@ export function UniPullQueryModal<T extends object>({
     </>
   );
 
+  const defaultFooterButtons = (
+    <Flex justify="flex-end" gap={8}>
+      <Button onClick={onCancel}>{resolvedCancelText}</Button>
+      <Button
+        type="primary"
+        onClick={() => void onOk()}
+        loading={confirmLoading}
+        {...okButtonProps}
+      >
+        {resolvedOkText}
+      </Button>
+    </Flex>
+  );
+  const resolvedFooter = footer !== undefined ? footer : defaultFooterButtons;
+
   if (embedded) {
     if (!open) return null;
     return (
       <div style={{ paddingTop: 4 }}>
         {inner}
-        {hideFooter ? null : (
-        <Flex justify="flex-end" gap={8} style={{ marginTop: 16 }}>
-          <Button onClick={onCancel}>{resolvedCancelText}</Button>
-          <Button
-            type="primary"
-            onClick={() => void onOk()}
-            loading={confirmLoading}
-            {...okButtonProps}
-          >
-            {resolvedOkText}
-          </Button>
-        </Flex>
-        )}
+        {hideFooter ? null : <div style={{ marginTop: 16 }}>{resolvedFooter}</div>}
       </div>
     );
   }
@@ -342,11 +346,7 @@ export function UniPullQueryModal<T extends object>({
       width={width}
       zIndex={zIndex}
       onCancel={onCancel}
-      onOk={onOk}
-      okText={resolvedOkText}
-      cancelText={resolvedCancelText}
-      okButtonProps={okButtonProps}
-      confirmLoading={confirmLoading}
+      footer={hideFooter ? null : resolvedFooter}
       destroyOnHidden={destroyOnHidden}
       afterOpenChange={afterOpenChange}
     >

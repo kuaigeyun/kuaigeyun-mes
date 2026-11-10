@@ -83,9 +83,9 @@ class PurchaseReceipt(BaseModel):
     )
     currency = fields.CharField(max_length=10, null=True, default="CNY", description="币别")
 
-    # 入库信息
-    warehouse_id = fields.IntField(description="入库仓库ID")
-    warehouse_name = fields.CharField(max_length=100, description="入库仓库名称")
+    # 入库信息（服务采购不过账，仓库可空；标准/资产采购由服务层要求填写）
+    warehouse_id = fields.IntField(null=True, description="入库仓库ID（服务采购可空）")
+    warehouse_name = fields.CharField(max_length=100, null=True, description="入库仓库名称（服务采购可空）")
     receipt_time = fields.DatetimeField(null=True, description="实际入库时间")
 
     # 入库人/验收人（外推自定义 add2 → fd81_yanshou 等 acceptor_field）

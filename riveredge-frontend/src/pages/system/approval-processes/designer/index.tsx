@@ -341,20 +341,37 @@ const ApprovalProcessDesignerPage: React.FC = () => {
     const { nodes: laid, edges: enriched } = enrichApprovalFlowGraph(merged, edges as Edge[], {
       relayout: true,
     });
+    const branchOrdinal: Record<string, number> = {};
     return {
       flowNodes: laid,
-      flowEdges: enriched.map((e) => ({
-        ...e,
-        type: 'default',
-        style: {
-          ...APPROVAL_FLOW_EDGE_STYLE,
-          stroke: selectedEdge?.id === e.id ? token.colorPrimary : APPROVAL_FLOW_EDGE_STYLE.stroke,
-          strokeWidth: selectedEdge?.id === e.id ? 3 : APPROVAL_FLOW_EDGE_STYLE.strokeWidth,
-          ...(e.style || {}),
-        },
-      })),
+      flowEdges: enriched.map((e) => {
+        const sourceNode = merged.find((n) => n.id === e.source);
+        let edgeLabel: string | undefined;
+        if (sourceNode?.type === 'condition') {
+          const idx = branchOrdinal[e.source] || 0;
+          branchOrdinal[e.source] = idx + 1;
+          const conds = (sourceNode.data as { conditions?: Array<{ label?: string }> }).conditions;
+          const text = String(conds?.[idx]?.label || '').trim();
+          if (text) edgeLabel = text;
+        }
+        return {
+          ...e,
+          label: edgeLabel,
+          labelStyle: edgeLabel ? { fill: token.colorText, fontSize: 12 } : undefined,
+          labelBgStyle: edgeLabel ? { fill: token.colorBgContainer } : undefined,
+          labelBgPadding: edgeLabel ? ([4, 2] as [number, number]) : undefined,
+          labelBgBorderRadius: edgeLabel ? 4 : undefined,
+          type: 'default',
+          style: {
+            ...APPROVAL_FLOW_EDGE_STYLE,
+            stroke: selectedEdge?.id === e.id ? token.colorPrimary : APPROVAL_FLOW_EDGE_STYLE.stroke,
+            strokeWidth: selectedEdge?.id === e.id ? 3 : APPROVAL_FLOW_EDGE_STYLE.strokeWidth,
+            ...(e.style || {}),
+          },
+        };
+      }),
     };
-  }, [nodes, edges, nodeDataMap, selectedNode, selectedEdge, token.colorPrimary]);
+  }, [nodes, edges, nodeDataMap, selectedNode, selectedEdge, token.colorPrimary, token.colorText, token.colorBgContainer]);
 
   const nodeTypes = useMemo(() => ({
     start: (p: any) => <UniFlowNode {...p} type="start" selected={p.selected} />,
@@ -484,6 +501,22 @@ const ApprovalProcessDesignerPage: React.FC = () => {
     ? edges.filter((e) => e.source === selectedNode.id).length
     : 0;
 
+  const conditionBranchTargets = selectedNode?.type === 'condition'
+    ? edges
+        .filter((e) => e.source === selectedNode.id)
+        .map((e) => {
+          const target = nodes.find((n) => n.id === e.target);
+          const data = {
+            ...(target?.data || {}),
+            ...(nodeDataMap[e.target] || {}),
+          } as { label?: string };
+          return {
+            nodeId: String(e.target),
+            label: String(data.label || e.target || ''),
+          };
+        })
+    : [];
+
   const rightPanel = selectedNode && (selectedNode.type === 'approval' || selectedNode.type === 'cc' || selectedNode.type === 'condition') ? {
     title: t('pages.approval.designer.nodeConfig'),
     children: (
@@ -512,7 +545,11 @@ const ApprovalProcessDesignerPage: React.FC = () => {
         )}
         {selectedNode.type === 'cc' && <CcNodeForm />}
         {selectedNode.type === 'condition' && (
-          <ConditionNodeForm branchCount={conditionBranchCount} fieldOptions={conditionFieldOptions} />
+          <ConditionNodeForm
+            branchCount={conditionBranchCount}
+            fieldOptions={conditionFieldOptions}
+            branchTargets={conditionBranchTargets}
+          />
         )}
       </ProForm>
     )

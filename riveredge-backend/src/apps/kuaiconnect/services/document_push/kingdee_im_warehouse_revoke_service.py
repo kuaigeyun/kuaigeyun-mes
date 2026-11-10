@@ -187,11 +187,14 @@ async def _resolve_operate(
     if api_uuid:
         from core.models.api import API
 
-        api = await API.filter(tenant_id=tenant_id, uuid=api_uuid).first()
-        if api and str(api.path or "").strip():
-            path = str(api.path).strip()
-            validate_im_operate_api_path(path, slot, doc_label=spec.doc_label)
-            return path, api_uuid
+        api = await API.filter(tenant_id=tenant_id, uuid=api_uuid, deleted_at=None).first()
+        if not api or not str(api.path or "").strip():
+            raise BusinessLogicError(
+                f"金蝶{spec.doc_label}{slot} 绑定的接口不存在: {api_uuid}"
+            )
+        path = str(api.path).strip()
+        validate_im_operate_api_path(path, slot, doc_label=spec.doc_label)
+        return path, api_uuid
     default_paths = {
         "withdraw": spec.default_unaudit_path,
         "unsubmit": spec.default_unsubmit_path,
@@ -293,7 +296,7 @@ async def sync_im_warehouse_kingdee_after_withdraw(
             bill_no,
         )
     blocks_local = read_kingdee_push_workflow_bool(
-        config, "remote_withdraw_blocks_local", default=False
+        config, "remote_withdraw_blocks_local", default=True
     )
     from core.services.data.sync_trigger_kind import (
         SYNC_TRIGGER_KIND_TRIGGER,

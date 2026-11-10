@@ -161,11 +161,14 @@ async def _resolve_operate(
     if api_uuid:
         from core.models.api import API
 
-        api = await API.filter(tenant_id=tenant_id, uuid=api_uuid).first()
-        if api and str(api.path or "").strip():
-            path = str(api.path).strip()
-            validate_im_operate_api_path(path, slot, doc_label="采购入库")
-            return path, api_uuid
+        api = await API.filter(tenant_id=tenant_id, uuid=api_uuid, deleted_at=None).first()
+        if not api or not str(api.path or "").strip():
+            raise BusinessLogicError(
+                f"金蝶采购入库{slot} 绑定的接口不存在: {api_uuid}"
+            )
+        path = str(api.path).strip()
+        validate_im_operate_api_path(path, slot, doc_label="采购入库")
+        return path, api_uuid
     default_paths = {
         "withdraw": IM_PURINBILL_BATCH_UNAUDIT_PATH,
         "unsubmit": IM_PURINBILL_BATCH_UNSUBMIT_PATH,
@@ -247,6 +250,13 @@ async def sync_purchase_receipt_kingdee_after_withdraw(
     acting_user_id: int,
 ) -> Optional[str]:
     _ = acting_user_id
+    from apps.kuaizhizao.constants.purchase_order_type import is_service_purchase_order_type
+
+    receipt = await PurchaseReceipt.get_or_none(
+        tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
+    )
+    if receipt and is_service_purchase_order_type(getattr(receipt, "order_type", None)):
+        return None
     relation = await _relation_for_receipt(tenant_id, receipt_id)
     if not relation:
         return None
@@ -267,7 +277,7 @@ async def sync_purchase_receipt_kingdee_after_withdraw(
     )
 
     blocks_local = read_kingdee_push_workflow_bool(
-        config, "remote_withdraw_blocks_local", default=False
+        config, "remote_withdraw_blocks_local", default=True
     )
     from core.services.data.sync_trigger_kind import (
         SYNC_TRIGGER_KIND_TRIGGER,
@@ -308,6 +318,13 @@ async def sync_purchase_receipt_kingdee_after_delete(
     acting_user_id: int,
 ) -> None:
     _ = acting_user_id
+    from apps.kuaizhizao.constants.purchase_order_type import is_service_purchase_order_type
+
+    receipt = await PurchaseReceipt.get_or_none(
+        tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
+    )
+    if receipt and is_service_purchase_order_type(getattr(receipt, "order_type", None)):
+        return
     relation = await _relation_for_receipt(tenant_id, receipt_id)
     if not relation:
         return

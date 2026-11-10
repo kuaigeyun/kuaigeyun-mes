@@ -132,6 +132,41 @@ def compute_purchase_order_header_rollup(
     return total_qty, excl, tax, net, header_rate
 
 
+def purchase_order_line_print_inclusive_amount(
+    order: Any,
+    item: Any,
+    *,
+    amount_places: int = 2,
+) -> Decimal | None:
+    """打印用行含税金额。含税且没有录入单价时返回 None，禁止从未税单价回推。"""
+    from apps.kuaizhizao.utils.document_line_amounts import calc_document_line_amounts
+    from core.utils.amount_precision import quantize_business_amount
+
+    qty = Decimal(str(getattr(item, "ordered_quantity", 0) or 0))
+    stored_unit = Decimal(str(getattr(item, "unit_price", 0) or 0))
+    display_raw = getattr(item, "display_unit_price", None)
+    pct = resolve_purchase_line_tax_rate_percent(
+        line_tax_rate=getattr(item, "tax_rate", None),
+        header_tax_rate=getattr(order, "tax_rate", None),
+    )
+    header_price_type = str(getattr(order, "price_type", None) or "tax_exclusive")
+    if header_price_type == "tax_inclusive":
+        if display_raw is None:
+            if qty > 0 and stored_unit > 0:
+                return None
+            return Decimal("0")
+        _, _, incl = calc_document_line_amounts(
+            qty, Decimal(str(display_raw)), pct, "tax_inclusive", amount_places
+        )
+    elif qty > 0 and stored_unit > 0:
+        _, _, incl = calc_document_line_amounts(
+            qty, stored_unit, pct, "tax_exclusive", amount_places
+        )
+    else:
+        incl = Decimal("0")
+    return quantize_business_amount(incl, amount_places)
+
+
 def purchase_order_header_out_of_sync(
     order: Any,
     *,

@@ -1392,7 +1392,6 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                 exchange_rate=getattr(notice, "exchange_rate", None) or Decimal("1"),
                 items=delivery_items,
                 status="待出库",
-                review_status="已通过",
             )
             delivery = await delivery_service.create_sales_delivery(
                 tenant_id=tenant_id,
@@ -1400,8 +1399,14 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                 created_by=notified_by,
                 require_batch_serial_on_create=False,
             )
-            delivery = await delivery_service._submit_sales_delivery_after_document_push(
-                tenant_id, int(delivery.id), notified_by
+            push_mode = None
+            if notify_data is not None:
+                push_mode = getattr(notify_data, "push_mode", None)
+            delivery = await delivery_service._finalize_sales_delivery_after_document_push(
+                tenant_id,
+                int(delivery.id),
+                notified_by,
+                push_mode=push_mode,
             )
             created_deliveries.append(delivery)
 

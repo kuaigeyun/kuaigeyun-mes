@@ -4,11 +4,17 @@ import pytest
 
 from apps.kuaizhizao.constants.purchase_order_type import (
     PURCHASE_ORDER_TYPE_ASSET,
+    PURCHASE_ORDER_TYPE_SERVICE,
     PURCHASE_ORDER_TYPE_STANDARD,
     assert_purchase_order_type_matches_material_categories,
+    is_service_purchase_order_type,
     normalize_purchase_order_type,
 )
-from apps.master_data.constants.material_inventory_category import INVENTORY_CATEGORY_ASSET
+from apps.master_data.constants.material_inventory_category import (
+    INVENTORY_CATEGORY_ASSET,
+    INVENTORY_CATEGORY_SERVICE,
+)
+from apps.master_data.constants.material_source_type import SOURCE_TYPE_SERVICE
 from infra.exceptions.exceptions import BusinessLogicError, ValidationError
 
 
@@ -34,5 +40,47 @@ def test_standard_type_rejects_asset_line():
             PURCHASE_ORDER_TYPE_STANDARD,
             {INVENTORY_CATEGORY_ASSET},
         )
+
+
+def test_service_type_requires_service_materials():
+    assert_purchase_order_type_matches_material_categories(
+        PURCHASE_ORDER_TYPE_SERVICE,
+        {INVENTORY_CATEGORY_SERVICE},
+    )
+
+
+def test_service_type_rejects_stock_line():
+    with pytest.raises(BusinessLogicError):
+        assert_purchase_order_type_matches_material_categories(
+            PURCHASE_ORDER_TYPE_SERVICE,
+            {INVENTORY_CATEGORY_ASSET},
+        )
+
+
+def test_service_type_accepts_service_source_without_inventory_category():
+    assert_purchase_order_type_matches_material_categories(
+        PURCHASE_ORDER_TYPE_SERVICE,
+        {(None, SOURCE_TYPE_SERVICE)},
+    )
+
+
+def test_service_type_rejects_uncategorized_buy_material():
+    with pytest.raises(BusinessLogicError):
+        assert_purchase_order_type_matches_material_categories(
+            PURCHASE_ORDER_TYPE_SERVICE,
+            {(None, "Buy")},
+        )
+
+
+def test_standard_type_allows_empty_inventory_category():
+    assert_purchase_order_type_matches_material_categories(
+        PURCHASE_ORDER_TYPE_STANDARD,
+        {None},
+    )
+
+
+def test_is_service_purchase_order_type():
+    assert is_service_purchase_order_type(PURCHASE_ORDER_TYPE_SERVICE)
+    assert not is_service_purchase_order_type(PURCHASE_ORDER_TYPE_STANDARD)
 
 

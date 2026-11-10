@@ -3886,8 +3886,8 @@ class DemandComputationService(AppBaseService):
 
     @staticmethod
     def resolve_default_work_order_granularity(computation: DemandComputation) -> str:
-        if computation.demand_item_bom_trees:
-            return "grouped"
+        """下推面板默认「独立工单」；组工单需用户显式选择。"""
+        _ = computation
         return "individual"
 
     async def count_pushable_demand_lines_for_work_order_group(
@@ -6003,7 +6003,7 @@ class DemandComputationService(AppBaseService):
         items: List[DemandComputationItem],
         *,
         generate_mode: str = "work_order_only",
-        work_order_granularity: str = "grouped",
+        work_order_granularity: str = "individual",
     ) -> List[Dict[str, Any]]:
         """按与 generate_orders 一致的规则构建工单加载预览明细（数量三列）。"""
         from apps.kuaizhizao.services.work_order_group_service import WorkOrderGroupService
@@ -6779,15 +6779,12 @@ class DemandComputationService(AppBaseService):
         if purchase == "requisition":
             from apps.kuaizhizao.services.document_push_pull_service import DocumentPushPullService
 
-            push_params: Optional[Dict[str, Any]] = None
+            push_params: Dict[str, Any] = {"push_mode": resolved_push_mode}
             if purchase_requisition_item_ids is not None:
-                push_params = {
-                    "selected_item_ids": [
-                        int(i) for i in purchase_requisition_item_ids if i is not None
-                    ],
-                }
+                push_params["selected_item_ids"] = [
+                    int(i) for i in purchase_requisition_item_ids if i is not None
+                ]
             if include_sales_order_attachments:
-                push_params = push_params or {}
                 push_params["include_sales_order_attachments"] = True
 
             push_service = DocumentPushPullService()

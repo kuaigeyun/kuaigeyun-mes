@@ -974,6 +974,33 @@ class DocumentPrintService:
         """
         i18n = await PrintLocalization.for_tenant(tenant_id)
         document_data = await self._get_document_data(tenant_id, document_type, document_id, i18n=i18n)
+        if document_type == "purchase_requisition":
+            try:
+                from apps.kuaizhizao.services.print_template_presets import (
+                    upgrade_purchase_requisition_print_line_no,
+                )
+
+                await upgrade_purchase_requisition_print_line_no(tenant_id)
+            except Exception as e:
+                logger.warning("采购申请打印补行号失败 tenant={}: {}", tenant_id, e)
+        if document_type == "purchase_order":
+            try:
+                from apps.kuaizhizao.services.print_template_presets import (
+                    upgrade_purchase_order_print_tax_inclusive_amount,
+                )
+
+                await upgrade_purchase_order_print_tax_inclusive_amount(tenant_id)
+            except Exception as e:
+                logger.warning("采购订单打印补含税金额失败 tenant={}: {}", tenant_id, e)
+        if document_type == "quotation":
+            try:
+                from apps.kuaizhizao.services.print_template_presets import (
+                    upgrade_quotation_print_valid_until,
+                )
+
+                await upgrade_quotation_print_valid_until(tenant_id)
+            except Exception as e:
+                logger.warning("报价单打印补有效期失败 tenant={}: {}", tenant_id, e)
         return await self._render_prepared_document(
             tenant_id=tenant_id,
             document_type=document_type,
@@ -1873,25 +1900,49 @@ class DocumentPrintService:
         self, order: PurchaseOrder, i18n: PrintLocalization
     ) -> Dict[str, Any]:
         """格式化采购单数据"""
+        from apps.kuaizhizao.finance.services.purchase_settlement import (
+            purchase_order_line_print_inclusive_amount,
+        )
+
+        fmt = await self._resolve_print_numeric_formatters(order.tenant_id)
+        fmt_amount = fmt["fmt_amount"]
+        amount_places = int(fmt["amount_decimal_places"])
         items = await PurchaseOrderItem.filter(
             tenant_id=order.tenant_id, order_id=order.id
-        ).all()
-        items_data = [
-            {
-                "material_code": i.material_code,
-                "material_name": i.material_name,
-                "material_spec": i.material_spec,
-                "material_unit": i.unit,
-                "ordered_quantity": str(i.ordered_quantity),
-                "unit_price": str(i.unit_price),
-                "total_amount": str(i.total_price),
-                "received_quantity": str(i.received_quantity),
-                "outstanding_quantity": str(i.outstanding_quantity),
-                "required_date": to_api_isoformat(i.required_date) if i.required_date else None,
-                "notes": i.notes,
-            }
-            for i in items
-        ]
+        ).order_by("id").all()
+        items_data = []
+        line_inclusive_amounts: list[Decimal] = []
+        missing_inclusive = False
+        for i in items:
+            inclusive = purchase_order_line_print_inclusive_amount(
+                order, i, amount_places=amount_places
+            )
+            if inclusive is None:
+                missing_inclusive = True
+                inclusive_text = ""
+            else:
+                line_inclusive_amounts.append(inclusive)
+                inclusive_text = fmt_amount(inclusive)
+            items_data.append(
+                {
+                    "material_code": i.material_code,
+                    "material_name": i.material_name,
+                    "material_spec": i.material_spec,
+                    "material_unit": i.unit,
+                    "ordered_quantity": str(i.ordered_quantity),
+                    "unit_price": str(i.unit_price),
+                    "total_amount": str(i.total_price),
+                    "tax_inclusive_amount": inclusive_text,
+                    "received_quantity": str(i.received_quantity),
+                    "outstanding_quantity": str(i.outstanding_quantity),
+                    "required_date": to_api_isoformat(i.required_date) if i.required_date else None,
+                    "notes": i.notes,
+                }
+            )
+        if missing_inclusive:
+            header_inclusive = Decimal(str(getattr(order, "net_amount", 0) or 0))
+        else:
+            header_inclusive = sum(line_inclusive_amounts, Decimal("0"))
         header_required_date = (
             to_api_isoformat(order.delivery_date) if order.delivery_date else None
         )
@@ -1923,6 +1974,7 @@ class DocumentPrintService:
             "delivery_date": header_required_date,
             "required_date": header_required_date,
             "total_amount": str(order.total_amount),
+            "tax_inclusive_amount": str(header_inclusive),
             "status": status_label,
             "status_code": order.status,
             "created_at": to_api_isoformat(order.created_at) if order.created_at else None,
@@ -1954,7 +2006,7 @@ class DocumentPrintService:
         """格式化采购申请打印数据"""
         items = await PurchaseRequisitionItem.filter(
             tenant_id=requisition.tenant_id, requisition_id=requisition.id
-        ).all()
+        ).order_by("id").all()
         supplier_ids = {int(i.supplier_id) for i in items if i.supplier_id}
         supplier_by_id: Dict[int, str] = {}
         if supplier_ids:
@@ -1967,6 +2019,7 @@ class DocumentPrintService:
 
         items_data = [
             {
+                "line_no": index,
                 "material_code": i.material_code,
                 "material_name": i.material_name,
                 "material_spec": i.material_spec or "",
@@ -1977,7 +2030,7 @@ class DocumentPrintService:
                 "supplier_name": supplier_by_id.get(int(i.supplier_id), "") if i.supplier_id else "",
                 "notes": i.notes or "",
             }
-            for i in items
+            for index, i in enumerate(items, start=1)
         ]
         return {
             "document_type": "purchase_requisition",

@@ -57,6 +57,7 @@ export interface PurchaseRequisitionItem {
 export interface PurchaseRequisition {
   id?: number;
   requisition_code?: string;
+  order_type?: string;
   requisition_name?: string;
   status?: string;
   applicant_id?: number;

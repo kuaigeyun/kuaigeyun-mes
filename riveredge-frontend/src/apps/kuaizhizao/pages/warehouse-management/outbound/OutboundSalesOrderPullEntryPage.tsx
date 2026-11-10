@@ -197,6 +197,18 @@ const OutboundSalesOrderPullEntryPage: React.FC = () => {
         render: (v: number | undefined) => Number(v ?? 0),
       },
       {
+        title: t('app.kuaizhizao.warehouseCommon.colUnitPrice'),
+        dataIndex: 'unit_price',
+        width: 100,
+        align: 'right' as const,
+      },
+      {
+        title: t('app.kuaizhizao.salesOrder.taxRate'),
+        dataIndex: 'tax_rate',
+        width: 80,
+        align: 'right' as const,
+      },
+      {
         title: t('app.kuaizhizao.salesOrder.colShippableQty'),
         key: 'max_push',
         width: 100,

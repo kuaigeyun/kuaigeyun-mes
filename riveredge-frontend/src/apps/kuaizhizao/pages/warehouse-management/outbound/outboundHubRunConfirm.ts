@@ -6,6 +6,7 @@ import type { OutboundHubOrder, OutboundIssueType } from './outboundHubTypes';
 import {
   buildOutboundConfirmPayloadFromDetail,
   enrichOutboundDetailLinesWithHeaderWarehouse,
+  hydrateOutboundDetailLinesDefaultBatch,
   hydrateOutboundDetailLinesDefaultLocation,
   resolveOutboundConfirmLineQuantity,
   validateOutboundDetailBeforeConfirm,
@@ -119,6 +120,13 @@ async function loadBatchOptionsForConfirmLines(
   return batchOptionsByKey;
 }
 
+function readExternalPushMessage(resp: unknown): string | undefined {
+  if (!resp || typeof resp !== 'object') return undefined;
+  const msg = (resp as { external_push_message?: unknown }).external_push_message;
+  const text = typeof msg === 'string' ? msg.trim() : '';
+  return text || undefined;
+}
+
 async function validateOutboundDetailForHubConfirm(options: {
   t: TFunction;
   outboundType: OutboundIssueType;
@@ -127,13 +135,22 @@ async function validateOutboundDetailForHubConfirm(options: {
 }): Promise<Record<string, unknown>> {
   const { t, outboundType, detail, trackingFlags } = options;
   const headerWhId = Number(detail.warehouse_id ?? 0);
-  const items = await hydrateOutboundDetailLinesDefaultLocation(
+  let items = await hydrateOutboundDetailLinesDefaultLocation(
     enrichOutboundDetailLinesWithHeaderWarehouse(detail),
   );
   const materialById = await prefetchMaterialsForLines(items);
   const materialMeta = await loadConfirmPreviewMaterialMeta(items, materialById);
   const lineBatchKey = (materialId: number, warehouseId: number) => `${materialId}:${warehouseId}`;
   const batchOptionsByKey = await loadBatchOptionsForConfirmLines(outboundType, items, headerWhId);
+  items = hydrateOutboundDetailLinesDefaultBatch({
+    outboundType,
+    lines: items,
+    materialMeta,
+    trackingFlags,
+    batchOptionsByKey,
+    lineBatchKey,
+    headerWarehouseId: headerWhId,
+  });
   await validateOutboundDetailBeforeConfirm(
     t,
     outboundType,
@@ -151,7 +168,7 @@ export async function runOutboundHubConfirmFromRecord(options: {
   t: TFunction;
   record: OutboundHubOrder;
   trackingFlags: WarehouseTrackingFlags;
-}): Promise<void> {
+}): Promise<{ externalPushMessage?: string }> {
   const { t, record, trackingFlags } = options;
   const outboundType = record.outbound_type;
   if (!record.id || !outboundType) {
@@ -169,8 +186,8 @@ export async function runOutboundHubConfirmFromRecord(options: {
       throw new Error(t('app.kuaizhizao.warehouseOutbound.msg.loadDetailFailed'));
     }
     await validateOutboundDetailForHubConfirm({ t, outboundType, detail, trackingFlags });
-    await warehouseApi.purchaseReturn.confirm(id);
-    return;
+    const resp = await warehouseApi.purchaseReturn.confirm(id);
+    return { externalPushMessage: readExternalPushMessage(resp) };
   }
 
   if (outboundType === 'sales_delivery') {
@@ -202,20 +219,20 @@ export async function runOutboundHubConfirmFromRecord(options: {
   );
 
   if (outboundType === 'production_picking') {
-    await warehouseApi.productionPicking.confirm(id, payload);
-    return;
+    const resp = await warehouseApi.productionPicking.confirm(id, payload);
+    return { externalPushMessage: readExternalPushMessage(resp) };
   }
   if (outboundType === 'sales_delivery') {
-    await warehouseApi.salesDelivery.confirm(id, payload);
-    return;
+    const resp = await warehouseApi.salesDelivery.confirm(id, payload);
+    return { externalPushMessage: readExternalPushMessage(resp) };
   }
   if (outboundType === 'other_outbound') {
-    await warehouseApi.otherOutbound.confirm(id, payload);
-    return;
+    const resp = await warehouseApi.otherOutbound.confirm(id, payload);
+    return { externalPushMessage: readExternalPushMessage(resp) };
   }
   if (outboundType === 'material_borrow') {
-    await warehouseApi.materialBorrow.confirm(id, payload);
-    return;
+    const resp = await warehouseApi.materialBorrow.confirm(id, payload);
+    return { externalPushMessage: readExternalPushMessage(resp) };
   }
   throw new Error(t('app.kuaizhizao.warehouseOutbound.confirm.typeNotSupported'));
 }

@@ -120,6 +120,18 @@ type PickLine = {
   isNonBomExtra?: boolean;
 };
 
+/** 选仓后默认本次发料：按 BOM 待领（需求−已领），不灌超发上限；超发仍可手调至可领上限 */
+function defaultIssueQuantityForLine(row: PickLine): number {
+  if (row.isNonBomExtra) return Number(row.issueQuantity || 0);
+  const pending = Number(row.pendingQuantity || 0);
+  if (!(pending > 0)) return 0;
+  const bomRemain = Math.max(
+    0,
+    Number(row.requiredQuantity || 0) - Number(row.pickedQuantity || 0),
+  );
+  return Math.min(pending, bomRemain);
+}
+
 function lineBatchKey(materialId: number, warehouseId?: number): string {
   return `${materialId}_${warehouseId ?? 0}`;
 }
@@ -244,14 +256,14 @@ const OutboundWorkOrderPullEntryPage: React.FC = () => {
       });
       return next;
     });
-    // 选仓后：本次发料仍为 0 时填可领数量（非 BOM 总需求，避免把已领部分再发一次）
+    // 选仓后：本次发料仍为 0 时填 BOM 待领（不灌超发上限，避免默认高于需求数量）
     setPickLines((prev) =>
       prev.map((row) => {
         if (!idSet.has(row.materialId)) return row;
         if (Number(row.issueQuantity || 0) > 0) return row;
-        const pending = Number(row.pendingQuantity || 0);
-        if (pending <= 0) return row;
-        return { ...row, issueQuantity: pending };
+        const next = defaultIssueQuantityForLine(row);
+        if (next <= 0) return row;
+        return { ...row, issueQuantity: next };
       }),
     );
   }, []);

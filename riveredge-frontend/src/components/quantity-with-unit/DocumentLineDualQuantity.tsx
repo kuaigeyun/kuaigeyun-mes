@@ -6,6 +6,7 @@ import {
   findMaterialAuxUnitRow,
   resolveAuxUnitForScenario,
   shouldShowDualQuantityEntry,
+  coerceDocumentLineQuantity,
   syncDualQuantitiesFixed,
   syncDualQuantitiesFloating,
   type DocumentDualQuantityValue,
@@ -54,19 +55,19 @@ export const DocumentLineDualQuantity: React.FC<DocumentLineDualQuantityProps> =
   const floating = isFloatingMaterialUnit(auxRow);
   const showDual = shouldShowDualQuantityEntry(material, scenario);
 
-  const lineQty =
-    (value?.quantity as number | null | undefined) ??
-    (value?.[quantityField] as number | null | undefined);
+  const lineQty = coerceDocumentLineQuantity(value?.quantity ?? value?.[quantityField]);
   const lineUnit = String(
     value?.material_unit ?? value?.[unitField] ?? auxUnit,
   ).trim();
 
   const emit = useCallback(
     (next: DocumentDualQuantityValue) => {
+      const qty = coerceDocumentLineQuantity(next.quantity);
       onChange?.({
         ...value,
         ...next,
-        [quantityField]: next.quantity,
+        quantity: qty,
+        [quantityField]: qty,
         [unitField]: next.material_unit,
       });
     },
@@ -77,7 +78,7 @@ export const DocumentLineDualQuantity: React.FC<DocumentLineDualQuantityProps> =
     (next: { quantity?: number | null; unit?: string }) => {
       let merged: DocumentDualQuantityValue = {
         ...value,
-        quantity: next.quantity ?? undefined,
+        quantity: coerceDocumentLineQuantity(next.quantity),
         material_unit: next.unit ?? lineUnit,
         aux_unit: value?.aux_unit ?? auxUnit,
       };
@@ -98,7 +99,7 @@ export const DocumentLineDualQuantity: React.FC<DocumentLineDualQuantityProps> =
     (auxQty: number | null) => {
       let merged: DocumentDualQuantityValue = {
         ...value,
-        quantity: lineQty as number | undefined,
+        quantity: lineQty,
         material_unit: lineUnit || baseUnit,
         aux_quantity: auxQty ?? undefined,
         aux_unit: auxUnit,
@@ -199,7 +200,7 @@ export const DocumentLineDualQuantity: React.FC<DocumentLineDualQuantityProps> =
   ]);
 
   const auxEnabled = showDual && Boolean(baseUnit) && Boolean(auxUnit);
-  const primaryBaseQty = Number(value?.quantity ?? lineQty);
+  const primaryBaseQty = lineQty;
   const scenarioUnit = String(resolveMaterialScenarioUnit(material, scenario) || '').trim();
   const primaryUnitLabel = lineUnit || scenarioUnit;
 
@@ -235,7 +236,7 @@ export const DocumentLineDualQuantity: React.FC<DocumentLineDualQuantityProps> =
     )
   ) : (
     <UniInputNumber
-      value={Number.isFinite(primaryBaseQty) ? primaryBaseQty : undefined}
+      value={primaryBaseQty != null && Number.isFinite(primaryBaseQty) ? primaryBaseQty : undefined}
       onChange={handleBaseQtyChange}
       min={0}
       precision={quantityPrecision}

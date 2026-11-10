@@ -7151,6 +7151,7 @@ class SalesOrderService:
                     "material_name": material_name,
                     "quantity": float(order_qty),
                     "pushed_quantity": float(delivered_qty),
+                    "base_push_quantity": float(base_push),
                     "max_push_quantity": float(max_push_qty),
                     "over_issue_tolerance_pct": float(issue_pct),
                     "delivery_date": str(it.delivery_date) if it.delivery_date else None,
@@ -7171,7 +7172,7 @@ class SalesOrderService:
             "target_type": "shipment_notice",
             "summary": f"请选择本次要通知发货的产品与数量（共 {pushable_count} 条可发货明细）",
             "items": preview_items,
-            "tip": "请为每行选择出库仓库；系统将按所选数量生成发货通知单，并自动通知仓库生成销售出库。",
+            "tip": "请为每行选择出库仓库；本次发货数量默认按订单可发量，可发货上限含超发容差，可按需调高。确认后生成发货通知并通知仓库。",
             "line_warehouse_required": True,
         }
 
@@ -7241,6 +7242,7 @@ class SalesOrderService:
                     "material_name": material_name,
                     "quantity": float(order_qty),
                     "pushed_quantity": float(delivered_qty),
+                    "base_push_quantity": float(base_push),
                     "max_push_quantity": float(max_push_qty),
                     "over_issue_tolerance_pct": float(issue_pct),
                     "delivery_date": str(it.delivery_date) if it.delivery_date else None,
@@ -7259,7 +7261,7 @@ class SalesOrderService:
             "target_type": "sales_delivery",
             "summary": f"请选择本次要下推的出库明细（{pushable_count}/{len(preview_items)} 行可下推）",
             "items": preview_items,
-            "tip": "请为每行选择出库仓库；确认后将按所选明细与数量生成销售出库单。",
+            "tip": "请为每行选择出库仓库；本次出库数量默认按订单可发量，可下推上限含超发容差，可按需调高。",
             "line_warehouse_required": True,
         }
 

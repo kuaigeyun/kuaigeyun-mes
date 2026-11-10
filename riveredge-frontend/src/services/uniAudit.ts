@@ -13,7 +13,7 @@ export interface SubmitInitiatorBranchHint {
   required: boolean;
   /** 设计器勾选的默认分支下标；未设置时不预选 */
   default_index?: number | null;
-  branches: Array<{ index: number; label: string; is_default?: boolean }>;
+  branches: Array<{ index: number; label: string; is_default?: boolean; target_label?: string }>;
 }
 
 export interface SubmitInitiatorRequirements {

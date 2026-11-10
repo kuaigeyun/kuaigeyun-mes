@@ -324,9 +324,11 @@ _TABLE_COLUMNS: dict[str, list[dict[str, str]]] = {
         ("采购数量", "ordered_quantity"),
         ("单价", "unit_price"),
         ("金额", "total_amount"),
+        ("含税金额", "tax_inclusive_amount"),
         ("备注", "notes"),
     ),
     "purchase_requisition": _col(
+        ("行号", "line_no"),
         ("物料编号", "material_code"),
         ("物料名称", "material_name"),
         ("规格", "material_spec"),
@@ -440,7 +442,7 @@ DOCUMENT_LAYOUTS: dict[str, DocumentLayout] = {
             ("客户联系人", "customer_contact"),
             ("客户电话", "customer_phone"),
             ("报价日期", "quotation_date"),
-            ("有效期至", "valid_until"),
+            ("报价有效期", "valid_until"),
             ("销售员", "salesman_name"),
             ("付款条件", "payment_terms"),
             ("发货方式", "shipping_method"),
@@ -841,9 +843,12 @@ def build_designer_schema(layout: DocumentLayout) -> dict[str, Any]:
     if columns:
         blocks.extend([_section_title("明细"), _detail_table(layout.table_collection, columns)])
     if layout.show_totals:
+        totals_text = "总数量：{{ total_quantity | number }}    总金额：{{ total_amount | money }}"
+        if layout.document_type == "purchase_order":
+            totals_text += "    含税金额：{{ tax_inclusive_amount | money }}"
         blocks.append(
             _text(
-                "总数量：{{ total_quantity | number }}    总金额：{{ total_amount | money }}",
+                totals_text,
                 style={"textAlign": "right", "fontSize": "11px", "fontWeight": "600"},
             )
         )

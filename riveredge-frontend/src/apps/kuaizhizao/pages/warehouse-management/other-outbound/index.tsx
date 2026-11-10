@@ -641,12 +641,15 @@ const OtherOutboundPage: React.FC = () => {
     async (record: OtherOutbound) => {
       if (record.id == null) return;
       try {
-        await runOutboundHubConfirmFromRecord({
+        const confirmed = await runOutboundHubConfirmFromRecord({
           t,
           record: { id: record.id, outbound_type: 'other_outbound' },
           trackingFlags,
         });
         messageApi.success(t('app.kuaizhizao.warehouseOutbound.confirm.success'));
+        if (confirmed.externalPushMessage) {
+          messageApi.warning(confirmed.externalPushMessage);
+        }
         invalidateMenuBadgeCounts();
         actionRef.current?.reload();
       } catch (error: unknown) {

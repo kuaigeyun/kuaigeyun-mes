@@ -457,8 +457,11 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   const executeStoredOutboundConfirm = useCallback(
     async (record: OutboundOrder) => {
       try {
-        await runOutboundHubConfirmFromRecord({ t, record, trackingFlags });
+        const confirmed = await runOutboundHubConfirmFromRecord({ t, record, trackingFlags });
         messageApi.success(t('app.kuaizhizao.warehouseOutbound.confirm.success'));
+        if (confirmed.externalPushMessage) {
+          messageApi.warning(confirmed.externalPushMessage);
+        }
         invalidateMenuBadgeCounts();
         await actionRef.current?.reload?.();
         if (currentOrder?.id === record.id && currentOrder?.outbound_type === record.outbound_type) {

@@ -17,6 +17,7 @@ import {
 import { UniLifecycleStepper } from '../../../../../../components/uni-lifecycle';
 import { DocumentTrackingTimelineBody, useDocumentTracking } from '../../../../../../components/document-tracking-panel';
 import { alignDescriptionColumns } from '../../../sales-management/shared/documentFieldAlignment';
+import { resolveSystemDictionaryItemLabel } from '../../../../../../utils/systemDictionaryI18n';
 import {
   formatCurrencyAmount,
   formatDateBySiteSetting,
@@ -228,10 +229,13 @@ export const InboundDetailDrawer: React.FC<InboundDetailDrawerProps> = ({
                   const raw = String(
                     (record as { order_type?: string }).order_type ?? '标准采购',
                   ).trim();
-                  if (raw === '资产采购') {
-                    return t('app.kuaizhizao.purchaseReceipt.orderTypeAsset');
-                  }
-                  return t('app.kuaizhizao.purchaseReceipt.orderTypeStandard');
+                  return (
+                    resolveSystemDictionaryItemLabel(
+                      'ORDER_TYPE',
+                      { value: raw, label: raw, is_system_managed: true },
+                      t,
+                    ) || raw
+                  );
                 },
               },
               {

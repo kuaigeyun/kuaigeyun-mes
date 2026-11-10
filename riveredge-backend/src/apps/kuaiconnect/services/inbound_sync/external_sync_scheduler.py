@@ -42,7 +42,11 @@ from apps.master_data.models.master_data_sync_binding import (
 
     CustomerSyncBinding,
 
+    MaterialBatchManageSyncBinding,
+
     MaterialGroupSyncBinding,
+
+    MaterialMultiUnitSyncBinding,
 
     MaterialSyncBinding,
 
@@ -60,7 +64,15 @@ from apps.master_data.schemas.master_data_sync import MasterDataSyncFromSourceRe
 
 from apps.kuaiconnect.services.inbound_sync.customer_sync_service import CustomerSyncService
 
+from apps.kuaiconnect.services.inbound_sync.material_batch_manage_sync_service import (
+    MaterialBatchManageSyncService,
+)
+
 from apps.kuaiconnect.services.inbound_sync.material_group_sync_service import MaterialGroupSyncService
+
+from apps.kuaiconnect.services.inbound_sync.material_multi_unit_sync_service import (
+    MaterialMultiUnitSyncService,
+)
 
 from apps.kuaiconnect.services.inbound_sync.material_sync_service import MaterialSyncService
 
@@ -177,6 +189,10 @@ class ExternalSyncSchedulerService:
 
             "material": 0,
 
+            "material_multi_unit": 0,
+
+            "material_batch_manage": 0,
+
             "customer": 0,
 
             "supplier": 0,
@@ -204,6 +220,10 @@ class ExternalSyncSchedulerService:
             MaterialGroupSyncBinding,
 
             MaterialSyncBinding,
+
+            MaterialMultiUnitSyncBinding,
+
+            MaterialBatchManageSyncBinding,
 
             CustomerSyncBinding,
 
@@ -244,6 +264,8 @@ class ExternalSyncSchedulerService:
             "unit": 0,
             "group": 0,
             "material": 0,
+            "material_multi_unit": 0,
+            "material_batch_manage": 0,
             "customer": 0,
             "supplier": 0,
             "warehouse": 0,
@@ -262,7 +284,7 @@ class ExternalSyncSchedulerService:
 
     async def _run_tenant(cls, tenant_id: int, stats: dict[str, int]) -> None:
 
-        # 单位 → 分组 → 物料 → 客户 → 供应商 → 仓库 → 销售订单 → 采购订单 → 生产工单
+        # 单位 → 分组 → 物料 → 多单位 → 批号管理 → 客户 → 供应商 → 仓库 → 销售订单 → 采购订单 → 生产工单
 
         await cls._run_master(
 
@@ -311,6 +333,38 @@ class ExternalSyncSchedulerService:
             require_user=False,
 
             skip_prerequisite=True,
+
+        )
+
+        await cls._run_master(
+
+            tenant_id,
+
+            MaterialMultiUnitSyncBinding,
+
+            MaterialMultiUnitSyncService(),
+
+            "material_multi_unit",
+
+            stats,
+
+            require_user=False,
+
+        )
+
+        await cls._run_master(
+
+            tenant_id,
+
+            MaterialBatchManageSyncBinding,
+
+            MaterialBatchManageSyncService(),
+
+            "material_batch_manage",
+
+            stats,
+
+            require_user=False,
 
         )
 

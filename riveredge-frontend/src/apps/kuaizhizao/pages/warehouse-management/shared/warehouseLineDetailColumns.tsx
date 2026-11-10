@@ -399,7 +399,7 @@ export function buildOutboundHubDetailLineColumns(
   }
 
   if (outboundType === 'sales_delivery') {
-    return appendWarehouseLineAmountColumns(
+    const withAmount = appendWarehouseLineAmountColumns(
       filterWarehouseTrackingColumns(
         [
           { title: t('app.kuaizhizao.warehouseOutbound.col.materialCode'), dataIndex: 'material_code', width: 120 },
@@ -425,6 +425,21 @@ export function buildOutboundHubDetailLineColumns(
       showAmount,
       -2,
     );
+    if (showAmount) {
+      const priceIdx = withAmount.findIndex((col) => col.dataIndex === 'unit_price');
+      const taxCol = {
+        title: t('app.kuaizhizao.salesOrder.taxRate'),
+        dataIndex: 'tax_rate',
+        width: 80,
+        align: 'right' as const,
+      };
+      if (priceIdx >= 0) {
+        withAmount.splice(priceIdx, 0, taxCol);
+      } else {
+        withAmount.push(taxCol);
+      }
+    }
+    return withAmount;
   }
 
   return filterWarehouseTrackingColumns(

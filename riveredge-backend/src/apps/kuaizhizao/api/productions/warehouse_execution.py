@@ -4243,6 +4243,7 @@ async def pull_sales_deliveries_from_sales_order_items(
             sales_order_id=oid,
         )
     try:
+        push_mode = request.get("push_mode")
         return await SalesDeliveryService().create_sales_deliveries_from_sales_order_items(
             tenant_id=tenant_id,
             item_ids=selected_ids,
@@ -4250,6 +4251,7 @@ async def pull_sales_deliveries_from_sales_order_items(
             delivery_quantities=delivery_quantities,
             line_warehouses=line_warehouses,
             line_location_ids=line_location_ids,
+            push_mode=str(push_mode).strip() if push_mode is not None else None,
         )
     except NotFoundError as e:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(e))
@@ -4315,11 +4317,13 @@ async def pull_sales_deliveries_from_shipment_notice_items(
             except (TypeError, ValueError):
                 continue
     try:
+        push_mode = request.get("push_mode")
         return await SalesDeliveryService().create_sales_deliveries_from_notice_items(
             tenant_id=tenant_id,
             item_ids=selected_ids,
             created_by=current_user.id,
             line_warehouses=line_warehouses,
+            push_mode=str(push_mode).strip() if push_mode is not None else None,
         )
     except NotFoundError as e:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(e))

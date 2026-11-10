@@ -359,9 +359,16 @@ export const CcNodeForm: React.FC = () => {
   );
 };
 
+interface ConditionBranchTarget {
+  nodeId: string;
+  label: string;
+}
+
 interface ConditionNodeFormProps {
   branchCount: number;
   fieldOptions: { label: string; value: string }[];
+  /** 与出边顺序一致，第 i 条分支名称对应第 i 个下游节点 */
+  branchTargets?: ConditionBranchTarget[];
 }
 
 /**
@@ -393,7 +400,11 @@ const ConditionDefaultBranchSwitch: React.FC<{ index: number }> = ({ index }) =>
   );
 };
 
-export const ConditionNodeForm: React.FC<ConditionNodeFormProps> = ({ branchCount, fieldOptions }) => {
+export const ConditionNodeForm: React.FC<ConditionNodeFormProps> = ({
+  branchCount,
+  fieldOptions,
+  branchTargets = [],
+}) => {
   const { t } = useTranslation();
   const { token } = theme.useToken();
   const routeModeOptions = [
@@ -492,11 +503,23 @@ export const ConditionNodeForm: React.FC<ConditionNodeFormProps> = ({ branchCoun
                       label={t('pages.approval.designer.branchName')}
                       rules={[{ required: true, message: t('pages.approval.designer.branchNameRequired') }]}
                     />
+                    <div style={{ marginBottom: token.marginSM }}>
+                      <div style={{ marginBottom: 4, color: token.colorTextSecondary }}>
+                        {t('pages.approval.designer.branchTarget')}
+                      </div>
+                      <div>{branchTargets[index]?.label || ''}</div>
+                    </div>
                     <ConditionDefaultBranchSwitch index={index} />
                   </>
                 ) : (
                   <>
                     <ProFormText name="label" label={t('pages.approval.designer.branchName')} />
+                    <div style={{ marginBottom: token.marginSM }}>
+                      <div style={{ marginBottom: 4, color: token.colorTextSecondary }}>
+                        {t('pages.approval.designer.branchTarget')}
+                      </div>
+                      <div>{branchTargets[index]?.label || ''}</div>
+                    </div>
                     <ProFormSwitch
                       name="else"
                       label={t('pages.approval.designer.conditionElseBranch')}

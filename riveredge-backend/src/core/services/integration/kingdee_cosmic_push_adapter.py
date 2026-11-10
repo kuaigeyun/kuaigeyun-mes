@@ -45,7 +45,7 @@ def _format_kingdee_cosmic_http_error(
     return (
         f"{head}。"
         "常见原因：开放平台未发布或未对第三方应用授权该 API；"
-        "或数据互通误绑了新增 add/add2 接口而非 batchUnaudit/batchUnsubmit/batchDelete。"
+        "或数据互通误绑了新增 add/add2 接口而非 batchUnaudit/batchUnSubmit/batchDelete。"
         "请在接口库加载对应批量 operate 预设，在苍穹发布后在接口管理测试通过，再重试撤回。"
     )
 

@@ -53,6 +53,6 @@ def test_idempotent_unaudit_kingdee_not_audited_state():
 def test_unsubmit_http_404_detect():
     msg = (
         "金蝶苍穹接口返回 HTTP 404（苍穹采购入库单批量撤销提交 "
-        "kapi/v2/im/im_purinbill/batchUnsubmit）"
+        "kapi/v2/im/im_purinbill/batchUnSubmit）"
     )
     assert is_unsubmit_404(Exception(msg)) is True

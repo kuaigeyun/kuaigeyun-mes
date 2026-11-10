@@ -395,10 +395,6 @@ const MaintenancePlansPage: React.FC = () => {
   const handleSubmit = async (values: any): Promise<void> => {
     setSubmitting(true);
     try {
-      if (selectedEquipmentUuids.length === 0) {
-        messageApi.error(t(`${P}.form.equipmentRequired`));
-        throw new Error(t(`${P}.form.equipmentRequired`));
-      }
       const submitData = buildMaintenancePlanSubmitPayload(values, selectedEquipmentUuids);
 
       const editedUuid = isEdit ? currentPlan?.uuid : undefined;

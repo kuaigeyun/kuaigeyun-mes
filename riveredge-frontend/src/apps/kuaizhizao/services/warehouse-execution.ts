@@ -139,6 +139,10 @@ export type SalesDeliveryOrderPullLine = {
   suggested_quantity?: number;
   pushed_quantity?: number;
   remaining_quantity?: number;
+  unit_price?: number;
+  tax_rate?: number;
+  price_type?: string;
+  line_amount?: number;
   required_date?: string | null;
 };
 
@@ -843,6 +847,7 @@ export const warehouseApi = {
       options?: {
         lineWarehouses?: Record<number, number>;
         lineLocationIds?: Record<number, number>;
+        pushMode?: 'draft' | 'confirm';
       },
     ): Promise<{
       success: boolean;
@@ -862,6 +867,7 @@ export const warehouseApi = {
           ...(options?.lineLocationIds && Object.keys(options.lineLocationIds).length > 0
             ? { line_location_ids: options.lineLocationIds }
             : {}),
+          push_mode: options?.pushMode ?? 'draft',
         },
       }),
     listShipmentNoticePullLines: async (params: {
@@ -877,7 +883,10 @@ export const warehouseApi = {
       }),
     pullFromShipmentNoticeItems: async (
       selectedItemIds: number[],
-      options?: { lineWarehouses?: Record<number, number> },
+      options?: {
+        lineWarehouses?: Record<number, number>;
+        pushMode?: 'draft' | 'confirm';
+      },
     ): Promise<{
       success: boolean;
       message: string;
@@ -892,6 +901,7 @@ export const warehouseApi = {
           ...(options?.lineWarehouses && Object.keys(options.lineWarehouses).length > 0
             ? { line_warehouses: options.lineWarehouses }
             : {}),
+          push_mode: options?.pushMode ?? 'draft',
         },
       }),
   },

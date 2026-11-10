@@ -4144,6 +4144,98 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+'pages.dashboard.updateLog.entries.material-aux-batch-schedule-r01.title':
+    '物料多单位和批号管理纳入外部主数据定时同步',
+  'pages.dashboard.updateLog.entries.material-aux-batch-schedule-r01.description':
+    '外部主数据定时任务在物料同步之后，按各自绑定的模式和间隔同步多单位、批号管理。绑定为定时增量或定时全量且到达间隔才会执行。',
+'pages.dashboard.updateLog.entries.kingdee-submit-already-submitted-r01.title':
+    '金蝶单据已提交时补审核不再被提交接口拦住',
+  'pages.dashboard.updateLog.entries.kingdee-submit-already-submitted-r01.description':
+    '销售出库等单据在金蝶已是已提交时，再点推送会先调提交。金蝶返回只有暂存才能提交时，继续调用审核，不再把整单补审判失败。',
+  'pages.dashboard.updateLog.entries.warehouse-kingdee-alignment-gate-r01.title':
+    '仓储单据与金蝶不一致时不再覆盖即时库存',
+  'pages.dashboard.updateLog.entries.warehouse-kingdee-alignment-gate-r01.description':
+    '有金蝶关联的出入库撤回，金蝶反审或撤销失败时默认阻断本地冲账。绑定了不存在的撤回接口会直接失败。出库确认后若金蝶推送失败，会另外提示失败原因。已过账但未关联金蝶、或本地已撤回而金蝶撤回失败时，禁止用即时库存同步覆盖本地批次，并每小时检查一次对齐情况。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-convert-progress-r01.title':
+    '采购申请取单后会更新下推进度',
+  'pages.dashboard.updateLog.entries.purchase-requisition-convert-progress-r01.description':
+    '从采购申请创建采购订单并保存后，申请行会占用并回写转单状态。已全部转单的申请不再出现在可创建取单列表，下推进度按转单结果显示。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-code-and-price-r01.title':
+    '新建采购申请会重新带出编号',
+  'pages.dashboard.updateLog.entries.purchase-requisition-code-and-price-r01.description':
+    '新建采购申请时，单号按编号规则自动生成。建议单价和主数量按数字显示，不再出现对象字样。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-line-quantity-number-r01.title':
+    '采购申请主数量按数字显示',
+  'pages.dashboard.updateLog.entries.purchase-requisition-line-quantity-number-r01.description':
+    '新建采购申请时，明细主数量保持默认数量 1。选物料后不再把数量写成对象，输入框不再出现对象字样。',
+  'pages.dashboard.updateLog.entries.purchase-service-receipt-confirm-without-warehouse-r01.title':
+    '服务采购不填仓库也可以确认入库并立账',
+  'pages.dashboard.updateLog.entries.purchase-service-receipt-confirm-without-warehouse-r01.description':
+    '采购类型为服务采购时，确认入库不再要求仓库、库位和批号。确认后回写订单已收并按立账策略生成应付，不写入库存。',
+  'pages.dashboard.updateLog.entries.purchase-service-receipt-warehouse-optional-r01.title':
+    '服务采购入库可以不填仓库',
+  'pages.dashboard.updateLog.entries.purchase-service-receipt-warehouse-optional-r01.description':
+    '采购类型为服务采购时，入库单的仓库和库位可以留空后保存。确认后只回写订单已收并生成应付，不写入库存。标准采购和资产采购仍须选择仓库。',
+  'pages.dashboard.updateLog.entries.requisition-push-inclusive-price-r01.title':
+  '采购申请下推订单保留含税单价',
+'pages.dashboard.updateLog.entries.requisition-push-inclusive-price-r01.description':
+  '申请上的建议单价按含税带入采购订单。未税金额仍按税率拆出，含税单价不再被再除一次税率。',
+'pages.dashboard.updateLog.entries.pending-my-approval-task-filter-r01.title':
+  '待我审核列表不再因审批任务查询失败',
+'pages.dashboard.updateLog.entries.pending-my-approval-task-filter-r01.description':
+  '采购申请、采购订单筛选待我审核时，不再对没有删除时间的审批任务使用删除条件。',
+'pages.dashboard.updateLog.entries.purchase-service-material-filter-r01.title':
+  '服务采购只选择来源为服务的物料',
+'pages.dashboard.updateLog.entries.purchase-service-material-filter-r01.description':
+  '采购申请、采购订单、采购入库的采购类型为服务采购时，明细物料和批量选择只显示来源类型为服务的物料。',
+'pages.dashboard.updateLog.entries.purchase-service-empty-category-r01.title':
+  '服务采购可保存来源为服务的物料',
+'pages.dashboard.updateLog.entries.purchase-service-empty-category-r01.description':
+  '未填存货类别、来源类型为服务的物料可以进入服务采购。已填写原材料或资产类别的物料仍会拒绝。',
+'pages.dashboard.updateLog.entries.material-unit-quick-create-zindex-r01.title':
+  '新建物料时快速新增单位不再被挡住',
+'pages.dashboard.updateLog.entries.material-unit-quick-create-zindex-r01.description':
+  '基础单位的快速新增窗口改到物料弹窗和下拉列表之上，可以正常填写单位名称。',
+'pages.dashboard.updateLog.entries.purchase-service-type-r01.title':
+  '采购支持服务采购类型',
+'pages.dashboard.updateLog.entries.purchase-service-type-r01.description':
+  '采购申请、采购订单、采购入库新增服务采购；服务类确认后生成应付且不过库存，金蝶外推与同步候选自动跳过。',
+'pages.dashboard.updateLog.entries.approval-branch-target-r01.title':
+  '审批分支标明实际流向',
+'pages.dashboard.updateLog.entries.approval-branch-target-r01.description':
+  '条件分支按出边顺序对应下一节点，改分支名称不会改流向。设计器写明每条分支流向哪个节点，审核时也能看到下一节点。选第二条「否」不再被当成第一条，避免误入总经理特批。',
+'pages.dashboard.updateLog.entries.kingdee-im-unsubmit-path-case-r01.title':
+  '金蝶撤销提交改用已发布接口',
+'pages.dashboard.updateLog.entries.kingdee-im-unsubmit-path-case-r01.description':
+  '采购入库、销售出库、其他入库、其他出库的撤销提交改为开放平台已发布的 batchUnSubmit。原先写成 batchUnsubmit，网关按未注册返回，撤回时这一步到不了金蝶。',
+'pages.dashboard.updateLog.entries.purchase-audit-queue-filter-r01.title':
+  '采购列表可筛待审核和待我审核',
+'pages.dashboard.updateLog.entries.purchase-audit-queue-filter-r01.description':
+  '采购订单和采购申请的列表筛选增加待审核、待我审核。待审核是全部待审单据，待我审核只保留当前登录人需要审批的单据。',
+'pages.dashboard.updateLog.entries.purchase-receipt-line-summary-r01.title':
+  '采购入库明细显示合计',
+'pages.dashboard.updateLog.entries.purchase-receipt-line-summary-r01.description':
+  '新建和编辑采购入库时，明细表下方单独显示总数量、未税总额、税额与价税合计，备注仍单独占一行。',
+'pages.dashboard.updateLog.entries.quotation-print-valid-until-r01.title':
+  '报价单打印增加报价有效期',
+'pages.dashboard.updateLog.entries.quotation-print-valid-until-r01.description':
+  '报价单打印基本信息在报价日期后显示报价有效期，取单据有效期至。已有报价单打印模板在下次打印时自动补上。',
+'pages.dashboard.updateLog.entries.purchase-order-print-tax-inclusive-amount-r01.title':
+  '采购订单打印增加含税金额',
+'pages.dashboard.updateLog.entries.purchase-order-print-tax-inclusive-amount-r01.description':
+  '采购订单打印明细在金额后增加含税金额，合计区同步显示。含税金额按录入单价正向计算；没有录入价的旧行留空，不用未税单价倒推。',
+'pages.dashboard.updateLog.entries.purchase-requisition-print-line-no-r01.title':
+  '采购申请打印明细增加行号',
+'pages.dashboard.updateLog.entries.purchase-requisition-print-line-no-r01.description':
+  '采购申请打印明细第一列为行号，按明细顺序从 1 编号。已有采购申请打印模板在下次打印时自动补上该列。',
+'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-tax-r01.title':
+  '采购入库推金蝶按行税率',
+'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-tax-r01.description':
+  '外推金蝶采购入库时明细税率取自入库行，行无则取头表税率；0% 单据不再被配置或默认 13% 抬高价税合计。',
+'pages.dashboard.updateLog.entries.sales-delivery-tax-align-r01.title':
+  '销售出库带上订单税率',
+'pages.dashboard.updateLog.entries.sales-delivery-tax-align-r01.description':
+  '销售出库单记录价类和行税率，下推、新建和编辑按销售订单同一套价税算法写金额。取单和详情可看单价、税率与金额。推送金蝶时使用出库行税率，不再套用配置里的 13%。',
 'pages.dashboard.updateLog.entries.purchase-receipt-detail-line-finance-r01.title':
   '采购入库详情明细价税列',
 'pages.dashboard.updateLog.entries.purchase-receipt-detail-line-finance-r01.description':
@@ -13767,7 +13859,7 @@ export default {
   'app.kuaizhizao.purchaseOrder.import.deliveryDate': '交货日期',
   'app.kuaizhizao.purchaseOrder.import.supplierContact': '供应商联系人',
   'app.kuaizhizao.purchaseOrder.import.supplierPhone': '供应商电话',
-  'app.kuaizhizao.purchaseOrder.import.orderType': '订单类型',
+  'app.kuaizhizao.purchaseOrder.import.orderType': '采购类型',
   'app.kuaizhizao.purchaseOrder.import.buyer': '采购员',
   'app.kuaizhizao.purchaseOrder.importExample.code': 'PO001',
   'app.kuaizhizao.purchaseOrder.importExample.supplierName': '供应商A',
@@ -13983,6 +14075,7 @@ export default {
   'app.kuaizhizao.purchaseOrder.col.lifecycle': '执行状态',
   'app.kuaizhizao.purchaseOrder.lifecycleDraft': '草稿',
   'app.kuaizhizao.purchaseOrder.lifecyclePendingReview': '待审核',
+  'app.kuaizhizao.purchaseOrder.lifecyclePendingMine': '待我审核',
   'app.kuaizhizao.purchaseOrder.lifecycleAudited': '已审核',
   'app.kuaizhizao.purchaseOrder.lifecycleConfirmed': '已确认',
   'app.kuaizhizao.purchaseOrder.lifecycleExecuting': '执行中',
@@ -14001,7 +14094,7 @@ export default {
   'app.kuaizhizao.purchaseOrder.col.taxRate': '税率',
   'app.kuaizhizao.purchaseOrder.col.taxAmount': '税额',
   'app.kuaizhizao.purchaseOrder.col.inclAmount': '含税金额',
-  'app.kuaizhizao.purchaseOrder.col.orderType': '订单类型',
+  'app.kuaizhizao.purchaseOrder.col.orderType': '采购类型',
   'app.kuaizhizao.purchaseOrder.col.materialCode': '物料编码',
   'app.kuaizhizao.purchaseOrder.col.materialName': '物料名称',
   'app.kuaizhizao.purchaseOrder.col.spec': '规格',
@@ -14159,8 +14252,8 @@ export default {
   'app.kuaizhizao.purchaseOrder.form.contactPlaceholder': '请输入联系人',
   'app.kuaizhizao.purchaseOrder.form.phone': '联系电话',
   'app.kuaizhizao.purchaseOrder.form.phonePlaceholder': '请输入联系电话',
-  'app.kuaizhizao.purchaseOrder.form.orderType': '订单类型',
-  'app.kuaizhizao.purchaseOrder.form.orderTypePlaceholder': '请选择订单类型',
+  'app.kuaizhizao.purchaseOrder.form.orderType': '采购类型',
+  'app.kuaizhizao.purchaseOrder.form.orderTypePlaceholder': '请选择采购类型',
   'app.kuaizhizao.purchaseOrder.form.buyer': '采购员',
   'app.kuaizhizao.purchaseOrder.form.buyerPlaceholder': '请选择采购员',
   'app.kuaizhizao.purchaseOrder.form.currency': '币种',
@@ -14218,7 +14311,9 @@ export default {
   'app.kuaizhizao.purchaseOrder.orderTypeFallback': '订单类型数据字典未配置，已使用内置选项',
   'app.kuaizhizao.purchaseOrder.orderTypeStandard': '标准采购',
   'app.kuaizhizao.purchaseOrder.orderTypeAsset': '资产采购',
-  'app.kuaizhizao.purchaseReceipt.field.orderType': '类型',
+  'app.kuaizhizao.purchaseOrder.orderTypeService': '服务采购',
+  'app.kuaizhizao.purchaseRequisition.form.orderType': '采购类型',
+  'app.kuaizhizao.purchaseReceipt.field.orderType': '采购类型',
   'app.kuaizhizao.purchaseReceipt.orderTypeStandard': '标准采购入库单',
   'app.kuaizhizao.purchaseReceipt.orderTypeAsset': '资产采购入库单',
   'app.kuaizhizao.purchaseReceipt.orderTypeRequired': '请选择采购入库类型',
@@ -15668,9 +15763,10 @@ export default {
   'app.kuaizhizao.workOrder.batchPicking.action': '批量下推领料',
   'app.kuaizhizao.workOrder.batchPicking.title': '批量下推生产领料',
   'app.kuaizhizao.workOrder.batchPicking.summary':
-    '已选 {{count}} 张工单，将合并生成一张生产领料单，明细按工单分段；须指定同一出库仓库。',
+    '已选 {{count}} 张工单，将合并生成一张生产领料单，明细按工单分段；出库仓库可在领料单中按行维护。',
   'app.kuaizhizao.workOrder.batchPicking.confirm': '下推领料',
   'app.kuaizhizao.workOrder.batchPicking.selectWorkOrdersFirst': '请至少选择一张生产工单',
+  'app.kuaizhizao.workOrder.batchPicking.submitting': '正在合并下推 {{count}} 张工单的生产领料…',
   'app.kuaizhizao.workOrder.batchPicking.warehouseRequired': '请选择出库仓库',
   'app.kuaizhizao.workOrder.batchPicking.noneCreated': '未能创建领料单，请检查工单状态与 BOM',
   'app.kuaizhizao.workOrder.batchPicking.partialSuccess':
@@ -19715,6 +19811,58 @@ export default {
     '手机工作台采购申请角标不再误报已审单据',
   'pages.dashboard.updateLog.entries.mobile-workbench-purchase-requisition-badge-r01.description':
     '采购申请入口角标仅计待审核；已审核待转单不再显示红点。审批通过后会刷新菜单徽章缓存，下拉工作台可立即跳过缓存。',
+  'pages.dashboard.updateLog.entries.finished-goods-serial-submit-r01.title':
+    '修复成品入库录入序列号后无法更新',
+  'pages.dashboard.updateLog.entries.finished-goods-serial-submit-r01.description':
+    '成品/半成品入库编辑弹窗为序列号字段补上表单挂载，提交时不再丢失已录入序列号；校验文案改为可读提示。',
+  'pages.dashboard.updateLog.entries.outbound-confirm-auto-batch-fifo-r01.title':
+    '确认出库未填批号时按先进先出自动分摊',
+  'pages.dashboard.updateLog.entries.outbound-confirm-auto-batch-fifo-r01.description':
+    '销售出库等已审核单据不可再编辑时，确认出库若明细未填批号，将按在库可选批号先进先出自动分摊后过账，避免「详情无入口又不能保存」卡死。',
+  'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r06.title':
+    '修复保存为 PDF 时 Chromium Target crashed',
+  'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r06.description':
+    '有 @page 尺寸时首轮改用显式纸张宽高；公章等内嵌图强缩为白底 JPEG，失败或末次降级用占位图；去掉 @page 边距盒页码，并统一禁用 GPU，降低 printToPDF 崩溃。',
+  'pages.dashboard.updateLog.entries.push-qty-default-without-over-issue-r01.title':
+    '下推/领料默认数量不再灌满超发上限',
+  'pages.dashboard.updateLog.entries.push-qty-default-without-over-issue-r01.description':
+    '销售订单下推发货通知或销售出库时，本次数量默认按订单可发量；工单领料选仓后本次发料默认按 BOM 待领。可发/可领上限仍含超发容差，需要时再手调提高。',
+  'pages.dashboard.updateLog.entries.sales-delivery-push-draft-or-submit-r01.title':
+    '下推销售出库可选保存草稿或提交审核',
+  'pages.dashboard.updateLog.entries.sales-delivery-push-draft-or-submit-r01.description':
+    '发货通知「通知仓库」、以及从发货通知/销售订单取单生成销售出库时，底部提供「保存为草稿」「提交审核」：默认可只落草稿；提交审核才送审（未开审核则直接已通过）。不再下推后一律自动审核通过。',
+  'pages.dashboard.updateLog.entries.wh-single-location-autofill-r01.title':
+    '仓下仅一个库位时自动带入',
+  'pages.dashboard.updateLog.entries.wh-single-location-autofill-r01.description':
+    '出入库明细选库位时，若该出库/入库仓库下只有一个库位（含整仓），打开单据或选仓后自动带入，批量领料等多行场景无需逐行点选；有多个库位时仍须手工选择。',
+  'pages.dashboard.updateLog.entries.wo-batch-push-picking-skip-warehouse-r01.title':
+    '工单批量下推领料无需先选仓库',
+  'pages.dashboard.updateLog.entries.wo-batch-push-picking-skip-warehouse-r01.description':
+    '工单管理「批量下推领料」直接合并生成生产领料单，不再弹出统一出库仓库；可在领料单明细中按物料分别维护出库仓库，确认出库时仍会校验。',
+  'pages.dashboard.updateLog.entries.po-push-receipt-notice-qty-unit-r01.title':
+    '采购订单下推收货通知显示数量单位',
+  'pages.dashboard.updateLog.entries.po-push-receipt-notice-qty-unit-r01.description':
+    '从采购订单创建收货通知单时，「本次下推数量」输入框右侧同步显示物料单位，避免只见数字不知计量单位。',
+  'pages.dashboard.updateLog.entries.mrp-push-pr-honor-draft-mode-r01.title':
+    'MRP下推采购申请支持草稿下推',
+  'pages.dashboard.updateLog.entries.mrp-push-pr-honor-draft-mode-r01.description':
+    '需求计算下推采购申请时「草稿下推 / 正式下推」生效：草稿仅落库不自动提交；正式下推才提交审核或在未开审核时直接通过。采购申请本身可不填供应商，供应商在后续采购订单环节指定。',
+  'pages.dashboard.updateLog.entries.mrp-push-wo-default-individual-r01.title':
+    '需求计算下推默认独立工单',
+  'pages.dashboard.updateLog.entries.mrp-push-wo-default-individual-r01.description':
+    '创建下游单据时工单下推方式默认「独立工单」；需要组工单时再手动切换，不再因存在 BOM 生产树自动回到组工单。',
+  'pages.dashboard.updateLog.entries.quotation-push-so-keep-price-r01.title':
+    '报价下推销售订单保留单价税率',
+  'pages.dashboard.updateLog.entries.quotation-push-so-keep-price-r01.description':
+    '报价单下推打开销售订单新建页时，锁定来源行单价与税率；副数量自动换算不再触发重价，避免单价、税率被冲成 0。',
+  'pages.dashboard.updateLog.entries.maintenance-plan-equipment-optional-r01.title':
+    '维护计划可先不选设备',
+  'pages.dashboard.updateLog.entries.maintenance-plan-equipment-optional-r01.description':
+    '新建或编辑维护计划时不再强制至少选一台设备，可先保存计划；之后在设备台账绑定保养方案，再于计划中勾选设备。未选设备时不生成保养提醒。',
+  'pages.dashboard.updateLog.entries.sales-line-qty-keep-spec-r01.title':
+    '改明细数量不再清空产品规格',
+  'pages.dashboard.updateLog.entries.sales-line-qty-keep-spec-r01.description':
+    '报价单、销售订单等销售明细修改主数量时，只按数量重算价税，保留已选产品的规格、型号与客户料号，不再被重价逻辑冲成空白。',
   'pages.dashboard.updateLog.entries.other-outbound-pick-date-r01.title':
     '其他出库单增加领用日期',
   'pages.dashboard.updateLog.entries.other-outbound-pick-date-r01.description':
@@ -20562,7 +20710,7 @@ export default {
   'app.kuaizhizao.warehouseOutbound.confirm.hintPickingMultiBatch':
     '请核对库位、批号与序列号。批号管理物料可勾选多个在库批号并分摊数量（合计须等于本行出库量），系统按批拆行扣库存，无需再另建领料单。',
   'app.kuaizhizao.warehouseOutbound.confirm.hintMultiBatch':
-    '请核对库位、批号与序列号。批号管理物料可勾选多个在库批号并分摊数量（合计须等于本行出库量），系统按批拆行扣库存，无需分多次出库。',
+    '请核对库位、批号与序列号。未填批号时，确认将按在库批号先进先出自动分摊并扣库存；库存不足时仍会提示，请先补库存或调整数量。',
   'app.kuaizhizao.warehouseOutbound.confirm.fifoHint': '先进先出/后进先出等策略见',
   'app.kuaizhizao.warehouseOutbound.confirm.fifoLink': '配置中心 → 仓储参数',
   'app.kuaizhizao.warehouseOutbound.confirm.loadingBatches': '加载批次…',
@@ -21165,9 +21313,9 @@ export default {
   'app.kuaizhizao.maintenancePlan.form.paramsFromSchemeHint': '维护类型与周期取自保养方案；设备从方案绑定预载，可在下方取消勾选',
   'app.kuaizhizao.maintenancePlan.form.planEquipmentScope': '本计划设备范围',
   'app.kuaizhizao.maintenancePlan.form.planEquipmentScopeHint':
-    '选择保养方案后自动列出该方案在设备台账已绑定的设备，默认全选；取消勾选仅影响本计划，不会解绑方案。',
+    '选择保养方案后自动列出该方案在设备台账已绑定的设备，默认全选；也可先不选，需要时再绑。取消勾选仅影响本计划，不会解绑方案。',
   'app.kuaizhizao.maintenancePlan.form.planEquipmentEmpty':
-    '该方案暂无绑定设备，请先在设备台账详情绑定保养方案后再建计划。',
+    '该方案暂无绑定设备。可先保存计划；之后在设备台账绑定保养方案，再于本计划勾选设备。',
   'app.kuaizhizao.maintenancePlan.form.reloadEquipmentFromScheme': '按方案重新载入',
   'app.kuaizhizao.maintenancePlan.form.planEquipmentSelectedCount': '已选 {{count}} 台',
   'app.kuaizhizao.maintenancePlan.form.equipmentRequired': '请至少选择一台设备',
@@ -48414,6 +48562,7 @@ export default {
   'pages.approval.designer.ccTargetType': '抄送对象类型',
   'pages.approval.designer.addConditionRule': '添加条件',
   'pages.approval.designer.branchName': '分支名称',
+  'pages.approval.designer.branchTarget': '流向',
   'pages.approval.designer.publishDraft': '发布流程',
   'pages.approval.designer.publishSuccess': '流程已保存并发布',
   'pages.approval.designer.publishFailed': '发布失败',

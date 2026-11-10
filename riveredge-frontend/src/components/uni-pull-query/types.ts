@@ -90,6 +90,8 @@ export interface UniPullQueryModalProps<T extends object> {
   okText?: ReactNode;
   cancelText?: ReactNode;
   okButtonProps?: ButtonProps;
+  /** 自定义底部；传入后覆盖默认取消/确认（可用于「保存为草稿」「提交审核」双按钮） */
+  footer?: ReactNode;
   width?: number;
   zIndex?: number;
   destroyOnHidden?: boolean;

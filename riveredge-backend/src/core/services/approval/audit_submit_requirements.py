@@ -102,7 +102,17 @@ def list_initiator_branch_conditions_in_graph(raw_nodes: Any) -> List[Dict[str, 
             is_default = bool(cond.get("isDefault") or cond.get("is_default"))
             if is_default and default_index is None:
                 default_index = i
-            branches.append({"index": i, "label": branch_label, "is_default": is_default})
+            target = by_id.get(str(edge.get("target") or ""))
+            td = target.get("data") if isinstance(target, dict) and isinstance(target.get("data"), dict) else {}
+            target_label = str(td.get("label") or "").strip()
+            branches.append(
+                {
+                    "index": i,
+                    "label": branch_label,
+                    "is_default": is_default,
+                    "target_label": target_label,
+                }
+            )
         out.append(
             {
                 "condition_node_id": node_id,

@@ -44,6 +44,278 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-requisition-convert-progress-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-convert-progress-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-convert-progress-r01.description',
+  },
+  {
+    id: 'purchase-requisition-code-and-price-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-code-and-price-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-code-and-price-r01.description',
+  },
+  {
+    id: 'purchase-requisition-line-quantity-number-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-line-quantity-number-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-line-quantity-number-r01.description',
+  },
+  {
+    id: 'purchase-service-receipt-confirm-without-warehouse-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-service-receipt-confirm-without-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-service-receipt-confirm-without-warehouse-r01.description',
+  },
+  {
+    id: 'purchase-service-receipt-warehouse-optional-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-service-receipt-warehouse-optional-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-service-receipt-warehouse-optional-r01.description',
+  },
+  {
+    id: 'material-aux-batch-schedule-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-aux-batch-schedule-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.material-aux-batch-schedule-r01.description',
+  },
+  {
+    id: 'requisition-push-inclusive-price-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.requisition-push-inclusive-price-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.requisition-push-inclusive-price-r01.description',
+  },
+  {
+    id: 'pending-my-approval-task-filter-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.pending-my-approval-task-filter-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.pending-my-approval-task-filter-r01.description',
+  },
+  {
+    id: 'kingdee-submit-already-submitted-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-submit-already-submitted-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-submit-already-submitted-r01.description',
+  },
+  {
+    id: 'purchase-service-material-filter-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-service-material-filter-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-service-material-filter-r01.description',
+  },
+  {
+    id: 'warehouse-kingdee-alignment-gate-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-kingdee-alignment-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-kingdee-alignment-gate-r01.description',
+  },
+  {
+    id: 'purchase-service-empty-category-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-service-empty-category-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-service-empty-category-r01.description',
+  },
+  {
+    id: 'material-unit-quick-create-zindex-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-unit-quick-create-zindex-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.material-unit-quick-create-zindex-r01.description',
+  },
+  {
+    id: 'purchase-service-type-r01',
+    date: '2026-11-10',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-service-type-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-service-type-r01.description',
+  },
+  {
+    id: 'approval-branch-target-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-branch-target-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.approval-branch-target-r01.description',
+  },
+  {
+    id: 'kingdee-im-unsubmit-path-case-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-im-unsubmit-path-case-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-im-unsubmit-path-case-r01.description',
+  },
+  {
+    id: 'purchase-audit-queue-filter-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-audit-queue-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-audit-queue-filter-r01.description',
+  },
+  {
+    id: 'purchase-receipt-line-summary-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-line-summary-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-line-summary-r01.description',
+  },
+  {
+    id: 'quotation-print-valid-until-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.quotation-print-valid-until-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quotation-print-valid-until-r01.description',
+  },
+  {
+    id: 'purchase-order-print-tax-inclusive-amount-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-print-tax-inclusive-amount-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-print-tax-inclusive-amount-r01.description',
+  },
+  {
+    id: 'purchase-requisition-print-line-no-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-print-line-no-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-print-line-no-r01.description',
+  },
+  {
+    id: 'purchase-receipt-kingdee-tax-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-tax-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-tax-r01.description',
+  },
+  {
+    id: 'sales-delivery-tax-align-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-tax-align-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-delivery-tax-align-r01.description',
+  },
+  {
+    id: 'finished-goods-serial-submit-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finished-goods-serial-submit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finished-goods-serial-submit-r01.description',
+  },
+  {
+    id: 'outbound-confirm-auto-batch-fifo-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outbound-confirm-auto-batch-fifo-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-confirm-auto-batch-fifo-r01.description',
+  },
+  {
+    id: 'print-pdf-target-crashed-r06',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r06.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r06.description',
+  },
+  {
+    id: 'push-qty-default-without-over-issue-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.push-qty-default-without-over-issue-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.push-qty-default-without-over-issue-r01.description',
+  },
+  {
+    id: 'sales-delivery-push-draft-or-submit-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-push-draft-or-submit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-push-draft-or-submit-r01.description',
+  },
+  {
+    id: 'wh-single-location-autofill-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.wh-single-location-autofill-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wh-single-location-autofill-r01.description',
+  },
+  {
+    id: 'wo-batch-push-picking-skip-warehouse-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.wo-batch-push-picking-skip-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wo-batch-push-picking-skip-warehouse-r01.description',
+  },
+  {
+    id: 'po-push-receipt-notice-qty-unit-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.po-push-receipt-notice-qty-unit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.po-push-receipt-notice-qty-unit-r01.description',
+  },
+  {
+    id: 'mrp-push-pr-honor-draft-mode-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mrp-push-pr-honor-draft-mode-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mrp-push-pr-honor-draft-mode-r01.description',
+  },
+  {
+    id: 'mrp-push-wo-default-individual-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mrp-push-wo-default-individual-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mrp-push-wo-default-individual-r01.description',
+  },
+  {
+    id: 'quotation-push-so-keep-price-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.quotation-push-so-keep-price-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quotation-push-so-keep-price-r01.description',
+  },
+  {
+    id: 'maintenance-plan-equipment-optional-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.maintenance-plan-equipment-optional-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.maintenance-plan-equipment-optional-r01.description',
+  },
+  {
     id: 'sales-line-qty-keep-spec-r01',
     date: '2026-11-10',
     type: 'fix',

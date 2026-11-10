@@ -47,7 +47,10 @@ import {
   prefetchMaterialsForUnitSelect,
 } from '../../../../../components/material-unit-select';
 import type { Material } from '../../../../master-data/types/material';
-import { normalizeFormListItems } from '../../../../../utils/formListItems';
+import {
+  normalizeFormListItems,
+  resolveFormListFieldForSubmit,
+} from '../../../../../utils/formListItems';
 import {
   applyMaterialTrackingToFormRow,
   readMaterialTrackingFromPicker,
@@ -696,49 +699,63 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
         width: 160,
         ...DOCUMENT_DETAIL_TEXT_COL,
         render: (_: unknown, __: unknown, index: number) => (
-          <AntForm.Item
-            noStyle
-            shouldUpdate={(prev, curr) => prev?.items?.[index] !== curr?.items?.[index]}
-          >
-            {({ getFieldValue }) => {
-              const row = getFieldValue('items')?.[index];
-              if (!isMaterialSerialEntryEnabled(trackingFlags, row?.serial_managed)) return <span>—</span>;
-              const qty = Number(row?.receipt_quantity ?? 0);
-              const sn = getFieldValue(['items', index, 'serial_numbers']);
-              return (
-                <SerialNumbersImportTrigger
-                  serials={Array.isArray(sn) ? sn : []}
-                  expectedCount={qty > 0 ? qty : undefined}
-                  materialLabel={row?.material_code || row?.material_name}
-                  generateLoading={generatingSerialIdx === index}
-                  onSerialsChange={(next) =>
-                    formRef.current?.setFieldValue(['items', index, 'serial_numbers'], next)
-                  }
-                  onGenerate={async () => {
-                    const uuid = getFieldValue(['items', index, 'material_uuid']);
-                    if (!uuid || !(qty > 0)) return [];
-                    const count = Math.min(Math.floor(qty), MATERIAL_SERIAL_GENERATE_MAX_COUNT);
-                    setGeneratingSerialIdx(index);
-                    try {
-                      const res = await materialSerialApi.generate(String(uuid), count, {});
-                      formRef.current?.setFieldValue(['items', index, 'serial_numbers'], res.serial_nos);
-                      messageApi.success(
-                        t('app.kuaizhizao.warehouseInbound.msg.serialGenerated', { count: res.count }),
-                      );
-                      return res.serial_nos;
-                    } catch (e: unknown) {
-                      messageApi.error(
-                        (e as Error)?.message || t('app.kuaizhizao.warehouseInbound.msg.serialGenerateFailed'),
-                      );
-                      return [];
-                    } finally {
-                      setGeneratingSerialIdx(null);
+          <>
+            <AntForm.Item name={[index, 'serial_numbers']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item
+              noStyle
+              shouldUpdate={(prev, curr) => prev?.items?.[index] !== curr?.items?.[index]}
+            >
+              {({ getFieldValue }) => {
+                const row = getFieldValue('items')?.[index];
+                if (!isMaterialSerialEntryEnabled(trackingFlags, row?.serial_managed)) {
+                  return <span>—</span>;
+                }
+                const qty = Number(row?.receipt_quantity ?? 0);
+                const expected = qty > 0 ? Math.floor(qty) : 0;
+                const sn = getFieldValue(['items', index, 'serial_numbers']);
+                return (
+                  <SerialNumbersImportTrigger
+                    serials={Array.isArray(sn) ? sn : []}
+                    expectedCount={expected > 0 ? expected : undefined}
+                    materialLabel={row?.material_code || row?.material_name}
+                    generateLoading={generatingSerialIdx === index}
+                    onSerialsChange={(next) =>
+                      formRef.current?.setFieldValue(['items', index, 'serial_numbers'], next)
                     }
-                  }}
-                />
-              );
-            }}
-          </AntForm.Item>
+                    onGenerate={async () => {
+                      const uuid = getFieldValue(['items', index, 'material_uuid']);
+                      if (!uuid || !(expected > 0)) return [];
+                      const count = Math.min(expected, MATERIAL_SERIAL_GENERATE_MAX_COUNT);
+                      setGeneratingSerialIdx(index);
+                      try {
+                        const res = await materialSerialApi.generate(String(uuid), count, {});
+                        formRef.current?.setFieldValue(
+                          ['items', index, 'serial_numbers'],
+                          res.serial_nos,
+                        );
+                        messageApi.success(
+                          t('app.kuaizhizao.warehouseInbound.msg.serialGenerated', {
+                            count: res.count,
+                          }),
+                        );
+                        return res.serial_nos;
+                      } catch (e: unknown) {
+                        messageApi.error(
+                          (e as Error)?.message ||
+                            t('app.kuaizhizao.warehouseInbound.msg.serialGenerateFailed'),
+                        );
+                        return [];
+                      } finally {
+                        setGeneratingSerialIdx(null);
+                      }
+                    }}
+                  />
+                );
+              }}
+            </AntForm.Item>
+          </>
         ),
       },
     ];
@@ -756,7 +773,8 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
 
   const handleFinish = async (values: Record<string, unknown>) => {
     const { standardValues, customData } = extractActiveFormValues(values);
-    const items = normalizeFormListItems<Record<string, unknown>>(standardValues.items);
+    const itemsRaw = resolveFormListFieldForSubmit(formRef, standardValues, 'items');
+    const items = normalizeFormListItems<Record<string, unknown>>(itemsRaw);
     const validItems = items.filter(
       (it) => it.material_id && (Number(it.receipt_quantity) || 0) > 0,
     );
@@ -814,11 +832,11 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
         const serials = Array.isArray(it.serial_numbers)
           ? it.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
           : [];
-        const qty = Number(it.receipt_quantity) || 0;
+        const qty = Math.floor(Number(it.receipt_quantity) || 0);
         if (serials.length !== qty) {
-          const msg = t('app.kuaizhizao.warehouseOutbound.confirm.serialCountMismatch', {
+          const msg = t('app.kuaizhizao.warehouseOutbound.entry.serialCountMismatch', {
             material: materialLabel,
-            expected: qty,
+            required: qty,
             actual: serials.length,
           });
           messageApi.error(msg);

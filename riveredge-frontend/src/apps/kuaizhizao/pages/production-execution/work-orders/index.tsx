@@ -248,7 +248,6 @@ import {
 import { inboundProductionReturnEntryPath, inboundWorkOrderEntryPath } from '../../warehouse-management/inbound/inboundPaths'
 import { outboundWorkOrderEntryPath } from '../../warehouse-management/outbound/outboundPaths'
 import { navigateToOutboundHubAfterBatchPicking } from '../../warehouse-management/outbound/outboundHubNavigation'
-import { WorkOrderBatchPickingModal } from './WorkOrderBatchPickingModal'
 import { buildDocumentCreateDraftKey, setDocumentFormDraft } from '../../../../../utils/documentFormDraftCache'
 import { qualityApi } from '../../../services/production'
 import type { PushPreviewResponse } from '../../../services/sales-order'
@@ -2813,9 +2812,6 @@ const WorkOrdersPage: React.FC = () => {
   const mergeFormRef = useRef<any>(null)
   const [mergeLoading, setMergeLoading] = useState(false)
   const [dissolveGroupLoading, setDissolveGroupLoading] = useState(false)
-
-  const [batchPickingModalOpen, setBatchPickingModalOpen] = useState(false)
-  const [batchPickingWorkOrderIds, setBatchPickingWorkOrderIds] = useState<number[]>([])
 
   // 拆分工单相关状态
   const [splitModalVisible, setSplitModalVisible] = useState(false)
@@ -7319,6 +7315,44 @@ const WorkOrdersPage: React.FC = () => {
     [selectedRowKeys, workOrderListRowIndexVersion]
   )
 
+  const handleBatchPushProductionPicking = useCallback(async () => {
+    const ids = resolveWorkOrderIdsFromListRowKeys(
+      selectedRowKeys,
+      workOrderRowByKeyRef.current,
+    )
+    if (!ids.length) {
+      messageApi.warning(t('app.kuaizhizao.workOrder.batchPicking.selectWorkOrdersFirst'))
+      return
+    }
+    const hideLoading = messageApi.loading(
+      t('app.kuaizhizao.workOrder.batchPicking.submitting', { count: ids.length }),
+      0,
+    )
+    try {
+      const created = await warehouseApi.productionPicking.batchPick({
+        work_order_ids: ids,
+      })
+      const createdCount = Array.isArray(created) ? created.length : 0
+      if (createdCount <= 0) {
+        messageApi.warning(t('app.kuaizhizao.workOrder.batchPicking.noneCreated'))
+        return
+      }
+      const pickingCode = String(created[0]?.picking_code || '').trim()
+      messageApi.success(
+        t('app.kuaizhizao.warehouseOutbound.msg.batchPickingMergedSuccess', {
+          workOrderCount: ids.length,
+          code: pickingCode ? ` ${pickingCode}` : '',
+        }),
+      )
+      setSelectedRowKeys([])
+      navigateToOutboundHubAfterBatchPicking(navigate)
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.workOrder.batchPicking.failed')))
+    } finally {
+      hideLoading()
+    }
+  }, [messageApi, navigate, selectedRowKeys, t])
+
   const workOrderToolBarActionsAfterDelete = useMemo(
     () => [
       ...(mergeableWorkOrderIds.length >= 2 && executionConfig?.merge_enabled !== false
@@ -7393,18 +7427,7 @@ const WorkOrdersPage: React.FC = () => {
                 selectedWorkOrdersForBatch,
                 outboundPerms.canCreate,
               ),
-            onClick: () => {
-              const ids = resolveWorkOrderIdsFromListRowKeys(
-                selectedRowKeys,
-                workOrderRowByKeyRef.current,
-              )
-              if (!ids.length) {
-                messageApi.warning(t('app.kuaizhizao.workOrder.batchPicking.selectWorkOrdersFirst'))
-                return
-              }
-              setBatchPickingWorkOrderIds(ids)
-              setBatchPickingModalOpen(true)
-            },
+            onClick: () => void handleBatchPushProductionPicking(),
           },
           {
             key: 'batch-qrcode',
@@ -7465,6 +7488,7 @@ const WorkOrdersPage: React.FC = () => {
       handleBatchFreeze,
       handleBatchCancel,
       handleBatchRelease,
+      handleBatchPushProductionPicking,
       messageApi,
       t,
     ],
@@ -12595,21 +12619,6 @@ const WorkOrdersPage: React.FC = () => {
           </Col>
         </Row>
       </Modal>
-
-      <WorkOrderBatchPickingModal
-        open={batchPickingModalOpen}
-        workOrderIds={batchPickingWorkOrderIds}
-        onClose={() => {
-          setBatchPickingModalOpen(false)
-          setBatchPickingWorkOrderIds([])
-        }}
-        onSuccess={() => {
-          setBatchPickingModalOpen(false)
-          setBatchPickingWorkOrderIds([])
-          setSelectedRowKeys([])
-          navigateToOutboundHubAfterBatchPicking(navigate)
-        }}
-      />
 
       <WorkOrderCompleteTrackingModal
         open={completeTrackingModalOpen}

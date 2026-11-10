@@ -90,6 +90,22 @@ async def _customer_pool_recycle(tenant_id: int, _cfg: Dict[str, Any]) -> Dict[s
     return {"success": True, **result}
 
 
+async def _warehouse_kingdee_alignment(tenant_id: int, _cfg: Dict[str, Any]) -> Dict[str, Any]:
+    from apps.kuaiconnect.services.document_push.warehouse_kingdee_alignment import (
+        list_inventory_pull_blockers,
+    )
+
+    blockers = await list_inventory_pull_blockers(tenant_id)
+    if blockers:
+        logger.warning(
+            "仓储单据与金蝶未对齐 tenant={} count={} sample={}",
+            tenant_id,
+            len(blockers),
+            blockers[:8],
+        )
+    return {"success": True, "blocker_count": len(blockers), "blockers": blockers[:20]}
+
+
 async def _external_master_data_sync(tenant_id: int, _cfg: Dict[str, Any]) -> Dict[str, Any]:
     from apps.common.optional_pro import pro_orm_ready
 
@@ -111,6 +127,7 @@ BUILTIN_JOB_HANDLERS: Dict[str, Handler] = {
     "kuaizhizao.equipment_supervision": _equipment_supervision,
     "kuaizhizao.delivery_delay_notification": _delivery_delay_notification,
     "kuaizhizao.customer_pool_recycle": _customer_pool_recycle,
+    "kuaizhizao.warehouse_kingdee_alignment": _warehouse_kingdee_alignment,
     "kuaizhizao.external_master_data_sync": _external_master_data_sync,
 }
 

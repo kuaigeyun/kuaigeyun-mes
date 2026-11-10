@@ -2575,6 +2575,7 @@ class QuotationService:
                 material_code=it.material_code,
                 material_name=it.material_name,
                 material_spec=it.material_spec,
+                material_model=getattr(it, "material_model", None),
                 material_unit=it.material_unit,
                 required_quantity=it.quote_quantity,
                 delivery_date=it.delivery_date or delivery_date,
@@ -2584,6 +2585,8 @@ class QuotationService:
                 item_amount=it.total_amount,
                 is_gift=bool(getattr(it, "is_gift", False)),
                 gift_ref_unit_price=getattr(it, "gift_ref_unit_price", None),
+                partner_material_code=getattr(it, "partner_material_code", None),
+                partner_material_name=getattr(it, "partner_material_name", None),
                 notes=it.notes,
             )
             for it in items
@@ -2709,6 +2712,19 @@ class QuotationService:
         )
         item_ids = [int(it.id) for it in items]
         payload = so_create.model_dump(by_alias=True, mode="json")
+        # 下推行锁定来源单价：打开新建页时副数量换算/客户回填不得重价冲掉报价单价与税率
+        payload_items = payload.get("items")
+        if isinstance(payload_items, list):
+            q_code = str(quotation.quotation_code or "")
+            for idx, row in enumerate(payload_items):
+                if not isinstance(row, dict):
+                    continue
+                row["unit_price_locked"] = True
+                row["source_document_type"] = "quotation"
+                row["source_document_id"] = quotation_id
+                row["source_document_code"] = q_code
+                if idx < len(items):
+                    row["source_line_id"] = int(items[idx].id)
         return {
             "target_type": "sales_order",
             "source_type": "quotation",

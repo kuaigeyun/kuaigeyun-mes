@@ -36,7 +36,11 @@ import {
   type PurchaseRequisition,
   type PurchaseRequisitionItem,
 } from '../../../../services/purchase-requisition';
-import { alignDescriptionColumns } from '../../../sales-management/shared/documentFieldAlignment';
+import {
+  alignDescriptionColumns,
+  GLOBAL_DOC_DETAIL_BASIC_FIELD_RANK,
+} from '../../../sales-management/shared/documentFieldAlignment';
+import { resolveSystemDictionaryItemLabel } from '../../../../../../utils/systemDictionaryI18n';
 import { formatDateBySiteSetting, formatCurrencyPrice } from '../../../../../../utils/format';
 import { useAuditRequired } from '../../../../../../hooks/useAuditRequired';
 import type { AuditPhaseRecord } from '../../../../../../components/uni-audit/AuditPhaseBadge';
@@ -167,6 +171,16 @@ export const PurchaseRequisitionDetailDrawer: React.FC<PurchaseRequisitionDetail
             </Space>
           ),
         },
+        {
+          title: t('app.kuaizhizao.purchaseRequisition.form.orderType'),
+          dataIndex: 'order_type',
+          render: (_, record) =>
+            resolveSystemDictionaryItemLabel(
+              'ORDER_TYPE',
+              { value: record.order_type ?? '', label: record.order_type ?? '', is_system_managed: true },
+              t,
+            ) || '—',
+        },
         { title: t('app.kuaizhizao.purchaseRequisition.col.name'), dataIndex: 'requisition_name' },
         {
           title: t('app.kuaizhizao.purchaseRequisition.col.sourceType'),
@@ -195,7 +209,7 @@ export const PurchaseRequisitionDetailDrawer: React.FC<PurchaseRequisitionDetail
         { title: t('common.remark'), dataIndex: 'notes', span: 3 },
         { title: t('common.createdAt'), dataIndex: 'created_at', valueType: 'dateTime' },
         { title: t('common.updatedAt'), dataIndex: 'updated_at', valueType: 'dateTime' },
-      ] as ProDescriptionsItemProps<PurchaseRequisition>[]),
+      ] as ProDescriptionsItemProps<PurchaseRequisition>[], GLOBAL_DOC_DETAIL_BASIC_FIELD_RANK),
     [t, handleCopy],
   );
   const basicItems = useDetailDrawerDescriptionItems(

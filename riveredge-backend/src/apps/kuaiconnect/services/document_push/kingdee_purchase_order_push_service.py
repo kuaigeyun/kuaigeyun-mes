@@ -48,6 +48,10 @@ def purchase_order_push_skip_reason(
     already_pushed: bool = False,
     items: Optional[List[PurchaseOrderItem]] = None,
 ) -> Optional[str]:
+    from apps.kuaizhizao.constants.purchase_order_type import is_service_purchase_order_type
+
+    if is_service_purchase_order_type(getattr(order, "order_type", None)):
+        return "服务采购订单不外推金蝶"
     if getattr(order, "external_sync_at", None) is not None:
         return "金蝶拉取导入的采购订单不可回推"
     if already_pushed:
@@ -209,6 +213,15 @@ class KingdeePurchaseOrderPushService:
         if not order:
             return None
 
+        items = await PurchaseOrderItem.filter(
+            tenant_id=tenant_id,
+            order_id=purchase_order_id,
+            deleted_at__isnull=True,
+        ).order_by("id")
+        early_skip = purchase_order_push_skip_reason(order, items=list(items))
+        if early_skip:
+            return {"success": True, "skipped": True, "message": early_skip}
+
         config = await self.get_push_config(tenant_id, order_type=getattr(order, "order_type", None))
         code = str(connection_code or "").strip()
         api_uuid = str(save_api_uuid or "").strip()
@@ -221,12 +234,6 @@ class KingdeePurchaseOrderPushService:
             }
         if not bool(config.get("enabled", False)):
             return None
-
-        items = await PurchaseOrderItem.filter(
-            tenant_id=tenant_id,
-            order_id=purchase_order_id,
-            deleted_at__isnull=True,
-        ).order_by("id")
 
         already_pushed = await DocumentRelation.filter(
             tenant_id=tenant_id,

@@ -83,13 +83,18 @@ def inject_base_href_for_playwright(html_string: str, base_url: str) -> str:
 
 
 _DATA_IMAGE_URL_RE = re.compile(
-    r"(data:image/(?:png|jpeg|jpg|gif|webp);base64,)([A-Za-z0-9+/=\s]+)",
+    r"(data:image/(?:png|jpeg|jpg|gif|webp|svg\+xml);base64,)([A-Za-z0-9+/=\s]+)",
     flags=re.IGNORECASE,
 )
 
 # 公章/Logo 等 data URL 过大时 Chromium 易在 evaluate/pdf 阶段 Target crashed
 _MAX_DATA_IMAGE_B64_CHARS = 120_000
 _PRINT_IMAGE_MAX_SIDE_PX = 384
+# 1x1 透明 PNG：缩略失败或末次降级时替换，避免原图继续打崩 Chromium
+_PLACEHOLDER_DATA_IMAGE = (
+    "data:image/png;base64,"
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO5W2fQAAAAASUVORK5CYII="
+)
 
 
 def shrink_data_image_url(
@@ -99,14 +104,21 @@ def shrink_data_image_url(
     max_b64_chars: int = _MAX_DATA_IMAGE_B64_CHARS,
     force: bool = False,
 ) -> str:
-    """将过大的 data:image URL 缩略为 PNG/JPEG，避免打印 Chromium 崩溃。"""
+    """将过大的 data:image URL 缩略为 JPEG，避免打印 Chromium 崩溃。
+
+    force 时：RGBA 铺白底转 JPEG；SVG / 解码失败改为占位图（禁止保留原大图）。
+    """
     raw = (data_url or "").strip()
     if not raw.lower().startswith("data:image/"):
         return raw
     comma = raw.find(",")
     if comma < 0:
-        return raw
+        return _PLACEHOLDER_DATA_IMAGE if force else raw
+    header = raw[:comma].lower()
     payload = raw[comma + 1 :].strip()
+    if "svg+xml" in header:
+        # headless 对内嵌 SVG data URL 不稳定；强制降级为占位，业务图应走 PNG/JPEG
+        return _PLACEHOLDER_DATA_IMAGE if force else raw
     try:
         from PIL import Image
 
@@ -117,19 +129,31 @@ def shrink_data_image_url(
         oversized_pixels = max(img.size) > side
         if not force and not oversized_bytes and not oversized_pixels:
             return raw
-        if img.mode in ("RGBA", "LA", "P"):
-            img = img.convert("RGBA")
+        # 打印场景：白底 JPEG 比带透明 PNG 更不易打崩 printToPDF
+        if img.mode in ("RGBA", "LA"):
+            rgba = img.convert("RGBA")
+            rgba.thumbnail((side, side), Image.Resampling.LANCZOS)
+            background = Image.new("RGB", rgba.size, (255, 255, 255))
+            background.paste(rgba, mask=rgba.split()[-1])
+            img = background
+        elif img.mode == "P":
+            converted = img.convert("RGBA")
+            converted.thumbnail((side, side), Image.Resampling.LANCZOS)
+            background = Image.new("RGB", converted.size, (255, 255, 255))
+            background.paste(converted, mask=converted.split()[-1])
+            img = background
+        else:
+            if img.mode not in ("RGB", "L"):
+                img = img.convert("RGB")
             img.thumbnail((side, side), Image.Resampling.LANCZOS)
-            buf = BytesIO()
-            img.save(buf, format="PNG", optimize=True)
-            return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
-        if img.mode not in ("RGB", "L"):
-            img = img.convert("RGB")
-        img.thumbnail((side, side), Image.Resampling.LANCZOS)
         buf = BytesIO()
-        img.save(buf, format="JPEG", quality=85, optimize=True)
+        quality = 70 if force else 85
+        img.save(buf, format="JPEG", quality=quality, optimize=True)
         return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
     except Exception as e:
+        if force:
+            logger.warning("打印 data:image 缩略失败，改用占位图: {}", e)
+            return _PLACEHOLDER_DATA_IMAGE
         logger.warning("打印 data:image 缩略失败，保留原图: {}", e)
         return raw
 
@@ -154,6 +178,13 @@ def shrink_oversized_data_images_in_html(
         )
 
     return _DATA_IMAGE_URL_RE.sub(_repl, html_string)
+
+
+def replace_all_data_images_with_placeholder(html_string: str) -> str:
+    """末次降级：全部内嵌图换成占位，优先保证 PDF 能出。"""
+    if not html_string or "data:image/" not in html_string.lower():
+        return html_string
+    return _DATA_IMAGE_URL_RE.sub(_PLACEHOLDER_DATA_IMAGE, html_string)
 
 
 def describe_print_html_for_error(html_string: str) -> str:
@@ -196,16 +227,23 @@ def wrap_html_document_for_print(html_string: str) -> str:
     )
 
 
+_PAGE_MARGIN_BOX_RE = re.compile(
+    r"@page\s*\{[^{}]*?@(?:top|bottom|left|right)-(?:left|center|right|top|bottom|middle)\s*\{[^}]*\}[^{}]*\}",
+    flags=re.IGNORECASE | re.DOTALL,
+)
+_NESTED_MARGIN_BOX_RE = re.compile(
+    r"@(?:top|bottom|left|right)-(?:left|center|right|top|bottom|middle)\s*\{[^}]*\}",
+    flags=re.IGNORECASE | re.DOTALL,
+)
+
+
 def strip_chromium_risky_print_margin_boxes(html_string: str) -> str:
-    """Chromium printToPDF 对 @page 边距盒页码支持不稳，崩溃时降级去掉。"""
-    if not html_string or "@bottom-center" not in html_string:
+    """Chromium printToPDF 对 @page 边距盒页码支持不稳，默认去掉。"""
+    if not html_string or "@" not in html_string:
         return html_string
-    return re.sub(
-        r"\s*@page\s*\{\s*@bottom-center\s*\{[^}]*\}\s*\}",
-        "",
-        html_string,
-        flags=re.IGNORECASE,
-    )
+    out = _PAGE_MARGIN_BOX_RE.sub("", html_string)
+    # 仍嵌在更大 @page 规则里的边距盒
+    return _NESTED_MARGIN_BOX_RE.sub("", out)
 
 
 def prepare_html_for_playwright_pdf(
@@ -476,15 +514,14 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
             "并执行：uv run --extra pdf python -m playwright install chromium。"
         ) from e
 
-    launch_args: list[str] = []
+    # Windows/Linux 均禁 GPU 与小 /dev/shm；Linux 额外关沙箱（容器常见）
+    launch_args: list[str] = [
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+        "--disable-software-rasterizer",
+    ]
     if platform.system() == "Linux":
-        launch_args.extend(
-            [
-                "--no-sandbox",
-                "--disable-dev-shm-usage",
-                "--disable-gpu",
-            ]
-        )
+        launch_args.append("--no-sandbox")
 
     from infra.config.infra_config import infra_settings as settings
 
@@ -498,12 +535,15 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
     else:
         html_for_playwright = prepared
     page_size = parse_css_page_size(html_for_playwright)
+    # 已解析到 @page 尺寸时，首轮就用显式 width/height；prefer_css 在部分 Chromium 上会 printToPDF 失败
+    prefer_css_first = not bool(page_size)
 
     try:
         return await _html_to_pdf_once(
             html_for_playwright,
             page_size=page_size,
             launch_args=launch_args,
+            prefer_css_page_size=prefer_css_first,
         )
     except Exception as first_error:
         if _is_playwright_set_content_timeout(first_error):
@@ -518,7 +558,7 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
         if not _is_playwright_target_crashed(first_error):
             raise
         logger.warning(
-            "打印 PDF Chromium 渲染失败，将更强缩略内嵌图后重试: {}",
+            "打印 PDF Chromium 渲染失败，将强缩略内嵌图并改用显式纸张尺寸重试: {}",
             first_error,
         )
         prepared_retry = prepare_html_for_playwright_pdf(
@@ -535,20 +575,22 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
         try:
             return await _html_to_pdf_once(
                 html_retry,
-                page_size=page_size,
+                page_size=page_size or ("210mm", "297mm"),
                 launch_args=launch_args,
+                prefer_css_page_size=False,
             )
         except Exception as retry_error:
             if not _is_playwright_target_crashed(retry_error):
                 raise
             logger.warning(
-                "打印 PDF 缩略图后仍崩溃，改用显式纸张尺寸重试: {}",
+                "打印 PDF 强缩略后仍崩溃，去掉全部内嵌图再试: {}",
                 retry_error,
             )
+            html_stripped = replace_all_data_images_with_placeholder(html_retry)
             try:
                 return await _html_to_pdf_once(
-                    html_retry,
-                    page_size=page_size,
+                    html_stripped,
+                    page_size=page_size or ("210mm", "297mm"),
                     launch_args=launch_args,
                     prefer_css_page_size=False,
                 )

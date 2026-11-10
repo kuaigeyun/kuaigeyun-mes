@@ -830,6 +830,7 @@ def _build_sales_delivery_item_response(item: Any) -> SalesDeliveryItemResponse:
         **_document_line_dual_quantity_payload(item),
         "delivery_quantity": float(getattr(item, "delivery_quantity", 0) or 0),
         "unit_price": float(getattr(item, "unit_price", 0) or 0),
+        "tax_rate": float(getattr(item, "tax_rate", 0) or 0),
         "total_amount": float(getattr(item, "total_amount", 0) or 0),
         "is_gift": bool(getattr(item, "is_gift", False)),
         "gift_ref_unit_price": getattr(item, "gift_ref_unit_price", None),
@@ -1000,6 +1001,55 @@ async def _validate_purchase_line_warehouse_location_match(
         return
     if loc.warehouse_id is not None and int(loc.warehouse_id) != int(warehouse_id):
         raise ValidationError(f"采购入库失败：物料 {material_label} 所选库位不属于所选仓库")
+
+
+def _purchase_receipt_warehouse_id_or_none(raw: Any) -> Optional[int]:
+    """空、0 视为未填仓库。服务采购允许未填，禁止用 0 占位。"""
+    if raw is None or str(raw).strip() == "":
+        return None
+    try:
+        wid = int(raw)
+    except (TypeError, ValueError):
+        raise ValidationError(f"仓库ID无效: {raw}")
+    if wid <= 0:
+        return None
+    return wid
+
+
+def apply_purchase_receipt_header_warehouse(
+    receipt_dict: dict,
+    *,
+    service: bool,
+    required: bool,
+) -> None:
+    """服务采购表头仓库可空。标准采购、资产采购创建时必须指定仓库。"""
+    present = "warehouse_id" in receipt_dict
+    if not present:
+        if required and not service:
+            raise ValidationError("请选择入库仓库")
+        if required and service:
+            receipt_dict["warehouse_id"] = None
+            receipt_dict["warehouse_name"] = None
+        return
+    wid = _purchase_receipt_warehouse_id_or_none(receipt_dict.get("warehouse_id"))
+    if wid is None:
+        if not service:
+            raise ValidationError("请选择入库仓库")
+        receipt_dict["warehouse_id"] = None
+        receipt_dict["warehouse_name"] = None
+        return
+    receipt_dict["warehouse_id"] = wid
+    receipt_dict["warehouse_name"] = str(receipt_dict.get("warehouse_name") or "").strip()
+
+
+def clear_blank_purchase_receipt_line_warehouse(item_dict: dict) -> None:
+    """行仓库空或 0 落成 NULL，避免服务采购写入不存在的仓库。"""
+    wid = _purchase_receipt_warehouse_id_or_none(item_dict.get("warehouse_id"))
+    if wid is None:
+        item_dict["warehouse_id"] = None
+        item_dict["warehouse_name"] = None
+        return
+    item_dict["warehouse_id"] = wid
 
 
 async def _resolve_purchase_receipt_line_warehouse_id_for_stock(
@@ -4261,7 +4311,7 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
             "target_type": "production_picking",
             "summary": summary,
             "items": preview_items,
-            "tip": "确认后将进入生产领料录入页，按齐套明细生成领料单。",
+            "tip": "确认后进入生产领料录入页；本次发料默认按 BOM 待领数量，可领上限含超发容差，可按需调高。",
             "has_blocking_issues": bool(blocking_reason),
             "blocking_reason": blocking_reason,
         }
@@ -5000,14 +5050,16 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
             ordered_ids.append(wid)
         if not ordered_ids:
             raise ValidationError("请选择至少一张工单")
-        if not warehouse_id and not str(warehouse_name or "").strip():
-            raise ValidationError("请指定出库仓库后再生成领料单")
 
-        resolved_wh_id, resolved_wh_name = await _resolve_warehouse_identity(
-            tenant_id,
-            warehouse_id=warehouse_id,
-            warehouse_name=warehouse_name,
-        )
+        # 出库仓库可选：批量下推先生成单据，明细仓可在领料单中按行维护；确认出库时仍校验。
+        resolved_wh_id: Optional[int] = None
+        resolved_wh_name: Optional[str] = None
+        if warehouse_id or str(warehouse_name or "").strip():
+            resolved_wh_id, resolved_wh_name = await _resolve_warehouse_identity(
+                tenant_id,
+                warehouse_id=warehouse_id,
+                warehouse_name=warehouse_name,
+            )
 
         prepared: List[Tuple[Any, List[Any]]] = []
         for work_order_id in ordered_ids:
@@ -5103,7 +5155,7 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                             picked_quantity=Decimal("0"),
                             remaining_quantity=Decimal(str(req.gross_requirement)),
                             warehouse_id=resolved_wh_id,
-                            warehouse_name=resolved_wh_name or "",
+                            warehouse_name=resolved_wh_name,
                             status="待领料",
                         )
                     )
@@ -7919,6 +7971,27 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 upstream=upstream_so,
                 provided=provided_rev,
             )
+            from apps.kuaizhizao.constants.price_type import normalize_price_type
+            from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
+
+            if "price_type" in rev_fields_set and getattr(delivery_data, "price_type", None):
+                delivery_price_type = normalize_price_type(delivery_data.price_type)
+            elif upstream_so is not None:
+                delivery_price_type = normalize_price_type(getattr(upstream_so, "price_type", None))
+            else:
+                delivery_price_type = normalize_price_type(None)
+            for item in items:
+                item.total_amount = float(
+                    stored_sales_line_amount(
+                        item.delivery_quantity,
+                        item.unit_price,
+                        getattr(item, "tax_rate", 0) or 0,
+                        delivery_price_type,
+                        is_gift=bool(getattr(item, "is_gift", False)),
+                    )
+                )
+            total_quantity = sum(item.delivery_quantity for item in items) if items else 0
+            total_amount = sum(item.total_amount for item in items) if items else 0
             
             delivery = await SalesDelivery.create(
                 tenant_id=tenant_id,
@@ -7947,6 +8020,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 status=initial_status,
                 total_quantity=total_quantity,
                 total_amount=total_amount,
+                price_type=delivery_price_type,
                 currency_code=so_currency["currency_code"],
                 exchange_rate=so_currency["exchange_rate"],
                 shipping_method=delivery_data.shipping_method,
@@ -8134,6 +8208,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                             delivery_quantity=item_data.delivery_quantity,
                             **_document_line_dual_quantity_write_kwargs(item_data),
                             unit_price=item_data.unit_price,
+                            tax_rate=getattr(item_data, "tax_rate", 0) or 0,
                             total_amount=item_data.total_amount,
                             warehouse_id=int(line_wh_id) if line_wh_id else None,
                             warehouse_name=line_wh_name,
@@ -8565,9 +8640,27 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                                 f"物料 {item.material_code} 出库数量须大于 0"
                             )
                         item_updates["delivery_quantity"] = qty
-                        unit_price = Decimal(str(item.unit_price or 0))
-                        item_updates["total_amount"] = qty * unit_price
                     line_fields = getattr(line, "model_fields_set", set()) or set()
+                    unit_price = Decimal(str(item.unit_price or 0))
+                    tax_rate = Decimal(str(getattr(item, "tax_rate", 0) or 0))
+                    if "unit_price" in line_fields and line.unit_price is not None:
+                        unit_price = Decimal(str(line.unit_price))
+                        item_updates["unit_price"] = unit_price
+                    if "tax_rate" in line_fields and line.tax_rate is not None:
+                        tax_rate = Decimal(str(line.tax_rate))
+                        item_updates["tax_rate"] = tax_rate
+                    from apps.kuaizhizao.constants.price_type import normalize_price_type
+                    from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
+
+                    item_updates["total_amount"] = stored_sales_line_amount(
+                        qty,
+                        unit_price,
+                        tax_rate,
+                        normalize_price_type(
+                            header_dump.get("price_type", getattr(delivery, "price_type", None))
+                        ),
+                        is_gift=bool(getattr(item, "is_gift", False)),
+                    )
                     if "warehouse_id" in line_fields:
                         wid = int(line.warehouse_id or 0)
                         if wid <= 0:
@@ -8763,6 +8856,11 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             delivery.deleted_at = now
             await delivery.save()
 
+    @staticmethod
+    def _normalize_sales_delivery_push_mode(push_mode: Optional[str]) -> str:
+        mode = str(push_mode or "draft").strip().lower()
+        return "confirm" if mode == "confirm" else "draft"
+
     async def _submit_sales_delivery_after_document_push(
         self,
         tenant_id: int,
@@ -8771,6 +8869,21 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
     ) -> SalesDeliveryResponse:
         """销售订单/发货通知/预测等下推建单后送审：免审组织 review 为已通过，方可确认出库。"""
         return await self.submit_sales_delivery(tenant_id, delivery_id, submitted_by)
+
+    async def _finalize_sales_delivery_after_document_push(
+        self,
+        tenant_id: int,
+        delivery_id: int,
+        submitted_by: int,
+        *,
+        push_mode: Optional[str] = None,
+    ) -> SalesDeliveryResponse:
+        """下推收尾：draft 仅保留草稿；confirm 走一键送审（免审则已通过）。默认 draft。"""
+        if self._normalize_sales_delivery_push_mode(push_mode) == "confirm":
+            return await self._submit_sales_delivery_after_document_push(
+                tenant_id, delivery_id, submitted_by
+            )
+        return await self.get_sales_delivery_by_id(tenant_id, delivery_id)
 
     async def submit_sales_delivery(
         self,
@@ -9310,6 +9423,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         warehouse_id: Optional[int] = None,
         warehouse_name: Optional[str] = None,
         notes: Optional[str] = None,
+        push_mode: Optional[str] = None,
     ) -> SalesDeliveryResponse:
         """
         从销售订单加载生成销售出库单（销售出库单加载功能）
@@ -9439,8 +9553,18 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     f"物料 {item.material_code} 的出库数量 {delivery_qty} 超过可下推数量 {max_push_qty}"
                 )
             
-            # 计算金额
-            item_total_amount = delivery_qty * item.unit_price
+            from apps.kuaizhizao.constants.price_type import normalize_price_type
+            from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
+
+            order_price_type = normalize_price_type(getattr(sales_order, "price_type", None))
+            line_tax = getattr(item, "tax_rate", 0) or 0
+            item_total_amount = stored_sales_line_amount(
+                delivery_qty,
+                item.unit_price or 0,
+                line_tax,
+                order_price_type,
+                is_gift=bool(getattr(item, "is_gift", False)),
+            )
             
             delivery_items.append(
                 SalesDeliveryItemCreate(
@@ -9452,6 +9576,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     material_unit=item.material_unit,
                     delivery_quantity=float(delivery_qty),
                     unit_price=float(item.unit_price),
+                    tax_rate=float(line_tax),
                     total_amount=float(item_total_amount),
                     is_gift=bool(getattr(item, "is_gift", False)),
                     gift_ref_unit_price=(
@@ -9459,6 +9584,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         if getattr(item, "gift_ref_unit_price", None) is not None
                         else None
                     ),
+                    warehouse_id=int(warehouse_id) if warehouse_id else None,
+                    warehouse_name=warehouse_name,
                     demand_id=None,
                     demand_item_id=None,
                 )
@@ -9490,6 +9617,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             status="待出库",
             total_quantity=float(total_quantity),
             total_amount=float(total_amount),
+            price_type=order_price_type,
             shipping_address=sales_order.shipping_address,
             shipping_method=sales_order.shipping_method,
             notes=delivery_notes,
@@ -9506,8 +9634,11 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
 
         # 已交货/剩余数量在「确认出库」时按实发数量回写订单明细（见 confirm_delivery）
 
-        return await self._submit_sales_delivery_after_document_push(
-            tenant_id, int(delivery.id), created_by
+        return await self._finalize_sales_delivery_after_document_push(
+            tenant_id,
+            int(delivery.id),
+            created_by,
+            push_mode=push_mode,
         )
 
     async def list_sales_order_delivery_pull_lines(
@@ -9528,6 +9659,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         from apps.kuaizhizao.services.sales_order_service import SalesOrderService
         from apps.kuaizhizao.utils.pull_query_date_filter import apply_pull_query_document_date_filter
         from apps.kuaizhizao.utils.sales_order_push_qty import batch_pushable_qty_by_order_item
+        from apps.kuaizhizao.constants.price_type import normalize_price_type
+        from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
 
         so_query = SalesOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if sales_order_id is not None:
@@ -9536,7 +9669,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             so_query, field="order_date", date_from=date_from, date_to=date_to
         )
         orders = await so_query.only(
-            "id", "order_code", "status", "customer_id", "customer_name"
+            "id", "order_code", "status", "customer_id", "customer_name", "price_type"
         )
         order_by_id = {int(o.id): o for o in orders}
         if not order_by_id:
@@ -9582,6 +9715,18 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     "suggested_quantity": qty,
                     "pushed_quantity": pushed,
                     "remaining_quantity": remaining,
+                    "unit_price": float(item.unit_price or 0),
+                    "tax_rate": float(getattr(item, "tax_rate", 0) or 0),
+                    "price_type": normalize_price_type(getattr(order, "price_type", None)),
+                    "line_amount": float(
+                        stored_sales_line_amount(
+                            remaining,
+                            item.unit_price or 0,
+                            getattr(item, "tax_rate", 0) or 0,
+                            getattr(order, "price_type", None),
+                            is_gift=bool(getattr(item, "is_gift", False)),
+                        )
+                    ),
                     "required_date": str(item.delivery_date) if getattr(item, "delivery_date", None) else None,
                 }
             )
@@ -9602,6 +9747,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         delivery_quantities: Optional[Dict[int, float]] = None,
         line_warehouses: Optional[Dict[int, int]] = None,
         line_location_ids: Optional[Dict[int, int]] = None,
+        push_mode: Optional[str] = None,
     ) -> Dict[str, Any]:
         """按销售订单行 id 建销售出库单，可跨多张订单；同客户同仓合并一张。
 
@@ -9609,6 +9755,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         未传则按可下推剩余全量出库。
         line_warehouses: 必填 {sales_order_item_id: warehouse_id}，由前端取单时选定。
         line_location_ids: 可选；仓下已有库位时须传入；无库位时自动建立「整仓」。
+        push_mode: draft=保存为草稿；confirm=提交审核（免审则已通过）。默认 draft。
         """
         from apps.kuaizhizao.models.sales_order import SalesOrder
         from apps.kuaizhizao.models.sales_order_item import SalesOrderItem
@@ -9701,14 +9848,19 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 )
             prepared.append((item, qty, line_wh_id, str(line_wh_name)))
 
-        groups: Dict[tuple[int, int], List[tuple[SalesOrderItem, Decimal, int, str]]] = {}
+        from apps.kuaizhizao.constants.price_type import normalize_price_type
+        from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
+
+        groups: Dict[tuple, List[tuple[SalesOrderItem, Decimal, int, str]]] = {}
         for row in prepared:
             item = row[0]
-            customer_id = int(order_by_id[int(item.sales_order_id)].customer_id or 0)
-            groups.setdefault((customer_id, row[2]), []).append(row)
+            order = order_by_id[int(item.sales_order_id)]
+            customer_id = int(order.customer_id or 0)
+            line_price_type = normalize_price_type(getattr(order, "price_type", None))
+            groups.setdefault((customer_id, row[2], line_price_type), []).append(row)
 
         deliveries_out: List[Dict[str, Any]] = []
-        for (_cid, _wh), group_rows in groups.items():
+        for (_cid, _wh, group_price_type), group_rows in groups.items():
             source_order_ids = sorted({int(r[0].sales_order_id) for r in group_rows})
             primary = order_by_id[source_order_ids[0]]
             source_codes = " ".join(order_by_id[oid].order_code for oid in source_order_ids)
@@ -9717,7 +9869,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             delivery_items: List[SalesDeliveryItemCreate] = []
             total_quantity = Decimal("0")
             total_amount = Decimal("0")
-            for item, qty, line_wh_id, _line_wh_name in group_rows:
+            for item, qty, line_wh_id, line_wh_name in group_rows:
                 material_label = str(item.material_code or item.material_name or item.id)
                 loc_id, loc_code = await _require_outbound_line_location(
                     tenant_id,
@@ -9725,7 +9877,14 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     loc_by_item.get(int(item.id)),
                     material_label=material_label,
                 )
-                item_total = qty * (item.unit_price or Decimal("0"))
+                line_tax = getattr(item, "tax_rate", 0) or 0
+                item_total = stored_sales_line_amount(
+                    qty,
+                    item.unit_price or Decimal("0"),
+                    line_tax,
+                    group_price_type,
+                    is_gift=bool(getattr(item, "is_gift", False)),
+                )
                 delivery_items.append(
                     SalesDeliveryItemCreate(
                         sales_order_item_id=int(item.id),
@@ -9736,6 +9895,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         material_unit=item.material_unit or "件",
                         delivery_quantity=float(qty),
                         unit_price=float(item.unit_price or 0),
+                        tax_rate=float(line_tax),
                         total_amount=float(item_total),
                         is_gift=bool(getattr(item, "is_gift", False)),
                         gift_ref_unit_price=(
@@ -9743,6 +9903,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                             if getattr(item, "gift_ref_unit_price", None) is not None
                             else None
                         ),
+                        warehouse_id=line_wh_id,
+                        warehouse_name=line_wh_name,
                         location_id=loc_id,
                         location_code=loc_code,
                     )
@@ -9765,6 +9927,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     status="待出库",
                     total_quantity=float(total_quantity),
                     total_amount=float(total_amount),
+                    price_type=group_price_type,
                     shipping_address=primary.shipping_address,
                     shipping_method=primary.shipping_method,
                     notes=f"从销售订单 {source_codes} 下推生成",
@@ -9773,8 +9936,11 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 created_by=created_by,
                 require_batch_serial_on_create=False,
             )
-            created = await self._submit_sales_delivery_after_document_push(
-                tenant_id, int(created.id), created_by
+            created = await self._finalize_sales_delivery_after_document_push(
+                tenant_id,
+                int(created.id),
+                created_by,
+                push_mode=push_mode,
             )
             for oid in source_order_ids[1:]:
                 source = order_by_id[oid]
@@ -9940,10 +10106,12 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         item_ids: List[int],
         created_by: int,
         line_warehouses: Optional[Dict[int, int]] = None,
+        push_mode: Optional[str] = None,
     ) -> Dict[str, Any]:
         """按发货通知行 id 建销售出库单，可跨多张通知；同客户同仓合并一张。
 
         line_warehouses: 必填 {notice_item_id: warehouse_id}，由前端取单时选定。
+        push_mode: draft=保存为草稿；confirm=提交审核（免审则已通过）。默认 draft。
         """
         from apps.kuaizhizao.models.shipment_notice import ShipmentNotice
         from apps.kuaizhizao.models.shipment_notice_item import ShipmentNoticeItem
@@ -9972,6 +10140,17 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         items = await ShipmentNoticeItem.filter(tenant_id=tenant_id, id__in=selected_ids).all()
         if not items:
             raise BusinessLogicError("没有可出库的发货通知行")
+        from apps.kuaizhizao.models.sales_order_item import SalesOrderItem
+
+        so_line_ids = [
+            int(i.sales_order_item_id)
+            for i in items
+            if getattr(i, "sales_order_item_id", None)
+        ]
+        so_line_by_id = {}
+        if so_line_ids:
+            so_lines = await SalesOrderItem.filter(tenant_id=tenant_id, id__in=so_line_ids).all()
+            so_line_by_id = {int(line.id): line for line in so_lines}
         notice_ids = sorted({int(i.notice_id) for i in items})
         notices = await ShipmentNotice.filter(
             tenant_id=tenant_id, id__in=notice_ids, deleted_at__isnull=True
@@ -10039,8 +10218,10 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     header_wh_id,
                     material_label=str(item.material_code or item.material_name or item.id),
                 )
-                item_total = qty * Decimal(str(item.unit_price or 0))
                 so_item_id = getattr(item, "sales_order_item_id", None)
+                src_so_line = so_line_by_id.get(int(so_item_id)) if so_item_id else None
+                line_tax = getattr(src_so_line, "tax_rate", 0) or 0 if src_so_line else 0
+                item_total = qty * Decimal(str(item.unit_price or 0))
                 delivery_items.append(
                     SalesDeliveryItemCreate(
                         sales_order_item_id=int(so_item_id) if so_item_id else None,
@@ -10052,6 +10233,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         material_unit=item.material_unit or "件",
                         delivery_quantity=float(qty),
                         unit_price=float(item.unit_price or 0),
+                        tax_rate=float(line_tax),
                         total_amount=float(item_total),
                         is_gift=bool(getattr(item, "is_gift", False)),
                         gift_ref_unit_price=(
@@ -10059,6 +10241,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                             if getattr(item, "gift_ref_unit_price", None) is not None
                             else None
                         ),
+                        warehouse_id=_line_wh_id,
+                        warehouse_name=_line_wh_name,
                         location_id=loc_id,
                         location_code=loc_code,
                     )
@@ -10088,8 +10272,11 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 created_by=created_by,
                 require_batch_serial_on_create=False,
             )
-            created = await self._submit_sales_delivery_after_document_push(
-                tenant_id, int(created.id), created_by
+            created = await self._finalize_sales_delivery_after_document_push(
+                tenant_id,
+                int(created.id),
+                created_by,
+                push_mode=push_mode,
             )
             for nid in source_notice_ids:
                 created_by_notice[nid] = created
@@ -10168,7 +10355,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         created_by: int,
         delivery_quantities: Optional[Dict[int, float]] = None,
         warehouse_id: Optional[int] = None,
-        warehouse_name: Optional[str] = None
+        warehouse_name: Optional[str] = None,
+        push_mode: Optional[str] = None,
     ) -> SalesDeliveryResponse:
         """
         从销售预测加载生成销售出库单（销售出库单加载功能）
@@ -10305,8 +10493,11 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             require_batch_serial_on_create=False,
         )
 
-        return await self._submit_sales_delivery_after_document_push(
-            tenant_id, int(delivery.id), created_by
+        return await self._finalize_sales_delivery_after_document_push(
+            tenant_id,
+            int(delivery.id),
+            created_by,
+            push_mode=push_mode,
         )
 
     async def _consume_shipment_notice_reservation_after_delivery(
@@ -10532,9 +10723,21 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             )
         first_batch, first_qty = cleaned_allocs[0]
         unit_price = Decimal(str(item.unit_price or 0))
+        from apps.kuaizhizao.constants.price_type import normalize_price_type
+        from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
+
+        header = await SalesDelivery.get(tenant_id=tenant_id, id=delivery_id)
+        line_tax = getattr(item, "tax_rate", 0) or 0
+        price_type = normalize_price_type(getattr(header, "price_type", None))
         item_update["batch_number"] = first_batch
         item_update["delivery_quantity"] = first_qty
-        item_update["total_amount"] = first_qty * unit_price
+        item_update["total_amount"] = stored_sales_line_amount(
+            first_qty,
+            unit_price,
+            line_tax,
+            price_type,
+            is_gift=bool(getattr(item, "is_gift", False)),
+        )
         await SalesDeliveryItem.filter(
             tenant_id=tenant_id, id=item.id, delivery_id=delivery_id
         ).update(**item_update)
@@ -10553,8 +10756,15 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 **_document_line_dual_quantity_write_kwargs(item),
                 delivery_quantity=qty,
                 unit_price=item.unit_price,
+                tax_rate=line_tax,
                 unit_cost=item.unit_cost,
-                total_amount=qty * unit_price,
+                total_amount=stored_sales_line_amount(
+                    qty,
+                    unit_price,
+                    line_tax,
+                    price_type,
+                    is_gift=bool(getattr(item, "is_gift", False)),
+                ),
                 is_gift=item.is_gift,
                 gift_ref_unit_price=item.gift_ref_unit_price,
                 warehouse_id=getattr(item, "warehouse_id", None),
@@ -10631,9 +10841,19 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 batch_no, alloc_qty = cleaned_allocs[0]
                 item_update["batch_number"] = batch_no
                 if len(cleaned_allocs) == 1 and alloc_qty > 0:
+                    from apps.kuaizhizao.constants.price_type import normalize_price_type
+                    from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
+
+                    header = await SalesDelivery.get(tenant_id=tenant_id, id=delivery_id)
                     unit_price = Decimal(str(item.unit_price or 0))
                     item_update["delivery_quantity"] = alloc_qty
-                    item_update["total_amount"] = alloc_qty * unit_price
+                    item_update["total_amount"] = stored_sales_line_amount(
+                        alloc_qty,
+                        unit_price,
+                        getattr(item, "tax_rate", 0) or 0,
+                        normalize_price_type(getattr(header, "price_type", None)),
+                        is_gift=bool(getattr(item, "is_gift", False)),
+                    )
             elif item_data.batch_number:
                 item_update["batch_number"] = str(item_data.batch_number).strip() or None
 
@@ -11539,6 +11759,15 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             else:
                 receipt_dict["order_type"] = requested_order_type
 
+            from apps.kuaizhizao.constants.purchase_order_type import is_service_purchase_order_type
+
+            service_purchase_header = is_service_purchase_order_type(receipt_dict["order_type"])
+            apply_purchase_receipt_header_warehouse(
+                receipt_dict,
+                service=service_purchase_header,
+                required=True,
+            )
+
             line_material_ids = [
                 int(getattr(it, "material_id", 0) or 0) for it in (receipt_data.items or [])
             ]
@@ -11627,9 +11856,13 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 if preview_dicts
                 else []
             )
+            from apps.kuaizhizao.constants.purchase_order_type import is_service_purchase_order_type
+
+            service_purchase_create = is_service_purchase_order_type(receipt_dict.get("order_type"))
             pr_line_rows: List[PurchaseReceiptItem] = []
             for item_data, enriched_line in zip(receipt_items, enriched_lines):
                 item_dict = item_data.model_dump(exclude_unset=True)
+                clear_blank_purchase_receipt_line_warehouse(item_dict)
                 # 确保数量字段是Decimal类型
                 receipt_quantity = Decimal(str(item_data.receipt_quantity))
                 unit_price = Decimal(str(item_data.unit_price))
@@ -11680,19 +11913,20 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     direction_label="入库",
                     target=item_dict,
                 )
-                _validate_location_if_required(
-                    location_required=location_required,
-                    location_id=item_dict.get("location_id"),
-                    location_code=item_dict.get("location_code"),
-                    scene="采购入库",
-                    material_label=material_label,
-                )
-                await _validate_purchase_line_warehouse_location_match(
-                    tenant_id,
-                    warehouse_id=getattr(item_data, "warehouse_id", None) or item_dict.get("warehouse_id"),
-                    location_id=item_dict.get("location_id"),
-                    material_label=material_label,
-                )
+                if not service_purchase_create:
+                    _validate_location_if_required(
+                        location_required=location_required,
+                        location_id=item_dict.get("location_id"),
+                        location_code=item_dict.get("location_code"),
+                        scene="采购入库",
+                        material_label=material_label,
+                    )
+                    await _validate_purchase_line_warehouse_location_match(
+                        tenant_id,
+                        warehouse_id=getattr(item_data, "warehouse_id", None) or item_dict.get("warehouse_id"),
+                        location_id=item_dict.get("location_id"),
+                        material_label=material_label,
+                    )
                 
                 line_total = (
                     Decimal(str(item_data.total_amount))
@@ -12662,6 +12896,13 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     raise ValidationError("采购入库类型须与来源采购订单一致")
                 effective_order_type = po_order_type
             receipt_dict["order_type"] = effective_order_type
+            from apps.kuaizhizao.constants.purchase_order_type import is_service_purchase_order_type
+
+            apply_purchase_receipt_header_warehouse(
+                receipt_dict,
+                service=is_service_purchase_order_type(effective_order_type),
+                required=False,
+            )
 
             if receipt_dict.get("receipt_time") is not None:
                 receipt_dict["receipt_time"] = resolve_business_datetime(
@@ -12740,6 +12981,9 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 )
 
                 receipt_items = list(receipt_data.items)
+                from apps.kuaizhizao.constants.purchase_order_type import is_service_purchase_order_type
+
+                service_purchase_update = is_service_purchase_order_type(effective_order_type)
                 material_by_id = await _load_document_line_materials(
                     tenant_id,
                     [int(getattr(it, "material_id", 0) or 0) for it in receipt_items],
@@ -12811,6 +13055,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                         or getattr(item_data, "material_code", "未知物料")
                     )
                     item_dict = item_data.model_dump(exclude_unset=True)
+                    clear_blank_purchase_receipt_line_warehouse(item_dict)
                     await _resolve_line_location_into_mapping(
                         tenant_id,
                         warehouse_id=getattr(item_data, "warehouse_id", None) or item_dict.get("warehouse_id"),
@@ -12820,19 +13065,20 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                         direction_label="入库",
                         target=item_dict,
                     )
-                    _validate_location_if_required(
-                        location_required=location_required,
-                        location_id=item_dict.get("location_id"),
-                        location_code=item_dict.get("location_code"),
-                        scene="采购入库",
-                        material_label=material_label,
-                    )
-                    await _validate_purchase_line_warehouse_location_match(
-                        tenant_id,
-                        warehouse_id=getattr(item_data, "warehouse_id", None) or item_dict.get("warehouse_id"),
-                        location_id=item_dict.get("location_id"),
-                        material_label=material_label,
-                    )
+                    if not service_purchase_update:
+                        _validate_location_if_required(
+                            location_required=location_required,
+                            location_id=item_dict.get("location_id"),
+                            location_code=item_dict.get("location_code"),
+                            scene="采购入库",
+                            material_label=material_label,
+                        )
+                        await _validate_purchase_line_warehouse_location_match(
+                            tenant_id,
+                            warehouse_id=getattr(item_data, "warehouse_id", None) or item_dict.get("warehouse_id"),
+                            location_id=item_dict.get("location_id"),
+                            material_label=material_label,
+                        )
 
                     material = material_by_id.get(int(getattr(item_data, "material_id", 0) or 0))
                     auto_batch_no = None
@@ -13787,119 +14033,124 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 existing_time=getattr(receipt, "receipt_time", None),
             )
             ledger_production_date = to_site_date(receipt_time) if receipt_time else None
-            try:
-                from apps.kuaizhizao.services.inventory_service import InventoryService
+            from apps.kuaizhizao.constants.purchase_order_type import is_service_purchase_order_type
 
-                # 重新加载明细以获取最新的批号
-                items = await PurchaseReceiptItem.filter(
-                    tenant_id=tenant_id, receipt_id=receipt_id
-                ).all()
-                material_ids = list({int(it.material_id) for it in items if getattr(it, "material_id", None)})
-                material_by_id = await _load_materials_by_ids(tenant_id, material_ids)
-                confirm_by_item_id: Dict[int, Any] = {}
-                if confirmation_data and confirmation_data.items:
-                    confirm_by_item_id = {
-                        int(ci.item_id): ci for ci in confirmation_data.items
-                    }
-                _stock_snap = []
-                for item in items:
-                    qty = item.receipt_quantity or Decimal(0)
-                    if qty <= 0:
-                        continue
-                    material_label = (
-                        getattr(item, "material_name", None)
-                        or getattr(item, "material_code", None)
-                        or "未知物料"
-                    )
-                    line_wh_for_loc = await _resolve_purchase_receipt_line_warehouse_id_for_stock(
-                        tenant_id, item, receipt
-                    )
-                    has_loc = item.location_id is not None and int(item.location_id) > 0
-                    has_code = bool(str(getattr(item, "location_code", None) or "").strip())
-                    if line_wh_for_loc is not None and not has_loc and not has_code:
-                        loc_patch: dict = {}
-                        await _resolve_line_location_into_mapping(
-                            tenant_id,
-                            warehouse_id=line_wh_for_loc,
-                            location_id=None,
-                            material_label=material_label,
-                            direction_label="入库",
-                            target=loc_patch,
-                        )
-                        if loc_patch:
-                            await PurchaseReceiptItem.filter(
-                                tenant_id=tenant_id, id=item.id, receipt_id=receipt_id
-                            ).update(**loc_patch)
-                            item.location_id = loc_patch["location_id"]
-                            item.location_code = loc_patch["location_code"]
-                    confirm_row = confirm_by_item_id.get(int(item.id))
-                    posting = _convert_line_to_posting_quantities(
-                        quantity=qty,
-                        material_unit=getattr(item, "material_unit", None),
-                        material=material_by_id.get(item.material_id),
-                        item=item,
-                        confirmation_item=confirm_row,
-                    )
-                    line_wh = await _resolve_purchase_receipt_line_warehouse_id_for_stock(
-                        tenant_id, item, receipt
-                    )
-                    _stock_snap.append(
-                        {
-                            "item_id": int(item.id),
-                            "material_id": int(item.material_id),
-                            "qty": str(qty),
-                            "resolved_wh": line_wh,
-                            "item_wh": getattr(item, "warehouse_id", None),
-                            "header_wh": getattr(receipt, "warehouse_id", None),
+            service_purchase = is_service_purchase_order_type(getattr(receipt, "order_type", None))
+            try:
+                if not service_purchase:
+                    from apps.kuaizhizao.services.inventory_service import InventoryService
+
+                    # 重新加载明细以获取最新的批号
+                    items = await PurchaseReceiptItem.filter(
+                        tenant_id=tenant_id, receipt_id=receipt_id
+                    ).all()
+                    material_ids = list({int(it.material_id) for it in items if getattr(it, "material_id", None)})
+                    material_by_id = await _load_materials_by_ids(tenant_id, material_ids)
+                    confirm_by_item_id: Dict[int, Any] = {}
+                    if confirmation_data and confirmation_data.items:
+                        confirm_by_item_id = {
+                            int(ci.item_id): ci for ci in confirmation_data.items
                         }
-                    )
-                    if line_wh is None:
-                        # #region agent log
-                        _agent_debug_ndjson(
-                            "warehouse_service.confirm_receipt:stock",
-                            "warehouse_unresolved",
-                            {"snap": _stock_snap[-3:]},
-                            "H4",
+                    _stock_snap = []
+                    for item in items:
+                        qty = item.receipt_quantity or Decimal(0)
+                        if qty <= 0:
+                            continue
+                        material_label = (
+                            getattr(item, "material_name", None)
+                            or getattr(item, "material_code", None)
+                            or "未知物料"
                         )
-                        # #endregion
-                        raise BusinessLogicError(
-                            f"无法确定入库仓库：物料 {getattr(item, 'material_name', '') or getattr(item, 'material_code', '')} "
-                            "请为明细指定行仓库或库位，或为入库单指定表头仓库"
+                        line_wh_for_loc = await _resolve_purchase_receipt_line_warehouse_id_for_stock(
+                            tenant_id, item, receipt
                         )
-                    await InventoryService._increase_stock_no_atomic(
-                        tenant_id=tenant_id,
-                        material_id=item.material_id,
-                        **_inventory_posting_call_kwargs(posting),
-                        warehouse_id=line_wh,
-                        batch_no=item.batch_number or None,
-                        **InventoryService.location_kwargs_from_line_item(item),
-                        serial_nos=_parse_serial_numbers(getattr(item, "serial_numbers", None)) or None,
-                        source_type="purchase_receipt",
-                        source_doc_id=receipt_id,
-                        source_doc_code=receipt.receipt_code,
-                        ledger_production_date=ledger_production_date,
-                        ledger_expiry_date=getattr(item, "expiry_date", None),
-                        movement_type="purchase_receipt",
-                        to_warehouse_id=line_wh,
-                        idempotency_key=f"purchase_receipt:{receipt_id}:inc:{item.id}",
-                    operator_id=receiver_id,
-                    operator_name=receiver_name,
-                )
-                if material_ids:
-                    await InventoryService.heal_duplicate_default_batch_rows(
-                        tenant_id, material_ids=material_ids
+                        has_loc = item.location_id is not None and int(item.location_id) > 0
+                        has_code = bool(str(getattr(item, "location_code", None) or "").strip())
+                        if line_wh_for_loc is not None and not has_loc and not has_code:
+                            loc_patch: dict = {}
+                            await _resolve_line_location_into_mapping(
+                                tenant_id,
+                                warehouse_id=line_wh_for_loc,
+                                location_id=None,
+                                material_label=material_label,
+                                direction_label="入库",
+                                target=loc_patch,
+                            )
+                            if loc_patch:
+                                await PurchaseReceiptItem.filter(
+                                    tenant_id=tenant_id, id=item.id, receipt_id=receipt_id
+                                ).update(**loc_patch)
+                                item.location_id = loc_patch["location_id"]
+                                item.location_code = loc_patch["location_code"]
+                        confirm_row = confirm_by_item_id.get(int(item.id))
+                        posting = _convert_line_to_posting_quantities(
+                            quantity=qty,
+                            material_unit=getattr(item, "material_unit", None),
+                            material=material_by_id.get(item.material_id),
+                            item=item,
+                            confirmation_item=confirm_row,
+                        )
+                        line_wh = await _resolve_purchase_receipt_line_warehouse_id_for_stock(
+                            tenant_id, item, receipt
+                        )
+                        _stock_snap.append(
+                            {
+                                "item_id": int(item.id),
+                                "material_id": int(item.material_id),
+                                "qty": str(qty),
+                                "resolved_wh": line_wh,
+                                "item_wh": getattr(item, "warehouse_id", None),
+                                "header_wh": getattr(receipt, "warehouse_id", None),
+                            }
+                        )
+                        if line_wh is None:
+                            # #region agent log
+                            _agent_debug_ndjson(
+                                "warehouse_service.confirm_receipt:stock",
+                                "warehouse_unresolved",
+                                {"snap": _stock_snap[-3:]},
+                                "H4",
+                            )
+                            # #endregion
+                            raise BusinessLogicError(
+                                f"无法确定入库仓库：物料 {getattr(item, 'material_name', '') or getattr(item, 'material_code', '')} "
+                                "请为明细指定行仓库或库位，或为入库单指定表头仓库"
+                            )
+                        await InventoryService._increase_stock_no_atomic(
+                            tenant_id=tenant_id,
+                            material_id=item.material_id,
+                            **_inventory_posting_call_kwargs(posting),
+                            warehouse_id=line_wh,
+                            batch_no=item.batch_number or None,
+                            **InventoryService.location_kwargs_from_line_item(item),
+                            serial_nos=_parse_serial_numbers(getattr(item, "serial_numbers", None)) or None,
+                            source_type="purchase_receipt",
+                            source_doc_id=receipt_id,
+                            source_doc_code=receipt.receipt_code,
+                            ledger_production_date=ledger_production_date,
+                            ledger_expiry_date=getattr(item, "expiry_date", None),
+                            movement_type="purchase_receipt",
+                            to_warehouse_id=line_wh,
+                            idempotency_key=f"purchase_receipt:{receipt_id}:inc:{item.id}",
+                            operator_id=receiver_id,
+                            operator_name=receiver_name,
+                        )
+                    if material_ids:
+                        await InventoryService.heal_duplicate_default_batch_rows(
+                            tenant_id, material_ids=material_ids
+                        )
+                    require_finance_orm()
+                    from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
+
+                    await InventoryCostService().on_purchase_receipt_confirmed(tenant_id, receipt_id)
+                    # #region agent log
+                    _agent_debug_ndjson(
+                        "warehouse_service.confirm_receipt:stock",
+                        "stock_loop_ok",
+                        {"lines": _stock_snap[:20], "n_lines": len(_stock_snap)},
+                        "H5",
                     )
-                require_finance_orm()
-                from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
-                await InventoryCostService().on_purchase_receipt_confirmed(tenant_id, receipt_id)
-                # #region agent log
-                _agent_debug_ndjson(
-                    "warehouse_service.confirm_receipt:stock",
-                    "stock_loop_ok",
-                    {"lines": _stock_snap[:20], "n_lines": len(_stock_snap)},
-                    "H5",
-                )
-                # #endregion
+                    # #endregion
             except Exception as inv_e:
                 # #region agent log
                 _agent_debug_ndjson(
@@ -13985,48 +14236,51 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             )
 
             try:
-                from apps.kuaizhizao.services.inventory_service import InventoryService
+                from apps.kuaizhizao.constants.purchase_order_type import is_service_purchase_order_type
 
                 receipt_obj = await PurchaseReceipt.get(tenant_id=tenant_id, id=receipt_id)
-                items = await PurchaseReceiptItem.filter(
-                    tenant_id=tenant_id, receipt_id=receipt_id
-                ).all()
-                material_ids = list({int(it.material_id) for it in items if getattr(it, "material_id", None)})
-                material_by_id = await _load_materials_by_ids(tenant_id, material_ids)
-                for item in items:
-                    qty = item.receipt_quantity or Decimal(0)
-                    if qty <= 0:
-                        continue
-                    posting = _convert_line_to_posting_quantities(
-                        quantity=qty,
-                        material_unit=getattr(item, "material_unit", None),
-                        material=material_by_id.get(item.material_id),
-                        item=item,
-                    )
-                    line_wh = await _resolve_purchase_receipt_line_warehouse_id_for_stock(
-                        tenant_id, item, receipt_obj
-                    )
-                    if line_wh is None:
-                        raise BusinessLogicError(
-                            "撤回失败：无法解析明细行仓库，请检查原入库单仓库/库位配置"
+                if not is_service_purchase_order_type(getattr(receipt_obj, "order_type", None)):
+                    from apps.kuaizhizao.services.inventory_service import InventoryService
+
+                    items = await PurchaseReceiptItem.filter(
+                        tenant_id=tenant_id, receipt_id=receipt_id
+                    ).all()
+                    material_ids = list({int(it.material_id) for it in items if getattr(it, "material_id", None)})
+                    material_by_id = await _load_materials_by_ids(tenant_id, material_ids)
+                    for item in items:
+                        qty = item.receipt_quantity or Decimal(0)
+                        if qty <= 0:
+                            continue
+                        posting = _convert_line_to_posting_quantities(
+                            quantity=qty,
+                            material_unit=getattr(item, "material_unit", None),
+                            material=material_by_id.get(item.material_id),
+                            item=item,
                         )
-                    serial_nos = _parse_serial_numbers(getattr(item, "serial_numbers", None))
-                    await InventoryService._decrease_stock_no_atomic(
-                        tenant_id=tenant_id,
-                        material_id=item.material_id,
-                        **_inventory_posting_call_kwargs(posting),
-                        warehouse_id=line_wh,
-                        batch_no=item.batch_number or None,
-                        serial_nos=serial_nos or None,
-                        source_type="purchase_receipt_revoke",
-                        source_doc_id=receipt_id,
-                        source_doc_code=receipt_obj.receipt_code,
-                        movement_type="purchase_receipt_withdraw",
-                        from_warehouse_id=line_wh,
-                        operator_id=updated_by,
-                        operator_name=None,
-                        idempotency_key=f"purchase_receipt:{receipt_id}:revoke:{item.id}",
-                    )
+                        line_wh = await _resolve_purchase_receipt_line_warehouse_id_for_stock(
+                            tenant_id, item, receipt_obj
+                        )
+                        if line_wh is None:
+                            raise BusinessLogicError(
+                                "撤回失败：无法解析明细行仓库，请检查原入库单仓库/库位配置"
+                            )
+                        serial_nos = _parse_serial_numbers(getattr(item, "serial_numbers", None))
+                        await InventoryService._decrease_stock_no_atomic(
+                            tenant_id=tenant_id,
+                            material_id=item.material_id,
+                            **_inventory_posting_call_kwargs(posting),
+                            warehouse_id=line_wh,
+                            batch_no=item.batch_number or None,
+                            serial_nos=serial_nos or None,
+                            source_type="purchase_receipt_revoke",
+                            source_doc_id=receipt_id,
+                            source_doc_code=receipt_obj.receipt_code,
+                            movement_type="purchase_receipt_withdraw",
+                            from_warehouse_id=line_wh,
+                            operator_id=updated_by,
+                            operator_name=None,
+                            idempotency_key=f"purchase_receipt:{receipt_id}:revoke:{item.id}",
+                        )
 
                 user_info = await self.get_user_info(updated_by)
                 await PurchaseReceipt.filter(tenant_id=tenant_id, id=receipt_id).update(
