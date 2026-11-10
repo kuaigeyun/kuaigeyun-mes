@@ -214,6 +214,7 @@ import {
 } from '../../../utils/giftLineUi';
 import {
   applyDocumentLineInclAmountEdit,
+  documentLineInclMatchesDerived,
   applyDocumentLineTaxRateChange,
   calcDocumentLineAmountsFromInclTotal,
   recalcDocumentStoredLineAmount,
@@ -4013,7 +4014,22 @@ const QuotationsPage: React.FC = () => {
                                     }}
                                     onBlur={() => {
                                       const incl = quotationEditingInclValueRef.current;
-                                      if (quotationEditingIncl?.index === index && incl != null && qty > 0) {
+                                      if (
+                                        quotationEditingIncl?.index === index &&
+                                        incl != null &&
+                                        qty > 0 &&
+                                        !documentLineInclMatchesDerived(
+                                          incl,
+                                          {
+                                            qty: row?.quote_quantity,
+                                            unit_price: row?.unit_price,
+                                            tax_rate: row?.tax_rate,
+                                            item_amount: row?.item_amount,
+                                            is_gift: row?.is_gift,
+                                          },
+                                          priceType,
+                                        )
+                                      ) {
                                         const applied = applyDocumentLineInclAmountEdit({
                                           qty,
                                           taxRate: row?.tax_rate,

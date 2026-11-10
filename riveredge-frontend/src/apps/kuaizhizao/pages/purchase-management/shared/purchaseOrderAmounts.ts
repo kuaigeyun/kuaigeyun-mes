@@ -6,6 +6,7 @@ import { getCachedNumericPrecisionPlaces } from '../../../../../hooks/useNumeric
 import {
   calcDocumentLineAmounts,
   calcDocumentLineAmountsFromExclTotal,
+  documentLineAmountsEqual,
 } from '../../../utils/documentLineAmounts';
 
 /** 头表 tax_rate 存小数（0.13），表单与详情展示用百分比 */
@@ -226,8 +227,14 @@ export function purchaseOrderStoredUnitPriceToForm(
   if (!(storedUnitPrice > 0)) return storedUnitPrice || 0;
   if (priceType !== 'tax_inclusive' || !(taxRatePercent > 0)) return storedUnitPrice;
   const qty = orderedQty > 0 ? orderedQty : 1;
-  const line = calcDocumentLineAmounts(qty, storedUnitPrice, taxRatePercent, 'tax_exclusive');
-  return roundToPricePlaces(line.incl / qty, priceDecimals);
+  const taxFactor = 1 + taxRatePercent / 100;
+  const naiveInclUnit = roundToPricePlaces(storedUnitPrice * taxFactor, priceDecimals);
+  const fromNaiveLine = calcDocumentLineAmounts(qty, naiveInclUnit, taxRatePercent, 'tax_inclusive');
+  const fromStoredLine = calcDocumentLineAmounts(qty, storedUnitPrice, taxRatePercent, 'tax_exclusive');
+  if (documentLineAmountsEqual(fromNaiveLine.incl, fromStoredLine.incl)) {
+    return naiveInclUnit;
+  }
+  return roundToPricePlaces(fromStoredLine.incl / qty, priceDecimals);
 }
 
 /** 保存落库：表单单价 → 未税单价 + 行未税合计（与明细价税拆分同一套整数单位算法） */

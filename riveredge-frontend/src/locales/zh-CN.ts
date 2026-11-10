@@ -19715,6 +19715,10 @@ export default {
     '手机工作台采购申请角标不再误报已审单据',
   'pages.dashboard.updateLog.entries.mobile-workbench-purchase-requisition-badge-r01.description':
     '采购申请入口角标仅计待审核；已审核待转单不再显示红点。审批通过后会刷新菜单徽章缓存，下拉工作台可立即跳过缓存。',
+  'pages.dashboard.updateLog.entries.purchase-order-tax-incl-unit-600-r01.title':
+    '单据明细金额失焦反算单价全站修复',
+  'pages.dashboard.updateLog.entries.purchase-order-tax-incl-unit-600-r01.description':
+    '采购/销售订单、报价、销售合同明细：金额列失焦仅在实际改值时反算单价；采购含税回填与价税整数录入不再漂成 600.0001 类尾差。',
   'pages.dashboard.updateLog.entries.playwright-printtopdf-chromium-crash-r01.title':
     '修复部分单据 Playwright 打印 PDF 崩溃',
   'pages.dashboard.updateLog.entries.playwright-printtopdf-chromium-crash-r01.description':

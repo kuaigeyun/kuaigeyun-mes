@@ -254,6 +254,7 @@ import { getSessionCurrentUser } from '../../../../../utils/sessionCurrentUser';
 import { displayItemsToUsers, normalizeUserDisplayName } from '../../../../../utils/userDisplay';
 import {
   applyDocumentLineExclAmountEdit,
+  documentLineExclMatchesDerived,
   calcDocumentLineAmounts,
   calcDocumentLineAmountsFromExclTotal,
 } from '../../../utils/documentLineAmounts';
@@ -4711,7 +4712,18 @@ const PurchaseOrdersPage: React.FC = () => {
                                     }}
                                     onBlur={() => {
                                       const excl = editingExclValueRef.current;
-                                      if (editingExclIndexRef.current === index && excl != null && qty > 0) {
+                                      if (
+                                        editingExclIndexRef.current === index &&
+                                        excl != null &&
+                                        qty > 0 &&
+                                        !documentLineExclMatchesDerived(
+                                          excl,
+                                          row?.ordered_quantity,
+                                          row?.unit_price,
+                                          row?.tax_rate,
+                                          priceType,
+                                        )
+                                      ) {
                                         const applied = applyDocumentLineExclAmountEdit({
                                           qty,
                                           taxRate: row?.tax_rate,
@@ -4800,7 +4812,18 @@ const PurchaseOrdersPage: React.FC = () => {
                               }}
                               onBlur={() => {
                                 const excl = editingExclValueRef.current;
-                                if (editingExclIndexRef.current === index && excl != null && qty > 0) {
+                                if (
+                                  editingExclIndexRef.current === index &&
+                                  excl != null &&
+                                  qty > 0 &&
+                                  !documentLineExclMatchesDerived(
+                                    excl,
+                                    row?.ordered_quantity,
+                                    row?.unit_price,
+                                    row?.tax_rate,
+                                    'tax_exclusive',
+                                  )
+                                ) {
                                   const applied = applyDocumentLineExclAmountEdit({
                                     qty,
                                     taxRate: row?.tax_rate,
