@@ -4238,6 +4238,30 @@ export default {
   'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.description':
     '采购入库确认时带上行副数量，台账双单位物料不再误报缺副数量；从采购订单取单的入库行锁定订单单价，避免改数量自动取价冲成 0。',
 
+  'pages.dashboard.updateLog.entries.master-data-authguard-remount-r01.title':
+    '修复主数据页打开侧栏刷新与页签要点两次',
+  'pages.dashboard.updateLog.entries.master-data-authguard-remount-r01.description':
+    'AuthGuard 不再对主数据路径换另一套渲染树；进出厂区/车间/不良品类型等页时侧栏与页签不再整树重挂，一次即可打开和关闭。',
+  'pages.dashboard.updateLog.entries.master-data-kuaiplm-tab-close-sider-r01.title':
+    '修复主数据与快研发页签需关两次及侧栏闪动',
+  'pages.dashboard.updateLog.entries.master-data-kuaiplm-tab-close-sider-r01.description':
+    '页签关闭改为自管关闭钮，彻底避开 antd 点叉先切邻页；短标题如「不良品类型」也可一次关掉。侧栏菜单数据引用稳定，不再因 query 改写整树刷新。',
+  'pages.dashboard.updateLog.entries.kuaioa-form-designer-overrides-crash-r01.title':
+    '修复协同审批表单设计改名崩溃',
+  'pages.dashboard.updateLog.entries.kuaioa-form-designer-overrides-crash-r01.description':
+    '表单设计器标题键入与保存状态不再重建 Puck 顶栏配置，与看板设计器同一套稳定顶栏，避免意外整页崩溃。',
+  'pages.dashboard.updateLog.entries.finance-center-redirect-double-tab-r01.title':
+    '修复财务中心点击打开两个页签',
+  'pages.dashboard.updateLog.entries.finance-center-redirect-double-tab-r01.description':
+    '财务中心菜单改为直达快制造落地页；轻财务旧路径仅作重定向不再占页签，避免同时出现「财务管理」与「财务中心」。',
+  'pages.dashboard.updateLog.entries.unitab-close-once-and-sider-openkeys-r01.title':
+    '修复页签要点两次关闭与侧栏跳顶',
+  'pages.dashboard.updateLog.entries.unitab-close-once-and-sider-openkeys-r01.description':
+    '产品工艺等会改 query 的页：页签 key 保持 pathname 稳定，点叉时先发的切页改为关闭当前页；路由切换只补齐侧栏展开项，不再整表折叠其它分组。',
+  'pages.dashboard.updateLog.entries.unitab-close-query-identity-r01.title':
+    '修复产品工艺等页签因 query 差关不掉',
+  'pages.dashboard.updateLog.entries.unitab-close-query-identity-r01.description':
+    '页签关闭统一按路径身份处理（忽略 materialUuid 等 query）：先移除再跳转，栏上 activeKey 与 items key 对齐，避免只跳走不关闭。',
   'pages.dashboard.updateLog.entries.equipment-board-hero-texture-r01.title':
     '修复设备看板中心贴图加载失败拖垮云制造',
   'pages.dashboard.updateLog.entries.equipment-board-hero-texture-r01.description':
@@ -12240,6 +12264,7 @@ export default {
   'app.kuaizhizao.menu.tooling-management.maintenance': '工装维保',
   'app.kuaizhizao.menu.tooling-management.calibration': '工装校准',
   'app.kuaizhizao.menu.finance-management': '财务管理',
+  'app.kuaizhizao.menu.finance-management.dashboard': '财务中心',
   'app.kuaizhizao.menu.finance-management.receivables-management': '应收管理',
   'app.kuaizhizao.menu.finance-management.receivables': '应收账款',
   'app.kuaizhizao.menu.finance-management.sales-invoices': '销售发票',
