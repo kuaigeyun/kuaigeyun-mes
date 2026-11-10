@@ -4156,6 +4156,30 @@ export default {
     '仓储单据与金蝶不一致时不再覆盖即时库存',
   'pages.dashboard.updateLog.entries.warehouse-kingdee-alignment-gate-r01.description':
     '有金蝶关联的出入库撤回，金蝶反审或撤销失败时默认阻断本地冲账。绑定了不存在的撤回接口会直接失败。出库确认后若金蝶推送失败，会另外提示失败原因。已过账但未关联金蝶、或本地已撤回而金蝶撤回失败时，禁止用即时库存同步覆盖本地批次，并每小时检查一次对齐情况。',
+  'pages.dashboard.updateLog.entries.kuaioa-annual-stats-table-height-r01.title':
+    '年度工资统计表体限高可横滑',
+  'pages.dashboard.updateLog.entries.kuaioa-annual-stats-table-height-r01.description':
+    '年度工资统计表体按页高限高，表头固定，纵向滚动时底部横滚条仍可见，方便左右查看各月工资。',
+  'pages.dashboard.updateLog.entries.kuaioa-annual-stats-subtotal-source-r01.title':
+    '年度工资统计按结算小计汇总',
+  'pages.dashboard.updateLog.entries.kuaioa-annual-stats-subtotal-source-r01.description':
+    '非导入的已确认工资结算，年度统计各月工资取明细「小计」；总表导入仍按表内月工资写入应发小计，与结算小计口径一致。',
+  'pages.dashboard.updateLog.entries.kuaioa-annual-stats-batch-delete-r01.title':
+    '年度工资统计支持勾选删除',
+  'pages.dashboard.updateLog.entries.kuaioa-annual-stats-batch-delete-r01.description':
+    '年度工资统计可勾选人员删除当年各月结算明细，便于清掉错误导入后再重新导入。',
+  'pages.dashboard.updateLog.entries.kuaioa-annual-stats-import-wage-no-stack-r01.title':
+    '年度工资统计导入金额不再叠加岗位工资',
+  'pages.dashboard.updateLog.entries.kuaioa-annual-stats-import-wage-no-stack-r01.description':
+    '从工资明细总表导入月工资时，按表内金额作为应发小计写入，不再叠加工资档案岗位工资等分项，避免导入后每月多出约一千元。',
+  'pages.dashboard.updateLog.entries.kuaioa-annual-stats-unit-filter-r01.title':
+    '年度工资统计按列表单位筛选',
+  'pages.dashboard.updateLog.entries.kuaioa-annual-stats-unit-filter-r01.description':
+    '年度工资统计的单位下拉改为当年已汇总列表中的单位去重，不再使用系统车间主数据，避免导入单位（如电机车间）与编码车间对不上筛不到人。',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-register-attendance-prune-r01.title':
+    '离职登记后月度考勤自动收口',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-register-attendance-prune-r01.description':
+    '办理离职登记后，草稿月度考勤会删除离职次日及以后日格；填报名单显示离职日，并禁止再改不可填日期。打开或刷新草稿考勤时也会按档案离职日同步。',
   'pages.dashboard.updateLog.entries.purchase-requisition-convert-progress-r01.title':
     '采购申请取单后会更新下推进度',
   'pages.dashboard.updateLog.entries.purchase-requisition-convert-progress-r01.description':
@@ -5162,6 +5186,7 @@ export default {
   'app.kuaioa.attendance.rosterScrollLoadHint':
     '本表共 {{total}} 人，先展示 {{shown}} 人；表内下滑到底自动每次加载 {{chunk}} 人。工具栏输入姓名或工号可只看待查人员。',
   'app.kuaioa.attendance.rosterFilteredHint': '已筛选，当前展示 {{count}} 人',
+  'app.kuaioa.attendance.rosterLeftHint': '离职 {{date}}',
   'app.kuaioa.attendance.batchMarkSuccess': '已更新 {{count}} 个日格',
   'app.kuaioa.attendance.refreshRosterConfirmTitle': '确认刷新名单？',
   'app.kuaioa.attendance.refreshRosterHint':
@@ -5425,8 +5450,12 @@ export default {
   'app.kuaioa.welfare.lineCount': '人数',
   'app.kuaioa.welfare.amountTotal': '金额合计',
   'app.kuaioa.annualStats.title': '年度工资统计',
+  'app.kuaioa.annualStats.deleteConfirm': '确认删除选中人员的年度工资数据？',
+  'app.kuaioa.annualStats.deleteConfirmContent':
+    '将删除 {{year}} 年选中的 {{count}} 人对应各月结算明细，删除后可重新导入。',
+  'app.kuaioa.annualStats.deleteSuccess': '已删除 {{employees}} 人共 {{lines}} 条结算明细',
   'app.kuaioa.annualStats.hint':
-    '按当年已确认工资结算汇总。先选车间可联动人员下拉；也可按工资明细总表批量导入 1～12 月应发工资、生活费、社保及个税/杂项（写入对应月结算单并确认）。月工资为应发小计；合计与年度剩余工资列为表内公式，导入时忽略。',
+    '按当年已确认工资结算汇总。非导入数据：各月工资取工资结算明细「小计」（基本工资、高温补贴等应发合计）。Excel 总表导入：各月工资按表内金额写入应发小计。单位筛选项取自本表已有单位（非系统车间主数据）；可先选单位联动人员。合计与年度剩余工资列为表内公式，导入时忽略。',
   'app.kuaioa.annualStats.namePlaceholder': '姓名或工号',
   'app.kuaioa.annualStats.employeePlaceholder': '选择人员（随车间联动）',
   'app.kuaioa.annualStats.emptyYear':

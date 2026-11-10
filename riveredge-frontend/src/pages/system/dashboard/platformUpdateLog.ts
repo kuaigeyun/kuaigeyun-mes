@@ -44,6 +44,54 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kuaioa-annual-stats-table-height-r01',
+    date: '2026-11-11',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-annual-stats-table-height-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-annual-stats-table-height-r01.description',
+  },
+  {
+    id: 'kuaioa-annual-stats-subtotal-source-r01',
+    date: '2026-11-11',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-annual-stats-subtotal-source-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-annual-stats-subtotal-source-r01.description',
+  },
+  {
+    id: 'kuaioa-annual-stats-batch-delete-r01',
+    date: '2026-11-11',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-annual-stats-batch-delete-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-annual-stats-batch-delete-r01.description',
+  },
+  {
+    id: 'kuaioa-annual-stats-import-wage-no-stack-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-annual-stats-import-wage-no-stack-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-annual-stats-import-wage-no-stack-r01.description',
+  },
+  {
+    id: 'kuaioa-annual-stats-unit-filter-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-annual-stats-unit-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-annual-stats-unit-filter-r01.description',
+  },
+  {
+    id: 'kuaioa-leave-register-attendance-prune-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-leave-register-attendance-prune-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-leave-register-attendance-prune-r01.description',
+  },
+  {
     id: 'purchase-requisition-convert-progress-r01',
     date: '2026-11-11',
     type: 'fix',
