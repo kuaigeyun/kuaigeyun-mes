@@ -4148,6 +4148,10 @@ export default {
   '采购入库详情明细价税列',
 'pages.dashboard.updateLog.entries.purchase-receipt-detail-line-finance-r01.description':
   '采购入库详情抽屉明细表展示入库数量、含税单价、税率、未税金额、税额与价税合计，与头表汇总口径一致，不依赖列表「显示金额」开关。',
+'pages.dashboard.updateLog.entries.inbound-po-pull-display-perm-r01.title':
+  '采购入库取采购订单支持仅回显权限',
+'pages.dashboard.updateLog.entries.inbound-po-pull-display-perm-r01.description':
+  '角色仅授予采购订单回显、未开通查看时，可在采购入库从采购订单取单与生成入库明细，不再误报权限不足。',
 'pages.dashboard.updateLog.entries.inventory-hide-secondary-unit-cols-r01.title':
   '即时库存单计量隐藏副单位列',
 'pages.dashboard.updateLog.entries.inventory-hide-secondary-unit-cols-r01.description':
