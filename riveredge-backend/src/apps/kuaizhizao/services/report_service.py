@@ -224,6 +224,12 @@ class ReportService:
         return displayed if displayed is not None else ""
 
     @staticmethod
+    def _inventory_material_balance_group_key(row: Dict[str, Any]) -> tuple:
+        from apps.kuaizhizao.services.report_enhancements import inventory_material_balance_group_key
+
+        return inventory_material_balance_group_key(row)
+
+    @staticmethod
     def _material_batch_matches_warehouse_filter(
         resolved_wh_id: Optional[int],
         main_warehouse_filter_id: Optional[int],
@@ -2756,6 +2762,14 @@ class ReportService:
             line_query = line_query.filter(Q(expiry_date__isnull=True) | Q(expiry_date__gte=today))
 
         batches = await batch_query.prefetch_related("material").all()
+        batch_material_ids = list({int(b.material_id) for b in batches if b.material_id is not None})
+        if batch_material_ids:
+            from apps.kuaizhizao.services.inventory_service import InventoryService
+
+            await InventoryService.heal_duplicate_default_batch_rows(
+                tenant_id, material_ids=batch_material_ids
+            )
+            batches = await batch_query.prefetch_related("material").all()
         await self._heal_material_batches_ledger_quantities(batches)
         lines = await line_query.all()
 
@@ -3291,16 +3305,9 @@ class ReportService:
         grouped: Dict[tuple, Dict[str, Any]] = {}
         for it in rows:
             warehouse_name = self._normalize_warehouse_display_name(it.get("warehouse_name"))
-            wh_id_raw = it.get("warehouse_id")
-            try:
-                warehouse_id_key = int(wh_id_raw) if wh_id_raw is not None else 0
-            except (TypeError, ValueError):
-                warehouse_id_key = 0
-            if warehouse_id_key < 0:
-                warehouse_id_key = 0
-            # 对齐金蝶即时库存：物料+仓库+库位一行（同仓多仓位不合并）
-            location_code = str(it.get("location_code") or "").strip()
-            key = (it.get("material_id"), warehouse_id_key, warehouse_name, location_code)
+            key = self._inventory_material_balance_group_key(it)
+            warehouse_id_key = key[1]
+            location_code = key[2]
             if key not in grouped:
                 grouped[key] = {
                     "id": int(it.get("material_id") or 0) * 100000

@@ -13,6 +13,11 @@ from __future__ import annotations
 from loguru import logger
 
 from apps.kuaizhizao.print.preset_templates import KUAIZHIZAO_PRESET_PRINT_TEMPLATES
+from apps.kuaizhizao.print.red_voucher_presets import (
+    is_purchase_receipt_red_voucher_template,
+    patch_purchase_receipt_red_voucher_schema,
+    recompile_designer_schema,
+)
 from core.models.print_template import PrintTemplate
 from core.schemas.print_template import PrintTemplateCreate
 from core.services.print.print_template_service import PrintTemplateService
@@ -43,6 +48,52 @@ async def _upgrade_non_visual_builtin_preset(tenant_id: int, item: dict) -> bool
     return True
 
 
+async def upgrade_purchase_receipt_red_voucher_templates(tenant_id: int) -> int:
+    """红框采购入库凭证明细补「库位」列并重新编译 HTML（幂等）。"""
+    upgraded = 0
+    templates = await PrintTemplate.filter(tenant_id=tenant_id, deleted_at__isnull=True).all()
+    for tpl in templates:
+        config_raw = tpl.config
+        if not isinstance(config_raw, dict):
+            continue
+        if not is_purchase_receipt_red_voucher_template(
+            name=tpl.name,
+            code=tpl.code,
+            config=config_raw,
+        ):
+            continue
+        schema = config_raw.get("designer_schema")
+        if not isinstance(schema, dict):
+            continue
+        schema_copy = dict(schema)
+        blocks = schema_copy.get("blocks")
+        if isinstance(blocks, list):
+            schema_copy["blocks"] = [dict(b) if isinstance(b, dict) else b for b in blocks]
+        if not patch_purchase_receipt_red_voucher_schema(schema_copy):
+            continue
+        try:
+            tpl.content = recompile_designer_schema(schema_copy)
+        except Exception as e:
+            logger.warning(
+                "编译采购入库红框模板失败 tenant={} code={}: {}",
+                tenant_id,
+                tpl.code,
+                e,
+            )
+            continue
+        next_config = dict(config_raw)
+        next_config["designer_schema"] = schema_copy
+        tpl.config = next_config
+        await tpl.save()
+        upgraded += 1
+        logger.info(
+            "已升级采购入库红框打印模板库位列: tenant={} code={}",
+            tenant_id,
+            tpl.code,
+        )
+    return upgraded
+
+
 async def load_kuaizhizao_print_template_presets(tenant_id: int) -> int:
     """按 code 去重：创建缺失模板；非可视化预置可升级一次。"""
     created = 0
@@ -70,4 +121,8 @@ async def load_kuaizhizao_print_template_presets(tenant_id: int) -> int:
             created += 1
         except Exception as e:
             logger.warning("创建快制造打印模板 {} 失败: {}", item["code"], e)
+    try:
+        created += await upgrade_purchase_receipt_red_voucher_templates(tenant_id)
+    except Exception as e:
+        logger.warning("升级采购入库红框打印模板失败 tenant={}: {}", tenant_id, e)
     return created

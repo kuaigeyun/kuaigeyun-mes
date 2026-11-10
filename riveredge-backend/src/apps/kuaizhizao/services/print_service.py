@@ -2216,26 +2216,49 @@ class DocumentPrintService:
         items = await PurchaseReceiptItem.filter(
             tenant_id=receipt.tenant_id, receipt_id=receipt.id
         ).order_by("id")
-        items_data = [
+        from apps.master_data.models.warehouse import StorageLocation
+
+        location_ids = sorted(
             {
-                "material_code": i.material_code,
-                "material_name": i.material_name,
-                "material_spec": getattr(i, "material_spec", None) or "",
-                "material_unit": i.material_unit,
-                "receipt_quantity": fmt_qty(i.receipt_quantity),
-                "unit_price": fmt_price(i.unit_price, blank_zero=True),
-                "total_amount": fmt_amount(i.total_amount, blank_zero=True),
-                "qualified_quantity": fmt_qty(i.qualified_quantity),
-                "unqualified_quantity": fmt_qty(i.unqualified_quantity),
-                "warehouse_name": getattr(i, "warehouse_name", None) or receipt.warehouse_name or "",
-                "location_code": i.location_code,
-                "batch_number": i.batch_number,
-                "quality_status": i.quality_status,
-                "status": i.status,
-                "notes": i.notes,
+                int(i.location_id)
+                for i in items
+                if getattr(i, "location_id", None) is not None and int(i.location_id) > 0
             }
-            for i in items
-        ]
+        )
+        loc_by_id: dict[int, StorageLocation] = {}
+        if location_ids:
+            rows = await StorageLocation.filter(
+                tenant_id=receipt.tenant_id,
+                id__in=location_ids,
+                deleted_at__isnull=True,
+            )
+            loc_by_id = {int(r.id): r for r in rows}
+        items_data = []
+        for i in items:
+            loc = loc_by_id.get(int(i.location_id)) if getattr(i, "location_id", None) else None
+            loc_name = str(getattr(loc, "name", None) or "").strip() if loc else ""
+            loc_code = str(i.location_code or "").strip()
+            location_name = loc_name or loc_code
+            items_data.append(
+                {
+                    "material_code": i.material_code,
+                    "material_name": i.material_name,
+                    "material_spec": getattr(i, "material_spec", None) or "",
+                    "material_unit": i.material_unit,
+                    "receipt_quantity": fmt_qty(i.receipt_quantity),
+                    "unit_price": fmt_price(i.unit_price, blank_zero=True),
+                    "total_amount": fmt_amount(i.total_amount, blank_zero=True),
+                    "qualified_quantity": fmt_qty(i.qualified_quantity),
+                    "unqualified_quantity": fmt_qty(i.unqualified_quantity),
+                    "warehouse_name": getattr(i, "warehouse_name", None) or receipt.warehouse_name or "",
+                    "location_code": loc_code or None,
+                    "location_name": location_name or None,
+                    "batch_number": i.batch_number,
+                    "quality_status": i.quality_status,
+                    "status": i.status,
+                    "notes": i.notes,
+                }
+            )
         order_type = str(getattr(receipt, "order_type", None) or "标准采购").strip()
         if order_type in {"资产采购", "asset", "ASSET"}:
             bill_type_label = "资产采购入库单"

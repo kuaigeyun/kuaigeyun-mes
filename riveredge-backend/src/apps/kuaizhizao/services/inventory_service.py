@@ -157,6 +157,86 @@ class InventoryService:
         return bn
 
     @staticmethod
+    async def heal_duplicate_default_batch_rows(
+        tenant_id: int,
+        material_ids: Optional[list[int]] = None,
+    ) -> int:
+        """
+        合并同物料+仓+库位下 batch_no 为空与 DEFAULT 的重复行（金蝶同步与采购入库口径不一）。
+        """
+        from collections import defaultdict
+
+        from tortoise.expressions import Q
+
+        from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
+            sync_material_batch_ledger_quantities,
+        )
+        from apps.master_data.models.material import Material
+        from apps.master_data.models.material_batch import MaterialBatch
+        from core.utils.timezone_utils import resolve_business_datetime
+
+        q = MaterialBatch.filter(
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+            quality_status=QUALIFIED,
+        ).filter(Q(batch_no="") | Q(batch_no="DEFAULT"))
+        if material_ids:
+            q = q.filter(material_id__in=list({int(mid) for mid in material_ids}))
+        rows = await q.all()
+        if len(rows) < 2:
+            return 0
+        groups: dict[tuple, list[MaterialBatch]] = defaultdict(list)
+        for batch in rows:
+            groups[
+                (
+                    int(batch.material_id),
+                    int(batch.warehouse_id or 0),
+                    str(batch.location_code or "").strip(),
+                    str(batch.ownership_type or "company_owned"),
+                    int(batch.customer_id or 0),
+                )
+            ].append(batch)
+        merged = 0
+        now = resolve_business_datetime()
+        for group in groups.values():
+            if len(group) < 2:
+                continue
+            canonical = sorted(
+                group,
+                key=lambda b: (
+                    0 if InventoryService._normalize_batch_no_for_ledger(b.batch_no) == "DEFAULT" else 1,
+                    -int(b.id),
+                ),
+            )[0]
+            material = await Material.get_or_none(
+                tenant_id=tenant_id, id=canonical.material_id, deleted_at__isnull=True
+            )
+            for other in group:
+                if other.id == canonical.id:
+                    continue
+                canonical.quantity = (canonical.quantity or Decimal(0)) + (other.quantity or Decimal(0))
+                canonical.base_quantity = (canonical.base_quantity or Decimal(0)) + (
+                    other.base_quantity or Decimal(0)
+                )
+                if other.aux_quantity is not None:
+                    canonical.aux_quantity = (canonical.aux_quantity or Decimal(0)) + other.aux_quantity
+                other.deleted_at = now
+                await other.save(update_fields=["deleted_at"])
+                merged += 1
+            canonical.batch_no = InventoryService._normalize_batch_no_for_ledger(canonical.batch_no)
+            sync_material_batch_ledger_quantities(canonical, material)
+            await canonical.save(
+                update_fields=[
+                    "quantity",
+                    "base_quantity",
+                    "aux_quantity",
+                    "batch_no",
+                    "status",
+                ]
+            )
+        return merged
+
+    @staticmethod
     async def _resolve_warehouse_name(warehouse_id: Optional[int]) -> Optional[str]:
         if warehouse_id is None:
             return None

@@ -19699,6 +19699,26 @@ export default {
     '采购订单预付改为人为下推出单',
   'pages.dashboard.updateLog.entries.purchase-order-prepayment-manual-only-r01.description':
     '付款计划中的预付金额仅作计划与取数；审核确认采购订单不再自动生成预付款单，须从订单下推预付或经付款申请再下推付款。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-location-r01.title':
+    '采购入库红框打印补库位列',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-location-r01.description':
+    '采购入库红框凭证打印模板明细在收货仓库后增加库位列；打印数据输出库位名称（无则编码），加载快制造打印预设时自动升级已有模板。',
+  'pages.dashboard.updateLog.entries.approval-advance-node-notify-r01.title':
+    '审批进入下一节点后补发待办与企微通知',
+  'pages.dashboard.updateLog.entries.approval-advance-node-notify-r01.description':
+    '任务制审批在上一节点通过后推进到下一审批节点时，会向新待办人发送站内待审批通知，并在已配置企微推送时同步推送到企业微信。首节点仍仅在提交时通知，避免重复打扰。',
+  'pages.dashboard.updateLog.entries.mobile-purchase-requisition-submit-review-r01.title':
+    '手机采购申请支持提交审核',
+  'pages.dashboard.updateLog.entries.mobile-purchase-requisition-submit-review-r01.description':
+    '移动端采购申请改为与电脑端相同的统一审核入口，保存后可一步进入待审核；详情与列表展示申请部门；已停留在已提交的单据可补点提交审核。',
+  'pages.dashboard.updateLog.entries.inventory-duplicate-default-batch-r01.title':
+    '即时库存重复行合并修复',
+  'pages.dashboard.updateLog.entries.inventory-duplicate-default-batch-r01.description':
+    '金蝶同步空批号与采购入库 DEFAULT 批号统一过账口径并自动合并重复批次；即时库存按物料+仓库+库位汇总，避免同仓两行相同数量。',
+  'pages.dashboard.updateLog.entries.inbound-detail-report-outbound-leak-r01.title':
+    '入库明细表混入出库行修复',
+  'pages.dashboard.updateLog.entries.inbound-detail-report-outbound-leak-r01.description':
+    '收发存流水按移动类型判定入出库方向；入库/出库明细表共用单侧数量筛选，避免串表；收发存汇总与收发明细同步受益；类型列统一中文展示。',
   'pages.dashboard.updateLog.entries.purchase-order-detail-incl-unit-r01.title':
     '采购订单详情含税单价尾差修复',
   'pages.dashboard.updateLog.entries.purchase-order-detail-incl-unit-r01.description':

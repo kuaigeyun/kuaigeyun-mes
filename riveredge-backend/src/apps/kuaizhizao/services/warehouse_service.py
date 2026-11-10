@@ -13830,6 +13830,10 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     operator_id=receiver_id,
                     operator_name=receiver_name,
                 )
+                if material_ids:
+                    await InventoryService.heal_duplicate_default_batch_rows(
+                        tenant_id, material_ids=material_ids
+                    )
                 require_finance_orm()
                 from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
                 await InventoryCostService().on_purchase_receipt_confirmed(tenant_id, receipt_id)

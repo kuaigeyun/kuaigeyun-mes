@@ -2969,7 +2969,11 @@ class ApprovalInstanceService:
         await instance.save()
 
         await ApprovalInstanceService._create_node_tasks(
-            tenant_id, instance, prev_node, route_action_by=operator_id
+            tenant_id,
+            instance,
+            prev_node,
+            route_action_by=operator_id,
+            notify_pending_approvers=True,
         )
 
         await ApprovalInstanceService._create_approval_history(
@@ -2992,6 +2996,7 @@ class ApprovalInstanceService:
         *,
         route_action_by: Optional[int] = None,
         on_missing_branch: str = "raise",
+        notify_pending_approvers: bool = False,
     ) -> List[ApprovalTask]:
         """
         为节点创建审批任务。start/end 不建任务；condition 不建任务，按条件选边后递归下一节点；cc 不建任务，发通知并推进到下一节点再递归。
@@ -3060,6 +3065,7 @@ class ApprovalInstanceService:
                 next_node,
                 route_action_by=route_action_by,
                 on_missing_branch=on_missing_branch,
+                notify_pending_approvers=notify_pending_approvers,
             )
 
         if node_type == "cc":
@@ -3107,6 +3113,7 @@ class ApprovalInstanceService:
                 instance,
                 next_node,
                 on_missing_branch=on_missing_branch,
+                notify_pending_approvers=notify_pending_approvers,
             )
 
         node_data = node.get("data") if isinstance(node.get("data"), dict) else {}
@@ -3154,6 +3161,7 @@ class ApprovalInstanceService:
                     instance,
                     node,
                     on_missing_branch=on_missing_branch,
+                    notify_pending_approvers=notify_pending_approvers,
                 )
             if empty_policy == "escalate_admin":
                 approvers = await ApprovalInstanceService._resolve_tenant_admin_approver_ids(
@@ -3199,6 +3207,7 @@ class ApprovalInstanceService:
                     instance,
                     node,
                     on_missing_branch=on_missing_branch,
+                    notify_pending_approvers=notify_pending_approvers,
                 )
             if empty_policy == "escalate_admin":
                 approvers = await ApprovalInstanceService._resolve_tenant_admin_approver_ids(
@@ -3216,6 +3225,17 @@ class ApprovalInstanceService:
         if approvers:
             instance.current_approver_id = approvers[0]
             await instance.save()
+
+        if (
+            notify_pending_approvers
+            and instance.status == "pending"
+            and approvers
+        ):
+            ApprovalInstanceService._spawn_pending_node_notifications(
+                tenant_id=tenant_id,
+                approval_instance_id=int(instance.id),
+                approver_ids=list(approvers),
+            )
 
         return tasks
 
@@ -3236,6 +3256,7 @@ class ApprovalInstanceService:
         node: dict,
         *,
         on_missing_branch: str = "raise",
+        notify_pending_approvers: bool = False,
     ) -> List[ApprovalTask]:
         """空审批人且策略为 auto_pass：记历史并推进到下一节点（或直接通过）。"""
         node_id = node.get("id")
@@ -3306,6 +3327,7 @@ class ApprovalInstanceService:
             instance,
             next_node,
             on_missing_branch=on_missing_branch,
+            notify_pending_approvers=notify_pending_approvers,
         )
 
     @staticmethod
@@ -4488,6 +4510,7 @@ class ApprovalInstanceService:
                         instance,
                         next_node,
                         route_action_by=route_action_by,
+                        notify_pending_approvers=True,
                     )
                 else:
                     instance.current_node = next_node.get("id")
@@ -4497,6 +4520,7 @@ class ApprovalInstanceService:
                         instance,
                         next_node,
                         route_action_by=route_action_by,
+                        notify_pending_approvers=True,
                     )
 
         if instance.status in ("approved", "rejected"):
@@ -4867,6 +4891,66 @@ class ApprovalInstanceService:
                     "submitter_name": submitter_name,
                     "process_name": process.name,
                 },
+            )
+
+    @staticmethod
+    def _spawn_pending_node_notifications(
+        *,
+        tenant_id: int,
+        approval_instance_id: int,
+        approver_ids: List[int],
+    ) -> None:
+        """节点推进后异步通知新待办人（站内信 + 企微）；须在写库完成后调用。"""
+        if not approver_ids:
+            return
+        ApprovalInstanceService._spawn_background(
+            ApprovalInstanceService._send_pending_node_notifications(
+                tenant_id=tenant_id,
+                approval_instance_id=approval_instance_id,
+                approver_ids=approver_ids,
+            )
+        )
+
+    @staticmethod
+    async def _send_pending_node_notifications(
+        *,
+        tenant_id: int,
+        approval_instance_id: int,
+        approver_ids: List[int],
+    ) -> None:
+        """上一节点完成后，通知本节点新建待办的审批人。"""
+        try:
+            instance = await ApprovalInstance.filter(
+                tenant_id=tenant_id,
+                id=approval_instance_id,
+                deleted_at__isnull=True,
+            ).first()
+            if not instance or instance.status != "pending":
+                return
+            await instance.fetch_related("process")
+            process = instance.process
+            if not process:
+                return
+            submitter = await User.filter(
+                id=instance.submitter_id,
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+            ).first()
+            submitter_name = (
+                (submitter.full_name or submitter.username) if submitter else "—"
+            )
+            await ApprovalInstanceService._notify_pending_approvers(
+                tenant_id=tenant_id,
+                approval_instance=instance,
+                process=process,
+                submitter_name=submitter_name,
+                approver_ids=approver_ids,
+            )
+        except Exception as e:
+            logger.error(
+                "发送审批节点待办通知失败 instance={}: {}",
+                approval_instance_id,
+                e,
             )
 
     @staticmethod

@@ -436,7 +436,11 @@ class InventorySyncService:
                 # 苍穹仓位可能只有名称（如「无货架」）；无主数据时用名称作编码落账
                 location_code = location_name[:50]
 
-            batch_no = normalize_inventory_sync_batch_no(row)
+            from apps.kuaizhizao.services.inventory_service import InventoryService
+
+            batch_no = InventoryService._normalize_batch_no_for_ledger(
+                normalize_inventory_sync_batch_no(row)
+            )
             key = (int(material.id), batch_no, int(warehouse.id), location_code)
             payloads[key] = {
                 "material_id": int(material.id),
@@ -471,10 +475,12 @@ class InventorySyncService:
             quality_status=QUALIFIED,
             deleted_at__isnull=True,
         ).only("id", "material_id", "batch_no", "warehouse_id", "location_code")
+        from apps.kuaizhizao.services.inventory_service import InventoryService
+
         existing_keys = {
             (
                 int(row.material_id),
-                str(row.batch_no),
+                InventoryService._normalize_batch_no_for_ledger(str(row.batch_no or "")),
                 int(row.warehouse_id or 0),
                 str(row.location_code or ""),
             )
