@@ -19703,6 +19703,10 @@ export default {
     '采购入库红框打印补库位列',
   'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-location-r01.description':
     '采购入库红框凭证打印模板明细在收货仓库后增加库位列；打印数据输出库位名称（无则编码），加载快制造打印预设时自动升级已有模板。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-location-html-r01.title':
+    '采购入库红框 HTML 模板补库位列',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-location-html-r01.description':
+    '已落地红框凭证为整块 HTML 时，升级脚本在收货仓库与金额之间插入库位列；加载快制造打印预设或运维脚本可幂等升级各租户。',
   'pages.dashboard.updateLog.entries.approval-advance-node-notify-r01.title':
     '审批进入下一节点后补发待办与企微通知',
   'pages.dashboard.updateLog.entries.approval-advance-node-notify-r01.description':

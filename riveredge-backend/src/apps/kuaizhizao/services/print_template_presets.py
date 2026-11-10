@@ -71,16 +71,29 @@ async def upgrade_purchase_receipt_red_voucher_templates(tenant_id: int) -> int:
             schema_copy["blocks"] = [dict(b) if isinstance(b, dict) else b for b in blocks]
         if not patch_purchase_receipt_red_voucher_schema(schema_copy):
             continue
-        try:
-            tpl.content = recompile_designer_schema(schema_copy)
-        except Exception as e:
-            logger.warning(
-                "编译采购入库红框模板失败 tenant={} code={}: {}",
-                tenant_id,
-                tpl.code,
-                e,
-            )
-            continue
+        text_body: str | None = None
+        for blk in schema_copy.get("blocks") or []:
+            if (
+                isinstance(blk, dict)
+                and blk.get("type") == "text"
+                and isinstance(blk.get("content"), str)
+                and blk.get("content").strip()
+            ):
+                text_body = str(blk["content"])
+                break
+        if text_body is not None:
+            tpl.content = text_body
+        else:
+            try:
+                tpl.content = recompile_designer_schema(schema_copy)
+            except Exception as e:
+                logger.warning(
+                    "编译采购入库红框模板失败 tenant={} code={}: {}",
+                    tenant_id,
+                    tpl.code,
+                    e,
+                )
+                continue
         next_config = dict(config_raw)
         next_config["designer_schema"] = schema_copy
         tpl.config = next_config
