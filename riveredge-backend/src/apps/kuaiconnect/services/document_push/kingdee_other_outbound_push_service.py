@@ -339,7 +339,9 @@ def build_kingdee_other_outbound_model(
     org_number = str(
         config.get("org_number") or config.get("bizorg_number") or config.get("createorg_number") or ""
     ).strip()
-    bill_date = _date_string(outbound.delivery_time or outbound.created_at)
+    bill_date = _date_string(
+        getattr(outbound, "pick_date", None) or outbound.delivery_time or outbound.created_at
+    )
     wh_map = warehouse_numbers or {}
     line_plan = line_unit_qty_by_item_id or {}
 

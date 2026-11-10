@@ -110,6 +110,7 @@ export const WAREHOUSE_DOC_LIST_FIELD_RANK: Record<string, number> = {
   receipt_date: 69,
   receipt_time: 69,
   delivery_date: 69,
+  pick_date: 68,
   delivery_time: 69,
   return_time: 69,
   borrow_time: 69,

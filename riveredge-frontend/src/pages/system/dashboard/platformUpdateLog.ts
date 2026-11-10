@@ -44,6 +44,20 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sales-line-qty-keep-spec-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-line-qty-keep-spec-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-line-qty-keep-spec-r01.description',
+  },
+  {
+    id: 'other-outbound-pick-date-r01',
+    date: '2026-11-10',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-pick-date-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.other-outbound-pick-date-r01.description',
+  },
+  {
     id: 'document-line-tax-single-logic-r01',
     date: '2026-11-10',
     type: 'fix',

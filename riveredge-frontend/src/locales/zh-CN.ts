@@ -19715,6 +19715,10 @@ export default {
     '手机工作台采购申请角标不再误报已审单据',
   'pages.dashboard.updateLog.entries.mobile-workbench-purchase-requisition-badge-r01.description':
     '采购申请入口角标仅计待审核；已审核待转单不再显示红点。审批通过后会刷新菜单徽章缓存，下拉工作台可立即跳过缓存。',
+  'pages.dashboard.updateLog.entries.other-outbound-pick-date-r01.title':
+    '其他出库单增加领用日期',
+  'pages.dashboard.updateLog.entries.other-outbound-pick-date-r01.description':
+    '新建和编辑其他出库单可填写领用日期，默认当天，列表和详情同步展示。',
   'pages.dashboard.updateLog.entries.document-line-tax-single-logic-r01.title':
     '采购、销售、报价、发票价税共用一套计算',
   'pages.dashboard.updateLog.entries.document-line-tax-single-logic-r01.description':
@@ -20729,6 +20733,8 @@ export default {
   'app.kuaizhizao.otherOutbound.field.reasonDesc': '原因说明',
   'app.kuaizhizao.otherOutbound.field.pickDepartment': '领用部门',
   'app.kuaizhizao.otherOutbound.field.pickDepartmentPlaceholder': '请选择领用部门',
+  'app.kuaizhizao.otherOutbound.field.pickDate': '领用日期',
+  'app.kuaizhizao.otherOutbound.field.pickDateRequired': '请选择领用日期',
   'app.kuaizhizao.otherOutbound.field.picker': '领用人',
   'app.kuaizhizao.otherOutbound.field.pickerPlaceholder': '请选择领用人',
   'app.kuaizhizao.otherOutbound.field.pickerOperatorNumber': '领用人工号',

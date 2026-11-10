@@ -26,6 +26,7 @@ import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProFormDatePicker,
   ProFormItem,
   ProFormTextArea,
   type ProFormInstance,
@@ -102,8 +103,8 @@ import { renderWarehouseReasonTypeMarkerTag } from '../shared/warehouseMarkerTag
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
-import { formatDateTime, formatQuantity } from '../../../../../utils/format';
-import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
+import { formatBusinessDateOnly, formatDateTime, formatQuantity, todaySiteDateString } from '../../../../../utils/format';
+import { formDateRangeFormItemProps, toApiDateString } from '../../../../../utils/formDate';
 import { alignDescriptionColumns, alignProColumns } from '../../sales-management/shared/documentFieldAlignment';
 import { WAREHOUSE_DOC_LIST_FIELD_RANK } from '../shared/warehouseDocListFieldRank';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
@@ -878,6 +879,17 @@ const OtherOutboundPage: React.FC = () => {
       render: (_, r) => formatQuantity(r.total_quantity),
     },
     {
+      title: t('app.kuaizhizao.otherOutbound.field.pickDate'),
+      dataIndex: 'pick_date',
+      width: 120,
+      minWidth: 120,
+      uniTableKeepWidth: true,
+      resizable: false,
+      sorter: true,
+      hideInSearch: true,
+      render: (_, r) => formatBusinessDateOnly(r.pick_date) || '—',
+    },
+    {
       title: t('app.kuaizhizao.otherOutbound.col.deliverer'),
       dataIndex: 'deliverer_name',
       width: 100,
@@ -1436,6 +1448,7 @@ const OtherOutboundPage: React.FC = () => {
         pick_department_name: values.pick_department_name || undefined,
         picker_id: values.picker_id ?? undefined,
         picker_name: values.picker_name || undefined,
+        pick_date: toApiDateString(values.pick_date),
         picker_operator_number: String(values.picker_operator_number ?? '').trim() || undefined,
         customer_id: values.customer_id ?? undefined,
         customer_name: values.customer_name || undefined,
@@ -1509,6 +1522,11 @@ const OtherOutboundPage: React.FC = () => {
         ),
     },
     { title: t('app.kuaizhizao.otherOutbound.field.picker'), dataIndex: 'picker_name' },
+    {
+      title: t('app.kuaizhizao.otherOutbound.field.pickDate'),
+      dataIndex: 'pick_date',
+      render: (_, r) => formatBusinessDateOnly(r.pick_date) || '—',
+    },
     {
       title: t('app.kuaizhizao.otherOutbound.field.pickDepartment'),
       dataIndex: 'pick_department_name',
@@ -1602,7 +1620,7 @@ const OtherOutboundPage: React.FC = () => {
           headerTitle={t('app.kuaizhizao.otherOutbound.title')}
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.otherOutbound)}
-          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.other-outbound-width-v4"
+          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.other-outbound-width-v5"
           actionRef={actionRef}
           rowKey="id"
           columns={columns}
@@ -1814,7 +1832,11 @@ const OtherOutboundPage: React.FC = () => {
         formRef={formRef}
         onFinish={handleCreateSubmit}
         width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
-        initialValues={{ reason_type: '其他', items: [{ ...defaultOutboundItem }] }}
+        initialValues={{
+          reason_type: '其他',
+          pick_date: dayjs(todaySiteDateString()),
+          items: [{ ...defaultOutboundItem }],
+        }}
         grid={false}
         onValuesChange={(changed, all) => {
           if (changed.items !== undefined) {
@@ -1851,6 +1873,19 @@ const OtherOutboundPage: React.FC = () => {
           </Col>
         </Row>
         <Row gutter={16}>
+          <Col span={12}>
+            <ProFormDatePicker
+              name="pick_date"
+              label={t('app.kuaizhizao.otherOutbound.field.pickDate')}
+              rules={[
+                {
+                  required: true,
+                  message: t('app.kuaizhizao.otherOutbound.field.pickDateRequired'),
+                },
+              ]}
+              fieldProps={{ style: { width: '100%' } }}
+            />
+          </Col>
           <Col span={12}>
             <OtherOutboundUserPickField
               name="picker_id"

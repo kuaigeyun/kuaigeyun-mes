@@ -7,7 +7,7 @@ Author: Luigi Lu
 Date: 2025-12-30
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional, List, Literal
 from pydantic import Field, field_validator
@@ -1649,6 +1649,7 @@ class OtherOutboundBase(BaseSchema):
     pick_department_name: Optional[str] = Field(None, max_length=100, description="领用部门名称")
     picker_id: Optional[int] = Field(None, description="领用人用户ID")
     picker_name: Optional[str] = Field(None, max_length=100, description="领用人姓名")
+    pick_date: Optional[date] = Field(None, description="领用日期")
     picker_operator_number: Optional[str] = Field(
         None,
         max_length=64,

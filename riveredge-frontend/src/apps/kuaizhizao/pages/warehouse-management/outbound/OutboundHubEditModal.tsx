@@ -9,7 +9,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { FormModalTemplate, MODAL_CONFIG, WAREHOUSE_FORM_DETAIL_TABLE_FRAME_STYLES } from '../../../../../components/layout-templates';
 import { getPopupContainerInModal } from '../../../../../utils/modalEventIsolation';
-import { coerceFormDate, toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
+import { coerceFormDate, toApiBusinessDocumentDateTime, toApiDateString } from '../../../../../utils/formDate';
 import { todaySiteDateString } from '../../../../../utils/format';
 import { warehouseApi } from '../../../services/production';
 import { warehouseApi as warehouseExecutionApi } from '../../../services/warehouse-execution';
@@ -151,6 +151,7 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
   >({});
   const [editableDeliveryNotes, setEditableDeliveryNotes] = useState('');
   const [editableDeliveryTime, setEditableDeliveryTime] = useState<Dayjs | null>(null);
+  const [editablePickDate, setEditablePickDate] = useState<Dayjs | null>(null);
 
   const [deliveryWarehouseOptions, setDeliveryWarehouseOptions] = useState<WarehouseSelectOption[]>([]);
   const [whHasLoc, setWhHasLoc] = useState<Record<number, boolean>>({});
@@ -202,6 +203,7 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
     setEditableOtherOutboundUnitPrices({});
     setEditableDeliveryNotes('');
     setEditableDeliveryTime(null);
+    setEditablePickDate(null);
     setDeliveryWarehouseOptions([]);
     setLocOptionsByWarehouse({});
     setDeliveryMaterialMeta({});
@@ -521,6 +523,12 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
           setDeliveryMaterialMeta(meta);
         } else if (deliveryLike) {
           initDeliveryEditState(merged);
+          if (otherOutbound) {
+            const parsedPickDate = coerceFormDate(
+              (merged as { pick_date?: unknown }).pick_date,
+            );
+            setEditablePickDate(parsedPickDate ? parsedPickDate.startOf('day') : null);
+          }
           const rawDeliveryDate =
             merged.delivery_time ?? merged.delivery_date ?? merged.borrow_time;
           const parsedDeliveryDate = coerceFormDate(rawDeliveryDate);
@@ -1002,12 +1010,17 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
           return;
         }
       }
+      if (!editablePickDate?.isValid()) {
+        messageApi.error(t('app.kuaizhizao.otherOutbound.field.pickDateRequired'));
+        return;
+      }
       setSaving(true);
       await warehouseExecutionApi.otherOutbound.update(String(detail.id), {
         notes: editableDeliveryNotes,
         ...(editableDeliveryTime?.isValid()
           ? { delivery_time: toApiBusinessDocumentDateTime(editableDeliveryTime) }
           : {}),
+        pick_date: toApiDateString(editablePickDate),
         deliverer_id: operatorHook.receiverId,
         deliverer_name: operatorHook.receiverName.trim() || undefined,
         items: mappedItems,
@@ -1577,6 +1590,22 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
       ) : null}
       {isDeliveryLike ? (
         <Row gutter={16}>
+          {isOtherOutbound ? (
+            <Col span={8}>
+              <Form.Item
+                label={t('app.kuaizhizao.otherOutbound.field.pickDate')}
+                required
+              >
+                <DatePicker
+                  style={{ width: '100%' }}
+                  value={editablePickDate}
+                  onChange={(v) => setEditablePickDate(v ? v.startOf('day') : null)}
+                  getPopupContainer={getPopupContainerInModal}
+                  disabled={loading || saving}
+                />
+              </Form.Item>
+            </Col>
+          ) : null}
           <Col span={8}>
             <Form.Item label={t('app.kuaizhizao.warehouseOutbound.field.documentDate')}>
               <DatePicker

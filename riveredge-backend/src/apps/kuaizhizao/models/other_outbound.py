@@ -39,6 +39,7 @@ class OtherOutbound(BaseModel):
     pick_department_name = fields.CharField(max_length=100, null=True, description="领用部门名称")
     picker_id = fields.IntField(null=True, description="领用人用户ID")
     picker_name = fields.CharField(max_length=100, null=True, description="领用人姓名")
+    pick_date = fields.DateField(null=True, description="领用日期")
     picker_operator_number = fields.CharField(
         max_length=64,
         null=True,

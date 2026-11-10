@@ -2673,6 +2673,7 @@ class DocumentPrintService:
             "warehouse_name": outbound.warehouse_name,
             "pick_department_name": getattr(outbound, "pick_department_name", None) or "",
             "picker_name": getattr(outbound, "picker_name", None) or "",
+            "pick_date": outbound.pick_date.isoformat() if getattr(outbound, "pick_date", None) else None,
             "reviewer_name": getattr(outbound, "reviewer_name", None) or "",
             "created_by_name": getattr(outbound, "created_by_name", None) or "",
             "total_quantity": fmt_qty(outbound.total_quantity),
