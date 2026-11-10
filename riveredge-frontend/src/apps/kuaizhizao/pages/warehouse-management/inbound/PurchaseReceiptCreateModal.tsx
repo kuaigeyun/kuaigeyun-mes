@@ -68,8 +68,8 @@ import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenar
 import { calcDocumentLineAmounts } from '../../../utils/documentLineAmounts';
 import {
   purchaseOrderFormLineToStored,
-  purchaseOrderStoredUnitPriceToForm,
   purchaseOrderTaxRateToPercent,
+  readPurchaseOrderEnteredUnitPrice,
 } from '../../purchase-management/shared/purchaseOrderAmounts';
 import { readPurchaseReceiptFormUnitPrice } from '../shared/purchaseReceiptWarehouseAmounts';
 import { getPurchaseOrder } from '../../../services/purchase';
@@ -315,21 +315,6 @@ function resolveReceiptLineTaxPercent(
   if (fromLine > 0) return fromLine;
   const fromHeader = purchaseOrderTaxRateToPercent(headerTax);
   return fromHeader > 0 ? fromHeader : fallback;
-}
-
-function storedReceiptUnitPriceToForm(
-  storedUnitPrice: number,
-  qty: number,
-  taxRatePercent: number,
-  priceDecimals?: number,
-): number {
-  return purchaseOrderStoredUnitPriceToForm(
-    storedUnitPrice,
-    taxRatePercent,
-    purchaseReceiptFormPriceType(taxRatePercent),
-    qty,
-    priceDecimals,
-  );
 }
 
 function parseSerialNumbers(raw: unknown): string[] | undefined {
@@ -688,6 +673,16 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
                 return fromLine > 0 ? fromLine : headerTaxPct;
               })();
               const pushQty = Number(poCompose.quantities[lineId]) || 0;
+              const poPriceType = (() => {
+                const raw = String(
+                  (orderWithMaterials as { price_type?: string; priceType?: string }).price_type ??
+                    (orderWithMaterials as { priceType?: string }).priceType ??
+                    '',
+                ).trim();
+                return raw === 'tax_inclusive' || raw === 'tax_exclusive'
+                  ? raw
+                  : purchaseReceiptFormPriceType(headerTaxPct);
+              })();
               const dual = documentLineDualQuantityForPush(it as unknown as Record<string, unknown>, {
                 sourcePrimaryQty: Number(it.ordered_quantity) || 0,
                 pushPrimaryQty: pushQty,
@@ -701,12 +696,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
                 material_unit: String(it.material_unit ?? ''),
                 receipt_quantity: pushQty,
                 tax_rate: lineTaxPct,
-                unit_price: storedReceiptUnitPriceToForm(
-                  Number(it.unit_price) || 0,
-                  pushQty,
-                  lineTaxPct,
-                  priceDecimals,
-                ),
+                unit_price: readPurchaseOrderEnteredUnitPrice(it, poPriceType) ?? undefined,
                 warehouse_id: poCompose.lineWh[lineId],
                 warehouse_name: String(it.warehouse_name ?? ''),
                 location_id: poCompose.lineLoc[lineId],
@@ -1441,7 +1431,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
               it.unit_conversion_rate != null ? Number(it.unit_conversion_rate) : undefined,
             receipt_quantity: qty,
             unit_price: storedLine.unit_price,
-            display_unit_price: price,
+            display_unit_price: storedLine.display_unit_price,
             total_amount: storedLine.excl,
             tax_rate: taxPct,
             qualified_quantity: Math.max(qty - unqualified, 0),

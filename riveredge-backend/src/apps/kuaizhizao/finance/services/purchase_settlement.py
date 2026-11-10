@@ -60,13 +60,22 @@ def rollup_purchase_receipt_header_tax(
     return excl, tax, gross
 
 
+def coerce_purchase_order_display_unit_price(raw: Any, price_places: int) -> Decimal | None:
+    """表单录入单价原样量化。未传则 None，禁止由未税单价推导。"""
+    if raw is None or raw == "":
+        return None
+    from core.utils.price_precision import quantize_business_price
+
+    return quantize_business_price(Decimal(str(raw)), price_places)
+
+
 def compute_purchase_order_header_rollup(
     order: Any,
     items: Sequence[Any],
     *,
     amount_places: int = 2,
-) -> Tuple[Decimal, Decimal, Decimal, Decimal, Decimal]:
-    """按行数量×未税单价与行税率汇总（与前端 computeDocumentGoodsTotals 同源，禁止对行未税合计二次拆税）。"""
+) -> Tuple[Decimal, Decimal, Decimal, Decimal, Decimal] | None:
+    """按录入单价与价类正向拆分汇总。含税且缺 display_unit_price 时返回 None，禁止从未税单价回推。"""
     from apps.kuaizhizao.utils.document_line_amounts import calc_document_line_amounts
     from core.utils.amount_precision import quantize_business_amount
 
@@ -76,17 +85,28 @@ def compute_purchase_order_header_rollup(
     total_tax = Decimal("0")
     total_incl = Decimal("0")
     first_pct = Decimal("0")
+    header_price_type = str(getattr(order, "price_type", None) or "tax_exclusive")
     for it in items:
         qty = Decimal(str(getattr(it, "ordered_quantity", 0) or 0))
         total_qty += qty
-        unit = Decimal(str(getattr(it, "unit_price", 0) or 0))
+        stored_unit = Decimal(str(getattr(it, "unit_price", 0) or 0))
+        display_raw = getattr(it, "display_unit_price", None)
         pct = resolve_purchase_line_tax_rate_percent(
             line_tax_rate=getattr(it, "tax_rate", None),
             header_tax_rate=header_fallback,
         )
-        if qty > 0 and unit > 0:
+        if header_price_type == "tax_inclusive":
+            if display_raw is None:
+                if qty > 0 and stored_unit > 0:
+                    return None
+                excl = tax = incl = Decimal("0")
+            else:
+                excl, tax, incl = calc_document_line_amounts(
+                    qty, Decimal(str(display_raw)), pct, "tax_inclusive", amount_places
+                )
+        elif qty > 0 and stored_unit > 0:
             excl, tax, incl = calc_document_line_amounts(
-                qty, unit, pct, "tax_exclusive", amount_places
+                qty, stored_unit, pct, "tax_exclusive", amount_places
             )
         else:
             excl = tax = incl = Decimal("0")
@@ -161,9 +181,17 @@ async def sync_purchase_order_header_amounts(
     from infra.services.business_config_service import BusinessConfigService
 
     amount_places = await BusinessConfigService().get_amount_decimal_places(tenant_id)
-    total_qty, excl, tax_amt, net_amt, header_rate = compute_purchase_order_header_rollup(
+    rolled = compute_purchase_order_header_rollup(
         order, items, amount_places=amount_places
     )
+    if rolled is None:
+        return (
+            quantize_money(getattr(order, "total_amount", 0)),
+            quantize_money(getattr(order, "tax_amount", 0)),
+            quantize_money(getattr(order, "net_amount", 0)),
+            False,
+        )
+    total_qty, excl, tax_amt, net_amt, header_rate = rolled
     changed = purchase_order_header_out_of_sync(
         order,
         total_qty=total_qty,

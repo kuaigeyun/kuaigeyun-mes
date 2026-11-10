@@ -19715,6 +19715,14 @@ export default {
     '手机工作台采购申请角标不再误报已审单据',
   'pages.dashboard.updateLog.entries.mobile-workbench-purchase-requisition-badge-r01.description':
     '采购申请入口角标仅计待审核；已审核待转单不再显示红点。审批通过后会刷新菜单徽章缓存，下拉工作台可立即跳过缓存。',
+  'pages.dashboard.updateLog.entries.document-line-tax-single-logic-r01.title':
+    '采购、销售、报价、发票价税共用一套计算',
+  'pages.dashboard.updateLog.entries.document-line-tax-single-logic-r01.description':
+    '销售订单保存、报价行金额、发票税额改为与采购订单相同的行价税拆分，不再单独把单价先收成两位再乘数量。',
+  'pages.dashboard.updateLog.entries.purchase-order-display-unit-price-r01.title':
+    '采购订单含税单价按录入值保存并回填',
+  'pages.dashboard.updateLog.entries.purchase-order-display-unit-price-r01.description':
+    '含税单价另存录入价，编辑、详情和下推入库直接读取，不再由未税单价乘税率。保存后的 600 再打开仍是 600。尚未保存过录入价的旧单，编辑时含税单价为空，重录一次后固定。',
   'pages.dashboard.updateLog.entries.purchase-order-header-rollup-backend-r01.title':
     '采购订单保存后头表价税与明细一致',
   'pages.dashboard.updateLog.entries.purchase-order-header-rollup-backend-r01.description':

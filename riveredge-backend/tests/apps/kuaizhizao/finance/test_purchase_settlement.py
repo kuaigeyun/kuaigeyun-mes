@@ -28,19 +28,50 @@ def test_normalize_po_tax_rate_decimal_to_percent():
 
 
 def test_compute_purchase_order_header_rollup_from_lines():
-    order = SimpleNamespace(tax_rate=Decimal("0.13"))
+    order = SimpleNamespace(tax_rate=Decimal("0.13"), price_type="tax_exclusive")
     items = [
         SimpleNamespace(
             ordered_quantity=Decimal("10"),
+            unit_price=Decimal("100"),
             total_price=Decimal("1000"),
             tax_rate=Decimal("13"),
         ),
     ]
     qty, excl, tax, net, rate = compute_purchase_order_header_rollup(order, items)
+    assert qty == Decimal("10.0000")
     assert excl == Decimal("1000.00")
     assert tax == Decimal("130.00")
     assert net == Decimal("1130.00")
     assert rate == Decimal("0.13")
+
+
+def test_inclusive_rollup_keeps_entered_unit_price():
+    order = SimpleNamespace(tax_rate=Decimal("0.13"), price_type="tax_inclusive")
+    items = [
+        SimpleNamespace(
+            ordered_quantity=Decimal("1"),
+            unit_price=Decimal("530.9735"),
+            display_unit_price=Decimal("600"),
+            tax_rate=Decimal("13"),
+        ),
+    ]
+    rolled = compute_purchase_order_header_rollup(order, items)
+    assert rolled is not None
+    _qty, _excl, _tax, net, _rate = rolled
+    assert net == Decimal("600.00")
+
+
+def test_inclusive_rollup_without_display_unit_price_does_not_rebuild():
+    order = SimpleNamespace(tax_rate=Decimal("0.13"), price_type="tax_inclusive")
+    items = [
+        SimpleNamespace(
+            ordered_quantity=Decimal("1"),
+            unit_price=Decimal("530.9735"),
+            display_unit_price=None,
+            tax_rate=Decimal("13"),
+        ),
+    ]
+    assert compute_purchase_order_header_rollup(order, items) is None
 
 
 def test_compute_purchase_receipt_header_rollup_multi_line_matches_finance():

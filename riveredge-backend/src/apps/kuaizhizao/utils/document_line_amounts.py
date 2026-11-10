@@ -47,3 +47,47 @@ def calc_document_line_amounts(
         Decimal(tax_units) / factor,
         Decimal(incl_units) / factor,
     )
+
+
+def _money_triplet(excl_units: int, tax_units: int, incl_units: int, scale: int) -> tuple[Decimal, Decimal, Decimal]:
+    factor = Decimal(scale)
+    return (
+        Decimal(excl_units) / factor,
+        Decimal(tax_units) / factor,
+        Decimal(incl_units) / factor,
+    )
+
+
+def calc_document_amounts_from_excl_total(
+    excl_total: Decimal | int | float | str,
+    tax_rate_percent: Decimal | int | float | str,
+    amount_places: int = 2,
+) -> tuple[Decimal, Decimal, Decimal]:
+    """未税金额为真源，正算税额与价税合计。"""
+    scale = _amount_scale(amount_places)
+    factor = Decimal(scale)
+    excl_units = int((Decimal(str(excl_total or 0)) * factor).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    rate = Decimal(str(tax_rate_percent or 0))
+    tax_units = int(
+        (Decimal(excl_units) * rate / Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    )
+    return _money_triplet(excl_units, tax_units, excl_units + tax_units, scale)
+
+
+def calc_document_amounts_from_incl_total(
+    incl_total: Decimal | int | float | str,
+    tax_rate_percent: Decimal | int | float | str,
+    amount_places: int = 2,
+) -> tuple[Decimal, Decimal, Decimal]:
+    """价税合计为真源，拆未税与税额。"""
+    scale = _amount_scale(amount_places)
+    factor = Decimal(scale)
+    incl_units = int((Decimal(str(incl_total or 0)) * factor).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    rate = Decimal(str(tax_rate_percent or 0))
+    divisor = Decimal("1") + rate / Decimal("100")
+    excl_units = (
+        int((Decimal(incl_units) / divisor).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        if divisor > 0
+        else incl_units
+    )
+    return _money_triplet(excl_units, incl_units - excl_units, incl_units, scale)

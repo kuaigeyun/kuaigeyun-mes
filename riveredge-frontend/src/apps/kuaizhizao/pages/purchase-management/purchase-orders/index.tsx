@@ -94,8 +94,8 @@ import {
 } from '../shared/purchasePriceType';
 import {
   purchaseOrderFormLineToStored,
-  purchaseOrderStoredUnitPriceToForm,
   purchaseOrderTaxRateToDecimal,
+  readPurchaseOrderEnteredUnitPrice,
   purchaseOrderTaxRateToPercent,
   computePurchaseOrderHeaderAmountsForSave,
   resolvePurchaseOrderDisplayAmount,
@@ -2786,12 +2786,12 @@ const PurchaseOrdersPage: React.FC = () => {
             : it.unitConversionRate != null
               ? Number(it.unitConversionRate)
               : undefined,
-        unit_price: purchaseOrderStoredUnitPriceToForm(
-          Number(it.unit_price ?? it.unitPrice) || 0,
-          lineTaxPercent,
+        unit_price: readPurchaseOrderEnteredUnitPrice(
+          {
+            display_unit_price: it.display_unit_price ?? it.displayUnitPrice,
+            unit_price: it.unit_price ?? it.unitPrice,
+          },
           priceType,
-          Number(it.ordered_quantity ?? it.orderedQuantity) || 0,
-          priceDecimals,
         ),
         tax_rate: lineTaxPercent,
         required_date: it.required_date || it.requiredDate ? dayjs(it.required_date || it.requiredDate) : undefined,
@@ -3533,7 +3533,17 @@ const PurchaseOrdersPage: React.FC = () => {
       const detail = await getPurchaseOrder(Number(orderId));
       const customValues = await loadPurchaseOrderFormFieldValues(Number(orderId));
       const headerTaxRatePercent = purchaseOrderTaxRateToPercent(detail.tax_rate);
-      const priceType: PriceTypeValue = headerTaxRatePercent > 0 ? 'tax_inclusive' : 'tax_exclusive';
+      const storedPriceType = String(
+        (detail as { price_type?: string; priceType?: string }).price_type ??
+          (detail as { priceType?: string }).priceType ??
+          '',
+      ).trim();
+      const priceType: PriceTypeValue =
+        storedPriceType === 'tax_inclusive' || storedPriceType === 'tax_exclusive'
+          ? storedPriceType
+          : headerTaxRatePercent > 0
+            ? 'tax_inclusive'
+            : 'tax_exclusive';
       const plainValue = (value: unknown): unknown => {
         if (dayjs.isDayjs(value)) return value.format('YYYY-MM-DD HH:mm:ss');
         if (Array.isArray(value)) return value.map(plainValue);
@@ -3571,12 +3581,13 @@ const PurchaseOrdersPage: React.FC = () => {
           aux_unit: dual.aux_unit ?? undefined,
           unit_conversion_rate:
             dual.unit_conversion_rate != null ? Number(dual.unit_conversion_rate) : undefined,
-          unit_price: purchaseOrderStoredUnitPriceToForm(
-            Number(it.unit_price) || 0,
-            headerTaxRatePercent,
+          unit_price: readPurchaseOrderEnteredUnitPrice(
+            {
+              display_unit_price: (it as { display_unit_price?: unknown; displayUnitPrice?: unknown }).display_unit_price
+                ?? (it as { displayUnitPrice?: unknown }).displayUnitPrice,
+              unit_price: it.unit_price,
+            },
             priceType,
-            qty,
-            priceDecimals,
           ),
           tax_rate: headerTaxRatePercent,
           required_date: it.required_date || undefined,
@@ -3642,7 +3653,6 @@ const PurchaseOrdersPage: React.FC = () => {
     messageApi,
     navigate,
     orgPayableRecognitionDefault,
-    priceDecimals,
     pullFromRequisitionQuery,
     requirePurchaseRequisition,
     selectedOrderForToolbar,
@@ -3846,6 +3856,7 @@ const PurchaseOrdersPage: React.FC = () => {
           unit: it.unit || '件',
           ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
           unit_price: price,
+          display_unit_price: storedLine.display_unit_price,
           total_price: totalPrice,
           tax_rate: taxRate,
           received_quantity: receivedQty,

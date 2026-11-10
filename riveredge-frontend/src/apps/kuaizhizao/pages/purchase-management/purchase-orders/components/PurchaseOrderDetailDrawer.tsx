@@ -586,8 +586,8 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                   align: 'right',
                   render: (_: unknown, row: PurchaseOrderItem) => {
                     const priceType = normalizePurchasePriceType(effective.price_type);
-                    const { excl } = calcPurchaseOrderDetailLineAmounts(row, effective.tax_rate, priceType);
-                    return formatCurrencyAmount(excl);
+                    const amounts = calcPurchaseOrderDetailLineAmounts(row, effective.tax_rate, priceType);
+                    return amounts ? formatCurrencyAmount(amounts.excl) : '—';
                   },
                 },
                 {
@@ -597,8 +597,8 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                   align: 'right',
                   render: (_: unknown, row: PurchaseOrderItem) => {
                     const priceType = normalizePurchasePriceType(effective.price_type);
-                    const { tax } = calcPurchaseOrderDetailLineAmounts(row, effective.tax_rate, priceType);
-                    return formatCurrencyAmount(tax);
+                    const amounts = calcPurchaseOrderDetailLineAmounts(row, effective.tax_rate, priceType);
+                    return amounts ? formatCurrencyAmount(amounts.tax) : '—';
                   },
                 },
                 {
@@ -608,8 +608,8 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                   align: 'right',
                   render: (_text: number, row: PurchaseOrderItem) => {
                     const priceType = normalizePurchasePriceType(effective.price_type);
-                    const { incl } = calcPurchaseOrderDetailLineAmounts(row, effective.tax_rate, priceType);
-                    return formatCurrencyAmount(incl);
+                    const amounts = calcPurchaseOrderDetailLineAmounts(row, effective.tax_rate, priceType);
+                    return amounts ? formatCurrencyAmount(amounts.incl) : '—';
                   },
                 },
                 {

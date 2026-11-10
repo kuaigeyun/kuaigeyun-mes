@@ -4,9 +4,7 @@
  */
 import { getCachedNumericPrecisionPlaces } from '../../../../../hooks/useNumericPrecision';
 import {
-  calcDocumentLineAmounts,
   computeDocumentGoodsTotals,
-  documentLineAmountsEqual,
   mapDocumentGoodsTotalsToPurchaseHeader,
   resolveDocumentLineDisplayAmounts,
   resolveDocumentStoredNetGrossAmount,
@@ -59,35 +57,20 @@ export type PurchaseOrderLineAmountRow = {
 };
 
 /**
- * 采购订单行价税（表单 / 详情共用）：与明细列、DocumentAmountSummary 同一 resolveDocumentLineDisplayAmounts。
- * stored=true 时先将库内未税单价还原为表单单价再拆分。
+ * 采购订单行价税（表单 / 详情共用）：单价必须已是录入口径，再走 resolveDocumentLineDisplayAmounts。
  */
 export function resolvePurchaseOrderLineAmounts(
   row: PurchaseOrderLineAmountRow,
   priceType: string,
   opts?: {
     headerTaxRate?: unknown;
-    stored?: boolean;
-    priceDecimals?: number;
   },
 ): { excl: number; tax: number; incl: number; taxPct: number } {
   const taxPct = resolvePurchaseOrderLineTaxPercent(row, opts?.headerTaxRate);
-  const qty = row.ordered_quantity;
-  let unitPrice = Number(row.unit_price) || 0;
-  if (opts?.stored && unitPrice > 0) {
-    const qn = Number(qty) || 0;
-    unitPrice = purchaseOrderStoredUnitPriceToForm(
-      unitPrice,
-      taxPct,
-      purchaseFormPriceType(priceType),
-      qn > 0 ? qn : 1,
-      opts?.priceDecimals,
-    );
-  }
   const line = resolveDocumentLineDisplayAmounts(
     {
-      qty,
-      unit_price: unitPrice,
+      qty: row.ordered_quantity,
+      unit_price: row.unit_price,
       tax_rate: taxPct,
       item_amount: row.item_amount,
       is_gift: row.is_gift,
@@ -97,18 +80,24 @@ export function resolvePurchaseOrderLineAmounts(
   return { ...line, taxPct };
 }
 
-/** @deprecated 使用 resolvePurchaseOrderLineAmounts(..., { stored: true }) */
+/** 详情行价税：只用录入单价正向拆分。没有录入单价时返回 null。 */
 export function calcPurchaseOrderDetailLineAmounts(
-  row: PurchaseOrderLineAmountRow & { total_price?: number | null },
+  row: PurchaseOrderLineAmountRow & {
+    total_price?: number | null;
+    display_unit_price?: number | null;
+    displayUnitPrice?: number | null;
+  },
   headerTaxRate?: unknown,
   priceType: string = 'tax_inclusive',
-  priceDecimals?: number,
-): { excl: number; tax: number; incl: number; taxPct: number } {
-  return resolvePurchaseOrderLineAmounts(row, priceType, {
-    stored: true,
-    headerTaxRate,
-    priceDecimals,
-  });
+): { excl: number; tax: number; incl: number; taxPct: number } | null {
+  const pt = purchaseFormPriceType(priceType);
+  const entered = readPurchaseOrderEnteredUnitPrice(row, pt);
+  if (entered == null) return null;
+  return resolvePurchaseOrderLineAmounts(
+    { ...row, unit_price: entered },
+    pt,
+    { headerTaxRate },
+  );
 }
 
 /** 表单提交头表货值（与 DocumentAmountSummary variant=purchase 同源） */
@@ -142,28 +131,17 @@ export function resolvePurchaseOrderDisplayAmount(order: {
   return resolveDocumentStoredNetGrossAmount(order);
 }
 
-/** 详情展示用含税单价（库内未税单价反推，与编辑表单一致） */
+/** 详情/编辑单价：只读 display_unit_price。含税旧行没有该字段时返回 null。 */
 export function purchaseOrderDetailUnitPriceIncl(
   row: {
     unit_price?: number | null;
-    ordered_quantity?: number | null;
-    tax_rate?: number | null;
+    display_unit_price?: number | null;
+    displayUnitPrice?: number | null;
   },
-  headerTaxRate?: unknown,
+  _headerTaxRate?: unknown,
   priceType: 'tax_inclusive' | 'tax_exclusive' = 'tax_inclusive',
-  priceDecimals?: number,
-): number {
-  const unitExcl = Number(row.unit_price) || 0;
-  if (!(unitExcl > 0)) return 0;
-  const qty = Number(row.ordered_quantity) || 0;
-  const taxPct = resolvePurchaseOrderLineTaxPercent(row, headerTaxRate);
-  return purchaseOrderStoredUnitPriceToForm(
-    unitExcl,
-    taxPct,
-    priceType,
-    qty > 0 ? qty : 1,
-    priceDecimals,
-  );
+): number | null {
+  return readPurchaseOrderEnteredUnitPrice(row, priceType);
 }
 
 /** 详情/只读：行未税、税额、价税（与后端行 total_amount + 行税率一致） */
@@ -257,53 +235,62 @@ const roundToPricePlaces = (value: number, priceDecimals?: number): number => {
 };
 
 /**
- * 编辑回填：库内未税单价 → 含税表单单价。
- * 须带行数量：禁止对 qty=1 做价税拆分反推单价（会与整行 qty×单价舍入不一致，出现 100→100.01）。
+ * 编辑/详情/下推读取录入单价。
+ * 有 display_unit_price 则原样返回。不含税且尚未固化时，unit_price 就是录入价。
+ * 含税且没有 display_unit_price 时返回 null，禁止用未税单价乘税率。
  */
-export function purchaseOrderStoredUnitPriceToForm(
-  storedUnitPrice: number,
-  taxRatePercent: number,
+export function readPurchaseOrderEnteredUnitPrice(
+  line: {
+    display_unit_price?: unknown;
+    displayUnitPrice?: unknown;
+    unit_price?: unknown;
+  },
   priceType: 'tax_inclusive' | 'tax_exclusive',
-  orderedQty: number,
-  priceDecimals?: number,
-): number {
-  if (!(storedUnitPrice > 0)) return storedUnitPrice || 0;
-  if (priceType !== 'tax_inclusive' || !(taxRatePercent > 0)) return storedUnitPrice;
-  const qty = orderedQty > 0 ? orderedQty : 1;
-  const taxFactor = 1 + taxRatePercent / 100;
-  const naiveInclUnit = roundToPricePlaces(storedUnitPrice * taxFactor, priceDecimals);
-  const fromNaiveLine = calcDocumentLineAmounts(qty, naiveInclUnit, taxRatePercent, 'tax_inclusive');
-  const fromStoredLine = calcDocumentLineAmounts(qty, storedUnitPrice, taxRatePercent, 'tax_exclusive');
-  if (documentLineAmountsEqual(fromNaiveLine.incl, fromStoredLine.incl)) {
-    return naiveInclUnit;
+): number | null {
+  const display = line.display_unit_price ?? line.displayUnitPrice;
+  if (display != null && display !== '') {
+    const n = Number(display);
+    if (Number.isFinite(n)) return n;
   }
-  return roundToPricePlaces(fromStoredLine.incl / qty, priceDecimals);
+  if (priceType === 'tax_inclusive') return null;
+  if (line.unit_price == null || line.unit_price === '') return null;
+  const stored = Number(line.unit_price);
+  return Number.isFinite(stored) ? stored : null;
 }
 
-/** 保存落库：表单单价 → 未税单价 + 行未税合计（行价税与 resolvePurchaseOrderLineAmounts 表单模式一致） */
+/** 保存落库：表单单价原样写入 display_unit_price；unit_price 仍为未税单价。 */
 export function purchaseOrderFormLineToStored(
   formUnitPrice: number,
   orderedQty: number,
   taxRatePercent: number,
   priceType: 'tax_inclusive' | 'tax_exclusive',
   priceDecimals?: number,
-): { unit_price: number; total_price: number; excl: number; tax: number; incl: number } {
+): {
+  unit_price: number;
+  display_unit_price: number;
+  total_price: number;
+  excl: number;
+  tax: number;
+  incl: number;
+} {
   const qty = orderedQty > 0 ? orderedQty : 0;
   const unit = Number(formUnitPrice) || 0;
   const taxRate = Number(taxRatePercent) || 0;
   const pt = priceType ?? 'tax_exclusive';
+  const displayUnit = roundToPricePlaces(unit, priceDecimals);
   const line = resolvePurchaseOrderLineAmounts(
-    { ordered_quantity: qty, unit_price: unit, tax_rate: taxRate },
+    { ordered_quantity: qty, unit_price: displayUnit, tax_rate: taxRate },
     pt,
   );
   const storedUnit =
     qty > 0
       ? roundToPricePlaces(line.excl / qty, priceDecimals)
-      : pt === 'tax_inclusive' && taxRate >= 0 && unit > 0
-        ? roundToPricePlaces(unit / (1 + taxRate / 100), priceDecimals)
-        : unit;
+      : pt === 'tax_inclusive' && taxRate >= 0 && displayUnit > 0
+        ? roundToPricePlaces(displayUnit / (1 + taxRate / 100), priceDecimals)
+        : displayUnit;
   return {
     unit_price: storedUnit,
+    display_unit_price: displayUnit,
     total_price: line.excl,
     excl: line.excl,
     tax: line.tax,
