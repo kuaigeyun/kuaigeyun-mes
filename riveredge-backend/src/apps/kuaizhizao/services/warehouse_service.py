@@ -218,6 +218,15 @@ def _document_line_dual_quantity_payload(item: Any) -> Dict[str, Any]:
     }
 
 
+def _purchase_receipt_display_unit_price_from_item(item_data: Any) -> Decimal | None:
+    """表单录入单价（展示真源）；未传则 null。"""
+    raw = getattr(item_data, "display_unit_price", None)
+    if raw is None:
+        return None
+    val = Decimal(str(raw))
+    return val if val > 0 else None
+
+
 def _document_line_dual_quantity_write_kwargs(item_data: Any) -> Dict[str, Any]:
     """创建/克隆明细时写入副数量三字段（显式 kwargs 路径，非 model_dump）。"""
     return {
@@ -237,7 +246,12 @@ def _document_line_dual_quantity_update_fields(line: Any) -> Dict[str, Any]:
     return out
 
 
-def _build_purchase_receipt_item_response(item: Any) -> PurchaseReceiptItemResponse:
+def _build_purchase_receipt_item_response(
+    item: Any,
+    *,
+    receipt: Any | None = None,
+    poi_by_id: Any | None = None,
+) -> PurchaseReceiptItemResponse:
     """统一采购入库明细响应，兼容历史 serial_numbers/date 存储格式。"""
     payload = {
         "id": int(getattr(item, "id")),
@@ -256,7 +270,18 @@ def _build_purchase_receipt_item_response(item: Any) -> PurchaseReceiptItemRespo
         **_document_line_dual_quantity_payload(item),
         "receipt_quantity": float(getattr(item, "receipt_quantity", 0) or 0),
         "unit_price": float(getattr(item, "unit_price", 0) or 0),
+        "display_unit_price": (
+            float(item.display_unit_price)
+            if getattr(item, "display_unit_price", None) is not None
+            else None
+        ),
         "total_amount": float(getattr(item, "total_amount", 0) or 0),
+        "tax_amount": (
+            float(item.tax_amount) if getattr(item, "tax_amount", None) is not None else None
+        ),
+        "net_amount": (
+            float(item.net_amount) if getattr(item, "net_amount", None) is not None else None
+        ),
         "qualified_quantity": float(getattr(item, "qualified_quantity", 0) or 0),
         "unqualified_quantity": float(getattr(item, "unqualified_quantity", 0) or 0),
         "quality_status": str(getattr(item, "quality_status", "合格") or "合格"),
@@ -275,6 +300,23 @@ def _build_purchase_receipt_item_response(item: Any) -> PurchaseReceiptItemRespo
         "updated_at": getattr(item, "updated_at"),
         **audit_response_fields(item),
     }
+    from apps.kuaizhizao.finance.services.finance_tax import money_to_json_float
+
+    if getattr(item, "net_amount", None) is not None and getattr(item, "tax_amount", None) is not None:
+        payload["settlement_excl"] = money_to_json_float(getattr(item, "total_amount", 0))
+        payload["settlement_tax"] = money_to_json_float(item.tax_amount)
+        payload["settlement_gross"] = money_to_json_float(item.net_amount)
+    elif receipt is not None and poi_by_id is not None:
+        from apps.kuaizhizao.finance.services.purchase_settlement import (
+            compute_purchase_receipt_line_settlement_amounts,
+        )
+
+        line_excl, line_tax, line_gross = compute_purchase_receipt_line_settlement_amounts(
+            receipt, item, poi_by_id
+        )
+        payload["settlement_excl"] = money_to_json_float(line_excl)
+        payload["settlement_tax"] = money_to_json_float(line_tax)
+        payload["settlement_gross"] = money_to_json_float(line_gross)
     return PurchaseReceiptItemResponse.model_validate(payload)
 
 
@@ -11672,6 +11714,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 if line_tax_raw is None:
                     line_tax_raw = receipt.tax_rate
                 line_tax_pct = float(_norm_line_tax_pct(line_tax_raw)) if line_tax_raw is not None else 0.0
+                display_unit = _purchase_receipt_display_unit_price_from_item(item_data)
                 item_dict.update({
                     'tenant_id': tenant_id,
                     'receipt_id': receipt.id,
@@ -11680,6 +11723,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     'total_amount': line_excl,
                     'tax_rate': line_tax_pct if line_tax_pct > 0 else None,
                 })
+                if display_unit is not None:
+                    item_dict["display_unit_price"] = display_unit
                 resolved_qualified_qty, resolved_unqualified_qty, resolved_quality_status = _resolve_purchase_item_quality_fields(
                     receipt_quantity=receipt_quantity,
                     qualified_quantity=getattr(item_data, "qualified_quantity", None),
@@ -12464,12 +12509,9 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             lines=items,
         )
         await receipt.refresh_from_db()
-        resp = PurchaseReceiptWithItemsResponse.model_validate(receipt)
-        milestones = await get_document_milestones(receipt.tenant_id, "purchase_receipt", receipt.id)
-        resp.lifecycle = get_purchase_receipt_lifecycle(receipt, milestones=milestones)
-        resp.items = [_build_purchase_receipt_item_response(i) for i in items]
-        if _st_rows and _st_rows[0].get("status") is not None:
-            resp = resp.model_copy(update={"status": _st_rows[0]["status"]})
+        items = await PurchaseReceiptItem.filter(
+            tenant_id=tenant_id, receipt_id=receipt_id, deleted_at__isnull=True
+        ).all()
         from apps.kuaizhizao.finance.services.finance_tax import money_to_json_float
         from apps.kuaizhizao.finance.services.purchase_settlement import (
             compute_purchase_receipt_settlement_gross_from_lines,
@@ -12485,6 +12527,16 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         if poi_ids:
             for poi in await PurchaseOrderItem.filter(tenant_id=tenant_id, id__in=list(poi_ids)):
                 poi_by_id[int(poi.id)] = poi
+
+        resp = PurchaseReceiptWithItemsResponse.model_validate(receipt)
+        milestones = await get_document_milestones(receipt.tenant_id, "purchase_receipt", receipt.id)
+        resp.lifecycle = get_purchase_receipt_lifecycle(receipt, milestones=milestones)
+        resp.items = [
+            _build_purchase_receipt_item_response(i, receipt=receipt, poi_by_id=poi_by_id)
+            for i in items
+        ]
+        if _st_rows and _st_rows[0].get("status") is not None:
+            resp = resp.model_copy(update={"status": _st_rows[0]["status"]})
         if items:
             settlement = compute_purchase_receipt_settlement_gross_from_lines(
                 receipt, items, poi_by_id
@@ -12801,6 +12853,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     line_tax_pct = (
                         float(_norm_upd_line_tax(line_tax_raw)) if line_tax_raw is not None else 0.0
                     )
+                    display_unit = _purchase_receipt_display_unit_price_from_item(item_data)
                     item_dict.update({
                         "tenant_id": tenant_id,
                         "receipt_id": receipt_id,
@@ -12809,6 +12862,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                         "total_amount": line_amount,
                         "tax_rate": line_tax_pct if line_tax_pct > 0 else None,
                     })
+                    if display_unit is not None:
+                        item_dict["display_unit_price"] = display_unit
                     resolved_qualified_qty, resolved_unqualified_qty, resolved_quality_status = _resolve_purchase_item_quality_fields(
                         receipt_quantity=qty,
                         qualified_quantity=getattr(item_data, "qualified_quantity", None),

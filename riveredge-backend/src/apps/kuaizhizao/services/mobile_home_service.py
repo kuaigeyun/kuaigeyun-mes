@@ -149,7 +149,12 @@ async def _count_inbox_pending_tasks(tenant_id: int, user_id: int) -> int:
     return count
 
 
-async def fetch_mobile_home_bootstrap(*, tenant_id: int, user: User) -> dict[str, Any]:
+async def fetch_mobile_home_bootstrap(
+    *,
+    tenant_id: int,
+    user: User,
+    refresh_badges: bool = False,
+) -> dict[str, Any]:
     access = await EffectiveAccessService.get(user.id, tenant_id, user=user)
     ctx = BadgeScopeCtx(tenant_id=tenant_id, user=user)
 
@@ -158,6 +163,7 @@ async def fetch_mobile_home_bootstrap(*, tenant_id: int, user: User) -> dict[str
             tenant_id=tenant_id,
             user=user,
             access=access,
+            bypass_section_cache=refresh_badges,
         )
 
     async def quality_pending() -> int:

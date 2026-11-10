@@ -36,6 +36,7 @@ from apps.kuaizhizao.services.menu_badge_scope import (
     RES_OUTBOUND,
     RES_OUTSOURCE_ORDER,
     RES_PURCHASE_ORDER,
+    RES_PURCHASE_REQUISITION,
     RES_PURCHASE_RETURN,
     RES_QUOTATION,
     RES_REPAIR_ORDER,
@@ -76,7 +77,7 @@ _BADGE_COUNT_SEM = asyncio.Semaphore(_badge_count_concurrency())
 _SECTION_GRANT_RESOURCES: dict[str, tuple[str, ...]] = {
     "work_orders": (RES_WORK_ORDER, RES_REWORK_ORDER),
     "sales": (RES_SALES_ORDER,),
-    "purchase": (RES_PURCHASE_ORDER, RES_INBOUND, RES_PURCHASE_RETURN),
+    "purchase": (RES_PURCHASE_ORDER, RES_PURCHASE_REQUISITION, RES_INBOUND, RES_PURCHASE_RETURN),
     "warehouse_docs": (
         RES_INBOUND,
         RES_OUTBOUND,
@@ -418,14 +419,20 @@ async def _section_purchase(ctx: BadgeScopeCtx, now_date) -> BadgeFragment:
             ctx,
             RES_PURCHASE_ORDER,
         ),
-        prq.filter(review_status__in=[
-            ReviewStatus.PENDING.value, "待审核", "PENDING", "PENDING_REVIEW",
-        ]).exclude(status__in=prq_term).count(),
-        prq.filter(status__in=[
-            DocumentStatus.APPROVED.value, "已通过",
-            DocumentStatus.PARTIAL_CONVERTED.value, "部分转单",
-            DocumentStatus.AUDITED.value, "已审核",
-        ]).exclude(status__in=prq_term).count(),
+        badge_count(
+            prq.filter(review_status__in=[
+                ReviewStatus.PENDING.value, "待审核", "PENDING", "PENDING_REVIEW",
+            ]).exclude(status__in=prq_term),
+            ctx,
+            RES_PURCHASE_REQUISITION,
+        ),
+        badge_count(
+            prq.filter(status__in=[
+                DocumentStatus.PARTIAL_CONVERTED.value, "部分转单",
+            ]).exclude(status__in=prq_term),
+            ctx,
+            RES_PURCHASE_REQUISITION,
+        ),
         badge_count(
             _pr.filter(review_status__in=_RV_PENDING).exclude(status__in=inbound_term),
             ctx,
@@ -889,6 +896,7 @@ async def fetch_menu_badge_counts(
     user: User,
     *,
     sections: list[str] | None = None,
+    bypass_section_cache: bool = False,
 ) -> dict:
     from core.services.authorization.effective_access_service import EffectiveAccessService
     from core.services.authorization.permission_version_service import PermissionVersionService
@@ -924,6 +932,7 @@ async def fetch_menu_badge_counts(
             permission_version=permission_version,
             section_key=section_key,
             compute=compute,
+            bypass_cache=bypass_section_cache,
         )
 
     if not keys:

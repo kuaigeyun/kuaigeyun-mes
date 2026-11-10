@@ -289,6 +289,71 @@ def purchase_receipt_header_out_of_sync(
     )
 
 
+def compute_purchase_receipt_line_settlement_amounts(
+    receipt: Any,
+    line: Any,
+    poi_by_id: Mapping[int, Any],
+) -> Tuple[Decimal, Decimal, Decimal]:
+    """单行未税/税额/价税（与 rollup、列表 settlement 同源）。"""
+    qty = Decimal(str(getattr(line, "receipt_quantity", 0) or 0))
+    unit_price = Decimal(str(getattr(line, "unit_price", 0) or 0))
+    poi_id = int(getattr(line, "purchase_order_item_id", 0) or 0) or None
+    line_total_raw = getattr(line, "total_amount", None)
+    line_total = (
+        Decimal(str(line_total_raw)) if line_total_raw is not None else None
+    )
+    line_excl = resolve_purchase_receipt_line_excl_amount(
+        receipt_quantity=qty,
+        unit_price=unit_price,
+        purchase_order_item_id=poi_id,
+        line_total_amount=line_total,
+        poi_by_id=poi_by_id,
+    )
+    tax_pct = resolve_receipt_line_tax_rate_percent(
+        receipt=receipt,
+        purchase_order_item_id=poi_id,
+        poi_by_id=poi_by_id,
+        receipt_line=line,
+    )
+    _, tax, gross = compute_tax_from_excluding(line_excl, tax_pct)
+    return line_excl, quantize_money(tax), gross
+
+
+async def sync_purchase_receipt_line_settlement_amounts(
+    tenant_id: int,
+    receipt: Any,
+    lines: Sequence[Any],
+    poi_by_id: Mapping[int, Any],
+    *,
+    persist: bool = True,
+) -> bool:
+    """将行未税/税额/价税写回与 PO 比例分摊/财务 rollup 一致的值（详情只读真源）。"""
+    from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
+
+    any_changed = False
+    for line in lines:
+        line_excl, line_tax, line_gross = compute_purchase_receipt_line_settlement_amounts(
+            receipt, line, poi_by_id
+        )
+        stored_excl = quantize_money(getattr(line, "total_amount", 0) or 0)
+        stored_tax = quantize_money(getattr(line, "tax_amount", 0) or 0)
+        stored_net = quantize_money(getattr(line, "net_amount", 0) or 0)
+        if stored_excl == line_excl and stored_tax == line_tax and stored_net == line_gross:
+            continue
+        any_changed = True
+        if persist:
+            line_id = int(getattr(line, "id"))
+            await PurchaseReceiptItem.filter(tenant_id=tenant_id, id=line_id).update(
+                total_amount=line_excl,
+                tax_amount=line_tax,
+                net_amount=line_gross,
+            )
+            line.total_amount = line_excl
+            line.tax_amount = line_tax
+            line.net_amount = line_gross
+    return any_changed
+
+
 async def sync_purchase_receipt_header_amounts(
     tenant_id: int,
     receipt_id: int,
@@ -334,10 +399,14 @@ async def sync_purchase_receipt_header_amounts(
             ):
                 poi_by_id[int(poi.id)] = poi
 
+    line_excl_changed = await sync_purchase_receipt_line_settlement_amounts(
+        tenant_id, receipt, lines, poi_by_id, persist=persist
+    )
+
     total_qty, excl, tax_amt, net_amt = compute_purchase_receipt_header_rollup(
         receipt, lines, poi_by_id
     )
-    changed = purchase_receipt_header_out_of_sync(
+    changed = line_excl_changed or purchase_receipt_header_out_of_sync(
         receipt, total_qty=total_qty, excl=excl, tax_amt=tax_amt, net_amt=net_amt
     )
     line_tax_pct = _first_positive_line_tax_percent(lines)
@@ -371,27 +440,9 @@ def rollup_purchase_receipt_amounts_from_lines(
     excl_sum = Decimal("0")
     tax_sum = Decimal("0")
     for line in lines:
-        qty = Decimal(str(getattr(line, "receipt_quantity", 0) or 0))
-        unit_price = Decimal(str(getattr(line, "unit_price", 0) or 0))
-        poi_id = int(getattr(line, "purchase_order_item_id", 0) or 0) or None
-        line_total_raw = getattr(line, "total_amount", None)
-        line_total = (
-            Decimal(str(line_total_raw)) if line_total_raw is not None else None
+        line_excl, tax, _ = compute_purchase_receipt_line_settlement_amounts(
+            receipt, line, poi_by_id
         )
-        line_excl = resolve_purchase_receipt_line_excl_amount(
-            receipt_quantity=qty,
-            unit_price=unit_price,
-            purchase_order_item_id=poi_id,
-            line_total_amount=line_total,
-            poi_by_id=poi_by_id,
-        )
-        tax_pct = resolve_receipt_line_tax_rate_percent(
-            receipt=receipt,
-            purchase_order_item_id=poi_id,
-            poi_by_id=poi_by_id,
-            receipt_line=line,
-        )
-        _, tax, _ = compute_tax_from_excluding(line_excl, tax_pct)
         excl_sum += line_excl
         tax_sum += tax
     excl_sum = quantize_money(excl_sum)

@@ -126,7 +126,7 @@ import {
   renderWarehouseAmountCell,
   useWarehouseShowAmount,
 } from '../shared/warehouseAmountDisplay';
-import { resolvePurchaseReceiptDisplayAmount } from '../../purchase-management/shared/purchaseOrderAmounts';
+import { readPurchaseReceiptHeaderInclAmount } from '../shared/purchaseReceiptWarehouseAmounts';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
@@ -1972,7 +1972,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       render: (_dom: unknown, record: InboundOrder) =>
         renderWarehouseAmountCell(
           record.receipt_type === 'purchase'
-            ? resolvePurchaseReceiptDisplayAmount(record)
+            ? readPurchaseReceiptHeaderInclAmount(record)
             : record.total_amount,
           'amount',
         ),

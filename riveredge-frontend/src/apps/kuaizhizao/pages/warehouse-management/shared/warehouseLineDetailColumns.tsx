@@ -6,10 +6,8 @@ import type { ReactNode } from 'react';
 import type { ColumnsType } from 'antd/es/table';
 import type { TFunction } from 'i18next';
 import { formatCurrencyAmount, formatCurrencyPrice, formatQuantity } from '../../../../../utils/format';
-import {
-  calcPurchaseReceiptDetailLineAmounts,
-  purchaseReceiptDetailUnitPriceIncl,
-} from '../../purchase-management/shared/purchaseOrderAmounts';
+import { purchaseReceiptDetailUnitPriceIncl } from '../../purchase-management/shared/purchaseOrderAmounts';
+import { readPurchaseReceiptDetailLineAmounts } from './purchaseReceiptWarehouseAmounts';
 import {
   buildDocumentLineAttachmentsDrawerColumn,
   DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY,
@@ -105,8 +103,8 @@ function buildPurchaseReceiptDetailFinanceColumns(
       width: 104,
       align: 'right' as const,
       render: (_: unknown, row) => {
-        const inclUnit = purchaseReceiptDetailUnitPriceIncl(row, headerTaxRate);
-        return inclUnit > 0 ? formatCurrencyPrice(inclUnit) : '—';
+        const listUnit = purchaseReceiptDetailUnitPriceIncl(row);
+        return listUnit != null ? formatCurrencyPrice(listUnit) : '—';
       },
     },
     {
@@ -115,7 +113,10 @@ function buildPurchaseReceiptDetailFinanceColumns(
       width: 72,
       align: 'right' as const,
       render: (_: unknown, row) => {
-        const { taxPct } = calcPurchaseReceiptDetailLineAmounts(row, headerTaxRate);
+        const amounts = readPurchaseReceiptDetailLineAmounts(row, headerTaxRate);
+        const taxPct =
+          amounts?.taxPct ??
+          (row.tax_rate != null && Number(row.tax_rate) > 0 ? Number(row.tax_rate) : 0);
         return taxPct > 0 ? `${taxPct}%` : '—';
       },
     },
@@ -125,8 +126,8 @@ function buildPurchaseReceiptDetailFinanceColumns(
       width: 112,
       align: 'right' as const,
       render: (_: unknown, row) => {
-        const { excl } = calcPurchaseReceiptDetailLineAmounts(row, headerTaxRate);
-        return excl > 0 ? formatCurrencyAmount(excl) : '—';
+        const amounts = readPurchaseReceiptDetailLineAmounts(row, headerTaxRate);
+        return amounts != null && amounts.excl > 0 ? formatCurrencyAmount(amounts.excl) : '—';
       },
     },
     {
@@ -135,8 +136,10 @@ function buildPurchaseReceiptDetailFinanceColumns(
       width: 104,
       align: 'right' as const,
       render: (_: unknown, row) => {
-        const { tax, excl } = calcPurchaseReceiptDetailLineAmounts(row, headerTaxRate);
-        return excl > 0 || tax > 0 ? formatCurrencyAmount(tax) : '—';
+        const amounts = readPurchaseReceiptDetailLineAmounts(row, headerTaxRate);
+        return amounts != null && (amounts.excl > 0 || amounts.tax > 0)
+          ? formatCurrencyAmount(amounts.tax)
+          : '—';
       },
     },
     {
@@ -145,8 +148,10 @@ function buildPurchaseReceiptDetailFinanceColumns(
       width: 112,
       align: 'right' as const,
       render: (_: unknown, row) => {
-        const { incl, excl } = calcPurchaseReceiptDetailLineAmounts(row, headerTaxRate);
-        return excl > 0 || incl > 0 ? formatCurrencyAmount(incl) : '—';
+        const amounts = readPurchaseReceiptDetailLineAmounts(row, headerTaxRate);
+        return amounts != null && (amounts.excl > 0 || amounts.incl > 0)
+          ? formatCurrencyAmount(amounts.incl)
+          : '—';
       },
     },
   ];

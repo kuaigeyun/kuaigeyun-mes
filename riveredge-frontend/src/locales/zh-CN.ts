@@ -4176,6 +4176,14 @@ export default {
   '采购订单与入库头表价税锁定明细',
 'pages.dashboard.updateLog.entries.purchase-tax-header-sync-po-pr-r01.description':
   '采购订单与采购入库头表未税、税额、价税仅由明细汇总写入；保存、读详情与确认时自动校正，历史数据可脚本回填。',
+'pages.dashboard.updateLog.entries.warehouse-doc-amount-no-read-recompute-r01.title':
+  '出入库价税只读禁止反算',
+'pages.dashboard.updateLog.entries.warehouse-doc-amount-no-read-recompute-r01.description':
+  '采购入库行单价/税额/价税与头价税合计只读库内录入价与 rollup 写回字段；其余出入库单价金额直读库字段。打开详情或保存时服务端校正，前端不再税率反推。',
+'pages.dashboard.updateLog.entries.purchase-receipt-detail-amount-single-source-r01.title':
+  '采购入库详情头表与行价税同一套算法',
+'pages.dashboard.updateLog.entries.purchase-receipt-detail-amount-single-source-r01.description':
+  '入库详情打开时按采购订单行比例校正行未税并汇总头表；头价税合计用 settlement_gross，行展示与财务 rollup 同源，避免头表与明细各算一套。',
 'pages.dashboard.updateLog.entries.purchase-receipt-header-amount-sync-r01.title':
   '采购入库价税与明细严格对齐',
 'pages.dashboard.updateLog.entries.purchase-receipt-header-amount-sync-r01.description':
@@ -19703,10 +19711,38 @@ export default {
     '采购入库红框打印补库位列',
   'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-location-r01.description':
     '采购入库红框凭证打印模板明细在收货仓库后增加库位列；打印数据输出库位名称（无则编码），加载快制造打印预设时自动升级已有模板。',
+  'pages.dashboard.updateLog.entries.mobile-workbench-purchase-requisition-badge-r01.title':
+    '手机工作台采购申请角标不再误报已审单据',
+  'pages.dashboard.updateLog.entries.mobile-workbench-purchase-requisition-badge-r01.description':
+    '采购申请入口角标仅计待审核；已审核待转单不再显示红点。审批通过后会刷新菜单徽章缓存，下拉工作台可立即跳过缓存。',
+  'pages.dashboard.updateLog.entries.playwright-printtopdf-chromium-crash-r01.title':
+    '修复部分单据 Playwright 打印 PDF 崩溃',
+  'pages.dashboard.updateLog.entries.playwright-printtopdf-chromium-crash-r01.description':
+    'HTML 片段补齐文档壳，避免 prefer_css_page_size 与显式纸张尺寸同时传入；崩溃时自动换显式尺寸重试；红框采购入库 @page 边距改为 voucher 内边距，降低 headless Chromium printToPDF 失败率。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-dynamic-rows-v6.title':
+    '采购入库红框按实有明细行打印',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-dynamic-rows-v6.description':
+    '红框采购入库单不再补空白占位行，有几条明细就打印几行，签字区紧跟合计行，少页单不再被空行撑到第二页。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-single-page-r01.title':
+    '采购入库红框打印减空行防换页',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-single-page-r01.description':
+    '红框采购入库 A5 横版将明细空行由 8 行改为 5 行并收紧表体与签字区间距，长编码/仓库列限高，减少签字区落到第二页；加载打印预设升级可刷到 v5 版式。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-sample-layout-v4.title':
+    '采购入库红框打印对齐纸质样例',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-sample-layout-v4.description':
+    '表头四栏顺序为采购方式与编号、供应商与日期；明细列为行号至物资类型，金额在收料仓库与仓位之前；打印输出物资存货类别。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-amount-location-r02.title':
+    '采购入库红框金额与库位列对齐',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-amount-location-r02.description':
+    '修正仅有库位表头、明细未输出库位时金额顶到库位列的问题；列序为收货仓库、金额、库位、备注。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-red-voucher-title-short-r01.title':
+    '仓储红框凭证标题展示组织简称',
+  'pages.dashboard.updateLog.entries.kuaizhizao-red-voucher-title-short-r01.description':
+    '采购入库、其他出库、生产领料红框打印模板主标题追加组织简称（连枝横），与送货单红框模板区分；新建租户加载预设时同步写入。',
   'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-location-html-r01.title':
     '采购入库红框 HTML 模板补库位列',
   'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-location-html-r01.description':
-    '已落地红框凭证为整块 HTML 时，升级脚本在收货仓库与金额之间插入库位列；加载快制造打印预设或运维脚本可幂等升级各租户。',
+    '已落地红框凭证为整块 HTML 时，升级脚本在金额与备注之间插入库位列，并修正列序；数量按两位小数打印。',
   'pages.dashboard.updateLog.entries.approval-advance-node-notify-r01.title':
     '审批进入下一节点后补发待办与企微通知',
   'pages.dashboard.updateLog.entries.approval-advance-node-notify-r01.description':

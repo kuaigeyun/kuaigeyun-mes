@@ -121,6 +121,17 @@ def test_purchase_receipt_settlement_gross_from_po_line_avoids_qty_unit_tail():
     )
     assert line_excl == Decimal("8849.56")
 
+    from apps.kuaizhizao.finance.services.purchase_settlement import (
+        compute_purchase_receipt_line_settlement_amounts,
+    )
+
+    excl, tax, gross = compute_purchase_receipt_line_settlement_amounts(
+        receipt, line, {1: poi}
+    )
+    assert excl == Decimal("8849.56")
+    assert gross == Decimal("10000.00")
+    assert excl + tax == gross
+
 
 def test_purchase_order_settlement_gross_prefers_net_amount():
     order = SimpleNamespace(total_amount=Decimal("1000"), tax_rate=Decimal("0.13"), net_amount=Decimal("1130"))

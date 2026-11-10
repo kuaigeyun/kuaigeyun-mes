@@ -2233,6 +2233,21 @@ class DocumentPrintService:
                 deleted_at__isnull=True,
             )
             loc_by_id = {int(r.id): r for r in rows}
+        from apps.master_data.constants.material_inventory_category import inventory_category_print_label
+        from apps.master_data.models.material import Material
+
+        material_ids = sorted({int(i.material_id) for i in items if getattr(i, "material_id", None)})
+        inv_cat_by_material: dict[int, str] = {}
+        if material_ids:
+            mat_rows = await Material.filter(
+                tenant_id=receipt.tenant_id,
+                id__in=material_ids,
+                deleted_at__isnull=True,
+            ).values("id", "inventory_category")
+            for row in mat_rows:
+                inv_cat_by_material[int(row["id"])] = inventory_category_print_label(
+                    row.get("inventory_category")
+                )
         items_data = []
         for i in items:
             loc = loc_by_id.get(int(i.location_id)) if getattr(i, "location_id", None) else None
@@ -2257,6 +2272,7 @@ class DocumentPrintService:
                     "quality_status": i.quality_status,
                     "status": i.status,
                     "notes": i.notes,
+                    "material_inventory_category": inv_cat_by_material.get(int(i.material_id), ""),
                 }
             )
         order_type = str(getattr(receipt, "order_type", None) or "标准采购").strip()

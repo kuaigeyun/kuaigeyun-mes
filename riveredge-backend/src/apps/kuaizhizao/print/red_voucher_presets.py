@@ -4,7 +4,21 @@ from __future__ import annotations
 
 from typing import Any
 
-PURCHASE_RECEIPT_RED_VOUCHER_PRESET_VERSION = "purchase_receipt_red_voucher_v3"
+from apps.kuaizhizao.print.purchase_receipt_red_voucher_template import (
+    PURCHASE_RECEIPT_RED_VOUCHER_LAYOUT_VERSION,
+    apply_purchase_receipt_red_voucher_v4,
+)
+
+PURCHASE_RECEIPT_RED_VOUCHER_PRESET_VERSION = PURCHASE_RECEIPT_RED_VOUCHER_LAYOUT_VERSION
+KUAIZHIZAO_RED_VOUCHER_TITLE_BASES = ("采购入库单", "其他出库单", "生产领料单")
+
+KUAIZHIZAO_RED_VOUCHER_PRINT_CODES = frozenset(
+    {
+        "PURCHASE_RECEIPT_PRINT_002",
+        "OTHER_OUTBOUND_PRINT_002",
+        "PRODUCTION_PICKING_PRINT_002",
+    }
+)
 
 LOCATION_COLUMN_KEYS = frozenset({"location_code", "location_name"})
 
@@ -54,20 +68,43 @@ _HTML_TOTAL_QTY_2 = (
 )
 
 
+def _apply_literal_replacements(text: str, pairs: list[tuple[str, str]]) -> tuple[str, bool]:
+    out = text
+    changed = False
+    for old, new in pairs:
+        if old in out:
+            out = out.replace(old, new)
+            changed = True
+    return out, changed
+
+
 def patch_purchase_receipt_red_voucher_html(html: str) -> tuple[str, bool]:
-    """整块 HTML 红框采购入库单：库位在金额之后、数量打印两位小数（幂等）。"""
+    """整块 HTML 红框采购入库单：对齐纸质样例（表头四字段与明细列序）。"""
     text = str(html or "")
-    if not text or "采购入库单" not in text or "收货仓库" not in text:
+    if not text or "采购入库单" not in text:
         return text, False
+
+    v4, v4_changed = apply_purchase_receipt_red_voucher_v4(text)
+    if v4_changed:
+        return v4, True
 
     changed = False
     out = text
+    if "收货仓库" not in text:
+        return text, False
 
-    v2_head = "<th>收货仓库</th>\n        <th>库位</th>\n        <th>金额</th>"
-    v3_head = "<th>收货仓库</th>\n        <th>金额</th>\n        <th>库位</th>"
-    if v2_head in out:
-        out = out.replace(v2_head, v3_head, 1)
-        changed = True
+    header_pairs = [
+        (
+            "<th>收货仓库</th>\n        <th>库位</th>\n        <th>金额</th>",
+            "<th>收货仓库</th>\n        <th>金额</th>\n        <th>库位</th>",
+        ),
+        (
+            "<th>收货仓库</th>\r\n        <th>库位</th>\r\n        <th>金额</th>",
+            "<th>收货仓库</th>\r\n        <th>金额</th>\r\n        <th>库位</th>",
+        ),
+    ]
+    out, head_changed = _apply_literal_replacements(out, header_pairs)
+    changed = changed or head_changed
 
     v2_row = (
         '<td>{{ item.warehouse_name or warehouse_name or "" }}</td>\n'
@@ -82,6 +119,34 @@ def patch_purchase_receipt_red_voucher_html(html: str) -> tuple[str, bool]:
     if v2_row in out:
         out = out.replace(v2_row, v3_row)
         changed = True
+
+    # 表头含库位但明细未绑定 location：金额落在库位列
+    missing_location_rows = [
+        (
+            '<td>{{ item.warehouse_name or warehouse_name or "" }}</td>\n'
+            '        <td class="num">{{ item.total_amount or "" }}</td>\n'
+            '        <td>{{ item.notes or "" }}</td>',
+            '<td>{{ item.warehouse_name or warehouse_name or "" }}</td>\n'
+            '        <td class="num">{{ item.total_amount or "" }}</td>\n'
+            '        <td>{{ item.location_name or item.location_code or "" }}</td>\n'
+            '        <td>{{ item.notes or "" }}</td>',
+        ),
+        (
+            '<td>{{ item.warehouse_name or warehouse_name or "" }}</td>\r\n'
+            '        <td class="num">{{ item.total_amount or "" }}</td>\r\n'
+            '        <td>{{ item.notes or "" }}</td>',
+            '<td>{{ item.warehouse_name or warehouse_name or "" }}</td>\r\n'
+            '        <td class="num">{{ item.total_amount or "" }}</td>\r\n'
+            '        <td>{{ item.location_name or item.location_code or "" }}</td>\r\n'
+            '        <td>{{ item.notes or "" }}</td>',
+        ),
+    ]
+    if "item.location_name" not in out and "<th>库位</th>" in out:
+        out, row_changed = _apply_literal_replacements(out, missing_location_rows)
+        if row_changed:
+            changed = True
+            out, head_changed2 = _apply_literal_replacements(out, header_pairs)
+            changed = changed or head_changed2
 
     if "<th>库位</th>" not in out:
         for amount_notes in (
@@ -187,6 +252,26 @@ def patch_purchase_receipt_red_voucher_schema(schema: dict[str, Any]) -> bool:
     if changed:
         schema["preset_version"] = PURCHASE_RECEIPT_RED_VOUCHER_PRESET_VERSION
     return changed
+
+
+def is_kuaizhizao_red_voucher_print_template(
+    *,
+    name: str | None,
+    code: str | None,
+    config: dict[str, Any] | None,
+) -> bool:
+    """三份红框凭证（不含送货单）。"""
+    if "红框" not in str(name or ""):
+        return False
+    if "送货" in str(name or ""):
+        return False
+    if not isinstance(config, dict):
+        return False
+    doc = str(config.get("document_type") or "").strip()
+    if doc in ("purchase_receipt", "other_outbound", "production_picking"):
+        return True
+    code_u = str(code or "").strip().upper()
+    return code_u in KUAIZHIZAO_RED_VOUCHER_PRINT_CODES
 
 
 def is_purchase_receipt_red_voucher_template(

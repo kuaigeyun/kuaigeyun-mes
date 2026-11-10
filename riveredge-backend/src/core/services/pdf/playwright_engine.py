@@ -173,6 +173,29 @@ def describe_print_html_for_error(html_string: str) -> str:
     )
 
 
+def wrap_html_document_for_print(html_string: str) -> str:
+    """设计器/Jinja 常输出 style+片段；补齐文档壳，避免 headless printToPDF 异常。"""
+    text = str(html_string or "")
+    if not text.strip():
+        return text
+    if re.search(r"<html\b", text, flags=re.IGNORECASE):
+        if re.search(r"<head\b", text, flags=re.IGNORECASE) and not re.search(
+            r"<meta[^>]+charset", text, flags=re.IGNORECASE
+        ):
+            return re.sub(
+                r"(<head[^>]*>)",
+                r'\1<meta charset="utf-8"/>',
+                text,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+        return text
+    return (
+        '<!DOCTYPE html><html><head><meta charset="utf-8"/></head><body>'
+        f"{text}</body></html>"
+    )
+
+
 def strip_chromium_risky_print_margin_boxes(html_string: str) -> str:
     """Chromium printToPDF 对 @page 边距盒页码支持不稳，崩溃时降级去掉。"""
     if not html_string or "@bottom-center" not in html_string:
@@ -365,6 +388,7 @@ async def _html_to_pdf_once(
     *,
     page_size: Optional[Tuple[str, str]],
     launch_args: list[str],
+    prefer_css_page_size: bool = True,
 ) -> bytes:
     from playwright.async_api import async_playwright
 
@@ -412,8 +436,9 @@ async def _html_to_pdf_once(
                 logger.info("DEBUG: Final HTML captured to {}", debug_path)
 
             # 勿用 load：线上 BASE_URL 外链（字体/未内联图）子进程拉不到会一直等。
+            html_body = wrap_html_document_for_print(html_for_playwright)
             await page.set_content(
-                html_for_playwright,
+                html_body,
                 wait_until="domcontentloaded",
                 timeout=45_000,
             )
@@ -422,14 +447,17 @@ async def _html_to_pdf_once(
 
             pdf_kwargs: dict = {
                 "print_background": True,
-                "prefer_css_page_size": True,
+                "prefer_css_page_size": prefer_css_page_size,
                 "display_header_footer": False,
                 "margin": {"top": "0", "right": "0", "bottom": "0", "left": "0"},
             }
-            if page_size:
+            # 与 prefer_css_page_size 同时传 width/height 时，部分 Linux headless 会 printToPDF 崩溃
+            if page_size and not prefer_css_page_size:
                 pdf_kwargs["width"] = page_size[0]
                 pdf_kwargs["height"] = page_size[1]
-                logger.info("PDF 按模板尺寸导出: {} x {}", page_size[0], page_size[1])
+                logger.info("PDF 按显式尺寸导出: {} x {}", page_size[0], page_size[1])
+            elif page_size and prefer_css_page_size:
+                logger.info("PDF 按 CSS @page 尺寸导出: {} x {}", page_size[0], page_size[1])
             else:
                 logger.warning("未解析到 @page size，PDF 将依赖 Chromium 默认纸张")
 
@@ -450,7 +478,13 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
 
     launch_args: list[str] = []
     if platform.system() == "Linux":
-        launch_args.extend(["--no-sandbox", "--disable-dev-shm-usage"])
+        launch_args.extend(
+            [
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--disable-gpu",
+            ]
+        )
 
     from infra.config.infra_config import infra_settings as settings
 
@@ -507,6 +541,21 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
         except Exception as retry_error:
             if not _is_playwright_target_crashed(retry_error):
                 raise
+            logger.warning(
+                "打印 PDF 缩略图后仍崩溃，改用显式纸张尺寸重试: {}",
+                retry_error,
+            )
+            try:
+                return await _html_to_pdf_once(
+                    html_retry,
+                    page_size=page_size,
+                    launch_args=launch_args,
+                    prefer_css_page_size=False,
+                )
+            except Exception as layout_retry_error:
+                if not _is_playwright_target_crashed(layout_retry_error):
+                    raise
+                retry_error = layout_retry_error
             diag = describe_print_html_for_error(html_string)
             detail = str(retry_error).strip() or type(retry_error).__name__
             raise RuntimeError(

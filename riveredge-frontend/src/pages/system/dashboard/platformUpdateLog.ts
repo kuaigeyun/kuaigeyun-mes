@@ -44,6 +44,78 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'playwright-printtopdf-chromium-crash-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.playwright-printtopdf-chromium-crash-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.playwright-printtopdf-chromium-crash-r01.description',
+  },
+  {
+    id: 'purchase-receipt-red-voucher-dynamic-rows-v6',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-dynamic-rows-v6.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-dynamic-rows-v6.description',
+  },
+  {
+    id: 'purchase-receipt-red-voucher-single-page-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-single-page-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-single-page-r01.description',
+  },
+  {
+    id: 'warehouse-doc-amount-no-read-recompute-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-doc-amount-no-read-recompute-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-doc-amount-no-read-recompute-r01.description',
+  },
+  {
+    id: 'purchase-receipt-detail-amount-single-source-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-detail-amount-single-source-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-detail-amount-single-source-r01.description',
+  },
+  {
+    id: 'mobile-workbench-purchase-requisition-badge-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-workbench-purchase-requisition-badge-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-workbench-purchase-requisition-badge-r01.description',
+  },
+  {
+    id: 'purchase-receipt-red-voucher-sample-layout-v4',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-sample-layout-v4.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-sample-layout-v4.description',
+  },
+  {
+    id: 'purchase-receipt-red-voucher-amount-location-r02',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-amount-location-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-amount-location-r02.description',
+  },
+  {
+    id: 'kuaizhizao-red-voucher-title-short-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-red-voucher-title-short-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-red-voucher-title-short-r01.description',
+  },
+  {
     id: 'purchase-receipt-red-voucher-location-html-r01',
     date: '2026-11-10',
     type: 'fix',

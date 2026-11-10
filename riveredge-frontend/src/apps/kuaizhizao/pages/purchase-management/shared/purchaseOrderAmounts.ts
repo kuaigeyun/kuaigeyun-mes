@@ -97,9 +97,34 @@ export function calcPurchaseReceiptDetailLineAmounts(
     unit_price?: number | null;
     total_amount?: number | null;
     tax_rate?: number | null;
+    settlement_excl?: number | null;
+    settlementExcl?: number | null;
+    settlement_tax?: number | null;
+    settlementTax?: number | null;
+    settlement_gross?: number | null;
+    settlementGross?: number | null;
   },
   headerTaxRate?: number | null,
 ): { excl: number; tax: number; incl: number; taxPct: number } {
+  const fromApiExcl = row.settlement_excl ?? row.settlementExcl;
+  const fromApiTax = row.settlement_tax ?? row.settlementTax;
+  const fromApiGross = row.settlement_gross ?? row.settlementGross;
+  if (
+    fromApiExcl != null &&
+    fromApiTax != null &&
+    fromApiGross != null &&
+    Number.isFinite(Number(fromApiExcl)) &&
+    Number.isFinite(Number(fromApiTax)) &&
+    Number.isFinite(Number(fromApiGross))
+  ) {
+    const taxPct = resolvePurchaseReceiptLineTaxPercent(row.tax_rate, headerTaxRate);
+    return {
+      excl: Number(fromApiExcl),
+      tax: Number(fromApiTax),
+      incl: Number(fromApiGross),
+      taxPct,
+    };
+  }
   const taxPct = resolvePurchaseReceiptLineTaxPercent(row.tax_rate, headerTaxRate);
   const storedExcl = Number(row.total_amount);
   if (Number.isFinite(storedExcl) && storedExcl > 0) {
@@ -112,28 +137,17 @@ export function calcPurchaseReceiptDetailLineAmounts(
   return { excl: line.excl, tax: line.tax, incl: line.incl, taxPct };
 }
 
-/** 详情展示用含税单价（库内未税单价反推，与编辑表单一致） */
-export function purchaseReceiptDetailUnitPriceIncl(
-  row: {
-    unit_price?: number | null;
-    receipt_quantity?: number | null;
-    tax_rate?: number | null;
-  },
-  headerTaxRate?: number | null,
-  priceDecimals?: number,
-): number {
-  const unitExcl = Number(row.unit_price) || 0;
-  if (!(unitExcl > 0)) return 0;
-  const qty = Number(row.receipt_quantity) || 0;
-  const taxPct = resolvePurchaseReceiptLineTaxPercent(row.tax_rate, headerTaxRate);
-  const priceType = taxPct > 0 ? 'tax_inclusive' : 'tax_exclusive';
-  return purchaseOrderStoredUnitPriceToForm(
-    unitExcl,
-    taxPct,
-    priceType,
-    qty > 0 ? qty : 1,
-    priceDecimals,
-  );
+/**
+ * 采购入库详情「含税单价」：只读展示库内 display_unit_price（保存时写入的表单单价），禁止反算。
+ */
+export function purchaseReceiptDetailUnitPriceIncl(row: {
+  display_unit_price?: number | null;
+  displayUnitPrice?: number | null;
+}): number | null {
+  const raw = row.display_unit_price ?? row.displayUnitPrice;
+  if (raw == null) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 export function resolvePurchaseReceiptDisplayAmount(receipt: {
@@ -148,8 +162,12 @@ export function resolvePurchaseReceiptDisplayAmount(receipt: {
   tax_rate?: number | null;
   taxRate?: number | null;
 }): number {
-  const settlement = Number(receipt.settlement_gross ?? receipt.settlementGross);
-  if (Number.isFinite(settlement) && settlement > 0) return settlement;
+  const hasSettlement =
+    receipt.settlement_gross != null || receipt.settlementGross != null;
+  if (hasSettlement) {
+    const settlement = Number(receipt.settlement_gross ?? receipt.settlementGross);
+    if (Number.isFinite(settlement)) return settlement;
+  }
 
   const net = Number(receipt.net_amount ?? receipt.netAmount);
   if (Number.isFinite(net) && net > 0) return net;

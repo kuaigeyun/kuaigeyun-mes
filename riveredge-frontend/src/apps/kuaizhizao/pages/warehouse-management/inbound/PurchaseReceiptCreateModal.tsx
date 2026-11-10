@@ -71,6 +71,7 @@ import {
   purchaseOrderStoredUnitPriceToForm,
   purchaseOrderTaxRateToPercent,
 } from '../../purchase-management/shared/purchaseOrderAmounts';
+import { readPurchaseReceiptFormUnitPrice } from '../shared/purchaseReceiptWarehouseAmounts';
 import { getPurchaseOrder } from '../../../services/purchase';
 import {
   enrichPurchaseOrderItemsMaterial,
@@ -807,12 +808,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
                   material_unit: String(line.material_unit ?? line.unit ?? ''),
                   receipt_quantity: receiptQty,
                   tax_rate: lineTaxPct,
-                  unit_price: storedReceiptUnitPriceToForm(
-                    Number(line.unit_price) || 0,
-                    receiptQty,
-                    lineTaxPct,
-                    priceDecimals,
-                  ),
+                  unit_price: readPurchaseReceiptFormUnitPrice(line as Record<string, unknown>),
                   warehouse_id: positiveId(line.warehouse_id) ?? undefined,
                   warehouse_name: String(line.warehouse_name ?? ''),
                   location_id: positiveId(line.location_id) ?? undefined,
@@ -928,12 +924,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
                 material_unit: String(line.material_unit ?? line.unit ?? ''),
                 receipt_quantity: receiptQty,
                 tax_rate: lineTaxPct,
-                unit_price: storedReceiptUnitPriceToForm(
-                  Number(line.unit_price) || 0,
-                  receiptQty,
-                  lineTaxPct,
-                  priceDecimals,
-                ),
+                unit_price: readPurchaseReceiptFormUnitPrice(line),
                 warehouse_id: positiveId(line.warehouse_id) ?? undefined,
                 warehouse_name: String(line.warehouse_name ?? ''),
                 location_id: positiveId(line.location_id) ?? undefined,
@@ -1450,6 +1441,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
               it.unit_conversion_rate != null ? Number(it.unit_conversion_rate) : undefined,
             receipt_quantity: qty,
             unit_price: storedLine.unit_price,
+            display_unit_price: price,
             total_amount: storedLine.excl,
             tax_rate: taxPct,
             qualified_quantity: Math.max(qty - unqualified, 0),

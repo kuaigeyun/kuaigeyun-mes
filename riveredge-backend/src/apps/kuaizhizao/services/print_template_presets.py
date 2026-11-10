@@ -14,7 +14,9 @@ from loguru import logger
 
 from apps.kuaizhizao.print.preset_templates import KUAIZHIZAO_PRESET_PRINT_TEMPLATES
 from apps.kuaizhizao.print.red_voucher_presets import (
+    is_kuaizhizao_red_voucher_print_template,
     is_purchase_receipt_red_voucher_template,
+    patch_purchase_receipt_red_voucher_html,
     patch_purchase_receipt_red_voucher_schema,
     recompile_designer_schema,
 )
@@ -49,14 +51,19 @@ async def _upgrade_non_visual_builtin_preset(tenant_id: int, item: dict) -> bool
 
 
 async def upgrade_purchase_receipt_red_voucher_templates(tenant_id: int) -> int:
-    """红框采购入库凭证明细补「库位」列并重新编译 HTML（幂等）。"""
+    """红框凭证：采购入库库位列/标题简称等 HTML 修补（幂等）。"""
+    return await upgrade_kuaizhizao_red_voucher_print_templates(tenant_id)
+
+
+async def upgrade_kuaizhizao_red_voucher_print_templates(tenant_id: int) -> int:
+    """三份红框凭证（入库/其他出库/生产领料）：库位列与 v4 版式（标题简称在库内 HTML 直接维护）。"""
     upgraded = 0
     templates = await PrintTemplate.filter(tenant_id=tenant_id, deleted_at__isnull=True).all()
     for tpl in templates:
         config_raw = tpl.config
         if not isinstance(config_raw, dict):
             continue
-        if not is_purchase_receipt_red_voucher_template(
+        if not is_kuaizhizao_red_voucher_print_template(
             name=tpl.name,
             code=tpl.code,
             config=config_raw,
@@ -69,8 +76,34 @@ async def upgrade_purchase_receipt_red_voucher_templates(tenant_id: int) -> int:
         blocks = schema_copy.get("blocks")
         if isinstance(blocks, list):
             schema_copy["blocks"] = [dict(b) if isinstance(b, dict) else b for b in blocks]
-        if not patch_purchase_receipt_red_voucher_schema(schema_copy):
+
+        schema_changed = False
+        content_html_changed = False
+        is_purchase_red = is_purchase_receipt_red_voucher_template(
+            name=tpl.name,
+            code=tpl.code,
+            config=config_raw,
+        )
+        if is_purchase_red:
+            schema_changed = patch_purchase_receipt_red_voucher_schema(schema_copy)
+            next_content, content_html_changed = patch_purchase_receipt_red_voucher_html(
+                str(tpl.content or "")
+            )
+            if content_html_changed:
+                tpl.content = next_content
+                for blk in schema_copy.get("blocks") or []:
+                    if (
+                        isinstance(blk, dict)
+                        and blk.get("type") == "text"
+                        and isinstance(blk.get("content"), str)
+                    ):
+                        blk["content"] = next_content
+                        schema_changed = True
+                        break
+
+        if not (schema_changed or content_html_changed):
             continue
+
         text_body: str | None = None
         for blk in schema_copy.get("blocks") or []:
             if (
@@ -88,19 +121,20 @@ async def upgrade_purchase_receipt_red_voucher_templates(tenant_id: int) -> int:
                 tpl.content = recompile_designer_schema(schema_copy)
             except Exception as e:
                 logger.warning(
-                    "编译采购入库红框模板失败 tenant={} code={}: {}",
+                    "编译红框打印模板失败 tenant={} code={}: {}",
                     tenant_id,
                     tpl.code,
                     e,
                 )
                 continue
+
         next_config = dict(config_raw)
         next_config["designer_schema"] = schema_copy
         tpl.config = next_config
         await tpl.save()
         upgraded += 1
         logger.info(
-            "已升级采购入库红框打印模板库位列: tenant={} code={}",
+            "已升级红框打印模板 tenant={} code={}",
             tenant_id,
             tpl.code,
         )

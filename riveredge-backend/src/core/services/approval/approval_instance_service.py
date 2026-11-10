@@ -2912,6 +2912,11 @@ class ApprovalInstanceService:
                     route_action_by=user_id if action_data.action == "approve" else None,
                 )
 
+        from apps.kuaizhizao.services.menu_badge_counts_cache import (
+            touch_kuaizhizao_menu_badges_for_tenant,
+        )
+
+        touch_kuaizhizao_menu_badges_for_tenant(int(tenant_id))
         return instance
 
     @staticmethod
@@ -5360,6 +5365,11 @@ class ApprovalInstanceService:
         处理审批完成后的业务回调（实体注册表驱动）
         """
         try:
+            from apps.kuaizhizao.services.menu_badge_counts_cache import (
+                touch_kuaizhizao_menu_badges_for_tenant,
+            )
+
+            touch_kuaizhizao_menu_badges_for_tenant(int(tenant_id))
             data = approval_instance.data or {}
             entity_type = data.get("entity_type")
             entity_id = data.get("entity_id")

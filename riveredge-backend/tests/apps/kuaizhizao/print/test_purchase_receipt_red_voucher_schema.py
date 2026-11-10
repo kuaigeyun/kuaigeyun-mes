@@ -1,3 +1,8 @@
+from apps.kuaizhizao.print.purchase_receipt_red_voucher_template import (
+    PURCHASE_RECEIPT_RED_VOUCHER_HTML,
+    PURCHASE_RECEIPT_RED_VOUCHER_LAYOUT_VERSION,
+    apply_purchase_receipt_red_voucher_v4,
+)
 from apps.kuaizhizao.print.red_voucher_presets import (
     PURCHASE_RECEIPT_RED_VOUCHER_PRESET_VERSION,
     patch_purchase_receipt_red_voucher_html,
@@ -85,3 +90,43 @@ def test_patch_text_block_in_schema():
     }
     assert patch_purchase_receipt_red_voucher_schema(schema) is True
     assert "库位" in schema["blocks"][0]["content"]
+
+
+def test_patch_applies_sample_layout_v4():
+    legacy = (
+        "采购入库单<h1></h1>"
+        '<div><span class="label">单据类型：</span></div>'
+        "<th>收货仓库</th><th>库位</th><th>金额</th>"
+    )
+    patched, changed = patch_purchase_receipt_red_voucher_html(legacy)
+    assert changed is True
+    assert "采购方式：" in patched
+    assert patched.index("编号：") < patched.index("供应商：")
+    assert "<th>金额</th>" in patched and "<th>仓位</th>" in patched
+    assert patched.index("<th>金额</th>") < patched.index("<th>收料仓库</th>")
+    assert patched.index("item.total_amount") < patched.index("item.location_name")
+
+
+def test_canonical_red_voucher_has_no_blank_fill_rows():
+    assert "blank_n" not in PURCHASE_RECEIPT_RED_VOUCHER_HTML
+    assert PURCHASE_RECEIPT_RED_VOUCHER_LAYOUT_VERSION.endswith("_v6")
+
+
+def test_v5_blank_rows_upgrade_preserves_tenant_title():
+    v5 = (
+        PURCHASE_RECEIPT_RED_VOUCHER_HTML.replace(
+            PURCHASE_RECEIPT_RED_VOUCHER_LAYOUT_VERSION,
+            "purchase_receipt_red_voucher_v5",
+        )
+        + "\n      {% set blank_n = 5 - (items|length) %}\n"
+    )
+    v5 = v5.replace(
+        '<h1 class="title">采购入库单</h1>',
+        '<h1 class="title">采购入库单（启恒）</h1>',
+    )
+    patched, changed = apply_purchase_receipt_red_voucher_v4(v5)
+    assert changed is True
+    assert "blank_n" not in patched
+    assert "采购入库单（启恒）" in patched
+    assert PURCHASE_RECEIPT_RED_VOUCHER_LAYOUT_VERSION in patched
+

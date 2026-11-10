@@ -17,6 +17,7 @@ from core.services.pdf.playwright_engine import (
     describe_print_html_for_error,
     should_inject_base_href_for_pdf,
     strip_chromium_risky_print_margin_boxes,
+    wrap_html_document_for_print,
 )
 from apps.kuaizhizao.services.print_service import (
     _MAX_PRINT_HTML_BYTES,
@@ -47,6 +48,13 @@ def test_is_playwright_set_content_timeout():
 def test_is_playwright_target_crashed_printtopdf_protocol():
     err = Exception("Page.pdf: Protocol error (Page.printToPDF): Printing failed")
     assert _is_playwright_target_crashed(err) is True
+
+
+def test_wrap_html_document_for_print_fragment():
+    out = wrap_html_document_for_print("<style></style><div>x</div>")
+    assert "<!DOCTYPE html>" in out
+    assert '<meta charset="utf-8"/>' in out
+    assert "<div>x</div>" in out
 
 
 def test_strip_chromium_risky_print_margin_boxes():
