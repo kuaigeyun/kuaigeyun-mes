@@ -354,6 +354,69 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.sync-inbound-schedule-window-r01.description',
   },
   {
+    id: 'document-import-export-material-text-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.document-import-export-material-text-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-import-export-material-text-r01.description',
+  },
+  {
+    id: 'sales-order-import-material-resolve-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.sales-order-import-material-resolve-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-import-material-resolve-r01.description',
+  },
+  {
+    id: 'custom-field-associated-display-nonpersist-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.custom-field-associated-display-nonpersist-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.custom-field-associated-display-nonpersist-r01.description',
+  },
+  {
+    id: 'custom-field-associated-display-ephemeral-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.custom-field-associated-display-ephemeral-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.custom-field-associated-display-ephemeral-r01.description',
+  },
+  {
+    id: 'custom-field-associated-display-text-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.custom-field-associated-display-text-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.custom-field-associated-display-text-r01.description',
+  },
+  {
+    id: 'custom-field-associated-config-validate-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.custom-field-associated-config-validate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.custom-field-associated-config-validate-r01.description',
+  },
+  {
+    id: 'bom-advanced-search-fields-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.bom-advanced-search-fields-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.bom-advanced-search-fields-r01.description',
+  },
+  {
     id: 'mobile-pr-dual-unit-units-map-r01',
     date: '2026-11-10',
     type: 'fix',

@@ -4220,6 +4220,34 @@ export default {
   '入站同步支持允许时段',
 'pages.dashboard.updateLog.entries.sync-inbound-schedule-window-r01.description':
   '数据互通入站方向在定时增量与定时全量下可设置允许同步时段，按站点时区在窗外跳过定时任务，手动确认同步不受影响。',
+  'pages.dashboard.updateLog.entries.document-import-export-material-text-r01.title':
+    '单据导入导出统一保全物料编码与文本',
+  'pages.dashboard.updateLog.entries.document-import-export-material-text-r01.description':
+    '销售/采购/退货/工单等导入统一按主编码、物料编码与部门别名解析物料，不再用页面缓存短路；导出对编码名称等列强制文本格式；导入仅对千分位数字去逗号，避免名称中的逗号被吞。',
+  'pages.dashboard.updateLog.entries.sales-order-import-material-resolve-r01.title':
+    '销售订单导入按编码可靠匹配物料',
+  'pages.dashboard.updateLog.entries.sales-order-import-material-resolve-r01.description':
+    '导入不再只靠页面缓存前几十条物料；缺码按主编码/物料编码/部门别名精确查询并回绑导入编码，避免系统内已有编码仍提示「未找到产品」。',
+  'pages.dashboard.updateLog.entries.custom-field-associated-display-nonpersist-r01.title':
+    '关联对象只读展示按非持久化派生字段约束',
+  'pages.dashboard.updateLog.entries.custom-field-associated-display-nonpersist-r01.description':
+    '有源字段且展示方式为「只读展示」时，强制关闭必填/搜索/排序；字段值接口不再返回该字段；改为只读展示时清理历史值；表单始终按源字段实时带出，不回填遗留存储。',
+  'pages.dashboard.updateLog.entries.custom-field-associated-display-ephemeral-r01.title':
+    '关联对象只读展示不再落库',
+  'pages.dashboard.updateLog.entries.custom-field-associated-display-ephemeral-r01.description':
+    '展示方式为「展示」的关联对象字段仅在新建/编辑表单按源字段实时带出（如主物料单位），不写入自定义字段值表，避免误校验与无效存储。',
+  'pages.dashboard.updateLog.entries.custom-field-associated-display-text-r01.title':
+    '关联对象只读展示可保存文案',
+  'pages.dashboard.updateLog.entries.custom-field-associated-display-text-r01.description':
+    '关联对象 XLOOKUP 只读展示（如主物料单位「2.8kg/个」）按文本落库，不再误按数值校验导致 BOM 等单据创建失败；仅展示方式为数值时仍按数字存储。',
+  'pages.dashboard.updateLog.entries.custom-field-associated-config-validate-r01.title':
+    '关联自定义字段配置校验收紧',
+  'pages.dashboard.updateLog.entries.custom-field-associated-config-validate-r01.description':
+    '创建或更新「关联对象 / 关联属性」时，服务端校验关联表、源字段 XLOOKUP（匹配/返回字段与展示方式）或下拉选记录（关联显示字段）必填项；不完整配置返回 422，避免静默落库后运行时报错。',
+  'pages.dashboard.updateLog.entries.bom-advanced-search-fields-r01.title':
+    '工程BOM高级搜索补齐筛选字段',
+  'pages.dashboard.updateLog.entries.bom-advanced-search-fields-r01.description':
+    '工程BOM列表高级搜索现可按主物料、BOM编号、BOM名称、版本与审核状态筛选；关键词同步支持匹配BOM名称与版本号。',
 'pages.dashboard.updateLog.entries.mobile-pr-dual-unit-units-map-r01.title':
     '手机采购申请可选主副数量',
   'pages.dashboard.updateLog.entries.mobile-pr-dual-unit-units-map-r01.description':
@@ -27504,6 +27532,9 @@ export default {
   'app.master-data.bom.bomCode': 'BOM编号',
   'app.master-data.bom.bomName': 'BOM名称',
   'app.master-data.bom.bomNamePlaceholder': '可留空',
+  'app.master-data.bom.bomCodeSearchPlaceholder': '请输入BOM编号',
+  'app.master-data.bom.bomNameSearchPlaceholder': '请输入BOM名称',
+  'app.master-data.bom.approvalStatusPlaceholder': '请选择审核状态',
   'app.master-data.bom.bomNameExtra': '默认：主件名称 + BOM编号',
   'app.master-data.bom.setDefaultVersionContent': '确定将 {{bomCode}} (版本 {{version}}) 设为该物料的默认 BOM 版本吗？需求计算在「不允许多版本」时将使用此版本。',
   'app.master-data.bom.reviseConfirmTitle': 'BOM 升版确认',
@@ -47209,7 +47240,10 @@ export default {
   'field.customField.displayModeDisplay': '只读展示',
   'field.customField.displayModeInput': '可编辑文本',
   'field.customField.displayModeNumber': '数字输入',
-  'field.customField.displayModeAssociatedObjectExtra': '无源字段：单选下拉 / 单选按钮 / 多选；有源字段（XLOOKUP）：只读 / 可编辑 / 数字',
+  'field.customField.displayModeAssociatedObjectExtra':
+    '无源字段：单选下拉 / 单选按钮 / 多选；有源字段（XLOOKUP）：只读展示（不落库，仅表单实时带出）/ 可编辑 / 数字',
+  'field.customField.nonPersistedFlagsHint':
+    '只读展示为派生字段，不落库，不可设为必填、可搜索或可排序',
   'field.customField.displayModeAssociatedAttributeExtra': '关联属性：单选下拉 / 单选按钮 / 多选',
   'field.customField.optionId': 'ID (id)',
   'field.customField.optionName': '名称 (name)',
