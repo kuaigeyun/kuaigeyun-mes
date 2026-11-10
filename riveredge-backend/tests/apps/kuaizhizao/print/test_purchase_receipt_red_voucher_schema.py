@@ -21,7 +21,7 @@ def test_patch_inserts_location_after_warehouse_column():
     }
     assert patch_purchase_receipt_red_voucher_schema(schema) is True
     cols = schema["blocks"][0]["columns"]
-    assert cols[2]["key"] == "location_name"
+    assert cols[3]["key"] == "location_name"
     assert cols[2]["label"] == "库位"
     assert schema["preset_version"] == PURCHASE_RECEIPT_RED_VOUCHER_PRESET_VERSION
 
@@ -42,17 +42,32 @@ def test_patch_idempotent_when_location_exists():
     assert patch_purchase_receipt_red_voucher_schema(schema) is False
 
 
-def test_patch_monolithic_html_inserts_location_column():
-  snippet = (
+def test_patch_monolithic_html_inserts_location_after_amount():
+    snippet = (
         '<h1 class="title">采购入库单</h1>'
-        "<th>收货仓库</th><th>金额</th>"
+        "<th>收货仓库</th><th>金额</th><th>备注</th>"
         '<td>{{ item.warehouse_name or warehouse_name or "" }}</td>'
         '<td class="num">{{ item.total_amount or "" }}</td>'
+        '<td>{{ item.notes or "" }}</td>'
     )
     patched, changed = patch_purchase_receipt_red_voucher_html(snippet)
     assert changed is True
-    assert "<th>库位</th>" in patched
+    assert patched.index("金额") < patched.index("库位") < patched.index("备注")
     assert "location_name" in patched
+
+
+def test_patch_swaps_v2_location_before_amount():
+    v2 = (
+        "采购入库单<th>收货仓库</th>\n        <th>库位</th>\n        <th>金额</th>"
+        '<td>{{ item.warehouse_name or warehouse_name or "" }}</td>\n'
+        '        <td>{{ item.location_name or item.location_code or "" }}</td>\n'
+        '        <td class="num">{{ item.total_amount or "" }}</td>'
+        '<td class="num">{{ item.receipt_quantity or "" }}</td>'
+    )
+    patched, changed = patch_purchase_receipt_red_voucher_html(v2)
+    assert changed is True
+    assert patched.index("金额") < patched.index("库位")
+    assert '%.2f"|format(item.receipt_quantity|float)' in patched
 
 
 def test_patch_text_block_in_schema():

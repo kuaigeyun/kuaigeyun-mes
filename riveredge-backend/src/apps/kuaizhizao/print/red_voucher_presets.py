@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-PURCHASE_RECEIPT_RED_VOUCHER_PRESET_VERSION = "purchase_receipt_red_voucher_v2"
+PURCHASE_RECEIPT_RED_VOUCHER_PRESET_VERSION = "purchase_receipt_red_voucher_v3"
 
 LOCATION_COLUMN_KEYS = frozenset({"location_code", "location_name"})
 
@@ -33,79 +33,126 @@ def _insert_location_column(columns: list[Any]) -> list[Any]:
             continue
         key = str(col.get("key") or "").strip()
         label = str(col.get("label") or "").strip()
-        if key == "warehouse_name" or label in ("收货仓库", "收料仓库"):
+        if key == "total_amount" or label == "金额":
             insert_at = i + 1
             break
+        if key == "warehouse_name" or label in ("收货仓库", "收料仓库"):
+            insert_at = i + 1
     out.insert(insert_at, dict(PURCHASE_RECEIPT_RED_VOUCHER_LOCATION_COLUMN))
     return out
 
 
+_HTML_QTY_CELL = '<td class="num">{{ item.receipt_quantity or "" }}</td>'
+_HTML_QTY_CELL_2 = (
+    '<td class="num">{% if item.receipt_quantity not in [None, ""] %}'
+    '{{ "%.2f"|format(item.receipt_quantity|float) }}{% endif %}</td>'
+)
+_HTML_TOTAL_QTY = '<td class="num">{{ total_quantity or "" }}</td>'
+_HTML_TOTAL_QTY_2 = (
+    '<td class="num">{% if total_quantity not in [None, ""] %}'
+    '{{ "%.2f"|format(total_quantity|float) }}{% endif %}</td>'
+)
+
+
 def patch_purchase_receipt_red_voucher_html(html: str) -> tuple[str, bool]:
-    """整块 HTML 红框采购入库单：在「收货仓库」与金额列之间插入库位（幂等）。"""
+    """整块 HTML 红框采购入库单：库位在金额之后、数量打印两位小数（幂等）。"""
     text = str(html or "")
     if not text or "采购入库单" not in text or "收货仓库" not in text:
-        return text, False
-    if "库位" in text and "location_name" in text:
         return text, False
 
     changed = False
     out = text
 
-    head_old = "<th>收货仓库</th>"
-    head_new = "<th>收货仓库</th>\n        <th>库位</th>"
-    if head_old in out and "<th>库位</th>" not in out:
-        out = out.replace(head_old, head_new, 1)
+    v2_head = "<th>收货仓库</th>\n        <th>库位</th>\n        <th>金额</th>"
+    v3_head = "<th>收货仓库</th>\n        <th>金额</th>\n        <th>库位</th>"
+    if v2_head in out:
+        out = out.replace(v2_head, v3_head, 1)
         changed = True
 
-    row_old = (
-        '<td>{{ item.warehouse_name or warehouse_name or "" }}</td>\n'
-        '        <td class="num">{{ item.total_amount or "" }}</td>'
-    )
-    row_new = (
+    v2_row = (
         '<td>{{ item.warehouse_name or warehouse_name or "" }}</td>\n'
         '        <td>{{ item.location_name or item.location_code or "" }}</td>\n'
         '        <td class="num">{{ item.total_amount or "" }}</td>'
     )
-    if row_old in out:
-        out = out.replace(row_old, row_new)
+    v3_row = (
+        '<td>{{ item.warehouse_name or warehouse_name or "" }}</td>\n'
+        '        <td class="num">{{ item.total_amount or "" }}</td>\n'
+        '        <td>{{ item.location_name or item.location_code or "" }}</td>'
+    )
+    if v2_row in out:
+        out = out.replace(v2_row, v3_row)
         changed = True
 
-    col_old = '<col style="width:14%" />\r\n      <col style="width:8%" />'
-    col_new = '<col style="width:12%" />\r\n      <col style="width:10%" />\r\n      <col style="width:8%" />'
-    if col_old in out:
-        out = out.replace(col_old, col_new, 1)
-        changed = True
-    else:
-        col_old_lf = '<col style="width:14%" />\n      <col style="width:8%" />'
-        col_new_lf = '<col style="width:12%" />\n      <col style="width:10%" />\n      <col style="width:8%" />'
-        if col_old_lf in out:
-            out = out.replace(col_old_lf, col_new_lf, 1)
+    if "<th>库位</th>" not in out:
+        for amount_notes in (
+            "        <th>金额</th>\n        <th>备注</th>",
+            "        <th>金额</th>\r\n        <th>备注</th>",
+        ):
+            if amount_notes in out:
+                out = out.replace(
+                    amount_notes,
+                    "        <th>金额</th>\n        <th>库位</th>\n        <th>备注</th>",
+                    1,
+                )
+                changed = True
+                break
+
+        row_amount_notes = (
+            '<td class="num">{{ item.total_amount or "" }}</td>\n'
+            '        <td>{{ item.notes or "" }}</td>'
+        )
+        row_v3 = (
+            '<td class="num">{{ item.total_amount or "" }}</td>\n'
+            '        <td>{{ item.location_name or item.location_code or "" }}</td>\n'
+            '        <td>{{ item.notes or "" }}</td>'
+        )
+        if row_amount_notes in out:
+            out = out.replace(row_amount_notes, row_v3)
             changed = True
 
-    blank_old = (
-        "<td>&nbsp;</td><td></td><td></td><td></td><td></td>"
-        "<td></td><td></td><td></td><td></td>"
+        col_old = '<col style="width:8%" />\r\n      <col style="width:12%" />'
+        col_new = '<col style="width:8%" />\r\n      <col style="width:10%" />\r\n      <col style="width:12%" />'
+        if col_old in out:
+            out = out.replace(col_old, col_new, 1)
+            changed = True
+        else:
+            col_old_lf = '<col style="width:8%" />\n      <col style="width:12%" />'
+            col_new_lf = '<col style="width:8%" />\n      <col style="width:10%" />\n      <col style="width:12%" />'
+            if col_old_lf in out:
+                out = out.replace(col_old_lf, col_new_lf, 1)
+                changed = True
+
+        blank_old = (
+            "<td>&nbsp;</td><td></td><td></td><td></td><td></td>"
+            "<td></td><td></td><td></td><td></td>"
+        )
+        blank_new = blank_old + "<td></td>"
+        if blank_old in out and blank_new not in out:
+            out = out.replace(blank_old, blank_new)
+            changed = True
+
+    total_v2_extra = (
+        '<td class="num">{{ total_quantity or "" }}</td>\n'
+        "        <td></td>\n"
+        "        <td></td>\n"
+        "        <td></td>\n"
+        '        <td class="num">{{ total_amount'
     )
-    blank_new = blank_old + "<td></td>"
-    if blank_old in out and blank_new not in out:
-        out = out.replace(blank_old, blank_new)
+    total_v3 = (
+        '<td class="num">{{ total_quantity or "" }}</td>\n'
+        "        <td></td>\n"
+        "        <td></td>\n"
+        '        <td class="num">{{ total_amount'
+    )
+    if total_v2_extra in out:
+        out = out.replace(total_v2_extra, total_v3, 1)
         changed = True
 
-    total_old = (
-        '<td class="num">{{ total_quantity or "" }}</td>\n'
-        "        <td></td>\n"
-        "        <td></td>\n"
-        '        <td class="num">{{ total_amount'
-    )
-    total_new = (
-        '<td class="num">{{ total_quantity or "" }}</td>\n'
-        "        <td></td>\n"
-        "        <td></td>\n"
-        "        <td></td>\n"
-        '        <td class="num">{{ total_amount'
-    )
-    if total_old in out:
-        out = out.replace(total_old, total_new, 1)
+    if _HTML_QTY_CELL in out:
+        out = out.replace(_HTML_QTY_CELL, _HTML_QTY_CELL_2)
+        changed = True
+    if _HTML_TOTAL_QTY in out:
+        out = out.replace(_HTML_TOTAL_QTY, _HTML_TOTAL_QTY_2)
         changed = True
 
     return out, changed
