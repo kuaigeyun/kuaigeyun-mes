@@ -19715,6 +19715,10 @@ export default {
     '手机工作台采购申请角标不再误报已审单据',
   'pages.dashboard.updateLog.entries.mobile-workbench-purchase-requisition-badge-r01.description':
     '采购申请入口角标仅计待审核；已审核待转单不再显示红点。审批通过后会刷新菜单徽章缓存，下拉工作台可立即跳过缓存。',
+  'pages.dashboard.updateLog.entries.purchase-order-header-rollup-backend-r01.title':
+    '采购订单保存后头表价税与明细一致',
+  'pages.dashboard.updateLog.entries.purchase-order-header-rollup-backend-r01.description':
+    '后端 sync 汇总改为数量×未税单价行价税累加，不再对行未税合计二次拆税，避免保存后 net_amount 从 800 被写回 799.99。',
   'pages.dashboard.updateLog.entries.purchase-order-amount-unified-r01.title':
     '单据金额统一走 documentLineAmounts 契约',
   'pages.dashboard.updateLog.entries.purchase-order-amount-unified-r01.description':

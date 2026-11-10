@@ -63,31 +63,51 @@ def rollup_purchase_receipt_header_tax(
 def compute_purchase_order_header_rollup(
     order: Any,
     items: Sequence[Any],
+    *,
+    amount_places: int = 2,
 ) -> Tuple[Decimal, Decimal, Decimal, Decimal, Decimal]:
-    """按订单明细未税行价 + 行税率汇总头表数量与价税。"""
-    from apps.kuaizhizao.finance.services.finance_tax import (
-        compute_purchase_order_header_amounts_from_lines,
-    )
+    """按行数量×未税单价与行税率汇总（与前端 computeDocumentGoodsTotals 同源，禁止对行未税合计二次拆税）。"""
+    from apps.kuaizhizao.utils.document_line_amounts import calc_document_line_amounts
+    from core.utils.amount_precision import quantize_business_amount
 
     total_qty = Decimal("0")
-    line_excl_and_tax: list[tuple[Decimal, Decimal]] = []
     header_fallback = getattr(order, "tax_rate", None)
+    total_excl = Decimal("0")
+    total_tax = Decimal("0")
+    total_incl = Decimal("0")
+    first_pct = Decimal("0")
     for it in items:
-        total_qty += Decimal(str(getattr(it, "ordered_quantity", 0) or 0))
-        excl = quantize_money(getattr(it, "total_price", 0))
+        qty = Decimal(str(getattr(it, "ordered_quantity", 0) or 0))
+        total_qty += qty
+        unit = Decimal(str(getattr(it, "unit_price", 0) or 0))
         pct = resolve_purchase_line_tax_rate_percent(
             line_tax_rate=getattr(it, "tax_rate", None),
             header_tax_rate=header_fallback,
         )
-        line_excl_and_tax.append((excl, pct))
+        if qty > 0 and unit > 0:
+            excl, tax, incl = calc_document_line_amounts(
+                qty, unit, pct, "tax_exclusive", amount_places
+            )
+        else:
+            excl = tax = incl = Decimal("0")
+        total_excl += excl
+        total_tax += tax
+        total_incl += incl
+        if first_pct <= 0 and pct > 0:
+            first_pct = pct
     total_qty = quantize_receipt_quantity(total_qty)
 
-    if line_excl_and_tax:
-        excl, tax, net, header_rate = compute_purchase_order_header_amounts_from_lines(
-            line_excl_and_tax
+    if total_qty > 0 or total_incl > 0:
+        excl = quantize_business_amount(total_excl, amount_places)
+        tax = quantize_business_amount(total_tax, amount_places)
+        net = quantize_business_amount(total_incl, amount_places)
+        header_rate = (
+            (first_pct / Decimal("100")).quantize(Decimal("0.01"))
+            if first_pct > 0
+            else Decimal("0")
         )
     else:
-        excl = tax = net = Decimal("0.00")
+        excl = tax = net = Decimal("0")
         header_rate = Decimal("0")
     return total_qty, excl, tax, net, header_rate
 
@@ -138,8 +158,11 @@ async def sync_purchase_order_header_amounts(
             tenant_id=tenant_id, order_id=order_id, deleted_at__isnull=True
         ).all()
 
+    from infra.services.business_config_service import BusinessConfigService
+
+    amount_places = await BusinessConfigService().get_amount_decimal_places(tenant_id)
     total_qty, excl, tax_amt, net_amt, header_rate = compute_purchase_order_header_rollup(
-        order, items
+        order, items, amount_places=amount_places
     )
     changed = purchase_order_header_out_of_sync(
         order,
@@ -170,16 +193,16 @@ async def sync_purchase_order_header_amounts(
 
 
 def purchase_order_settlement_gross(order: Any) -> Decimal:
-    """采购订单财务上限（预付/应付/开票）：价税合计；与前端 resolvePurchaseOrderDisplayAmount 同源。"""
+    """采购订单财务上限（预付/应付/开票）：价税合计；与前端 resolveDocumentStoredNetGrossAmount 同源。"""
+    stored_net = Decimal(str(getattr(order, "net_amount", 0) or 0))
+    if stored_net > 0:
+        return quantize_money(stored_net)
     excl = quantize_money(Decimal(str(getattr(order, "total_amount", 0) or 0)))
     tax_amt_raw = getattr(order, "tax_amount", None)
     if tax_amt_raw is not None:
         tax_amt = Decimal(str(tax_amt_raw or 0))
         if excl > 0 or tax_amt > 0:
             return quantize_money(excl + tax_amt)
-    stored_net = Decimal(str(getattr(order, "net_amount", 0) or 0))
-    if stored_net > 0:
-        return quantize_money(stored_net)
     if excl <= 0:
         return Decimal("0.00")
     _, _, gross = rollup_purchase_receipt_header_tax(
