@@ -191,7 +191,6 @@ const InventoryPage: React.FC = () => {
   const [warehouseFilter, setWarehouseFilter] = useState<'all' | number>('all');
   const [warehouses, setWarehouses] = useState<WarehouseOption[]>([]);
   const inventoryToolbarFilterMountedRef = useRef(false);
-  const [showLedgerSecondaryColumns, setShowLedgerSecondaryColumns] = useState(false);
   const [summary, setSummary] = useState<InventorySummary | undefined>({
     total_records: 0,
     total_primary_quantity: 0,
@@ -444,12 +443,16 @@ const InventoryPage: React.FC = () => {
             resizable: false,
             align: 'right',
             hideInSearch: true,
-            hideInTable: !showLedgerSecondaryColumns,
-            render: (_, r) => (
-              <div style={{ textAlign: 'right' }}>
-                <MaterialUnitLabel value={r.secondary_unit} />
-              </div>
-            ),
+            render: (_, r) => {
+              if (!inventoryRowShowsLedgerSecondary(r)) {
+                return <span style={{ textAlign: 'right' }}>—</span>;
+              }
+              return (
+                <div style={{ textAlign: 'right' }}>
+                  <MaterialUnitLabel value={r.secondary_unit} />
+                </div>
+              );
+            },
           },
           {
             title: t('app.kuaizhizao.warehouseInventory.colSecondaryQuantity'),
@@ -461,8 +464,10 @@ const InventoryPage: React.FC = () => {
             resizable: false,
             align: 'right',
             hideInSearch: true,
-            hideInTable: !showLedgerSecondaryColumns,
             render: (_, record) => {
+              if (!inventoryRowShowsLedgerSecondary(record)) {
+                return <span>—</span>;
+              }
               const qty = Number(record.secondary_quantity ?? 0);
               return (
                 <span style={{ color: qty <= 0 ? '#ff4d4f' : undefined }}>
@@ -524,7 +529,7 @@ const InventoryPage: React.FC = () => {
         ],
         WAREHOUSE_DOC_LIST_FIELD_RANK,
       ),
-    [t, showLedgerSecondaryColumns],
+    [t],
   );
 
   const fetchInventory = async (params: any, sort: any, _filter: any, searchFormValues?: Record<string, any>) => {
@@ -625,13 +630,10 @@ const InventoryPage: React.FC = () => {
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('kuaizhizao.inventory')}
         headerActions={tableHeaderActions}
-        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.inventory-width-v12-hide-secondary-single-unit"
+        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.inventory-width-v13-row-secondary-blank"
         actionRef={actionRef}
         columns={columns}
         request={fetchInventory}
-        onTableDataChange={(rows) => {
-          setShowLedgerSecondaryColumns(rows.some(inventoryRowShowsLedgerSecondary));
-        }}
         params={{
           inventoryWarehouseScope: warehouseFilter,
           include_zero_stock: includeZeroStock,

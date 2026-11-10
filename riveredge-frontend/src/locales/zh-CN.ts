@@ -4151,7 +4151,7 @@ export default {
 'pages.dashboard.updateLog.entries.inventory-hide-secondary-unit-cols-r01.title':
   '即时库存单计量隐藏副单位列',
 'pages.dashboard.updateLog.entries.inventory-hide-secondary-unit-cols-r01.description':
-  '物料未配置固定辅助单位时，即时库存列表不再显示副单位与副数量列；仅双计量物料出现副列。',
+  '物料未配置固定辅助单位时，即时库存该行副单位与副数量显示为空；双计量物料仍正常展示副列数值。',
 'pages.dashboard.updateLog.entries.inventory-single-unit-aux-reconcile-r01.title':
   '即时库存单计量副数量与主数量对齐',
 'pages.dashboard.updateLog.entries.inventory-single-unit-aux-reconcile-r01.description':
