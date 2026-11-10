@@ -405,6 +405,37 @@ export interface DocumentGoodsTotals {
   goodsIncl: number;
 }
 
+/**
+ * 全站单据金额唯一路径（新建 / 编辑 / 保存 / 汇总区 / 列表与详情展示）：
+ * - 行：resolveDocumentLineDisplayAmounts（与明细表、DocumentAmountSummary 同源）
+ * - 头表货值：computeDocumentGoodsTotals（禁止保存时再对已存未税合计二次拆税）
+ * - 销售头表落库：resolveSalesDocumentStoredTotalAmount(computeSalesDocumentTotals(...))
+ * - 采购头表落库：mapDocumentGoodsTotalsToPurchaseHeader(computeDocumentGoodsTotals(...))
+ * - 列表/详情价税展示（采购）：resolveDocumentStoredNetGrossAmount（读 net_amount）
+ * - 列表/详情（销售）：resolveSalesOrderDisplayTotalAmount
+ */
+
+/** 采购订单头表落库字段（与表单汇总区 goods 同源） */
+export function mapDocumentGoodsTotalsToPurchaseHeader(goods: DocumentGoodsTotals): {
+  total_amount: number;
+  tax_amount: number;
+  net_amount: number;
+} {
+  return {
+    total_amount: goods.goodsExcl,
+    tax_amount: goods.taxAmount,
+    net_amount: goods.goodsIncl,
+  };
+}
+
+/** 采购类单据列表/详情「订单金额」：只读保存时写入的 net_amount（价税合计），禁止读侧换算法重算 */
+export function resolveDocumentStoredNetGrossAmount(header: {
+  net_amount?: number | null;
+}): number {
+  const net = Number(header.net_amount);
+  return Number.isFinite(net) && net > 0 ? net : 0;
+}
+
 export interface DocumentTotalsWithDiscount extends DocumentGoodsTotals {
   discountAmount: number;
   goodsAfterDiscount: number;

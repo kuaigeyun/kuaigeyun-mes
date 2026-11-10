@@ -585,7 +585,8 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                   width: 120,
                   align: 'right',
                   render: (_: unknown, row: PurchaseOrderItem) => {
-                    const { excl } = calcPurchaseOrderDetailLineAmounts(row, effective.tax_rate);
+                    const priceType = normalizePurchasePriceType(effective.price_type);
+                    const { excl } = calcPurchaseOrderDetailLineAmounts(row, effective.tax_rate, priceType);
                     return formatCurrencyAmount(excl);
                   },
                 },
@@ -595,7 +596,8 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                   width: 112,
                   align: 'right',
                   render: (_: unknown, row: PurchaseOrderItem) => {
-                    const { tax } = calcPurchaseOrderDetailLineAmounts(row, effective.tax_rate);
+                    const priceType = normalizePurchasePriceType(effective.price_type);
+                    const { tax } = calcPurchaseOrderDetailLineAmounts(row, effective.tax_rate, priceType);
                     return formatCurrencyAmount(tax);
                   },
                 },
@@ -605,7 +607,8 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                   width: 120,
                   align: 'right',
                   render: (_text: number, row: PurchaseOrderItem) => {
-                    const { incl } = calcPurchaseOrderDetailLineAmounts(row, effective.tax_rate);
+                    const priceType = normalizePurchasePriceType(effective.price_type);
+                    const { incl } = calcPurchaseOrderDetailLineAmounts(row, effective.tax_rate, priceType);
                     return formatCurrencyAmount(incl);
                   },
                 },

@@ -1,13 +1,18 @@
 /**
- * 采购订单金额展示：库内 unit_price / total_amount 为未税；
- * 列表/详情「订单金额」应对齐价税合计（net_amount）。
+ * 采购订单：落库/回填专用（库内 unit_price、total_price 为未税）。
+ * 行价税、头表汇总、列表/详情展示一律走 documentLineAmounts 公共契约，禁止本文件另起拆税算法。
  */
 import { getCachedNumericPrecisionPlaces } from '../../../../../hooks/useNumericPrecision';
 import {
   calcDocumentLineAmounts,
-  calcDocumentLineAmountsFromExclTotal,
+  computeDocumentGoodsTotals,
   documentLineAmountsEqual,
+  mapDocumentGoodsTotalsToPurchaseHeader,
+  resolveDocumentLineDisplayAmounts,
+  resolveDocumentStoredNetGrossAmount,
+  type DocumentGoodsTotals,
 } from '../../../utils/documentLineAmounts';
+import { purchaseFormPriceType } from './purchasePriceType';
 
 /** 头表 tax_rate 存小数（0.13），表单与详情展示用百分比 */
 export function purchaseOrderTaxRateToPercent(raw: unknown): number {
@@ -45,26 +50,96 @@ export function resolvePurchaseOrderLineTaxPercent(
   return purchaseOrderTaxRateToPercent(headerTaxRate);
 }
 
-/** 详情/只读：行未税、税额、价税（库内 unit_price / total_price 为未税） */
-export function calcPurchaseOrderDetailLineAmounts(
-  row: {
-    ordered_quantity?: number | null;
-    unit_price?: number | null;
-    total_price?: number | null;
-    tax_rate?: number | null;
+export type PurchaseOrderLineAmountRow = {
+  ordered_quantity?: number | null;
+  unit_price?: number | null;
+  tax_rate?: number | null;
+  item_amount?: unknown;
+  is_gift?: unknown;
+};
+
+/**
+ * 采购订单行价税（表单 / 详情共用）：与明细列、DocumentAmountSummary 同一 resolveDocumentLineDisplayAmounts。
+ * stored=true 时先将库内未税单价还原为表单单价再拆分。
+ */
+export function resolvePurchaseOrderLineAmounts(
+  row: PurchaseOrderLineAmountRow,
+  priceType: string,
+  opts?: {
+    headerTaxRate?: unknown;
+    stored?: boolean;
+    priceDecimals?: number;
   },
-  headerTaxRate?: unknown,
 ): { excl: number; tax: number; incl: number; taxPct: number } {
-  const taxPct = resolvePurchaseOrderLineTaxPercent(row, headerTaxRate);
-  const storedExcl = Number(row.total_price);
-  if (Number.isFinite(storedExcl) && storedExcl > 0) {
-    const split = calcDocumentLineAmountsFromExclTotal(storedExcl, taxPct);
-    return { excl: storedExcl, tax: split.tax, incl: split.incl, taxPct };
+  const taxPct = resolvePurchaseOrderLineTaxPercent(row, opts?.headerTaxRate);
+  const qty = row.ordered_quantity;
+  let unitPrice = Number(row.unit_price) || 0;
+  if (opts?.stored && unitPrice > 0) {
+    const qn = Number(qty) || 0;
+    unitPrice = purchaseOrderStoredUnitPriceToForm(
+      unitPrice,
+      taxPct,
+      purchaseFormPriceType(priceType),
+      qn > 0 ? qn : 1,
+      opts?.priceDecimals,
+    );
   }
-  const qty = Number(row.ordered_quantity) || 0;
-  const unit = Number(row.unit_price) || 0;
-  const line = calcDocumentLineAmounts(qty, unit, taxPct, 'tax_exclusive');
-  return { excl: line.excl, tax: line.tax, incl: line.incl, taxPct };
+  const line = resolveDocumentLineDisplayAmounts(
+    {
+      qty,
+      unit_price: unitPrice,
+      tax_rate: taxPct,
+      item_amount: row.item_amount,
+      is_gift: row.is_gift,
+    },
+    priceType,
+  );
+  return { ...line, taxPct };
+}
+
+/** @deprecated 使用 resolvePurchaseOrderLineAmounts(..., { stored: true }) */
+export function calcPurchaseOrderDetailLineAmounts(
+  row: PurchaseOrderLineAmountRow & { total_price?: number | null },
+  headerTaxRate?: unknown,
+  priceType: string = 'tax_inclusive',
+  priceDecimals?: number,
+): { excl: number; tax: number; incl: number; taxPct: number } {
+  return resolvePurchaseOrderLineAmounts(row, priceType, {
+    stored: true,
+    headerTaxRate,
+    priceDecimals,
+  });
+}
+
+/** 表单提交头表货值（与 DocumentAmountSummary variant=purchase 同源） */
+export function computePurchaseOrderHeaderGoodsTotals(
+  items: unknown[] | undefined,
+  priceType: string,
+  quantityField = 'ordered_quantity',
+): DocumentGoodsTotals {
+  return computeDocumentGoodsTotals(items, priceType, (row) => ({
+    qty: row[quantityField],
+    price: row.unit_price,
+    taxRate: row.tax_rate,
+  }));
+}
+
+/** 保存头表字段映射 */
+export function computePurchaseOrderHeaderAmountsForSave(
+  items: unknown[] | undefined,
+  priceType: string,
+  quantityField = 'ordered_quantity',
+): { total_amount: number; tax_amount: number; net_amount: number } {
+  return mapDocumentGoodsTotalsToPurchaseHeader(
+    computePurchaseOrderHeaderGoodsTotals(items, priceType, quantityField),
+  );
+}
+
+/** 列表/详情订单金额 = net_amount（保存时与汇总区 goodsIncl 一致） */
+export function resolvePurchaseOrderDisplayAmount(order: {
+  net_amount?: number | null;
+}): number {
+  return resolveDocumentStoredNetGrossAmount(order);
 }
 
 /** 详情展示用含税单价（库内未税单价反推，与编辑表单一致） */
@@ -129,12 +204,18 @@ export function calcPurchaseReceiptDetailLineAmounts(
   const taxPct = resolvePurchaseReceiptLineTaxPercent(row.tax_rate, headerTaxRate);
   const storedExcl = Number(row.total_amount);
   if (Number.isFinite(storedExcl) && storedExcl > 0) {
-    const split = calcDocumentLineAmountsFromExclTotal(storedExcl, taxPct);
-    return { excl: storedExcl, tax: split.tax, incl: split.incl, taxPct };
+    const line = resolveDocumentLineDisplayAmounts(
+      { qty: row.receipt_quantity, unit_price: row.unit_price, tax_rate: taxPct, item_amount: storedExcl },
+      'tax_exclusive',
+    );
+    return { excl: storedExcl, tax: line.tax, incl: line.incl, taxPct };
   }
   const qty = Number(row.receipt_quantity) || 0;
   const unit = Number(row.unit_price) || 0;
-  const line = calcDocumentLineAmounts(qty, unit, taxPct, 'tax_exclusive');
+  const line = resolveDocumentLineDisplayAmounts(
+    { qty, unit_price: unit, tax_rate: taxPct },
+    'tax_exclusive',
+  );
   return { excl: line.excl, tax: line.tax, incl: line.incl, taxPct };
 }
 
@@ -156,12 +237,6 @@ export function resolvePurchaseReceiptDisplayAmount(receipt: {
   settlementGross?: number | null;
   net_amount?: number | null;
   netAmount?: number | null;
-  total_amount?: number | null;
-  totalAmount?: number | null;
-  tax_amount?: number | null;
-  taxAmount?: number | null;
-  tax_rate?: number | null;
-  taxRate?: number | null;
 }): number {
   const hasSettlement =
     receipt.settlement_gross != null || receipt.settlementGross != null;
@@ -169,41 +244,9 @@ export function resolvePurchaseReceiptDisplayAmount(receipt: {
     const settlement = Number(receipt.settlement_gross ?? receipt.settlementGross);
     if (Number.isFinite(settlement)) return settlement;
   }
-
-  const net = Number(receipt.net_amount ?? receipt.netAmount);
-  if (Number.isFinite(net) && net > 0) return net;
-
-  const excl = Number(receipt.total_amount ?? receipt.totalAmount) || 0;
-  const tax = Number(receipt.tax_amount ?? receipt.taxAmount);
-  if (Number.isFinite(tax) && tax >= 0 && (excl > 0 || tax > 0)) {
-    return excl + tax;
-  }
-  const pct = purchaseOrderTaxRateToPercent(receipt.tax_rate ?? receipt.taxRate);
-  if (excl > 0 || pct > 0) {
-    return calcDocumentLineAmountsFromExclTotal(excl, pct).incl;
-  }
-  return calcDocumentLineAmounts(1, excl, pct, 'tax_exclusive').incl;
-}
-
-/** 列表/详情订单金额：优先头表税额汇总（支持行级多税率），再回退单税率重算 */
-export function resolvePurchaseOrderDisplayAmount(order: {
-  net_amount?: number | null;
-  total_amount?: number | null;
-  tax_amount?: number | null;
-  tax_rate?: number | null;
-}): number {
-  const excl = Number(order.total_amount) || 0;
-  const tax = Number(order.tax_amount);
-  if (Number.isFinite(tax) && tax >= 0 && (excl > 0 || tax > 0)) {
-    return excl + tax;
-  }
-  const net = Number(order.net_amount);
-  if (Number.isFinite(net) && net > 0) return net;
-  const pct = purchaseOrderTaxRateToPercent(order.tax_rate);
-  if (excl > 0 || pct > 0) {
-    return calcDocumentLineAmountsFromExclTotal(excl, pct).incl;
-  }
-  return calcDocumentLineAmounts(1, excl, pct, 'tax_exclusive').incl;
+  return resolveDocumentStoredNetGrossAmount({
+    net_amount: receipt.net_amount ?? receipt.netAmount,
+  });
 }
 
 const roundToPricePlaces = (value: number, priceDecimals?: number): number => {
@@ -237,7 +280,7 @@ export function purchaseOrderStoredUnitPriceToForm(
   return roundToPricePlaces(fromStoredLine.incl / qty, priceDecimals);
 }
 
-/** 保存落库：表单单价 → 未税单价 + 行未税合计（与明细价税拆分同一套整数单位算法） */
+/** 保存落库：表单单价 → 未税单价 + 行未税合计（行价税与 resolvePurchaseOrderLineAmounts 表单模式一致） */
 export function purchaseOrderFormLineToStored(
   formUnitPrice: number,
   orderedQty: number,
@@ -249,7 +292,10 @@ export function purchaseOrderFormLineToStored(
   const unit = Number(formUnitPrice) || 0;
   const taxRate = Number(taxRatePercent) || 0;
   const pt = priceType ?? 'tax_exclusive';
-  const line = calcDocumentLineAmounts(qty, unit, taxRate, pt);
+  const line = resolvePurchaseOrderLineAmounts(
+    { ordered_quantity: qty, unit_price: unit, tax_rate: taxRate },
+    pt,
+  );
   const storedUnit =
     qty > 0
       ? roundToPricePlaces(line.excl / qty, priceDecimals)
