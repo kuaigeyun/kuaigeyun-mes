@@ -5,6 +5,10 @@ import type { TFunction } from 'i18next';
 
 import type { Material } from '../../../../master-data/types/material';
 import {
+  findMaterialByImportCode,
+  normalizeImportMaterialCode,
+} from '../../../../master-data/utils/materialImportResolve';
+import {
   parsePartnerDefaultPaymentMethodImport,
   parsePartnerSettlementTermsImport,
   buildPartnerDefaultPaymentMethodImportOptions,
@@ -293,7 +297,7 @@ export function parseSalesOrderListImport(
     const rowNum = i + 3;
     const customerName = cell(row, idx.customer);
     const dateVal = cell(row, idx.date);
-    const materialCode = cell(row, idx.material);
+    const materialCode = normalizeImportMaterialCode(cell(row, idx.material));
     const qty = Number(row[idx.qty]);
     if (!customerName) {
       errors.push({
@@ -323,9 +327,7 @@ export function parseSalesOrderListImport(
       });
       return;
     }
-    const mat = materials.find(
-      (m: any) => (m.mainCode || m.code || '').toUpperCase() === materialCode.toUpperCase(),
-    );
+    const mat = findMaterialByImportCode(materials, materialCode);
     if (!mat) {
       errors.push({
         row: rowNum,

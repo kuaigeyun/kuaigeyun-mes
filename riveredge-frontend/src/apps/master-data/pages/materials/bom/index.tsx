@@ -56,7 +56,7 @@ import { useGlobalStore, useUserPreferenceStore } from '../../../../../stores';
 import { displayItemsToUsers } from '../../../../../utils/userDisplay';
 import {
   extractProTableSort,
-  pickListSearchKeyword,
+  pickListSearchKeywordOrFields,
   pickSearchString,
   pickSearchTriStateBoolean,
 } from '../../../../../utils/tableQueryKey';
@@ -79,6 +79,7 @@ import { useCustomFields } from '../../../../../hooks/useCustomFields';
 import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
 import {
   CustomFieldsFormSection,
+  isAssociatedObjectDisplayOnly,
 } from '../../../../../components/custom-fields';
 import { masterCrudCreatedUpdatedColumns } from '../../../utils/materialListCore';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
@@ -96,7 +97,7 @@ import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { buildListPageHelpViewConfig } from '../../../../../components/page-help-wiki';
 const BOM_CUSTOM_FIELD_TABLE = 'master_data_boms';
 const BOM_RESOURCE = 'master-data:process:engineering-bom';
-const BOM_LIST_COLUMN_PERSISTENCE_ID = 'apps.master-data.pages.materials.bom.layout-v8';
+const BOM_LIST_COLUMN_PERSISTENCE_ID = 'apps.master-data.pages.materials.bom.layout-v9';
 const BOM_LIST_VIEW_TYPES = ['productBom', 'semiProductBom', 'allBom'] as const;
 type BomListViewType = (typeof BOM_LIST_VIEW_TYPES)[number];
 
@@ -241,7 +242,14 @@ interface MaterialBOMRow extends BOMGroupRow {
 }
 
 function normalizeBomKeyword(searchFormValues: Record<string, unknown> | undefined): string {
-  return pickListSearchKeyword(searchFormValues) ?? '';
+  return (
+    pickListSearchKeywordOrFields(
+      searchFormValues,
+      'bomCode',
+      'bomName',
+      'version',
+    ) ?? ''
+  );
 }
 
 function materialBomRowMatchesKeyword(row: MaterialBOMRow, kw: string, materials: Material[]): boolean {
@@ -252,11 +260,18 @@ function materialBomRowMatchesKeyword(row: MaterialBOMRow, kw: string, materials
   const code = String((mat as any)?.mainCode ?? mat?.code ?? '').toLowerCase();
   const name = String(mat?.name ?? '').toLowerCase();
   const bomCode = String(row.bomCode ?? '').toLowerCase();
+  const bomName = String(
+    (row as { bomName?: string }).bomName
+      ?? row.selectedVersion?.firstItem?.bomName
+      ?? row.firstItem?.bomName
+      ?? '',
+  ).toLowerCase();
   const ver = String(row.selectedVersion?.version ?? row.version ?? '').toLowerCase();
   return (
     code.includes(lower) ||
     name.includes(lower) ||
     bomCode.includes(lower) ||
+    bomName.includes(lower) ||
     ver.includes(lower) ||
     String(mid).includes(lower)
   );
@@ -846,22 +861,51 @@ const BOMPage: React.FC = () => {
   }, [mainMaterialScope, modalVisible, isEdit]);
 
   /**
-   * 重新生成BOM编号（根据当前表单值）
+   * 重新生成BOM编号（根据当前表单值 / 刚选中的主物料）
+   *
+   * 注意：UniMaterialSelect embed 模式下业务 onChange 早于 proFormFieldOnChange，
+   * 且远程搜到的物料未必已在 materials state；必须用 override / materialsRef / 按 id 补拉，
+   * 否则会静默跳过，表现为「选了主物料但编号名称不回显」。
    */
-  const regenerateBOMCode = async () => {
+  const regenerateBOMCode = async (materialOverride?: Material | null) => {
     if (isEdit) {
       return;
     }
 
-    // 默认规则为 BOM-物料编码-版本：未选主物料时不应预览，否则会空跑并误报「规则未启用」
     const formValues = formRef.current?.getFieldsValue();
-    const materialId = formValues?.materialId;
-    if (!materialId) {
+    const materialId = Number(materialOverride?.id ?? formValues?.materialId);
+    if (!Number.isFinite(materialId) || materialId <= 0) {
       return;
     }
-    const selectedMaterial = materials.find((m) => m.id === materialId);
-    const materialCode = selectedMaterial?.mainCode || selectedMaterial?.code;
+
+    // embed 回调时表单 materialId 可能尚未写入
+    if (Number(formValues?.materialId) !== materialId) {
+      formRef.current?.setFieldsValue({ materialId });
+    }
+
+    let selectedMaterial =
+      materialOverride && Number(materialOverride.id) === materialId
+        ? materialOverride
+        : materialsRef.current.find((m) => Number(m.id) === materialId);
+
+    const hasCode = Boolean(
+      (selectedMaterial?.mainCode || selectedMaterial?.code || '').toString().trim(),
+    );
+    if (!hasCode) {
+      const resolved = await ensureMaterialsByIds([materialId]);
+      selectedMaterial =
+        resolved.find((m) => Number(m.id) === materialId) ?? selectedMaterial;
+    }
+
+    const materialCode = (
+      selectedMaterial?.mainCode ||
+      selectedMaterial?.code ||
+      ''
+    )
+      .toString()
+      .trim();
     if (!materialCode) {
+      console.warn('BOM编号生成跳过：主物料无编码', materialId);
       return;
     }
 
@@ -891,7 +935,7 @@ const BOMPage: React.FC = () => {
         formRef.current?.setFieldsValue({
           bomCode: codeResponse.code,
         });
-        regenerateBomName(codeResponse.code);
+        regenerateBomName(codeResponse.code, selectedMaterial);
       }
     } catch (error: any) {
       console.error('获取编号规则配置或生成编号失败:', error?.message || error);
@@ -899,12 +943,20 @@ const BOMPage: React.FC = () => {
     }
   };
 
-  const regenerateBomName = (bomCodeOverride?: string) => {
+  const regenerateBomName = (
+    bomCodeOverride?: string,
+    materialOverride?: Material | null,
+  ) => {
     if (bomNameTouchedRef.current || isEdit) return;
     const formValues = formRef.current?.getFieldsValue();
-    const materialId = formValues?.materialId;
+    const materialId = Number(materialOverride?.id ?? formValues?.materialId);
     const bomCode = bomCodeOverride ?? formValues?.bomCode;
-    const selectedMaterial = materialId ? materials.find((m) => m.id === materialId) : undefined;
+    const selectedMaterial =
+      materialOverride && Number(materialOverride.id) === materialId
+        ? materialOverride
+        : Number.isFinite(materialId) && materialId > 0
+          ? materialsRef.current.find((m) => Number(m.id) === materialId)
+          : undefined;
     const nextName = buildDefaultBomName(selectedMaterial, bomCode);
     formRef.current?.setFieldsValue({ bomName: nextName || undefined });
   };
@@ -2717,8 +2769,27 @@ const BOMPage: React.FC = () => {
       uniTablePrimaryFlex: false,
       resizable: false,
       ellipsis: false,
-      hideInSearch: true,
+      order: 10,
       sorter: true,
+      renderFormItem: (_schema, _config, form) => (
+        <UniMaterialSelect
+          name="_bom_search_material_id"
+          label=""
+          placeholder={t('app.master-data.bom.mainMaterialPlaceholder')}
+          showQuickCreate={false}
+          showAdvancedSearch={false}
+          fillMapping={{}}
+          formItemProps={{ style: { marginBottom: 0 } }}
+          hostResource={BOM_RESOURCE}
+          onChange={(id) => {
+            const next = Array.isArray(id) ? id[0] : id;
+            form?.setFieldValue(
+              'materialId',
+              next != null && Number.isFinite(Number(next)) ? Number(next) : undefined,
+            );
+          }}
+        />
+      ),
       render: (_, r: any) => {
         if (isRootRow(r)) {
           const parts = getMaterialParts(r.materialId);
@@ -2758,7 +2829,10 @@ const BOMPage: React.FC = () => {
       minWidth: 140,
       uniTableKeepWidth: true,
       resizable: false,
-      hideInSearch: true,
+      order: 7,
+      fieldProps: {
+        placeholder: t('app.master-data.bom.versionPlaceholder'),
+      },
       sorter: true,
       render: (_, r: any) => {
         if (isRootRow(r)) {
@@ -2825,7 +2899,10 @@ const BOMPage: React.FC = () => {
       uniTablePrimaryFlex: true,
       resizable: false,
       ellipsis: false,
-      hideInSearch: true,
+      order: 8,
+      fieldProps: {
+        placeholder: t('app.master-data.bom.bomNameSearchPlaceholder'),
+      },
       sorter: true,
       render: (_, r: any) => {
         if (isRootRow(r)) {
@@ -2854,7 +2931,10 @@ const BOMPage: React.FC = () => {
       title: t('app.master-data.bom.bomCode'),
       dataIndex: 'bomCode',
       hideInTable: true,
-      hideInSearch: true,
+      order: 9,
+      fieldProps: {
+        placeholder: t('app.master-data.bom.bomCodeSearchPlaceholder'),
+      },
       sorter: true,
     },
     {
@@ -2938,6 +3018,7 @@ const BOMPage: React.FC = () => {
       dataIndex: 'includeObsolete',
       valueType: 'switch',
       hideInTable: true,
+      order: 5,
       initialValue: false,
       search: { transform: (v: boolean) => (v ? true : undefined) },
       fieldProps: { checkedChildren: '', unCheckedChildren: '' },
@@ -2949,7 +3030,7 @@ const BOMPage: React.FC = () => {
       key: 'lifecycle',
       dataIndex: 'approvalStatus',
       fixed: 'right' as const,
-      hideInSearch: true,
+      order: 6,
       valueType: 'select',
       sorter: false,
       valueEnum: {
@@ -2957,6 +3038,10 @@ const BOMPage: React.FC = () => {
         pending: { text: t('app.master-data.bom.statusPending') },
         approved: { text: t('app.master-data.bom.statusApproved') },
         rejected: { text: t('app.master-data.bom.statusRejected') },
+      },
+      fieldProps: {
+        placeholder: t('app.master-data.bom.approvalStatusPlaceholder'),
+        allowClear: true,
       },
       render: (_, r: any) => {
         if (isRootRow(r)) return getApprovalStatusTag(r.approvalStatus);
@@ -3939,7 +4024,7 @@ const BOMPage: React.FC = () => {
               { key: 'processRouteCode', title: t('app.master-data.bom.importHeaderProcessRouteCode') },
               { key: 'processRouteName', title: t('app.master-data.bom.importHeaderProcessRouteName') },
               ...[...bomListCustomFields]
-                .filter((f) => f?.is_active !== false && f?.code)
+                .filter((f) => f?.is_active !== false && f?.code && !isAssociatedObjectDisplayOnly(f))
                 .sort((a, b) => Number(a?.sort_order ?? 0) - Number(b?.sort_order ?? 0))
                 .map((f) => ({
                   key: `custom_${f.code}`,
@@ -4147,11 +4232,13 @@ const BOMPage: React.FC = () => {
         `}</style>
         <ProForm.Item noStyle shouldUpdate={(prevValues, currentValues) => prevValues.materialId !== currentValues.materialId || prevValues.version !== currentValues.version}>
           {({ getFieldValue }) => {
-            const materialId = getFieldValue('materialId');
+            const materialId = Number(getFieldValue('materialId'));
             const version = getFieldValue('version') || '1.0';
             const context: Record<string, any> = { version };
-            if (materialId) {
-              const selectedMaterial = materials.find(m => m.id === materialId);
+            if (Number.isFinite(materialId) && materialId > 0) {
+              const selectedMaterial =
+                materialsById.get(materialId) ??
+                materialsRef.current.find((m) => Number(m.id) === materialId);
               if (selectedMaterial) {
                 context.material_code = selectedMaterial.mainCode || selectedMaterial.code;
                 context.material_name = selectedMaterial.name;
@@ -4166,6 +4253,7 @@ const BOMPage: React.FC = () => {
                 // 规则依赖主物料编码：未选物料时禁止自动预览，避免一打开弹窗就误报
                 autoGenerateOnCreate={false}
                 showGenerateButton={false}
+                formRef={formRef}
                 documentId={isEdit ? editFormHeaderId ?? undefined : undefined}
                 context={context}
                 fieldProps={{
@@ -4224,12 +4312,19 @@ const BOMPage: React.FC = () => {
                       : { value: mid, label: String(mid) };
                   })()}
                   onChange={(_val, material) => {
-                    if (material && !Array.isArray(material)) {
-                      setMaterials((prev) => upsertMaterialsById(prev, [material as Material]));
+                    const mat =
+                      material && !Array.isArray(material)
+                        ? (material as Material)
+                        : undefined;
+                    if (mat) {
+                      const next = upsertMaterialsById(materialsRef.current, [mat]);
+                      materialsRef.current = next;
+                      setMaterials(next);
                     }
                     if (!isEdit) {
-                      setTimeout(() => regenerateBOMCode(), 300);
-                      setTimeout(() => regenerateBomName(), 350);
+                      // 传入刚选中的物料，避免依赖尚未 flush 的 materials state / 表单值
+                      void regenerateBOMCode(mat);
+                      regenerateBomName(undefined, mat);
                     }
                   }}
                 />

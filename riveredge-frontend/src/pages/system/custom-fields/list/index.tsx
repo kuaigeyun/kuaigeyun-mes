@@ -28,7 +28,9 @@ import { normalizeJsonFieldValue, canEditAsJsonTree } from '../../../../componen
 import {
   buildSourceFieldKeyFromConfig,
   encodeSourceFieldKey,
+  normalizeManualSourceFieldOption,
   parseSourceFieldKey,
+  resolveSourceMatchFieldDefault,
 } from '../../../../components/custom-fields/customFieldSourceFieldUtils';
 import {
   buildLinkFieldSelectOptions,
@@ -520,6 +522,17 @@ const CustomFieldListPage: React.FC = () => {
         ...fieldData
       } = values;
 
+      // 只读展示 = 非持久化派生字段：强制关闭必填/检索/排序（与后端 apply_non_persisted_field_flags 对齐）
+      const isNonPersistedDisplay =
+        fieldType === 'associated_object' &&
+        Boolean(source_field) &&
+        display_mode === 'display';
+      if (isNonPersistedDisplay) {
+        fieldData.is_required = false;
+        fieldData.is_searchable = false;
+        fieldData.is_sortable = false;
+      }
+
       if (isEdit && currentFieldUuid) {
         await updateCustomField(currentFieldUuid, {
           ...fieldData,
@@ -577,30 +590,21 @@ const CustomFieldListPage: React.FC = () => {
   const sourceFieldSelectOptions = useMemo(() => {
     const options = [...sourceFieldOptions];
     const seen = new Set(options.map((item) => item.value));
+    const prefix = t('field.customField.sourceFieldCustomFkLabel');
 
-    const appendCustomSystem = (raw: string) => {
-      const text = raw.trim();
-      if (!text) return;
-      const parsed = parseSourceFieldKey(text.includes(':') ? text : null);
-      const name = (parsed?.name || text.replace(/^(system|custom):/i, '')).trim();
-      if (!name) return;
-      const scope = parsed?.scope === 'custom' ? 'custom' : 'system';
-      const value = encodeSourceFieldKey(scope, name);
-      if (seen.has(value)) return;
-      seen.add(value);
-      options.push({
-        value,
-        label: `${t('field.customField.sourceFieldCustomFkLabel')} (${name})`,
-        scope,
-      });
+    const appendManual = (raw: string) => {
+      const option = normalizeManualSourceFieldOption(raw, prefix);
+      if (!option || seen.has(option.value)) return;
+      seen.add(option.value);
+      options.push(option);
     };
 
     const current = formRef.current?.getFieldValue('source_field');
     if (typeof current === 'string') {
-      appendCustomSystem(current);
+      appendManual(current);
     }
     if (sourceFieldSearch.trim()) {
-      appendCustomSystem(sourceFieldSearch);
+      appendManual(sourceFieldSearch);
     }
     return options;
   }, [sourceFieldOptions, sourceFieldSearch, t]);
@@ -610,15 +614,11 @@ const CustomFieldListPage: React.FC = () => {
     [sourceFieldSelectOptions],
   );
 
-  const resolveSourceMatchFieldDefault = (sourceKey?: string) => {
-    if (!sourceKey) return 'code';
-    if (systemLinkFieldKeys.has(sourceKey)) return 'id';
-    if (systemScalarFieldKeys.has(sourceKey)) return 'code';
-    const parsed = parseSourceFieldKey(sourceKey);
-    if (parsed?.scope === 'system' && /Id$/i.test(parsed.name)) return 'id';
-    if (parsed?.scope === 'system' && !systemScalarFieldKeys.has(sourceKey)) return 'id';
-    return 'code';
-  };
+  const matchFieldDefaultFor = (sourceKey?: string) =>
+    resolveSourceMatchFieldDefault(sourceKey, {
+      linkFieldKeys: systemLinkFieldKeys,
+      scalarFieldKeys: systemScalarFieldKeys,
+    });
 
   const renderDisplayModeSegmented = (
     fieldKind: 'associated_object' | 'associated_attribute',
@@ -634,6 +634,17 @@ const CustomFieldListPage: React.FC = () => {
             ? t('field.customField.displayModeAssociatedObjectExtra')
             : t('field.customField.displayModeAssociatedAttributeExtra')
         }
+        getValueFromEvent={(mode: AssociatedDisplayMode) => {
+          // 切到只读展示时立刻关掉无效门禁开关（提交与后端仍会再强制一次）
+          if (fieldKind === 'associated_object' && hasSourceField && mode === 'display') {
+            formRef.current?.setFieldsValue({
+              is_required: false,
+              is_searchable: false,
+              is_sortable: false,
+            });
+          }
+          return mode;
+        }}
       >
         <AssociatedDisplayModeSegmented fieldKind={fieldKind} hasSourceField={hasSourceField} />
       </ProFormItem>
@@ -864,7 +875,7 @@ const CustomFieldListPage: React.FC = () => {
                   onChange: (value?: string) => {
                     setSourceFieldSearch('');
                     formRef.current?.setFieldsValue({
-                      match_field: resolveSourceMatchFieldDefault(
+                      match_field: matchFieldDefaultFor(
                         value != null ? String(value) : undefined,
                       ),
                       return_field: 'id',
@@ -886,7 +897,7 @@ const CustomFieldListPage: React.FC = () => {
                     const sourceKey = formRef.current?.getFieldValue('source_field');
                     formRef.current?.setFieldsValue({
                       associated_field: undefined,
-                      match_field: resolveSourceMatchFieldDefault(
+                      match_field: matchFieldDefaultFor(
                         sourceKey != null ? String(sourceKey) : undefined,
                       ),
                       attribute_field: 'name',
@@ -1634,21 +1645,39 @@ const CustomFieldListPage: React.FC = () => {
               </div>
             </Col>
           </Row>
-          <ProFormSwitch
-            name="is_required"
-            label={t('field.customField.isRequired')}
-            colProps={{ span: 6 }}
-          />
-          <ProFormSwitch
-            name="is_searchable"
-            label={t('field.customField.isSearchable')}
-            colProps={{ span: 6 }}
-          />
-          <ProFormSwitch
-            name="is_sortable"
-            label={t('field.customField.isSortable')}
-            colProps={{ span: 6 }}
-          />
+          <ProFormDependency name={['field_type', 'display_mode', 'source_field']}>
+            {({ field_type: ft, display_mode: dm, source_field: sf }) => {
+              const nonPersisted =
+                ft === 'associated_object' && Boolean(sf) && dm === 'display';
+              return (
+                <>
+                  <ProFormSwitch
+                    name="is_required"
+                    label={t('field.customField.isRequired')}
+                    colProps={{ span: 6 }}
+                    disabled={nonPersisted}
+                    extra={
+                      nonPersisted
+                        ? t('field.customField.nonPersistedFlagsHint')
+                        : undefined
+                    }
+                  />
+                  <ProFormSwitch
+                    name="is_searchable"
+                    label={t('field.customField.isSearchable')}
+                    colProps={{ span: 6 }}
+                    disabled={nonPersisted}
+                  />
+                  <ProFormSwitch
+                    name="is_sortable"
+                    label={t('field.customField.isSortable')}
+                    colProps={{ span: 6 }}
+                    disabled={nonPersisted}
+                  />
+                </>
+              );
+            }}
+          </ProFormDependency>
           <ProFormSwitch
             name="is_active"
             label={t('common.enabled')}
