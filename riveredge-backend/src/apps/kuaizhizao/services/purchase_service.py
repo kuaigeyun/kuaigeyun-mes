@@ -308,6 +308,11 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                         raise BusinessLogicError("当前组织要求先采购申请后下单，请先关联采购申请单")
 
             # 创建订单头（排除仅响应字段，避免写入 ORM / 被里程碑同步误伤）
+            from apps.kuaizhizao.finance.services.purchase_settlement import (
+                PURCHASE_ORDER_COMPUTED_HEADER_FIELDS,
+                sync_purchase_order_header_amounts,
+            )
+
             order_dict = order_data.model_dump(
                 exclude={
                     "items",
@@ -326,6 +331,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                     "document_flow_demand_computation_ids",
                     "document_flow_replenishment_suggestion_ids",
                     "document_flow_sales_order_id",
+                    *PURCHASE_ORDER_COMPUTED_HEADER_FIELDS,
                 }
             )
             user_info = await self.get_user_info(created_by)
@@ -467,18 +473,12 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 document_label="采购订单",
             )
 
-            total_amount, tax_amount, net_amount, header_tax_rate = (
-                compute_purchase_order_header_amounts_from_lines(line_excl_and_tax)
+            await sync_purchase_order_header_amounts(
+                tenant_id, int(order.id), order=order, persist=True
             )
-
             await order.update_from_dict({
-                'total_quantity': total_quantity,
-                'total_amount': total_amount,
-                'tax_rate': header_tax_rate,
-                'tax_amount': tax_amount,
-                'net_amount': net_amount,
-                'updated_by': created_by,
-                'updated_by_name': user_info["name"],
+                "updated_by": created_by,
+                "updated_by_name": user_info["name"],
             }).save()
 
             from apps.kuaizhizao.services.purchase_order_terms_service import PurchaseOrderTermsService
@@ -609,6 +609,13 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         )
         if not order:
             raise NotFoundError(f"采购订单不存在: {order_id}")
+
+        from apps.kuaizhizao.finance.services.purchase_settlement import (
+            sync_purchase_order_header_amounts,
+        )
+
+        await sync_purchase_order_header_amounts(tenant_id, order_id, order=order)
+        await order.refresh_from_db()
 
         import asyncio
         from apps.kuaizhizao.services.warehouse_service import sync_purchase_order_receipt_quantities
@@ -1359,6 +1366,11 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                         )
 
             # 更新订单头（排除仅响应字段）
+            from apps.kuaizhizao.finance.services.purchase_settlement import (
+                PURCHASE_ORDER_COMPUTED_HEADER_FIELDS,
+                sync_purchase_order_header_amounts,
+            )
+
             update_dict = order_data.model_dump(
                 exclude_unset=True,
                 exclude={
@@ -1368,6 +1380,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                     "audit",
                     "prepayment_unsettled_balance",
                     "estimated_payable_after_prepayment",
+                    *PURCHASE_ORDER_COMPUTED_HEADER_FIELDS,
                 },
             )
             from core.services.document_code_service import pop_and_apply_code_change_from_update_dict
@@ -1603,18 +1616,10 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                     total_amount += total_price
                     line_excl_and_tax.append((total_price, line_tax_pct))
 
-                total_amount, tax_amount, net_amount, header_tax_rate = (
-                    compute_purchase_order_header_amounts_from_lines(line_excl_and_tax)
+                await sync_purchase_order_header_amounts(
+                    tenant_id, order_id, order=order, persist=True
                 )
-
-                await order.update_from_dict({
-                    'total_quantity': total_quantity,
-                    'total_amount': total_amount,
-                    'tax_rate': header_tax_rate,
-                    'tax_amount': tax_amount,
-                    'net_amount': net_amount,
-                    'updated_by': updated_by
-                }).save()
+                await order.update_from_dict({"updated_by": updated_by}).save()
 
                 if remount_req_item_ids:
                     from apps.kuaizhizao.models.purchase_requisition import PurchaseRequisition
@@ -1665,6 +1670,8 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 material_ids,
                 document_label="采购订单",
             )
+
+            await sync_purchase_order_header_amounts(tenant_id, order_id)
 
             return await self.get_purchase_order_by_id(tenant_id, order_id)
 

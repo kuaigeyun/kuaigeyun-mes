@@ -5,7 +5,11 @@
 import type { ReactNode } from 'react';
 import type { ColumnsType } from 'antd/es/table';
 import type { TFunction } from 'i18next';
-import { formatQuantity } from '../../../../../utils/format';
+import { formatCurrencyAmount, formatCurrencyPrice, formatQuantity } from '../../../../../utils/format';
+import {
+  calcPurchaseReceiptDetailLineAmounts,
+  purchaseReceiptDetailUnitPriceIncl,
+} from '../../purchase-management/shared/purchaseOrderAmounts';
 import {
   buildDocumentLineAttachmentsDrawerColumn,
   DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY,
@@ -84,9 +88,69 @@ export type BuildInboundHubDetailLineColumnsOptions = {
   receiptType: InboundReceiptType | undefined;
   trackingFlags: WarehouseTrackingFlags;
   showAmount: boolean;
+  /** 采购入库详情：行价税拆分与头表税率回退 */
+  purchaseHeaderTaxRate?: number | null;
   renderUnitCell: (row: InboundHubDetailLineRow) => ReactNode;
   renderLineQuantity?: (qty: unknown, unit?: string) => React.ReactNode;
 };
+
+function buildPurchaseReceiptDetailFinanceColumns(
+  t: TFunction,
+  headerTaxRate?: number | null,
+): ColumnsType<InboundHubDetailLineRow> {
+  return [
+    {
+      title: t('app.kuaizhizao.purchaseOrder.col.taxUnitPrice'),
+      key: 'purchase_line_unit_incl',
+      width: 104,
+      align: 'right' as const,
+      render: (_: unknown, row) => {
+        const inclUnit = purchaseReceiptDetailUnitPriceIncl(row, headerTaxRate);
+        return inclUnit > 0 ? formatCurrencyPrice(inclUnit) : '—';
+      },
+    },
+    {
+      title: t('app.kuaizhizao.purchaseOrder.col.taxRate'),
+      key: 'purchase_line_tax_rate',
+      width: 72,
+      align: 'right' as const,
+      render: (_: unknown, row) => {
+        const { taxPct } = calcPurchaseReceiptDetailLineAmounts(row, headerTaxRate);
+        return taxPct > 0 ? `${taxPct}%` : '—';
+      },
+    },
+    {
+      title: t('app.kuaizhizao.purchaseOrder.col.exclAmount'),
+      key: 'purchase_line_excl',
+      width: 112,
+      align: 'right' as const,
+      render: (_: unknown, row) => {
+        const { excl } = calcPurchaseReceiptDetailLineAmounts(row, headerTaxRate);
+        return excl > 0 ? formatCurrencyAmount(excl) : '—';
+      },
+    },
+    {
+      title: t('app.kuaizhizao.purchaseOrder.col.taxAmount'),
+      key: 'purchase_line_tax',
+      width: 104,
+      align: 'right' as const,
+      render: (_: unknown, row) => {
+        const { tax, excl } = calcPurchaseReceiptDetailLineAmounts(row, headerTaxRate);
+        return excl > 0 || tax > 0 ? formatCurrencyAmount(tax) : '—';
+      },
+    },
+    {
+      title: t('app.kuaizhizao.purchaseOrder.col.inclTotal'),
+      key: 'purchase_line_incl',
+      width: 112,
+      align: 'right' as const,
+      render: (_: unknown, row) => {
+        const { incl, excl } = calcPurchaseReceiptDetailLineAmounts(row, headerTaxRate);
+        return excl > 0 || incl > 0 ? formatCurrencyAmount(incl) : '—';
+      },
+    },
+  ];
+}
 
 function inboundTrackingTailCols(t: TFunction): ColumnsType<InboundHubDetailLineRow> {
   return [
@@ -123,7 +187,8 @@ function inboundTrackingTailCols(t: TFunction): ColumnsType<InboundHubDetailLine
 export function buildInboundHubDetailLineColumns(
   options: BuildInboundHubDetailLineColumnsOptions,
 ): ColumnsType<InboundHubDetailLineRow> {
-  const { t, receiptType, trackingFlags, showAmount, renderUnitCell, renderLineQuantity } = options;
+  const { t, receiptType, trackingFlags, showAmount, purchaseHeaderTaxRate, renderUnitCell, renderLineQuantity } =
+    options;
   const materialCols = buildInboundDetailMaterialCols(t);
   const qtyRender =
     renderLineQuantity ??
@@ -164,7 +229,7 @@ export function buildInboundHubDetailLineColumns(
         {
           title: t('app.kuaizhizao.warehouseInbound.col.actualQty'),
           dataIndex: 'receipt_quantity',
-          width: 140,
+          width: 112,
           align: 'right' as const,
           render: (_: unknown, row) => formatQuantity(row.receipt_quantity),
         },
@@ -174,6 +239,7 @@ export function buildInboundHubDetailLineColumns(
           width: 72,
           render: (_: unknown, row) => renderUnitCell(row),
         },
+        ...buildPurchaseReceiptDetailFinanceColumns(t, purchaseHeaderTaxRate),
         buildDocumentLineAttachmentsDrawerColumn(
           t,
           DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY.purchaseReceipt,
@@ -381,4 +447,4 @@ export function buildOutboundHubDetailLineColumns(
   );
 }
 
-export const INBOUND_DETAIL_ITEMS_MIN_WIDTH = 1480;
+export const INBOUND_DETAIL_ITEMS_MIN_WIDTH = 2080;

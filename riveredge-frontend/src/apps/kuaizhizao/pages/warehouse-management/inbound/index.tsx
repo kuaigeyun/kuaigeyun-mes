@@ -2358,6 +2358,8 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       receiptType: currentOrder.receipt_type,
       trackingFlags,
       showAmount,
+      purchaseHeaderTaxRate:
+        currentOrder.receipt_type === 'purchase' ? (currentOrder.tax_rate ?? null) : undefined,
       renderUnitCell: renderInboundDetailUnitCell,
       renderLineQuantity: (qty, unit) => renderWarehouseLineQuantity(qty, unit),
     });

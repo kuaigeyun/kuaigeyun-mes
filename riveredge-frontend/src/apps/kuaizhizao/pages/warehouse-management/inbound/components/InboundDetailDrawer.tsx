@@ -358,9 +358,13 @@ export const InboundDetailDrawer: React.FC<InboundDetailDrawerProps> = ({
         receiptType: effective.receipt_type,
         trackingFlags,
         showAmount: false,
+        purchaseHeaderTaxRate:
+          effective.receipt_type === 'purchase'
+            ? ((effective as { tax_rate?: number }).tax_rate ?? null)
+            : undefined,
         renderUnitCell: (row) => String(row.material_unit ?? row.unit ?? '—'),
       }),
-    [effective.receipt_type, t, trackingFlags],
+    [effective.receipt_type, effective.tax_rate, t, trackingFlags],
   );
 
   const defaultLines = (

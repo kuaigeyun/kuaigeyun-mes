@@ -1,11 +1,26 @@
-"""采购入库价税汇总：未税行合计 → 头 tax_amount / net_amount（财务结算含税真源）。"""
+"""采购价税汇总：订单/入库明细 → 头未税、税额、价税（财务结算唯一真源）。"""
 
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any, Dict, Mapping, Optional, Sequence
+from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
 from apps.kuaizhizao.finance.services.finance_tax import compute_tax_from_excluding, quantize_money
+
+# 头表金额只能由明细 rollup 写入，禁止接受前端/外推 payload
+PURCHASE_RECEIPT_COMPUTED_HEADER_FIELDS = frozenset(
+    {"total_amount", "tax_amount", "net_amount", "total_quantity"}
+)
+
+PURCHASE_ORDER_COMPUTED_HEADER_FIELDS = frozenset(
+    {"total_amount", "tax_amount", "net_amount", "total_quantity"}
+)
+
+_QTY_SCALE = Decimal("0.0001")
+
+
+def quantize_receipt_quantity(value: Decimal | str | int | float) -> Decimal:
+    return Decimal(str(value)).quantize(_QTY_SCALE)
 
 
 def normalize_po_tax_rate_to_percent(tax_rate: Any) -> Decimal:
@@ -43,6 +58,115 @@ def rollup_purchase_receipt_header_tax(
         Decimal(str(tax_rate_percent)),
     )
     return excl, tax, gross
+
+
+def compute_purchase_order_header_rollup(
+    order: Any,
+    items: Sequence[Any],
+) -> Tuple[Decimal, Decimal, Decimal, Decimal, Decimal]:
+    """按订单明细未税行价 + 行税率汇总头表数量与价税。"""
+    from apps.kuaizhizao.finance.services.finance_tax import (
+        compute_purchase_order_header_amounts_from_lines,
+    )
+
+    total_qty = Decimal("0")
+    line_excl_and_tax: list[tuple[Decimal, Decimal]] = []
+    header_fallback = getattr(order, "tax_rate", None)
+    for it in items:
+        total_qty += Decimal(str(getattr(it, "ordered_quantity", 0) or 0))
+        excl = quantize_money(getattr(it, "total_price", 0))
+        pct = resolve_purchase_line_tax_rate_percent(
+            line_tax_rate=getattr(it, "tax_rate", None),
+            header_tax_rate=header_fallback,
+        )
+        line_excl_and_tax.append((excl, pct))
+    total_qty = quantize_receipt_quantity(total_qty)
+
+    if line_excl_and_tax:
+        excl, tax, net, header_rate = compute_purchase_order_header_amounts_from_lines(
+            line_excl_and_tax
+        )
+    else:
+        excl = tax = net = Decimal("0.00")
+        header_rate = Decimal("0")
+    return total_qty, excl, tax, net, header_rate
+
+
+def purchase_order_header_out_of_sync(
+    order: Any,
+    *,
+    total_qty: Decimal,
+    excl: Decimal,
+    tax_amt: Decimal,
+    net_amt: Decimal,
+    header_tax_rate: Decimal,
+) -> bool:
+    stored_rate = Decimal(str(getattr(order, "tax_rate", 0) or 0))
+    rate_mismatch = stored_rate.quantize(Decimal("0.01")) != header_tax_rate.quantize(
+        Decimal("0.01")
+    )
+    return (
+        quantize_money(getattr(order, "total_amount", 0)) != quantize_money(excl)
+        or quantize_money(getattr(order, "tax_amount", 0)) != quantize_money(tax_amt)
+        or quantize_money(getattr(order, "net_amount", 0)) != quantize_money(net_amt)
+        or quantize_receipt_quantity(getattr(order, "total_quantity", 0))
+        != quantize_receipt_quantity(total_qty)
+        or (header_tax_rate > 0 and rate_mismatch)
+    )
+
+
+async def sync_purchase_order_header_amounts(
+    tenant_id: int,
+    order_id: int,
+    *,
+    order: Any | None = None,
+    items: Sequence[Any] | None = None,
+    persist: bool = True,
+) -> Tuple[Decimal, Decimal, Decimal, bool]:
+    """以采购订单明细为唯一真源写回头表价税与合计数量。"""
+    from apps.kuaizhizao.models.purchase_order import PurchaseOrder, PurchaseOrderItem
+
+    if order is None:
+        order = await PurchaseOrder.get_or_none(
+            tenant_id=tenant_id, id=order_id, deleted_at__isnull=True
+        )
+        if order is None:
+            return Decimal("0.00"), Decimal("0.00"), Decimal("0.00"), False
+
+    if items is None:
+        items = await PurchaseOrderItem.filter(
+            tenant_id=tenant_id, order_id=order_id, deleted_at__isnull=True
+        ).all()
+
+    total_qty, excl, tax_amt, net_amt, header_rate = compute_purchase_order_header_rollup(
+        order, items
+    )
+    changed = purchase_order_header_out_of_sync(
+        order,
+        total_qty=total_qty,
+        excl=excl,
+        tax_amt=tax_amt,
+        net_amt=net_amt,
+        header_tax_rate=header_rate,
+    )
+    if persist and changed:
+        upd: Dict[str, Any] = {
+            "total_quantity": total_qty,
+            "total_amount": excl,
+            "tax_amount": tax_amt,
+            "net_amount": net_amt,
+        }
+        if header_rate > 0:
+            upd["tax_rate"] = header_rate
+        await PurchaseOrder.filter(tenant_id=tenant_id, id=order_id).update(**upd)
+        order.total_quantity = total_qty
+        order.total_amount = excl
+        order.tax_amount = tax_amt
+        order.net_amount = net_amt
+        if header_rate > 0:
+            order.tax_rate = header_rate
+
+    return excl, tax_amt, net_amt, changed
 
 
 def purchase_order_settlement_gross(order: Any) -> Decimal:
@@ -110,6 +234,132 @@ def resolve_receipt_line_tax_rate_percent(
             header_tax_rate=getattr(receipt, "tax_rate", None),
         )
     return header_pct
+
+
+def _first_positive_line_tax_percent(lines: Sequence[Any]) -> Optional[Decimal]:
+    for it in lines:
+        pct = normalize_po_tax_rate_to_percent(getattr(it, "tax_rate", None))
+        if pct > 0:
+            return pct
+    return None
+
+
+def compute_purchase_receipt_header_rollup(
+    receipt: Any,
+    lines: Sequence[Any],
+    poi_by_id: Mapping[int, Any],
+) -> Tuple[Decimal, Decimal, Decimal, Decimal]:
+    """
+    按明细汇总头表：入库数量合计、未税、税额、价税合计。
+    无明细时价税均为 0（税率仅保留在头表 tax_rate）。
+    """
+    total_qty = Decimal("0")
+    for line in lines:
+        total_qty += Decimal(str(getattr(line, "receipt_quantity", 0) or 0))
+    total_qty = quantize_receipt_quantity(total_qty)
+
+    if lines:
+        excl, tax_amt, net_amt = rollup_purchase_receipt_amounts_from_lines(
+            receipt, lines, poi_by_id
+        )
+    else:
+        excl, tax_amt, net_amt = (
+            Decimal("0.00"),
+            Decimal("0.00"),
+            Decimal("0.00"),
+        )
+    return total_qty, excl, tax_amt, net_amt
+
+
+def purchase_receipt_header_out_of_sync(
+    receipt: Any,
+    *,
+    total_qty: Decimal,
+    excl: Decimal,
+    tax_amt: Decimal,
+    net_amt: Decimal,
+) -> bool:
+    """头表金额/数量与 rollup 是否不一致（分位比较）。"""
+    return (
+        quantize_money(getattr(receipt, "total_amount", 0)) != quantize_money(excl)
+        or quantize_money(getattr(receipt, "tax_amount", 0)) != quantize_money(tax_amt)
+        or quantize_money(getattr(receipt, "net_amount", 0)) != quantize_money(net_amt)
+        or quantize_receipt_quantity(getattr(receipt, "total_quantity", 0))
+        != quantize_receipt_quantity(total_qty)
+    )
+
+
+async def sync_purchase_receipt_header_amounts(
+    tenant_id: int,
+    receipt_id: int,
+    *,
+    receipt: Any | None = None,
+    lines: Sequence[Any] | None = None,
+    poi_by_id: Mapping[int, Any] | None = None,
+    persist: bool = True,
+) -> Tuple[Decimal, Decimal, Decimal, bool]:
+    """
+    以明细为唯一真源写回头表未税/税额/价税/合计数量。
+    返回 (未税, 税额, 价税合计, 是否发生过持久化修正)。
+    """
+    from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+    from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
+
+    if receipt is None:
+        receipt = await PurchaseReceipt.get_or_none(
+            tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
+        )
+        if receipt is None:
+            return Decimal("0.00"), Decimal("0.00"), Decimal("0.00"), False
+
+    if lines is None:
+        lines = await PurchaseReceiptItem.filter(
+            tenant_id=tenant_id,
+            receipt_id=receipt_id,
+            deleted_at__isnull=True,
+        ).all()
+
+    if poi_by_id is None:
+        poi_ids = {
+            int(getattr(i, "purchase_order_item_id", 0) or 0)
+            for i in lines
+            if int(getattr(i, "purchase_order_item_id", 0) or 0) > 0
+        }
+        poi_by_id = {}
+        if poi_ids:
+            from apps.kuaizhizao.models.purchase_order import PurchaseOrderItem
+
+            for poi in await PurchaseOrderItem.filter(
+                tenant_id=tenant_id, id__in=list(poi_ids)
+            ):
+                poi_by_id[int(poi.id)] = poi
+
+    total_qty, excl, tax_amt, net_amt = compute_purchase_receipt_header_rollup(
+        receipt, lines, poi_by_id
+    )
+    changed = purchase_receipt_header_out_of_sync(
+        receipt, total_qty=total_qty, excl=excl, tax_amt=tax_amt, net_amt=net_amt
+    )
+    line_tax_pct = _first_positive_line_tax_percent(lines)
+
+    if persist and changed:
+        upd: Dict[str, Any] = {
+            "total_quantity": total_qty,
+            "total_amount": excl,
+            "tax_amount": tax_amt,
+            "net_amount": net_amt,
+        }
+        if line_tax_pct is not None:
+            upd["tax_rate"] = float(line_tax_pct)
+        await PurchaseReceipt.filter(tenant_id=tenant_id, id=receipt_id).update(**upd)
+        receipt.total_quantity = total_qty
+        receipt.total_amount = excl
+        receipt.tax_amount = tax_amt
+        receipt.net_amount = net_amt
+        if line_tax_pct is not None:
+            receipt.tax_rate = line_tax_pct
+
+    return excl, tax_amt, net_amt, changed
 
 
 def rollup_purchase_receipt_amounts_from_lines(
@@ -315,6 +565,9 @@ async def align_payables_from_purchase_receipt_settlement(
         if canonical is None:
             continue
         canonical = quantize_money(canonical)
+        await sync_purchase_receipt_header_amounts(
+            tenant_id, rid, receipt=receipt, persist=True
+        )
         for payable in payables_by_receipt.get(rid, []):
             current = quantize_money(Decimal(str(getattr(payable, "total_amount", 0) or 0)))
             if current == canonical:

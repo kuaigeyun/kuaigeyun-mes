@@ -4,10 +4,13 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from apps.kuaizhizao.finance.services.purchase_settlement import (
+    compute_purchase_order_header_rollup,
+    compute_purchase_receipt_header_rollup,
     compute_purchase_receipt_settlement_gross_from_lines,
     normalize_po_tax_rate_to_percent,
     proportional_line_gross,
     purchase_order_settlement_gross,
+    purchase_receipt_header_out_of_sync,
     purchase_receipt_settlement_gross,
     resolve_purchase_receipt_line_excl_amount,
     rollup_purchase_receipt_header_tax,
@@ -22,6 +25,65 @@ from apps.kuaizhizao.services.document_recognition import (
 def test_normalize_po_tax_rate_decimal_to_percent():
     assert normalize_po_tax_rate_to_percent(Decimal("0.13")) == Decimal("13.00")
     assert normalize_po_tax_rate_to_percent(13) == Decimal("13.00")
+
+
+def test_compute_purchase_order_header_rollup_from_lines():
+    order = SimpleNamespace(tax_rate=Decimal("0.13"))
+    items = [
+        SimpleNamespace(
+            ordered_quantity=Decimal("10"),
+            total_price=Decimal("1000"),
+            tax_rate=Decimal("13"),
+        ),
+    ]
+    qty, excl, tax, net, rate = compute_purchase_order_header_rollup(order, items)
+    assert excl == Decimal("1000.00")
+    assert tax == Decimal("130.00")
+    assert net == Decimal("1130.00")
+    assert rate == Decimal("0.13")
+
+
+def test_compute_purchase_receipt_header_rollup_multi_line_matches_finance():
+    """空白建单多行：头表 rollup 与各行未税+13% 汇总一致（CGSD 类漂移场景）。"""
+    receipt = SimpleNamespace(tax_rate=Decimal("13"))
+    lines = [
+        SimpleNamespace(
+            receipt_quantity=Decimal("1500"),
+            unit_price=Decimal("0.53"),
+            purchase_order_item_id=None,
+            total_amount=Decimal("795"),
+            tax_rate=Decimal("13"),
+        ),
+        SimpleNamespace(
+            receipt_quantity=Decimal("10200"),
+            unit_price=Decimal("0.84"),
+            purchase_order_item_id=None,
+            total_amount=Decimal("8568"),
+            tax_rate=Decimal("13"),
+        ),
+    ]
+    qty, excl, tax, net = compute_purchase_receipt_header_rollup(receipt, lines, {})
+    assert excl == Decimal("9363.00")
+    assert tax == Decimal("1217.19")
+    assert net == Decimal("10580.19")
+    header = SimpleNamespace(
+        total_amount=Decimal("9363.00"),
+        tax_amount=Decimal("1217.19"),
+        net_amount=Decimal("10580.19"),
+        total_quantity=qty,
+    )
+    assert not purchase_receipt_header_out_of_sync(
+        header, total_qty=qty, excl=excl, tax_amt=tax, net_amt=net
+    )
+    stale = SimpleNamespace(
+        total_amount=Decimal("9400"),
+        tax_amount=Decimal("1222"),
+        net_amount=Decimal("10622"),
+        total_quantity=qty,
+    )
+    assert purchase_receipt_header_out_of_sync(
+        stale, total_qty=qty, excl=excl, tax_amt=tax, net_amt=net
+    )
 
 
 def test_rollup_purchase_receipt_header_tax_13_percent():

@@ -44,6 +44,94 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sales-doc-header-totals-sync-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-doc-header-totals-sync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-doc-header-totals-sync-r01.description',
+  },
+  {
+    id: 'purchase-receipt-detail-line-finance-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-detail-line-finance-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-detail-line-finance-r01.description',
+  },
+  {
+    id: 'purchase-tax-header-sync-po-pr-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-tax-header-sync-po-pr-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-tax-header-sync-po-pr-r01.description',
+  },
+  {
+    id: 'mobile-list-chrome-tier-bg-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-list-chrome-tier-bg-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-list-chrome-tier-bg-r01.description',
+  },
+  {
+    id: 'mobile-mp-branded-stack-header-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-mp-branded-stack-header-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-mp-branded-stack-header-r01.description',
+  },
+  {
+    id: 'mobile-mes-rework-list-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-mes-rework-list-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-mes-rework-list-r01.description',
+  },
+  {
+    id: 'mobile-profile-tab-no-header-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-profile-tab-no-header-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-profile-tab-no-header-r01.description',
+  },
+  {
+    id: 'mobile-stack-header-surface-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-stack-header-surface-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-stack-header-surface-r01.description',
+  },
+  {
+    id: 'mobile-approval-tab-header-compact-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-approval-tab-header-compact-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-approval-tab-header-compact-r01.description',
+  },
+  {
+    id: 'sync-run-history-stats-summary-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-run-history-stats-summary-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sync-run-history-stats-summary-r01.description',
+  },
+  {
+    id: 'sync-inbound-schedule-window-r01',
+    date: '2026-11-10',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-inbound-schedule-window-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sync-inbound-schedule-window-r01.description',
+  },
+  {
     id: 'mobile-pr-dual-unit-units-map-r01',
     date: '2026-11-10',
     type: 'fix',

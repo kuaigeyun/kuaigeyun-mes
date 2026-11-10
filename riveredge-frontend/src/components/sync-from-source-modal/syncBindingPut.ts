@@ -10,6 +10,8 @@ export type SyncBindingPutPayload = {
   match_key_field?: string;
   sync_mode?: string;
   schedule_interval_minutes?: number;
+  schedule_window_start?: string | null;
+  schedule_window_end?: string | null;
 };
 
 /** historySourceType → PUT sync-binding 路径（与各 getBinding 一致） */

@@ -22,6 +22,62 @@ export function purchaseOrderTaxRateToDecimal(percent: unknown): number {
 }
 
 /** 采购入库单列表/取单金额：与后端 settlement_gross / purchase_receipt_settlement_gross 同源 */
+/** 入库行税率：行优先，否则头表（百分比） */
+export function resolvePurchaseReceiptLineTaxPercent(
+  lineTax: unknown,
+  headerTax: unknown,
+): number {
+  const fromLine = purchaseOrderTaxRateToPercent(lineTax);
+  if (fromLine > 0) return fromLine;
+  return purchaseOrderTaxRateToPercent(headerTax);
+}
+
+/** 详情/只读：行未税、税额、价税（与后端行 total_amount + 行税率一致） */
+export function calcPurchaseReceiptDetailLineAmounts(
+  row: {
+    receipt_quantity?: number | null;
+    unit_price?: number | null;
+    total_amount?: number | null;
+    tax_rate?: number | null;
+  },
+  headerTaxRate?: number | null,
+): { excl: number; tax: number; incl: number; taxPct: number } {
+  const taxPct = resolvePurchaseReceiptLineTaxPercent(row.tax_rate, headerTaxRate);
+  const storedExcl = Number(row.total_amount);
+  if (Number.isFinite(storedExcl) && storedExcl > 0) {
+    const split = calcDocumentLineAmountsFromExclTotal(storedExcl, taxPct);
+    return { excl: storedExcl, tax: split.tax, incl: split.incl, taxPct };
+  }
+  const qty = Number(row.receipt_quantity) || 0;
+  const unit = Number(row.unit_price) || 0;
+  const line = calcDocumentLineAmounts(qty, unit, taxPct, 'tax_exclusive');
+  return { excl: line.excl, tax: line.tax, incl: line.incl, taxPct };
+}
+
+/** 详情展示用含税单价（库内未税单价反推，与编辑表单一致） */
+export function purchaseReceiptDetailUnitPriceIncl(
+  row: {
+    unit_price?: number | null;
+    receipt_quantity?: number | null;
+    tax_rate?: number | null;
+  },
+  headerTaxRate?: number | null,
+  priceDecimals?: number,
+): number {
+  const unitExcl = Number(row.unit_price) || 0;
+  if (!(unitExcl > 0)) return 0;
+  const qty = Number(row.receipt_quantity) || 0;
+  const taxPct = resolvePurchaseReceiptLineTaxPercent(row.tax_rate, headerTaxRate);
+  const priceType = taxPct > 0 ? 'tax_inclusive' : 'tax_exclusive';
+  return purchaseOrderStoredUnitPriceToForm(
+    unitExcl,
+    taxPct,
+    priceType,
+    qty > 0 ? qty : 1,
+    priceDecimals,
+  );
+}
+
 export function resolvePurchaseReceiptDisplayAmount(receipt: {
   settlement_gross?: number | null;
   settlementGross?: number | null;

@@ -2665,6 +2665,12 @@ export default {
   'components.syncPushHub.historyColProfile': '目标',
   'components.syncPushHub.historyColDuration': '耗时',
   'components.syncPushHub.historyColSummary': '摘要',
+  'components.syncPushHub.historyStatsFetched': '拉取 {{n}} 条',
+  'components.syncPushHub.historyStatsCreated': '新增 {{n}}',
+  'components.syncPushHub.historyStatsUpdated': '更新 {{n}}',
+  'components.syncPushHub.historyStatsSkipped': '跳过 {{n}}',
+  'components.syncPushHub.historyStatsFailed': '失败 {{n}}',
+  'components.syncPushHub.historyStatsTruncated': '源端翻页未取完',
   'components.syncPushHub.historyTotal': '共 {{total}} 条',
   'components.syncPushHub.pushNotReady': '推送未就绪：暂无可用目标，或缺少应用连接/接口配置',
   'components.syncPushHub.goConfigureConnection': '去配置',
@@ -2687,6 +2693,9 @@ export default {
   'components.syncPushHub.category.ai': 'AI',
   'components.syncPushHub.category.other': '其他',
   'components.syncFromSource.scheduleInterval': '间隔',
+  'components.syncFromSource.scheduleWindow': '允许同步时段',
+  'components.syncFromSource.scheduleWindowHint':
+    '按站点时区；未设置表示全天。允许时段外仅跳过定时任务，手动确认同步不受影响。',
   'components.syncFromSource.intervalMinutes': '{{n}} 分钟',
   'components.syncFromSource.addConversionRow': '添加转换行',
   'components.syncFromSource.srcCode': '来源编码',
@@ -4135,6 +4144,54 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+'pages.dashboard.updateLog.entries.purchase-receipt-detail-line-finance-r01.title':
+  '采购入库详情明细价税列',
+'pages.dashboard.updateLog.entries.purchase-receipt-detail-line-finance-r01.description':
+  '采购入库详情抽屉明细表展示入库数量、含税单价、税率、未税金额、税额与价税合计，与头表汇总口径一致，不依赖列表「显示金额」开关。',
+'pages.dashboard.updateLog.entries.sales-doc-header-totals-sync-r01.title':
+  '销售报价合同订单头表合计锁定明细',
+'pages.dashboard.updateLog.entries.sales-doc-header-totals-sync-r01.description':
+  '报价单、框架合同（录入明细模式）与销售订单头表数量、金额不再接受整单直写，保存与读详情时按明细汇总校正，与采购价税策略同一类根因。',
+'pages.dashboard.updateLog.entries.purchase-tax-header-sync-po-pr-r01.title':
+  '采购订单与入库头表价税锁定明细',
+'pages.dashboard.updateLog.entries.purchase-tax-header-sync-po-pr-r01.description':
+  '采购订单与采购入库头表未税、税额、价税仅由明细汇总写入；保存、读详情与确认时自动校正，历史数据可脚本回填。',
+'pages.dashboard.updateLog.entries.purchase-receipt-header-amount-sync-r01.title':
+  '采购入库价税与明细严格对齐',
+'pages.dashboard.updateLog.entries.purchase-receipt-header-amount-sync-r01.description':
+  '采购入库单头表未税、税额、价税合计仅由明细汇总写入，保存、详情、确认入库时自动校正，避免头表与行价税差分。',
+'pages.dashboard.updateLog.entries.mobile-list-chrome-tier-bg-r01.title':
+  '移动端列表页四段式背景',
+'pages.dashboard.updateLog.entries.mobile-list-chrome-tier-bg-r01.description':
+  '业务列表顶栏、Tab、搜索与正文四段底色按白顶灰底主流阶梯收细，避免块状灰蓝带。',
+'pages.dashboard.updateLog.entries.mobile-mp-branded-stack-header-r01.title':
+  '小程序内 H5 业务顶栏品牌色',
+'pages.dashboard.updateLog.entries.mobile-mp-branded-stack-header-r01.description':
+  '微信小程序 web-view 双顶栏时 H5 标题栏改主题蓝白字，与壳白顶区分；独立 H5 与 App 仍为白顶。',
+'pages.dashboard.updateLog.entries.mobile-mes-rework-list-r01.title':
+  '移动端补全我的返工列表页',
+'pages.dashboard.updateLog.entries.mobile-mes-rework-list-r01.description':
+  '修复工作台「我的返工」跳转 Unmatched Route；按指派人员加载返工单列表并可下钻原工单。',
+'pages.dashboard.updateLog.entries.mobile-profile-tab-no-header-r01.title':
+  '移动端我的 Tab 去掉顶栏标题',
+'pages.dashboard.updateLog.entries.mobile-profile-tab-no-header-r01.description':
+  '个人中心与消息、审批一致不再叠 H5 顶栏及页内「我的」大字，仅保留渐变头图与资料卡。',
+'pages.dashboard.updateLog.entries.mobile-stack-header-surface-r01.title':
+  '移动端业务页顶栏白底分隔',
+'pages.dashboard.updateLog.entries.mobile-stack-header-surface-r01.description':
+  '工单指派等带返回的业务页顶栏改为白底并加底部分割线，与灰底列表区层次更清晰。',
+'pages.dashboard.updateLog.entries.mobile-approval-tab-header-compact-r01.title':
+  '移动端审批 Tab 去掉顶栏并压低业务顶栏',
+'pages.dashboard.updateLog.entries.mobile-approval-tab-header-compact-r01.description':
+  '待我审批列表与消息中心一致不再叠 H5 顶栏；小程序与普通 H5 业务页顶栏高度收至约 44px，与壳内观感一致。',
+'pages.dashboard.updateLog.entries.sync-run-history-stats-summary-r01.title':
+  '入站同步记录展示拉取与写入统计',
+'pages.dashboard.updateLog.entries.sync-run-history-stats-summary-r01.description':
+  '数据互通同步记录摘要列展示拉取、新增、更新、跳过条数，便于区分真增量与全量拉取。',
+'pages.dashboard.updateLog.entries.sync-inbound-schedule-window-r01.title':
+  '入站同步支持允许时段',
+'pages.dashboard.updateLog.entries.sync-inbound-schedule-window-r01.description':
+  '数据互通入站方向在定时增量与定时全量下可设置允许同步时段，按站点时区在窗外跳过定时任务，手动确认同步不受影响。',
 'pages.dashboard.updateLog.entries.mobile-pr-dual-unit-units-map-r01.title':
     '手机采购申请可选主副数量',
   'pages.dashboard.updateLog.entries.mobile-pr-dual-unit-units-map-r01.description':

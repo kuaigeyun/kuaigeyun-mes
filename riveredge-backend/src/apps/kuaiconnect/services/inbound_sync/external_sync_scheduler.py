@@ -77,6 +77,7 @@ from apps.kuaiconnect.services.inbound_sync.storage_location_sync_service import
 from core.utils.timezone_utils import resolve_business_datetime
 
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import run_inbound_sync_with_run_log
+from core.utils.sync_schedule_window import is_within_schedule_window
 
 from core.services.data.sync_trigger_kind import SYNC_TRIGGER_KIND_SCHEDULED, sync_run_trigger_kind
 
@@ -113,6 +114,10 @@ def _due(binding: Any) -> bool:
         return False
 
     if not (getattr(binding, "source_type", None) or "").strip():
+
+        return False
+
+    if not is_within_schedule_window(binding):
 
         return False
 
