@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'inventory-hide-secondary-unit-cols-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-hide-secondary-unit-cols-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-hide-secondary-unit-cols-r01.description',
+  },
+  {
+    id: 'inventory-single-unit-aux-reconcile-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-single-unit-aux-reconcile-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-single-unit-aux-reconcile-r01.description',
+  },
+  {
     id: 'sales-doc-header-totals-sync-r01',
     date: '2026-11-10',
     type: 'fix',

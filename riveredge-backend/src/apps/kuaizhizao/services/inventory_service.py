@@ -511,8 +511,6 @@ class InventoryService:
                 batch.deleted_at = None
             batch.quantity = (batch.quantity or Decimal(0)) + quantity
             batch.base_quantity = (batch.base_quantity or Decimal(0)) + base_q
-            aux_d = ledger_aux_delta_from_base_delta(material, base_q) if material else base_q
-            batch.aux_quantity = (batch.aux_quantity or Decimal(0)) + aux_d
             batch.status = "in_stock"
             if wh_name and not str(batch.warehouse_name or "").strip():
                 batch.warehouse_name = wh_name
@@ -529,6 +527,7 @@ class InventoryService:
                 ledger_production_date=ledger_production_date,
                 ledger_expiry_date=ledger_expiry_date,
             )
+            InventoryService._sync_batch_ledger_quantities(batch, material)
             await batch.save()
             return
         create_production_date = ledger_production_date
@@ -544,14 +543,20 @@ class InventoryService:
             production_date=create_production_date,
             explicit_expiry=explicit_create_expiry,
         )
+        create_aux = ledger_aux_quantity_from_base(material, base_q) if material else base_q
+        create_stub = type("BatchQtyStub", (), {})()
+        create_stub.quantity = quantity
+        create_stub.base_quantity = base_q
+        create_stub.aux_quantity = create_aux
+        InventoryService._sync_batch_ledger_quantities(create_stub, material)
         try:
             await MaterialBatch.create(
                 tenant_id=tenant_id,
                 material_id=material_id,
                 batch_no=bn,
-                quantity=quantity,
-                base_quantity=base_q,
-                aux_quantity=ledger_aux_quantity_from_base(material, base_q) if material else base_q,
+                quantity=create_stub.quantity,
+                base_quantity=create_stub.base_quantity,
+                aux_quantity=create_stub.aux_quantity,
                 status="in_stock",
                 quality_status=quality_status,
                 production_date=create_production_date,
@@ -603,8 +608,6 @@ class InventoryService:
                 batch.deleted_at = None
             batch.quantity = (batch.quantity or Decimal(0)) + quantity
             batch.base_quantity = (batch.base_quantity or Decimal(0)) + base_q
-            aux_d = ledger_aux_delta_from_base_delta(material, base_q) if material else base_q
-            batch.aux_quantity = (batch.aux_quantity or Decimal(0)) + aux_d
             batch.status = "in_stock"
             if wh_name and not str(batch.warehouse_name or "").strip():
                 batch.warehouse_name = wh_name
@@ -615,6 +618,7 @@ class InventoryService:
                 ledger_production_date=ledger_production_date,
                 ledger_expiry_date=ledger_expiry_date,
             )
+            InventoryService._sync_batch_ledger_quantities(batch, material)
             await batch.save()
 
     @staticmethod
@@ -629,10 +633,18 @@ class InventoryService:
         return ledger_aux_delta_from_base_delta(material, base_d)
 
     @staticmethod
+    def _sync_batch_ledger_quantities(batch, material) -> None:
+        from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
+            sync_material_batch_ledger_quantities,
+        )
+
+        sync_material_batch_ledger_quantities(batch, material)
+
+    @staticmethod
     def _apply_material_batch_aux_deduct(batch, material, base_deduct: Decimal) -> None:
-        """与入库 increase 对称：按基本单位扣量同步冲减 aux_quantity。"""
-        aux_d = InventoryService._ledger_aux_delta_from_base(material, base_deduct)
-        batch.aux_quantity = Decimal(str(batch.aux_quantity or 0)) - aux_d
+        """扣减后统一走三量校正（禁止仅冲 aux 导致单计量漂移）。"""
+        del base_deduct
+        InventoryService._sync_batch_ledger_quantities(batch, material)
 
     @staticmethod
     async def _material_batch_adjust_set(
@@ -664,27 +676,31 @@ class InventoryService:
         material = await Material.get_or_none(
             tenant_id=tenant_id, id=material_id, deleted_at__isnull=True
         )
-        aux_q = ledger_aux_quantity_from_base(material, base_q) if material else base_q
         if batch:
             if batch.deleted_at is not None:
                 batch.deleted_at = None
             batch.quantity = quantity
             batch.base_quantity = base_q
-            batch.aux_quantity = aux_q
             batch.status = "in_stock" if quantity > 0 else "out_stock"
             if wh_name and not str(batch.warehouse_name or "").strip():
                 batch.warehouse_name = wh_name
+            InventoryService._sync_batch_ledger_quantities(batch, material)
             await batch.save()
             return
+        adj_stub = type("BatchQtyStub", (), {})()
+        adj_stub.quantity = quantity
+        adj_stub.base_quantity = base_q
+        adj_stub.aux_quantity = Decimal(0)
+        InventoryService._sync_batch_ledger_quantities(adj_stub, material)
         try:
             async with in_transaction():
                 await MaterialBatch.create(
                     tenant_id=tenant_id,
                     material_id=material_id,
                     batch_no=bn,
-                    quantity=quantity,
-                    base_quantity=base_q,
-                    aux_quantity=aux_q,
+                    quantity=adj_stub.quantity,
+                    base_quantity=adj_stub.base_quantity,
+                    aux_quantity=adj_stub.aux_quantity,
                     status="in_stock" if quantity > 0 else "out_stock",
                     warehouse_id=wh_id,
                     warehouse_name=wh_name,
@@ -702,10 +718,10 @@ class InventoryService:
                 batch.deleted_at = None
             batch.quantity = quantity
             batch.base_quantity = base_q
-            batch.aux_quantity = aux_q
             batch.status = "in_stock" if quantity > 0 else "out_stock"
             if wh_name and not str(batch.warehouse_name or "").strip():
                 batch.warehouse_name = wh_name
+            InventoryService._sync_batch_ledger_quantities(batch, material)
             await batch.save()
 
     @staticmethod
@@ -1322,16 +1338,18 @@ class InventoryService:
                         )
                         qty_before = Decimal(0)
                         next_qty = -quantity
-                        neg_aux = InventoryService._ledger_aux_delta_from_base(
-                            material, base_qty_post
-                        )
+                        neg_stub = type("BatchQtyStub", (), {})()
+                        neg_stub.quantity = next_qty
+                        neg_stub.base_quantity = -base_qty_post
+                        neg_stub.aux_quantity = Decimal(0)
+                        InventoryService._sync_batch_ledger_quantities(neg_stub, material)
                         await MaterialBatch.create(
                             tenant_id=tenant_id,
                             material_id=material_id,
                             batch_no=ledger_bn,
-                            quantity=next_qty,
-                            base_quantity=-base_qty_post,
-                            aux_quantity=-neg_aux,
+                            quantity=neg_stub.quantity,
+                            base_quantity=neg_stub.base_quantity,
+                            aux_quantity=neg_stub.aux_quantity,
                             status="in_stock",
                             quality_status=stock_quality_status,
                             ownership_type=own["ownership_type"],
@@ -1646,16 +1664,18 @@ class InventoryService:
                         else:
                             qty_before = Decimal(0)
                             next_qty = -remaining
-                            neg_aux = InventoryService._ledger_aux_delta_from_base(
-                                material, remaining_base
-                            )
+                            neg_stub = type("BatchQtyStub", (), {})()
+                            neg_stub.quantity = next_qty
+                            neg_stub.base_quantity = -remaining_base
+                            neg_stub.aux_quantity = Decimal(0)
+                            InventoryService._sync_batch_ledger_quantities(neg_stub, material)
                             await MaterialBatch.create(
                                 tenant_id=tenant_id,
                                 material_id=material_id,
                                 batch_no="DEFAULT",
-                                quantity=next_qty,
-                                base_quantity=-remaining_base,
-                                aux_quantity=-neg_aux,
+                                quantity=neg_stub.quantity,
+                                base_quantity=neg_stub.base_quantity,
+                                aux_quantity=neg_stub.aux_quantity,
                                 status="in_stock",
                                 quality_status=stock_quality_status,
                                 ownership_type=own["ownership_type"],

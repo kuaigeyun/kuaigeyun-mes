@@ -49,7 +49,8 @@ interface InventoryItem {
   primary_unit?: string | null;
   secondary_unit?: string | null;
   primary_quantity: number;
-  secondary_quantity?: number;
+  ledger_is_dual_unit?: boolean;
+  secondary_quantity?: number | null;
   in_transit_quantity?: number;
   in_transit_breakdown?: InTransitBreakdown | null;
   alert_status?: string | null;
@@ -76,6 +77,19 @@ interface InventorySummary {
 interface WarehouseOption {
   id: number;
   name: string;
+}
+
+/** 当前行是否应在列表展示台账副单位/副数量列 */
+function inventoryRowShowsLedgerSecondary(row: InventoryItem): boolean {
+  if (row.ledger_is_dual_unit === true) {
+    return true;
+  }
+  if (row.ledger_is_dual_unit === false) {
+    return false;
+  }
+  const primary = (row.primary_unit ?? row.material_unit ?? '').trim();
+  const secondary = (row.secondary_unit ?? '').trim();
+  return Boolean(secondary && primary && secondary !== primary);
 }
 
 function InTransitPopoverContent({
@@ -177,6 +191,7 @@ const InventoryPage: React.FC = () => {
   const [warehouseFilter, setWarehouseFilter] = useState<'all' | number>('all');
   const [warehouses, setWarehouses] = useState<WarehouseOption[]>([]);
   const inventoryToolbarFilterMountedRef = useRef(false);
+  const [showLedgerSecondaryColumns, setShowLedgerSecondaryColumns] = useState(false);
   const [summary, setSummary] = useState<InventorySummary | undefined>({
     total_records: 0,
     total_primary_quantity: 0,
@@ -429,6 +444,7 @@ const InventoryPage: React.FC = () => {
             resizable: false,
             align: 'right',
             hideInSearch: true,
+            hideInTable: !showLedgerSecondaryColumns,
             render: (_, r) => (
               <div style={{ textAlign: 'right' }}>
                 <MaterialUnitLabel value={r.secondary_unit} />
@@ -445,6 +461,7 @@ const InventoryPage: React.FC = () => {
             resizable: false,
             align: 'right',
             hideInSearch: true,
+            hideInTable: !showLedgerSecondaryColumns,
             render: (_, record) => {
               const qty = Number(record.secondary_quantity ?? 0);
               return (
@@ -507,7 +524,7 @@ const InventoryPage: React.FC = () => {
         ],
         WAREHOUSE_DOC_LIST_FIELD_RANK,
       ),
-    [t],
+    [t, showLedgerSecondaryColumns],
   );
 
   const fetchInventory = async (params: any, sort: any, _filter: any, searchFormValues?: Record<string, any>) => {
@@ -608,10 +625,13 @@ const InventoryPage: React.FC = () => {
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('kuaizhizao.inventory')}
         headerActions={tableHeaderActions}
-        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.inventory-width-v11-qty-before-intransit"
+        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.inventory-width-v12-hide-secondary-single-unit"
         actionRef={actionRef}
         columns={columns}
         request={fetchInventory}
+        onTableDataChange={(rows) => {
+          setShowLedgerSecondaryColumns(rows.some(inventoryRowShowsLedgerSecondary));
+        }}
         params={{
           inventoryWarehouseScope: warehouseFilter,
           include_zero_stock: includeZeroStock,

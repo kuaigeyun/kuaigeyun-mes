@@ -83,6 +83,49 @@ def ledger_aux_delta_from_base_delta(material: Any, base_delta: Any) -> Decimal:
     return ledger_aux_quantity_from_base(material, base_delta)
 
 
+def canonical_material_batch_aux_quantity(
+    material: Any,
+    *,
+    quantity: Any,
+    base_quantity: Any = None,
+) -> Decimal:
+    """批号 aux_quantity 真源：单计量=库存量；双计量=由基本量换算固定辅助量。"""
+    qty = _decimal(quantity)
+    base_q = _decimal(base_quantity) if base_quantity is not None else qty
+    if base_q == 0 and qty != 0:
+        base_q = qty
+    if material is None or not material_ledger_is_dual_unit(material):
+        return qty
+    return ledger_aux_quantity_from_base(material, base_q)
+
+
+def sync_material_batch_ledger_quantities(batch: Any, material: Any) -> None:
+    """
+    写库前校正 material_batch 的 quantity / base_quantity / aux_quantity。
+
+    单计量：三字段强制与库存量一致，禁止孤立 aux 漂移。
+    双计量：aux 由 base_quantity 换算。
+    """
+    qty = _decimal(getattr(batch, "quantity", None))
+    if material is None or not material_ledger_is_dual_unit(material):
+        batch.quantity = qty
+        batch.base_quantity = qty
+        batch.aux_quantity = qty
+        return
+
+    base = _decimal(getattr(batch, "base_quantity", None))
+    if base == 0 and qty != 0:
+        inv_unit = resolve_material_inventory_unit(material)
+        base = convert_to_base_quantity(material, qty, from_unit=inv_unit)
+        batch.base_quantity = base
+    inv_q, base_q = normalize_inventory_posting_quantities(
+        material, qty, base_quantity=base
+    )
+    batch.quantity = inv_q
+    batch.base_quantity = base_q
+    batch.aux_quantity = ledger_aux_quantity_from_base(material, base_q)
+
+
 @dataclass(frozen=True)
 class LedgerSyncQuantities:
     quantity: Decimal
@@ -95,21 +138,28 @@ def resolve_stored_ledger_quantities(
     *,
     primary_quantity: Any,
     aux_quantity_raw: Any = None,
+    base_quantity_raw: Any = None,
 ) -> Tuple[Decimal, Decimal]:
     """
     从 ORM 存量解析台账主/副数量（读 API 用）。
 
-    单单位：副数量缺失时与主数量相同；双单位：仅使用 aux_quantity，不用主数量兜底。
+    单计量：副数量与主数量同口径，忽略孤立的 aux_quantity（历史脏数据）。
+    双计量：优先 aux_quantity；缺省时按基本量换算；明显偏离基本量时按基本量重算展示。
     """
     primary = _decimal(primary_quantity)
     if not material_ledger_is_dual_unit(material):
-        if aux_quantity_raw is not None:
-            return primary, _decimal(aux_quantity_raw)
         return primary, primary
+
+    base_q = _decimal(base_quantity_raw) if base_quantity_raw is not None else primary
+    expected_aux = ledger_aux_quantity_from_base(material, base_q)
 
     if aux_quantity_raw is None:
         return primary, Decimal("0")
-    return primary, _decimal(aux_quantity_raw)
+
+    aux = _decimal(aux_quantity_raw)
+    if aux < 0 or abs(aux - expected_aux) > Decimal("0.0001"):
+        return primary, expected_aux
+    return primary, aux
 
 
 def _resolve_base_quantity_for_sync(
@@ -291,7 +341,7 @@ def apply_ledger_fields_to_inventory_row(
     """
     primary_qty = row.pop("quantity", row.get("primary_quantity", 0))
     aux_raw = row.pop("aux_quantity", row.get("secondary_quantity"))
-    row.pop("base_quantity", None)
+    base_qty_raw = row.pop("base_quantity", None)
     row.pop("inventory_unit", None)
     row.pop("base_unit", None)
     material_unit = row.pop("material_unit", None)
@@ -303,13 +353,21 @@ def apply_ledger_fields_to_inventory_row(
     else:
         primary_unit, secondary_unit = resolve_ledger_units(mat)
 
+    is_dual = material_ledger_is_dual_unit(mat) if mat is not None else False
+    row["ledger_is_dual_unit"] = is_dual
+
     primary_d, secondary_d = resolve_stored_ledger_quantities(
         mat,
         primary_quantity=primary_qty,
         aux_quantity_raw=aux_raw,
+        base_quantity_raw=base_qty_raw,
     )
     row["primary_unit"] = primary_unit or None
-    row["secondary_unit"] = secondary_unit or None
     row["primary_quantity"] = float(primary_d)
-    row["secondary_quantity"] = float(secondary_d)
+    if is_dual:
+        row["secondary_unit"] = secondary_unit or None
+        row["secondary_quantity"] = float(secondary_d)
+    else:
+        row["secondary_unit"] = None
+        row["secondary_quantity"] = None
     return row

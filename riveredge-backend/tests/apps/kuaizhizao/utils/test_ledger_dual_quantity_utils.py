@@ -9,6 +9,7 @@ from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
     resolve_ledger_auxiliary_unit,
     resolve_stored_ledger_quantities,
     resolve_sync_ledger_quantities,
+    sync_material_batch_ledger_quantities,
 )
 from infra.exceptions.exceptions import ValidationError
 
@@ -69,11 +70,42 @@ def test_stored_single_unit_secondary_defaults_to_primary():
     assert s == Decimal("5")
 
 
+def test_sync_material_batch_single_unit_forces_triplet():
+    m = _mat(base="个", inv="个")
+    batch = SimpleNamespace(quantity=300, base_quantity=100, aux_quantity=-150)
+    sync_material_batch_ledger_quantities(batch, m)
+    assert batch.quantity == Decimal("300")
+    assert batch.base_quantity == Decimal("300")
+    assert batch.aux_quantity == Decimal("300")
+
+
+def test_stored_single_unit_ignores_stale_aux():
+    """单计量批号上孤立的 aux_quantity 不参与展示（避免副数量负库存）。"""
+    m = _mat(base="个", inv="个")
+    p, s = resolve_stored_ledger_quantities(
+        m, primary_quantity=300, aux_quantity_raw=-150
+    )
+    assert p == Decimal("300")
+    assert s == Decimal("300")
+
+
 def test_stored_dual_unit_no_fallback():
     m = _mat(base="PCS", units=_fixed_aux_units("BOX"))
     p, s = resolve_stored_ledger_quantities(m, primary_quantity=3, aux_quantity_raw=None)
     assert p == Decimal("3")
     assert s == Decimal("0")
+
+
+def test_stored_dual_unit_reconcile_negative_aux_from_base():
+    m = _mat(base="PCS", inv="PCS", units=_fixed_aux_units("BOX"))
+    p, s = resolve_stored_ledger_quantities(
+        m,
+        primary_quantity=100,
+        aux_quantity_raw=-150,
+        base_quantity_raw=100,
+    )
+    assert p == Decimal("100")
+    assert s == Decimal("10")
 
 
 def test_material_ledger_is_dual_unit_by_aux_not_inv_base_diff():

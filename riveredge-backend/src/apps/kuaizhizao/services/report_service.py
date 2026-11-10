@@ -2756,6 +2756,7 @@ class ReportService:
             line_query = line_query.filter(Q(expiry_date__isnull=True) | Q(expiry_date__gte=today))
 
         batches = await batch_query.prefetch_related("material").all()
+        await self._heal_material_batches_ledger_quantities(batches)
         lines = await line_query.all()
 
         line_wh_map: Dict[int, Any] = {}
@@ -2863,6 +2864,33 @@ class ReportService:
         if "primary_quantity" in row:
             return float(row.get("primary_quantity") or 0)
         return float(row.get("quantity") or 0)
+
+    async def _heal_material_batches_ledger_quantities(
+        self,
+        batches: List[Any],
+    ) -> None:
+        """即时库存取数前校正批号三量，消除历史孤立 aux_quantity。"""
+        from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
+            sync_material_batch_ledger_quantities,
+        )
+
+        for batch in batches:
+            material = getattr(batch, "material", None)
+            before = (
+                batch.quantity,
+                batch.base_quantity,
+                batch.aux_quantity,
+            )
+            sync_material_batch_ledger_quantities(batch, material)
+            after = (
+                batch.quantity,
+                batch.base_quantity,
+                batch.aux_quantity,
+            )
+            if before != after:
+                await batch.save(
+                    update_fields=["quantity", "base_quantity", "aux_quantity"]
+                )
 
     async def _finalize_inventory_api_rows(
         self,

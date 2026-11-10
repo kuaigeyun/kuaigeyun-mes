@@ -381,6 +381,33 @@ class InventorySyncService:
                 errors.append(f"物料 {material_code} 缺少库存数量")
                 continue
 
+            from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
+                resolve_sync_ledger_quantities,
+            )
+
+            base_raw = _inventory_cell(row, "baseqty", "base_qty", "baseQty", "base_quantity")
+            aux_raw = _inventory_cell(
+                row,
+                "auxqty",
+                "aux_qty",
+                "auxQty",
+                "secqty",
+                "sec_qty",
+                "auxiliaryqty",
+                "auxiliary_qty",
+            )
+            try:
+                synced = resolve_sync_ledger_quantities(
+                    material,
+                    primary_quantity=Decimal(str(quantity)),
+                    base_quantity_raw=Decimal(str(base_raw)) if base_raw not in (None, "") else None,
+                    aux_quantity_raw=Decimal(str(aux_raw)) if aux_raw not in (None, "") else None,
+                )
+            except Exception as exc:
+                failed += 1
+                errors.append(f"物料 {material_code} 库存数量解析失败：{exc}")
+                continue
+
             location_code = _inventory_cell(
                 row,
                 "location_code",
@@ -418,7 +445,9 @@ class InventorySyncService:
                 "warehouse_name": (warehouse.name or warehouse_name or None),
                 "location_id": location_id,
                 "location_code": location_code,
-                "quantity": Decimal(str(quantity)),
+                "quantity": synced.quantity,
+                "base_quantity": synced.base_quantity,
+                "aux_quantity": synced.aux_quantity,
             }
 
         if not payloads:
@@ -504,30 +533,34 @@ class InventorySyncService:
         sql = """
             UPDATE apps_master_data_material_batches AS b
             SET quantity = v.quantity,
+                base_quantity = v.base_quantity,
+                aux_quantity = v.aux_quantity,
                 status = CASE WHEN v.quantity > 0 THEN 'in_stock' ELSE 'out_stock' END,
                 warehouse_name = COALESCE(v.warehouse_name, b.warehouse_name),
                 location_id = COALESCE(v.location_id, b.location_id),
-                updated_at = $8,
-                updated_by = $9,
-                updated_by_name = $10
+                updated_at = $11,
+                updated_by = $12,
+                updated_by_name = $13
             FROM (
                 SELECT *
                 FROM unnest(
                     $1::int[], $2::varchar[], $3::int[], $4::varchar[],
-                    $5::numeric[], $6::varchar[], $7::int[]
+                    $5::numeric[], $6::numeric[], $7::numeric[],
+                    $8::varchar[], $9::int[]
                 ) AS t(
                     material_id, batch_no, warehouse_id, location_code,
-                    quantity, warehouse_name, location_id
+                    quantity, base_quantity, aux_quantity,
+                    warehouse_name, location_id
                 )
             ) AS v
-            WHERE b.tenant_id = $11
+            WHERE b.tenant_id = $14
               AND b.material_id = v.material_id
               AND b.batch_no = v.batch_no
               AND b.warehouse_id = v.warehouse_id
               AND b.location_code = v.location_code
               AND b.ownership_type = 'company_owned'
               AND b.customer_id = 0
-              AND b.quality_status = $12
+              AND b.quality_status = $15
               AND b.deleted_at IS NULL
         """
         written = 0
@@ -540,6 +573,8 @@ class InventorySyncService:
                     [item["warehouse_id"] for item in chunk],
                     [item["location_code"] for item in chunk],
                     [item["quantity"] for item in chunk],
+                    [item["base_quantity"] for item in chunk],
+                    [item["aux_quantity"] for item in chunk],
                     [item["warehouse_name"] for item in chunk],
                     [item.get("location_id") for item in chunk],
                     now,
@@ -565,10 +600,11 @@ class InventorySyncService:
             INSERT INTO apps_master_data_material_batches (
                 uuid, tenant_id, material_id, batch_no, warehouse_id, warehouse_name,
                 location_id, location_code,
-                quantity, status, ownership_type, customer_id, quality_status,
+                quantity, base_quantity, aux_quantity,
+                status, ownership_type, customer_id, quality_status,
                 created_at, updated_at, created_by, created_by_name, updated_by, updated_by_name
             ) VALUES (
-                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'company_owned',0,$11,$12,$12,$13,$14,$13,$14
+                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'company_owned',0,$13,$14,$14,$15,$16,$15,$16
             )
             ON CONFLICT (
                 tenant_id, material_id, batch_no, ownership_type, customer_id,
@@ -577,6 +613,8 @@ class InventorySyncService:
             WHERE (deleted_at IS NULL)
             DO UPDATE SET
                 quantity = EXCLUDED.quantity,
+                base_quantity = EXCLUDED.base_quantity,
+                aux_quantity = EXCLUDED.aux_quantity,
                 status = EXCLUDED.status,
                 warehouse_name = COALESCE(
                     EXCLUDED.warehouse_name, apps_master_data_material_batches.warehouse_name
@@ -601,6 +639,8 @@ class InventorySyncService:
                     item.get("location_id"),
                     item["location_code"],
                     item["quantity"],
+                    item["base_quantity"],
+                    item["aux_quantity"],
                     "in_stock" if item["quantity"] > 0 else "out_stock",
                     QUALIFIED,
                     now,

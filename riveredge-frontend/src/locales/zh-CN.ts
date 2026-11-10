@@ -4148,6 +4148,14 @@ export default {
   '采购入库详情明细价税列',
 'pages.dashboard.updateLog.entries.purchase-receipt-detail-line-finance-r01.description':
   '采购入库详情抽屉明细表展示入库数量、含税单价、税率、未税金额、税额与价税合计，与头表汇总口径一致，不依赖列表「显示金额」开关。',
+'pages.dashboard.updateLog.entries.inventory-hide-secondary-unit-cols-r01.title':
+  '即时库存单计量隐藏副单位列',
+'pages.dashboard.updateLog.entries.inventory-hide-secondary-unit-cols-r01.description':
+  '物料未配置固定辅助单位时，即时库存列表不再显示副单位与副数量列；仅双计量物料出现副列。',
+'pages.dashboard.updateLog.entries.inventory-single-unit-aux-reconcile-r01.title':
+  '即时库存单计量副数量与主数量对齐',
+'pages.dashboard.updateLog.entries.inventory-single-unit-aux-reconcile-r01.description':
+  '无固定辅助单位时批号 quantity、base_quantity、aux_quantity 写库与查询前强制一致；金蝶库存同步同时更新三量；即时库存取数自动校正历史脏数据。',
 'pages.dashboard.updateLog.entries.sales-doc-header-totals-sync-r01.title':
   '销售报价合同订单头表合计锁定明细',
 'pages.dashboard.updateLog.entries.sales-doc-header-totals-sync-r01.description':
@@ -4350,6 +4358,18 @@ export default {
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.title': '体系文件受控副本分 Tab 登记',
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.description':
     '发放、回收与宣贯改为独立页签，弹窗标题改为受控副本，未回收份数仅在发放与回收页展示。',
+  'pages.dashboard.updateLog.entries.funide-oa-bom-collab-workbench-edit-r01.title':
+    'BOM协同编辑改走分区工作台',
+  'pages.dashboard.updateLog.entries.funide-oa-bom-collab-workbench-edit-r01.description':
+    '已建 BOM 协同不再用同一弹窗揉编辑电子与结构明细；列表工作台入口与新建完成后进入左右分区工作台填报。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-dept-workbench-restore-r01.title':
+    '返工单恢复按部门拆分工作台',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-dept-workbench-restore-r01.description':
+    '多部门会签返工单的编辑/详情改开部门工作台，不再把物流采购、制造工艺、质量、计划等揉进同一弹窗；新建仅保留发起人区块，其余分区在工作台按节点填报保存。',
+  'pages.dashboard.updateLog.entries.funide-oa-uni-material-select-r01.title':
+    '福尼特OA物料选择统一为标准物料选择器',
+  'pages.dashboard.updateLog.entries.funide-oa-uni-material-select-r01.description':
+    '物料评审、工程链接、批号/序列号、SOP 与返工单物料需求/报废行等选料入口改为 UniMaterialSelect；返工单保留空白新建、会签与库存验证等定制，不回退成宿主取单壳。',
   'pages.dashboard.updateLog.entries.funide-oa-plm-api-self-mount-client-copy-r01.title':
     '福尼特OA与通用应用前端隔离',
   'pages.dashboard.updateLog.entries.funide-oa-plm-api-self-mount-client-copy-r01.description':
@@ -6784,6 +6804,7 @@ export default {
   'app.kuaiplm.bomCollab.workbench.backToList': '全部 BOM 协同',
   'app.kuaiplm.bomCollab.workbench.sectionNav': '分区导航',
   'app.kuaiplm.bomCollab.workbench.headerInfo': '协同概览',
+  'app.kuaiplm.bomCollab.workbench.openAction': '工作台',
   'app.kuaiplm.bomCollab.fields.masterBomPlaceholder': '录入后主数据 BOM 编码',
   'app.kuaiplm.bomCollab.actions.downloadTemplate': '下载填写模板',
   'app.kuaiplm.bomCollab.actions.importExcel': 'Excel导入',
@@ -6964,8 +6985,13 @@ export default {
     '当前为设计更改申请阶段：四部门发起与审批；下发研发后将进入 ECN 八部门会签链。',
   'app.kuaiplm.ecn.workbench.signoffReadonly': '该部门会签已完成或当前不可编辑',
   'app.kuaizhizao.reworkOrder.workbench.nodeNav': '会签节点',
+  'app.kuaizhizao.reworkOrder.workbench.sectionNav': '部门分区',
   'app.kuaizhizao.reworkOrder.workbench.headerInfo': '返工单概览',
   'app.kuaizhizao.reworkOrder.workbench.nodeDetail': '节点与子表',
+  'app.kuaizhizao.reworkOrder.workbench.sectionFill': '本部门填报',
+  'app.kuaizhizao.reworkOrder.workbench.saveSection': '保存本分区',
+  'app.kuaizhizao.reworkOrder.workbench.noSectionFields': '本节点暂无扩展字段',
+  'app.kuaizhizao.reworkOrder.workbench.openAction': '工作台',
   'app.kuaizhizao.reworkOrder.workbench.backToList': '全部返工单',
   'app.kuaizhizao.reworkOrder.workbench.multiSignoffOnly': '仅多部门会签类型返工单可使用本工作台',
   'app.kuaizhizao.reworkOrder.workbench.editOnList': '返回列表编辑子表',
