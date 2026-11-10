@@ -144,6 +144,54 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     descriptionKey: 'pages.dashboard.updateLog.entries.kuaioa-leave-revoke-gate-kwargs-r01.description',
   },
   {
+    id: 'master-data-authguard-remount-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-authguard-remount-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-authguard-remount-r01.description',
+  },
+  {
+    id: 'master-data-kuaiplm-tab-close-sider-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-kuaiplm-tab-close-sider-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-kuaiplm-tab-close-sider-r01.description',
+  },
+  {
+    id: 'kuaioa-form-designer-overrides-crash-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-form-designer-overrides-crash-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-form-designer-overrides-crash-r01.description',
+  },
+  {
+    id: 'finance-center-redirect-double-tab-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-center-redirect-double-tab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-center-redirect-double-tab-r01.description',
+  },
+  {
+    id: 'unitab-close-once-and-sider-openkeys-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitab-close-once-and-sider-openkeys-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitab-close-once-and-sider-openkeys-r01.description',
+  },
+  {
+    id: 'unitab-close-query-identity-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitab-close-query-identity-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitab-close-query-identity-r01.description',
+  },
+  {
     id: 'equipment-board-hero-texture-r01',
     date: '2026-11-09',
     type: 'fix',
