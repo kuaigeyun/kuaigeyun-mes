@@ -63,7 +63,9 @@ def _match_row_to_demand(
         return False
     if location_code:
         loc = _nested_str(row, "location.number", "location_number", "location.code", "location_code")
-        if loc and loc != location_code:
+        if not loc:
+            return False
+        if loc != location_code:
             return False
     if use_lot and batch_no:
         lot = _nested_str(row, "lotnum", "lot_number", "lot.number", "batch_no", "batch_number")
@@ -213,6 +215,7 @@ async def assert_kingdee_avb_before_outbound_confirm(
             line.material_id,
             warehouse_id=line.warehouse_id,
             batch_no=batch,
+            location_code=loc,
         )
         label = str(line.material_name or line.material_code or line.material_id)
         wh_part = f"仓库 {wh_code}" if wh_code else "仓库未指定"

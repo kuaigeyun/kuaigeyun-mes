@@ -2166,6 +2166,8 @@ class InventoryService:
         material_id: int,
         warehouse_id: Optional[int] = None,
         batch_no: Optional[str] = None,
+        *,
+        location_code: Optional[str] = None,
     ) -> Decimal:
         """
         获取库存数量
@@ -2177,6 +2179,7 @@ class InventoryService:
             tenant_id=tenant_id,
             material_id=material_id,
             warehouse_id=warehouse_id,
+            location_code=location_code,
         )
         return Decimal(str(info["available_quantity"]))
 

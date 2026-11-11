@@ -30,10 +30,40 @@ if TYPE_CHECKING:
 
 # 仓库未划分库位时写入的整仓库位名称（编码为「{仓库编码}-整仓」）
 WHOLE_WAREHOUSE_LOCATION_NAME = "整仓"
+# 金蝶苍穹启用仓位管理时，默认仓位名称/源编码多为「无货架」
+KINGDEE_DEFAULT_STORAGE_LOCATION_LABEL = "无货架"
 
 
 class WarehouseService:
     """仓库数据服务"""
+
+    @staticmethod
+    async def resolve_kingdee_default_storage_location(
+        tenant_id: int,
+        warehouse_id: int,
+    ) -> Tuple[Optional[int], Optional[str]]:
+        """金蝶默认仓位（无货架）：与 warelocareference 本地 ``{仓库}_无货架`` 对齐。"""
+        wid = int(warehouse_id)
+        loc = (
+            await StorageLocation.filter(
+                tenant_id=tenant_id,
+                warehouse_id=wid,
+                deleted_at__isnull=True,
+                is_active=True,
+            )
+            .filter(
+                Q(name=KINGDEE_DEFAULT_STORAGE_LOCATION_LABEL)
+                | Q(code__iendswith="_无货架")
+                | Q(source_location_code=KINGDEE_DEFAULT_STORAGE_LOCATION_LABEL)
+            )
+            .order_by("id")
+            .first()
+        )
+        if loc:
+            code = str(loc.code or "").strip()
+            if code:
+                return int(loc.id), code
+        return None, None
 
     @staticmethod
     async def find_first_storage_location_for_warehouse(
@@ -75,7 +105,15 @@ class WarehouseService:
         *,
         current_user: Optional[User] = None,
     ) -> Tuple[int, str]:
-        """仓库无可用库位时，写入直挂本仓的「整仓」库位并返回。已有库位则返回第一个。"""
+        """仓库无可用库位时，写入直挂本仓的「整仓」库位并返回。
+
+        已有库位时优先金蝶默认「无货架」，否则取首个可用库位（非「整仓」编码）。
+        """
+        default_id, default_code = await WarehouseService.resolve_kingdee_default_storage_location(
+            tenant_id, warehouse_id
+        )
+        if default_id is not None and default_code:
+            return int(default_id), str(default_code)
         found_id, found_code = await WarehouseService.find_first_storage_location_for_warehouse(
             tenant_id, warehouse_id
         )

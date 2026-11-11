@@ -347,6 +347,7 @@ class InventorySyncService:
                 material_by_code[code] = material
 
         payloads: Dict[Tuple[int, str, int, str], Dict[str, Any]] = {}
+        default_loc_by_wh: Dict[int, Tuple[Optional[int], str]] = {}
         await emit_sync_progress(f"正在匹配 {len(rows)} 条来源行…")
         for row in rows:
             warehouse_code = _inventory_cell(
@@ -446,6 +447,22 @@ class InventorySyncService:
             elif not location_code and location_name:
                 # 苍穹仓位可能只有名称（如「无货架」）；无主数据时用名称作编码落账
                 location_code = location_name[:50]
+
+            if not str(location_code or "").strip():
+                from apps.master_data.services.warehouse_service import WarehouseService
+
+                wh_int = int(warehouse.id)
+                if wh_int not in default_loc_by_wh:
+                    default_loc_by_wh[wh_int] = (
+                        await WarehouseService.resolve_kingdee_default_storage_location(
+                            tenant_id, wh_int
+                        )
+                    )
+                def_id, def_code = default_loc_by_wh[wh_int]
+                if def_code:
+                    location_code = def_code
+                    if def_id:
+                        location_id = def_id
 
             from apps.kuaizhizao.services.inventory_service import InventoryService
 

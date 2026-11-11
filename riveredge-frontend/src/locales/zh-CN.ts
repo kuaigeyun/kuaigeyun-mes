@@ -37971,6 +37971,10 @@ export default {
     '企微审批待办卡片审批后自动标注状态',
   'pages.dashboard.updateLog.entries.approval-wecom-dynamic-card-r01.description':
     '手机/任务式审批通过或驳回后，同步更新企微聊天里的待办模板卡为「已通过」「已驳回」「已处理」等；待办卡来源显示「待审批」。须开启消息配置「同步推送审批通知」并配置企微接收消息回调。重启后端后生效。',
+  'pages.dashboard.updateLog.entries.kingdee-avb-location-align-r01.title':
+    '出库金蝶可用预检与即时库存按仓位对齐',
+  'pages.dashboard.updateLog.entries.kingdee-avb-location-align-r01.description':
+    '预检本系统可用量按出库明细仓位汇总，与金蝶 getInventoryAvbQty 同口径；金蝶空仓位即时库存同步归默认无货架；未选手选库位时默认取金蝶无货架而非按 id 首个库位。连枝横等场景需重拉即时库存或调拨至无货架后再确认出库。重启后端后生效。',
   'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-approved-only-r01.title':
     '修复从采购申请取单可勾选未审核与草稿',
   'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-approved-only-r01.description':
