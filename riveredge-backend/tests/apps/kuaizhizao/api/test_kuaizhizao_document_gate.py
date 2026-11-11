@@ -26,6 +26,30 @@ def test_external_push_rejects_unknown_source():
     assert exc.value.status_code == 403
 
 
+def test_sales_and_purchase_external_push_permission_codes():
+    assert resolve_external_push_permission("sales_order") == "kuaizhizao:sales-order:push"
+    assert resolve_external_push_permission("purchase_order") == "kuaizhizao:purchase-order:push"
+    assert resolve_external_push_permission("sales_delivery") == "kuaizhizao:outbound:push"
+
+
+def test_sales_order_reverse_is_revoke_code():
+    assert resolve_reverse_permission("sales_order") == "kuaizhizao:sales-order:revoke"
+    assert resolve_reverse_permission("work_order") == "kuaizhizao:work-order:revoke"
+
+
+def test_unknown_reverse_type_is_403():
+    with pytest.raises(HTTPException) as exc:
+        resolve_reverse_permission("purchase_order")
+    assert exc.value.status_code == 403
+    assert exc.value.detail["code"] == "REVERSE_TYPE_NOT_ALLOWED"
+
+
+def test_internal_push_rejects_unknown_pair_is_403():
+    with pytest.raises(HTTPException) as exc:
+        resolve_internal_push_permissions("sales_order", "unknown_target")
+    assert exc.value.status_code == 403
+
+
 def test_internal_push_pairs():
     assert resolve_internal_push_permissions("demand_computation", "work_order") == (
         "kuaizhizao:work-order:create",

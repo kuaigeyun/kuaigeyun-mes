@@ -48,6 +48,7 @@ import {
 } from '@ant-design/pro-components'
 import type { ColumnsState } from '@ant-design/pro-table'
 import { Button, Space, theme, Empty, ConfigProvider, Grid, Descriptions, Card, Tag, Tooltip, Checkbox } from 'antd'
+import { notifyDataRefreshed } from '../../utils/notifyDataRefreshed'
 import {
   PlusOutlined,
   EditOutlined,
@@ -3003,6 +3004,16 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
     [onRowSelectionChange],
   )
 
+  const handleToolbarReload = useCallback(() => {
+    const customReload = mergedToolbarOptions.reload
+    if (typeof customReload === 'function') {
+      customReload()
+    }
+    void reloadWithTanstackCacheBust()
+    // 与平台看板刷新一致：点击即给出成功反馈（不等待请求完成）
+    notifyDataRefreshed()
+  }, [mergedToolbarOptions.reload, reloadWithTanstackCacheBust])
+
   const memoizedOptions = React.useMemo(() => ({
     setting: {
       listsHeight: 360,
@@ -3018,11 +3029,8 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
     ...mergedToolbarOptions,
     /** 密度固定为紧凑（small），不展示工具栏密度切换；置后以免被传入 options 覆盖 */
     density: false,
-    reload: () => {
-      mergedToolbarOptions.reload?.()
-      void reloadWithTanstackCacheBust()
-    },
-  }), [mergedToolbarOptions, handleColumnReset, reloadWithTanstackCacheBust, zebraStripeEnabled, handleZebraStripeChange])
+    reload: handleToolbarReload,
+  }), [mergedToolbarOptions, handleColumnReset, handleToolbarReload, zebraStripeEnabled, handleZebraStripeChange])
 
   const memoizedRightActions = !isMobile ? buildRightActions(dataActionIconOnly) : undefined
 

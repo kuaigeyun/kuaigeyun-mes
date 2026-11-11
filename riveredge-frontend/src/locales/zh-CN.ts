@@ -2073,6 +2073,7 @@ export default {
   'common.copySuccess': '已复制到剪贴板',
   'common.copyFailed': '复制失败',
   'common.refresh': '刷新',
+  'common.refreshSuccess': '数据已刷新',
   'common.close': '关闭',
   'common.shortcutHelpTitle': '键盘快捷键',
   'common.shortcutHelpIntro': '使用以下快捷键减少鼠标操作，提高效率。',
@@ -4260,6 +4261,18 @@ export default {
   '销售出库带上订单税率',
 'pages.dashboard.updateLog.entries.sales-delivery-tax-align-r01.description':
   '销售出库单记录价类和行税率，下推、新建和编辑按销售订单同一套价税算法写金额。取单和详情可看单价、税率与金额。推送金蝶时使用出库行税率，不再套用配置里的 13%。',
+'pages.dashboard.updateLog.entries.infra-operation-chart-label-g2-r01.title':
+  '平台看板图表标签不再报错',
+'pages.dashboard.updateLog.entries.infra-operation-chart-label-g2-r01.description':
+  '状态分布与套餐分布图表标签改用当前 AntV Charts 写法，刷新看板时控制台不再出现标签位置与变量未定义错误。',
+'pages.dashboard.updateLog.entries.unitable-toolbar-reload-feedback-r01.title':
+  '刷新成功统一提示数据已刷新',
+'pages.dashboard.updateLog.entries.unitable-toolbar-reload-feedback-r01.description':
+  '列表工具栏刷新、页签右键刷新与标准刷新按钮成功后统一提示「数据已刷新」，与平台看板一致。',
+'pages.dashboard.updateLog.entries.purchase-order-list-detail-api-perf-r01.title':
+  '采购订单列表与详情加载更快',
+'pages.dashboard.updateLog.entries.purchase-order-list-detail-api-perf-r01.description':
+  '采购订单详情不再于打开时回写头金额与到货数，列表与能力门禁改为并行取数，进页与打开详情更顺畅。',
 'pages.dashboard.updateLog.entries.purchase-receipt-detail-line-finance-r01.title':
   '采购入库详情明细价税列',
 'pages.dashboard.updateLog.entries.purchase-receipt-detail-line-finance-r01.description':

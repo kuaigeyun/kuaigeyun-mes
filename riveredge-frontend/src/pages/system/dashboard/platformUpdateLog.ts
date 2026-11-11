@@ -44,6 +44,30 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'infra-operation-chart-label-g2-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.infra-operation-chart-label-g2-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.infra-operation-chart-label-g2-r01.description',
+  },
+  {
+    id: 'unitable-toolbar-reload-feedback-r01',
+    date: '2026-11-11',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-toolbar-reload-feedback-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitable-toolbar-reload-feedback-r01.description',
+  },
+  {
+    id: 'purchase-order-list-detail-api-perf-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-list-detail-api-perf-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-list-detail-api-perf-r01.description',
+  },
+  {
     id: 'kuaioa-annual-stats-table-height-r01',
     date: '2026-11-11',
     type: 'improvement',
