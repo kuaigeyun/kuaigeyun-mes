@@ -572,9 +572,9 @@ class InventorySyncService:
                 status = CASE WHEN v.quantity > 0 THEN 'in_stock' ELSE 'out_stock' END,
                 warehouse_name = COALESCE(v.warehouse_name, b.warehouse_name),
                 location_id = COALESCE(v.location_id, b.location_id),
-                updated_at = $11,
-                updated_by = $12,
-                updated_by_name = $13
+                updated_at = $10,
+                updated_by = $11,
+                updated_by_name = $12
             FROM (
                 SELECT *
                 FROM unnest(
@@ -587,14 +587,14 @@ class InventorySyncService:
                     warehouse_name, location_id
                 )
             ) AS v
-            WHERE b.tenant_id = $14
+            WHERE b.tenant_id = $13
               AND b.material_id = v.material_id
               AND b.batch_no = v.batch_no
               AND b.warehouse_id = v.warehouse_id
               AND b.location_code = v.location_code
               AND b.ownership_type = 'company_owned'
               AND b.customer_id = 0
-              AND b.quality_status = $15
+              AND b.quality_status = $14
               AND b.deleted_at IS NULL
         """
         written = 0

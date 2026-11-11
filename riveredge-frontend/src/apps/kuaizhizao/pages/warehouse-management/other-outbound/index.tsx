@@ -36,8 +36,7 @@ import { UniInputNumber } from '../../../../../components/uni-input-number/UniIn
 import { CheckCircleOutlined, PlusOutlined, RollbackOutlined, ShoppingOutlined } from '@ant-design/icons';
 import { UniCapabilityBatchButton } from '../../../../../components/uni-batch';
 import { runOutboundHubConfirmFromRecord, formatOutboundConfirmError } from '../outbound/outboundHubRunConfirm';
-import OutboundHubEditModal from '../outbound/OutboundHubEditModal';
-import { isOutboundEditable, type OutboundHubOrder } from '../outbound/outboundHubTypes';
+import { isOutboundEditable } from '../outbound/outboundHubTypes';
 import {
   isMaterialBatchEntryEnabled,
   useWarehouseTrackingFlags,
@@ -479,7 +478,8 @@ const OtherOutboundPage: React.FC = () => {
   const canRevokeOutbound = outboundPerms.canAction?.('revoke') ?? false;
   const canDeleteOutbound = outboundPerms.canDelete ?? false;
   const canUpdateOutbound = outboundPerms.canUpdate ?? false;
-  const [editModalRecord, setEditModalRecord] = useState<OutboundHubOrder | null>(null);
+  const [editingOutboundId, setEditingOutboundId] = useState<number | null>(null);
+  const [editingOutboundCode, setEditingOutboundCode] = useState<string>('');
   const [detailDrawerVisible, setDetailDrawerVisible] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [outboundDetail, setOutboundDetail] = useState<OtherOutboundDetail | null>(null);
@@ -494,6 +494,7 @@ const OtherOutboundPage: React.FC = () => {
     extractFormValues: extractOtherOutboundFormValues,
     saveCustomFieldValues: saveOtherOutboundCustomFieldValues,
     resetFieldValues: resetOtherOutboundFormFieldValues,
+    loadFieldValues: loadOtherOutboundFormFieldValues,
   } = useCustomFields({
     tableName: OTHER_OUTBOUND_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
@@ -562,7 +563,7 @@ const OtherOutboundPage: React.FC = () => {
   }, [createModalVisible]);
 
   useEffect(() => {
-    if (!createModalVisible || !currentUser) return;
+    if (!createModalVisible || !currentUser || editingOutboundId != null) return;
     const id =
       currentUser.id != null && Number(currentUser.id) > 0 ? Number(currentUser.id) : undefined;
     const name = String(currentUser.full_name || currentUser.username || '').trim();
@@ -572,7 +573,7 @@ const OtherOutboundPage: React.FC = () => {
       picker_name: name,
       ...(emp ? { picker_operator_number: emp } : {}),
     });
-  }, [createModalVisible, currentUser]);
+  }, [createModalVisible, currentUser, editingOutboundId]);
 
   const defaultOutboundItem = {
     material_id: undefined,
@@ -945,18 +946,17 @@ const OtherOutboundPage: React.FC = () => {
       fixed: 'right',
       hideInSearch: true,
       render: (_, record) => {
-        const hubRecord: OutboundHubOrder = { ...record, outbound_type: 'other_outbound' };
         const actions: React.ReactNode[] = [
           <Button key="detail" {...rowActionKind('read')} onClick={() => handleDetail(record)} />,
         ];
-        if (canUpdateOutbound && isOutboundEditable(hubRecord)) {
+        if (canUpdateOutbound && isOutboundEditable({ ...record, outbound_type: 'other_outbound' })) {
           actions.push(
             <Button
               key="edit"
               {...rowActionKind('update')}
               onClick={(e) => {
                 e.stopPropagation();
-                setEditModalRecord(hubRecord);
+                handleEdit(record);
               }}
             />,
           );
@@ -972,6 +972,7 @@ const OtherOutboundPage: React.FC = () => {
     reasonTypeOptions,
     reasonTypeLoading,
     canUpdateOutbound,
+    handleEdit,
   ]);
 
   const handleDetail = async (record: OtherOutbound) => {
@@ -1373,14 +1374,113 @@ const OtherOutboundPage: React.FC = () => {
 
   /** 参考销售订单：先打开弹窗，再让 CodeField 自动生成编号 */
   const handleCreate = () => {
+    setEditingOutboundId(null);
+    setEditingOutboundCode('');
     setCreateModalVisible(true);
     // FormModalTemplate 设置了 destroyOnHidden，ProForm 每次打开都是全新挂载，无需 setTimeout + resetFields
   };
+
+  const handleEdit = useCallback(
+    (record: OtherOutbound) => {
+      if (record.id == null || !isOutboundEditable({ ...record, outbound_type: 'other_outbound' })) {
+        return;
+      }
+      setEditingOutboundId(record.id);
+      setEditingOutboundCode(String(record.outbound_code ?? '').trim());
+      setCreateModalVisible(true);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!createModalVisible || editingOutboundId == null) {
+      return undefined;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const detail = (await warehouseApi.otherOutbound.get(String(editingOutboundId))) as OtherOutboundDetail;
+        if (cancelled) return;
+        const custom = await loadOtherOutboundFormFieldValues(editingOutboundId);
+        const items = (detail.items ?? []).map((it) => ({
+          id: it.id,
+          material_id: it.material_id,
+          material_code: it.material_code,
+          material_name: it.material_name,
+          material_spec: it.material_spec,
+          material_unit: it.material_unit,
+          outbound_quantity: it.outbound_quantity,
+          aux_quantity: (it as { aux_quantity?: number }).aux_quantity,
+          aux_unit: (it as { aux_unit?: string }).aux_unit,
+          unit_conversion_rate: (it as { unit_conversion_rate?: number }).unit_conversion_rate,
+          unit_price: it.unit_price,
+          warehouse_id: it.warehouse_id,
+          warehouse_name: it.warehouse_name,
+          location_id: it.location_id,
+          location_code: it.location_code,
+          batch_number: it.batch_number,
+          notes: it.notes,
+        }));
+        formRef.current?.setFieldsValue({
+          outbound_code: detail.outbound_code,
+          reason_type: detail.reason_type,
+          pick_date: detail.pick_date ? dayjs(String(detail.pick_date)) : dayjs(todaySiteDateString()),
+          picker_id: detail.picker_id,
+          picker_name: detail.picker_name,
+          picker_operator_number: detail.picker_operator_number,
+          pick_department_id: detail.pick_department_id,
+          pick_department_code: detail.pick_department_code,
+          pick_department_name: detail.pick_department_name,
+          customer_id: detail.customer_id,
+          customer_name: detail.customer_name,
+          customer_number: detail.customer_number,
+          notes: detail.notes,
+          attachments: detail.attachments,
+          items: items.length ? items : [{ ...defaultOutboundItem }],
+          ...custom,
+        });
+        setEditingOutboundCode(String(detail.outbound_code ?? '').trim());
+        setLineStockKey(otherOutboundStockFingerprint(items));
+        await Promise.all(
+          items
+            .filter((it) => Number(it.material_id) > 0 && Number(it.warehouse_id) > 0)
+            .map((it) => ensureBatchOptions(Number(it.material_id), Number(it.warehouse_id))),
+        );
+      } catch {
+        if (!cancelled) {
+          messageApi.error(t('app.kuaizhizao.otherOutbound.msg.loadDetailFailed'));
+          setCreateModalVisible(false);
+          setEditingOutboundId(null);
+          setEditingOutboundCode('');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    createModalVisible,
+    editingOutboundId,
+    ensureBatchOptions,
+    loadOtherOutboundFormFieldValues,
+    messageApi,
+    t,
+  ]);
   useNewShortcut(handleCreate);
   const createButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t('app.kuaizhizao.otherOutbound.create')),
     [t],
   );
+
+  const otherOutboundFormTitle = useMemo(() => {
+    if (editingOutboundId != null) {
+      const code = editingOutboundCode.trim();
+      return code
+        ? `${t('app.kuaizhizao.otherOutbound.editModal')} - ${code}`
+        : t('app.kuaizhizao.otherOutbound.editModal');
+    }
+    return t('app.kuaizhizao.otherOutbound.createModal');
+  }, [editingOutboundCode, editingOutboundId, t]);
 
   const handleCreateSubmit = async (values: any) => {
     const needValidLinesMsg = t('app.kuaizhizao.otherOutbound.msg.needValidLines');
@@ -1440,6 +1540,71 @@ const OtherOutboundPage: React.FC = () => {
       const headerWhId = Number(validItems[0]?.warehouse_id) || 0;
       const headerWhName = String(validItems[0]?.warehouse_name ?? '').trim();
       const { standardValues, customData } = extractOtherOutboundFormValues(values);
+
+      if (editingOutboundId != null) {
+        const withoutId = validItems.filter((it: { id?: number }) => !(Number(it.id) > 0));
+        if (withoutId.length > 0) {
+          const msg = t('app.kuaizhizao.otherOutbound.msg.editKeepExistingLinesOnly');
+          messageApi.error(msg);
+          throw new Error(msg);
+        }
+        const updateItems = validItems.map((it: Record<string, unknown>) => {
+          const rid = Number(it.id);
+          const qty = Number(it.outbound_quantity) || 0;
+          const allocs = lineBatchAllocationsFromRow(it, qty);
+          const payload: Record<string, unknown> = {
+            id: rid,
+            outbound_quantity: qty,
+            unit_price: Number(it.unit_price) || 0,
+            location_id:
+              it.location_id != null && Number(it.location_id) > 0 ? Number(it.location_id) : undefined,
+            location_code: String(it.location_code ?? '').trim() || undefined,
+            ...pickDocumentLineDualQuantityFields(it),
+          };
+          if (allocs.length > 1) {
+            payload.batch_allocations = allocs.map((a) => ({
+              batch_number: a.batchNo,
+              quantity: a.quantity,
+            }));
+            payload.batch_number = allocs[0]?.batchNo;
+          } else if (allocs.length === 1) {
+            payload.batch_number = allocs[0].batchNo;
+          } else {
+            payload.batch_number = String(it.batch_number ?? '').trim() || undefined;
+          }
+          return payload;
+        });
+        await warehouseApi.otherOutbound.update(String(editingOutboundId), {
+          reason_type: standardValues.reason_type,
+          warehouse_id: headerWhId,
+          warehouse_name: headerWhName,
+          pick_department_id: values.pick_department_id ?? undefined,
+          pick_department_code: values.pick_department_code || undefined,
+          pick_department_name: values.pick_department_name || undefined,
+          picker_id: values.picker_id ?? undefined,
+          picker_name: values.picker_name || undefined,
+          pick_date: toApiDateString(values.pick_date),
+          picker_operator_number: String(values.picker_operator_number ?? '').trim() || undefined,
+          customer_id: values.customer_id ?? undefined,
+          customer_name: values.customer_name || undefined,
+          customer_number: values.customer_number || undefined,
+          notes: standardValues.notes,
+          attachments: normalizeDocumentAttachments(standardValues.attachments),
+          items: updateItems,
+        });
+        if (Object.keys(customData).length > 0) {
+          await saveOtherOutboundCustomFieldValues(editingOutboundId, customData);
+        }
+        messageApi.success(t('common.updateSuccess'));
+        resetOtherOutboundFormFieldValues();
+        setCreateModalVisible(false);
+        setEditingOutboundId(null);
+        setEditingOutboundCode('');
+        invalidateMenuBadgeCounts();
+        actionRef.current?.reload();
+        return;
+      }
+
       const created = await warehouseApi.otherOutbound.create({
         outbound_code: standardValues.outbound_code,
         reason_type: standardValues.reason_type,
@@ -1826,10 +1991,13 @@ const OtherOutboundPage: React.FC = () => {
       />
 
       <FormModalTemplate
-        title={t('app.kuaizhizao.otherOutbound.createModal')}
+        title={otherOutboundFormTitle}
         open={createModalVisible}
+        isEdit={editingOutboundId != null}
         onClose={() => {
           setCreateModalVisible(false);
+          setEditingOutboundId(null);
+          setEditingOutboundCode('');
           resetOtherOutboundFormFieldValues();
         }}
         formRef={formRef}
@@ -1853,7 +2021,7 @@ const OtherOutboundPage: React.FC = () => {
               pageCode="kuaizhizao-warehouse-other-outbound"
               name="outbound_code"
               label={t('app.kuaizhizao.otherOutbound.col.outboundCode')}
-              autoGenerateOnCreate={true}
+              autoGenerateOnCreate={editingOutboundId == null}
               showGenerateButton={false}
               context={{}}
             />
@@ -1994,28 +2162,30 @@ const OtherOutboundPage: React.FC = () => {
           required
           requiredMessage={t('app.kuaizhizao.otherOutbound.msg.needValidLines')}
           headerExtra={
-            <Space size={8}>
-              <Button
-                type="default"
-                icon={<PlusOutlined />}
-                onClick={() => {
-                  const next = [
-                    ...(formRef.current?.getFieldValue('items') ?? []),
-                    { ...defaultOutboundItem },
-                  ];
-                  formRef.current?.setFieldsValue({ items: next });
-                }}
-              >
-                {t('common.addDetail')}
-              </Button>
-              <Button
-                type="default"
-                icon={<ShoppingOutlined />}
-                onClick={() => setMaterialPickerOpen(true)}
-              >
-                {t('app.kuaizhizao.common.materialBatchSelect')}
-              </Button>
-            </Space>
+            editingOutboundId == null ? (
+              <Space size={8}>
+                <Button
+                  type="default"
+                  icon={<PlusOutlined />}
+                  onClick={() => {
+                    const next = [
+                      ...(formRef.current?.getFieldValue('items') ?? []),
+                      { ...defaultOutboundItem },
+                    ];
+                    formRef.current?.setFieldsValue({ items: next });
+                  }}
+                >
+                  {t('common.addDetail')}
+                </Button>
+                <Button
+                  type="default"
+                  icon={<ShoppingOutlined />}
+                  onClick={() => setMaterialPickerOpen(true)}
+                >
+                  {t('app.kuaizhizao.common.materialBatchSelect')}
+                </Button>
+              </Space>
+            ) : undefined
           }
           columns={formItemColumns}
           disabledAdd
@@ -2031,17 +2201,6 @@ const OtherOutboundPage: React.FC = () => {
         open={materialPickerOpen}
         onCancel={() => setMaterialPickerOpen(false)}
         onConfirm={appendOtherOutboundItemsFromMaterials}
-      />
-
-      <OutboundHubEditModal
-        open={editModalRecord != null}
-        record={editModalRecord}
-        onClose={() => setEditModalRecord(null)}
-        onSuccess={() => {
-          invalidateMenuBadgeCounts();
-          actionRef.current?.reload();
-          setEditModalRecord(null);
-        }}
       />
 
       {PrintModal}

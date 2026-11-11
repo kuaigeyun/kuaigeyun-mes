@@ -44,6 +44,30 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'other-outbound-full-edit-modal-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-full-edit-modal-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-full-edit-modal-r01.description',
+  },
+  {
+    id: 'inventory-sync-bulk-sql-params-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-sync-bulk-sql-params-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-sync-bulk-sql-params-r01.description',
+  },
+  {
+    id: 'kingdee-consistency-orchestrate-r01',
+    date: '2026-11-12',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-consistency-orchestrate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-consistency-orchestrate-r01.description',
+  },
+  {
     id: 'kingdee-avb-location-align-r01',
     date: '2026-11-12',
     type: 'fix',

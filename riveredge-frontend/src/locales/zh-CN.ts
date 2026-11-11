@@ -21127,6 +21127,9 @@ export default {
   'app.kuaizhizao.otherOutbound.title': '其他出库',
   'app.kuaizhizao.otherOutbound.create': '新建其他出库单',
   'app.kuaizhizao.otherOutbound.createModal': '新建其他出库单',
+  'app.kuaizhizao.otherOutbound.editModal': '编辑其他出库单',
+  'app.kuaizhizao.otherOutbound.msg.editKeepExistingLinesOnly':
+    '编辑时请勿新增明细行；需增行请新建其他出库单',
   'app.kuaizhizao.otherOutbound.detailTitle': '其他出库单详情',
   'app.kuaizhizao.otherOutbound.col.outboundCode': '出库单编号',
   'app.kuaizhizao.otherOutbound.col.reasonType': '原因类型',
@@ -37971,6 +37974,18 @@ export default {
     '企微审批待办卡片审批后自动标注状态',
   'pages.dashboard.updateLog.entries.approval-wecom-dynamic-card-r01.description':
     '手机/任务式审批通过或驳回后，同步更新企微聊天里的待办模板卡为「已通过」「已驳回」「已处理」等；待办卡来源显示「待审批」。须开启消息配置「同步推送审批通知」并配置企微接收消息回调。重启后端后生效。',
+  'pages.dashboard.updateLog.entries.other-outbound-full-edit-modal-r01.title':
+    '其他出库编辑改回完整表单',
+  'pages.dashboard.updateLog.entries.other-outbound-full-edit-modal-r01.description':
+    '列表与详情「编辑」打开与新建相同的完整其他出库弹窗（原因类型、部门客户、明细表仓库/库位/批号等），不再使用出库 Hub 简易编辑。',
+  'pages.dashboard.updateLog.entries.inventory-sync-bulk-sql-params-r01.title':
+    '修复即时库存全量入站批量更新 SQL 占位符',
+  'pages.dashboard.updateLog.entries.inventory-sync-bulk-sql-params-r01.description':
+    '全量灌库存时批量 UPDATE 绑定参数序号与占位符不一致导致入站失败；已对齐 $10–$14。生产需重启后端；develop 合并后请在各环境 deploy。',
+  'pages.dashboard.updateLog.entries.kingdee-consistency-orchestrate-r01.title':
+    '金蝶强一致审计与 sync-from-source 编排',
+  'pages.dashboard.updateLog.entries.kingdee-consistency-orchestrate-r01.description':
+    '仓储报表新增金蝶强一致审计与主数据/即时库存编排接口，红灯单据给出外推与撤回系统路径；定时入站补充仓库仓位关系同步。运维脚本改为只读审计与调同一套服务，不再硬改批次仓位。需重启后端后生效。',
   'pages.dashboard.updateLog.entries.kingdee-avb-location-align-r01.title':
     '出库金蝶可用预检与即时库存按仓位对齐',
   'pages.dashboard.updateLog.entries.kingdee-avb-location-align-r01.description':
