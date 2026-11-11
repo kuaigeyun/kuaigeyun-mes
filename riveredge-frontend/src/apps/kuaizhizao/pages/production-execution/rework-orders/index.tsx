@@ -2384,9 +2384,28 @@ const ReworkOrdersPage: React.FC = () => {
               />
             )}
           </Col>
+          {industryProfileActive && !isEdit && (reworkFormProfile?.rework_path_types?.length ?? 0) > 0 ? (
+            <Col span={12}>
+              <ProFormSelect
+                name="rework_path_type"
+                label={t('app.kuaizhizao.reworkOrder.profilePathType')}
+                rules={[{ required: true, message: t('common.required') }]}
+                options={[...(reworkFormProfile?.rework_path_types || [])]
+                  .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))
+                  .map((item) => ({
+                    value: String(item.code),
+                    label: String(item.label || item.code),
+                  }))}
+              />
+            </Col>
+          ) : null}
         </Row>
         {industryProfileActive ? (
-          <ReworkOrderProfileExtensionFields profile={reworkFormProfile} />
+          <ReworkOrderProfileExtensionFields
+            profile={reworkFormProfile}
+            compactLayout={!isEdit}
+            hidePathSelect={!isEdit}
+          />
         ) : null}
         <ProFormDependency name={['business_type']}>
           {({ business_type }) =>
@@ -2540,56 +2559,60 @@ const ReworkOrdersPage: React.FC = () => {
             ) : null
           }
         </ProFormDependency>
-        <Row gutter={16}>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="planned_start_date"
-              label={t('app.kuaizhizao.reworkOrder.formPlannedStart')}
-              placeholder={t('app.kuaizhizao.reworkOrder.formPlannedStartPlaceholder')}
-              fieldProps={{ showTime: true, style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="planned_end_date"
-              label={t('app.kuaizhizao.reworkOrder.formPlannedEnd')}
-              placeholder={t('app.kuaizhizao.reworkOrder.formPlannedEndPlaceholder')}
-              fieldProps={{ showTime: true, style: { width: '100%' } }}
-            />
-          </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col span={8}>
-            <ProFormDigit
-              name="completed_quantity"
-              label={t('app.kuaizhizao.reworkOrder.formCompletedQty')}
-              placeholder={t('app.kuaizhizao.reworkOrder.formCompletedQty')}
-              initialValue={0}
-              min={0}
-              fieldProps={{ precision: 2 }}
-            />
-          </Col>
-          <Col span={8}>
-            <ProFormDigit
-              name="qualified_quantity"
-              label={t('app.kuaizhizao.reworkOrder.formQualifiedQty')}
-              placeholder={t('app.kuaizhizao.reworkOrder.formQualifiedQty')}
-              initialValue={0}
-              min={0}
-              fieldProps={{ precision: 2 }}
-            />
-          </Col>
-          <Col span={8}>
-            <ProFormDigit
-              name="unqualified_quantity"
-              label={t('app.kuaizhizao.reworkOrder.formUnqualifiedQty')}
-              placeholder={t('app.kuaizhizao.reworkOrder.formUnqualifiedQty')}
-              initialValue={0}
-              min={0}
-              fieldProps={{ precision: 2 }}
-            />
-          </Col>
-        </Row>
+        {!(industryProfileActive && !isEdit) ? (
+          <>
+            <Row gutter={16}>
+              <Col span={12}>
+                <ProFormDatePicker
+                  name="planned_start_date"
+                  label={t('app.kuaizhizao.reworkOrder.formPlannedStart')}
+                  placeholder={t('app.kuaizhizao.reworkOrder.formPlannedStartPlaceholder')}
+                  fieldProps={{ showTime: true, style: { width: '100%' } }}
+                />
+              </Col>
+              <Col span={12}>
+                <ProFormDatePicker
+                  name="planned_end_date"
+                  label={t('app.kuaizhizao.reworkOrder.formPlannedEnd')}
+                  placeholder={t('app.kuaizhizao.reworkOrder.formPlannedEndPlaceholder')}
+                  fieldProps={{ showTime: true, style: { width: '100%' } }}
+                />
+              </Col>
+            </Row>
+            <Row gutter={16}>
+              <Col span={8}>
+                <ProFormDigit
+                  name="completed_quantity"
+                  label={t('app.kuaizhizao.reworkOrder.formCompletedQty')}
+                  placeholder={t('app.kuaizhizao.reworkOrder.formCompletedQty')}
+                  initialValue={0}
+                  min={0}
+                  fieldProps={{ precision: 2 }}
+                />
+              </Col>
+              <Col span={8}>
+                <ProFormDigit
+                  name="qualified_quantity"
+                  label={t('app.kuaizhizao.reworkOrder.formQualifiedQty')}
+                  placeholder={t('app.kuaizhizao.reworkOrder.formQualifiedQty')}
+                  initialValue={0}
+                  min={0}
+                  fieldProps={{ precision: 2 }}
+                />
+              </Col>
+              <Col span={8}>
+                <ProFormDigit
+                  name="unqualified_quantity"
+                  label={t('app.kuaizhizao.reworkOrder.formUnqualifiedQty')}
+                  placeholder={t('app.kuaizhizao.reworkOrder.formUnqualifiedQty')}
+                  initialValue={0}
+                  min={0}
+                  fieldProps={{ precision: 2 }}
+                />
+              </Col>
+            </Row>
+          </>
+        ) : null}
         <ProFormTextArea
           name="rework_reason"
           label={t('app.kuaizhizao.reworkOrder.formReworkReason')}

@@ -4534,6 +4534,94 @@ export default {
     '返工单恢复按部门拆分工作台',
   'pages.dashboard.updateLog.entries.funide-oa-rework-dept-workbench-restore-r01.description':
     '多部门会签返工单的编辑/详情改开部门工作台，不再把物流采购、制造工艺、质量、计划等揉进同一弹窗；新建仅保留发起人区块，其余分区在工作台按节点填报保存。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-view-done-r01.title':
+    '返工办理台可查看已办部门内容',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-view-done-r01.description':
+    '交给下一部门后，左侧点已办节点可只读查看该部门填写内容，方便协作；仅当前节点可保存与下推。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-list-path-r01.title':
+    '返工单列表正确显示 A-A / A-B 路径',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-list-path-r01.description':
+    '列表接口返回返工路径字段，A-B 改型单不再一律显示为 A-A。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-post-approve-fill-r01.title':
+    '返工单领导通过后各部门可继续填报',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-post-approve-fill-r01.description':
+    '会签链未关闭前，计划、仓库、生产入库等节点在领导审批通过后仍可保存本节点字段并交给下一部门，不再误报不可修改。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-seq-badge-r01.title':
+    '返工办理台审批顺序改用徽章',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-seq-badge-r01.description':
+    '会签返工办理台左侧审批顺序的已办、当前、待办改为 filled 徽章，部门与状态左右分开显示。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-unique-soft-delete-r01.title':
+    '返工单提交不再因会签行唯一约束失败',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-unique-soft-delete-r01.description':
+    '发起部门链时改为重建会签节点，并仅对未删除行保持部门唯一，避免提交时报服务器内部错误。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-restart-chain-r01.title':
+    '已提交但未建部门链的返工单可以继续提交',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-restart-chain-r01.description':
+    '会签返工单若审核态已是已提交、部门链还没生成，列表不再把它显示成草稿。再次提交会从销售进入下一部门。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-submit-toolbar-r01.title':
+    '返工单列表补上提交',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-submit-toolbar-r01.description':
+    '草稿返工单在新建旁边增加提交按钮，行操作也改为提交。勾选草稿后提交，单据进入下一部门。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-rewrite-r01.title':
+    '会签返工单按部门链重做',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-rewrite-r01.description':
+    '福尼特返工单改为按客户顺序办理：A-A 与 A-B 分链，提交后进入下一部门，本节点保存后提交或退回，并可指定办理人。列表展示当前节点，不再使用下达报工那套执行状态。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-next-stage-r01.title':
+    '会签返工已提交后可进工作台并提交审核',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-next-stage-r01.description':
+    '销售提交后列表出现工作台入口；各部门在工作台填报后可用提交审核进入领导审批。会签填报期允许保存子表，列表 capabilities 与重复提交按钮已对齐。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-lifecycle-r01.title':
+    '会签返工单提交后执行状态显示已提交',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-lifecycle-r01.description':
+    '多部门会签型提交后业务态仍为草稿，列表执行状态改为按审核提交态展示已提交，并依 capabilities 隐藏重复提交按钮。',
+  'pages.dashboard.updateLog.entries.purchase-order-change-unapply-r01.title':
+    '采购变更单支持撤销生效后再反审核',
+  'pages.dashboard.updateLog.entries.purchase-order-change-unapply-r01.description':
+    '已生效的采购变更单可先「撤销生效」回滚原采购订单并回到已审核，再执行反审核；未撤销生效时反审核会提示先撤销生效。',
+  'pages.dashboard.updateLog.entries.purchase-order-change-apply-pricing-r01.title':
+    '采购变更生效后订单金额同步更新',
+  'pages.dashboard.updateLog.entries.purchase-order-change-apply-pricing-r01.description':
+    '变更单生效写入采购订单时同步含税单价与订单金额，避免改价后订单金额仍为 0 或未刷新。',
+  'pages.dashboard.updateLog.entries.rework-order-code-fr-line-year-r01.title':
+    '返工单号改为 FR 产品线加年流水',
+  'pages.dashboard.updateLog.entries.rework-order-code-fr-line-year-r01.description':
+    '返工单编码按 FR、产品线码、两位年份与三位流水生成，例如产品线 1 在 2026 年为 FR126001。会签与从工单创建均须填写产品线。',
+  'pages.dashboard.updateLog.entries.purchase-pull-open-line-remaining-r01.title':
+    '采购取单按剩余数量开口',
+  'pages.dashboard.updateLog.entries.purchase-pull-open-line-remaining-r01.description':
+    '采购申请/询价转采购订单、收货通知、采购入库与退货等取单，可加载行以剩余数量为准；已建草稿下游即占用数量，下游审核或执行状态不再单独决定能否取单。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-dual-unit-amount-r01.title':
+    '采购入库推金蝶双单位金额守恒',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-dual-unit-amount-r01.description':
+    '外推换算到库存单位后按入库行未税/价税合计反推单价，避免桶换公斤后金额被单价小数位抹掉；本地撤回入库会同步金蝶反审、撤销提交并删除远程单，改单重确认可重新外推。',
+  'pages.dashboard.updateLog.entries.purchase-order-non-gift-price-required-r01.title':
+    '采购订单非赠品单价必填',
+  'pages.dashboard.updateLog.entries.purchase-order-non-gift-price-required-r01.description':
+    '保存或提交采购订单时，非赠品明细的采购单价（含税录入时为含税单价）必须大于 0；单价为 0 会在表单与服务端一并拦截。',
+  'pages.dashboard.updateLog.entries.uni-audit-entity-business-type-resolve-r01.title':
+    '统一审核按业务类型解析审核登记',
+  'pages.dashboard.updateLog.entries.uni-audit-entity-business-type-resolve-r01.description':
+    '返工单、质量投诉等仅在 manifest 按 business_type 声明审核时，提交与审核动作会读取单据业务类型再匹配登记，避免误报未声明可审核。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-commit-api-r01.title':
+    '返工单工作台提交走单据提交接口',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-commit-api-r01.description':
+    '工作台与列表草稿行的提交改为调用统一审核提交，不再误点业务一键提交审核，避免销售发起时仍提示须填写返工排位策划。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-commit-gate-r01.title':
+    '返工单发起人提交不再卡制造排位',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-commit-gate-r01.description':
+    '多部门会签在销售等工作台点提交时不再要求排位策划与报废；制造排位、报废与采购到位时间在提交审核前按节点校验。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-release-gate-r01.title':
+    '返工单会签型不再显示下达',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-release-gate-r01.description':
+    '多部门会签单隐藏工序路线下达，改走工作台与会签；简化执行无原工单工序线时亦不再误开下达按钮。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-create-modal-compact-r01.title':
+    '返工单新建弹窗排版收敛',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-create-modal-compact-r01.description':
+    '行业会签新建去掉分段小标题与计划完工数量区，发起人字段并入连续两列栅格；产品线码与返工路径同一行，单号保存后由系统按 FR 规则生成。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-l06-align-r02.title':
+    '返工单对齐专项设计全流程',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-l06-align-r02.description':
+    '新建默认多部门会签且仅填发起人字段，单号按 FR 产品线年流水生成；工作台可维护物料到位、排位策划与报废，列表支持申请人料号数量是否入库筛选与导出。',
   'pages.dashboard.updateLog.entries.funide-oa-uni-material-select-r01.title':
     '福尼特OA物料选择统一为标准物料选择器',
   'pages.dashboard.updateLog.entries.funide-oa-uni-material-select-r01.description':
@@ -10279,6 +10367,8 @@ export default {
   'app.kuaizhizao.reworkOrder.colProductName': '产品名称',
   'app.kuaizhizao.reworkOrder.colReworkReason': '返工原因',
   'app.kuaizhizao.reworkOrder.colQuantity': '返工数量',
+  'app.kuaizhizao.reworkOrder.colQuantityMin': '数量起',
+  'app.kuaizhizao.reworkOrder.colQuantityMax': '数量止',
   'app.kuaizhizao.reworkOrder.colReworkType': '返工类型',
   'app.kuaizhizao.reworkOrder.colStartOperation': '返工起始工序',
   'app.kuaizhizao.reworkOrder.colWorkshop': '车间',
@@ -11177,6 +11267,7 @@ export default {
   'app.kuaizhizao.purchaseOrderChange.toolbar.submitReview': '提交审核',
   'app.kuaizhizao.purchaseOrderChange.toolbar.submitReviewNotAllowed': '仅已提交的采购变更单可提交审核',
   'app.kuaizhizao.purchaseOrderChange.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.purchaseOrderChange.toolbar.withdrawApply': '撤销生效',
   'app.kuaizhizao.purchaseOrderChange.toolbar.revoke': '反审核',
   'app.kuaizhizao.purchaseOrderChange.created': '已创建变更单 {{code}}',
   'app.kuaizhizao.purchaseOrderChange.impactPreviewFailed': '影响预览失败',
@@ -11214,10 +11305,12 @@ export default {
   'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.withdraw_submit.not_pending': '仅待审核状态可撤回',
   'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.approve.not_pending': '仅待审核状态可审批',
   'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.revoke_approval.not_allowed': '当前状态不可撤销审核',
-  'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.revoke_approval.applied': '已生效的采购变更单不可撤销审核',
+  'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.revoke_approval.applied': '请先撤销生效后再反审核',
   'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.apply.not_audited': '变更单未审核通过，无法生效',
+  'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.withdraw_apply.not_applied': '仅已生效的采购变更单可撤销生效',
   'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.reopen.not_supported': '采购变更单不支持重新编辑',
   'app.kuaizhizao.purchaseOrderChange.applySuccess': '变更已生效',
+  'app.kuaizhizao.purchaseOrderChange.unapplySuccess': '已撤销生效，可再反审核',
   'app.kuaizhizao.purchaseOrderChange.applyConfirm': '变更确认',
   'app.kuaizhizao.purchaseArrival.delayReason.other': '其他',
   'app.kuaizhizao.purchaseArrival.delayReason.paymentDelay': '付款延误',
@@ -14362,6 +14455,10 @@ export default {
   'app.kuaizhizao.purchaseOrder.form.attachments': '附件',
   'app.kuaizhizao.purchaseOrder.form.notesPlaceholder': '请输入备注信息',
   'app.kuaizhizao.purchaseOrder.form.gteZero': '≥0',
+  'app.kuaizhizao.purchaseOrder.form.nonGiftUnitPriceRequired':
+    '非赠品明细须填写大于 0 的采购单价',
+  'app.kuaizhizao.purchaseOrder.lineNonGiftUnitPriceRequired':
+    '第 {{row}} 行非赠品须填写大于 0 的采购单价',
   'app.kuaizhizao.purchaseOrder.importItemsTitle': '导入采购明细',
   'app.kuaizhizao.purchaseOrder.importItems.materialCode': '物料编码',
   'app.kuaizhizao.purchaseOrder.importItems.spec': '规格',

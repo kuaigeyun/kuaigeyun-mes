@@ -227,6 +227,7 @@ class PurchaseOrderChangeCapabilities(BaseModel):
     approve: ActionCapability
     revoke_approval: ActionCapability
     apply: ActionCapability
+    withdraw_apply: ActionCapability
     preview_impact: ActionCapability
     print: ActionCapability
     reopen: ActionCapability
@@ -751,8 +752,9 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "purchase_order_change.withdraw_submit.not_pending": "仅已提交可撤销提交，仅待审核可撤回审核",
     "purchase_order_change.approve.not_pending": "仅待审核状态可审批",
     "purchase_order_change.revoke_approval.not_allowed": "当前状态不可撤销审核",
-    "purchase_order_change.revoke_approval.applied": "已生效的采购变更单不可撤销审核",
+    "purchase_order_change.revoke_approval.applied": "请先撤销生效后再反审核",
     "purchase_order_change.apply.not_audited": "变更单未审核通过，无法生效",
+    "purchase_order_change.withdraw_apply.not_applied": "仅已生效的采购变更单可撤销生效",
     "purchase_order_change.reopen.not_supported": "采购变更单不支持重新编辑",
     "receipt_notice.update.not_pending": "只能更新待收货状态的通知单",
     "receipt_notice.delete.not_pending": "只能删除待收货状态的通知单",
@@ -856,6 +858,8 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "rework_order.revoke_approval.not_allowed": "仅审核通过且未下达的返工单可反审核",
     "rework_order.release.not_draft": "仅草稿态返工单可下达",
     "rework_order.release.awaiting_approval": "会签型返工单须审核通过后方可下达",
+    "rework_order.release.signoff_workflow": "多部门会签返工单请在工作台提交与会签，不走工序路线下达",
+    "rework_order.release.no_route": "简化执行须关联原工单并配置工序路线后方可下达",
 
     "rework_order.execute.not_allowed": "当前状态不可报工",
     "rework_order.execute.awaiting_decision": "当前工序已完成，请选择下一工序或申请完修",

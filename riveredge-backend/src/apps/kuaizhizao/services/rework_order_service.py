@@ -74,6 +74,7 @@ from core.services.application.industry_extension_runtime_service import (
     IndustryExtensionRuntimeService,
 )
 from apps.kuaizhizao.services.document_action_policy.rework_order import (
+    _signoff_flow_active,
     capability_kwargs_from_context,
     derive_rework_order_capabilities,
 )
@@ -624,6 +625,19 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             **capability_kwargs_from_context(ctx),
         )
         resp.capabilities = caps
+        payload = getattr(rework_order, "extension_payload", None) or {}
+        if not isinstance(payload, dict):
+            payload = {}
+        resp.rework_path_type = self._rework_path_type_from_payload(payload)
+        if isinstance(resp, ReworkOrderListResponse):
+            resp.need_warehouse_in = getattr(rework_order, "need_warehouse_in", None)
+        flow = payload.get("signoff_flow")
+        if isinstance(flow, dict):
+            resp.current_node_key = flow.get("current_node_key")
+            resp.current_node_name = flow.get("current_node_name")
+            entered = str(flow.get("node_entered_at") or "")[:10]
+            today = today_site_str()[:10] if entered else ""
+            resp.signoff_overdue = bool(entered and today and entered < today and flow.get("current_node_key") not in {"", "closed"})
         if isinstance(resp, ReworkOrderResponse):
             items = await build_operation_items(tenant_id, rework_order)
             resp.rework_operations = [ReworkOrderOperationItem.model_validate(i) for i in items]
@@ -910,12 +924,19 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
 
         # 编码生成、校验、用户信息查询均放在事务外，避免长事务与嵌套事务
         if not rework_order_data.code:
-            today = today_site_str()
-            code = await self.generate_code(
-                tenant_id=tenant_id,
-                code_type="REWORK_ORDER_CODE",
-                prefix=f"返工-{today}"
-            )
+            plc = (getattr(rework_order_data, "product_line_code", None) or "").strip()
+            bt = str(getattr(rework_order_data, "business_type", None) or "").strip().lower()
+            if plc:
+                # 规则真源：FR + 产品线 + YY + 3 位流水；须把产品线传入 context
+                code = await self.generate_code(
+                    tenant_id=tenant_id,
+                    code_type="REWORK_ORDER_CODE",
+                    product_line_code=plc,
+                )
+            elif is_signoff_rework_business(bt):
+                raise ValidationError("会签型返工单须填写产品线码以生成 FR 单号")
+            else:
+                raise ValidationError("返工单须填写产品线码以生成 FR 单号")
         else:
             code = rework_order_data.code
             existing = await ReworkOrder.filter(
@@ -1165,17 +1186,13 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         if original_work_order.status not in ["completed", "in_progress"]:
             raise BusinessLogicError(f"只有已完成或进行中的工单才能创建返工单，当前工单状态: {original_work_order.status}")
 
-        existing_count = await ReworkOrder.filter(
-            tenant_id=tenant_id,
-            original_work_order_id=work_order_id,
-            deleted_at__isnull=True
-        ).count()
-        sequence = existing_count + 1
-
+        plc = (getattr(request_data, "product_line_code", None) or "").strip()
+        if not plc:
+            raise ValidationError("返工单须填写产品线码以生成 FR 单号")
         code = await self.generate_code(
             tenant_id=tenant_id,
             code_type="REWORK_ORDER_CODE",
-            prefix=f"返工-{original_work_order.code}-{sequence:03d}"
+            product_line_code=plc,
         )
 
         start_op_id = request_data.start_work_order_operation_id
@@ -1350,6 +1367,11 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         planned_start_to: Optional[date] = None,
         created_start_date: Optional[date] = None,
         created_end_date: Optional[date] = None,
+        created_by: Optional[int] = None,
+        product_code: Optional[str] = None,
+        quantity_min: Optional[Decimal] = None,
+        quantity_max: Optional[Decimal] = None,
+        need_warehouse_in: Optional[bool] = None,
         assigned_worker_id: Optional[int] = None,
         order_by: Optional[str] = None,
     ) -> Dict[str, Any]:
@@ -1437,6 +1459,22 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             query = query.filter(created_at__gte=datetime.combine(created_start_date, time.min))
         if created_end_date is not None:
             query = query.filter(created_at__lte=datetime.combine(created_end_date, time.max))
+        if created_by is not None:
+            try:
+                cb = int(created_by)
+            except (TypeError, ValueError):
+                cb = 0
+            if cb > 0:
+                query = query.filter(created_by=cb)
+        pc = (product_code or "").strip()
+        if pc:
+            query = query.filter(product_code__icontains=pc)
+        if quantity_min is not None:
+            query = query.filter(quantity__gte=quantity_min)
+        if quantity_max is not None:
+            query = query.filter(quantity__lte=quantity_max)
+        if need_warehouse_in is not None:
+            query = query.filter(need_warehouse_in=bool(need_warehouse_in))
 
         total = await query.count()
         order_clause = order_by if order_by else "-created_at"
@@ -1488,7 +1526,7 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             deleted_at__isnull=True,
         ).all()
         if not mats:
-            return
+            raise ValidationError("会签型返工须先维护物料需求行，并由采购填写物料到位时间")
         missing = [m for m in mats if not m.required_at]
         if missing:
             codes = ", ".join(
@@ -1496,6 +1534,49 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             )
             suffix = f" 等 {len(missing)} 行" if len(missing) > 5 else ""
             raise ValidationError(f"采购会签须填写物料分项到位时间：{codes}{suffix}")
+
+    async def validate_signoff_commit_readiness(
+        self, tenant_id: int, rework_order_id: int, rework_order: Any
+    ) -> None:
+        """会签型发起人「提交」：仅头表必填；制造排位/报废/采购到位在各部门工作台填报后再校验。"""
+        bt = str(getattr(rework_order, "business_type", None) or "").strip().lower()
+        if not is_signoff_rework_business(bt):
+            return
+        if not str(getattr(rework_order, "rework_reason", None) or "").strip():
+            raise ValidationError("提交前须填写返工原因")
+
+    async def validate_signoff_submit_readiness(
+        self, tenant_id: int, rework_order_id: int, rework_order: Any
+    ) -> None:
+        """会签型「提交审核」前：A-B 研发差异、制造排位策划、报废确认。"""
+        bt = str(getattr(rework_order, "business_type", None) or "").strip().lower()
+        if not is_signoff_rework_business(bt):
+            return
+        path_type = self._rework_path_type_from_payload(
+            getattr(rework_order, "extension_payload", None)
+        )
+        if path_type == "ab":
+            payload = getattr(rework_order, "extension_payload", None) or {}
+            if not isinstance(payload, dict):
+                payload = {}
+            required_rd_keys = ("target_product_code", "rd_material_diff")
+            blank = [k for k in required_rd_keys if not str(payload.get(k) or "").strip()]
+            if blank:
+                raise ValidationError("A-B 返工须填写目标型号与研发料号差异说明")
+        plan_count = await ReworkOrderPositionPlan.filter(
+            tenant_id=tenant_id,
+            rework_order_id=rework_order_id,
+            deleted_at__isnull=True,
+        ).count()
+        if plan_count < 1:
+            raise ValidationError("会签型返工须至少填写一行返工排位策划")
+        scrap_count = await ReworkOrderScrapLine.filter(
+            tenant_id=tenant_id,
+            rework_order_id=rework_order_id,
+            deleted_at__isnull=True,
+        ).count()
+        if not bool(getattr(rework_order, "no_scrap_confirmed", False)) and scrap_count < 1:
+            raise ValidationError("会签型返工须勾选「无报废确认」或至少填写一行报废明细")
 
     async def update_rework_order(
         self,
@@ -1557,11 +1638,36 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
                     )
                 return await self.get_rework_order_by_id(tenant_id, rework_order_id)
 
-            if rework_order.status != "draft":
-                raise BusinessLogicError("仅草稿态返工单允许修改")
             from apps.kuaizhizao.constants import is_submitted_status
 
-            if is_submitted_status(review) or review not in (
+            bt = str(getattr(rework_order, "business_type", None) or "").strip().lower()
+            # 与 capabilities 一致：部门链进行中（含领导已通过后）允许本节点填报
+            signoff_fill = (
+                rework_order.status == "draft"
+                and is_signoff_rework_business(bt)
+                and _signoff_flow_active(rework_order)
+            )
+            if signoff_fill:
+                frozen_keys = frozenset(
+                    {
+                        "code",
+                        "product_id",
+                        "product_code",
+                        "product_name",
+                        "quantity",
+                        "rework_type",
+                        "business_type",
+                        "product_line_code",
+                        "original_work_order_id",
+                        "original_work_order_uuid",
+                    }
+                )
+                blocked = [k for k in update_data if k in frozen_keys]
+                if blocked:
+                    raise BusinessLogicError("已提交后会签填报期不可修改单号、产品与数量等发起信息")
+            elif rework_order.status != "draft":
+                raise BusinessLogicError("仅草稿态返工单允许修改")
+            elif is_submitted_status(review) or review not in (
                 "",
                 "草稿",
                 "draft",
@@ -2025,19 +2131,60 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         )
 
         rework_order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
+        if is_signoff_rework_business(getattr(rework_order, "business_type", None)):
+            from apps.kuaizhizao.services.rework_signoff_orchestrator import ReworkSignoffOrchestrator
+
+            orchestrator = ReworkSignoffOrchestrator(self)
+            already_submitted = is_submitted_status(rework_order.review_status)
+            has_flow = bool(orchestrator._flow(rework_order))
+            if already_submitted and has_flow:
+                return await self.get_rework_order_by_id(tenant_id, rework_order_id)
+            # 早先的提交只把审核态写成已提交，没有建部门链。业务态仍是草稿时，这次提交补上链条。
+            chain_not_started = (
+                already_submitted
+                and not has_flow
+                and str(rework_order.status or "").strip() == "draft"
+            )
+            if not chain_not_started:
+                assert_rework_order_capability(rework_order, "submit")
+            await orchestrator.start(tenant_id, rework_order, submitted_by)
+            return await self.get_rework_order_by_id(tenant_id, rework_order_id)
         if is_submitted_status(rework_order.review_status):
             return await self.get_rework_order_by_id(tenant_id, rework_order_id)
         assert_rework_order_capability(rework_order, "submit")
-        scrap_count = await ReworkOrderScrapLine.filter(
-            tenant_id=tenant_id, rework_order_id=rework_order_id, deleted_at__isnull=True
-        ).count()
-        if not bool(getattr(rework_order, "no_scrap_confirmed", False)) and scrap_count < 1:
-            raise ValidationError("会签型返工须勾选「无报废确认」或至少填写一行报废明细")
+        await self.validate_signoff_commit_readiness(tenant_id, rework_order_id, rework_order)
         user_info = await self.get_user_info(submitted_by)
         rework_order.review_status = DocumentStatus.SUBMITTED
         rework_order.updated_by = submitted_by
         rework_order.updated_by_name = user_info["name"]
         await rework_order.save()
+        return await self.get_rework_order_by_id(tenant_id, rework_order_id)
+
+    async def complete_signoff_node(
+        self, tenant_id: int, rework_order_id: int, actor_id: int, notes: Optional[str] = None
+    ) -> ReworkOrderResponse:
+        from apps.kuaizhizao.services.rework_signoff_orchestrator import ReworkSignoffOrchestrator
+
+        order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
+        await ReworkSignoffOrchestrator(self).complete(tenant_id, order, actor_id, notes)
+        return await self.get_rework_order_by_id(tenant_id, rework_order_id)
+
+    async def return_signoff_node(
+        self, tenant_id: int, rework_order_id: int, actor_id: int, notes: str
+    ) -> ReworkOrderResponse:
+        from apps.kuaizhizao.services.rework_signoff_orchestrator import ReworkSignoffOrchestrator
+
+        order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
+        await ReworkSignoffOrchestrator(self).return_node(tenant_id, order, actor_id, notes)
+        return await self.get_rework_order_by_id(tenant_id, rework_order_id)
+
+    async def assign_signoff_node(
+        self, tenant_id: int, rework_order_id: int, dept_code: str, user_id: int, actor_id: int
+    ) -> ReworkOrderResponse:
+        from apps.kuaizhizao.services.rework_signoff_orchestrator import ReworkSignoffOrchestrator
+
+        order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
+        await ReworkSignoffOrchestrator(self).assign(tenant_id, order, dept_code, user_id, actor_id)
         return await self.get_rework_order_by_id(tenant_id, rework_order_id)
 
     async def submit_rework_order_for_review(
@@ -2064,11 +2211,7 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         bt = str(getattr(rework_order, "business_type", None) or "").strip().lower()
         if not is_signoff_rework_business(bt):
             raise BusinessLogicError("仅会签型/库存验证返工单需要提交审核；简化执行请直接下达")
-        scrap_count = await ReworkOrderScrapLine.filter(
-            tenant_id=tenant_id, rework_order_id=rework_order_id, deleted_at__isnull=True
-        ).count()
-        if not bool(getattr(rework_order, "no_scrap_confirmed", False)) and scrap_count < 1:
-            raise ValidationError("会签型返工须勾选「无报废确认」或至少填写一行报废明细")
+        await self.validate_signoff_submit_readiness(tenant_id, rework_order_id, rework_order)
         return await self._enter_rework_order_review(
             tenant_id, rework_order_id, submitted_by, rework_order
         )

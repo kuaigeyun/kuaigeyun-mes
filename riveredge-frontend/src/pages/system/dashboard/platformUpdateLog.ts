@@ -44,6 +44,65 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-receipt-kingdee-dual-unit-amount-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-dual-unit-amount-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-dual-unit-amount-r01.description',
+  },
+  {
+    id: 'rework-order-code-fr-line-year-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.rework-order-code-fr-line-year-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.rework-order-code-fr-line-year-r01.description',
+  },
+
+  {
+    id: 'purchase-pull-open-line-remaining-r01',
+    date: '2026-11-11',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-pull-open-line-remaining-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-pull-open-line-remaining-r01.description',
+  },
+  {
+    id: 'purchase-order-change-apply-pricing-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-change-apply-pricing-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-change-apply-pricing-r01.description',
+  },
+  {
+    id: 'purchase-order-change-unapply-r01',
+    date: '2026-11-11',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-change-unapply-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-change-unapply-r01.description',
+  },
+  {
+    id: 'purchase-order-non-gift-price-required-r01',
+    date: '2026-11-11',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-order-non-gift-price-required-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-non-gift-price-required-r01.description',
+  },
+  {
+    id: 'uni-audit-entity-business-type-resolve-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-audit-entity-business-type-resolve-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-audit-entity-business-type-resolve-r01.description',
+  },
+  {
     id: 'kuaioa-annual-stats-table-height-r01',
     date: '2026-11-11',
     type: 'improvement',

@@ -150,7 +150,10 @@ def resolve_kuaizhizao_module_action(
             return "submit"
         if any(k in p for k in ("/revoke", "/cancel", "/withdraw")):
             return "revoke"
-        if any(k in p for k in ("/execute", "/confirm", "/checkin", "/checkout", "/apply")):
+        if any(
+            k in p
+            for k in ("/execute", "/confirm", "/checkin", "/checkout", "/unapply", "/apply")
+        ):
             return "execute"
         return "create"
     raise ValueError(f"Kuaizhizao: unsupported HTTP method {method!r} for path {path!r}")

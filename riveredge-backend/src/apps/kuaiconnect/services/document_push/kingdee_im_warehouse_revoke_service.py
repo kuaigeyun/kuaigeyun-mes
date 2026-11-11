@@ -248,9 +248,52 @@ async def _operate_chain(
             )
         except BusinessLogicError as exc:
             wrapped = f"金蝶{spec.doc_label}{label}失败：{exc}"
+            detail_text = str(exc)
             if slot == "unsubmit" and is_cosmic_batch_unsubmit_http_404(exc):
                 logger.warning(
                     "{}撤回跳过苍穹 batchUnsubmit（HTTP 404）：bill_no={} detail={}",
+                    spec.doc_label,
+                    bill_no,
+                    wrapped,
+                )
+                continue
+            # 暂存/已删时撤销提交会报「必须是已提交」或未找到——跳过继续删单
+            if slot == "unsubmit" and (
+                "必须是已提交" in detail_text
+                or "已提交才能撤销" in detail_text
+                or "未查找" in detail_text
+                or "未找到" in detail_text
+                or "不存在" in detail_text
+            ):
+                logger.warning(
+                    "{}撤回跳过苍穹 batchUnsubmit：bill_no={} detail={}",
+                    spec.doc_label,
+                    bill_no,
+                    wrapped,
+                )
+                continue
+            if slot == "withdraw" and (
+                "必须是已审核" in detail_text
+                or "已审核才能" in detail_text
+                or "不存在" in detail_text
+                or "未查找" in detail_text
+                or "unaudit" in detail_text.lower()
+            ):
+                logger.warning(
+                    "{}撤回跳过苍穹 batchUnaudit：bill_no={} detail={}",
+                    spec.doc_label,
+                    bill_no,
+                    wrapped,
+                )
+                continue
+            if slot == "delete" and (
+                "不存在" in detail_text
+                or "未找到" in detail_text
+                or "未查找" in detail_text
+                or "已删除" in detail_text
+            ):
+                logger.warning(
+                    "{}撤回跳过苍穹 batchDelete（远程已无单）：bill_no={} detail={}",
                     spec.doc_label,
                     bill_no,
                     wrapped,

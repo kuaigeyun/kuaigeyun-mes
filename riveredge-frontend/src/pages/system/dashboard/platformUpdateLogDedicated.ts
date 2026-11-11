@@ -9,6 +9,153 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'funide-oa-rework-signoff-view-done-r01',
+    date: '2026-11-11',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-view-done-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-view-done-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-signoff-list-path-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-list-path-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-list-path-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-signoff-post-approve-fill-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-post-approve-fill-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-post-approve-fill-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-signoff-seq-badge-r01',
+    date: '2026-11-11',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-seq-badge-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-seq-badge-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-signoff-unique-soft-delete-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-unique-soft-delete-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-unique-soft-delete-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-signoff-restart-chain-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-restart-chain-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-restart-chain-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-signoff-submit-toolbar-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-submit-toolbar-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-submit-toolbar-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-signoff-rewrite-r01',
+    date: '2026-11-11',
+    type: 'major',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-rewrite-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-rewrite-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-signoff-next-stage-r01',
+    date: '2026-11-11',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-next-stage-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-next-stage-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-signoff-lifecycle-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-lifecycle-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-lifecycle-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-workbench-commit-api-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-commit-api-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-commit-api-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-commit-gate-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-commit-gate-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-commit-gate-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-release-gate-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-release-gate-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-release-gate-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-create-modal-compact-r01',
+    date: '2026-11-11',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-create-modal-compact-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-create-modal-compact-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-l06-align-r02',
+    date: '2026-11-11',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-l06-align-r02.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-l06-align-r02.description',
+  },
+  {
     id: 'funide-oa-bom-collab-workbench-edit-r01',
     date: '2026-11-10',
     type: 'fix',

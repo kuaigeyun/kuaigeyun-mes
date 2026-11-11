@@ -5,6 +5,8 @@
 """
 
 from typing import List, Optional, Dict, Any
+
+from pydantic import BaseModel
 from datetime import date, datetime
 from fastapi import APIRouter, Depends, Query, status as http_status, HTTPException, Body, Request
 from fastapi.encoders import jsonable_encoder
@@ -1689,6 +1691,11 @@ async def list_rework_orders(
     planned_start_to: Optional[date] = Query(None, description="计划开始日期止"),
     created_start_date: Optional[date] = Query(None, description="创建日期起"),
     created_end_date: Optional[date] = Query(None, description="创建日期止"),
+    created_by: Optional[int] = Query(None, description="申请人（创建人）ID"),
+    product_code: Optional[str] = Query(None, description="产品/物料代码（模糊）"),
+    quantity_min: Optional[float] = Query(None, description="返工数量下限"),
+    quantity_max: Optional[float] = Query(None, description="返工数量上限"),
+    need_warehouse_in: Optional[bool] = Query(None, description="是否入库"),
     assigned_worker_id: Optional[int] = Query(
         None, description="指派员工ID（本人派工 + 所在班组被指派）"
     ),
@@ -1724,6 +1731,11 @@ async def list_rework_orders(
         planned_start_to=planned_start_to,
         created_start_date=created_start_date,
         created_end_date=created_end_date,
+        created_by=created_by,
+        product_code=product_code,
+        quantity_min=quantity_min,
+        quantity_max=quantity_max,
+        need_warehouse_in=need_warehouse_in,
         assigned_worker_id=assigned_worker_id,
         order_by=safe_order_by,
     )
@@ -1897,6 +1909,65 @@ async def submit_rework_order_endpoint(
         tenant_id=tenant_id,
         rework_order_id=rework_order_id,
         submitted_by=current_user.id,
+    )
+
+
+class ReworkSignoffActBody(BaseModel):
+    notes: Optional[str] = None
+    dept_code: Optional[str] = None
+    user_id: Optional[int] = None
+
+
+@router.post(
+    "/rework-orders/{rework_order_id}/signoff/complete",
+    response_model=ReworkOrderResponse,
+    summary="Complete current signoff node",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:rework-order:update"))],
+)
+async def complete_rework_signoff_node(
+    rework_order_id: int,
+    body: ReworkSignoffActBody = ReworkSignoffActBody(),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> ReworkOrderResponse:
+    return await ReworkOrderService().complete_signoff_node(
+        tenant_id, rework_order_id, current_user.id, body.notes
+    )
+
+
+@router.post(
+    "/rework-orders/{rework_order_id}/signoff/return",
+    response_model=ReworkOrderResponse,
+    summary="Return signoff to previous node",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:rework-order:update"))],
+)
+async def return_rework_signoff_node(
+    rework_order_id: int,
+    body: ReworkSignoffActBody,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> ReworkOrderResponse:
+    return await ReworkOrderService().return_signoff_node(
+        tenant_id, rework_order_id, current_user.id, body.notes or ""
+    )
+
+
+@router.post(
+    "/rework-orders/{rework_order_id}/signoff/assign",
+    response_model=ReworkOrderResponse,
+    summary="Assign signoff node owner",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:rework-order:update"))],
+)
+async def assign_rework_signoff_node(
+    rework_order_id: int,
+    body: ReworkSignoffActBody,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> ReworkOrderResponse:
+    if not body.dept_code or not body.user_id:
+        raise ValidationError("须指定节点与办理人")
+    return await ReworkOrderService().assign_signoff_node(
+        tenant_id, rework_order_id, body.dept_code, body.user_id, current_user.id
     )
 
 

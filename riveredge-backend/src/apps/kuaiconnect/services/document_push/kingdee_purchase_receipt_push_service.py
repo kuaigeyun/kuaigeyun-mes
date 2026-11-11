@@ -252,13 +252,7 @@ def build_kingdee_purchase_receipt_model(
             entry["expirydate"] = _date_string(item.expiry_date)
         if item.notes:
             entry["entrycomment"] = str(item.notes)
-        # 提交/审核要求明细金额、税率；行税率优先，行无则头表；0% 原样推送，不用配置兜底
-        price = _to_float(item.unit_price)
-        if price <= 0:
-            price = _to_float(config.get("default_price"))
-        if price <= 0:
-            price = 1.0
-        amount = _to_float(item.total_amount) or round(price * qty, 4)
+        # 价税以入库行金额为真源；库存单位数量换算后由金额反推单价，禁止用单据单位单价×库存数量重算。
         raw_tax = getattr(item, "tax_rate", None)
         if raw_tax is None:
             raw_tax = getattr(receipt, "tax_rate", None)
@@ -272,8 +266,56 @@ def build_kingdee_purchase_receipt_model(
                 f"采购入库明细税率 {taxrate} 无法对应金蝶税率编码：{label}"
             )
         taxrateid = f"V{int(taxrate)}"
-        priceandtax = round(price * (1 + taxrate / 100.0), 6)
-        amountandtax = round(amount * (1 + taxrate / 100.0), 4)
+        amount = _to_float(getattr(item, "total_amount", None))
+        amountandtax = _to_float(getattr(item, "net_amount", None))
+        if amount <= 0 or amountandtax <= 0:
+            from apps.kuaizhizao.utils.document_line_amounts import (
+                calc_document_amounts_from_excl_total,
+                calc_document_line_amounts,
+            )
+
+            doc_qty = _to_float(getattr(item, "receipt_quantity", None)) or qty
+            display_raw = getattr(item, "display_unit_price", None)
+            header_price_type = str(getattr(receipt, "price_type", None) or "tax_exclusive")
+            if display_raw is not None and doc_qty > 0:
+                excl, _tax, incl = calc_document_line_amounts(
+                    Decimal(str(doc_qty)),
+                    Decimal(str(display_raw)),
+                    Decimal(str(taxrate)),
+                    "tax_inclusive"
+                    if header_price_type == "tax_inclusive"
+                    else "tax_exclusive",
+                )
+                if amount <= 0:
+                    amount = float(excl)
+                if amountandtax <= 0:
+                    amountandtax = float(incl)
+            if amount <= 0:
+                unit = _to_float(item.unit_price)
+                if unit <= 0:
+                    unit = _to_float(config.get("default_price"))
+                if unit <= 0:
+                    unit = 1.0
+                amount = round(unit * doc_qty, 4)
+            if amountandtax <= 0 and amount > 0:
+                _excl, _tax, incl = calc_document_amounts_from_excl_total(
+                    amount, taxrate
+                )
+                amountandtax = float(incl)
+        amount = round(amount, 4)
+        amountandtax = round(amountandtax, 4)
+        if qty > 0 and amount > 0:
+            price = round(amount / qty, 6)
+        else:
+            price = _to_float(item.unit_price)
+            if price <= 0:
+                price = _to_float(config.get("default_price"))
+            if price <= 0:
+                price = 1.0
+        if qty > 0 and amountandtax > 0:
+            priceandtax = round(amountandtax / qty, 6)
+        else:
+            priceandtax = round(price * (1 + taxrate / 100.0), 6)
         entry["price"] = price
         entry["amount"] = amount
         entry["taxrate"] = taxrate

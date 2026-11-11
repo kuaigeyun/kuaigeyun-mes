@@ -9,7 +9,10 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field, ConfigDict
 from decimal import Decimal
 
-from apps.kuaizhizao.services.document_action_policy.types import ActionCapability
+from apps.kuaizhizao.services.document_action_policy.types import (
+    ActionCapability,
+    ReworkOrderCapabilities,
+)
 
 
 class ReworkOrderBase(BaseModel):
@@ -149,26 +152,6 @@ class ReworkOrderOperationItem(BaseModel):
     assigned_team_name: Optional[str] = Field(None, description="指派班组名称")
 
 
-class ReworkOrderCapabilities(BaseModel):
-    """返工单业务态 capabilities"""
-    update: ActionCapability
-    delete: ActionCapability
-    release: ActionCapability
-    execute: ActionCapability
-    assign: ActionCapability
-    advance_next: ActionCapability
-    request_complete: ActionCapability
-    quality_release: ActionCapability
-    finance_sign: ActionCapability
-    pqc_check: ActionCapability
-    oqc_notify: ActionCapability
-    close: ActionCapability
-    cancel: ActionCapability
-    hold: ActionCapability
-    resume: ActionCapability
-    print: ActionCapability
-
-
 class ReworkOrderAssignRequest(BaseModel):
     """返工单指派人员/班组"""
     assigned_worker_ids: Optional[List[int]] = Field(
@@ -301,6 +284,10 @@ class ReworkOrderResponse(ReworkOrderBase):
     position_plans: Optional[List[ReworkOrderPositionPlanItem]] = Field(None, description="排位策划")
     signoffs: Optional[List[ReworkOrderSignoffItem]] = Field(None, description="会签行")
     capabilities: Optional[ReworkOrderCapabilities] = Field(None, description="业务态 capabilities")
+    current_node_key: Optional[str] = Field(None, description="会签当前节点")
+    current_node_name: Optional[str] = Field(None, description="会签当前节点名称")
+    signoff_overdue: bool = Field(False, description="当前节点已跨日未办")
+    rework_path_type: Optional[str] = Field(None, description="返工路径 aa/ab")
 
 
 class ReworkOrderListResponse(BaseModel):
@@ -335,6 +322,7 @@ class ReworkOrderListResponse(BaseModel):
     start_operation_code: Optional[str] = Field(None, description="起始工序编码")
     start_operation_name: Optional[str] = Field(None, description="起始工序名称")
     status: str
+    review_status: Optional[str] = Field(None, description="审核状态")
     planned_start_date: Optional[datetime]
     planned_end_date: Optional[datetime]
     work_center_name: Optional[str]
@@ -348,6 +336,11 @@ class ReworkOrderListResponse(BaseModel):
     updated_by_name: Optional[str] = None
     lifecycle: Optional[dict] = Field(None, description="生命周期")
     capabilities: Optional[ReworkOrderCapabilities] = Field(None, description="业务态 capabilities")
+    current_node_key: Optional[str] = Field(None, description="会签当前节点")
+    current_node_name: Optional[str] = Field(None, description="会签当前节点名称")
+    signoff_overdue: bool = Field(False, description="当前节点已跨日未办")
+    rework_path_type: Optional[str] = Field(None, description="返工路径 aa/ab")
+    need_warehouse_in: Optional[bool] = Field(None, description="是否入库")
 
 
 class ReworkOrderFromWorkOrderRequest(BaseModel):
