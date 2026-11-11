@@ -4619,6 +4619,14 @@ export default {
     '采购取单按剩余数量开口',
   'pages.dashboard.updateLog.entries.purchase-pull-open-line-remaining-r01.description':
     '采购申请/询价转采购订单、收货通知、采购入库与退货等取单，可加载行以剩余数量为准；已建草稿下游即占用数量，下游审核或执行状态不再单独决定能否取单。',
+  'pages.dashboard.updateLog.entries.purchase-order-price-settlement-staticmethod-r01.title':
+    '采购订单保存恢复定价落库',
+  'pages.dashboard.updateLog.entries.purchase-order-price-settlement-staticmethod-r01.description':
+    '补回明细定价状态推导方法的 staticmethod，修复保存时报「takes 1 positional argument but 2 … were given」。',
+  'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r02.title':
+    '旧版 Chrome 打开工作台甘特不再报 toSorted',
+  'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r02.description':
+    '在首页 HTML 最先同步补齐 Array.toSorted（兼容 Win7 上 Chrome 109 及更早），避免福尼特等工作台甘特图加载失败；与主脚本 polyfill 双保险。',
   'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r01.title':
     '兼容旧浏览器缺少 Array.toSorted',
   'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r01.description':

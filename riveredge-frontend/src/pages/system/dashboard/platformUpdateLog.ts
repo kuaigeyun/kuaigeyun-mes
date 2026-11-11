@@ -44,6 +44,23 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-order-price-settlement-staticmethod-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-order-price-settlement-staticmethod-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-price-settlement-staticmethod-r01.description',
+  },
+  {
+    id: 'web-array-tosorted-polyfill-r02',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r02.description',
+  },
+  {
     id: 'web-array-tosorted-polyfill-r01',
     date: '2026-11-11',
     type: 'fix',

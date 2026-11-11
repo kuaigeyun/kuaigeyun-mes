@@ -8309,6 +8309,10 @@ sync_web_dist_from_repo() {
 
 cmd_install_web_dist_repo() {
     sync_web_dist_from_repo || return 1
+    # 蓝绿开启时 Caddy 根是 dist-live→槽位，只装到 dist 线上仍读旧包
+    if bg_enabled; then
+        bg_sync_all_frontend_slots_from_dist || return 1
+    fi
     log_ok "Web dist 源仓已同步并安装"
 }
 
