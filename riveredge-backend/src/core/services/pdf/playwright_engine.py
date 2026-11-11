@@ -7,6 +7,8 @@ import base64
 import os
 import platform
 import re
+import subprocess
+import tempfile
 from io import BytesIO
 from pathlib import Path
 from typing import Optional, Tuple
@@ -275,6 +277,7 @@ def _is_playwright_set_content_timeout(error: BaseException) -> bool:
 
 
 def _is_playwright_target_crashed(error: BaseException) -> bool:
+    """可重试的打印失败（含旧 CDP printToPDF 与 CLI --print-to-pdf）。"""
     msg = str(error) or ""
     low = msg.lower()
     if "target crashed" in low or "page crashed" in low or "target closed" in low:
@@ -282,6 +285,8 @@ def _is_playwright_target_crashed(error: BaseException) -> bool:
     if "printtopdf" in low and "printing failed" in low:
         return True
     if "protocol error" in low and "printtopdf" in low:
+        return True
+    if "print-to-pdf" in low or "chromium 打印失败" in msg:
         return True
     return False
 
@@ -311,24 +316,56 @@ def _repo_root() -> Path:
     return Path(__file__).resolve().parents[5]
 
 
-def _chromium_installed_in(browsers_dir: Path) -> bool:
+_CHROMIUM_EXE_GLOBS = (
+    "chromium-*/chrome-win64/chrome.exe",
+    "chromium-*/chrome-linux*/chrome",
+    "chromium-*/chrome-mac*/Chromium",
+    "chromium_headless_shell-*/chrome-win64/headless_shell.exe",
+    "chromium_headless_shell-*/chrome-linux*/chrome-headless-shell",
+    "chromium_headless_shell-*/chrome-linux*/headless_shell",
+)
+
+
+def _iter_chromium_executables(browsers_dir: Path):
     if not browsers_dir.is_dir():
-        return False
-    patterns = (
-        "chromium-*/chrome-win64/chrome.exe",
-        "chromium-*/chrome-linux*/chrome",
-        "chromium-*/chrome-mac*/Chromium",
-        "chromium_headless_shell-*/chrome-win64/headless_shell.exe",
-        "chromium_headless_shell-*/chrome-linux*/headless_shell",
-    )
+        return
     try:
-        for pattern in patterns:
+        for pattern in _CHROMIUM_EXE_GLOBS:
             for hit in browsers_dir.glob(pattern):
                 if hit.is_file():
-                    return True
+                    yield hit
     except OSError:
-        return False
+        return
+
+
+def _chromium_installed_in(browsers_dir: Path) -> bool:
+    for _hit in _iter_chromium_executables(browsers_dir):
+        return True
     return False
+
+
+def find_playwright_chromium_executable() -> Optional[str]:
+    """只扫 PLAYWRIGHT_BROWSERS_PATH / 默认缓存目录，禁止启动 Playwright 驱动。
+
+    在 Ubuntu 26.04 上，一旦本进程跑过 ``async_playwright()``，随后同二进制的
+    ``--print-to-pdf`` 子进程会挂死不出 PDF；因此出稿路径不得 import/启动驱动。
+    """
+    apply_usable_playwright_browsers_path()
+    candidates: list[Path] = []
+    env = (os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or "").strip()
+    if env:
+        candidates.append(Path(env))
+    candidates.append(_repo_root() / ".playwright-browsers")
+    candidates.extend(_default_ms_playwright_dirs())
+    seen: set[str] = set()
+    for base in candidates:
+        key = str(base.resolve()) if base.exists() else str(base)
+        if key in seen:
+            continue
+        seen.add(key)
+        for hit in _iter_chromium_executables(base):
+            return str(hit.resolve())
+    return None
 
 
 def _default_ms_playwright_dirs() -> list[Path]:
@@ -421,25 +458,105 @@ def _playwright_chromium_missing_hint(executable_path: str | None) -> str:
     )
 
 
-async def _html_to_pdf_once(
-    html_for_playwright: str,
-    *,
-    page_size: Optional[Tuple[str, str]],
-    launch_args: list[str],
-    prefer_css_page_size: bool = True,
-) -> bytes:
-    from playwright.async_api import async_playwright
+_PRINT_CLI_TIMEOUT_SEC = 120
 
-    async with async_playwright() as p:
-        exe = p.chromium.executable_path
-        if not exe or not os.path.isfile(exe):
-            raise RuntimeError(_playwright_chromium_missing_hint(exe))
+
+def _print_temp_parent() -> Path:
+    """打印 HTML/PDF 临时目录父路径。
+
+    ``apply_writable_playwright_tmpdir`` 会把 TEMP 指到 ``.playwright-browsers/.tmp``，
+    Chromium 对该路径下 file:// + --print-to-pdf 会挂死；Linux 固定用 /tmp。
+    """
+    if platform.system() == "Linux":
+        return Path("/tmp")
+    local = os.environ.get("LOCALAPPDATA") or os.environ.get("TEMP") or tempfile.gettempdir()
+    return Path(local)
+
+
+def _resolve_playwright_chromium_exe() -> str:
+    exe = find_playwright_chromium_executable()
+    if not exe or not os.path.isfile(exe):
+        raise RuntimeError(_playwright_chromium_missing_hint(exe))
+    return exe
+
+
+async def _html_to_pdf_once(html_for_playwright: str) -> bytes:
+    """用 Playwright 自带 Chromium 的 CLI ``--print-to-pdf`` 出 PDF。
+
+    Ubuntu 26.04 + Chromium 153 上 CDP ``Page.printToPDF``（Playwright ``page.pdf``）
+    对空白页也会 Printing failed / Target crashed；同二进制 CLI 稳定。纸张走 HTML
+    内 ``@page``，禁止再走 CDP 双路径。出稿进程内禁止 ``async_playwright()``，
+    否则随后 CLI 子进程会挂死。
+    """
+    exe = _resolve_playwright_chromium_exe()
+    html_body = wrap_html_document_for_print(html_for_playwright)
+    page_size = parse_css_page_size(html_body)
+    if page_size:
+        logger.info("PDF 按 CSS @page 尺寸导出: {} x {}", page_size[0], page_size[1])
+    else:
+        logger.warning("未解析到 @page size，PDF 将依赖 Chromium 默认纸张")
+
+    if os.environ.get("RIVEREDGE_PRINT_DEBUG", "").strip().lower() in ("1", "true", "yes"):
+        debug_path = os.path.join(os.getcwd(), "debug_last_print.html")
+        with open(debug_path, "w", encoding="utf-8") as f:
+            f.write(html_body)
+        logger.info("DEBUG: Final HTML captured to {}", debug_path)
+
+    parent = _print_temp_parent()
+    parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="riveredge-print-", dir=str(parent)) as td:
+        html_path = Path(td) / "print.html"
+        pdf_path = Path(td) / "print.pdf"
+        html_path.write_text(html_body, encoding="utf-8")
+
+        pdf_out = str(pdf_path.resolve())
+        html_uri = html_path.resolve().as_uri()
+        # 参数与线上已验证的原生 CLI 对齐；勿擅自加 user-data-dir/start_new_session
+        #（本机 Ubuntu 26.04 上额外参数会导致 --print-to-pdf 挂死）。
+        cmd = [
+            exe,
+            "--headless=new",
+            "--disable-gpu",
+            "--no-pdf-header-footer",
+            f"--print-to-pdf={pdf_out}",
+            html_uri,
+        ]
+        if platform.system() == "Linux":
+            cmd.insert(1, "--no-sandbox")
+
+        stderr_path = Path(td) / "chromium.stderr"
+        # --disable-dev-shm-usage 时 Chromium 走 TMPDIR；API 进程若被
+        # apply_writable_playwright_tmpdir 改写 TEMP→.playwright-browsers/.tmp，
+        # 共享内存会 Permission denied 并挂死。子进程强制 TMP=/tmp，且默认不传
+        # --disable-dev-shm-usage（本机 /dev/shm 充足）。
+        child_env = os.environ.copy()
+        tmp_root = str(_print_temp_parent())
+        child_env["TMPDIR"] = tmp_root
+        child_env["TEMP"] = tmp_root
+        child_env["TMP"] = tmp_root
+
+        def _run_chromium_cli() -> subprocess.CompletedProcess[bytes]:
+            with open(stderr_path, "wb") as err_f:
+                return subprocess.run(
+                    cmd,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=err_f,
+                    env=child_env,
+                    timeout=_PRINT_CLI_TIMEOUT_SEC,
+                    check=False,
+                )
+
         try:
-            browser = await p.chromium.launch(headless=True, args=launch_args)
+            completed = await asyncio.to_thread(_run_chromium_cli)
+        except FileNotFoundError as e:
+            raise RuntimeError(_playwright_chromium_missing_hint(exe)) from e
+        except subprocess.TimeoutExpired as e:
+            raise RuntimeError(
+                f"打印 PDF 失败：Chromium --print-to-pdf 超时（{_PRINT_CLI_TIMEOUT_SEC}s）。"
+            ) from e
         except Exception as e:
             msg = str(e)
-            if "Executable doesn't exist" in msg or "executable doesn't exist" in msg.lower():
-                raise RuntimeError(_playwright_chromium_missing_hint(exe)) from e
             low = msg.lower()
             if "sigtrap" in low or "signal=sigtrap" in low:
                 raise RuntimeError(
@@ -455,73 +572,24 @@ async def _html_to_pdf_once(
                 "常见原因：缺系统库（install-deps）、PLAYWRIGHT_BROWSERS_PATH 不一致、"
                 "或机器内存不足。"
             ) from e
-        try:
-            page = await browser.new_page()
 
-            async def _abort_non_inline_resource(route) -> None:
-                url = (route.request.url or "").strip().lower()
-                if url.startswith(("data:", "about:", "blob:")):
-                    await route.continue_()
-                    return
-                await route.abort()
-
-            await page.route("**/*", _abort_non_inline_resource)
-
-            if os.environ.get("RIVEREDGE_PRINT_DEBUG", "").strip().lower() in ("1", "true", "yes"):
-                debug_path = os.path.join(os.getcwd(), "debug_last_print.html")
-                with open(debug_path, "w", encoding="utf-8") as f:
-                    f.write(html_for_playwright)
-                logger.info("DEBUG: Final HTML captured to {}", debug_path)
-
-            # 勿用 load：线上 BASE_URL 外链（字体/未内联图）子进程拉不到会一直等。
-            html_body = wrap_html_document_for_print(html_for_playwright)
-            await page.set_content(
-                html_body,
-                wait_until="domcontentloaded",
-                timeout=45_000,
-            )
-            # page.pdf() 已按打印介质排版；单独 emulate_media 在部分 Chromium 上会 Target crashed。
-            # 不再 page.evaluate(document.fonts.ready)：大图场景下 evaluate 也可能崩溃。
-
-            pdf_kwargs: dict = {
-                "print_background": True,
-                "prefer_css_page_size": prefer_css_page_size,
-                "display_header_footer": False,
-                "margin": {"top": "0", "right": "0", "bottom": "0", "left": "0"},
-            }
-            # 与 prefer_css_page_size 同时传 width/height 时，部分 Linux headless 会 printToPDF 崩溃
-            if page_size and not prefer_css_page_size:
-                pdf_kwargs["width"] = page_size[0]
-                pdf_kwargs["height"] = page_size[1]
-                logger.info("PDF 按显式尺寸导出: {} x {}", page_size[0], page_size[1])
-            elif page_size and prefer_css_page_size:
-                logger.info("PDF 按 CSS @page 尺寸导出: {} x {}", page_size[0], page_size[1])
-            else:
-                logger.warning("未解析到 @page size，PDF 将依赖 Chromium 默认纸张")
-
-            return await page.pdf(**pdf_kwargs)
-        finally:
-            await browser.close()
+        stderr_text = ""
+        if stderr_path.is_file():
+            stderr_text = stderr_path.read_text(encoding="utf-8", errors="replace").strip()
+        if (
+            completed.returncode != 0
+            or not pdf_path.is_file()
+            or pdf_path.stat().st_size < 64
+        ):
+            detail = stderr_text[-800:] if stderr_text else f"exit={completed.returncode}"
+            raise RuntimeError(f"Chromium 打印失败（--print-to-pdf）：{detail}")
+        return pdf_path.read_bytes()
 
 
 async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
     apply_usable_playwright_browsers_path()
-    try:
-        from playwright.async_api import async_playwright  # noqa: F401
-    except Exception as e:
-        raise RuntimeError(
-            "Playwright 不可用，请先安装依赖：uv sync --extra pdf "
-            "并执行：uv run --extra pdf python -m playwright install chromium。"
-        ) from e
-
-    # Windows/Linux 均禁 GPU 与小 /dev/shm；Linux 额外关沙箱（容器常见）
-    launch_args: list[str] = [
-        "--disable-dev-shm-usage",
-        "--disable-gpu",
-        "--disable-software-rasterizer",
-    ]
-    if platform.system() == "Linux":
-        launch_args.append("--no-sandbox")
+    # 仅确认 Chromium 二进制在盘；不要 import playwright.async_api（见 find_playwright_chromium_executable）
+    _resolve_playwright_chromium_exe()
 
     from infra.config.infra_config import infra_settings as settings
 
@@ -534,17 +602,9 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
         html_for_playwright = inject_base_href_for_playwright(prepared, base_url)
     else:
         html_for_playwright = prepared
-    page_size = parse_css_page_size(html_for_playwright)
-    # 已解析到 @page 尺寸时，首轮就用显式 width/height；prefer_css 在部分 Chromium 上会 printToPDF 失败
-    prefer_css_first = not bool(page_size)
 
     try:
-        return await _html_to_pdf_once(
-            html_for_playwright,
-            page_size=page_size,
-            launch_args=launch_args,
-            prefer_css_page_size=prefer_css_first,
-        )
+        return await _html_to_pdf_once(html_for_playwright)
     except Exception as first_error:
         if _is_playwright_set_content_timeout(first_error):
             diag = describe_print_html_for_error(html_string)
@@ -558,7 +618,7 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
         if not _is_playwright_target_crashed(first_error):
             raise
         logger.warning(
-            "打印 PDF Chromium 渲染失败，将强缩略内嵌图并改用显式纸张尺寸重试: {}",
+            "打印 PDF Chromium 渲染失败，将强缩略内嵌图后重试: {}",
             first_error,
         )
         prepared_retry = prepare_html_for_playwright_pdf(
@@ -573,27 +633,17 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
         else:
             html_retry = prepared_retry
         try:
-            return await _html_to_pdf_once(
-                html_retry,
-                page_size=page_size or ("210mm", "297mm"),
-                launch_args=launch_args,
-                prefer_css_page_size=False,
-            )
+            return await _html_to_pdf_once(html_retry)
         except Exception as retry_error:
             if not _is_playwright_target_crashed(retry_error):
                 raise
             logger.warning(
-                "打印 PDF 强缩略后仍崩溃，去掉全部内嵌图再试: {}",
+                "打印 PDF 强缩略后仍失败，去掉全部内嵌图再试: {}",
                 retry_error,
             )
             html_stripped = replace_all_data_images_with_placeholder(html_retry)
             try:
-                return await _html_to_pdf_once(
-                    html_stripped,
-                    page_size=page_size or ("210mm", "297mm"),
-                    launch_args=launch_args,
-                    prefer_css_page_size=False,
-                )
+                return await _html_to_pdf_once(html_stripped)
             except Exception as layout_retry_error:
                 if not _is_playwright_target_crashed(layout_retry_error):
                     raise

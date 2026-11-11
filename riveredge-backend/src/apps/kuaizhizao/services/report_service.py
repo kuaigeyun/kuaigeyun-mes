@@ -3554,6 +3554,9 @@ class ReportService:
                 "status": status,
                 "warehouse_id": resolved_wh_id,
                 "warehouse_name": resolved_wh_name,
+                # 出库库位下拉按 location_id/code 汇总库存；缺字段会把有库位库存误记成「无库位」
+                "location_id": getattr(b, "location_id", None),
+                "location_code": getattr(b, "location_code", None),
                 "ownership_type": getattr(b, "ownership_type", None) or "company_owned",
                 "customer_id": int(getattr(b, "customer_id", 0) or 0),
             })
@@ -3578,9 +3581,12 @@ class ReportService:
                 "status": "在库" if qty > 0 else "无库存",
                 "warehouse_id": line_wh_id,
                 "warehouse_name": self._normalize_warehouse_display_name(getattr(l, "warehouse_name", None)),
+                "location_id": getattr(l, "location_id", None),
+                "location_code": getattr(l, "location_code", None),
                 "ownership_type": getattr(l, "ownership_type", None) or "company_owned",
                 "customer_id": int(getattr(l, "customer_id", 0) or 0),
             })
+        await self._enrich_inventory_rows_location_fields(tenant_id, items)
         items = await self._finalize_inventory_api_rows(tenant_id, items)
         if aggregate_by_material:
             # 即时库存口径：按物料（可按仓库）汇总，不按批次拆分

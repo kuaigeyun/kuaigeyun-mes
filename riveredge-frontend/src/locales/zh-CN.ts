@@ -4145,6 +4145,62 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+'pages.dashboard.updateLog.entries.mobile-purchase-requisition-submit-review-r01.title':
+    '手机采购申请分拆提交与提交审核',
+  'pages.dashboard.updateLog.entries.mobile-purchase-requisition-submit-review-r01.description':
+    '企微新建页增加「提交」「提交审核」，与 PC 单据流一致；已提交单在详情可继续点提交审核进入待审核，无需回电脑端操作。',
+'pages.dashboard.updateLog.entries.warehouse-kingdee-outbound-avb-precheck-r01.title':
+    '出库确认前预检金蝶可用量',
+  'pages.dashboard.updateLog.entries.warehouse-kingdee-outbound-avb-precheck-r01.description':
+    '销售出库、其它出库、生产领料在确认且会外推金蝶时，先调用 getInventoryAvbQty 比对金蝶可用量；不足则中止确认，并分别提示本系统可用与金蝶可用。须在即时库存来源配置余额查询接口。',
+'pages.dashboard.updateLog.entries.warehouse-kingdee-confirm-push-rollback-r01.title':
+    '仓储确认外推金蝶失败将撤回本地过账',
+  'pages.dashboard.updateLog.entries.warehouse-kingdee-confirm-push-rollback-r01.description':
+    '销售出库、采购入库、成品入库、生产领料在确认时若外推金蝶失败，与其它出入库一致自动撤回本地过账并报错；销售与采购在金蝶外推成功后再生成应收或应付，避免账面分叉。',
+'pages.dashboard.updateLog.entries.po-print-totals-no-excl-amount-r01.title':
+    '采购订单打印合计不再显示未税总金额',
+  'pages.dashboard.updateLog.entries.po-print-totals-no-excl-amount-r01.description':
+    '合计行只保留总数量与含税金额，去掉未税「总金额」，避免与价税合计并列造成误解。',
+'pages.dashboard.updateLog.entries.po-print-no-header-buyer-font-r01.title':
+    '采购订单打印去掉表头采购员并平衡字号',
+  'pages.dashboard.updateLog.entries.po-print-no-header-buyer-font-r01.description':
+    '基本信息不再重复采购员（签核栏仍带出）；标题、正文、明细、签核字号统一到可读层级，避免标题过大、表体过小。',
+'pages.dashboard.updateLog.entries.po-print-qty-incl-unit-amount-r01.title':
+    '采购订单打印改为数量、含税单价、含税金额',
+  'pages.dashboard.updateLog.entries.po-print-qty-incl-unit-amount-r01.description':
+    '采购订单打印明细默认展示数量、含税单价、含税金额；含税单价按录入价/价税规则带出，不再把未税单价当打印主列。首次打印会升级存量模板。',
+'pages.dashboard.updateLog.entries.print-sign-purchaser-auditor-r01.title':
+    '已审核单据打印自动带出采购人与审核人',
+  'pages.dashboard.updateLog.entries.print-sign-purchaser-auditor-r01.description':
+    '采购订单等打印模板签核栏不再只留空白下划线；已审核单据打印时自动带出采购员/采购人与审核人姓名。首次打印或加载打印预设时会升级存量模板。',
+'pages.dashboard.updateLog.entries.print-pdf-chromium-cli-r01.title':
+    '保存为 PDF 改为 Chromium 命令行出稿，修复线上长期 Target crashed',
+  'pages.dashboard.updateLog.entries.print-pdf-chromium-cli-r01.description':
+    '生产机自 10 月底起 Playwright CDP printToPDF 对空白页也会失败；同二进制 --print-to-pdf 稳定。打印改为命令行出稿，子进程 TMP 固定 /tmp，避免被 Playwright 临时目录改写后共享内存挂死。纸张仍跟模板 @page。',
+'pages.dashboard.updateLog.entries.defect-rework-qty-from-inspection-r01.title':
+    '过程检验登记不合格返工不再误报可返工为0',
+  'pages.dashboard.updateLog.entries.defect-rework-qty-from-inspection-r01.description':
+    '从过程或成品检验创建不合格品并选返工时，可返工数量按该检验单不合格扣减已挂返工占用，与登记额度一致。不再用简易质检下常为0的工序报工不合格去拦截。',
+'pages.dashboard.updateLog.entries.inspection-criteria-supplement-display-r02.title':
+    '检验方案项按检验方法与补充说明两行展示',
+  'pages.dashboard.updateLog.entries.inspection-criteria-supplement-display-r02.description':
+    '来料检验等执行页方案项改为两行：检验方法、合格标准补充说明，字色加深且不加粗，避免补充要求埋在浅灰小字里。',
+'pages.dashboard.updateLog.entries.inspection-criteria-supplement-display-r01.title':
+    '来料检验等执行页显示合格标准补充说明',
+  'pages.dashboard.updateLog.entries.inspection-criteria-supplement-display-r01.description':
+    '检验步骤展示合格标准时，会拼接方案中填写的合格标准补充说明。来料检验等执行页与方案步骤列表都能看到补充文字，不再只显示自动生成的规格文案。',
+'pages.dashboard.updateLog.entries.quality-exception-responsible-person-id-r01.title':
+    '质量异常纠正保存责任人不再报整数校验错误',
+  'pages.dashboard.updateLog.entries.quality-exception-responsible-person-id-r01.description':
+    '处理质量异常选择责任人时，表单改为用用户 UUID 绑定下拉，并同步写入数字用户 id 再提交。不再把 UUID 当作 responsible_person_id 导致无法保存。',
+'pages.dashboard.updateLog.entries.batch-query-location-fields-outbound-stock-r01.title':
+    '出库编辑库位下拉与即时库存库位一致',
+  'pages.dashboard.updateLog.entries.batch-query-location-fields-outbound-stock-r01.description':
+    '批次库存查询接口补回库位 id 与编码。出库编辑选库位时，能按即时库存同一库位显示有货数量，不再把有库位库存误标成无库存。',
+'pages.dashboard.updateLog.entries.outbound-same-batch-multi-location-deduct-r01.title':
+    '同批号多库位库存可正确分摊出库',
+  'pages.dashboard.updateLog.entries.outbound-same-batch-multi-location-deduct-r01.description':
+    '销售出库等确认过账时，同一批号拆在多个库位的台账会按先进先出合并扣减。不再只扣其中一行导致合计够却提示库存不足。',
 'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-step-r01.title':
     '采购发票取单点下一步可进入填写',
   'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-step-r01.description':
@@ -28628,6 +28684,7 @@ export default {
   'field.partner.settlementMethod.bimonthly': '双月结',
   'field.partner.settlementMethod.quarterly': '季结',
   'field.partner.settlementMethod.netTerms': '账期结算',
+  'field.partner.settlementMethod.payOnInvoice': '票到付款',
   'field.partner.settlementMethod.installment': '分期付款',
   'field.partner.settlementMethod.progress': '进度款',
   'field.partner.settlementMethod.other': '其他',
@@ -34870,7 +34927,7 @@ export default {
     '开启后且模板变量含 document_url 时发送卡片；业务提醒会自动写入组织入口跳转链接（已映射的单据类型）',
   'pages.system.messageConfig.syncApprovalNotifications': '同步推送审批通知',
   'pages.system.messageConfig.syncApprovalNotificationsHint':
-    '开启后，审批类站内信（待审批、驳回、抄送等）发出时同步推送到企业微信；收件人须绑定企微账号。关闭则审批仅站内信。',
+    '开启后，审批待办以企微可更新模板卡推送（通过后卡片标题显示「已通过」等状态）；须在企微连接器配置 Token 与 EncodingAESKey，并在企微后台填写接收消息 URL（路径含 /api/v1/integrations/wecom/receive/组织ID）。收件人须绑定企微 userid。关闭则审批仅站内信。',
   'pages.system.messageConfig.testTargetPlaceholderEmail': 'your-email@example.com',
   'pages.system.messageConfig.testTargetPlaceholderPhone': '接收者手机号',
   'pages.system.messageConfig.testInputRequired': '请输入测试目标地址',
@@ -37906,6 +37963,18 @@ export default {
     '主数据工艺菜单同步会刷新快研发侧栏',
   'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.description':
     '工艺数据由快研发接管时，同步主数据或一键同步菜单会按磁盘 manifest 重写快研发 core_menus，并识别库内多余的旧图纸子菜单路径，避免 manifest 已扁平但侧栏仍显示反查发放借阅。',
+  'pages.dashboard.updateLog.entries.partner-settlement-pay-on-invoice-r01.title':
+    '客商档案结算方式增加票到付款',
+  'pages.dashboard.updateLog.entries.partner-settlement-pay-on-invoice-r01.description':
+    '供应商与客户资料的「结算方式」下拉与导入别名新增「票到付款」（编码 pay_on_invoice）；采购订单等引用同一码表。更新 Web 端后可见。',
+  'pages.dashboard.updateLog.entries.approval-wecom-dynamic-card-r01.title':
+    '企微审批待办卡片审批后自动标注状态',
+  'pages.dashboard.updateLog.entries.approval-wecom-dynamic-card-r01.description':
+    '手机/任务式审批通过或驳回后，同步更新企微聊天里的待办模板卡为「已通过」「已驳回」「已处理」等；待办卡来源显示「待审批」。须开启消息配置「同步推送审批通知」并配置企微接收消息回调。重启后端后生效。',
+  'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-approved-only-r01.title':
+    '修复从采购申请取单可勾选未审核与草稿',
+  'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-approved-only-r01.description':
+    '采购订单与询价从采购申请取单时，默认与「全部」分段均按申请审核通过且剩余可转量门禁；来源申请下拉不再出现草稿、待审核单。需重启后端并更新 Web 端后生效。',
   'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-date-applicant-r01.title':
     '从采购申请创建采购订单取单展示优化',
   'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-date-applicant-r01.description':

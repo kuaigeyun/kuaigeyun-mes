@@ -2832,6 +2832,9 @@ class ApprovalInstanceService:
         if instance.status != "pending":
             raise ValidationError("审批流程已结束")
 
+        old_current_approver_id = instance.current_approver_id
+        old_status = instance.status
+
         if action_data.action not in ("approve", "reject"):
             raise ValidationError(f"任务操作不支持: {action_data.action}")
 
@@ -2884,6 +2887,15 @@ class ApprovalInstanceService:
             await ApprovalAdvancedActions.resume_suspended_after_before_sign(
                 tenant_id, instance, task.node_id, task.parent_task_id
             )
+            await instance.refresh_from_db()
+            ApprovalInstanceService._schedule_approval_action_notifications(
+                tenant_id=tenant_id,
+                approval_instance_id=int(instance.id),
+                user_id=user_id,
+                action=action_data,
+                old_status=old_status,
+                old_current_approver_id=old_current_approver_id,
+            )
             return instance
 
         # 审核/驳回的执行记录以 ApprovalTask 为准，不再双写 ApprovalHistory（避免节点记录重复）
@@ -2917,6 +2929,15 @@ class ApprovalInstanceService:
         )
 
         touch_kuaizhizao_menu_badges_for_tenant(int(tenant_id))
+        await instance.refresh_from_db()
+        ApprovalInstanceService._schedule_approval_action_notifications(
+            tenant_id=tenant_id,
+            approval_instance_id=int(instance.id),
+            user_id=user_id,
+            action=action_data,
+            old_status=old_status,
+            old_current_approver_id=old_current_approver_id,
+        )
         return instance
 
     @staticmethod
@@ -4714,6 +4735,85 @@ class ApprovalInstanceService:
         return f"/personal/tasks?highlight={instance.id}"
 
     @staticmethod
+    def _schedule_approval_action_notifications(
+        *,
+        tenant_id: int,
+        approval_instance_id: int,
+        user_id: int,
+        action: "ApprovalInstanceAction",
+        old_status: str,
+        old_current_approver_id: Optional[int],
+    ) -> None:
+        """任务式审批完成后：站内信副作用 + 企微可更新卡片同步（须脱离事务）。"""
+
+        async def _run() -> None:
+            instance = await ApprovalInstance.filter(
+                tenant_id=tenant_id,
+                id=approval_instance_id,
+                deleted_at__isnull=True,
+            ).first()
+            if not instance:
+                return
+            await ApprovalInstanceService._send_approval_action_notification(
+                tenant_id=tenant_id,
+                approval_instance=instance,
+                action=action,
+                user_id=user_id,
+                old_status=old_status,
+                old_current_approver_id=old_current_approver_id,
+            )
+
+        ApprovalInstanceService._spawn_background(_run())
+
+    @staticmethod
+    async def _sync_approval_wecom_cards_after_action(
+        *,
+        tenant_id: int,
+        approval_instance: ApprovalInstance,
+    ) -> None:
+        """审批操作后更新企微待办卡为已通过/已驳回/已处理等状态。"""
+        from core.models.approval_wecom_card import ApprovalWecomCard
+        from core.services.messaging.approval_wecom_card_service import (
+            invalidate_approval_wecom_cards,
+            invalidate_approval_wecom_cards_for_users,
+        )
+
+        if approval_instance.status == "rejected":
+            await invalidate_approval_wecom_cards(
+                tenant_id=tenant_id,
+                approval_instance_id=int(approval_instance.id),
+                status_label="已驳回",
+            )
+        elif approval_instance.status == "approved":
+            await invalidate_approval_wecom_cards(
+                tenant_id=tenant_id,
+                approval_instance_id=int(approval_instance.id),
+                status_label="已通过",
+            )
+        elif approval_instance.status == "pending":
+            pending_ids = await ApprovalInstanceService._pending_approver_ids_for_instance(
+                tenant_id, approval_instance
+            )
+            active_rows = await ApprovalWecomCard.filter(
+                tenant_id=tenant_id,
+                approval_instance_id=approval_instance.id,
+                status="active",
+                deleted_at__isnull=True,
+            ).all()
+            stale_ids = [
+                int(r.recipient_user_id)
+                for r in active_rows
+                if int(r.recipient_user_id) not in set(pending_ids)
+            ]
+            if stale_ids:
+                await invalidate_approval_wecom_cards_for_users(
+                    tenant_id=tenant_id,
+                    approval_instance_id=int(approval_instance.id),
+                    recipient_user_ids=stale_ids,
+                    status_label="已处理",
+                )
+
+    @staticmethod
     async def _send_internal_to_user(
         *,
         tenant_id: int,
@@ -5061,49 +5161,11 @@ class ApprovalInstanceService:
                     },
                 )
 
-            # 终态或节点推进：失效已无待办的企微可更新卡，避免聊天里残留待审
             try:
-                from core.services.messaging.approval_wecom_card_service import (
-                    invalidate_approval_wecom_cards,
-                    invalidate_approval_wecom_cards_for_users,
+                await ApprovalInstanceService._sync_approval_wecom_cards_after_action(
+                    tenant_id=tenant_id,
+                    approval_instance=approval_instance,
                 )
-
-                if approval_instance.status == "rejected":
-                    await invalidate_approval_wecom_cards(
-                        tenant_id=tenant_id,
-                        approval_instance_id=int(approval_instance.id),
-                        status_label="已驳回",
-                    )
-                elif approval_instance.status == "approved":
-                    await invalidate_approval_wecom_cards(
-                        tenant_id=tenant_id,
-                        approval_instance_id=int(approval_instance.id),
-                        status_label="已通过",
-                    )
-                elif approval_instance.status == "pending":
-                    pending_ids = await ApprovalInstanceService._pending_approver_ids_for_instance(
-                        tenant_id, approval_instance
-                    )
-                    from core.models.approval_wecom_card import ApprovalWecomCard
-
-                    active_rows = await ApprovalWecomCard.filter(
-                        tenant_id=tenant_id,
-                        approval_instance_id=approval_instance.id,
-                        status="active",
-                        deleted_at__isnull=True,
-                    ).all()
-                    stale_ids = [
-                        int(r.recipient_user_id)
-                        for r in active_rows
-                        if int(r.recipient_user_id) not in set(pending_ids)
-                    ]
-                    if stale_ids:
-                        await invalidate_approval_wecom_cards_for_users(
-                            tenant_id=tenant_id,
-                            approval_instance_id=int(approval_instance.id),
-                            recipient_user_ids=stale_ids,
-                            status_label="已处理",
-                        )
             except Exception as wecom_card_exc:
                 logger.warning(
                     "审批操作后失效企微卡失败 instance={}: {}",

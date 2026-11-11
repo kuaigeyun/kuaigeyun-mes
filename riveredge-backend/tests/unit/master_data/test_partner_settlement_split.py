@@ -24,6 +24,7 @@ def test_split_legacy_terms():
     assert split_legacy_settlement_method_code("月结") == (None, "net_terms")
     assert split_legacy_settlement_method_code("货到付款") == (None, "cod")
     assert split_legacy_settlement_method_code("款到发货") == (None, "pay_before_ship")
+    assert split_legacy_settlement_method_code("票到付款") == (None, "pay_on_invoice")
 
 
 def test_coerce_rejects_unknown():
@@ -33,6 +34,8 @@ def test_coerce_rejects_unknown():
 
 def test_coerce_settlement_terms_cn_aliases():
     assert coerce_partner_settlement_terms_code("货到付款") == "cod"
+    assert coerce_partner_settlement_terms_code("票到付款") == "pay_on_invoice"
+    assert coerce_partner_settlement_terms_code("pay_on_invoice") == "pay_on_invoice"
     assert coerce_partner_settlement_terms_code("COD") == "cod"
     assert coerce_partner_settlement_terms_code("cod") == "cod"
 

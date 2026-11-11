@@ -3493,8 +3493,42 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
         confirmation_data: Optional[OutboundConfirmationRequest] = None,
     ) -> ProductionPickingResponse:
         """确认领料"""
+        from apps.kuaiconnect.services.document_push.kingdee_outbound_avb_precheck_service import (
+            OutboundAvbDemandLine,
+            assert_kingdee_avb_before_outbound_confirm,
+        )
+
+        await self._assert_can_confirm_picking(tenant_id=tenant_id, user_id=confirmed_by)
+        picking_pre = await self.get_production_picking_by_id(tenant_id, picking_id)
+        picking_items_pre = await ProductionPickingItem.filter(
+            tenant_id=tenant_id, picking_id=picking_id
+        ).all()
+        avb_lines: List[OutboundAvbDemandLine] = []
+        for it in picking_items_pre:
+            qty = (
+                it.picked_quantity
+                if it.picked_quantity and it.picked_quantity > 0
+                else (it.required_quantity or Decimal(0))
+            )
+            if qty <= 0:
+                continue
+            wh_id = it.warehouse_id if getattr(it, "warehouse_id", None) else None
+            avb_lines.append(
+                OutboundAvbDemandLine(
+                    material_id=int(it.material_id),
+                    material_code=str(it.material_code or ""),
+                    material_name=getattr(it, "material_name", None),
+                    warehouse_id=int(wh_id) if wh_id else None,
+                    location_code=str(getattr(it, "location_code", None) or "") or None,
+                    batch_no=str(getattr(it, "batch_number", None) or "") or None,
+                    quantity=Decimal(str(qty)),
+                )
+            )
+        await assert_kingdee_avb_before_outbound_confirm(
+            tenant_id, "production_picking", avb_lines
+        )
+
         async with in_transaction():
-            await self._assert_can_confirm_picking(tenant_id=tenant_id, user_id=confirmed_by)
             picking = await self.get_production_picking_by_id(tenant_id, picking_id)
 
             from apps.kuaizhizao.services.document_action_policy.warehouse_outbound_hub import (
@@ -3839,16 +3873,21 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                         e,
                     )
 
-        from core.services.integration.document_push_silent import maybe_silent_push_after_audit
+        from core.services.integration.document_push_silent import (
+            require_silent_push_after_confirm_or_rollback,
+        )
 
-        await maybe_silent_push_after_audit(
+        await require_silent_push_after_confirm_or_rollback(
             tenant_id=tenant_id,
             user_id=confirmed_by,
             entity_type="production_picking",
             entity_id=picking_id,
-            action="confirm",
+            rollback_action_label="领料",
+            withdraw_local=lambda: self.withdraw_picking_confirmation(
+                tenant_id, picking_id, updated_by=confirmed_by
+            ),
         )
-        return updated_picking
+        return await self.get_production_picking_by_id(tenant_id, picking_id)
 
     @serialize_stock_document("production_picking", "picking_id")
     async def withdraw_picking_confirmation(
@@ -6875,18 +6914,21 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
 
             updated_receipt = await self.get_finished_goods_receipt_by_id(tenant_id, receipt_id)
 
-        from core.services.integration.document_push_silent import maybe_silent_push_after_audit
+        from core.services.integration.document_push_silent import (
+            require_silent_push_after_confirm_or_rollback,
+        )
 
-        push_error = await maybe_silent_push_after_audit(
+        await require_silent_push_after_confirm_or_rollback(
             tenant_id=tenant_id,
             user_id=confirmed_by,
             entity_type="finished_goods_receipt",
             entity_id=receipt_id,
-            action="confirm",
+            rollback_action_label="入库",
+            withdraw_local=lambda: self.withdraw_receipt_confirmation(
+                tenant_id, receipt_id, updated_by=confirmed_by
+            ),
         )
-        if push_error:
-            updated_receipt.external_push_message = f"推送金蝶失败：{push_error}"
-        return updated_receipt
+        return await self.get_finished_goods_receipt_by_id(tenant_id, receipt_id)
 
     @serialize_stock_document("finished_goods_receipt", "receipt_id")
     async def withdraw_receipt_confirmation(
@@ -7809,36 +7851,6 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
     def __init__(self):
         super().__init__(SalesDelivery)
         self.business_config_service = BusinessConfigService()
-
-    async def _finish_sales_delivery_confirm_with_silent_push(
-        self,
-        tenant_id: int,
-        confirmed_by: int,
-        delivery_id: int,
-        response: SalesDeliveryResponse,
-    ) -> SalesDeliveryResponse:
-        from core.services.integration.document_push_silent import maybe_silent_push_after_audit
-
-        try:
-            push_error = await maybe_silent_push_after_audit(
-                tenant_id=tenant_id,
-                user_id=confirmed_by,
-                entity_type="sales_delivery",
-                entity_id=delivery_id,
-                action="confirm",
-            )
-        except Exception as push_exc:
-            logger.warning(
-                "销售出库单 %s 确认后无感外推异常（不影响出库过账）: %s",
-                getattr(response, "delivery_code", delivery_id),
-                push_exc,
-            )
-            push_error = str(push_exc).strip() or push_exc.__class__.__name__
-        if push_error:
-            return response.model_copy(
-                update={"external_push_message": f"推送金蝶失败：{push_error}"}
-            )
-        return response
 
     async def create_sales_delivery(
         self,
@@ -10925,6 +10937,34 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         item_batches: Optional[List[SalesDeliveryConfirmItemBatch]] = None,
     ) -> SalesDeliveryResponse:
         """确认出库写路径（已在锁外完成 OQC/授信预校验）。"""
+        from apps.kuaiconnect.services.document_push.kingdee_outbound_avb_precheck_service import (
+            OutboundAvbDemandLine,
+            assert_kingdee_avb_before_outbound_confirm,
+        )
+
+        delivery_for_avb = await self.get_sales_delivery_by_id(tenant_id, delivery_id)
+        avb_lines: List[OutboundAvbDemandLine] = []
+        header_wh = delivery_for_avb.warehouse_id
+        for it in delivery_for_avb.items or []:
+            qty = it.delivery_quantity or Decimal(0)
+            if qty <= 0:
+                continue
+            line_wh = getattr(it, "warehouse_id", None) or header_wh
+            avb_lines.append(
+                OutboundAvbDemandLine(
+                    material_id=int(it.material_id),
+                    material_code=str(it.material_code or ""),
+                    material_name=getattr(it, "material_name", None),
+                    warehouse_id=int(line_wh) if line_wh else None,
+                    location_code=str(getattr(it, "location_code", None) or "") or None,
+                    batch_no=str(getattr(it, "batch_number", None) or "") or None,
+                    quantity=Decimal(str(qty)),
+                )
+            )
+        await assert_kingdee_avb_before_outbound_confirm(
+            tenant_id, "sales_delivery", avb_lines
+        )
+
         async with reuse_or_begin_transaction():
             delivery = await self.get_sales_delivery_by_id(tenant_id, delivery_id)
 
@@ -11163,6 +11203,22 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
 
         updated_delivery = await self.get_sales_delivery_by_id(tenant_id, delivery_id)
 
+        from core.services.integration.document_push_silent import (
+            require_silent_push_after_confirm_or_rollback,
+        )
+
+        await require_silent_push_after_confirm_or_rollback(
+            tenant_id=tenant_id,
+            user_id=confirmed_by,
+            entity_type="sales_delivery",
+            entity_id=delivery_id,
+            rollback_action_label="出库",
+            withdraw_local=lambda: self.withdraw_delivery_confirmation(
+                tenant_id, delivery_id, updated_by=confirmed_by
+            ),
+        )
+        updated_delivery = await self.get_sales_delivery_by_id(tenant_id, delivery_id)
+
         # 自动生成应收单：必须在出库主事务提交之后执行。create_receivable 内部另有 in_transaction()，
         # 与外层嵌套时部分环境下会导致出库/库存更新被回滚，但接口仍返回成功体（用户看到成功提示但单据未过账）。
         # 收入确认策略为「以开票为准」时不在此处生成应收，避免与销项发票路径重复记账。
@@ -11173,9 +11229,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
 
         delivery_strategy = revenue_recognition_from_doc(updated_delivery)
         if not should_auto_receivable_on_sales_delivery(delivery_strategy):
-            return await self._finish_sales_delivery_confirm_with_silent_push(
-                tenant_id, confirmed_by, delivery_id, updated_delivery
-            )
+            return updated_delivery
         try:
             require_finance_orm()
             from apps.kuaizhizao.finance.services.finance_service import ReceivableService
@@ -11334,9 +11388,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 f"自动生成应收或核销预收失败：{detail}"
             ) from e
 
-        return await self._finish_sales_delivery_confirm_with_silent_push(
-            tenant_id, confirmed_by, delivery_id, updated_delivery
-        )
+        return updated_delivery
 
     async def import_from_data(
         self,
@@ -13610,6 +13662,21 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             updated_by=confirmed_by,
         )
 
+        from core.services.integration.document_push_silent import (
+            require_silent_push_after_confirm_or_rollback,
+        )
+
+        await require_silent_push_after_confirm_or_rollback(
+            tenant_id=tenant_id,
+            user_id=confirmed_by,
+            entity_type="purchase_receipt",
+            entity_id=receipt_id,
+            rollback_action_label="入库",
+            withdraw_local=lambda: self.withdraw_receipt_confirmation(
+                tenant_id, receipt_id, updated_by=confirmed_by
+            ),
+        )
+
         # 过账已在 _confirm_receipt_posting 的 serialize 事务中提交。
         # 自动生成应付须在过账事务外执行：create_payable 内部另有 in_transaction()，
         # 与 serialize 外层嵌套时可能导致库存/状态回滚但接口仍返回成功（确认→撤回→再确认可无限点）。
@@ -13823,17 +13890,6 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             run_id="post-fix",
         )
         # #endregion
-        from core.services.integration.document_push_silent import maybe_silent_push_after_audit
-
-        push_error = await maybe_silent_push_after_audit(
-            tenant_id=tenant_id,
-            user_id=confirmed_by,
-            entity_type="purchase_receipt",
-            entity_id=receipt_id,
-            action="confirm",
-        )
-        if push_error:
-            updated_receipt.external_push_message = f"推送金蝶失败：{push_error}"
         return updated_receipt
 
     @serialize_stock_document("purchase_receipt", "receipt_id")
@@ -21192,6 +21248,40 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
         confirmation_data: Optional[OutboundConfirmationRequest] = None,
     ) -> OtherOutboundResponse:
         """确认出库"""
+        from apps.kuaiconnect.services.document_push.kingdee_outbound_avb_precheck_service import (
+            OutboundAvbDemandLine,
+            assert_kingdee_avb_before_outbound_confirm,
+        )
+
+        outbound_pre = await self.get_other_outbound_by_id(tenant_id, outbound_id)
+        from apps.kuaizhizao.services.document_action_policy.warehouse_outbound_hub import (
+            assert_outbound_hub_capability,
+        )
+
+        assert_outbound_hub_capability(outbound_pre, "confirm", outbound_type="other_outbound")
+        if outbound_pre.status != "待出库":
+            raise BusinessLogicError("只有待出库状态的其他出库单才能确认出库")
+        avb_lines: List[OutboundAvbDemandLine] = []
+        for it in outbound_pre.items or []:
+            qty = it.outbound_quantity or Decimal(0)
+            if qty <= 0:
+                continue
+            wh = getattr(it, "warehouse_id", None) or outbound_pre.warehouse_id
+            avb_lines.append(
+                OutboundAvbDemandLine(
+                    material_id=int(it.material_id),
+                    material_code=str(it.material_code or ""),
+                    material_name=getattr(it, "material_name", None),
+                    warehouse_id=int(wh) if wh else None,
+                    location_code=str(getattr(it, "location_code", None) or "") or None,
+                    batch_no=str(getattr(it, "batch_number", None) or "") or None,
+                    quantity=Decimal(str(qty)),
+                )
+            )
+        await assert_kingdee_avb_before_outbound_confirm(
+            tenant_id, "other_outbound", avb_lines
+        )
+
         async with in_transaction():
             outbound = await self.get_other_outbound_by_id(tenant_id, outbound_id)
 

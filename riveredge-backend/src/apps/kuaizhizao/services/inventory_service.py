@@ -425,6 +425,39 @@ class InventoryService:
         include_unassigned: bool = False,
         quality_status: str = QUALIFIED,
     ):
+        rows = await InventoryService._list_in_stock_material_batches(
+            tenant_id=tenant_id,
+            material_id=material_id,
+            batch_no=batch_no,
+            ownership_type=ownership_type,
+            customer_id=customer_id,
+            warehouse_id=warehouse_id,
+            for_update=for_update,
+            include_unassigned=include_unassigned,
+            quality_status=quality_status,
+            require_positive_qty=False,
+        )
+        return rows[0] if rows else None
+
+    @staticmethod
+    async def _list_in_stock_material_batches(
+        tenant_id: int,
+        material_id: int,
+        batch_no: Optional[str],
+        ownership_type: Optional[str] = None,
+        customer_id: Optional[int] = None,
+        warehouse_id: Optional[int] = None,
+        *,
+        for_update: bool = False,
+        include_unassigned: bool = False,
+        quality_status: str = QUALIFIED,
+        require_positive_qty: bool = True,
+    ) -> list:
+        """同仓（含未归属）下同一批号的全部在库台账行。
+
+        批号管理物料确认出库会把同批号跨库位加总后一次扣减；必须按多行分摊，
+        禁止只取 `.first()` 导致「合计够、单行不够」误报库存不足。
+        """
         from apps.master_data.models.material_batch import MaterialBatch
 
         own = InventoryService._ownership_filter(ownership_type, customer_id)
@@ -437,6 +470,8 @@ class InventoryService:
             quality_status=quality_status,
             **own,
         )
+        if require_positive_qty:
+            filters["quantity__gt"] = 0
         query = MaterialBatch.filter(**filters).filter(q)
         if warehouse_id is not None:
             wh_id = InventoryService._normalize_main_warehouse_id(warehouse_id)
@@ -445,10 +480,12 @@ class InventoryService:
             else:
                 query = query.filter(warehouse_id=wh_id)
             # 优先精确仓，再历史未归属
-            query = query.order_by("-warehouse_id")
+            query = query.order_by("-warehouse_id", "id")
+        else:
+            query = query.order_by("id")
         if for_update:
             query = query.select_for_update()
-        return await query.first()
+        return await query.all()
 
     @staticmethod
     async def _resolve_ledger_production_date(
@@ -1428,7 +1465,11 @@ class InventoryService:
                     or src_type in _INBOUND_REVOKE_ALLOW_DEFAULT_BATCH_SOURCE_TYPES
                 )
                 if use_specific_batch:
-                    batch = await InventoryService._find_in_stock_material_batch(
+                    from apps.kuaizhizao.utils.inventory_posting_utils import (
+                        split_base_deduct_for_inventory_deduct,
+                    )
+
+                    matched = await InventoryService._list_in_stock_material_batches(
                         tenant_id=tenant_id,
                         material_id=material_id,
                         batch_no=raw_batch,
@@ -1438,30 +1479,43 @@ class InventoryService:
                         for_update=True,
                         include_unassigned=True,
                         quality_status=stock_quality_status,
+                        require_positive_qty=True,
                     )
-                    if batch and int(getattr(batch, "warehouse_id", 0) or 0) == 0 and main_wh_id > 0:
-                        batch.warehouse_id = main_wh_id
-                        batch.warehouse_name = (
-                            from_wh_name
-                            or await InventoryService._resolve_warehouse_name(main_wh_id)
+                    if lifo_enabled and not enforce_fifo:
+                        matched = sorted(
+                            matched,
+                            key=lambda b: (
+                                0 if int(getattr(b, "warehouse_id", 0) or 0) == int(main_wh_id or 0) else 1,
+                                -int(getattr(b, "id", 0) or 0),
+                            ),
                         )
-                    if not batch:
+                    else:
+                        matched = sorted(
+                            matched,
+                            key=lambda b: (
+                                0 if int(getattr(b, "warehouse_id", 0) or 0) == int(main_wh_id or 0) else 1,
+                                batch_fifo_sort_key(b, fifo_mode),
+                            ),
+                        )
+                    have_same_batch = sum((b.quantity or Decimal(0)) for b in matched)
+                    available_rows = await MaterialBatch.filter(
+                        tenant_id=tenant_id,
+                        material_id=material_id,
+                        deleted_at__isnull=True,
+                        status="in_stock",
+                        quantity__gt=0,
+                        **own,
+                        **stock_qs_filter,
+                    ).filter(
+                        InventoryService._main_warehouse_balance_q(main_wh_id)
+                    ).values_list("batch_no", "quantity")
+                    available_hint = "、".join(
+                        f"{InventoryService._normalize_batch_no_for_ledger(str(bn))}({qty})"
+                        for bn, qty in available_rows
+                    ) or "无"
+
+                    if not matched:
                         if not allow_negative:
-                            available_rows = await MaterialBatch.filter(
-                                tenant_id=tenant_id,
-                                material_id=material_id,
-                                deleted_at__isnull=True,
-                                status="in_stock",
-                                quantity__gt=0,
-                                **own,
-                                **stock_qs_filter,
-                            ).filter(
-                                InventoryService._main_warehouse_balance_q(main_wh_id)
-                            ).values_list("batch_no", "quantity")
-                            available_hint = "、".join(
-                                f"{InventoryService._normalize_batch_no_for_ledger(str(bn))}({qty})"
-                                for bn, qty in available_rows
-                            ) or "无"
                             raise BusinessLogicError(
                                 f"库存不足：批号 {ledger_bn} 需求 {quantity}，可用 0；"
                                 f"其他可用：{available_hint}（截至查询时刻）"
@@ -1517,30 +1571,14 @@ class InventoryService:
                             remark=remark,
                             idempotency_key=idempotency_key,
                         )
-                    elif (batch.quantity or 0) < quantity and not allow_negative:
-                        available_rows = await MaterialBatch.filter(
-                            tenant_id=tenant_id,
-                            material_id=material_id,
-                            deleted_at__isnull=True,
-                            status="in_stock",
-                            quantity__gt=0,
-                            **own,
-                            **stock_qs_filter,
-                        ).filter(
-                            InventoryService._main_warehouse_balance_q(main_wh_id)
-                        ).values_list("batch_no", "quantity")
-                        available_hint = "、".join(
-                            f"{InventoryService._normalize_batch_no_for_ledger(str(bn))}({qty})"
-                            for bn, qty in available_rows
-                        ) or "无"
+                    elif have_same_batch < quantity and not allow_negative:
                         raise BusinessLogicError(
                             f"库存不足：批号 {ledger_bn} 需求 {quantity}，可用 "
-                            f"{batch.quantity if batch else 0}；其他可用：{available_hint}"
+                            f"{have_same_batch}；其他可用：{available_hint}"
                         )
                     else:
-                        
-                        # 阶段2：强制先进先出 (FIFO Strict Enforcement) 拦截网
-                        # 采购退货等按原入库批号追溯的逆向出库不套用领用顺序防呆
+                        # 同批号多库位台账按 FIFO/LIFO 分摊扣减；防呆只对照「其他批号」
+                        current_for_order = matched[0]
                         if enforce_fifo and not skip_batch_order_enforcement:
                             siblings = await MaterialBatch.filter(
                                 tenant_id=tenant_id,
@@ -1552,7 +1590,17 @@ class InventoryService:
                             ).filter(
                                 InventoryService._main_warehouse_balance_q(main_wh_id)
                             ).all()
-                            older_batch = pick_blocking_older_batch(batch, siblings, fifo_mode)
+                            siblings_other_bn = [
+                                s
+                                for s in siblings
+                                if InventoryService._normalize_batch_no_for_ledger(
+                                    str(getattr(s, "batch_no", "") or "")
+                                )
+                                != ledger_bn
+                            ]
+                            older_batch = pick_blocking_older_batch(
+                                current_for_order, siblings_other_bn, fifo_mode
+                            )
                             if older_batch:
                                 raise BusinessLogicError(
                                     f"【防呆拦截】当前物料不符合先入先出"
@@ -1560,7 +1608,6 @@ class InventoryService:
                                     f"系统内仍存在应优先领用的批次 (批号:{older_batch.batch_no}) 未用完！"
                                     f"请优先领用该批次以防产品滞留过期。"
                                 )
-                        # 开启 LIFO 且未开启 FIFO 时，强制优先使用最新批次
                         if lifo_enabled and not enforce_fifo and not skip_batch_order_enforcement:
                             newer_batch = await MaterialBatch.filter(
                                 tenant_id=tenant_id,
@@ -1568,62 +1615,103 @@ class InventoryService:
                                 deleted_at__isnull=True,
                                 status="in_stock",
                                 quantity__gt=0,
-                                id__gt=batch.id,
+                                id__gt=current_for_order.id,
                                 **stock_qs_filter,
                             ).filter(
                                 InventoryService._main_warehouse_balance_q(main_wh_id)
                             ).order_by("-id").first()
-                            if newer_batch:
+                            if newer_batch and InventoryService._normalize_batch_no_for_ledger(
+                                str(getattr(newer_batch, "batch_no", "") or "")
+                            ) != ledger_bn:
                                 raise BusinessLogicError(
                                     f"【防呆拦截】当前物料不符合后进先出！"
                                     f"系统内仍存在更新批次 (批号:{newer_batch.batch_no}) 未用完！"
                                     f"请优先领用最新批次。"
                                 )
-                        qty_before = Decimal(str(batch.quantity or 0))
-                        base_qty_before = Decimal(str(batch.base_quantity or 0))
-                        next_qty = qty_before - quantity
-                        next_base_qty = base_qty_before - base_qty_post
-                        if next_qty < 0 and not allow_negative:
+
+                        remaining = quantity
+                        remaining_base = base_qty_post
+                        part_idx = 0
+                        for idx, batch in enumerate(matched):
+                            if remaining <= 0:
+                                break
+                            if int(getattr(batch, "warehouse_id", 0) or 0) == 0 and main_wh_id > 0:
+                                batch.warehouse_id = main_wh_id
+                                batch.warehouse_name = (
+                                    from_wh_name
+                                    or await InventoryService._resolve_warehouse_name(main_wh_id)
+                                )
+                            is_last = idx == len(matched) - 1
+                            if allow_negative and is_last:
+                                deduct = remaining
+                            else:
+                                deduct = min(remaining, batch.quantity or Decimal(0))
+                            if deduct <= 0:
+                                continue
+                            qty_before = Decimal(str(batch.quantity or 0))
+                            base_qty_before = Decimal(str(batch.base_quantity or 0))
+                            deduct_base = split_base_deduct_for_inventory_deduct(
+                                quantity,
+                                base_qty_post,
+                                deduct,
+                                remaining_base=remaining_base if remaining - deduct <= 0 else None,
+                            )
+                            next_qty = qty_before - deduct
+                            next_base_qty = base_qty_before - deduct_base
+                            if next_qty < 0 and not allow_negative:
+                                raise BusinessLogicError(
+                                    f"并发扣减导致库存不足: material={material_id} batch={ledger_bn} "
+                                    f"need={quantity} have={have_same_batch}"
+                                )
+                            batch.quantity = next_qty
+                            batch.base_quantity = next_base_qty
+                            InventoryService._apply_material_batch_aux_deduct(
+                                batch,
+                                material,
+                                deduct_base,
+                                aux_quantity_delta=(
+                                    aux_quantity_delta if part_idx == 0 else None
+                                ),
+                            )
+                            InventoryService._sync_material_batch_status_after_qty_change(batch)
+                            await batch.save()
+                            key = idempotency_key
+                            if key and part_idx > 0:
+                                key = f"{key}#p{part_idx}"
+                            await InventoryService._record_stock_movement(
+                                tenant_id=tenant_id,
+                                material_id=material_id,
+                                quantity=-deduct,
+                                qty_before=qty_before,
+                                qty_after=next_qty,
+                                base_quantity=-deduct_base,
+                                base_qty_before=base_qty_before,
+                                base_qty_after=next_base_qty,
+                                batch_no=ledger_bn,
+                                movement_type=movement_type,
+                                from_warehouse_id=from_wh_id,
+                                from_warehouse_name=from_wh_name,
+                                to_warehouse_id=to_wh_id,
+                                to_warehouse_name=to_wh_name,
+                                balance_warehouse_id=main_wh_id or warehouse_id,
+                                source_type=source_type,
+                                source_doc_id=source_doc_id,
+                                source_doc_code=source_doc_code,
+                                work_order_id=work_order_id,
+                                work_order_code=work_order_code,
+                                operator_id=operator_id,
+                                operator_name=operator_name,
+                                remark=remark,
+                                idempotency_key=key,
+                            )
+                            remaining -= deduct
+                            remaining_base -= deduct_base
+                            part_idx += 1
+                        if remaining > 0 and not allow_negative:
                             raise BusinessLogicError(
                                 f"并发扣减导致库存不足: material={material_id} batch={ledger_bn} "
-                                f"need={quantity} have={batch.quantity or 0}"
+                                f"need={quantity} have={have_same_batch}"
                             )
-                        batch.quantity = next_qty
-                        batch.base_quantity = next_base_qty
-                        InventoryService._apply_material_batch_aux_deduct(
-                            batch,
-                            material,
-                            base_qty_post,
-                            aux_quantity_delta=aux_quantity_delta,
-                        )
-                        InventoryService._sync_material_batch_status_after_qty_change(batch)
-                        await batch.save()
-                        await InventoryService._record_stock_movement(
-                            tenant_id=tenant_id,
-                            material_id=material_id,
-                            quantity=-quantity,
-                            qty_before=qty_before,
-                            qty_after=next_qty,
-                            base_quantity=-base_qty_post,
-                            base_qty_before=base_qty_before,
-                            base_qty_after=next_base_qty,
-                            batch_no=ledger_bn,
-                            movement_type=movement_type,
-                            from_warehouse_id=from_wh_id,
-                            from_warehouse_name=from_wh_name,
-                            to_warehouse_id=to_wh_id,
-                            to_warehouse_name=to_wh_name,
-                            balance_warehouse_id=main_wh_id or warehouse_id,
-                            source_type=source_type,
-                            source_doc_id=source_doc_id,
-                            source_doc_code=source_doc_code,
-                            work_order_id=work_order_id,
-                            work_order_code=work_order_code,
-                            operator_id=operator_id,
-                            operator_name=operator_name,
-                            remark=remark,
-                            idempotency_key=idempotency_key,
-                        )
                 else:
                     # 默认 FIFO（按 fifo_mode）；若开启 LIFO 且未开启 FIFO，则按最新批次扣减
                     # 同仓优先于历史未归属(warehouse_id=0)

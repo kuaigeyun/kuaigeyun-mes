@@ -133,6 +133,7 @@ import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
   isPullOpenLineSelectable,
+  isPullRequisitionOpenLineSelectable,
   isPullableScope,
   renderPullCapabilityTag,
   useUniPullQuery,
@@ -3239,7 +3240,7 @@ const PurchaseOrdersPage: React.FC = () => {
         align: 'center' as const,
         render: (_: unknown, record: PullPurchaseRequisitionCandidate) =>
           renderPullCapabilityTag(
-            isPullOpenLineSelectable(record),
+            isPullRequisitionOpenLineSelectable(record),
             t('app.kuaizhizao.purchaseRequisition.pull.canCreate'),
             t('app.kuaizhizao.purchaseRequisition.pull.cannotCreate'),
           ),
@@ -3376,7 +3377,12 @@ const PurchaseOrdersPage: React.FC = () => {
         .then((res) => {
           setPullSourceRequisitionOptions(
             (res?.data ?? [])
-              .filter((row) => row.id != null && row.requisition_code)
+              .filter(
+                (row) =>
+                  row.id != null &&
+                  row.requisition_code &&
+                  row.capabilities?.push_purchase_order?.allowed === true,
+              )
               .map((row) => ({ value: row.id!, label: String(row.requisition_code) })),
           );
         })
@@ -3400,10 +3406,10 @@ const PurchaseOrdersPage: React.FC = () => {
         return { data: [], total: 0 };
       }
     },
-    isRowDisabled: (record) => !isPullOpenLineSelectable(record),
+    isRowDisabled: (record) => !isPullRequisitionOpenLineSelectable(record),
     onConfirm: async (_keys, rows) => {
       const selectedIds = rows
-        .filter((row) => isPullOpenLineSelectable(row))
+        .filter((row) => isPullRequisitionOpenLineSelectable(row))
         .map((row) => Number(row.id))
         .filter((id) => id > 0);
       if (!selectedIds.length) {

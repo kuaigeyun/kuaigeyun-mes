@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +96,76 @@ def _push_failure_text(result: Any) -> Optional[str]:
     return text or None
 
 
+def _normalize_push_targets_readonly(
+    entity_type: str,
+    row: Any,
+) -> tuple[List[str], List[Dict[str, Any]]]:
+    from core.services.data.sync_binding_sources import (
+        normalize_push_targets_json,
+        push_targets_from_row,
+        trigger_actions_from_row,
+    )
+
+    triggers = trigger_actions_from_row(row)
+    raw_targets = getattr(row, "push_targets", None)
+    if entity_type in (
+        "purchase_order",
+        "purchase_receipt",
+        "sales_delivery",
+        "finished_goods_receipt",
+        "production_picking",
+        "other_outbound",
+        "other_inbound",
+    ) and isinstance(raw_targets, list):
+        kept = [item for item in raw_targets if isinstance(item, dict) and item.get("user_saved") is True]
+        targets = normalize_push_targets_json(kept)
+    else:
+        targets = push_targets_from_row(row)
+    return triggers, targets
+
+
+def _target_would_auto_push_on_action(
+    target: Dict[str, Any],
+    *,
+    act: str,
+    binding_triggers: List[str],
+) -> bool:
+    profile = str(target.get("target_profile") or "").strip()
+    if not profile:
+        return False
+    if target.get("push_enabled") is False:
+        return False
+    mode = str(target.get("push_mode") or "auto").strip()
+    if mode == "manual":
+        return False
+    owned = target.get("trigger_actions")
+    if isinstance(owned, list) and owned:
+        owned_actions = [str(item).strip().lower() for item in owned if str(item or "").strip()]
+        return act in owned_actions
+    return bool(binding_triggers and act in binding_triggers)
+
+
+async def silent_push_would_run_on_confirm(tenant_id: int, entity_type: str) -> bool:
+    """只读：确认动作是否会触发至少一次自动无感外推（与 maybe_silent_push 门禁一致，不写库）。"""
+    act = "confirm"
+    if not _ENTITY_SOURCE_TYPE.get(entity_type):
+        return False
+    row = await _load_binding_row(entity_type, tenant_id)
+    if not row:
+        return False
+    triggers, targets = _normalize_push_targets_readonly(entity_type, row)
+    if act not in triggers or not targets:
+        return False
+    from apps.common.optional_pro import pro_orm_ready
+
+    if not pro_orm_ready("kuaiconnect"):
+        return False
+    for target in targets:
+        if _target_would_auto_push_on_action(target, act=act, binding_triggers=triggers):
+            return True
+    return False
+
+
 async def maybe_silent_push_after_audit(
     *,
     tenant_id: int,
@@ -109,15 +179,10 @@ async def maybe_silent_push_after_audit(
     if not source_type or int(entity_id or 0) <= 0:
         return
 
-    from core.services.data.sync_binding_sources import (
-        push_targets_from_row,
-        trigger_actions_from_row,
-    )
-
     row = await _load_binding_row(entity_type, tenant_id)
     if not row:
         return
-    triggers = trigger_actions_from_row(row)
+    triggers, targets = _normalize_push_targets_readonly(entity_type, row)
     if act not in triggers:
         return
     raw_targets = getattr(row, "push_targets", None)
@@ -195,11 +260,7 @@ async def maybe_silent_push_after_audit(
                     push_targets=kept,
                     trigger_actions=triggers if kept else [],
                 )
-        from core.services.data.sync_binding_sources import normalize_push_targets_json
-
-        targets = normalize_push_targets_json(kept)
-    else:
-        targets = push_targets_from_row(row)
+        triggers, targets = _normalize_push_targets_readonly(entity_type, row)
     if not targets:
         return
 
@@ -224,24 +285,9 @@ async def maybe_silent_push_after_audit(
     failures: List[str] = []
     with sync_run_trigger_kind(SYNC_TRIGGER_KIND_TRIGGER):
         for target in targets:
+            if not _target_would_auto_push_on_action(target, act=act, binding_triggers=triggers):
+                continue
             profile = str(target.get("target_profile") or "").strip()
-            if not profile:
-                continue
-            if target.get("push_enabled") is False:
-                continue
-            mode = str(target.get("push_mode") or "auto").strip()
-            if mode == "manual":
-                continue
-            owned = target.get("trigger_actions")
-            # 目标/行级都未勾选绑定按钮时：自动推送仍响应本次业务动作（避免「自动推送」形同虚设）
-            if isinstance(owned, list) and owned:
-                owned_actions = [
-                    str(item).strip().lower() for item in owned if str(item or "").strip()
-                ]
-                if act not in owned_actions:
-                    continue
-            elif triggers and act not in triggers:
-                continue
             try:
                 result = await svc.push(
                     tenant_id=tenant_id,
@@ -275,3 +321,43 @@ async def maybe_silent_push_after_audit(
     if not failures:
         return None
     return "；".join(failures)
+
+
+async def require_silent_push_after_confirm_or_rollback(
+    *,
+    tenant_id: int,
+    user_id: int,
+    entity_type: str,
+    entity_id: int,
+    withdraw_local: Callable[[], Awaitable[None]],
+    rollback_action_label: str,
+) -> None:
+    """有绑定且 confirm 触发外推时：推送失败则撤回本地过账并抛错（无绑定/未触发外推则无操作）。"""
+    from infra.exceptions.exceptions import BusinessLogicError
+
+    try:
+        push_error = await maybe_silent_push_after_audit(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            action="confirm",
+        )
+    except Exception as push_exc:
+        logger.warning(
+            "确认后无感外推异常 entity_type=%s entity_id=%s: %s",
+            entity_type,
+            entity_id,
+            push_exc,
+        )
+        push_error = str(push_exc).strip() or push_exc.__class__.__name__
+    if not push_error:
+        return
+    label = str(rollback_action_label or "").strip() or "过账"
+    try:
+        await withdraw_local()
+    except Exception as compensate_exc:
+        raise BusinessLogicError(
+            f"推送金蝶失败：{push_error}；撤回本地{label}亦失败：{compensate_exc}"
+        ) from compensate_exc
+    raise BusinessLogicError(f"推送金蝶失败，已撤回本地{label}：{push_error}")

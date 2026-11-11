@@ -12,7 +12,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useDocumentHighlightDeepLink } from '../../../../../hooks/useDocumentHighlightDeepLink';
 import { useTranslation } from 'react-i18next';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
-import { ActionType, ProColumns, ProFormTextArea, ProFormDatePicker } from '@ant-design/pro-components';
+import { ActionType, ProColumns, ProFormText, ProFormTextArea, ProFormDatePicker } from '@ant-design/pro-components';
 import { App, Button, Divider, Typography } from 'antd';
 import { UniTable } from '../../../../../components/uni-table';
 import { rowActionKind } from '../../../../../components/uni-action';
@@ -216,9 +216,10 @@ const QualityExceptionsPage: React.FC = () => {
         if (values.preventiveAction) {
           params.preventive_action = values.preventiveAction;
         }
-        if (values.responsiblePersonId) {
-          params.responsible_person_id = values.responsiblePersonId;
-          params.responsible_person_name = values._responsible_person_name || '';
+        const responsiblePersonId = Number(values.responsiblePersonId);
+        if (Number.isFinite(responsiblePersonId) && responsiblePersonId > 0) {
+          params.responsible_person_id = responsiblePersonId;
+          params.responsible_person_name = values.responsiblePersonName || '';
         }
         if (values.plannedCompletionDate) {
           params.planned_completion_date = values.plannedCompletionDate.format('YYYY-MM-DD HH:mm:ss');
@@ -590,16 +591,19 @@ const QualityExceptionsPage: React.FC = () => {
                   }}
                 />
                 <UniUserSelect
-                  name="responsiblePersonId"
+                  name="responsiblePersonUuid"
                   label={t(`${P}.col.responsiblePerson`)}
                   placeholder={t(`${Q}.placeholder.responsiblePerson`)}
-                  onChange={(_, user) => {
+                  onChange={(_value, user) => {
                     const u = Array.isArray(user) ? user[0] : user;
                     handleFormRef.current?.setFieldsValue({
-                      _responsible_person_name: u?.full_name || u?.username
+                      responsiblePersonId: u?.id ?? undefined,
+                      responsiblePersonName: u?.full_name || u?.username || undefined,
                     });
                   }}
                 />
+                <ProFormText name="responsiblePersonId" hidden />
+                <ProFormText name="responsiblePersonName" hidden />
                 <ProFormDatePicker
                   name="plannedCompletionDate"
                   label={t(`${Q}.field.plannedCompletionDate`)}

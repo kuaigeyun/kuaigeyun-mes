@@ -39,6 +39,7 @@ const settlementTermsOptions: FieldConfig['options'] = [
   { labelKey: 'field.partner.settlementMethod.spot', value: 'spot' },
   { labelKey: 'field.partner.settlementMethod.cod', value: 'cod' },
   { labelKey: 'field.partner.settlementMethod.netTerms', value: 'net_terms' },
+  { labelKey: 'field.partner.settlementMethod.payOnInvoice', value: 'pay_on_invoice' },
   { labelKey: 'field.partner.settlementMethod.installment', value: 'installment' },
   { labelKey: 'field.partner.settlementMethod.progress', value: 'progress' },
 ];

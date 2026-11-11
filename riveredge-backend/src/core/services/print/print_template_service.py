@@ -1573,7 +1573,8 @@ class PrintTemplateService:
         parts.append(
             "  body { margin: 0 !important; padding: 0 !important; "
             f"font-family: {_PRINT_TEMPLATE_BODY_FONT_STACK}; "
-            "line-height: 1.5; color: #334155; }")
+            "font-size: 12px; line-height: 1.5; color: #334155; }"
+        )
         parts.append(
             "  table:not(.print-detail-table) { width: 100%; border-collapse: collapse; "
             "margin-bottom: 8px; table-layout: auto; border: 1px solid #e2e8f0; }"
@@ -1584,7 +1585,7 @@ class PrintTemplateService:
         )
         parts.append(
             "  th, td { border: 1px solid #e2e8f0; padding: 8px 12px; word-break: break-word; "
-            "text-align: left; vertical-align: top; font-size: 13px; }"
+            "text-align: left; vertical-align: top; font-size: 12px; }"
         )
         parts.append(
             "  .print-detail-table th, .print-detail-table td { min-width: 0; overflow-wrap: anywhere; }"

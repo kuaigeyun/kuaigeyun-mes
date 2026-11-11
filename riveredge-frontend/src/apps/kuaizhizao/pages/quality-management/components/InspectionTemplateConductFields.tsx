@@ -10,8 +10,8 @@ import {
 import {
   defaultValueSpec,
   evaluateDerivedFormula,
-  formatAcceptanceCriteriaPreview,
   formatSamplingCriteriaPreview,
+  getCriteriaSupplement,
   getStepConductKey,
   normalizeValueType,
   resolveStepJudgmentClient,
@@ -152,14 +152,65 @@ const DerivedNumericValue: React.FC<{
   );
 };
 
+const STEP_META_LABEL_STYLE: React.CSSProperties = {
+  display: 'inline',
+  fontSize: 13,
+  lineHeight: 1.55,
+  color: 'rgba(0, 0, 0, 0.65)',
+};
+
+const STEP_META_VALUE_STYLE: React.CSSProperties = {
+  fontSize: 13,
+  lineHeight: 1.55,
+  color: 'rgba(0, 0, 0, 0.88)',
+  whiteSpace: 'pre-wrap',
+};
+
+const StepCriteriaBlocks: React.FC<{
+  inspectionMethod?: string;
+  criteriaSupplement?: string;
+}> = ({ inspectionMethod, criteriaSupplement }) => {
+  const { t } = useTranslation();
+  if (!inspectionMethod && !criteriaSupplement) return null;
+  return (
+    <div style={{ marginBottom: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {inspectionMethod ? (
+        <div>
+          <Text style={STEP_META_LABEL_STYLE}>
+            {t('app.kuaizhizao.quality.plans.step.inspectionMethod')}：
+          </Text>
+          <Text style={STEP_META_VALUE_STYLE}>{inspectionMethod}</Text>
+        </div>
+      ) : null}
+      {criteriaSupplement ? (
+        <div>
+          <Text style={STEP_META_LABEL_STYLE}>
+            {t('app.kuaizhizao.quality.plans.stepSpec.criteriaSupplement')}：
+          </Text>
+          <Text style={STEP_META_VALUE_STYLE}>{criteriaSupplement}</Text>
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
 const TypedStepFields: React.FC<{
   step: InspectionTemplateStepItem;
   stepKey: string;
   label: string;
-  hint?: string;
+  inspectionMethod?: string;
+  criteriaSupplement?: string;
   photoCategory?: string;
   stepPhotoRequired?: boolean;
-}> = ({ step, stepKey, label, hint, photoCategory, stepPhotoRequired = true }) => {
+}> = ({
+  step,
+  stepKey,
+  label,
+  inspectionMethod,
+  criteriaSupplement,
+  photoCategory,
+  stepPhotoRequired = true,
+}) => {
   const { t } = useTranslation();
   const vt = normalizeValueType(step.value_type);
   const spec = { ...defaultValueSpec(vt, t), ...(step.value_spec || {}) };
@@ -232,11 +283,10 @@ const TypedStepFields: React.FC<{
   if (!isTypedInspectionStep(step)) {
     return (
       <Card size="small" type="inner" style={{ marginBottom: 8 }} title={stepTitle} extra={stepExtra}>
-        {hint ? (
-          <Text type="secondary" style={{ display: 'block', marginBottom: 8, fontSize: 12 }}>
-            {hint}
-          </Text>
-        ) : null}
+        <StepCriteriaBlocks
+          inspectionMethod={inspectionMethod}
+          criteriaSupplement={criteriaSupplement}
+        />
         <Form.Item
           name={['item_results', stepKey]}
           initialValue="pass"
@@ -263,11 +313,10 @@ const TypedStepFields: React.FC<{
 
   return (
     <Card size="small" type="inner" style={{ marginBottom: 8 }} title={stepTitle} extra={stepExtra}>
-      {hint ? (
-        <Text type="secondary" style={{ display: 'block', marginBottom: 8, fontSize: 12 }}>
-          {hint}
-        </Text>
-      ) : null}
+      <StepCriteriaBlocks
+        inspectionMethod={inspectionMethod}
+        criteriaSupplement={criteriaSupplement}
+      />
 
       {vt === 'boolean' ? (
         <Form.Item
@@ -444,7 +493,6 @@ const InspectionTemplateConductFields: React.FC<InspectionTemplateConductFieldsP
             const label = step.inspection_item || t('app.kuaizhizao.quality.template.inspectionItemFallback', { index: idx + 1 });
             const lotQty = Number(inspection?.inspection_quantity);
             const lotQuantity = Number.isFinite(lotQty) && lotQty > 0 ? lotQty : undefined;
-            const typeHint = formatAcceptanceCriteriaPreview(step.value_type || 'boolean', step.value_spec, t);
             const samplingHint = formatSamplingCriteriaPreview(
               step.sampling_type,
               step.value_spec,
@@ -452,12 +500,9 @@ const InspectionTemplateConductFields: React.FC<InspectionTemplateConductFieldsP
               lotQuantity,
               (step as { resolved_sampling?: { label?: string } }).resolved_sampling,
             );
+            const criteriaSupplement = getCriteriaSupplement(step.value_spec);
             const method = String(step.inspection_method || '').trim();
-            const hint = [
-              method && method !== label ? method : null,
-              typeHint || step.acceptance_criteria,
-              samplingHint,
-            ]
+            const inspectionMethod = [method && method !== label ? method : null, samplingHint]
               .filter(Boolean)
               .join(' / ');
             return (
@@ -466,7 +511,8 @@ const InspectionTemplateConductFields: React.FC<InspectionTemplateConductFieldsP
                 step={step}
                 stepKey={stepKey}
                 label={label}
-                hint={hint || undefined}
+                inspectionMethod={inspectionMethod || undefined}
+                criteriaSupplement={criteriaSupplement || undefined}
                 photoCategory={photoCategory}
                 stepPhotoRequired={stepPhotoRequired}
               />

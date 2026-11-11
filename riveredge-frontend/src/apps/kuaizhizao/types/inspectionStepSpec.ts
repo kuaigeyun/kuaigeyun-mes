@@ -101,16 +101,55 @@ export function resolveEffectiveSamplingSpec(
   return { ...normalized, sample_size: n };
 }
 
+export function getCriteriaSupplement(valueSpec?: InspectionStepValueSpec): string {
+  return typeof valueSpec?.criteria_supplement === 'string'
+    ? valueSpec.criteria_supplement.trim()
+    : '';
+}
+
 export function appendCriteriaSupplement(
   autoCriteria: string,
   valueSpec?: InspectionStepValueSpec,
 ): string {
-  const sup =
-    typeof valueSpec?.criteria_supplement === 'string'
-      ? valueSpec.criteria_supplement.trim()
-      : '';
+  const sup = getCriteriaSupplement(valueSpec);
   if (!sup) return autoCriteria;
   return autoCriteria ? `${autoCriteria} / ${sup}` : sup;
+}
+
+/** 仅类型规格 + 抽检（不含补充说明；执行页补充说明单独成块展示） */
+export function formatStepAutoCriteriaDisplay(
+  step: Pick<InspectionPlanStepItem, 'value_type' | 'value_spec' | 'sampling_type'>,
+  t?: TFunction,
+  lotQuantity?: number,
+  resolvedSampling?: ResolvedSampling,
+): string {
+  const typeHint = formatAcceptanceCriteriaPreview(
+    step.value_type || 'boolean',
+    step.value_spec,
+    t,
+  );
+  const samplingHint = formatSamplingCriteriaPreview(
+    step.sampling_type,
+    step.value_spec,
+    t,
+    lotQuantity,
+    resolvedSampling,
+  );
+  return [typeHint, samplingHint].filter(Boolean).join(' / ');
+}
+
+/** 方案列表：类型规格 + 抽检 + 合格标准补充说明 */
+export function formatStepCriteriaDisplay(
+  step: Pick<
+    InspectionPlanStepItem,
+    'value_type' | 'value_spec' | 'sampling_type' | 'acceptance_criteria'
+  >,
+  t?: TFunction,
+  lotQuantity?: number,
+  resolvedSampling?: ResolvedSampling,
+): string {
+  const auto = formatStepAutoCriteriaDisplay(step, t, lotQuantity, resolvedSampling);
+  return appendCriteriaSupplement(auto, step.value_spec) || step.acceptance_criteria || '';
 }
 
 export function getSamplingSpec(

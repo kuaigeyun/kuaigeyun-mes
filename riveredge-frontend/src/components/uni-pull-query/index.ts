@@ -36,11 +36,12 @@ export {
 export {
   isPullOpenLineRowDisabled,
   isPullOpenLineSelectable,
+  isPullRequisitionOpenLineSelectable,
   readPullOpenLinePushedQty,
   readPullOpenLineRemainingQty,
   readPullOpenLineSuggestedQty,
 } from './pullOpenLine';
-export type { PullOpenLineQtyRow } from './pullOpenLine';
+export type { PullOpenLineQtyRow, PullRequisitionOpenLineRow } from './pullOpenLine';
 export {
   composePullRowDisabled,
   isPullRowBlockedByPartnerLock,

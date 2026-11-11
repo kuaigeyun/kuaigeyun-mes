@@ -1713,12 +1713,13 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                     start_woo_id = int(woo.id)
 
             rework_svc = ReworkOrderService()
-            await rework_svc._validate_rework_quantity(
+            await self._validate_defect_rework_quantity(
                 tenant_id,
-                int(work_order.id),
-                work_order,
-                qty,
+                defect_record,
+                quantity=qty,
+                work_order=work_order,
                 start_work_order_operation_id=start_woo_id,
+                rework_svc=rework_svc,
             )
 
             rework_order = await rework_svc.create_rework_order(
@@ -2016,6 +2017,104 @@ class DefectRecordService(AppBaseService[DefectRecord]):
             return Decimal("0")
         rows = await DefectRecord.filter(query).all()
         return sum(self._dec_qty(row.defect_quantity) for row in rows)
+
+    async def _sum_rework_occupied_for_inspection(
+        self,
+        tenant_id: int,
+        *,
+        process_inspection_id: Optional[int] = None,
+        finished_goods_inspection_id: Optional[int] = None,
+    ) -> Decimal:
+        """同一检验单已挂返工单的不合格台账数量合计（作废除外）。"""
+        query = Q(tenant_id=tenant_id, deleted_at__isnull=True)
+        query &= ~Q(status="cancelled")
+        query &= Q(rework_order_id__isnull=False)
+        if process_inspection_id is not None:
+            query &= Q(process_inspection_id=int(process_inspection_id))
+        elif finished_goods_inspection_id is not None:
+            query &= Q(finished_goods_inspection_id=int(finished_goods_inspection_id))
+        else:
+            return Decimal("0")
+        rows = await DefectRecord.filter(query).all()
+        return sum(self._dec_qty(row.defect_quantity) for row in rows)
+
+    async def _validate_defect_rework_quantity(
+        self,
+        tenant_id: int,
+        defect_record: DefectRecord,
+        *,
+        quantity: Decimal,
+        work_order: WorkOrder,
+        start_work_order_operation_id: Optional[int],
+        rework_svc: Any,
+    ) -> None:
+        """
+        检验单来源的不合格处置返工：可返工数量以该检验单不合格为准（与登记额度一致）。
+        简易过程检验下工序报工不合格常为 0，若仍走工单工序展示口径会误拦。
+        """
+        qty = self._dec_qty(quantity)
+        if qty <= 0:
+            raise ValidationError("返工数量必须大于 0")
+
+        if defect_record.process_inspection_id:
+            from apps.kuaizhizao.models.process_inspection import ProcessInspection
+
+            insp = await ProcessInspection.get_or_none(
+                id=int(defect_record.process_inspection_id),
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+            )
+            if not insp:
+                raise NotFoundError(
+                    f"过程检验单不存在: {defect_record.process_inspection_id}"
+                )
+            base = self._dec_qty(insp.unqualified_quantity)
+            occupied = await self._sum_rework_occupied_for_inspection(
+                tenant_id,
+                process_inspection_id=int(defect_record.process_inspection_id),
+            )
+            reworkable = max(Decimal("0"), base - occupied)
+            if qty > reworkable:
+                raise ValidationError(
+                    f"返工数量({qty})不能超过可返工数量({reworkable})"
+                )
+            return
+
+        if defect_record.finished_goods_inspection_id:
+            from apps.kuaizhizao.models.finished_goods_inspection import (
+                FinishedGoodsInspection,
+            )
+
+            insp = await FinishedGoodsInspection.get_or_none(
+                id=int(defect_record.finished_goods_inspection_id),
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+            )
+            if not insp:
+                raise NotFoundError(
+                    f"成品检验单不存在: {defect_record.finished_goods_inspection_id}"
+                )
+            base = self._dec_qty(insp.unqualified_quantity)
+            occupied = await self._sum_rework_occupied_for_inspection(
+                tenant_id,
+                finished_goods_inspection_id=int(
+                    defect_record.finished_goods_inspection_id
+                ),
+            )
+            reworkable = max(Decimal("0"), base - occupied)
+            if qty > reworkable:
+                raise ValidationError(
+                    f"返工数量({qty})不能超过可返工数量({reworkable})"
+                )
+            return
+
+        await rework_svc._validate_rework_quantity(
+            tenant_id,
+            int(work_order.id),
+            work_order,
+            qty,
+            start_work_order_operation_id=start_work_order_operation_id,
+        )
 
     async def _sum_standalone_scrap_quantity_for_reporting(
         self,

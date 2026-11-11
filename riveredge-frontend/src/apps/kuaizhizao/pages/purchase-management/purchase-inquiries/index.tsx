@@ -52,6 +52,7 @@ import { buildUniPushMenuItems, buildUniPushToolbarDisabledReason, UniPushToolba
 import {
   UniPullQueryModal,
   isPullOpenLineSelectable,
+  isPullRequisitionOpenLineSelectable,
   isPullableScope,
   renderPullCapabilityTag,
   useUniPullQuery,
@@ -749,7 +750,12 @@ const PurchaseInquiriesPage: React.FC = () => {
         .then((res) => {
           setPullSourceRequisitionOptions(
             (res?.data ?? [])
-              .filter((row) => row.id != null && row.requisition_code)
+              .filter(
+                (row) =>
+                  row.id != null &&
+                  row.requisition_code &&
+                  row.capabilities?.push_inquiry?.allowed === true,
+              )
               .map((row) => ({ value: row.id!, label: String(row.requisition_code) })),
           );
         })
@@ -773,10 +779,10 @@ const PurchaseInquiriesPage: React.FC = () => {
         return { data: [], total: 0 };
       }
     },
-    isRowDisabled: (record) => !isPullOpenLineSelectable(record),
+    isRowDisabled: (record) => !isPullRequisitionOpenLineSelectable(record),
     onConfirm: async (_keys, rows) => {
       const selectedIds = rows
-        .filter((row) => isPullOpenLineSelectable(row))
+        .filter((row) => isPullRequisitionOpenLineSelectable(row))
         .map((row) => Number(row.id))
         .filter((id) => id > 0);
       if (!selectedIds.length) {
@@ -1976,7 +1982,7 @@ const PurchaseInquiriesPage: React.FC = () => {
         align: 'center' as const,
         render: (_: unknown, record: PullPurchaseRequisitionCandidate) =>
           renderPullCapabilityTag(
-            isPullOpenLineSelectable(record),
+            isPullRequisitionOpenLineSelectable(record),
             t('app.kuaizhizao.purchaseRequisition.pull.canCreate'),
             t('app.kuaizhizao.purchaseRequisition.pull.cannotCreate'),
           ),

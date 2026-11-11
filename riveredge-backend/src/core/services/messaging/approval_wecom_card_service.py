@@ -185,26 +185,26 @@ async def _invalidate_one_card(row: ApprovalWecomCard, *, status_label: str) -> 
     try:
         if row.card_kind == "template_card" and row.response_code:
             task_id = row.task_id or f"apr-done-{row.id}"
+            invalidated = build_approval_invalidated_template_card(
+                title=row.subject or "",
+                description=f"{label}，无需再审批",
+                url=row.document_url,
+                task_id=task_id,
+                status_label=label,
+            )
             try:
                 await update_wecom_template_card(
                     tenant_id=int(row.tenant_id),
                     user_ids=[row.wecom_userid],
                     response_code=row.response_code,
-                    button_replace_name=label,
+                    template_card=invalidated,
                 )
             except Exception:
-                # 按钮更新失败时尝试整卡替换
                 await update_wecom_template_card(
                     tenant_id=int(row.tenant_id),
                     user_ids=[row.wecom_userid],
                     response_code=row.response_code,
-                    template_card=build_approval_invalidated_template_card(
-                        title=row.subject or "",
-                        description=f"{label}，请忽略此待办",
-                        url=row.document_url,
-                        task_id=task_id,
-                        status_label=label,
-                    ),
+                    button_replace_name=label,
                 )
             row.status = "updated"
             row.response_code = None
