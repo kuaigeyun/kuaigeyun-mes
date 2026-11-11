@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'custom-field-associated-readonly-input-r01',
+    date: '2026-11-11',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.custom-field-associated-readonly-input-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.custom-field-associated-readonly-input-r01.description',
+  },
+  {
     id: 'infra-operation-chart-label-g2-r01',
     date: '2026-11-11',
     type: 'fix',

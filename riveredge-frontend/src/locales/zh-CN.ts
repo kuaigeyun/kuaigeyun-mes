@@ -4261,6 +4261,10 @@ export default {
   '销售出库带上订单税率',
 'pages.dashboard.updateLog.entries.sales-delivery-tax-align-r01.description':
   '销售出库单记录价类和行税率，下推、新建和编辑按销售订单同一套价税算法写金额。取单和详情可看单价、税率与金额。推送金蝶时使用出库行税率，不再套用配置里的 13%。',
+'pages.dashboard.updateLog.entries.custom-field-associated-readonly-input-r01.title':
+  '关联对象只读展示与表单同高同宽',
+'pages.dashboard.updateLog.entries.custom-field-associated-readonly-input-r01.description':
+  '关联对象只读 lookup 结果改为只读输入框展示，高度与宽度与同区可编辑字段一致，空值显示占位横线。',
 'pages.dashboard.updateLog.entries.infra-operation-chart-label-g2-r01.title':
   '平台看板图表标签不再报错',
 'pages.dashboard.updateLog.entries.infra-operation-chart-label-g2-r01.description':
