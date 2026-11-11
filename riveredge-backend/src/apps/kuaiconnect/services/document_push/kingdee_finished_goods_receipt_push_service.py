@@ -42,6 +42,7 @@ from core.services.integration.kingdee_cosmic_api_presets import (
 )
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
+    finalize_kingdee_warehouse_im_push_config,
     is_standard_other_inbill_billtype,
     read_kingdee_push_workflow_bool,
 )
@@ -73,8 +74,8 @@ def finished_goods_receipt_push_skip_reason(
     already_pushed: bool = False,
     items: Optional[List[FinishedGoodsReceiptItem]] = None,
 ) -> Optional[str]:
-    if already_pushed:
-        return "已推送过金蝶成品入库单"
+    # already_pushed 不再在此跳过：有关联时走补提交/审核
+    _ = already_pushed
     status = str(getattr(receipt, "status", None) or "").strip()
     status_upper = status.upper()
     if status not in PUSHABLE_STATUSES and status_upper not in PUSHABLE_STATUSES:
@@ -305,19 +306,38 @@ class KingdeeFinishedGoodsReceiptPushService:
             receipt_id=finished_goods_receipt_id,
         ).order_by("id")
 
-        already_pushed = await DocumentRelation.filter(
+        relation = await DocumentRelation.filter(
             tenant_id=tenant_id,
             source_type=SOURCE_TYPE,
             source_id=finished_goods_receipt_id,
             target_type=TARGET_TYPE,
-        ).exists()
+        ).first()
         skip_reason = finished_goods_receipt_push_skip_reason(
             receipt,
-            already_pushed=already_pushed,
+            already_pushed=False,
             items=list(items),
         )
         if skip_reason:
             return {"success": True, "skipped": True, "message": skip_reason}
+
+        if relation is not None:
+            try:
+                return await self._kingdee_submit_audit_only(
+                    tenant_id=tenant_id,
+                    config=config,
+                    relation=relation,
+                    dry_run=dry_run,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "成品入库补提交/审核金蝶失败 tenant_id={} finished_goods_receipt_id={} err={}",
+                    tenant_id,
+                    finished_goods_receipt_id,
+                    exc,
+                )
+                if bool(config.get("fail_on_error", True)):
+                    raise BusinessLogicError(f"金蝶成品入库补提交/审核失败：{exc}")
+                return {"success": False, "message": str(exc)}
 
         try:
             return await self._push_now(
@@ -335,7 +355,7 @@ class KingdeeFinishedGoodsReceiptPushService:
                 finished_goods_receipt_id,
                 exc,
             )
-            if bool(config.get("fail_on_error", False)):
+            if bool(config.get("fail_on_error", True)):
                 raise BusinessLogicError(f"推送金蝶成品入库失败：{exc}")
             return {"success": False, "message": str(exc)}
 
@@ -343,6 +363,51 @@ class KingdeeFinishedGoodsReceiptPushService:
         biz_config = await BusinessConfigService().get_business_config(tenant_id)
         warehouse = (biz_config.get("parameters", {}) or {}).get("warehouse", {}) or {}
         return resolve_finished_goods_push_config(warehouse)
+
+    async def _kingdee_submit_audit_only(
+        self,
+        *,
+        tenant_id: int,
+        config: Dict[str, Any],
+        relation: DocumentRelation,
+        dry_run: bool,
+    ) -> Dict[str, Any]:
+        config = {
+            **config,
+            "form_id": str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+        }
+        config = await enrich_kingdee_warehouse_push_config(
+            tenant_id,
+            config,
+            expected_related_document=SOURCE_TYPE,
+        )
+        config = finalize_kingdee_warehouse_im_push_config(
+            config,
+            default_submit_path=IM_OTHERINBILL_BATCH_SUBMIT_PATH,
+            default_audit_path=IM_OTHERINBILL_BATCH_AUDIT_PATH,
+            default_body_wrap="data_list",
+        )
+        bill_no = str(relation.target_code or "").strip()
+        bill_id = int(relation.target_id or 0)
+        if dry_run:
+            return {
+                "success": True,
+                "dry_run": True,
+                "message": f"将补金蝶提交/审核 bill_no={bill_no or bill_id}",
+                "bill_no": bill_no,
+                "bill_id": bill_id,
+            }
+        return await DocumentPushPipeline().cosmic_im_submit_audit_only(
+            tenant_id=tenant_id,
+            connector_type="kingdee_cosmic",
+            config=config,
+            form_id=str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+            bill_id=bill_id,
+            bill_no=bill_no,
+            source_type=SOURCE_TYPE,
+            source_id=int(getattr(relation, "source_id", 0) or 0),
+            target_profile=TARGET_PROFILE,
+        )
 
     async def _push_now(
         self,

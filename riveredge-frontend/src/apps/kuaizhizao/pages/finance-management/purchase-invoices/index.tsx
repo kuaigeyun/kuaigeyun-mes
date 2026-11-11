@@ -503,9 +503,10 @@ const PurchaseInvoiceList: React.FC = () => {
               : await purchaseInvoiceService.previewPullFromPayables(sourceIds);
       setPullPreviewData(data);
     } catch (e: any) {
-      messageApi.error(
-        e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${P}.loadSourceFailed`),
+      const detail = formatApiErrorDetail(
+        e?.response?.data?.detail ?? e?.response?.data?.message ?? e?.message,
       );
+      messageApi.error(detail || t(`${P}.loadSourceFailed`));
       resetPullPreview();
     } finally {
       setPullPreviewLoading(false);
@@ -552,17 +553,24 @@ const PurchaseInvoiceList: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const selectedIds = rows
-        .filter((x) => keys.some((k) => String(k) === String(x.id)))
+      const keySet = new Set(keys.map((k) => String(k)));
+      let selectedIds = rows
+        .filter((x) => keySet.has(String(x.id)))
         .map((x) => Number(x.id))
         .filter((id) => Number.isFinite(id) && id > 0);
+      if (!selectedIds.length) {
+        selectedIds = keys
+          .map((k) => Number(k))
+          .filter((id) => Number.isFinite(id) && id > 0);
+      }
       if (!selectedIds.length) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPurchaseOrderAction.sourceLabel }));
         return;
       }
+      const selectedIdSet = new Set(selectedIds);
       const partnerKeys = new Set(
         rows
-          .filter((x) => selectedIds.includes(Number(x.id)))
+          .filter((x) => selectedIdSet.has(Number(x.id)))
           .map((x) => resolvePullQueryPartnerKey(x))
           .filter(Boolean),
       );
@@ -633,17 +641,25 @@ const PurchaseInvoiceList: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const selectedIds = rows
-        .filter((x) => keys.some((k) => String(k) === String(x.id)))
+      const keySet = new Set(keys.map((k) => String(k)));
+      let selectedIds = rows
+        .filter((x) => keySet.has(String(x.id)))
         .map((x) => Number(x.id))
         .filter((id) => Number.isFinite(id) && id > 0);
+      // 勾选键有值但 rows 未带回时，直接用 keys 解析 id（与 UniPullQuery 键归一化配套）
+      if (!selectedIds.length) {
+        selectedIds = keys
+          .map((k) => Number(k))
+          .filter((id) => Number.isFinite(id) && id > 0);
+      }
       if (!selectedIds.length) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPurchaseReceiptAction.sourceLabel }));
         return;
       }
+      const selectedIdSet = new Set(selectedIds);
       const partnerKeys = new Set(
         rows
-          .filter((x) => selectedIds.includes(Number(x.id)))
+          .filter((x) => selectedIdSet.has(Number(x.id)))
           .map((x) => resolvePullQueryPartnerKey(x))
           .filter(Boolean),
       );
@@ -714,17 +730,24 @@ const PurchaseInvoiceList: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const selectedIds = rows
-        .filter((x) => keys.some((k) => String(k) === String(x.id)))
+      const keySet = new Set(keys.map((k) => String(k)));
+      let selectedIds = rows
+        .filter((x) => keySet.has(String(x.id)))
         .map((x) => Number(x.id))
         .filter((id) => Number.isFinite(id) && id > 0);
+      if (!selectedIds.length) {
+        selectedIds = keys
+          .map((k) => Number(k))
+          .filter((id) => Number.isFinite(id) && id > 0);
+      }
       if (!selectedIds.length) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPayableAction.sourceLabel }));
         return;
       }
+      const selectedIdSet = new Set(selectedIds);
       const partnerKeys = new Set(
         rows
-          .filter((x) => selectedIds.includes(Number(x.id)))
+          .filter((x) => selectedIdSet.has(Number(x.id)))
           .map((x) => resolvePullQueryPartnerKey(x))
           .filter(Boolean),
       );

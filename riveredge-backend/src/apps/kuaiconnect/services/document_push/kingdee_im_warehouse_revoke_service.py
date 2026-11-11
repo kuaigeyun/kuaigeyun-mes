@@ -313,6 +313,61 @@ async def _relation(
     ).first()
 
 
+async def _resolve_revoke_slots(
+    *,
+    tenant_id: int,
+    spec: KingdeeImWarehouseRevokeSpec,
+    config: Dict[str, Any],
+    bill_id: int,
+    bill_no: str,
+) -> Tuple[List[str], int]:
+    """按金蝶 billstatus 编排撤回/删除链；查不到状态时走全链。成功时也可回填 bill_id。"""
+    form_id = str(config.get("form_id") or spec.form_id).strip() or spec.form_id
+    resolved_id = int(bill_id or 0)
+    billstatus = ""
+    if bill_no:
+        try:
+            from core.services.integration.kingdee_cosmic_push_adapter import (
+                kingdee_im_revoke_slots_for_billstatus,
+                normalize_kingdee_im_billstatus,
+                query_kingdee_cosmic_bill_by_billno,
+            )
+
+            connection = await DocumentPushPipeline()._resolve_connection(
+                tenant_id,
+                connector_type="kingdee_cosmic",
+                config=config,
+            )
+            row = await query_kingdee_cosmic_bill_by_billno(
+                connection, form_id=form_id, bill_no=bill_no
+            )
+            if row is None:
+                # 远程已无单：仅走 delete（软跳过）以便清关联
+                return (["delete"], resolved_id)
+            billstatus = normalize_kingdee_im_billstatus(row.get("billstatus"))
+            raw_id = row.get("id")
+            try:
+                queried_id = int(str(raw_id).strip())
+            except (TypeError, ValueError):
+                queried_id = 0
+            if queried_id > 0:
+                resolved_id = queried_id
+            return (
+                kingdee_im_revoke_slots_for_billstatus(
+                    billstatus, include_delete=True
+                ),
+                resolved_id,
+            )
+        except Exception as exc:
+            logger.warning(
+                "{}撤回前 query 状态失败，回退全链 bill_no={} err={}",
+                spec.doc_label,
+                bill_no,
+                exc,
+            )
+    return (["withdraw", "unsubmit", "delete"], resolved_id)
+
+
 async def sync_im_warehouse_kingdee_after_withdraw(
     spec: KingdeeImWarehouseRevokeSpec,
     tenant_id: int,
@@ -320,6 +375,7 @@ async def sync_im_warehouse_kingdee_after_withdraw(
     *,
     acting_user_id: int,
 ) -> Optional[str]:
+    """撤回过账：反审→撤销提交→删除远程并清关联（与采购入库强一致）。"""
     _ = acting_user_id
     relation = await _relation(tenant_id, spec, source_id)
     if not relation:
@@ -329,12 +385,16 @@ async def sync_im_warehouse_kingdee_after_withdraw(
     )
     bill_id = int(relation.target_id or 0)
     bill_no = str(relation.target_code or "").strip()
-    withdraw_slots: List[str] = ["withdraw"]
-    if _explicit_operate_api_bound(action_apis, config, "unsubmit"):
-        withdraw_slots.append("unsubmit")
-    else:
+    withdraw_slots, bill_id = await _resolve_revoke_slots(
+        tenant_id=tenant_id,
+        spec=spec,
+        config=config,
+        bill_id=bill_id,
+        bill_no=bill_no,
+    )
+    if not _explicit_operate_api_bound(action_apis, config, "unsubmit"):
         logger.info(
-            "{}撤回未绑定 batchUnsubmit，仅调反审核 bill_no={}",
+            "{}撤回未绑定 batchUnsubmit，将使用默认路径 bill_no={}",
             spec.doc_label,
             bill_no,
         )
@@ -358,6 +418,12 @@ async def sync_im_warehouse_kingdee_after_withdraw(
                 slots=withdraw_slots,
                 source_id=source_id,
             )
+        await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type=spec.source_type,
+            source_id=source_id,
+            target_type=spec.target_type,
+        ).delete()
     except Exception as exc:
         detail = str(exc).strip() or "金蝶苍穹撤回同步失败"
         logger.warning(
@@ -390,6 +456,13 @@ async def sync_im_warehouse_kingdee_after_delete(
     )
     bill_id = int(relation.target_id or 0)
     bill_no = str(relation.target_code or "").strip()
+    delete_slots, bill_id = await _resolve_revoke_slots(
+        tenant_id=tenant_id,
+        spec=spec,
+        config=config,
+        bill_id=bill_id,
+        bill_no=bill_no,
+    )
     from core.services.data.sync_trigger_kind import (
         SYNC_TRIGGER_KIND_TRIGGER,
         sync_run_trigger_kind,
@@ -404,7 +477,7 @@ async def sync_im_warehouse_kingdee_after_delete(
                 action_apis=action_apis,
                 bill_id=bill_id,
                 bill_no=bill_no,
-                slots=["withdraw", "unsubmit", "delete"],
+                slots=delete_slots,
                 source_id=source_id,
             )
     except Exception as exc:

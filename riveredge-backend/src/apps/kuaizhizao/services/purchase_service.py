@@ -172,7 +172,6 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             )
 
     @staticmethod
-    @staticmethod
     def _assert_non_gift_purchase_unit_price(item_data: Any) -> None:
         """非赠品明细采购单价须大于 0（与报价单口径一致；采购行暂无 is_gift 时一律按非赠品）。"""
         if bool(getattr(item_data, "is_gift", False)):
@@ -181,6 +180,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         if price <= 0:
             raise ValidationError("非赠品明细须填写大于0的采购单价")
 
+    @staticmethod
     def _apply_purchase_item_price_settlement(
         item_dict: Dict[str, Any],
         *,

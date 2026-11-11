@@ -635,7 +635,7 @@ class KingdeeOtherOutboundPushService:
                     other_outbound_id,
                     exc,
                 )
-                if bool(config.get("fail_on_error", False)):
+                if bool(config.get("fail_on_error", True)):
                     raise BusinessLogicError(f"金蝶其他出库补提交/审核失败：{exc}")
                 return {"success": False, "message": str(exc)}
 
@@ -655,10 +655,9 @@ class KingdeeOtherOutboundPushService:
                 other_outbound_id,
                 exc,
             )
-            if bool(config.get("fail_on_error", False)):
+            if bool(config.get("fail_on_error", True)):
                 raise BusinessLogicError(f"推送金蝶其他出库失败：{exc}")
             return {"success": False, "message": str(exc)}
-
     async def get_push_config(self, tenant_id: int) -> Dict[str, Any]:
         biz_config = await BusinessConfigService().get_business_config(tenant_id)
         warehouse = (biz_config.get("parameters", {}) or {}).get("warehouse", {}) or {}

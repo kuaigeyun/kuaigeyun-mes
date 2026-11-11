@@ -20516,13 +20516,23 @@ class OtherInboundService(AppBaseService[OtherInbound]):
 
         from core.services.integration.document_push_silent import maybe_silent_push_after_audit
 
-        await maybe_silent_push_after_audit(
+        push_error = await maybe_silent_push_after_audit(
             tenant_id=tenant_id,
             user_id=confirmed_by,
             entity_type="other_inbound",
             entity_id=inbound_id,
             action="confirm",
         )
+        if push_error:
+            try:
+                await self.withdraw_confirmation(
+                    tenant_id, inbound_id, updated_by=confirmed_by
+                )
+            except Exception as compensate_exc:
+                raise BusinessLogicError(
+                    f"推送金蝶失败：{push_error}；撤回本地入库亦失败：{compensate_exc}"
+                ) from compensate_exc
+            raise BusinessLogicError(f"推送金蝶失败，已撤回本地入库：{push_error}")
         return result
 
     async def withdraw_confirmation(
@@ -21034,9 +21044,19 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     updated_by_name=user_info["name"],
                 )
 
-            return OtherOutboundResponse.model_validate(
+            result = OtherOutboundResponse.model_validate(
                 await OtherOutbound.get(tenant_id=tenant_id, id=outbound_id)
             )
+
+        # 有金蝶关联时编辑：删远程并清关联（增删行无官方字段时用重建；下次确认全量推送）
+        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
+            sync_other_outbound_kingdee_after_delete,
+        )
+
+        await sync_other_outbound_kingdee_after_delete(
+            tenant_id, outbound_id, acting_user_id=updated_by
+        )
+        return result
 
     async def delete_other_outbound(self, tenant_id: int, outbound_id: int) -> bool:
         """删除其他出库单（未审核/待出库未过审/已取消可删；审核通过后须先撤销审核）。"""
@@ -21332,13 +21352,23 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
 
         from core.services.integration.document_push_silent import maybe_silent_push_after_audit
 
-        await maybe_silent_push_after_audit(
+        push_error = await maybe_silent_push_after_audit(
             tenant_id=tenant_id,
             user_id=confirmed_by,
             entity_type="other_outbound",
             entity_id=outbound_id,
             action="confirm",
         )
+        if push_error:
+            try:
+                await self.withdraw_confirmation(
+                    tenant_id, outbound_id, updated_by=confirmed_by
+                )
+            except Exception as compensate_exc:
+                raise BusinessLogicError(
+                    f"推送金蝶失败：{push_error}；撤回本地出库亦失败：{compensate_exc}"
+                ) from compensate_exc
+            raise BusinessLogicError(f"推送金蝶失败，已撤回本地出库：{push_error}")
         return result
 
     async def withdraw_confirmation(

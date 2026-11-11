@@ -14,6 +14,11 @@ function resolveRowKey<T extends object>(
   return (record as Record<string, unknown>)[rowKey] as React.Key;
 }
 
+/** 选中 key 统一成字符串，避免 antd 勾选键与行 id 数字/字符串不一致导致 selectedRows 空洞。 */
+function normalizePullKey(key: React.Key): string {
+  return String(key);
+}
+
 /**
  * 加载取单弹窗状态：分段范围/打开/搜索/日期/分页/选中/加载/提交。
  */
@@ -222,26 +227,39 @@ export function useUniPullQuery<T extends object>(options: UseUniPullQueryOption
 
   const handleSelectedRowKeysChange = useCallback(
     (keys: React.Key[], rows: T[]) => {
-      const next = new Map(selectedRowsByKeyRef.current);
-      const keySet = new Set(keys);
-      for (const existing of [...next.keys()]) {
-        if (!keySet.has(existing)) next.delete(existing);
+      const normalizedKeys = keys.map(normalizePullKey);
+      const next = new Map<string, T>();
+      const keySet = new Set(normalizedKeys);
+      for (const [existing, row] of selectedRowsByKeyRef.current.entries()) {
+        const nk = normalizePullKey(existing);
+        if (keySet.has(nk)) next.set(nk, row);
       }
       for (const row of rows) {
-        next.set(resolveRowKey(row, rowKey), row);
+        next.set(normalizePullKey(resolveRowKey(row, rowKey)), row);
       }
-      selectedRowsByKeyRef.current = next;
-      setSelectedRowKeys(keys);
+      // antd 有时只回 keys、rows 不全：用当前页 dataSource 补齐，避免「已选预览有、确认 rows 空」
+      for (const key of normalizedKeys) {
+        if (next.has(key)) continue;
+        const fromPage = dataSource.find(
+          (row) => normalizePullKey(resolveRowKey(row, rowKey)) === key,
+        );
+        if (fromPage) next.set(key, fromPage);
+      }
+      selectedRowsByKeyRef.current = next as Map<React.Key, T>;
+      setSelectedRowKeys(normalizedKeys);
       setSelectedRowsVersion((v) => v + 1);
     },
-    [rowKey],
+    [dataSource, rowKey],
   );
 
   const removeSelectedKey = useCallback(
     (key: React.Key) => {
-      const nextKeys = selectedRowKeys.filter((item) => item !== key);
+      const target = normalizePullKey(key);
+      const nextKeys = selectedRowKeys.filter((item) => normalizePullKey(item) !== target);
       const next = new Map(selectedRowsByKeyRef.current);
-      next.delete(key);
+      for (const existing of [...next.keys()]) {
+        if (normalizePullKey(existing) === target) next.delete(existing);
+      }
       selectedRowsByKeyRef.current = next;
       setSelectedRowKeys(nextKeys);
       setSelectedRowsVersion((v) => v + 1);
@@ -252,9 +270,16 @@ export function useUniPullQuery<T extends object>(options: UseUniPullQueryOption
   const selectedRows = useMemo(
     () =>
       selectedRowKeys
-        .map((key) => selectedRowsByKeyRef.current.get(key))
+        .map((key) => {
+          const nk = normalizePullKey(key);
+          return (
+            selectedRowsByKeyRef.current.get(nk)
+            ?? selectedRowsByKeyRef.current.get(key)
+            ?? dataSource.find((row) => normalizePullKey(resolveRowKey(row, rowKey)) === nk)
+          );
+        })
         .filter((row): row is T => row != null),
-    [selectedRowKeys, selectedRowsVersion],
+    [dataSource, rowKey, selectedRowKeys, selectedRowsVersion],
   );
 
   const hasDisabledSelection = useMemo(
@@ -265,11 +290,21 @@ export function useUniPullQuery<T extends object>(options: UseUniPullQueryOption
   const handleConfirm = useCallback(async () => {
     setConfirmLoading(true);
     try {
-      await onConfirm(selectedRowKeys, selectedRows);
+      const resolvedRows = selectedRowKeys
+        .map((key) => {
+          const nk = normalizePullKey(key);
+          return (
+            selectedRowsByKeyRef.current.get(nk)
+            ?? selectedRowsByKeyRef.current.get(key)
+            ?? dataSource.find((row) => normalizePullKey(resolveRowKey(row, rowKey)) === nk)
+          );
+        })
+        .filter((row): row is T => row != null);
+      await onConfirm(selectedRowKeys, resolvedRows);
     } finally {
       setConfirmLoading(false);
     }
-  }, [onConfirm, selectedRowKeys, selectedRows]);
+  }, [dataSource, onConfirm, rowKey, selectedRowKeys]);
 
   const pullQuery = useMemo(
     () => ({
