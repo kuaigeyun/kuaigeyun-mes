@@ -50,6 +50,9 @@ from core.services.integration.kingdee_warehouse_push_routing import (
     PURCHASE_RECEIPT_BASE_KEY,
     resolve_purchase_receipt_push_config,
 )
+from apps.kuaiconnect.services.document_push.kingdee_im_batch_update_service import (
+    kingdee_purchase_receipt_batch_update_linked_bill,
+)
 from infra.exceptions.exceptions import BusinessLogicError
 from infra.services.business_config_service import BusinessConfigService
 
@@ -562,7 +565,38 @@ class KingdeePurchaseReceiptPushService:
             out["acceptor_field"] = IM_PURINBILL_ACCEPTOR_FIELD
         return out
 
-    async def _push_now(
+    async def batch_update_linked_kingdee_bill(
+        self,
+        *,
+        tenant_id: int,
+        receipt: PurchaseReceipt,
+        items: List[PurchaseReceiptItem],
+        acting_user_id: int,
+        relation: DocumentRelation,
+        config: Dict[str, Any],
+        dry_run: bool = False,
+    ) -> Dict[str, Any]:
+        async def _prepare(merged: Dict[str, Any]) -> tuple[Dict[str, Any], str, Dict[str, Any]]:
+            return await self._prepare_kingdee_push_model(
+                tenant_id=tenant_id,
+                receipt=receipt,
+                items=items,
+                acting_user_id=acting_user_id,
+                config=merged,
+                dry_run=dry_run,
+            )
+
+        return await kingdee_purchase_receipt_batch_update_linked_bill(
+            tenant_id=tenant_id,
+            receipt_id=int(receipt.id),
+            source_type=SOURCE_TYPE,
+            relation=relation,
+            base_config=config,
+            prepare_model=_prepare,
+            dry_run=dry_run,
+        )
+
+    async def _prepare_kingdee_push_model(
         self,
         *,
         tenant_id: int,
@@ -571,15 +605,7 @@ class KingdeePurchaseReceiptPushService:
         acting_user_id: int,
         config: Dict[str, Any],
         dry_run: bool = False,
-        prior_push_count: int = 0,
-    ) -> Dict[str, Any]:
-        push_seq = int(prior_push_count or 0) + 1
-        is_repush = push_seq > 1
-        relation_desc = (
-            f"采购入库二次推送金蝶苍穹采购入库单（第{push_seq}次）"
-            if is_repush
-            else "采购入库推送金蝶苍穹采购入库单"
-        )
+    ) -> tuple[Dict[str, Any], str, Dict[str, Any]]:
         config = {
             **config,
             "form_id": str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
@@ -733,6 +759,34 @@ class KingdeePurchaseReceiptPushService:
                     "采购入库推送金蝶须填写验收人（入库单 receiver_name 或业务配置 acceptor_text），"
                     "否则保存后无法提交到已审核"
                 )
+        return config, form_id, model
+
+    async def _push_now(
+        self,
+        *,
+        tenant_id: int,
+        receipt: PurchaseReceipt,
+        items: List[PurchaseReceiptItem],
+        acting_user_id: int,
+        config: Dict[str, Any],
+        dry_run: bool = False,
+        prior_push_count: int = 0,
+    ) -> Dict[str, Any]:
+        push_seq = int(prior_push_count or 0) + 1
+        is_repush = push_seq > 1
+        relation_desc = (
+            f"采购入库二次推送金蝶苍穹采购入库单（第{push_seq}次）"
+            if is_repush
+            else "采购入库推送金蝶苍穹采购入库单"
+        )
+        config, form_id, model = await self._prepare_kingdee_push_model(
+            tenant_id=tenant_id,
+            receipt=receipt,
+            items=items,
+            acting_user_id=acting_user_id,
+            config=config,
+            dry_run=dry_run,
+        )
 
         request = DocumentPushRequest(
             source_type=SOURCE_TYPE,

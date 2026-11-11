@@ -44,6 +44,29 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'other-outbound-list-tdz-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-list-tdz-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.other-outbound-list-tdz-r01.description',
+  },
+  {
+    id: 'kingdee-im-warehouse-edit-batch-update-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-im-warehouse-edit-batch-update-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-im-warehouse-edit-batch-update-r01.description',
+  },
+  {
+    id: 'other-outbound-kingdee-batch-update-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-kingdee-batch-update-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-kingdee-batch-update-r01.description',
+  },
+  {
     id: 'other-outbound-full-edit-modal-r01',
     date: '2026-11-12',
     type: 'improvement',

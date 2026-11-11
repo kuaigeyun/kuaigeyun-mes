@@ -37974,6 +37974,18 @@ export default {
     '企微审批待办卡片审批后自动标注状态',
   'pages.dashboard.updateLog.entries.approval-wecom-dynamic-card-r01.description':
     '手机/任务式审批通过或驳回后，同步更新企微聊天里的待办模板卡为「已通过」「已驳回」「已处理」等；待办卡来源显示「待审批」。须开启消息配置「同步推送审批通知」并配置企微接收消息回调。重启后端后生效。',
+  'pages.dashboard.updateLog.entries.other-outbound-list-tdz-r01.title':
+    '修复其他出库列表白屏',
+  'pages.dashboard.updateLog.entries.other-outbound-list-tdz-r01.description':
+    '列表列在初始化前引用编辑回调导致页面报错；已调整回调声明顺序。',
+  'pages.dashboard.updateLog.entries.kingdee-im-warehouse-edit-batch-update-r01.title':
+    '仓储六类单据编辑统一走金蝶 batchUpdate',
+  'pages.dashboard.updateLog.entries.kingdee-im-warehouse-edit-batch-update-r01.description':
+    '其他入出库、销售出库、生产领料、成品入库、采购入库在待出/待入等可编辑态且已关联苍穹单时，保存改走出站绑定「更新」batchUpdate，不再删金蝶单重建；外推已关联且同态亦走更新。须在对应出站绑定配置 batchUpdate。',
+  'pages.dashboard.updateLog.entries.other-outbound-kingdee-batch-update-r01.title':
+    '其他出库编辑改走金蝶 batchUpdate',
+  'pages.dashboard.updateLog.entries.other-outbound-kingdee-batch-update-r01.description':
+    '待出库等可编辑态且已关联苍穹单时，保存不再删金蝶单；按出站绑定「更新」接口 batchUpdate 同步头表与明细（分录带金蝶 id）。须在出站绑定配置 batchUpdate。',
   'pages.dashboard.updateLog.entries.other-outbound-full-edit-modal-r01.title':
     '其他出库编辑改回完整表单',
   'pages.dashboard.updateLog.entries.other-outbound-full-edit-modal-r01.description':

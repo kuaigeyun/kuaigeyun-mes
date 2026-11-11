@@ -44,6 +44,13 @@ from core.services.integration.kingdee_warehouse_document_push_config import (
     finalize_kingdee_warehouse_im_push_config,
     merge_warehouse_kingdee_push_config,
 )
+from apps.kuaiconnect.services.document_push.kingdee_im_batch_update_service import (
+    kingdee_im_batch_update_linked_bill,
+    relation_branch_should_batch_update,
+)
+from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
+    SALES_DELIVERY_REVOKE_SPEC,
+)
 from infra.exceptions.exceptions import BusinessLogicError
 from infra.services.business_config_service import BusinessConfigService
 
@@ -530,7 +537,18 @@ class KingdeeSalesDeliveryPushService:
             return {"success": True, "skipped": True, "message": skip_reason}
 
         if already_pushed and relation is not None:
+            status = str(getattr(delivery, "status", None) or "").strip()
             try:
+                if relation_branch_should_batch_update(status):
+                    return await self.batch_update_linked_kingdee_bill(
+                        tenant_id=tenant_id,
+                        delivery=delivery,
+                        items=list(items),
+                        acting_user_id=acting_user_id,
+                        relation=relation,
+                        config=config,
+                        dry_run=dry_run,
+                    )
                 return await self._kingdee_submit_audit_only(
                     tenant_id=tenant_id,
                     config=config,
@@ -615,7 +633,39 @@ class KingdeeSalesDeliveryPushService:
             target_profile=TARGET_PROFILE,
         )
 
-    async def _push_now(
+    async def batch_update_linked_kingdee_bill(
+        self,
+        *,
+        tenant_id: int,
+        delivery: SalesDelivery,
+        items: List[SalesDeliveryItem],
+        acting_user_id: int,
+        relation: DocumentRelation,
+        config: Dict[str, Any],
+        dry_run: bool = False,
+    ) -> Dict[str, Any]:
+        async def _prepare(merged: Dict[str, Any]) -> tuple[Dict[str, Any], str, Dict[str, Any]]:
+            return await self._prepare_kingdee_push_model(
+                tenant_id=tenant_id,
+                delivery=delivery,
+                items=items,
+                acting_user_id=acting_user_id,
+                config=merged,
+                dry_run=dry_run,
+            )
+
+        return await kingdee_im_batch_update_linked_bill(
+            tenant_id=tenant_id,
+            spec=SALES_DELIVERY_REVOKE_SPEC,
+            source_id=int(delivery.id),
+            source_type=SOURCE_TYPE,
+            relation=relation,
+            base_config=config,
+            prepare_model=_prepare,
+            dry_run=dry_run,
+        )
+
+    async def _prepare_kingdee_push_model(
         self,
         *,
         tenant_id: int,
@@ -624,7 +674,7 @@ class KingdeeSalesDeliveryPushService:
         acting_user_id: int,
         config: Dict[str, Any],
         dry_run: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> tuple[Dict[str, Any], str, Dict[str, Any]]:
         config = {
             **config,
             "form_id": str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
@@ -794,6 +844,26 @@ class KingdeeSalesDeliveryPushService:
         )
         if not (model.get("billentry") or []) and not dry_run:
             raise BusinessLogicError("销售出库单无有效明细数量或物料编码，无法推送")
+        return config, form_id, model
+
+    async def _push_now(
+        self,
+        *,
+        tenant_id: int,
+        delivery: SalesDelivery,
+        items: List[SalesDeliveryItem],
+        acting_user_id: int,
+        config: Dict[str, Any],
+        dry_run: bool = False,
+    ) -> Dict[str, Any]:
+        config, form_id, model = await self._prepare_kingdee_push_model(
+            tenant_id=tenant_id,
+            delivery=delivery,
+            items=items,
+            acting_user_id=acting_user_id,
+            config=config,
+            dry_run=dry_run,
+        )
 
         request = DocumentPushRequest(
             source_type=SOURCE_TYPE,

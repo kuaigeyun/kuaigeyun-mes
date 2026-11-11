@@ -791,6 +791,42 @@ const OtherOutboundPage: React.FC = () => {
   const otherOutboundCustomFieldColumns = generateOtherOutboundCustomFieldColumns();
   const otherOutboundStatusValueEnum = useMemo(() => buildOtherOutboundStatusValueEnum(t), [t]);
 
+  const handleDetail = useCallback(
+    async (record: OtherOutbound) => {
+      setDetailDrawerVisible(true);
+      setDetailLoading(true);
+      setOutboundDetail(null);
+      resetOtherOutboundDetailFieldValues();
+      try {
+        const detail = await warehouseApi.otherOutbound.get(record.id!.toString());
+        setOutboundDetail(detail as OtherOutboundDetail);
+        if (record.id != null) {
+          await loadOtherOutboundFieldValuesForDetail(record.id);
+        }
+      } catch {
+        messageApi.error(t('app.kuaizhizao.otherOutbound.msg.loadDetailFailed'));
+        setDetailDrawerVisible(false);
+      } finally {
+        setDetailLoading(false);
+      }
+    },
+    [
+      loadOtherOutboundFieldValuesForDetail,
+      messageApi,
+      resetOtherOutboundDetailFieldValues,
+      t,
+    ],
+  );
+
+  const handleEdit = useCallback((record: OtherOutbound) => {
+    if (record.id == null || !isOutboundEditable({ ...record, outbound_type: 'other_outbound' })) {
+      return;
+    }
+    setEditingOutboundId(record.id);
+    setEditingOutboundCode(String(record.outbound_code ?? '').trim());
+    setCreateModalVisible(true);
+  }, []);
+
   const columns: ProColumns<OtherOutbound>[] = useMemo(() => alignProColumns<OtherOutbound>([
     {
       title: t('common.updatedAt'),
@@ -972,27 +1008,9 @@ const OtherOutboundPage: React.FC = () => {
     reasonTypeOptions,
     reasonTypeLoading,
     canUpdateOutbound,
+    handleDetail,
     handleEdit,
   ]);
-
-  const handleDetail = async (record: OtherOutbound) => {
-    setDetailDrawerVisible(true);
-    setDetailLoading(true);
-    setOutboundDetail(null);
-    resetOtherOutboundDetailFieldValues();
-    try {
-      const detail = await warehouseApi.otherOutbound.get(record.id!.toString());
-      setOutboundDetail(detail as OtherOutboundDetail);
-      if (record.id != null) {
-        await loadOtherOutboundFieldValuesForDetail(record.id);
-      }
-    } catch {
-      messageApi.error(t('app.kuaizhizao.otherOutbound.msg.loadDetailFailed'));
-      setDetailDrawerVisible(false);
-    } finally {
-      setDetailLoading(false);
-    }
-  };
 
   const executeWithdraw = async (record: OtherOutbound) => {
     try {
@@ -1379,18 +1397,6 @@ const OtherOutboundPage: React.FC = () => {
     setCreateModalVisible(true);
     // FormModalTemplate 设置了 destroyOnHidden，ProForm 每次打开都是全新挂载，无需 setTimeout + resetFields
   };
-
-  const handleEdit = useCallback(
-    (record: OtherOutbound) => {
-      if (record.id == null || !isOutboundEditable({ ...record, outbound_type: 'other_outbound' })) {
-        return;
-      }
-      setEditingOutboundId(record.id);
-      setEditingOutboundCode(String(record.outbound_code ?? '').trim());
-      setCreateModalVisible(true);
-    },
-    [],
-  );
 
   useEffect(() => {
     if (!createModalVisible || editingOutboundId == null) {
