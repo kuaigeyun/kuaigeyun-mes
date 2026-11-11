@@ -44,6 +44,30 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'web-array-tosorted-polyfill-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r01.description',
+  },
+  {
+    id: 'purchase-invoice-pull-next-step-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-step-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-step-r01.description',
+  },
+  {
+    id: 'warehouse-kingdee-strong-sync-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-kingdee-strong-sync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-kingdee-strong-sync-r01.description',
+  },
+  {
     id: 'purchase-receipt-kingdee-dual-unit-amount-r01',
     date: '2026-11-11',
     type: 'fix',

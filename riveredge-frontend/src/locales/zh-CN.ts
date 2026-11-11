@@ -4145,6 +4145,14 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-step-r01.title':
+    '采购发票取单点下一步可进入填写',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-step-r01.description':
+    '修复从采购入库、采购订单或应付单创建采购发票时，勾选后点下一步无反应的问题。取单选中键统一按字符串匹配，确认时能正确带上已选单据。',
+'pages.dashboard.updateLog.entries.warehouse-kingdee-strong-sync-r01.title':
+    '仓储出入库与金蝶撤回删除编辑强一致',
+  'pages.dashboard.updateLog.entries.warehouse-kingdee-strong-sync-r01.description':
+    '其他出库等单据撤回或删除时，按金蝶单据状态反审、撤销提交并删除远程单，同时清除关联。确认出库推送金蝶失败会撤回本地过账。有金蝶关联时编辑本地单会先清掉远程单，再次确认时重新推送。其他入库、成品入库在已有关联时改为补提交审核，不再空跳过。',
 'pages.dashboard.updateLog.entries.material-aux-batch-schedule-r01.title':
     '物料多单位和批号管理纳入外部主数据定时同步',
   'pages.dashboard.updateLog.entries.material-aux-batch-schedule-r01.description':
@@ -4611,6 +4619,10 @@ export default {
     '采购取单按剩余数量开口',
   'pages.dashboard.updateLog.entries.purchase-pull-open-line-remaining-r01.description':
     '采购申请/询价转采购订单、收货通知、采购入库与退货等取单，可加载行以剩余数量为准；已建草稿下游即占用数量，下游审核或执行状态不再单独决定能否取单。',
+  'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r01.title':
+    '兼容旧浏览器缺少 Array.toSorted',
+  'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r01.description':
+    '入口补齐 Array.prototype.toSorted，避免甘特等第三方在旧 Chromium 上报「toSorted is not a function」导致应用加载失败。',
   'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-dual-unit-amount-r01.title':
     '采购入库推金蝶双单位金额守恒',
   'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-dual-unit-amount-r01.description':
