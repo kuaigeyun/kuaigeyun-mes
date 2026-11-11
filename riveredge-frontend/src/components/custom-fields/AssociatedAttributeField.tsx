@@ -7,7 +7,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Form } from 'antd';
-import { ProFormDependency, ProFormDigit, ProFormRadio, ProFormSelect, ProFormText } from '@ant-design/pro-components';
+import { ProFormDigit, ProFormRadio, ProFormSelect, ProFormText } from '@ant-design/pro-components';
 import {
   getAssociatedAttributeOptions,
   getAssociatedAttributeValue,
@@ -21,6 +21,15 @@ import {
   resolveAssociatedDisplayMode,
 } from './customFieldAssociatedDisplayMode';
 import { customFieldControlLayout, customFieldFieldProps } from './customFieldFormLayout';
+
+/** 遗留 linkField：Form.useWatch，避免 ProFormDependency 打断 grid Col */
+function AssociatedAttributeLegacyLinkFromWatch(
+  props: AssociatedAttributeFieldProps & { dependencyName: string },
+) {
+  const { dependencyName, ...fieldProps } = props;
+  const linkRecordId = Form.useWatch(dependencyName);
+  return <AssociatedAttributeLegacyLink {...fieldProps} linkRecordId={linkRecordId} />;
+}
 
 function AttributeValueSync({
   name,
@@ -283,21 +292,17 @@ export const AssociatedAttributeField: React.FC<AssociatedAttributeFieldProps> =
         label={props.label}
         initialValue={props.initialValue ?? undefined}
         fieldProps={{ disabled: true, ...customFieldFieldProps(), placeholder: EMPTY_VALUE_PLACEHOLDER }}
-        {...customFieldControlLayout(colProps)}
+        {...customFieldControlLayout(props.colProps)}
       />
     );
   }
 
   if (linkField && dependencyName) {
     return (
-      <ProFormDependency name={[dependencyName]}>
-        {(deps) => (
-          <AssociatedAttributeLegacyLink
-            {...props}
-            linkRecordId={deps[dependencyName]}
-          />
-        )}
-      </ProFormDependency>
+      <AssociatedAttributeLegacyLinkFromWatch
+        {...props}
+        dependencyName={dependencyName}
+      />
     );
   }
 

@@ -4261,6 +4261,10 @@ export default {
   '销售出库带上订单税率',
 'pages.dashboard.updateLog.entries.sales-delivery-tax-align-r01.description':
   '销售出库单记录价类和行税率，下推、新建和编辑按销售订单同一套价税算法写金额。取单和详情可看单价、税率与金额。推送金蝶时使用出库行税率，不再套用配置里的 13%。',
+'pages.dashboard.updateLog.entries.custom-field-associated-grid-col-r01.title':
+  '关联自定义字段恢复半宽栅格与取值',
+'pages.dashboard.updateLog.entries.custom-field-associated-grid-col-r01.description':
+  '工程BOM等带栅格的表单里，关联对象只读字段不再被 Dependency 打断列宽；改为 Form.useWatch 监听源字段，半宽与同排字段对齐，主物料变更后库存单位等 lookup 可正常回显。',
 'pages.dashboard.updateLog.entries.custom-field-associated-readonly-input-r01.title':
   '关联对象只读展示与表单同高同宽',
 'pages.dashboard.updateLog.entries.custom-field-associated-readonly-input-r01.description':

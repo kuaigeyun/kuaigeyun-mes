@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'custom-field-associated-grid-col-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.custom-field-associated-grid-col-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.custom-field-associated-grid-col-r01.description',
+  },
+  {
     id: 'custom-field-associated-readonly-input-r01',
     date: '2026-11-11',
     type: 'improvement',
