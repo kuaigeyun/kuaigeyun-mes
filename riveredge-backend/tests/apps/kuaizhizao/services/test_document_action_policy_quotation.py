@@ -16,11 +16,13 @@ from infra.exceptions.exceptions import BusinessLogicError
 def _q(**kwargs):
     defaults = {
         "status": "草稿",
-        "review_status": "待审核",
+        # 草稿默认未进入审核；勿用「待审核」否则会误判为已提交门禁
+        "review_status": "",
         "is_latest_in_series": True,
         "superseded_by_id": None,
         "sales_order_id": None,
         "contract_id": None,
+        "sales_review_id": None,
     }
     defaults.update(kwargs)
     return SimpleNamespace(**defaults)
@@ -33,13 +35,13 @@ def test_draft_delete_and_submit_allowed():
     assert not caps.convert_to_order.allowed
 
 
-def test_sent_pending_delete_and_update_allowed():
+def test_sent_pending_allows_withdraw_and_approve_not_edit():
     caps = derive_quotation_capabilities(
         _q(status="已发送", review_status="待审核"),
         audit_required=True,
     )
-    assert caps.delete.allowed
-    assert caps.update.allowed
+    assert not caps.delete.allowed
+    assert not caps.update.allowed
     assert caps.withdraw_submit.allowed
     assert caps.approve.allowed
     assert not caps.revoke_approval.allowed
@@ -64,7 +66,8 @@ def test_sent_approved_convert_and_confirm():
     )
     assert caps.confirm_customer.allowed
     assert caps.convert_to_order.allowed
-    assert caps.convert_to_contract.allowed
+    assert not caps.convert_to_contract.allowed
+    assert caps.convert_to_contract.reason == "quotation.convert_contract.removed"
     assert caps.print_formal.allowed
 
 
@@ -90,7 +93,8 @@ def test_accepted_with_stale_sales_order_id_still_allows_convert():
         audit_required=True,
     )
     assert caps.convert_to_order.allowed
-    assert caps.convert_to_contract.allowed
+    assert not caps.convert_to_contract.allowed
+    assert caps.convert_to_contract.reason == "quotation.convert_contract.removed"
 
 
 def test_not_latest_in_series_blocks_convert_order():
@@ -142,7 +146,8 @@ def test_stale_contract_id_allows_convert_when_contract_missing():
         contract_downstream_missing=True,
     )
     assert caps.convert_to_order.allowed
-    assert caps.convert_to_contract.allowed
+    assert not caps.convert_to_contract.allowed
+    assert caps.convert_to_contract.reason == "quotation.convert_contract.removed"
 
 
 def test_accepted_allows_cancel_customer_confirm():
@@ -171,7 +176,8 @@ def test_converted_downstream_missing():
     )
     assert caps.delete.allowed
     assert caps.convert_to_order.allowed
-    assert caps.convert_to_contract.allowed
+    assert not caps.convert_to_contract.allowed
+    assert caps.convert_to_contract.reason == "quotation.convert_contract.removed"
     assert caps.revoke_push.allowed
 
 

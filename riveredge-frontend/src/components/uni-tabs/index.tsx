@@ -12,6 +12,7 @@ import type { ItemType } from 'antd/es/menu/interface';
 import { CaretLeftFilled, CaretRightFilled, CloseOutlined, ReloadOutlined, FullscreenOutlined, FullscreenExitOutlined, PushpinFilled, StarFilled, MenuOutlined } from '@ant-design/icons';
 import type { MenuDataItem } from '@ant-design/pro-components';
 import { useTranslation } from 'react-i18next';
+import { notifyDataRefreshed } from '../../utils/notifyDataRefreshed';
 import { findMenuTitleWithTranslation } from '../../utils/menuTranslation';
 import { subscribeResizeBus } from '../../hooks/useResizeBus';
 import { removeCustomPageTitle, resolveCustomPageTitle, setCustomPageTitle } from '../../utils/customPageTitle';
@@ -1442,11 +1443,14 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
     if (currentTabKey !== targetTabKey) {
       const separator = tabKey.includes('?') ? '&' : '?';
       navigate(`${tabKey}${separator}_refresh=${Date.now()}`, { replace: true });
+      // 对齐平台看板：页签刷新成功后统一「数据已刷新」
+      notifyDataRefreshed();
       return;
     }
 
     dispatchRouteSoftRefresh(targetTabKey);
     setRefreshKey((prev) => prev + 1);
+    notifyDataRefreshed();
   }, [navigate, location.pathname, location.search]);
 
   /** 从 menuConfig 中按 path 查找菜单元数据 */
