@@ -44,6 +44,45 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'uni-im-dissolve-group-tx-realtime-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-im-dissolve-group-tx-realtime-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-im-dissolve-group-tx-realtime-r01.description',
+  },
+  {
+    id: 'purchase-order-price-settlement-self-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-price-settlement-self-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-price-settlement-self-r01.description',
+  },
+  {
+    id: 'drawing-detail-header-actions-overflow-r02',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-detail-header-actions-overflow-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-detail-header-actions-overflow-r02.description',
+  },
+  {
+    id: 'drawing-detail-lifecycle-actions-normalize-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-detail-lifecycle-actions-normalize-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-detail-lifecycle-actions-normalize-r01.description',
+  },
+  {
+    id: 'uni-im-dissolve-group-r01',
+    date: '2026-11-11',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-im-dissolve-group-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.uni-im-dissolve-group-r01.description',
+  },
+  {
     id: 'custom-field-associated-grid-col-r01',
     date: '2026-11-11',
     type: 'fix',

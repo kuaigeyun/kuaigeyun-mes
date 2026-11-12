@@ -991,6 +991,12 @@ export default {
   'components.uniIm.groupCreateFailed': '创建群聊失败',
   'components.uniIm.groupUpdated': '群聊已更新',
   'components.uniIm.groupUpdateFailed': '更新群聊失败',
+  'components.uniIm.dissolveGroup': '解散群聊',
+  'components.uniIm.dissolveGroupConfirmTitle': '确认解散群聊？',
+  'components.uniIm.dissolveGroupConfirmContent':
+    '解散后，所有成员将无法再进入该群，聊天记录不再对成员可见。此操作不可撤销。',
+  'components.uniIm.groupDissolved': '群聊已解散',
+  'components.uniIm.groupDissolveFailed': '解散群聊失败',
   'components.uniIm.groupSettings': '群聊设置',
   'components.uniIm.groupName': '群聊名称',
   'components.uniIm.groupNameRequired': '请输入群聊名称',
@@ -4261,6 +4267,26 @@ export default {
   '销售出库带上订单税率',
 'pages.dashboard.updateLog.entries.sales-delivery-tax-align-r01.description':
   '销售出库单记录价类和行税率，下推、新建和编辑按销售订单同一套价税算法写金额。取单和详情可看单价、税率与金额。推送金蝶时使用出库行税率，不再套用配置里的 13%。',
+'pages.dashboard.updateLog.entries.purchase-order-price-settlement-self-r01.title':
+  '从采购申请创建采购订单不再因定价状态方法报错',
+'pages.dashboard.updateLog.entries.purchase-order-price-settlement-self-r01.description':
+  '采购订单明细写入前的定价状态推导改为实例方法，与创建、改单调用方式一致，避免从采购申请转单时参数个数不匹配。',
+'pages.dashboard.updateLog.entries.drawing-detail-header-actions-overflow-r02.title':
+  '图纸详情标题栏操作改为少量直出加更多',
+'pages.dashboard.updateLog.entries.drawing-detail-header-actions-overflow-r02.description':
+  '详情抽屉标题栏生命周期操作与列表操作列同一套溢出：主行只直出少量按钮，其余进「更多」；跨模块 skip 按钮不再钉死占满，避免标题被挤成竖排和空白框。',
+'pages.dashboard.updateLog.entries.drawing-detail-lifecycle-actions-normalize-r01.title':
+  '图纸详情操作按钮不再显示空白框',
+'pages.dashboard.updateLog.entries.drawing-detail-lifecycle-actions-normalize-r01.description':
+  '详情抽屉标题栏生命周期操作改为走 uni-action 规范化注入图标与文案，避免只剩空边框；并去掉重复的下载入口。',
+'pages.dashboard.updateLog.entries.uni-im-dissolve-group-tx-realtime-r01.title':
+  '解散群聊改为事务提交并实时通知成员',
+'pages.dashboard.updateLog.entries.uni-im-dissolve-group-tx-realtime-r01.description':
+  '解散自定义群聊时会话、成员与模块绑定同事务软删，避免半状态；成功后向成员推送实时事件刷新列表。群主判定与创建人对齐，正在打开的群会自动退出。',
+'pages.dashboard.updateLog.entries.uni-im-dissolve-group-r01.title':
+  '在线消息支持解散群聊',
+'pages.dashboard.updateLog.entries.uni-im-dissolve-group-r01.description':
+  '自定义群聊设置中，群主可解散群聊；公共群不可解散。解散后会话与成员关系软删除，列表中不再显示。',
 'pages.dashboard.updateLog.entries.custom-field-associated-grid-col-r01.title':
   '关联自定义字段恢复半宽栅格与取值',
 'pages.dashboard.updateLog.entries.custom-field-associated-grid-col-r01.description':

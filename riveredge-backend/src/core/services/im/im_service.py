@@ -29,8 +29,9 @@ from core.schemas.im import (
 from core.services.realtime.dispatch import schedule_user_realtime_event
 from core.services.realtime.events import IM_MESSAGE
 from core.utils.timezone_utils import resolve_business_datetime
-from infra.exceptions.exceptions import NotFoundError, ValidationError
+from infra.exceptions.exceptions import AuthorizationError, NotFoundError, ValidationError
 from infra.models.user import User
+from tortoise.transactions import in_transaction
 
 IM_RECALL_WINDOW_SECONDS = 120
 # sender_id=0：系统推送 / KU-AI（用 kind 区分 system | ai_ref）
@@ -255,6 +256,7 @@ class ImService:
             is_public=bool(conv.is_public),
             is_pinned=bool(member.is_pinned) if member else False,
             peer_user_id=peer_user_id,
+            created_by_id=conv.created_by_id,
             module_codes=await ImService._module_codes_for_conversation(
                 tenant_id=tenant_id,
                 conversation_id=conv.id,
@@ -460,6 +462,7 @@ class ImService:
                     is_public=bool(conv.is_public),
                     is_pinned=bool(member.is_pinned) if member else False,
                     peer_user_id=peer_user_id,
+                    created_by_id=conv.created_by_id,
                     module_codes=module_map.get(cid, []),
                     member_count=member_count_map.get(cid, 0),
                     last_message_at=conv.last_message_at,
@@ -707,6 +710,67 @@ class ImService:
                         role="owner" if uid == user_id else "member",
                     )
         return conv
+
+    @staticmethod
+    async def dissolve_group_conversation(
+        *,
+        tenant_id: int,
+        user_id: int,
+        conversation_uuid: str,
+    ) -> None:
+        """解散自定义群聊（软删会话、成员与模块绑定）。公共群不可解散。"""
+        conv = await ImConversation.filter(
+            tenant_id=tenant_id,
+            uuid=conversation_uuid,
+            kind="group",
+            deleted_at__isnull=True,
+        ).first()
+        if not conv:
+            raise NotFoundError("群聊不存在")
+        if conv.is_public:
+            raise ValidationError("公共群聊不可解散")
+
+        member = await ImService._require_member(
+            tenant_id=tenant_id, user_id=user_id, conversation=conv
+        )
+        is_owner = (member.role or "") == "owner" or conv.created_by_id == user_id
+        if not is_owner:
+            raise AuthorizationError("仅群主可解散群聊")
+
+        members = await ImConversationMember.filter(
+            tenant_id=tenant_id,
+            conversation_id=conv.id,
+            deleted_at__isnull=True,
+        ).all()
+        notify_user_ids = sorted({int(row.user_id) for row in members if row.user_id})
+
+        now = resolve_business_datetime()
+        async with in_transaction():
+            conv.deleted_at = now
+            await conv.save(update_fields=["deleted_at", "updated_at"])
+            await ImConversationMember.filter(
+                tenant_id=tenant_id,
+                conversation_id=conv.id,
+                deleted_at__isnull=True,
+            ).update(deleted_at=now, updated_at=now)
+            await ImConversationModule.filter(
+                tenant_id=tenant_id,
+                conversation_id=conv.id,
+                deleted_at__isnull=True,
+            ).update(deleted_at=now, updated_at=now)
+
+        # 事务成功后再通知，避免半状态 fanout；payload 走既有 im.message 通道刷新列表
+        for uid in notify_user_ids:
+            schedule_user_realtime_event(
+                tenant_id=tenant_id,
+                user_id=uid,
+                event=IM_MESSAGE,
+                payload={
+                    "conversation_uuid": conv.uuid,
+                    "dissolved": True,
+                    "sender_id": user_id,
+                },
+            )
 
     @staticmethod
     async def list_members(

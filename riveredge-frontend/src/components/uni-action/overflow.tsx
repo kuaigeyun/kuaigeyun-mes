@@ -441,11 +441,15 @@ export function renderRowActionsOverflow(
    */
   const isPinnedInlineAction = (node: React.ReactNode): boolean => {
     if (isSelfManagedMenuDropdown(node)) return true
-    // 页面显式 skip 包裹的自管工作流（UniWorkflowActions）：即使子节点带 submit/approve，
-    // 仍钉在主行末尾，避免挤掉删除等更高优先级动作。
-    if (React.isValidElement(node)) {
-      const onSelf = (node.props as Record<string, unknown>)?.[ROW_ACTION_KIND_ATTR]
-      if (onSelf === 'skip') return true
+    if (!React.isValidElement(node)) return false
+    // 普通 Button/a 即使 kind=skip（跨模块门控）也参与槽位折叠，禁止钉死撑爆主行/抽屉标题。
+    const ty = node.type
+    if (ty === Button || ty === 'a' || (typeof ty === 'string' && ty === 'button')) {
+      return false
+    }
+    // 自管外壳（如 UniWorkflowActions）：外层 skip，内层仍有提交/审核按钮 —— 钉在主行末尾
+    if ((node.props as Record<string, unknown>)?.[ROW_ACTION_KIND_ATTR] === 'skip') {
+      return true
     }
     return readExplicitActionKind(node) === 'skip' && !findInteractiveElement(node)
   }

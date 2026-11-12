@@ -171,8 +171,8 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 f"{Decimal(str(fluctuation_limit_percent)):.2f}%（基准价={benchmark_price}，当前={current_price}）"
             )
 
-    @staticmethod
     def _apply_purchase_item_price_settlement(
+        self,
         item_dict: Dict[str, Any],
         *,
         unit_price: Decimal,
