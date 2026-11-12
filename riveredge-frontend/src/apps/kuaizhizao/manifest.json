@@ -1210,20 +1210,10 @@
                 "sort_order": 3
               },
               {
-                "title": "app.kuaicaiwu.menu.finance-management.other-expense-applications",
-                "path": "/apps/kuaizhizao/finance-management/other-expense-applications",
-                "permission": "kuaicaiwu:other-expense-application:read",
-                "sort_order": 4,
-                "meta": {
-                  "node": "other_expense_application",
-                  "module": "finance"
-                }
-              },
-              {
                 "title": "app.kuaicaiwu.menu.finance-management.other-expenses",
                 "path": "/apps/kuaizhizao/finance-management/other-expenses",
                 "permission": "kuaicaiwu:other-expense:read",
-                "sort_order": 5,
+                "sort_order": 4,
                 "meta": {
                   "node": "other_expense",
                   "module": "finance"
@@ -1233,7 +1223,7 @@
                 "title": "app.kuaicaiwu.menu.finance-management.notes-payable",
                 "path": "/apps/kuaizhizao/finance-management/notes-payable",
                 "permission": "kuaicaiwu:notes-payable:read",
-                "sort_order": 6
+                "sort_order": 5
               }
             ]
           },
@@ -7109,13 +7099,6 @@
                 "route": "/docs/purchase-requisitions",
                 "permission": "kuaizhizao:purchase-requisition:read",
                 "badge_key": "purchase_requisition"
-              },
-              {
-                "key": "other-expense-applications",
-                "label": "其他费用支出申请",
-                "icon": "file",
-                "route": "/docs/other-expense-applications",
-                "permission": "kuaicaiwu:other-expense-application:read"
               },
               {
                 "key": "purchase-arrival-delays",

@@ -414,7 +414,7 @@ function mergeOverflowIntoSelfManagedDropdown(
 
 /**
  * 列表操作列：统一顺序；禁用项隐藏；需要溢出时主行至少 ROW_ACTIONS_MIN_PRIMARY_VISIBLE 个可点操作，其余进「更多」。
- * 若「更多」仅剩 1 项则改回主行直出（再点一层无收益，且「更多」触发器往往更宽）。
+ * 仅当「更多」下多于 1 项时才展示「更多」；仅剩 1 项则主行直出。
  */
 export function renderRowActionsOverflow(
   nodes: React.ReactNode[],
@@ -505,8 +505,8 @@ export function renderRowActionsOverflow(
     }
   }
 
-  // 系统「更多」仅 1 项且主行未满槽时直出，避免多点一层；已满槽则保留「更多」，勿把删除挤出可视区
-  if (overflow.length === 1 && inline.length < primarySlotsBeforeMore) {
+  // 系统「更多」仅 1 项时改主行直出；仅 overflow.length > 1 才展示「更多」
+  if (overflow.length === 1) {
     finalInline = [...inline, overflow[0]]
     overflow = []
   }

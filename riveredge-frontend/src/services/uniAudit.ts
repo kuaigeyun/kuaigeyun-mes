@@ -16,21 +16,46 @@ export interface SubmitInitiatorBranchHint {
   branches: Array<{ index: number; label: string; is_default?: boolean; target_label?: string }>;
 }
 
+export interface HierarchyDepartmentOption {
+  uuid: string;
+  name: string;
+  code?: string | null;
+  is_primary?: boolean;
+}
+
 export interface SubmitInitiatorRequirements {
   nodes: SubmitInitiatorNodeHint[];
   branch_conditions: SubmitInitiatorBranchHint[];
+  hierarchy_department_required?: boolean;
+  hierarchy_department_options?: HierarchyDepartmentOption[];
+  default_hierarchy_department_uuid?: string | null;
 }
 
 export async function fetchSubmitInitiatorRequirements(
   entityType: string,
+  entityId?: number,
 ): Promise<SubmitInitiatorRequirements> {
+  const qs =
+    typeof entityId === 'number' && entityId > 0
+      ? `?entity_id=${encodeURIComponent(String(entityId))}`
+      : '';
   const res = await apiRequest<{
     nodes?: SubmitInitiatorNodeHint[];
     branch_conditions?: SubmitInitiatorBranchHint[];
-  }>(`/core/uni-audit/${encodeURIComponent(entityType)}/submit-initiator-nodes`, { method: 'GET' });
+    hierarchy_department_required?: boolean;
+    hierarchy_department_options?: HierarchyDepartmentOption[];
+    default_hierarchy_department_uuid?: string | null;
+  }>(`/core/uni-audit/${encodeURIComponent(entityType)}/submit-initiator-nodes${qs}`, {
+    method: 'GET',
+  });
   return {
     nodes: Array.isArray(res?.nodes) ? res.nodes : [],
     branch_conditions: Array.isArray(res?.branch_conditions) ? res.branch_conditions : [],
+    hierarchy_department_required: Boolean(res?.hierarchy_department_required),
+    hierarchy_department_options: Array.isArray(res?.hierarchy_department_options)
+      ? res.hierarchy_department_options
+      : [],
+    default_hierarchy_department_uuid: res?.default_hierarchy_department_uuid ?? null,
   };
 }
 

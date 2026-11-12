@@ -668,16 +668,24 @@ const ProcessInspectionPage: React.FC = () => {
     }
     setPullPreviewConfirming(true);
     try {
-      await qualityApi.processInspection.createFromWorkOrder(
+      const created = (await qualityApi.processInspection.createFromWorkOrder(
         String(pullPreviewSourceId),
         String(pullSelectedOperationId),
-      );
+      )) as ProcessInspection;
       messageApi.success(t('app.kuaizhizao.quality.process.messages.createSuccess'));
       resetPullPreview();
       invalidateStats();
       actionRef.current?.reload();
+      // 新建或复用待检单后直接打开详情，避免列表翻页/筛选后「找不到刚下推的单」
+      if (created?.id != null) {
+        handleDetail(created);
+      }
     } catch (error: any) {
-      messageApi.error(error?.message || t('app.kuaizhizao.quality.process.messages.createFailed'));
+      messageApi.error(
+        qualityInspectionCapabilityReasonMessage(error?.message, t) ||
+          error?.message ||
+          t('app.kuaizhizao.quality.process.messages.createFailed'),
+      );
     } finally {
       setPullPreviewConfirming(false);
     }

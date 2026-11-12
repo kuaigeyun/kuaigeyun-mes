@@ -454,10 +454,28 @@ class ApprovalInstanceService:
         owner_id = await ApprovalInstanceService._lookup_document_created_by(
             tenant_id, entity_type, entity_id
         )
+        org_owner_id = int(owner_id) if owner_id else int(user_id)
         if owner_id:
             data.data["document_owner_id"] = int(owner_id)
             if "created_by" not in data.data:
                 data.data["created_by"] = int(owner_id)
+        from core.services.approval.approval_hierarchy_department import (
+            apply_hierarchy_department_on_start,
+        )
+        from core.services.approval.audit_submit_context import get_hierarchy_department_uuid
+
+        hierarchy_uuid = get_hierarchy_department_uuid()
+        if not hierarchy_uuid:
+            raw_hier = data.data.get("hierarchy_department_uuid")
+            if raw_hier is not None and str(raw_hier).strip():
+                hierarchy_uuid = str(raw_hier).strip()
+        await apply_hierarchy_department_on_start(
+            tenant_id,
+            process_nodes=process.nodes,
+            owner_user_id=org_owner_id,
+            payload=data.data,
+            hierarchy_department_uuid=hierarchy_uuid,
+        )
         return await ApprovalInstanceService.create_approval_instance(
             tenant_id=tenant_id,
             user_id=user_id,
@@ -3572,19 +3590,47 @@ class ApprovalInstanceService:
         return int(instance.submitter_id)
 
     @staticmethod
+    async def _resolve_hierarchy_start_department_id(
+        tenant_id: int,
+        owner_user_id: int,
+        instance_data: Optional[Dict[str, Any]],
+    ) -> Optional[int]:
+        data = instance_data if isinstance(instance_data, dict) else {}
+        raw = data.get("hierarchy_department_id")
+        if raw is not None:
+            try:
+                did = int(raw)
+            except (TypeError, ValueError):
+                did = 0
+            if did > 0:
+                return did
+        submitter = await User.filter(
+            id=int(owner_user_id),
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+        ).first()
+        if not submitter:
+            return None
+        dept_id = getattr(submitter, "department_id", None)
+        return int(dept_id) if dept_id else None
+
+    @staticmethod
     async def _resolve_submitter_department_manager_ids(
         tenant_id: int,
         submitter_id: int,
         *,
         walk_parent: bool = True,
+        start_department_id: Optional[int] = None,
     ) -> List[int]:
         """组织锚点用户所属部门负责人；无负责人时可沿父部门向上查找。"""
-        submitter = await User.filter(
-            id=submitter_id,
-            tenant_id=tenant_id,
-            deleted_at__isnull=True,
-        ).first()
-        dept_id = getattr(submitter, "department_id", None) if submitter else None
+        dept_id = start_department_id
+        if dept_id is None:
+            submitter = await User.filter(
+                id=submitter_id,
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+            ).first()
+            dept_id = getattr(submitter, "department_id", None) if submitter else None
         visited: set[int] = set()
         while dept_id and int(dept_id) not in visited:
             visited.add(int(dept_id))
@@ -4215,18 +4261,22 @@ class ApprovalInstanceService:
         tenant_id: int,
         submitter_id: int,
         level: int,
+        *,
+        start_department_id: Optional[int] = None,
     ) -> List[int]:
         """
         沿组织锚点用户部门向上，按出现顺序取第 level 个有效部门负责人（level=1 为链上第一个负责人）。
         """
         if level < 1:
             return []
-        submitter = await User.filter(
-            id=submitter_id,
-            tenant_id=tenant_id,
-            deleted_at__isnull=True,
-        ).first()
-        dept_id = getattr(submitter, "department_id", None) if submitter else None
+        dept_id = start_department_id
+        if dept_id is None:
+            submitter = await User.filter(
+                id=submitter_id,
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+            ).first()
+            dept_id = getattr(submitter, "department_id", None) if submitter else None
         visited: set[int] = set()
         found = 0
         while dept_id and int(dept_id) not in visited:
@@ -4286,6 +4336,9 @@ class ApprovalInstanceService:
             instance
         )
         instance_data = instance.data if isinstance(instance.data, dict) else {}
+        start_dept_id = await ApprovalInstanceService._resolve_hierarchy_start_department_id(
+            tenant_id, hierarchy_subject_id, instance_data
+        )
 
         async def _from_selected_snapshot() -> List[int]:
             by_node = instance_data.get("selected_approver_by_node") or {}
@@ -4382,7 +4435,10 @@ class ApprovalInstanceService:
                         "审批节点指定部门未配置可用负责人，无法提交审核"
                     )
                 managers = await ApprovalInstanceService._resolve_submitter_department_manager_ids(
-                    tenant_id, hierarchy_subject_id, walk_parent=True
+                    tenant_id,
+                    hierarchy_subject_id,
+                    walk_parent=True,
+                    start_department_id=start_dept_id,
                 )
                 if managers:
                     return managers
@@ -4398,7 +4454,10 @@ class ApprovalInstanceService:
         if approver_type == "manager":
             try:
                 managers = await ApprovalInstanceService._resolve_submitter_department_manager_ids(
-                    tenant_id, hierarchy_subject_id, walk_parent=False
+                    tenant_id,
+                    hierarchy_subject_id,
+                    walk_parent=False,
+                    start_department_id=start_dept_id,
                 )
                 if managers:
                     return managers
@@ -4423,7 +4482,10 @@ class ApprovalInstanceService:
                 if level < 2:
                     raise ValidationError("multi_level_manager 的 managerLevel 须 ≥ 2")
                 managers = await ApprovalInstanceService._resolve_submitter_department_manager_at_level(
-                    tenant_id, hierarchy_subject_id, level
+                    tenant_id,
+                    hierarchy_subject_id,
+                    level,
+                    start_department_id=start_dept_id,
                 )
                 # 有第 N 级负责人则返回；不足 N 级返回空，由创建任务侧按 auto_pass 跳过
                 return managers

@@ -40,6 +40,7 @@ def _uni_audit_required_permission_codes(resource: str, permission_action: str) 
 @router.get("/{entity_type}/submit-initiator-nodes")
 async def get_submit_initiator_nodes(
     entity_type: str,
+    entity_id: Optional[int] = None,
     auth: AuthContext = Depends(get_auth_context),
     tenant_id: int = Depends(get_current_tenant),
 ):
@@ -63,7 +64,39 @@ async def get_submit_initiator_nodes(
         entity_type,
         node_key=entry.node_key,
     )
-    return {"entity_type": entity_type, "nodes": nodes, "branch_conditions": branch_conditions}
+    hierarchy_payload: dict = {}
+    try:
+        eid = int(entity_id) if entity_id is not None else 0
+    except (TypeError, ValueError):
+        eid = 0
+    if eid > 0:
+        from core.services.approval.approval_hierarchy_department import (
+            build_hierarchy_department_submit_hints,
+        )
+        from core.services.approval.approval_instance_service import ApprovalInstanceService
+        from core.services.approval.audit_binding_service import AuditBindingService
+
+        process = await AuditBindingService.resolve_process_for_node(
+            tenant_id, entry.node_key
+        )
+        if process and process.nodes:
+            owner_id = await ApprovalInstanceService._lookup_document_created_by(
+                tenant_id, entity_type, eid
+            )
+            owner_user_id = int(owner_id or auth.user_id)
+            hierarchy_payload = await build_hierarchy_department_submit_hints(
+                tenant_id,
+                entity_type,
+                eid,
+                owner_user_id=owner_user_id,
+                process_nodes=process.nodes,
+            )
+    return {
+        "entity_type": entity_type,
+        "nodes": nodes,
+        "branch_conditions": branch_conditions,
+        **hierarchy_payload,
+    }
 
 
 @router.post("/{entity_type}/{entity_id}/{action}")

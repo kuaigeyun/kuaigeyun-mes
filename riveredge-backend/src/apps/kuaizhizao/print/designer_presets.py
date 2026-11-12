@@ -16,6 +16,12 @@ from core.services.print.print_template_service import PrintTemplateService
 # 打印字号层级：标题 16 / 正文与明细 12 / 页脚说明 10（避免标题过大、表体过小）
 PRINT_TITLE_FONT_SIZE = "16px"
 PRINT_BODY_FONT_SIZE = "12px"
+DOC_TITLE_TEXT_STYLE: dict[str, Any] = {
+    "fontSize": PRINT_TITLE_FONT_SIZE,
+    "fontWeight": "700",
+    "color": "#0f4c81",
+    "margin": "0",
+}
 PRINT_FOOTER_FONT_SIZE = "10px"
 
 TABLE_STYLE = {
@@ -43,14 +49,20 @@ def _text(content: str, *, tag: str = "div", style: dict[str, Any] | None = None
     return blk
 
 
-def _field(key: str, label: str, *, show_label: bool = True) -> dict[str, Any]:
+def _field(
+    key: str,
+    label: str,
+    *,
+    show_label: bool = True,
+    style: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     return {
         "id": _id("fld"),
         "type": "field",
         "key": key,
         "label": label,
         "showLabel": show_label,
-        "style": {"fontSize": PRINT_BODY_FONT_SIZE},
+        "style": style if style is not None else {"fontSize": PRINT_BODY_FONT_SIZE},
     }
 
 
@@ -207,6 +219,8 @@ SIGN_LABEL_FIELD_KEYS: dict[str, str] = {
     "借料人": "borrower_name",
     "归还人": "returner_name",
     "经办人": "operator_name",
+    "付款人": "payer_name",
+    "出纳": "payer_name",
 }
 
 SIGN_BLANK_LINE = "________________"
@@ -233,6 +247,21 @@ def _sign_row(labels: tuple[str, ...]) -> dict[str, Any]:
             for label in labels
         ],
     }
+
+
+def site_name_in_header_field(*, text_align: str = "left") -> dict[str, Any]:
+    """单据标题区内的站点名（与单据名同字体层级，紧贴标题之上）。"""
+    style = {
+        **DOC_TITLE_TEXT_STYLE,
+        "textAlign": text_align,
+        "marginBottom": "2px",
+    }
+    return _field("site_name", "", show_label=False, style=style)
+
+
+def site_name_header_block() -> dict[str, Any]:
+    """兼容旧补丁：等价于独立站点名块，新模板请用 _header_block 内嵌。"""
+    return site_name_in_header_field(text_align="left")
 
 
 def _qrcode_block(key: str, *, size: int = 72) -> dict[str, Any]:
@@ -263,16 +292,8 @@ def _header_block(title: str, *, qrcode_key: str | None = None) -> dict[str, Any
                 "id": _id("c"),
                 "width": "2",
                 "blocks": [
-                    _text(
-                        title,
-                        tag="h1",
-                        style={
-                            "fontSize": PRINT_TITLE_FONT_SIZE,
-                            "fontWeight": "700",
-                            "color": "#0f4c81",
-                            "margin": "0",
-                        },
-                    )
+                    site_name_in_header_field(text_align="left"),
+                    _text(title, tag="h1", style=dict(DOC_TITLE_TEXT_STYLE)),
                 ],
             },
             {
@@ -291,16 +312,61 @@ class DocumentLayout:
     title: str
     info_items: list[tuple[str, str]]
     table_collection: str = "items"
-    table_columns: list[dict[str, str]] = field(default_factory=list)
+    table_columns: list[dict[str, Any]] = field(default_factory=list)
     page_size: str = "A4"
     sign_labels: tuple[str, ...] = ("制单人", "审核人", "签收人")
     show_totals: bool = False
     notes_key: str | None = "notes"
     extra_fields: list[tuple[str, str]] = field(default_factory=list)
+    table_section_title: str = "明细"
+    secondary_table_title: str | None = None
+    secondary_table_collection: str | None = None
+    secondary_table_columns: list[dict[str, Any]] = field(default_factory=list)
 
 
-def _col(*pairs: tuple[str, str]) -> list[dict[str, str]]:
-    return [{"key": k, "label": label} for label, k in pairs]
+# 打印明细列小数位：单价类 4 位，总价/税额/金额类 2 位（与模板 number(precision) 一致）
+_PRINT_PRICE_COLUMN_KEYS = frozenset(
+    {
+        "unit_price",
+        "tax_inclusive_unit_price",
+        "suggested_unit_price",
+        "before_unit_price",
+        "after_unit_price",
+    }
+)
+_PRINT_AMOUNT_COLUMN_KEYS = frozenset(
+    {
+        "total_amount",
+        "tax_inclusive_amount",
+        "tax_amount",
+        "amount",
+        "before_amount",
+        "after_amount",
+        "delta_amount",
+        "before_total_amount",
+        "after_total_amount",
+        "total_request_amount",
+        "remaining_amount",
+        "paid_amount",
+    }
+)
+
+
+def annotate_print_numeric_column(col: dict[str, Any]) -> dict[str, Any]:
+    """为明细列补 type=number 与 precision（单价 4 / 金额税额 2）。"""
+    key = str(col.get("key") or "").strip()
+    out = dict(col)
+    if key in _PRINT_PRICE_COLUMN_KEYS:
+        out["type"] = "number"
+        out["precision"] = 4
+    elif key in _PRINT_AMOUNT_COLUMN_KEYS:
+        out["type"] = "number"
+        out["precision"] = 2
+    return out
+
+
+def _col(*pairs: tuple[str, str]) -> list[dict[str, Any]]:
+    return [annotate_print_numeric_column({"key": k, "label": label}) for label, k in pairs]
 
 
 # 明细列与前端 printTemplateSchemas.ARRAY_TABLE_TEMPLATES 对齐
@@ -364,6 +430,32 @@ _TABLE_COLUMNS: dict[str, list[dict[str, str]]] = {
         ("数量", "ordered_quantity"),
         ("含税单价", "tax_inclusive_unit_price"),
         ("含税金额", "tax_inclusive_amount"),
+        ("备注", "notes"),
+    ),
+    "other_expense": _col(
+        ("行号", "line_no"),
+        ("费用类别", "category_name"),
+        ("金额", "amount"),
+        ("领款人", "payee_name"),
+        ("摘要", "description"),
+    ),
+    "payment_application": _col(
+        ("行号", "line_no"),
+        ("来源类型", "source_type"),
+        ("来源单号", "source_code"),
+        ("应付单号", "payable_code"),
+        ("申请金额", "request_amount"),
+        ("备注", "notes"),
+    ),
+    "payment_application_po_lines": _col(
+        ("采购订单号", "purchase_order_code"),
+        ("物料编号", "material_code"),
+        ("物料名称", "material_name"),
+        ("规格", "material_spec"),
+        ("单位", "unit"),
+        ("数量", "quantity"),
+        ("单价", "unit_price"),
+        ("金额", "total_price"),
         ("备注", "notes"),
     ),
     "purchase_requisition": _col(
@@ -555,12 +647,59 @@ DOCUMENT_LAYOUTS: dict[str, DocumentLayout] = {
         "采购订单",
         [
             ("供应商", "supplier_name"),
+            ("申请部门", "department_name"),
             ("订单日期", "order_date"),
             ("要求到货", "required_date"),
+            ("供应商结算方式", "settlement_terms"),
+            ("付款周期", "payment_cycle"),
             ("状态", "status"),
         ],
         sign_labels=("采购员", "审核人", "供应商确认"),
         show_totals=True,
+    ),
+    "payment_application": DocumentLayout(
+        "payment_application",
+        "付款申请",
+        [
+            ("供应商", "supplier_name"),
+            ("申请人", "applicant_name"),
+            ("申请日期", "application_date"),
+            ("期望付款日", "expected_payment_date"),
+            ("申请金额", "total_request_amount"),
+            ("待付金额", "remaining_amount"),
+            ("已付金额", "paid_amount"),
+            ("状态", "status"),
+            ("付款方式", "payment_method"),
+            ("发票情况", "invoice_status"),
+            ("付款条件", "payment_terms"),
+            ("收款户名", "supplier_account_name"),
+            ("开户行", "supplier_bank_name"),
+            ("收款账号", "supplier_bank_account"),
+            ("付款事由", "payment_reason"),
+        ],
+        table_section_title="申请明细",
+        sign_labels=("申请人", "审核人", "付款人"),
+        notes_key="notes",
+        secondary_table_title="采购订单明细",
+        secondary_table_collection="purchase_order_items",
+        secondary_table_columns=_TABLE_COLUMNS["payment_application_po_lines"],
+    ),
+    "other_expense": DocumentLayout(
+        "other_expense",
+        "其他费用支出",
+        [
+            ("单号", "code"),
+            ("业务日期", "business_date"),
+            ("往来单位", "counterparty_name"),
+            ("往来类型", "counterparty_kind"),
+            ("部门", "department_name"),
+            ("收付方式", "payment_method"),
+            ("金额", "total_amount"),
+            ("状态", "status"),
+        ],
+        sign_labels=("制单人", "审核人", "出纳"),
+        show_totals=True,
+        notes_key="notes",
     ),
     "purchase_requisition": DocumentLayout(
         "purchase_requisition",
@@ -762,18 +901,29 @@ DOCUMENT_LAYOUTS: dict[str, DocumentLayout] = {
 
 
 def build_certificate_designer_schema() -> dict[str, Any]:
+    cert_title_style = {
+        **DOC_TITLE_TEXT_STYLE,
+        "fontSize": "18px",
+        "textAlign": "center",
+        "letterSpacing": "4px",
+    }
     blocks: list[dict[str, Any]] = [
-        _text(
-            "产品合格证",
-            tag="h1",
-            style={
-                "fontSize": "18px",
-                "fontWeight": "700",
-                "color": "#0f4c81",
-                "textAlign": "center",
-                "letterSpacing": "4px",
-            },
-        ),
+        {
+            "id": _id("hdr"),
+            "type": "columns",
+            "horizontalAlign": "center",
+            "cols": [
+                {
+                    "id": _id("c"),
+                    "width": "1",
+                    "horizontalAlign": "center",
+                    "blocks": [
+                        site_name_in_header_field(text_align="center"),
+                        _text("产品合格证", tag="h1", style=cert_title_style),
+                    ],
+                },
+            ],
+        },
         _field("release_certificate", "证书编号"),
         _info_columns(
             [
@@ -839,8 +989,8 @@ def build_sales_contract_general_schema() -> dict[str, Any]:
                     {"key": "model_number", "label": "型号"},
                     {"key": "material_unit", "label": "单位"},
                     {"key": "contract_quantity", "label": "数量", "type": "number"},
-                    {"key": "unit_price", "label": "单价", "type": "number"},
-                    {"key": "total_amount", "label": "金额", "type": "number"},
+                    {"key": "unit_price", "label": "单价", "type": "number", "precision": 4},
+                    {"key": "total_amount", "label": "金额", "type": "number", "precision": 2},
                     {"key": "delivery_date", "label": "交期"},
                     {"key": "notes", "label": "备注"},
                 ],
@@ -879,13 +1029,41 @@ def build_designer_schema(layout: DocumentLayout) -> dict[str, Any]:
     for label, key in layout.extra_fields:
         blocks.extend([_section_title(label), _field(key, label, show_label=False)])
     if columns:
-        blocks.extend([_section_title("明细"), _detail_table(layout.table_collection, columns)])
+        blocks.extend(
+            [
+                _section_title(layout.table_section_title),
+                _detail_table(layout.table_collection, columns),
+            ]
+        )
+    if layout.document_type == "payment_application":
+        blocks.append(
+            _text(
+                "合计申请金额：{{ total_request_amount | money }}",
+                style={
+                    "textAlign": "right",
+                    "fontSize": PRINT_BODY_FONT_SIZE,
+                    "fontWeight": "600",
+                },
+            )
+        )
+    if layout.secondary_table_collection and layout.secondary_table_columns:
+        blocks.extend(
+            [
+                _section_title(layout.secondary_table_title or "明细"),
+                _detail_table(
+                    layout.secondary_table_collection,
+                    layout.secondary_table_columns,
+                ),
+            ]
+        )
     if layout.show_totals:
         if layout.document_type == "purchase_order":
             totals_text = (
                 "总数量：{{ total_quantity | number }}    "
                 "含税金额：{{ tax_inclusive_amount | money }}"
             )
+        elif layout.document_type == "other_expense":
+            totals_text = "合计金额：{{ total_amount | money }}"
         else:
             totals_text = (
                 "总数量：{{ total_quantity | number }}    "

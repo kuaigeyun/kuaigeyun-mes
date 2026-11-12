@@ -1,5 +1,27 @@
 import { apiRequest } from '../../../services/api';
 
+export interface PaymentApplicationPurchaseOrderLine {
+  id: number;
+  materialCode: string;
+  materialName: string;
+  materialSpec?: string;
+  quantity: string;
+  unit: string;
+  unitPrice: string;
+  totalPrice: string;
+  notes?: string;
+}
+
+export interface PaymentApplicationPurchaseOrderSource {
+  id: number;
+  orderCode: string;
+  orderDate?: string;
+  orderType?: string;
+  buyerName?: string;
+  totalAmount: string;
+  items: PaymentApplicationPurchaseOrderLine[];
+}
+
 export interface PaymentApplicationLine {
   id?: number;
   lineNo?: number;
@@ -54,6 +76,7 @@ export interface PaymentApplication {
   attachments?: Array<Record<string, unknown>>;
   items: PaymentApplicationLine[];
   linkedPayments?: Array<{ id: number; code: string }>;
+  purchaseOrderSources?: PaymentApplicationPurchaseOrderSource[];
   capabilities?: Record<string, { allowed: boolean; reason?: string }>;
   audit?: {
     phase?: string;

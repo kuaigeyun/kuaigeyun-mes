@@ -2,7 +2,7 @@
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from apps.kuaizhizao.schemas.other_voucher import (
     OtherExpenseCreate,
@@ -261,3 +261,51 @@ async def cancel_other_expense(
     except (NotFoundError, BusinessLogicError) as exc:
         code = 404 if isinstance(exc, NotFoundError) else 400
         raise _http(code, str(exc)) from exc
+
+
+@router.get("/{expense_id}/print", summary="打印其他费用支出")
+async def print_other_expense(
+    expense_id: int = Path(..., ge=1),
+    template_code: Optional[str] = Query(None, description="打印模板代码"),
+    template_uuid: Optional[str] = Query(None, description="打印模板UUID"),
+    output_format: str = Query("html", description="输出格式"),
+    response_format: str = Query("json", description="响应格式"),
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:other-expense:print")),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    import base64
+
+    from apps.kuaizhizao.services.print_service import DocumentPrintService
+    from fastapi.responses import HTMLResponse, JSONResponse, Response
+
+    try:
+        result = await DocumentPrintService().print_document(
+            tenant_id=tenant_id,
+            document_type="other_expense",
+            document_id=expense_id,
+            template_code=template_code,
+            template_uuid=template_uuid,
+            output_format=output_format,
+        )
+    except NotFoundError as exc:
+        raise _http(404, str(exc)) from exc
+    except (ValidationError, BusinessLogicError) as exc:
+        raise _http(400, str(exc)) from exc
+
+    if (
+        (output_format or "html").lower() == "pdf"
+        and (response_format or "json").lower() in {"pdf", "binary", "raw"}
+        and result.get("mime_type") == "application/pdf"
+    ):
+        raw = base64.b64decode(result.get("content") or "")
+        return Response(
+            content=raw,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'inline; filename="other-expense-{expense_id}.pdf"'
+            },
+        )
+    if response_format == "html":
+        return HTMLResponse(content=result.get("content", ""), status_code=200)
+    return JSONResponse(content=result, status_code=200)

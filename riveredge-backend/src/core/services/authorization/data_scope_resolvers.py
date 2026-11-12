@@ -42,8 +42,12 @@ async def resolve_scope_department(ctx: ScopeResolveContext) -> Q:
     dept_field = ctx.profile.department_uuid_field
     applicant_field = ctx.profile.applicant_user_id_field
     clauses: list[Q] = []
-    if dept_field and ctx.department_uuid:
-        clauses.append(Q(**{dept_field: ctx.department_uuid}))
+    if dept_field:
+        uuids = list(ctx.department_uuids or [])
+        if not uuids and ctx.department_uuid:
+            uuids = [ctx.department_uuid]
+        for dept_uuid in uuids:
+            clauses.append(Q(**{dept_field: dept_uuid}))
     if ctx.department_user_ids:
         clauses.append(Q(**{f"{applicant_field}__in": ctx.department_user_ids}))
     if not clauses:
@@ -96,6 +100,7 @@ async def _resolve_outsourced_unit(ctx: ScopeResolveContext) -> Q:
         profile=ctx.profile,
         scope_payload=merged_payload,
         department_uuid=ctx.department_uuid,
+        department_uuids=ctx.department_uuids,
         department_user_ids=ctx.department_user_ids,
     )
     return await resolve_partner_scope(child)

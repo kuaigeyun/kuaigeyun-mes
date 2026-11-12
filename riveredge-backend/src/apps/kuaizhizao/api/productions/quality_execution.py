@@ -1548,7 +1548,9 @@ async def create_process_inspection_from_work_order(
         tenant_id=tenant_id,
         work_order_id=work_order_id,
         operation_id=operation_id,
-        created_by=current_user.id
+        created_by=current_user.id,
+        # 列表下推：已检验/已审核不得静默复用旧单冒充新建
+        reuse_completed=False,
     )
 
 

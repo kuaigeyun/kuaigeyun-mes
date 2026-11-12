@@ -834,7 +834,8 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "detail_time_field_hidden": {},
         # 数量/单价/金额小数位（ERP 惯例分项；默认 2；上限对齐当前库字段）
         "quantity_decimal_places": 2,
-        "price_decimal_places": 2,
+        # 单价默认 4 位（打印/录入与常见 ERP 单价精度一致）；金额/税额默认 2 位
+        "price_decimal_places": 4,
         "amount_decimal_places": 2,
     },
     "work_order": {
@@ -1648,9 +1649,9 @@ class BusinessConfigService:
         return bool(raw)
 
     async def get_price_decimal_places(self, tenant_id: int) -> int:
-        """单价小数位（默认 2，上限 4，对齐采购单价 Decimal 字段）。"""
+        """单价小数位（默认 4，上限 6）。"""
         return await self._get_decimal_places_param(
-            tenant_id, "price_decimal_places", default=2, max_places=6
+            tenant_id, "price_decimal_places", default=4, max_places=6
         )
 
     async def get_amount_decimal_places(self, tenant_id: int) -> int:

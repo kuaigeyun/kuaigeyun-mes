@@ -506,16 +506,25 @@ async def execute_uni_audit(
     body = dict(payload or {})
 
     branch_token = None
-    if act == "submit":
+    hierarchy_token = None
+    if act in ("submit", "submit_review"):
         from core.services.approval.audit_submit_context import (
+            reset_hierarchy_department_uuid,
             reset_submit_branch_by_node,
+            set_hierarchy_department_uuid,
             set_submit_branch_by_node,
         )
-        from core.services.approval.audit_submit_selection import parse_submit_branch_selection
+        from core.services.approval.audit_submit_selection import (
+            parse_hierarchy_department_uuid,
+            parse_submit_branch_selection,
+        )
 
         branches = parse_submit_branch_selection(body)
         if branches:
             branch_token = set_submit_branch_by_node(branches)
+        hierarchy_uuid = parse_hierarchy_department_uuid(body)
+        if hierarchy_uuid:
+            hierarchy_token = set_hierarchy_department_uuid(hierarchy_uuid)
 
     if act == "recall_own":
         from core.services.approval.approval_instance_service import ApprovalInstanceService
@@ -622,6 +631,10 @@ async def execute_uni_audit(
             from core.services.approval.audit_submit_context import reset_submit_branch_by_node
 
             reset_submit_branch_by_node(branch_token)
+        if hierarchy_token is not None:
+            from core.services.approval.audit_submit_context import reset_hierarchy_department_uuid
+
+            reset_hierarchy_department_uuid(hierarchy_token)
     from core.services.integration.document_push_silent import maybe_silent_push_after_audit
 
     await maybe_silent_push_after_audit(

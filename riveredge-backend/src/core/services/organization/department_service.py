@@ -71,11 +71,13 @@ class DepartmentService:
             parent_id=department.id,
             deleted_at__isnull=True,
         ).count()
-        user_count = await User.filter(
-            tenant_id=tenant_id,
-            department_id=department.id,
-            deleted_at__isnull=True,
-        ).count()
+        from core.services.user.user_department_assignment_service import (
+            UserDepartmentAssignmentService,
+        )
+
+        user_count = await UserDepartmentAssignmentService.count_users_for_department(
+            tenant_id, int(department.id)
+        )
         position_count = await Position.filter(
             tenant_id=tenant_id,
             department_id=department.id,
@@ -259,9 +261,13 @@ class DepartmentService:
             children_count = await Department.filter(
                 tenant_id=tenant_id, parent_id=dept.id, deleted_at__isnull=True
             ).count()
-            user_count = await User.filter(
-                tenant_id=tenant_id, department_id=dept.id, deleted_at__isnull=True
-            ).count()
+            from core.services.user.user_department_assignment_service import (
+                UserDepartmentAssignmentService,
+            )
+
+            user_count = await UserDepartmentAssignmentService.count_users_for_department(
+                tenant_id, int(dept.id)
+            )
             position_count = await Position.filter(
                 tenant_id=tenant_id, department_id=dept.id, deleted_at__isnull=True
             ).count()
@@ -337,9 +343,13 @@ class DepartmentService:
             children_count = await Department.filter(
                 tenant_id=tenant_id, parent_id=dept.id, deleted_at__isnull=True
             ).count()
-            user_count = await User.filter(
-                tenant_id=tenant_id, department_id=dept.id, deleted_at__isnull=True
-            ).count()
+            from core.services.user.user_department_assignment_service import (
+                UserDepartmentAssignmentService,
+            )
+
+            user_count = await UserDepartmentAssignmentService.count_users_for_department(
+                tenant_id, int(dept.id)
+            )
             position_count = await Position.filter(
                 tenant_id=tenant_id, department_id=dept.id, deleted_at__isnull=True
             ).count()
@@ -577,12 +587,14 @@ class DepartmentService:
         if children_count > 0:
             raise ValidationError(f"部门下存在子部门（{children_count}个），无法删除")
         
-        # 检查是否有关联用户
-        user_count = await User.filter(
-            tenant_id=tenant_id,
-            department_id=department.id,
-            deleted_at__isnull=True
-        ).count()
+        from core.services.user.user_department_assignment_service import (
+            UserDepartmentAssignmentService,
+        )
+
+        # 检查是否有关联用户（主部门或兼职任职）
+        user_count = await UserDepartmentAssignmentService.count_users_for_department(
+            tenant_id, int(department.id)
+        )
         
         if user_count > 0:
             raise ValidationError(

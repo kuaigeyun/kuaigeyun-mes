@@ -994,7 +994,7 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "process_inspection.pull_from_work_order.no_product": "工单未关联产品物料，无法加载过程检验",
     "process_inspection.pull_from_work_order.no_inspection_required": "工单工序均未配置过程检验，无需加载",
     "process_inspection.pull_from_work_order.no_lines": "工单无工序明细，无法加载过程检验",
-    "process_inspection.pull_from_work_order.already_pulled": "相关工序均已存在待检验的过程检验单，删除后可再次加载",
+    "process_inspection.pull_from_work_order.already_pulled": "该工序已有过程检验单（待检验或已检验），请在列表按工单号查找；仅待检验单删除后方可再次下推",
     "quality_inspection.update.not_pending": "只能更新待检验状态的检验单",
     "quality_inspection.update.not_editable": "已审核的检验单不可编辑，请先撤销审核",
     "quality_inspection.apply_plan.not_pending": "仅待检验状态可切换检验方案",

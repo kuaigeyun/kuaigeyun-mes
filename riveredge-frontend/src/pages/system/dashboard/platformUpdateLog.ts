@@ -44,6 +44,162 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'print-header-title-unify-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.print-header-title-unify-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.print-header-title-unify-r01.description',
+  },
+  {
+    id: 'print-preset-import-fix-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.print-preset-import-fix-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.print-preset-import-fix-r01.description',
+  },
+  {
+    id: 'outbound-inventory-unit-batch-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outbound-inventory-unit-batch-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-inventory-unit-batch-r01.description',
+  },
+  {
+    id: 'payment-application-print-visual-po-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-print-visual-po-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-print-visual-po-r01.description',
+  },
+  {
+    id: 'print-header-site-name-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.print-header-site-name-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.print-header-site-name-r01.description',
+  },
+  {
+    id: 'payment-application-detail-line-materials-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-detail-line-materials-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-detail-line-materials-r01.description',
+  },
+  {
+    id: 'payment-application-detail-print-min-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-detail-print-min-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.payment-application-detail-print-min-r01.description',
+  },
+  {
+    id: 'purchase-requisition-line-notes-display-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-line-notes-display-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-line-notes-display-r01.description',
+  },
+  {
+    id: 'mobile-approval-finance-header-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-approval-finance-header-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.mobile-approval-finance-header-r01.description',
+  },
+  {
+    id: 'wecom-approval-tenant-header-jwt-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.wecom-approval-tenant-header-jwt-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.wecom-approval-tenant-header-jwt-r01.description',
+  },
+  {
+    id: 'mobile-payment-application-approval-lines-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-payment-application-approval-lines-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-payment-application-approval-lines-r01.description',
+  },
+  {
+    id: 'other-expense-application-entry-offline-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-application-entry-offline-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-application-entry-offline-r01.description',
+  },
+  {
+    id: 'po-print-last-approver-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.po-print-last-approver-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.po-print-last-approver-r01.description',
+  },
+  {
+    id: 'other-expense-toolbar-push-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-toolbar-push-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.other-expense-toolbar-push-r01.description',
+  },
+  {
+    id: 'other-expense-po-print-fields-r01',
+    date: '2026-11-13',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-po-print-fields-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.other-expense-po-print-fields-r01.description',
+  },
+  {
+    id: 'print-price-amount-decimals-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.print-price-amount-decimals-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.print-price-amount-decimals-r01.description',
+  },
+  {
+    id: 'uni-table-row-more-single-inline-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-table-row-more-single-inline-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.uni-table-row-more-single-inline-r01.description',
+  },
+  {
+    id: 'user-multi-dept-approval-r01',
+    date: '2026-11-12',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.user-multi-dept-approval-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.user-multi-dept-approval-r01.description',
+  },
+  {
+    id: 'inventory-alert-check-timeout-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-alert-check-timeout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-alert-check-timeout-r01.description',
+  },
+  {
+    id: 'inspection-simple-switch-plan-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inspection-simple-switch-plan-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inspection-simple-switch-plan-r01.description',
+  },
+  {
+    id: 'process-inspection-push-reuse-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.process-inspection-push-reuse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.process-inspection-push-reuse-r01.description',
+  },
+  {
     id: 'tax-rate-one-percent-normalize-r01',
     date: '2026-11-12',
     type: 'fix',

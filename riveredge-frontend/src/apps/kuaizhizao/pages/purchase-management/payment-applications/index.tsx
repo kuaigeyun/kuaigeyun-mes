@@ -28,12 +28,17 @@ import {
   Select,
   Space,
   Table,
+  Typography,
 } from 'antd';
 import { PlusOutlined, PrinterOutlined } from '@ant-design/icons';
 import type { TFunction } from 'i18next';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import { buildUniPushMenuItems, buildUniPushToolbarDisabledReason, UniPushToolbarButton } from '../../../../../components/uni-push';
 import { useLinkedDocumentDetail } from '../../../../../components/linked-document-detail';
+import {
+  type DocumentLineMaterialPreviewItem,
+  renderDocumentLineMaterialsPreview,
+} from '../../../../../components/document-line-materials-preview';
 import { resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import { usePaymentApplicationPullMenus } from './usePaymentApplicationPullMenus';
 import {
@@ -140,7 +145,9 @@ import {
   previewPullPaymentApplicationFromPurchaseOrder,
   type PaymentApplication,
   type PaymentApplicationLine,
+  type PaymentApplicationPurchaseOrderSource,
 } from '../../../services/payment-application';
+import { getPurchaseOrder, type PurchaseOrderItem } from '../../../services/purchase';
 
 const RESOURCE = 'kuaizhizao:payment-application';
 
@@ -148,13 +155,71 @@ const RESOURCE = 'kuaizhizao:payment-application';
 const PAYMENT_APPLICATION_DETAIL_LINE_WIDTH = {
   sourceType: 128,
   sourceCode: 200,
-  materialName: 160,
-  materialSpec: 140,
+  lineMaterials: 280,
   quantity: 120,
   payableCode: 188,
   requestAmount: 128,
   paidAmount: 128,
 } as const;
+
+function isPurchaseOrderSourceType(sourceType: unknown): boolean {
+  const raw = String(sourceType ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/-/g, '_');
+  return raw === 'purchase_order' || raw === 'purchaseorder';
+}
+
+function mapPurchaseOrderItemsToPreview(
+  items: PurchaseOrderItem[] | PaymentApplicationPurchaseOrderSource['items'] | undefined,
+): DocumentLineMaterialPreviewItem[] {
+  if (!items?.length) return [];
+  const out: DocumentLineMaterialPreviewItem[] = [];
+  for (const it of items) {
+    const row = it as Record<string, unknown>;
+    const materialName = String(row.materialName ?? row.material_name ?? '').trim();
+    const materialCode = String(row.materialCode ?? row.material_code ?? '').trim();
+    const materialSpec = String(row.materialSpec ?? row.material_spec ?? '').trim();
+    if (!materialName && !materialCode) continue;
+    out.push({
+      material_name: materialName || materialCode,
+      material_code: materialCode || undefined,
+      material_spec: materialSpec || undefined,
+    });
+  }
+  return out;
+}
+
+function resolvePaymentApplicationLineMaterialPreview(
+  row: PaymentApplicationLine,
+  purchaseOrderSources: PaymentApplicationPurchaseOrderSource[] | undefined,
+  poPreviewByOrderId: Record<number, DocumentLineMaterialPreviewItem[]>,
+): DocumentLineMaterialPreviewItem[] {
+  const name = String(row.materialName ?? '').trim();
+  if (name) {
+    return [
+      {
+        material_name: name,
+        material_spec: row.materialSpec ?? undefined,
+      },
+    ];
+  }
+  if (!isPurchaseOrderSourceType(row.sourceType)) {
+    return [];
+  }
+  const sid = row.sourceId != null ? Number(row.sourceId) : 0;
+  const code = String(row.sourceCode ?? '').trim();
+  const po =
+    (sid > 0 ? purchaseOrderSources?.find((p) => Number(p.id) === sid) : undefined) ??
+    (code ? purchaseOrderSources?.find((p) => String(p.orderCode).trim() === code) : undefined);
+  if (po?.items?.length) {
+    return mapPurchaseOrderItemsToPreview(po.items);
+  }
+  if (sid > 0 && poPreviewByOrderId[sid]?.length) {
+    return poPreviewByOrderId[sid];
+  }
+  return [];
+}
 
 const PAYMENT_APPLICATION_DETAIL_LINES_MIN_WIDTH = Object.values(
   PAYMENT_APPLICATION_DETAIL_LINE_WIDTH,
@@ -550,6 +615,9 @@ const PaymentApplicationsPage: React.FC = () => {
 
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState<PaymentApplication | null>(null);
+  const [poLinePreviewByOrderId, setPoLinePreviewByOrderId] = useState<
+    Record<number, DocumentLineMaterialPreviewItem[]>
+  >({});
   const [editOpen, setEditOpen] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
   const [editingStatus, setEditingStatus] = useState<string | null>(null);
@@ -623,6 +691,56 @@ const PaymentApplicationsPage: React.FC = () => {
     setDetail(full);
     setDetailOpen(true);
   }, []);
+
+  useEffect(() => {
+    if (!detailOpen || !detail?.items?.length) {
+      setPoLinePreviewByOrderId({});
+      return;
+    }
+    const sources = detail.purchaseOrderSources ?? [];
+    const seeded: Record<number, DocumentLineMaterialPreviewItem[]> = {};
+    for (const po of sources) {
+      const mapped = mapPurchaseOrderItemsToPreview(po.items);
+      if (mapped.length) {
+        seeded[Number(po.id)] = mapped;
+      }
+    }
+    setPoLinePreviewByOrderId(seeded);
+
+    const needFetch = new Set<number>();
+    for (const row of detail.items) {
+      if (String(row.materialName ?? '').trim()) continue;
+      if (!isPurchaseOrderSourceType(row.sourceType)) continue;
+      const sid = row.sourceId != null ? Number(row.sourceId) : 0;
+      if (sid <= 0 || seeded[sid]?.length) continue;
+      needFetch.add(sid);
+    }
+    if (!needFetch.size) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const fetched: Record<number, DocumentLineMaterialPreviewItem[]> = {};
+      await Promise.all(
+        [...needFetch].map(async (id) => {
+          try {
+            const po = await getPurchaseOrder(id);
+            const mapped = mapPurchaseOrderItemsToPreview(po.items);
+            if (mapped.length) {
+              fetched[id] = mapped;
+            }
+          } catch {
+            /* 无读权限或单据已删：保持占位 */
+          }
+        }),
+      );
+      if (cancelled) return;
+      setPoLinePreviewByOrderId((prev) => ({ ...prev, ...fetched }));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [detailOpen, detail?.id, detail?.items, detail?.purchaseOrderSources]);
 
   const openEdit = useCallback(
     async (record: PaymentApplication) => {
@@ -1256,6 +1374,15 @@ const PaymentApplicationsPage: React.FC = () => {
               <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.status')}>
                 {renderDocumentStatusTag(getStatusLabel(detail.status), detail.status)}
               </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.invoiceStatus')}>
+                {detail.invoiceStatus || '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.applicantName')}>
+                {detail.applicantName || '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.reviewerName')}>
+                {detail.reviewerName || '—'}
+              </Descriptions.Item>
               <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.applicationDate')}>
                 {detail.applicationDate ? formatDateBySiteSetting(detail.applicationDate) : '—'}
               </Descriptions.Item>
@@ -1296,9 +1423,6 @@ const PaymentApplicationsPage: React.FC = () => {
                   </Descriptions.Item>
                 </>
               ) : null}
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.invoiceStatus')}>
-                {detail.invoiceStatus || '—'}
-              </Descriptions.Item>
               <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.notes')} span={2}>
                 {detail.notes?.trim() || '—'}
               </Descriptions.Item>
@@ -1368,6 +1492,101 @@ const PaymentApplicationsPage: React.FC = () => {
                 </Descriptions.Item>
               </Descriptions>
             ) : null}
+            {detail.purchaseOrderSources && detail.purchaseOrderSources.length > 0 ? (
+              <div style={{ marginTop: 16 }}>
+                <Typography.Text strong>
+                  {t('app.kuaizhizao.paymentApplication.sourcePurchaseOrders')}
+                </Typography.Text>
+                {detail.purchaseOrderSources.map((po) => (
+                  <div key={po.id} style={{ marginTop: 12 }}>
+                    <Descriptions size="small" column={3} bordered>
+                      <Descriptions.Item label={t('app.kuaizhizao.purchaseOrder.col.code')}>
+                        {canOpenLinkedDocumentDetail('purchase_order') ? (
+                          <Button
+                            type="link"
+                            size="small"
+                            style={{ padding: 0, height: 'auto' }}
+                            onClick={() =>
+                              linkedDetail?.openLinkedDocumentDetail('purchase_order', po.id)
+                            }
+                          >
+                            {po.orderCode}
+                          </Button>
+                        ) : (
+                          po.orderCode
+                        )}
+                      </Descriptions.Item>
+                      <Descriptions.Item label={t('app.kuaizhizao.purchaseOrder.form.orderDate')}>
+                        {po.orderDate ? formatDateBySiteSetting(po.orderDate) : '—'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label={t('app.kuaizhizao.purchaseOrder.form.orderType')}>
+                        {po.orderType || '—'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label={t('app.kuaizhizao.purchaseOrder.form.buyer')}>
+                        {po.buyerName || '—'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label={t('app.kuaizhizao.salesOrder.totalAmountLabel')}>
+                        {formatCurrencyAmount(po.totalAmount)}
+                      </Descriptions.Item>
+                    </Descriptions>
+                    <Table
+                      style={{ marginTop: 8 }}
+                      size="small"
+                      pagination={false}
+                      rowKey="id"
+                      dataSource={po.items}
+                      columns={[
+                        {
+                          title: t('app.kuaizhizao.purchaseOrder.col.materialCode'),
+                          dataIndex: 'materialCode',
+                          width: 110,
+                          ellipsis: true,
+                        },
+                        {
+                          title: t('app.kuaizhizao.purchaseOrder.col.materialName'),
+                          dataIndex: 'materialName',
+                          width: 140,
+                          ellipsis: true,
+                        },
+                        {
+                          title: t('app.kuaizhizao.purchaseOrder.col.spec'),
+                          dataIndex: 'materialSpec',
+                          width: 100,
+                          ellipsis: true,
+                        },
+                        {
+                          title: t('common.quantity'),
+                          key: 'qty',
+                          width: 100,
+                          align: 'right',
+                          render: (_, row) =>
+                            row.quantity ? `${row.quantity}${row.unit ? ` ${row.unit}` : ''}` : '—',
+                        },
+                        {
+                          title: t('app.kuaizhizao.purchaseOrder.col.unitPrice'),
+                          key: 'unitPrice',
+                          width: 100,
+                          align: 'right',
+                          render: (_, row) => formatCurrencyAmount(row.unitPrice),
+                        },
+                        {
+                          title: t('app.kuaizhizao.salesOrder.totalAmountLabel'),
+                          dataIndex: 'totalPrice',
+                          width: 110,
+                          align: 'right',
+                          render: (v) => formatCurrencyAmount(v),
+                        },
+                        {
+                          title: t('common.remark'),
+                          dataIndex: 'notes',
+                          ellipsis: true,
+                        },
+                      ]}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : null}
             <DetailDrawerLinesScroll style={{ marginTop: 16 }}>
               <Table
                 size="small"
@@ -1411,18 +1630,19 @@ const PaymentApplicationsPage: React.FC = () => {
                     },
                   },
                   {
-                    title: t('app.kuaizhizao.paymentApplication.materialName'),
-                    dataIndex: 'materialName',
-                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.materialName,
-                    ellipsis: true,
-                    render: (v) => (v ? String(v) : '—'),
-                  },
-                  {
-                    title: t('app.kuaizhizao.paymentApplication.materialSpec'),
-                    dataIndex: 'materialSpec',
-                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.materialSpec,
-                    ellipsis: true,
-                    render: (v) => (v ? String(v) : '—'),
+                    title: t('app.kuaizhizao.common.colLineMaterials'),
+                    key: 'lineMaterials',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.lineMaterials,
+                    ellipsis: false,
+                    render: (_, row) => {
+                      const preview = resolvePaymentApplicationLineMaterialPreview(
+                        row,
+                        detail.purchaseOrderSources,
+                        poLinePreviewByOrderId,
+                      );
+                      const node = renderDocumentLineMaterialsPreview(preview, t);
+                      return preview.length > 0 ? node : '—';
+                    },
                   },
                   {
                     title: t('app.kuaizhizao.paymentApplication.quantity'),
@@ -1602,6 +1822,14 @@ const PaymentApplicationsPage: React.FC = () => {
               label={t('app.kuaizhizao.paymentApplication.paymentMethod')}
               rules={[{ required: true }]}
               options={paymentMethodOptions}
+            />
+          </Col>
+          <Col span={8}>
+            <ProFormSelect
+              name="invoiceStatus"
+              label={t('app.kuaizhizao.paymentApplication.invoiceStatus')}
+              rules={[{ required: true, message: t('common.required') }]}
+              options={invoiceStatusOptions}
             />
           </Col>
           <Col span={8}>
@@ -1922,13 +2150,6 @@ const PaymentApplicationsPage: React.FC = () => {
               name="requirePaymentVoucher"
               label={t('app.kuaizhizao.paymentApplication.requirePaymentVoucher')}
               extra={t('app.kuaizhizao.paymentApplication.requirePaymentVoucherHint')}
-            />
-          </Col>
-          <Col span={8}>
-            <ProFormSelect
-              name="invoiceStatus"
-              label={t('app.kuaizhizao.paymentApplication.invoiceStatus')}
-              options={invoiceStatusOptions}
             />
           </Col>
         </Row>

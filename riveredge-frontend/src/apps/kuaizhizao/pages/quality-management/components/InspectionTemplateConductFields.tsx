@@ -449,14 +449,12 @@ const InspectionTemplateConductFields: React.FC<InspectionTemplateConductFieldsP
   const template = getInspectionTemplateSource(inspection);
   const steps = useMemo(() => getTemplateStepItems(template), [template]);
 
-  if (!template) return null;
-
-  const planCode = template.plan_code as string | undefined;
-  const planVersion = template.plan_version as string | undefined;
+  const planCode = template?.plan_code as string | undefined;
+  const planVersion = template?.plan_version as string | undefined;
   const planName =
     planCode && planVersion
       ? `${planCode} v${planVersion}`
-      : planCode || (template.standard_id ? t('app.kuaizhizao.quality.template.qualityStandard') : null);
+      : planCode || (template?.standard_id ? t('app.kuaizhizao.quality.template.qualityStandard') : null);
   const passLabel = t('app.kuaizhizao.quality.common.result.qualified');
   const failLabel = t('app.kuaizhizao.quality.common.result.unqualified');
 
@@ -475,7 +473,7 @@ const InspectionTemplateConductFields: React.FC<InspectionTemplateConductFieldsP
       <Text type="secondary">{planName}</Text>
     ) : null;
 
-  if (hasInspectionPlanSteps(template)) {
+  if (template && hasInspectionPlanSteps(template)) {
     return (
       <Col span={24}>
         <Card
@@ -523,45 +521,65 @@ const InspectionTemplateConductFields: React.FC<InspectionTemplateConductFieldsP
     );
   }
 
-  const criteria = template.acceptance_criteria as string | undefined;
-  const standardItems = template.inspection_items;
-  if (!criteria && !standardItems) return null;
-
-  return (
-    <Col span={24}>
-      <Card
-        size="small"
-        title={t('app.kuaizhizao.quality.template.standardTitle')}
-        extra={planCardExtra}
-        style={{ marginBottom: 8 }}
-      >
-        {criteria ? (
-          <Text type="secondary" style={{ display: 'block', marginBottom: 12, fontSize: 12 }}>
-            {t('app.kuaizhizao.quality.template.acceptanceCriteria', { criteria })}
-          </Text>
-        ) : null}
-        {standardItems ? (
-          <Text type="secondary" style={{ display: 'block', marginBottom: 12, fontSize: 12 }}>
-            {t('app.kuaizhizao.quality.template.inspectionItems', {
-              items: typeof standardItems === 'string' ? standardItems : JSON.stringify(standardItems),
-            })}
-          </Text>
-        ) : null}
-        <Form.Item
-          name={['item_results', '0']}
-          initialValue="pass"
-          rules={[{ required: true, message: t('app.kuaizhizao.quality.template.overallJudgmentRequired') }]}
+  const criteria = template?.acceptance_criteria as string | undefined;
+  const standardItems = template?.inspection_items;
+  if (criteria || standardItems) {
+    return (
+      <Col span={24}>
+        <Card
+          size="small"
+          title={t('app.kuaizhizao.quality.template.standardTitle')}
+          extra={planCardExtra}
+          style={{ marginBottom: 8 }}
         >
-          <ThemedSegmented
-            options={[
-              { label: passLabel, value: 'pass' },
-              { label: failLabel, value: 'fail' },
-            ]}
-          />
-        </Form.Item>
-      </Card>
-    </Col>
-  );
+          {criteria ? (
+            <Text type="secondary" style={{ display: 'block', marginBottom: 12, fontSize: 12 }}>
+              {t('app.kuaizhizao.quality.template.acceptanceCriteria', { criteria })}
+            </Text>
+          ) : null}
+          {standardItems ? (
+            <Text type="secondary" style={{ display: 'block', marginBottom: 12, fontSize: 12 }}>
+              {t('app.kuaizhizao.quality.template.inspectionItems', {
+                items: typeof standardItems === 'string' ? standardItems : JSON.stringify(standardItems),
+              })}
+            </Text>
+          ) : null}
+          <Form.Item
+            name={['item_results', '0']}
+            initialValue="pass"
+            rules={[{ required: true, message: t('app.kuaizhizao.quality.template.overallJudgmentRequired') }]}
+          >
+            <ThemedSegmented
+              options={[
+                { label: passLabel, value: 'pass' },
+                { label: failLabel, value: 'fail' },
+              ]}
+            />
+          </Form.Item>
+        </Card>
+      </Col>
+    );
+  }
+
+  // 简易质检且无标准项时，原先整块不渲染，切换方案入口也被藏掉；有 planSwitch 时仍露出切换条
+  if (planCardExtra) {
+    return (
+      <Col span={24}>
+        <Card
+          size="small"
+          title={t('app.kuaizhizao.quality.common.inspectionKind.simple')}
+          extra={planCardExtra}
+          style={{ marginBottom: 8 }}
+        >
+          <Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
+            {t('app.kuaizhizao.quality.template.simpleSwitchPlanHint')}
+          </Text>
+        </Card>
+      </Col>
+    );
+  }
+
+  return null;
 };
 
 export default InspectionTemplateConductFields;

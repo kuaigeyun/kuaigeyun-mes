@@ -164,6 +164,13 @@ export const KUAICAIWU_DOCUMENT_ACTION_REGISTRY: Record<KuaicaiwuDocumentActionK
   },
 };
 
+/**
+ * 其他费用支出申请入口下线开关。
+ * false：PC 侧栏 / 手机工作台已从 manifest 去掉；支出页也不再暴露「从申请取单」。
+ * 恢复入口时：改回 true，并在 kuaizhizao/manifest.json 加回导航与 mobile_workbench 项。
+ */
+export const OTHER_EXPENSE_APPLICATION_UI_ENTRIES_ENABLED = false;
+
 export const getKuaicaiwuDocumentAction = (key: KuaicaiwuDocumentActionKey): KuaicaiwuDocumentActionDefinition =>
   KUAICAIWU_DOCUMENT_ACTION_REGISTRY[key];
 

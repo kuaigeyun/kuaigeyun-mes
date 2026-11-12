@@ -4164,6 +4164,90 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.outbound-inventory-unit-batch-r01.title':
+    '其他出库单位与批号管理出库确认',
+  'pages.dashboard.updateLog.entries.outbound-inventory-unit-batch-r01.description':
+    '其他出库选料默认带出库存单位，避免与即时库存主单位不一致；销售出库确认时同仓同库位仅有一档在库批号则自动带出，减少批号为空无法过账。',
+  'pages.dashboard.updateLog.entries.payment-application-print-visual-po-r01.title':
+    '付款申请打印对齐标准版式并展示采购订单明细',
+  'pages.dashboard.updateLog.entries.payment-application-print-visual-po-r01.description':
+    '付款申请默认打印模板改为与其他单据一致的可视化样式（含站点名与品牌色表头）；打印数据增加采购订单物料明细，来源为采购订单或采购入库关联订单。',
+  'pages.dashboard.updateLog.entries.print-header-title-unify-r01.title':
+    '打印表头站点名与单据标题统一版式',
+  'pages.dashboard.updateLog.entries.print-header-title-unify-r01.description':
+    '公司名与单据名称左对齐紧贴展示、字体样式一致；付款申请再次打印时自动从黑白 HTML 切换为与其它单据相同的可视化蓝阶版式。',
+  'pages.dashboard.updateLog.entries.print-preset-import-fix-r01.title':
+    '修复快制造业务接口不可用',
+  'pages.dashboard.updateLog.entries.print-preset-import-fix-r01.description':
+    '打印模板预设加载参数错误会导致快制造应用路由注册失败、列表与单据接口返回 404；已修正预设字段样式参数，重启后端服务后恢复。',
+  'pages.dashboard.updateLog.entries.print-header-site-name-r01.title':
+    '打印单据表头展示站点名',
+  'pages.dashboard.updateLog.entries.print-header-site-name-r01.description':
+    '各业务单据打印预览在标题上方居中显示当前站点名称（取自站点设置）；已有可视化模板在下次打印时自动补齐版式。',
+  'pages.dashboard.updateLog.entries.payment-application-detail-line-materials-r01.title':
+    '付款申请详情明细列对齐列表物料预览',
+  'pages.dashboard.updateLog.entries.payment-application-detail-line-materials-r01.description':
+    '详情申请明细合并为「明细」列：前两条品名徽章与等共 N 条；来源采购订单无行快照时按订单明细展示，悬停可看品名品号规格。',
+  'pages.dashboard.updateLog.entries.payment-application-detail-print-min-r01.title':
+    '付款申请详情与打印信息补全',
+  'pages.dashboard.updateLog.entries.payment-application-detail-print-min-r01.description':
+    '详情展示来源采购订单明细；发票情况改为表头必填；打印带出申请人、终审审核人与已确认付款单付款人。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-line-notes-display-r01.title':
+    '采购申请详情与明细列表可查看行备注',
+  'pages.dashboard.updateLog.entries.purchase-requisition-line-notes-display-r01.description':
+    '采购申请详情抽屉与列表明细视图补充行备注列，服务采购等已保存的明细备注可在只读界面直接查看，与采购订单一致。',
+  'pages.dashboard.updateLog.entries.mobile-approval-finance-header-r01.title':
+    '手机审批可展示财务单据收款账户与关键抬头',
+  'pages.dashboard.updateLog.entries.mobile-approval-finance-header-r01.description':
+    '其他费用、付款申请、收付款单等对账单据的审批详情补齐往来对象、收付方式、户名开户行账号、业务日期与单号；并支持更多财务单据加载审批信息。',
+  'pages.dashboard.updateLog.entries.mobile-payment-application-approval-lines-r01.title':
+    '手机审批付款申请明细可看清来源与金额',
+  'pages.dashboard.updateLog.entries.mobile-payment-application-approval-lines-r01.description':
+    '付款申请审批详情明细不再只显示「明细 1」占位；按行带出来源单号、应付单号、请款类型、申请金额与备注。',
+  'pages.dashboard.updateLog.entries.wecom-approval-tenant-header-jwt-r01.title':
+    '修复企微审批偶发租户上下文不匹配',
+  'pages.dashboard.updateLog.entries.wecom-approval-tenant-header-jwt-r01.description':
+    '手机端业务请求的组织头改为以登录令牌中的组织为准，避免企微入口缓存抢写后与会话不一致，点同意或驳回时报「租户上下文不匹配」。',
+  'pages.dashboard.updateLog.entries.other-expense-application-entry-offline-r01.title':
+    '其他费用支出申请入口下线',
+  'pages.dashboard.updateLog.entries.other-expense-application-entry-offline-r01.description':
+    '电脑端付款菜单与手机端「其他常用」暂不展示其他费用支出申请；页面与接口保留，可直接新建其他费用支出。恢复时加回菜单与工作台入口即可。',
+  'pages.dashboard.updateLog.entries.other-expense-toolbar-push-r01.title':
+    '其他费用支出下推改到功能区',
+  'pages.dashboard.updateLog.entries.other-expense-toolbar-push-r01.description':
+    '其他费用支出列表「下推付款单」从行操作迁入功能区下推按钮，与付款申请等单据一致；勾选单条后下推。其他费用收入与支出申请同步对齐。',
+  'pages.dashboard.updateLog.entries.po-print-last-approver-r01.title':
+    '采购订单打印审核人为终审最后通过人',
+  'pages.dashboard.updateLog.entries.po-print-last-approver-r01.description':
+    '采购订单打印签核栏「审核人」取审批流终审节点时间序最后通过人员姓名；中间节点通过不再覆盖单据审核人字段。',
+  'pages.dashboard.updateLog.entries.other-expense-po-print-fields-r01.title':
+    '其他费用支出可打印，采购订单打印补结算信息',
+  'pages.dashboard.updateLog.entries.other-expense-po-print-fields-r01.description':
+    '其他费用支出新增打印模板与列表/详情打印入口。采购订单打印基本信息增加申请部门、供应商结算方式、付款周期；存量模板在加载预设或打印时自动补齐。',
+  'pages.dashboard.updateLog.entries.print-price-amount-decimals-r01.title':
+    '打印单价四位、总价税额两位小数',
+  'pages.dashboard.updateLog.entries.print-price-amount-decimals-r01.description':
+    '打印数据禁止再裸输出库表小数；单价按配置中心（默认 4 位）、总价/金额按金额小数位（默认 2 位）格式化。可视化模板明细列自动对齐精度，存量模板在加载预设或打印时升级。',
+  'pages.dashboard.updateLog.entries.uni-table-row-more-single-inline-r01.title':
+    '列表操作列仅一项溢出时不再显示更多',
+  'pages.dashboard.updateLog.entries.uni-table-row-more-single-inline-r01.description':
+    '行操作折进「更多」时若只剩 1 个动作，改为与详情、编辑等并排直出；仅当溢出多于 1 项时才展示「更多」菜单。',
+  'pages.dashboard.updateLog.entries.user-multi-dept-approval-r01.title':
+    '员工可多部门任职，审批发起可选部门',
+  'pages.dashboard.updateLog.entries.user-multi-dept-approval-r01.description':
+    '用户支持主部门与兼职部门；数据范围「本部门」按全部任职部门可见。流程含部门负责人时，制单人任职多于一个部门须在提交审核时选择审批部门，再按该部门定位负责人。',
+  'pages.dashboard.updateLog.entries.inventory-alert-check-timeout-r01.title':
+    '库存预警定时检查不再因扫描超时失败',
+  'pages.dashboard.updateLog.entries.inventory-alert-check-timeout-r01.description':
+    '定时任务「库存预警检查」原先复用整份库存报表取数（含批号修复与逐行归仓），大库存租户会语句超时。现改为按物料×仓库聚合余额并预取未结案预警与当日已通知记录，检查与站内信提醒可按时跑完。',
+  'pages.dashboard.updateLog.entries.inspection-simple-switch-plan-r01.title':
+    '简易质检检验弹窗可切换为方案质检',
+  'pages.dashboard.updateLog.entries.inspection-simple-switch-plan-r01.description':
+    '来料/过程等检验单为简易质检时，打开「检验」弹窗会显示切换方案入口；选方案并确认后按方案分项检验，不再因无方案步骤而整块隐藏。',
+'pages.dashboard.updateLog.entries.process-inspection-push-reuse-r01.title':
+    '过程检验下推不再静默复用已检验单',
+  'pages.dashboard.updateLog.entries.process-inspection-push-reuse-r01.description':
+    '从工单下推过程检验时，若该工序已有待检验或已检验单，预览不再显示可下推；确认时明确提示并禁止冒充新建。新建或打开已有待检单后自动打开详情，便于在列表中定位。',
 'pages.dashboard.updateLog.entries.tax-rate-one-percent-normalize-r01.title':
     '税率 1% 不再被算成 100%',
   'pages.dashboard.updateLog.entries.tax-rate-one-percent-normalize-r01.description':
@@ -6087,6 +6171,7 @@ export default {
   'app.kuaicaiwu.otherIncome.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
   'app.kuaicaiwu.otherIncome.toolbar.withdrawReview': '撤回审核',
   'app.kuaicaiwu.otherIncome.toolbar.revoke': '反审核',
+  'app.kuaicaiwu.otherIncome.toolbar.pushNotAllowed': '须已审核且具备下推条件才可下推收款单',
   'app.kuaicaiwu.otherIncome.createTitle': '新建其他费用收入',
   'app.kuaicaiwu.otherIncome.editTitle': '编辑其他费用收入',
   'app.kuaicaiwu.otherIncome.col.code': '单号',
@@ -6156,6 +6241,7 @@ export default {
   'app.kuaicaiwu.otherExpense.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
   'app.kuaicaiwu.otherExpense.toolbar.withdrawReview': '撤回审核',
   'app.kuaicaiwu.otherExpense.toolbar.revoke': '反审核',
+  'app.kuaicaiwu.otherExpense.toolbar.pushNotAllowed': '须已审核、有应付且已选出账账户才可下推付款单',
   'app.kuaicaiwu.otherExpense.createButton': '新建其他费用支出',
   'app.kuaicaiwu.otherExpense.createTitle': '新建其他费用支出',
   'app.kuaicaiwu.otherExpense.editTitle': '编辑其他费用支出',
@@ -6267,6 +6353,7 @@ export default {
   'app.kuaicaiwu.otherExpenseApplication.loadFailed': '加载申请单失败',
   'app.kuaicaiwu.otherExpenseApplication.confirmBatchDelete': '确定删除选中的 {{count}} 条申请吗？',
   'app.kuaicaiwu.otherExpenseApplication.pushOtherExpense': '下推支出单',
+  'app.kuaicaiwu.otherExpenseApplication.toolbar.pushNotAllowed': '须已审核且有可下推余额才可下推支出单',
   'app.kuaicaiwu.otherExpenseApplication.pushSuccess': '已下推支出单 {{code}}',
   'app.kuaicaiwu.otherExpenseApplication.pushFailed': '下推支出单失败',
   'app.kuaicaiwu.otherExpenseApplication.pull.searchPlaceholder': '搜索申请单号或往来',
@@ -11174,6 +11261,9 @@ export default {
   'app.kuaizhizao.paymentApplication.applicationKind': '结算类型',
   'app.kuaizhizao.paymentApplication.applicationKind.goods': '普通付款',
   'app.kuaizhizao.paymentApplication.applicationKind.prepayment': '预付款',
+  'app.kuaizhizao.paymentApplication.applicantName': '申请人',
+  'app.kuaizhizao.paymentApplication.reviewerName': '审核人',
+  'app.kuaizhizao.paymentApplication.sourcePurchaseOrders': '来源采购订单',
   'app.kuaizhizao.paymentApplication.invoiceStatus': '发票情况',
   'app.kuaizhizao.paymentApplication.invoiceStatus.hasInvoice': '有发票',
   'app.kuaizhizao.paymentApplication.invoiceStatus.noInvoice': '无发票',
@@ -30508,7 +30598,7 @@ export default {
     '数量录入与展示小数位数。默认 2 位，范围 0–6。',
   'pages.system.configCenter.param.common_price_decimal_places': '单价小数位',
   'pages.system.configCenter.param.common_price_decimal_places_desc':
-    '单价录入与展示小数位数。默认 2 位，范围 0–6。修改后采购订单/申请等单价输入立即按该精度生效。',
+    '单价录入与展示小数位数。默认 4 位，范围 0–6。修改后采购订单/申请等单价输入与打印单价列立即按该精度生效。',
   'pages.system.configCenter.param.common_amount_decimal_places': '金额小数位',
   'pages.system.configCenter.param.common_amount_decimal_places_desc':
     '金额（行金额、单据合计）展示与舍入小数位数。默认 2 位，范围 0–6。',
@@ -31207,7 +31297,8 @@ export default {
   'app.kuaizhizao.quality.process.capability.process_inspection.pull_from_work_order.no_product': '工单未关联产品物料，无法加载过程检验',
   'app.kuaizhizao.quality.process.capability.process_inspection.pull_from_work_order.no_inspection_required': '工单工序均未配置过程检验，无需加载',
   'app.kuaizhizao.quality.process.capability.process_inspection.pull_from_work_order.no_lines': '工单无工序明细，无法加载过程检验',
-  'app.kuaizhizao.quality.process.capability.process_inspection.pull_from_work_order.already_pulled': '相关工序均已存在待检验的过程检验单，删除后可再次加载',
+  'app.kuaizhizao.quality.process.capability.process_inspection.pull_from_work_order.already_pulled':
+    '该工序已有过程检验单（待检验或已检验），请在列表按工单号查找；仅待检验单删除后方可再次下推',
   'app.kuaizhizao.quality.finished.pageTitle': '成品检验 (FQC)',
   'app.kuaizhizao.quality.finished.createFromWorkOrder': '从工单创建',
   'app.kuaizhizao.quality.finished.form.selectWorkOrder': '选择工单',
@@ -31553,6 +31644,8 @@ export default {
   'app.kuaizhizao.quality.template.planItemsTitleWithName': '检验方案项（{{planName}}）',
   'app.kuaizhizao.quality.template.planModeHint': '方案模式下须逐项填写检验结果后方可提交。',
   'app.kuaizhizao.quality.template.planModeHintTyped': '按步骤类型填写检验值；除文本项外系统将自动判定合格与否。',
+  'app.kuaizhizao.quality.template.simpleSwitchPlanHint':
+    '当前为简易质检。可在右侧选择检验方案并点「切换方案」，改为按方案分项检验。',
   'app.kuaizhizao.quality.template.inspectionItemFallback': '检验项 {{index}}',
   'app.kuaizhizao.quality.template.judgment': '判定',
   'app.kuaizhizao.quality.template.judgmentRequired': '请填写「{{label}}」的判定结果',
@@ -47907,18 +48000,24 @@ export default {
   'field.user.email': '邮箱',
   'field.user.phone': '手机号',
   'field.user.employeeNumber': '工号',
-  'field.user.employeeNumberPlaceholder': '请输入工号（金蝶人员编码）',
-  'field.user.employeeNumberExtra': '外推金蝶业务操作员以工号为准，勿用登录名代替',
+  'field.user.employeeNumberPlaceholder': '请输入工号',
+  'field.user.employeeNumberExtra': '对接外部系统时业务操作员以工号为准，请勿用登录名代替',
   'field.user.employeeNumberMax': '工号最多 64 个字符',
   'field.user.gender': '性别',
   'field.user.genderPlaceholder': '请选择性别',
   'field.user.genderMale': '男',
   'field.user.genderFemale': '女',
-  'field.user.genderOther': '其他',
+  'field.user.genderOther': '保密',
   'field.user.supervisor': '直接上级',
   'field.user.supervisorPlaceholder': '请选择直接上级（可按姓名或工号搜索）',
   'field.user.secondaryDepartments': '兼职部门',
   'field.user.secondaryDepartmentsPlaceholder': '请选择兼职部门，可多选',
+  'field.user.hasSecondaryDepartments': '是否兼职',
+  'field.user.secondaryDepartmentsRequired': '开启兼职后须至少选择一个兼职部门',
+  'field.user.primaryDepartment': '主部门',
+  'pages.approval.hierarchyDepartment': '审批部门',
+  'pages.approval.hierarchyDepartmentRequired': '请选择本次审批所属的部门',
+  'pages.approval.hierarchyDepartmentPlaceholder': '请选择制单人任职部门',
   'field.user.personCategory': '人员类型',
   'field.user.personCategoryPlaceholder': '请选择人员类型',
   'field.user.personCategoryFormal': '正式员工',
@@ -47927,8 +48026,8 @@ export default {
   'field.user.employmentStatusActive': '在职',
   'field.user.userDisabledImport': '用户禁用',
   'field.user.rolesKingdee': '职位',
-  'field.user.rolesKingdeeExtra': '对应金蝶「职位」，在本系统中维护为角色权限',
-  'field.user.positionKingdeeExtra': '对应金蝶「岗位」，在岗位管理中维护',
+  'field.user.rolesKingdeeExtra': '在本系统中维护为角色与权限，与职位档案对应',
+  'field.user.positionKingdeeExtra': '在岗位管理中维护，与组织岗位档案一致',
   'field.user.department': '部门',
   'field.user.position': '岗位',
   'field.user.roles': '角色',

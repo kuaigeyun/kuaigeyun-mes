@@ -12,6 +12,11 @@ PRINT_STYLE_A4 = """
     font-size: 11pt; line-height: 1.55; color: #1e293b;
   }
   .report { max-width: 186mm; margin: 0 auto; }
+  .report-title-group { text-align: left; }
+  .report-site-name-inline {
+    margin: 0 0 2px 0;
+    font-size: 20pt; font-weight: 700; color: #0f4c81; letter-spacing: 0.5px;
+  }
   .report-header {
     border-bottom: 2px solid #0f4c81;
     padding-bottom: 10px; margin-bottom: 14px;
@@ -72,6 +77,11 @@ PRINT_STYLE_A4_PLAIN = """
     font-size: 11pt; line-height: 1.55; color: #000;
   }
   .report { max-width: 186mm; margin: 0 auto; }
+  .report-title-group { text-align: left; }
+  .report-site-name-inline {
+    margin: 0 0 2px 0;
+    font-size: 20pt; font-weight: 700; color: #000; letter-spacing: 0.5px;
+  }
   .report-header {
     border-bottom: 2px solid #000;
     padding-bottom: 10px; margin-bottom: 14px;
@@ -194,7 +204,10 @@ def build_a4_document(
         + f"""
 <div class="report">
   <div class="report-header">
-    <div><h1 class="report-title">{title}</h1></div>
+    <div class="report-title-group">
+      <h1 class="report-site-name-inline">{{{{ site_name }}}}</h1>
+      <h1 class="report-title">{title}</h1>
+    </div>
     <div class="doc-meta">
       <strong>{{{{ code or "—" }}}}</strong>
       打印时间：{{{{ print_time or "—" }}}}
@@ -235,7 +248,10 @@ def build_certificate_document() -> str:
         PRINT_STYLE_A5
         + """
 <div class="cert">
-  <h1 class="cert-title">产品合格证</h1>
+  <div style="text-align:center;margin-bottom:8px;">
+    <h1 class="cert-title" style="margin:0 0 2px 0;font-size:14pt;">{{ site_name }}</h1>
+    <h1 class="cert-title">产品合格证</h1>
+  </div>
   <p class="cert-no">证书编号：{{ release_certificate or "—" }}</p>
   <div class="cert-grid">
     <span class="cert-label">产品名称</span><span class="cert-value">{{ material_name or "—" }}</span>

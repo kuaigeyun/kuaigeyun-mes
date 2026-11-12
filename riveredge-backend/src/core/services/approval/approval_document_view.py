@@ -107,6 +107,12 @@ _CODE_KEYS = (
     "invoice_code",
     "receivable_code",
     "payable_code",
+    "application_code",
+    "payment_code",
+    "expense_code",
+    "income_code",
+    "transfer_code",
+    "statement_code",
     "leave_code",
     "request_code",
     "seal_code",
@@ -144,8 +150,12 @@ _FIELD_LABELS: Dict[str, str] = {
     "quantity": "数量",
     "total_amount": "金额",
     "amount": "金额",
+    "total_request_amount": "申请金额",
+    "request_amount": "申请金额",
     "discount_amount": "折扣金额",
     "tax_amount": "税额",
+    "payable_code": "应付单号",
+    "line_kind": "请款类型",
     "price_type": "计价类型",
     "currency_code": "币种",
     "shipping_address": "收货地址",
@@ -230,10 +240,49 @@ _FIELD_LABELS: Dict[str, str] = {
     "material_unit": "单位",
     "unit_price": "单价",
     "tax_rate": "税率",
-    "payment_code": "收款单号",
+    "payment_code": "付款单号",
     "invoice_code": "发票号",
     "due_date": "到期日",
     "partner_name": "往来单位",
+    "counterparty_name": "往来对象",
+    "counterparty_kind": "往来类型",
+    "counterparty_account_name": "对方户名",
+    "counterparty_bank_name": "对方开户行",
+    "counterparty_bank_account": "对方账号",
+    "supplier_account_name": "收款户名",
+    "supplier_bank_name": "收款开户行",
+    "supplier_bank_account": "收款账号",
+    "bank_account": "本方账户",
+    "advance_payee_name": "领款人",
+    "payment_method": "收付方式",
+    "payment_reason": "付款事由",
+    "application_kind": "请款类型",
+    "settlement_type": "结算类型",
+    "application_date": "申请日期",
+    "expected_payment_date": "期望付款日",
+    "business_date": "业务日期",
+    "payment_date": "付款日期",
+    "receipt_date": "收款日期",
+    "paid_amount": "已付金额",
+    "transfer_type": "调拨类型",
+    "external_account_name": "外部户名",
+    "external_bank_name": "外部开户行",
+    "external_account_number": "外部账号",
+    "statement_period": "对账周期",
+    "opening_balance": "期初余额",
+    "debit_total": "本期借方",
+    "credit_total": "本期贷方",
+    "closing_balance": "期末余额",
+    "ledger_posting_mode": "立账方式",
+    "invoice_number": "发票号码",
+    "invoice_date": "开票日期",
+    "bill_no": "票号",
+    "bill_type": "票据类型",
+    "drawer_name": "出票人",
+    "acceptor_name": "承兑人",
+    "accepting_bank": "承兑行",
+    "direction": "票据方向",
+    "partner_type": "单位类型",
     "content": "内容",
     "description": "说明",
     "comment": "说明",
@@ -244,6 +293,25 @@ _HEADER_ORDER = (
     "customer_name",
     "supplier_name",
     "partner_name",
+    "counterparty_name",
+    "counterparty_kind",
+    "payment_method",
+    "application_kind",
+    "settlement_type",
+    "payment_reason",
+    "counterparty_account_name",
+    "counterparty_bank_name",
+    "counterparty_bank_account",
+    "supplier_account_name",
+    "supplier_bank_name",
+    "supplier_bank_account",
+    "bank_account",
+    "advance_payee_name",
+    "business_date",
+    "application_date",
+    "expected_payment_date",
+    "payment_date",
+    "receipt_date",
     "customer_contact",
     "supplier_contact",
     "customer_phone",
@@ -284,6 +352,28 @@ _HEADER_ORDER = (
     "tax_amount",
     "total_amount",
     "amount",
+    "total_request_amount",
+    "request_amount",
+    "paid_amount",
+    "statement_period",
+    "opening_balance",
+    "debit_total",
+    "credit_total",
+    "closing_balance",
+    "ledger_posting_mode",
+    "transfer_type",
+    "external_account_name",
+    "external_bank_name",
+    "external_account_number",
+    "invoice_number",
+    "invoice_date",
+    "bill_no",
+    "bill_type",
+    "drawer_name",
+    "acceptor_name",
+    "accepting_bank",
+    "direction",
+    "partner_type",
     "remaining_quantity",
     "remaining_amount",
     "delta_amount",
@@ -349,6 +439,94 @@ _HEADER_ORDER = (
     "notes",
     "remark",
 )
+
+_APPLICATION_KIND_LABELS: Dict[str, str] = {
+    "prepayment": "预付款",
+    "goods": "货款",
+    "invoice": "发票请款",
+    "mixed": "混合",
+}
+
+_SETTLEMENT_TYPE_LABELS: Dict[str, str] = {
+    "normal": "普通",
+    "prepayment": "预付款",
+    "refund": "退款",
+}
+
+_COUNTERPARTY_KIND_LABELS: Dict[str, str] = {
+    "none": "无",
+    "customer": "客户",
+    "supplier": "供应商",
+    "employee": "员工",
+    "other": "其他",
+}
+
+_TRANSFER_TYPE_LABELS: Dict[str, str] = {
+    "internal": "内部互转",
+    "external_out": "对外调出",
+    "external_in": "对外调入",
+}
+
+_LEDGER_POSTING_MODE_LABELS: Dict[str, str] = {
+    "immediate": "即时立账",
+    "by_invoice": "按发票立账",
+}
+
+_NOTE_DIRECTION_LABELS: Dict[str, str] = {
+    "receivable": "应收票据",
+    "payable": "应付票据",
+}
+
+_PARTNER_TYPE_LABELS: Dict[str, str] = {
+    "Customer": "客户",
+    "Supplier": "供应商",
+    "customer": "客户",
+    "supplier": "供应商",
+}
+
+
+def _format_header_scalar(key: str, value: Any) -> Optional[str]:
+    if key == "application_kind":
+        raw = str(value or "").strip()
+        if not raw:
+            return None
+        return _APPLICATION_KIND_LABELS.get(raw, raw)
+    if key == "settlement_type":
+        raw = str(value or "").strip()
+        if not raw:
+            return None
+        return _SETTLEMENT_TYPE_LABELS.get(raw, raw)
+    if key == "counterparty_kind":
+        raw = str(value or "").strip()
+        if not raw:
+            return None
+        return _COUNTERPARTY_KIND_LABELS.get(raw, raw)
+    if key == "transfer_type":
+        raw = str(value or "").strip()
+        if not raw:
+            return None
+        return _TRANSFER_TYPE_LABELS.get(raw, raw)
+    if key == "ledger_posting_mode":
+        raw = str(value or "").strip()
+        if not raw:
+            return None
+        return _LEDGER_POSTING_MODE_LABELS.get(raw, raw)
+    if key == "direction":
+        raw = str(value or "").strip()
+        if not raw:
+            return None
+        return _NOTE_DIRECTION_LABELS.get(raw, raw)
+    if key == "partner_type":
+        raw = str(value or "").strip()
+        if not raw:
+            return None
+        return _PARTNER_TYPE_LABELS.get(raw, raw)
+    if key == "line_kind":
+        raw = str(value or "").strip()
+        if not raw:
+            return None
+        return _APPLICATION_KIND_LABELS.get(raw, raw)
+    return _jsonable_scalar(value)
 
 
 def _jsonable_scalar(value: Any) -> Optional[str]:
@@ -464,8 +642,8 @@ def _line_title(item: Dict[str, Any], index: int) -> str:
         item.get("material_name")
         or item.get("product_name")
         or item.get("item_name")
-        or item.get("operation_name")
         or item.get("category_name")
+        or item.get("operation_name")
         or item.get("name")
         or item.get("title")
     )
@@ -477,6 +655,8 @@ def _line_title(item: Dict[str, Any], index: int) -> str:
         or item.get("item_code")
         or item.get("category_code")
         or item.get("operation_code")
+        or item.get("source_code")
+        or item.get("payable_code")
     )
     if code:
         return code
@@ -492,7 +672,12 @@ def _line_qty_text(item: Dict[str, Any]) -> Optional[str]:
         or item.get("request_qty")
     )
     unit = _jsonable_scalar(item.get("material_unit") or item.get("unit"))
-    amount = _jsonable_scalar(item.get("total_amount") or item.get("amount") or item.get("line_amount"))
+    amount = _jsonable_scalar(
+        item.get("total_amount")
+        or item.get("amount")
+        or item.get("line_amount")
+        or item.get("request_amount")
+    )
     parts: List[str] = []
     if qty:
         parts.append(f"{qty}{(' ' + unit) if unit else ''}".strip())
@@ -514,6 +699,14 @@ def _line_meta(item: Dict[str, Any]) -> Optional[str]:
     return "  ".join(parts) or None
 
 
+_LINE_KIND_LABELS: Dict[str, str] = {
+    "prepayment": "预付款",
+    "goods": "货款",
+    "invoice": "发票请款",
+    "mixed": "混合",
+}
+
+
 def _line_fields(item: Dict[str, Any]) -> List[ApprovalDocumentField]:
     """明细行结构化字段：审批详情手机端优先展示这些必要信息。"""
     fields: List[ApprovalDocumentField] = []
@@ -530,6 +723,12 @@ def _line_fields(item: Dict[str, Any]) -> List[ApprovalDocumentField]:
         or item.get("item_code")
         or item.get("category_code")
         or item.get("operation_code")
+    )
+    source_code = _jsonable_scalar(item.get("source_code"))
+    payable_code = _jsonable_scalar(item.get("payable_code"))
+    line_kind_raw = _jsonable_scalar(item.get("line_kind"))
+    line_kind = (
+        _LINE_KIND_LABELS.get(line_kind_raw, line_kind_raw) if line_kind_raw else None
     )
     spec = _jsonable_scalar(
         item.get("material_spec") or item.get("specification") or item.get("spec")
@@ -548,7 +747,10 @@ def _line_fields(item: Dict[str, Any]) -> List[ApprovalDocumentField]:
         or item.get("price")
     )
     amount = _jsonable_scalar(
-        item.get("total_amount") or item.get("amount") or item.get("line_amount")
+        item.get("total_amount")
+        or item.get("amount")
+        or item.get("line_amount")
+        or item.get("request_amount")
     )
     delivery = _jsonable_scalar(
         item.get("delivery_date") or item.get("required_date") or item.get("plan_date")
@@ -561,6 +763,9 @@ def _line_fields(item: Dict[str, Any]) -> List[ApprovalDocumentField]:
     aux_unit = _jsonable_scalar(item.get("aux_unit"))
 
     add("code", "编码", code)
+    add("source_code", "来源单号", source_code)
+    add("payable_code", "应付单号", payable_code)
+    add("line_kind", "请款类型", line_kind)
     add("spec", "规格", spec)
     if qty:
         add("quantity", "数量", f"{qty}{(' ' + unit) if unit else ''}".strip())
@@ -577,6 +782,10 @@ def _line_fields(item: Dict[str, Any]) -> List[ApprovalDocumentField]:
     add("required_date", "交期", delivery)
     add("notes", "备注", notes)
     add("payee_name", "收款人", payee)
+    gl_account = _jsonable_scalar(item.get("gl_account_code"))
+    add("gl_account_code", "科目", gl_account)
+    category_name = _jsonable_scalar(item.get("category_name"))
+    add("category_name", "费用类别", category_name)
     return fields
 
 
@@ -615,7 +824,7 @@ def compose_document_view(
         label = _FIELD_LABELS.get(key)
         if not label:
             return
-        value = _jsonable_scalar(payload.get(key))
+        value = _format_header_scalar(key, payload.get(key))
         if not value:
             return
         seen.add(key)
@@ -1104,6 +1313,128 @@ async def _load_other_expense_application(tenant_id: int, entity_id: int) -> Any
     return await OtherExpenseApplicationService().get_by_id(tenant_id, entity_id)
 
 
+async def _document_payload_from_orm(
+    tenant_id: int,
+    entity_id: int,
+    model: Any,
+    *,
+    not_found_message: str,
+    line_model: Any | None = None,
+    line_parent_field: str = "",
+) -> Dict[str, Any]:
+    row = await model.get_or_none(
+        tenant_id=tenant_id, id=entity_id, deleted_at__isnull=True
+    )
+    if not row:
+        raise NotFoundError(not_found_message.format(entity_id=entity_id))
+    payload = {name: getattr(row, name, None) for name in row._meta.db_fields}
+    if line_model and line_parent_field:
+        flt: Dict[str, Any] = {"tenant_id": tenant_id, line_parent_field: entity_id}
+        meta = line_model._meta
+        if "deleted_at" in meta.db_fields:
+            flt["deleted_at__isnull"] = True
+        qs = line_model.filter(**flt)
+        if "line_no" in meta.db_fields:
+            qs = qs.order_by("line_no", "id")
+        else:
+            qs = qs.order_by("id")
+        line_rows = await qs.all()
+        payload["items"] = [
+            {name: getattr(it, name, None) for name in meta.db_fields} for it in line_rows
+        ]
+    return payload
+
+
+async def _load_payment(tenant_id: int, entity_id: int) -> Any:
+    from apps.common.optional_pro import require_finance_orm
+    from apps.kuaizhizao.finance.models.payment import Payment
+    from apps.kuaizhizao.finance.models.payment_pull_line import PaymentPullLine
+
+    require_finance_orm()
+    return await _document_payload_from_orm(
+        tenant_id,
+        entity_id,
+        Payment,
+        not_found_message="付款单不存在: {entity_id}",
+        line_model=PaymentPullLine,
+        line_parent_field="payment_id",
+    )
+
+
+async def _load_payment_refund(tenant_id: int, entity_id: int) -> Any:
+    return await _load_payment(tenant_id, entity_id)
+
+
+async def _load_receipt(tenant_id: int, entity_id: int) -> Any:
+    from apps.common.optional_pro import require_finance_orm
+    from apps.kuaizhizao.finance.models.receipt import Receipt
+
+    require_finance_orm()
+    return await _document_payload_from_orm(
+        tenant_id,
+        entity_id,
+        Receipt,
+        not_found_message="收款单不存在: {entity_id}",
+    )
+
+
+async def _load_receipt_refund(tenant_id: int, entity_id: int) -> Any:
+    return await _load_receipt(tenant_id, entity_id)
+
+
+async def _load_fund_transfer(tenant_id: int, entity_id: int) -> Any:
+    from apps.common.optional_pro import require_finance_orm
+    from apps.kuaizhizao.finance.models.fund_transfer import FundTransfer
+
+    require_finance_orm()
+    return await _document_payload_from_orm(
+        tenant_id,
+        entity_id,
+        FundTransfer,
+        not_found_message="资金调拨单不存在: {entity_id}",
+    )
+
+
+async def _load_sales_invoice(tenant_id: int, entity_id: int) -> Any:
+    from apps.common.optional_pro import require_finance_orm
+    from apps.kuaizhizao.finance.models.invoice import Invoice, InvoiceItem
+
+    require_finance_orm()
+    return await _document_payload_from_orm(
+        tenant_id,
+        entity_id,
+        Invoice,
+        not_found_message="销售发票不存在: {entity_id}",
+        line_model=InvoiceItem,
+        line_parent_field="invoice_id",
+    )
+
+
+async def _load_finance_note(
+    tenant_id: int, entity_id: int, *, direction: str
+) -> Dict[str, Any]:
+    from apps.common.optional_pro import require_finance_orm
+    from apps.kuaizhizao.finance.models.finance_note import FinanceNote
+
+    require_finance_orm()
+    row = await FinanceNote.get_or_none(
+        tenant_id=tenant_id, id=entity_id, deleted_at__isnull=True
+    )
+    if not row:
+        raise NotFoundError(f"票据不存在: {entity_id}")
+    if str(row.direction or "").strip() != direction:
+        raise NotFoundError(f"票据方向不匹配: {entity_id}")
+    return {name: getattr(row, name, None) for name in row._meta.db_fields}
+
+
+async def _load_notes_receivable(tenant_id: int, entity_id: int) -> Any:
+    return await _load_finance_note(tenant_id, entity_id, direction="receivable")
+
+
+async def _load_notes_payable(tenant_id: int, entity_id: int) -> Any:
+    return await _load_finance_note(tenant_id, entity_id, direction="payable")
+
+
 async def _load_kuaioa_form_request(tenant_id: int, entity_id: int) -> Any:
     from apps.common.optional_pro import require_pro_orm
 
@@ -1224,6 +1555,14 @@ DOCUMENT_LOADERS: Dict[str, LoaderFn] = {
     "outsource_inspection": _load_outsource_inspection,
     "receivable": _load_receivable,
     "payable": _load_payable,
+    "receipt": _load_receipt,
+    "receipt_refund": _load_receipt_refund,
+    "payment": _load_payment,
+    "payment_refund": _load_payment_refund,
+    "fund_transfer": _load_fund_transfer,
+    "sales_invoice": _load_sales_invoice,
+    "notes_receivable": _load_notes_receivable,
+    "notes_payable": _load_notes_payable,
     "purchase_invoice": _load_purchase_invoice,
     "partner_statement": _load_partner_statement,
     "bom_change": _load_bom_change,

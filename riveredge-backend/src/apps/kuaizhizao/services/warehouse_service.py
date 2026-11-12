@@ -1319,6 +1319,48 @@ def _resolve_inbound_link_for_batch(
     return inbound_batches[0] if inbound_batches else None
 
 
+async def _autofill_outbound_line_batch_if_unique(
+    tenant_id: int,
+    *,
+    material_id: int,
+    warehouse_id: Optional[int],
+    location_code: Optional[str],
+    quantity: Decimal,
+) -> Optional[str]:
+    """批号管理物料：同仓同库位仅有一档在库批号且数量够用时自动带出（不写多批猜测）。"""
+    from apps.master_data.models.material_batch import MaterialBatch
+
+    need = Decimal(str(quantity or 0))
+    if need <= 0 or not material_id:
+        return None
+    q = MaterialBatch.filter(
+        tenant_id=tenant_id,
+        material_id=int(material_id),
+        status="in_stock",
+        deleted_at__isnull=True,
+    )
+    if warehouse_id and int(warehouse_id) > 0:
+        q = q.filter(warehouse_id=int(warehouse_id))
+    loc = str(location_code or "").strip()
+    if loc:
+        q = q.filter(location_code=loc)
+    rows = await q.all()
+    by_batch: Dict[str, Decimal] = {}
+    for row in rows:
+        batch_no = str(getattr(row, "batch_no", None) or "").strip()
+        if not batch_no:
+            continue
+        by_batch[batch_no] = by_batch.get(batch_no, Decimal("0")) + Decimal(
+            str(getattr(row, "quantity", 0) or 0)
+        )
+    if len(by_batch) != 1:
+        return None
+    batch_no, available = next(iter(by_batch.items()))
+    if available < need:
+        return None
+    return batch_no
+
+
 async def _list_inbound_batches_by_po_item_ids(
     tenant_id: int,
     purchase_order_item_ids: List[int],
@@ -11116,11 +11158,31 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     deleted_at__isnull=True,
                 ).all() if material_ids else []
                 material_by_id = {m.id: m for m in materials}
+                header_wh_id = delivery.warehouse_id if delivery.warehouse_id else None
                 for item in items:
                     qty = item.delivery_quantity or Decimal(0)
                     if qty <= 0:
                         continue
                     mat = material_by_id.get(item.material_id)
+                    if mat and getattr(mat, "batch_managed", False):
+                        batch_no = str(getattr(item, "batch_number", None) or "").strip()
+                        if not batch_no:
+                            line_wh = getattr(item, "warehouse_id", None)
+                            wh_id = (
+                                int(line_wh)
+                                if line_wh and int(line_wh) > 0
+                                else header_wh_id
+                            )
+                            resolved_batch = await _autofill_outbound_line_batch_if_unique(
+                                tenant_id,
+                                material_id=int(item.material_id),
+                                warehouse_id=wh_id,
+                                location_code=getattr(item, "location_code", None),
+                                quantity=qty,
+                            )
+                            if resolved_batch:
+                                item.batch_number = resolved_batch
+                                await item.save(update_fields=["batch_number"])
                     if mat:
                         await _validate_batch_serial_policy(
                             tenant_id=tenant_id,

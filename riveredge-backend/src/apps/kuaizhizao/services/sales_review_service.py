@@ -775,8 +775,15 @@ class SalesReviewService(AppBaseService):
                     user_id=current_user.id, role_id__in=list(role_ids)
                 ).exists()
         if not matched and department_ids:
-            user_dept = getattr(current_user, "department_id", None)
-            if user_dept is not None and int(user_dept) in {int(x) for x in department_ids}:
+            from core.services.user.user_department_assignment_service import (
+                UserDepartmentAssignmentService,
+            )
+
+            slot_ids = {int(x) for x in department_ids}
+            member_ids = await UserDepartmentAssignmentService.list_membership_department_ids(
+                tenant_id, int(current_user.id)
+            )
+            if slot_ids.intersection(member_ids):
                 matched = True
         if not matched:
             raise BusinessLogicError(f"当前用户无权提交「{dept_code}」部门评审意见")

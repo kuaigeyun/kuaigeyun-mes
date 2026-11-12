@@ -352,7 +352,7 @@ function rebuildPurchaseRequisitionHeadersFromDetailRows(
 }
 
 const PURCHASE_REQUISITION_LIST_PERSISTENCE_ID =
-  'apps.kuaizhizao.pages.purchase-management.purchase-requisitions-rank-v8';
+  'apps.kuaizhizao.pages.purchase-management.purchase-requisitions-rank-v9';
 
 const PURCHASE_REQUISITION_ORDER_TYPE_FALLBACK: Pick<DictionaryItem, 'value' | 'label' | 'is_system_managed' | 'sort_order'>[] = [
   { value: '标准采购', label: '标准采购', is_system_managed: true, sort_order: 0 },
@@ -2602,6 +2602,20 @@ const PurchaseRequisitionsPage: React.FC = () => {
             hideInSearch: true,
             render: (_: unknown, row) =>
               row.required_date ? formatDateTime(row.required_date, 'YYYY-MM-DD') : '-',
+          },
+          {
+            title: t('app.kuaizhizao.purchaseRequisition.form.lineNotes'),
+            dataIndex: 'notes',
+            width: 140,
+            minWidth: 140,
+            uniTableKeepWidth: true,
+            resizable: false,
+            ellipsis: true,
+            hideInSearch: true,
+            render: (_: unknown, row) => {
+              const text = String(row.notes ?? '').trim();
+              return text || '-';
+            },
           },
           {
             title: t('app.kuaizhizao.salesManagement.pushProgress.title'),

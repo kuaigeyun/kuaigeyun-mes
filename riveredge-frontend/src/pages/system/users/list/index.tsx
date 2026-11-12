@@ -661,8 +661,17 @@ const UserListPage: React.FC = () => {
         options: departmentOptions,
         showSearch: true,
       },
-      render: (_, record) =>
-        record.department ? resolvePresetDepartmentName(record.department, t) : '-',
+      render: (_, record) => {
+        const primary = record.department
+          ? resolvePresetDepartmentName(record.department, t)
+          : '';
+        const secondaryNames = (record.secondary_departments || [])
+          .map((d) => (d?.name || '').trim())
+          .filter(Boolean);
+        if (!primary && secondaryNames.length === 0) return '-';
+        if (secondaryNames.length === 0) return primary;
+        return `${primary || '-'}（${t('field.user.secondaryDepartments')}：${secondaryNames.join('、')}）`;
+      },
     },
     {
       title: t('field.user.position'),
@@ -800,8 +809,27 @@ const UserListPage: React.FC = () => {
     {
       title: t('field.user.department'),
       dataIndex: ['department', 'name'],
-      render: (_: unknown, record: User) =>
-        record?.department ? resolvePresetDepartmentName(record.department, t) : '-',
+      render: (_: unknown, record: User) => {
+        const primary = record?.department
+          ? resolvePresetDepartmentName(record.department, t)
+          : '';
+        const secondaryNames = (record.secondary_departments || [])
+          .map((d) => (d?.name || '').trim())
+          .filter(Boolean);
+        if (!primary && secondaryNames.length === 0) return '-';
+        if (secondaryNames.length === 0) return primary;
+        return `${primary || '-'}（${t('field.user.secondaryDepartments')}：${secondaryNames.join('、')}）`;
+      },
+    },
+    {
+      title: t('field.user.secondaryDepartments'),
+      dataIndex: 'secondary_departments',
+      render: (_: unknown, record: User) => {
+        const names = (record.secondary_departments || [])
+          .map((d) => (d?.name || '').trim())
+          .filter(Boolean);
+        return names.length ? names.join('、') : '-';
+      },
     },
     {
       title: t('field.user.position'),

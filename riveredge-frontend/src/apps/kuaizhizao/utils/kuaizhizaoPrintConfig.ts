@@ -20,6 +20,7 @@ export type KuaizhizaoPrintDocumentType =
   | 'purchase_requisition'
   | 'payment_application'
   | 'finance_payment'
+  | 'other_expense'
   | 'purchase_receipt'
   | 'work_order'
   | 'outsource_order'
@@ -52,6 +53,7 @@ const PRINT_API_PATH_BUILDERS: Record<KuaizhizaoPrintDocumentType, (id: number) 
   purchase_requisition: (id) => `/apps/kuaizhizao/purchase-requisitions/${id}/print`,
   payment_application: (id) => `/apps/kuaizhizao/payment-applications/${id}/print`,
   finance_payment: (id) => `/apps/kuaizhizao/payments/${id}/print`,
+  other_expense: (id) => `/apps/kuaizhizao/other-expenses/${id}/print`,
   purchase_receipt: (id) => `/apps/kuaizhizao/purchase-receipts/${id}/print`,
   work_order: (id) => `/apps/kuaizhizao/work-orders/${id}/print`,
   outsource_order: (id) => `/apps/kuaizhizao/outsource-orders/${id}/print`,

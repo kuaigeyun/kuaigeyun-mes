@@ -4,7 +4,13 @@
 
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ProFormInstance, ProFormSelect, ProFormSwitch, ProFormText } from '@ant-design/pro-components';
+import {
+  ProFormDependency,
+  ProFormInstance,
+  ProFormSelect,
+  ProFormSwitch,
+  ProFormText,
+} from '@ant-design/pro-components';
 import { App, Form, theme } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { FormModalTemplate, MODAL_CONFIG } from '../../../../components/layout-templates';
@@ -255,8 +261,11 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
           if (cancelled) return;
           applyCoreReferenceOptions(core);
           const defaults = {
+            gender: 'other',
             is_active: true,
             is_tenant_admin: false,
+            has_secondary_departments: false,
+            secondary_department_uuids: [],
             supplier_scope_codes: [],
             customer_scope_codes: [],
             manufacturer_scope_codes: [],
@@ -282,11 +291,12 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
           full_name: detail.full_name,
           phone: detail.phone,
           employee_number: detail.employee_number,
-          gender: detail.gender,
+          gender: detail.gender ?? 'other',
           supervisor_uuid: detail.supervisor_uuid,
           person_category: detail.person_category,
           employment_status: detail.employment_status,
           secondary_department_uuids: detail.secondary_departments?.map((d) => d.uuid) ?? [],
+          has_secondary_departments: (detail.secondary_departments?.length ?? 0) > 0,
           department_uuid: detail.department_uuid,
           position_uuid: detail.position_uuid,
           role_uuids: editRoleUuids,
@@ -464,6 +474,10 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
       delete submitData.supplier_scope_codes;
       delete submitData.customer_scope_codes;
       delete submitData.manufacturer_scope_codes;
+      delete submitData.has_secondary_departments;
+      if (!values.has_secondary_departments) {
+        submitData.secondary_department_uuids = isEdit ? [] : [];
+      }
       if (!submitData.password) {
         delete submitData.password;
       }
@@ -594,7 +608,6 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
         name="employee_number"
         label={t('field.user.employeeNumber')}
         placeholder={t('field.user.employeeNumberPlaceholder')}
-        extra={t('field.user.employeeNumberExtra')}
         rules={[{ max: 64, message: t('field.user.employeeNumberMax') }]}
         colProps={{ span: 12 }}
       />
@@ -715,7 +728,19 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
           showSearch: true,
           popupRender: positionPopupRender,
         }}
-        extra={t('field.user.positionKingdeeExtra')}
+        colProps={{ span: 8 }}
+      />
+      <ProFormSelect
+        name="role_uuids"
+        label={t('field.user.roles')}
+        placeholder={t('field.user.rolesPlaceholder')}
+        options={roleOptions}
+        fieldProps={{
+          mode: 'multiple',
+          showSearch: true,
+          popupRender: rolePopupRender,
+          // 勿在 fieldProps 覆盖 onChange，否则 ProForm 不写回 role_uuids，二次保存角色不变
+        }}
         colProps={{ span: 8 }}
       />
       <UniUserSelect
@@ -724,46 +749,6 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
         placeholder={t('field.user.supervisorPlaceholder')}
         showDepartmentInLabel
         modalZIndex={nestedModalZIndex}
-        colProps={{ span: 8 }}
-      />
-      <ProFormSelect
-        name="secondary_department_uuids"
-        label={t('field.user.secondaryDepartments')}
-        placeholder={t('field.user.secondaryDepartmentsPlaceholder')}
-        allowClear
-        options={departmentOptions}
-        fieldProps={{
-          mode: 'multiple',
-          showSearch: true,
-        }}
-        colProps={{ span: 24 }}
-      />
-      <DictionarySelect
-        name="person_category"
-        label={t('field.user.personCategory')}
-        dictionaryCode="USER_PERSON_CATEGORY"
-        placeholder={t('field.user.personCategoryPlaceholder')}
-        colProps={{ span: 12 }}
-      />
-      <DictionarySelect
-        name="employment_status"
-        label={t('field.user.employmentStatus')}
-        dictionaryCode="USER_EMPLOYMENT_STATUS"
-        placeholder={t('field.user.employmentStatusPlaceholder')}
-        colProps={{ span: 12 }}
-      />
-      <ProFormSelect
-        name="role_uuids"
-        label={t('field.user.roles')}
-        placeholder={t('field.user.rolesPlaceholder')}
-        extra={t('field.user.rolesKingdeeExtra')}
-        options={roleOptions}
-        fieldProps={{
-          mode: 'multiple',
-          showSearch: true,
-          popupRender: rolePopupRender,
-          // 勿在 fieldProps 覆盖 onChange，否则 ProForm 不写回 role_uuids，二次保存角色不变
-        }}
         colProps={{ span: 8 }}
       />
       {selectedExternalPartnerTypes.has('supplier') && (
@@ -811,14 +796,77 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
           colProps={{ span: 24 }}
         />
       )}
-      <ProFormSwitch
-        name="is_active"
-        label={t('common.enabled')}
-        colProps={{ span: 12 }}
+      <DictionarySelect
+        name="person_category"
+        label={t('field.user.personCategory')}
+        dictionaryCode="USER_PERSON_CATEGORY"
+        placeholder={t('field.user.personCategoryPlaceholder')}
+        colProps={{ span: 8 }}
       />
+      <DictionarySelect
+        name="employment_status"
+        label={t('field.user.employmentStatus')}
+        dictionaryCode="USER_EMPLOYMENT_STATUS"
+        placeholder={t('field.user.employmentStatusPlaceholder')}
+        colProps={{ span: 8 }}
+      />
+      <ProFormDependency name={['has_secondary_departments', 'department_uuid']}>
+        {({ has_secondary_departments, department_uuid }) => {
+          const primary = String(department_uuid || '').trim();
+          const secondaryOptions = primary
+            ? departmentOptions.filter((opt) => String(opt.value) !== primary)
+            : departmentOptions;
+          const partTimeOn = Boolean(has_secondary_departments);
+          return (
+            <>
+              <ProFormSwitch
+                name="has_secondary_departments"
+                label={t('field.user.hasSecondaryDepartments')}
+                colProps={{ span: partTimeOn ? 8 : 24 }}
+                fieldProps={{
+                  onChange: (checked: boolean) => {
+                    if (!checked) {
+                      formRef.current?.setFieldsValue({ secondary_department_uuids: [] });
+                    }
+                  },
+                }}
+              />
+              {partTimeOn ? (
+                <ProFormSelect
+                  name="secondary_department_uuids"
+                  label={t('field.user.secondaryDepartments')}
+                  placeholder={t('field.user.secondaryDepartmentsPlaceholder')}
+                  allowClear
+                  options={secondaryOptions}
+                  rules={[
+                    {
+                      validator: async (_, value) => {
+                        const ids = Array.isArray(value) ? value.filter(Boolean) : [];
+                        if (ids.length === 0) {
+                          throw new Error(t('field.user.secondaryDepartmentsRequired'));
+                        }
+                      },
+                    },
+                  ]}
+                  fieldProps={{
+                    mode: 'multiple',
+                    showSearch: true,
+                  }}
+                  colProps={{ span: 16 }}
+                />
+              ) : null}
+            </>
+          );
+        }}
+      </ProFormDependency>
       <ProFormSwitch
         name="is_tenant_admin"
         label={t('field.user.isTenantAdminLabel')}
+        colProps={{ span: 12 }}
+      />
+      <ProFormSwitch
+        name="is_active"
+        label={t('common.enabled')}
         colProps={{ span: 12 }}
       />
       </FormModalTemplate>

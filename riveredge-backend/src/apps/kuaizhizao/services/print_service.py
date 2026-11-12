@@ -610,6 +610,18 @@ async def _resolve_company_seal_for_print(tenant_id: int) -> str:
     return await _resolve_site_image_setting_for_print(tenant_id, "company_seal")
 
 
+async def _resolve_site_name_for_print(tenant_id: int) -> str:
+    """打印表头站点名（站点设置 site_name，含平台级回退）。"""
+    try:
+        from core.services.system.site_setting_service import SiteSettingService
+
+        site_settings = await SiteSettingService.get_settings_with_platform_fallback(tenant_id)
+        return str((site_settings or {}).get("site_name") or "").strip()
+    except Exception as e:
+        logger.warning("解析打印站点名失败 tenant_id={}: {}", tenant_id, e)
+        return ""
+
+
 _PARTNER_INVOICE_TYPE_PRINT_LABELS = {
     "digital_vat_special": "数电票（增值税专用发票）",
     "digital_vat_ordinary": "数电票（增值税普通发票）",
@@ -764,6 +776,7 @@ class DocumentPrintService:
         "purchase_requisition": "PURCHASE_REQUISITION_PRINT",
         "payment_application": "PAYMENT_APPLICATION_PRINT",
         "finance_payment": "FINANCE_PAYMENT_PRINT",
+        "other_expense": "OTHER_EXPENSE_PRINT",
         "purchase_receipt": "PURCHASE_RECEIPT_PRINT",
         "sales_forecast": "SALES_FORECAST_PRINT",
         "sales_order": "SALES_ORDER_PRINT",
@@ -782,7 +795,10 @@ class DocumentPrintService:
 
     @staticmethod
     async def _resolve_print_numeric_formatters(tenant_id: int) -> Dict[str, Any]:
-        """打印数量/单价/金额：跟随配置中心 common.*_decimal_places（禁止裸 str(Decimal)）。"""
+        """打印数量/单价/金额：跟随配置中心 common.*_decimal_places（禁止裸 str(Decimal)）。
+
+        约定：单价默认 4 位、金额/税额默认 2 位；明细列 precision 与此对齐。
+        """
         from core.utils.amount_precision import format_business_amount
         from core.utils.price_precision import format_business_price
         from core.utils.quantity_precision import format_business_quantity
@@ -976,12 +992,16 @@ class DocumentPrintService:
         document_data = await self._get_document_data(tenant_id, document_type, document_id, i18n=i18n)
         try:
             from apps.kuaizhizao.services.print_template_presets import (
+                upgrade_print_numeric_column_precision,
                 upgrade_print_sign_field_bindings,
+                upgrade_print_site_name_header,
             )
 
+            await upgrade_print_site_name_header(tenant_id)
             await upgrade_print_sign_field_bindings(tenant_id)
+            await upgrade_print_numeric_column_precision(tenant_id)
         except Exception as e:
-            logger.warning("打印签核栏姓名绑定升级失败 tenant={}: {}", tenant_id, e)
+            logger.warning("打印模板签核/数值小数位升级失败 tenant={}: {}", tenant_id, e)
         if document_type == "purchase_requisition":
             try:
                 from apps.kuaizhizao.services.print_template_presets import (
@@ -991,6 +1011,15 @@ class DocumentPrintService:
                 await upgrade_purchase_requisition_print_line_no(tenant_id)
             except Exception as e:
                 logger.warning("采购申请打印补行号失败 tenant={}: {}", tenant_id, e)
+        if document_type == "payment_application":
+            try:
+                from apps.kuaizhizao.services.print_template_presets import (
+                    upgrade_payment_application_print_template,
+                )
+
+                await upgrade_payment_application_print_template(tenant_id)
+            except Exception as e:
+                logger.warning("付款申请打印模板升级失败 tenant={}: {}", tenant_id, e)
         if document_type == "purchase_order":
             try:
                 from apps.kuaizhizao.services.print_template_presets import (
@@ -1087,6 +1116,8 @@ class DocumentPrintService:
         """在已准备好的单据变量上查找模板并渲染（html/pdf）。"""
         loc = i18n or await PrintLocalization.for_tenant(tenant_id)
         document_data["print_time"] = loc.format_datetime(resolve_business_datetime()) or resolve_business_datetime().strftime("%Y-%m-%d %H:%M")
+        if not str(document_data.get("site_name") or "").strip():
+            document_data["site_name"] = await _resolve_site_name_for_print(tenant_id)
         if not document_data.get("company_logo"):
             document_data["company_logo"] = await _resolve_company_logo_for_print(tenant_id)
         if not document_data.get("logo") and document_data.get("company_logo"):
@@ -1350,7 +1381,25 @@ class DocumentPrintService:
                 document,
                 await self._format_finance_payment_data(document, loc),
             )
-        
+
+        elif document_type == "other_expense":
+            from apps.kuaizhizao.models.other_voucher import OtherExpense
+            from apps.kuaizhizao.services.document_action_policy.other_expense import (
+                assert_other_expense_capability,
+            )
+
+            document = await OtherExpense.get_or_none(
+                tenant_id=tenant_id, id=document_id, deleted_at__isnull=True
+            )
+            if not document:
+                raise NotFoundError(f"其他费用支出不存在: {document_id}")
+            assert_other_expense_capability(document, "print")
+            return self._finalize_print_context(
+                document_type,
+                document,
+                await self._format_other_expense_data(document, loc),
+            )
+
         elif document_type == "purchase_receipt":
             document = await PurchaseReceipt.get_or_none(tenant_id=tenant_id, id=document_id)
             if not document:
@@ -1563,6 +1612,8 @@ class DocumentPrintService:
         self, order: OutsourceOrder, i18n: PrintLocalization
     ) -> Dict[str, Any]:
         """格式化工序委外单打印数据。"""
+        fmt = await self._resolve_print_numeric_formatters(order.tenant_id)
+        fmt_price, fmt_amount = fmt["fmt_price"], fmt["fmt_amount"]
         return {
             "document_type": "outsource_order",
             "code": order.code,
@@ -1573,8 +1624,8 @@ class DocumentPrintService:
             "supplier_name": order.supplier_name,
             "outsource_quantity": str(order.outsource_quantity),
             "received_quantity": str(order.received_quantity),
-            "unit_price": str(order.unit_price) if order.unit_price is not None else "",
-            "total_amount": str(order.total_amount) if order.total_amount is not None else "",
+            "unit_price": fmt_price(order.unit_price),
+            "total_amount": fmt_amount(order.total_amount),
             "planned_start_date": i18n.format_datetime(order.planned_start_date),
             "planned_end_date": i18n.format_datetime(order.planned_end_date),
             "status": i18n.document_status(order.status),
@@ -1588,6 +1639,8 @@ class DocumentPrintService:
         self, order: OutsourceWorkOrder, i18n: PrintLocalization
     ) -> Dict[str, Any]:
         """格式化工单委外单打印数据。"""
+        fmt = await self._resolve_print_numeric_formatters(order.tenant_id)
+        fmt_price, fmt_amount = fmt["fmt_price"], fmt["fmt_amount"]
         return {
             "document_type": "outsource_work_order",
             "code": order.code,
@@ -1598,8 +1651,8 @@ class DocumentPrintService:
             "supplier_code": order.supplier_code,
             "supplier_name": order.supplier_name,
             "outsource_operation": order.outsource_operation,
-            "unit_price": str(order.unit_price) if order.unit_price is not None else "",
-            "total_amount": str(order.total_amount) if order.total_amount is not None else "",
+            "unit_price": fmt_price(order.unit_price),
+            "total_amount": fmt_amount(order.total_amount),
             "priority": order.priority,
             "planned_start_date": i18n.format_datetime(order.planned_start_date),
             "planned_end_date": i18n.format_datetime(order.planned_end_date),
@@ -1987,15 +2040,58 @@ class DocumentPrintService:
                     or getattr(buyer, "username", None)
                     or buyer.id
                 ).strip()
+        reviewer_name = str(getattr(order, "reviewer_name", None) or "").strip()
+        from core.services.approval.approval_flow_policy import (
+            resolve_last_final_approver_user_id,
+        )
+
+        last_approver_id = await resolve_last_final_approver_user_id(
+            order.tenant_id, "purchase_order", int(order.id)
+        )
+        if last_approver_id:
+            from infra.models.user import User as UserModel
+
+            last_approver = await UserModel.filter(
+                tenant_id=order.tenant_id,
+                id=int(last_approver_id),
+                deleted_at__isnull=True,
+            ).first()
+            if last_approver:
+                resolved = str(
+                    getattr(last_approver, "full_name", None)
+                    or getattr(last_approver, "username", None)
+                    or last_approver.id
+                ).strip()
+                if resolved:
+                    reviewer_name = resolved
         status_label = self._resolve_print_document_status(i18n, order.status)
+        from apps.master_data.config.partner_settlement_codes import settlement_terms_label_zh
+
+        settlement_terms = settlement_terms_label_zh(
+            getattr(order, "settlement_terms_code", None)
+        )
+        payment_terms_days = getattr(order, "payment_terms_days", None)
+        payment_cycle = ""
+        if payment_terms_days is not None and str(payment_terms_days).strip() != "":
+            try:
+                payment_cycle = f"{int(payment_terms_days)}天"
+            except (TypeError, ValueError):
+                payment_cycle = f"{payment_terms_days}天"
         return {
             "document_type": "purchase_order",
             "code": order.order_code,
             "order_name": getattr(order, "order_name", None) or order.order_code,
             "supplier_name": order.supplier_name,
+            "department_name": str(getattr(order, "department_name", None) or "").strip(),
+            "settlement_terms": settlement_terms,
+            "settlement_terms_code": str(
+                getattr(order, "settlement_terms_code", None) or ""
+            ).strip(),
+            "payment_cycle": payment_cycle,
+            "payment_terms_days": payment_terms_days,
             "purchaser_name": purchaser_name,
             "buyer_name": purchaser_name,
-            "reviewer_name": str(getattr(order, "reviewer_name", None) or "").strip(),
+            "reviewer_name": reviewer_name,
             "order_date": to_api_isoformat(order.order_date) if order.order_date else None,
             "delivery_date": header_required_date,
             "required_date": header_required_date,
@@ -2031,6 +2127,8 @@ class DocumentPrintService:
         self, requisition: PurchaseRequisition, i18n: PrintLocalization
     ) -> Dict[str, Any]:
         """格式化采购申请打印数据"""
+        fmt = await self._resolve_print_numeric_formatters(requisition.tenant_id)
+        fmt_price = fmt["fmt_price"]
         items = await PurchaseRequisitionItem.filter(
             tenant_id=requisition.tenant_id, requisition_id=requisition.id
         ).order_by("id").all()
@@ -2052,7 +2150,7 @@ class DocumentPrintService:
                 "material_spec": i.material_spec or "",
                 "material_unit": i.unit,
                 "quantity": str(i.quantity),
-                "suggested_unit_price": str(i.suggested_unit_price),
+                "suggested_unit_price": fmt_price(i.suggested_unit_price),
                 "required_date": to_api_isoformat(i.required_date) if i.required_date else None,
                 "supplier_name": supplier_by_id.get(int(i.supplier_id), "") if i.supplier_id else "",
                 "notes": i.notes or "",
@@ -2116,6 +2214,101 @@ class DocumentPrintService:
             return ""
         return cls._PAYMENT_APPLICATION_KIND_LABELS.get(raw, raw)
 
+    _OTHER_EXPENSE_COUNTERPARTY_KIND_LABELS = {
+        "none": "无",
+        "customer": "客户",
+        "supplier": "供应商",
+        "employee": "员工",
+        "other": "其他",
+    }
+
+    async def _format_other_expense_data(
+        self, expense: Any, i18n: PrintLocalization
+    ) -> Dict[str, Any]:
+        """格式化其他费用支出打印数据。"""
+        from apps.kuaizhizao.models.other_voucher import OtherExpenseLine
+
+        fmt = await self._resolve_print_numeric_formatters(expense.tenant_id)
+        fmt_amount = fmt["fmt_amount"]
+        lines = (
+            await OtherExpenseLine.filter(
+                tenant_id=expense.tenant_id, other_expense_id=expense.id
+            )
+            .order_by("line_no", "id")
+            .all()
+        )
+        items_data = [
+            {
+                "line_no": line.line_no,
+                "category_code": line.category_code or "",
+                "category_name": line.category_name or "",
+                "amount": fmt_amount(line.amount),
+                "description": line.description or "",
+                "gl_account_code": line.gl_account_code or "",
+                "payee_name": line.payee_name or "",
+            }
+            for line in lines
+        ]
+        kind_raw = str(getattr(expense, "counterparty_kind", None) or "").strip()
+        kind_label = self._OTHER_EXPENSE_COUNTERPARTY_KIND_LABELS.get(kind_raw, kind_raw)
+        status_label = self._resolve_print_document_status(
+            i18n, getattr(expense, "review_status", None) or expense.status
+        )
+        return {
+            "document_type": "other_expense",
+            "code": expense.expense_code,
+            "expense_code": expense.expense_code,
+            "business_date": to_api_isoformat(expense.business_date)
+            if expense.business_date
+            else None,
+            "counterparty_kind": kind_label,
+            "counterparty_kind_code": kind_raw,
+            "counterparty_name": expense.counterparty_name or "",
+            "department_name": expense.department_name or "",
+            "project_name": expense.project_name or "",
+            "payment_method": expense.payment_method or "",
+            "bank_account": expense.bank_account or "",
+            "total_amount": fmt_amount(expense.total_amount),
+            "status": status_label,
+            "status_code": expense.status,
+            "review_status": getattr(expense, "review_status", None) or "",
+            "reviewer_name": expense.reviewer_name or "",
+            "source_code": expense.source_code or "",
+            "notes": expense.notes or "",
+            "created_at": to_api_isoformat(expense.created_at) if expense.created_at else None,
+            "items": items_data,
+        }
+
+    async def _resolve_payment_application_payer_name(
+        self, tenant_id: int, application_id: int
+    ) -> str:
+        from apps.kuaizhizao.finance.models.payment import Payment
+        from apps.kuaizhizao.models.document_relation import DocumentRelation
+
+        rels = await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type="payment_application",
+            source_id=int(application_id),
+            target_type="payment",
+        ).all()
+        ids = [int(r.target_id) for r in rels if r.target_id]
+        if not ids:
+            return ""
+        payments = (
+            await Payment.filter(
+                tenant_id=tenant_id, id__in=ids, deleted_at__isnull=True, status="Confirmed"
+            )
+            .order_by("-updated_at")
+            .all()
+        )
+        if not payments:
+            return ""
+        pay = payments[0]
+        name = str(getattr(pay, "updated_by_name", None) or "").strip()
+        if name:
+            return name
+        return str(getattr(pay, "created_by_name", None) or "").strip()
+
     async def _format_payment_application_data(
         self, application: PaymentApplication, i18n: PrintLocalization
     ) -> Dict[str, Any]:
@@ -2146,16 +2339,68 @@ class DocumentPrintService:
                 "line_kind": self._resolve_payment_application_kind_label(line.line_kind),
                 "request_amount": _amount(line.request_amount),
                 "paid_amount": _amount(line.paid_amount),
+                "material_name": line.material_name or "",
+                "material_spec": line.material_spec or "",
+                "quantity": _amount(line.quantity) if line.quantity is not None else "",
+                "material_unit": line.material_unit or "",
                 "notes": line.notes or "",
             }
             for line in lines
+        ]
+        applicant_name = str(application.applicant_name or "").strip()
+        if not applicant_name:
+            applicant_name = str(getattr(application, "created_by_name", None) or "").strip()
+        reviewer_name = str(application.reviewer_name or "").strip()
+        from core.services.approval.approval_flow_policy import (
+            resolve_last_final_approver_user_id,
+        )
+
+        last_approver_id = await resolve_last_final_approver_user_id(
+            application.tenant_id, "payment_application", int(application.id)
+        )
+        if last_approver_id:
+            from infra.models.user import User as UserModel
+
+            last_approver = await UserModel.filter(
+                tenant_id=application.tenant_id,
+                id=int(last_approver_id),
+                deleted_at__isnull=True,
+            ).first()
+            if last_approver:
+                resolved = str(
+                    getattr(last_approver, "full_name", None)
+                    or getattr(last_approver, "username", None)
+                    or last_approver.id
+                ).strip()
+                if resolved:
+                    reviewer_name = resolved
+        payer_name = await self._resolve_payment_application_payer_name(
+            application.tenant_id, int(application.id)
+        )
+        from apps.kuaizhizao.services.payment_application_purchase_order_sources import (
+            load_payment_application_print_purchase_order_items,
+        )
+
+        po_items_raw = await load_payment_application_print_purchase_order_items(
+            application.tenant_id, lines
+        )
+        purchase_order_items = [
+            {
+                **row,
+                "quantity": _amount(row.get("quantity")),
+                "unit_price": _amount(row.get("unit_price")),
+                "total_price": _amount(row.get("total_price")),
+            }
+            for row in po_items_raw
         ]
         return {
             "document_type": "payment_application",
             "code": application.application_code,
             "application_code": application.application_code,
             "supplier_name": application.supplier_name or "",
-            "applicant_name": application.applicant_name or "",
+            "applicant_name": applicant_name,
+            "payer_name": payer_name,
+            "created_by_name": str(getattr(application, "created_by_name", None) or "").strip(),
             "application_kind": self._resolve_payment_application_kind_label(
                 application.application_kind
             ),
@@ -2178,7 +2423,7 @@ class DocumentPrintService:
             "supplier_bank_name": application.supplier_bank_name or "",
             "supplier_bank_account": application.supplier_bank_account or "",
             "payment_reason": application.payment_reason or "",
-            "reviewer_name": application.reviewer_name or "",
+            "reviewer_name": reviewer_name,
             "review_time": to_api_isoformat(application.review_time)
             if application.review_time
             else None,
@@ -2187,6 +2432,7 @@ class DocumentPrintService:
             if application.created_at
             else None,
             "items": items_data,
+            "purchase_order_items": purchase_order_items,
         }
 
     _FINANCE_PAYMENT_SOURCE_TYPE_LABELS = {
@@ -2381,6 +2627,8 @@ class DocumentPrintService:
 
     async def _format_sales_review_data(self, review: SalesReview) -> Dict[str, Any]:
         """格式化订单评审打印数据"""
+        fmt = await self._resolve_print_numeric_formatters(review.tenant_id)
+        fmt_price, fmt_amount = fmt["fmt_price"], fmt["fmt_amount"]
         items = await SalesReviewItem.filter(
             tenant_id=review.tenant_id, sales_review_id=review.id
         ).order_by("line_no").all()
@@ -2392,8 +2640,8 @@ class DocumentPrintService:
                 "material_spec": i.material_spec,
                 "material_unit": i.material_unit,
                 "quantity": str(i.quantity),
-                "unit_price": str(i.unit_price),
-                "amount": str(i.amount),
+                "unit_price": fmt_price(i.unit_price),
+                "amount": fmt_amount(i.amount),
                 "tech_requirements": i.tech_requirements,
                 "notes": i.notes,
             }
@@ -2422,7 +2670,7 @@ class DocumentPrintService:
             "quotation_code": review.quotation_code,
             "sales_order_code": review.sales_order_code,
             "total_quantity": str(review.total_quantity),
-            "total_amount": str(review.total_amount),
+            "total_amount": fmt_amount(review.total_amount),
             "sales_opinion": review.sales_opinion,
             "final_conclusion": review.final_conclusion,
             "remarks": review.remarks,
@@ -2448,6 +2696,8 @@ class DocumentPrintService:
         self, order: SalesOrder, i18n: PrintLocalization
     ) -> Dict[str, Any]:
         """格式化销售订单数据"""
+        fmt = await self._resolve_print_numeric_formatters(order.tenant_id)
+        fmt_price, fmt_amount = fmt["fmt_price"], fmt["fmt_amount"]
         items = await SalesOrderItem.filter(
             tenant_id=order.tenant_id, sales_order_id=order.id
         ).all()
@@ -2482,9 +2732,9 @@ class DocumentPrintService:
                     "order_quantity": str(i.order_quantity),
                     "delivered_quantity": str(i.delivered_quantity),
                     "remaining_quantity": str(i.remaining_quantity),
-                    "unit_price": str(i.unit_price),
+                    "unit_price": fmt_price(i.unit_price),
                     "tax_rate": str(i.tax_rate),
-                    "total_amount": str(i.total_amount),
+                    "total_amount": fmt_amount(i.total_amount),
                     "delivery_date": to_api_isoformat(i.delivery_date) if i.delivery_date else None,
                     "delivery_status": i.delivery_status,
                     "work_order_code": i.work_order_code,
@@ -2524,7 +2774,7 @@ class DocumentPrintService:
             "order_date": to_api_isoformat(order.order_date) if order.order_date else None,
             "delivery_date": to_api_isoformat(order.delivery_date) if order.delivery_date else None,
             "total_quantity": str(order.total_quantity),
-            "total_amount": str(order.total_amount),
+            "total_amount": fmt_amount(order.total_amount),
             "status": i18n.document_status(order.status),
             "status_code": order.status,
             "created_at": to_api_isoformat(order.created_at) if order.created_at else None,
@@ -2552,6 +2802,8 @@ class DocumentPrintService:
 
     async def _format_sales_order_change_data(self, change_order: SalesOrderChangeOrder) -> Dict[str, Any]:
         """格式化销售变更单数据"""
+        fmt = await self._resolve_print_numeric_formatters(change_order.tenant_id)
+        fmt_price, fmt_amount = fmt["fmt_price"], fmt["fmt_amount"]
         items = await SalesOrderChangeItem.filter(
             tenant_id=change_order.tenant_id, change_order_id=change_order.id
         ).all()
@@ -2565,11 +2817,11 @@ class DocumentPrintService:
                 "material_unit": i.material_unit,
                 "before_quantity": str(i.before_quantity or 0),
                 "after_quantity": str(i.after_quantity or 0),
-                "before_unit_price": str(i.before_unit_price or 0),
-                "after_unit_price": str(i.after_unit_price or 0),
-                "before_amount": str(i.before_amount or 0),
-                "after_amount": str(i.after_amount or 0),
-                "delta_amount": str(i.delta_amount or 0),
+                "before_unit_price": fmt_price(i.before_unit_price or 0),
+                "after_unit_price": fmt_price(i.after_unit_price or 0),
+                "before_amount": fmt_amount(i.before_amount or 0),
+                "after_amount": fmt_amount(i.after_amount or 0),
+                "delta_amount": fmt_amount(i.delta_amount or 0),
                 "before_delivery_date": to_api_isoformat(i.before_delivery_date) if i.before_delivery_date else None,
                 "after_delivery_date": to_api_isoformat(i.after_delivery_date) if i.after_delivery_date else None,
                 "notes": i.notes,
@@ -2592,9 +2844,9 @@ class DocumentPrintService:
             "review_time": to_api_isoformat(change_order.review_time) if change_order.review_time else None,
             "before_total_quantity": str(change_order.before_total_quantity or 0),
             "after_total_quantity": str(change_order.after_total_quantity or 0),
-            "before_total_amount": str(change_order.before_total_amount or 0),
-            "after_total_amount": str(change_order.after_total_amount or 0),
-            "delta_amount": str(change_order.delta_amount or 0),
+            "before_total_amount": fmt_amount(change_order.before_total_amount or 0),
+            "after_total_amount": fmt_amount(change_order.after_total_amount or 0),
+            "delta_amount": fmt_amount(change_order.delta_amount or 0),
             "applied_at": to_api_isoformat(change_order.applied_at) if change_order.applied_at else None,
             "notes": change_order.notes,
             "created_at": to_api_isoformat(change_order.created_at) if change_order.created_at else None,
@@ -2603,6 +2855,8 @@ class DocumentPrintService:
 
     async def _format_shipment_notice_data(self, notice: ShipmentNotice) -> Dict[str, Any]:
         """格式化发货通知单数据"""
+        fmt = await self._resolve_print_numeric_formatters(notice.tenant_id)
+        fmt_price, fmt_amount = fmt["fmt_price"], fmt["fmt_amount"]
         items = await ShipmentNoticeItem.filter(
             tenant_id=notice.tenant_id, notice_id=notice.id
         ).all()
@@ -2613,8 +2867,8 @@ class DocumentPrintService:
                 "material_spec": i.material_spec,
                 "material_unit": i.material_unit,
                 "notice_quantity": str(i.notice_quantity or 0),
-                "unit_price": str(i.unit_price or 0),
-                "total_amount": str(i.total_amount or 0),
+                "unit_price": fmt_price(i.unit_price or 0),
+                "total_amount": fmt_amount(i.total_amount or 0),
                 "notes": i.notes,
             }
             for i in items
@@ -2634,7 +2888,7 @@ class DocumentPrintService:
             "notified_at": to_api_isoformat(notice.notified_at) if notice.notified_at else None,
             "sales_delivery_code": notice.sales_delivery_code,
             "total_quantity": str(notice.total_quantity or 0),
-            "total_amount": str(notice.total_amount or 0),
+            "total_amount": fmt_amount(notice.total_amount or 0),
             "notes": notice.notes,
             "created_at": to_api_isoformat(notice.created_at) if notice.created_at else None,
             "items": items_data,
@@ -2642,6 +2896,8 @@ class DocumentPrintService:
 
     async def _format_sales_return_data(self, sales_return: SalesReturn) -> Dict[str, Any]:
         """格式化销售退货单数据"""
+        fmt = await self._resolve_print_numeric_formatters(sales_return.tenant_id)
+        fmt_price, fmt_amount = fmt["fmt_price"], fmt["fmt_amount"]
         items = await SalesReturnItem.filter(
             tenant_id=sales_return.tenant_id, return_id=sales_return.id
         ).all()
@@ -2652,8 +2908,8 @@ class DocumentPrintService:
                 "material_spec": i.material_spec,
                 "material_unit": i.material_unit,
                 "return_quantity": str(i.return_quantity or 0),
-                "unit_price": str(i.unit_price or 0),
-                "total_amount": str(i.total_amount or 0),
+                "unit_price": fmt_price(i.unit_price or 0),
+                "total_amount": fmt_amount(i.total_amount or 0),
                 "batch_number": i.batch_number,
                 "location_code": i.location_code,
                 "status": i.status,
@@ -2678,7 +2934,7 @@ class DocumentPrintService:
             "return_type": sales_return.return_type,
             "status": sales_return.status,
             "total_quantity": str(sales_return.total_quantity or 0),
-            "total_amount": str(sales_return.total_amount or 0),
+            "total_amount": fmt_amount(sales_return.total_amount or 0),
             "shipping_method": await _resolve_print_dictionary_label(
                 sales_return.tenant_id, "SHIPPING_METHOD", sales_return.shipping_method
             ),
@@ -2691,6 +2947,8 @@ class DocumentPrintService:
 
     async def _format_other_inbound_data(self, inbound: OtherInbound) -> Dict[str, Any]:
         """格式化其他入库单数据"""
+        fmt = await self._resolve_print_numeric_formatters(inbound.tenant_id)
+        fmt_price, fmt_amount = fmt["fmt_price"], fmt["fmt_amount"]
         items = await OtherInboundItem.filter(tenant_id=inbound.tenant_id, inbound_id=inbound.id).all()
         items_data = [
             {
@@ -2698,8 +2956,8 @@ class DocumentPrintService:
                 "material_name": i.material_name,
                 "material_unit": i.material_unit,
                 "inbound_quantity": str(i.inbound_quantity),
-                "unit_price": str(i.unit_price),
-                "total_amount": str(i.total_amount),
+                "unit_price": fmt_price(i.unit_price),
+                "total_amount": fmt_amount(i.total_amount),
                 "batch_number": i.batch_number,
                 "notes": i.notes,
             }
@@ -2712,7 +2970,7 @@ class DocumentPrintService:
             "reason_desc": inbound.reason_desc,
             "warehouse_name": inbound.warehouse_name,
             "total_quantity": str(inbound.total_quantity),
-            "total_amount": str(inbound.total_amount),
+            "total_amount": fmt_amount(inbound.total_amount),
             "status": inbound.status,
             "receiver_name": inbound.receiver_name,
             "receipt_time": to_api_isoformat(inbound.receipt_time) if inbound.receipt_time else None,
@@ -2769,6 +3027,8 @@ class DocumentPrintService:
 
     async def _format_quotation_data(self, quotation: Quotation) -> Dict[str, Any]:
         """格式化报价单数据"""
+        fmt = await self._resolve_print_numeric_formatters(quotation.tenant_id)
+        fmt_price, fmt_amount = fmt["fmt_price"], fmt["fmt_amount"]
         items = await QuotationItem.filter(tenant_id=quotation.tenant_id, quotation_id=quotation.id).all()
         material_by_id: Dict[int, Material] = {}
         mids = [i.material_id for i in items if getattr(i, "material_id", None)]
@@ -2831,9 +3091,9 @@ class DocumentPrintService:
                     "partner_material_code": (getattr(i, "partner_material_code", None) or "").strip(),
                     "partner_material_name": (getattr(i, "partner_material_name", None) or "").strip(),
                     "quote_quantity": str(i.quote_quantity),
-                    "unit_price": str(i.unit_price),
+                    "unit_price": fmt_price(i.unit_price),
                     "tax_rate": str(getattr(i, "tax_rate", None) or 0),
-                    "total_amount": str(i.total_amount),
+                    "total_amount": fmt_amount(i.total_amount),
                     "delivery_date": to_api_isoformat(i.delivery_date) if i.delivery_date else None,
                     "notes": i.notes,
                 }
@@ -2868,7 +3128,7 @@ class DocumentPrintService:
             "valid_until": to_api_isoformat(quotation.valid_until) if quotation.valid_until else None,
             "delivery_date": to_api_isoformat(quotation.delivery_date) if quotation.delivery_date else None,
             "total_quantity": str(quotation.total_quantity),
-            "total_amount": str(quotation.total_amount),
+            "total_amount": fmt_amount(quotation.total_amount),
             "price_type": getattr(quotation, "price_type", None) or DEFAULT_SALES_PRICE_TYPE,
             "status": quotation.status,
             "salesman_name": quotation.salesman_name,
@@ -2883,6 +3143,8 @@ class DocumentPrintService:
 
     async def _format_sales_contract_data(self, contract: SalesContract) -> Dict[str, Any]:
         """格式化销售合同数据"""
+        fmt = await self._resolve_print_numeric_formatters(contract.tenant_id)
+        fmt_price, fmt_amount = fmt["fmt_price"], fmt["fmt_amount"]
         items = await SalesContractItem.filter(
             tenant_id=contract.tenant_id, contract_id=contract.id
         ).all()
@@ -2914,9 +3176,9 @@ class DocumentPrintService:
                     "partner_material_name": (getattr(i, "partner_material_name", None) or "").strip(),
                     "contract_quantity": str(i.contract_quantity),
                     "released_quantity": str(i.released_quantity or 0),
-                    "unit_price": str(i.unit_price),
+                    "unit_price": fmt_price(i.unit_price),
                     "tax_rate": str(getattr(i, "tax_rate", None) or 0),
-                    "total_amount": str(i.total_amount),
+                    "total_amount": fmt_amount(i.total_amount),
                     "delivery_date": to_api_isoformat(i.delivery_date) if i.delivery_date else None,
                     "notes": i.notes,
                     "chinese_short_name": chinese_short_name,
@@ -2960,11 +3222,11 @@ class DocumentPrintService:
             "valid_from": to_api_isoformat(contract.valid_from) if contract.valid_from else None,
             "valid_to": to_api_isoformat(contract.valid_to) if contract.valid_to else None,
             "total_quantity": str(contract.total_quantity),
-            "total_amount": str(contract.total_amount),
+            "total_amount": fmt_amount(contract.total_amount),
             "released_quantity": str(contract.released_quantity or 0),
-            "released_amount": str(contract.released_amount or 0),
+            "released_amount": fmt_amount(contract.released_amount or 0),
             "remaining_quantity": str(rem_qty),
-            "remaining_amount": str(rem_amt),
+            "remaining_amount": fmt_amount(rem_amt),
             "price_type": getattr(contract, "price_type", None) or DEFAULT_SALES_PRICE_TYPE,
             "status": contract.status,
             "salesman_name": contract.salesman_name,
@@ -3044,6 +3306,8 @@ class DocumentPrintService:
     async def _format_delivery_notice_data(self, notice) -> Dict[str, Any]:
         """格式化送货单数据"""
         from apps.kuaizhizao.models.delivery_notice_item import DeliveryNoticeItem
+        fmt = await self._resolve_print_numeric_formatters(notice.tenant_id)
+        fmt_price, fmt_amount = fmt["fmt_price"], fmt["fmt_amount"]
         items = await DeliveryNoticeItem.filter(tenant_id=notice.tenant_id, notice_id=notice.id).all()
         items_data = [
             {
@@ -3052,8 +3316,8 @@ class DocumentPrintService:
                 "material_spec": i.material_spec,
                 "material_unit": i.material_unit,
                 "notice_quantity": str(i.notice_quantity),
-                "unit_price": str(i.unit_price),
-                "total_amount": str(i.total_amount),
+                "unit_price": fmt_price(i.unit_price),
+                "total_amount": fmt_amount(i.total_amount),
                 "notes": i.notes,
             }
             for i in items
@@ -3073,7 +3337,7 @@ class DocumentPrintService:
             "status": notice.status,
             "sent_at": to_api_isoformat(notice.sent_at) if notice.sent_at else None,
             "total_quantity": str(notice.total_quantity),
-            "total_amount": str(notice.total_amount),
+            "total_amount": fmt_amount(notice.total_amount),
             "notes": notice.notes,
             "created_at": to_api_isoformat(notice.created_at) if notice.created_at else None,
             "items": items_data,

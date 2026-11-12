@@ -120,7 +120,17 @@ class UserDisplayService:
                 deleted_at__isnull=True,
             ).first()
             if department:
-                query &= Q(department_id=department.id)
+                from core.services.user.user_department_assignment_service import (
+                    UserDepartmentAssignmentService,
+                )
+
+                member_ids = await UserDepartmentAssignmentService.list_users_in_departments(
+                    tenant_id, [int(department.id)]
+                )
+                if member_ids:
+                    query &= Q(id__in=member_ids)
+                else:
+                    query &= Q(id=-1)
         if position_uuid:
             position = await Position.filter(
                 uuid=position_uuid,

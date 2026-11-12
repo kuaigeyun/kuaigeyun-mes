@@ -709,12 +709,15 @@ class ProcessInspectionService(AppBaseService[ProcessInspection]):
         reporting_record_id: Optional[int] = None,
         *,
         force_simple_when_unset: bool = False,
+        reuse_completed: bool = True,
     ) -> ProcessInspectionResponse:
         """
         从工单和工序创建过程检验单。
 
         工序绑定多个检验方案时，一次为每个方案各建一张待检单。
-        同工单工序同方案已有待检 / 已检验 / 已审核单据时复用，禁止再开一张。
+        同工单工序同方案已有待检单时复用；已检验/已审核：
+        - reuse_completed=True（报工自动建单）：复用旧单，禁止再开
+        - reuse_completed=False（列表下推）：抛 already_pulled，禁止静默冒充新建
         返回值取首张（兼容单返回契约）；同次调用仍会补齐其余尚未建单的方案。
         force_simple_when_unset：造数场景——无质检时按简易质检建单。
         """
@@ -861,6 +864,10 @@ class ProcessInspectionService(AppBaseService[ProcessInspection]):
                     active_q = active_q.filter(inspection_plan_id__isnull=True)
                 existing_active = await active_q.order_by("-id").first()
                 if existing_active:
+                    if not reuse_completed:
+                        raise BusinessLogicError(
+                            "process_inspection.pull_from_work_order.already_pulled"
+                        )
                     kept_or_created.append(existing_active)
                     continue
 
@@ -987,6 +994,14 @@ class ProcessInspectionService(AppBaseService[ProcessInspection]):
             qty_by_op[op_id] = float(row.reported_quantity or 0)
         return qty_by_op
 
+    @staticmethod
+    def _pi_plan_key(row: Any) -> Optional[int]:
+        plan_key = getattr(row, "inspection_plan_id", None)
+        try:
+            return int(plan_key) if plan_key is not None else None
+        except (TypeError, ValueError):
+            return None
+
     async def _build_pull_preview_items_for_work_order_ipqc(
         self,
         tenant_id: int,
@@ -995,6 +1010,7 @@ class ProcessInspectionService(AppBaseService[ProcessInspection]):
         operations: Optional[List[Any]] = None,
         pending_by_operation: Optional[Dict[int, Any]] = None,
         pending_plan_ids_by_operation: Optional[Dict[int, set]] = None,
+        covered_plan_ids_by_operation: Optional[Dict[int, set]] = None,
         reporting_qty_by_operation: Optional[Dict[int, float]] = None,
         policy_cache: Optional[Dict[tuple, str]] = None,
     ) -> tuple[List[Dict[str, Any]], int]:
@@ -1019,38 +1035,44 @@ class ProcessInspectionService(AppBaseService[ProcessInspection]):
             reporting_qty_by_operation = await self._load_reporting_qty_by_operation(
                 tenant_id, work_order_id, op_ids
             )
-        if pending_plan_ids_by_operation is None:
-            pending_plan_ids_by_operation = {}
-            if pending_by_operation is None:
-                pending_rows = await ProcessInspection.filter(
-                    tenant_id=tenant_id,
-                    work_order_id=work_order_id,
-                    status="待检验",
-                    deleted_at__isnull=True,
-                ).all()
-                pending_by_operation = {}
-                for row in pending_rows:
+
+        # 可加载判定须与 create 一致：待检验 + 已检验/已审核 均占位，禁止预览仍显示可下推。
+        if covered_plan_ids_by_operation is None or pending_by_operation is None:
+            covering_rows = await ProcessInspection.filter(
+                tenant_id=tenant_id,
+                work_order_id=work_order_id,
+                status__in=["待检验", "已检验", "已审核"],
+                deleted_at__isnull=True,
+            ).all()
+            if covered_plan_ids_by_operation is None:
+                covered_plan_ids_by_operation = {}
+                for row in covering_rows:
                     if row.operation_id is None:
+                        continue
+                    covered_plan_ids_by_operation.setdefault(int(row.operation_id), set()).add(
+                        self._pi_plan_key(row)
+                    )
+            if pending_by_operation is None:
+                pending_by_operation = {}
+                pending_plan_ids_by_operation = pending_plan_ids_by_operation or {}
+                for row in covering_rows:
+                    if row.status != "待检验" or row.operation_id is None:
                         continue
                     op_key = int(row.operation_id)
                     if op_key not in pending_by_operation:
                         pending_by_operation[op_key] = row
-                    plan_key = getattr(row, "inspection_plan_id", None)
-                    try:
-                        plan_key = int(plan_key) if plan_key is not None else None
-                    except (TypeError, ValueError):
-                        plan_key = None
-                    pending_plan_ids_by_operation.setdefault(op_key, set()).add(plan_key)
-            else:
-                for op_id, row in pending_by_operation.items():
-                    plan_key = getattr(row, "inspection_plan_id", None)
-                    try:
-                        plan_key = int(plan_key) if plan_key is not None else None
-                    except (TypeError, ValueError):
-                        plan_key = None
-                    pending_plan_ids_by_operation.setdefault(int(op_id), set()).add(plan_key)
-        elif pending_by_operation is None:
+                    pending_plan_ids_by_operation.setdefault(op_key, set()).add(self._pi_plan_key(row))
+        elif pending_plan_ids_by_operation is None:
+            pending_plan_ids_by_operation = {}
+            for op_id, row in (pending_by_operation or {}).items():
+                pending_plan_ids_by_operation.setdefault(int(op_id), set()).add(self._pi_plan_key(row))
+
+        if pending_by_operation is None:
             pending_by_operation = {}
+        if pending_plan_ids_by_operation is None:
+            pending_plan_ids_by_operation = {}
+        if covered_plan_ids_by_operation is None:
+            covered_plan_ids_by_operation = dict(pending_plan_ids_by_operation)
 
         cache: Dict[tuple, str] = policy_cache if policy_cache is not None else {}
         preview_items: List[Dict[str, Any]] = []
@@ -1063,6 +1085,10 @@ class ProcessInspectionService(AppBaseService[ProcessInspection]):
             if not master_op_id:
                 continue
             master_op_id = int(master_op_id)
+            woo_row_id = int(getattr(woo, "id", 0) or 0)
+            op_aliases = {master_op_id}
+            if woo_row_id > 0:
+                op_aliases.add(woo_row_id)
             cache_key = (int(mid) if mid else 0, master_op_id)
             if cache_key not in cache:
                 eff, _, _ = await resolve_inspection_policy(
@@ -1082,15 +1108,17 @@ class ProcessInspectionService(AppBaseService[ProcessInspection]):
                 continue
 
             required_plans = ipqc_plan_ids_from_wo_operation(woo)
-            pending_plans = pending_plan_ids_by_operation.get(master_op_id, set())
+            covered_plans: set = set()
+            for alias in op_aliases:
+                covered_plans |= covered_plan_ids_by_operation.get(alias, set())
             if required_plans:
-                all_plans_pending = all(pid in pending_plans for pid in required_plans)
+                all_plans_covered = all(pid in covered_plans for pid in required_plans)
             else:
-                all_plans_pending = bool(pending_plans)
+                all_plans_covered = bool(covered_plans)
 
-            existing = pending_by_operation.get(master_op_id)
+            existing = pending_by_operation.get(master_op_id) or pending_by_operation.get(woo_row_id)
             pushed = float(existing.inspection_quantity or 0) if existing else 0.0
-            max_push = qty if not all_plans_pending else 0.0
+            max_push = qty if not all_plans_covered else 0.0
             preview_items.append(
                 {
                     "item_id": master_op_id,
@@ -1151,7 +1179,7 @@ class ProcessInspectionService(AppBaseService[ProcessInspection]):
             "items": preview_items,
             "has_blocking_issues": not allowed,
             "blocking_reason": reason,
-            "tip": "请勾选可加载工序后确认；删除待检验单后，可加载数量自动回退。",
+            "tip": "请勾选可加载工序后确认；该工序已有待检验或已检验单时不可再下推，删除待检验单后可加载数量自动回退。",
         }
 
     async def list_work_order_pull_candidates(
@@ -1199,29 +1227,27 @@ class ProcessInspectionService(AppBaseService[ProcessInspection]):
         for op in all_operations:
             ops_by_wo.setdefault(int(op.work_order_id), []).append(op)
 
-        pending_rows = await ProcessInspection.filter(
+        covering_rows = await ProcessInspection.filter(
             tenant_id=tenant_id,
             work_order_id__in=wo_ids,
-            status="待检验",
+            status__in=["待检验", "已检验", "已审核"],
             deleted_at__isnull=True,
         ).all()
         pending_by_wo_op: Dict[int, Dict[int, Any]] = {}
         pending_plan_ids_by_wo_op: Dict[int, Dict[int, set]] = {}
-        for row in pending_rows:
+        covered_plan_ids_by_wo_op: Dict[int, Dict[int, set]] = {}
+        for row in covering_rows:
             if row.work_order_id is None or row.operation_id is None:
                 continue
             wo_key = int(row.work_order_id)
             op_key = int(row.operation_id)
+            plan_key = self._pi_plan_key(row)
+            covered_plan_ids_by_wo_op.setdefault(wo_key, {}).setdefault(op_key, set()).add(plan_key)
+            if row.status != "待检验":
+                continue
             if op_key not in pending_by_wo_op.setdefault(wo_key, {}):
                 pending_by_wo_op[wo_key][op_key] = row
-            plan_key = getattr(row, "inspection_plan_id", None)
-            try:
-                plan_key = int(plan_key) if plan_key is not None else None
-            except (TypeError, ValueError):
-                plan_key = None
-            pending_plan_ids_by_wo_op.setdefault(wo_key, {}).setdefault(op_key, set()).add(
-                plan_key
-            )
+            pending_plan_ids_by_wo_op.setdefault(wo_key, {}).setdefault(op_key, set()).add(plan_key)
 
         wo_material_ids = [
             int(_work_order_product_fields(wo)["material_id"])
@@ -1250,6 +1276,7 @@ class ProcessInspectionService(AppBaseService[ProcessInspection]):
                 operations=ops_by_wo.get(wid, []),
                 pending_by_operation=pending_by_wo_op.get(wid, {}),
                 pending_plan_ids_by_operation=pending_plan_ids_by_wo_op.get(wid, {}),
+                covered_plan_ids_by_operation=covered_plan_ids_by_wo_op.get(wid, {}),
                 reporting_qty_by_operation=reporting_qty_by_operation,
                 policy_cache=policy_cache,
             )

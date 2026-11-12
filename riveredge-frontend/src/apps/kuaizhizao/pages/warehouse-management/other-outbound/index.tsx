@@ -1123,7 +1123,7 @@ const OtherOutboundPage: React.FC = () => {
           material_name: m.name ?? '',
           material_spec: m.specification ?? '',
           material_model: m.model ?? '',
-          material_unit: m.inventoryUnit ?? m.baseUnit ?? '',
+          material_unit: resolveMaterialScenarioUnit(m, 'inventory'),
           warehouse_id: primaryWh?.id,
           warehouse_name: primaryWh?.name,
           batch_managed: isMaterialBatchEntryEnabled(trackingFlags, !!m.batchManaged),
@@ -1183,7 +1183,7 @@ const OtherOutboundPage: React.FC = () => {
                     warehouseId={
                       Number(row?.warehouse_id) > 0 ? Number(row.warehouse_id) : undefined
                     }
-                    fillMapping={withMaterialLineFillMapping()}
+                    fillMapping={withMaterialLineFillMapping({ material_unit: 'inventoryUnit' })}
                     onChange={async (_val, material) => {
                       clearLineWarehouseDependents(index);
                       formRef.current?.setFieldValue(['items', index, 'warehouse_id'], undefined);
@@ -1191,7 +1191,7 @@ const OtherOutboundPage: React.FC = () => {
                       if (material) {
                         formRef.current?.setFieldValue(
                           ['items', index, 'material_unit'],
-                          resolveMaterialScenarioUnit(material, 'sale'),
+                          resolveMaterialScenarioUnit(material, 'inventory'),
                         );
                         await applyMaterialBatchFlags(index, material);
                         const primaryWh = resolvePrimaryDefaultWarehouse(material);

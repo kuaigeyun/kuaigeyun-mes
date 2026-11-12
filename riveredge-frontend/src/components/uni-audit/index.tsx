@@ -18,6 +18,7 @@ import UniAuditInitiatorSubmitModal from './UniAuditInitiatorSubmitModal';
 import { resolveRecordDocumentCode } from './resolveRecordDocumentCode';
 import {
   fetchSubmitInitiatorRequirements,
+  type HierarchyDepartmentOption,
   type SubmitInitiatorBranchHint,
   type SubmitInitiatorNodeHint,
 } from '../../services/uniAudit';
@@ -217,6 +218,11 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
   const [initiatorBranchConditions, setInitiatorBranchConditions] = useState<SubmitInitiatorBranchHint[]>(
     [],
   );
+  const [hierarchyDepartmentRequired, setHierarchyDepartmentRequired] = useState(false);
+  const [hierarchyDepartmentOptions, setHierarchyDepartmentOptions] = useState<HierarchyDepartmentOption[]>(
+    [],
+  );
+  const [defaultHierarchyDepartmentUuid, setDefaultHierarchyDepartmentUuid] = useState<string | null>(null);
   const [initiatorLoading, setInitiatorLoading] = useState(false);
   const rawCurrentUser = useCurrentUser();
   const currentUser = useMemo(() => resolveUserForMenuPermission(rawCurrentUser), [rawCurrentUser]);
@@ -552,12 +558,17 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
     }
     setInitiatorLoading(true);
     try {
-      const { nodes, branch_conditions: branchConditions } = await fetchSubmitInitiatorRequirements(
-        resolvedEntityType,
-      );
-      if (nodes.length > 0 || branchConditions.length > 0) {
+      const requirements = await fetchSubmitInitiatorRequirements(resolvedEntityType, recordId);
+      const { nodes, branch_conditions: branchConditions } = requirements;
+      const hierarchyRequired = Boolean(requirements.hierarchy_department_required);
+      const hierarchyOptions = requirements.hierarchy_department_options ?? [];
+      const needsHierarchyPicker = hierarchyRequired && hierarchyOptions.length >= 2;
+      if (nodes.length > 0 || branchConditions.length > 0 || needsHierarchyPicker) {
         setInitiatorNodes(nodes);
         setInitiatorBranchConditions(branchConditions);
+        setHierarchyDepartmentRequired(hierarchyRequired);
+        setHierarchyDepartmentOptions(hierarchyOptions);
+        setDefaultHierarchyDepartmentUuid(requirements.default_hierarchy_department_uuid ?? null);
         setInitiatorSubmitOpen(true);
       } else {
         openActionModal(action);
@@ -568,7 +579,7 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
     } finally {
       setInitiatorLoading(false);
     }
-  }, [auditFeatureEnabled, resolvedEntityType, message]);
+  }, [auditFeatureEnabled, resolvedEntityType, message, recordId]);
 
   const beginSubmit = useCallback(async () => {
     if (
@@ -911,13 +922,20 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
           submitTitle={initiatorAction === 'submit_review' ? '提交审核' : effectiveSubmitLabel}
           nodes={initiatorNodes}
           branchConditions={initiatorBranchConditions}
+          hierarchyDepartmentRequired={hierarchyDepartmentRequired}
+          hierarchyDepartmentOptions={hierarchyDepartmentOptions}
+          defaultHierarchyDepartmentUuid={defaultHierarchyDepartmentUuid}
           loading={loadingAction === initiatorAction}
           onCancel={() => setInitiatorSubmitOpen(false)}
-          onConfirm={async (selectedByNode, branchByCondition) => {
-            await runAction(initiatorAction, undefined, {
+          onConfirm={async (selectedByNode, branchByCondition, hierarchyDepartmentUuid) => {
+            const extra: Record<string, unknown> = {
               selected_approver_by_node: selectedByNode,
               initiator_branch_by_node: branchByCondition,
-            });
+            };
+            if (hierarchyDepartmentUuid) {
+              extra.hierarchy_department_uuid = hierarchyDepartmentUuid;
+            }
+            await runAction(initiatorAction, undefined, extra);
             setInitiatorSubmitOpen(false);
           }}
         />

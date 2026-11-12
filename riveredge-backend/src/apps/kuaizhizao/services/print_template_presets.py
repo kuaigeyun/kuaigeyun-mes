@@ -239,6 +239,82 @@ def _set_style_font_size(block: dict, font_size: str) -> bool:
     return True
 
 
+_PO_PRINT_HEADER_FIELDS: tuple[tuple[str, str], ...] = (
+    ("department_name", "申请部门"),
+    ("settlement_terms", "供应商结算方式"),
+    ("payment_cycle", "付款周期"),
+)
+
+
+def patch_purchase_order_print_basic_info_fields(schema: dict) -> bool:
+    """采购订单基本信息补申请部门、供应商结算方式、付款周期。"""
+    changed = False
+
+    def find_info_columns_blocks(blocks: object) -> list | None:
+        if not isinstance(blocks, list):
+            return None
+        saw_basic = False
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "text" and str(block.get("content") or "").strip() == "基本信息":
+                saw_basic = True
+                continue
+            if saw_basic and block.get("type") == "columns":
+                return block.get("cols") if isinstance(block.get("cols"), list) else None
+            nested = find_info_columns_blocks(block.get("blocks"))
+            if nested is not None:
+                return nested
+            cols = block.get("cols")
+            if isinstance(cols, list):
+                for col in cols:
+                    if isinstance(col, dict):
+                        nested = find_info_columns_blocks(col.get("blocks"))
+                        if nested is not None:
+                            return nested
+        return None
+
+    cols = find_info_columns_blocks(schema.get("blocks"))
+    if not isinstance(cols, list) or not cols:
+        return False
+
+    existing_keys: set[str] = set()
+    for col in cols:
+        if not isinstance(col, dict):
+            continue
+        for blk in col.get("blocks") or []:
+            if isinstance(blk, dict) and blk.get("type") == "field":
+                key = str(blk.get("key") or "").strip()
+                if key:
+                    existing_keys.add(key)
+
+    missing = [(k, label) for k, label in _PO_PRINT_HEADER_FIELDS if k not in existing_keys]
+    if not missing:
+        return False
+
+    # 轮询写入各列，保持两列栅格大致均衡
+    for index, (key, label) in enumerate(missing):
+        target = cols[index % len(cols)]
+        if not isinstance(target, dict):
+            continue
+        blocks = target.get("blocks")
+        if not isinstance(blocks, list):
+            blocks = []
+            target["blocks"] = blocks
+        blocks.append(
+            {
+                "id": f"po-field-{key}",
+                "type": "field",
+                "key": key,
+                "label": label,
+                "showLabel": True,
+                "style": {"fontSize": "12px"},
+            }
+        )
+        changed = True
+    return changed
+
+
 def patch_purchase_order_print_header_and_type(schema: dict) -> bool:
     """采购订单：基本信息去掉采购员；统一标题/正文/明细/签核字号。"""
     from apps.kuaizhizao.print.designer_presets import (
@@ -389,7 +465,8 @@ def patch_purchase_order_print_tax_inclusive_amount(schema: dict) -> bool:
                     {
                         "key": "tax_inclusive_unit_price",
                         "label": "含税单价",
-                        "type": "text",
+                        "type": "number",
+                        "precision": 4,
                     },
                 )
                 changed = True
@@ -411,7 +488,12 @@ def patch_purchase_order_print_tax_inclusive_amount(schema: dict) -> bool:
                 )
                 next_columns.insert(
                     insert_at,
-                    {"key": "tax_inclusive_amount", "label": "含税金额", "type": "text"},
+                    {
+                        "key": "tax_inclusive_amount",
+                        "label": "含税金额",
+                        "type": "number",
+                        "precision": 2,
+                    },
                 )
                 changed = True
 
@@ -447,6 +529,86 @@ def patch_purchase_order_print_tax_inclusive_amount(schema: dict) -> bool:
     return changed
 
 
+def patch_print_numeric_column_precision(schema: dict) -> bool:
+    """明细单价列 precision=4，总价/税额/金额列 precision=2，并标为 number。"""
+    from apps.kuaizhizao.print.designer_presets import annotate_print_numeric_column
+
+    changed = False
+
+    def visit(block: dict) -> None:
+        nonlocal changed
+        if block.get("type") != "detail_table":
+            return
+        columns = block.get("columns")
+        if not isinstance(columns, list):
+            return
+        next_columns: list = []
+        for col in columns:
+            if not isinstance(col, dict):
+                next_columns.append(col)
+                continue
+            annotated = annotate_print_numeric_column(col)
+            if (
+                annotated.get("type") != col.get("type")
+                or annotated.get("precision") != col.get("precision")
+            ):
+                changed = True
+            next_columns.append(annotated)
+        block["columns"] = next_columns
+
+    def walk(blocks: object) -> None:
+        if not isinstance(blocks, list):
+            return
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            visit(block)
+            walk(block.get("blocks"))
+            cols = block.get("cols")
+            if isinstance(cols, list):
+                for col in cols:
+                    if isinstance(col, dict):
+                        walk(col.get("blocks"))
+
+    walk(schema.get("blocks"))
+    return changed
+
+
+async def upgrade_print_numeric_column_precision(tenant_id: int) -> int:
+    """存量可视化打印模板：单价 4 位、金额/税额 2 位。"""
+    upgraded = 0
+    templates = await PrintTemplate.filter(
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+    ).all()
+    for tpl in templates:
+        if not is_visual_designer_config(tpl.config):
+            continue
+        config = copy.deepcopy(tpl.config) if isinstance(tpl.config, dict) else {}
+        schema = config.get("designer_schema")
+        if not isinstance(schema, dict):
+            continue
+        schema_copy = copy.deepcopy(schema)
+        if not patch_print_numeric_column_precision(schema_copy):
+            continue
+        try:
+            config["designer_schema"] = schema_copy
+            compiled = recompile_designer_schema(schema_copy)
+            tpl.config = config
+            if compiled:
+                tpl.content = compiled
+            await tpl.save()
+            upgraded += 1
+        except Exception as e:
+            logger.warning(
+                "升级打印数值小数位失败 template={} tenant={}: {}",
+                getattr(tpl, "code", None),
+                tenant_id,
+                e,
+            )
+    return upgraded
+
+
 async def upgrade_purchase_order_print_tax_inclusive_amount(tenant_id: int) -> int:
     """已落地的采购订单打印模板对齐数量/含税单价/含税金额，并重编译版式。"""
     from apps.kuaizhizao.print.red_voucher_presets import recompile_designer_schema
@@ -467,6 +629,8 @@ async def upgrade_purchase_order_print_tax_inclusive_amount(tenant_id: int) -> i
         schema_copy = copy.deepcopy(schema)
         columns_changed = patch_purchase_order_print_tax_inclusive_amount(schema_copy)
         layout_changed = patch_purchase_order_print_header_and_type(schema_copy)
+        header_fields_changed = patch_purchase_order_print_basic_info_fields(schema_copy)
+        layout_changed = layout_changed or header_fields_changed
         if not columns_changed and not layout_changed:
             continue
         try:
@@ -489,6 +653,368 @@ async def upgrade_purchase_order_print_tax_inclusive_amount(tenant_id: int) -> i
             tenant_id,
             tpl.code,
         )
+    return upgraded
+
+
+def _schema_supports_site_name_banner(schema: dict) -> bool:
+    if str(schema.get("cardKind") or "").strip():
+        return False
+    if schema.get("repeatCollection"):
+        return False
+    return True
+
+
+def _find_document_title_header_index(blocks: list) -> int | None:
+    for index, block in enumerate(blocks[:4]):
+        if not isinstance(block, dict) or block.get("type") != "columns":
+            continue
+        cols = block.get("cols")
+        if not isinstance(cols, list) or not cols:
+            continue
+        first_col = cols[0]
+        if not isinstance(first_col, dict):
+            continue
+        inner = first_col.get("blocks") or []
+        for inner_blk in inner:
+            if (
+                isinstance(inner_blk, dict)
+                and inner_blk.get("type") == "text"
+                and str(inner_blk.get("tag") or "") == "h1"
+            ):
+                return index
+    return None
+
+
+def patch_document_header_site_name_layout(schema: dict) -> bool:
+    """站点名与单据标题同列紧贴展示，字体样式与标题一致。"""
+    from apps.kuaizhizao.print.designer_presets import (
+        DOC_TITLE_TEXT_STYLE,
+        site_name_in_header_field,
+    )
+
+    if not _schema_supports_site_name_banner(schema):
+        return False
+    blocks = schema.get("blocks")
+    if not isinstance(blocks, list):
+        return False
+    hdr_idx = _find_document_title_header_index(blocks)
+    if hdr_idx is None:
+        return False
+
+    changed = False
+    if blocks and isinstance(blocks[0], dict):
+        first = blocks[0]
+        if first.get("type") == "field" and str(first.get("key") or "") == "site_name":
+            blocks.pop(0)
+            if hdr_idx > 0:
+                hdr_idx -= 1
+            changed = True
+
+    header = blocks[hdr_idx]
+    cols = header.get("cols")
+    if not isinstance(cols, list) or not cols:
+        return changed
+    left_col = cols[0]
+    if not isinstance(left_col, dict):
+        return changed
+    inner = left_col.get("blocks")
+    if not isinstance(inner, list):
+        inner = []
+        left_col["blocks"] = inner
+
+    text_align = (
+        "center"
+        if str(left_col.get("horizontalAlign") or header.get("horizontalAlign") or "") == "center"
+        else "left"
+    )
+    site_field = site_name_in_header_field(text_align=text_align)
+
+    new_inner: list[dict] = []
+    site_kept = False
+    for block in inner:
+        if not isinstance(block, dict):
+            new_inner.append(block)
+            continue
+        if block.get("type") == "field" and str(block.get("key") or "") == "site_name":
+            if site_kept:
+                changed = True
+                continue
+            site_kept = True
+            normalized = {**block, **site_field}
+            if normalized != block:
+                changed = True
+            new_inner.append(normalized)
+            continue
+        if block.get("type") == "text" and str(block.get("tag") or "") == "h1":
+            title_style = dict(DOC_TITLE_TEXT_STYLE)
+            if text_align == "center":
+                title_style["textAlign"] = "center"
+            if (block.get("style") or {}) != title_style:
+                block = {**block, "style": title_style}
+                changed = True
+        new_inner.append(block)
+
+    h1_index = next(
+        (
+            i
+            for i, block in enumerate(new_inner)
+            if isinstance(block, dict)
+            and block.get("type") == "text"
+            and str(block.get("tag") or "") == "h1"
+        ),
+        None,
+    )
+    if h1_index is None:
+        left_col["blocks"] = new_inner
+        return changed
+
+    if not site_kept:
+        new_inner.insert(h1_index, site_field)
+        changed = True
+    else:
+        site_index = next(
+            i
+            for i, block in enumerate(new_inner)
+            if isinstance(block, dict)
+            and block.get("type") == "field"
+            and str(block.get("key") or "") == "site_name"
+        )
+        if site_index > h1_index:
+            site_blk = new_inner.pop(site_index)
+            new_inner.insert(h1_index, site_blk)
+            changed = True
+
+    left_col["blocks"] = new_inner
+    return changed
+
+
+def patch_print_site_name_header(schema: dict) -> bool:
+    """表头站点名布局补丁（并入标题区，不再单独占一行居中）。"""
+    return patch_document_header_site_name_layout(schema)
+
+
+async def upgrade_print_site_name_header(tenant_id: int) -> int:
+    """已落地可视化打印模板：表头补站点名并重编译。"""
+    from apps.kuaizhizao.print.red_voucher_presets import recompile_designer_schema
+
+    upgraded = 0
+    templates = await PrintTemplate.filter(
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+    ).all()
+    for tpl in templates:
+        config_raw = tpl.config
+        if not isinstance(config_raw, dict):
+            continue
+        if not is_visual_designer_config(config_raw):
+            continue
+        schema = config_raw.get("designer_schema")
+        if not isinstance(schema, dict):
+            continue
+        schema_copy = copy.deepcopy(schema)
+        if not patch_print_site_name_header(schema_copy):
+            continue
+        try:
+            tpl.content = recompile_designer_schema(schema_copy)
+        except Exception as e:
+            logger.warning(
+                "编译站点名表头打印模板失败 tenant={} code={}: {}",
+                tenant_id,
+                tpl.code,
+                e,
+            )
+            continue
+        next_config = dict(config_raw)
+        next_config["designer_schema"] = schema_copy
+        tpl.config = next_config
+        await tpl.save()
+        upgraded += 1
+        logger.info(
+            "打印模板已补表头站点名 tenant={} code={}",
+            tenant_id,
+            tpl.code,
+        )
+    return upgraded
+
+
+def _payment_application_builtin_preset() -> dict | None:
+    code = "PAYMENT_APPLICATION_PRINT"
+    for item in KUAIZHIZAO_PRESET_PRINT_TEMPLATES:
+        if str(item.get("code") or "").strip().upper() == code:
+            return item
+    return None
+
+
+def patch_payment_application_print_po_detail(schema: dict) -> bool:
+    """付款申请可视化模板补采购订单明细表与合计行（幂等）。"""
+    from apps.kuaizhizao.print.designer_presets import (
+        PRINT_BODY_FONT_SIZE,
+        _TABLE_COLUMNS,
+        _detail_table,
+        _section_title,
+        _text,
+    )
+
+    blocks = schema.get("blocks")
+    if not isinstance(blocks, list):
+        return False
+    for block in blocks:
+        if (
+            isinstance(block, dict)
+            and block.get("type") == "detail_table"
+            and str(block.get("collection") or "") == "purchase_order_items"
+        ):
+            return False
+
+    items_table_index: int | None = None
+    for i, block in enumerate(blocks):
+        if (
+            isinstance(block, dict)
+            and block.get("type") == "detail_table"
+            and str(block.get("collection") or "") == "items"
+        ):
+            items_table_index = i
+            break
+    if items_table_index is None:
+        return False
+
+    changed = False
+    for block in blocks:
+        if isinstance(block, dict) and block.get("type") == "text":
+            if str(block.get("content") or "").strip() == "明细":
+                block["content"] = "申请明细"
+                changed = True
+
+    insert_at = items_table_index + 1
+    has_total = False
+    while insert_at < len(blocks):
+        nxt = blocks[insert_at]
+        if isinstance(nxt, dict) and nxt.get("type") == "text":
+            content = str(nxt.get("content") or "")
+            if "total_request_amount" in content:
+                has_total = True
+                insert_at += 1
+                continue
+        break
+
+    to_insert: list[dict] = []
+    if not has_total:
+        to_insert.append(
+            _text(
+                "合计申请金额：{{ total_request_amount | money }}",
+                style={
+                    "textAlign": "right",
+                    "fontSize": PRINT_BODY_FONT_SIZE,
+                    "fontWeight": "600",
+                },
+            )
+        )
+        changed = True
+    to_insert.extend(
+        [
+            _section_title("采购订单明细"),
+            _detail_table(
+                "purchase_order_items",
+                _TABLE_COLUMNS["payment_application_po_lines"],
+            ),
+        ]
+    )
+    for offset, blk in enumerate(to_insert):
+        blocks.insert(insert_at + offset, blk)
+    return True if to_insert else changed
+
+
+def _payment_application_template_needs_visual_preset(
+    config_raw: dict,
+    content: str,
+) -> bool:
+    """是否仍为朴素黑白/非可视化付款申请模板。"""
+    if str(config_raw.get("theme") or "").strip() == "plain_bw":
+        return True
+    if not is_visual_designer_config(config_raw):
+        return True
+    body = (content or "").strip()
+    if not body:
+        return True
+    if "朴素黑白" in body:
+        return True
+    if "#0f4c81" not in body and "headerBgColor" not in body:
+        if "border-bottom: 1px solid #000" in body or ".section-title" in body:
+            return True
+    return False
+
+
+async def _apply_payment_application_builtin_preset(tpl, preset: dict) -> None:
+    tpl.name = preset["name"]
+    tpl.description = preset.get("description")
+    tpl.content = preset["content"]
+    tpl.config = preset.get("config")
+    tpl.is_active = preset.get("is_active", True)
+    if preset.get("is_default") is not None:
+        tpl.is_default = bool(preset.get("is_default"))
+    await tpl.save()
+
+
+async def upgrade_payment_application_print_template(tenant_id: int) -> int:
+    """付款申请：朴素黑白/HTML 预置升级为与其它单据一致的可视化版式。"""
+    from apps.kuaizhizao.print.red_voucher_presets import recompile_designer_schema
+
+    preset = _payment_application_builtin_preset()
+    if not preset:
+        return 0
+    templates = await PrintTemplate.filter(
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+        config__contains={"document_type": "payment_application"},
+    ).all()
+    if not templates:
+        tpl = await PrintTemplate.filter(
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+            code="PAYMENT_APPLICATION_PRINT",
+        ).first()
+        templates = [tpl] if tpl else []
+
+    upgraded = 0
+    for tpl in templates:
+        if not tpl:
+            continue
+        config_raw = tpl.config if isinstance(tpl.config, dict) else {}
+        if _payment_application_template_needs_visual_preset(config_raw, str(tpl.content or "")):
+            await _apply_payment_application_builtin_preset(tpl, preset)
+            upgraded += 1
+            logger.info(
+                "付款申请打印模板已升级为可视化 tenant={} code={}",
+                tenant_id,
+                tpl.code,
+            )
+            continue
+
+        schema = config_raw.get("designer_schema")
+        if not isinstance(schema, dict):
+            continue
+        schema_copy = copy.deepcopy(schema)
+        layout_changed = patch_document_header_site_name_layout(schema_copy)
+        detail_changed = patch_payment_application_print_po_detail(schema_copy)
+        if not layout_changed and not detail_changed:
+            continue
+        try:
+            tpl.content = recompile_designer_schema(schema_copy)
+        except Exception as e:
+            logger.warning(
+                "编译付款申请打印模板失败 tenant={} code={}: {}",
+                tenant_id,
+                tpl.code,
+                e,
+            )
+            continue
+        next_config = dict(config_raw)
+        next_config.pop("theme", None)
+        next_config["designer_schema"] = schema_copy
+        tpl.config = next_config
+        await tpl.save()
+        upgraded += 1
+        logger.info("付款申请打印模板已更新 tenant={} code={}", tenant_id, tpl.code)
     return upgraded
 
 
@@ -708,9 +1234,17 @@ async def load_kuaizhizao_print_template_presets(tenant_id: int) -> int:
     except Exception as e:
         logger.warning("升级采购申请打印行号失败 tenant={}: {}", tenant_id, e)
     try:
+        created += await upgrade_payment_application_print_template(tenant_id)
+    except Exception as e:
+        logger.warning("升级付款申请打印模板失败 tenant={}: {}", tenant_id, e)
+    try:
         created += await upgrade_purchase_order_print_tax_inclusive_amount(tenant_id)
     except Exception as e:
         logger.warning("升级采购订单打印含税金额失败 tenant={}: {}", tenant_id, e)
+    try:
+        created += await upgrade_print_site_name_header(tenant_id)
+    except Exception as e:
+        logger.warning("升级打印表头站点名失败 tenant={}: {}", tenant_id, e)
     try:
         created += await upgrade_print_sign_field_bindings(tenant_id)
     except Exception as e:
@@ -719,4 +1253,8 @@ async def load_kuaizhizao_print_template_presets(tenant_id: int) -> int:
         created += await upgrade_quotation_print_valid_until(tenant_id)
     except Exception as e:
         logger.warning("升级报价单打印有效期失败 tenant={}: {}", tenant_id, e)
+    try:
+        created += await upgrade_print_numeric_column_precision(tenant_id)
+    except Exception as e:
+        logger.warning("升级打印单价金额小数位失败 tenant={}: {}", tenant_id, e)
     return created
