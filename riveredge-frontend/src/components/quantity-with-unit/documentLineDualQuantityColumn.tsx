@@ -9,6 +9,7 @@ import {
   coerceDocumentLineQuantity,
   type DocumentDualQuantityValue,
 } from '../../utils/materialDualQuantity';
+import { syncFormListLineItemAmountAfterQuantityChange } from '../../apps/kuaizhizao/utils/documentLineAmounts';
 
 export type DocumentLineDualQuantityColumnOptions = {
   form: FormInstance;
@@ -166,6 +167,16 @@ export const DocumentLineDualQuantityFormCell: React.FC<DocumentLineDualQuantity
                   [listName, rowIndex, 'unit_conversion_rate'],
                   next.unit_conversion_rate,
                 );
+                // 主数量走 setFieldValue，不触发 onValuesChange；销售行 item_amount 须按新数量重算
+                if (primaryChanged && rowQty != null) {
+                  syncFormListLineItemAmountAfterQuantityChange(
+                    form,
+                    rowIndex,
+                    quantityField,
+                    rowQty,
+                    listName,
+                  );
+                }
                 // 副数量自动换算不得触发阶梯重价（否则下推打开页会把来源单价冲成 0）
                 if (primaryChanged && onAfterQuantityChange && rowQty != null && rowQty > 0) {
                   onAfterQuantityChange(rowQty, rowIndex);

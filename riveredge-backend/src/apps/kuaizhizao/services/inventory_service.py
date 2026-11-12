@@ -108,6 +108,13 @@ class InventoryService:
         )
 
     @staticmethod
+    def line_item_location_scoped(item: Any) -> bool:
+        """明细已选库位时扣减须 location_scoped，未选则允许同批号跨库位分摊。"""
+        if str(getattr(item, "location_code", None) or "").strip():
+            return True
+        return getattr(item, "location_id", None) is not None
+
+    @staticmethod
     def _apply_location_fields(target: Any, location_id: Optional[int], location_code: Optional[str]) -> None:
         loc = InventoryService._normalize_location_kwargs(location_id, location_code)
         if not loc:
@@ -452,11 +459,14 @@ class InventoryService:
         include_unassigned: bool = False,
         quality_status: str = QUALIFIED,
         require_positive_qty: bool = True,
+        location_code: Optional[str] = None,
+        location_scoped: bool = False,
     ) -> list:
         """同仓（含未归属）下同一批号的全部在库台账行。
 
-        批号管理物料确认出库会把同批号跨库位加总后一次扣减；必须按多行分摊，
+        批号管理物料确认出库未指定库位时，同批号跨库位加总后一次扣减；必须按多行分摊，
         禁止只取 `.first()` 导致「合计够、单行不够」误报库存不足。
+        明细已选库位时传 location_scoped=True，仅扣该 location_code 台账，禁止跨库位误扣。
         """
         from apps.master_data.models.material_batch import MaterialBatch
 
@@ -472,6 +482,8 @@ class InventoryService:
         )
         if require_positive_qty:
             filters["quantity__gt"] = 0
+        if location_scoped:
+            filters["location_code"] = str(location_code or "").strip()
         query = MaterialBatch.filter(**filters).filter(q)
         if warehouse_id is not None:
             wh_id = InventoryService._normalize_main_warehouse_id(warehouse_id)
@@ -1351,9 +1363,15 @@ class InventoryService:
         idempotency_key: Optional[str] = None,
         stock_quality_status: str = QUALIFIED,
         aux_quantity_delta: Optional[Decimal] = None,
+        location_id: Optional[int] = None,
+        location_code: Optional[str] = None,
+        *,
+        location_scoped: bool = False,
     ) -> bool:
         """
         扣减库存（不开启独立事务）。见 `_increase_stock_no_atomic` 说明。
+
+        location_scoped=True：仅扣减指定库位台账（明细已选库位时必开，避免跨库位误扣）。
         """
         try:
             from infra.exceptions.exceptions import BusinessLogicError
@@ -1379,6 +1397,8 @@ class InventoryService:
             from_wh_name = from_warehouse_name
             to_wh_id = to_warehouse_id
             to_wh_name = to_warehouse_name
+            loc_kwargs = InventoryService._normalize_location_kwargs(location_id, location_code)
+            scoped_location_code = str(loc_kwargs.get("location_code") or "")
 
             # 根据 warehouse_type 决定扣减目标：line_side → LineSideInventory，否则 → MaterialBatch
             use_line_side = False
@@ -1395,19 +1415,33 @@ class InventoryService:
             allow_negative = await InventoryService._get_allow_negative_inventory(tenant_id)
 
             if warehouse_id is not None and not allow_negative:
-                from apps.kuaizhizao.utils.inventory_helper import (
-                    assert_outbound_warehouse_stock_available,
-                )
+                if location_scoped:
+                    available = await InventoryService.get_quantity(
+                        tenant_id,
+                        material_id,
+                        warehouse_id=int(warehouse_id),
+                        batch_no=batch_no,
+                        location_code=scoped_location_code,
+                    )
+                    if available < quantity:
+                        loc_hint = scoped_location_code or "（未分库位）"
+                        raise BusinessLogicError(
+                            f"库存不足：库位 {loc_hint} 需求 {quantity}，可用 {available}"
+                        )
+                else:
+                    from apps.kuaizhizao.utils.inventory_helper import (
+                        assert_outbound_warehouse_stock_available,
+                    )
 
-                await assert_outbound_warehouse_stock_available(
-                    tenant_id=tenant_id,
-                    material_id=material_id,
-                    warehouse_id=int(warehouse_id),
-                    quantity=quantity,
-                    batch_no=batch_no,
-                    ownership_type=ownership_type,
-                    customer_id=customer_id,
-                )
+                    await assert_outbound_warehouse_stock_available(
+                        tenant_id=tenant_id,
+                        material_id=material_id,
+                        warehouse_id=int(warehouse_id),
+                        quantity=quantity,
+                        batch_no=batch_no,
+                        ownership_type=ownership_type,
+                        customer_id=customer_id,
+                    )
 
             if not use_line_side:
                 from apps.master_data.models.material_batch import MaterialBatch
@@ -1480,6 +1514,8 @@ class InventoryService:
                         include_unassigned=True,
                         quality_status=stock_quality_status,
                         require_positive_qty=True,
+                        location_code=scoped_location_code if location_scoped else None,
+                        location_scoped=location_scoped,
                     )
                     if lifo_enabled and not enforce_fifo:
                         matched = sorted(
@@ -1531,7 +1567,7 @@ class InventoryService:
                         neg_stub.base_quantity = -base_qty_post
                         neg_stub.aux_quantity = Decimal(0)
                         InventoryService._sync_batch_ledger_quantities(neg_stub, material)
-                        await MaterialBatch.create(
+                        create_kw: Dict[str, Any] = dict(
                             tenant_id=tenant_id,
                             material_id=material_id,
                             batch_no=ledger_bn,
@@ -1544,7 +1580,11 @@ class InventoryService:
                             customer_id=own["customer_id"],
                             warehouse_id=main_wh_id,
                             warehouse_name=wh_name,
+                            location_code=scoped_location_code if location_scoped else "",
                         )
+                        if location_scoped and loc_kwargs.get("location_id") is not None:
+                            create_kw["location_id"] = loc_kwargs["location_id"]
+                        await MaterialBatch.create(**create_kw)
                         await InventoryService._record_stock_movement(
                             tenant_id=tenant_id,
                             material_id=material_id,
@@ -1715,16 +1755,19 @@ class InventoryService:
                 else:
                     # 默认 FIFO（按 fifo_mode）；若开启 LIFO 且未开启 FIFO，则按最新批次扣减
                     # 同仓优先于历史未归属(warehouse_id=0)
+                    cross_loc_filters: Dict[str, Any] = dict(
+                        tenant_id=tenant_id,
+                        material_id=material_id,
+                        deleted_at__isnull=True,
+                        status="in_stock",
+                        quantity__gt=0,
+                        **own,
+                        **stock_qs_filter,
+                    )
+                    if location_scoped:
+                        cross_loc_filters["location_code"] = scoped_location_code
                     batches = (
-                        await MaterialBatch.filter(
-                            tenant_id=tenant_id,
-                            material_id=material_id,
-                            deleted_at__isnull=True,
-                            status="in_stock",
-                            quantity__gt=0,
-                            **own,
-                            **stock_qs_filter,
-                        )
+                        await MaterialBatch.filter(**cross_loc_filters)
                         .filter(InventoryService._main_warehouse_balance_q(main_wh_id))
                         .select_for_update()
                         .all()
@@ -2125,6 +2168,10 @@ class InventoryService:
         idempotency_key: Optional[str] = None,
         stock_quality_status: str = QUALIFIED,
         aux_quantity_delta: Optional[Decimal] = None,
+        location_id: Optional[int] = None,
+        location_code: Optional[str] = None,
+        *,
+        location_scoped: bool = False,
     ) -> bool:
         """
         扣减库存（独立事务包装）。
@@ -2158,6 +2205,9 @@ class InventoryService:
             remark=remark,
             idempotency_key=idempotency_key,
             stock_quality_status=stock_quality_status,
+            location_id=location_id,
+            location_code=location_code,
+            location_scoped=location_scoped,
         )
 
     @staticmethod

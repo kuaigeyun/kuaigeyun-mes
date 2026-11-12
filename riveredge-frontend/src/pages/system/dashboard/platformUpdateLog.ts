@@ -142,6 +142,126 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.automation-push-default-draft-r01.description',
   },
   {
+    id: 'tax-rate-one-percent-normalize-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.tax-rate-one-percent-normalize-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.tax-rate-one-percent-normalize-r01.description',
+  },
+  {
+    id: 'kingdee-purin-skip-dirty-aux-unit-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-purin-skip-dirty-aux-unit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-purin-skip-dirty-aux-unit-r01.description',
+  },
+  {
+    id: 'sales-delivery-batch-col-tenant-gate-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-batch-col-tenant-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-batch-col-tenant-gate-r01.description',
+  },
+  {
+    id: 'purchase-receipt-red-voucher-cell-wrap-v8',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-cell-wrap-v8.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-cell-wrap-v8.description',
+  },
+  {
+    id: 'po-pull-sales-order-import-fix-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.po-pull-sales-order-import-fix-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.po-pull-sales-order-import-fix-r01.description',
+  },
+  {
+    id: 'sync-push-hub-auto-push-pause-r01',
+    date: '2026-11-12',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-push-hub-auto-push-pause-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sync-push-hub-auto-push-pause-r01.description',
+  },
+  {
+    id: 'quotation-line-amount-qty-resync-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.quotation-line-amount-qty-resync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quotation-line-amount-qty-resync-r01.description',
+  },
+  {
+    id: 'kingdee-push-billno-org-prefix-all-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-push-billno-org-prefix-all-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-push-billno-org-prefix-all-r01.description',
+  },
+  {
+    id: 'kingdee-push-billno-org-prefix-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-push-billno-org-prefix-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-push-billno-org-prefix-r01.description',
+  },
+  {
+    id: 'kingdee-otherout-billno-org-prefix-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-otherout-billno-org-prefix-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-otherout-billno-org-prefix-r01.description',
+  },
+  {
+    id: 'kingdee-purin-trdbillno-org-prefix-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-purin-trdbillno-org-prefix-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-purin-trdbillno-org-prefix-r01.description',
+  },
+  {
+    id: 'uni-pull-query-checkbox-key-normalize-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-pull-query-checkbox-key-normalize-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-pull-query-checkbox-key-normalize-r01.description',
+  },
+  {
+    id: 'kingdee-outbound-invtype-gift-fallback-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-outbound-invtype-gift-fallback-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-outbound-invtype-gift-fallback-r01.description',
+  },
+  {
+    id: 'inventory-ledger-other-outbound-withdraw-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-ledger-other-outbound-withdraw-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-ledger-other-outbound-withdraw-r01.description',
+  },
+  {
+    id: 'outbound-confirm-location-scoped-deduct-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outbound-confirm-location-scoped-deduct-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-confirm-location-scoped-deduct-r01.description',
+  },
+  {
     id: 'uni-im-dissolve-group-tx-realtime-r01',
     date: '2026-11-12',
     type: 'fix',

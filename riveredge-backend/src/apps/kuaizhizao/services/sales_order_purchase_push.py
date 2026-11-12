@@ -902,7 +902,8 @@ async def list_sales_orders_for_purchase_order_pull(
 ) -> Dict[str, Any]:
     """供采购订单「从销售订单创建」取单：已审核且仍有外购共享余量的销售订单头。"""
     from apps.kuaizhizao.constants import LEGACY_AUDITED_VALUES, DemandStatus, normalize_status
-    from apps.kuaizhizao.models.sales_order import SalesOrder, SalesOrderItem
+    from apps.kuaizhizao.models.sales_order import SalesOrder
+    from apps.kuaizhizao.models.sales_order_item import SalesOrderItem
 
     if await require_purchase_requisition_for_tenant(tenant_id):
         return {"data": [], "total": 0, "success": True}
@@ -912,10 +913,10 @@ async def list_sales_orders_for_purchase_order_pull(
     q = SalesOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
     if keyword and str(keyword).strip():
         kw = str(keyword).strip()
+        # order_name 仅为响应虚拟字段，ORM/表无此列，禁止写入过滤
         q = q.filter(
             Q(order_code__icontains=kw)
             | Q(customer_name__icontains=kw)
-            | Q(order_name__icontains=kw)
         )
     orders = await q.order_by("-id").limit(500).all()
     if not orders:

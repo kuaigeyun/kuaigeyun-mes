@@ -44,6 +44,15 @@ LEGACY_INBOUND_REVOKE_DOC_TYPE_LABELS: Dict[str, str] = {
 }
 LEGACY_INBOUND_REVOKE_SOURCE_TYPES = frozenset(LEGACY_INBOUND_REVOKE_DOC_TYPE_LABELS.keys())
 
+# 其他出库撤回：increase 回补；历史误写 movement_type=other_outbound，须按 source 识别为入库
+OTHER_OUTBOUND_WITHDRAW_MOVEMENT_TYPES = frozenset({
+    "other_outbound_withdraw",
+})
+OTHER_OUTBOUND_WITHDRAW_SOURCE_TYPES = frozenset({
+    "other_outbound_revoke",
+    "other_outbound_withdraw",
+})
+
 # 收发存/入出库明细：移动类型决定入/出，禁止仅靠 quantity 正负（历史/旁路过账可能为正数出库）
 REPORT_OUTBOUND_MOVEMENT_TYPES = frozenset({
     "staging_to_line",
@@ -69,6 +78,7 @@ REPORT_INBOUND_MOVEMENT_TYPES = frozenset({
     "assembly_receipt",
     "disassembly_receipt",
     "sales_delivery_withdraw",
+    "other_outbound_withdraw",
     "purchase_receipt",
     "purchase_return_withdraw",
 })
@@ -95,6 +105,7 @@ INVENTORY_MOVEMENT_REPORT_TYPE_LABELS: Dict[str, str] = {
     "adjust": "库存调整",
     "other_inbound": "其他入库",
     "other_outbound": "其他出库",
+    "other_outbound_withdraw": "其他出库撤回",
     "purchase_receipt": "采购入库",
     "purchase_return": "采购退货",
     "purchase_return_withdraw": "采购退货撤回",
@@ -104,6 +115,7 @@ INVENTORY_MOVEMENT_REPORT_TYPE_LABELS: Dict[str, str] = {
     "disassembly_receipt": "拆卸入库",
     "sales_delivery": "销售出库",
     "sales_delivery_withdraw": "销售出库撤回",
+    "adjust": "库存调整",
 }
 
 # movement_type 缺失或历史码时，按来源单据类型回退中文
@@ -113,8 +125,11 @@ INVENTORY_SOURCE_DOC_REPORT_TYPE_LABELS: Dict[str, str] = {
     "purchase_receipt": "采购入库",
     "purchase_receipt_revoke": "采购入库撤回",
     "other_outbound": "其他出库",
+    "other_outbound_revoke": "其他出库撤回",
+    "other_outbound_withdraw": "其他出库撤回",
     "other_inbound": "其他入库",
     "inventory_transfer": "调拨",
+    "inventory_repair": "库存调整",
     "finished_goods_receipt": "成品入库",
     "semi_finished_goods_receipt": "半成品入库",
     "purchase_return": "采购退货",
@@ -137,6 +152,16 @@ def _is_legacy_inbound_revoke_mislabeled(
     )
 
 
+def _is_other_outbound_withdraw_movement(
+    movement_type: str,
+    source_doc_type: str,
+) -> bool:
+    """其他出库撤回回补：含历史误写 movement_type=other_outbound。"""
+    if movement_type in OTHER_OUTBOUND_WITHDRAW_MOVEMENT_TYPES:
+        return True
+    return source_doc_type in OTHER_OUTBOUND_WITHDRAW_SOURCE_TYPES
+
+
 def resolve_inventory_movement_report_quantities(
     *,
     movement_type: Optional[str],
@@ -156,6 +181,13 @@ def resolve_inventory_movement_report_quantities(
         return qty, 0.0
     if src in LEGACY_INBOUND_REVOKE_SOURCE_TYPES and qty < 0 and mt in ("semi_fg_receipt", "fg_receipt"):
         return qty, 0.0
+    # 其他出库撤回：回补为正数入库；禁止因 movement_type=other_outbound 被 abs 成出库
+    if _is_other_outbound_withdraw_movement(mt, src):
+        if qty == 0:
+            return 0.0, 0.0
+        if qty > 0:
+            return abs(qty), 0.0
+        return 0.0, abs(qty)
     if mt in REPORT_OUTBOUND_MOVEMENT_TYPES:
         if qty == 0:
             return 0.0, 0.0
@@ -190,6 +222,8 @@ def resolve_inventory_movement_report_doc_type(
         return LEGACY_INBOUND_REVOKE_DOC_TYPE_LABELS[src]
     if src in LEGACY_INBOUND_REVOKE_SOURCE_TYPES and qty < 0 and mt in ("semi_fg_receipt", "fg_receipt"):
         return LEGACY_INBOUND_REVOKE_DOC_TYPE_LABELS[src]
+    if _is_other_outbound_withdraw_movement(mt, src):
+        return "其他出库撤回"
     labels = default_labels or INVENTORY_MOVEMENT_REPORT_TYPE_LABELS
     if mt and mt in labels:
         return labels[mt]
@@ -883,6 +917,32 @@ async def build_inventory_summary(
     }
 
 
+async def _ledger_current_qty_by_key(
+    tenant_id: int,
+    *,
+    warehouse_id: Optional[int] = None,
+    material_id: Optional[int] = None,
+) -> Dict[tuple, float]:
+    """收发存明细期初：物料+仓库当前批次合计（与汇总期末同源口径）。"""
+    from apps.master_data.models.material_batch import MaterialBatch
+
+    q = MaterialBatch.filter(tenant_id=tenant_id, deleted_at__isnull=True)
+    if warehouse_id is not None:
+        q = q.filter(warehouse_id=int(warehouse_id))
+    if material_id is not None:
+        q = q.filter(material_id=int(material_id))
+    bal: Dict[tuple, float] = {}
+    for row in await q.values("material_id", "warehouse_id", "quantity"):
+        key = _ledger_balance_key(
+            {
+                "material_id": row.get("material_id"),
+                "warehouse_id": row.get("warehouse_id"),
+            }
+        )
+        bal[key] = bal.get(key, 0.0) + float(row.get("quantity") or 0)
+    return bal
+
+
 async def build_inventory_ledger(
     tenant_id: int,
     *,
@@ -894,32 +954,57 @@ async def build_inventory_ledger(
     skip: int = 0,
     limit: int = 100,
 ) -> Dict[str, Any]:
-    """库存收发明细：按物料+仓库滚动结存（非跨物料合计）。"""
+    """库存收发明细：按物料+仓库滚动结存（含期初；非跨物料合计）。"""
     start_utc, end_exclusive = resolve_inventory_report_period(
         date_start, date_end, default_start_days=90,
     )
-    events = await collect_inventory_movement_events(
+    now_utc = resolve_business_datetime()
+    collect_end = now_utc if now_utc > end_exclusive else end_exclusive
+    # 拉「期初～此刻」流水：用此刻结存回算期初，再只展示期间内行
+    all_events = await collect_inventory_movement_events(
         tenant_id,
         date_start=start_utc,
-        date_end=end_exclusive,
+        date_end=collect_end,
         warehouse_id=warehouse_id,
         material_id=material_id,
     )
     kw = (keyword or "").strip().lower()
 
-    # 时间正序滚动结存，再倒序展示（新在前）
-    events.sort(
+    all_events.sort(
         key=lambda e: (
             e.get("event_time") or datetime.min,
             int(e.get("material_id") or 0),
             str(e.get("doc_code") or ""),
         )
     )
-    balance: Dict[tuple, float] = {}
+    current_by_key = await _ledger_current_qty_by_key(
+        tenant_id, warehouse_id=warehouse_id, material_id=material_id
+    )
+    delta_since_start: Dict[tuple, float] = {}
+    for row in all_events:
+        key = _ledger_balance_key(row)
+        delta = float(row.get("qty_in") or 0) - float(row.get("qty_out") or 0)
+        delta_since_start[key] = delta_since_start.get(key, 0.0) + delta
+
+    opening: Dict[tuple, float] = {}
+    for key, cur in current_by_key.items():
+        opening[key] = cur - float(delta_since_start.get(key) or 0.0)
+    for key, delta in delta_since_start.items():
+        if key not in opening:
+            opening[key] = 0.0 - float(delta)
+
+    events = [
+        e
+        for e in all_events
+        if (et := _event_time_utc(e.get("event_time"))) is None or et < end_exclusive
+    ]
+
+    # 时间正序滚动结存（期初种子），再倒序展示（新在前）
+    balance: Dict[tuple, float] = dict(opening)
     for idx, row in enumerate(events):
         key = _ledger_balance_key(row)
         delta = float(row.get("qty_in") or 0) - float(row.get("qty_out") or 0)
-        balance[key] = balance.get(key, 0.0) + delta
+        balance[key] = float(balance.get(key) or 0.0) + delta
         row["balance_qty"] = round(balance[key], 4)
         et = row.get("event_time")
         row["event_date"] = et.strftime("%Y-%m-%d %H:%M") if et else None

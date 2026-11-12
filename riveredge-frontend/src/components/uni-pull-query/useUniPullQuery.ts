@@ -1,23 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { isPullableScope } from './pullScope';
+import { normalizePullKey, resolvePullRowKey } from './pullRowKey';
 import type { UniPullQueryLoadParams, UseUniPullQueryOptions } from './types';
 
 const DEFAULT_PAGE_SIZE = 20;
-
-function resolveRowKey<T extends object>(
-  record: T,
-  rowKey: string | ((record: T) => React.Key),
-): React.Key {
-  if (typeof rowKey === 'function') {
-    return rowKey(record);
-  }
-  return (record as Record<string, unknown>)[rowKey] as React.Key;
-}
-
-/** 选中 key 统一成字符串，避免 antd 勾选键与行 id 数字/字符串不一致导致 selectedRows 空洞。 */
-function normalizePullKey(key: React.Key): string {
-  return String(key);
-}
 
 /**
  * 加载取单弹窗状态：分段范围/打开/搜索/日期/分页/选中/加载/提交。
@@ -235,13 +221,13 @@ export function useUniPullQuery<T extends object>(options: UseUniPullQueryOption
         if (keySet.has(nk)) next.set(nk, row);
       }
       for (const row of rows) {
-        next.set(normalizePullKey(resolveRowKey(row, rowKey)), row);
+        next.set(resolvePullRowKey(row, rowKey), row);
       }
       // antd 有时只回 keys、rows 不全：用当前页 dataSource 补齐，避免「已选预览有、确认 rows 空」
       for (const key of normalizedKeys) {
         if (next.has(key)) continue;
         const fromPage = dataSource.find(
-          (row) => normalizePullKey(resolveRowKey(row, rowKey)) === key,
+          (row) => resolvePullRowKey(row, rowKey) === key,
         );
         if (fromPage) next.set(key, fromPage);
       }
@@ -275,7 +261,7 @@ export function useUniPullQuery<T extends object>(options: UseUniPullQueryOption
           return (
             selectedRowsByKeyRef.current.get(nk)
             ?? selectedRowsByKeyRef.current.get(key)
-            ?? dataSource.find((row) => normalizePullKey(resolveRowKey(row, rowKey)) === nk)
+            ?? dataSource.find((row) => resolvePullRowKey(row, rowKey) === nk)
           );
         })
         .filter((row): row is T => row != null),
@@ -296,7 +282,7 @@ export function useUniPullQuery<T extends object>(options: UseUniPullQueryOption
           return (
             selectedRowsByKeyRef.current.get(nk)
             ?? selectedRowsByKeyRef.current.get(key)
-            ?? dataSource.find((row) => normalizePullKey(resolveRowKey(row, rowKey)) === nk)
+            ?? dataSource.find((row) => resolvePullRowKey(row, rowKey) === nk)
           );
         })
         .filter((row): row is T => row != null);

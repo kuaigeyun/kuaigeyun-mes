@@ -170,9 +170,29 @@ async def resolve_warehouse_bill_line_unit_qty(
         if base_qty is not None:
             plan["baseqty"] = base_qty
 
-        aux_unit_ref = str(getattr(item, "aux_unit", None) or "").strip()
-        if not aux_unit_ref and mat is not None:
-            aux_unit_ref = str(resolve_ledger_auxiliary_unit(mat) or "").strip()
+        # 金蝶：物料未启用辅助单位时禁止录入 unit2nd/qtyunit2nd。
+        # 行上脏 aux_*（如下推残留默认「件」）不得冒充物料辅助单位。
+        from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
+            resolve_material_display_auxiliary_unit,
+        )
+
+        mat_aux_ref = ""
+        if mat is not None:
+            mat_aux_ref = str(resolve_ledger_auxiliary_unit(mat) or "").strip()
+            if not mat_aux_ref:
+                mat_aux_ref = str(
+                    resolve_material_display_auxiliary_unit(mat) or ""
+                ).strip()
+        if not mat_aux_ref:
+            out[item_id] = plan
+            continue
+
+        aux_unit_ref = str(getattr(item, "aux_unit", None) or "").strip() or mat_aux_ref
+        inv_unit_key = (inv_ref or base_ref or "").casefold()
+        if aux_unit_ref and inv_unit_key and aux_unit_ref.casefold() == inv_unit_key:
+            out[item_id] = plan
+            continue
+
         aux_qty_raw = getattr(item, "aux_quantity", None)
         aux_qty: Optional[float] = None
         if aux_qty_raw is not None:

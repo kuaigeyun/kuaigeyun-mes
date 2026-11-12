@@ -9437,6 +9437,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     idempotency_key=f"sales_delivery:{delivery_id}:withdraw:{item.id}",
                     operator_id=updated_by,
                     operator_name=None,
+                    **InventoryService.location_kwargs_from_line_item(item),
                 )
                 item.status = "待出库"
                 item.delivery_time = None
@@ -11204,6 +11205,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         idempotency_key=f"sales_delivery:{delivery_id}:dec:{item.id}",
                         operator_id=deliverer_id,
                         operator_name=deliverer_name,
+                        **InventoryService.location_kwargs_from_line_item(item),
+                        location_scoped=InventoryService.line_item_location_scoped(item),
                     )
             except BusinessLogicError:
                 raise
@@ -21440,10 +21443,12 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                         source_doc_id=outbound_id,
                         source_doc_code=outbound_obj.outbound_code,
                         enforce_fifo=enforce_fifo,
-                    movement_type="other_outbound",
-                    operator_id=confirmed_by,
-                    operator_name=None,
-                )
+                        movement_type="other_outbound",
+                        operator_id=confirmed_by,
+                        operator_name=None,
+                        **InventoryService.location_kwargs_from_line_item(item),
+                        location_scoped=InventoryService.line_item_location_scoped(item),
+                    )
             except ValueError as inv_e:
                 logger.error("其他出库确认-更新库存失败: %s", inv_e)
                 raise BusinessLogicError(str(inv_e) or "库存不足，无法出库")
@@ -21570,10 +21575,11 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                         source_type="other_outbound_revoke",
                         source_doc_id=outbound_id,
                         source_doc_code=outbound_obj.outbound_code,
-                    movement_type="other_outbound",
-                    operator_id=updated_by,
-                    operator_name=None,
-                )
+                        movement_type="other_outbound_withdraw",
+                        operator_id=updated_by,
+                        operator_name=None,
+                        **InventoryService.location_kwargs_from_line_item(item),
+                    )
 
                 await OtherOutbound.filter(tenant_id=tenant_id, id=outbound_id).update(
                     status="待出库",

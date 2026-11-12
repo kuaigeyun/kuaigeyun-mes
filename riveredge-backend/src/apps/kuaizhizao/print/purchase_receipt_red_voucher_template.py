@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-PURCHASE_RECEIPT_RED_VOUCHER_LAYOUT_VERSION = "purchase_receipt_red_voucher_v6"
+PURCHASE_RECEIPT_RED_VOUCHER_LAYOUT_VERSION = "purchase_receipt_red_voucher_v8"
 
 PURCHASE_RECEIPT_RED_VOUCHER_HTML = """\
 <style>
@@ -35,20 +35,28 @@ PURCHASE_RECEIPT_RED_VOUCHER_HTML = """\
     border: 1.5px solid #c00000; color: #000; font-size: 10pt;
   }
   table.grid th, table.grid td {
-    border: 1px solid #c00000; padding: 2px 3px; vertical-align: middle;
+    border: 1px solid #c00000; padding: 2px 2px; vertical-align: middle;
     line-height: 1.2;
+    word-break: break-all;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    overflow: hidden;
   }
   table.grid th {
     color: #c00000; font-weight: 700; text-align: center; background: #fff;
-    padding: 3px 2px;
+    padding: 3px 1px; font-size: 9.5pt;
   }
   table.grid td.wrap-tight {
     word-break: break-all;
+    overflow-wrap: anywhere;
     font-size: 9pt;
-    overflow: hidden;
-    max-height: 2.5em;
   }
-  table.grid td.num { text-align: right; }
+  table.grid td.num {
+    text-align: right;
+    word-break: break-all;
+    overflow-wrap: anywhere;
+    font-size: 9pt;
+  }
   table.grid td.center { text-align: center; }
   .total-label { color: #c00000; font-weight: 700; text-align: center; }
   .signs {
@@ -72,18 +80,18 @@ PURCHASE_RECEIPT_RED_VOUCHER_HTML = """\
   </div>
   <table class="grid">
     <colgroup>
-      <col style="width:5%" />
-      <col style="width:10%" />
-      <col style="width:12%" />
-      <col style="width:14%" />
-      <col style="width:5%" />
-      <col style="width:8%" />
-      <col style="width:8%" />
+      <col style="width:4%" />
       <col style="width:9%" />
-      <col style="width:10%" />
+      <col style="width:11%" />
+      <col style="width:12%" />
+      <col style="width:4%" />
+      <col style="width:7%" />
+      <col style="width:7%" />
       <col style="width:8%" />
       <col style="width:10%" />
       <col style="width:7%" />
+      <col style="width:9%" />
+      <col style="width:12%" />
     </colgroup>
     <thead>
       <tr>
@@ -156,6 +164,12 @@ def purchase_receipt_red_voucher_html_needs_v4(html: str) -> bool:
     text = str(html or "")
     if not text or "采购入库单" not in text:
         return False
+    # v6 及更早：12 列宽合计 106%，末列「物资类型」会被裁切
+    if "purchase_receipt_red_voucher_v6" in text and "width:7%" in text and "width:5%" in text:
+        return True
+    # v7：列宽已 100%，但单元格未强制换行，金额等会溢出邻列
+    if "purchase_receipt_red_voucher_v7" in text and "overflow-wrap: anywhere" not in text:
+        return True
     if PURCHASE_RECEIPT_RED_VOUCHER_LAYOUT_VERSION in text:
         if "margin: 7mm 10mm 6mm 10mm" in text:
             return True
