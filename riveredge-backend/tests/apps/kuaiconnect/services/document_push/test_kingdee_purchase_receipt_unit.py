@@ -61,6 +61,57 @@ async def test_resolve_line_unit_prefers_inventory_unit_not_builtin_004():
 
 
 @pytest.mark.asyncio
+async def test_resolve_line_skips_dirty_aux_when_material_has_no_aux_unit():
+    """物料未启用辅助单位时，行上残留 aux_* 不得推 unit2nd。"""
+    item = SimpleNamespace(
+        id=11,
+        material_id=101,
+        material_code="0304060002",
+        material_unit="桶",
+        receipt_quantity=Decimal("10"),
+        aux_quantity=Decimal("10"),
+        aux_unit="件",
+        unit_conversion_rate=Decimal("1"),
+    )
+    material = SimpleNamespace(
+        id=101,
+        base_unit="桶",
+        inventory_unit="桶",
+        units={"units": [], "scenarios": {"inventory": "桶"}},
+    )
+
+    async def _lookup(_tid, ref):
+        text = str(ref).strip()
+        return text if text in {"桶", "件"} else None
+
+    with (
+        patch(
+            "apps.master_data.models.material.Material.filter",
+            new_callable=AsyncMock,
+            return_value=[material],
+        ),
+        patch(
+            "core.services.integration.document_push_codes.lookup_unit_catalog_code",
+            new_callable=AsyncMock,
+            side_effect=_lookup,
+        ),
+        patch(
+            "apps.kuaizhizao.utils.inventory_posting_utils.convert_line_to_posting_quantities",
+            return_value=SimpleNamespace(
+                inventory_quantity=Decimal("10"),
+                base_quantity=Decimal("10"),
+            ),
+        ),
+    ):
+        plan = await resolve_purchase_receipt_line_unit_qty(2, [item])
+
+    assert plan[11]["unit_number"] == "桶"
+    assert plan[11]["qty"] == 10.0
+    assert "unit2nd_number" not in plan[11]
+    assert "qtyunit2nd" not in plan[11]
+
+
+@pytest.mark.asyncio
 async def test_resolve_line_pushes_document_aux_qtyunit2nd():
     """单据行 20kg / 5件 → 苍穹 qty + qtyunit2nd（非 qty2nd）。"""
     item = SimpleNamespace(

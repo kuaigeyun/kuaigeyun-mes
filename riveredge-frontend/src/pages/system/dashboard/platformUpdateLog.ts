@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'tax-rate-one-percent-normalize-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.tax-rate-one-percent-normalize-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.tax-rate-one-percent-normalize-r01.description',
+  },
+  {
+    id: 'kingdee-purin-skip-dirty-aux-unit-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-purin-skip-dirty-aux-unit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-purin-skip-dirty-aux-unit-r01.description',
+  },
+  {
     id: 'sales-delivery-batch-col-tenant-gate-r01',
     date: '2026-11-12',
     type: 'fix',

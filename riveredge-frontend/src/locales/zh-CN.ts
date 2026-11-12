@@ -4164,10 +4164,18 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+'pages.dashboard.updateLog.entries.tax-rate-one-percent-normalize-r01.title':
+    '税率 1% 不再被算成 100%',
+  'pages.dashboard.updateLog.entries.tax-rate-one-percent-normalize-r01.description':
+    '采购订单、采购入库等把行税率（百分比）误当成小数再乘 100，导致 1% 税额按全额计算。已改为仅小于 1 的值按小数换算，销售订单等本就按百分比拆税的路径不受影响。',
 'pages.dashboard.updateLog.entries.sales-delivery-batch-col-tenant-gate-r01.title':
     '仓储批号总闸关闭时销售出库不再露出空批号列',
   'pages.dashboard.updateLog.entries.sales-delivery-batch-col-tenant-gate-r01.description':
     '组织未开启「批号管理」时，销售出库明细曾仍显示批号列且单元格为「—」。现与总闸一致隐藏该列；要选批号须先打开业务配置里的仓储批号管理。',
+'pages.dashboard.updateLog.entries.kingdee-purin-skip-dirty-aux-unit-r01.title':
+    '采购入库外推忽略未启用辅助单位的脏数据',
+  'pages.dashboard.updateLog.entries.kingdee-purin-skip-dirty-aux-unit-r01.description':
+    '物料主数据未配置辅助单位时，即使单据行残留副单位「件」也不再推送金蝶 unit2nd，避免「未启用辅助单位」拒收并撤回本地入库。',
 'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-cell-wrap-v8.title':
     '采购入库红框打印单元格可换行不溢出',
   'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-cell-wrap-v8.description':
