@@ -55,6 +55,10 @@ export function validateInventorySyncMapping(
   ) {
     return t('app.kuaizhizao.warehouseInventory.syncWarehouseRequired');
   }
+  // 苍穹同行常按仓位+库存类型拆行；缺仓位映射会把多行压成默认同键，后写 0 冲掉赠品等数量。
+  if (!targetToSource.location_code && !targetToSource.location_name) {
+    return t('app.kuaizhizao.warehouseInventory.syncLocationRequired');
+  }
   return null;
 }
 
@@ -90,6 +94,8 @@ export function createInventorySyncConfig(): SyncFromSourceConfig {
       'secqty',
       'secunit_number',
       'warehouse.number',
+      'location.number',
+      'location.name',
       'lotnum',
     ],
     targetAliases: {

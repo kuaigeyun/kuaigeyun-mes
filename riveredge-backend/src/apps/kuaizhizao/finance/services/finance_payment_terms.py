@@ -19,6 +19,7 @@ _SETTLEMENT_TERMS_CN = {
     "net_terms": "账期结算",
     "installment": "分期付款",
     "progress": "进度款",
+    "pay_on_invoice": "票到付款",
     "monthly": "月结",
     "bimonthly": "双月结",
     "quarterly": "季结",

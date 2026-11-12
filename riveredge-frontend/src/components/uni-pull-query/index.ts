@@ -34,6 +34,15 @@ export {
   paginatePullRows,
 } from './pullScope';
 export {
+  isPullOpenLineRowDisabled,
+  isPullOpenLineSelectable,
+  isPullRequisitionOpenLineSelectable,
+  readPullOpenLinePushedQty,
+  readPullOpenLineRemainingQty,
+  readPullOpenLineSuggestedQty,
+} from './pullOpenLine';
+export type { PullOpenLineQtyRow, PullRequisitionOpenLineRow } from './pullOpenLine';
+export {
   composePullRowDisabled,
   isPullRowBlockedByPartnerLock,
   resolvePullQueryAnchorPartnerKey,

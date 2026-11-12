@@ -32,7 +32,7 @@ PAGE_CODE_TO_FIXED_TEXT_PRESET: Dict[str, str] = {
     "master-data-performance-skill": "JN",       # 技能
     "kuaizhizao-production-work-order": "GD",    # 工单
     "kuaizhizao-production-packing-binding": "PB",  # 装箱绑定（与 INDUSTRY_PACKING_BOX 同号段）
-    "kuaizhizao-production-rework-order": "FGD", # 返工单
+    "kuaizhizao-production-rework-order": "FR", # 返工单（FR+产品线+年+流水）
     "kuaizhizao-production-daily": "PDR",
     "kuaizhizao-production-daily-template": "PDT",
     "kuaizhizao-production-outsource-order": "WW",   # 委外
@@ -533,6 +533,8 @@ CODE_RULE_PAGES: List[CodeRulePageConfig] = [
         "auto_generate": True,
         "rule_code": "REWORK_ORDER_CODE",
         "allow_manual_edit": True,
+        "code_rule_description": "返工单编码规则，格式：FR + 产品线码 + 两位年 + 3位流水（按产品线隔离）",
+        "skip_date": True,
     },
     {
         "page_code": "kuaizhizao-production-packing-binding",

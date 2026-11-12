@@ -221,10 +221,51 @@ async def _operate_chain(
                 is_cosmic_batch_unsubmit_http_404,
             )
 
+            detail_text = str(exc)
             if slot == "unsubmit" and is_cosmic_batch_unsubmit_http_404(exc):
                 logger.warning(
                     "采购入库撤回跳过苍穹 batchUnsubmit（网关 HTTP 404，"
                     "开放平台未发布或未授权时常见）：tenant 继续本地撤回 bill_no={} detail={}",
+                    bill_no,
+                    wrapped,
+                )
+                continue
+            # 反审后常已是暂存/已删，再调撤销提交会报「必须是已提交」或未找到——跳过继续删单
+            if slot == "unsubmit" and (
+                "必须是已提交" in detail_text
+                or "已提交才能撤销" in detail_text
+                or "未查找" in detail_text
+                or "未找到" in detail_text
+                or "不存在" in detail_text
+            ):
+                logger.warning(
+                    "采购入库撤回跳过苍穹 batchUnsubmit：bill_no={} detail={}",
+                    bill_no,
+                    wrapped,
+                )
+                continue
+            # 已反审/已删除时允许继续后续步骤
+            if slot == "withdraw" and (
+                "必须是已审核" in detail_text
+                or "已审核才能" in detail_text
+                or "不存在" in detail_text
+                or "未查找" in detail_text
+                or "unaudit" in detail_text.lower()
+            ):
+                logger.warning(
+                    "采购入库撤回跳过苍穹 batchUnaudit：bill_no={} detail={}",
+                    bill_no,
+                    wrapped,
+                )
+                continue
+            if slot == "delete" and (
+                "不存在" in detail_text
+                or "未找到" in detail_text
+                or "未查找" in detail_text
+                or "已删除" in detail_text
+            ):
+                logger.warning(
+                    "采购入库撤回跳过苍穹 batchDelete（远程已无单）：bill_no={} detail={}",
                     bill_no,
                     wrapped,
                 )
@@ -264,14 +305,18 @@ async def sync_purchase_receipt_kingdee_after_withdraw(
     bill_id = int(relation.target_id or 0)
     bill_no = str(relation.target_code or "").strip()
     form_id = str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID
+    # 反审核 → 撤销提交 → 删除远程单并清关联，便于本地改单后重确认重新 add（价税以新单据为准）。
+    # 仅反审核/撤销提交会留下同 billno 暂存单，重推会报候选键已存在且金额无法更新。
     withdraw_slots: List[str] = ["withdraw"]
     if _explicit_operate_api_bound(action_apis, config, "unsubmit"):
         withdraw_slots.append("unsubmit")
     else:
         logger.info(
-            "采购入库撤回未绑定 batchUnsubmit 接口库条目，仅调反审核 bill_no={}",
+            "采购入库撤回未绑定 batchUnsubmit 接口库条目，仍尝试默认路径 bill_no={}",
             bill_no,
         )
+        withdraw_slots.append("unsubmit")
+    withdraw_slots.append("delete")
     from core.services.integration.kingdee_warehouse_document_push_config import (
         read_kingdee_push_workflow_bool,
     )
@@ -296,6 +341,12 @@ async def sync_purchase_receipt_kingdee_after_withdraw(
                 slots=withdraw_slots,
                 source_id=receipt_id,
             )
+        await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type="purchase_receipt",
+            source_id=receipt_id,
+            target_type=TARGET_TYPE,
+        ).delete()
     except Exception as exc:
         detail = str(exc).strip() or "金蝶苍穹撤回同步失败"
         logger.warning(

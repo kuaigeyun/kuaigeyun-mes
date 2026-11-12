@@ -55,6 +55,7 @@ const SETTLEMENT_TERMS_KEYS: Record<string, string> = {
   quarterly: 'field.partner.settlementMethod.quarterly',
   installment: 'field.partner.settlementMethod.installment',
   progress: 'field.partner.settlementMethod.progress',
+  pay_on_invoice: 'field.partner.settlementMethod.payOnInvoice',
 };
 
 const SETTLEMENT_TERMS_CN_ALIASES: Record<string, string> = {
@@ -74,6 +75,9 @@ const SETTLEMENT_TERMS_CN_ALIASES: Record<string, string> = {
   分期: 'installment',
   进度款: 'progress',
   按进度: 'progress',
+  票到付款: 'pay_on_invoice',
+  见票付款: 'pay_on_invoice',
+  票到付: 'pay_on_invoice',
 };
 
 /** @deprecated 拆分前合并码表，仅用于旧 Excel 导入列「结算方式」解析 */
@@ -288,6 +292,7 @@ export function partnerSettlementTermsSelectOptions(
     'spot',
     'cod',
     'net_terms',
+    'pay_on_invoice',
     'installment',
     'progress',
   ];

@@ -83,6 +83,343 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     descriptionKey: 'pages.dashboard.updateLog.entries.uni-im-dissolve-group-r01.description',
   },
   {
+    id: 'kingdee-avb-precheck-composite-location-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-avb-precheck-composite-location-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-avb-precheck-composite-location-r01.description',
+  },
+  {
+    id: 'sales-delivery-edit-serial-picker-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-edit-serial-picker-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-edit-serial-picker-r01.description',
+  },
+  {
+    id: 'other-outbound-edit-keep-line-id-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-edit-keep-line-id-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-edit-keep-line-id-r01.description',
+  },
+  {
+    id: 'warelocareference-no-material-fill-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warelocareference-no-material-fill-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warelocareference-no-material-fill-r01.description',
+  },
+  {
+    id: 'inventory-sync-location-invtype-sum-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-sync-location-invtype-sum-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-sync-location-invtype-sum-r01.description',
+  },
+  {
+    id: 'other-outbound-list-tdz-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-list-tdz-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.other-outbound-list-tdz-r01.description',
+  },
+  {
+    id: 'kingdee-im-warehouse-edit-batch-update-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-im-warehouse-edit-batch-update-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-im-warehouse-edit-batch-update-r01.description',
+  },
+  {
+    id: 'other-outbound-kingdee-batch-update-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-kingdee-batch-update-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-kingdee-batch-update-r01.description',
+  },
+  {
+    id: 'other-outbound-full-edit-modal-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-full-edit-modal-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-full-edit-modal-r01.description',
+  },
+  {
+    id: 'inventory-sync-bulk-sql-params-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-sync-bulk-sql-params-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-sync-bulk-sql-params-r01.description',
+  },
+  {
+    id: 'kingdee-consistency-orchestrate-r01',
+    date: '2026-11-12',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-consistency-orchestrate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-consistency-orchestrate-r01.description',
+  },
+  {
+    id: 'kingdee-avb-location-align-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-avb-location-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-avb-location-align-r01.description',
+  },
+  {
+    id: 'partner-settlement-pay-on-invoice-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-settlement-pay-on-invoice-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-settlement-pay-on-invoice-r01.description',
+  },
+  {
+    id: 'approval-wecom-dynamic-card-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-wecom-dynamic-card-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-wecom-dynamic-card-r01.description',
+  },
+  {
+    id: 'purchase-order-pull-requisition-approved-only-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-approved-only-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-approved-only-r01.description',
+  },
+  {
+    id: 'mobile-purchase-requisition-submit-review-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-purchase-requisition-submit-review-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-purchase-requisition-submit-review-r01.description',
+  },
+  {
+    id: 'warehouse-kingdee-outbound-avb-precheck-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-kingdee-outbound-avb-precheck-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-kingdee-outbound-avb-precheck-r01.description',
+  },
+  {
+    id: 'warehouse-kingdee-confirm-push-rollback-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-kingdee-confirm-push-rollback-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-kingdee-confirm-push-rollback-r01.description',
+  },
+  {
+    id: 'po-print-totals-no-excl-amount-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.po-print-totals-no-excl-amount-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.po-print-totals-no-excl-amount-r01.description',
+  },
+  {
+    id: 'po-print-no-header-buyer-font-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.po-print-no-header-buyer-font-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.po-print-no-header-buyer-font-r01.description',
+  },
+  {
+    id: 'po-print-qty-incl-unit-amount-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.po-print-qty-incl-unit-amount-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.po-print-qty-incl-unit-amount-r01.description',
+  },
+  {
+    id: 'print-sign-purchaser-auditor-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.print-sign-purchaser-auditor-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.print-sign-purchaser-auditor-r01.description',
+  },
+  {
+    id: 'print-pdf-chromium-cli-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.print-pdf-chromium-cli-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.print-pdf-chromium-cli-r01.description',
+  },
+  {
+    id: 'defect-rework-qty-from-inspection-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.defect-rework-qty-from-inspection-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.defect-rework-qty-from-inspection-r01.description',
+  },
+  {
+    id: 'inspection-criteria-supplement-display-r02',
+    date: '2026-11-11',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.inspection-criteria-supplement-display-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inspection-criteria-supplement-display-r02.description',
+  },
+  {
+    id: 'inspection-criteria-supplement-display-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.inspection-criteria-supplement-display-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inspection-criteria-supplement-display-r01.description',
+  },
+  {
+    id: 'quality-exception-responsible-person-id-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.quality-exception-responsible-person-id-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-exception-responsible-person-id-r01.description',
+  },
+  {
+    id: 'batch-query-location-fields-outbound-stock-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.batch-query-location-fields-outbound-stock-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.batch-query-location-fields-outbound-stock-r01.description',
+  },
+  {
+    id: 'outbound-same-batch-multi-location-deduct-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.outbound-same-batch-multi-location-deduct-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-same-batch-multi-location-deduct-r01.description',
+  },
+  {
+    id: 'purchase-order-price-settlement-staticmethod-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-order-price-settlement-staticmethod-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-price-settlement-staticmethod-r01.description',
+  },
+  {
+    id: 'web-array-tosorted-polyfill-r02',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r02.description',
+  },
+  {
+    id: 'web-array-tosorted-polyfill-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r01.description',
+  },
+  {
+    id: 'purchase-invoice-pull-next-step-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-step-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-step-r01.description',
+  },
+  {
+    id: 'warehouse-kingdee-strong-sync-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-kingdee-strong-sync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-kingdee-strong-sync-r01.description',
+  },
+  {
+    id: 'purchase-receipt-kingdee-dual-unit-amount-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-dual-unit-amount-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-dual-unit-amount-r01.description',
+  },
+  {
+    id: 'rework-order-code-fr-line-year-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.rework-order-code-fr-line-year-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.rework-order-code-fr-line-year-r01.description',
+  },
+  {
+    id: 'purchase-pull-open-line-remaining-r01',
+    date: '2026-11-11',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-pull-open-line-remaining-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-pull-open-line-remaining-r01.description',
+  },
+  {
+    id: 'purchase-order-change-apply-pricing-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-change-apply-pricing-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-change-apply-pricing-r01.description',
+  },
+  {
+    id: 'purchase-order-change-unapply-r01',
+    date: '2026-11-11',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-change-unapply-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-change-unapply-r01.description',
+  },
+  {
+    id: 'purchase-order-non-gift-price-required-r01',
+    date: '2026-11-11',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-order-non-gift-price-required-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-non-gift-price-required-r01.description',
+  },
+  {
+    id: 'uni-audit-entity-business-type-resolve-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-audit-entity-business-type-resolve-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-audit-entity-business-type-resolve-r01.description',
+  },
+  {
     id: 'custom-field-associated-grid-col-r01',
     date: '2026-11-11',
     type: 'fix',

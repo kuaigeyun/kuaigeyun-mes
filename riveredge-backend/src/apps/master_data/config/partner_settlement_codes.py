@@ -24,6 +24,7 @@ PARTNER_SETTLEMENT_TERMS_CODES = frozenset(
         "net_terms",
         "installment",
         "progress",
+        "pay_on_invoice",
     }
 )
 
@@ -47,6 +48,9 @@ _SETTLEMENT_TERMS_CN_ALIASES = {
     "分期": "installment",
     "进度款": "progress",
     "按进度": "progress",
+    "票到付款": "pay_on_invoice",
+    "见票付款": "pay_on_invoice",
+    "票到付": "pay_on_invoice",
 }
 
 _LEGACY_PAYMENT_METHOD_CODES = PARTNER_PAYMENT_METHOD_CODES

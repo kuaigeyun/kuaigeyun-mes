@@ -97,13 +97,14 @@ import {
   isOutboundConfirmBatchLineEnabled,
   useWarehouseTrackingFlags,
 } from '../shared/warehouseTrackingFlags';
-import { SerialNumbersImportTrigger } from '../../../../../components/serial-numbers-import';
 import {
   loadBatchOptionsByMaterialId,
+  loadInStockSerialOptions,
   resolveOutboundConfirmBatchValue,
   type InventoryPickOption,
 } from './outboundConfirmInventoryOptions';
 import OutboundBatchAllocationField from './OutboundBatchAllocationField';
+import OutboundSerialPickerField from './OutboundSerialPickerField';
 import {
   allocateBatchQuantitiesFifo,
   coerceBatchAllocationsDraft,
@@ -129,6 +130,7 @@ const defaultLineItem = {
   batch_allocations: [] as OutboundBatchAllocation[],
   batch_managed: false,
   serial_managed: false,
+  material_uuid: undefined as string | undefined,
   serial_numbers: undefined as string[] | undefined,
   aux_quantity: undefined,
   aux_unit: undefined,
@@ -412,6 +414,11 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     {},
   );
   const [batchOptionsLoadingKey, setBatchOptionsLoadingKey] = useState<string | null>(null);
+  const [serialOptionsByUuid, setSerialOptionsByUuid] = useState<
+    Record<string, InventoryPickOption[]>
+  >({});
+  const [serialOptionsLoadingUuid, setSerialOptionsLoadingUuid] = useState<string | null>(null);
+  const serialOptionsLoadingRef = useRef<Record<string, boolean>>({});
   const [splitLineIndex, setSplitLineIndex] = useState<number | null>(null);
   /** 编辑灌数时的明细行 id（提交时若 Form 未带回则按行序回填） */
   const editLineIdsRef = useRef<number[]>([]);
@@ -546,6 +553,34 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     formRef.current?.setFieldValue(['items', index, 'serial_numbers'], undefined);
   }, []);
 
+  const ensureSerialOptions = useCallback(async (materialUuid: string, selected?: string[]) => {
+    const uuid = String(materialUuid || '').trim();
+    if (!uuid || serialOptionsLoadingRef.current[uuid]) return;
+    if (serialOptionsByUuid[uuid]?.length) return;
+    serialOptionsLoadingRef.current[uuid] = true;
+    setSerialOptionsLoadingUuid(uuid);
+    try {
+      const opts = await loadInStockSerialOptions(uuid);
+      const merged = [...opts];
+      for (const sn of selected ?? []) {
+        const s = String(sn ?? '').trim();
+        if (s && !merged.some((o) => o.value === s)) {
+          merged.push({ value: s, label: s });
+        }
+      }
+      setSerialOptionsByUuid((prev) => ({ ...prev, [uuid]: merged }));
+    } catch {
+      const fallback = (selected ?? [])
+        .map((sn) => String(sn ?? '').trim())
+        .filter(Boolean)
+        .map((sn) => ({ value: sn, label: sn }));
+      setSerialOptionsByUuid((prev) => ({ ...prev, [uuid]: fallback }));
+    } finally {
+      serialOptionsLoadingRef.current[uuid] = false;
+      setSerialOptionsLoadingUuid((cur) => (cur === uuid ? null : cur));
+    }
+  }, [serialOptionsByUuid]);
+
   const resetForm = useCallback(() => {
     formRef.current?.resetFields();
     formRef.current?.setFieldsValue({
@@ -560,6 +595,9 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     });
     setBatchOptionsByKey({});
     setBatchOptionsLoadingKey(null);
+    setSerialOptionsByUuid({});
+    setSerialOptionsLoadingUuid(null);
+    serialOptionsLoadingRef.current = {};
     setSplitLineIndex(null);
     setEditDocumentCode('');
     editLineIdsRef.current = [];
@@ -705,6 +743,19 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                 ['items', index, 'serial_managed'],
                 !!material.serialManaged,
               );
+              const uuid = String(material.uuid ?? '').trim();
+              if (uuid) {
+                formRef.current?.setFieldValue(['items', index, 'material_uuid'], uuid);
+              }
+              if (
+                isMaterialSerialEntryEnabled(trackingFlags, !!material.serialManaged) &&
+                uuid
+              ) {
+                await ensureSerialOptions(
+                  uuid,
+                  Array.isArray(row.serial_numbers) ? row.serial_numbers : undefined,
+                );
+              }
             }
             if (
               whId > 0 &&
@@ -764,6 +815,15 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
             <AntForm.Item name={[index, 'material_name']} hidden>
               <Input />
             </AntForm.Item>
+            <AntForm.Item name={[index, 'material_uuid']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name={[index, 'serial_managed']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name={[index, 'serial_numbers']} hidden>
+              <Input />
+            </AntForm.Item>
             <UniMaterialSelect
               name={[index, 'material_id']}
               label=""
@@ -781,6 +841,8 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                   formRef.current?.setFieldValue(['items', index, 'warehouse_id'], undefined);
                   formRef.current?.setFieldValue(['items', index, 'warehouse_name'], '');
                   formRef.current?.setFieldValue(['items', index, 'batch_managed'], false);
+                  formRef.current?.setFieldValue(['items', index, 'serial_managed'], false);
+                  formRef.current?.setFieldValue(['items', index, 'material_uuid'], undefined);
                   return;
                 }
                 const mat = material as Material;
@@ -796,6 +858,10 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                   ['items', index, 'serial_managed'],
                   !!mat.serialManaged,
                 );
+                formRef.current?.setFieldValue(
+                  ['items', index, 'material_uuid'],
+                  String(mat.uuid ?? '').trim() || undefined,
+                );
                 formRef.current?.setFieldValue(['items', index, 'serial_numbers'], undefined);
                 const primaryWh = resolvePrimaryDefaultWarehouse(mat);
                 if (primaryWh) {
@@ -804,6 +870,10 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                   if (salesDeliveryCreateBatchLineEnabled(trackingFlags, !!mat.batchManaged)) {
                     void ensureBatchOptions(Number(mat.id), primaryWh.id, index);
                   }
+                }
+                const uuid = String(mat.uuid ?? '').trim();
+                if (isMaterialSerialEntryEnabled(trackingFlags, !!mat.serialManaged) && uuid) {
+                  void ensureSerialOptions(uuid);
                 }
                 void applySalesDocumentLineMaterialPricing(formRef.current, index, mat, {
                   asOfField: 'delivery_time',
@@ -990,14 +1060,23 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
               }
               const qty = Number(row?.delivery_quantity ?? 0);
               const sn = getFieldValue(['items', index, 'serial_numbers']);
+              const uuid = String(row?.material_uuid ?? '').trim();
+              const serials = Array.isArray(sn)
+                ? sn.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+                : [];
               return (
-                <SerialNumbersImportTrigger
-                  serials={Array.isArray(sn) ? sn : []}
-                  expectedCount={qty > 0 ? qty : undefined}
-                  materialLabel={row?.material_code || row?.material_name}
-                  onSerialsChange={(next) =>
+                <OutboundSerialPickerField
+                  value={serials}
+                  onChange={(next) =>
                     formRef.current?.setFieldValue(['items', index, 'serial_numbers'], next)
                   }
+                  options={uuid ? serialOptionsByUuid[uuid] ?? [] : []}
+                  maxCount={qty > 0 ? Math.round(qty) : undefined}
+                  loading={!!uuid && serialOptionsLoadingUuid === uuid}
+                  onOpenPicker={() => {
+                    if (uuid) void ensureSerialOptions(uuid, serials);
+                  }}
+                  materialLabel={String(row?.material_code || row?.material_name || '')}
                 />
               );
             }}
@@ -1115,8 +1194,11 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     batchOptionsLoadingKey,
     clearLineWarehouseDependents,
     ensureBatchOptions,
+    ensureSerialOptions,
     isEdit,
     quantityDecimals,
+    serialOptionsByUuid,
+    serialOptionsLoadingUuid,
     t,
     trackingFlags,
   ]);
@@ -1216,11 +1298,12 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         const serials = Array.isArray(it.serial_numbers)
           ? it.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
           : [];
-        if (serials.length !== qty) {
+        const required = Math.round(qty);
+        if (serials.length !== required) {
           throw new Error(
-            t('app.kuaizhizao.warehouseOutbound.confirm.serialCountMismatch', {
+            t('app.kuaizhizao.warehouseOutbound.entry.serialCountMismatch', {
               material: materialLabel,
-              expected: qty,
+              required,
               actual: serials.length,
             }),
           );

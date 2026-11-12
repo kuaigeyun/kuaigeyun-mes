@@ -447,7 +447,11 @@ async def execute_uni_audit_edit(
     payload: Dict[str, Any],
     comment: Optional[str] = None,
 ) -> Any:
-    entry = entry_by_entity_type(entity_type)
+    from core.services.approval.approval_audit_scope import resolve_audit_entry_for_entity
+
+    entry = await resolve_audit_entry_for_entity(
+        tenant_id, entity_type, entity_id
+    )
     if entry is None:
         raise ValidationError(f"实体 {entity_type} 未在任何 manifest.audit 中声明为可审核")
     handler = _EDIT_DISPATCH.get(entry.entity_type)
@@ -491,7 +495,11 @@ async def execute_uni_audit(
     if act not in UNI_AUDIT_ACTIONS:
         raise ValidationError(f"不支持的审核动作: {action}（仅 {', '.join(UNI_AUDIT_ACTIONS)}）")
 
-    entry = entry_by_entity_type(entity_type)
+    from core.services.approval.approval_audit_scope import resolve_audit_entry_for_entity
+
+    entry = await resolve_audit_entry_for_entity(
+        tenant_id, entity_type, entity_id
+    )
     if entry is None:
         raise ValidationError(f"实体 {entity_type} 未在任何 manifest.audit 中声明为可审核")
 

@@ -8,6 +8,11 @@ from typing import Any, Optional
 from infra.exceptions.exceptions import BusinessLogicError
 
 from apps.kuaizhizao.constants import is_submitted_status
+from apps.kuaizhizao.constants.rework_business_types import (
+    REWORK_BUSINESS_INVENTORY_VERIFY,
+    REWORK_BUSINESS_MULTI_SIGNOFF,
+)
+from apps.kuaizhizao.constants.rework_signoff_chain import SIGNOFF_FLOW_KEY
 from apps.kuaizhizao.services.document_action_policy.types import (
     ActionCapability,
     CAPABILITY_REASON_MESSAGES,
@@ -26,6 +31,7 @@ _CAPABILITY_CONTEXT_KEYS = frozenset({
     "has_completed_operation",
     "awaiting_route_decision",
     "verification_passed",
+    "has_operation_links",
 })
 
 _REVIEW_APPROVED = frozenset({"审核通过", "已通过", "已审核", "approved", "通过", "APPROVED"})
@@ -73,6 +79,18 @@ def _review_editable(review_status: Any) -> bool:
     return raw in {"", "草稿", "draft", "DRAFT"} or _review_rejected(review_status)
 
 
+def _signoff_flow_active(record: Any) -> bool:
+    """会签部门链已发起且未关闭：各部门仍须填报（含领导审批通过之后）。"""
+    payload = getattr(record, "extension_payload", None) or {}
+    if not isinstance(payload, dict):
+        return False
+    flow = payload.get(SIGNOFF_FLOW_KEY)
+    if not isinstance(flow, dict):
+        return False
+    key = _norm(flow.get("current_node_key"))
+    return bool(key) and key != "closed"
+
+
 def derive_rework_order_capabilities(
     record: Any,
     *,
@@ -81,6 +99,7 @@ def derive_rework_order_capabilities(
     has_completed_operation: bool = False,
     awaiting_route_decision: bool = False,
     verification_passed: bool = False,
+    has_operation_links: bool = False,
 ) -> ReworkOrderCapabilities:
     status = _norm(getattr(record, "status", None))
     review = getattr(record, "review_status", None)
@@ -89,12 +108,17 @@ def derive_rework_order_capabilities(
     verification_required = bool(getattr(record, "verification_required", False))
     is_terminal = status in _TERMINAL
     is_draft = status == "draft"
-    is_signoff = business_type in ("multi_signoff", "inventory_verify")
+    is_signoff = business_type in (REWORK_BUSINESS_MULTI_SIGNOFF, REWORK_BUSINESS_INVENTORY_VERIFY)
+    is_multi_signoff = business_type == REWORK_BUSINESS_MULTI_SIGNOFF
     review_committed = is_submitted_status(review)
     editable_review = _review_editable(review)
+    # 部门链进行中允许保存本节点字段；不能只认 SUBMITTED，否则领导通过后计划/仓库无法填报
+    signoff_dept_fill = is_signoff and is_draft and _signoff_flow_active(record)
 
-    update_allowed = is_draft and not review_committed and editable_review
-    if review_committed:
+    update_allowed = (is_draft and not review_committed and editable_review) or signoff_dept_fill
+    if signoff_dept_fill:
+        update_reason = None
+    elif review_committed:
         update_reason = "rework_order.update.submitted"
     elif not update_allowed:
         update_reason = "rework_order.update.not_draft"
@@ -147,21 +171,35 @@ def derive_rework_order_capabilities(
         approve_cap = _cap(False, "rework_order.approve.not_pending")
         revoke_cap = _cap(False, "rework_order.revoke_approval.not_allowed")
 
-    # 简化执行：草稿可下达；会签型/库存验证：草稿且审核通过后可下达
-    if is_signoff:
-        release_allowed = is_draft and _review_approved(review)
-        release_reason = (
-            None
-            if release_allowed
-            else (
-                "rework_order.release.awaiting_approval"
-                if is_draft
-                else "rework_order.release.not_draft"
-            )
-        )
+    # 多部门会签：走工作台/会签链，不提供宿主工序路线「下达」
+    # 库存验证：审核通过且已配置工序路线后可下达
+    # 简化执行：草稿且已配置工序路线（通常来自原工单）可下达
+    if is_multi_signoff:
+        release_allowed = False
+        release_reason = "rework_order.release.signoff_workflow"
+    elif business_type == REWORK_BUSINESS_INVENTORY_VERIFY:
+        if not is_draft:
+            release_allowed = False
+            release_reason = "rework_order.release.not_draft"
+        elif not _review_approved(review):
+            release_allowed = False
+            release_reason = "rework_order.release.awaiting_approval"
+        elif not has_operation_links:
+            release_allowed = False
+            release_reason = "rework_order.release.no_route"
+        else:
+            release_allowed = True
+            release_reason = None
     else:
-        release_allowed = is_draft
-        release_reason = "rework_order.release.not_draft" if not release_allowed else None
+        if not is_draft:
+            release_allowed = False
+            release_reason = "rework_order.release.not_draft"
+        elif not has_operation_links:
+            release_allowed = False
+            release_reason = "rework_order.release.no_route"
+        else:
+            release_allowed = True
+            release_reason = None
     release_cap = _cap(release_allowed, release_reason)
 
     execute_allowed = status in ("released", "in_progress") and not awaiting_route_decision

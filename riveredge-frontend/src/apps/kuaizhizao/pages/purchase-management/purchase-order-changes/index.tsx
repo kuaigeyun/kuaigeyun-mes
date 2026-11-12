@@ -4,7 +4,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { rowActionKind } from '../../../../../components/uni-action';
+import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
 import { useSearchParams } from 'react-router-dom';
 import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormTextArea } from '@ant-design/pro-components';
 import { App, Alert, Button, Descriptions, Form, Space, Typography } from 'antd';
@@ -64,6 +64,7 @@ import {
   revokePurchaseOrderChange,
   submitPurchaseOrderChange,
   submitPurchaseOrderChangeForReview,
+  unapplyPurchaseOrderChange,
   updatePurchaseOrderChange,
   withdrawPurchaseOrderChange,
   type PurchaseOrderChange,
@@ -478,7 +479,9 @@ const PurchaseOrderChangesPage: React.FC = () => {
       (row.audit?.allowed_actions ?? []).includes('submit_review'),
     );
     const canSubmitReview = purchaseOrderChangePerms.canAction?.('submit') ?? false;
+    const canExecute = purchaseOrderChangePerms.canAction?.('execute') ?? false;
     const submitRows = selectedChangesForBatch.filter((row) => capOn(row, 'submit'));
+    const withdrawApplyRows = selectedChangesForBatch.filter((row) => capOn(row, 'withdraw_apply'));
     const submitDisabled =
       selectedChangesForBatch.length > 0 && (!canPerm('submit') || submitRows.length === 0);
     return {
@@ -528,6 +531,26 @@ const PurchaseOrderChangesPage: React.FC = () => {
       audit: [
         item('approve', 'approve', t('components.uniAction.audit'), 'approve', selectedChangesForBatch.filter((row) => capOn(row, 'approve'))),
         item('withdraw-review', 'withdraw', t('app.kuaizhizao.purchaseOrderChange.toolbar.withdrawReview'), 'withdraw_submit', pendingRows),
+        {
+          key: 'withdraw-apply',
+          label: t('app.kuaizhizao.purchaseOrderChange.toolbar.withdrawApply'),
+          disabled:
+            selectedChangesForBatch.length > 0 && !(canExecute && withdrawApplyRows.length > 0),
+          onClick: (keys: React.Key[]) =>
+            runCapabilityBatchLoop({
+              keys,
+              records: withdrawApplyRows,
+              capabilityKey: 'withdraw_apply',
+              permAllowed: canExecute,
+              notAllowedMessage: t(
+                'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.withdraw_apply.not_applied',
+              ),
+              onRun: (id) => unapplyPurchaseOrderChange(id),
+              message,
+              t,
+              onSuccess: handlePurchaseOrderChangeAuditBatchSuccess,
+            }),
+        },
         item('revoke', 'revoke', t('app.kuaizhizao.purchaseOrderChange.toolbar.revoke'), 'revoke_approval', selectedChangesForBatch.filter((row) => capOn(row, 'revoke_approval'))),
       ] satisfies UniBatchMenuItem[],
     };
@@ -815,6 +838,9 @@ const PurchaseOrderChangesPage: React.FC = () => {
           const canApply =
             record.capabilities?.apply?.allowed === true &&
             (purchaseOrderChangePerms.canAction?.('execute') ?? false);
+          const canWithdrawApply =
+            record.capabilities?.withdraw_apply?.allowed === true &&
+            (purchaseOrderChangePerms.canAction?.('execute') ?? false);
           return [
             <Button {...rowActionKind('read')} key="view" onClick={() => openDetail(record)}>
               {t('common.detail')}
@@ -841,6 +867,26 @@ const PurchaseOrderChangesPage: React.FC = () => {
                 }}
               >
                 {t('app.kuaizhizao.purchaseOrderChange.applyConfirm')}
+              </Button>
+            ) : null,
+            canWithdrawApply ? (
+              <Button
+                {...rowActionKind('revoke')}
+                {...rowActionLabelKeep()}
+                key="withdraw-apply"
+                type="link"
+                size="small"
+                onClick={async () => {
+                  try {
+                    await unapplyPurchaseOrderChange(record.id!);
+                    message.success(t('app.kuaizhizao.purchaseOrderChange.unapplySuccess'));
+                    reloadTable();
+                  } catch (e: unknown) {
+                    message.error(getApiErrorMessage(e) || t('common.operationFailed'));
+                  }
+                }}
+              >
+                {t('app.kuaizhizao.purchaseOrderChange.toolbar.withdrawApply')}
               </Button>
             ) : null,
           ];
@@ -1153,6 +1199,24 @@ const PurchaseOrderChangesPage: React.FC = () => {
                   }}
                 >
                   {t('app.kuaizhizao.purchaseOrderChange.applyConfirm')}
+                </Button>
+              ) : null}
+              {detail.capabilities?.withdraw_apply?.allowed &&
+              purchaseOrderChangePerms.canAction?.('execute') ? (
+                <Button
+                  onClick={async () => {
+                    try {
+                      await unapplyPurchaseOrderChange(detail.id!);
+                      messageApi.success(t('app.kuaizhizao.purchaseOrderChange.unapplySuccess'));
+                      reloadTable();
+                      setChangeTrackingRefreshKey((k) => k + 1);
+                      setDetail(await getPurchaseOrderChange(detail.id!));
+                    } catch (e: any) {
+                      messageApi.error(e?.message || t('common.operationFailed'));
+                    }
+                  }}
+                >
+                  {t('app.kuaizhizao.purchaseOrderChange.toolbar.withdrawApply')}
                 </Button>
               ) : null}
               <UniWorkflowActions {...rowActionKind('skip')}

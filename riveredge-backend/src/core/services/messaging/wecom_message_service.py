@@ -178,7 +178,7 @@ def build_approval_pending_template_card(
     link = str(url or "").strip()
     return {
         "card_type": "button_interaction",
-        "source": {"desc": "审批待办", "desc_color": 0},
+        "source": {"desc": "待审批", "desc_color": 2},
         "main_title": {
             "title": (title or "待审批")[:36],
             "desc": (description or "")[:44],
@@ -206,15 +206,19 @@ def build_approval_invalidated_template_card(
 ) -> dict[str, Any]:
     """撤回/结束后的文本通知卡（替换原可回调卡）。"""
     link = str(url or "").strip()
+    label = (status_label or "已处理")[:16]
     card: dict[str, Any] = {
         "card_type": "text_notice",
-        "source": {"desc": "审批待办", "desc_color": 0},
+        "source": {"desc": label, "desc_color": 3},
         "main_title": {
-            "title": (f"{status_label}：{title}" if title else status_label)[:36],
-            "desc": (description or "此待办已失效")[:44],
+            "title": (f"【{label}】" + (title or "审批待办"))[:36],
+            "desc": (description or "此待办已处理，无需再操作")[:44],
         },
-        "sub_title_text": (description or "此待办已失效")[:160],
+        "sub_title_text": (description or "此待办已处理，无需再操作")[:160],
         "task_id": task_id[:128],
+        "horizontal_content_list": [
+            {"type": 0, "keyname": "状态", "value": label},
+        ],
         "card_action": {"type": 1, "url": link[:2048]} if link else {"type": 1, "url": "https://work.weixin.qq.com"},
     }
     return card

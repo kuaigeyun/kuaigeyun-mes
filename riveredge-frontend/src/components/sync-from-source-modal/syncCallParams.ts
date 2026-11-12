@@ -110,6 +110,21 @@ export function resolveCallPageSize(body: Record<string, unknown> | undefined, f
   return Math.min(Math.trunc(size), 5000);
 }
 
+/** 苍穹仓库仓位关系 query：须按仓库编码分批，禁止走物料编码填充。 */
+export function isWarehouseLocationReferenceApi(
+  apiMeta?: string | { path?: string; code?: string },
+): boolean {
+  const hint =
+    typeof apiMeta === 'string'
+      ? apiMeta.toLowerCase()
+      : `${apiMeta?.path || ''} ${apiMeta?.code || ''}`.toLowerCase().replace(/\\/g, '/');
+  return (
+    hint.includes('bd_warelocareference') ||
+    hint.includes('query_warelocareference') ||
+    hint.includes('warelocareference')
+  );
+}
+
 /** 批量填入请求体时，每批写入的编码个数（仓库仓位关系须单仓调用） */
 export function resolveBatchFillChunkSize(
   body: Record<string, unknown> | undefined,
@@ -121,7 +136,10 @@ export function resolveBatchFillChunkSize(
     typeof apiMeta === 'string'
       ? apiMeta.toLowerCase()
       : `${apiMeta?.path || ''} ${apiMeta?.code || ''}`.toLowerCase();
-  if (path.includes('warehouse_number') && hint.includes('bd_warelocareference')) {
+  if (
+    path.includes('warehouse_number') &&
+    (hint.includes('bd_warelocareference') || isWarehouseLocationReferenceApi(apiMeta))
+  ) {
     return 1;
   }
   return resolveCallPageSize(body);

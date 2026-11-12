@@ -8309,6 +8309,16 @@ sync_web_dist_from_repo() {
 
 cmd_install_web_dist_repo() {
     sync_web_dist_from_repo || return 1
+    # 蓝绿开启时 Caddy 根是 dist-live（或槽位）；必须同步槽位+刷新 live，否则只装 dist 线上仍旧
+    if bg_enabled; then
+        bg_sync_all_frontend_slots_from_dist || return 1
+    fi
+    # 未开蓝绿时若残留普通目录 dist-live，Caddy 仍可能读它 → 与刚装的 dist 脱节
+    if ! bg_enabled && [ -d "$FRONTEND_DIR/dist-live" ] && [ ! -L "$FRONTEND_DIR/dist-live" ]; then
+        log_warn "检测到非符号链接的 dist-live，覆盖为当前 dist（避免 Caddy 读旧包）"
+        find "$FRONTEND_DIR/dist-live" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+        cp -a "$FRONTEND_DIR/dist/." "$FRONTEND_DIR/dist-live/" || true
+    fi
     log_ok "Web dist 源仓已同步并安装"
 }
 

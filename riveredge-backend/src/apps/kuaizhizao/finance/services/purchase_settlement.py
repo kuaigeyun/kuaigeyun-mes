@@ -167,6 +167,36 @@ def purchase_order_line_print_inclusive_amount(
     return quantize_business_amount(incl, amount_places)
 
 
+def purchase_order_line_print_inclusive_unit_price(
+    order: Any,
+    item: Any,
+    *,
+    price_places: int = 4,
+    amount_places: int = 2,
+) -> Decimal | None:
+    """打印用行含税单价。含税价类只认 display_unit_price；未税价类用行含税金额÷数量。"""
+    from core.utils.price_precision import quantize_business_price
+
+    qty = Decimal(str(getattr(item, "ordered_quantity", 0) or 0))
+    stored_unit = Decimal(str(getattr(item, "unit_price", 0) or 0))
+    display_raw = getattr(item, "display_unit_price", None)
+    header_price_type = str(getattr(order, "price_type", None) or "tax_exclusive")
+    if header_price_type == "tax_inclusive":
+        if display_raw is None:
+            if qty > 0 and stored_unit > 0:
+                return None
+            return Decimal("0")
+        return quantize_business_price(Decimal(str(display_raw)), price_places)
+    incl = purchase_order_line_print_inclusive_amount(
+        order, item, amount_places=amount_places
+    )
+    if incl is None:
+        return None
+    if qty <= 0:
+        return Decimal("0")
+    return quantize_business_price(incl / qty, price_places)
+
+
 def purchase_order_header_out_of_sync(
     order: Any,
     *,

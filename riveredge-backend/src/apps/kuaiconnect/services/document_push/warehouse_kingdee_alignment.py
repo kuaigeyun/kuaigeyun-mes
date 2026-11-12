@@ -105,8 +105,8 @@ async def _latest_push_log(
     return None, None
 
 
-async def list_inventory_pull_blockers(tenant_id: int) -> List[str]:
-    """列出禁止用金蝶即时库存覆盖本地批次的单据。"""
+async def list_inventory_pull_blocker_records(tenant_id: int) -> List[Dict[str, Any]]:
+    """列出禁止灌库存的单据（结构化，供强一致编排与运维脚本使用）。"""
     from apps.kuaizhizao.models.document_relation import DocumentRelation
     from apps.kuaizhizao.models.finished_goods_receipt import FinishedGoodsReceipt
     from apps.kuaizhizao.models.other_inbound import OtherInbound
@@ -125,7 +125,7 @@ async def list_inventory_pull_blockers(tenant_id: int) -> List[str]:
     }
     biz = await BusinessConfigService().get_business_config(tenant_id)
     warehouse = (biz.get("parameters") or {}).get("warehouse") or {}
-    reasons: List[str] = []
+    records: List[Dict[str, Any]] = []
     for source_type, posted_statuses, target_type, config_key, label in _TRACKED:
         raw = warehouse.get(config_key)
         enabled = bool(raw.get("enabled")) if isinstance(raw, dict) else False
@@ -160,5 +160,25 @@ async def list_inventory_pull_blockers(tenant_id: int) -> List[str]:
                 last_status=last_status,
             )
             if reason:
-                reasons.append(reason)
-    return reasons
+                records.append(
+                    {
+                        "reason": reason,
+                        "label": label,
+                        "code": code,
+                        "source_type": source_type,
+                        "source_id": int(row.id),
+                        "target_type": target_type,
+                        "config_key": config_key,
+                        "posted": posted,
+                        "has_relation": has_relation,
+                        "last_push_kind": last_kind,
+                        "last_push_status": last_status,
+                    }
+                )
+    return records
+
+
+async def list_inventory_pull_blockers(tenant_id: int) -> List[str]:
+    """列出禁止用金蝶即时库存覆盖本地批次的单据。"""
+    records = await list_inventory_pull_blocker_records(tenant_id)
+    return [str(r.get("reason") or "") for r in records]

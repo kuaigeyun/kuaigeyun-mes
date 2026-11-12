@@ -122,6 +122,8 @@ async def test_invalidate_uses_button_replace_for_template_card():
 
     assert n == 1
     upd.assert_awaited()
+    upd_kwargs = upd.await_args.kwargs
+    assert upd_kwargs.get("template_card") is not None
     assert row.status == "updated"
     assert row.response_code is None
 

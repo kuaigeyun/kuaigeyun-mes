@@ -211,7 +211,7 @@ bg_get_frontend_root_for_caddy() {
 }
 
 bg_sync_all_frontend_slots_from_dist() {
-    local slot src dest
+    local slot src dest live active_fe
     src="$FRONTEND_DIR/dist"
     [ -f "$src/index.html" ] || { log_error "缺少 $src/index.html"; return 1; }
     [ -f "$src/login.html" ] || { log_error "缺少 $src/login.html"; return 1; }
@@ -223,7 +223,30 @@ bg_sync_all_frontend_slots_from_dist() {
         mkdir -p "$dest"
         cp -a "$src/." "$dest/"
     done
-    log_ok "蓝绿前端槽位已从 Git dist 同步"
+    # Caddy 根是 dist-live。Windows 上 ln -s 常失败，dist-live 会变成普通目录；
+    # 只更新 dist / dist-blue / dist-green 时线上仍读旧 dist-live（更新日志停住的真因）。
+    live="$(bg_frontend_live_link)"
+    active_fe="$(bg_state_get frontend_slot 2>/dev/null || bg_active_slot)"
+    dest="$(bg_frontend_slot_dir "$active_fe")"
+    if [ -L "$live" ]; then
+        ln -sfn "$dest" "$live" || true
+    elif [ -d "$live" ]; then
+        log_warn "dist-live 不是符号链接，正在把 dist-${active_fe} 覆盖进 dist-live（供 Caddy 立即读到）"
+        find "$live" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+        cp -a "$dest/." "$live/" || {
+            log_error "同步 dist-live 失败"
+            return 1
+        }
+    else
+        if ! ln -sfn "$dest" "$live" 2>/dev/null; then
+            mkdir -p "$live"
+            cp -a "$dest/." "$live/" || {
+                log_error "创建 dist-live 失败"
+                return 1
+            }
+        fi
+    fi
+    log_ok "蓝绿前端槽位已从 Git dist 同步（含 dist-live）"
 }
 
 bg_prepare_frontend_inactive() {

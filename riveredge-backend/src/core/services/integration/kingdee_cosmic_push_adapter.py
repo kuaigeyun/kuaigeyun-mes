@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from core.models.integration_config import IntegrationConfig
 from core.services.integration.connector_request import resolve_connector_request
@@ -260,7 +260,57 @@ _IM_BILL_QUERY_PATH: Dict[str, str] = {
     "im_saloutbill": "kapi/v2/im/im_saloutbill/query",
     "im_otheroutbill": "kapi/v2/im/im_otheroutbill/query",
     "im_otherinbill": "kapi/v2/im/im_otherinbill/query",
+    "im_surplusbill": "kapi/v2/im/im_surplusbill/query",
+    "im_deficitbill": "kapi/v2/im/im_deficitbill/query",
 }
+
+
+def _first_query_row(response: Any) -> Optional[Dict[str, Any]]:
+    if not isinstance(response, dict):
+        return None
+    data = response.get("data")
+    if not isinstance(data, dict):
+        return None
+    rows = data.get("rows")
+    if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+        return rows[0]
+    # 部分环境详情 query 直接回单对象
+    if data.get("id") is not None or data.get("billno") is not None:
+        return data
+    return None
+
+
+def normalize_kingdee_im_billstatus(raw: Any) -> str:
+    """开放平台 billstatus：A 暂存 / B 已提交 / C 已审核。"""
+    text = str(raw or "").strip().upper()
+    if text in {"A", "B", "C"}:
+        return text
+    return ""
+
+
+async def query_kingdee_cosmic_bill_by_billno(
+    connection: IntegrationConfig,
+    *,
+    form_id: str,
+    bill_no: str,
+    timeout: float = 30.0,
+) -> Optional[Dict[str, Any]]:
+    """按 billno 查仓穹库存单：返回首行（含 id / billstatus / billentry）。无单返回 None。"""
+    path = _IM_BILL_QUERY_PATH.get(str(form_id or "").strip())
+    bill = str(bill_no or "").strip()
+    if not path or not bill:
+        return None
+    adapter = KingdeeCosmicPushAdapter()
+    response = await adapter.call_direct(
+        connection,
+        path,
+        {"data": {"billno": bill}},
+        timeout=timeout,
+    )
+    ok, _ = extract_cosmic_response_status(response)
+    if not ok:
+        return None
+    return _first_query_row(response)
 
 
 async def resolve_kingdee_cosmic_bill_id_by_billno(
@@ -271,31 +321,36 @@ async def resolve_kingdee_cosmic_bill_id_by_billno(
     timeout: float = 30.0,
 ) -> int:
     """Save 未回内码时，用开放平台 query 按 billno 取 id，供 batchSubmit/batchAudit。"""
-    path = _IM_BILL_QUERY_PATH.get(str(form_id or "").strip())
-    bill = str(bill_no or "").strip()
-    if not path or not bill:
-        return 0
-    adapter = KingdeeCosmicPushAdapter()
-    response = await adapter.call_direct(
-        connection,
-        path,
-        {"data": {"billno": bill}},
-        timeout=timeout,
+    row = await query_kingdee_cosmic_bill_by_billno(
+        connection, form_id=form_id, bill_no=bill_no, timeout=timeout
     )
-    ok, _ = extract_cosmic_response_status(response)
-    if not ok or not isinstance(response, dict):
+    if not row:
         return 0
-    data = response.get("data")
-    if not isinstance(data, dict):
-        return 0
-    rows = data.get("rows")
-    if not (isinstance(rows, list) and rows and isinstance(rows[0], dict)):
-        return 0
-    raw_id = rows[0].get("id")
+    raw_id = row.get("id")
     try:
         return int(str(raw_id).strip())
     except (TypeError, ValueError):
         return 0
+
+
+def kingdee_im_revoke_slots_for_billstatus(
+    billstatus: str,
+    *,
+    include_delete: bool,
+) -> List[str]:
+    """按 billstatus 编排反审/撤销/删除；未知状态走全链以防漏步。"""
+    status = normalize_kingdee_im_billstatus(billstatus)
+    slots: List[str] = []
+    if status == "A":
+        pass
+    elif status == "B":
+        slots.append("unsubmit")
+    else:
+        # C 或未知：全链
+        slots.extend(["withdraw", "unsubmit"])
+    if include_delete:
+        slots.append("delete")
+    return slots
 
 
 def _safe_json(resp: Any) -> Any:

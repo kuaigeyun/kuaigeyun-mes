@@ -66,6 +66,7 @@ import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import {
   UniPullQueryModal,
+  isPullOpenLineSelectable,
   isPullableScope,
   renderPullCapabilityTag,
   toUniPullQueryHttpParams,
@@ -855,10 +856,6 @@ const PurchaseReturnsPage: React.FC = () => {
     [t],
   );
 
-  const isPullLineSelectable = useCallback(
-    (record: { remaining_quantity?: number }) => Number(record.remaining_quantity ?? 0) > 0,
-    [],
-  );
 
   const pullFromPurchaseOrderQuery = useUniPullQuery<PurchaseReturnPullLine>({
     rowKey: 'id',
@@ -914,9 +911,9 @@ const PurchaseReturnsPage: React.FC = () => {
         return { data: [], total: 0 };
       }
     },
-    isRowDisabled: (record) => !isPullLineSelectable(record),
+    isRowDisabled: (record) => !isPullOpenLineSelectable(record),
     onConfirm: async (_keys, rows) => {
-      const selectedRows = rows.filter((row) => isPullLineSelectable(row));
+      const selectedRows = rows.filter((row) => isPullOpenLineSelectable(row));
       const selectedIds = selectedRows.map((row) => Number(row.id)).filter((id) => id > 0);
       if (!selectedIds.length) {
         messageApi.warning(t('app.kuaizhizao.purchaseReturn.pull.selectLinesFirst'));
@@ -1162,9 +1159,9 @@ const PurchaseReturnsPage: React.FC = () => {
         return { data: [], total: 0 };
       }
     },
-    isRowDisabled: (record) => !isPullLineSelectable(record),
+    isRowDisabled: (record) => !isPullOpenLineSelectable(record),
     onConfirm: async (_keys, rows) => {
-      const selectedRows = rows.filter((row) => isPullLineSelectable(row));
+      const selectedRows = rows.filter((row) => isPullOpenLineSelectable(row));
       const selectedIds = selectedRows.map((row) => Number(row.id)).filter((id) => id > 0);
       if (!selectedIds.length) {
         messageApi.warning(t('app.kuaizhizao.purchaseReturn.pull.selectLinesFirst'));
@@ -2649,7 +2646,7 @@ const PurchaseReturnsPage: React.FC = () => {
         align: 'center',
         render: (_: unknown, record: PurchaseReturnPullLine) =>
           renderPullCapabilityTag(
-            Number(record.remaining_quantity ?? 0) > 0,
+            isPullOpenLineSelectable(record),
             t('app.kuaizhizao.purchaseReturn.pull.canCreate'),
             t('app.kuaizhizao.purchaseRequisition.pull.cannotCreate'),
           ),
@@ -2825,7 +2822,7 @@ const PurchaseReturnsPage: React.FC = () => {
         align: 'center',
         render: (_: unknown, record: PurchaseReceiptReturnPullLine) =>
           renderPullCapabilityTag(
-            Number(record.remaining_quantity ?? 0) > 0,
+            isPullOpenLineSelectable(record),
             t('app.kuaizhizao.purchaseReturn.pull.canCreate'),
             t('app.kuaizhizao.purchaseRequisition.pull.cannotCreate'),
           ),

@@ -172,6 +172,10 @@ export type PurchaseRequisitionPullLine = {
   id: number;
   requisition_id: number;
   requisition_code?: string;
+  /** 来源申请主状态（「全部」分段展示） */
+  requisition_status?: string | null;
+  /** 是否允许下推采购订单/询价（与 capabilities 一致） */
+  can_push?: boolean;
   /** 单据日期（申请日期）YYYY-MM-DD */
   document_date?: string | null;
   /** 申请日期 YYYY-MM-DD */

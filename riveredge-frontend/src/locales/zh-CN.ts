@@ -2751,10 +2751,14 @@ export default {
   'components.syncFromSource.warehouseNumberRequiredForPreview':
     '苍穹仓库仓位关系接口要求 data.warehouse_number：请编辑参数填入仓库编码，或启用下方批量填入并加载本系统仓库编码',
   'components.syncFromSource.warehouseFillTitle': '用本系统仓库编码分批调用',
+  'components.syncFromSource.warehouseFillEnable': '启用仓库编码分批',
   'components.syncFromSource.warehouseFillEnableHint':
-    '开启后按本地仓库编码逐个填入 data.warehouse_number 拉取关系；预览与正式同步均需要。',
+    '开启后按本地仓库编码逐个填入 data.warehouse_number 拉取关系；预览与正式同步均需要。仓位关系接口不要用物料编码填充。',
   'components.syncFromSource.warehouseFillHint':
     '苍穹按单仓查询；加载本系统仓库编码后，将逐个填入 data.warehouse_number 拉取关系。',
+  'components.syncFromSource.warehouseFillPathPlaceholder':
+    '选择要填入的参数，如 data.warehouse_number',
+  'components.syncFromSource.warehouseCodeFilter': '筛选仓库编码后删除',
   'components.syncFromSource.loadWarehouseCodes': '查询本系统仓库编码',
   'components.syncFromSource.warehouseCodesEmpty': '本系统暂无可用仓库编码，请先同步仓库',
   'components.syncFromSource.warehouseCodesLoadFailed': '查询仓库编码失败',
@@ -4151,6 +4155,90 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+'pages.dashboard.updateLog.entries.kingdee-avb-precheck-composite-location-r01.title':
+    '出库确认金蝶可用预检按库位名称匹配',
+  'pages.dashboard.updateLog.entries.kingdee-avb-precheck-composite-location-r01.description':
+    '本地库位编码常为「仓库_仓位」复合码，与金蝶仓位不一致；预检改为读取库位名称（如 0600、无货架）对金蝶 location 汇总可用量，禁止解析编码字符串。',
+'pages.dashboard.updateLog.entries.sales-delivery-edit-serial-picker-r01.title':
+    '销售出库编辑序列号改为从在库选择',
+  'pages.dashboard.updateLog.entries.sales-delivery-edit-serial-picker-r01.description':
+    '序列号管控物料更新时须按数量选齐在库序列号；修正错误文案 key，序列号列对齐出库 Hub 从库存勾选，不再用导入框导致无法更新且只显示英文 key。',
+'pages.dashboard.updateLog.entries.other-outbound-edit-keep-line-id-r01.title':
+    '其他出库编辑改库位不再误报新增明细',
+  'pages.dashboard.updateLog.entries.other-outbound-edit-keep-line-id-r01.description':
+    '编辑其他出库单时明细行 id 未注册进表单，改库位保存会丢失行 id，被当成增行拦截。现对齐销售出库：隐藏注册 id 并保留灌数快照，只改库位可正常保存。',
+'pages.dashboard.updateLog.entries.warelocareference-no-material-fill-r01.title':
+    '仓库仓位关系同步改为仓库编码分批',
+  'pages.dashboard.updateLog.entries.warelocareference-no-material-fill-r01.description':
+    '来源设置识别苍穹仓库仓位关系接口后，展示「仓库编码分批」而非物料编码填充；按 data.warehouse_number 拉取关系。',
+'pages.dashboard.updateLog.entries.inventory-sync-location-invtype-sum-r01.title':
+    '即时库存同步按库位落账并合并库存类型',
+  'pages.dashboard.updateLog.entries.inventory-sync-location-invtype-sum-r01.description':
+    '金蝶同行常按仓位与库存类型（普通/赠品）拆行；同步须映射库位，且同物料同仓同位多行数量累加，避免后写 0 覆盖赠品可用量导致本系统即时库存为空。',
+'pages.dashboard.updateLog.entries.mobile-purchase-requisition-submit-review-r01.title':
+    '手机采购申请分拆提交与提交审核',
+  'pages.dashboard.updateLog.entries.mobile-purchase-requisition-submit-review-r01.description':
+    '企微新建页增加「提交」「提交审核」，与 PC 单据流一致；已提交单在详情可继续点提交审核进入待审核，无需回电脑端操作。',
+'pages.dashboard.updateLog.entries.warehouse-kingdee-outbound-avb-precheck-r01.title':
+    '出库确认前预检金蝶可用量',
+  'pages.dashboard.updateLog.entries.warehouse-kingdee-outbound-avb-precheck-r01.description':
+    '销售出库、其它出库、生产领料在确认且会外推金蝶时，先调用 getInventoryAvbQty 比对金蝶可用量；不足则中止确认，并分别提示本系统可用与金蝶可用。须在即时库存来源配置余额查询接口。',
+'pages.dashboard.updateLog.entries.warehouse-kingdee-confirm-push-rollback-r01.title':
+    '仓储确认外推金蝶失败将撤回本地过账',
+  'pages.dashboard.updateLog.entries.warehouse-kingdee-confirm-push-rollback-r01.description':
+    '销售出库、采购入库、成品入库、生产领料在确认时若外推金蝶失败，与其它出入库一致自动撤回本地过账并报错；销售与采购在金蝶外推成功后再生成应收或应付，避免账面分叉。',
+'pages.dashboard.updateLog.entries.po-print-totals-no-excl-amount-r01.title':
+    '采购订单打印合计不再显示未税总金额',
+  'pages.dashboard.updateLog.entries.po-print-totals-no-excl-amount-r01.description':
+    '合计行只保留总数量与含税金额，去掉未税「总金额」，避免与价税合计并列造成误解。',
+'pages.dashboard.updateLog.entries.po-print-no-header-buyer-font-r01.title':
+    '采购订单打印去掉表头采购员并平衡字号',
+  'pages.dashboard.updateLog.entries.po-print-no-header-buyer-font-r01.description':
+    '基本信息不再重复采购员（签核栏仍带出）；标题、正文、明细、签核字号统一到可读层级，避免标题过大、表体过小。',
+'pages.dashboard.updateLog.entries.po-print-qty-incl-unit-amount-r01.title':
+    '采购订单打印改为数量、含税单价、含税金额',
+  'pages.dashboard.updateLog.entries.po-print-qty-incl-unit-amount-r01.description':
+    '采购订单打印明细默认展示数量、含税单价、含税金额；含税单价按录入价/价税规则带出，不再把未税单价当打印主列。首次打印会升级存量模板。',
+'pages.dashboard.updateLog.entries.print-sign-purchaser-auditor-r01.title':
+    '已审核单据打印自动带出采购人与审核人',
+  'pages.dashboard.updateLog.entries.print-sign-purchaser-auditor-r01.description':
+    '采购订单等打印模板签核栏不再只留空白下划线；已审核单据打印时自动带出采购员/采购人与审核人姓名。首次打印或加载打印预设时会升级存量模板。',
+'pages.dashboard.updateLog.entries.print-pdf-chromium-cli-r01.title':
+    '保存为 PDF 改为 Chromium 命令行出稿，修复线上长期 Target crashed',
+  'pages.dashboard.updateLog.entries.print-pdf-chromium-cli-r01.description':
+    '生产机自 10 月底起 Playwright CDP printToPDF 对空白页也会失败；同二进制 --print-to-pdf 稳定。打印改为命令行出稿，子进程 TMP 固定 /tmp，避免被 Playwright 临时目录改写后共享内存挂死。纸张仍跟模板 @page。',
+'pages.dashboard.updateLog.entries.defect-rework-qty-from-inspection-r01.title':
+    '过程检验登记不合格返工不再误报可返工为0',
+  'pages.dashboard.updateLog.entries.defect-rework-qty-from-inspection-r01.description':
+    '从过程或成品检验创建不合格品并选返工时，可返工数量按该检验单不合格扣减已挂返工占用，与登记额度一致。不再用简易质检下常为0的工序报工不合格去拦截。',
+'pages.dashboard.updateLog.entries.inspection-criteria-supplement-display-r02.title':
+    '检验方案项按检验方法与补充说明两行展示',
+  'pages.dashboard.updateLog.entries.inspection-criteria-supplement-display-r02.description':
+    '来料检验等执行页方案项改为两行：检验方法、合格标准补充说明，字色加深且不加粗，避免补充要求埋在浅灰小字里。',
+'pages.dashboard.updateLog.entries.inspection-criteria-supplement-display-r01.title':
+    '来料检验等执行页显示合格标准补充说明',
+  'pages.dashboard.updateLog.entries.inspection-criteria-supplement-display-r01.description':
+    '检验步骤展示合格标准时，会拼接方案中填写的合格标准补充说明。来料检验等执行页与方案步骤列表都能看到补充文字，不再只显示自动生成的规格文案。',
+'pages.dashboard.updateLog.entries.quality-exception-responsible-person-id-r01.title':
+    '质量异常纠正保存责任人不再报整数校验错误',
+  'pages.dashboard.updateLog.entries.quality-exception-responsible-person-id-r01.description':
+    '处理质量异常选择责任人时，表单改为用用户 UUID 绑定下拉，并同步写入数字用户 id 再提交。不再把 UUID 当作 responsible_person_id 导致无法保存。',
+'pages.dashboard.updateLog.entries.batch-query-location-fields-outbound-stock-r01.title':
+    '出库编辑库位下拉与即时库存库位一致',
+  'pages.dashboard.updateLog.entries.batch-query-location-fields-outbound-stock-r01.description':
+    '批次库存查询接口补回库位 id 与编码。出库编辑选库位时，能按即时库存同一库位显示有货数量，不再把有库位库存误标成无库存。',
+'pages.dashboard.updateLog.entries.outbound-same-batch-multi-location-deduct-r01.title':
+    '同批号多库位库存可正确分摊出库',
+  'pages.dashboard.updateLog.entries.outbound-same-batch-multi-location-deduct-r01.description':
+    '销售出库等确认过账时，同一批号拆在多个库位的台账会按先进先出合并扣减。不再只扣其中一行导致合计够却提示库存不足。',
+'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-step-r01.title':
+    '采购发票取单点下一步可进入填写',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-step-r01.description':
+    '修复从采购入库、采购订单或应付单创建采购发票时，勾选后点下一步无反应的问题。取单选中键统一按字符串匹配，确认时能正确带上已选单据。',
+'pages.dashboard.updateLog.entries.warehouse-kingdee-strong-sync-r01.title':
+    '仓储出入库与金蝶撤回删除编辑强一致',
+  'pages.dashboard.updateLog.entries.warehouse-kingdee-strong-sync-r01.description':
+    '其他出库等单据撤回或删除时，按金蝶单据状态反审、撤销提交并删除远程单，同时清除关联。确认出库推送金蝶失败会撤回本地过账。有金蝶关联时编辑本地单会先清掉远程单，再次确认时重新推送。其他入库、成品入库在已有关联时改为补提交审核，不再空跳过。',
 'pages.dashboard.updateLog.entries.material-aux-batch-schedule-r01.title':
     '物料多单位和批号管理纳入外部主数据定时同步',
   'pages.dashboard.updateLog.entries.material-aux-batch-schedule-r01.description':
@@ -4581,6 +4669,106 @@ export default {
     '返工单恢复按部门拆分工作台',
   'pages.dashboard.updateLog.entries.funide-oa-rework-dept-workbench-restore-r01.description':
     '多部门会签返工单的编辑/详情改开部门工作台，不再把物流采购、制造工艺、质量、计划等揉进同一弹窗；新建仅保留发起人区块，其余分区在工作台按节点填报保存。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-view-done-r01.title':
+    '返工办理台可查看已办部门内容',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-view-done-r01.description':
+    '交给下一部门后，左侧点已办节点可只读查看该部门填写内容，方便协作；仅当前节点可保存与下推。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-list-path-r01.title':
+    '返工单列表正确显示 A-A / A-B 路径',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-list-path-r01.description':
+    '列表接口返回返工路径字段，A-B 改型单不再一律显示为 A-A。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-post-approve-fill-r01.title':
+    '返工单领导通过后各部门可继续填报',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-post-approve-fill-r01.description':
+    '会签链未关闭前，计划、仓库、生产入库等节点在领导审批通过后仍可保存本节点字段并交给下一部门，不再误报不可修改。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-seq-badge-r01.title':
+    '返工办理台审批顺序改用徽章',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-seq-badge-r01.description':
+    '会签返工办理台左侧审批顺序的已办、当前、待办改为 filled 徽章，部门与状态左右分开显示。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-unique-soft-delete-r01.title':
+    '返工单提交不再因会签行唯一约束失败',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-unique-soft-delete-r01.description':
+    '发起部门链时改为重建会签节点，并仅对未删除行保持部门唯一，避免提交时报服务器内部错误。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-restart-chain-r01.title':
+    '已提交但未建部门链的返工单可以继续提交',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-restart-chain-r01.description':
+    '会签返工单若审核态已是已提交、部门链还没生成，列表不再把它显示成草稿。再次提交会从销售进入下一部门。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-submit-toolbar-r01.title':
+    '返工单列表补上提交',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-submit-toolbar-r01.description':
+    '草稿返工单在新建旁边增加提交按钮，行操作也改为提交。勾选草稿后提交，单据进入下一部门。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-rewrite-r01.title':
+    '会签返工单按部门链重做',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-rewrite-r01.description':
+    '福尼特返工单改为按客户顺序办理：A-A 与 A-B 分链，提交后进入下一部门，本节点保存后提交或退回，并可指定办理人。列表展示当前节点，不再使用下达报工那套执行状态。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-next-stage-r01.title':
+    '会签返工已提交后可进工作台并提交审核',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-next-stage-r01.description':
+    '销售提交后列表出现工作台入口；各部门在工作台填报后可用提交审核进入领导审批。会签填报期允许保存子表，列表 capabilities 与重复提交按钮已对齐。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-lifecycle-r01.title':
+    '会签返工单提交后执行状态显示已提交',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-lifecycle-r01.description':
+    '多部门会签型提交后业务态仍为草稿，列表执行状态改为按审核提交态展示已提交，并依 capabilities 隐藏重复提交按钮。',
+  'pages.dashboard.updateLog.entries.purchase-order-change-unapply-r01.title':
+    '采购变更单支持撤销生效后再反审核',
+  'pages.dashboard.updateLog.entries.purchase-order-change-unapply-r01.description':
+    '已生效的采购变更单可先「撤销生效」回滚原采购订单并回到已审核，再执行反审核；未撤销生效时反审核会提示先撤销生效。',
+  'pages.dashboard.updateLog.entries.purchase-order-change-apply-pricing-r01.title':
+    '采购变更生效后订单金额同步更新',
+  'pages.dashboard.updateLog.entries.purchase-order-change-apply-pricing-r01.description':
+    '变更单生效写入采购订单时同步含税单价与订单金额，避免改价后订单金额仍为 0 或未刷新。',
+  'pages.dashboard.updateLog.entries.rework-order-code-fr-line-year-r01.title':
+    '返工单号改为 FR 产品线加年流水',
+  'pages.dashboard.updateLog.entries.rework-order-code-fr-line-year-r01.description':
+    '返工单编码按 FR、产品线码、两位年份与三位流水生成，例如产品线 1 在 2026 年为 FR126001。会签与从工单创建均须填写产品线。',
+  'pages.dashboard.updateLog.entries.purchase-pull-open-line-remaining-r01.title':
+    '采购取单按剩余数量开口',
+  'pages.dashboard.updateLog.entries.purchase-pull-open-line-remaining-r01.description':
+    '采购申请/询价转采购订单、收货通知、采购入库与退货等取单，可加载行以剩余数量为准；已建草稿下游即占用数量，下游审核或执行状态不再单独决定能否取单。',
+  'pages.dashboard.updateLog.entries.purchase-order-price-settlement-staticmethod-r01.title':
+    '采购订单保存恢复定价落库',
+  'pages.dashboard.updateLog.entries.purchase-order-price-settlement-staticmethod-r01.description':
+    '补回明细定价状态推导方法的 staticmethod，修复保存时报「takes 1 positional argument but 2 … were given」。',
+  'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r02.title':
+    '旧版 Chrome 打开工作台甘特不再报 toSorted',
+  'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r02.description':
+    '在首页 HTML 最先同步补齐 Array.toSorted（兼容 Win7 上 Chrome 109 及更早），避免福尼特等工作台甘特图加载失败；与主脚本 polyfill 双保险。',
+  'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r01.title':
+    '兼容旧浏览器缺少 Array.toSorted',
+  'pages.dashboard.updateLog.entries.web-array-tosorted-polyfill-r01.description':
+    '入口补齐 Array.prototype.toSorted，避免甘特等第三方在旧 Chromium 上报「toSorted is not a function」导致应用加载失败。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-dual-unit-amount-r01.title':
+    '采购入库推金蝶双单位金额守恒',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-dual-unit-amount-r01.description':
+    '外推换算到库存单位后按入库行未税/价税合计反推单价，避免桶换公斤后金额被单价小数位抹掉；本地撤回入库会同步金蝶反审、撤销提交并删除远程单，改单重确认可重新外推。',
+  'pages.dashboard.updateLog.entries.purchase-order-non-gift-price-required-r01.title':
+    '采购订单非赠品单价必填',
+  'pages.dashboard.updateLog.entries.purchase-order-non-gift-price-required-r01.description':
+    '保存或提交采购订单时，非赠品明细的采购单价（含税录入时为含税单价）必须大于 0；单价为 0 会在表单与服务端一并拦截。',
+  'pages.dashboard.updateLog.entries.uni-audit-entity-business-type-resolve-r01.title':
+    '统一审核按业务类型解析审核登记',
+  'pages.dashboard.updateLog.entries.uni-audit-entity-business-type-resolve-r01.description':
+    '返工单、质量投诉等仅在 manifest 按 business_type 声明审核时，提交与审核动作会读取单据业务类型再匹配登记，避免误报未声明可审核。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-commit-api-r01.title':
+    '返工单工作台提交走单据提交接口',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-commit-api-r01.description':
+    '工作台与列表草稿行的提交改为调用统一审核提交，不再误点业务一键提交审核，避免销售发起时仍提示须填写返工排位策划。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-commit-gate-r01.title':
+    '返工单发起人提交不再卡制造排位',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-commit-gate-r01.description':
+    '多部门会签在销售等工作台点提交时不再要求排位策划与报废；制造排位、报废与采购到位时间在提交审核前按节点校验。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-release-gate-r01.title':
+    '返工单会签型不再显示下达',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-release-gate-r01.description':
+    '多部门会签单隐藏工序路线下达，改走工作台与会签；简化执行无原工单工序线时亦不再误开下达按钮。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-create-modal-compact-r01.title':
+    '返工单新建弹窗排版收敛',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-create-modal-compact-r01.description':
+    '行业会签新建去掉分段小标题与计划完工数量区，发起人字段并入连续两列栅格；产品线码与返工路径同一行，单号保存后由系统按 FR 规则生成。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-l06-align-r02.title':
+    '返工单对齐专项设计全流程',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-l06-align-r02.description':
+    '新建默认多部门会签且仅填发起人字段，单号按 FR 产品线年流水生成；工作台可维护物料到位、排位策划与报废，列表支持申请人料号数量是否入库筛选与导出。',
   'pages.dashboard.updateLog.entries.funide-oa-uni-material-select-r01.title':
     '福尼特OA物料选择统一为标准物料选择器',
   'pages.dashboard.updateLog.entries.funide-oa-uni-material-select-r01.description':
@@ -10326,6 +10514,8 @@ export default {
   'app.kuaizhizao.reworkOrder.colProductName': '产品名称',
   'app.kuaizhizao.reworkOrder.colReworkReason': '返工原因',
   'app.kuaizhizao.reworkOrder.colQuantity': '返工数量',
+  'app.kuaizhizao.reworkOrder.colQuantityMin': '数量起',
+  'app.kuaizhizao.reworkOrder.colQuantityMax': '数量止',
   'app.kuaizhizao.reworkOrder.colReworkType': '返工类型',
   'app.kuaizhizao.reworkOrder.colStartOperation': '返工起始工序',
   'app.kuaizhizao.reworkOrder.colWorkshop': '车间',
@@ -11224,6 +11414,7 @@ export default {
   'app.kuaizhizao.purchaseOrderChange.toolbar.submitReview': '提交审核',
   'app.kuaizhizao.purchaseOrderChange.toolbar.submitReviewNotAllowed': '仅已提交的采购变更单可提交审核',
   'app.kuaizhizao.purchaseOrderChange.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.purchaseOrderChange.toolbar.withdrawApply': '撤销生效',
   'app.kuaizhizao.purchaseOrderChange.toolbar.revoke': '反审核',
   'app.kuaizhizao.purchaseOrderChange.created': '已创建变更单 {{code}}',
   'app.kuaizhizao.purchaseOrderChange.impactPreviewFailed': '影响预览失败',
@@ -11261,10 +11452,12 @@ export default {
   'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.withdraw_submit.not_pending': '仅待审核状态可撤回',
   'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.approve.not_pending': '仅待审核状态可审批',
   'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.revoke_approval.not_allowed': '当前状态不可撤销审核',
-  'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.revoke_approval.applied': '已生效的采购变更单不可撤销审核',
+  'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.revoke_approval.applied': '请先撤销生效后再反审核',
   'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.apply.not_audited': '变更单未审核通过，无法生效',
+  'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.withdraw_apply.not_applied': '仅已生效的采购变更单可撤销生效',
   'app.kuaizhizao.purchaseOrderChange.capability.purchase_order_change.reopen.not_supported': '采购变更单不支持重新编辑',
   'app.kuaizhizao.purchaseOrderChange.applySuccess': '变更已生效',
+  'app.kuaizhizao.purchaseOrderChange.unapplySuccess': '已撤销生效，可再反审核',
   'app.kuaizhizao.purchaseOrderChange.applyConfirm': '变更确认',
   'app.kuaizhizao.purchaseArrival.delayReason.other': '其他',
   'app.kuaizhizao.purchaseArrival.delayReason.paymentDelay': '付款延误',
@@ -14409,6 +14602,10 @@ export default {
   'app.kuaizhizao.purchaseOrder.form.attachments': '附件',
   'app.kuaizhizao.purchaseOrder.form.notesPlaceholder': '请输入备注信息',
   'app.kuaizhizao.purchaseOrder.form.gteZero': '≥0',
+  'app.kuaizhizao.purchaseOrder.form.nonGiftUnitPriceRequired':
+    '非赠品明细须填写大于 0 的采购单价',
+  'app.kuaizhizao.purchaseOrder.lineNonGiftUnitPriceRequired':
+    '第 {{row}} 行非赠品须填写大于 0 的采购单价',
   'app.kuaizhizao.purchaseOrder.importItemsTitle': '导入采购明细',
   'app.kuaizhizao.purchaseOrder.importItems.materialCode': '物料编码',
   'app.kuaizhizao.purchaseOrder.importItems.spec': '规格',
@@ -19605,7 +19802,7 @@ export default {
   'app.kuaizhizao.warehouseInventory.syncBtn': '同步物料数据',
   'app.kuaizhizao.warehouseInventory.syncFromSource': '从来源同步库存',
   'app.kuaizhizao.warehouseInventory.syncHint':
-    '配置数据源，将外部库存同步到本地（物料+仓库+批次号；无批号写成 DEFAULT）。仓库编码映射 warehouse.number，仓库名称映射 warehouse.name；苍穹的 warehouse 是对方内码，不是本系统仓库ID。库存数量映射 avbqty（没有再用 qty）。批号映射 lotnum。金蝶即时库存汇总默认分组不含批号，要按批入库请在分组参数里带上 lotnum。',
+    '配置数据源，将外部库存同步到本地（物料+仓库+库位+批次号；无批号写成空串）。仓库编码映射 warehouse.number，仓库名称映射 warehouse.name；库位编码映射 location.number，库位名称映射 location.name（必填其一，否则同仓多行会压成默认库位）。苍穹的 warehouse 是对方内码，不是本系统仓库ID。库存数量映射 avbqty（没有再用 qty）。批号映射 lotnum。金蝶即时库存汇总默认分组不含批号，要按批入库请在分组参数里带上 lotnum。',
   'app.kuaizhizao.warehouseInventory.syncApiHint': '实时接口数据，适合与业务系统对接。',
   'app.kuaizhizao.warehouseInventory.syncDatasetHint': '数据集批量数据，适合定时导入。',
   'app.kuaizhizao.warehouseInventory.syncStep.inventory': '同步即时库存',
@@ -20229,6 +20426,8 @@ export default {
   'app.kuaizhizao.warehouseInventory.syncField.unit': '单位',
   'app.kuaizhizao.warehouseInventory.syncWarehouseRequired':
     '请映射仓库编码或仓库名称（至少一项）',
+  'app.kuaizhizao.warehouseInventory.syncLocationRequired':
+    '请映射库位编码或库位名称（至少一项；缺库位会把金蝶同仓多行压在一起）',
   'app.kuaizhizao.warehouseInventory.colBrand': '品牌',
   'app.kuaizhizao.warehouseInventory.colTexture': '材质',
   'app.kuaizhizao.warehouseInventory.colLocation': '库位',
@@ -20980,6 +21179,9 @@ export default {
   'app.kuaizhizao.otherOutbound.title': '其他出库',
   'app.kuaizhizao.otherOutbound.create': '新建其他出库单',
   'app.kuaizhizao.otherOutbound.createModal': '新建其他出库单',
+  'app.kuaizhizao.otherOutbound.editModal': '编辑其他出库单',
+  'app.kuaizhizao.otherOutbound.msg.editKeepExistingLinesOnly':
+    '编辑时请勿新增明细行；需增行请新建其他出库单',
   'app.kuaizhizao.otherOutbound.detailTitle': '其他出库单详情',
   'app.kuaizhizao.otherOutbound.col.outboundCode': '出库单编号',
   'app.kuaizhizao.otherOutbound.col.reasonType': '原因类型',
@@ -28537,6 +28739,7 @@ export default {
   'field.partner.settlementMethod.bimonthly': '双月结',
   'field.partner.settlementMethod.quarterly': '季结',
   'field.partner.settlementMethod.netTerms': '账期结算',
+  'field.partner.settlementMethod.payOnInvoice': '票到付款',
   'field.partner.settlementMethod.installment': '分期付款',
   'field.partner.settlementMethod.progress': '进度款',
   'field.partner.settlementMethod.other': '其他',
@@ -34779,7 +34982,7 @@ export default {
     '开启后且模板变量含 document_url 时发送卡片；业务提醒会自动写入组织入口跳转链接（已映射的单据类型）',
   'pages.system.messageConfig.syncApprovalNotifications': '同步推送审批通知',
   'pages.system.messageConfig.syncApprovalNotificationsHint':
-    '开启后，审批类站内信（待审批、驳回、抄送等）发出时同步推送到企业微信；收件人须绑定企微账号。关闭则审批仅站内信。',
+    '开启后，审批待办以企微可更新模板卡推送（通过后卡片标题显示「已通过」等状态）；须在企微连接器配置 Token 与 EncodingAESKey，并在企微后台填写接收消息 URL（路径含 /api/v1/integrations/wecom/receive/组织ID）。收件人须绑定企微 userid。关闭则审批仅站内信。',
   'pages.system.messageConfig.testTargetPlaceholderEmail': 'your-email@example.com',
   'pages.system.messageConfig.testTargetPlaceholderPhone': '接收者手机号',
   'pages.system.messageConfig.testInputRequired': '请输入测试目标地址',
@@ -37815,6 +38018,46 @@ export default {
     '主数据工艺菜单同步会刷新快研发侧栏',
   'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.description':
     '工艺数据由快研发接管时，同步主数据或一键同步菜单会按磁盘 manifest 重写快研发 core_menus，并识别库内多余的旧图纸子菜单路径，避免 manifest 已扁平但侧栏仍显示反查发放借阅。',
+  'pages.dashboard.updateLog.entries.partner-settlement-pay-on-invoice-r01.title':
+    '客商档案结算方式增加票到付款',
+  'pages.dashboard.updateLog.entries.partner-settlement-pay-on-invoice-r01.description':
+    '供应商与客户资料的「结算方式」下拉与导入别名新增「票到付款」（编码 pay_on_invoice）；采购订单等引用同一码表。更新 Web 端后可见。',
+  'pages.dashboard.updateLog.entries.approval-wecom-dynamic-card-r01.title':
+    '企微审批待办卡片审批后自动标注状态',
+  'pages.dashboard.updateLog.entries.approval-wecom-dynamic-card-r01.description':
+    '手机/任务式审批通过或驳回后，同步更新企微聊天里的待办模板卡为「已通过」「已驳回」「已处理」等；待办卡来源显示「待审批」。须开启消息配置「同步推送审批通知」并配置企微接收消息回调。重启后端后生效。',
+  'pages.dashboard.updateLog.entries.other-outbound-list-tdz-r01.title':
+    '修复其他出库列表白屏',
+  'pages.dashboard.updateLog.entries.other-outbound-list-tdz-r01.description':
+    '列表列在初始化前引用编辑回调导致页面报错；已调整回调声明顺序。',
+  'pages.dashboard.updateLog.entries.kingdee-im-warehouse-edit-batch-update-r01.title':
+    '仓储六类单据编辑统一走金蝶 batchUpdate',
+  'pages.dashboard.updateLog.entries.kingdee-im-warehouse-edit-batch-update-r01.description':
+    '其他入出库、销售出库、生产领料、成品入库、采购入库在待出/待入等可编辑态且已关联苍穹单时，保存改走出站绑定「更新」batchUpdate，不再删金蝶单重建；外推已关联且同态亦走更新。须在对应出站绑定配置 batchUpdate。',
+  'pages.dashboard.updateLog.entries.other-outbound-kingdee-batch-update-r01.title':
+    '其他出库编辑改走金蝶 batchUpdate',
+  'pages.dashboard.updateLog.entries.other-outbound-kingdee-batch-update-r01.description':
+    '待出库等可编辑态且已关联苍穹单时，保存不再删金蝶单；按出站绑定「更新」接口 batchUpdate 同步头表与明细（分录带金蝶 id）。须在出站绑定配置 batchUpdate。',
+  'pages.dashboard.updateLog.entries.other-outbound-full-edit-modal-r01.title':
+    '其他出库编辑改回完整表单',
+  'pages.dashboard.updateLog.entries.other-outbound-full-edit-modal-r01.description':
+    '列表与详情「编辑」打开与新建相同的完整其他出库弹窗（原因类型、部门客户、明细表仓库/库位/批号等），不再使用出库 Hub 简易编辑。',
+  'pages.dashboard.updateLog.entries.inventory-sync-bulk-sql-params-r01.title':
+    '修复即时库存全量入站批量更新 SQL 占位符',
+  'pages.dashboard.updateLog.entries.inventory-sync-bulk-sql-params-r01.description':
+    '全量灌库存时批量 UPDATE 绑定参数序号与占位符不一致导致入站失败；已对齐 $10–$14。生产需重启后端；develop 合并后请在各环境 deploy。',
+  'pages.dashboard.updateLog.entries.kingdee-consistency-orchestrate-r01.title':
+    '金蝶强一致审计与 sync-from-source 编排',
+  'pages.dashboard.updateLog.entries.kingdee-consistency-orchestrate-r01.description':
+    '仓储报表新增金蝶强一致审计与主数据/即时库存编排接口，红灯单据给出外推与撤回系统路径；定时入站补充仓库仓位关系同步。运维脚本改为只读审计与调同一套服务，不再硬改批次仓位。需重启后端后生效。',
+  'pages.dashboard.updateLog.entries.kingdee-avb-location-align-r01.title':
+    '出库金蝶可用预检与即时库存按仓位对齐',
+  'pages.dashboard.updateLog.entries.kingdee-avb-location-align-r01.description':
+    '预检本系统可用量按出库明细仓位汇总，与金蝶 getInventoryAvbQty 同口径；金蝶空仓位即时库存同步归默认无货架；未选手选库位时默认取金蝶无货架而非按 id 首个库位。连枝横等场景需重拉即时库存或调拨至无货架后再确认出库。重启后端后生效。',
+  'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-approved-only-r01.title':
+    '修复从采购申请取单可勾选未审核与草稿',
+  'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-approved-only-r01.description':
+    '采购订单与询价从采购申请取单时，默认与「全部」分段均按申请审核通过且剩余可转量门禁；来源申请下拉不再出现草稿、待审核单。需重启后端并更新 Web 端后生效。',
   'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-date-applicant-r01.title':
     '从采购申请创建采购订单取单展示优化',
   'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-date-applicant-r01.description':

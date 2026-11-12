@@ -347,6 +347,7 @@ class InventorySyncService:
                 material_by_code[code] = material
 
         payloads: Dict[Tuple[int, str, int, str], Dict[str, Any]] = {}
+        default_loc_by_wh: Dict[int, Tuple[Optional[int], str]] = {}
         await emit_sync_progress(f"正在匹配 {len(rows)} 条来源行…")
         for row in rows:
             warehouse_code = _inventory_cell(
@@ -447,23 +448,56 @@ class InventorySyncService:
                 # 苍穹仓位可能只有名称（如「无货架」）；无主数据时用名称作编码落账
                 location_code = location_name[:50]
 
+            if not str(location_code or "").strip():
+                from apps.master_data.services.warehouse_service import WarehouseService
+
+                wh_int = int(warehouse.id)
+                if wh_int not in default_loc_by_wh:
+                    default_loc_by_wh[wh_int] = (
+                        await WarehouseService.resolve_kingdee_default_storage_location(
+                            tenant_id, wh_int
+                        )
+                    )
+                def_id, def_code = default_loc_by_wh[wh_int]
+                if def_code:
+                    location_code = def_code
+                    if def_id:
+                        location_id = def_id
+
             from apps.kuaizhizao.services.inventory_service import InventoryService
 
             batch_no = InventoryService._normalize_batch_no_for_ledger(
                 normalize_inventory_sync_batch_no(row)
             )
+            # 本地台账键不含金蝶库存类型；同仓同位普通/赠品等多行须累加，禁止后写覆盖（否则 0 会冲掉赠品量）。
             key = (int(material.id), batch_no, int(warehouse.id), location_code)
-            payloads[key] = {
-                "material_id": int(material.id),
-                "batch_no": batch_no,
-                "warehouse_id": int(warehouse.id),
-                "warehouse_name": (warehouse.name or warehouse_name or None),
-                "location_id": location_id,
-                "location_code": location_code,
-                "quantity": synced.quantity,
-                "base_quantity": synced.base_quantity,
-                "aux_quantity": synced.aux_quantity,
-            }
+            existing_payload = payloads.get(key)
+            if existing_payload is None:
+                payloads[key] = {
+                    "material_id": int(material.id),
+                    "batch_no": batch_no,
+                    "warehouse_id": int(warehouse.id),
+                    "warehouse_name": (warehouse.name or warehouse_name or None),
+                    "location_id": location_id,
+                    "location_code": location_code,
+                    "quantity": synced.quantity,
+                    "base_quantity": synced.base_quantity,
+                    "aux_quantity": synced.aux_quantity,
+                }
+            else:
+                payloads[key] = {
+                    **existing_payload,
+                    "location_id": location_id or existing_payload.get("location_id"),
+                    "warehouse_name": (
+                        warehouse.name
+                        or warehouse_name
+                        or existing_payload.get("warehouse_name")
+                    ),
+                    "quantity": existing_payload["quantity"] + synced.quantity,
+                    "base_quantity": existing_payload["base_quantity"]
+                    + synced.base_quantity,
+                    "aux_quantity": existing_payload["aux_quantity"] + synced.aux_quantity,
+                }
 
         if not payloads:
             await emit_sync_progress(
@@ -555,9 +589,10 @@ class InventorySyncService:
                 status = CASE WHEN v.quantity > 0 THEN 'in_stock' ELSE 'out_stock' END,
                 warehouse_name = COALESCE(v.warehouse_name, b.warehouse_name),
                 location_id = COALESCE(v.location_id, b.location_id),
-                updated_at = $11,
-                updated_by = $12,
-                updated_by_name = $13
+                batch_no = v.batch_no,
+                updated_at = $10::timestamptz,
+                updated_by = $11::int,
+                updated_by_name = $12::varchar
             FROM (
                 SELECT *
                 FROM unnest(
@@ -570,14 +605,20 @@ class InventorySyncService:
                     warehouse_name, location_id
                 )
             ) AS v
-            WHERE b.tenant_id = $14
+            WHERE b.tenant_id = $13::int
               AND b.material_id = v.material_id
-              AND b.batch_no = v.batch_no
+              AND (
+                b.batch_no = v.batch_no
+                OR (
+                  v.batch_no = 'DEFAULT'
+                  AND (b.batch_no = '' OR b.batch_no IS NULL)
+                )
+              )
               AND b.warehouse_id = v.warehouse_id
               AND b.location_code = v.location_code
               AND b.ownership_type = 'company_owned'
               AND b.customer_id = 0
-              AND b.quality_status = $15
+              AND b.quality_status = $14::varchar
               AND b.deleted_at IS NULL
         """
         written = 0

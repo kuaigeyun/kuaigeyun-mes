@@ -176,7 +176,11 @@ def build_a4_document(
     notes_expr: str = "notes",
     style_css: str | None = None,
 ) -> str:
-    signs = "".join(f'<div class="sign-box">{label}：</div>' for label in sign_labels)
+    from apps.kuaizhizao.print.designer_presets import sign_label_content
+
+    signs = "".join(
+        f'<div class="sign-box">{sign_label_content(label)}</div>' for label in sign_labels
+    )
     cols_class = " cols-2" if len(sign_labels) == 2 else ""
     notes_block = ""
     if notes_expr:

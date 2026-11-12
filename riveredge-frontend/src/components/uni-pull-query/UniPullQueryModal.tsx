@@ -134,17 +134,20 @@ export function UniPullQueryModal<T extends object>({
   }, [open]);
 
   const previewItems = useMemo(() => {
-    const rowByKey = new Map<React.Key, T>();
+    const rowByKey = new Map<string, T>();
+    const put = (key: React.Key, row: T) => {
+      rowByKey.set(String(key), row);
+    };
     for (const row of selectedRows ?? []) {
-      rowByKey.set(resolveRowKey(row, rowKey), row);
+      put(resolveRowKey(row, rowKey), row);
     }
     for (const row of dataSource) {
       const key = resolveRowKey(row, rowKey);
-      if (!rowByKey.has(key)) rowByKey.set(key, row);
+      if (!rowByKey.has(String(key))) put(key, row);
     }
     const unlabeled = t('components.uniPullQuery.selectedUnlabeled');
     return selectedRowKeys.map((key) => {
-      const row = rowByKey.get(key);
+      const row = rowByKey.get(String(key));
       const label = row ? String(resolveLabel(row) ?? '').trim() : '';
       return { key, label: label || unlabeled };
     });
@@ -152,9 +155,11 @@ export function UniPullQueryModal<T extends object>({
 
   const handleRemoveSelected = useCallback(
     (key: React.Key) => {
-      const nextKeys = selectedRowKeys.filter((item) => item !== key);
+      const target = String(key);
+      const nextKeys = selectedRowKeys.filter((item) => String(item) !== target);
+      const nextKeySet = new Set(nextKeys.map((item) => String(item)));
       const nextRows = (selectedRows ?? dataSource).filter((row) =>
-        nextKeys.includes(resolveRowKey(row, rowKey)),
+        nextKeySet.has(String(resolveRowKey(row, rowKey))),
       );
       onSelectedRowKeysChange(nextKeys, nextRows);
     },

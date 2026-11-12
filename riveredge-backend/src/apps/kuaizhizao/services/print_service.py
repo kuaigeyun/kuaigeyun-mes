@@ -974,6 +974,14 @@ class DocumentPrintService:
         """
         i18n = await PrintLocalization.for_tenant(tenant_id)
         document_data = await self._get_document_data(tenant_id, document_type, document_id, i18n=i18n)
+        try:
+            from apps.kuaizhizao.services.print_template_presets import (
+                upgrade_print_sign_field_bindings,
+            )
+
+            await upgrade_print_sign_field_bindings(tenant_id)
+        except Exception as e:
+            logger.warning("打印签核栏姓名绑定升级失败 tenant={}: {}", tenant_id, e)
         if document_type == "purchase_requisition":
             try:
                 from apps.kuaizhizao.services.print_template_presets import (
@@ -1625,6 +1633,7 @@ class DocumentPrintService:
             "priority": work_order.priority,
             "remarks": work_order.remarks,
             "created_by_name": work_order.created_by_name,
+            "reviewer_name": str(getattr(work_order, "reviewer_name", None) or "").strip(),
             "created_at": i18n.format_datetime(work_order.created_at),
         }
 
@@ -1902,11 +1911,15 @@ class DocumentPrintService:
         """格式化采购单数据"""
         from apps.kuaizhizao.finance.services.purchase_settlement import (
             purchase_order_line_print_inclusive_amount,
+            purchase_order_line_print_inclusive_unit_price,
         )
 
         fmt = await self._resolve_print_numeric_formatters(order.tenant_id)
+        fmt_qty = fmt["fmt_qty"]
+        fmt_price = fmt["fmt_price"]
         fmt_amount = fmt["fmt_amount"]
         amount_places = int(fmt["amount_decimal_places"])
+        price_places = int(fmt["price_decimal_places"])
         items = await PurchaseOrderItem.filter(
             tenant_id=order.tenant_id, order_id=order.id
         ).order_by("id").all()
@@ -1917,24 +1930,36 @@ class DocumentPrintService:
             inclusive = purchase_order_line_print_inclusive_amount(
                 order, i, amount_places=amount_places
             )
+            inclusive_unit = purchase_order_line_print_inclusive_unit_price(
+                order,
+                i,
+                price_places=price_places,
+                amount_places=amount_places,
+            )
             if inclusive is None:
                 missing_inclusive = True
                 inclusive_text = ""
             else:
                 line_inclusive_amounts.append(inclusive)
                 inclusive_text = fmt_amount(inclusive)
+            inclusive_unit_text = (
+                "" if inclusive_unit is None else fmt_price(inclusive_unit)
+            )
+            qty_text = fmt_qty(i.ordered_quantity)
             items_data.append(
                 {
                     "material_code": i.material_code,
                     "material_name": i.material_name,
                     "material_spec": i.material_spec,
                     "material_unit": i.unit,
-                    "ordered_quantity": str(i.ordered_quantity),
-                    "unit_price": str(i.unit_price),
-                    "total_amount": str(i.total_price),
+                    "ordered_quantity": qty_text,
+                    "quantity": qty_text,
+                    "unit_price": fmt_price(i.unit_price),
+                    "total_amount": fmt_amount(i.total_price),
+                    "tax_inclusive_unit_price": inclusive_unit_text,
                     "tax_inclusive_amount": inclusive_text,
-                    "received_quantity": str(i.received_quantity),
-                    "outstanding_quantity": str(i.outstanding_quantity),
+                    "received_quantity": fmt_qty(i.received_quantity),
+                    "outstanding_quantity": fmt_qty(i.outstanding_quantity),
                     "required_date": to_api_isoformat(i.required_date) if i.required_date else None,
                     "notes": i.notes,
                 }
@@ -1970,11 +1995,13 @@ class DocumentPrintService:
             "supplier_name": order.supplier_name,
             "purchaser_name": purchaser_name,
             "buyer_name": purchaser_name,
+            "reviewer_name": str(getattr(order, "reviewer_name", None) or "").strip(),
             "order_date": to_api_isoformat(order.order_date) if order.order_date else None,
             "delivery_date": header_required_date,
             "required_date": header_required_date,
-            "total_amount": str(order.total_amount),
-            "tax_inclusive_amount": str(header_inclusive),
+            "total_quantity": fmt_qty(getattr(order, "total_quantity", None) or 0),
+            "total_amount": fmt_amount(order.total_amount),
+            "tax_inclusive_amount": fmt_amount(header_inclusive),
             "status": status_label,
             "status_code": order.status,
             "created_at": to_api_isoformat(order.created_at) if order.created_at else None,
@@ -2502,6 +2529,7 @@ class DocumentPrintService:
             "status_code": order.status,
             "created_at": to_api_isoformat(order.created_at) if order.created_at else None,
             "salesman_name": getattr(order, "salesman_name", None),
+            "reviewer_name": str(getattr(order, "reviewer_name", None) or "").strip(),
             "shipping_address": getattr(order, "shipping_address", None),
             "shipping_method": shipping_method_label,
             "payment_terms": payment_terms_label,
@@ -2844,6 +2872,7 @@ class DocumentPrintService:
             "price_type": getattr(quotation, "price_type", None) or DEFAULT_SALES_PRICE_TYPE,
             "status": quotation.status,
             "salesman_name": quotation.salesman_name,
+            "reviewer_name": str(getattr(quotation, "reviewer_name", None) or "").strip(),
             "shipping_address": quotation.shipping_address,
             "shipping_method": shipping_method_label,
             "payment_terms": payment_terms_label,
@@ -2939,6 +2968,7 @@ class DocumentPrintService:
             "price_type": getattr(contract, "price_type", None) or DEFAULT_SALES_PRICE_TYPE,
             "status": contract.status,
             "salesman_name": contract.salesman_name,
+            "reviewer_name": str(getattr(contract, "reviewer_name", None) or "").strip(),
             "shipping_address": contract.shipping_address,
             "shipping_method": shipping_method_label,
             "payment_terms": payment_terms_label,

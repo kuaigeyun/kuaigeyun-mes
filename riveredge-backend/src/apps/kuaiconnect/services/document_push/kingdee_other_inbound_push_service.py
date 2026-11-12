@@ -29,6 +29,7 @@ from core.services.integration.document_push_pipeline import (
 )
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
+    finalize_kingdee_warehouse_im_push_config,
     merge_warehouse_kingdee_push_config,
     read_kingdee_push_workflow_bool,
 )
@@ -43,6 +44,13 @@ from core.utils.timezone_utils import (
     to_api_isoformat,
     to_site_date,
     today_site_str,
+)
+from apps.kuaiconnect.services.document_push.kingdee_im_batch_update_service import (
+    kingdee_im_batch_update_linked_bill,
+    relation_branch_should_batch_update,
+)
+from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
+    OTHER_INBOUND_REVOKE_SPEC,
 )
 from infra.exceptions.exceptions import BusinessLogicError
 from infra.services.business_config_service import BusinessConfigService
@@ -62,8 +70,8 @@ def other_inbound_push_skip_reason(
     already_pushed: bool = False,
     items: Optional[List[OtherInboundItem]] = None,
 ) -> Optional[str]:
-    if already_pushed:
-        return "已推送过金蝶其他入库单"
+    # already_pushed 不再在此跳过：有关联时走补提交/审核（对齐其他出库）
+    _ = already_pushed
     status = str(getattr(inbound, "status", None) or "").strip()
     status_upper = status.upper()
     if status not in PUSHABLE_STATUSES and status_upper not in PUSHABLE_STATUSES:
@@ -465,19 +473,49 @@ class KingdeeOtherInboundPushService:
             inbound_id=other_inbound_id,
         ).order_by("id")
 
-        already_pushed = await DocumentRelation.filter(
+        relation = await DocumentRelation.filter(
             tenant_id=tenant_id,
             source_type=SOURCE_TYPE,
             source_id=other_inbound_id,
             target_type=TARGET_TYPE,
-        ).exists()
+        ).first()
         skip_reason = other_inbound_push_skip_reason(
             inbound,
-            already_pushed=already_pushed,
+            already_pushed=False,
             items=list(items),
         )
         if skip_reason:
             return {"success": True, "skipped": True, "message": skip_reason}
+
+        if relation is not None:
+            status = str(getattr(inbound, "status", None) or "").strip()
+            try:
+                if relation_branch_should_batch_update(status):
+                    return await self.batch_update_linked_kingdee_bill(
+                        tenant_id=tenant_id,
+                        inbound=inbound,
+                        items=list(items),
+                        acting_user_id=acting_user_id,
+                        relation=relation,
+                        config=config,
+                        dry_run=dry_run,
+                    )
+                return await self._kingdee_submit_audit_only(
+                    tenant_id=tenant_id,
+                    config=config,
+                    relation=relation,
+                    dry_run=dry_run,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "其他入库补提交/审核金蝶失败 tenant_id={} other_inbound_id={} err={}",
+                    tenant_id,
+                    other_inbound_id,
+                    exc,
+                )
+                if bool(config.get("fail_on_error", True)):
+                    raise BusinessLogicError(f"金蝶其他入库补提交/审核失败：{exc}")
+                return {"success": False, "message": str(exc)}
 
         try:
             return await self._push_now(
@@ -495,7 +533,7 @@ class KingdeeOtherInboundPushService:
                 other_inbound_id,
                 exc,
             )
-            if bool(config.get("fail_on_error", False)):
+            if bool(config.get("fail_on_error", True)):
                 raise BusinessLogicError(f"推送金蝶其他入库失败：{exc}")
             return {"success": False, "message": str(exc)}
 
@@ -504,7 +542,53 @@ class KingdeeOtherInboundPushService:
         warehouse = (biz_config.get("parameters", {}) or {}).get("warehouse", {}) or {}
         return merge_warehouse_kingdee_push_config(warehouse, "kingdee_other_inbound_push")
 
-    async def _push_now(
+    async def _kingdee_submit_audit_only(
+        self,
+        *,
+        tenant_id: int,
+        config: Dict[str, Any],
+        relation: DocumentRelation,
+        dry_run: bool,
+    ) -> Dict[str, Any]:
+        """已有关联时只调 batchSubmit / billbatchAudit。"""
+        config = {
+            **config,
+            "form_id": str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+        }
+        config = await enrich_kingdee_warehouse_push_config(
+            tenant_id,
+            config,
+            expected_related_document=SOURCE_TYPE,
+        )
+        config = finalize_kingdee_warehouse_im_push_config(
+            config,
+            default_submit_path=IM_OTHERINBILL_BATCH_SUBMIT_PATH,
+            default_audit_path=IM_OTHERINBILL_BATCH_AUDIT_PATH,
+            default_body_wrap="data_list",
+        )
+        bill_no = str(relation.target_code or "").strip()
+        bill_id = int(relation.target_id or 0)
+        if dry_run:
+            return {
+                "success": True,
+                "dry_run": True,
+                "message": f"将补金蝶提交/审核 bill_no={bill_no or bill_id}",
+                "bill_no": bill_no,
+                "bill_id": bill_id,
+            }
+        return await DocumentPushPipeline().cosmic_im_submit_audit_only(
+            tenant_id=tenant_id,
+            connector_type="kingdee_cosmic",
+            config=config,
+            form_id=str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+            bill_id=bill_id,
+            bill_no=bill_no,
+            source_type=SOURCE_TYPE,
+            source_id=int(getattr(relation, "source_id", 0) or 0),
+            target_profile=TARGET_PROFILE,
+        )
+
+    async def _prepare_kingdee_push_model(
         self,
         *,
         tenant_id: int,
@@ -512,8 +596,8 @@ class KingdeeOtherInboundPushService:
         items: List[OtherInboundItem],
         acting_user_id: int,
         config: Dict[str, Any],
-        dry_run: bool = False,
-    ) -> Dict[str, Any]:
+        dry_run: bool,
+    ) -> tuple[Dict[str, Any], str, Dict[str, Any]]:
         config = await enrich_kingdee_warehouse_push_config(tenant_id, config)
         config = await enrich_other_inbound_header_config(
             tenant_id, inbound, acting_user_id, config
@@ -631,6 +715,58 @@ class KingdeeOtherInboundPushService:
             raise BusinessLogicError("其他入库单无有效明细数量，无法推送")
         if billentry and not dry_run:
             validate_kingdee_other_inbound_entry_lines(billentry)
+        return config, form_id, model
+
+    async def batch_update_linked_kingdee_bill(
+        self,
+        *,
+        tenant_id: int,
+        inbound: OtherInbound,
+        items: List[OtherInboundItem],
+        acting_user_id: int,
+        relation: DocumentRelation,
+        config: Dict[str, Any],
+        dry_run: bool = False,
+    ) -> Dict[str, Any]:
+        async def _prepare(merged: Dict[str, Any]) -> tuple[Dict[str, Any], str, Dict[str, Any]]:
+            return await self._prepare_kingdee_push_model(
+                tenant_id=tenant_id,
+                inbound=inbound,
+                items=items,
+                acting_user_id=acting_user_id,
+                config=merged,
+                dry_run=dry_run,
+            )
+
+        return await kingdee_im_batch_update_linked_bill(
+            tenant_id=tenant_id,
+            spec=OTHER_INBOUND_REVOKE_SPEC,
+            source_id=int(inbound.id),
+            source_type=SOURCE_TYPE,
+            relation=relation,
+            base_config=config,
+            prepare_model=_prepare,
+            dry_run=dry_run,
+        )
+
+    async def _push_now(
+        self,
+        *,
+        tenant_id: int,
+        inbound: OtherInbound,
+        items: List[OtherInboundItem],
+        acting_user_id: int,
+        config: Dict[str, Any],
+        dry_run: bool = False,
+    ) -> Dict[str, Any]:
+        config, form_id, model = await self._prepare_kingdee_push_model(
+            tenant_id=tenant_id,
+            inbound=inbound,
+            items=items,
+            acting_user_id=acting_user_id,
+            config=config,
+            dry_run=dry_run,
+        )
 
         request = DocumentPushRequest(
             source_type=SOURCE_TYPE,

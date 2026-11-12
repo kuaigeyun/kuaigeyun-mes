@@ -13,6 +13,11 @@ from apps.kuaizhizao.print.document_qrcode import (
 from core.schemas.print_template import PrintTemplateCompileRequest
 from core.services.print.print_template_service import PrintTemplateService
 
+# 打印字号层级：标题 16 / 正文与明细 12 / 页脚说明 10（避免标题过大、表体过小）
+PRINT_TITLE_FONT_SIZE = "16px"
+PRINT_BODY_FONT_SIZE = "12px"
+PRINT_FOOTER_FONT_SIZE = "10px"
+
 TABLE_STYLE = {
     "headerBgColor": "#0f4c81",
     "headerTextColor": "#ffffff",
@@ -22,8 +27,8 @@ TABLE_STYLE = {
     "borderColor": "#e2e8f0",
     "zebraStripe": True,
     "zebraBgColor": "#f8fafc",
-    "fontSize": "10px",
-    "cellPadding": 6,
+    "fontSize": PRINT_BODY_FONT_SIZE,
+    "cellPadding": 7,
 }
 
 
@@ -45,6 +50,7 @@ def _field(key: str, label: str, *, show_label: bool = True) -> dict[str, Any]:
         "key": key,
         "label": label,
         "showLabel": show_label,
+        "style": {"fontSize": PRINT_BODY_FONT_SIZE},
     }
 
 
@@ -52,7 +58,7 @@ def _section_title(title: str) -> dict[str, Any]:
     return _text(
         title,
         style={
-            "fontSize": "11px",
+            "fontSize": PRINT_BODY_FONT_SIZE,
             "fontWeight": "700",
             "color": "#0f4c81",
             "borderLeft": "4px solid #0f4c81",
@@ -181,8 +187,37 @@ def _seal_overlay_block(
         "sealAlign": seal_align,
         "sealOffsetX": seal_offset_x,
         "sealOffsetY": seal_offset_y,
-        "style": style or {"fontSize": "13px"},
+        "style": style or {"fontSize": PRINT_BODY_FONT_SIZE},
     }
+
+
+# 签核栏标签 → 打印数据字段。有值则带出姓名，空则保留签字下划线。
+SIGN_LABEL_FIELD_KEYS: dict[str, str] = {
+    "采购员": "purchaser_name",
+    "采购人": "purchaser_name",
+    "审核人": "reviewer_name",
+    "审批人": "reviewer_name",
+    "销售员": "salesman_name",
+    "申请人": "applicant_name",
+    "制单人": "created_by_name",
+    "制单": "created_by_name",
+    "编制人": "created_by_name",
+    "领料人": "picker_name",
+    "退料人": "returner_name",
+    "借料人": "borrower_name",
+    "归还人": "returner_name",
+    "经办人": "operator_name",
+}
+
+SIGN_BLANK_LINE = "________________"
+
+
+def sign_label_content(label: str, field_key: str | None = None) -> str:
+    """签核栏文案：有绑定字段则 Jinja 带出姓名，否则纯下划线。"""
+    key = field_key if field_key is not None else SIGN_LABEL_FIELD_KEYS.get(label)
+    if key:
+        return f"{label}：{{{{ {key} or '{SIGN_BLANK_LINE}' }}}}"
+    return f"{label}：{SIGN_BLANK_LINE}"
 
 
 def _sign_row(labels: tuple[str, ...]) -> dict[str, Any]:
@@ -193,7 +228,7 @@ def _sign_row(labels: tuple[str, ...]) -> dict[str, Any]:
             {
                 "id": _id("c"),
                 "width": "1",
-                "blocks": [_seal_overlay_block(f"{label}：________________")],
+                "blocks": [_seal_overlay_block(sign_label_content(label))],
             }
             for label in labels
         ],
@@ -231,7 +266,12 @@ def _header_block(title: str, *, qrcode_key: str | None = None) -> dict[str, Any
                     _text(
                         title,
                         tag="h1",
-                        style={"fontSize": "20px", "fontWeight": "700", "color": "#0f4c81", "margin": "0"},
+                        style={
+                            "fontSize": PRINT_TITLE_FONT_SIZE,
+                            "fontWeight": "700",
+                            "color": "#0f4c81",
+                            "margin": "0",
+                        },
                     )
                 ],
             },
@@ -321,9 +361,8 @@ _TABLE_COLUMNS: dict[str, list[dict[str, str]]] = {
         ("物料名称", "material_name"),
         ("规格", "material_spec"),
         ("单位", "material_unit"),
-        ("采购数量", "ordered_quantity"),
-        ("单价", "unit_price"),
-        ("金额", "total_amount"),
+        ("数量", "ordered_quantity"),
+        ("含税单价", "tax_inclusive_unit_price"),
         ("含税金额", "tax_inclusive_amount"),
         ("备注", "notes"),
     ),
@@ -516,7 +555,6 @@ DOCUMENT_LAYOUTS: dict[str, DocumentLayout] = {
         "采购订单",
         [
             ("供应商", "supplier_name"),
-            ("采购员", "purchaser_name"),
             ("订单日期", "order_date"),
             ("要求到货", "required_date"),
             ("状态", "status"),
@@ -843,13 +881,24 @@ def build_designer_schema(layout: DocumentLayout) -> dict[str, Any]:
     if columns:
         blocks.extend([_section_title("明细"), _detail_table(layout.table_collection, columns)])
     if layout.show_totals:
-        totals_text = "总数量：{{ total_quantity | number }}    总金额：{{ total_amount | money }}"
         if layout.document_type == "purchase_order":
-            totals_text += "    含税金额：{{ tax_inclusive_amount | money }}"
+            totals_text = (
+                "总数量：{{ total_quantity | number }}    "
+                "含税金额：{{ tax_inclusive_amount | money }}"
+            )
+        else:
+            totals_text = (
+                "总数量：{{ total_quantity | number }}    "
+                "总金额：{{ total_amount | money }}"
+            )
         blocks.append(
             _text(
                 totals_text,
-                style={"textAlign": "right", "fontSize": "11px", "fontWeight": "600"},
+                style={
+                    "textAlign": "right",
+                    "fontSize": PRINT_BODY_FONT_SIZE,
+                    "fontWeight": "600",
+                },
             )
         )
         if layout.document_type in ("sales_contract", "sales_order"):
@@ -857,14 +906,18 @@ def build_designer_schema(layout: DocumentLayout) -> dict[str, Any]:
             blocks.append(
                 _text(
                     f"{label}：{{{{ total_amount_uppercase }}}}",
-                    style={"textAlign": "right", "fontSize": "11px"},
+                    style={"textAlign": "right", "fontSize": PRINT_BODY_FONT_SIZE},
                 )
             )
     elif layout.document_type == "delivery_notice":
         blocks.append(
             _text(
                 "总数量：{{ total_quantity | number }}",
-                style={"textAlign": "right", "fontSize": "11px", "fontWeight": "600"},
+                style={
+                    "textAlign": "right",
+                    "fontSize": PRINT_BODY_FONT_SIZE,
+                    "fontWeight": "600",
+                },
             )
         )
     if layout.notes_key:
@@ -873,7 +926,11 @@ def build_designer_schema(layout: DocumentLayout) -> dict[str, Any]:
     blocks.append(
         _text(
             "本单据由系统自动生成，盖章有效",
-            style={"fontSize": "9px", "color": "#94a3b8", "textAlign": "center"},
+            style={
+                "fontSize": PRINT_FOOTER_FONT_SIZE,
+                "color": "#94a3b8",
+                "textAlign": "center",
+            },
         )
     )
     margin = {"top": 14, "right": 12, "bottom": 16, "left": 12}

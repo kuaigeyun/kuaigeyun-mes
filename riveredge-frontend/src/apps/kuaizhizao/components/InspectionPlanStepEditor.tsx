@@ -30,6 +30,7 @@ import {
   appendCriteriaSupplement,
   formatAcceptanceCriteriaPreview,
   formatSamplingCriteriaPreview,
+  formatStepCriteriaDisplay,
   getSamplingSpec,
   normalizeSamplingSpec,
   normalizeValueType,
@@ -341,7 +342,14 @@ export const InspectionPlanStepEditor: React.FC<InspectionPlanStepEditorProps> =
       ),
     },
     { title: t('app.kuaizhizao.quality.plans.step.inspectionMethod'), dataIndex: 'inspection_method', key: 'inspection_method', width: 100, ellipsis: true },
-    { title: t('app.kuaizhizao.quality.plans.step.acceptanceCriteria'), dataIndex: 'acceptance_criteria', key: 'acceptance_criteria', width: 140, ellipsis: true },
+    {
+      title: t('app.kuaizhizao.quality.plans.step.acceptanceCriteria'),
+      dataIndex: 'acceptance_criteria',
+      key: 'acceptance_criteria',
+      width: 140,
+      ellipsis: true,
+      render: (_: string, row: InspectionPlanStepItem) => formatStepCriteriaDisplay(row, t) || '-',
+    },
     {
       title: t('app.kuaizhizao.quality.plans.step.samplingType'),
       dataIndex: 'sampling_type',

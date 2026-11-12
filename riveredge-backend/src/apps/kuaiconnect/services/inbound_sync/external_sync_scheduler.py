@@ -56,6 +56,8 @@ from apps.master_data.models.master_data_sync_binding import (
 
     WarehouseSyncBinding,
 
+    WarehouseLocationRefSyncBinding,
+
     StorageLocationSyncBinding,
 
 )
@@ -81,6 +83,10 @@ from apps.kuaiconnect.services.inbound_sync.supplier_sync_service import Supplie
 from apps.kuaiconnect.services.inbound_sync.unit_sync_service import MaterialUnitSyncService
 
 from apps.kuaiconnect.services.inbound_sync.warehouse_sync_service import WarehouseSyncService
+
+from apps.kuaiconnect.services.inbound_sync.warehouse_location_ref_sync_service import (
+    WarehouseLocationRefSyncService,
+)
 
 from apps.kuaiconnect.services.inbound_sync.storage_location_sync_service import (
     StorageLocationSyncService,
@@ -409,6 +415,22 @@ class ExternalSyncSchedulerService:
             WarehouseSyncService(),
 
             "warehouse",
+
+            stats,
+
+            require_user=True,
+
+        )
+
+        await cls._run_master(
+
+            tenant_id,
+
+            WarehouseLocationRefSyncBinding,
+
+            WarehouseLocationRefSyncService(),
+
+            "warehouse_location_ref",
 
             stats,
 
