@@ -26,6 +26,16 @@ function refetchImInbox(queryClient: ReturnType<typeof useQueryClient>, payload:
   void queryClient.refetchQueries({ queryKey: ['imConversations'], type: 'active' });
   const convUuid = payload.conversation_uuid;
   if (typeof convUuid === 'string' && convUuid) {
+    if (payload.dissolved === true) {
+      void queryClient.removeQueries({ queryKey: ['imMessages', convUuid] });
+      void queryClient.removeQueries({ queryKey: ['imMembers', convUuid] });
+      window.dispatchEvent(
+        new CustomEvent('im.conversation.dissolved', {
+          detail: { conversation_uuid: convUuid },
+        }),
+      );
+      return;
+    }
     void queryClient.invalidateQueries({ queryKey: ['imMessages', convUuid] });
     void queryClient.refetchQueries({ queryKey: ['imMessages', convUuid], type: 'active' });
   }

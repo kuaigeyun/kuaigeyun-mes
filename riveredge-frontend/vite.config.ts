@@ -46,6 +46,42 @@ function patchAntdInputNumberPlugin(): Plugin {
   }
 }
 
+/**
+ * antd6 Drawer 已弃用 width/height，改用 size。
+ * @ant-design/pro-layout / pro-form / pro-flow 仍向 Drawer 传 width，开发态会刷控制台警告。
+ */
+function patchProComponentsDrawerWidthPlugin(): Plugin {
+  const targets = [
+    '/@ant-design/pro-layout/es/components/SiderMenu/index.js',
+    '/@ant-design/pro-layout/es/components/SettingDrawer/index.js',
+    '/@ant-design/pro-layout/es/components/Help/ProHelpDrawer.js',
+    '/@ant-design/pro-form/es/layouts/DrawerForm/index.js',
+    '/@ant-design/pro-flow/es/Inspector/index.js',
+  ]
+  return {
+    name: 'patch-pro-components-drawer-width',
+    enforce: 'pre',
+    transform(code, id) {
+      const normalizedId = id.replace(/\\/g, '/')
+      if (!targets.some((t) => normalizedId.includes(t))) return null
+      if (!/\bwidth\s*:/.test(code)) return null
+      // 仅替换传给 Drawer 的尺寸字段；CSS 里的 width: 48 / 100% 等保持不动
+      let next = code
+      next = next.replace(/\bwidth:\s*siderWidth\b/g, 'size: siderWidth')
+      next = next.replace(/\bwidth:\s*drawerWidth\b/g, 'size: drawerWidth')
+      // pro-flow Inspector：`width: width`（变量名同为 width）
+      if (normalizedId.includes('/pro-flow/')) {
+        next = next.replace(/(\bopen:\s*open,\s*\n\s*onClose:\s*onClose,\s*\n\s*)width:\s*width\b/, '$1size: width')
+        next = next.replace(/\bwidth:\s*width,/g, 'size: width,')
+      }
+      next = next.replace(/\bwidth:\s*300\b/g, 'size: 300')
+      next = next.replace(/\bwidth:\s*720\b/g, 'size: 720')
+      if (next === code) return null
+      return { code: next, map: null }
+    },
+  }
+}
+
 
 /** Safari < 16.4 不支持 (?<!#) 负向回顾；Univer engine-formula 模块初始化时会 new RegExp 抛错。 */
 function fixUniverSafariLookbehindPlugin(): Plugin {
@@ -396,6 +432,7 @@ export default defineConfig({
   },
   plugins: [
     patchAntdInputNumberPlugin(),
+    patchProComponentsDrawerWidthPlugin(),
     fixUniverSafariLookbehindPlugin(),
     // occt-import-js：Emscripten UMD/CJS。禁止交给 commonjs 插件（会产出裸标识符 occtimportjs; 导致生产 ReferenceError）。
     // 在 pre 阶段整文件包成 ESM：提供 module/exports，再 export default。

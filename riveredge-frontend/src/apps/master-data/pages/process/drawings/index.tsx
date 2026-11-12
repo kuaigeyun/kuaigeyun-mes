@@ -41,6 +41,8 @@ import {
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import {
+  normalizeActionTree,
+  renderRowActionsOverflow,
   rowActionDownloadFirmware,
   rowActionDrawingCheckin,
   rowActionDrawingCheckout,
@@ -1524,14 +1526,15 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
         );
       }
       if (canImport && canImportStepBom(record)) {
+        // 抽屉 compact：走目录短文案「导入BOM」，勿 labelKeep 长句，避免标题区横向撑爆
         nodes.push(
           <Button
             key="importStepBom"
             {...rowActionDrawingImportStepBom(canImport ? 'import' : 'skip')}
-            {...rowActionLabelKeep()}
+            {...(compact ? {} : rowActionLabelKeep())}
             onClick={() => openStepBomWizard(record)}
           >
-            {t('app.master-data.drawings.importStepBom')}
+            {compact ? null : t('app.master-data.drawings.importStepBom')}
           </Button>,
         );
       }
@@ -1674,7 +1677,10 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
           </Button>,
         );
       }
-      return nodes;
+      // 抽屉 extra 不经操作列 normalize，须主动注入图标/文案，否则会渲染成空按钮框
+      return nodes.map((node) =>
+        normalizeActionTree(node, { suppressAuditSemanticActions: false }),
+      );
     },
     [
       t,
@@ -2379,22 +2385,14 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
           detail ? (
             <DetailDrawerActions
               items={[
-                ...(canDownload && detail.file?.uuid
-                  ? [
-                      {
-                        key: 'download',
-                        render: (
-                          <Button
-                            {...rowActionDownloadFirmware(canExport ? 'export' : 'read')}
-                            onClick={() => void handleDownloadDrawing(detail)}
-                          />
-                        ),
-                      },
-                    ]
-                  : []),
                 {
                   key: 'lifecycle',
-                  render: <Space size={8} wrap>{renderLifecycleActions(detail, true)}</Space>,
+                  // 与操作列同一套溢出：主行少量直出，其余进「更多」，避免标题被挤成竖排
+                  render: renderRowActionsOverflow(
+                    renderLifecycleActions(detail, true),
+                    `drawing-detail-${detail.uuid}`,
+                    { directMax: 3 },
+                  ),
                 },
               ]}
             />

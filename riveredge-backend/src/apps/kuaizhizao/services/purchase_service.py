@@ -180,8 +180,8 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         if price <= 0:
             raise ValidationError("非赠品明细须填写大于0的采购单价")
 
-    @staticmethod
     def _apply_purchase_item_price_settlement(
+        self,
         item_dict: Dict[str, Any],
         *,
         unit_price: Decimal,

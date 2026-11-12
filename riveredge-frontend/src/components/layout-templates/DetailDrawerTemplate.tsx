@@ -255,6 +255,8 @@ export const DetailDrawerTemplate = <T extends Record<string, any> = Record<stri
   const drawerSize = size;
   const isPresetDrawerSize = drawerSize === 'default' || drawerSize === 'large';
   const isNumericDrawerSize = typeof drawerSize === 'number';
+  /** antd6：百分比等字符串宽度走 size，勿再塞 styles.wrapper.width 或遗留 width prop */
+  const usesSizeProp = isPresetDrawerSize || isNumericDrawerSize || typeof drawerSize === 'string';
   const resolvedPlacement = placement ?? linkedChrome?.placement ?? 'right';
 
   const drawerFloatingWrapperStyle = useMemo(
@@ -547,21 +549,30 @@ export const DetailDrawerTemplate = <T extends Record<string, any> = Record<stri
       rootClassName="drawer-slide-motion"
       destroyOnHidden={false}
       loading={false}
-      size={
-        isPresetDrawerSize
-          ? (drawerSize as 'default' | 'large')
-          : isNumericDrawerSize
-            ? drawerSize
-            : undefined
-      }
+      size={usesSizeProp ? drawerSize : undefined}
       styles={{
         ...styles,
         wrapper: {
           ...drawerFloatingWrapperStyle,
-          ...(!isPresetDrawerSize && !isNumericDrawerSize && drawerSize
-            ? { width: drawerSize }
-            : {}),
           ...styles?.wrapper,
+        },
+        // 标题优先占位且不换行；extra 可收缩，避免动作条把「图纸详情」挤成竖排单字列
+        title: {
+          flex: '0 1 auto',
+          minWidth: 72,
+          maxWidth: '42%',
+          overflow: 'hidden',
+          whiteSpace: 'nowrap',
+          textOverflow: 'ellipsis',
+          ...styles?.title,
+        },
+        extra: {
+          flex: '1 1 auto',
+          minWidth: 0,
+          overflow: 'hidden',
+          display: 'flex',
+          justifyContent: 'flex-end',
+          ...styles?.extra,
         },
       }}
       className={className}

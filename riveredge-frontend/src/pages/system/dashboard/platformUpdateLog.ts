@@ -84,14 +84,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.quotation-line-amount-qty-resync-r01.description',
   },
   {
-    id: 'kingdee-push-billno-org-prefix-r01',
-    date: '2026-11-12',
-    type: 'fix',
-    titleKey: 'pages.dashboard.updateLog.entries.kingdee-push-billno-org-prefix-r01.title',
-    descriptionKey:
-      'pages.dashboard.updateLog.entries.kingdee-push-billno-org-prefix-r01.description',
-  },
-  {
     id: 'kingdee-push-billno-org-prefix-all-r01',
     date: '2026-11-12',
     type: 'fix',
@@ -154,6 +146,45 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.outbound-confirm-location-scoped-deduct-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.outbound-confirm-location-scoped-deduct-r01.description',
+  },
+  {
+    id: 'uni-im-dissolve-group-tx-realtime-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-im-dissolve-group-tx-realtime-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-im-dissolve-group-tx-realtime-r01.description',
+  },
+  {
+    id: 'purchase-order-price-settlement-self-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-price-settlement-self-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-price-settlement-self-r01.description',
+  },
+  {
+    id: 'drawing-detail-header-actions-overflow-r02',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-detail-header-actions-overflow-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-detail-header-actions-overflow-r02.description',
+  },
+  {
+    id: 'drawing-detail-lifecycle-actions-normalize-r01',
+    date: '2026-11-11',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-detail-lifecycle-actions-normalize-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-detail-lifecycle-actions-normalize-r01.description',
+  },
+  {
+    id: 'uni-im-dissolve-group-r01',
+    date: '2026-11-11',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-im-dissolve-group-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.uni-im-dissolve-group-r01.description',
   },
   {
     id: 'kingdee-avb-precheck-composite-location-r01',
