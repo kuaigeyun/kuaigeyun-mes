@@ -829,8 +829,8 @@ export const AUTOMATION_CATEGORIES: ConfigCategory[] = createCategories({
       sourcePath: 'parameters.automation.push_default_mode',
       type: 'select',
       selectOptions: [
-        { value: 'confirm', labelKey: 'pages.system.configCenter.param.automation_push_default_mode_opt_confirm' },
         { value: 'draft', labelKey: 'pages.system.configCenter.param.automation_push_default_mode_opt_draft' },
+        { value: 'confirm', labelKey: 'pages.system.configCenter.param.automation_push_default_mode_opt_confirm' },
       ],
     },
   ],
