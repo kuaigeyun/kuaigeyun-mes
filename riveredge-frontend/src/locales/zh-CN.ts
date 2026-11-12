@@ -2643,6 +2643,15 @@ export default {
   'components.syncPushHub.tabSync': '入站方向',
   'components.syncPushHub.tabPush': '出站方向',
   'components.syncPushHub.tabHistory': '同步记录',
+  'components.syncPushHub.autoPushPause': '暂停',
+  'components.syncPushHub.autoPushResume': '恢复',
+  'components.syncPushHub.autoPushPauseHint':
+    '暂停后确认入库/出库不再自动外推，金蝶接口不通也不会撤回本地单据；出站方向里仍可手动推送',
+  'components.syncPushHub.autoPushResumeHint': '恢复后，绑定为自动推送的目标会在确认时再次无感外推',
+  'components.syncPushHub.autoPushPaused': '已暂停自动外推，本地单据确认不再被金蝶失败阻断',
+  'components.syncPushHub.autoPushResumed': '已恢复自动外推',
+  'components.syncPushHub.autoPushPauseNeedTargets': '请先在出站方向添加并确认推送目标后再暂停',
+  'components.syncPushHub.autoPushPauseFailed': '切换自动外推暂停失败',
   'components.syncPushHub.historyLoadFailed': '加载同步记录失败',
   'components.syncPushHub.historyColStartedAt': '开始时间',
   'components.syncPushHub.historyColMode': '模式',
@@ -4149,6 +4158,54 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+'pages.dashboard.updateLog.entries.sales-delivery-batch-col-tenant-gate-r01.title':
+    '仓储批号总闸关闭时销售出库不再露出空批号列',
+  'pages.dashboard.updateLog.entries.sales-delivery-batch-col-tenant-gate-r01.description':
+    '组织未开启「批号管理」时，销售出库明细曾仍显示批号列且单元格为「—」。现与总闸一致隐藏该列；要选批号须先打开业务配置里的仓储批号管理。',
+'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-cell-wrap-v8.title':
+    '采购入库红框打印单元格可换行不溢出',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-cell-wrap-v8.description':
+    '红框凭证明细列宽合计已收至 100%；金额、物料编码等过长内容在格内自动换行，不再溢出到相邻列。',
+'pages.dashboard.updateLog.entries.po-pull-sales-order-import-fix-r01.title':
+    '采购订单从销售订单取单可正常列出',
+  'pages.dashboard.updateLog.entries.po-pull-sales-order-import-fix-r01.description':
+    '「从销售订单创建采购订单」打开取单时报列出失败：明细模型导入路径写错。已改为正确导入，并去掉不存在的订单名称过滤字段。',
+'pages.dashboard.updateLog.entries.quotation-line-amount-qty-resync-r01.title':
+    '报价改数量后价税合计按主数量重算',
+  'pages.dashboard.updateLog.entries.quotation-line-amount-qty-resync-r01.description':
+    '报价/销售订单等明细改主数量后，价税合计偶发仍等于含税单价：双单位数量写入不触发表单金额重算。现改数量与选料重价后同步按数量×单价刷新行金额。',
+'pages.dashboard.updateLog.entries.sync-push-hub-auto-push-pause-r01.title':
+    '同步支持暂停自动外推',
+  'pages.dashboard.updateLog.entries.sync-push-hub-auto-push-pause-r01.description':
+    '工具栏同步旁增加暂停/恢复：暂停后确认入库出库不再无感外推，金蝶不通也不会撤回本地单据；出站方向仍可手动推送。',
+'pages.dashboard.updateLog.entries.kingdee-push-billno-org-prefix-r01.title':
+    '金蝶外推单号统一加组织前缀',
+  'pages.dashboard.updateLog.entries.kingdee-push-billno-org-prefix-r01.description':
+    '多租户共用同一金蝶连接时本地单号可撞候选键；采购入库、其他出入库、销售出库、生产领料、成品入库、盘盈盘亏、销售/采购/生产订单等外推 billno、trdbillno、FBillNo 统一为「组织-本地单号」。',
+'pages.dashboard.updateLog.entries.kingdee-otherout-billno-org-prefix-r01.title':
+    '其他出库推送金蝶单号加组织前缀',
+  'pages.dashboard.updateLog.entries.kingdee-otherout-billno-org-prefix-r01.description':
+    '多租户共用同一金蝶连接时，本地其他出库单号可同日撞车；推送 billno 改为「库存组织-本地单号」，避免报候选键已存在不能新增。',
+'pages.dashboard.updateLog.entries.kingdee-purin-trdbillno-org-prefix-r01.title':
+    '采购入库推送金蝶第三方单号加组织前缀',
+  'pages.dashboard.updateLog.entries.kingdee-purin-trdbillno-org-prefix-r01.description':
+    '多租户共用同一金蝶连接时，本地采购入库单号可同日撞车；推送第三方单据业务编码改为「库存组织-本地单号」，避免报业务编码重复并撤回本地入库。',
+'pages.dashboard.updateLog.entries.uni-pull-query-checkbox-key-normalize-r01.title':
+    '取单弹窗已选行勾选框正确回显',
+  'pages.dashboard.updateLog.entries.uni-pull-query-checkbox-key-normalize-r01.description':
+    '取单已选预览有标签但表格勾选不亮：选中键曾规范成字符串，而行 id 仍是数字，antd 比对对不上。现表格 rowKey 与 selectedRowKeys 统一为字符串。',
+'pages.dashboard.updateLog.entries.kingdee-outbound-invtype-gift-fallback-r01.title':
+    '出库推送金蝶按仓位可用库存类型出库',
+  'pages.dashboard.updateLog.entries.kingdee-outbound-invtype-gift-fallback-r01.description':
+    '本地即时库存把普通与赠品累加，推送却默认写普通库存类型；仓位上仅有赠品可用时金蝶会报可用短缺。其他出库与生产领料推送前按金蝶仓位分类型可用量选择库存类型（普通不足则改赠品）。',
+'pages.dashboard.updateLog.entries.inventory-ledger-other-outbound-withdraw-r01.title':
+    '收发存明细其他出库撤回不再算成出库',
+  'pages.dashboard.updateLog.entries.inventory-ledger-other-outbound-withdraw-r01.description':
+    '其他出库撤回回补曾误记为其他出库移动类型，收发存明细把正数回补也当成出库，结存越滚越负。现按撤回计为入库回补并展示「其他出库撤回」，结存含期初滚动。',
+'pages.dashboard.updateLog.entries.outbound-confirm-location-scoped-deduct-r01.title':
+    '出库已选库位按库位扣减并原路回补',
+  'pages.dashboard.updateLog.entries.outbound-confirm-location-scoped-deduct-r01.description':
+    '其他出库/销售出库确认时若明细已选库位，库存只从该库位台账扣减；推送金蝶失败撤回时也按同一库位回补。避免未指定库位的跨库位 FIFO 误扣后，撤回把量补回整仓导致「当前库存够、所选库位不够」。',
 'pages.dashboard.updateLog.entries.kingdee-avb-precheck-composite-location-r01.title':
     '出库确认金蝶可用预检按库位名称匹配',
   'pages.dashboard.updateLog.entries.kingdee-avb-precheck-composite-location-r01.description':
@@ -10053,6 +10110,12 @@ export default {
   'app.kuaizhizao.documentPush.apiDefaults.saveSuccess': '推送默认值已保存',
   'app.kuaizhizao.documentPush.apiDefaults.needApiFirst': '请先在「设置」里选择数据接口',
   'app.kuaizhizao.documentPush.batch.rememberBinding': '记住推送配置',
+  'app.kuaizhizao.documentPush.batch.autoPushPausedBanner':
+    '自动外推已暂停：确认入库/出库不会因金蝶失败撤回本地单据；需要时请点「恢复」或在下方手动推送',
+  'app.kuaizhizao.documentPush.batch.autoPushPausedLocalOnly':
+    '已标记暂停，请点确认写入账套后生效',
+  'app.kuaizhizao.documentPush.batch.autoPushResumedLocalOnly':
+    '已标记恢复，请点确认写入账套后生效',
   'app.kuaizhizao.documentPush.batch.targetKind': '推送目标',
   'app.kuaizhizao.documentPush.batch.modeManualHint': '在下方勾选单据后手动推送',
   'app.kuaizhizao.documentPush.batch.modeAutoHint':
@@ -14828,6 +14891,7 @@ export default {
   'app.kuaizhizao.purchaseOrder.pull.title': '从采购申请创建采购订单',
   'app.kuaizhizao.purchaseOrder.pull.ok': '创建采购订单',
   'app.kuaizhizao.purchaseOrder.pull.searchPlaceholder': '搜索采购申请明细（申请单号/申请名称）',
+  'app.kuaizhizao.purchaseOrder.pull.searchSalesOrderPlaceholder': '按销售订单号/客户搜索',
   'app.kuaizhizao.purchaseOrder.pull.empty': '暂无可选采购申请明细',
   'app.kuaizhizao.purchaseOrder.pull.emptySearch': '未找到匹配采购申请明细',
   'app.kuaizhizao.purchaseOrder.pull.selectedSummary': '已选择 {{count}} 条明细，将按采购申请与供应商自动拆分创建采购订单草稿。',
@@ -18135,7 +18199,7 @@ export default {
   'app.kuaizhizao.warehouseReports.colOrderCode': '单号',
   'app.kuaizhizao.warehouseReports.colType': '类型',
   'app.kuaizhizao.warehouseReports.colBalanceQty': '结存数量',
-  'app.kuaizhizao.warehouseReports.balanceQtyTip': '结存数量按「物料+仓库」在查询期内滚动累计，非跨物料合计',
+  'app.kuaizhizao.warehouseReports.balanceQtyTip': '结存数量按「物料+仓库」含期初后在查询期内滚动累计，非跨物料合计；其他出库撤回计为入库回补',
   'app.kuaizhizao.warehouseReports.keyword': '关键词',
   'app.kuaizhizao.warehouseReports.keywordPlaceholder': '物料编码/名称、单号、仓库',
   'app.kuaizhizao.quality.reports.keywordPlaceholder': '检验单号、物料编码或名称',

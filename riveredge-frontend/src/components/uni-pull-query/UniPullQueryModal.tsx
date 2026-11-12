@@ -9,17 +9,8 @@ import {
 } from './UniPullQuerySelectionBar';
 import { defaultPullRowLabel } from './defaultPullRowLabel';
 import { resolvePullQueryModalFilterProps } from './resolvePullQueryModalFilterProps';
+import { normalizePullKey, resolvePullRowKey } from './pullRowKey';
 import type { UniPullQueryModalProps } from './types';
-
-function resolveRowKey<T extends object>(
-  record: T,
-  rowKey: string | ((record: T) => React.Key),
-): React.Key {
-  if (typeof rowKey === 'function') {
-    return rowKey(record);
-  }
-  return (record as Record<string, unknown>)[rowKey] as React.Key;
-}
 
 /**
  * 统一加载取单弹窗：筛选栏 + 可选表格 + 分页 + 确认创建。
@@ -133,33 +124,36 @@ export function UniPullQueryModal<T extends object>({
     if (!open) setCrossPageMode('page');
   }, [open]);
 
+  const tableRowKey = useCallback(
+    (record: T) => resolvePullRowKey(record, rowKey),
+    [rowKey],
+  );
+
   const previewItems = useMemo(() => {
     const rowByKey = new Map<string, T>();
-    const put = (key: React.Key, row: T) => {
-      rowByKey.set(String(key), row);
-    };
     for (const row of selectedRows ?? []) {
-      put(resolveRowKey(row, rowKey), row);
+      rowByKey.set(resolvePullRowKey(row, rowKey), row);
     }
     for (const row of dataSource) {
-      const key = resolveRowKey(row, rowKey);
-      if (!rowByKey.has(String(key))) put(key, row);
+      const key = resolvePullRowKey(row, rowKey);
+      if (!rowByKey.has(key)) rowByKey.set(key, row);
     }
     const unlabeled = t('components.uniPullQuery.selectedUnlabeled');
     return selectedRowKeys.map((key) => {
-      const row = rowByKey.get(String(key));
+      const nk = normalizePullKey(key);
+      const row = rowByKey.get(nk);
       const label = row ? String(resolveLabel(row) ?? '').trim() : '';
-      return { key, label: label || unlabeled };
+      return { key: nk, label: label || unlabeled };
     });
   }, [dataSource, resolveLabel, rowKey, selectedRowKeys, selectedRows, t]);
 
   const handleRemoveSelected = useCallback(
     (key: React.Key) => {
-      const target = String(key);
-      const nextKeys = selectedRowKeys.filter((item) => String(item) !== target);
-      const nextKeySet = new Set(nextKeys.map((item) => String(item)));
+      const target = normalizePullKey(key);
+      const nextKeys = selectedRowKeys.filter((item) => normalizePullKey(item) !== target);
+      const nextKeySet = new Set(nextKeys.map((item) => normalizePullKey(item)));
       const nextRows = (selectedRows ?? dataSource).filter((row) =>
-        nextKeySet.has(String(resolveRowKey(row, rowKey))),
+        nextKeySet.has(resolvePullRowKey(row, rowKey)),
       );
       onSelectedRowKeysChange(nextKeys, nextRows);
     },
@@ -174,10 +168,12 @@ export function UniPullQueryModal<T extends object>({
     (mode: UniPullQueryCrossPageMode) => {
       setCrossPageMode(mode);
       if (mode !== 'page') return;
-      const pageKeys = new Set(dataSource.map((row) => resolveRowKey(row, rowKey)));
-      const nextKeys = selectedRowKeys.filter((key) => pageKeys.has(key));
+      const pageKeys = new Set(dataSource.map((row) => resolvePullRowKey(row, rowKey)));
+      const nextKeys = selectedRowKeys.filter((key) => pageKeys.has(normalizePullKey(key)));
       if (nextKeys.length === selectedRowKeys.length) return;
-      const nextRows = dataSource.filter((row) => nextKeys.includes(resolveRowKey(row, rowKey)));
+      const nextRows = dataSource.filter((row) =>
+        nextKeys.some((key) => normalizePullKey(key) === resolvePullRowKey(row, rowKey)),
+      );
       onSelectedRowKeysChange(nextKeys, nextRows);
     },
     [dataSource, onSelectedRowKeysChange, rowKey, selectedRowKeys],
@@ -209,17 +205,18 @@ export function UniPullQueryModal<T extends object>({
       if (hitControl) {
         return;
       }
-      const key = resolveRowKey(record, rowKey);
+      const key = resolvePullRowKey(record, rowKey);
       if (selectionType === 'radio') {
         onSelectedRowKeysChange([key], [record]);
         return;
       }
-      const selected = selectedRowKeys.includes(key);
+      const selected = selectedRowKeys.some((item) => normalizePullKey(item) === key);
       const nextKeys = selected
-        ? selectedRowKeys.filter((k) => k !== key)
-        : [...selectedRowKeys, key];
+        ? selectedRowKeys.filter((k) => normalizePullKey(k) !== key)
+        : [...selectedRowKeys.map(normalizePullKey), key];
+      const nextKeySet = new Set(nextKeys.map(normalizePullKey));
       const nextRows = dataSource.filter((row) =>
-        nextKeys.includes(resolveRowKey(row, rowKey)),
+        nextKeySet.has(resolvePullRowKey(row, rowKey)),
       );
       onSelectedRowKeysChange(nextKeys, nextRows);
     },
@@ -264,7 +261,7 @@ export function UniPullQueryModal<T extends object>({
         onClear={handleClearSelected}
       />
       <Table<T>
-        rowKey={rowKey}
+        rowKey={tableRowKey}
         loading={loading}
         size="small"
         tableLayout="fixed"
@@ -280,10 +277,10 @@ export function UniPullQueryModal<T extends object>({
         }}
         rowSelection={{
           type: selectionType,
-          selectedRowKeys,
+          selectedRowKeys: selectedRowKeys.map(normalizePullKey),
           preserveSelectedRowKeys: !isMultiSelect || crossPageMode === 'cross',
           onChange: (keys, rows) => {
-            onSelectedRowKeysChange(keys, rows);
+            onSelectedRowKeysChange(keys.map(normalizePullKey), rows);
           },
           getCheckboxProps: (record) => ({
             disabled: isRowDisabled?.(record) ?? false,

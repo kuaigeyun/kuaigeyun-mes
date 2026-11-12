@@ -83,6 +83,9 @@ const BATCH_COLUMN_IDS = new Set([
   'batch_number',
   'batchNo',
   'batchNumber',
+  // 销售出库等制单：分摊列 dataIndex，总闸关闭时须一并隐藏（否则单元格恒为「—」）
+  'batch_allocations',
+  'batchAllocations',
 ]);
 
 const SERIAL_COLUMN_IDS = new Set([

@@ -5679,7 +5679,7 @@ const PurchaseOrdersPage: React.FC = () => {
         onSearchApply={pullFromSalesOrderQuery.handleSearchApply}
         onSearchClear={pullFromSalesOrderQuery.handleSearchClear}
         appliedKeyword={pullFromSalesOrderQuery.appliedKeyword}
-        searchPlaceholder={t('app.kuaizhizao.purchaseOrder.pull.searchPlaceholder')}
+        searchPlaceholder={t('app.kuaizhizao.purchaseOrder.pull.searchSalesOrderPlaceholder')}
         getRowLabel={(row) => String(row.order_code || row.id)}
         page={pullFromSalesOrderQuery.page}
         pageSize={pullFromSalesOrderQuery.pageSize}

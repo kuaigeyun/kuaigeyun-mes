@@ -398,6 +398,81 @@ export function recalcDocumentStoredLineAmount(
   return resolveSalesDocumentStoredLineAmount(line, priceType);
 }
 
+/** 销售明细常用数量字段（双单位列写入后同步 item_amount 时探测） */
+export const DOCUMENT_LINE_STORED_AMOUNT_QTY_FIELDS = [
+  'required_quantity',
+  'requiredQuantity',
+  'quote_quantity',
+  'contract_quantity',
+  'delivery_quantity',
+  'return_quantity',
+  'ordered_quantity',
+  'receipt_quantity',
+  'quantity',
+] as const;
+
+export function readDocumentLineQuantityForStoredAmount(
+  row: Record<string, unknown>,
+  quantityField?: string,
+): unknown {
+  if (quantityField) {
+    const direct = row[quantityField];
+    if (direct != null && direct !== '') return direct;
+  }
+  for (const key of DOCUMENT_LINE_STORED_AMOUNT_QTY_FIELDS) {
+    const raw = row[key];
+    if (raw != null && raw !== '') return raw;
+  }
+  return quantityField ? row[quantityField] : undefined;
+}
+
+type FormListStoredAmountSync = {
+  getFieldValue: (name: string | (string | number)[]) => unknown;
+  setFieldsValue: (values: Record<string, unknown>) => void;
+};
+
+/**
+ * 双单位主数量经 setFieldValue 写入时不会触发 Form onValuesChange，
+ * 而展示又以 item_amount 为真源 → 改数量后价税合计停在旧值（常见=单价）。
+ * 仅当行上已有 item_amount（销售报价/订单/合同等）时同步；采购行无此字段不碰。
+ */
+export function syncFormListLineItemAmountAfterQuantityChange(
+  form: FormListStoredAmountSync | null | undefined,
+  index: number,
+  quantityField: string,
+  quantityOverride?: unknown,
+  listName = 'items',
+): boolean {
+  if (!form) return false;
+  const items = [...normalizeFormListItems<Record<string, unknown>>(form.getFieldValue(listName))];
+  const row = items[index];
+  if (!row) return false;
+  if (
+    !Object.prototype.hasOwnProperty.call(row, 'item_amount') &&
+    !hasFiniteStoredLineAmount(row.item_amount)
+  ) {
+    return false;
+  }
+  const qty =
+    quantityOverride !== undefined
+      ? quantityOverride
+      : readDocumentLineQuantityForStoredAmount(row, quantityField);
+  const priceType = String(form.getFieldValue('price_type') ?? 'tax_exclusive');
+  const item_amount = recalcDocumentStoredLineAmount(
+    {
+      qty,
+      unit_price: row.unit_price,
+      tax_rate: row.tax_rate,
+      is_gift: row.is_gift,
+    },
+    priceType,
+  );
+  if (documentLineAmountsEqual(row.item_amount, item_amount)) return false;
+  items[index] = { ...row, [quantityField]: qty, item_amount };
+  form.setFieldsValue({ [listName]: items });
+  return true;
+}
+
 export interface DocumentGoodsTotals {
   totalQuantity: number;
   goodsExcl: number;

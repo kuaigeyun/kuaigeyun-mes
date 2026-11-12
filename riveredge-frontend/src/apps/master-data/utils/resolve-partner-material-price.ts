@@ -10,6 +10,10 @@ import type { PartnerPriceResolveResult } from '../types/partner-price-book';
 import { parseVariantAttributesValue } from '../components/VariantAttributeFields';
 import { normalizeFormListItems } from '../../../utils/formListItems';
 import { isDocumentLineUnitPriceLocked } from '../../kuaizhizao/utils/documentLinePriceLock';
+import {
+  readDocumentLineQuantityForStoredAmount,
+  recalcDocumentStoredLineAmount,
+} from '../../kuaizhizao/utils/documentLineAmounts';
 
 type FormWithLineItems = {
   getFieldValue: (name: string | (string | number)[]) => unknown;
@@ -689,12 +693,23 @@ export async function applySalesDocumentLineMaterialPricing(
     nextRow.partner_material_code = partnerSnapshot.partner_material_code;
     nextRow.partner_material_name = partnerSnapshot.partner_material_name;
   }
+  // setFieldsValue 不走 onValuesChange；销售行金额以 item_amount 为展示真源，须同步 qty×单价
+  nextRow.item_amount = recalcDocumentStoredLineAmount(
+    {
+      qty: readDocumentLineQuantityForStoredAmount(nextRow),
+      unit_price: up,
+      tax_rate: taxRate,
+      is_gift: nextRow.is_gift,
+    },
+    pt,
+  );
   items[index] = nextRow;
   form.setFieldsValue({ items });
   // 嵌套字段显式写入，避免 Form.List 行内 InputNumber 与 store 不同步
   form.setFieldValue?.(['items', index, 'unit_price'], up);
   form.setFieldValue?.(['items', index, 'tax_rate'], taxRate);
   form.setFieldValue?.(['items', index, 'pricing_snapshot'], snapshot ?? null);
+  form.setFieldValue?.(['items', index, 'item_amount'], nextRow.item_amount);
   if (!priceOnly) {
     form.setFieldValue?.(['items', index, 'material_spec'], materialSpec);
     form.setFieldValue?.(['items', index, 'material_model'], materialModel);

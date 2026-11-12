@@ -5,7 +5,12 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, App, Button, Checkbox, Empty, Flex, Modal, Select, Space, Table, Typography } from 'antd';
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import {
+  DeleteOutlined,
+  PauseCircleOutlined,
+  PlayCircleOutlined,
+  PlusOutlined,
+} from '@ant-design/icons';
 import type { TableColumnsType } from 'antd';
 import { useTranslation } from 'react-i18next';
 import {
@@ -333,6 +338,9 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   const [datasetUuids, setDatasetUuids] = useState<Record<string, string | undefined>>({});
   const [writeDatasets, setWriteDatasets] = useState<Dataset[]>([]);
   const [rememberBinding, setRememberBinding] = useState(true);
+  /** 暂停自动无感外推（push_enabled=false）；手动勾选推送仍可用 */
+  const [autoPushPaused, setAutoPushPaused] = useState(false);
+  const [autoPushPauseLoading, setAutoPushPauseLoading] = useState(false);
   const [settingProfile, setSettingProfile] = useState<string | null>(null);
   const [scheduleIntervalMinutes, setScheduleIntervalMinutes] = useState<number>(15);
   const [connectorsLoading, setConnectorsLoading] = useState(false);
@@ -716,10 +724,14 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
           setTargetProfiles([]);
           setTargetRowKeys([]);
           setSaveApiUuids({});
+          setAutoPushPaused(false);
           return;
         }
         const rows = (binding.targets || []).filter((row) =>
           sourceType === 'purchase_order' ? row.user_saved === true : Boolean(row.target_profile),
+        );
+        setAutoPushPaused(
+          rows.length > 0 && rows.every((row) => row.push_enabled === false),
         );
         const modes: Record<string, 'auto' | 'manual'> = {};
         const actions: Record<string, string[]> = {};
@@ -1102,6 +1114,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
                   : undefined,
               save_api_uuid: saveUuid,
               user_saved: true,
+              push_enabled: !autoPushPaused,
             };
           });
           const autoActions = [
@@ -2188,6 +2201,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
               : undefined,
           save_api_uuid: saveUuid,
           user_saved: true,
+          push_enabled: !autoPushPaused,
         };
       }
       const actions =
@@ -2220,6 +2234,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
             : undefined,
         save_api_uuid: saveUuid,
         user_saved: true,
+        push_enabled: !autoPushPaused,
       };
     });
     try {
@@ -2236,6 +2251,70 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       onComplete?.();
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.documentPush.batch.autoSaveFailed')));
+    }
+  };
+
+  const toggleAutoPushPause = async () => {
+    if (!saveBinding) {
+      messageApi.warning(t('app.kuaizhizao.documentPush.batch.autoNeedBinding'));
+      return;
+    }
+    if (!rememberBinding) {
+      messageApi.warning(t('app.kuaizhizao.documentPush.batch.needRememberBinding'));
+      return;
+    }
+    const nextPaused = !autoPushPaused;
+    setAutoPushPauseLoading(true);
+    try {
+      // 复用确认保存路径：先切本地状态再落库
+      setAutoPushPaused(nextPaused);
+      // 构造与 confirmAuto 相同的 bound 较重；此处直接改已加载目标再保存
+      const binding = loadBinding ? await loadBinding() : null;
+      const existing = (binding?.targets || []).filter(
+        (row) => row && row.user_saved !== false && row.target_profile,
+      );
+      if (!existing.length && !targetRows.length) {
+        setAutoPushPaused(!nextPaused);
+        messageApi.warning(t('components.syncPushHub.autoPushPauseNeedTargets'));
+        return;
+      }
+      if (existing.length) {
+        await saveBinding({
+          targets: existing.map((row) => ({
+            ...row,
+            user_saved: true,
+            push_enabled: !nextPaused,
+          })),
+          trigger_actions: binding?.trigger_actions || [
+            ...new Set(existing.flatMap((row) => row.trigger_actions || [])),
+          ],
+          connection_code: binding?.connection_code || connectionCode,
+          save_api_uuid: binding?.save_api_uuid || saveApiUuid,
+          sync_mode: binding?.sync_mode || syncMode,
+          schedule_interval_minutes:
+            binding?.schedule_interval_minutes || scheduleIntervalMinutes,
+        });
+      } else {
+        // 面板有未确认行：只切本地，点确认时写入 push_enabled
+        messageApi.info(
+          nextPaused
+            ? t('app.kuaizhizao.documentPush.batch.autoPushPausedLocalOnly')
+            : t('app.kuaizhizao.documentPush.batch.autoPushResumedLocalOnly'),
+        );
+        return;
+      }
+      messageApi.success(
+        nextPaused
+          ? t('components.syncPushHub.autoPushPaused')
+          : t('components.syncPushHub.autoPushResumed'),
+      );
+    } catch (error: unknown) {
+      setAutoPushPaused(!nextPaused);
+      messageApi.error(
+        getApiErrorMessage(error, t('components.syncPushHub.autoPushPauseFailed')),
+      );
+    } finally {
+      setAutoPushPauseLoading(false);
     }
   };
 
@@ -2256,6 +2335,9 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   const body = (
     <Space orientation="vertical" size="medium" style={{ width: '100%' }}>
       {hint ? <Alert type="info" showIcon title={hint} /> : null}
+      {autoPushPaused ? (
+        <Alert type="warning" showIcon title={t('app.kuaizhizao.documentPush.batch.autoPushPausedBanner')} />
+      ) : null}
       <Flex justify="space-between" align="center" gap={12} wrap="wrap">
         <Space size={8} wrap align="center" style={{ flex: 1, minWidth: 200 }}>
           <Typography.Text strong>{t('app.kuaizhizao.documentPush.batch.targetProfiles')}</Typography.Text>
@@ -2268,6 +2350,21 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
           </Typography.Text>
         </Space>
         <Space wrap>
+          {saveBinding ? (
+            <Button
+              icon={autoPushPaused ? <PlayCircleOutlined /> : <PauseCircleOutlined />}
+              danger={autoPushPaused}
+              type={autoPushPaused ? 'primary' : 'default'}
+              loading={autoPushPauseLoading}
+              onClick={() => {
+                void toggleAutoPushPause();
+              }}
+            >
+              {autoPushPaused
+                ? t('components.syncPushHub.autoPushResume')
+                : t('components.syncPushHub.autoPushPause')}
+            </Button>
+          ) : null}
           <Button icon={<PlusOutlined />} onClick={addTarget} disabled={profilesLoading}>
             {t('app.kuaizhizao.documentPush.batch.addTarget')}
           </Button>

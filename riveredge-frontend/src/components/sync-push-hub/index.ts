@@ -1,5 +1,11 @@
 export { SyncPushHubButton } from './SyncPushHubButton';
 export type { SyncPushHubButtonProps } from './SyncPushHubButton';
+export {
+  isPushBindingPaused,
+  resolvePushBindingPauseApi,
+  setPushBindingPaused,
+} from './pushBindingPause';
+export type { PushBindingPauseApi } from './pushBindingPause';
 export { SyncPushHubModal } from './SyncPushHubModal';
 export type {
   SyncPushHubModalProps,
