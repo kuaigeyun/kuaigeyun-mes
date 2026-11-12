@@ -46,12 +46,25 @@ def _nested_str(row: Dict[str, Any], *keys: str) -> str:
     return ""
 
 
+def _kingdee_location_matches_name(row: Dict[str, Any], location_name: str) -> bool:
+    """用本系统库位名称对金蝶仓位；禁止解析本地复合库位编码。"""
+    want = str(location_name or "").strip()
+    if not want:
+        return True
+    kd_number = _nested_str(
+        row, "location.number", "location_number", "location.code", "location_code"
+    )
+    kd_name = _nested_str(row, "location.name", "location_name")
+    want_u = want.upper()
+    return any(v.upper() == want_u for v in (kd_number, kd_name) if v)
+
+
 def _match_row_to_demand(
     row: Dict[str, Any],
     *,
     material_code: str,
     warehouse_code: str,
-    location_code: Optional[str],
+    location_name: Optional[str],
     batch_no: Optional[str],
     use_lot: bool,
 ) -> bool:
@@ -61,11 +74,8 @@ def _match_row_to_demand(
     wh = _nested_str(row, "warehouse.number", "warehouse_number", "warehouse.code", "warehouse_code")
     if warehouse_code and wh and wh != warehouse_code:
         return False
-    if location_code:
-        loc = _nested_str(row, "location.number", "location_number", "location.code", "location_code")
-        if not loc:
-            return False
-        if loc != location_code:
+    if location_name:
+        if not _kingdee_location_matches_name(row, location_name):
             return False
     if use_lot and batch_no:
         lot = _nested_str(row, "lotnum", "lot_number", "lot.number", "batch_no", "batch_number")
@@ -79,7 +89,7 @@ def _sum_kingdee_avb(
     *,
     material_code: str,
     warehouse_code: str,
-    location_code: Optional[str],
+    location_name: Optional[str],
     batch_no: Optional[str],
     use_lot: bool,
 ) -> Decimal:
@@ -91,7 +101,7 @@ def _sum_kingdee_avb(
             row,
             material_code=material_code,
             warehouse_code=warehouse_code,
-            location_code=location_code,
+            location_name=location_name,
             batch_no=batch_no,
             use_lot=use_lot,
         ):
@@ -101,6 +111,55 @@ def _sum_kingdee_avb(
             continue
         total += Decimal(str(qty))
     return total
+
+
+async def _resolve_location_name_by_local_code(
+    tenant_id: int,
+    lines: Sequence[OutboundAvbDemandLine],
+) -> Dict[Tuple[Optional[int], str], str]:
+    """
+    (warehouse_id, 本地库位编码) → 库位名称。
+    金蝶侧仓位与名称一致（如 0600 / 无货架）；本地编码可能是 W1004_0600，禁止字符串解析。
+    """
+    from apps.master_data.models.warehouse import StorageLocation
+
+    codes = sorted(
+        {
+            str(line.location_code or "").strip()
+            for line in lines
+            if str(line.location_code or "").strip()
+        }
+    )
+    if not codes:
+        return {}
+
+    rows = await StorageLocation.filter(
+        tenant_id=tenant_id,
+        code__in=codes,
+        deleted_at__isnull=True,
+    ).all()
+
+    by_wh_code: Dict[Tuple[Optional[int], str], str] = {}
+    by_code_only: Dict[str, str] = {}
+    for row in rows:
+        code = str(row.code or "").strip()
+        name = str(row.name or "").strip()
+        if not code or not name:
+            continue
+        wh_id = int(row.warehouse_id) if getattr(row, "warehouse_id", None) else None
+        by_wh_code[(wh_id, code)] = name
+        by_code_only.setdefault(code, name)
+
+    out: Dict[Tuple[Optional[int], str], str] = {}
+    for line in lines:
+        code = str(line.location_code or "").strip()
+        if not code:
+            continue
+        wh_id = int(line.warehouse_id) if line.warehouse_id else None
+        name = by_wh_code.get((wh_id, code)) or by_code_only.get(code)
+        if name:
+            out[(wh_id, code)] = name
+    return out
 
 
 async def _resolve_inventory_balance_source(
@@ -188,6 +247,7 @@ async def assert_kingdee_avb_before_outbound_confirm(
         else []
     )
     wh_code_by_id = {int(w.id): str(w.code or "").strip() for w in warehouses}
+    location_name_by_key = await _resolve_location_name_by_local_code(tenant_id, lines)
 
     shortages: List[str] = []
 
@@ -198,12 +258,19 @@ async def assert_kingdee_avb_before_outbound_confirm(
         wh_code = wh_code_by_id.get(int(line.warehouse_id or 0), "")
         batch = str(line.batch_no or "").strip() or None
         loc = str(line.location_code or "").strip() or None
+        wh_id = int(line.warehouse_id) if line.warehouse_id else None
+        loc_name: Optional[str] = None
+        if loc:
+            loc_name = location_name_by_key.get((wh_id, loc)) or next(
+                (name for (wid, code), name in location_name_by_key.items() if code == loc),
+                None,
+            )
 
         kd_avb = _sum_kingdee_avb(
             raw_rows,
             material_code=str(line.material_code).strip(),
             warehouse_code=wh_code,
-            location_code=loc,
+            location_name=loc_name,
             batch_no=batch,
             use_lot=use_lot and bool(batch),
         )
@@ -219,7 +286,7 @@ async def assert_kingdee_avb_before_outbound_confirm(
         )
         label = str(line.material_name or line.material_code or line.material_id)
         wh_part = f"仓库 {wh_code}" if wh_code else "仓库未指定"
-        loc_part = f" 仓位 {loc}" if loc else ""
+        loc_part = f" 仓位 {loc_name or loc}" if (loc_name or loc) else ""
         batch_part = f" 批号 {batch}" if batch else ""
         shortages.append(
             f"{label}（{wh_part}{loc_part}{batch_part}）：本系统可用 {local_avb}，金蝶可用 {kd_avb}，本次需 {need}"

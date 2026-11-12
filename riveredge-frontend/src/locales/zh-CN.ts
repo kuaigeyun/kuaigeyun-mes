@@ -4149,6 +4149,10 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+'pages.dashboard.updateLog.entries.kingdee-avb-precheck-composite-location-r01.title':
+    '出库确认金蝶可用预检按库位名称匹配',
+  'pages.dashboard.updateLog.entries.kingdee-avb-precheck-composite-location-r01.description':
+    '本地库位编码常为「仓库_仓位」复合码，与金蝶仓位不一致；预检改为读取库位名称（如 0600、无货架）对金蝶 location 汇总可用量，禁止解析编码字符串。',
 'pages.dashboard.updateLog.entries.sales-delivery-edit-serial-picker-r01.title':
     '销售出库编辑序列号改为从在库选择',
   'pages.dashboard.updateLog.entries.sales-delivery-edit-serial-picker-r01.description':
