@@ -1297,7 +1297,8 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "auto_push_work_order_on_computation_complete": False,
     },
     "automation": {
-        "push_default_mode": "confirm",
+        # 与其它业务自动化布尔开关一致：默认保守（草稿），避免下推即提交/待审
+        "push_default_mode": "draft",
     },
     "bom": {
         "bom_multi_version_allowed": True,
@@ -1958,17 +1959,18 @@ class BusinessConfigService:
     async def get_push_default_mode(self, tenant_id: int) -> str:
         """
         下推默认模式：
-        - draft: 下推为草稿
-        - confirm: 下推为正式（执行单据确认/下达路径）
+        - draft: 下推为草稿（默认；不自动提交）
+        - confirm: 下推为正式（自动提交：有审核→待审核，无审核→已确认）
+        与「创建后自动审核」无关；后者只负责审核通过。
         """
         config = await self.get_business_config(tenant_id)
         raw = (
             config.get("parameters", {})
             .get("automation", {})
-            .get("push_default_mode", "confirm")
+            .get("push_default_mode", "draft")
         )
-        mode = str(raw or "confirm").strip().lower()
-        return mode if mode in ("draft", "confirm") else "confirm"
+        mode = str(raw or "draft").strip().lower()
+        return mode if mode in ("draft", "confirm") else "draft"
 
     async def get_work_order_picking_policy(self, tenant_id: int) -> Dict[str, Any]:
         config = await self.get_business_config(tenant_id)

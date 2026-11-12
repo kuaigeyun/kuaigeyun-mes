@@ -4367,6 +4367,54 @@ export default {
   '图纸详情操作按钮不再显示空白框',
 'pages.dashboard.updateLog.entries.drawing-detail-lifecycle-actions-normalize-r01.description':
   '详情抽屉标题栏生命周期操作改为走 uni-action 规范化注入图标与文案，避免只剩空边框；并去掉重复的下载入口。',
+'pages.dashboard.updateLog.entries.customer-select-snapshot-echo-r01.title':
+  '客户下拉无 id 时也能回显名称快照',
+'pages.dashboard.updateLog.entries.customer-select-snapshot-echo-r01.description':
+  '仅持久化客户名称/编码的单据（如项目建议）编辑时，客户下拉不再空白；有名称快照即可回显，避免误清空。',
+'pages.dashboard.updateLog.entries.kuaiplm-rd-project-workbench-usage-guide-r01.title':
+  '研发项目工作台右侧增加使用指引',
+'pages.dashboard.updateLog.entries.kuaiplm-rd-project-workbench-usage-guide-r01.description':
+  '在关联知识下方增加使用指引说明，说明协同事项、工程资料链接、阶段门过门与体系归档的常用操作路径。',
+'pages.dashboard.updateLog.entries.kuaiplm-system-archive-link-targets-harden-r01.title':
+  '体系归档关联目标归属与轮次校验收紧',
+'pages.dashboard.updateLog.entries.kuaiplm-system-archive-link-targets-harden-r01.description':
+  '去掉与手板/T1/T2/T3 重复的「样机制作书」总项；制作项关联强制对应轮次；设计评审优先关联 Phase2 设计评审；审批表单须在表单数据绑定本项目；体系资料不再声明不可校验的体系文件类型。',
+'pages.dashboard.updateLog.entries.kuaiplm-gate-pass-system-archive-r01.title':
+  '研发阶段门通过须完成本阶段体系归档',
+'pages.dashboard.updateLog.entries.kuaiplm-gate-pass-system-archive-r01.description':
+  '工作台过门时按阶段校验体系归档项：须已上传、已关联或已标缺，否则拒绝并通过错误提示列出未完成项；体系预置交付物不再误用「交付物批准」门禁。',
+'pages.dashboard.updateLog.entries.kuaiplm-sample-process-form-contract-r01.title':
+  '样品加工新建编辑表单对齐栅格契约',
+'pages.dashboard.updateLog.entries.kuaiplm-sample-process-form-contract-r01.description':
+  '样品加工弹窗改为手写两列布局（与试流一致），附件与用途在表头区，备注通栏置底；标题改为「新建/编辑样品加工」。',
+'pages.dashboard.updateLog.entries.kuaiplm-project-proposal-form-contract-r01.title':
+  '项目建议新建编辑表单对齐栅格契约',
+'pages.dashboard.updateLog.entries.kuaiplm-project-proposal-form-contract-r01.description':
+  '项目建议弹窗改为手写两列布局，客户继续走主数据可搜索下拉；备注通栏置底；从工作台带项目进入时新建会写入关联项目。',
+'pages.dashboard.updateLog.entries.kuaiplm-lab-request-project-workbench-r01.title':
+  '研发工作台可直达本项目实验委托',
+'pages.dashboard.updateLog.entries.kuaiplm-lab-request-project-workbench-r01.description':
+  '工作台协同区新增实验委托磁贴与计数；列表承接 project_id 筛选，新建默认带入研发项目（委托类型默认研发），与试流、工程变更深链一致。',
+'pages.dashboard.updateLog.entries.rd-archive-link-select-search-r01.title':
+  '研发工作台体系归档关联改为可选可搜',
+'pages.dashboard.updateLog.entries.rd-archive-link-select-search-r01.description':
+  '图纸设计等体系归档项关联业务单据时，改为下拉选择并可模糊搜索（交付物、审批表单、建议书、试产、BOM 协同等），回写编码与名称，无需手填目标 ID。',
+'pages.dashboard.updateLog.entries.rd-workbench-ecn-project-filter-r01.title':
+  '研发项目工作台工程变更按项目筛选并可软刷新',
+'pages.dashboard.updateLog.entries.rd-workbench-ecn-project-filter-r01.description':
+  '工作台「工程变更」快捷入口带上项目与页签；变更工作台承接 project_id 筛选列表并默认带入新建 ECN 项目；工作台支持标签栏软刷新重拉关卡与协同计数。',
+'pages.dashboard.updateLog.entries.project-proposal-customer-select-search-r01.title':
+  '项目建议客户改为可搜索主数据下拉',
+'pages.dashboard.updateLog.entries.project-proposal-customer-select-search-r01.description':
+  '新建或编辑项目建议时，客户字段改为客户主数据下拉，支持关键词模糊搜索逐步缩小范围，并回写客户名称与编码快照。',
+'pages.dashboard.updateLog.entries.project-proposal-expected-date-only-r01.title':
+  '项目建议期望日期按日历日提交，避免新建报错',
+'pages.dashboard.updateLog.entries.project-proposal-expected-date-only-r01.description':
+  '新建或编辑项目建议时，期望日期改为提交 YYYY-MM-DD 纯日期，不再带时区时间，避免后端 date 校验失败。',
+'pages.dashboard.updateLog.entries.automation-push-default-draft-r01.title':
+  '下推默认改为草稿，避免与自动审核混淆',
+'pages.dashboard.updateLog.entries.automation-push-default-draft-r01.description':
+  '业务自动化「下推默认生成方式」默认改为草稿；正式单据才会下推后自动提交待审。「创建后自动审核」只负责审核通过，二者分工已在配置说明中写清。',
 'pages.dashboard.updateLog.entries.uni-im-dissolve-group-tx-realtime-r01.title':
   '解散群聊改为事务提交并实时通知成员',
 'pages.dashboard.updateLog.entries.uni-im-dissolve-group-tx-realtime-r01.description':
@@ -7096,6 +7144,7 @@ export default {
   'app.kuaiplm.productionFile.messages.noExportData': '暂无可导出的生产文件',
   'app.kuaiplm.sampleProcess.title': '样品加工',
   'app.kuaiplm.sampleProcess.createButton': '新建样品加工',
+  'app.kuaiplm.sampleProcess.editTitle': '编辑样品加工',
   'app.kuaiplm.sampleProcess.fields.code': '申请单号',
   'app.kuaiplm.sampleProcess.fields.project': '研发项目',
   'app.kuaiplm.sampleProcess.fields.projectPlaceholder': '可选，选择项目或手填项目代号',
@@ -7234,6 +7283,7 @@ export default {
     '存在无效行（编码：{{code}}）：物料编码与物料名称须同时填写，请检查后重新导入',
   'app.kuaiplm.projectProposal.title': '项目建议',
   'app.kuaiplm.projectProposal.createButton': '新建项目建议',
+  'app.kuaiplm.projectProposal.editTitle': '编辑项目建议',
   'app.kuaiplm.projectProposal.fields.code': '建议单号',
   'app.kuaiplm.projectProposal.fields.project': '研发项目',
   'app.kuaiplm.projectProposal.fields.projectCode': '项目代号',
@@ -7614,6 +7664,7 @@ export default {
   'app.kuaiplm.rdProjects.systemArchive.linkTargetTypes.trial_flow': '试产流程',
   'app.kuaiplm.rdProjects.systemArchive.linkTargetTypes.mold_sample_order': '模具打样单',
   'app.kuaiplm.rdProjects.systemArchive.linkTargetTypes.kuaioa_form_request': '审批表单',
+  'app.kuaiplm.rdProjects.systemArchive.linkTargetTypes.design_review': '设计评审',
   'app.kuaiplm.rdProjects.systemArchive.linkTargetTypes.qms_system_document': '体系文件',
   'app.kuaiplm.rdProjects.systemArchive.acceptanceStatus.none': '未验收',
   'app.kuaiplm.rdProjects.systemArchive.acceptanceStatus.pending': '待验收',
@@ -7742,6 +7793,15 @@ export default {
   'app.kuaiplm.rdProjects.detail.section.collaboration': '协同事项',
   'app.kuaiplm.rdProjects.detail.section.engineeringLinks': '工程资料链接',
   'app.kuaiplm.rdProjects.detail.section.relatedKnowledge': '关联知识',
+  'app.kuaiplm.rdProjects.detail.section.usageGuide': '使用指引',
+  'app.kuaiplm.rdProjects.detail.usageGuide.collaboration':
+    '1. 协同事项：点击磁贴进入对应业务列表，已按本项目筛选；计数为本项目关联单据数量。',
+  'app.kuaiplm.rdProjects.detail.usageGuide.engineeringLinks':
+    '2. 工程资料链接：可挂接本项目相关的 BOM、图纸、文件等资料，便于从工作台一键打开。',
+  'app.kuaiplm.rdProjects.detail.usageGuide.gates':
+    '3. 阶段门：按左侧阶段推进任务与交付物；过门前须完成本阶段体系归档（上传、关联或标缺）。',
+  'app.kuaiplm.rdProjects.detail.usageGuide.systemArchive':
+    '4. 体系归档：按清单补齐资料；样机制作须关联对应轮次制作书，设计评审优先关联设计评审单。',
   'app.kuaiplm.rdProjects.detail.label.product': '产品',
   'app.kuaiplm.rdProjects.detail.label.plannedPeriod': '计划周期',
   'app.kuaiplm.rdProjects.detail.label.plannedDate': '计划日期',
@@ -7925,6 +7985,7 @@ export default {
   'app.kuaiplm.rdProjects.detail.shortcut.projectProposal': '项目建议',
   'app.kuaiplm.rdProjects.detail.shortcut.moldSample': '开模打样',
   'app.kuaiplm.rdProjects.detail.shortcut.trialFlow': '试流管理',
+  'app.kuaiplm.rdProjects.detail.shortcut.labRequest': '实验委托',
   'app.kuaiplm.rdProjects.detail.shortcut.engineeringChange': '工程变更',
   'app.kuaiplm.pendingInbox.title': '跨项目待办',
   'app.kuaiplm.pendingInbox.boardEmptyColumn': '该类暂无待办',
@@ -30572,8 +30633,9 @@ export default {
   'pages.system.configCenter.param.work_order_auto_generate': '自动生成工单',
   'pages.system.configCenter.param.work_order_auto_generate_desc': '是否自动根据需求生成工单',
   'pages.system.configCenter.param.automation_push_default_mode': '下推默认生成方式',
-  'pages.system.configCenter.param.automation_push_default_mode_desc': '控制下推生成下游单据时默认是正式单据还是草稿单据',
-  'pages.system.configCenter.param.automation_push_default_mode_opt_confirm': '正式单据',
+  'pages.system.configCenter.param.automation_push_default_mode_desc':
+    '控制下推下游单据后是否自动提交：草稿=保持草稿；正式=自动提交（有审核→待审核，无审核→已确认）。与「创建后自动审核」无关，默认草稿。',
+  'pages.system.configCenter.param.automation_push_default_mode_opt_confirm': '正式单据（自动提交）',
   'pages.system.configCenter.param.automation_push_default_mode_opt_draft': '草稿单据',
   'pages.system.configCenter.param.work_order_priority': '工单优先级',
   'pages.system.configCenter.param.work_order_priority_desc': '是否启用工单优先级管理',
@@ -30756,7 +30818,7 @@ export default {
     '需求计算执行成功后，自动下推自制/委外工单（默认关闭；仍须满足允许从需求计算生成工单等门禁）。',
   'pages.system.configCenter.param.procurement_auto_approve_purchase_order_on_create': '创建后自动审核采购订单',
   'pages.system.configCenter.param.procurement_auto_approve_purchase_order_on_create_desc':
-    '采购订单创建后自动提交并审核通过；草稿且无供应商时跳过并记备注（默认关闭）。',
+    '采购订单创建后自动审核通过（有审核时跳过人工审；无审核则直接确认）。不负责「仅提交待审」——下推是否自动提交请看「下推默认生成方式」。草稿且无供应商时跳过并记备注（默认关闭）。',
   'pages.system.configCenter.param.procurement_auto_push_receipt_notice_on_approve': '审核通过自动下推收货通知',
   'pages.system.configCenter.param.procurement_auto_push_receipt_notice_on_approve_desc':
     '采购订单审核通过（或无需审核直接确认）后，自动下推收货通知单（默认关闭）。',

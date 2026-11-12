@@ -44,6 +44,104 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kuaiplm-rd-project-workbench-usage-guide-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-rd-project-workbench-usage-guide-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-rd-project-workbench-usage-guide-r01.description',
+  },
+  {
+    id: 'customer-select-snapshot-echo-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.customer-select-snapshot-echo-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.customer-select-snapshot-echo-r01.description',
+  },
+  {
+    id: 'kuaiplm-system-archive-link-targets-harden-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-system-archive-link-targets-harden-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-system-archive-link-targets-harden-r01.description',
+  },
+  {
+    id: 'kuaiplm-gate-pass-system-archive-r01',
+    date: '2026-11-12',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiplm-gate-pass-system-archive-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-gate-pass-system-archive-r01.description',
+  },
+  {
+    id: 'kuaiplm-sample-process-form-contract-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiplm-sample-process-form-contract-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-sample-process-form-contract-r01.description',
+  },
+  {
+    id: 'kuaiplm-project-proposal-form-contract-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiplm-project-proposal-form-contract-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-project-proposal-form-contract-r01.description',
+  },
+  {
+    id: 'kuaiplm-lab-request-project-workbench-r01',
+    date: '2026-11-12',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiplm-lab-request-project-workbench-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-lab-request-project-workbench-r01.description',
+  },
+  {
+    id: 'rd-archive-link-select-search-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.rd-archive-link-select-search-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.rd-archive-link-select-search-r01.description',
+  },
+  {
+    id: 'rd-workbench-ecn-project-filter-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.rd-workbench-ecn-project-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.rd-workbench-ecn-project-filter-r01.description',
+  },
+  {
+    id: 'project-proposal-customer-select-search-r01',
+    date: '2026-11-12',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.project-proposal-customer-select-search-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.project-proposal-customer-select-search-r01.description',
+  },
+  {
+    id: 'project-proposal-expected-date-only-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.project-proposal-expected-date-only-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.project-proposal-expected-date-only-r01.description',
+  },
+  {
+    id: 'automation-push-default-draft-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.automation-push-default-draft-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.automation-push-default-draft-r01.description',
+  },
+  {
     id: 'uni-im-dissolve-group-tx-realtime-r01',
     date: '2026-11-12',
     type: 'fix',
