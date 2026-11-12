@@ -44,6 +44,38 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sales-delivery-edit-serial-picker-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-edit-serial-picker-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-edit-serial-picker-r01.description',
+  },
+  {
+    id: 'other-outbound-edit-keep-line-id-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-edit-keep-line-id-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-edit-keep-line-id-r01.description',
+  },
+  {
+    id: 'warelocareference-no-material-fill-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warelocareference-no-material-fill-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warelocareference-no-material-fill-r01.description',
+  },
+  {
+    id: 'inventory-sync-location-invtype-sum-r01',
+    date: '2026-11-12',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-sync-location-invtype-sum-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-sync-location-invtype-sum-r01.description',
+  },
+  {
     id: 'other-outbound-list-tdz-r01',
     date: '2026-11-12',
     type: 'fix',

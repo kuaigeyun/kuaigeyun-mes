@@ -469,18 +469,35 @@ class InventorySyncService:
             batch_no = InventoryService._normalize_batch_no_for_ledger(
                 normalize_inventory_sync_batch_no(row)
             )
+            # 本地台账键不含金蝶库存类型；同仓同位普通/赠品等多行须累加，禁止后写覆盖（否则 0 会冲掉赠品量）。
             key = (int(material.id), batch_no, int(warehouse.id), location_code)
-            payloads[key] = {
-                "material_id": int(material.id),
-                "batch_no": batch_no,
-                "warehouse_id": int(warehouse.id),
-                "warehouse_name": (warehouse.name or warehouse_name or None),
-                "location_id": location_id,
-                "location_code": location_code,
-                "quantity": synced.quantity,
-                "base_quantity": synced.base_quantity,
-                "aux_quantity": synced.aux_quantity,
-            }
+            existing_payload = payloads.get(key)
+            if existing_payload is None:
+                payloads[key] = {
+                    "material_id": int(material.id),
+                    "batch_no": batch_no,
+                    "warehouse_id": int(warehouse.id),
+                    "warehouse_name": (warehouse.name or warehouse_name or None),
+                    "location_id": location_id,
+                    "location_code": location_code,
+                    "quantity": synced.quantity,
+                    "base_quantity": synced.base_quantity,
+                    "aux_quantity": synced.aux_quantity,
+                }
+            else:
+                payloads[key] = {
+                    **existing_payload,
+                    "location_id": location_id or existing_payload.get("location_id"),
+                    "warehouse_name": (
+                        warehouse.name
+                        or warehouse_name
+                        or existing_payload.get("warehouse_name")
+                    ),
+                    "quantity": existing_payload["quantity"] + synced.quantity,
+                    "base_quantity": existing_payload["base_quantity"]
+                    + synced.base_quantity,
+                    "aux_quantity": existing_payload["aux_quantity"] + synced.aux_quantity,
+                }
 
         if not payloads:
             await emit_sync_progress(
@@ -572,9 +589,10 @@ class InventorySyncService:
                 status = CASE WHEN v.quantity > 0 THEN 'in_stock' ELSE 'out_stock' END,
                 warehouse_name = COALESCE(v.warehouse_name, b.warehouse_name),
                 location_id = COALESCE(v.location_id, b.location_id),
-                updated_at = $10,
-                updated_by = $11,
-                updated_by_name = $12
+                batch_no = v.batch_no,
+                updated_at = $10::timestamptz,
+                updated_by = $11::int,
+                updated_by_name = $12::varchar
             FROM (
                 SELECT *
                 FROM unnest(
@@ -587,14 +605,20 @@ class InventorySyncService:
                     warehouse_name, location_id
                 )
             ) AS v
-            WHERE b.tenant_id = $13
+            WHERE b.tenant_id = $13::int
               AND b.material_id = v.material_id
-              AND b.batch_no = v.batch_no
+              AND (
+                b.batch_no = v.batch_no
+                OR (
+                  v.batch_no = 'DEFAULT'
+                  AND (b.batch_no = '' OR b.batch_no IS NULL)
+                )
+              )
               AND b.warehouse_id = v.warehouse_id
               AND b.location_code = v.location_code
               AND b.ownership_type = 'company_owned'
               AND b.customer_id = 0
-              AND b.quality_status = $14
+              AND b.quality_status = $14::varchar
               AND b.deleted_at IS NULL
         """
         written = 0

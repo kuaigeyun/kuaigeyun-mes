@@ -487,6 +487,8 @@ const OtherOutboundPage: React.FC = () => {
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
   const formRef = useRef<any>(null);
+  /** 编辑灌数时的行 id 快照；Form.List 未注册字段会在改库位等操作后从 onFinish values 丢失 */
+  const editLineIdsRef = useRef<number[]>([]);
 
   const {
     customFields: otherOutboundFormCustomFields,
@@ -1144,6 +1146,9 @@ const OtherOutboundPage: React.FC = () => {
         ...DOCUMENT_DETAIL_TEXT_COL,
         render: (_: unknown, __: unknown, index: number) => (
           <div className="uni-detail-material-cell">
+            <AntForm.Item name={[index, 'id']} hidden preserve>
+              <Input />
+            </AntForm.Item>
             <AntForm.Item name={[index, 'material_code']} hidden>
               <Input />
             </AntForm.Item>
@@ -1394,6 +1399,7 @@ const OtherOutboundPage: React.FC = () => {
   const handleCreate = () => {
     setEditingOutboundId(null);
     setEditingOutboundCode('');
+    editLineIdsRef.current = [];
     setCreateModalVisible(true);
     // FormModalTemplate 设置了 destroyOnHidden，ProForm 每次打开都是全新挂载，无需 setTimeout + resetFields
   };
@@ -1445,6 +1451,7 @@ const OtherOutboundPage: React.FC = () => {
           items: items.length ? items : [{ ...defaultOutboundItem }],
           ...custom,
         });
+        editLineIdsRef.current = items.map((row) => Number(row.id) || 0);
         setEditingOutboundCode(String(detail.outbound_code ?? '').trim());
         setLineStockKey(otherOutboundStockFingerprint(items));
         await Promise.all(
@@ -1488,10 +1495,27 @@ const OtherOutboundPage: React.FC = () => {
     return t('app.kuaizhizao.otherOutbound.createModal');
   }, [editingOutboundCode, editingOutboundId, t]);
 
+  const resolveEditLineId = (row: Record<string, unknown>, lineIndex: number): number => {
+    const fromRow = Number(row.id);
+    if (fromRow > 0) return fromRow;
+    const fromForm = Number(formRef.current?.getFieldValue(['items', lineIndex, 'id']));
+    if (fromForm > 0) return fromForm;
+    const fromSnapshot = editLineIdsRef.current[lineIndex];
+    return fromSnapshot > 0 ? fromSnapshot : 0;
+  };
+
   const handleCreateSubmit = async (values: any) => {
     const needValidLinesMsg = t('app.kuaizhizao.otherOutbound.msg.needValidLines');
     try {
-      const validItems = (values.items ?? []).filter((it: any) => it.material_id && (Number(it.outbound_quantity) || 0) > 0);
+      const rawItems = (values.items ?? []) as Record<string, unknown>[];
+      const validItems = rawItems
+        .map((it, index) => {
+          if (!(it.material_id && (Number(it.outbound_quantity) || 0) > 0)) return null;
+          if (editingOutboundId == null) return it;
+          const lineId = resolveEditLineId(it, index);
+          return lineId > 0 ? { ...it, id: lineId } : it;
+        })
+        .filter(Boolean) as Record<string, unknown>[];
       if (!validItems.length) {
         messageApi.error(needValidLinesMsg);
         throw new Error(needValidLinesMsg);

@@ -1,5 +1,6 @@
 /**
- * 来源设置内嵌：编辑本次调用参数 + 按 pageSize 批量填入本系统物料编码
+ * 来源设置内嵌：编辑本次调用参数 + 按本系统编码分批填入
+ * （物料编码，或仓库仓位关系的仓库编码）
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,8 +14,8 @@ import {
   asJsonObject,
   collectLeafPaths,
   ensureCosmicListRequestData,
+  isWarehouseLocationReferenceApi,
   resolveBatchFillChunkSize,
-  resolveCallPageSize,
   setByPath,
   suggestMaterialFillPath,
   suggestWarehouseFillPath,
@@ -37,7 +38,7 @@ export interface SyncApiCallParamsPanelProps {
   }) => void;
 }
 
-type MaterialFillStash = {
+type BatchFillStash = {
   path?: string;
   values?: string[];
 };
@@ -103,22 +104,25 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
   const [showParams, setShowParams] = useState(false);
   const [codeFilter, setCodeFilter] = useState('');
   const [codePage, setCodePage] = useState(1);
-  const isWarehouseFill = localCodesLoader === 'warehouse';
-  const [materialFillEnabled, setMaterialFillEnabled] = useState(
+  const [apiPathHint, setApiPathHint] = useState('');
+  // 仓位关系接口即使父级未传 warehouse loader，也不得展示/走物料编码填充
+  const isWarehouseFill =
+    localCodesLoader === 'warehouse' || isWarehouseLocationReferenceApi(apiPathHint);
+  const [batchFillEnabled, setBatchFillEnabled] = useState(
     () => Boolean(batchFillPath || batchFillValues?.length),
   );
-  const materialFillStashRef = useRef<MaterialFillStash>({
+  const batchFillStashRef = useRef<BatchFillStash>({
     path: batchFillPath,
     values: batchFillValues,
   });
   const codePageSize = 20;
   const codes = batchFillValues ?? [];
 
-  // 外部带回填充配置时打开开关；关闭由用户开关控制，避免空 stash 时被 props 回拨关掉
+  // 外部带回填充配置时打开开关；关闭由用户开关控制，避免空 stash 时被 props 回弹关掉
   useEffect(() => {
     if (!(batchFillPath || batchFillValues?.length)) return;
-    setMaterialFillEnabled(true);
-    materialFillStashRef.current = {
+    setBatchFillEnabled(true);
+    batchFillStashRef.current = {
       path: batchFillPath,
       values: batchFillValues,
     };
@@ -144,17 +148,17 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
     [onChange, requestBody, requestParams, persistOverride, batchFillPath, batchFillValues],
   );
 
-  const handleMaterialFillEnabledChange = (enabled: boolean) => {
-    setMaterialFillEnabled(enabled);
+  const handleBatchFillEnabledChange = (enabled: boolean) => {
+    setBatchFillEnabled(enabled);
     if (enabled) {
-      const stash = materialFillStashRef.current;
+      const stash = batchFillStashRef.current;
       emit({
         batch_fill_path: stash.path,
         batch_fill_values: stash.values,
       });
       return;
     }
-    materialFillStashRef.current = {
+    batchFillStashRef.current = {
       path: batchFillPath,
       values: batchFillValues,
     };
@@ -165,7 +169,10 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
   };
 
   useEffect(() => {
-    if (!apiUuid) return;
+    if (!apiUuid) {
+      setApiPathHint('');
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     void getAPIByUuid(apiUuid)
@@ -175,6 +182,7 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
           path: String(api.path || ''),
           code: String(api.code || ''),
         };
+        setApiPathHint(`${apiMeta.path} ${apiMeta.code}`);
         const apiBody = ensureCosmicListRequestData(asJsonObject(api.request_body), apiMeta);
         const apiParams = asJsonObject(api.request_params);
         setDefaultBody(apiBody);
@@ -195,6 +203,7 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
       })
       .catch((error: unknown) => {
         if (cancelled) return;
+        setApiPathHint('');
         messageApi.error(
           error instanceof Error ? error.message : t('components.syncFromSource.loadApiParamsFailed'),
         );
@@ -214,25 +223,6 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
   const fillPath =
     batchFillPath ||
     (isWarehouseFill ? suggestWarehouseFillPath(leafPaths) : suggestMaterialFillPath(leafPaths));
-  const [apiPathHint, setApiPathHint] = useState('');
-  useEffect(() => {
-    if (!apiUuid) {
-      setApiPathHint('');
-      return;
-    }
-    let cancelled = false;
-    getAPIByUuid(apiUuid)
-      .then((detail) => {
-        if (cancelled) return;
-        setApiPathHint(`${detail.path || ''} ${detail.code || ''}`);
-      })
-      .catch(() => {
-        if (!cancelled) setApiPathHint('');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [apiUuid]);
   const fillChunkSize = resolveBatchFillChunkSize(workingBody, fillPath, apiPathHint);
   const batchCount = codes.length === 0 ? 0 : Math.ceil(codes.length / fillChunkSize);
 
@@ -404,13 +394,17 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
             </Typography.Title>
             <Space size="small">
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {t('components.syncFromSource.materialFillEnable')}
+                {t(
+                  isWarehouseFill
+                    ? 'components.syncFromSource.warehouseFillEnable'
+                    : 'components.syncFromSource.materialFillEnable',
+                )}
               </Typography.Text>
-              <Switch checked={materialFillEnabled} onChange={handleMaterialFillEnabledChange} />
+              <Switch checked={batchFillEnabled} onChange={handleBatchFillEnabledChange} />
             </Space>
           </Space>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {materialFillEnabled
+            {batchFillEnabled
               ? t(
                   isWarehouseFill
                     ? 'components.syncFromSource.warehouseFillHint'
@@ -423,12 +417,16 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
                     : 'components.syncFromSource.materialFillEnableHint',
                 )}
           </Typography.Text>
-          {materialFillEnabled ? (
+          {batchFillEnabled ? (
             <>
               <Space wrap style={{ width: '100%' }}>
                 <Select
                   style={{ minWidth: 240, flex: 1 }}
-                  placeholder={t('components.syncFromSource.materialFillPathPlaceholder')}
+                  placeholder={t(
+                    isWarehouseFill
+                      ? 'components.syncFromSource.warehouseFillPathPlaceholder'
+                      : 'components.syncFromSource.materialFillPathPlaceholder',
+                  )}
                   options={leafPaths.map((item) => ({ label: item.label, value: item.path }))}
                   value={fillPath}
                   onChange={handleFillPathChange}
@@ -462,7 +460,11 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
                     <Input
                       allowClear
                       style={{ maxWidth: 280 }}
-                      placeholder={t('components.syncFromSource.materialCodeFilter')}
+                      placeholder={t(
+                        isWarehouseFill
+                          ? 'components.syncFromSource.warehouseCodeFilter'
+                          : 'components.syncFromSource.materialCodeFilter',
+                      )}
                       value={codeFilter}
                       onChange={(event) => {
                         setCodeFilter(event.target.value);

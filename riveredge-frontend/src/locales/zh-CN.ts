@@ -2745,10 +2745,14 @@ export default {
   'components.syncFromSource.warehouseNumberRequiredForPreview':
     '苍穹仓库仓位关系接口要求 data.warehouse_number：请编辑参数填入仓库编码，或启用下方批量填入并加载本系统仓库编码',
   'components.syncFromSource.warehouseFillTitle': '用本系统仓库编码分批调用',
+  'components.syncFromSource.warehouseFillEnable': '启用仓库编码分批',
   'components.syncFromSource.warehouseFillEnableHint':
-    '开启后按本地仓库编码逐个填入 data.warehouse_number 拉取关系；预览与正式同步均需要。',
+    '开启后按本地仓库编码逐个填入 data.warehouse_number 拉取关系；预览与正式同步均需要。仓位关系接口不要用物料编码填充。',
   'components.syncFromSource.warehouseFillHint':
     '苍穹按单仓查询；加载本系统仓库编码后，将逐个填入 data.warehouse_number 拉取关系。',
+  'components.syncFromSource.warehouseFillPathPlaceholder':
+    '选择要填入的参数，如 data.warehouse_number',
+  'components.syncFromSource.warehouseCodeFilter': '筛选仓库编码后删除',
   'components.syncFromSource.loadWarehouseCodes': '查询本系统仓库编码',
   'components.syncFromSource.warehouseCodesEmpty': '本系统暂无可用仓库编码，请先同步仓库',
   'components.syncFromSource.warehouseCodesLoadFailed': '查询仓库编码失败',
@@ -4145,6 +4149,22 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+'pages.dashboard.updateLog.entries.sales-delivery-edit-serial-picker-r01.title':
+    '销售出库编辑序列号改为从在库选择',
+  'pages.dashboard.updateLog.entries.sales-delivery-edit-serial-picker-r01.description':
+    '序列号管控物料更新时须按数量选齐在库序列号；修正错误文案 key，序列号列对齐出库 Hub 从库存勾选，不再用导入框导致无法更新且只显示英文 key。',
+'pages.dashboard.updateLog.entries.other-outbound-edit-keep-line-id-r01.title':
+    '其他出库编辑改库位不再误报新增明细',
+  'pages.dashboard.updateLog.entries.other-outbound-edit-keep-line-id-r01.description':
+    '编辑其他出库单时明细行 id 未注册进表单，改库位保存会丢失行 id，被当成增行拦截。现对齐销售出库：隐藏注册 id 并保留灌数快照，只改库位可正常保存。',
+'pages.dashboard.updateLog.entries.warelocareference-no-material-fill-r01.title':
+    '仓库仓位关系同步改为仓库编码分批',
+  'pages.dashboard.updateLog.entries.warelocareference-no-material-fill-r01.description':
+    '来源设置识别苍穹仓库仓位关系接口后，展示「仓库编码分批」而非物料编码填充；按 data.warehouse_number 拉取关系。',
+'pages.dashboard.updateLog.entries.inventory-sync-location-invtype-sum-r01.title':
+    '即时库存同步按库位落账并合并库存类型',
+  'pages.dashboard.updateLog.entries.inventory-sync-location-invtype-sum-r01.description':
+    '金蝶同行常按仓位与库存类型（普通/赠品）拆行；同步须映射库位，且同物料同仓同位多行数量累加，避免后写 0 覆盖赠品可用量导致本系统即时库存为空。',
 'pages.dashboard.updateLog.entries.mobile-purchase-requisition-submit-review-r01.title':
     '手机采购申请分拆提交与提交审核',
   'pages.dashboard.updateLog.entries.mobile-purchase-requisition-submit-review-r01.description':
@@ -19752,7 +19772,7 @@ export default {
   'app.kuaizhizao.warehouseInventory.syncBtn': '同步物料数据',
   'app.kuaizhizao.warehouseInventory.syncFromSource': '从来源同步库存',
   'app.kuaizhizao.warehouseInventory.syncHint':
-    '配置数据源，将外部库存同步到本地（物料+仓库+批次号；无批号写成 DEFAULT）。仓库编码映射 warehouse.number，仓库名称映射 warehouse.name；苍穹的 warehouse 是对方内码，不是本系统仓库ID。库存数量映射 avbqty（没有再用 qty）。批号映射 lotnum。金蝶即时库存汇总默认分组不含批号，要按批入库请在分组参数里带上 lotnum。',
+    '配置数据源，将外部库存同步到本地（物料+仓库+库位+批次号；无批号写成空串）。仓库编码映射 warehouse.number，仓库名称映射 warehouse.name；库位编码映射 location.number，库位名称映射 location.name（必填其一，否则同仓多行会压成默认库位）。苍穹的 warehouse 是对方内码，不是本系统仓库ID。库存数量映射 avbqty（没有再用 qty）。批号映射 lotnum。金蝶即时库存汇总默认分组不含批号，要按批入库请在分组参数里带上 lotnum。',
   'app.kuaizhizao.warehouseInventory.syncApiHint': '实时接口数据，适合与业务系统对接。',
   'app.kuaizhizao.warehouseInventory.syncDatasetHint': '数据集批量数据，适合定时导入。',
   'app.kuaizhizao.warehouseInventory.syncStep.inventory': '同步即时库存',
@@ -20376,6 +20396,8 @@ export default {
   'app.kuaizhizao.warehouseInventory.syncField.unit': '单位',
   'app.kuaizhizao.warehouseInventory.syncWarehouseRequired':
     '请映射仓库编码或仓库名称（至少一项）',
+  'app.kuaizhizao.warehouseInventory.syncLocationRequired':
+    '请映射库位编码或库位名称（至少一项；缺库位会把金蝶同仓多行压在一起）',
   'app.kuaizhizao.warehouseInventory.colBrand': '品牌',
   'app.kuaizhizao.warehouseInventory.colTexture': '材质',
   'app.kuaizhizao.warehouseInventory.colLocation': '库位',
