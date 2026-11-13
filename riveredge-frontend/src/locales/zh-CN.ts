@@ -4167,7 +4167,7 @@ export default {
   'pages.dashboard.updateLog.entries.finance-allow-negative-balance-r01.title':
     '业务配置支持允许账户负余额',
   'pages.dashboard.updateLog.entries.finance-allow-negative-balance-r01.description':
-    '配置中心财务参数新增「允许账户负余额」（默认关）。开启后付款、资金调拨、其他费用等出款可将账户账面余额扣为负数并记流水；关闭时仍按余额硬拦截。不改变流水金额须大于 0 的规则。',
+    '配置中心「参数设置 → 财务」新增「允许账户负余额」（默认关）。开启后付款、资金调拨、其他费用等出款可将账户账面余额扣为负数并记流水；关闭时仍按余额硬拦截。不改变流水金额须大于 0 的规则。',
   'pages.dashboard.updateLog.entries.outbound-inventory-unit-batch-r01.title':
     '其他出库单位与批号管理出库确认',
   'pages.dashboard.updateLog.entries.outbound-inventory-unit-batch-r01.description':
