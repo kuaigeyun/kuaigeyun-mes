@@ -4,7 +4,7 @@
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { rowActionKind, rowActionFillInvoiceNumber } from '../../../../../components/uni-action';
 import { ActionType, ProColumns } from '@ant-design/pro-components';
-import { App, Button, Modal, Typography, Alert, Spin, Table, Empty, Form, InputNumber, Row, Col } from 'antd';
+import { App, Button, Modal, Typography, Alert, Spin, Table, Empty, Form, InputNumber, Row, Col, theme } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { apiRequest, formatApiErrorDetail } from '../../../../../services/api';
@@ -30,6 +30,7 @@ import { UniLifecycle } from '../../../../../components/uni-lifecycle';
 import {
   ListPageTemplate,
   MODAL_CONFIG,
+  MODAL_NESTED_ABOVE_PARENT_OFFSET,
   FormModalGridBlock,
   FORM_LAYOUT,
 } from '../../../../../components/layout-templates';
@@ -40,6 +41,7 @@ import {
   UniPullQueryModal,
   composePullRowDisabled,
   isPullRowBlockedByPartnerLock,
+  resolvePullConfirmNumericIds,
   resolvePullQueryAnchorPartnerKey,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
@@ -155,11 +157,16 @@ const PurchaseInvoiceList: React.FC = () => {
   const pullAmountModeRef = useRef<InvoiceAmountInputMode>('tax_inclusive');
   const pullTaxRateRef = useRef<number>(13);
   const pullFromPurchaseOrderCloseRef = useRef<(() => void) | null>(null);
+  const pullFromPurchaseOrderOpenRef = useRef<(() => void) | null>(null);
   const pullFromPurchaseReceiptCloseRef = useRef<(() => void) | null>(null);
+  const pullFromPurchaseReceiptOpenRef = useRef<(() => void) | null>(null);
   const pullFromPayableCloseRef = useRef<(() => void) | null>(null);
+  const pullFromPayableOpenRef = useRef<(() => void) | null>(null);
   const [supplierOptions, setSupplierOptions] = useState<{ label: string; value: number }[]>([]);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const { message: messageApi } = App.useApp();
+  const { token } = theme.useToken();
+  const pullPreviewZIndex = token.zIndexPopupBase + MODAL_NESTED_ABOVE_PARENT_OFFSET * 2;
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -478,16 +485,23 @@ const PurchaseInvoiceList: React.FC = () => {
     [pullForm],
   );
 
-  const openPullPreview = async (kind: PullPreviewKind, sourceIdsInput: number | number[]) => {
+  const openPullPreview = async (
+    kind: PullPreviewKind,
+    sourceIdsInput: number | number[],
+    options?: { closeSourceModal?: () => void; reopenSourceModal?: () => void },
+  ) => {
     const sourceIds = (Array.isArray(sourceIdsInput) ? sourceIdsInput : [sourceIdsInput])
       .map((id) => Number(id))
       .filter((id) => Number.isFinite(id) && id > 0);
     if (!sourceIds.length) return;
+    // 先关取单窗再开预览，避免同层 zIndex 下预览被挡住、看起来像「下一步无反应」
+    options?.closeSourceModal?.();
     setPullPreviewKind(kind);
     setPullPreviewOpen(true);
     setPullPreviewLoading(true);
     setPullPreviewData(null);
     setPullPreviewSourceIds(sourceIds);
+    const hideLoading = messageApi.loading(t(`${P}.pullPreviewLoading`), 0);
     try {
       const data =
         kind === 'purchase_order'
@@ -502,13 +516,12 @@ const PurchaseInvoiceList: React.FC = () => {
               ? await purchaseInvoiceService.previewPullFromPayable(sourceIds[0])
               : await purchaseInvoiceService.previewPullFromPayables(sourceIds);
       setPullPreviewData(data);
-    } catch (e: any) {
-      const detail = formatApiErrorDetail(
-        e?.response?.data?.detail ?? e?.response?.data?.message ?? e?.message,
-      );
-      messageApi.error(detail || t(`${P}.loadSourceFailed`));
+    } catch (e: unknown) {
+      messageApi.error(resolveApiErrorMessage(e, t(`${P}.loadSourceFailed`)));
       resetPullPreview();
+      options?.reopenSourceModal?.();
     } finally {
+      hideLoading();
       setPullPreviewLoading(false);
     }
   };
@@ -553,16 +566,7 @@ const PurchaseInvoiceList: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const keySet = new Set(keys.map((k) => String(k)));
-      let selectedIds = rows
-        .filter((x) => keySet.has(String(x.id)))
-        .map((x) => Number(x.id))
-        .filter((id) => Number.isFinite(id) && id > 0);
-      if (!selectedIds.length) {
-        selectedIds = keys
-          .map((k) => Number(k))
-          .filter((id) => Number.isFinite(id) && id > 0);
-      }
+      const selectedIds = resolvePullConfirmNumericIds(keys, rows, 'id');
       if (!selectedIds.length) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPurchaseOrderAction.sourceLabel }));
         return;
@@ -578,11 +582,14 @@ const PurchaseInvoiceList: React.FC = () => {
         messageApi.warning(t(`${P}.pull.sameSupplierRequired`));
         return;
       }
-      pullFromPurchaseOrderCloseRef.current?.();
-      await openPullPreview('purchase_order', selectedIds);
+      await openPullPreview('purchase_order', selectedIds, {
+        closeSourceModal: () => pullFromPurchaseOrderCloseRef.current?.(),
+        reopenSourceModal: () => pullFromPurchaseOrderOpenRef.current?.(),
+      });
     },
   });
   pullFromPurchaseOrderCloseRef.current = pullFromPurchaseOrderQuery.closeModal;
+  pullFromPurchaseOrderOpenRef.current = pullFromPurchaseOrderQuery.openModal;
 
   const orderPullRowDisabled = useCallback(
     (record: PurchaseInvoicePullCandidate) =>
@@ -641,17 +648,7 @@ const PurchaseInvoiceList: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const keySet = new Set(keys.map((k) => String(k)));
-      let selectedIds = rows
-        .filter((x) => keySet.has(String(x.id)))
-        .map((x) => Number(x.id))
-        .filter((id) => Number.isFinite(id) && id > 0);
-      // 勾选键有值但 rows 未带回时，直接用 keys 解析 id（与 UniPullQuery 键归一化配套）
-      if (!selectedIds.length) {
-        selectedIds = keys
-          .map((k) => Number(k))
-          .filter((id) => Number.isFinite(id) && id > 0);
-      }
+      const selectedIds = resolvePullConfirmNumericIds(keys, rows, 'id');
       if (!selectedIds.length) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPurchaseReceiptAction.sourceLabel }));
         return;
@@ -667,11 +664,14 @@ const PurchaseInvoiceList: React.FC = () => {
         messageApi.warning(t(`${P}.pull.sameSupplierRequired`));
         return;
       }
-      pullFromPurchaseReceiptCloseRef.current?.();
-      await openPullPreview('purchase_receipt', selectedIds);
+      await openPullPreview('purchase_receipt', selectedIds, {
+        closeSourceModal: () => pullFromPurchaseReceiptCloseRef.current?.(),
+        reopenSourceModal: () => pullFromPurchaseReceiptOpenRef.current?.(),
+      });
     },
   });
   pullFromPurchaseReceiptCloseRef.current = pullFromPurchaseReceiptQuery.closeModal;
+  pullFromPurchaseReceiptOpenRef.current = pullFromPurchaseReceiptQuery.openModal;
 
   const receiptPullRowDisabled = useCallback(
     (record: PurchaseInvoicePullCandidate) =>
@@ -730,16 +730,7 @@ const PurchaseInvoiceList: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const keySet = new Set(keys.map((k) => String(k)));
-      let selectedIds = rows
-        .filter((x) => keySet.has(String(x.id)))
-        .map((x) => Number(x.id))
-        .filter((id) => Number.isFinite(id) && id > 0);
-      if (!selectedIds.length) {
-        selectedIds = keys
-          .map((k) => Number(k))
-          .filter((id) => Number.isFinite(id) && id > 0);
-      }
+      const selectedIds = resolvePullConfirmNumericIds(keys, rows, 'id');
       if (!selectedIds.length) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPayableAction.sourceLabel }));
         return;
@@ -755,11 +746,14 @@ const PurchaseInvoiceList: React.FC = () => {
         messageApi.warning(t('app.kuaicaiwu.mergeFinance.sameSupplierRequired'));
         return;
       }
-      pullFromPayableCloseRef.current?.();
-      await openPullPreview('payable', selectedIds);
+      await openPullPreview('payable', selectedIds, {
+        closeSourceModal: () => pullFromPayableCloseRef.current?.(),
+        reopenSourceModal: () => pullFromPayableOpenRef.current?.(),
+      });
     },
   });
   pullFromPayableCloseRef.current = pullFromPayableQuery.closeModal;
+  pullFromPayableOpenRef.current = pullFromPayableQuery.openModal;
 
   const handlePullCreateSubmit = async (values: any) => {
     if (!pullPreviewData || !pullPreviewSourceIds.length || !pullPreviewKind) {
@@ -1527,6 +1521,7 @@ const PurchaseInvoiceList: React.FC = () => {
         open={pullPreviewOpen}
         destroyOnHidden
         width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
+        zIndex={pullPreviewZIndex}
         onCancel={resetPullPreview}
         okText={pullPreviewTargetLabel}
         cancelText={t('common.cancel')}

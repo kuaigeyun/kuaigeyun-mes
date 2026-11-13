@@ -88,9 +88,10 @@ async def test_send_and_track_keeps_msgid_when_no_response_code():
     assert ok is True
     textcard_mock.assert_not_awaited()
     kwargs = create_mock.await_args.kwargs
-    assert kwargs["card_kind"] == "textcard"
+    assert kwargs["card_kind"] == "template_card"
     assert kwargs["msgid"] == "mid-t"
     assert kwargs["response_code"] is None
+    assert kwargs["task_id"]
 
 
 @pytest.mark.asyncio
@@ -132,3 +133,35 @@ def test_parse_approval_instance_id():
     assert svc.parse_approval_instance_id({"approval_instance_id": "12"}) == 12
     assert svc.parse_approval_instance_id({"approval_instance_id": "x"}) is None
     assert svc.parse_approval_instance_id(None) is None
+
+
+@pytest.mark.asyncio
+async def test_invalidate_soft_skip_recall_without_response_code():
+    row = MagicMock()
+    row.id = 1
+    row.tenant_id = 1
+    row.approval_instance_id = 9
+    row.card_kind = "template_card"
+    row.response_code = None
+    row.wecom_userid = "ww_user"
+    row.msgid = "mid-1"
+    row.save = AsyncMock()
+
+    qs = MagicMock()
+    qs.filter = MagicMock(return_value=qs)
+    qs.all = AsyncMock(return_value=[row])
+    with (
+        patch.object(svc.ApprovalWecomCard, "filter", return_value=qs),
+        patch.object(svc, "recall_wecom_message", new=AsyncMock()) as recall,
+    ):
+        n = await svc.invalidate_approval_wecom_cards_for_users(
+            tenant_id=1,
+            approval_instance_id=9,
+            recipient_user_ids=[3],
+            status_label="已更新",
+            recall_if_no_response_code=False,
+        )
+
+    assert n == 1
+    recall.assert_not_awaited()
+    assert row.status == "superseded"

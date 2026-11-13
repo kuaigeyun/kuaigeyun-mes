@@ -10,6 +10,12 @@ import {
   resolveDocumentStoredNetGrossAmount,
   type DocumentGoodsTotals,
 } from '../../../utils/documentLineAmounts';
+
+const roundMoney = (value: number): number => {
+  const places = getCachedNumericPrecisionPlaces('amount');
+  const factor = 10 ** places;
+  return Math.round(value * factor) / factor;
+};
 import { purchaseFormPriceType } from './purchasePriceType';
 
 /**
@@ -147,59 +153,6 @@ export function purchaseOrderDetailUnitPriceIncl(
   return readPurchaseOrderEnteredUnitPrice(row, priceType);
 }
 
-/** 详情/只读：行未税、税额、价税（与后端行 total_amount + 行税率一致） */
-export function calcPurchaseReceiptDetailLineAmounts(
-  row: {
-    receipt_quantity?: number | null;
-    unit_price?: number | null;
-    total_amount?: number | null;
-    tax_rate?: number | null;
-    settlement_excl?: number | null;
-    settlementExcl?: number | null;
-    settlement_tax?: number | null;
-    settlementTax?: number | null;
-    settlement_gross?: number | null;
-    settlementGross?: number | null;
-  },
-  headerTaxRate?: number | null,
-): { excl: number; tax: number; incl: number; taxPct: number } {
-  const fromApiExcl = row.settlement_excl ?? row.settlementExcl;
-  const fromApiTax = row.settlement_tax ?? row.settlementTax;
-  const fromApiGross = row.settlement_gross ?? row.settlementGross;
-  if (
-    fromApiExcl != null &&
-    fromApiTax != null &&
-    fromApiGross != null &&
-    Number.isFinite(Number(fromApiExcl)) &&
-    Number.isFinite(Number(fromApiTax)) &&
-    Number.isFinite(Number(fromApiGross))
-  ) {
-    const taxPct = resolvePurchaseReceiptLineTaxPercent(row.tax_rate, headerTaxRate);
-    return {
-      excl: Number(fromApiExcl),
-      tax: Number(fromApiTax),
-      incl: Number(fromApiGross),
-      taxPct,
-    };
-  }
-  const taxPct = resolvePurchaseReceiptLineTaxPercent(row.tax_rate, headerTaxRate);
-  const storedExcl = Number(row.total_amount);
-  if (Number.isFinite(storedExcl) && storedExcl > 0) {
-    const line = resolveDocumentLineDisplayAmounts(
-      { qty: row.receipt_quantity, unit_price: row.unit_price, tax_rate: taxPct, item_amount: storedExcl },
-      'tax_exclusive',
-    );
-    return { excl: storedExcl, tax: line.tax, incl: line.incl, taxPct };
-  }
-  const qty = Number(row.receipt_quantity) || 0;
-  const unit = Number(row.unit_price) || 0;
-  const line = resolveDocumentLineDisplayAmounts(
-    { qty, unit_price: unit, tax_rate: taxPct },
-    'tax_exclusive',
-  );
-  return { excl: line.excl, tax: line.tax, incl: line.incl, taxPct };
-}
-
 /**
  * 采购入库详情「含税单价」：只读展示库内 display_unit_price（保存时写入的表单单价），禁止反算。
  */
@@ -211,6 +164,191 @@ export function purchaseReceiptDetailUnitPriceIncl(row: {
   if (raw == null) return null;
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+export function proportionalLineGross(
+  lineExcl: number,
+  headerExcl: number,
+  headerGross: number,
+): number {
+  const line = roundMoney(lineExcl);
+  const headExcl = roundMoney(headerExcl);
+  const headGross = roundMoney(headerGross);
+  if (line <= 0 || headExcl <= 0 || headGross <= 0) return 0;
+  return roundMoney((line / headExcl) * headGross);
+}
+
+export type PurchaseReceiptPoLineSnapshot = {
+  ordered_quantity?: number | null;
+  total_price?: number | null;
+  unit_price?: number | null;
+  tax_rate?: number | null;
+  display_unit_price?: number | null;
+  displayUnitPrice?: number | null;
+};
+
+export type PurchaseReceiptPoSettlementCtx = {
+  priceType: 'tax_inclusive' | 'tax_exclusive';
+  headerTaxRate?: unknown;
+  poiById: Record<number, PurchaseReceiptPoLineSnapshot>;
+};
+
+/** 采购订单行价税合计（与后端 purchase_order_item_settlement_gross 同源） */
+export function purchaseOrderItemSettlementGross(
+  poi: PurchaseReceiptPoLineSnapshot,
+  headerTaxRate: unknown,
+  priceType: string,
+): number {
+  const pt = purchaseFormPriceType(priceType);
+  const entered =
+    readPurchaseOrderEnteredUnitPrice(poi, pt) ??
+    (poi.unit_price != null ? Number(poi.unit_price) : null);
+  const line = resolvePurchaseOrderLineAmounts(
+    {
+      ordered_quantity: poi.ordered_quantity,
+      unit_price: entered,
+      tax_rate: poi.tax_rate,
+      item_amount: poi.total_price,
+    },
+    pt,
+    { headerTaxRate },
+  );
+  return line.incl;
+}
+
+/** 入库行未税（关联 PO 行时按 total_price 比例，与后端 resolve_purchase_receipt_line_excl_amount 同源） */
+export function resolvePurchaseReceiptLineExclAmount(input: {
+  receiptQuantity: number;
+  unitPrice: number;
+  purchaseOrderItemId?: number | null;
+  lineTotalAmount?: number | null;
+  poi?: PurchaseReceiptPoLineSnapshot | null;
+}): number {
+  const qty = input.receiptQuantity > 0 ? input.receiptQuantity : 0;
+  const poiId = Number(input.purchaseOrderItemId) || 0;
+  const poi = input.poi;
+  if (poiId > 0 && poi) {
+    const ordered = Number(poi.ordered_quantity) || 0;
+    const linePrice = Number(poi.total_price) || 0;
+    if (ordered > 0 && linePrice > 0 && qty > 0) {
+      return roundMoney((linePrice * qty) / ordered);
+    }
+  }
+  if (input.lineTotalAmount != null && Number.isFinite(Number(input.lineTotalAmount))) {
+    return roundMoney(Number(input.lineTotalAmount));
+  }
+  return roundMoney(qty * (Number(input.unitPrice) || 0));
+}
+
+/**
+ * 采购入库表单/详情行价税（PO 行走比例价税，否则走 documentLineAmounts）。
+ */
+export function computePurchaseReceiptFormLineAmounts(
+  row: {
+    receipt_quantity?: number | null;
+    unit_price?: number | null;
+    tax_rate?: number | null;
+    purchase_order_item_id?: number | null;
+    total_amount?: number | null;
+    settlement_excl?: number | null;
+    settlement_tax?: number | null;
+    settlement_gross?: number | null;
+  },
+  headerTaxRate: unknown,
+  priceType: string,
+  poCtx?: PurchaseReceiptPoSettlementCtx | null,
+): { excl: number; tax: number; incl: number; taxPct: number } {
+  const settlementExcl = row.settlement_excl;
+  const settlementTax = row.settlement_tax;
+  const settlementGross = row.settlement_gross;
+  if (
+    settlementExcl != null &&
+    settlementTax != null &&
+    settlementGross != null &&
+    Number.isFinite(Number(settlementExcl)) &&
+    Number.isFinite(Number(settlementTax)) &&
+    Number.isFinite(Number(settlementGross))
+  ) {
+    const taxPct = resolvePurchaseReceiptLineTaxPercent(row.tax_rate, headerTaxRate);
+    return {
+      excl: Number(settlementExcl),
+      tax: Number(settlementTax),
+      incl: Number(settlementGross),
+      taxPct,
+    };
+  }
+
+  const taxPct = resolvePurchaseReceiptLineTaxPercent(row.tax_rate, headerTaxRate);
+  const qty = Number(row.receipt_quantity) || 0;
+  const unit = Number(row.unit_price) || 0;
+  const poiId = Number(row.purchase_order_item_id) || 0;
+  const poi = poiId > 0 ? poCtx?.poiById?.[poiId] : undefined;
+  const excl = resolvePurchaseReceiptLineExclAmount({
+    receiptQuantity: qty,
+    unitPrice: unit,
+    purchaseOrderItemId: poiId > 0 ? poiId : null,
+    lineTotalAmount: row.total_amount,
+    poi,
+  });
+
+  if (poiId > 0 && poi && poCtx) {
+    const poiExcl = roundMoney(Number(poi.total_price) || 0);
+    const poiGross = purchaseOrderItemSettlementGross(
+      poi,
+      poCtx.headerTaxRate ?? headerTaxRate,
+      poCtx.priceType ?? priceType,
+    );
+    if (poiExcl > 0 && poiGross > 0 && excl > 0) {
+      const incl = proportionalLineGross(excl, poiExcl, poiGross);
+      const tax = roundMoney(incl - excl);
+      return { excl, tax, incl, taxPct };
+    }
+  }
+
+  const line = resolveDocumentLineDisplayAmounts(
+    { qty, unit_price: unit, tax_rate: taxPct, item_amount: excl },
+    'tax_exclusive',
+  );
+  return { excl: line.excl, tax: line.tax, incl: line.incl, taxPct };
+}
+
+export function computePurchaseReceiptFormGoodsTotals(
+  items: unknown[] | undefined,
+  headerTaxRate: unknown,
+  priceType: string,
+  poCtx?: PurchaseReceiptPoSettlementCtx | null,
+): DocumentGoodsTotals {
+  const rows = Array.isArray(items) ? items : [];
+  let totalQuantity = 0;
+  let goodsExcl = 0;
+  let taxAmount = 0;
+  let goodsIncl = 0;
+  for (const raw of rows) {
+    const row = raw as Record<string, unknown>;
+    const qty = Number(row.receipt_quantity) || 0;
+    if (qty <= 0) continue;
+    totalQuantity += qty;
+    const line = computePurchaseReceiptFormLineAmounts(
+      row as Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
+      headerTaxRate,
+      priceType,
+      poCtx,
+    );
+    goodsExcl = roundMoney(goodsExcl + line.excl);
+    taxAmount = roundMoney(taxAmount + line.tax);
+    goodsIncl = roundMoney(goodsIncl + line.incl);
+  }
+  return { totalQuantity, goodsExcl, taxAmount, goodsIncl };
+}
+
+/** 详情/只读：行未税、税额、价税（优先 settlement_*，与采购订单 PO 比例分摊同源） */
+export function calcPurchaseReceiptDetailLineAmounts(
+  row: Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
+  headerTaxRate?: number | null,
+  priceType: string = 'tax_inclusive',
+  poCtx?: PurchaseReceiptPoSettlementCtx | null,
+): { excl: number; tax: number; incl: number; taxPct: number } {
+  return computePurchaseReceiptFormLineAmounts(row, headerTaxRate, priceType, poCtx);
 }
 
 export function resolvePurchaseReceiptDisplayAmount(receipt: {

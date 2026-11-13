@@ -58,6 +58,7 @@ async def send_and_track_approval_pending_card(
         approval_instance_id=approval_instance_id,
         recipient_user_ids=[recipient_user_id],
         status_label="已更新",
+        recall_if_no_response_code=False,
     )
 
     try:
@@ -87,12 +88,12 @@ async def send_and_track_approval_pending_card(
                 wecom_userid=wecom_userid,
                 msgid=result.msgid,
                 response_code=result.response_code,
-                card_kind="template_card" if result.response_code else "textcard",
+                card_kind="template_card",
                 status="active",
                 subject=title[:200],
                 content=body,
                 document_url=link[:2048],
-                task_id=task_id if result.response_code else None,
+                task_id=task_id,
             )
             return True
     except Exception as exc:
@@ -159,6 +160,7 @@ async def invalidate_approval_wecom_cards_for_users(
     approval_instance_id: int,
     recipient_user_ids: list[int] | None,
     status_label: str,
+    recall_if_no_response_code: bool = True,
 ) -> int:
     query = ApprovalWecomCard.filter(
         tenant_id=tenant_id,
@@ -174,13 +176,22 @@ async def invalidate_approval_wecom_cards_for_users(
     rows = await query.all()
     done = 0
     for row in rows:
-        ok = await _invalidate_one_card(row, status_label=status_label)
+        ok = await _invalidate_one_card(
+            row,
+            status_label=status_label,
+            recall_if_no_response_code=recall_if_no_response_code,
+        )
         if ok:
             done += 1
     return done
 
 
-async def _invalidate_one_card(row: ApprovalWecomCard, *, status_label: str) -> bool:
+async def _invalidate_one_card(
+    row: ApprovalWecomCard,
+    *,
+    status_label: str,
+    recall_if_no_response_code: bool = True,
+) -> bool:
     label = (status_label or "已失效")[:16]
     try:
         if row.card_kind == "template_card" and row.response_code:
@@ -212,9 +223,28 @@ async def _invalidate_one_card(row: ApprovalWecomCard, *, status_label: str) -> 
             await row.save()
             return True
 
-        if row.msgid:
+        if row.card_kind == "template_card" and not row.response_code:
+            if not recall_if_no_response_code:
+                row.status = "superseded"
+                row.invalidate_label = label
+                await row.save()
+                return True
+            logger.warning(
+                "审批企微模板卡无 response_code，撤回消息 card_id={} instance={} "
+                "（请在企微后台配置接收消息 URL 与 Token 以启用可更新卡片）",
+                row.id,
+                row.approval_instance_id,
+            )
+
+        if row.msgid and recall_if_no_response_code:
             await recall_wecom_message(tenant_id=int(row.tenant_id), msgid=row.msgid)
             row.status = "recalled"
+            row.invalidate_label = label
+            await row.save()
+            return True
+
+        if row.msgid and not recall_if_no_response_code:
+            row.status = "superseded"
             row.invalidate_label = label
             await row.save()
             return True

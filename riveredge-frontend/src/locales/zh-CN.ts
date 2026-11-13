@@ -4164,6 +4164,22 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.document-amount-warehouse-req-r02.title':
+    '仓储下推与采购申请金额写入收口',
+  'pages.dashboard.updateLog.entries.document-amount-warehouse-req-r02.description':
+    '销售出库导入按订单价类与税率落行金额；仓储下推/退货与其余无价税行改走 document_amount_write；采购申请列表与批量含税询价比价跟站点金额精度。',
+  'pages.dashboard.updateLog.entries.document-amount-unified-scan-r01.title':
+    '快制造单据价税统一扫描与退货金额口径',
+  'pages.dashboard.updateLog.entries.document-amount-unified-scan-r01.description':
+    '新增价税契约扫描脚本，销售/采购退货、其它入库及入库确认行金额改走 documentLineAmounts 站点精度；仓储退货行写入收口到 document_amount_write，避免硬编码二位小数。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-visible-r02.title':
+    '采购发票取单点下一步可进入填写预览',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-visible-r02.description':
+    '从采购订单/入库/应付创建采购发票时，点下一步先关闭取单窗并抬高预览弹窗层级，同时提示加载中；预览失败会提示错误并重新打开取单窗，避免看起来像无反应。',
+  'pages.dashboard.updateLog.entries.finance-allow-negative-balance-r01.title':
+    '业务配置支持允许账户负余额',
+  'pages.dashboard.updateLog.entries.finance-allow-negative-balance-r01.description':
+    '配置中心「参数设置 → 财务」新增「允许账户负余额」（默认关）。开启后付款、资金调拨、其他费用等出款可将账户账面余额扣为负数并记流水；关闭时仍按余额硬拦截。不改变流水金额须大于 0 的规则。',
   'pages.dashboard.updateLog.entries.outbound-inventory-unit-batch-r01.title':
     '其他出库单位与批号管理出库确认',
   'pages.dashboard.updateLog.entries.outbound-inventory-unit-batch-r01.description':
@@ -4172,6 +4188,46 @@ export default {
     '付款申请打印对齐标准版式并展示采购订单明细',
   'pages.dashboard.updateLog.entries.payment-application-print-visual-po-r01.description':
     '付款申请默认打印模板改为与其他单据一致的可视化样式（含站点名与品牌色表头）；打印数据增加采购订单物料明细，来源为采购订单或采购入库关联订单。',
+  'pages.dashboard.updateLog.entries.document-status-converted-badge-color-r01.title':
+    '转单结案与审核通过徽章颜色区分',
+  'pages.dashboard.updateLog.entries.document-status-converted-badge-color-r01.description':
+    '全局状态色板：「全部转单」「已转单」等下推结案语义改为进行中蓝（processing），与审核列「已通过」绿色（success）区分；仍沿用统一六档色板，无额外花色。',
+  'pages.dashboard.updateLog.entries.purchase-list-material-keyword-r01.title':
+    '采购入库单等支持按物料搜索',
+  'pages.dashboard.updateLog.entries.purchase-list-material-keyword-r01.description':
+    '采购入库单列表关键字可匹配明细物料编码、名称与规格（如液氮）；采购变更单同步支持按变更行物料检索。采购订单、申请、询价、收货通知、退货单此前已支持同类搜索。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-code-conflict-retry-r01.title':
+    '采购申请保存编号冲突自动重占号',
+  'pages.dashboard.updateLog.entries.purchase-requisition-code-conflict-retry-r01.description':
+    '新建采购申请时若预览编号与他人重复或重复提交，服务端将自动重新占号并重试，不再暴露数据库唯一约束报错；占号失败时前端不再用预览号硬提交。',
+  'pages.dashboard.updateLog.entries.eight-d-collab-admin-transition-r01.title':
+    '8D 协同模式质量管理员可编辑并推进阶段',
+  'pages.dashboard.updateLog.entries.eight-d-collab-admin-transition-r01.description':
+    '已授予 8D 更新权限或管理员旁路的账号不再提示无权编辑阶段；牵头人保存当前阶段内容后可直接按序推进至 D1 及后续，无需先走阶段确认。',
+  'pages.dashboard.updateLog.entries.approval-wecom-card-recall-fix-r01.title':
+    '修复企微审批待办卡片被误撤回',
+  'pages.dashboard.updateLog.entries.approval-wecom-card-recall-fix-r01.description':
+    '重推待办时无 response_code 的模板卡不再调用撤回接口，避免聊天里只显示「撤回了一条消息」；配好接收消息 URL 后仍可用动态更新替代撤回。',
+  'pages.dashboard.updateLog.entries.drawing-upload-default-200mb-r01.title':
+    '图纸批量上传默认上限调整为 200 MB',
+  'pages.dashboard.updateLog.entries.drawing-upload-default-200mb-r01.description':
+    '业务配置「图纸主文件上传大小」默认由 100 MB 调整为 200 MB，与平台文件服务硬上限一致；新建、编辑与批量上传前后端同步校验。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-settlement-unified-r01.title':
+    '采购入库详情编辑价税与采购订单一致',
+  'pages.dashboard.updateLog.entries.purchase-receipt-settlement-unified-r01.description':
+    '采购入库单详情、编辑页与列表取单统一按采购订单行价税比例分摊重算未税、税额与价税合计；打开详情会同步校正行金额，避免与采购订单差 0.01。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-pull-amount-po-rollup-r01.title':
+    '采购入库取单金额与采购订单价税一致',
+  'pages.dashboard.updateLog.entries.purchase-receipt-pull-amount-po-rollup-r01.description':
+    '从采购入库创建采购发票等取单列表的金额，改为按采购订单行价税合计比例分摊汇总，与采购订单列表订单金额一致，避免多行累加产生 0.01 尾差。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-preview-defer-close-r01.title':
+    '采购发票取单预览失败不再像无反应',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-preview-defer-close-r01.description':
+    '从采购入库等创建采购发票点下一步时，取单弹窗在预览加载成功后再关闭；预览超时或失败时保留取单窗并提示错误，避免界面无任何反馈。',
+  'pages.dashboard.updateLog.entries.idle-gateway-poll-modal-r01.title':
+    '修复空闲时误弹操作超时',
+  'pages.dashboard.updateLog.entries.idle-gateway-poll-modal-r01.description':
+    '顶栏消息与菜单徽章等后台只读轮询若遇网关 504 不再弹出「操作超时」；仅用户主动提交等写请求仍提示重新提交。',
   'pages.dashboard.updateLog.entries.print-header-title-unify-r01.title':
     '打印表头站点名与单据标题统一版式',
   'pages.dashboard.updateLog.entries.print-header-title-unify-r01.description':
@@ -14451,6 +14507,7 @@ export default {
   'app.kuaizhizao.purchaseOrder.importExample.unitPrice': '100',
   'app.kuaizhizao.purchaseOrder.importExample.deliveryDate': '2025-04-01',
   'app.kuaizhizao.purchaseRequisition.entityName': '采购申请',
+  'app.kuaizhizao.purchaseRequisition.generateCodeFailed': '生成采购申请编号失败',
   'app.kuaizhizao.purchaseRequisition.createFromComputation': '从需求计算创建采购申请单',
   'app.kuaizhizao.purchaseRequisition.col.requiredDateRange': '要求到货',
   'app.kuaizhizao.purchaseRequisition.col.nameAndCode': '申请名称 / 编号',
@@ -25039,6 +25096,7 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.form.amountModeIncl': '含税金额',
   'app.kuaicaiwu.purchaseInvoice.form.amountHintExcl': '折合不含税 ¥{{amount}}',
   'app.kuaicaiwu.purchaseInvoice.form.amountHintIncl': '折合含税 ¥{{amount}}',
+  'app.kuaicaiwu.purchaseInvoice.pullPreviewLoading': '正在加载开票预览…',
   'app.kuaicaiwu.purchaseInvoice.pullPreviewIncomplete': '预览数据未就绪，请关闭弹窗后重试',
   'app.kuaicaiwu.purchaseInvoice.pullPreviewBlocked': '当前源单不可创建采购发票',
   'app.kuaicaiwu.purchaseInvoice.pullNoInvoiceableAmount': '源单无可开票金额',
@@ -30771,7 +30829,7 @@ export default {
     '部门 UUID 白名单；空表示不限制。建议在实验委托列表「部门设置」中维护。',
   'pages.system.configCenter.param.master_data_drawing_max_upload_size_mb': '图纸主文件上传大小',
   'pages.system.configCenter.param.master_data_drawing_max_upload_size_mb_desc':
-    '新建、编辑与批量上传图纸时，主文件与附加页单文件大小上限（MB）；不超过平台文件服务硬上限 200 MB。',
+    '新建、编辑与批量上传图纸时，主文件与附加页单文件大小上限（MB）；默认 200 MB，不超过平台文件服务硬上限 200 MB。',
   'pages.system.configCenter.tenantInit.alertTitle': '系统初始项加载',
   'pages.system.configCenter.tenantInit.alertDesc':
     '新建组织时由平台完成应用安装/启用；租户侧可在此补全语言、字典、参数、编码规则、审批/消息/打印模板，并同步已安装应用的菜单。可重复执行，已存在的数据会同步更新。',
@@ -31059,6 +31117,9 @@ export default {
     '仅在「应付确认=采购发票」时生效：创建采购发票时自动生成应付；关闭则需手工建应付或从入库/订单加载采购发票。若选「以入库为准」或「手工立账」，本开关不可用。选采购发票立账时建议开启，否则确认入库后应付台账不会出现该笔。',
   'pages.system.configCenter.param.finance_credit_limit_enabled': '启用客户信用额度管控',
   'pages.system.configCenter.param.finance_credit_limit_enabled_desc': '开启后，销售订单审核与出库确认将校验客户信用额度（主数据维护额度）。',
+  'pages.system.configCenter.param.finance_allow_negative_balance': '允许账户负余额',
+  'pages.system.configCenter.param.finance_allow_negative_balance_desc':
+    '开启后付款、资金调拨、其他费用等出款过账可将付款账户账面余额扣为负数；关闭时余额不足不可确认。默认关闭。不改变流水金额必须大于 0 的规则。',
   'pages.system.configCenter.param.sales_low_margin_threshold_percent': '低毛利预警阈值 (%)',
   'pages.system.configCenter.param.sales_low_margin_threshold_percent_desc': '销售订单毛利率低于此值时触发预警或审批；填 0 表示关闭该约束。',
   'pages.system.configCenter.param.sales_price_deviation_approval_threshold_percent': '价格偏差触发审批阈值 (%)',

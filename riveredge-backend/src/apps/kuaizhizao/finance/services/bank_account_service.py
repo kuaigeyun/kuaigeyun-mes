@@ -294,6 +294,35 @@ class BankAccountService:
         row.is_active = False
         await row.save()
 
+    @staticmethod
+    async def _get_allow_negative_balance(tenant_id: int) -> bool:
+        """组织财务参数：是否允许付款账户账面余额为负。"""
+        from infra.services.business_config_service import BusinessConfigService
+
+        cfg = await BusinessConfigService().get_business_config(tenant_id)
+        fin = cfg.get("parameters", {}).get("finance", {})
+        return bool(fin.get("allow_negative_balance", False))
+
+    async def assert_out_funds(
+        self,
+        tenant_id: int,
+        bank_account_id: int,
+        amount: Decimal,
+    ) -> None:
+        """出款预检：余额不足且未开启「允许账户负余额」时拦截。"""
+        amt = Decimal(str(amount or 0))
+        if amt <= 0:
+            return
+        account = await self.get_by_id(tenant_id, int(bank_account_id))
+        current = Decimal(str(account.current_balance or 0))
+        if current - amt >= 0:
+            return
+        if await self._get_allow_negative_balance(tenant_id):
+            return
+        raise ValidationError(
+            f"账户 {account.account_code} 余额不足，当前 {current}，本次出款 {amt}"
+        )
+
     async def record_transaction(
         self,
         tenant_id: int,
@@ -322,7 +351,7 @@ class BankAccountService:
 
         current = Decimal(str(account.current_balance or 0))
         balance_after = current + amt if direction == "in" else current - amt
-        if balance_after < 0:
+        if balance_after < 0 and not await self._get_allow_negative_balance(tenant_id):
             raise ValidationError(f"账户 {account.account_code} 余额不足，当前 {current}，本次出款 {amt}")
 
         user = operator
@@ -485,7 +514,7 @@ class BankAccountService:
                 new_bal = current + amt
             else:
                 raise ValidationError(f"无法冲回未知方向的银行流水: {direction}")
-            if new_bal < 0:
+            if new_bal < 0 and not await self._get_allow_negative_balance(tenant_id):
                 raise ValidationError(
                     f"账户 {account.account_code} 冲回后余额不足，当前 {current}，冲回收入 {amt}"
                 )

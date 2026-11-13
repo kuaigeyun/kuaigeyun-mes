@@ -331,10 +331,18 @@ class Quality8DService(AppBaseService[Quality8DReport]):
         )
         return enrich_eight_d_report_capabilities_on_response(row, resp)
 
-    async def _build_response_enriched(self, tenant_id: int, row: Quality8DReport) -> Quality8DResponse:
+    async def _build_response_enriched(
+        self,
+        tenant_id: int,
+        row: Quality8DReport,
+        *,
+        viewer_user_id: Optional[int] = None,
+    ) -> Quality8DResponse:
         from apps.kuaizhizao.services.eight_d_collaboration_service import EightDCollaborationService
 
-        gate = await EightDCollaborationService.transition_gate(tenant_id, row)
+        gate = await EightDCollaborationService.transition_gate(
+            tenant_id, row, actor_user_id=viewer_user_id
+        )
         setattr(row, "_eight_d_gate", gate)
         resp = self._build_response(row)
         assignments = await EightDCollaborationService.list_assignments(tenant_id, row.id)
@@ -378,12 +386,16 @@ class Quality8DService(AppBaseService[Quality8DReport]):
         row: Quality8DReport,
         to_status: str,
         verification_result: Optional[str],
+        *,
+        actor_user_id: Optional[int] = None,
     ) -> None:
         self._validate_stage_completion_before_transition(row, to_status, verification_result)
         from apps.kuaizhizao.services.eight_d_collaboration_service import EightDCollaborationService
 
         if EightDCollaborationService._is_collaborative(row):
-            gate = await EightDCollaborationService.transition_gate(tenant_id, row)
+            gate = await EightDCollaborationService.transition_gate(
+                tenant_id, row, actor_user_id=actor_user_id
+            )
             if not gate.current_stage_approved:
                 from apps.kuaizhizao.services.document_action_policy.types import CAPABILITY_REASON_MESSAGES
 
@@ -504,7 +516,7 @@ class Quality8DService(AppBaseService[Quality8DReport]):
             champion_user_id=user_id,
             champion_name=user_info["name"],
         )
-        return await self._build_response_enriched(tenant_id, report)
+        return await self._build_response_enriched(tenant_id, report, viewer_user_id=user_id)
 
     async def list_reports(
         self,
@@ -581,14 +593,24 @@ class Quality8DService(AppBaseService[Quality8DReport]):
         rows = await query.order_by(order_clause).offset(skip).limit(limit)
         items: List[Quality8DResponse] = []
         for row in rows:
-            items.append(await self._build_response_enriched(tenant_id, row))
+            items.append(
+                await self._build_response_enriched(
+                    tenant_id, row, viewer_user_id=viewer_user_id
+                )
+            )
         return Quality8DListResponse(items=items, total=total)
 
-    async def get_report(self, tenant_id: int, report_id: int) -> Quality8DResponse:
+    async def get_report(
+        self,
+        tenant_id: int,
+        report_id: int,
+        *,
+        viewer_user_id: Optional[int] = None,
+    ) -> Quality8DResponse:
         row = await Quality8DReport.get_or_none(id=report_id, tenant_id=tenant_id, deleted_at__isnull=True)
         if not row:
             raise NotFoundError("8D 报告不存在")
-        return await self._build_response_enriched(tenant_id, row)
+        return await self._build_response_enriched(tenant_id, row, viewer_user_id=viewer_user_id)
 
     def _relock_completed_stages(
         self,
@@ -685,7 +707,7 @@ class Quality8DService(AppBaseService[Quality8DReport]):
                     user_id=user_id,
                     user_name=user_info["name"],
                 )
-        return await self._build_response_enriched(tenant_id, row)
+        return await self._build_response_enriched(tenant_id, row, viewer_user_id=user_id)
 
     async def transition(self, tenant_id: int, report_id: int, user_id: int, payload: Quality8DTransition) -> Quality8DResponse:
         from apps.kuaizhizao.services.document_action_policy.eight_d_report import (
@@ -700,7 +722,11 @@ class Quality8DService(AppBaseService[Quality8DReport]):
         action = "close" if payload.to_status == "closed" else "transition"
         assert_eight_d_report_capability(row, action)
         await self._validate_stage_completion_before_transition_async(
-            tenant_id, row, payload.to_status, payload.verification_result
+            tenant_id,
+            row,
+            payload.to_status,
+            payload.verification_result,
+            actor_user_id=user_id,
         )
         old_status = row.status
         user_info = await self.get_user_info(user_id)
@@ -733,7 +759,7 @@ class Quality8DService(AppBaseService[Quality8DReport]):
                 report=row,
                 handled_by=user_id,
             )
-        resp = await self._build_response_enriched(tenant_id, row)
+        resp = await self._build_response_enriched(tenant_id, row, viewer_user_id=user_id)
         return resp.model_copy(
             update={
                 "next_step_suggestions": [
@@ -860,7 +886,7 @@ class Quality8DService(AppBaseService[Quality8DReport]):
             user_id=user_id,
             user_name=user_info["name"],
         )
-        return await self._build_response_enriched(tenant_id, row)
+        return await self._build_response_enriched(tenant_id, row, viewer_user_id=user_id)
 
     async def get_stage_revisions(
         self,

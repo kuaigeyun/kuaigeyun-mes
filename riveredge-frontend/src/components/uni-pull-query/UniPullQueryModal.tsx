@@ -322,6 +322,7 @@ export function UniPullQueryModal<T extends object>({
         onClick={() => void onOk()}
         loading={confirmLoading}
         {...okButtonProps}
+        disabled={selectedCount === 0 || okButtonProps?.disabled}
       >
         {resolvedOkText}
       </Button>

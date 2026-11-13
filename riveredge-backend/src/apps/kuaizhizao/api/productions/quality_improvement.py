@@ -164,7 +164,11 @@ async def get_quality_8d_report(
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ) -> Quality8DResponse:
-    return await quality_8d_service.get_report(tenant_id=tenant_id, report_id=report_id)
+    return await quality_8d_service.get_report(
+        tenant_id=tenant_id,
+        report_id=report_id,
+        viewer_user_id=current_user.id,
+    )
 
 
 @router.put("/quality-8d-reports/{report_id}", response_model=Quality8DResponse, summary="Update 8D report")

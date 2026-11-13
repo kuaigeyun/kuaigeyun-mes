@@ -30,7 +30,7 @@ class ApprovalWecomCard(BaseModel):
     status = fields.CharField(
         max_length=20,
         default="active",
-        description="active | updated | recalled | failed",
+        description="active | updated | recalled | superseded | failed",
     )
     subject = fields.CharField(max_length=200, null=True, description="卡片标题快照")
     content = fields.TextField(null=True, description="卡片正文快照")

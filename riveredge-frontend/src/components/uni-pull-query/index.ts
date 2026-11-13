@@ -12,6 +12,7 @@ export type {
   UniPullQuerySelectionBarProps,
 } from './UniPullQuerySelectionBar';
 export { useUniPullQuery } from './useUniPullQuery';
+export { resolvePullConfirmNumericIds } from './resolvePullConfirmNumericIds';
 export {
   normalizePullLineListResponse,
   toUniPullQueryHttpParams,

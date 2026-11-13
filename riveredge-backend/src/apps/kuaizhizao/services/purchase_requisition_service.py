@@ -14,6 +14,7 @@ from tortoise.expressions import Q
 from decimal import Decimal
 from tortoise.functions import Count
 
+from tortoise.exceptions import IntegrityError
 from tortoise.transactions import in_transaction
 from apps.kuaizhizao.constants import (
     DocumentStatus, ReviewStatus, normalize_status, 
@@ -234,38 +235,15 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
 
         return po_item_by_source
 
-    async def create_requisition(
+    async def _create_requisition_in_tx(
         self,
         tenant_id: int,
         data: PurchaseRequisitionCreate,
         created_by: int,
-    ) -> PurchaseRequisitionResponse:
-        """创建采购申请"""
-        # 0. 检查模块是否启用
-        is_enabled = await self.business_config_service.check_node_enabled(tenant_id, "purchase_request")
-        if not is_enabled:
-            raise BusinessLogicError("采购申请模块未启用，无法创建")
-        if not data.items:
-            raise BusinessLogicError("采购申请须包含至少一条明细")
-
-        from apps.kuaizhizao.constants.purchase_order_type import (
-            load_and_assert_purchase_order_type_materials,
-            normalize_purchase_order_type,
-        )
-
-        order_type = normalize_purchase_order_type(getattr(data, "order_type", None))
-        await load_and_assert_purchase_order_type_materials(
-            tenant_id,
-            order_type,
-            [int(it.material_id) for it in data.items],
-            document_label="采购申请",
-        )
-
-        # 写事务内只做插入；读回详情（含 enrich）放在提交后，避免嵌套事务/连接池等待
+        order_type: str,
+    ) -> int:
+        """写事务内只做插入（发号在事务外，避免 generate_code 嵌套挂起）。"""
         async with in_transaction():
-            if not data.requisition_code:
-                data.requisition_code = await self._generate_requisition_code(tenant_id)
-
             req_date = data.requisition_date or date.today()
             user_info = await self.get_user_info(created_by)
             applicant_id = int(data.applicant_id) if data.applicant_id else created_by
@@ -320,7 +298,69 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     attachments=item_data.attachments,
                     **document_line_dual_quantity_write_kwargs(item_data),
                 )
-            req_id = req.id
+            return int(req.id)
+
+    @staticmethod
+    def _is_requisition_code_integrity_conflict(exc: IntegrityError) -> bool:
+        msg = str(exc).lower()
+        return (
+            "requisition_code" in msg
+            or "uidx_purchase_requisitions_tenant_req_code_active" in msg
+        )
+
+    async def create_requisition(
+        self,
+        tenant_id: int,
+        data: PurchaseRequisitionCreate,
+        created_by: int,
+    ) -> PurchaseRequisitionResponse:
+        """创建采购申请"""
+        # 0. 检查模块是否启用
+        is_enabled = await self.business_config_service.check_node_enabled(tenant_id, "purchase_request")
+        if not is_enabled:
+            raise BusinessLogicError("采购申请模块未启用，无法创建")
+        if not data.items:
+            raise BusinessLogicError("采购申请须包含至少一条明细")
+
+        from apps.kuaizhizao.constants.purchase_order_type import (
+            load_and_assert_purchase_order_type_materials,
+            normalize_purchase_order_type,
+        )
+
+        order_type = normalize_purchase_order_type(getattr(data, "order_type", None))
+        await load_and_assert_purchase_order_type_materials(
+            tenant_id,
+            order_type,
+            [int(it.material_id) for it in data.items],
+            document_label="采购申请",
+        )
+
+        last_error: Exception | None = None
+        req_id: int | None = None
+        for attempt in range(5):
+            code = str(data.requisition_code or "").strip()
+            if not code or attempt > 0:
+                data.requisition_code = await self._generate_requisition_code(tenant_id)
+            try:
+                req_id = await self._create_requisition_in_tx(
+                    tenant_id, data, created_by, order_type
+                )
+                break
+            except IntegrityError as exc:
+                if not self._is_requisition_code_integrity_conflict(exc):
+                    raise
+                last_error = exc
+                logger.warning(
+                    "采购申请编号冲突，重试占号 attempt={} code={} err={}",
+                    attempt + 1,
+                    data.requisition_code,
+                    exc,
+                )
+                data.requisition_code = ""
+        if req_id is None:
+            raise ValidationError(
+                "采购申请编号已存在，请关闭弹窗后重新新建"
+            ) from last_error
 
         response = await self.get_requisition_by_id(tenant_id, req_id)
         await self._finalize_document_flow_after_create(
