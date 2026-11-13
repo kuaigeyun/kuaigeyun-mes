@@ -48,14 +48,7 @@ class FinanceVoucherPostingService:
         if direction != "out":
             return
         amt = Decimal(str(getattr(row, "total_amount", None) or 0))
-        if amt <= 0:
-            return
-        account = await bank_svc.get_by_id(tenant_id, int(bank_account_id))
-        current = Decimal(str(account.current_balance or 0))
-        if current - amt < 0:
-            raise ValidationError(
-                f"账户 {account.account_code} 余额不足，当前 {current}，本次出款 {amt}"
-            )
+        await bank_svc.assert_out_funds(tenant_id, int(bank_account_id), amt)
 
     async def _finalize_receipt_confirmed(
         self,

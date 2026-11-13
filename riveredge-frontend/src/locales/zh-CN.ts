@@ -4164,6 +4164,10 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.finance-allow-negative-balance-r01.title':
+    '业务配置支持允许账户负余额',
+  'pages.dashboard.updateLog.entries.finance-allow-negative-balance-r01.description':
+    '配置中心财务参数新增「允许账户负余额」（默认关）。开启后付款、资金调拨、其他费用等出款可将账户账面余额扣为负数并记流水；关闭时仍按余额硬拦截。不改变流水金额须大于 0 的规则。',
   'pages.dashboard.updateLog.entries.outbound-inventory-unit-batch-r01.title':
     '其他出库单位与批号管理出库确认',
   'pages.dashboard.updateLog.entries.outbound-inventory-unit-batch-r01.description':
@@ -4184,6 +4188,10 @@ export default {
     '采购申请保存编号冲突自动重占号',
   'pages.dashboard.updateLog.entries.purchase-requisition-code-conflict-retry-r01.description':
     '新建采购申请时若预览编号与他人重复或重复提交，服务端将自动重新占号并重试，不再暴露数据库唯一约束报错；占号失败时前端不再用预览号硬提交。',
+  'pages.dashboard.updateLog.entries.eight-d-collab-admin-transition-r01.title':
+    '8D 协同模式质量管理员可编辑并推进阶段',
+  'pages.dashboard.updateLog.entries.eight-d-collab-admin-transition-r01.description':
+    '已授予 8D 更新权限或管理员旁路的账号不再提示无权编辑阶段；牵头人保存当前阶段内容后可直接按序推进至 D1 及后续，无需先走阶段确认。',
   'pages.dashboard.updateLog.entries.approval-wecom-card-recall-fix-r01.title':
     '修复企微审批待办卡片被误撤回',
   'pages.dashboard.updateLog.entries.approval-wecom-card-recall-fix-r01.description':
@@ -31006,6 +31014,9 @@ export default {
     '仅在「应付确认=采购发票」时生效：创建采购发票时自动生成应付；关闭则需手工建应付或从入库/订单加载采购发票。若选「以入库为准」或「手工立账」，本开关不可用。选采购发票立账时建议开启，否则确认入库后应付台账不会出现该笔。',
   'pages.system.configCenter.param.finance_credit_limit_enabled': '启用客户信用额度管控',
   'pages.system.configCenter.param.finance_credit_limit_enabled_desc': '开启后，销售订单审核与出库确认将校验客户信用额度（主数据维护额度）。',
+  'pages.system.configCenter.param.finance_allow_negative_balance': '允许账户负余额',
+  'pages.system.configCenter.param.finance_allow_negative_balance_desc':
+    '开启后付款、资金调拨、其他费用等出款过账可将付款账户账面余额扣为负数；关闭时余额不足不可确认。默认关闭。不改变流水金额必须大于 0 的规则。',
   'pages.system.configCenter.param.sales_low_margin_threshold_percent': '低毛利预警阈值 (%)',
   'pages.system.configCenter.param.sales_low_margin_threshold_percent_desc': '销售订单毛利率低于此值时触发预警或审批；填 0 表示关闭该约束。',
   'pages.system.configCenter.param.sales_price_deviation_approval_threshold_percent': '价格偏差触发审批阈值 (%)',

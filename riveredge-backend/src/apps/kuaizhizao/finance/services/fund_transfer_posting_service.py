@@ -36,12 +36,7 @@ class FundTransferPostingService:
         account_id: int,
         amount: Decimal,
     ) -> None:
-        account = await bank_svc.get_by_id(tenant_id, int(account_id))
-        current = Decimal(str(account.current_balance or 0))
-        if current - amount < 0:
-            raise ValidationError(
-                f"账户 {account.account_code} 余额不足，当前 {current}，本次出款 {amount}"
-            )
+        await bank_svc.assert_out_funds(tenant_id, int(account_id), amount)
 
     async def assert_confirmable(self, tenant_id: int, row: FundTransfer) -> None:
         transfer_type = str(row.transfer_type or "").strip()

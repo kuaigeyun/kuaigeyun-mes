@@ -1524,6 +1524,8 @@ export const EIGHT_D_CAPABILITY_REASON_MESSAGES: Record<string, string> = {
   'eight_d_report.transition.closed': '已关闭的 8D 报告不可推进阶段',
   'eight_d_report.transition.no_next': '当前阶段不可推进',
   'eight_d_report.transition.stage_incomplete': '推进前需先完善当前阶段内容',
+  'eight_d_report.transition.stage_not_approved': '协同模式需牵头人确认当前阶段，或保存内容后由具备更新权限的质量管理员推进',
+  'eight_d_report.transition.actions_not_verified': '请先验证本阶段全部行动项后再推进',
   'eight_d_report.close.already_closed': '8D 报告已关闭',
   'eight_d_report.close.not_at_final_stage': '仅 D8 总结阶段可关闭报告',
   'eight_d_report.close.stage_incomplete': '关闭前需先完善 D8 总结内容',

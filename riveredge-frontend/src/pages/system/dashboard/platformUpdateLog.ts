@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'finance-allow-negative-balance-r01',
+    date: '2026-11-13',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-allow-negative-balance-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-allow-negative-balance-r01.description',
+  },
+  {
+    id: 'eight-d-collab-admin-transition-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.eight-d-collab-admin-transition-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.eight-d-collab-admin-transition-r01.description',
+  },
+  {
     id: 'approval-wecom-card-recall-fix-r01',
     date: '2026-11-13',
     type: 'fix',

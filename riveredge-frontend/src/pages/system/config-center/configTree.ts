@@ -975,6 +975,14 @@ export const AUTOMATION_CATEGORIES: ConfigCategory[] = createCategories({
       type: 'boolean',
     },
     {
+      key: 'finance.allow_negative_balance',
+      nameKey: 'pages.system.configCenter.param.finance_allow_negative_balance',
+      descriptionKey: 'pages.system.configCenter.param.finance_allow_negative_balance_desc',
+      source: 'business_config',
+      sourcePath: 'parameters.finance.allow_negative_balance',
+      type: 'boolean',
+    },
+    {
       key: 'finance.require_payment_application',
       nameKey: 'pages.system.configCenter.param.finance_require_payment_application',
       descriptionKey: 'pages.system.configCenter.param.finance_require_payment_application_desc',
