@@ -4164,6 +4164,58 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-payable-unwind-r01.title':
+    '采购入库撤回可自动清理已审核应付',
+  'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-payable-unwind-r01.description':
+    '入库过账自动生成的应付单处于已审核/待审核时，撤回入库前系统自动撤销审核并删除应付（仍无付款、无发票时），不再提示「仅草稿或已驳回的应付单可删除」。',
+  'pages.dashboard.updateLog.entries.warehouse-inout-list-export-r01.title':
+    '仓储出入库列表导出统一为明细行 Excel',
+  'pages.dashboard.updateLog.entries.warehouse-inout-list-export-r01.description':
+    '入库出库 Hub、其它入出库、还料、借料、送货通知、客供料登记等列表恢复导出按钮；导出为中文表头并按单据头加明细行展开，含数量金额批号库位等字段。',
+  'pages.dashboard.updateLog.entries.document-amount-shipment-push-r13.title':
+    '销售订单下推发货通知金额对齐',
+  'pages.dashboard.updateLog.entries.document-amount-shipment-push-r13.description':
+    '销售订单整单与批量下推发货通知行合计改走 ShipmentNoticeService 与订单价类税率同源计算；金额契约扫描补强 amt=qty* 模式。',
+  'pages.dashboard.updateLog.entries.document-amount-wh-notice-r12.title':
+    '发货通知下推出库与其它入库金额对齐',
+  'pages.dashboard.updateLog.entries.document-amount-wh-notice-r12.description':
+    '发货通知批量下推销售出库行金额改走订单价类与 stored_sales_line_amount；其它入库新建与编辑行合计统一 _qty_price_line_total。',
+  'pages.dashboard.updateLog.entries.document-amount-so-wh-r11.title':
+    '销售整单分摊与仓储退货金额对齐',
+  'pages.dashboard.updateLog.entries.document-amount-so-wh-r11.description':
+    '销售订单整单金额覆盖改走 allocate_amount_by_weights；采购入库确认行合计、应付落账与销采退货头明细同步比较统一 amount_places 真源。',
+  'pages.dashboard.updateLog.entries.document-amount-contract-r10.title':
+    '销售合同释放与委外扣款金额对齐',
+  'pages.dashboard.updateLog.entries.document-amount-contract-r10.description':
+    '销售合同按数量释放、优惠分摊与头表价税净额统一 quantize_business_amount；委外红字结算、超耗扣款预览与应付差额走 document_amount_write 真源。',
+  'pages.dashboard.updateLog.entries.document-amount-po-tiera-r09.title':
+    '采购订单建单行未税合计对齐价税拆分',
+  'pages.dashboard.updateLog.entries.document-amount-po-tiera-r09.description':
+    '采购订单新建与编辑明细未税 total_price 改走 calc_document_line_amounts；采购落地杂费分摊与标准采购价核算统一 amount_places 与尾差分摊真源。',
+  'pages.dashboard.updateLog.entries.document-amount-change-mrp-r08.title':
+    '订单变更与需求计算金额对齐',
+  'pages.dashboard.updateLog.entries.document-amount-change-mrp-r08.description':
+    '销售采购订单变更共享 line_amount、变更明细差额预览与需求计算下推委外工单合计统一 amount_places；委外结算预览汇总去除硬编码 0.01。',
+  'pages.dashboard.updateLog.entries.document-amount-outsource-r07.title':
+    '委外工单与结算行金额写入统一',
+  'pages.dashboard.updateLog.entries.document-amount-outsource-r07.description':
+    '委外单与委外工单创建编辑、委外结算加工行与扣款校验、委外工单弹窗提交合计统一走 document_amount_write 与前端 computeSimpleDocumentLineTotal；金额契约扫描补强下推散落乘法。',
+  'pages.dashboard.updateLog.entries.document-amount-po-push-r06.title':
+    '采购下推与其它出库行金额统一',
+  'pages.dashboard.updateLog.entries.document-amount-po-push-r06.description':
+    '采购订单下推收货单收货通知与来料检验下推入库行合计走 amount_places 真源；其它出库创建与委外收货金额写入对齐 document_amount_write，付款申请分摊与前端一致。',
+  'pages.dashboard.updateLog.entries.document-amount-delivery-note-r05.title':
+    '送货单行金额与出库价类对齐',
+  'pages.dashboard.updateLog.entries.document-amount-delivery-note-r05.description':
+    '送货单创建关联销售出库行时按出库价类与行税率落金额；送货单弹窗增加明细金额汇总与站点精度行合计提交。',
+  'pages.dashboard.updateLog.entries.document-amount-notice-wave-r04.title':
+    '收发通知与下推出入库金额对齐',
+  'pages.dashboard.updateLog.entries.document-amount-notice-wave-r04.description':
+    '发货通知创建及通知仓库下推销售出库按订单价类与行税率落金额；收货通知与通知入库行金额统一 amount_places，收货弹窗增加明细金额汇总。',
+  'pages.dashboard.updateLog.entries.document-amount-tierb-r03.title':
+    '付款分摊询价与财务取单金额精度',
+  'pages.dashboard.updateLog.entries.document-amount-tierb-r03.description':
+    '付款申请与付款单多行请款按站点小数位尾差分摊；采购询价定标与报价汇总改走 document_amount_write；仓储与退货前端行金额恢复 computeSimpleDocumentLineTotal。',
   'pages.dashboard.updateLog.entries.document-amount-warehouse-req-r02.title':
     '仓储下推与采购申请金额写入收口',
   'pages.dashboard.updateLog.entries.document-amount-warehouse-req-r02.description':
@@ -4172,6 +4224,10 @@ export default {
     '快制造单据价税统一扫描与退货金额口径',
   'pages.dashboard.updateLog.entries.document-amount-unified-scan-r01.description':
     '新增价税契约扫描脚本，销售/采购退货、其它入库及入库确认行金额改走 documentLineAmounts 站点精度；仓储退货行写入收口到 document_amount_write，避免硬编码二位小数。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-direct-form-r03.title':
+    '采购发票取单后直接进入填写弹窗',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-direct-form-r03.description':
+    '从采购订单/入库/应付创建采购发票时，确认取单后不再弹出汇总预览表，加载完可开票金额后直接打开「填写采购发票信息」弹窗；入库/应付明细默认全选参与开票。',
   'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-visible-r02.title':
     '采购发票取单点下一步可进入填写预览',
   'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-visible-r02.description':
@@ -25096,8 +25152,8 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.form.amountModeIncl': '含税金额',
   'app.kuaicaiwu.purchaseInvoice.form.amountHintExcl': '折合不含税 ¥{{amount}}',
   'app.kuaicaiwu.purchaseInvoice.form.amountHintIncl': '折合含税 ¥{{amount}}',
-  'app.kuaicaiwu.purchaseInvoice.pullPreviewLoading': '正在加载开票预览…',
-  'app.kuaicaiwu.purchaseInvoice.pullPreviewIncomplete': '预览数据未就绪，请关闭弹窗后重试',
+  'app.kuaicaiwu.purchaseInvoice.pullPreviewLoading': '正在加载发票信息…',
+  'app.kuaicaiwu.purchaseInvoice.pullPreviewIncomplete': '发票数据未就绪，请关闭弹窗后重试',
   'app.kuaicaiwu.purchaseInvoice.pullPreviewBlocked': '当前源单不可创建采购发票',
   'app.kuaicaiwu.purchaseInvoice.pullNoInvoiceableAmount': '源单无可开票金额',
   'app.kuaicaiwu.purchaseInvoice.pullCreateSuccess': '已创建{{target}}',
