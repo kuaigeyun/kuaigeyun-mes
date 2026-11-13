@@ -94,14 +94,14 @@ async def apply_manual_create_auto_submit(
         return False
     submit = _resolve_submitter(key)
     if submit is None:
-        logger.warning("手动建单自动提交：未注册 submitter node_key={}", key)
+        logger.warning("手动建单自动提交：未注册 submitter node_key=%s", key)
         return False
     try:
         await submit(tenant_id, int(entity_id), int(operator_id))
         return True
     except Exception as exc:
         logger.warning(
-            "手动建单自动提交失败 tenant={} node={} id={} err={}",
+            "手动建单自动提交失败 tenant=%s node=%s id=%s err=%s",
             tenant_id,
             key,
             entity_id,
