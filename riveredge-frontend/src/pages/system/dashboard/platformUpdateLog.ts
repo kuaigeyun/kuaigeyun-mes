@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'approval-wecom-card-recall-fix-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-wecom-card-recall-fix-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-wecom-card-recall-fix-r01.description',
+  },
+  {
+    id: 'drawing-upload-default-200mb-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-upload-default-200mb-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-upload-default-200mb-r01.description',
+  },
+  {
     id: 'purchase-receipt-settlement-unified-r01',
     date: '2026-11-13',
     type: 'fix',

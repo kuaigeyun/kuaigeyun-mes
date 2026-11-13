@@ -740,7 +740,7 @@ def _global_max_upload_size_mb() -> int:
     return max(1, int(infra_settings.MAX_FILE_SIZE // (1024 * 1024)))
 
 
-def coerce_drawing_max_upload_size_mb(raw: Any, *, default: int = 100) -> int:
+def coerce_drawing_max_upload_size_mb(raw: Any, *, default: int = 200) -> int:
     """图纸主文件上传大小（MB），钳制在 1～平台 MAX_FILE_SIZE。"""
     global_max_mb = _global_max_upload_size_mb()
     try:
@@ -1305,7 +1305,7 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "bom_multi_version_allowed": True,
     },
     "master_data": {
-        "drawing_max_upload_size_mb": 100,
+        "drawing_max_upload_size_mb": 200,
     },
     "supply_chain": {
         "partner_price_resolution_order": "recent,book_standard,book_tier",
@@ -2048,7 +2048,7 @@ class BusinessConfigService:
         return v if v in ("current_user", "operation_assigned", "auto") else "auto"
 
     async def get_drawing_max_upload_size_bytes(self, tenant_id: int) -> int:
-        """图纸 engineering_drawing 分类上传大小上限（字节，默认 100MB，可配至平台硬上限）。"""
+        """图纸 engineering_drawing 分类上传大小上限（字节，默认 200MB，可配至平台硬上限）。"""
         config = await self.get_business_config(tenant_id)
         mb = coerce_drawing_max_upload_size_mb(
             config["parameters"].get("master_data", {}).get("drawing_max_upload_size_mb")

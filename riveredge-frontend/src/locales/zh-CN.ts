@@ -4184,6 +4184,14 @@ export default {
     '采购申请保存编号冲突自动重占号',
   'pages.dashboard.updateLog.entries.purchase-requisition-code-conflict-retry-r01.description':
     '新建采购申请时若预览编号与他人重复或重复提交，服务端将自动重新占号并重试，不再暴露数据库唯一约束报错；占号失败时前端不再用预览号硬提交。',
+  'pages.dashboard.updateLog.entries.approval-wecom-card-recall-fix-r01.title':
+    '修复企微审批待办卡片被误撤回',
+  'pages.dashboard.updateLog.entries.approval-wecom-card-recall-fix-r01.description':
+    '重推待办时无 response_code 的模板卡不再调用撤回接口，避免聊天里只显示「撤回了一条消息」；配好接收消息 URL 后仍可用动态更新替代撤回。',
+  'pages.dashboard.updateLog.entries.drawing-upload-default-200mb-r01.title':
+    '图纸批量上传默认上限调整为 200 MB',
+  'pages.dashboard.updateLog.entries.drawing-upload-default-200mb-r01.description':
+    '业务配置「图纸主文件上传大小」默认由 100 MB 调整为 200 MB，与平台文件服务硬上限一致；新建、编辑与批量上传前后端同步校验。',
   'pages.dashboard.updateLog.entries.purchase-receipt-settlement-unified-r01.title':
     '采购入库详情编辑价税与采购订单一致',
   'pages.dashboard.updateLog.entries.purchase-receipt-settlement-unified-r01.description':
@@ -30743,7 +30751,7 @@ export default {
     '部门 UUID 白名单；空表示不限制。建议在实验委托列表「部门设置」中维护。',
   'pages.system.configCenter.param.master_data_drawing_max_upload_size_mb': '图纸主文件上传大小',
   'pages.system.configCenter.param.master_data_drawing_max_upload_size_mb_desc':
-    '新建、编辑与批量上传图纸时，主文件与附加页单文件大小上限（MB）；不超过平台文件服务硬上限 200 MB。',
+    '新建、编辑与批量上传图纸时，主文件与附加页单文件大小上限（MB）；默认 200 MB，不超过平台文件服务硬上限 200 MB。',
   'pages.system.configCenter.tenantInit.alertTitle': '系统初始项加载',
   'pages.system.configCenter.tenantInit.alertDesc':
     '新建组织时由平台完成应用安装/启用；租户侧可在此补全语言、字典、参数、编码规则、审批/消息/打印模板，并同步已安装应用的菜单。可重复执行，已存在的数据会同步更新。',
