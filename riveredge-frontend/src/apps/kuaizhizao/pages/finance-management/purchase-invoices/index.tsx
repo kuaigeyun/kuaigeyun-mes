@@ -4,7 +4,8 @@
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { rowActionKind, rowActionFillInvoiceNumber } from '../../../../../components/uni-action';
 import { ActionType, ProColumns } from '@ant-design/pro-components';
-import { App, Button, Modal, Typography, Alert, Spin, Table, Empty, Form, InputNumber, Row, Col, theme } from 'antd';
+import { App, Button, Modal, Form, Row, Col, theme } from 'antd';
+
 import { PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { apiRequest, formatApiErrorDetail } from '../../../../../services/api';
@@ -494,10 +495,10 @@ const PurchaseInvoiceList: React.FC = () => {
       .map((id) => Number(id))
       .filter((id) => Number.isFinite(id) && id > 0);
     if (!sourceIds.length) return;
-    // 先关取单窗再开预览，避免同层 zIndex 下预览被挡住、看起来像「下一步无反应」
+    // 先关取单窗；预览接口就绪后再开发票填写弹窗（不再经过预览表）
     options?.closeSourceModal?.();
     setPullPreviewKind(kind);
-    setPullPreviewOpen(true);
+    setPullPreviewOpen(false);
     setPullPreviewLoading(true);
     setPullPreviewData(null);
     setPullPreviewSourceIds(sourceIds);
@@ -515,7 +516,31 @@ const PurchaseInvoiceList: React.FC = () => {
             : sourceIds.length === 1
               ? await purchaseInvoiceService.previewPullFromPayable(sourceIds[0])
               : await purchaseInvoiceService.previewPullFromPayables(sourceIds);
+      if (data.has_blocking_issues) {
+        messageApi.warning(
+          purchaseInvoiceCapabilityReasonMessage(data.blocking_reason, t)
+            || t(`${P}.pullPreviewBlocked`),
+        );
+        resetPullPreview();
+        options?.reopenSourceModal?.();
+        return;
+      }
+      const maxPush =
+        Number(
+          data.max_push_total
+            ?? (data.items || []).reduce(
+              (sum, row) => sum + Number(row.max_push_quantity ?? 0),
+              0,
+            ),
+        ) || 0;
+      if (maxPush <= 0) {
+        messageApi.warning(t(`${P}.pullNoInvoiceableAmount`));
+        resetPullPreview();
+        options?.reopenSourceModal?.();
+        return;
+      }
       setPullPreviewData(data);
+      setPullPreviewOpen(true);
     } catch (e: unknown) {
       messageApi.error(resolveApiErrorMessage(e, t(`${P}.loadSourceFailed`)));
       resetPullPreview();
@@ -1150,8 +1175,6 @@ const PurchaseInvoiceList: React.FC = () => {
           0,
         ),
     ) || 0;
-  const formatPullMoney = (v: number) =>
-    formatCurrencyAmount(v || 0);
   const pullPreviewTargetLabel =
     pullPreviewKind === 'purchase_receipt'
       ? pullFromPurchaseReceiptAction.targetLabel
@@ -1438,7 +1461,7 @@ const PurchaseInvoiceList: React.FC = () => {
         scope={pullFromPurchaseOrderQuery.scope}
         onScopeChange={pullFromPurchaseOrderQuery.handleScopeChange}
         pullQuery={pullFromPurchaseOrderQuery.pullQuery}
-        okText={t('common.next')}
+        okText={pullFromPurchaseOrderAction.targetLabel}
       />
 
       <UniPullQueryModal<PurchaseInvoicePullCandidate>
@@ -1473,7 +1496,7 @@ const PurchaseInvoiceList: React.FC = () => {
         scope={pullFromPurchaseReceiptQuery.scope}
         onScopeChange={pullFromPurchaseReceiptQuery.handleScopeChange}
         pullQuery={pullFromPurchaseReceiptQuery.pullQuery}
-        okText={t('common.next')}
+        okText={pullFromPurchaseReceiptAction.targetLabel}
       />
 
       <UniPullQueryModal<PurchaseInvoicePullCandidate>
@@ -1507,20 +1530,14 @@ const PurchaseInvoiceList: React.FC = () => {
         scope={pullFromPayableQuery.scope}
         onScopeChange={pullFromPayableQuery.handleScopeChange}
         pullQuery={pullFromPayableQuery.pullQuery}
-        okText={t('common.next')}
+        okText={pullFromPayableAction.targetLabel}
       />
 
       <Modal
-        title={
-          pullPreviewKind === 'purchase_receipt'
-            ? pullFromPurchaseReceiptAction.label
-            : pullPreviewKind === 'payable'
-              ? pullFromPayableAction.label
-              : pullFromPurchaseOrderAction.label
-        }
+        title={t(`${P}.pullFormTitle`)}
         open={pullPreviewOpen}
         destroyOnHidden
-        width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
+        width={MODAL_CONFIG.STANDARD_WIDTH}
         zIndex={pullPreviewZIndex}
         onCancel={resetPullPreview}
         okText={pullPreviewTargetLabel}
@@ -1530,418 +1547,190 @@ const PurchaseInvoiceList: React.FC = () => {
           void handlePullPreviewOk();
         }}
         okButtonProps={{
-          disabled:
-            pullPreviewLoading ||
-            !pullPreviewData ||
-            !!pullPreviewData?.has_blocking_issues ||
-            pullPreviewMaxPush <= 0,
+          disabled: !pullPreviewData || pullPreviewMaxPush <= 0,
         }}
       >
-        {pullPreviewLoading ? (
-          <div
-            style={{
-              minHeight: 120,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 12,
-            }}
+        {pullPreviewData ? (
+          <ProForm
+            key={`pull-purchase-invoice-${pullPreviewKind}-${pullPreviewSourceIds.join('-')}`}
+            form={pullForm}
+            initialValues={pullFormInitialValues}
+            submitter={false}
+            onFinish={handlePullCreateSubmit}
+            layout="vertical"
+            grid={false}
           >
-            <Spin />
-            <div style={{ color: 'var(--ant-color-primary)' }}>
-              {t('app.kuaizhizao.salesOrder.loadingPreview')}
-            </div>
-          </div>
-        ) : pullPreviewData ? (
-          <div>
-            <p style={{ marginBottom: 12, fontWeight: 500 }}>{pullPreviewData.summary}</p>
-            {pullPreviewData.has_blocking_issues && pullPreviewData.blocking_reason ? (
-              <Alert
-                type="warning"
-                showIcon
-                style={{ marginBottom: 12 }}
-                title={purchaseInvoiceCapabilityReasonMessage(pullPreviewData.blocking_reason, t)}
-              />
-            ) : null}
-            {pullPreviewData.items?.length > 0 ? (
-              <Table
-                size="small"
-                dataSource={pullPreviewData.items}
-                rowKey={(row) => String(row.item_id)}
-                pagination={false}
-                scroll={{ x: 720 }}
-                columns={[
-                  { title: t(`${P}.pull.col.sourceCode`), dataIndex: 'source_code', width: 140, ellipsis: true },
-                  { title: t('app.kuaicaiwu.common.supplier'), dataIndex: 'supplier_name', width: 160, ellipsis: true },
-                  {
-                    title: t(`${P}.pull.col.docAmount`),
-                    dataIndex: 'quantity',
-                    width: 120,
-                    align: 'right',
-                    render: (v: number) => formatPullMoney(v),
-                  },
-                  {
-                    title: t(`${P}.pull.col.invoicedAmount`),
-                    dataIndex: 'pushed_quantity',
-                    width: 120,
-                    align: 'right',
-                    render: (v: number) => formatPullMoney(v),
-                  },
-                  {
-                    title: t(`${P}.pull.col.invoiceableAmount`),
-                    dataIndex: 'max_push_quantity',
-                    width: 120,
-                    align: 'right',
-                    render: (v: number) => formatPullMoney(v),
-                  },
-                ]}
-              />
-            ) : (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={t('app.kuaizhizao.purchaseReturn.pull.previewNoLines')}
-              />
-            )}
-            <Typography.Paragraph strong style={{ marginTop: 16, marginBottom: 8 }}>
-              {t(`${P}.pull.detailTitle`)}
-            </Typography.Paragraph>
-            {(pullPreviewData.detail_lines?.length ?? 0) > 0 ? (
-              <Table<PullReceiptFinanceDetailLine>
-                size="small"
-                dataSource={pullPreviewData.detail_lines as PullReceiptFinanceDetailLine[]}
-                rowKey={(row) => String(row.purchase_receipt_item_id ?? row.line_no)}
-                pagination={false}
-                scroll={{ x: pullReceiptLineSelectEnabled ? 980 : 880, y: 240 }}
-                rowSelection={
-                  pullReceiptLineSelectEnabled
-                    ? {
-                        selectedRowKeys: pullReceiptSelectedIds,
-                        onChange: (keys) => {
-                          const ids = keys.map((k) => Number(k)).filter((id) => id > 0);
-                          setPullReceiptSelectedIds(ids);
-                          const sum = sumPullReceiptLineAmounts(ids, pullReceiptLineAmounts);
-                          syncPullReceiptSumToInvoiceForm(sum);
-                        },
-                        getCheckboxProps: (row) => ({
-                          disabled: Number(row.max_push_amount ?? 0) <= 0,
-                        }),
+            <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+              <Col span={12}>
+                <ProFormText
+                  name="invoice_number"
+                  label={t(`${P}.col.invoiceNumber`)}
+                  rules={[{ required: true, message: t(`${P}.form.invoiceNumberRequired`) }]}
+                  placeholder={t(`${P}.form.invoiceNumberPlaceholder`)}
+                />
+              </Col>
+              <Col span={12}>
+                <ProFormSelect
+                  name="invoice_type"
+                  label={t(`${P}.col.invoiceType`)}
+                  options={invoiceTypeOptions}
+                  rules={[{ required: true, message: t(`${P}.form.invoiceTypeRequired`) }]}
+                />
+              </Col>
+            </Row>
+            <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+              <Col span={12}>
+                <ProFormDatePicker
+                  name="invoice_date"
+                  label={t('app.kuaicaiwu.common.invoiceDate')}
+                  tooltip={t('app.kuaicaiwu.common.invoiceDateTip')}
+                  rules={[{ required: true, message: t(`${P}.form.invoiceDateRequired`) }]}
+                  fieldProps={{ style: { width: '100%' }, format: 'YYYY-MM-DD' }}
+                />
+              </Col>
+              <Col span={12}>
+                <ProFormSelect
+                  name="tax_rate"
+                  label={t(`${P}.col.taxRate`)}
+                  options={TAX_RATE_OPTIONS}
+                  rules={[{ required: true, message: t(`${P}.form.taxRateRequired`) }]}
+                  fieldProps={{
+                    onChange: (nextRate: number) => {
+                      const prevRate = pullTaxRateRef.current;
+                      const mode = (pullForm.getFieldValue('amount_input_mode')
+                        || 'tax_inclusive') as InvoiceAmountInputMode;
+                      const current = Number(pullForm.getFieldValue('invoice_amount')) || 0;
+                      const next = Number(nextRate) || 0;
+                      if (current > 0) {
+                        pullForm.setFieldValue(
+                          'invoice_amount',
+                          recalcEnteredAmountOnTaxRateChange(current, prevRate, next, mode),
+                        );
                       }
-                    : undefined
-                }
-                columns={[
-                  {
-                    title: t(`${P}.pull.col.lineNo`),
-                    dataIndex: 'line_no',
-                    width: 56,
-                    align: 'center',
-                  },
-                  {
-                    title: t(`${P}.pull.col.materialCode`),
-                    dataIndex: 'material_code',
-                    width: 120,
-                    ellipsis: true,
-                  },
-                  {
-                    title: t(`${P}.pull.col.materialName`),
-                    dataIndex: 'material_name',
-                    width: 160,
-                    ellipsis: true,
-                  },
-                  {
-                    title: t(`${P}.pull.col.materialSpec`),
-                    dataIndex: 'material_spec',
-                    width: 120,
-                    ellipsis: true,
-                    render: (v: string | null | undefined) => v || '',
-                  },
-                  {
-                    title: t('common.unit'),
-                    dataIndex: 'unit',
-                    width: 64,
-                    ellipsis: true,
-                  },
-                  {
-                    title: t('common.quantity'),
-                    dataIndex: 'quantity',
-                    width: 100,
-                    align: 'right',
-                    render: (v: number) => formatAmount(v || 0),
-                  },
-                  {
-                    title: t('app.kuaicaiwu.invoice.line.unitPrice'),
-                    dataIndex: 'unit_price',
-                    width: 110,
-                    align: 'right',
-                    render: (v: number) => formatPullMoney(v),
-                  },
-                  {
-                    title: t('app.kuaicaiwu.invoice.line.taxRate'),
-                    dataIndex: 'tax_rate',
-                    width: 72,
-                    align: 'right',
-                    render: (v: number | undefined) =>
-                      v != null && Number.isFinite(Number(v)) ? `${Number(v)}%` : '',
-                  },
-                  {
-                    title: t('app.kuaicaiwu.invoice.line.amount'),
-                    dataIndex: 'amount',
-                    width: 120,
-                    align: 'right',
-                    render: (v: number) => formatPullMoney(v),
-                  },
-                  {
-                    title: t('app.kuaicaiwu.invoice.line.taxAmount'),
-                    dataIndex: 'tax_amount',
-                    width: 100,
-                    align: 'right',
-                    render: (v: number | undefined) =>
-                      v != null && Number.isFinite(Number(v)) ? formatPullMoney(Number(v)) : '',
-                  },
-                  ...(pullReceiptLineSelectEnabled
-                    ? [
-                        {
-                          title: t(`${P}.pull.col.occupiedAmount`),
-                          dataIndex: 'occupied_amount',
-                          width: 100,
-                          align: 'right' as const,
-                          render: (v: number) => formatPullMoney(v),
-                        },
-                        {
-                          title: t(`${P}.pull.col.invoiceableAmount`),
-                          dataIndex: 'max_push_amount',
-                          width: 100,
-                          align: 'right' as const,
-                          render: (v: number) => formatPullMoney(v),
-                        },
-                        {
-                          title: t(`${P}.pull.col.thisInvoiceAmount`),
-                          width: 130,
-                          align: 'right' as const,
-                          render: (_: unknown, row: PullReceiptFinanceDetailLine) => {
-                            const id = row.purchase_receipt_item_id;
-                            const selected = pullReceiptSelectedIds.includes(id);
-                            const cap = Number(row.max_push_amount ?? 0);
-                            return (
-                              <InputNumber
-                                size="small"
-                                min={0}
-                                max={cap}
-                                precision={2}
-                                disabled={!selected || cap <= 0}
-                                value={pullReceiptLineAmounts[id]}
-                                onChange={(val) => {
-                                  const next = Number(val ?? 0);
-                                  setPullReceiptLineAmounts((prev) => {
-                                    const merged = { ...prev, [id]: next };
-                                    const sum = sumPullReceiptLineAmounts(pullReceiptSelectedIds, merged);
-                                    syncPullReceiptSumToInvoiceForm(sum);
-                                    return merged;
-                                  });
-                                }}
-                                style={{ width: '100%' }}
-                              />
-                            );
-                          },
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-            ) : (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={t(`${P}.pull.detailEmpty`)}
-              />
-            )}
-            {pullPreviewData.tip ? (
-              <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 16 }}>
-                {pullPreviewData.tip}
-              </Typography.Paragraph>
-            ) : null}
-            {!pullPreviewData.has_blocking_issues && pullPreviewMaxPush > 0 ? (
-              <ProForm
-                key={`pull-purchase-invoice-${pullPreviewKind}-${pullPreviewSourceIds.join('-')}`}
-                form={pullForm}
-                initialValues={pullFormInitialValues}
-                submitter={false}
-                onFinish={handlePullCreateSubmit}
-                layout="vertical"
-                grid={false}
-              >
-                <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
-                  <Col span={12}>
-                    <ProFormText
-                      name="invoice_number"
-                      label={t(`${P}.col.invoiceNumber`)}
-                      rules={[{ required: true, message: t(`${P}.form.invoiceNumberRequired`) }]}
-                      placeholder={t(`${P}.form.invoiceNumberPlaceholder`)}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <ProFormSelect
-                      name="invoice_type"
-                      label={t(`${P}.col.invoiceType`)}
-                      options={invoiceTypeOptions}
-                      rules={[{ required: true, message: t(`${P}.form.invoiceTypeRequired`) }]}
-                    />
-                  </Col>
-                </Row>
-                <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
-                  <Col span={12}>
-                    <ProFormDatePicker
-                      name="invoice_date"
-                      label={t('app.kuaicaiwu.common.invoiceDate')}
-                      tooltip={t('app.kuaicaiwu.common.invoiceDateTip')}
-                      rules={[{ required: true, message: t(`${P}.form.invoiceDateRequired`) }]}
-                      fieldProps={{ style: { width: '100%' }, format: 'YYYY-MM-DD' }}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <ProFormSelect
-                      name="tax_rate"
-                      label={t(`${P}.col.taxRate`)}
-                      options={TAX_RATE_OPTIONS}
-                      rules={[{ required: true, message: t(`${P}.form.taxRateRequired`) }]}
-                      fieldProps={{
-                        onChange: (nextRate: number) => {
-                          const prevRate = pullTaxRateRef.current;
-                          const mode = (pullForm.getFieldValue('amount_input_mode')
-                            || 'tax_inclusive') as InvoiceAmountInputMode;
-                          const current = Number(pullForm.getFieldValue('invoice_amount')) || 0;
-                          const next = Number(nextRate) || 0;
-                          if (current > 0) {
-                            pullForm.setFieldValue(
-                              'invoice_amount',
-                              recalcEnteredAmountOnTaxRateChange(current, prevRate, next, mode),
-                            );
-                          }
-                          pullTaxRateRef.current = next;
-                        },
-                      }}
-                    />
-                  </Col>
-                </Row>
-                <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
-                  <Col span={12}>
-                    <ProFormItem name="amount_input_mode" label={t(`${P}.form.amountInputMode`)}>
-                      <ThemedSegmented
-                        className="form-field-segmented"
-                        style={{ width: 'fit-content', maxWidth: '100%' }}
-                        options={[
-                          { label: t(`${P}.form.amountModeExcl`), value: 'tax_exclusive' },
-                          { label: t(`${P}.form.amountModeIncl`), value: 'tax_inclusive' },
-                        ]}
-                        onChange={(next) => {
-                          const nextMode = next as InvoiceAmountInputMode;
-                          const prevMode = pullAmountModeRef.current;
-                          const taxRate = Number(pullForm.getFieldValue('tax_rate')) || 13;
-                          const current = Number(pullForm.getFieldValue('invoice_amount')) || 0;
-                          if (current > 0 && prevMode && prevMode !== nextMode) {
-                            pullForm.setFieldValue(
-                              'invoice_amount',
-                              convertInvoiceAmountBetweenModes(current, taxRate, prevMode, nextMode),
-                            );
-                          }
-                          pullAmountModeRef.current = nextMode;
-                        }}
-                      />
-                    </ProFormItem>
-                  </Col>
-                  <Col span={12}>
-                    <ProFormDigit
-                      name="invoice_amount"
-                      label={
-                        (pullAmountInputMode || 'tax_inclusive') === 'tax_inclusive'
-                          ? t(`${P}.form.amountModeIncl`)
-                          : t(`${P}.form.amountModeExcl`)
+                      pullTaxRateRef.current = next;
+                    },
+                  }}
+                />
+              </Col>
+            </Row>
+            <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+              <Col span={12}>
+                <ProFormItem name="amount_input_mode" label={t(`${P}.form.amountInputMode`)}>
+                  <ThemedSegmented
+                    className="form-field-segmented"
+                    style={{ width: 'fit-content', maxWidth: '100%' }}
+                    options={[
+                      { label: t(`${P}.form.amountModeExcl`), value: 'tax_exclusive' },
+                      { label: t(`${P}.form.amountModeIncl`), value: 'tax_inclusive' },
+                    ]}
+                    onChange={(next) => {
+                      const nextMode = next as InvoiceAmountInputMode;
+                      const prevMode = pullAmountModeRef.current;
+                      const taxRate = Number(pullForm.getFieldValue('tax_rate')) || 13;
+                      const current = Number(pullForm.getFieldValue('invoice_amount')) || 0;
+                      if (current > 0 && prevMode && prevMode !== nextMode) {
+                        pullForm.setFieldValue(
+                          'invoice_amount',
+                          convertInvoiceAmountBetweenModes(current, taxRate, prevMode, nextMode),
+                        );
                       }
-                      min={0}
-                      rules={[{ required: true, message: t(`${P}.amountRequired`) }]}
-                      extra={pullAmountCounterpartHint || undefined}
-                      fieldProps={{ precision: 2, style: { width: '100%' } }}
-                    />
-                  </Col>
-                </Row>
+                      pullAmountModeRef.current = nextMode;
+                    }}
+                  />
+                </ProFormItem>
+              </Col>
+              <Col span={12}>
+                <ProFormDigit
+                  name="invoice_amount"
+                  label={
+                    (pullAmountInputMode || 'tax_inclusive') === 'tax_inclusive'
+                      ? t(`${P}.form.amountModeIncl`)
+                      : t(`${P}.form.amountModeExcl`)
+                  }
+                  min={0}
+                  rules={[{ required: true, message: t(`${P}.amountRequired`) }]}
+                  extra={pullAmountCounterpartHint || undefined}
+                  fieldProps={{ precision: 2, style: { width: '100%' } }}
+                />
+              </Col>
+            </Row>
+            <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+              <Col span={24}>
+                <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+              </Col>
+            </Row>
+            {canConcurrentPayment ? (
+              <>
                 <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
                   <Col span={24}>
-                    <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+                    <ProFormSwitch
+                      name="concurrent_payment_enabled"
+                      label={t(`${P}.concurrentPayment`)}
+                      extra={t(`${P}.concurrentPaymentHint`, {
+                        max: formatAmount(pullPreviewData.remaining_settle_amount || 0),
+                      })}
+                    />
                   </Col>
                 </Row>
-                {canConcurrentPayment ? (
+                {concurrentPaymentEnabled ? (
                   <>
                     <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
-                      <Col span={24}>
-                        <ProFormSwitch
-                          name="concurrent_payment_enabled"
-                          label={t(`${P}.concurrentPayment`)}
-                          extra={t(`${P}.concurrentPaymentHint`, {
-                            max: formatAmount(pullPreviewData.remaining_settle_amount || 0),
-                          })}
+                      <Col span={12}>
+                        <ProFormMoney
+                          name="settle_amount"
+                          label={t(`${P}.concurrentPaymentAmount`)}
+                          min={0.01}
+                          rules={[
+                            { required: true, message: t(`${P}.concurrentPaymentAmountRequired`) },
+                          ]}
+                        />
+                      </Col>
+                      <Col span={12}>
+                        <ProFormDatePicker
+                          name="settle_date"
+                          label={t('app.kuaicaiwu.payment.col.paymentDate')}
+                          rules={[{ required: true }]}
+                          fieldProps={{ style: { width: '100%' } }}
                         />
                       </Col>
                     </Row>
-                    {concurrentPaymentEnabled ? (
-                      <>
-                        <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
-                          <Col span={12}>
-                            <ProFormMoney
-                              name="settle_amount"
-                              label={t(`${P}.concurrentPaymentAmount`)}
-                              min={0.01}
-                              rules={[
-                                { required: true, message: t(`${P}.concurrentPaymentAmountRequired`) },
-                              ]}
-                            />
-                          </Col>
-                          <Col span={12}>
-                            <ProFormDatePicker
-                              name="settle_date"
-                              label={t('app.kuaicaiwu.payment.col.paymentDate')}
-                              rules={[{ required: true }]}
-                              fieldProps={{ style: { width: '100%' } }}
-                            />
-                          </Col>
-                        </Row>
-                        <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
-                          <Col span={12}>
-                            <ProFormSelect
-                              name="payment_method"
-                              label={t('app.kuaicaiwu.payment.col.paymentMethod')}
-                              options={paymentMethodOptions}
-                              rules={[
-                                {
-                                  required: true,
-                                  message: t('app.kuaicaiwu.payment.selectPaymentMethod'),
-                                },
-                              ]}
-                            />
-                          </Col>
-                        </Row>
-                        <LedgerAccountFormFields
-                          accounts={bankAccounts}
-                          accountLabel={t('app.kuaicaiwu.payment.outBankAccount')}
-                          noteLabel={t('app.kuaicaiwu.payment.outAccountNote')}
-                          omitColProps
-                          rowNestedSpans={{ account: 12, note: 12 }}
+                    <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+                      <Col span={12}>
+                        <ProFormSelect
+                          name="payment_method"
+                          label={t('app.kuaicaiwu.payment.col.paymentMethod')}
+                          options={paymentMethodOptions}
+                          rules={[
+                            {
+                              required: true,
+                              message: t('app.kuaicaiwu.payment.selectPaymentMethod'),
+                            },
+                          ]}
                         />
-                        <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
-                          <Col span={24}>
-                            <ProFormTextArea
-                              name="settle_notes"
-                              label={t(`${P}.concurrentPaymentNotes`)}
-                              fieldProps={{ rows: 2 }}
-                            />
-                          </Col>
-                        </Row>
-                      </>
-                    ) : null}
+                      </Col>
+                    </Row>
+                    <LedgerAccountFormFields
+                      accounts={bankAccounts}
+                      accountLabel={t('app.kuaicaiwu.payment.outBankAccount')}
+                      noteLabel={t('app.kuaicaiwu.payment.outAccountNote')}
+                      omitColProps
+                      rowNestedSpans={{ account: 12, note: 12 }}
+                    />
+                    <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+                      <Col span={24}>
+                        <ProFormTextArea
+                          name="settle_notes"
+                          label={t(`${P}.concurrentPaymentNotes`)}
+                          fieldProps={{ rows: 2 }}
+                        />
+                      </Col>
+                    </Row>
                   </>
                 ) : null}
-                <DocumentAttachmentsField category="purchase_invoice_attachments" />
-              </ProForm>
+              </>
             ) : null}
-          </div>
+            <DocumentAttachmentsField category="purchase_invoice_attachments" />
+          </ProForm>
         ) : null}
       </Modal>
 

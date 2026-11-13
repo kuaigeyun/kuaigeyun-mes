@@ -6,6 +6,7 @@ import { getCachedNumericPrecisionPlaces } from '../../../../../hooks/useNumeric
 import {
   computeDocumentGoodsTotals,
   mapDocumentGoodsTotalsToPurchaseHeader,
+  resolveDocumentFormLineAmounts,
   resolveDocumentLineDisplayAmounts,
   resolveDocumentStoredNetGrossAmount,
   type DocumentGoodsTotals,
@@ -76,17 +77,51 @@ export function resolvePurchaseOrderLineAmounts(
   },
 ): { excl: number; tax: number; incl: number; taxPct: number } {
   const taxPct = resolvePurchaseOrderLineTaxPercent(row, opts?.headerTaxRate);
-  const line = resolveDocumentLineDisplayAmounts(
-    {
-      qty: row.ordered_quantity,
-      unit_price: row.unit_price,
-      tax_rate: taxPct,
-      item_amount: row.item_amount,
-      is_gift: row.is_gift,
-    },
-    priceType,
-  );
-  return { ...line, taxPct };
+  return {
+    ...resolveDocumentFormLineAmounts(
+      {
+        qty: row.ordered_quantity,
+        unit_price: row.unit_price,
+        tax_rate: taxPct,
+        item_amount: row.item_amount,
+        is_gift: row.is_gift,
+      },
+      purchaseFormPriceType(priceType),
+    ),
+    taxPct,
+  };
+}
+
+export type PurchaseReceiptLineAmountRow = {
+  receipt_quantity?: number | null;
+  unit_price?: number | null;
+  tax_rate?: number | null;
+  total_amount?: unknown;
+  is_gift?: unknown;
+};
+
+/**
+ * 采购入库表单行价税（与采购订单 resolvePurchaseOrderLineAmounts 同源，仅数量字段为 receipt_quantity）。
+ */
+export function resolvePurchaseReceiptLineAmounts(
+  row: PurchaseReceiptLineAmountRow,
+  priceType: string,
+  opts?: { headerTaxRate?: unknown },
+): { excl: number; tax: number; incl: number; taxPct: number } {
+  const taxPct = resolvePurchaseReceiptLineTaxPercent(row.tax_rate, opts?.headerTaxRate);
+  return {
+    ...resolveDocumentFormLineAmounts(
+      {
+        qty: row.receipt_quantity,
+        unit_price: row.unit_price,
+        tax_rate: taxPct,
+        item_amount: row.total_amount,
+        is_gift: row.is_gift,
+      },
+      purchaseFormPriceType(priceType),
+    ),
+    taxPct,
+  };
 }
 
 /** 详情行价税：只用录入单价正向拆分。没有录入单价时返回 null。 */
@@ -305,11 +340,16 @@ export function computePurchaseReceiptFormLineAmounts(
     }
   }
 
-  const line = resolveDocumentLineDisplayAmounts(
-    { qty, unit_price: unit, tax_rate: taxPct, item_amount: excl },
-    'tax_exclusive',
+  return resolvePurchaseReceiptLineAmounts(
+    {
+      receipt_quantity: qty,
+      unit_price: unit,
+      tax_rate: row.tax_rate ?? taxPct,
+      total_amount: row.total_amount,
+    },
+    priceType,
+    { headerTaxRate },
   );
-  return { excl: line.excl, tax: line.tax, incl: line.incl, taxPct };
 }
 
 export function computePurchaseReceiptFormGoodsTotals(

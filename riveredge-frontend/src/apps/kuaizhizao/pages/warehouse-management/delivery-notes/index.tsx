@@ -69,6 +69,8 @@ import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal'
 import { resolveDeliveryNoticeQualityCertificates } from '../../../services/print';
 import { SafetyCertificateOutlined } from '@ant-design/icons';
 import { formatBusinessDateOnly, formatDateTime, formatQuantity, formatAmount, todaySiteDateString } from '../../../../../utils/format';
+import { DocumentAmountSummaryWatch } from '../../../components/document-amount-summary/DocumentAmountSummary';
+import { computeSimpleDocumentLineTotal } from '../../../utils/documentLineAmounts';
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
 import { alignProColumns } from '../../sales-management/shared/documentFieldAlignment';
 import { WAREHOUSE_DOC_LIST_FIELD_RANK } from '../shared/warehouseDocListFieldRank';
@@ -85,7 +87,16 @@ import { lookupFreightOrderBySource } from '../../../services/logistics';
 import { buildLogisticsTrackingUrl } from '../../logistics-management/tracking/logisticsTrackingDeepLink';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
-import { downloadRecordsAsXlsx } from '../../../../../utils/exportRecordsXlsx';
+import { fetchAllListItems } from '../../../../../utils/fetchAllListPages';
+import {
+  enrichDeliveryNoticesForExport,
+  exportDeliveryNoticeLinesXlsx,
+  flattenDeliveryNoticesForExport,
+} from './deliveryNoteListExport';
+import {
+  filterWarehouseFlatRowsByExportKeys,
+  resolveWarehouseListExportHeaders,
+} from '../shared/warehouseDocListExport';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import {
   buildUniPushMenuItems,
@@ -216,6 +227,9 @@ const DeliveryNotesPage: React.FC = () => {
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
   const [customerList, setCustomerList] = useState<any[]>([]);
   const defaultDeliveryItem = { material_id: undefined, material_code: '', material_name: '', material_unit: '', notice_quantity: 1, unit_price: 0 };
+  const DeliveryNoticeFormSummary: React.FC = () => (
+    <DocumentAmountSummaryWatch variant="basic" quantityField="notice_quantity" />
+  );
 
   useEffect(() => {
     void loadCustomerFormReferenceList(KUAIZHIZAO_DOC_HOST.salesDelivery).then(setCustomerList);
@@ -841,6 +855,13 @@ const DeliveryNotesPage: React.FC = () => {
           ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
         notice_quantity: Number(it.notice_quantity) || 0,
           unit_price: Number(it.unit_price) || 0,
+          total_amount: computeSimpleDocumentLineTotal(
+            Number(it.notice_quantity) || 0,
+            Number(it.unit_price) || 0,
+          ),
+          ...(it.delivery_item_id != null && Number(it.delivery_item_id) > 0
+            ? { delivery_item_id: Number(it.delivery_item_id) }
+            : {}),
         })),
       });
       const recordId = Number((created as { id?: number })?.id ?? 0);
@@ -892,6 +913,13 @@ const DeliveryNotesPage: React.FC = () => {
           ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
         notice_quantity: Number(it.notice_quantity) || 0,
           unit_price: Number(it.unit_price) || 0,
+          total_amount: computeSimpleDocumentLineTotal(
+            Number(it.notice_quantity) || 0,
+            Number(it.unit_price) || 0,
+          ),
+          ...(it.delivery_item_id != null && Number(it.delivery_item_id) > 0
+            ? { delivery_item_id: Number(it.delivery_item_id) }
+            : {}),
         })),
       });
       await saveDeliveryNoticeCustomFieldValues(editingId, customData);
@@ -1235,6 +1263,7 @@ const DeliveryNotesPage: React.FC = () => {
           </AntForm.List>
         </AntForm.Item>
       </div>
+      <DeliveryNoticeFormSummary />
       <CustomFieldsFormSection
         customFields={deliveryNoticeFormCustomFields}
         customFieldValues={deliveryNoticeFormCustomFieldValues}
@@ -1332,35 +1361,38 @@ const DeliveryNotesPage: React.FC = () => {
           }}
           onExport={async (type, keys, pageData) => {
             try {
-              const chunkSize = 100;
-              const maxRows = 10000;
-              const rawData: DeliveryNotice[] = [];
-              let skip = 0;
-              while (rawData.length < maxRows) {
-                const response = await deliveryNoticeApi.list({ skip, limit: chunkSize });
-                const chunk = Array.isArray(response) ? response : response?.items || response?.data || [];
-                if (!Array.isArray(chunk) || chunk.length === 0) break;
-                rawData.push(...chunk);
-                if (chunk.length < chunkSize) break;
-                skip += chunkSize;
-              }
-              let items = rawData;
-              if (type === 'currentPage' && pageData?.length) {
-                items = pageData;
-              } else if (type === 'selected' && keys?.length) {
-                items = rawData.filter((d: DeliveryNotice) => d.id != null && keys.includes(d.id));
-              }
-              if (items.length === 0) {
+              const loadAll = async () => {
+                const rows = await fetchAllListItems((p) =>
+                  deliveryNoticeApi.list({ ...resolveDeliveryNoticeListParams({}), ...p }),
+                );
+                return enrichDeliveryNoticeRecordsWithCustomFields(rows);
+              };
+              const headers = await resolveWarehouseListExportHeaders(
+                type,
+                keys,
+                pageData as DeliveryNotice[] | undefined,
+                listRowsRef.current,
+                loadAll,
+              );
+              if (headers.length === 0) {
                 messageApi.warning(t('common.exportNoData'));
                 return;
               }
-              await downloadRecordsAsXlsx(
-                items as Array<Record<string, unknown>>,
-                `delivery-notes-${todaySiteDateString()}.xlsx`,
+              const enriched = await enrichDeliveryNoticesForExport(
+                headers as Array<Record<string, unknown>>,
               );
-              messageApi.success(t('app.kuaizhizao.deliveryNote.msg.exportSuccess', { count: items.length }));
-            } catch (error: any) {
-              messageApi.error(error?.message || t('common.exportFailed'));
+              let flatRows = flattenDeliveryNoticesForExport(enriched);
+              if (type === 'selected' && keys?.length) {
+                flatRows = filterWarehouseFlatRowsByExportKeys(flatRows, keys);
+              }
+              await exportDeliveryNoticeLinesXlsx(
+                flatRows,
+                `delivery-notes-lines-${todaySiteDateString()}.xlsx`,
+                t,
+              );
+              messageApi.success(t('common.exportSuccess', { count: flatRows.length }));
+            } catch (error: unknown) {
+              messageApi.error((error as { message?: string })?.message || t('common.exportFailed'));
             }
           }}
           showSyncButton

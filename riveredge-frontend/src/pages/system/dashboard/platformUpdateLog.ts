@@ -44,6 +44,72 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'document-line-tax-unified-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.document-line-tax-unified-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.document-line-tax-unified-r01.description',
+  },
+  {
+    id: 'purchase-receipt-line-tax-calc-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-line-tax-calc-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-receipt-line-tax-calc-r01.description',
+  },
+  {
+    id: 'warehouse-doc-line-price-type-switch-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-doc-line-price-type-switch-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-doc-line-price-type-switch-r01.description',
+  },
+  {
+    id: 'finance-pull-preview-direct-form-r04',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-pull-preview-direct-form-r04.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-pull-preview-direct-form-r04.description',
+  },
+  {
+    id: 'supply-chain-doc-form-unitab-m4-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m4-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m4-r01.description',
+  },
+  {
+    id: 'supply-chain-doc-form-unitab-m3-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m3-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m3-r01.description',
+  },
+  {
+    id: 'supply-chain-doc-form-unitab-m2-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m2-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m2-r01.description',
+  },
+  {
+    id: 'supply-chain-doc-form-unitab-m1-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m1-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m1-r01.description',
+  },
+  {
+    id: 'quality-inspection-conduct-numeric-criteria-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-inspection-conduct-numeric-criteria-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-inspection-conduct-numeric-criteria-r01.description',
+  },
+  {
     id: 'audit-hub-preview-node-key-r01',
     date: '2026-11-13',
     type: 'fix',

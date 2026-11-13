@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ActionType, ProColumns, ProFormInstance } from '@ant-design/pro-components';
 import {
   ModalForm,
+  ProForm,
   ProFormDatePicker,
   ProFormDependency,
   ProFormDigit,
@@ -27,10 +28,12 @@ import {
   Row,
   Select,
   Space,
+  Spin,
   Table,
   Typography,
 } from 'antd';
-import { PlusOutlined, PrinterOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, PlusOutlined, PrinterOutlined } from '@ant-design/icons';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { TFunction } from 'i18next';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import { buildUniPushMenuItems, buildUniPushToolbarDisabledReason, UniPushToolbarButton } from '../../../../../components/uni-push';
@@ -56,10 +59,14 @@ import {
   ListPageTemplate,
   DetailDrawerTemplate,
   DetailDrawerLinesScroll,
-  FormModalTemplate,
   DRAWER_CONFIG,
   MODAL_CONFIG,
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
 } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import {
   UniBatchMenuButton,
   UniCapabilityBatchButton,
@@ -150,6 +157,9 @@ import {
 import { getPurchaseOrder, type PurchaseOrderItem } from '../../../services/purchase';
 
 const RESOURCE = 'kuaizhizao:payment-application';
+const PAYMENT_APPLICATION_LIST_PATH = '/apps/kuaizhizao/purchase-management/payment-applications';
+const PAYMENT_APPLICATION_CREATE_PATH = `${PAYMENT_APPLICATION_LIST_PATH}/new`;
+const paymentApplicationEditPath = (id: number) => `${PAYMENT_APPLICATION_LIST_PATH}/${id}/edit`;
 
 /** 详情明细列宽：来源类型最长「其他费用支出」，来源单号按采购单号整段展示 */
 const PAYMENT_APPLICATION_DETAIL_LINE_WIDTH = {
@@ -424,6 +434,16 @@ function resolvePaymentApplicationLinkedDocType(sourceType: string): string {
 
 const PaymentApplicationsPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isCreatePage = location.pathname.endsWith('/payment-applications/new');
+  const editRouteMatch = location.pathname.match(/\/payment-applications\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isFormPage = isCreatePage || isEditPage;
+  const leavePaymentApplicationFormPage = useLeaveFormTab(PAYMENT_APPLICATION_LIST_PATH);
+  const formPageInitKeyRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
   const { message: messageApi } = App.useApp();
   const linkedDetail = useLinkedDocumentDetail();
   const [pullPayableOpen, setPullPayableOpen] = useState(false);
@@ -618,7 +638,6 @@ const PaymentApplicationsPage: React.FC = () => {
   const [poLinePreviewByOrderId, setPoLinePreviewByOrderId] = useState<
     Record<number, DocumentLineMaterialPreviewItem[]>
   >({});
-  const [editOpen, setEditOpen] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
   const [editingStatus, setEditingStatus] = useState<string | null>(null);
   const commitAfterSaveRef = useRef(false);
@@ -633,7 +652,7 @@ const PaymentApplicationsPage: React.FC = () => {
     [],
   );
   const formLinePull = usePaymentApplicationFormLinePull({ formRef, getApplicationKind });
-  /** 编辑打开前缓存初值，等 Modal 挂载后再写入（禁止在 setEditOpen 前 setFieldsValue） */
+  /** 复制新建：在 Tab 表单页挂载前缓存初值，由 initPaymentApplicationCreateForm 写入 */
   const pendingEditValuesRef = useRef<Record<string, unknown> | null>(null);
   const [supplierOptions, setSupplierOptions] = useState<Array<{ id: number; name: string }>>([]);
   const [payableOptions, setPayableOptions] = useState<
@@ -742,45 +761,109 @@ const PaymentApplicationsPage: React.FC = () => {
     };
   }, [detailOpen, detail?.id, detail?.items, detail?.purchaseOrderSources]);
 
+  const loadPaymentApplicationEditForm = useCallback(
+    async (id: number) => {
+      setFormPageLoading(true);
+      try {
+        const full = await getPaymentApplication(id);
+        const suppliers = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.paymentApplication);
+        setSupplierOptions(suppliers.map((s) => ({ id: s.id, name: s.name })));
+        setEditId(full.id);
+        setEditingStatus(full.status ?? null);
+        const formItems = await buildPaymentApplicationEditFormItems(
+          full.applicationKind,
+          full.items ?? [],
+        );
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          supplierId: full.supplierId,
+          applicationDate: coerceFormDate(full.applicationDate) ?? dayjs(),
+          expectedPaymentDate: coerceFormDate(full.expectedPaymentDate),
+          paymentMethod: full.paymentMethod || BANK_TRANSFER_PAYMENT_METHOD,
+          advancePayeeId: full.advancePayeeId,
+          applicationKind: formApplicationKind(full.applicationKind),
+          invoiceStatus: full.invoiceStatus,
+          supplierAccountName: full.supplierAccountName,
+          supplierBankName: full.supplierBankName,
+          supplierBankAccount: full.supplierBankAccount,
+          notes: full.notes,
+          requirePaymentVoucher: Boolean(full.requirePaymentVoucher),
+          attachments: mapAttachmentsToUploadList(
+            full.attachments as Parameters<typeof mapAttachmentsToUploadList>[0],
+          ),
+          headerRequestAmount: full.totalRequestAmount,
+          items: formItems,
+        });
+        await onSupplierChange(Number(full.supplierId), { silentEmpty: true });
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t('common.loadFailed')));
+        leavePaymentApplicationFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    },
+    [leavePaymentApplicationFormPage, messageApi, onSupplierChange, t],
+  );
+
   const openEdit = useCallback(
-    async (record: PaymentApplication) => {
+    (record: PaymentApplication) => {
       if (record.capabilities?.update?.allowed === false) {
         messageApi.warning(t('common.updateFailed'));
         return;
       }
-      const full = await getPaymentApplication(record.id);
-      const suppliers = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.paymentApplication);
-      setSupplierOptions(suppliers.map((s) => ({ id: s.id, name: s.name })));
-      setEditId(full.id);
-      setEditingStatus(full.status ?? null);
-      const formItems = await buildPaymentApplicationEditFormItems(
-        full.applicationKind,
-        full.items ?? [],
-      );
-      pendingEditValuesRef.current = {
-        supplierId: full.supplierId,
-        applicationDate: coerceFormDate(full.applicationDate) ?? dayjs(),
-        expectedPaymentDate: coerceFormDate(full.expectedPaymentDate),
-        paymentMethod: full.paymentMethod || BANK_TRANSFER_PAYMENT_METHOD,
-        advancePayeeId: full.advancePayeeId,
-        applicationKind: formApplicationKind(full.applicationKind),
-        invoiceStatus: full.invoiceStatus,
-        supplierAccountName: full.supplierAccountName,
-        supplierBankName: full.supplierBankName,
-        supplierBankAccount: full.supplierBankAccount,
-        notes: full.notes,
-        requirePaymentVoucher: Boolean(full.requirePaymentVoucher),
-        attachments: mapAttachmentsToUploadList(
-          full.attachments as Parameters<typeof mapAttachmentsToUploadList>[0],
-        ),
-        headerRequestAmount: full.totalRequestAmount,
-        items: formItems,
-      };
-      setEditOpen(true);
-      await onSupplierChange(Number(full.supplierId), { silentEmpty: true });
+      navigate(paymentApplicationEditPath(record.id));
     },
-    [messageApi, onSupplierChange, t],
+    [messageApi, navigate, t],
   );
+
+  const initPaymentApplicationCreateForm = useCallback(async () => {
+    setEditId(null);
+    setEditingStatus(null);
+    const suppliers = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.paymentApplication);
+    setSupplierOptions(suppliers.map((s) => ({ id: s.id, name: s.name })));
+    setPayableOptions([]);
+    setPayableSupplierId(null);
+    formRef.current?.resetFields();
+    const pending = pendingEditValuesRef.current;
+    if (pending) {
+      pendingEditValuesRef.current = null;
+      formRef.current?.setFieldsValue(pending);
+      const supplierId = pending.supplierId;
+      if (supplierId != null && Number(supplierId) > 0) {
+        await onSupplierChange(Number(supplierId), { silentEmpty: true });
+      }
+      return;
+    }
+    formRef.current?.setFieldsValue({
+      applicationDate: dayjs(),
+      paymentMethod: BANK_TRANSFER_PAYMENT_METHOD,
+      applicationKind: 'goods',
+      requirePaymentVoucher: false,
+      attachments: [],
+      items: [],
+    });
+  }, [onSupplierChange]);
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitKeyRef.current = null;
+      return;
+    }
+    const initKey = isCreatePage ? 'create' : `edit-${editRouteId}`;
+    if (formPageInitKeyRef.current === initKey) return;
+    formPageInitKeyRef.current = initKey;
+    if (isCreatePage) {
+      void initPaymentApplicationCreateForm();
+    } else if (editRouteId != null) {
+      void loadPaymentApplicationEditForm(editRouteId);
+    }
+  }, [
+    editRouteId,
+    initPaymentApplicationCreateForm,
+    isCreatePage,
+    isFormPage,
+    loadPaymentApplicationEditForm,
+  ]);
 
   const executeDeleteOne = useCallback(
     async (row: PaymentApplication) => {
@@ -965,14 +1048,9 @@ const PaymentApplicationsPage: React.FC = () => {
     ],
   );
 
-  const openCreate = async () => {
-    const suppliers = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.paymentApplication);
-    setSupplierOptions(suppliers.map((s) => ({ id: s.id, name: s.name })));
-    setEditId(null);
-    setEditingStatus(null);
-    setPayableOptions([]);
-    setPayableSupplierId(null);
-    setEditOpen(true);
+  const openCreate = () => {
+    pendingEditValuesRef.current = null;
+    navigate(PAYMENT_APPLICATION_CREATE_PATH);
   };
 
   const handleBatchDelete = async (keys: React.Key[]) => {
@@ -1091,7 +1169,9 @@ const PaymentApplicationsPage: React.FC = () => {
       } else {
         messageApi.success(t('common.createSuccess'));
       }
-      setEditOpen(false);
+      leavePaymentApplicationFormPage();
+      setEditId(null);
+      setEditingStatus(null);
       actionRef.current?.reload();
     } finally {
       setPaymentFormBusy(false);
@@ -1099,7 +1179,8 @@ const PaymentApplicationsPage: React.FC = () => {
   };
 
   const paymentApplicationCanCommit =
-    editId == null
+    isCreatePage
+    || editId == null
     || ['', '草稿', 'draft', 'DRAFT', '已驳回', 'REJECTED', 'rejected'].includes(
       String(editingStatus || '').trim(),
     );
@@ -1146,8 +1227,6 @@ const PaymentApplicationsPage: React.FC = () => {
     }
     try {
       const full = await getPaymentApplication(row.id);
-      const suppliers = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.paymentApplication);
-      setSupplierOptions(suppliers.map((s) => ({ id: s.id, name: s.name })));
       const formItems = (await buildPaymentApplicationEditFormItems(
         full.applicationKind,
         full.items ?? [],
@@ -1159,8 +1238,6 @@ const PaymentApplicationsPage: React.FC = () => {
         quantity: line.quantity,
         materialUnit: line.materialUnit,
       }));
-      setEditId(null);
-      setEditingStatus(null);
       pendingEditValuesRef.current = {
         supplierId: full.supplierId,
         applicationDate: dayjs(),
@@ -1180,13 +1257,516 @@ const PaymentApplicationsPage: React.FC = () => {
         headerRequestAmount: full.totalRequestAmount,
         items: formItems,
       };
-      setEditOpen(true);
-      if (full.supplierId) {
-        await onSupplierChange(Number(full.supplierId), { silentEmpty: true });
-      }
+      formPageInitKeyRef.current = null;
+      navigate(PAYMENT_APPLICATION_CREATE_PATH);
     } catch (error) {
       messageApi.error(getApiErrorMessage(error, t('common.loadFailed')));
     }
+  }
+
+  const handlePaymentFormValuesChange = useCallback(
+    (changedValues: Record<string, unknown>, allValues: Record<string, unknown>) => {
+      if (Object.prototype.hasOwnProperty.call(changedValues, 'items')) {
+        const sum = sumPaymentApplicationFormLineAmounts(allValues.items);
+        const rows = normalizeFormListItems<Record<string, unknown>>(allValues.items);
+        if (rows.length > 0) {
+          formRef.current?.setFieldsValue({
+            headerRequestAmount: sum > 0 ? sum : undefined,
+          });
+        }
+        return;
+      }
+      if (!Object.prototype.hasOwnProperty.call(changedValues, 'headerRequestAmount')) {
+        return;
+      }
+      const rows = normalizeFormListItems<Record<string, unknown>>(allValues.items);
+      if (!rows.length) {
+        return;
+      }
+      const kind = formApplicationKind(allValues.applicationKind);
+      const nextAmount = Number(changedValues.headerRequestAmount);
+      if (!Number.isFinite(nextAmount)) {
+        return;
+      }
+      if (
+        kind === 'prepayment'
+        && rows.every((row) => isPrepaymentPurchaseOrderFormLine(row, kind))
+      ) {
+        formRef.current?.setFieldsValue({
+          items: applyHeaderAmountToPrepaymentLines(nextAmount, rows),
+        });
+        return;
+      }
+      if (rows.length !== 1) {
+        return;
+      }
+      formRef.current?.setFieldsValue({
+        items: [{ ...rows[0], requestAmount: nextAmount }],
+      });
+    },
+    [formRef],
+  );
+
+  const triggerPaymentApplicationCommit = useCallback(() => {
+    commitAfterSaveRef.current = true;
+    void formRef.current
+      ?.validateFields()
+      .then((values) => handleSave(values as Record<string, unknown>))
+      .catch((error: unknown) => {
+        commitAfterSaveRef.current = false;
+        if (error && typeof error === 'object' && 'errorFields' in (error as object)) return;
+        messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
+      });
+  }, [formRef, handleSave, messageApi, t]);
+
+  useSubmitShortcut(() => {
+    void formRef.current
+      ?.validateFields()
+      .then((values) => handleSave(values as Record<string, unknown>))
+      .catch(() => {});
+  }, isFormPage);
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout
+          header={
+            <>
+              <Space align="center" size={8}>
+                <Button
+                  type="text"
+                  icon={<ArrowLeftOutlined />}
+                  aria-label={t('common.back')}
+                  onClick={leavePaymentApplicationFormPage}
+                />
+                <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+                  {isCreatePage
+                    ? t('app.kuaizhizao.paymentApplication.create')
+                    : t('app.kuaizhizao.paymentApplication.editTitle')}
+                </Typography.Title>
+              </Space>
+              <DocumentFormPageHeaderActions
+                onCancel={leavePaymentApplicationFormPage}
+                onSaveDraft={() => {
+                  void formRef.current
+                    ?.validateFields()
+                    .then((values) => handleSave(values as Record<string, unknown>))
+                    .catch((error: unknown) => {
+                      if (error && typeof error === 'object' && 'errorFields' in (error as object)) return;
+                      messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
+                    });
+                }}
+                onPrimarySubmit={() => {
+                  void formRef.current
+                    ?.validateFields()
+                    .then((values) => handleSave(values as Record<string, unknown>))
+                    .catch((error: unknown) => {
+                      if (error && typeof error === 'object' && 'errorFields' in (error as object)) return;
+                      messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
+                    });
+                }}
+                isCreatePage={isCreatePage}
+                showSaveDraft={false}
+                canSubmitAfterSave={false}
+                showCommitSubmit={paymentApplicationCanCommit}
+                saveDraftLoading={paymentFormBusy}
+                commitSubmitLoading={paymentFormBusy}
+                onCommitSubmit={triggerPaymentApplicationCommit}
+              />
+            </>
+          }
+        >
+          <Spin spinning={formPageLoading || paymentFormBusy}>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={formRef}
+                layout="vertical"
+                submitter={false}
+                onFinish={async (values) => {
+                  try {
+                    await handleSave(values as Record<string, unknown>);
+                  } catch (error) {
+                    messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
+                  }
+                }}
+                onValuesChange={handlePaymentFormValuesChange}
+              >
+        <Row gutter={16}>
+          <Col span={8}>
+            <ProFormSelect
+              name="supplierId"
+              label={t('app.kuaizhizao.paymentApplication.supplierName')}
+              rules={[{ required: true }]}
+              options={supplierOptions.map((s) => ({ value: s.id, label: s.name }))}
+              fieldProps={{
+                showSearch: true,
+                optionFilterProp: 'label',
+                onChange: (v) => {
+                  void onSupplierChange(Number(v));
+                  formRef.current?.setFieldsValue({ items: [] });
+                },
+              }}
+            />
+          </Col>
+          <Col span={8}>
+            <ProFormDatePicker
+              name="applicationDate"
+              label={t('app.kuaizhizao.paymentApplication.applicationDate')}
+              rules={[{ required: true }]}
+              fieldProps={{ style: { width: '100%' } }}
+            />
+          </Col>
+          <Col span={8}>
+            <ProFormDatePicker
+              name="expectedPaymentDate"
+              label={t('app.kuaizhizao.paymentApplication.expectedPaymentDate')}
+              fieldProps={{ style: { width: '100%' } }}
+            />
+          </Col>
+          <Col span={8}>
+            <ProFormSelect
+              name="paymentMethod"
+              label={t('app.kuaizhizao.paymentApplication.paymentMethod')}
+              rules={[{ required: true }]}
+              options={paymentMethodOptions}
+            />
+          </Col>
+          <Col span={8}>
+            <ProFormSelect
+              name="invoiceStatus"
+              label={t('app.kuaizhizao.paymentApplication.invoiceStatus')}
+              rules={[{ required: true, message: t('common.required') }]}
+              options={invoiceStatusOptions}
+            />
+          </Col>
+          <Col span={8}>
+            <ProFormDigit
+              name="headerRequestAmount"
+              label={t('app.kuaizhizao.paymentApplication.totalRequestAmount')}
+              min={0.01}
+              fieldProps={{ precision: 2, style: { width: '100%' } }}
+            />
+          </Col>
+          <Col span={8}>
+            <ProFormItem
+              name="applicationKind"
+              label={t('app.kuaizhizao.paymentApplication.applicationKind')}
+              initialValue="goods"
+              rules={[{ required: true }]}
+            >
+              <ThemedSegmented
+                className="form-field-segmented"
+                style={{ width: 'fit-content', maxWidth: '100%' }}
+                options={[
+                  {
+                    label: t('app.kuaizhizao.paymentApplication.applicationKind.goods'),
+                    value: 'goods',
+                  },
+                  {
+                    label: t('app.kuaizhizao.paymentApplication.applicationKind.prepayment'),
+                    value: 'prepayment',
+                  },
+                ]}
+                onChange={(next) => {
+                  const lineKind = lineKindFromApplicationKind(next);
+                  const items = normalizeFormListItems<Record<string, unknown>>(
+                    formRef.current?.getFieldValue('items'),
+                  );
+                  if (!itemsCompatibleWithApplicationKind(items, lineKind)) {
+                    formRef.current?.setFieldsValue({
+                      applicationKind: lineKind,
+                      items: [],
+                    });
+                    messageApi.info(t('app.kuaizhizao.paymentApplication.settlementTypeClearedLines'));
+                    return;
+                  }
+                  formRef.current?.setFieldsValue({
+                    applicationKind: lineKind,
+                    items: items.map((row) => ({ ...row, lineKind })),
+                  });
+                }}
+              />
+            </ProFormItem>
+          </Col>
+          <ProFormDependency name={['paymentMethod']}>
+            {({ paymentMethod: method }) =>
+              method === EMPLOYEE_ADVANCE_PAYMENT_METHOD ? (
+                <Col span={8}>
+                  <PaymentAdvancePayeeField
+                    methodField="paymentMethod"
+                    payeeIdField="advancePayeeId"
+                    colProps={false}
+                  />
+                </Col>
+              ) : null
+            }
+          </ProFormDependency>
+        </Row>
+        <UniTableDetail
+          name="items"
+          title={t('app.kuaizhizao.paymentApplication.lines')}
+          required
+          disabledAdd
+          onBatchSelect={formLinePull.openAddDetailPull}
+          batchSelectText={t('common.addDetail')}
+          summary={() => <PaymentApplicationLinesSummaryRow />}
+          columns={[
+            {
+              title: t('app.kuaizhizao.paymentApplication.sourceType'),
+              dataIndex: 'sourceType',
+              width: 120,
+              render: (_: unknown, field: FormListFieldData) => (
+                <>
+                  <Form.Item name={[field.name, 'sourceType']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'sourceId']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'sourceCode']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'payableCode']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'lineKind']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item shouldUpdate style={{ margin: 0 }}>
+                    {() => {
+                      const st = formRef.current?.getFieldValue(['items', field.name, 'sourceType']);
+                      return paymentApplicationSourceTypeLabel(t, st);
+                    }}
+                  </Form.Item>
+                </>
+              ),
+            },
+            {
+              title: t('app.kuaizhizao.paymentApplication.sourceCode'),
+              dataIndex: 'sourceCode',
+              width: 160,
+              render: (_: unknown, field: FormListFieldData) => (
+                <Form.Item shouldUpdate style={{ margin: 0 }}>
+                  {() => {
+                    const code = formRef.current?.getFieldValue(['items', field.name, 'sourceCode']);
+                    const payableCode = formRef.current?.getFieldValue([
+                      'items',
+                      field.name,
+                      'payableCode',
+                    ]);
+                    return String(code || payableCode || '—');
+                  }}
+                </Form.Item>
+              ),
+            },
+            {
+              title: t('app.kuaizhizao.paymentApplication.materialName'),
+              dataIndex: 'materialName',
+              width: 140,
+              render: (_: unknown, field: FormListFieldData) => (
+                <>
+                  <Form.Item name={[field.name, 'materialName']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'materialSpec']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'quantity']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'materialUnit']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'sourceLineId']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item shouldUpdate style={{ margin: 0 }}>
+                    {() => {
+                      const name = formRef.current?.getFieldValue([
+                        'items',
+                        field.name,
+                        'materialName',
+                      ]);
+                      return String(name || '—');
+                    }}
+                  </Form.Item>
+                </>
+              ),
+            },
+            {
+              title: t('app.kuaizhizao.paymentApplication.materialSpec'),
+              dataIndex: 'materialSpec',
+              width: 120,
+              render: (_: unknown, field: FormListFieldData) => (
+                <Form.Item shouldUpdate style={{ margin: 0 }}>
+                  {() => {
+                    const spec = formRef.current?.getFieldValue([
+                      'items',
+                      field.name,
+                      'materialSpec',
+                    ]);
+                    return String(spec || '—');
+                  }}
+                </Form.Item>
+              ),
+            },
+            {
+              title: t('app.kuaizhizao.paymentApplication.quantity'),
+              dataIndex: 'quantity',
+              width: 100,
+              render: (_: unknown, field: FormListFieldData) => (
+                <Form.Item shouldUpdate style={{ margin: 0 }}>
+                  {() => {
+                    const qty = formRef.current?.getFieldValue(['items', field.name, 'quantity']);
+                    const unit = formRef.current?.getFieldValue([
+                      'items',
+                      field.name,
+                      'materialUnit',
+                    ]);
+                    if (qty == null || qty === '') return '—';
+                    const unitText = unit ? ` ${unit}` : '';
+                    return `${qty}${unitText}`;
+                  }}
+                </Form.Item>
+              ),
+            },
+            {
+              title: t('app.kuaizhizao.paymentApplication.payableCode'),
+              dataIndex: 'payableId',
+              width: 200,
+              render: (_: unknown, field: FormListFieldData) => (
+                <>
+                  <Form.Item name={[field.name, 'payableId']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item
+                    noStyle
+                    dependencies={[
+                      ['items', field.name, 'lineKind'],
+                      ['items', field.name, 'sourceType'],
+                      ['items', field.name, 'payableCode'],
+                    ]}
+                  >
+                    {() => {
+                      const lineKind = formRef.current?.getFieldValue(['items', field.name, 'lineKind']);
+                      const sourceType = formRef.current?.getFieldValue([
+                        'items',
+                        field.name,
+                        'sourceType',
+                      ]);
+                      const needsPayable = paymentApplicationLineNeedsPayable(lineKind, sourceType);
+                      if (!needsPayable) {
+                        return (
+                          <span style={{ color: 'var(--ant-color-text-secondary)' }}>
+                            {t('app.kuaizhizao.paymentApplication.payableOptionalPrepayment')}
+                          </span>
+                        );
+                      }
+                      const payableCode = formRef.current?.getFieldValue([
+                        'items',
+                        field.name,
+                        'payableCode',
+                      ]);
+                      return String(payableCode || '—');
+                    }}
+                  </Form.Item>
+                </>
+              ),
+            },
+            {
+              title: (
+                <Form.Item noStyle shouldUpdate>
+                  {() => {
+                    const kind = formApplicationKind(formRef.current?.getFieldValue('applicationKind'));
+                    return kind === 'prepayment'
+                      ? t('app.kuaizhizao.paymentApplication.orderOriginalAmount')
+                      : t('app.kuaizhizao.paymentApplication.requestAmount');
+                  }}
+                </Form.Item>
+              ),
+              dataIndex: 'requestAmount',
+              width: 140,
+              align: 'right',
+              fixed: 'right',
+              onHeaderCell: () => ({ className: 'uni-detail-fixed-amount-header' }),
+              render: (_: unknown, field: FormListFieldData) => (
+                <Form.Item
+                  noStyle
+                  shouldUpdate={(prev, cur) =>
+                    prev.applicationKind !== cur.applicationKind || prev.items !== cur.items
+                  }
+                >
+                  {() => {
+                    const kind = formApplicationKind(formRef.current?.getFieldValue('applicationKind'));
+                    const row = normalizeFormListItems<Record<string, unknown>>(
+                      formRef.current?.getFieldValue('items'),
+                    )[field.name];
+                    const prepayPo =
+                      row != null && isPrepaymentPurchaseOrderFormLine(row, kind);
+                    if (prepayPo) {
+                      const displayAmount = Number(
+                        row.sourceOrderAmount ?? row.maxRequestAmount ?? row.requestAmount ?? 0,
+                      );
+                      return (
+                        <>
+                          <Form.Item name={[field.name, 'sourceOrderAmount']} hidden>
+                            <Input />
+                          </Form.Item>
+                          <Form.Item name={[field.name, 'maxRequestAmount']} hidden>
+                            <Input />
+                          </Form.Item>
+                          <Form.Item name={[field.name, 'requestAmount']} hidden rules={[{ required: true }]}>
+                            <InputNumber min={0.01} precision={2} />
+                          </Form.Item>
+                          {displayAmount > 0 ? formatCurrencyAmount(displayAmount) : '—'}
+                        </>
+                      );
+                    }
+                    return (
+                      <Form.Item
+                        name={[field.name, 'requestAmount']}
+                        style={{ margin: 0 }}
+                        rules={[{ required: true }]}
+                      >
+                        <InputNumber size="small" min={0.01} precision={2} style={{ width: '100%' }} />
+                      </Form.Item>
+                    );
+                  }}
+                </Form.Item>
+              ),
+            },
+          ]}
+        />
+        <PaymentApplicationSupplierPayeeSection />
+        <Row gutter={16}>
+          <Col span={24}>
+            <ProFormTextArea
+              name="notes"
+              label={t('app.kuaizhizao.paymentApplication.notes')}
+              fieldProps={{ rows: 2 }}
+            />
+          </Col>
+          <Col span={24}>
+            <DocumentAttachmentsField
+              category="payment_application_attachments"
+              label={t('app.kuaizhizao.paymentApplication.attachments')}
+            />
+          </Col>
+          <Col span={24}>
+            <ProFormSwitch
+              name="requirePaymentVoucher"
+              label={t('app.kuaizhizao.paymentApplication.requirePaymentVoucher')}
+              extra={t('app.kuaizhizao.paymentApplication.requirePaymentVoucherHint')}
+            />
+          </Col>
+        </Row>
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+        {formLinePull.renderPullModals()}
+      </>
+    );
   }
 
   return (
@@ -1681,480 +2261,6 @@ const PaymentApplicationsPage: React.FC = () => {
           </>
         ) : null}
       </DetailDrawerTemplate>
-
-      <FormModalTemplate
-        open={editOpen}
-        loading={paymentFormBusy}
-        extraFooterAfter={
-          paymentApplicationCanCommit ? (
-            <Button
-              key="commit-payment-application"
-              loading={paymentFormBusy}
-              onClick={() => {
-                commitAfterSaveRef.current = true;
-                void formRef.current?.validateFields().then((values) => handleSave(values as Record<string, unknown>)).catch((error: unknown) => {
-                  commitAfterSaveRef.current = false;
-                  if (error && typeof error === 'object' && 'errorFields' in (error as object)) return;
-                  messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
-                });
-              }}
-            >
-              {t('common.submit')}
-            </Button>
-          ) : null
-        }
-        onClose={() => setEditOpen(false)}
-        title={
-          editId
-            ? t('app.kuaizhizao.paymentApplication.editTitle')
-            : t('app.kuaizhizao.paymentApplication.create')
-        }
-        isEdit={editId != null}
-        formRef={formRef}
-        afterOpenChange={(open) => {
-          if (!open) {
-            formRef.current?.resetFields();
-            pendingEditValuesRef.current = null;
-            setPayableSupplierId(null);
-            setPayableOptions([]);
-            return;
-          }
-          if (pendingEditValuesRef.current) {
-            formRef.current?.setFieldsValue(pendingEditValuesRef.current);
-            pendingEditValuesRef.current = null;
-            return;
-          }
-          if (editId == null) {
-            formRef.current?.setFieldsValue({
-              applicationDate: dayjs(),
-              paymentMethod: BANK_TRANSFER_PAYMENT_METHOD,
-              applicationKind: 'goods',
-              requirePaymentVoucher: false,
-              attachments: [],
-              items: [],
-            });
-          }
-        }}
-        onFinish={async (values) => {
-          try {
-            await handleSave(values as Record<string, unknown>);
-          } catch (error) {
-            messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
-          }
-        }}
-        onValuesChange={(changedValues, allValues) => {
-          if (Object.prototype.hasOwnProperty.call(changedValues, 'items')) {
-            const sum = sumPaymentApplicationFormLineAmounts(allValues.items);
-            const rows = normalizeFormListItems<Record<string, unknown>>(allValues.items);
-            if (rows.length > 0) {
-              formRef.current?.setFieldsValue({
-                headerRequestAmount: sum > 0 ? sum : undefined,
-              });
-            }
-            return;
-          }
-          if (!Object.prototype.hasOwnProperty.call(changedValues, 'headerRequestAmount')) {
-            return;
-          }
-          const rows = normalizeFormListItems<Record<string, unknown>>(allValues.items);
-          if (!rows.length) {
-            return;
-          }
-          const kind = formApplicationKind(allValues.applicationKind);
-          const nextAmount = Number(changedValues.headerRequestAmount);
-          if (!Number.isFinite(nextAmount)) {
-            return;
-          }
-          if (
-            kind === 'prepayment'
-            && rows.every((row) => isPrepaymentPurchaseOrderFormLine(row, kind))
-          ) {
-            formRef.current?.setFieldsValue({
-              items: applyHeaderAmountToPrepaymentLines(nextAmount, rows),
-            });
-            return;
-          }
-          if (rows.length !== 1) {
-            return;
-          }
-          formRef.current?.setFieldsValue({
-            items: [{ ...rows[0], requestAmount: nextAmount }],
-          });
-        }}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={8}>
-            <ProFormSelect
-              name="supplierId"
-              label={t('app.kuaizhizao.paymentApplication.supplierName')}
-              rules={[{ required: true }]}
-              options={supplierOptions.map((s) => ({ value: s.id, label: s.name }))}
-              fieldProps={{
-                showSearch: true,
-                optionFilterProp: 'label',
-                onChange: (v) => {
-                  void onSupplierChange(Number(v));
-                  formRef.current?.setFieldsValue({ items: [] });
-                },
-              }}
-            />
-          </Col>
-          <Col span={8}>
-            <ProFormDatePicker
-              name="applicationDate"
-              label={t('app.kuaizhizao.paymentApplication.applicationDate')}
-              rules={[{ required: true }]}
-              fieldProps={{ style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={8}>
-            <ProFormDatePicker
-              name="expectedPaymentDate"
-              label={t('app.kuaizhizao.paymentApplication.expectedPaymentDate')}
-              fieldProps={{ style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={8}>
-            <ProFormSelect
-              name="paymentMethod"
-              label={t('app.kuaizhizao.paymentApplication.paymentMethod')}
-              rules={[{ required: true }]}
-              options={paymentMethodOptions}
-            />
-          </Col>
-          <Col span={8}>
-            <ProFormSelect
-              name="invoiceStatus"
-              label={t('app.kuaizhizao.paymentApplication.invoiceStatus')}
-              rules={[{ required: true, message: t('common.required') }]}
-              options={invoiceStatusOptions}
-            />
-          </Col>
-          <Col span={8}>
-            <ProFormDigit
-              name="headerRequestAmount"
-              label={t('app.kuaizhizao.paymentApplication.totalRequestAmount')}
-              min={0.01}
-              fieldProps={{ precision: 2, style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={8}>
-            <ProFormItem
-              name="applicationKind"
-              label={t('app.kuaizhizao.paymentApplication.applicationKind')}
-              initialValue="goods"
-              rules={[{ required: true }]}
-            >
-              <ThemedSegmented
-                className="form-field-segmented"
-                style={{ width: 'fit-content', maxWidth: '100%' }}
-                options={[
-                  {
-                    label: t('app.kuaizhizao.paymentApplication.applicationKind.goods'),
-                    value: 'goods',
-                  },
-                  {
-                    label: t('app.kuaizhizao.paymentApplication.applicationKind.prepayment'),
-                    value: 'prepayment',
-                  },
-                ]}
-                onChange={(next) => {
-                  const lineKind = lineKindFromApplicationKind(next);
-                  const items = normalizeFormListItems<Record<string, unknown>>(
-                    formRef.current?.getFieldValue('items'),
-                  );
-                  if (!itemsCompatibleWithApplicationKind(items, lineKind)) {
-                    formRef.current?.setFieldsValue({
-                      applicationKind: lineKind,
-                      items: [],
-                    });
-                    messageApi.info(t('app.kuaizhizao.paymentApplication.settlementTypeClearedLines'));
-                    return;
-                  }
-                  formRef.current?.setFieldsValue({
-                    applicationKind: lineKind,
-                    items: items.map((row) => ({ ...row, lineKind })),
-                  });
-                }}
-              />
-            </ProFormItem>
-          </Col>
-          <ProFormDependency name={['paymentMethod']}>
-            {({ paymentMethod: method }) =>
-              method === EMPLOYEE_ADVANCE_PAYMENT_METHOD ? (
-                <Col span={8}>
-                  <PaymentAdvancePayeeField
-                    methodField="paymentMethod"
-                    payeeIdField="advancePayeeId"
-                    colProps={false}
-                  />
-                </Col>
-              ) : null
-            }
-          </ProFormDependency>
-        </Row>
-        <UniTableDetail
-          name="items"
-          title={t('app.kuaizhizao.paymentApplication.lines')}
-          required
-          disabledAdd
-          onBatchSelect={formLinePull.openAddDetailPull}
-          batchSelectText={t('common.addDetail')}
-          summary={() => <PaymentApplicationLinesSummaryRow />}
-          columns={[
-            {
-              title: t('app.kuaizhizao.paymentApplication.sourceType'),
-              dataIndex: 'sourceType',
-              width: 120,
-              render: (_: unknown, field: FormListFieldData) => (
-                <>
-                  <Form.Item name={[field.name, 'sourceType']} hidden>
-                    <Input />
-                  </Form.Item>
-                  <Form.Item name={[field.name, 'sourceId']} hidden>
-                    <Input />
-                  </Form.Item>
-                  <Form.Item name={[field.name, 'sourceCode']} hidden>
-                    <Input />
-                  </Form.Item>
-                  <Form.Item name={[field.name, 'payableCode']} hidden>
-                    <Input />
-                  </Form.Item>
-                  <Form.Item name={[field.name, 'lineKind']} hidden>
-                    <Input />
-                  </Form.Item>
-                  <Form.Item shouldUpdate style={{ margin: 0 }}>
-                    {() => {
-                      const st = formRef.current?.getFieldValue(['items', field.name, 'sourceType']);
-                      return paymentApplicationSourceTypeLabel(t, st);
-                    }}
-                  </Form.Item>
-                </>
-              ),
-            },
-            {
-              title: t('app.kuaizhizao.paymentApplication.sourceCode'),
-              dataIndex: 'sourceCode',
-              width: 160,
-              render: (_: unknown, field: FormListFieldData) => (
-                <Form.Item shouldUpdate style={{ margin: 0 }}>
-                  {() => {
-                    const code = formRef.current?.getFieldValue(['items', field.name, 'sourceCode']);
-                    const payableCode = formRef.current?.getFieldValue([
-                      'items',
-                      field.name,
-                      'payableCode',
-                    ]);
-                    return String(code || payableCode || '—');
-                  }}
-                </Form.Item>
-              ),
-            },
-            {
-              title: t('app.kuaizhizao.paymentApplication.materialName'),
-              dataIndex: 'materialName',
-              width: 140,
-              render: (_: unknown, field: FormListFieldData) => (
-                <>
-                  <Form.Item name={[field.name, 'materialName']} hidden>
-                    <Input />
-                  </Form.Item>
-                  <Form.Item name={[field.name, 'materialSpec']} hidden>
-                    <Input />
-                  </Form.Item>
-                  <Form.Item name={[field.name, 'quantity']} hidden>
-                    <Input />
-                  </Form.Item>
-                  <Form.Item name={[field.name, 'materialUnit']} hidden>
-                    <Input />
-                  </Form.Item>
-                  <Form.Item name={[field.name, 'sourceLineId']} hidden>
-                    <Input />
-                  </Form.Item>
-                  <Form.Item shouldUpdate style={{ margin: 0 }}>
-                    {() => {
-                      const name = formRef.current?.getFieldValue([
-                        'items',
-                        field.name,
-                        'materialName',
-                      ]);
-                      return String(name || '—');
-                    }}
-                  </Form.Item>
-                </>
-              ),
-            },
-            {
-              title: t('app.kuaizhizao.paymentApplication.materialSpec'),
-              dataIndex: 'materialSpec',
-              width: 120,
-              render: (_: unknown, field: FormListFieldData) => (
-                <Form.Item shouldUpdate style={{ margin: 0 }}>
-                  {() => {
-                    const spec = formRef.current?.getFieldValue([
-                      'items',
-                      field.name,
-                      'materialSpec',
-                    ]);
-                    return String(spec || '—');
-                  }}
-                </Form.Item>
-              ),
-            },
-            {
-              title: t('app.kuaizhizao.paymentApplication.quantity'),
-              dataIndex: 'quantity',
-              width: 100,
-              render: (_: unknown, field: FormListFieldData) => (
-                <Form.Item shouldUpdate style={{ margin: 0 }}>
-                  {() => {
-                    const qty = formRef.current?.getFieldValue(['items', field.name, 'quantity']);
-                    const unit = formRef.current?.getFieldValue([
-                      'items',
-                      field.name,
-                      'materialUnit',
-                    ]);
-                    if (qty == null || qty === '') return '—';
-                    const unitText = unit ? ` ${unit}` : '';
-                    return `${qty}${unitText}`;
-                  }}
-                </Form.Item>
-              ),
-            },
-            {
-              title: t('app.kuaizhizao.paymentApplication.payableCode'),
-              dataIndex: 'payableId',
-              width: 200,
-              render: (_: unknown, field: FormListFieldData) => (
-                <>
-                  <Form.Item name={[field.name, 'payableId']} hidden>
-                    <Input />
-                  </Form.Item>
-                  <Form.Item
-                    noStyle
-                    dependencies={[
-                      ['items', field.name, 'lineKind'],
-                      ['items', field.name, 'sourceType'],
-                      ['items', field.name, 'payableCode'],
-                    ]}
-                  >
-                    {() => {
-                      const lineKind = formRef.current?.getFieldValue(['items', field.name, 'lineKind']);
-                      const sourceType = formRef.current?.getFieldValue([
-                        'items',
-                        field.name,
-                        'sourceType',
-                      ]);
-                      const needsPayable = paymentApplicationLineNeedsPayable(lineKind, sourceType);
-                      if (!needsPayable) {
-                        return (
-                          <span style={{ color: 'var(--ant-color-text-secondary)' }}>
-                            {t('app.kuaizhizao.paymentApplication.payableOptionalPrepayment')}
-                          </span>
-                        );
-                      }
-                      const payableCode = formRef.current?.getFieldValue([
-                        'items',
-                        field.name,
-                        'payableCode',
-                      ]);
-                      return String(payableCode || '—');
-                    }}
-                  </Form.Item>
-                </>
-              ),
-            },
-            {
-              title: (
-                <Form.Item noStyle shouldUpdate>
-                  {() => {
-                    const kind = formApplicationKind(formRef.current?.getFieldValue('applicationKind'));
-                    return kind === 'prepayment'
-                      ? t('app.kuaizhizao.paymentApplication.orderOriginalAmount')
-                      : t('app.kuaizhizao.paymentApplication.requestAmount');
-                  }}
-                </Form.Item>
-              ),
-              dataIndex: 'requestAmount',
-              width: 140,
-              align: 'right',
-              fixed: 'right',
-              onHeaderCell: () => ({ className: 'uni-detail-fixed-amount-header' }),
-              render: (_: unknown, field: FormListFieldData) => (
-                <Form.Item
-                  noStyle
-                  shouldUpdate={(prev, cur) =>
-                    prev.applicationKind !== cur.applicationKind || prev.items !== cur.items
-                  }
-                >
-                  {() => {
-                    const kind = formApplicationKind(formRef.current?.getFieldValue('applicationKind'));
-                    const row = normalizeFormListItems<Record<string, unknown>>(
-                      formRef.current?.getFieldValue('items'),
-                    )[field.name];
-                    const prepayPo =
-                      row != null && isPrepaymentPurchaseOrderFormLine(row, kind);
-                    if (prepayPo) {
-                      const displayAmount = Number(
-                        row.sourceOrderAmount ?? row.maxRequestAmount ?? row.requestAmount ?? 0,
-                      );
-                      return (
-                        <>
-                          <Form.Item name={[field.name, 'sourceOrderAmount']} hidden>
-                            <Input />
-                          </Form.Item>
-                          <Form.Item name={[field.name, 'maxRequestAmount']} hidden>
-                            <Input />
-                          </Form.Item>
-                          <Form.Item name={[field.name, 'requestAmount']} hidden rules={[{ required: true }]}>
-                            <InputNumber min={0.01} precision={2} />
-                          </Form.Item>
-                          {displayAmount > 0 ? formatCurrencyAmount(displayAmount) : '—'}
-                        </>
-                      );
-                    }
-                    return (
-                      <Form.Item
-                        name={[field.name, 'requestAmount']}
-                        style={{ margin: 0 }}
-                        rules={[{ required: true }]}
-                      >
-                        <InputNumber size="small" min={0.01} precision={2} style={{ width: '100%' }} />
-                      </Form.Item>
-                    );
-                  }}
-                </Form.Item>
-              ),
-            },
-          ]}
-        />
-        <PaymentApplicationSupplierPayeeSection />
-        <Row gutter={16}>
-          <Col span={24}>
-            <ProFormTextArea
-              name="notes"
-              label={t('app.kuaizhizao.paymentApplication.notes')}
-              fieldProps={{ rows: 2 }}
-            />
-          </Col>
-          <Col span={24}>
-            <DocumentAttachmentsField
-              category="payment_application_attachments"
-              label={t('app.kuaizhizao.paymentApplication.attachments')}
-            />
-          </Col>
-          <Col span={24}>
-            <ProFormSwitch
-              name="requirePaymentVoucher"
-              label={t('app.kuaizhizao.paymentApplication.requirePaymentVoucher')}
-              extra={t('app.kuaizhizao.paymentApplication.requirePaymentVoucherHint')}
-            />
-          </Col>
-        </Row>
-      </FormModalTemplate>
-      {formLinePull.renderPullModals()}
 
       <Modal
         open={pullPayableOpen}

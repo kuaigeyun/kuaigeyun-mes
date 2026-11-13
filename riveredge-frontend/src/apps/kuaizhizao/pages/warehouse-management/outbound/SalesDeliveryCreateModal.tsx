@@ -24,8 +24,15 @@ import {
 import { PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
-import { recalcDocumentStoredLineAmount } from '../../../utils/documentLineAmounts';
-import { DEFAULT_SALES_PRICE_TYPE } from '../../sales-management/shared/salesPriceType';
+import {
+  normalizeDocumentFormPriceType,
+  recalcDocumentStoredLineAmount,
+} from '../../../utils/documentLineAmounts';
+import { formatCurrencyAmount } from '../../../../../utils/format';
+import { resolveSalesWarehouseLineAmounts } from '../../sales-management/shared/salesDocumentAmounts';
+import { DEFAULT_SALES_PRICE_TYPE, salesFormPriceType } from '../../sales-management/shared/salesPriceType';
+import PriceTypeSwitch, { type PriceTypeValue } from '../../../../../components/price-type-switch/PriceTypeSwitch';
+import { deferConvertLineItemsByPriceType } from '../../../../../utils/priceTypeSwitch';
 import { useQuery } from '@tanstack/react-query';
 import { FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
@@ -404,6 +411,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
   const formRef = useRef<ProFormInstance>();
   const currentUser = useCurrentUser();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
+  const priceDecimals = useNumericPrecisionPlaces('price');
   const trackingFlags = useWarehouseTrackingFlags();
   const isEdit = editingId != null && Number(editingId) > 0;
   const [formLoading, setFormLoading] = useState(false);
@@ -788,7 +796,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional open-bound hydrate
   }, [open, isEdit, editingId]);
 
-  const formItemColumns = useMemo(() => {
+  const buildFormItemColumns = useCallback((showTaxColumns: boolean) => {
     const cols = [
       {
         title: '',
@@ -1130,7 +1138,9 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
             },
           ]),
       {
-        title: t('app.kuaizhizao.warehouseOutbound.field.unitPrice'),
+        title: showTaxColumns
+          ? t('app.kuaizhizao.purchaseOrder.col.taxUnitPrice')
+          : t('app.kuaizhizao.purchaseOrder.col.unitPrice'),
         dataIndex: 'unit_price',
         width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
         ...DOCUMENT_DETAIL_NUM_COL,
@@ -1145,44 +1155,156 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
           </AntForm.Item>
         ),
       },
-      {
-        title: t('app.kuaizhizao.salesOrder.taxRate'),
-        dataIndex: 'tax_rate',
-        width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
-        ...DOCUMENT_DETAIL_NUM_COL,
-        render: (_: unknown, __: unknown, index: number) => (
-          <AntForm.Item name={[index, 'tax_rate']} noStyle>
-            <InputNumber
-              size={DOCUMENT_DETAIL_CONTROL_SIZE}
-              style={{ width: '100%' }}
-              min={0}
-              max={100}
-            />
-          </AntForm.Item>
-        ),
-      },
-      {
-        title: t('app.kuaizhizao.warehouseCommon.colAmount'),
-        dataIndex: 'total_amount',
-        width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
-        ...DOCUMENT_DETAIL_NUM_COL,
-        render: (_: unknown, __: unknown, index: number) => (
-          <AntForm.Item noStyle shouldUpdate>
-            {() => {
-              const row = formRef.current?.getFieldValue(['items', index]) ?? {};
-              return recalcDocumentStoredLineAmount(
-                {
-                  qty: row.delivery_quantity,
-                  unit_price: row.unit_price,
-                  tax_rate: row.tax_rate,
-                  is_gift: row.is_gift,
-                },
-                formRef.current?.getFieldValue('price_type'),
-              );
-            }}
-          </AntForm.Item>
-        ),
-      },
+      ...(showTaxColumns
+        ? [
+            {
+              title: t('app.kuaizhizao.salesOrder.taxRate'),
+              dataIndex: 'tax_rate',
+              width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
+              ...DOCUMENT_DETAIL_NUM_COL,
+              render: (_: unknown, __: unknown, index: number) => (
+                <AntForm.Item name={[index, 'tax_rate']} noStyle>
+                  <InputNumber
+                    size={DOCUMENT_DETAIL_CONTROL_SIZE}
+                    style={{ width: '100%' }}
+                    min={0}
+                    max={100}
+                  />
+                </AntForm.Item>
+              ),
+            },
+          ]
+        : []),
+      ...(showTaxColumns
+        ? [
+            {
+              title: t('app.kuaizhizao.purchaseOrder.col.exclAmount'),
+              width: DOCUMENT_DETAIL_COL_WIDTH.exclAmount,
+              ...DOCUMENT_DETAIL_NUM_COL,
+              render: (_: unknown, __: unknown, index: number) => (
+                <AntForm.Item
+                  noStyle
+                  shouldUpdate={(prev, curr) =>
+                    prev?.items !== curr?.items || prev?.price_type !== curr?.price_type
+                  }
+                >
+                  {({ getFieldValue }) => {
+                    const row = getFieldValue(['items', index]) ?? {};
+                    const pt = normalizeDocumentFormPriceType(
+                      getFieldValue('price_type'),
+                      'sales',
+                    );
+                    const line = resolveSalesWarehouseLineAmounts(
+                      {
+                        delivery_quantity: row.delivery_quantity,
+                        unit_price: row.unit_price,
+                        tax_rate: row.tax_rate,
+                        is_gift: row.is_gift,
+                      },
+                      pt,
+                    );
+                    return <span>{formatCurrencyAmount(line.excl)}</span>;
+                  }}
+                </AntForm.Item>
+              ),
+            },
+            {
+              title: t('app.kuaizhizao.purchaseOrder.col.taxAmount'),
+              width: DOCUMENT_DETAIL_COL_WIDTH.taxAmount,
+              ...DOCUMENT_DETAIL_NUM_COL,
+              render: (_: unknown, __: unknown, index: number) => (
+                <AntForm.Item
+                  noStyle
+                  shouldUpdate={(prev, curr) =>
+                    prev?.items !== curr?.items || prev?.price_type !== curr?.price_type
+                  }
+                >
+                  {({ getFieldValue }) => {
+                    const row = getFieldValue(['items', index]) ?? {};
+                    const pt = normalizeDocumentFormPriceType(
+                      getFieldValue('price_type'),
+                      'sales',
+                    );
+                    const line = resolveSalesWarehouseLineAmounts(
+                      {
+                        delivery_quantity: row.delivery_quantity,
+                        unit_price: row.unit_price,
+                        tax_rate: row.tax_rate,
+                        is_gift: row.is_gift,
+                      },
+                      pt,
+                    );
+                    return <span>{formatCurrencyAmount(line.tax)}</span>;
+                  }}
+                </AntForm.Item>
+              ),
+            },
+            {
+              title: t('app.kuaizhizao.purchaseOrder.col.inclTotal'),
+              width: DOCUMENT_DETAIL_COL_WIDTH.lineAmount,
+              ...DOCUMENT_DETAIL_NUM_COL,
+              render: (_: unknown, __: unknown, index: number) => (
+                <AntForm.Item
+                  noStyle
+                  shouldUpdate={(prev, curr) =>
+                    prev?.items !== curr?.items || prev?.price_type !== curr?.price_type
+                  }
+                >
+                  {({ getFieldValue }) => {
+                    const row = getFieldValue(['items', index]) ?? {};
+                    const pt = normalizeDocumentFormPriceType(
+                      getFieldValue('price_type'),
+                      'sales',
+                    );
+                    const line = resolveSalesWarehouseLineAmounts(
+                      {
+                        delivery_quantity: row.delivery_quantity,
+                        unit_price: row.unit_price,
+                        tax_rate: row.tax_rate,
+                        is_gift: row.is_gift,
+                      },
+                      pt,
+                    );
+                    return <span>{formatCurrencyAmount(line.incl)}</span>;
+                  }}
+                </AntForm.Item>
+              ),
+            },
+          ]
+        : [
+            {
+              title: t('app.kuaizhizao.warehouseCommon.colAmount'),
+              dataIndex: 'total_amount',
+              width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
+              ...DOCUMENT_DETAIL_NUM_COL,
+              render: (_: unknown, __: unknown, index: number) => (
+                <AntForm.Item
+                  noStyle
+                  shouldUpdate={(prev, curr) =>
+                    prev?.items !== curr?.items || prev?.price_type !== curr?.price_type
+                  }
+                >
+                  {({ getFieldValue }) => {
+                    const row = getFieldValue(['items', index]) ?? {};
+                    const pt = normalizeDocumentFormPriceType(
+                      getFieldValue('price_type'),
+                      'sales',
+                    );
+                    const line = resolveSalesWarehouseLineAmounts(
+                      {
+                        delivery_quantity: row.delivery_quantity,
+                        unit_price: row.unit_price,
+                        tax_rate: row.tax_rate,
+                        is_gift: row.is_gift,
+                      },
+                      pt,
+                    );
+                    return <span>{formatCurrencyAmount(line.excl)}</span>;
+                  }}
+                </AntForm.Item>
+              ),
+            },
+          ]),
       buildDocumentLineAttachmentsFormColumn(
         t,
         DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY.salesDelivery,
@@ -1201,7 +1323,20 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     serialOptionsLoadingUuid,
     t,
     trackingFlags,
+    priceDecimals,
   ]);
+
+  const handleSalesDeliveryPriceTypeChange = useCallback(
+    (nextChecked: boolean) => {
+      const nextType: PriceTypeValue = nextChecked ? 'tax_inclusive' : 'tax_exclusive';
+      const fromType = salesFormPriceType(formRef.current?.getFieldValue('price_type'));
+      deferConvertLineItemsByPriceType(formRef.current, fromType, nextType, {
+        quantityField: 'delivery_quantity',
+        priceDecimals,
+      });
+    },
+    [priceDecimals],
+  );
 
   const splitLineContext = useMemo(() => {
     if (splitLineIndex == null) return null;
@@ -1616,39 +1751,54 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         </Col>
       </Row>
 
-      <DocumentDetailTableStyles />
-      <UniTableDetail
-        name="items"
-        title={t('app.kuaizhizao.warehouseOutbound.createLinesTitle')}
-        required
-        requiredMessage={t(needValidLineKey)}
-        headerExtra={
-          isEdit ? undefined : (
-            <Space size={8}>
-              <Button
-                type="default"
-                icon={<PlusOutlined />}
-                onClick={() => {
-                  const next = [
-                    ...(formRef.current?.getFieldValue('items') ?? []),
-                    { ...defaultLineItem },
-                  ];
-                  formRef.current?.setFieldsValue({ items: next });
-                }}
-              >
-                {t('common.addDetail')}
-              </Button>
-            </Space>
-          )
-        }
-        columns={formItemColumns}
-        disabledAdd
-        disabledRemove={isEdit}
-        initialValue={{ ...defaultLineItem }}
-        tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
-      />
-
       <ProFormText name="price_type" hidden initialValue={DEFAULT_SALES_PRICE_TYPE} />
+      <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.price_type !== curr?.price_type}>
+        {({ getFieldValue }) => {
+          const priceType = salesFormPriceType(getFieldValue('price_type'));
+          const showTaxColumns = priceType === 'tax_inclusive';
+          return (
+            <>
+              <DocumentDetailTableStyles />
+              <UniTableDetail
+                name="items"
+                title={t('app.kuaizhizao.warehouseOutbound.createLinesTitle')}
+                required
+                requiredMessage={t(needValidLineKey)}
+                leftExtra={(
+                  <PriceTypeSwitch
+                    checked={priceType === 'tax_inclusive'}
+                    onChange={handleSalesDeliveryPriceTypeChange}
+                  />
+                )}
+                headerExtra={
+                  isEdit ? undefined : (
+                    <Space size={8}>
+                      <Button
+                        type="default"
+                        icon={<PlusOutlined />}
+                        onClick={() => {
+                          const next = [
+                            ...(formRef.current?.getFieldValue('items') ?? []),
+                            { ...defaultLineItem },
+                          ];
+                          formRef.current?.setFieldsValue({ items: next });
+                        }}
+                      >
+                        {t('common.addDetail')}
+                      </Button>
+                    </Space>
+                  )
+                }
+                columns={buildFormItemColumns(showTaxColumns)}
+                disabledAdd
+                disabledRemove={isEdit}
+                initialValue={{ ...defaultLineItem }}
+                tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
+              />
+            </>
+          );
+        }}
+      </AntForm.Item>
       <Row gutter={16}>
         <Col span={24}>
           <ProFormTextArea

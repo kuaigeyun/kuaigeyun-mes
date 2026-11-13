@@ -1,6 +1,9 @@
+import type { PriceTypeValue } from '../../../components/price-type-switch/PriceTypeSwitch';
 import { getCachedNumericPrecisionPlaces } from '../../../hooks/useNumericPrecision';
 import { normalizeFormListItems } from '../../../utils/formListItems';
 import { formatCurrencyAmount } from '../../../utils/format';
+import { DEFAULT_PURCHASE_PRICE_TYPE } from '../pages/purchase-management/shared/purchasePriceType';
+import { DEFAULT_SALES_PRICE_TYPE } from '../pages/sales-management/shared/salesPriceType';
 
 const toSafeNumber = (value: unknown): number => {
   const n = Number(value);
@@ -70,6 +73,49 @@ const roundToPlaces = (value: number, places: number): number => {
   return Math.round(value * factor) / factor;
 };
 
+/** 无价税列单据：数量×单价行合计（跟站点 amount_decimal_places，禁止 toFixed(2)） */
+export function computeSimpleDocumentLineTotal(
+  qtyInput: unknown,
+  unitPriceInput: unknown,
+): number {
+  const qty = toSafeNumber(qtyInput);
+  const price = toSafeNumber(unitPriceInput);
+  const scale = getAmountScale();
+  return fromAmountUnits(Math.round(qty * price * scale), scale);
+}
+
+/** 业务金额舍入（跟站点 amount_decimal_places） */
+export function roundBusinessAmount(value: unknown): number {
+  const scale = getAmountScale();
+  return fromAmountUnits(toAmountUnits(value, scale), scale);
+}
+
+/**
+ * 按权重分摊总金额，最后一行吃尾差（付款申请/付款单等多行请款）
+ */
+export function allocateAmountByWeights(totalInput: unknown, weightsInput: number[]): number[] {
+  const totalUnits = toAmountUnits(totalInput);
+  if (!weightsInput.length) {
+    return [];
+  }
+  const scale = getAmountScale();
+  const normalized = weightsInput.map((w) => (w > 0 ? w : 0));
+  const weightSum = normalized.reduce((acc, w) => acc + w, 0);
+  const weights = weightSum > 0 ? normalized : weightsInput.map(() => 1);
+  const effSum = weights.reduce((acc, w) => acc + w, 0);
+  let allocated = 0;
+  return weights.map((w, index) => {
+    let units: number;
+    if (index === weights.length - 1) {
+      units = totalUnits - allocated;
+    } else {
+      units = Math.round((totalUnits * w) / effSum);
+      allocated += units;
+    }
+    return fromAmountUnits(units, scale);
+  });
+}
+
 /** 价税合计为真源时反算未税/税额（允许与 qty×单价舍入结果存在尾差） */
 export function calcDocumentLineAmountsFromInclTotal(inclTotal: unknown, taxRateInput: unknown) {
   const scale = getAmountScale();
@@ -137,6 +183,39 @@ export type DocumentLineAmountDeriveRow = {
   item_amount?: unknown;
   is_gift?: unknown;
 };
+
+export type DocumentFormLineAmountRow = DocumentLineAmountDeriveRow;
+
+/**
+ * 表单明细行价税展示（采购/销售/仓储共用，唯一真源 resolveDocumentLineDisplayAmounts）。
+ */
+export function resolveDocumentFormLineAmounts(
+  row: DocumentFormLineAmountRow,
+  priceType: string | undefined,
+  opts?: { qty?: unknown; taxRatePercent?: number },
+): { excl: number; tax: number; incl: number } {
+  const qty = opts?.qty !== undefined ? opts.qty : row.qty;
+  const taxRate = opts?.taxRatePercent ?? row.tax_rate;
+  return resolveDocumentLineDisplayAmounts(
+    {
+      qty,
+      unit_price: row.unit_price,
+      tax_rate: taxRate,
+      item_amount: row.item_amount,
+      is_gift: row.is_gift,
+    },
+    priceType,
+  );
+}
+
+export function normalizeDocumentFormPriceType(
+  value: unknown,
+  module: 'purchase' | 'sales',
+): PriceTypeValue {
+  const v = String(value ?? '').trim();
+  if (v === 'tax_inclusive' || v === 'tax_exclusive') return v;
+  return module === 'purchase' ? DEFAULT_PURCHASE_PRICE_TYPE : DEFAULT_SALES_PRICE_TYPE;
+}
 
 /** 未税/价税合计是否与当前行推导一致（未改值却 blur 时不反写单价） */
 export function documentLineAmountMatchesDerived(
@@ -457,7 +536,10 @@ export function syncFormListLineItemAmountAfterQuantityChange(
     quantityOverride !== undefined
       ? quantityOverride
       : readDocumentLineQuantityForStoredAmount(row, quantityField);
-  const priceType = String(form.getFieldValue('price_type') ?? 'tax_exclusive');
+  const priceType = normalizeDocumentFormPriceType(
+    form.getFieldValue('price_type'),
+    'sales',
+  );
   const item_amount = recalcDocumentStoredLineAmount(
     {
       qty,

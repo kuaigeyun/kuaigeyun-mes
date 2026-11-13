@@ -25,6 +25,7 @@ import {
 } from './inboundHubTypes';
 import { normalizeInboundHubDetail } from './inboundHubNormalize';
 import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
+import { computeSimpleDocumentLineTotal } from '../../../utils/documentLineAmounts';
 import {
   filterWarehouseTrackingColumns,
   isMaterialBatchEntryEnabled,
@@ -262,7 +263,7 @@ export const OtherInboundEditModal: React.FC<OtherInboundEditModalProps> = ({
           material_unit: it.material_unit || '个',
           inbound_quantity: qty,
           unit_price: unitPrice,
-          total_amount: Number((qty * unitPrice).toFixed(2)),
+          total_amount: computeSimpleDocumentLineTotal(qty, unitPrice),
           location_code: locationCode,
           batch_number: batchStr || undefined,
           serial_numbers: serialList.length ? serialList : undefined,

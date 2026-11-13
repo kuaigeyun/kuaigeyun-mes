@@ -41,7 +41,15 @@ import { CustomerSelectDropdown } from '../../../../master-data/components/Custo
 import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-select';
 import dayjs from 'dayjs';
 import { coerceFormDate, formDateRangeFormItemProps } from '../../../../../utils/formDate';
-import {formatDateTime, formatQuantity} from '../../../../../utils/format';
+import { formatDateTime, formatQuantity, todaySiteDateString } from '../../../../../utils/format';
+import { fetchAllListItems } from '../../../../../utils/fetchAllListPages';
+import {
+  enrichStandaloneDocsWithDetail,
+  exportWarehouseDocLinesXlsx,
+  filterWarehouseFlatRowsByExportKeys,
+  flattenStandaloneWarehouseDocsForExport,
+  resolveWarehouseListExportHeaders,
+} from '../shared/warehouseDocListExport';
 import { alignDescriptionColumns, alignProColumns } from '../../sales-management/shared/documentFieldAlignment';
 import {
   DOCUMENT_LINE_MATERIALS_COLUMN_WIDTH_FLAGS,
@@ -1154,6 +1162,55 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
             noun: t('app.kuaizhizao.customerMaterialRegistration.headerTitle'),
           })
         }
+        showExportButton
+        onExport={async (type, keys, pageData) => {
+          try {
+            const loadAll = async () => {
+              const listParams = resolveCustomerMaterialRegistrationListParams({}, undefined);
+              const rows = await fetchAllListItems((p) =>
+                customerMaterialRegistrationApi.list({ ...listParams, ...p }),
+              );
+              return enrichCustomerMaterialRecordsWithCustomFields(rows);
+            };
+            const headers = await resolveWarehouseListExportHeaders(
+              type,
+              keys,
+              pageData as CustomerMaterialRegistration[] | undefined,
+              listRowsRef.current,
+              loadAll,
+            );
+            if (headers.length === 0) {
+              messageApi.warning(t('common.exportNoData'));
+              return;
+            }
+            const enriched = await enrichStandaloneDocsWithDetail(headers, (id) =>
+              customerMaterialRegistrationApi.get(String(id)),
+            );
+            let flatRows = flattenStandaloneWarehouseDocsForExport(enriched, {
+              docCodeField: 'registration_code',
+              docTypeLabel: t('app.kuaizhizao.warehouseInbound.receiptType.customer_material'),
+              partnerField: 'customer_name',
+              dateFields: ['registration_date', 'processed_at'],
+              operatorFields: ['registered_by_name', 'processed_by_name'],
+            });
+            if (type === 'selected' && keys?.length) {
+              flatRows = filterWarehouseFlatRowsByExportKeys(flatRows, keys);
+            }
+            await exportWarehouseDocLinesXlsx(
+              flatRows,
+              `customer-material-lines-${todaySiteDateString()}.xlsx`,
+              {
+                t,
+                sheetName: t('app.kuaizhizao.customerMaterialRegistration.headerTitle'),
+                includeDocTypeColumn: false,
+                direction: 'standalone',
+              },
+            );
+            messageApi.success(t('common.exportSuccess', { count: flatRows.length }));
+          } catch (error: unknown) {
+            messageApi.error((error as { message?: string })?.message || t('common.exportFailed'));
+          }
+        }}
         request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
           const pageSize = params.pageSize || 20;
           const skip = ((params.current ?? 1) - 1) * pageSize;

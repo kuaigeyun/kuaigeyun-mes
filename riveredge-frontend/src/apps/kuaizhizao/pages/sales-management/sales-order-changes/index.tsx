@@ -5,10 +5,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { useSearchParams } from 'react-router-dom';
-import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormTextArea } from '@ant-design/pro-components';
-import { App, Button, Descriptions, Form, Space } from 'antd';
-import { CheckOutlined, DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, PrinterOutlined, RollbackOutlined, SendOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ActionType, ProColumns, ProDescriptionsItemProps, ProForm, ProFormTextArea } from '@ant-design/pro-components';
+import { App, Button, Descriptions, Form, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined, CheckOutlined, DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, PrinterOutlined, RollbackOutlined, SendOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { UniTable } from '../../../../../components/uni-table';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
@@ -38,7 +38,17 @@ import {
 } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import { MarkerTag } from '../../../../../constants/statusBadges';
-import { ListPageTemplate, DetailDrawerTemplate, FormModalTemplate, DRAWER_CONFIG, MODAL_CONFIG,   useDetailDrawerDescriptionItems } from '../../../../../components/layout-templates';
+import {
+  ListPageTemplate,
+  DetailDrawerTemplate,
+  DRAWER_CONFIG,
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  useDetailDrawerDescriptionItems,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
 import { LIST_LIFECYCLE_STAGE_FIELD } from '../../../../../utils/listLifecycleStage';
@@ -115,6 +125,9 @@ import {
 
 const SALES_ORDER_CHANGE_RESOURCE = 'kuaizhizao:sales-order-change';
 const SALES_ORDER_CHANGE_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_sales_order_change_orders';
+const SALES_ORDER_CHANGE_LIST_PATH = '/apps/kuaizhizao/sales-management/sales-order-changes';
+const SALES_ORDER_CHANGE_CREATE_PATH = `${SALES_ORDER_CHANGE_LIST_PATH}/new`;
+const salesOrderChangeEditPath = (id: number) => `${SALES_ORDER_CHANGE_LIST_PATH}/${id}/edit`;
 type PullSalesOrderCandidate = {
   id: number;
   order_code: string;
@@ -133,6 +146,16 @@ const isPullSalesOrderSelectable = (record: PullSalesOrderCandidate): boolean =>
 const SalesOrderChangesPage: React.FC = () => {
   const { t } = useTranslation();
   const { message } = App.useApp();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isCreatePage = location.pathname.endsWith('/sales-order-changes/new');
+  const editRouteMatch = location.pathname.match(/\/sales-order-changes\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveSalesOrderChangeFormPage = useLeaveFormTab(SALES_ORDER_CHANGE_LIST_PATH);
+  const formPageInitKeyRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const pullFromSalesOrderAction = resolveKuaizhizaoDocumentAction(
     t,
@@ -152,9 +175,8 @@ const SalesOrderChangesPage: React.FC = () => {
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState<SalesOrderChange | null>(null);
   const detailCapabilityGates = useSalesOrderChangeCapabilities(detail, changePerms, t, permDeniedTitle);
-  const [editOpen, setEditOpen] = useState(false);
   const [editForm] = Form.useForm();
-  const [pendingEditFormValues, setPendingEditFormValues] = useState<Record<string, any> | null>(null);
+  const [formSaving, setFormSaving] = useState(false);
   const [editItems, setEditItems] = useState<SalesOrderChange['items']>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingStatus, setEditingStatus] = useState<string | null>(null);
@@ -179,7 +201,7 @@ const SalesOrderChangesPage: React.FC = () => {
   } = useCustomFields({
     tableName: SALES_ORDER_CHANGE_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: editOpen,
+    open: isFormPage,
   });
   const {
     customFields: changeListCustomFields,
@@ -230,41 +252,55 @@ const SalesOrderChangesPage: React.FC = () => {
     }
   };
 
-  const openEdit = async (record: SalesOrderChange) => {
-    const full = await getSalesOrderChange(record.id!);
-    setEditingId(full.id!);
-    setEditingStatus(full.status ?? null);
-    setCreatingSourceOrderId(null);
-    let pricingAsOf = full.created_at ? dayjs(full.created_at) : dayjs();
-    if (full.source_order_id != null && Number(full.source_order_id) > 0) {
-      try {
-        const sourceOrder = await getSalesOrder(full.source_order_id, true, false, { view: 'options' });
-        if (sourceOrder.order_date) {
-          pricingAsOf = dayjs(sourceOrder.order_date);
+  const hydrateSalesOrderChangeEditForm = useCallback(
+    async (full: SalesOrderChange) => {
+      setEditingId(full.id!);
+      setEditingStatus(full.status ?? null);
+      setCreatingSourceOrderId(null);
+      let pricingAsOf = full.created_at ? dayjs(full.created_at) : dayjs();
+      if (full.source_order_id != null && Number(full.source_order_id) > 0) {
+        try {
+          const sourceOrder = await getSalesOrder(full.source_order_id, true, false, { view: 'options' });
+          if (sourceOrder.order_date) {
+            pricingAsOf = dayjs(sourceOrder.order_date);
+          }
+        } catch {
+          /* 保留变更单创建时间 */
         }
-      } catch {
-        /* 保留变更单创建时间 */
       }
-    }
-    setChangePricing({
-      side: 'sales',
-      partnerId:
-        full.customer_id != null && Number.isFinite(Number(full.customer_id))
-          ? Number(full.customer_id)
-          : undefined,
-      asOf: pricingAsOf,
-    });
-    setEditItems(full.items ?? []);
-    setPendingEditFormValues({
-      change_reason: full.change_reason,
-      notes: full.notes,
-      attachments: mapAttachmentsToUploadList(full.attachments),
-    });
-    setEditOpen(true);
+      setChangePricing({
+        side: 'sales',
+        partnerId:
+          full.customer_id != null && Number.isFinite(Number(full.customer_id))
+            ? Number(full.customer_id)
+            : undefined,
+        asOf: pricingAsOf,
+      });
+      setEditItems(full.items ?? []);
+      editForm.setFieldsValue({
+        change_reason: full.change_reason,
+        notes: full.notes,
+        attachments: mapAttachmentsToUploadList(full.attachments),
+      });
+      const fieldFormValues = await loadChangeFormFieldValues(full.id!);
+      editForm.setFieldsValue(fieldFormValues);
+    },
+    [editForm, loadChangeFormFieldValues],
+  );
+
+  const openEdit = (record: SalesOrderChange) => {
+    if (record.id) navigate(salesOrderChangeEditPath(record.id));
   };
 
   const handleSaveEdit = async () => {
-    const values = await editForm.validateFields();
+    setFormSaving(true);
+    let values: Record<string, unknown>;
+    try {
+      values = await editForm.validateFields();
+    } catch {
+      setFormSaving(false);
+      return;
+    }
     const { customData, standardValues } = extractChangeFormValues(values, editForm);
     const payload = {
       change_reason: standardValues.change_reason,
@@ -299,6 +335,7 @@ const SalesOrderChangesPage: React.FC = () => {
     } else {
       if (!creatingSourceOrderId) {
         message.error(t('app.kuaizhizao.salesOrderChange.selectSalesOrder'));
+        setFormSaving(false);
         return;
       }
       const created = await createSalesOrderChangeFromOrder(
@@ -317,12 +354,11 @@ const SalesOrderChangesPage: React.FC = () => {
       message.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
     }
 
-    setPendingEditFormValues(null);
     reloadTable();
     if (shouldCommit) {
-      setEditOpen(false);
       setCreatingSourceOrderId(null);
       resetChangeFormFieldValues();
+      setFormSaving(false);
       await runSubmitWithPreview(changeId);
       return;
     }
@@ -331,12 +367,13 @@ const SalesOrderChangesPage: React.FC = () => {
     } else {
       message.success(t('app.kuaizhizao.salesOrderChange.created', { code: updateRes.change_code }));
     }
-    setEditOpen(false);
     setCreatingSourceOrderId(null);
     resetChangeFormFieldValues();
+    setFormSaving(false);
+    leaveSalesOrderChangeFormPage();
   };
 
-  const openCreateFromOrder = async (orderId: number, reason: string) => {
+  const initCreateFromSourceOrder = useCallback(async (orderId: number, reason: string) => {
     const order = await getSalesOrder(orderId, true, false, { view: 'options' });
     setEditingId(null);
     setEditingStatus('DRAFT');
@@ -368,13 +405,13 @@ const SalesOrderChangesPage: React.FC = () => {
         notes: item.notes,
       })),
     );
-    setPendingEditFormValues({
+    editForm.setFieldsValue({
       change_reason: reason || t('app.kuaizhizao.salesOrderChange.defaultReason'),
       notes: '',
       attachments: [],
     });
-    setEditOpen(true);
-  };
+    resetChangeFormFieldValues();
+  }, [editForm, resetChangeFormFieldValues, t]);
 
   const mapPullSalesOrderRows = useCallback((rows: SalesOrder[]): PullSalesOrderCandidate[] => {
     return rows
@@ -433,8 +470,8 @@ const SalesOrderChangesPage: React.FC = () => {
         message.warning(t('app.kuaizhizao.salesOrderChange.selectSalesOrder'));
         return;
       }
-      await openCreateFromOrder(selectedId, t('app.kuaizhizao.salesOrderChange.defaultReason'));
       pullFromSalesOrderQuery.closeModal();
+      navigate(`${SALES_ORDER_CHANGE_CREATE_PATH}?source_order_id=${selectedId}`);
     },
   });
 
@@ -486,15 +523,61 @@ const SalesOrderChangesPage: React.FC = () => {
   useNewShortcut(openCreate);
 
   useEffect(() => {
-    const sourceId = searchParams.get('source_order_id');
-    if (sourceId) {
-      openCreateFromOrder(Number(sourceId), t('app.kuaizhizao.salesOrderChange.defaultReason')).finally(() => {
-        searchParams.delete('source_order_id');
-        setSearchParams(searchParams, { replace: true });
-      });
+    if (!isFormPage) {
+      formPageInitKeyRef.current = null;
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const initKey = isCreatePage
+      ? `create:${location.search}`
+      : `edit:${editRouteId}`;
+    if (formPageInitKeyRef.current === initKey) return;
+    formPageInitKeyRef.current = initKey;
+
+    if (isCreatePage) {
+      const sourceId = searchParams.get('source_order_id');
+      if (!sourceId) {
+        leaveSalesOrderChangeFormPage();
+        return;
+      }
+      setFormPageLoading(true);
+      void initCreateFromSourceOrder(
+        Number(sourceId),
+        t('app.kuaizhizao.salesOrderChange.defaultReason'),
+      )
+        .catch((error: unknown) => {
+          message.error(error instanceof Error ? error.message : t('common.loadFailed'));
+          leaveSalesOrderChangeFormPage();
+        })
+        .finally(() => {
+          searchParams.delete('source_order_id');
+          setSearchParams(searchParams, { replace: true });
+          setFormPageLoading(false);
+        });
+      return;
+    }
+
+    if (!editRouteId) return;
+    setFormPageLoading(true);
+    void getSalesOrderChange(editRouteId)
+      .then((full) => hydrateSalesOrderChangeEditForm(full))
+      .catch((error: unknown) => {
+        message.error(error instanceof Error ? error.message : t('common.loadFailed'));
+        leaveSalesOrderChangeFormPage();
+      })
+      .finally(() => setFormPageLoading(false));
+  }, [
+    editRouteId,
+    hydrateSalesOrderChangeEditForm,
+    initCreateFromSourceOrder,
+    isCreatePage,
+    isFormPage,
+    leaveSalesOrderChangeFormPage,
+    location.search,
+    message,
+    searchParams,
+    setSearchParams,
+    t,
+  ]);
 
   const runSubmitWithPreview = async (id: number) => {
     setPendingSubmitId(id);
@@ -697,7 +780,7 @@ const SalesOrderChangesPage: React.FC = () => {
           notes: item.notes,
         })),
       });
-      await openEdit(created);
+      navigate(salesOrderChangeEditPath(created.id!));
       reloadTable();
     } catch (error: unknown) {
       message.error(
@@ -1020,6 +1103,92 @@ const SalesOrderChangesPage: React.FC = () => {
   const showSalesOrderChangeAttachments =
     Boolean(detail) && hasDocumentAttachments(salesOrderChangeAttachments);
 
+  const triggerCommitAfterSave = useCallback(() => {
+    commitAfterSaveRef.current = true;
+    void editForm
+      .validateFields()
+      .then(() => handleSaveEdit())
+      .catch(() => {
+        commitAfterSaveRef.current = false;
+        setFormSaving(false);
+      });
+  }, [editForm, handleSaveEdit]);
+
+  useSubmitShortcut(() => void handleSaveEdit(), isFormPage);
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout
+          header={
+            <>
+              <Space align="center" size={8}>
+                <Button
+                  type="text"
+                  icon={<ArrowLeftOutlined />}
+                  aria-label={t('common.back')}
+                  onClick={leaveSalesOrderChangeFormPage}
+                />
+                <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+                  {isCreatePage
+                    ? t('app.kuaizhizao.salesOrderChange.createTitle', {
+                        defaultValue: t('app.kuaizhizao.salesOrderChange.editTitle'),
+                      })
+                    : t('app.kuaizhizao.salesOrderChange.editTitle')}
+                </Typography.Title>
+              </Space>
+              <DocumentFormPageHeaderActions
+                onCancel={leaveSalesOrderChangeFormPage}
+                onSaveDraft={() => void handleSaveEdit()}
+                onPrimarySubmit={() => void handleSaveEdit()}
+                isCreatePage={isCreatePage}
+                showSaveDraft={false}
+                canSubmitAfterSave={false}
+                showCommitSubmit={salesOrderChangeCanCommit}
+                saveDraftLoading={formSaving}
+                commitSubmitLoading={formSaving}
+                onCommitSubmit={triggerCommitAfterSave}
+              />
+            </>
+          }
+        >
+          <Spin spinning={formPageLoading}>
+            <ProForm form={editForm} layout="vertical" submitter={false} onFinish={() => void handleSaveEdit()}>
+              <OrderChangeItemsTable
+                items={editItems ?? []}
+                editable
+                onChange={setEditItems}
+                pricing={changePricing}
+              />
+              <ProFormTextArea
+                name="change_reason"
+                label={t('app.kuaizhizao.salesOrderChange.colChangeReason')}
+                rules={[{ required: true }]}
+              />
+              <ProFormTextArea name="notes" label={t('common.remark')} />
+              <CustomFieldsFormSection
+                customFields={changeFormCustomFields}
+                customFieldValues={changeFormCustomFieldValues}
+                gridColumns={2}
+              />
+              <DocumentAttachmentsField category="sales_order_change_attachments" />
+            </ProForm>
+          </Spin>
+        </DocumentFormPageLayout>
+        <OrderChangeImpactModal
+          open={impactOpen}
+          loading={impactLoading}
+          impact={impactData}
+          onClose={() => {
+            setImpactOpen(false);
+            setPendingSubmitId(null);
+          }}
+          onConfirm={confirmSubmit}
+        />
+      </>
+    );
+  }
+
   return (
     <>
       {salesOrderChangeAuditModal}
@@ -1151,65 +1320,6 @@ const SalesOrderChangesPage: React.FC = () => {
             pullFromSalesOrderQuery.loading,
         }}
       />
-
-      <FormModalTemplate
-        title={t('app.kuaizhizao.salesOrderChange.editTitle')}
-        open={editOpen}
-        extraFooterAfter={
-          salesOrderChangeCanCommit ? (
-            <Button
-              onClick={() => {
-                commitAfterSaveRef.current = true;
-                void editForm.validateFields().then(() => handleSaveEdit()).catch(() => {
-                  commitAfterSaveRef.current = false;
-                });
-              }}
-            >
-              {t('common.submit')}
-            </Button>
-          ) : null
-        }
-        onClose={() => {
-          setEditOpen(false);
-          setCreatingSourceOrderId(null);
-          resetChangeFormFieldValues();
-        }}
-        afterOpenChange={(open) => {
-          if (open) {
-            if (pendingEditFormValues) {
-              editForm.setFieldsValue(pendingEditFormValues);
-            }
-            if (editingId != null) {
-              void loadChangeFormFieldValues(editingId).then((fieldFormValues) => {
-                editForm.setFieldsValue(fieldFormValues);
-              });
-            }
-            return;
-          }
-          editForm.resetFields();
-          setPendingEditFormValues(null);
-          resetChangeFormFieldValues();
-        }}
-        onFinish={handleSaveEdit}
-        form={editForm}
-        width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
-        grid={false}
-      >
-        <OrderChangeItemsTable
-          items={editItems ?? []}
-          editable
-          onChange={setEditItems}
-          pricing={changePricing}
-        />
-        <ProFormTextArea name="change_reason" label={t('app.kuaizhizao.salesOrderChange.colChangeReason')} rules={[{ required: true }]} />
-        <ProFormTextArea name="notes" label={t('common.remark')} />
-        <CustomFieldsFormSection
-          customFields={changeFormCustomFields}
-          customFieldValues={changeFormCustomFieldValues}
-          gridColumns={2}
-        />
-        <DocumentAttachmentsField category="sales_order_change_attachments" />
-      </FormModalTemplate>
 
       <DetailDrawerTemplate
         title={t('app.kuaizhizao.salesOrderChange.detailTitle', { code: detail?.change_code ?? '' })}

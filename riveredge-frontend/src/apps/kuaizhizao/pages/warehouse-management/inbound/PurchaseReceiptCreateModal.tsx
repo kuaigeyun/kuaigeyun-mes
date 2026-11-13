@@ -136,6 +136,14 @@ import {
   isMaterialBatchEntryEnabled,
   useWarehouseTrackingFlags,
 } from '../shared/warehouseTrackingFlags';
+import PriceTypeSwitch, { type PriceTypeValue } from '../../../../../components/price-type-switch/PriceTypeSwitch';
+import {
+  deferConvertLineItemsByPriceType,
+} from '../../../../../utils/priceTypeSwitch';
+import {
+  DEFAULT_PURCHASE_PRICE_TYPE,
+  purchaseFormPriceType,
+} from '../../purchase-management/shared/purchasePriceType';
 
 const INBOUND_HOST_RESOURCE = 'kuaizhizao:inbound';
 
@@ -1075,8 +1083,8 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
     t,
   ]);
 
-  const formItemColumns = useMemo(
-    () => [
+  const buildFormItemColumns = useCallback(
+    (showTaxColumns: boolean) => [
       {
         title: t('app.kuaizhizao.shipmentNotice.import.materialName'),
         dataIndex: 'material_id',
@@ -1248,7 +1256,9 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
         ),
       },
       {
-        title: t('app.kuaizhizao.purchaseOrder.col.taxUnitPrice'),
+        title: showTaxColumns
+          ? t('app.kuaizhizao.purchaseOrder.col.taxUnitPrice')
+          : t('app.kuaizhizao.purchaseOrder.col.unitPrice'),
         dataIndex: 'unit_price',
         width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice + 28,
         ...DOCUMENT_DETAIL_NUM_COL,
@@ -1264,101 +1274,133 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           </AntForm.Item>
         ),
       },
-      {
-        title: (
-          <TaxRateBatchColumnTitle
-            onBatch={(num) => {
-              const items = normalizeFormListItems<Record<string, unknown>>(
-                formRef.current?.getFieldValue('items'),
-              );
-              if (items.length === 0) return;
-              formRef.current?.setFieldsValue({
-                items: items.map((it) => ({ ...it, tax_rate: num })),
-              });
-            }}
-          />
-        ),
-        dataIndex: 'tax_rate',
-        width: DOCUMENT_DETAIL_COL_WIDTH.taxRate,
-        ...DOCUMENT_DETAIL_NUM_COL,
-        onCell: () => ({ className: 'quotation-tax-rate-col' }),
-        render: (_: unknown, __: unknown, index: number) => <TaxRateDetailCell index={index} />,
-      },
-      {
-        title: t('app.kuaizhizao.purchaseOrder.col.exclAmount'),
-        width: DOCUMENT_DETAIL_COL_WIDTH.exclAmount,
-        ...DOCUMENT_DETAIL_NUM_COL,
-        render: (_: unknown, __: unknown, index: number) => (
-          <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items !== curr?.items}>
-            {({ getFieldValue }) => {
-              const row = normalizeFormListItems<Record<string, unknown>>(
-                getFieldValue('items'),
-              )[index];
-              const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
-              const priceType =
-                poSettlementCtx?.priceType ??
-                String(getFieldValue('price_type') ?? purchaseReceiptFormPriceType(taxPct));
-              const line = computePurchaseReceiptFormLineAmounts(
-                row as Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
-                getFieldValue('tax_rate') ?? taxPct,
-                priceType,
-                poSettlementCtx,
-              );
-              return <span>¥{line.excl.toFixed(amountDecimals)}</span>;
-            }}
-          </AntForm.Item>
-        ),
-      },
-      {
-        title: t('app.kuaizhizao.purchaseOrder.col.taxAmount'),
-        width: DOCUMENT_DETAIL_COL_WIDTH.taxAmount,
-        ...DOCUMENT_DETAIL_NUM_COL,
-        render: (_: unknown, __: unknown, index: number) => (
-          <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items !== curr?.items}>
-            {({ getFieldValue }) => {
-              const row = normalizeFormListItems<Record<string, unknown>>(
-                getFieldValue('items'),
-              )[index];
-              const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
-              const priceType =
-                poSettlementCtx?.priceType ??
-                String(getFieldValue('price_type') ?? purchaseReceiptFormPriceType(taxPct));
-              const line = computePurchaseReceiptFormLineAmounts(
-                row as Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
-                getFieldValue('tax_rate') ?? taxPct,
-                priceType,
-                poSettlementCtx,
-              );
-              return <span>¥{line.tax.toFixed(amountDecimals)}</span>;
-            }}
-          </AntForm.Item>
-        ),
-      },
-      {
-        title: t('app.kuaizhizao.purchaseOrder.col.inclTotal'),
-        width: DOCUMENT_DETAIL_COL_WIDTH.lineAmount,
-        ...DOCUMENT_DETAIL_NUM_COL,
-        render: (_: unknown, __: unknown, index: number) => (
-          <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items !== curr?.items}>
-            {({ getFieldValue }) => {
-              const row = normalizeFormListItems<Record<string, unknown>>(
-                getFieldValue('items'),
-              )[index];
-              const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
-              const priceType =
-                poSettlementCtx?.priceType ??
-                String(getFieldValue('price_type') ?? purchaseReceiptFormPriceType(taxPct));
-              const line = computePurchaseReceiptFormLineAmounts(
-                row as Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
-                getFieldValue('tax_rate') ?? taxPct,
-                priceType,
-                poSettlementCtx,
-              );
-              return <span>¥{line.incl.toFixed(amountDecimals)}</span>;
-            }}
-          </AntForm.Item>
-        ),
-      },
+      ...(showTaxColumns
+        ? [
+            {
+              title: (
+                <TaxRateBatchColumnTitle
+                  onBatch={(num) => {
+                    const items = normalizeFormListItems<Record<string, unknown>>(
+                      formRef.current?.getFieldValue('items'),
+                    );
+                    if (items.length === 0) return;
+                    formRef.current?.setFieldsValue({
+                      items: items.map((it) => ({ ...it, tax_rate: num })),
+                    });
+                  }}
+                />
+              ),
+              dataIndex: 'tax_rate',
+              width: DOCUMENT_DETAIL_COL_WIDTH.taxRate,
+              ...DOCUMENT_DETAIL_NUM_COL,
+              onCell: () => ({ className: 'quotation-tax-rate-col' }),
+              render: (_: unknown, __: unknown, index: number) => (
+                <TaxRateDetailCell index={index} />
+              ),
+            },
+            {
+              title: t('app.kuaizhizao.purchaseOrder.col.exclAmount'),
+              width: DOCUMENT_DETAIL_COL_WIDTH.exclAmount,
+              ...DOCUMENT_DETAIL_NUM_COL,
+              render: (_: unknown, __: unknown, index: number) => (
+                <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items !== curr?.items}>
+                  {({ getFieldValue }) => {
+                    const row = normalizeFormListItems<Record<string, unknown>>(
+                      getFieldValue('items'),
+                    )[index];
+                    const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
+                    const priceType = purchaseFormPriceType(
+                      poSettlementCtx?.priceType ?? getFieldValue('price_type'),
+                    );
+                    const line = computePurchaseReceiptFormLineAmounts(
+                      row as Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
+                      getFieldValue('tax_rate') ?? taxPct,
+                      priceType,
+                      poSettlementCtx,
+                    );
+                    return <span>¥{line.excl.toFixed(amountDecimals)}</span>;
+                  }}
+                </AntForm.Item>
+              ),
+            },
+            {
+              title: t('app.kuaizhizao.purchaseOrder.col.taxAmount'),
+              width: DOCUMENT_DETAIL_COL_WIDTH.taxAmount,
+              ...DOCUMENT_DETAIL_NUM_COL,
+              render: (_: unknown, __: unknown, index: number) => (
+                <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items !== curr?.items}>
+                  {({ getFieldValue }) => {
+                    const row = normalizeFormListItems<Record<string, unknown>>(
+                      getFieldValue('items'),
+                    )[index];
+                    const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
+                    const priceType = purchaseFormPriceType(
+                      poSettlementCtx?.priceType ?? getFieldValue('price_type'),
+                    );
+                    const line = computePurchaseReceiptFormLineAmounts(
+                      row as Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
+                      getFieldValue('tax_rate') ?? taxPct,
+                      priceType,
+                      poSettlementCtx,
+                    );
+                    return <span>¥{line.tax.toFixed(amountDecimals)}</span>;
+                  }}
+                </AntForm.Item>
+              ),
+            },
+            {
+              title: t('app.kuaizhizao.purchaseOrder.col.inclTotal'),
+              width: DOCUMENT_DETAIL_COL_WIDTH.lineAmount,
+              ...DOCUMENT_DETAIL_NUM_COL,
+              render: (_: unknown, __: unknown, index: number) => (
+                <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items !== curr?.items}>
+                  {({ getFieldValue }) => {
+                    const row = normalizeFormListItems<Record<string, unknown>>(
+                      getFieldValue('items'),
+                    )[index];
+                    const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
+                    const priceType = purchaseFormPriceType(
+                      poSettlementCtx?.priceType ?? getFieldValue('price_type'),
+                    );
+                    const line = computePurchaseReceiptFormLineAmounts(
+                      row as Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
+                      getFieldValue('tax_rate') ?? taxPct,
+                      priceType,
+                      poSettlementCtx,
+                    );
+                    return <span>¥{line.incl.toFixed(amountDecimals)}</span>;
+                  }}
+                </AntForm.Item>
+              ),
+            },
+          ]
+        : [
+            {
+              title: t('app.kuaizhizao.purchaseOrder.col.totalPrice'),
+              width: DOCUMENT_DETAIL_COL_WIDTH.lineAmount,
+              ...DOCUMENT_DETAIL_NUM_COL,
+              render: (_: unknown, __: unknown, index: number) => (
+                <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items !== curr?.items}>
+                  {({ getFieldValue }) => {
+                    const row = normalizeFormListItems<Record<string, unknown>>(
+                      getFieldValue('items'),
+                    )[index];
+                    const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
+                    const priceType = purchaseFormPriceType(
+                      poSettlementCtx?.priceType ?? getFieldValue('price_type'),
+                    );
+                    const line = computePurchaseReceiptFormLineAmounts(
+                      row as Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
+                      getFieldValue('tax_rate') ?? taxPct,
+                      priceType,
+                      poSettlementCtx,
+                    );
+                    return <span>¥{line.excl.toFixed(amountDecimals)}</span>;
+                  }}
+                </AntForm.Item>
+              ),
+            },
+          ]),
       buildDocumentLineAttachmentsFormColumn(
         t,
         DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY.purchaseReceipt,
@@ -1376,6 +1418,19 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
       t,
       trackingFlags,
     ],
+  );
+
+  const handlePurchaseReceiptPriceTypeChange = useCallback(
+    (nextChecked: boolean) => {
+      if (poSettlementCtx?.priceType) return;
+      const nextType: PriceTypeValue = nextChecked ? 'tax_inclusive' : 'tax_exclusive';
+      const fromType = purchaseFormPriceType(formRef.current?.getFieldValue('price_type'));
+      deferConvertLineItemsByPriceType(formRef.current, fromType, nextType, {
+        quantityField: 'receipt_quantity',
+        priceDecimals,
+      });
+    },
+    [poSettlementCtx?.priceType, priceDecimals],
   );
 
   const handleFinish = async (values: Record<string, unknown>) => {
@@ -1508,11 +1563,9 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           const qty = Number(it.receipt_quantity) || 0;
           const price = Number(it.unit_price) || 0;
           const taxPct = purchaseOrderTaxRateToPercent(it.tax_rate ?? 13);
-          const priceType =
-            poSettlementCtx?.priceType ??
-            purchaseReceiptFormPriceType(
-              purchaseOrderTaxRateToPercent(values.tax_rate ?? it.tax_rate ?? 13),
-            );
+          const priceType = purchaseFormPriceType(
+            poSettlementCtx?.priceType ?? values.price_type,
+          );
           const poiId = positiveId(it.purchase_order_item_id);
           const receiptAmounts = computePurchaseReceiptFormLineAmounts(
             {
@@ -1529,7 +1582,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
             price,
             qty,
             taxPct,
-            purchaseReceiptFormPriceType(taxPct),
+            priceType,
             priceDecimals,
           );
           const lineWhId = Number(it.warehouse_id) || 0;
@@ -1729,8 +1782,10 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
             buyer_name: defaultPerson.name,
             receiver_id: defaultPerson.id,
             receiver_name: defaultPerson.name,
+            price_type: DEFAULT_PURCHASE_PRICE_TYPE,
           }}
         >
+      <ProFormText name="price_type" hidden />
       <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionBasic')}>
         <div className="document-form-untitled-groups">
           <div className="document-form-untitled-group">
@@ -1916,31 +1971,58 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
       </DetailDrawerSection>
 
       <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
-        <DocumentDetailTableStyles />
-        <UniTableDetail
-          name="items"
-          title={t('app.kuaizhizao.warehouseInbound.createLinesTitle')}
-          required
-          requiredMessage={t('app.kuaizhizao.warehouseInbound.msg.needValidPurchaseLine')}
-          headerExtra={(
-            <Space size={8}>
-              <Button
-                type="default"
-                icon={<PlusOutlined />}
-                onClick={() => {
-                  const next = [...(formRef.current?.getFieldValue('items') ?? []), { ...defaultLineItem }];
-                  formRef.current?.setFieldsValue({ items: next });
-                }}
-              >
-                {t('common.addDetail')}
-              </Button>
-            </Space>
-          )}
-          columns={formItemColumns}
-          disabledAdd
-          initialValue={{ ...defaultLineItem }}
-          tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
-        />
+        <AntForm.Item
+          noStyle
+          shouldUpdate={(prev, curr) => prev?.price_type !== curr?.price_type}
+        >
+          {({ getFieldValue }) => {
+            const priceType = purchaseFormPriceType(
+              poSettlementCtx?.priceType ?? getFieldValue('price_type'),
+            );
+            const showTaxColumns = priceType === 'tax_inclusive';
+            return (
+              <>
+                <DocumentDetailTableStyles />
+                <UniTableDetail
+                  name="items"
+                  title={t('app.kuaizhizao.warehouseInbound.createLinesTitle')}
+                  required
+                  requiredMessage={t('app.kuaizhizao.warehouseInbound.msg.needValidPurchaseLine')}
+                  leftExtra={(
+                    <PriceTypeSwitch
+                      disabled={!!poSettlementCtx?.priceType}
+                      checked={priceType === 'tax_inclusive'}
+                      checkedChildren={t('app.kuaizhizao.purchaseOrder.form.taxIncl')}
+                      unCheckedChildren={t('app.kuaizhizao.purchaseOrder.form.taxExcl')}
+                      onChange={handlePurchaseReceiptPriceTypeChange}
+                    />
+                  )}
+                  headerExtra={(
+                    <Space size={8}>
+                      <Button
+                        type="default"
+                        icon={<PlusOutlined />}
+                        onClick={() => {
+                          const next = [
+                            ...(formRef.current?.getFieldValue('items') ?? []),
+                            { ...defaultLineItem },
+                          ];
+                          formRef.current?.setFieldsValue({ items: next });
+                        }}
+                      >
+                        {t('common.addDetail')}
+                      </Button>
+                    </Space>
+                  )}
+                  columns={buildFormItemColumns(showTaxColumns)}
+                  disabledAdd
+                  initialValue={{ ...defaultLineItem }}
+                  tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
+                />
+              </>
+            );
+          }}
+        </AntForm.Item>
 
         <AntForm.Item
           noStyle

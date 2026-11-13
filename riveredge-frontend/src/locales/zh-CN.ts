@@ -4164,6 +4164,38 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.document-line-tax-unified-r01.title':
+    '有价税明细统一走 documentLineAmounts',
+  'pages.dashboard.updateLog.entries.document-line-tax-unified-r01.description':
+    '采购入库、销售出库等含税单价与价税拆分与采购/销售订单同源（前端 resolveDocumentFormLineAmounts、后端 calc_document_line_amounts）；汇总区缺省价类与采购默认含税对齐。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-line-tax-calc-r01.title':
+    '采购入库含税单价金额拆分修正',
+  'pages.dashboard.updateLog.entries.purchase-receipt-line-tax-calc-r01.description':
+    '采购入库明细在含税价类下的未税金额、税额与价税合计与采购订单共用同一套 documentLineAmounts 计算，不再把含税单价误当未税金额推算。',
+  'pages.dashboard.updateLog.entries.warehouse-doc-line-price-type-switch-r01.title':
+    '仓储价税明细表补齐含税开关',
+  'pages.dashboard.updateLog.entries.warehouse-doc-line-price-type-switch-r01.description':
+    '采购入库与销售出库新建/编辑明细表增加含税/不含税开关，列展示与金额换算对齐采购/销售订单；由采购订单带入入库时价类随订单锁定。',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m4-r01.title':
+    '销售与采购退货改为独立 Tab 表单页',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m4-r01.description':
+    '销售退货单、采购退货单的新建与编辑改为 UniTab 独立路由页（含保存与提交）；采购退货出库 Hub 编辑直达编辑页，列表侧取单与确认退货等交互保持不变。',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m3-r01.title':
+    '收货与发货通知改为独立 Tab 表单页',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m3-r01.description':
+    '收货通知单、发货通知单的新建与编辑改为 UniTab 独立路由页（含保存与提交）；列表侧「通知仓库」预览确认仍用弹窗，订单下推、明细导入与批量选料等交互保持不变。',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m2-r01.title':
+    '采购询价与付款申请改为独立 Tab 表单页',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m2-r01.description':
+    '采购询价单、付款申请单的新建与编辑改为 UniTab 独立路由页（含保存与提交）；采购申请下推询价直达新建页，取单/复制等仍走既有交互，明细拉单弹窗保留。',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m1-r01.title':
+    '销售与采购订单变更改为独立 Tab 表单页',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m1-r01.description':
+    '销售订单变更、采购订单变更新建与编辑不再使用弹窗，改为 UniTab 独立路由页（含保存与提交）；采购变更仍从采购订单取单创建后进入编辑页。',
+  'pages.dashboard.updateLog.entries.quality-inspection-conduct-numeric-criteria-r01.title':
+    '检验执行页恢复显示尺寸合格限',
+  'pages.dashboard.updateLog.entries.quality-inspection-conduct-numeric-criteria-r01.description':
+    '来料、过程、成品与出库检验执行页在检验方法与抽检说明之外，再次展示方案中数值项的合格标准（上下限、目标公差等）及补充说明，与检验方案列表一致。',
   'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-payable-unwind-r01.title':
     '采购入库撤回可自动清理已审核应付',
   'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-payable-unwind-r01.description':
@@ -4224,6 +4256,10 @@ export default {
     '快制造单据价税统一扫描与退货金额口径',
   'pages.dashboard.updateLog.entries.document-amount-unified-scan-r01.description':
     '新增价税契约扫描脚本，销售/采购退货、其它入库及入库确认行金额改走 documentLineAmounts 站点精度；仓储退货行写入收口到 document_amount_write，避免硬编码二位小数。',
+  'pages.dashboard.updateLog.entries.finance-pull-preview-direct-form-r04.title':
+    '财务取单减少汇总预览直达填写',
+  'pages.dashboard.updateLog.entries.finance-pull-preview-direct-form-r04.description':
+    '销售发票、应收/应付/收付款及退款取单后去掉汇总预览表，加载完可转金额后直接进入填写弹窗；应付从入库取单仍保留明细行勾选。订单评审下推销售订单、需求下推需求计算去掉纯汇总确认窗。',
   'pages.dashboard.updateLog.entries.purchase-invoice-pull-direct-form-r03.title':
     '采购发票取单后直接进入填写弹窗',
   'pages.dashboard.updateLog.entries.purchase-invoice-pull-direct-form-r03.description':
@@ -24364,7 +24400,9 @@ export default {
   'app.kuaicaiwu.receivable.selectSource': '请选择{{label}}',
   'app.kuaicaiwu.receivable.amountRequired': '请输入应收金额',
   'app.kuaicaiwu.receivable.pullFormValidationFailed': '请完善应收金额、到期日等必填项后再提交',
-  'app.kuaicaiwu.receivable.pullPreviewIncomplete': '预览数据未就绪，请关闭弹窗后重试',
+  'app.kuaicaiwu.receivable.pullFormTitle': '填写应收单信息',
+  'app.kuaicaiwu.receivable.pullPreviewLoading': '正在加载应收信息…',
+  'app.kuaicaiwu.receivable.pullPreviewIncomplete': '应收数据未就绪，请关闭弹窗后重试',
   'app.kuaicaiwu.receivable.pullPreviewBlocked': '当前源单不可创建应收单',
   'app.kuaicaiwu.receivable.pull.sameCustomerRequired': '多选出库单须为同一客户',
   'app.kuaicaiwu.receivable.pullNoReceivableAmount': '源单无可应收金额',
@@ -24504,7 +24542,9 @@ export default {
   'app.kuaicaiwu.payable.selectSource': '请选择{{label}}',
   'app.kuaicaiwu.payable.amountRequired': '请输入应付金额',
   'app.kuaicaiwu.payable.pullFormValidationFailed': '请完善应付金额、到期日等必填项后再提交',
-  'app.kuaicaiwu.payable.pullPreviewIncomplete': '预览数据未就绪，请关闭弹窗后重试',
+  'app.kuaicaiwu.payable.pullFormTitle': '填写应付单信息',
+  'app.kuaicaiwu.payable.pullPreviewLoading': '正在加载应付信息…',
+  'app.kuaicaiwu.payable.pullPreviewIncomplete': '应付数据未就绪，请关闭弹窗后重试',
   'app.kuaicaiwu.payable.pullPreviewBlocked': '当前源单不可创建应付单',
   'app.kuaicaiwu.payable.pullNoPayableAmount': '源单无可应付金额',
   'app.kuaicaiwu.payable.pullExceedMax': '应付金额不能超过可应付金额 ¥{{max}}',
@@ -24605,6 +24645,10 @@ export default {
   'app.kuaicaiwu.receipt.pullExceedMax': '收款金额不能超过可收款金额 {{max}}',
   'app.kuaicaiwu.receipt.amountRequired': '收款金额必须大于 0',
   'app.kuaicaiwu.receipt.pullCreateSuccess': '已创建{{target}}（草稿），请确认后正式入账',
+  'app.kuaicaiwu.receipt.pullFormTitle': '填写收款单信息',
+  'app.kuaicaiwu.receipt.pullPreviewLoading': '正在加载收款信息…',
+  'app.kuaicaiwu.receipt.pullPreviewBlocked': '当前源单不可创建收款单',
+  'app.kuaicaiwu.receipt.pullNoReceivableAmount': '源单无可收款金额',
   'app.kuaicaiwu.receipt.loadSourceFailed': '加载来源单失败',
   'app.kuaicaiwu.receiptRefund.confirmAction': '确认退款',
   'app.kuaicaiwu.receiptRefund.voidAction': '作废',
@@ -24626,6 +24670,9 @@ export default {
   'app.kuaicaiwu.receiptRefund.pullSearchPlaceholder': '按收款单号/客户搜索',
   'app.kuaicaiwu.receiptRefund.pullModalTitle': '选择源收款单',
   'app.kuaicaiwu.receiptRefund.pullPreviewTitle': '创建收款退款',
+  'app.kuaicaiwu.receiptRefund.pullPreviewLoading': '正在加载退款信息…',
+  'app.kuaicaiwu.receiptRefund.pullPreviewBlocked': '当前源单不可创建收款退款',
+  'app.kuaicaiwu.receiptRefund.pullNoRefundableAmount': '源单无可退金额',
   'app.kuaicaiwu.receiptRefund.pullCreateSubmit': '创建退款',
   'app.kuaicaiwu.receiptRefund.pullCol.sourceCode': '源收款单号',
   'app.kuaicaiwu.receiptRefund.pullCol.docAmount': '收款金额',
@@ -24828,6 +24875,10 @@ export default {
   'app.kuaicaiwu.payment.sameSupplierRequired': '多笔一起付款须为同一供应商',
   'app.kuaicaiwu.payment.pullExceedMax': '付款金额不能超过可付款金额 {{max}}',
   'app.kuaicaiwu.payment.pullCreateSuccess': '已创建{{target}}（草稿），请确认后正式入账',
+  'app.kuaicaiwu.payment.pullFormTitle': '填写付款单信息',
+  'app.kuaicaiwu.payment.pullPreviewLoading': '正在加载付款信息…',
+  'app.kuaicaiwu.payment.pullPreviewBlocked': '当前源单不可创建付款单',
+  'app.kuaicaiwu.payment.pullNoPayableAmount': '源单无可付款金额',
   'app.kuaicaiwu.payment.loadSourceFailed': '加载来源单失败',
   'app.kuaicaiwu.paymentRefund.createTitle': '新建付款退款',
   'app.kuaicaiwu.paymentRefund.pageTitle': '付款退款',
@@ -24840,6 +24891,9 @@ export default {
   'app.kuaicaiwu.paymentRefund.pullSearchPlaceholder': '按付款单号/供应商搜索',
   'app.kuaicaiwu.paymentRefund.pullModalTitle': '选择源付款单',
   'app.kuaicaiwu.paymentRefund.pullPreviewTitle': '创建付款退款',
+  'app.kuaicaiwu.paymentRefund.pullPreviewLoading': '正在加载退款信息…',
+  'app.kuaicaiwu.paymentRefund.pullPreviewBlocked': '当前源单不可创建付款退款',
+  'app.kuaicaiwu.paymentRefund.pullNoRefundableAmount': '源单无可退金额',
   'app.kuaicaiwu.paymentRefund.pullCreateSubmit': '创建退款',
   'app.kuaicaiwu.paymentRefund.pullCol.sourceCode': '源付款单号',
   'app.kuaicaiwu.paymentRefund.pullCol.docAmount': '付款金额',
@@ -25018,7 +25072,8 @@ export default {
   'app.kuaicaiwu.salesInvoice.form.amountModeIncl': '含税金额',
   'app.kuaicaiwu.salesInvoice.form.amountHintExcl': '折合不含税 ¥{{amount}}',
   'app.kuaicaiwu.salesInvoice.form.amountHintIncl': '折合含税 ¥{{amount}}',
-  'app.kuaicaiwu.salesInvoice.pullPreviewIncomplete': '预览数据未就绪，请关闭弹窗后重试',
+  'app.kuaicaiwu.salesInvoice.pullPreviewLoading': '正在加载发票信息…',
+  'app.kuaicaiwu.salesInvoice.pullPreviewIncomplete': '发票数据未就绪，请关闭弹窗后重试',
   'app.kuaicaiwu.salesInvoice.pullPreviewBlocked': '当前源单不可创建销售发票',
   'app.kuaicaiwu.salesInvoice.pullNoInvoiceableAmount': '源单无可开票金额',
   'app.kuaicaiwu.salesInvoice.pullCreateSuccess': '已创建{{target}}',
@@ -49977,6 +50032,8 @@ export default {
     '确定要从该需求创建需求计算吗？创建后将生成需求计算任务。',
   'app.kuaizhizao.demandManagement.pushSuccess': '已创建需求计算',
   'app.kuaizhizao.demandManagement.pushToMrp': '从需求创建需求计算',
+  'app.kuaizhizao.demandManagement.pushPreviewLoading': '正在校验可下推明细…',
+  'app.kuaizhizao.demandManagement.pushPreviewBlocked': '当前需求不可下推需求计算',
   'app.kuaizhizao.demandManagement.pushPreviewFailed': '加载下推预览失败',
   'app.kuaizhizao.demandManagement.pushPreviewSelectAtLeastOne': '请至少选择一条可下推明细',
   'app.kuaizhizao.demandManagement.pushPreviewRequiresAllLines': '需求须整单下推，请确认全部可下推明细',

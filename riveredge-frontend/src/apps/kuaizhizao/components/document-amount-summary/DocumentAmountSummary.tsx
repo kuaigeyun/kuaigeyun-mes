@@ -11,6 +11,7 @@ import {
   computePurchaseDocumentTotals,
   computeSalesDocumentTotals,
   formatDocumentMoneyYuan,
+  normalizeDocumentFormPriceType,
   type DocumentGoodsTotals,
   type DocumentTotalsWithDiscount,
   type PurchaseDocumentTotals,
@@ -539,7 +540,10 @@ export const DocumentAmountSummary: React.FC<DocumentAmountSummaryProps> = ({
 
   const items = itemsProp ?? normalizeFormListItems(getFieldValue?.('items'));
   const feeDetails = feeDetailsProp ?? normalizeFormListItems(getFieldValue?.('fee_details'));
-  const priceType = (priceTypeProp ?? getFieldValue?.('price_type') ?? 'tax_exclusive') as string;
+  const priceType = normalizeDocumentFormPriceType(
+    priceTypeProp ?? getFieldValue?.('price_type'),
+    variant === 'purchase' ? 'purchase' : 'sales',
+  );
   const showDiscount =
     showDiscountProp ?? (variant === 'lines' || variant === 'sales');
   const discountAmount = showDiscount

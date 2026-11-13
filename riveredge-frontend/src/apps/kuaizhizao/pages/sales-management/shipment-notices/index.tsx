@@ -15,12 +15,12 @@ import { UniWorkflowActions } from '../../../../../components/uni-workflow-actio
 import { createListAuditPhaseColumn } from '../shared/listAuditPhaseColumn';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useDocumentHighlightDeepLink } from '../../../../../hooks/useDocumentHighlightDeepLink';
 import { LinkedDocumentCode } from '../../../../../components/linked-document-code';
 import { ActionType, ProColumns, ProDescriptionsItemProps, ProForm, ProFormText, ProFormDatePicker, ProFormTextArea, ProFormItem, ProFormInstance } from '@ant-design/pro-components';
 import { App, Button, Space, Modal, Table, Form as AntForm, Select, InputNumber, Input, Row, Col, Typography, Dropdown, Spin, Empty, Descriptions, Alert } from 'antd';
-import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, SendOutlined, AppstoreAddOutlined, ImportOutlined, MoreOutlined, DownOutlined, PrinterOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, SendOutlined, AppstoreAddOutlined, ImportOutlined, MoreOutlined, DownOutlined, PrinterOutlined } from '@ant-design/icons';
 import { theme as AntdTheme } from 'antd';
 import dayjs from 'dayjs';
 import { UniTable, readPersistedUniTableViewType, type UniTableRequestMeta } from '../../../../../components/uni-table';
@@ -64,12 +64,24 @@ import type { Material } from '../../../../master-data/types/material';
 import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { DocumentAmountSummaryWatch } from '../../../components/document-amount-summary/DocumentAmountSummary';
+import { computeSimpleDocumentLineTotal } from '../../../utils/documentLineAmounts';
 import {
   documentCurrencyTitleVars,
   resolveDocumentCurrencyInputPrefix,
 } from '../../../utils/documentCurrencyDisplay';
 import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-select';
-import { ListPageTemplate, DetailDrawerTemplate, FormModalTemplate, DRAWER_CONFIG, MODAL_CONFIG,   useDetailDrawerDescriptionItems } from '../../../../../components/layout-templates';
+import {
+  ListPageTemplate,
+  DetailDrawerTemplate,
+  DRAWER_CONFIG,
+  MODAL_CONFIG,
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  useDetailDrawerDescriptionItems,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
@@ -151,6 +163,9 @@ import {
 } from '../../../../../utils/referenceDisplay';
 
 const SHIPMENT_NOTICE_RESOURCE = 'kuaizhizao:shipment-notice';
+const SHIPMENT_NOTICE_LIST_PATH = '/apps/kuaizhizao/sales-management/shipment-notices';
+const SHIPMENT_NOTICE_CREATE_PATH = `${SHIPMENT_NOTICE_LIST_PATH}/new`;
+const shipmentNoticeEditPath = (id: number) => `${SHIPMENT_NOTICE_LIST_PATH}/${id}/edit`;
 const SHIPMENT_NOTICE_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_shipment_notices';
 
 interface ShipmentNoticeDetail extends ShipmentNotice {
@@ -209,6 +224,17 @@ const ShipmentNoticesPage: React.FC = () => {
     [t, i18n.language, materialUnitImportOptions],
   );
   const navigate = useNavigate();
+  const location = useLocation();
+  const isCreatePage = location.pathname.endsWith('/shipment-notices/new');
+  const editRouteMatch = location.pathname.match(/\/shipment-notices\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveShipmentNoticeFormPage = useLeaveFormTab(SHIPMENT_NOTICE_LIST_PATH);
+  const formPageInitKeyRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const pendingCreateFormValuesRef = useRef<Record<string, unknown> | null>(null);
+  const pendingListImportRowsRef = useRef<unknown[][] | null>(null);
   const salesOrderEntityName = t('app.kuaizhizao.salesOrder.entityName');
   const shipmentNoticeEntityName = t('app.kuaizhizao.shipmentNotice.entityName');
   const statusMap = useMemo(
@@ -268,15 +294,11 @@ const ShipmentNoticesPage: React.FC = () => {
     trackingRefreshKey,
   );
 
-  const [createModalVisible, setCreateModalVisible] = useState(false);
-  const [editModalVisible, setEditModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingBusinessStatus, setEditingBusinessStatus] = useState('待发货');
   const [editingReviewStatus, setEditingReviewStatus] = useState('草稿');
   const createFormRef = useRef<any>(null);
   const editFormRef = useRef<any>(null);
-  const [pendingCreateFormValues, setPendingCreateFormValues] = useState<Record<string, any> | null>(null);
-  const [pendingEditFormValues, setPendingEditFormValues] = useState<Record<string, any> | null>(null);
   const createCommitAfterSaveRef = useRef(false);
   const editCommitAfterSaveRef = useRef(false);
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
@@ -442,8 +464,6 @@ const ShipmentNoticesPage: React.FC = () => {
     return { submitItems, auditItems };
   }, [invalidateMenuBadgeCounts, messageApi, selectedNoticesForBatch, shipmentNoticePerms, t]);
 
-  const isFormPage = createModalVisible || editModalVisible;
-
   const {
     customFields: shipmentNoticeFormCustomFields,
     customFieldValues: shipmentNoticeFormCustomFieldValues,
@@ -454,7 +474,7 @@ const ShipmentNoticesPage: React.FC = () => {
   } = useCustomFields({
     tableName: SHIPMENT_NOTICE_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: createModalVisible || editModalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -921,42 +941,55 @@ const ShipmentNoticesPage: React.FC = () => {
     useCallback((id: number) => handleDetail({ id }), [messageApi, t]),
   );
 
-  const handleEdit = async (record: ShipmentNotice) => {
-    try {
-      const detail = await shipmentNoticeApi.get(record.id!.toString()) as ShipmentNoticeDetail;
-      const itemsForm = (detail.items || []).map((it: any) => ({
-        material_id: it.material_id,
-        material_code: it.material_code || '',
-        material_name: it.material_name || '',
-        material_spec: it.material_spec || '',
-        material_unit: it.material_unit || '',
-        notice_quantity: Number(it.notice_quantity) || 0,
-        unit_price: Number(it.unit_price) || 0,
-      }));
-      setPendingEditFormValues({
-        sales_order_id: detail.sales_order_id,
-        sales_order_code: detail.sales_order_code,
-        customer_id: detail.customer_id,
-        customer_name: detail.customer_name,
-        customer_contact: detail.customer_contact,
-        customer_phone: detail.customer_phone,
-        warehouse_id: detail.warehouse_id,
-        warehouse_name: detail.warehouse_name,
-        planned_ship_date: detail.planned_ship_date ? dayjs(detail.planned_ship_date) : undefined,
-        shipping_address: detail.shipping_address,
-        currency_code: String((detail as any).currency_code || 'CNY').trim().toUpperCase() || 'CNY',
-        exchange_rate: Number((detail as any).exchange_rate ?? 1) || 1,
-        notes: detail.notes,
-        attachments: mapAttachmentsToUploadList(detail.attachments),
-        items: itemsForm.length ? itemsForm : [defaultNoticeItem],
-      });
-      setEditingId(record.id!);
-      setEditingBusinessStatus(String(detail.status || '待发货'));
-      setEditingReviewStatus(String(detail.review_status || '草稿'));
-      setEditModalVisible(true);
-    } catch {
-      messageApi.error(t('app.kuaizhizao.shipmentNotice.loadDetailFailed'));
-    }
+  const loadShipmentNoticeEditForm = useCallback(
+    async (id: number) => {
+      setFormPageLoading(true);
+      try {
+        const detail = (await shipmentNoticeApi.get(String(id))) as ShipmentNoticeDetail;
+        const itemsForm = (detail.items || []).map((it: ShipmentNoticeItem) => ({
+          material_id: it.material_id,
+          material_code: it.material_code || '',
+          material_name: it.material_name || '',
+          material_spec: it.material_spec || '',
+          material_unit: it.material_unit || '',
+          notice_quantity: Number(it.notice_quantity) || 0,
+          unit_price: Number(it.unit_price) || 0,
+        }));
+        setEditingId(id);
+        setEditingBusinessStatus(String(detail.status || '待发货'));
+        setEditingReviewStatus(String(detail.review_status || '草稿'));
+        editFormRef.current?.resetFields();
+        editFormRef.current?.setFieldsValue({
+          sales_order_id: detail.sales_order_id,
+          sales_order_code: detail.sales_order_code,
+          customer_id: detail.customer_id,
+          customer_name: detail.customer_name,
+          customer_contact: detail.customer_contact,
+          customer_phone: detail.customer_phone,
+          warehouse_id: detail.warehouse_id,
+          warehouse_name: detail.warehouse_name,
+          planned_ship_date: detail.planned_ship_date ? dayjs(detail.planned_ship_date) : undefined,
+          shipping_address: detail.shipping_address,
+          currency_code: String((detail as { currency_code?: string }).currency_code || 'CNY').trim().toUpperCase() || 'CNY',
+          exchange_rate: Number((detail as { exchange_rate?: number }).exchange_rate ?? 1) || 1,
+          notes: detail.notes,
+          attachments: mapAttachmentsToUploadList(detail.attachments),
+          items: itemsForm.length ? itemsForm : [defaultNoticeItem],
+        });
+        const fieldFormValues = await loadShipmentNoticeFormFieldValues(id);
+        editFormRef.current?.setFieldsValue(fieldFormValues);
+      } catch {
+        messageApi.error(t('app.kuaizhizao.shipmentNotice.loadDetailFailed'));
+        leaveShipmentNoticeFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    },
+    [defaultNoticeItem, leaveShipmentNoticeFormPage, loadShipmentNoticeFormFieldValues, messageApi, t],
+  );
+
+  const handleEdit = (record: ShipmentNotice) => {
+    if (record.id) navigate(shipmentNoticeEditPath(record.id));
   };
 
   const handleCopySelectedShipmentNotice = useCallback(async () => {
@@ -985,7 +1018,7 @@ const ShipmentNoticesPage: React.FC = () => {
         setPreviewCode(noticeCode || null);
       }
       const items = Array.isArray(detail.items) ? detail.items : [];
-      setPendingCreateFormValues({
+      pendingCreateFormValuesRef.current = {
         notice_code: noticeCode,
         sales_order_id: detail.sales_order_id,
         sales_order_code: detail.sales_order_code,
@@ -1012,9 +1045,9 @@ const ShipmentNoticesPage: React.FC = () => {
               sales_order_item_id: it.sales_order_item_id,
             }))
           : [defaultNoticeItem],
-      });
-      setEditingId(null);
-      setCreateModalVisible(true);
+      };
+      formPageInitKeyRef.current = null;
+      navigate(SHIPMENT_NOTICE_CREATE_PATH);
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.shipmentNotice.loadDetailFailed')));
     }
@@ -1180,40 +1213,9 @@ const ShipmentNoticesPage: React.FC = () => {
     }
   };
 
-  const handleCreate = async () => {
-    setPreviewCode(null);
-    setEffectiveRuleCode(null);
-    setEditingId(null);
-    setCreateModalVisible(true);
-    setTimeout(() => {
-      createFormRef.current?.setFieldsValue({ items: [defaultNoticeItem] });
-    }, 100);
-    let ruleCode = getPageRuleCode('kuaizhizao-shipment-notice');
-    let autoGenerate = isAutoGenerateEnabled('kuaizhizao-shipment-notice');
-    try {
-      const pageConfig = await getCodeRulePageConfig('kuaizhizao-shipment-notice');
-      if (pageConfig?.ruleCode) {
-        ruleCode = pageConfig.ruleCode;
-        autoGenerate = !!pageConfig.autoGenerate;
-      }
-    } catch {}
-    if (autoGenerate && ruleCode) {
-      setEffectiveRuleCode(ruleCode);
-      testGenerateCode({ rule_code: ruleCode })
-        .then((res) => {
-          const preview = res.code;
-          setPreviewCode(preview ?? null);
-          setTimeout(() => {
-            createFormRef.current?.setFieldsValue({ notice_code: preview ?? '', items: [defaultNoticeItem] });
-          }, 100);
-        })
-        .catch((e) => {
-          console.warn(t('app.kuaizhizao.shipmentNotice.codePreviewFailed'), e);
-          setPreviewCode(null);
-        });
-    } else {
-      setPreviewCode(null);
-    }
+  const handleCreate = () => {
+    pendingCreateFormValuesRef.current = null;
+    navigate(SHIPMENT_NOTICE_CREATE_PATH);
   };
 
   const isPullLineSelectable = useCallback(
@@ -1442,6 +1444,10 @@ const ShipmentNoticesPage: React.FC = () => {
       ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
       notice_quantity: Number(it.notice_quantity) || 0,
       unit_price: Number(it.unit_price) || 0,
+      total_amount: computeSimpleDocumentLineTotal(
+        Number(it.notice_quantity) || 0,
+        Number(it.unit_price) || 0,
+      ),
       ...(it.sales_order_item_id != null && Number(it.sales_order_item_id) > 0
         ? { sales_order_item_id: Number(it.sales_order_item_id) }
         : {}),
@@ -1510,7 +1516,7 @@ const ShipmentNoticesPage: React.FC = () => {
           setEditingId(createdId);
           setEditingBusinessStatus('待发货');
           setEditingReviewStatus('草稿');
-          setPendingEditFormValues({
+          editFormRef.current?.setFieldsValue({
             sales_order_id: values.sales_order_id,
             sales_order_code: values.sales_order_code,
             customer_id: values.customer_id,
@@ -1527,8 +1533,8 @@ const ShipmentNoticesPage: React.FC = () => {
             attachments: normalizeDocumentAttachments(values.attachments),
             items: validItems,
           });
-          setCreateModalVisible(false);
-          setEditModalVisible(true);
+          formPageInitKeyRef.current = null;
+          navigate(shipmentNoticeEditPath(createdId));
           messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
           actionRef.current?.reload();
           return;
@@ -1537,13 +1543,11 @@ const ShipmentNoticesPage: React.FC = () => {
       } else {
         messageApi.success(t('common.createSuccess'));
       }
-      setCreateModalVisible(false);
-      setPendingCreateFormValues(null);
       setEffectiveRuleCode(null);
       resetShipmentNoticeFormFieldValues();
       invalidateMenuBadgeCounts();
-
       actionRef.current?.reload();
+      leaveShipmentNoticeFormPage();
     } catch (error: any) {
       messageApi.error(error.message || t('common.createFailed'));
       throw error;
@@ -1551,13 +1555,14 @@ const ShipmentNoticesPage: React.FC = () => {
   };
 
   const handleEditSubmit = async (values: any) => {
-    if (!editingId) return;
+    const saveId = editingId ?? editRouteId;
+    if (!saveId) return;
     const shouldCommit = editCommitAfterSaveRef.current;
     editCommitAfterSaveRef.current = false;
     const { customData, standardValues } = extractShipmentNoticeFormValues(values, editFormRef.current);
     const cust = customerList.find((c: any) => (c.id ?? c.customer_id) === (standardValues.customer_id ?? values.customer_id));
     try {
-      await shipmentNoticeApi.update(editingId.toString(), {
+      await shipmentNoticeApi.update(String(saveId), {
         customer_id: standardValues.customer_id ?? values.customer_id,
         customer_name: cust?.name || cust?.customer_name || values.customer_name,
         customer_contact: standardValues.customer_contact ?? values.customer_contact,
@@ -1572,13 +1577,13 @@ const ShipmentNoticesPage: React.FC = () => {
         attachments: normalizeDocumentAttachments(standardValues.attachments ?? values.attachments),
       });
       try {
-        await saveShipmentNoticeCustomFieldValues(editingId, customData);
+        await saveShipmentNoticeCustomFieldValues(saveId, customData);
       } catch {
         messageApi.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
       }
       if (shouldCommit) {
         try {
-          await shipmentNoticeApi.commit(editingId);
+          await shipmentNoticeApi.commit(saveId);
         } catch (error: unknown) {
           messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
           actionRef.current?.reload();
@@ -1588,11 +1593,10 @@ const ShipmentNoticesPage: React.FC = () => {
       } else {
         messageApi.success(t('common.updateSuccess'));
       }
-      setEditModalVisible(false);
       resetShipmentNoticeFormFieldValues();
       invalidateMenuBadgeCounts();
-
       actionRef.current?.reload();
+      leaveShipmentNoticeFormPage();
     } catch (error: any) {
       messageApi.error(error.message || t('common.updateFailed'));
       throw error;
@@ -1657,20 +1661,91 @@ const ShipmentNoticesPage: React.FC = () => {
     messageApi.success(t('app.kuaizhizao.shipmentNotice.importSuccessCount', { count: items.length }));
   };
 
+  const initShipmentNoticeCreateForm = useCallback(async () => {
+    setEditingId(null);
+    createFormRef.current?.resetFields();
+    resetShipmentNoticeFormFieldValues();
+    const pending = pendingCreateFormValuesRef.current;
+    if (pending) {
+      pendingCreateFormValuesRef.current = null;
+      createFormRef.current?.setFieldsValue(pending);
+      const importRows = pendingListImportRowsRef.current;
+      if (importRows) {
+        pendingListImportRowsRef.current = null;
+        await applyExcelRowsToNoticeForm(importRows);
+      }
+      return;
+    }
+    setPreviewCode(null);
+    setEffectiveRuleCode(null);
+    let ruleCode = getPageRuleCode('kuaizhizao-shipment-notice');
+    let autoGenerate = isAutoGenerateEnabled('kuaizhizao-shipment-notice');
+    try {
+      const pageConfig = await getCodeRulePageConfig('kuaizhizao-shipment-notice');
+      if (pageConfig?.ruleCode) {
+        ruleCode = pageConfig.ruleCode;
+        autoGenerate = !!pageConfig.autoGenerate;
+      }
+    } catch {
+      /* 编号规则读取失败时仍打开表单 */
+    }
+    let noticeCode = '';
+    if (autoGenerate && ruleCode) {
+      setEffectiveRuleCode(ruleCode);
+      try {
+        const preview = await testGenerateCode({ rule_code: ruleCode });
+        noticeCode = preview.code ?? '';
+        setPreviewCode(noticeCode || null);
+      } catch (e) {
+        console.warn(t('app.kuaizhizao.shipmentNotice.codePreviewFailed'), e);
+        setPreviewCode(null);
+      }
+    }
+    createFormRef.current?.setFieldsValue({
+      notice_code: noticeCode,
+      items: [defaultNoticeItem],
+    });
+    const importRows = pendingListImportRowsRef.current;
+    if (importRows) {
+      pendingListImportRowsRef.current = null;
+      await applyExcelRowsToNoticeForm(importRows);
+    }
+  }, [applyExcelRowsToNoticeForm, defaultNoticeItem, resetShipmentNoticeFormFieldValues, t]);
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitKeyRef.current = null;
+      return;
+    }
+    const initKey = isCreatePage ? 'create' : `edit-${editRouteId}`;
+    if (formPageInitKeyRef.current === initKey) return;
+    formPageInitKeyRef.current = initKey;
+    if (isCreatePage) {
+      void initShipmentNoticeCreateForm();
+    } else if (editRouteId != null) {
+      void loadShipmentNoticeEditForm(editRouteId);
+    }
+  }, [
+    editRouteId,
+    initShipmentNoticeCreateForm,
+    isCreatePage,
+    isFormPage,
+    loadShipmentNoticeEditForm,
+  ]);
+
   const handleFormLineImport = (data: any[][]) => {
     void applyExcelRowsToNoticeForm(data);
   };
 
   /** 列表工具栏导入：打开新建弹窗并写入明细（与 UniTable 内置导入弹窗配合） */
   const handleListToolbarImport = (data: any[][]) => {
-    if (editModalVisible) {
+    if (isFormPage && isEditPage) {
       messageApi.warning(t('app.kuaizhizao.shipmentNotice.closeEditBeforeImport'));
       return;
     }
-    setCreateModalVisible(true);
-    window.setTimeout(() => {
-      void applyExcelRowsToNoticeForm(data);
-    }, 150);
+    pendingListImportRowsRef.current = data;
+    formPageInitKeyRef.current = null;
+    navigate(SHIPMENT_NOTICE_CREATE_PATH);
   };
 
   const renderCreateForm = () => (
@@ -2024,6 +2099,104 @@ const ShipmentNoticesPage: React.FC = () => {
         }}
       />
     ) : undefined;
+
+  const shipmentNoticeCanCommitEdit =
+    isCreatePage
+    || (['待发货'].includes(String(editingBusinessStatus ?? '').trim())
+      && ['', '草稿', 'draft', 'DRAFT', '已驳回', '审核驳回', 'rejected'].includes(
+        String(editingReviewStatus ?? '').trim(),
+      ));
+
+  const triggerShipmentNoticeCommit = useCallback(() => {
+    if (isCreatePage) {
+      createCommitAfterSaveRef.current = true;
+      void createFormRef.current?.submit?.();
+      return;
+    }
+    editCommitAfterSaveRef.current = true;
+    void editFormRef.current?.submit?.();
+  }, [isCreatePage]);
+
+  const submitShipmentNoticeForm = useCallback(() => {
+    if (isCreatePage) {
+      void createFormRef.current?.submit?.();
+      return;
+    }
+    void editFormRef.current?.submit?.();
+  }, [isCreatePage]);
+
+  useSubmitShortcut(submitShipmentNoticeForm, isFormPage);
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout
+          header={
+            <>
+              <Space align="center" size={8}>
+                <Button
+                  type="text"
+                  icon={<ArrowLeftOutlined />}
+                  aria-label={t('common.back')}
+                  onClick={leaveShipmentNoticeFormPage}
+                />
+                <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+                  {isCreatePage
+                    ? t('app.kuaizhizao.shipmentNotice.create')
+                    : t('app.kuaizhizao.shipmentNotice.edit')}
+                </Typography.Title>
+              </Space>
+              <DocumentFormPageHeaderActions
+                onCancel={leaveShipmentNoticeFormPage}
+                onSaveDraft={submitShipmentNoticeForm}
+                onPrimarySubmit={submitShipmentNoticeForm}
+                isCreatePage={isCreatePage}
+                showSaveDraft={false}
+                canSubmitAfterSave={false}
+                showCommitSubmit={shipmentNoticeCanCommitEdit}
+                onCommitSubmit={triggerShipmentNoticeCommit}
+              />
+            </>
+          }
+        >
+          <Spin spinning={formPageLoading}>
+            <ProForm
+              formRef={isCreatePage ? createFormRef : editFormRef}
+              layout="vertical"
+              submitter={false}
+              initialValues={isCreatePage ? { items: [defaultNoticeItem] } : undefined}
+              onFinish={isCreatePage ? handleCreateSubmit : handleEditSubmit}
+            >
+              {isCreatePage ? renderCreateForm() : renderEditForm()}
+            </ProForm>
+          </Spin>
+        </DocumentFormPageLayout>
+        {isCreatePage ? (
+          <>
+            <UniMaterialBatchPicker
+              open={materialPickerOpen}
+              onCancel={() => setMaterialPickerOpen(false)}
+              onConfirm={(selected) => {
+                appendShipmentNoticeItemsFromMaterials(selected);
+                setMaterialPickerOpen(false);
+              }}
+            />
+            <Suspense fallback={null}>
+              <LazyUniImport
+                visible={importVisible}
+                onCancel={() => setImportVisible(false)}
+                onConfirm={handleFormLineImport}
+                title={t('app.kuaizhizao.shipmentNotice.importItemsTitle')}
+                headers={noticeItemImportTemplate.importHeaders}
+                exampleRow={noticeItemImportTemplate.importExampleRow}
+                columnOptions={noticeItemImportTemplate.importColumnOptions}
+              />
+            </Suspense>
+          </>
+        ) : null}
+      </>
+    );
+  }
 
   return (
     <>
@@ -2489,85 +2662,6 @@ const ShipmentNoticesPage: React.FC = () => {
         }
       />
 
-      <FormModalTemplate
-        title={t('app.kuaizhizao.shipmentNotice.create')}
-        open={createModalVisible}
-        onClose={() => {
-          createCommitAfterSaveRef.current = false;
-          setPendingCreateFormValues(null);
-          setCreateModalVisible(false);
-          setEffectiveRuleCode(null);
-          resetShipmentNoticeFormFieldValues();
-        }}
-        afterOpenChange={(open) => {
-          if (open && pendingCreateFormValues) {
-            createFormRef.current?.setFieldsValue(pendingCreateFormValues);
-          }
-        }}
-        extraFooterAfter={
-          <Button
-            onClick={() => {
-              createCommitAfterSaveRef.current = true;
-              void createFormRef.current?.submit?.();
-            }}
-          >
-            {t('common.submit')}
-          </Button>
-        }
-        formRef={createFormRef}
-        onFinish={handleCreateSubmit}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        grid={false}
-        initialValues={{ items: [defaultNoticeItem] }}
-      >
-        {renderCreateForm()}
-      </FormModalTemplate>
-
-      <FormModalTemplate
-        title={t('app.kuaizhizao.shipmentNotice.edit')}
-        open={editModalVisible}
-        onClose={() => {
-          editCommitAfterSaveRef.current = false;
-          setEditModalVisible(false);
-          resetShipmentNoticeFormFieldValues();
-        }}
-        extraFooterAfter={
-          ['待发货'].includes(editingBusinessStatus.trim())
-          && ['', '草稿', 'draft', 'DRAFT', '已驳回', '审核驳回', 'rejected'].includes(editingReviewStatus.trim()) ? (
-            <Button
-              onClick={() => {
-                editCommitAfterSaveRef.current = true;
-                void editFormRef.current?.submit?.();
-              }}
-            >
-              {t('common.submit')}
-            </Button>
-          ) : null
-        }
-        afterOpenChange={(open) => {
-          if (open && pendingEditFormValues) {
-            editFormRef.current?.setFieldsValue(pendingEditFormValues);
-            if (editingId != null) {
-              void loadShipmentNoticeFormFieldValues(editingId).then((fieldFormValues) => {
-                editFormRef.current?.setFieldsValue(fieldFormValues);
-              });
-            }
-            return;
-          }
-          if (!open) {
-            setPendingEditFormValues(null);
-            editFormRef.current?.resetFields?.();
-            resetShipmentNoticeFormFieldValues();
-          }
-        }}
-        formRef={editFormRef}
-        onFinish={handleEditSubmit}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        grid={false}
-      >
-        {renderEditForm()}
-      </FormModalTemplate>
-
       <Modal
         title={t('app.kuaizhizao.shipmentNotice.notifyWarehouse')}
         open={notifyPreviewOpen}
@@ -2684,26 +2778,6 @@ const ShipmentNoticesPage: React.FC = () => {
         ) : null}
       </Modal>
 
-      <UniMaterialBatchPicker
-        open={materialPickerOpen}
-        onCancel={() => setMaterialPickerOpen(false)}
-        onConfirm={(selected) => {
-          appendShipmentNoticeItemsFromMaterials(selected);
-          setMaterialPickerOpen(false);
-        }}
-      />
-
-      <Suspense fallback={null}>
-        <LazyUniImport
-          visible={importVisible}
-          onCancel={() => setImportVisible(false)}
-          onConfirm={handleFormLineImport}
-          title={t('app.kuaizhizao.shipmentNotice.importItemsTitle')}
-          headers={noticeItemImportTemplate.importHeaders}
-          exampleRow={noticeItemImportTemplate.importExampleRow}
-        columnOptions={noticeItemImportTemplate.importColumnOptions}
-        />
-      </Suspense>
       {PrintModal}
     </>
   );

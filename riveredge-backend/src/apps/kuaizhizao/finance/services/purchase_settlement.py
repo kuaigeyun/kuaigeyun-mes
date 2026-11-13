@@ -483,8 +483,34 @@ def compute_purchase_receipt_line_settlement_amounts(
         poi_by_id=poi_by_id,
         receipt_line=line,
     )
-    _, tax, gross = compute_tax_from_excluding(line_excl, tax_pct)
-    return line_excl, quantize_money(tax), gross
+    from apps.kuaizhizao.constants.price_type import DEFAULT_PURCHASE_PRICE_TYPE
+    from apps.kuaizhizao.utils.document_line_amounts import calc_document_line_amounts
+
+    display_raw = getattr(line, "display_unit_price", None)
+    has_display = display_raw is not None and Decimal(str(display_raw or 0)) > 0
+    price_type = (
+        "tax_inclusive" if has_display else DEFAULT_PURCHASE_PRICE_TYPE
+    )
+    if price_type == "tax_inclusive" and has_display:
+        excl, tax, gross = calc_document_line_amounts(
+            qty,
+            Decimal(str(display_raw)),
+            tax_pct,
+            "tax_inclusive",
+            amount_places,
+        )
+        return excl, quantize_money(tax), gross
+    if line_total is not None and line_total > 0 and not has_display:
+        _, tax, gross = compute_tax_from_excluding(line_excl, tax_pct)
+        return line_excl, quantize_money(tax), gross
+    excl, tax, gross = calc_document_line_amounts(
+        qty,
+        unit_price,
+        tax_pct,
+        "tax_exclusive",
+        amount_places,
+    )
+    return excl, quantize_money(tax), gross
 
 
 async def sync_purchase_receipt_line_settlement_amounts(

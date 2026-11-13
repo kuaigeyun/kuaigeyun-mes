@@ -12,7 +12,7 @@ import type { TFunction } from 'i18next';
 import { rowActionKind, rowActionCreateRefund } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   paymentRefundService,
   PAYMENT_REFUND_RESOURCE,
@@ -21,6 +21,7 @@ import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormText,
   ProFormDatePicker,
   ProFormTextArea,
@@ -46,7 +47,7 @@ import {
   List,
   theme,
 } from 'antd';
-import { EyeOutlined, CheckCircleOutlined, EditOutlined, PlusOutlined, AppstoreAddOutlined, ImportOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, EyeOutlined, CheckCircleOutlined, EditOutlined, PlusOutlined, AppstoreAddOutlined, ImportOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
   PurchaseDepartmentFormField,
@@ -84,14 +85,18 @@ import {
 import {
   ListPageTemplate,
   DetailDrawerTemplate,
-  FormModalTemplate,
   DetailDrawerActions,
   DetailDrawerSection,
   MODAL_CONFIG,
   DRAWER_CONFIG,
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
   useDetailDrawerDescriptionItems,
   type StatCard,
 } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 const LazyUniImport = lazy(() =>
   import('../../../../../components/uni-import').then((m) => ({ default: m.UniImport })),
 );
@@ -230,6 +235,8 @@ const PURCHASE_RETURN_RESOURCE = 'kuaizhizao:purchase-return';
 
 const PURCHASE_RETURN_LIST_PERSISTENCE_ID =
   'apps.kuaizhizao.pages.purchase-management.purchase-returns-width-v2';
+const PURCHASE_RETURN_LIST_PATH = '/apps/kuaizhizao/purchase-management/purchase-returns';
+const purchaseReturnEditPath = (id: number) => `${PURCHASE_RETURN_LIST_PATH}/${id}/edit`;
 const PURCHASE_RETURN_REFUNDED_STATUSES = new Set(['已退货', 'completed', '已完成', 'RETURNED']);
 
 const isPurchaseReturnRefundEligible = (record: { status?: string; id?: number }) =>
@@ -376,6 +383,16 @@ const PurchaseReturnsPage: React.FC = () => {
   const { message: messageApi, modal: modalApi } = App.useApp();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const isCreatePage = location.pathname.endsWith('/purchase-returns/new');
+  const editRouteMatch = location.pathname.match(/\/purchase-returns\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isFormPage = isCreatePage || isEditPage;
+  const leavePurchaseReturnFormPage = useLeaveFormTab(PURCHASE_RETURN_LIST_PATH);
+  const formPageInitKeyRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const pendingCreateFormValuesRef = useRef<Record<string, unknown> | null>(null);
   const { token } = theme.useToken();
   const purchaseReturnDetailDrawerZIndex = token.zIndexPopupBase;
   const defaultUnit = t('app.kuaizhizao.purchaseReturn.defaultUnit');
@@ -492,10 +509,8 @@ const PurchaseReturnsPage: React.FC = () => {
     [selectedRowKeys],
   );
 
-  const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingDetail, setEditingDetail] = useState<PurchaseReturnDetail | null>(null);
-  const [pendingFormValues, setPendingFormValues] = useState<Record<string, any> | null>(null);
   const [importModalVisible, setImportModalVisible] = useState(false);
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
   const formRef = useRef<ProFormInstance>(null);
@@ -509,7 +524,7 @@ const PurchaseReturnsPage: React.FC = () => {
     extractFormValues: extractPurchaseReturnFormValues,
     saveCustomFieldValues: savePurchaseReturnCustomFieldValues,
     resetFieldValues: resetPurchaseReturnFormFieldValues,
-  } = useCustomFields({ tableName: PURCHASE_RETURN_CUSTOM_FIELD_TABLE, loadWhenOpen: true, open: modalVisible });
+  } = useCustomFields({ tableName: PURCHASE_RETURN_CUSTOM_FIELD_TABLE, loadWhenOpen: true, open: isFormPage });
 
   const {
     customFields: purchaseReturnListCustomFields,
@@ -724,7 +739,7 @@ const PurchaseReturnsPage: React.FC = () => {
   });
 
   useEffect(() => {
-    if (!modalVisible) return;
+    if (!isFormPage) return;
     let cancelled = false;
     (async () => {
       setDictOptionsLoading(true);
@@ -758,7 +773,7 @@ const PurchaseReturnsPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [modalVisible, fallbackReturnReasonOptions, fallbackReturnTypeOptions, fallbackShippingMethodOptions]);
+  }, [isFormPage, fallbackReturnReasonOptions, fallbackReturnTypeOptions, fallbackShippingMethodOptions]);
 
   const [detailDrawerVisible, setDetailDrawerVisible] = useState(false);
   const [returnDetail, setReturnDetail] = useState<PurchaseReturnDetail | null>(null);
@@ -834,16 +849,10 @@ const PurchaseReturnsPage: React.FC = () => {
         }
   };
 
+  // 处理新增
   const handleCreate = () => {
-    setEditingId(null);
-    setEditingDetail(null);
-    resetPurchaseReturnFormFieldValues();
-    resetSelectedWarehouseId();
-    setPendingFormValues({
-      return_time: dayjs(),
-      items: [],
-    });
-    setModalVisible(true);
+    pendingCreateFormValuesRef.current = null;
+    navigate(`${PURCHASE_RETURN_LIST_PATH}/new`);
   };
   useNewShortcut(handleCreate);
   const createButtonLabel = t('app.kuaizhizao.purchaseReturn.create');
@@ -1294,7 +1303,8 @@ const PurchaseReturnsPage: React.FC = () => {
     next.delete('openPull');
     setSearchParams(next, { replace: true });
     if (openCreate === '1') {
-      handleCreate();
+      pendingCreateFormValuesRef.current = null;
+      navigate(`${PURCHASE_RETURN_LIST_PATH}/new`);
       return;
     }
     if (openPull === 'purchase_order') {
@@ -1313,14 +1323,7 @@ const PurchaseReturnsPage: React.FC = () => {
     const next = new URLSearchParams(searchParams);
     next.delete('openEditId');
     setSearchParams(next, { replace: true });
-    void (async () => {
-      try {
-        const detail = (await warehouseApi.purchaseReturn.get(String(id))) as PurchaseReturnDetail;
-        await handleEdit({ ...detail, id: detail.id ?? id } as PurchaseReturn);
-      } catch {
-        messageApi.error(t('app.kuaizhizao.purchaseReturn.loadDetailFailed'));
-      }
-    })();
+    navigate(purchaseReturnEditPath(id));
     // 深链仅首屏消费一次（与 pullPurchaseReceiptId 一致）
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1420,59 +1423,123 @@ const PurchaseReturnsPage: React.FC = () => {
     ],
   );
 
-  const handleEdit = async (record: PurchaseReturn) => {
-    if (record.capabilities?.update?.allowed !== true) {
-      messageApi.warning(t('app.kuaizhizao.purchaseReturn.editOnlyPending'));
+  const handleEdit = (record: PurchaseReturn) => {
+    if (record.id == null) return;
+    navigate(purchaseReturnEditPath(record.id));
+  };
+
+  const loadPurchaseReturnEditForm = useCallback(
+    async (id: number) => {
+      setFormPageLoading(true);
+      try {
+        const detail = (await warehouseApi.purchaseReturn.get(String(id))) as PurchaseReturnDetail;
+        if (detail.capabilities?.update?.allowed !== true) {
+          messageApi.warning(t('app.kuaizhizao.purchaseReturn.editOnlyPending'));
+          leavePurchaseReturnFormPage();
+          return;
+        }
+        setEditingId(id);
+        setEditingDetail(detail);
+        updateSelectedWarehouseId(detail.warehouse_id ?? null);
+        const rt = detail.return_time ? dayjs(detail.return_time) : dayjs();
+        formRef.current?.resetFields?.();
+        formRef.current?.setFieldsValue({
+          supplier_id: detail.supplier_id,
+          supplier_name: detail.supplier_name,
+          department_id: (detail as { department_id?: number | null }).department_id ?? undefined,
+          department_name: (detail as { department_name?: string | null }).department_name ?? undefined,
+          warehouse_id: detail.warehouse_id,
+          warehouse_name: detail.warehouse_name,
+          return_time: rt,
+          return_reason: detail.return_reason,
+          return_type: detail.return_type,
+          replenish: detail.replenish === true,
+          shipping_method: detail.shipping_method,
+          notes: detail.notes,
+          attachments: mapAttachmentsToUploadList(detail.attachments),
+          items: (detail.items || []).map((it) => ({
+            material_id: (it as { material_id?: number }).material_id,
+            material_code: it.material_code,
+            material_name: it.material_name,
+            return_quantity: it.return_quantity,
+            unit_price: it.unit_price,
+            batch_number: it.batch_number,
+            location_code: it.location_code,
+            notes: it.notes,
+            purchase_receipt_item_id: (it as { purchase_receipt_item_id?: number }).purchase_receipt_item_id,
+            material_spec: (it as { material_spec?: string }).material_spec,
+            material_unit: (it as { material_unit?: string }).material_unit ?? t('app.kuaizhizao.purchaseReturn.defaultUnit'),
+            aux_quantity: (it as { aux_quantity?: number }).aux_quantity,
+            aux_unit: (it as { aux_unit?: string }).aux_unit,
+            unit_conversion_rate: (it as { unit_conversion_rate?: number }).unit_conversion_rate,
+          })),
+        });
+        const fieldFormValues = await loadPurchaseReturnFormFieldValues(id);
+        formRef.current?.setFieldsValue(fieldFormValues);
+      } catch {
+        messageApi.error(t('app.kuaizhizao.purchaseReturn.loadDetailFailed'));
+        leavePurchaseReturnFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    },
+    [
+      leavePurchaseReturnFormPage,
+      loadPurchaseReturnFormFieldValues,
+      messageApi,
+      t,
+      updateSelectedWarehouseId,
+    ],
+  );
+
+  const initPurchaseReturnCreateForm = useCallback(() => {
+    setEditingId(null);
+    setEditingDetail(null);
+    resetPurchaseReturnFormFieldValues();
+    resetSelectedWarehouseId();
+    formRef.current?.resetFields?.();
+    const pending = pendingCreateFormValuesRef.current;
+    if (pending) {
+      pendingCreateFormValuesRef.current = null;
+      formRef.current?.setFieldsValue(pending);
+      const warehouseId = pending.warehouse_id;
+      if (warehouseId != null && warehouseId !== '') {
+        updateSelectedWarehouseId(Number(warehouseId));
+      }
       return;
     }
-    try {
-      const detail = (await warehouseApi.purchaseReturn.get(record.id!.toString())) as PurchaseReturnDetail;
-      setEditingId(record.id!);
-      setEditingDetail(detail);
-      updateSelectedWarehouseId(detail.warehouse_id ?? null);
-      setPendingFormValues({
-        supplier_id: detail.supplier_id,
-        supplier_name: detail.supplier_name,
-        department_id: (detail as { department_id?: number | null }).department_id ?? undefined,
-        department_name: (detail as { department_name?: string | null }).department_name ?? undefined,
-        warehouse_id: detail.warehouse_id,
-        warehouse_name: detail.warehouse_name,
-        return_time: detail.return_time ? dayjs(detail.return_time) : dayjs(),
-        return_reason: detail.return_reason,
-        return_type: detail.return_type,
-        replenish: detail.replenish === true,
-        shipping_method: detail.shipping_method,
-        notes: detail.notes,
-        attachments: mapAttachmentsToUploadList(detail.attachments),
-        items: (detail.items || []).map((it) => ({
-          material_id: (it as any).material_id,
-          material_code: it.material_code,
-          material_name: it.material_name,
-          return_quantity: it.return_quantity,
-          unit_price: it.unit_price,
-          batch_number: it.batch_number,
-          location_code: it.location_code,
-          notes: it.notes,
-          purchase_receipt_item_id: (it as any).purchase_receipt_item_id,
-          material_spec: (it as any).material_spec,
-          material_unit: (it as any).material_unit ?? defaultUnit,
-          aux_quantity: (it as any).aux_quantity,
-          aux_unit: (it as any).aux_unit,
-          unit_conversion_rate: (it as any).unit_conversion_rate,
-        })),
-      });
-      if (record.id != null) {
-        window.setTimeout(() => {
-          loadPurchaseReturnFormFieldValues(record.id!).then((fieldFormValues) => {
-            formRef.current?.setFieldsValue(fieldFormValues);
-          });
-        }, 100);
-      }
-      setModalVisible(true);
-    } catch {
-      messageApi.error(t('app.kuaizhizao.purchaseReturn.loadDetailFailed'));
+    formRef.current?.setFieldsValue({
+      return_time: dayjs(),
+      items: [],
+    });
+  }, [
+    resetPurchaseReturnFormFieldValues,
+    resetSelectedWarehouseId,
+    updateSelectedWarehouseId,
+  ]);
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitKeyRef.current = null;
+      return;
     }
-  };
+    const initKey = isCreatePage ? 'create' : `edit:${editRouteId}`;
+    if (formPageInitKeyRef.current === initKey) return;
+    formPageInitKeyRef.current = initKey;
+    if (isCreatePage) {
+      initPurchaseReturnCreateForm();
+      return;
+    }
+    if (editRouteId != null) {
+      void loadPurchaseReturnEditForm(editRouteId);
+    }
+  }, [
+    editRouteId,
+    initPurchaseReturnCreateForm,
+    isCreatePage,
+    isFormPage,
+    loadPurchaseReturnEditForm,
+  ]);
 
   const handleCopySelectedPurchaseReturn = async () => {
     const source = selectedReturnsForBatch.length === 1 ? selectedReturnsForBatch[0] : null;
@@ -1485,7 +1552,7 @@ const PurchaseReturnsPage: React.FC = () => {
       setEditingId(null);
       setEditingDetail(null);
       updateSelectedWarehouseId(detail.warehouse_id ?? null);
-      setPendingFormValues({
+      pendingCreateFormValuesRef.current = {
         supplier_id: detail.supplier_id,
         supplier_name: detail.supplier_name,
         department_id: (detail as { department_id?: number | null }).department_id ?? undefined,
@@ -1513,8 +1580,9 @@ const PurchaseReturnsPage: React.FC = () => {
           aux_unit: (it as { aux_unit?: string }).aux_unit,
           unit_conversion_rate: (it as { unit_conversion_rate?: number }).unit_conversion_rate,
         })),
-      });
-      setModalVisible(true);
+      };
+      formPageInitKeyRef.current = null;
+      navigate(`${PURCHASE_RETURN_LIST_PATH}/new`);
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t('common.loadFailed')));
     }
@@ -1615,8 +1683,9 @@ const PurchaseReturnsPage: React.FC = () => {
         standardValues.return_time && typeof standardValues.return_time.format === 'function'
           ? standardValues.return_time.format('YYYY-MM-DD')
           : standardValues.return_time;
+      const saveId = editingId ?? editRouteId;
       let recordId: number | undefined;
-      if (editingId) {
+      if (saveId) {
         const detail = editingDetail;
         if (!detail || detail.capabilities?.update?.allowed !== true) {
           messageApi.warning(t('app.kuaizhizao.purchaseReturn.editNotAllowed'));
@@ -1627,7 +1696,7 @@ const PurchaseReturnsPage: React.FC = () => {
           resolveDepartmentName,
           standardValues.department_name,
         );
-        await warehouseApi.purchaseReturn.update(editingId.toString(), {
+        await warehouseApi.purchaseReturn.update(String(saveId), {
           supplier_id: standardValues.supplier_id,
           supplier_name: standardValues.supplier_name ?? detail.supplier_name,
           ...departmentPayload,
@@ -1649,7 +1718,7 @@ const PurchaseReturnsPage: React.FC = () => {
           status: detail.status,
           items: itemsPayload,
         });
-        recordId = editingId;
+        recordId = saveId;
         if (!shouldCommit) {
           messageApi.success(t('app.kuaizhizao.purchaseReturn.updateSuccess'));
         }
@@ -1682,21 +1751,23 @@ const PurchaseReturnsPage: React.FC = () => {
           await commitPurchaseReturn(recordId);
         } catch (error: unknown) {
           setEditingId(recordId);
+          formPageInitKeyRef.current = null;
+          navigate(purchaseReturnEditPath(recordId));
           messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
           actionRef.current?.reload();
           return;
         }
         messageApi.success(t('app.kuaizhizao.purchaseReturn.committed'));
       }
-      setModalVisible(false);
       resetPurchaseReturnFormFieldValues();
       setEditingId(null);
       setEditingDetail(null);
-      setPendingFormValues(null);
       resetSelectedWarehouseId();
       invalidatePurchaseReturnStatistics();
       invalidateMenuBadgeCounts();
       actionRef.current?.reload();
+      formPageInitKeyRef.current = null;
+      leavePurchaseReturnFormPage();
     } catch (error: any) {
       messageApi.error(error.message || t('common.operationFailed'));
     }
@@ -2984,6 +3055,278 @@ const PurchaseReturnsPage: React.FC = () => {
       purchaseReturnFormReview,
     );
 
+
+  const submitPurchaseReturnForm = useCallback(() => {
+    void formRef.current?.submit?.();
+  }, []);
+
+  const triggerPurchaseReturnCommit = useCallback(() => {
+    commitAfterSaveRef.current = true;
+    void formRef.current?.submit?.();
+  }, []);
+
+  useSubmitShortcut(submitPurchaseReturnForm, isFormPage);
+
+  const renderPurchaseReturnFormFields = () => (
+    <>
+        <Row gutter={16}>
+          <Col span={8}>
+            <ProFormSelect
+              name="supplier_id"
+              label={t('app.kuaizhizao.purchaseReturn.supplier')}
+              placeholder={t('app.kuaizhizao.purchaseReturn.selectSupplier')}
+              required
+              request={async () => {
+                const list = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.purchaseReturn);
+                return list.map((s) => ({
+                  label: s.name || s.code || t('app.kuaizhizao.purchaseReturn.supplierFallback', { id: s.id }),
+                  value: s.id,
+                }));
+              }}
+              fieldProps={{
+                showSearch: true,
+                optionFilterProp: 'label',
+                onChange: (value, option) => {
+                  formRef.current?.setFieldsValue({ supplier_name: (option as any)?.label ?? '' });
+                  const supplierId = Number(value);
+                  const lineItems = normalizeFormListItems<Record<string, unknown>>(
+                    formRef.current?.getFieldValue('items'),
+                  );
+                  lineItems.forEach((_, idx) => {
+                    void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, idx, {
+                      asOfField: 'return_time',
+                      unitPriceField: 'unit_price',
+                      supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
+                    });
+                  });
+                },
+              }}
+              rules={[{ required: true, message: t('app.kuaizhizao.purchaseReturn.selectSupplier') }]}
+            />
+            <ProFormText name="supplier_name" hidden />
+          </Col>
+          <Col span={8}>
+            <UniWarehouseSelect
+              name="warehouse_id"
+              label={t('app.kuaizhizao.purchaseReturn.returnWarehouse')}
+              placeholder={t('app.kuaizhizao.purchaseReturn.selectWarehouse')}
+              required
+              onChange={(value, wh) => {
+                formRef.current?.setFieldsValue({ warehouse_name: (wh as any)?.name ?? '' });
+                updateSelectedWarehouseId(value);
+              }}
+              rules={[{ required: true, message: t('app.kuaizhizao.purchaseReturn.selectWarehouse') }]}
+            />
+            <ProFormText name="warehouse_name" hidden />
+          </Col>
+          <Col span={8}>
+            <ProFormDatePicker
+              name="return_time"
+              label={t('app.kuaizhizao.purchaseReturn.returnDate')}
+              required
+              fieldProps={{
+                style: { width: '100%' },
+                onChange: () => {
+                  const supplierId = Number(formRef.current?.getFieldValue('supplier_id'));
+                  const lineItems = normalizeFormListItems<Record<string, unknown>>(
+                    formRef.current?.getFieldValue('items'),
+                  );
+                  lineItems.forEach((_, idx) => {
+                    void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, idx, {
+                      asOfField: 'return_time',
+                      unitPriceField: 'unit_price',
+                      supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
+                    });
+                  });
+                },
+              }}
+              initialValue={dayjs()}
+            />
+          </Col>
+        </Row>
+        <Row gutter={16}>
+          <Col span={8}>
+            <PurchaseDepartmentFormField
+              options={departmentOptions}
+              loading={departmentOptionsLoading}
+            />
+          </Col>
+          <Col span={8}>
+            <ProFormSelect
+              name="return_reason"
+              label={t('app.kuaizhizao.purchaseReturn.returnReason')}
+              placeholder={t('app.kuaizhizao.purchaseReturn.selectReturnReason')}
+              options={returnReasonOptions}
+              fieldProps={{ showSearch: true, allowClear: true, loading: dictOptionsLoading }}
+            />
+          </Col>
+          <Col span={8}>
+            <ProFormSelect
+              name="return_type"
+              label={t('app.kuaizhizao.purchaseReturn.returnType')}
+              placeholder={t('app.kuaizhizao.purchaseReturn.selectReturnType')}
+              options={returnTypeOptions}
+              fieldProps={{ showSearch: true, allowClear: true, loading: dictOptionsLoading }}
+            />
+          </Col>
+        </Row>
+        <Row gutter={16}>
+          <Col span={8}>
+            <ProFormSelect
+              name="shipping_method"
+              label={t('app.kuaizhizao.purchaseReturn.shippingMethod')}
+              placeholder={t('app.kuaizhizao.purchaseReturn.selectShippingMethod')}
+              options={shippingMethodOptions}
+              fieldProps={{ showSearch: true, allowClear: true, loading: dictOptionsLoading }}
+            />
+          </Col>
+          <CustomFieldsFormSection
+            customFields={purchaseReturnFormCustomFields}
+            customFieldValues={purchaseReturnFormCustomFieldValues}
+            gridColumns={3}
+            embedInParentRow
+          />
+        </Row>
+
+        <Row gutter={16}>
+          <Col span={8}>
+            <ProFormSelect
+              name="replenish"
+              label={t('app.kuaizhizao.purchaseReturn.replenish')}
+              tooltip={t('app.kuaizhizao.purchaseReturn.replenishHint')}
+              options={[
+                { label: t('common.no'), value: false },
+                { label: t('common.yes'), value: true },
+              ]}
+              initialValue={false}
+              rules={[{ required: true, message: t('app.kuaizhizao.purchaseReturn.replenishRequired') }]}
+            />
+          </Col>
+        </Row>
+
+        <DocumentDetailTableStyles />
+        <UniTableDetail
+          name="items"
+          title={t('app.kuaizhizao.purchaseReturn.itemsTitle')}
+          required
+          requiredMessage={t('app.kuaizhizao.purchaseReturn.itemsRequired')}
+          headerExtra={(
+            <Space size={8}>
+              <Button
+                type="default"
+                icon={<ImportOutlined />}
+                onClick={() => setImportModalVisible(true)}
+              >
+                {t('common.importDetail')}
+              </Button>
+              <Button
+                type="default"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  const items = [...(formRef.current?.getFieldValue('items') ?? [])];
+                  items.push({ return_quantity: 1, unit_price: 0 });
+                  formRef.current?.setFieldsValue({ items });
+                }}
+              >
+                {t('common.addDetail')}
+              </Button>
+              <Button
+                type="default"
+                icon={<AppstoreAddOutlined />}
+                onClick={() => setMaterialPickerOpen(true)}
+              >
+                {t('app.kuaizhizao.common.materialBatchSelect')}
+              </Button>
+            </Space>
+          )}
+          columns={formItemColumns}
+          disabledAdd
+          initialValue={{ return_quantity: 1, unit_price: 0 }}
+          tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
+        />
+
+        <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('app.kuaizhizao.purchaseReturn.notesPlaceholder')} fieldProps={{ rows: 3 }} />
+        <DocumentAttachmentsField category="purchase_return_attachments" />
+    </>
+  );
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout
+          header={
+            <>
+              <Space align="center" size={8}>
+                <Button
+                  type="text"
+                  icon={<ArrowLeftOutlined />}
+                  aria-label={t('common.back')}
+                  onClick={leavePurchaseReturnFormPage}
+                />
+                <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+                  {isCreatePage
+                    ? t('app.kuaizhizao.purchaseReturn.createTitle')
+                    : t('app.kuaizhizao.purchaseReturn.editTitle')}
+                </Typography.Title>
+              </Space>
+              <DocumentFormPageHeaderActions
+                onCancel={leavePurchaseReturnFormPage}
+                onSaveDraft={submitPurchaseReturnForm}
+                onPrimarySubmit={submitPurchaseReturnForm}
+                isCreatePage={isCreatePage}
+                showSaveDraft={false}
+                canSubmitAfterSave={false}
+                showCommitSubmit={purchaseReturnFormCanCommit}
+                onCommitSubmit={triggerPurchaseReturnCommit}
+              />
+            </>
+          }
+        >
+          <Spin spinning={formPageLoading}>
+            <ProForm formRef={formRef} layout="vertical" submitter={false} onFinish={onFinish}>
+              {renderPurchaseReturnFormFields()}
+            </ProForm>
+          </Spin>
+        </DocumentFormPageLayout>
+        <UniMaterialBatchPicker
+          open={materialPickerOpen}
+          onCancel={() => setMaterialPickerOpen(false)}
+          onConfirm={appendItemsFromMaterials}
+        />
+        <Suspense fallback={null}>
+          <LazyUniImport
+            visible={importModalVisible}
+            onCancel={() => setImportModalVisible(false)}
+            onConfirm={handleImport}
+            title={t('app.kuaizhizao.purchaseReturn.importTitle')}
+            headers={[
+              t('app.kuaizhizao.purchaseReturn.import.materialCode'),
+              t('common.unit'),
+              t('app.kuaizhizao.purchaseReturn.import.returnQuantity'),
+              t('app.kuaizhizao.purchaseReturn.import.unitPrice'),
+              t('app.kuaizhizao.purchaseReturn.import.batchNumber'),
+              t('app.kuaizhizao.purchaseReturn.import.location'),
+              t('common.remark'),
+            ]}
+            exampleRow={[
+              'MAT001',
+              pickImportExampleValue(
+                purchaseReturnLineUnitOptions,
+                t('app.kuaizhizao.purchaseReturn.defaultUnit'),
+              ),
+              '10',
+              '99.5',
+              'B001',
+              'A-01',
+              '',
+            ]}
+            columnOptions={purchaseReturnLineImportColumnOptions}
+          />
+        </Suspense>
+      </>
+    );
+  }
+
   return (
     <>
       <ListPageTemplate statCards={statCards}>
@@ -3211,224 +3554,7 @@ const PurchaseReturnsPage: React.FC = () => {
         />
       </ListPageTemplate>
 
-      <FormModalTemplate
-        title={editingId ? t('app.kuaizhizao.purchaseReturn.editTitle') : t('app.kuaizhizao.purchaseReturn.createTitle')}
-        open={modalVisible}
-        onClose={() => {
-          commitAfterSaveRef.current = false;
-          setModalVisible(false);
-          setEditingId(null);
-          setEditingDetail(null);
-          setPendingFormValues(null);
-          resetPurchaseReturnFormFieldValues();
-          resetSelectedWarehouseId();
-        }}
-        extraFooterAfter={
-          purchaseReturnFormCanCommit ? (
-            <Button
-              onClick={() => {
-                commitAfterSaveRef.current = true;
-                void formRef.current?.submit?.();
-              }}
-            >
-              {t('common.submit')}
-            </Button>
-          ) : null
-        }
-        afterOpenChange={(open) => {
-          if (open) {
-            if (pendingFormValues) {
-              formRef.current?.setFieldsValue(pendingFormValues);
-            }
-            return;
-          }
-          formRef.current?.resetFields?.();
-          setPendingFormValues(null);
-          resetSelectedWarehouseId();
-        }}
-        onFinish={onFinish}
-        formRef={formRef}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-      >
-        <Row gutter={16}>
-          <Col span={8}>
-            <ProFormSelect
-              name="supplier_id"
-              label={t('app.kuaizhizao.purchaseReturn.supplier')}
-              placeholder={t('app.kuaizhizao.purchaseReturn.selectSupplier')}
-              required
-              request={async () => {
-                const list = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.purchaseReturn);
-                return list.map((s) => ({
-                  label: s.name || s.code || t('app.kuaizhizao.purchaseReturn.supplierFallback', { id: s.id }),
-                  value: s.id,
-                }));
-              }}
-              fieldProps={{
-                showSearch: true,
-                optionFilterProp: 'label',
-                onChange: (value, option) => {
-                  formRef.current?.setFieldsValue({ supplier_name: (option as any)?.label ?? '' });
-                  const supplierId = Number(value);
-                  const lineItems = normalizeFormListItems<Record<string, unknown>>(
-                    formRef.current?.getFieldValue('items'),
-                  );
-                  lineItems.forEach((_, idx) => {
-                    void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, idx, {
-                      asOfField: 'return_time',
-                      unitPriceField: 'unit_price',
-                      supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
-                    });
-                  });
-                },
-              }}
-              rules={[{ required: true, message: t('app.kuaizhizao.purchaseReturn.selectSupplier') }]}
-            />
-            <ProFormText name="supplier_name" hidden />
-          </Col>
-          <Col span={8}>
-            <UniWarehouseSelect
-              name="warehouse_id"
-              label={t('app.kuaizhizao.purchaseReturn.returnWarehouse')}
-              placeholder={t('app.kuaizhizao.purchaseReturn.selectWarehouse')}
-              required
-              onChange={(value, wh) => {
-                formRef.current?.setFieldsValue({ warehouse_name: (wh as any)?.name ?? '' });
-                updateSelectedWarehouseId(value);
-              }}
-              rules={[{ required: true, message: t('app.kuaizhizao.purchaseReturn.selectWarehouse') }]}
-            />
-            <ProFormText name="warehouse_name" hidden />
-          </Col>
-          <Col span={8}>
-            <ProFormDatePicker
-              name="return_time"
-              label={t('app.kuaizhizao.purchaseReturn.returnDate')}
-              required
-              fieldProps={{
-                style: { width: '100%' },
-                onChange: () => {
-                  const supplierId = Number(formRef.current?.getFieldValue('supplier_id'));
-                  const lineItems = normalizeFormListItems<Record<string, unknown>>(
-                    formRef.current?.getFieldValue('items'),
-                  );
-                  lineItems.forEach((_, idx) => {
-                    void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, idx, {
-                      asOfField: 'return_time',
-                      unitPriceField: 'unit_price',
-                      supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
-                    });
-                  });
-                },
-              }}
-              initialValue={dayjs()}
-            />
-          </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col span={8}>
-            <PurchaseDepartmentFormField
-              options={departmentOptions}
-              loading={departmentOptionsLoading}
-            />
-          </Col>
-          <Col span={8}>
-            <ProFormSelect
-              name="return_reason"
-              label={t('app.kuaizhizao.purchaseReturn.returnReason')}
-              placeholder={t('app.kuaizhizao.purchaseReturn.selectReturnReason')}
-              options={returnReasonOptions}
-              fieldProps={{ showSearch: true, allowClear: true, loading: dictOptionsLoading }}
-            />
-          </Col>
-          <Col span={8}>
-            <ProFormSelect
-              name="return_type"
-              label={t('app.kuaizhizao.purchaseReturn.returnType')}
-              placeholder={t('app.kuaizhizao.purchaseReturn.selectReturnType')}
-              options={returnTypeOptions}
-              fieldProps={{ showSearch: true, allowClear: true, loading: dictOptionsLoading }}
-            />
-          </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col span={8}>
-            <ProFormSelect
-              name="shipping_method"
-              label={t('app.kuaizhizao.purchaseReturn.shippingMethod')}
-              placeholder={t('app.kuaizhizao.purchaseReturn.selectShippingMethod')}
-              options={shippingMethodOptions}
-              fieldProps={{ showSearch: true, allowClear: true, loading: dictOptionsLoading }}
-            />
-          </Col>
-          <CustomFieldsFormSection
-            customFields={purchaseReturnFormCustomFields}
-            customFieldValues={purchaseReturnFormCustomFieldValues}
-            gridColumns={3}
-            embedInParentRow
-          />
-        </Row>
 
-        <Row gutter={16}>
-          <Col span={8}>
-            <ProFormSelect
-              name="replenish"
-              label={t('app.kuaizhizao.purchaseReturn.replenish')}
-              tooltip={t('app.kuaizhizao.purchaseReturn.replenishHint')}
-              options={[
-                { label: t('common.no'), value: false },
-                { label: t('common.yes'), value: true },
-              ]}
-              initialValue={false}
-              rules={[{ required: true, message: t('app.kuaizhizao.purchaseReturn.replenishRequired') }]}
-            />
-          </Col>
-        </Row>
-
-        <DocumentDetailTableStyles />
-        <UniTableDetail
-          name="items"
-          title={t('app.kuaizhizao.purchaseReturn.itemsTitle')}
-          required
-          requiredMessage={t('app.kuaizhizao.purchaseReturn.itemsRequired')}
-          headerExtra={(
-            <Space size={8}>
-              <Button
-                type="default"
-                icon={<ImportOutlined />}
-                onClick={() => setImportModalVisible(true)}
-              >
-                {t('common.importDetail')}
-              </Button>
-              <Button
-                type="default"
-                icon={<PlusOutlined />}
-                onClick={() => {
-                  const items = [...(formRef.current?.getFieldValue('items') ?? [])];
-                  items.push({ return_quantity: 1, unit_price: 0 });
-                  formRef.current?.setFieldsValue({ items });
-                }}
-              >
-                {t('common.addDetail')}
-              </Button>
-              <Button
-                type="default"
-                icon={<AppstoreAddOutlined />}
-                onClick={() => setMaterialPickerOpen(true)}
-              >
-                {t('app.kuaizhizao.common.materialBatchSelect')}
-              </Button>
-            </Space>
-          )}
-          columns={formItemColumns}
-          disabledAdd
-          initialValue={{ return_quantity: 1, unit_price: 0 }}
-          tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
-        />
-
-        <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('app.kuaizhizao.purchaseReturn.notesPlaceholder')} fieldProps={{ rows: 3 }} />
-        <DocumentAttachmentsField category="purchase_return_attachments" />
-      </FormModalTemplate>
 
       <UniPullQueryModal<PurchaseReturnPullLine>
         pullQuery={pullFromPurchaseOrderQuery.pullQuery}
@@ -3589,35 +3715,6 @@ const PurchaseReturnsPage: React.FC = () => {
         onCancel={() => setMaterialPickerOpen(false)}
         onConfirm={appendItemsFromMaterials}
       />
-
-      <Suspense fallback={null}>
-        <LazyUniImport
-          visible={importModalVisible}
-          onCancel={() => setImportModalVisible(false)}
-          onConfirm={handleImport}
-          title={t('app.kuaizhizao.purchaseReturn.importTitle')}
-          headers={[
-            t('app.kuaizhizao.purchaseReturn.import.materialCode'),
-            t('common.unit'),
-            t('app.kuaizhizao.purchaseReturn.import.returnQuantity'),
-            t('app.kuaizhizao.purchaseReturn.import.unitPrice'),
-            t('app.kuaizhizao.purchaseReturn.import.batchNumber'),
-            t('app.kuaizhizao.purchaseReturn.import.location'),
-            t('common.remark'),
-          ]}
-          exampleRow={[
-            'MAT001',
-            pickImportExampleValue(purchaseReturnLineUnitOptions, defaultUnit),
-            '10',
-            '99.5',
-            'B20260117001',
-            'A01-01-01',
-            t('app.kuaizhizao.purchaseReturn.import.notesExample'),
-          ]}
-          columnOptions={purchaseReturnLineImportColumnOptions}
-        />
-      </Suspense>
-
       <DetailDrawerTemplate
         title={t('app.kuaizhizao.purchaseReturn.detailTitle', {
           suffix: returnDetail?.return_code ? ` - ${returnDetail.return_code}` : '',
