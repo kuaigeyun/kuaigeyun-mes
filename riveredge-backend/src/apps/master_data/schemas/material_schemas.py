@@ -37,9 +37,10 @@ class InspectionStagePolicySchema(BaseModel):
 
 
 class MaterialInspectionStagesSchema(BaseModel):
-    """物料分场景质检策略。"""
+    """物料分场景质检策略（与 MATERIAL_INSPECTION_STAGE_KEYS 对齐）。"""
 
     iqc: Optional[InspectionStagePolicySchema] = Field(None, description="来料 IQC")
+    osqc: Optional[InspectionStagePolicySchema] = Field(None, description="委外 OSQC")
     fqc: Optional[InspectionStagePolicySchema] = Field(None, description="成品 FQC")
     oqc: Optional[InspectionStagePolicySchema] = Field(None, description="出货 OQC")
 

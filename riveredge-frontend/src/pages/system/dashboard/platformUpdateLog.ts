@@ -99,6 +99,23 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     descriptionKey: 'pages.dashboard.updateLog.entries.idle-gateway-poll-modal-r01.description',
   },
   {
+    id: 'material-inspection-stages-save-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-inspection-stages-save-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-inspection-stages-save-r01.description',
+  },
+  {
+    id: 'inspection-plan-step-modal-nested-zindex-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.inspection-plan-step-modal-nested-zindex-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inspection-plan-step-modal-nested-zindex-r01.description',
+  },
+  {
     id: 'print-header-title-unify-r01',
     date: '2026-11-13',
     type: 'improvement',
