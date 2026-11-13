@@ -83,7 +83,8 @@ low_spec_apply_profile() {
     set_deploy_env_value NODE_BUILD_MEM "2048"
     set_deploy_env_value ALLOW_SERVER_BUILD "0"
     set_deploy_env_value TASKIQ_START_TIMEOUT "300"
-    set_deploy_env_value BACKEND_START_TIMEOUT "180"
+    # 低配机冷启动注册 kuaizhizao 路由常超 3 分钟；180s 会误报超时并跳过 Caddy
+    set_deploy_env_value BACKEND_START_TIMEOUT "360"
     set_deploy_env_value BLUE_GREEN_DEPLOY "0"
     set_deploy_env_value UPDATE_BLUE_GREEN "0"
 
