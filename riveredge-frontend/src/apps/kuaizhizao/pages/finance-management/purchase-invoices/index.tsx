@@ -40,6 +40,7 @@ import {
   UniPullQueryModal,
   composePullRowDisabled,
   isPullRowBlockedByPartnerLock,
+  resolvePullConfirmNumericIds,
   resolvePullQueryAnchorPartnerKey,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
@@ -478,7 +479,11 @@ const PurchaseInvoiceList: React.FC = () => {
     [pullForm],
   );
 
-  const openPullPreview = async (kind: PullPreviewKind, sourceIdsInput: number | number[]) => {
+  const openPullPreview = async (
+    kind: PullPreviewKind,
+    sourceIdsInput: number | number[],
+    options?: { closeSourceModal?: () => void },
+  ) => {
     const sourceIds = (Array.isArray(sourceIdsInput) ? sourceIdsInput : [sourceIdsInput])
       .map((id) => Number(id))
       .filter((id) => Number.isFinite(id) && id > 0);
@@ -501,6 +506,7 @@ const PurchaseInvoiceList: React.FC = () => {
             : sourceIds.length === 1
               ? await purchaseInvoiceService.previewPullFromPayable(sourceIds[0])
               : await purchaseInvoiceService.previewPullFromPayables(sourceIds);
+      options?.closeSourceModal?.();
       setPullPreviewData(data);
     } catch (e: any) {
       const detail = formatApiErrorDetail(
@@ -553,16 +559,7 @@ const PurchaseInvoiceList: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const keySet = new Set(keys.map((k) => String(k)));
-      let selectedIds = rows
-        .filter((x) => keySet.has(String(x.id)))
-        .map((x) => Number(x.id))
-        .filter((id) => Number.isFinite(id) && id > 0);
-      if (!selectedIds.length) {
-        selectedIds = keys
-          .map((k) => Number(k))
-          .filter((id) => Number.isFinite(id) && id > 0);
-      }
+      const selectedIds = resolvePullConfirmNumericIds(keys, rows, 'id');
       if (!selectedIds.length) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPurchaseOrderAction.sourceLabel }));
         return;
@@ -578,8 +575,9 @@ const PurchaseInvoiceList: React.FC = () => {
         messageApi.warning(t(`${P}.pull.sameSupplierRequired`));
         return;
       }
-      pullFromPurchaseOrderCloseRef.current?.();
-      await openPullPreview('purchase_order', selectedIds);
+      await openPullPreview('purchase_order', selectedIds, {
+        closeSourceModal: () => pullFromPurchaseOrderCloseRef.current?.(),
+      });
     },
   });
   pullFromPurchaseOrderCloseRef.current = pullFromPurchaseOrderQuery.closeModal;
@@ -641,17 +639,7 @@ const PurchaseInvoiceList: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const keySet = new Set(keys.map((k) => String(k)));
-      let selectedIds = rows
-        .filter((x) => keySet.has(String(x.id)))
-        .map((x) => Number(x.id))
-        .filter((id) => Number.isFinite(id) && id > 0);
-      // 勾选键有值但 rows 未带回时，直接用 keys 解析 id（与 UniPullQuery 键归一化配套）
-      if (!selectedIds.length) {
-        selectedIds = keys
-          .map((k) => Number(k))
-          .filter((id) => Number.isFinite(id) && id > 0);
-      }
+      const selectedIds = resolvePullConfirmNumericIds(keys, rows, 'id');
       if (!selectedIds.length) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPurchaseReceiptAction.sourceLabel }));
         return;
@@ -667,8 +655,9 @@ const PurchaseInvoiceList: React.FC = () => {
         messageApi.warning(t(`${P}.pull.sameSupplierRequired`));
         return;
       }
-      pullFromPurchaseReceiptCloseRef.current?.();
-      await openPullPreview('purchase_receipt', selectedIds);
+      await openPullPreview('purchase_receipt', selectedIds, {
+        closeSourceModal: () => pullFromPurchaseReceiptCloseRef.current?.(),
+      });
     },
   });
   pullFromPurchaseReceiptCloseRef.current = pullFromPurchaseReceiptQuery.closeModal;
@@ -730,16 +719,7 @@ const PurchaseInvoiceList: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const keySet = new Set(keys.map((k) => String(k)));
-      let selectedIds = rows
-        .filter((x) => keySet.has(String(x.id)))
-        .map((x) => Number(x.id))
-        .filter((id) => Number.isFinite(id) && id > 0);
-      if (!selectedIds.length) {
-        selectedIds = keys
-          .map((k) => Number(k))
-          .filter((id) => Number.isFinite(id) && id > 0);
-      }
+      const selectedIds = resolvePullConfirmNumericIds(keys, rows, 'id');
       if (!selectedIds.length) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPayableAction.sourceLabel }));
         return;
@@ -755,8 +735,9 @@ const PurchaseInvoiceList: React.FC = () => {
         messageApi.warning(t('app.kuaicaiwu.mergeFinance.sameSupplierRequired'));
         return;
       }
-      pullFromPayableCloseRef.current?.();
-      await openPullPreview('payable', selectedIds);
+      await openPullPreview('payable', selectedIds, {
+        closeSourceModal: () => pullFromPayableCloseRef.current?.(),
+      });
     },
   });
   pullFromPayableCloseRef.current = pullFromPayableQuery.closeModal;

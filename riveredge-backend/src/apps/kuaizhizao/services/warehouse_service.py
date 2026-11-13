@@ -251,6 +251,8 @@ def _build_purchase_receipt_item_response(
     *,
     receipt: Any | None = None,
     poi_by_id: Any | None = None,
+    purchase_order_by_id: Any | None = None,
+    amount_places: int = 2,
 ) -> PurchaseReceiptItemResponse:
     """统一采购入库明细响应，兼容历史 serial_numbers/date 存储格式。"""
     payload = {
@@ -302,18 +304,21 @@ def _build_purchase_receipt_item_response(
     }
     from apps.kuaizhizao.finance.services.finance_tax import money_to_json_float
 
-    if getattr(item, "net_amount", None) is not None and getattr(item, "tax_amount", None) is not None:
-        payload["settlement_excl"] = money_to_json_float(getattr(item, "total_amount", 0))
-        payload["settlement_tax"] = money_to_json_float(item.tax_amount)
-        payload["settlement_gross"] = money_to_json_float(item.net_amount)
-    elif receipt is not None and poi_by_id is not None:
+    if receipt is not None and poi_by_id is not None:
         from apps.kuaizhizao.finance.services.purchase_settlement import (
             compute_purchase_receipt_line_settlement_amounts,
         )
 
         line_excl, line_tax, line_gross = compute_purchase_receipt_line_settlement_amounts(
-            receipt, item, poi_by_id
+            receipt,
+            item,
+            poi_by_id,
+            purchase_order_by_id=purchase_order_by_id,
+            amount_places=amount_places,
         )
+        payload["total_amount"] = float(line_excl)
+        payload["tax_amount"] = float(line_tax)
+        payload["net_amount"] = float(line_gross)
         payload["settlement_excl"] = money_to_json_float(line_excl)
         payload["settlement_tax"] = money_to_json_float(line_tax)
         payload["settlement_gross"] = money_to_json_float(line_gross)
@@ -12915,18 +12920,38 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             for poi in await PurchaseOrderItem.filter(tenant_id=tenant_id, id__in=list(poi_ids)):
                 poi_by_id[int(poi.id)] = poi
 
+        from apps.kuaizhizao.finance.services.purchase_settlement import (
+            load_purchase_order_by_id_for_poi_by_id,
+        )
+        from infra.services.business_config_service import BusinessConfigService
+
+        purchase_order_by_id = await load_purchase_order_by_id_for_poi_by_id(
+            tenant_id, poi_by_id
+        )
+        amount_places = await BusinessConfigService().get_amount_decimal_places(tenant_id)
+
         resp = PurchaseReceiptWithItemsResponse.model_validate(receipt)
         milestones = await get_document_milestones(receipt.tenant_id, "purchase_receipt", receipt.id)
         resp.lifecycle = get_purchase_receipt_lifecycle(receipt, milestones=milestones)
         resp.items = [
-            _build_purchase_receipt_item_response(i, receipt=receipt, poi_by_id=poi_by_id)
+            _build_purchase_receipt_item_response(
+                i,
+                receipt=receipt,
+                poi_by_id=poi_by_id,
+                purchase_order_by_id=purchase_order_by_id,
+                amount_places=amount_places,
+            )
             for i in items
         ]
         if _st_rows and _st_rows[0].get("status") is not None:
             resp = resp.model_copy(update={"status": _st_rows[0]["status"]})
         if items:
             settlement = compute_purchase_receipt_settlement_gross_from_lines(
-                receipt, items, poi_by_id
+                receipt,
+                items,
+                poi_by_id,
+                purchase_order_by_id=purchase_order_by_id,
+                amount_places=amount_places,
             )
             resp = resp.model_copy(
                 update={"settlement_gross": money_to_json_float(settlement)}
@@ -13363,10 +13388,18 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         if filters.get("scoped_purchase_order_ids") is not None:
             query = query.filter(purchase_order_id__in=filters["scoped_purchase_order_ids"])
 
+        from apps.kuaizhizao.services.equipment_list_core import pick_search_keyword
+        from apps.kuaizhizao.utils.list_item_material_keyword import (
+            header_ids_matching_item_material,
+        )
+        from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
+        from tortoise.expressions import Q
+
+        kw = pick_search_keyword(filters.get("keyword"), filters.get("search"))
         query, order_clause = apply_warehouse_doc_list_filters(
             query,
-            keyword=filters.get("keyword"),
-            search=filters.get("search"),
+            keyword=None,
+            search=None,
             order_by=filters.get("order_by"),
             allowed_fields=PURCHASE_RECEIPT_SORTABLE_FIELDS,
             default_order="-created_at",
@@ -13379,6 +13412,17 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             updated_start_date=filters.get("updated_start_date"),
             updated_end_date=filters.get("updated_end_date"),
         )
+        if kw:
+            material_receipt_ids = await header_ids_matching_item_material(
+                tenant_id,
+                PurchaseReceiptItem,
+                "receipt_id",
+                kw,
+            )
+            header_cond = Q()
+            for field in PURCHASE_RECEIPT_KEYWORD_FIELDS:
+                header_cond |= Q(**{f"{field}__icontains": kw})
+            query = query.filter(header_cond | Q(id__in=material_receipt_ids))
         total = await query.count()
         receipts = await query.offset(skip).limit(limit).order_by(order_clause)
         out: List[PurchaseReceiptResponse] = []

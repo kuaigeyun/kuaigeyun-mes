@@ -133,25 +133,25 @@ export const purchaseInvoiceService = {
   previewPullFromPurchaseOrder: async (orderId: number) =>
     apiRequest<PurchaseInvoicePullPreview>(
       `${PURCHASE_INVOICE_API}/from-purchase-order/${orderId}/pull-preview`,
-      { method: 'GET' },
+      { method: 'GET', notifyOnGatewayError: true },
     ),
 
   previewPullFromPurchaseOrders: async (orderIds: number[]) =>
     apiRequest<PurchaseInvoicePullPreview>(
       `${PURCHASE_INVOICE_API}/from-purchase-orders/pull-preview?order_ids=${orderIds.join(',')}`,
-      { method: 'GET' },
+      { method: 'GET', notifyOnGatewayError: true },
     ),
 
   previewPullFromPurchaseReceipt: async (receiptId: number) =>
     apiRequest<PurchaseInvoicePullPreview>(
       `${PURCHASE_INVOICE_API}/from-purchase-receipt/${receiptId}/pull-preview`,
-      { method: 'GET' },
+      { method: 'GET', notifyOnGatewayError: true },
     ),
 
   previewPullFromPurchaseReceipts: async (receiptIds: number[]) =>
     apiRequest<PurchaseInvoicePullPreview>(
       `${PURCHASE_INVOICE_API}/from-purchase-receipts/pull-preview?receipt_ids=${receiptIds.join(',')}`,
-      { method: 'GET' },
+      { method: 'GET', notifyOnGatewayError: true },
     ),
 
   listPayablePullCandidates: async (params?: FinancePullCandidateListParams) =>
@@ -163,12 +163,12 @@ export const purchaseInvoiceService = {
   previewPullFromPayable: async (payableId: number) =>
     apiRequest<PurchaseInvoicePullPreview>(
       `${PURCHASE_INVOICE_API}/from-payable/${payableId}/pull-preview`,
-      { method: 'GET' },
+      { method: 'GET', notifyOnGatewayError: true },
     ),
 
   previewPullFromPayables: async (payableIds: number[]) =>
     apiRequest<PurchaseInvoicePullPreview>(
       `${PURCHASE_INVOICE_API}/from-payables/pull-preview?payable_ids=${payableIds.join(',')}`,
-      { method: 'GET' },
+      { method: 'GET', notifyOnGatewayError: true },
     ),
 };

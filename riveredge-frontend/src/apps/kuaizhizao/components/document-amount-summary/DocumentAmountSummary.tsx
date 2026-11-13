@@ -11,6 +11,7 @@ import {
   computePurchaseDocumentTotals,
   computeSalesDocumentTotals,
   formatDocumentMoneyYuan,
+  type DocumentGoodsTotals,
   type DocumentTotalsWithDiscount,
   type PurchaseDocumentTotals,
   type SalesDocumentTotals,
@@ -469,6 +470,8 @@ export type DocumentAmountSummaryProps = {
   baseCurrencyCode?: string;
   /** 采购单关联预付未核销（详情/编辑回显） */
   prepaymentUnsettledBalance?: number;
+  /** 采购入库等：覆盖默认货值汇总（与后端 settlement rollup 同源） */
+  goodsTotalsFn?: (items: unknown[]) => DocumentGoodsTotals;
   style?: React.CSSProperties;
 };
 
@@ -528,6 +531,7 @@ export const DocumentAmountSummary: React.FC<DocumentAmountSummaryProps> = ({
   currencyCode: currencyCodeProp,
   baseCurrencyCode,
   prepaymentUnsettledBalance,
+  goodsTotalsFn,
   style,
 }) => {
   const { t } = useTranslation();
@@ -554,12 +558,14 @@ export const DocumentAmountSummary: React.FC<DocumentAmountSummaryProps> = ({
 
   const goodsInclForCap = useMemo(
     () =>
-      computeDocumentGoodsTotals(items, priceType, (row) => ({
-        qty: row[quantityField],
-        price: row.unit_price,
-        taxRate: row.tax_rate,
-      })).goodsIncl,
-    [items, priceType, quantityField],
+      goodsTotalsFn
+        ? goodsTotalsFn(items).goodsIncl
+        : computeDocumentGoodsTotals(items, priceType, (row) => ({
+            qty: row[quantityField],
+            price: row.unit_price,
+            taxRate: row.tax_rate,
+          })).goodsIncl,
+    [goodsTotalsFn, items, priceType, quantityField],
   );
 
   const rows = useMemo(() => {
@@ -580,9 +586,27 @@ export const DocumentAmountSummary: React.FC<DocumentAmountSummaryProps> = ({
       );
     }
     if (variant === 'purchase') {
+      const purchaseTotals = goodsTotalsFn
+        ? (() => {
+            const goods = goodsTotalsFn(items);
+            const feesOnly = computePurchaseDocumentTotals(
+              [],
+              feeDetails,
+              priceType,
+              quantityField,
+            );
+            return {
+              ...goods,
+              otherSideFees: feesOnly.otherSideFees,
+              ourSideFees: feesOnly.ourSideFees,
+              estimatedPayable: goods.goodsIncl + feesOnly.otherSideFees,
+              estimatedTotalCost: goods.goodsIncl + feesOnly.ourSideFees,
+            };
+          })()
+        : computePurchaseDocumentTotals(items, feeDetails, priceType, quantityField);
       return buildPurchaseRows(
         t,
-        computePurchaseDocumentTotals(items, feeDetails, priceType, quantityField),
+        purchaseTotals,
         priceType,
         prepaymentUnsettledBalance,
       );

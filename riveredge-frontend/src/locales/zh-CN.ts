@@ -4172,6 +4172,34 @@ export default {
     '付款申请打印对齐标准版式并展示采购订单明细',
   'pages.dashboard.updateLog.entries.payment-application-print-visual-po-r01.description':
     '付款申请默认打印模板改为与其他单据一致的可视化样式（含站点名与品牌色表头）；打印数据增加采购订单物料明细，来源为采购订单或采购入库关联订单。',
+  'pages.dashboard.updateLog.entries.document-status-converted-badge-color-r01.title':
+    '转单结案与审核通过徽章颜色区分',
+  'pages.dashboard.updateLog.entries.document-status-converted-badge-color-r01.description':
+    '全局状态色板：「全部转单」「已转单」等下推结案语义改为进行中蓝（processing），与审核列「已通过」绿色（success）区分；仍沿用统一六档色板，无额外花色。',
+  'pages.dashboard.updateLog.entries.purchase-list-material-keyword-r01.title':
+    '采购入库单等支持按物料搜索',
+  'pages.dashboard.updateLog.entries.purchase-list-material-keyword-r01.description':
+    '采购入库单列表关键字可匹配明细物料编码、名称与规格（如液氮）；采购变更单同步支持按变更行物料检索。采购订单、申请、询价、收货通知、退货单此前已支持同类搜索。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-code-conflict-retry-r01.title':
+    '采购申请保存编号冲突自动重占号',
+  'pages.dashboard.updateLog.entries.purchase-requisition-code-conflict-retry-r01.description':
+    '新建采购申请时若预览编号与他人重复或重复提交，服务端将自动重新占号并重试，不再暴露数据库唯一约束报错；占号失败时前端不再用预览号硬提交。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-settlement-unified-r01.title':
+    '采购入库详情编辑价税与采购订单一致',
+  'pages.dashboard.updateLog.entries.purchase-receipt-settlement-unified-r01.description':
+    '采购入库单详情、编辑页与列表取单统一按采购订单行价税比例分摊重算未税、税额与价税合计；打开详情会同步校正行金额，避免与采购订单差 0.01。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-pull-amount-po-rollup-r01.title':
+    '采购入库取单金额与采购订单价税一致',
+  'pages.dashboard.updateLog.entries.purchase-receipt-pull-amount-po-rollup-r01.description':
+    '从采购入库创建采购发票等取单列表的金额，改为按采购订单行价税合计比例分摊汇总，与采购订单列表订单金额一致，避免多行累加产生 0.01 尾差。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-preview-defer-close-r01.title':
+    '采购发票取单预览失败不再像无反应',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-preview-defer-close-r01.description':
+    '从采购入库等创建采购发票点下一步时，取单弹窗在预览加载成功后再关闭；预览超时或失败时保留取单窗并提示错误，避免界面无任何反馈。',
+  'pages.dashboard.updateLog.entries.idle-gateway-poll-modal-r01.title':
+    '修复空闲时误弹操作超时',
+  'pages.dashboard.updateLog.entries.idle-gateway-poll-modal-r01.description':
+    '顶栏消息与菜单徽章等后台只读轮询若遇网关 504 不再弹出「操作超时」；仅用户主动提交等写请求仍提示重新提交。',
   'pages.dashboard.updateLog.entries.print-header-title-unify-r01.title':
     '打印表头站点名与单据标题统一版式',
   'pages.dashboard.updateLog.entries.print-header-title-unify-r01.description':
@@ -14392,6 +14420,7 @@ export default {
   'app.kuaizhizao.purchaseOrder.importExample.unitPrice': '100',
   'app.kuaizhizao.purchaseOrder.importExample.deliveryDate': '2025-04-01',
   'app.kuaizhizao.purchaseRequisition.entityName': '采购申请',
+  'app.kuaizhizao.purchaseRequisition.generateCodeFailed': '生成采购申请编号失败',
   'app.kuaizhizao.purchaseRequisition.createFromComputation': '从需求计算创建采购申请单',
   'app.kuaizhizao.purchaseRequisition.col.requiredDateRange': '要求到货',
   'app.kuaizhizao.purchaseRequisition.col.nameAndCode': '申请名称 / 编号',

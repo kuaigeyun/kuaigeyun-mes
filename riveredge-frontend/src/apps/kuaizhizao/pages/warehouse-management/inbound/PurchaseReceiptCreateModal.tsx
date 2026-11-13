@@ -65,12 +65,14 @@ import {
   withMaterialLineFillMapping,
 } from '../../sales-management/shared/materialLineFormDetail';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
-import { calcDocumentLineAmounts } from '../../../utils/documentLineAmounts';
 import { DocumentAmountSummary } from '../../../components/document-amount-summary/DocumentAmountSummary';
 import {
+  computePurchaseReceiptFormGoodsTotals,
+  computePurchaseReceiptFormLineAmounts,
   purchaseOrderFormLineToStored,
   purchaseOrderTaxRateToPercent,
   readPurchaseOrderEnteredUnitPrice,
+  type PurchaseReceiptPoSettlementCtx,
 } from '../../purchase-management/shared/purchaseOrderAmounts';
 import { readPurchaseReceiptFormUnitPrice } from '../shared/purchaseReceiptWarehouseAmounts';
 import { getPurchaseOrder } from '../../../services/purchase';
@@ -475,6 +477,9 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
   const [usersLoading, setUsersLoading] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
   const [linkedPoId, setLinkedPoId] = useState<number | null>(null);
+  const [poSettlementCtx, setPoSettlementCtx] = useState<PurchaseReceiptPoSettlementCtx | null>(
+    null,
+  );
   /** 仅编辑历史「赊购 CREDIT」时追加选项，新建不再提供赊购 */
   const [includeLegacyCreditOption, setIncludeLegacyCreditOption] = useState(false);
   const [orderTypeOptions, setOrderTypeOptions] = useState<Array<{ label: string; value: string }>>(() =>
@@ -500,6 +505,52 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
     };
     void loadOrderType();
   }, [messageApi, t]);
+
+  useEffect(() => {
+    if (linkedPoId == null || linkedPoId <= 0) {
+      setPoSettlementCtx(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const raw = await getPurchaseOrder(String(linkedPoId));
+        const order = normalizePurchaseOrderDetail(
+          await enrichPurchaseOrderItemsMaterial(raw as Parameters<typeof enrichPurchaseOrderItemsMaterial>[0]),
+        );
+        if (cancelled) return;
+        const headerTaxPct = purchaseOrderTaxRateToPercent(order.tax_rate ?? 13);
+        const rawPriceType = String(
+          (order as { price_type?: string; priceType?: string }).price_type ??
+            (order as { priceType?: string }).priceType ??
+            '',
+        ).trim();
+        const priceType =
+          rawPriceType === 'tax_inclusive' || rawPriceType === 'tax_exclusive'
+            ? rawPriceType
+            : purchaseReceiptFormPriceType(headerTaxPct);
+        const items = Array.isArray(order.items) ? order.items : [];
+        const poiById: PurchaseReceiptPoSettlementCtx['poiById'] = {};
+        for (const it of items) {
+          const id = Number((it as { id?: number }).id);
+          if (id > 0) {
+            poiById[id] = it as PurchaseReceiptPoSettlementCtx['poiById'][number];
+          }
+        }
+        setPoSettlementCtx({
+          priceType,
+          headerTaxRate: order.tax_rate,
+          poiById,
+        });
+      } catch {
+        if (!cancelled) setPoSettlementCtx(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [linkedPoId]);
+
   const sourceLinkRef = useRef<{ purchase_order_id: number | null; purchase_order_code: string }>({
     purchase_order_id: null,
     purchase_order_code: '',
@@ -1244,11 +1295,14 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
                 getFieldValue('items'),
               )[index];
               const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
-              const line = calcDocumentLineAmounts(
-                row?.receipt_quantity,
-                row?.unit_price,
-                taxPct,
-                purchaseReceiptFormPriceType(taxPct),
+              const priceType =
+                poSettlementCtx?.priceType ??
+                String(getFieldValue('price_type') ?? purchaseReceiptFormPriceType(taxPct));
+              const line = computePurchaseReceiptFormLineAmounts(
+                row as Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
+                getFieldValue('tax_rate') ?? taxPct,
+                priceType,
+                poSettlementCtx,
               );
               return <span>¥{line.excl.toFixed(amountDecimals)}</span>;
             }}
@@ -1266,11 +1320,14 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
                 getFieldValue('items'),
               )[index];
               const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
-              const line = calcDocumentLineAmounts(
-                row?.receipt_quantity,
-                row?.unit_price,
-                taxPct,
-                purchaseReceiptFormPriceType(taxPct),
+              const priceType =
+                poSettlementCtx?.priceType ??
+                String(getFieldValue('price_type') ?? purchaseReceiptFormPriceType(taxPct));
+              const line = computePurchaseReceiptFormLineAmounts(
+                row as Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
+                getFieldValue('tax_rate') ?? taxPct,
+                priceType,
+                poSettlementCtx,
               );
               return <span>¥{line.tax.toFixed(amountDecimals)}</span>;
             }}
@@ -1288,11 +1345,14 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
                 getFieldValue('items'),
               )[index];
               const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
-              const line = calcDocumentLineAmounts(
-                row?.receipt_quantity,
-                row?.unit_price,
-                taxPct,
-                purchaseReceiptFormPriceType(taxPct),
+              const priceType =
+                poSettlementCtx?.priceType ??
+                String(getFieldValue('price_type') ?? purchaseReceiptFormPriceType(taxPct));
+              const line = computePurchaseReceiptFormLineAmounts(
+                row as Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
+                getFieldValue('tax_rate') ?? taxPct,
+                priceType,
+                poSettlementCtx,
               );
               return <span>¥{line.incl.toFixed(amountDecimals)}</span>;
             }}
@@ -1311,6 +1371,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
       quantityDecimals,
       priceDecimals,
       amountDecimals,
+      poSettlementCtx,
       syncLineMaterialTracking,
       t,
       trackingFlags,
@@ -1447,6 +1508,23 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           const qty = Number(it.receipt_quantity) || 0;
           const price = Number(it.unit_price) || 0;
           const taxPct = purchaseOrderTaxRateToPercent(it.tax_rate ?? 13);
+          const priceType =
+            poSettlementCtx?.priceType ??
+            purchaseReceiptFormPriceType(
+              purchaseOrderTaxRateToPercent(values.tax_rate ?? it.tax_rate ?? 13),
+            );
+          const poiId = positiveId(it.purchase_order_item_id);
+          const receiptAmounts = computePurchaseReceiptFormLineAmounts(
+            {
+              receipt_quantity: qty,
+              unit_price: price,
+              tax_rate: taxPct,
+              purchase_order_item_id: poiId ?? undefined,
+            },
+            values.tax_rate,
+            priceType,
+            poSettlementCtx,
+          );
           const storedLine = purchaseOrderFormLineToStored(
             price,
             qty,
@@ -1472,7 +1550,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
             receipt_quantity: qty,
             unit_price: storedLine.unit_price,
             display_unit_price: storedLine.display_unit_price,
-            total_amount: storedLine.excl,
+            total_amount: poiId ? receiptAmounts.excl : storedLine.excl,
             tax_rate: taxPct,
             qualified_quantity: Math.max(qty - unqualified, 0),
             unqualified_quantity: unqualified,
@@ -1873,7 +1951,19 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
               variant="purchase"
               getFieldValue={getFieldValue}
               quantityField="receipt_quantity"
-              priceType="tax_inclusive"
+              priceType={
+                poSettlementCtx?.priceType ??
+                String(getFieldValue('price_type') ?? 'tax_inclusive')
+              }
+              goodsTotalsFn={(formItems) =>
+                computePurchaseReceiptFormGoodsTotals(
+                  formItems,
+                  getFieldValue('tax_rate'),
+                  poSettlementCtx?.priceType ??
+                    String(getFieldValue('price_type') ?? 'tax_inclusive'),
+                  poSettlementCtx,
+                )
+              }
               style={{ marginBottom: 16 }}
             />
           )}
