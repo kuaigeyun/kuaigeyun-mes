@@ -2711,7 +2711,7 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
             apply_warehouse_doc_list_filters,
         )
         from apps.kuaizhizao.utils.list_item_material_keyword import (
-            header_ids_matching_item_material,
+            apply_query_header_or_line_material_keyword,
         )
 
         query = ProductionPicking.filter(tenant_id=tenant_id, deleted_at__isnull=True)
@@ -2763,16 +2763,14 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
             updated_end_date=filters.get("updated_end_date"),
         )
         if kw:
-            material_picking_ids = await header_ids_matching_item_material(
-                tenant_id,
-                ProductionPickingItem,
-                "picking_id",
-                kw,
+            query = await apply_query_header_or_line_material_keyword(
+                query,
+                tenant_id=tenant_id,
+                kw=kw,
+                keyword_fields=PRODUCTION_PICKING_KEYWORD_FIELDS,
+                item_model=ProductionPickingItem,
+                item_header_fk_field="picking_id",
             )
-            header_cond = Q()
-            for field in PRODUCTION_PICKING_KEYWORD_FIELDS:
-                header_cond |= Q(**{f"{field}__icontains": kw})
-            query = query.filter(header_cond | Q(id__in=material_picking_ids))
         total = await query.count()
         pickings = await query.offset(skip).limit(limit).order_by(order_clause)
         from tortoise.functions import Count, Sum
@@ -5686,10 +5684,17 @@ class ProductionReturnService(AppBaseService[ProductionReturn]):
         if filters.get("picking_id"):
             query = query.filter(picking_id=filters["picking_id"])
 
+        from apps.kuaizhizao.services.equipment_list_core import pick_search_keyword
+        from apps.kuaizhizao.utils.list_item_material_keyword import (
+            apply_query_header_or_line_material_keyword,
+        )
+        from apps.kuaizhizao.models.production_return_item import ProductionReturnItem
+
+        kw = pick_search_keyword(filters.get("keyword"), filters.get("search"))
         query, order_clause = apply_warehouse_doc_list_filters(
             query,
-            keyword=filters.get("keyword"),
-            search=filters.get("search"),
+            keyword=None,
+            search=None,
             order_by=filters.get("order_by"),
             allowed_fields=PRODUCTION_RETURN_SORTABLE_FIELDS,
             default_order="-created_at",
@@ -5702,6 +5707,15 @@ class ProductionReturnService(AppBaseService[ProductionReturn]):
             updated_start_date=filters.get("updated_start_date"),
             updated_end_date=filters.get("updated_end_date"),
         )
+        if kw:
+            query = await apply_query_header_or_line_material_keyword(
+                query,
+                tenant_id=tenant_id,
+                kw=kw,
+                keyword_fields=PRODUCTION_RETURN_KEYWORD_FIELDS,
+                item_model=ProductionReturnItem,
+                item_header_fk_field="return_id",
+            )
         total = await query.count()
         rets = await query.offset(skip).limit(limit).order_by(order_clause)
         from apps.kuaizhizao.services.document_action_policy.enricher import (
@@ -6728,10 +6742,17 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         if filters.get("warehouse_id"):
             query = query.filter(warehouse_id=filters["warehouse_id"])
 
+        from apps.kuaizhizao.services.equipment_list_core import pick_search_keyword
+        from apps.kuaizhizao.utils.list_item_material_keyword import (
+            apply_query_header_or_line_material_keyword,
+        )
+        from apps.kuaizhizao.models.finished_goods_receipt_item import FinishedGoodsReceiptItem
+
+        kw = pick_search_keyword(filters.get("keyword"), filters.get("search"))
         query, order_clause = apply_warehouse_doc_list_filters(
             query,
-            keyword=filters.get("keyword"),
-            search=filters.get("search"),
+            keyword=None,
+            search=None,
             order_by=filters.get("order_by"),
             allowed_fields=FINISHED_GOODS_RECEIPT_SORTABLE_FIELDS,
             default_order="-created_at",
@@ -6744,6 +6765,15 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
             updated_start_date=filters.get("updated_start_date"),
             updated_end_date=filters.get("updated_end_date"),
         )
+        if kw:
+            query = await apply_query_header_or_line_material_keyword(
+                query,
+                tenant_id=tenant_id,
+                kw=kw,
+                keyword_fields=FINISHED_GOODS_RECEIPT_KEYWORD_FIELDS,
+                item_model=FinishedGoodsReceiptItem,
+                item_header_fk_field="receipt_id",
+            )
         total = await query.count()
         receipts = await query.offset(skip).limit(limit).order_by(order_clause)
         from apps.kuaizhizao.services.document_action_policy.enricher import (
@@ -6752,7 +6782,6 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
             batch_document_item_homogeneous_units,
             enrich_inbound_hub_list_capabilities,
         )
-        from apps.kuaizhizao.models.finished_goods_receipt_item import FinishedGoodsReceiptItem
 
         responses = [FinishedGoodsReceiptResponse.model_validate(receipt) for receipt in receipts]
         receipt_ids = [r.id for r in receipts]
@@ -8560,10 +8589,17 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 | Q(sales_order_id__in=filters["scoped_sales_order_ids"])
             )
 
+        from apps.kuaizhizao.services.equipment_list_core import pick_search_keyword
+        from apps.kuaizhizao.utils.list_item_material_keyword import (
+            apply_query_header_or_line_material_keyword,
+        )
+        from apps.kuaizhizao.models.sales_delivery_item import SalesDeliveryItem
+
+        kw = pick_search_keyword(filters.get("keyword"), filters.get("search"))
         query, order_clause = apply_warehouse_doc_list_filters(
             query,
-            keyword=filters.get("keyword"),
-            search=filters.get("search"),
+            keyword=None,
+            search=None,
             order_by=filters.get("order_by"),
             allowed_fields=SALES_DELIVERY_SORTABLE_FIELDS,
             default_order="-created_at",
@@ -8576,6 +8612,15 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             updated_start_date=filters.get("updated_start_date"),
             updated_end_date=filters.get("updated_end_date"),
         )
+        if kw:
+            query = await apply_query_header_or_line_material_keyword(
+                query,
+                tenant_id=tenant_id,
+                kw=kw,
+                keyword_fields=SALES_DELIVERY_KEYWORD_FIELDS,
+                item_model=SalesDeliveryItem,
+                item_header_fk_field="delivery_id",
+            )
         total = await query.count()
         deliveries = await query.offset(skip).limit(limit).order_by(order_clause)
         from apps.kuaizhizao.services.document_action_policy.enricher import (
@@ -13468,10 +13513,9 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
 
         from apps.kuaizhizao.services.equipment_list_core import pick_search_keyword
         from apps.kuaizhizao.utils.list_item_material_keyword import (
-            header_ids_matching_item_material,
+            apply_query_header_or_line_material_keyword,
         )
         from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
-        from tortoise.expressions import Q
 
         kw = pick_search_keyword(filters.get("keyword"), filters.get("search"))
         query, order_clause = apply_warehouse_doc_list_filters(
@@ -13491,16 +13535,14 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             updated_end_date=filters.get("updated_end_date"),
         )
         if kw:
-            material_receipt_ids = await header_ids_matching_item_material(
-                tenant_id,
-                PurchaseReceiptItem,
-                "receipt_id",
-                kw,
+            query = await apply_query_header_or_line_material_keyword(
+                query,
+                tenant_id=tenant_id,
+                kw=kw,
+                keyword_fields=PURCHASE_RECEIPT_KEYWORD_FIELDS,
+                item_model=PurchaseReceiptItem,
+                item_header_fk_field="receipt_id",
             )
-            header_cond = Q()
-            for field in PURCHASE_RECEIPT_KEYWORD_FIELDS:
-                header_cond |= Q(**{f"{field}__icontains": kw})
-            query = query.filter(header_cond | Q(id__in=material_receipt_ids))
         total = await query.count()
         receipts = await query.offset(skip).limit(limit).order_by(order_clause)
         out: List[PurchaseReceiptResponse] = []
@@ -20374,10 +20416,17 @@ class OtherInboundService(AppBaseService[OtherInbound]):
         if filters.get("scoped_ids") is not None:
             query = query.filter(id__in=filters["scoped_ids"])
 
+        from apps.kuaizhizao.services.equipment_list_core import pick_search_keyword
+        from apps.kuaizhizao.utils.list_item_material_keyword import (
+            apply_query_header_or_line_material_keyword,
+        )
+        from apps.kuaizhizao.models.other_inbound_item import OtherInboundItem
+
+        kw = pick_search_keyword(filters.get("keyword"), filters.get("search"))
         query, order_clause = apply_warehouse_doc_list_filters(
             query,
-            keyword=filters.get("keyword"),
-            search=filters.get("search"),
+            keyword=None,
+            search=None,
             order_by=filters.get("order_by"),
             allowed_fields=OTHER_INBOUND_SORTABLE_FIELDS,
             default_order="-created_at",
@@ -20390,6 +20439,15 @@ class OtherInboundService(AppBaseService[OtherInbound]):
             updated_start_date=filters.get("updated_start_date"),
             updated_end_date=filters.get("updated_end_date"),
         )
+        if kw:
+            query = await apply_query_header_or_line_material_keyword(
+                query,
+                tenant_id=tenant_id,
+                kw=kw,
+                keyword_fields=OTHER_INBOUND_KEYWORD_FIELDS,
+                item_model=OtherInboundItem,
+                item_header_fk_field="inbound_id",
+            )
         total = await query.count()
         inbounds = await query.offset(skip).limit(limit).order_by(order_clause)
         from apps.kuaizhizao.services.document_action_policy.enricher import (
@@ -21169,10 +21227,17 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
         if filters.get("scoped_ids") is not None:
             query = query.filter(id__in=filters["scoped_ids"])
 
+        from apps.kuaizhizao.services.equipment_list_core import pick_search_keyword
+        from apps.kuaizhizao.utils.list_item_material_keyword import (
+            apply_query_header_or_line_material_keyword,
+        )
+        from apps.kuaizhizao.models.other_outbound_item import OtherOutboundItem
+
+        kw = pick_search_keyword(filters.get("keyword"), filters.get("search"))
         query, order_clause = apply_warehouse_doc_list_filters(
             query,
-            keyword=filters.get("keyword"),
-            search=filters.get("search"),
+            keyword=None,
+            search=None,
             order_by=filters.get("order_by"),
             allowed_fields=OTHER_OUTBOUND_SORTABLE_FIELDS,
             default_order="-created_at",
@@ -21185,6 +21250,15 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
             updated_start_date=filters.get("updated_start_date"),
             updated_end_date=filters.get("updated_end_date"),
         )
+        if kw:
+            query = await apply_query_header_or_line_material_keyword(
+                query,
+                tenant_id=tenant_id,
+                kw=kw,
+                keyword_fields=OTHER_OUTBOUND_KEYWORD_FIELDS,
+                item_model=OtherOutboundItem,
+                item_header_fk_field="outbound_id",
+            )
         total = await query.count()
         outbounds = await query.offset(skip).limit(limit).order_by(order_clause)
         from apps.kuaizhizao.services.document_action_policy.enricher import (
@@ -21990,10 +22064,17 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
         if filters.get("scoped_ids") is not None:
             query = query.filter(id__in=filters["scoped_ids"])
 
+        from apps.kuaizhizao.services.equipment_list_core import pick_search_keyword
+        from apps.kuaizhizao.utils.list_item_material_keyword import (
+            apply_query_header_or_line_material_keyword,
+        )
+        from apps.kuaizhizao.models.material_borrow_item import MaterialBorrowItem
+
+        kw = pick_search_keyword(filters.get("keyword"), filters.get("search"))
         query, order_clause = apply_warehouse_doc_list_filters(
             query,
-            keyword=filters.get("keyword"),
-            search=filters.get("search"),
+            keyword=None,
+            search=None,
             order_by=filters.get("order_by"),
             allowed_fields=MATERIAL_BORROW_SORTABLE_FIELDS,
             default_order="-created_at",
@@ -22006,6 +22087,15 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
             updated_start_date=filters.get("updated_start_date"),
             updated_end_date=filters.get("updated_end_date"),
         )
+        if kw:
+            query = await apply_query_header_or_line_material_keyword(
+                query,
+                tenant_id=tenant_id,
+                kw=kw,
+                keyword_fields=MATERIAL_BORROW_KEYWORD_FIELDS,
+                item_model=MaterialBorrowItem,
+                item_header_fk_field="borrow_id",
+            )
         total = await query.count()
         borrows = await query.offset(skip).limit(limit).order_by(order_clause)
         from apps.kuaizhizao.services.document_action_policy.enricher import (
@@ -22696,10 +22786,17 @@ class MaterialReturnService(AppBaseService[MaterialReturn]):
         if filters.get("scoped_ids") is not None:
             query = query.filter(id__in=filters["scoped_ids"])
 
+        from apps.kuaizhizao.services.equipment_list_core import pick_search_keyword
+        from apps.kuaizhizao.utils.list_item_material_keyword import (
+            apply_query_header_or_line_material_keyword,
+        )
+        from apps.kuaizhizao.models.material_return_item import MaterialReturnItem
+
+        kw = pick_search_keyword(filters.get("keyword"), filters.get("search"))
         query, order_clause = apply_warehouse_doc_list_filters(
             query,
-            keyword=filters.get("keyword"),
-            search=filters.get("search"),
+            keyword=None,
+            search=None,
             order_by=filters.get("order_by"),
             allowed_fields=MATERIAL_RETURN_SORTABLE_FIELDS,
             default_order="-created_at",
@@ -22712,6 +22809,15 @@ class MaterialReturnService(AppBaseService[MaterialReturn]):
             updated_start_date=filters.get("updated_start_date"),
             updated_end_date=filters.get("updated_end_date"),
         )
+        if kw:
+            query = await apply_query_header_or_line_material_keyword(
+                query,
+                tenant_id=tenant_id,
+                kw=kw,
+                keyword_fields=MATERIAL_RETURN_KEYWORD_FIELDS,
+                item_model=MaterialReturnItem,
+                item_header_fk_field="return_id",
+            )
         total = await query.count()
         returns = await query.offset(skip).limit(limit).order_by(order_clause)
         from apps.kuaizhizao.services.document_action_policy.enricher import (

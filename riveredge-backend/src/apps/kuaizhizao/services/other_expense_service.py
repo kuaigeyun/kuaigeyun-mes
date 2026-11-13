@@ -186,6 +186,64 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         ]
         return {"data": data, "total": total, "success": True}
 
+    async def _resolve_expense_counterparty_payee(
+        self, head: OtherExpense
+    ) -> dict[str, Optional[str]]:
+        """头表未写入收款账户时，从来源支出申请继承（与附件继承口径一致）。"""
+        keys = (
+            "counterparty_account_name",
+            "counterparty_bank_name",
+            "counterparty_bank_account",
+        )
+        out: dict[str, Optional[str]] = {
+            k: (str(getattr(head, k, None) or "").strip() or None) for k in keys
+        }
+        missing = [k for k in keys if not out[k]]
+        if not missing:
+            return out
+        if (
+            str(head.source_type or "").strip() == "other_expense_application"
+            and head.source_id
+        ):
+            from apps.kuaizhizao.models.other_expense_application import (
+                OtherExpenseApplication,
+            )
+
+            app = await OtherExpenseApplication.get_or_none(
+                tenant_id=head.tenant_id,
+                id=int(head.source_id),
+                deleted_at__isnull=True,
+            )
+            if app:
+                for key in missing:
+                    inherited = str(getattr(app, key, None) or "").strip() or None
+                    if inherited:
+                        out[key] = inherited
+        return out
+
+    async def _resolve_expense_attachments(
+        self, head: OtherExpense
+    ) -> Optional[List[Any]]:
+        raw = head.attachments
+        if isinstance(raw, list) and raw:
+            return raw
+        if (
+            str(head.source_type or "").strip() == "other_expense_application"
+            and head.source_id
+        ):
+            from apps.kuaizhizao.models.other_expense_application import (
+                OtherExpenseApplication,
+            )
+
+            app = await OtherExpenseApplication.get_or_none(
+                tenant_id=head.tenant_id,
+                id=int(head.source_id),
+                deleted_at__isnull=True,
+            )
+            if app and isinstance(app.attachments, list) and app.attachments:
+                return app.attachments
+        return raw if isinstance(raw, list) else None
+
     async def _to_response(self, head: OtherExpense) -> OtherExpenseResponse:
         lines = await OtherExpenseLine.filter(
             tenant_id=head.tenant_id, other_expense_id=head.id
@@ -201,10 +259,14 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
             has_payment=bool(finance_links.get("payment_id")),
         )
         base = OtherExpenseResponse.model_validate(head, from_attributes=True)
+        attachments = await self._resolve_expense_attachments(head)
+        payee = await self._resolve_expense_counterparty_payee(head)
         return base.model_copy(
             update={
                 "lines": [OtherVoucherLineResponse.model_validate(r) for r in lines],
                 "capabilities": {k: v.model_dump() for k, v in caps.items()},
+                "attachments": attachments,
+                **{k: v for k, v in payee.items() if v},
                 **finance_links,
             }
         )

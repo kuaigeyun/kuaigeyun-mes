@@ -1237,6 +1237,25 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
         processedDefaults.defaultSuppliers = existingDefaults.defaultSuppliers;
         delete processedDefaults.defaultSupplierIds;
       }
+      if (
+        !hideDefaultSupplierField &&
+        sourceTypes.includes('Buy') &&
+        !filteredSourceConfig.default_supplier_id &&
+        processedDefaults.defaultSuppliers?.length
+      ) {
+        const first = processedDefaults.defaultSuppliers[0];
+        const sid = first?.supplierId ?? first?.supplier_id;
+        if (sid) {
+          filteredSourceConfig.default_supplier_id = sid;
+          const name = first?.supplierName ?? first?.supplier_name;
+          if (name) {
+            filteredSourceConfig.default_supplier_name = name;
+          } else {
+            const supplier = suppliers.find((s) => s.id === sid);
+            if (supplier) filteredSourceConfig.default_supplier_name = supplier.name;
+          }
+        }
+      }
 
       if (formDefaults.defaultCustomerIds && Array.isArray(formDefaults.defaultCustomerIds)) {
         processedDefaults.defaultCustomers = formDefaults.defaultCustomerIds.map((id: number) => {

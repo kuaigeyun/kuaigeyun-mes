@@ -1029,6 +1029,17 @@ class DocumentPrintService:
                 await upgrade_purchase_order_print_tax_inclusive_amount(tenant_id)
             except Exception as e:
                 logger.warning("采购订单打印补含税金额失败 tenant={}: {}", tenant_id, e)
+        if document_type == "other_expense":
+            try:
+                from apps.kuaizhizao.services.print_template_presets import (
+                    upgrade_other_expense_print_detail_columns,
+                )
+
+                await upgrade_other_expense_print_detail_columns(tenant_id)
+            except Exception as e:
+                logger.warning(
+                    "其他费用支出打印明细列序升级失败 tenant={}: {}", tenant_id, e
+                )
         if document_type == "quotation":
             try:
                 from apps.kuaizhizao.services.print_template_presets import (
@@ -1686,7 +1697,12 @@ class DocumentPrintService:
             "priority": work_order.priority,
             "remarks": work_order.remarks,
             "created_by_name": work_order.created_by_name,
-            "reviewer_name": str(getattr(work_order, "reviewer_name", None) or "").strip(),
+            "reviewer_name": await self._resolve_print_reviewer_name(
+                tenant_id=work_order.tenant_id,
+                entity_type="work_order",
+                entity_id=work_order.id,
+                fallback=getattr(work_order, "reviewer_name", None),
+            ),
             "created_at": i18n.format_datetime(work_order.created_at),
         }
 
@@ -1759,7 +1775,12 @@ class DocumentPrintService:
             "pick_department_name": getattr(picking, "pick_department_name", None) or "",
             "status": picking.status,
             "picker_name": getattr(picking, "picker_name", None) or "",
-            "reviewer_name": getattr(picking, "reviewer_name", None) or "",
+            "reviewer_name": await self._resolve_print_reviewer_name(
+                tenant_id=picking.tenant_id,
+                entity_type="production_picking",
+                entity_id=picking.id,
+                fallback=getattr(picking, "reviewer_name", None),
+            ),
             "deliverer_name": "",
             "created_by_name": getattr(picking, "created_by_name", None) or "",
             "total_quantity": fmt_qty(total_qty) if total_qty != 0 else "",
@@ -1942,7 +1963,12 @@ class DocumentPrintService:
             "currency_code": getattr(delivery, "currency_code", None) or "CNY",
             "status": delivery.status,
             "deliverer_name": getattr(delivery, "deliverer_name", None) or "",
-            "reviewer_name": getattr(delivery, "reviewer_name", None) or "",
+            "reviewer_name": await self._resolve_print_reviewer_name(
+                tenant_id=delivery.tenant_id,
+                entity_type="sales_delivery",
+                entity_id=delivery.id,
+                fallback=getattr(delivery, "reviewer_name", None),
+            ),
             "created_by_name": getattr(delivery, "created_by_name", None) or "",
             "receiver_name": "",
             "delivery_time": delivery_time,
@@ -1963,6 +1989,7 @@ class DocumentPrintService:
     ) -> Dict[str, Any]:
         """格式化采购单数据"""
         from apps.kuaizhizao.finance.services.purchase_settlement import (
+            purchase_order_line_print_exclusive_amount,
             purchase_order_line_print_inclusive_amount,
             purchase_order_line_print_inclusive_unit_price,
         )
@@ -1978,8 +2005,12 @@ class DocumentPrintService:
         ).order_by("id").all()
         items_data = []
         line_inclusive_amounts: list[Decimal] = []
+        line_exclusive_amounts: list[Decimal] = []
         missing_inclusive = False
         for i in items:
+            exclusive = purchase_order_line_print_exclusive_amount(
+                order, i, amount_places=amount_places
+            )
             inclusive = purchase_order_line_print_inclusive_amount(
                 order, i, amount_places=amount_places
             )
@@ -1998,6 +2029,9 @@ class DocumentPrintService:
             inclusive_unit_text = (
                 "" if inclusive_unit is None else fmt_price(inclusive_unit)
             )
+            exclusive_text = "" if exclusive is None else fmt_amount(exclusive)
+            if exclusive is not None:
+                line_exclusive_amounts.append(exclusive)
             qty_text = fmt_qty(i.ordered_quantity)
             items_data.append(
                 {
@@ -2009,6 +2043,7 @@ class DocumentPrintService:
                     "quantity": qty_text,
                     "unit_price": fmt_price(i.unit_price),
                     "total_amount": fmt_amount(i.total_price),
+                    "tax_exclusive_amount": exclusive_text,
                     "tax_inclusive_unit_price": inclusive_unit_text,
                     "tax_inclusive_amount": inclusive_text,
                     "received_quantity": fmt_qty(i.received_quantity),
@@ -2021,6 +2056,10 @@ class DocumentPrintService:
             header_inclusive = Decimal(str(getattr(order, "net_amount", 0) or 0))
         else:
             header_inclusive = sum(line_inclusive_amounts, Decimal("0"))
+        if line_exclusive_amounts:
+            header_exclusive = sum(line_exclusive_amounts, Decimal("0"))
+        else:
+            header_exclusive = Decimal(str(getattr(order, "total_amount", 0) or 0))
         header_required_date = (
             to_api_isoformat(order.delivery_date) if order.delivery_date else None
         )
@@ -2040,30 +2079,12 @@ class DocumentPrintService:
                     or getattr(buyer, "username", None)
                     or buyer.id
                 ).strip()
-        reviewer_name = str(getattr(order, "reviewer_name", None) or "").strip()
-        from core.services.approval.approval_flow_policy import (
-            resolve_last_final_approver_user_id,
+        reviewer_name = await self._resolve_print_reviewer_name(
+            tenant_id=order.tenant_id,
+            entity_type="purchase_order",
+            entity_id=order.id,
+            fallback=getattr(order, "reviewer_name", None),
         )
-
-        last_approver_id = await resolve_last_final_approver_user_id(
-            order.tenant_id, "purchase_order", int(order.id)
-        )
-        if last_approver_id:
-            from infra.models.user import User as UserModel
-
-            last_approver = await UserModel.filter(
-                tenant_id=order.tenant_id,
-                id=int(last_approver_id),
-                deleted_at__isnull=True,
-            ).first()
-            if last_approver:
-                resolved = str(
-                    getattr(last_approver, "full_name", None)
-                    or getattr(last_approver, "username", None)
-                    or last_approver.id
-                ).strip()
-                if resolved:
-                    reviewer_name = resolved
         status_label = self._resolve_print_document_status(i18n, order.status)
         from apps.master_data.config.partner_settlement_codes import settlement_terms_label_zh
 
@@ -2097,12 +2118,30 @@ class DocumentPrintService:
             "required_date": header_required_date,
             "total_quantity": fmt_qty(getattr(order, "total_quantity", None) or 0),
             "total_amount": fmt_amount(order.total_amount),
+            "tax_exclusive_amount": fmt_amount(header_exclusive),
             "tax_inclusive_amount": fmt_amount(header_inclusive),
             "status": status_label,
             "status_code": order.status,
             "created_at": to_api_isoformat(order.created_at) if order.created_at else None,
             "items": items_data,
         }
+
+    async def _resolve_print_reviewer_name(
+        self,
+        *,
+        tenant_id: int,
+        entity_type: str,
+        entity_id: int,
+        fallback: Any,
+    ) -> str:
+        from core.services.approval.approval_flow_policy import resolve_print_reviewer_name
+
+        return await resolve_print_reviewer_name(
+            tenant_id,
+            entity_type,
+            int(entity_id),
+            fallback=str(fallback or "").strip(),
+        )
 
     @staticmethod
     def _resolve_print_document_status(i18n: PrintLocalization, raw: Any) -> str:
@@ -2174,7 +2213,12 @@ class DocumentPrintService:
                 requisition.source_type
             ),
             "source_code": requisition.source_code or "",
-            "reviewer_name": requisition.reviewer_name or "",
+            "reviewer_name": await self._resolve_print_reviewer_name(
+                tenant_id=requisition.tenant_id,
+                entity_type="purchase_requisition",
+                entity_id=requisition.id,
+                fallback=requisition.reviewer_name,
+            ),
             "review_time": to_api_isoformat(requisition.review_time)
             if requisition.review_time
             else None,
@@ -2254,6 +2298,22 @@ class DocumentPrintService:
         status_label = self._resolve_print_document_status(
             i18n, getattr(expense, "review_status", None) or expense.status
         )
+        created_by_name = str(getattr(expense, "created_by_name", None) or "").strip()
+        created_by_id = getattr(expense, "created_by", None)
+        if not created_by_name and created_by_id and int(created_by_id) > 0:
+            from infra.models.user import User as UserModel
+
+            creator = await UserModel.filter(
+                tenant_id=expense.tenant_id,
+                id=int(created_by_id),
+                deleted_at__isnull=True,
+            ).first()
+            if creator:
+                created_by_name = str(
+                    getattr(creator, "full_name", None)
+                    or getattr(creator, "username", None)
+                    or creator.id
+                ).strip()
         return {
             "document_type": "other_expense",
             "code": expense.expense_code,
@@ -2264,6 +2324,15 @@ class DocumentPrintService:
             "counterparty_kind": kind_label,
             "counterparty_kind_code": kind_raw,
             "counterparty_name": expense.counterparty_name or "",
+            "counterparty_account_name": str(
+                getattr(expense, "counterparty_account_name", None) or ""
+            ).strip(),
+            "counterparty_bank_name": str(
+                getattr(expense, "counterparty_bank_name", None) or ""
+            ).strip(),
+            "counterparty_bank_account": str(
+                getattr(expense, "counterparty_bank_account", None) or ""
+            ).strip(),
             "department_name": expense.department_name or "",
             "project_name": expense.project_name or "",
             "payment_method": expense.payment_method or "",
@@ -2272,7 +2341,13 @@ class DocumentPrintService:
             "status": status_label,
             "status_code": expense.status,
             "review_status": getattr(expense, "review_status", None) or "",
-            "reviewer_name": expense.reviewer_name or "",
+            "reviewer_name": await self._resolve_print_reviewer_name(
+                tenant_id=expense.tenant_id,
+                entity_type="other_expense",
+                entity_id=expense.id,
+                fallback=expense.reviewer_name,
+            ),
+            "created_by_name": created_by_name,
             "source_code": expense.source_code or "",
             "notes": expense.notes or "",
             "created_at": to_api_isoformat(expense.created_at) if expense.created_at else None,
@@ -2350,30 +2425,12 @@ class DocumentPrintService:
         applicant_name = str(application.applicant_name or "").strip()
         if not applicant_name:
             applicant_name = str(getattr(application, "created_by_name", None) or "").strip()
-        reviewer_name = str(application.reviewer_name or "").strip()
-        from core.services.approval.approval_flow_policy import (
-            resolve_last_final_approver_user_id,
+        reviewer_name = await self._resolve_print_reviewer_name(
+            tenant_id=application.tenant_id,
+            entity_type="payment_application",
+            entity_id=application.id,
+            fallback=application.reviewer_name,
         )
-
-        last_approver_id = await resolve_last_final_approver_user_id(
-            application.tenant_id, "payment_application", int(application.id)
-        )
-        if last_approver_id:
-            from infra.models.user import User as UserModel
-
-            last_approver = await UserModel.filter(
-                tenant_id=application.tenant_id,
-                id=int(last_approver_id),
-                deleted_at__isnull=True,
-            ).first()
-            if last_approver:
-                resolved = str(
-                    getattr(last_approver, "full_name", None)
-                    or getattr(last_approver, "username", None)
-                    or last_approver.id
-                ).strip()
-                if resolved:
-                    reviewer_name = resolved
         payer_name = await self._resolve_payment_application_payer_name(
             application.tenant_id, int(application.id)
         )
@@ -2399,6 +2456,7 @@ class DocumentPrintService:
             "application_code": application.application_code,
             "supplier_name": application.supplier_name or "",
             "applicant_name": applicant_name,
+            "department_name": str(getattr(application, "department_name", None) or "").strip(),
             "payer_name": payer_name,
             "created_by_name": str(getattr(application, "created_by_name", None) or "").strip(),
             "application_kind": self._resolve_payment_application_kind_label(
@@ -2618,7 +2676,12 @@ class DocumentPrintService:
             "status": receipt.status,
             "receiver_name": getattr(receipt, "receiver_name", None) or "",
             "buyer_name": getattr(receipt, "buyer_name", None) or "",
-            "reviewer_name": getattr(receipt, "reviewer_name", None) or "",
+            "reviewer_name": await self._resolve_print_reviewer_name(
+                tenant_id=receipt.tenant_id,
+                entity_type="purchase_receipt",
+                entity_id=receipt.id,
+                fallback=getattr(receipt, "reviewer_name", None),
+            ),
             "created_by_name": getattr(receipt, "created_by_name", None) or "",
             "receipt_time": to_api_isoformat(receipt.receipt_time) if receipt.receipt_time else None,
             "created_at": to_api_isoformat(receipt.created_at) if receipt.created_at else None,
@@ -2779,7 +2842,12 @@ class DocumentPrintService:
             "status_code": order.status,
             "created_at": to_api_isoformat(order.created_at) if order.created_at else None,
             "salesman_name": getattr(order, "salesman_name", None),
-            "reviewer_name": str(getattr(order, "reviewer_name", None) or "").strip(),
+            "reviewer_name": await self._resolve_print_reviewer_name(
+                tenant_id=order.tenant_id,
+                entity_type="sales_order",
+                entity_id=order.id,
+                fallback=getattr(order, "reviewer_name", None),
+            ),
             "shipping_address": getattr(order, "shipping_address", None),
             "shipping_method": shipping_method_label,
             "payment_terms": payment_terms_label,
@@ -2840,7 +2908,12 @@ class DocumentPrintService:
             "effective_date": to_api_isoformat(change_order.effective_date) if change_order.effective_date else None,
             "status": change_order.status,
             "review_status": change_order.review_status,
-            "reviewer_name": change_order.reviewer_name,
+            "reviewer_name": await self._resolve_print_reviewer_name(
+                tenant_id=change_order.tenant_id,
+                entity_type="sales_order_change",
+                entity_id=change_order.id,
+                fallback=change_order.reviewer_name,
+            ),
             "review_time": to_api_isoformat(change_order.review_time) if change_order.review_time else None,
             "before_total_quantity": str(change_order.before_total_quantity or 0),
             "after_total_quantity": str(change_order.after_total_quantity or 0),
@@ -2928,7 +3001,12 @@ class DocumentPrintService:
             "return_time": to_api_isoformat(sales_return.return_time) if sales_return.return_time else None,
             "returner_name": sales_return.returner_name,
             "review_status": sales_return.review_status,
-            "reviewer_name": sales_return.reviewer_name,
+            "reviewer_name": await self._resolve_print_reviewer_name(
+                tenant_id=sales_return.tenant_id,
+                entity_type="sales_return",
+                entity_id=sales_return.id,
+                fallback=sales_return.reviewer_name,
+            ),
             "review_time": to_api_isoformat(sales_return.review_time) if sales_return.review_time else None,
             "return_reason": sales_return.return_reason,
             "return_type": sales_return.return_type,
@@ -3013,7 +3091,12 @@ class DocumentPrintService:
             "pick_department_name": getattr(outbound, "pick_department_name", None) or "",
             "picker_name": getattr(outbound, "picker_name", None) or "",
             "pick_date": outbound.pick_date.isoformat() if getattr(outbound, "pick_date", None) else None,
-            "reviewer_name": getattr(outbound, "reviewer_name", None) or "",
+            "reviewer_name": await self._resolve_print_reviewer_name(
+                tenant_id=outbound.tenant_id,
+                entity_type="other_outbound",
+                entity_id=outbound.id,
+                fallback=getattr(outbound, "reviewer_name", None),
+            ),
             "created_by_name": getattr(outbound, "created_by_name", None) or "",
             "total_quantity": fmt_qty(outbound.total_quantity),
             "total_amount": fmt_amount(outbound.total_amount),
@@ -3132,7 +3215,12 @@ class DocumentPrintService:
             "price_type": getattr(quotation, "price_type", None) or DEFAULT_SALES_PRICE_TYPE,
             "status": quotation.status,
             "salesman_name": quotation.salesman_name,
-            "reviewer_name": str(getattr(quotation, "reviewer_name", None) or "").strip(),
+            "reviewer_name": await self._resolve_print_reviewer_name(
+                tenant_id=quotation.tenant_id,
+                entity_type="quotation",
+                entity_id=quotation.id,
+                fallback=getattr(quotation, "reviewer_name", None),
+            ),
             "shipping_address": quotation.shipping_address,
             "shipping_method": shipping_method_label,
             "payment_terms": payment_terms_label,
@@ -3230,7 +3318,12 @@ class DocumentPrintService:
             "price_type": getattr(contract, "price_type", None) or DEFAULT_SALES_PRICE_TYPE,
             "status": contract.status,
             "salesman_name": contract.salesman_name,
-            "reviewer_name": str(getattr(contract, "reviewer_name", None) or "").strip(),
+            "reviewer_name": await self._resolve_print_reviewer_name(
+                tenant_id=contract.tenant_id,
+                entity_type="sales_contract",
+                entity_id=contract.id,
+                fallback=getattr(contract, "reviewer_name", None),
+            ),
             "shipping_address": contract.shipping_address,
             "shipping_method": shipping_method_label,
             "payment_terms": payment_terms_label,

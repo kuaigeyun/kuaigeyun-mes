@@ -157,6 +157,41 @@ def purchase_order_item_settlement_gross(
     return quantize_money(net)
 
 
+def purchase_order_line_print_exclusive_amount(
+    order: Any,
+    item: Any,
+    *,
+    amount_places: int = 2,
+) -> Decimal | None:
+    """打印用行不含税金额，与订单列表「不含税金额」同源。"""
+    from apps.kuaizhizao.utils.document_line_amounts import calc_document_line_amounts
+    from core.utils.amount_precision import quantize_business_amount
+
+    qty = Decimal(str(getattr(item, "ordered_quantity", 0) or 0))
+    stored_unit = Decimal(str(getattr(item, "unit_price", 0) or 0))
+    display_raw = getattr(item, "display_unit_price", None)
+    pct = resolve_purchase_line_tax_rate_percent(
+        line_tax_rate=getattr(item, "tax_rate", None),
+        header_tax_rate=getattr(order, "tax_rate", None),
+    )
+    header_price_type = str(getattr(order, "price_type", None) or "tax_exclusive")
+    if header_price_type == "tax_inclusive":
+        if display_raw is None:
+            if qty > 0 and stored_unit > 0:
+                return None
+            return Decimal("0")
+        excl, _, _ = calc_document_line_amounts(
+            qty, Decimal(str(display_raw)), pct, "tax_inclusive", amount_places
+        )
+    elif qty > 0 and stored_unit > 0:
+        excl, _, _ = calc_document_line_amounts(
+            qty, stored_unit, pct, "tax_exclusive", amount_places
+        )
+    else:
+        excl = Decimal("0")
+    return quantize_business_amount(excl, amount_places)
+
+
 def purchase_order_line_print_inclusive_amount(
     order: Any,
     item: Any,

@@ -24,7 +24,7 @@ async def test_book_standard_before_tier_still_hits_tier_when_quantity_present()
     with (
         patch(
             "apps.master_data.services.partner_material_price_resolver.get_partner_price_resolution_order",
-            new=AsyncMock(return_value=["book_standard", "book_tier", "recent"]),
+            new=AsyncMock(return_value=["book_standard", "book_tier"]),
         ),
         patch(
             "apps.master_data.services.partner_material_price_resolver.PartnerPriceBookService.resolve",
@@ -65,7 +65,7 @@ async def test_book_without_quantity_uses_standard_only():
     with (
         patch(
             "apps.master_data.services.partner_material_price_resolver.get_partner_price_resolution_order",
-            new=AsyncMock(return_value=["book_standard", "book_tier", "recent"]),
+            new=AsyncMock(return_value=["book_standard", "book_tier"]),
         ),
         patch(
             "apps.master_data.services.partner_material_price_resolver.PartnerPriceBookService.resolve",

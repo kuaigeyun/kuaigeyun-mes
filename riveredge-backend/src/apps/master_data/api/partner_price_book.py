@@ -10,6 +10,8 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from loguru import logger
 
 from apps.master_data.schemas.partner_price_book_schemas import (
+    PartnerMaterialLinePriceBatchRequest,
+    PartnerMaterialLinePriceBatchResponse,
     PartnerMaterialLinePriceResolveRequest,
     PartnerMaterialLinePriceResolveResponse,
     PartnerPriceBookBulkCreate,
@@ -251,6 +253,37 @@ _register_price_book_routes("customer", "customer-price-books")
 _register_price_book_routes("supplier", "supplier-price-books")
 
 
+def _line_price_resolve_permission_codes(side: str) -> list[str]:
+    if side == "sales":
+        return [
+            build_permission_code("master-data", "supply-chain:customer-price-book", "read"),
+            build_permission_code("kuaizhizao", "sales-order", "read"),
+            build_permission_code("kuaizhizao", "quotation", "read"),
+            build_permission_code("kuaizhizao", "sales-contract", "read"),
+            build_permission_code("kuaizhizao", "sales-return", "read"),
+            build_permission_code("kuaizhizao", "sales-delivery", "read"),
+        ]
+    return [
+        build_permission_code("master-data", "supply-chain:supplier-price-book", "read"),
+        build_permission_code("kuaizhizao", "purchase-order", "read"),
+        build_permission_code("kuaizhizao", "purchase-requisition", "read"),
+        build_permission_code("kuaizhizao", "purchase-return", "read"),
+        build_permission_code("kuaizhizao", "purchase-receipt", "read"),
+    ]
+
+
+def _partner_material_line_price_response(result) -> PartnerMaterialLinePriceResolveResponse:
+    return PartnerMaterialLinePriceResolveResponse(
+        found=result.found,
+        unit_price=result.unit_price if result.found else None,
+        tax_rate=result.tax_rate,
+        price_source=result.price_source,
+        currency_code=result.currency_code,
+        partner_material_code=result.partner_material_code,
+        partner_material_name=result.partner_material_name,
+    )
+
+
 @router.post(
     "/resolve-partner-material-line-price",
     response_model=PartnerMaterialLinePriceResolveResponse,
@@ -261,29 +294,11 @@ async def resolve_partner_material_line_price(
     auth: Annotated[AuthContext, Depends(get_auth_context)],
     tenant_id: Annotated[int, Depends(get_current_tenant)],
 ):
-    # 单据改数量取价：价本 :read 或宿主单据 :read 任一即可（OR）
-    if data.side == "sales":
-        permission_codes = [
-            build_permission_code("master-data", "supply-chain:customer-price-book", "read"),
-            build_permission_code("kuaizhizao", "sales-order", "read"),
-            build_permission_code("kuaizhizao", "quotation", "read"),
-            build_permission_code("kuaizhizao", "sales-contract", "read"),
-            build_permission_code("kuaizhizao", "sales-return", "read"),
-            build_permission_code("kuaizhizao", "sales-delivery", "read"),
-        ]
-    else:
-        permission_codes = [
-            build_permission_code("master-data", "supply-chain:supplier-price-book", "read"),
-            build_permission_code("kuaizhizao", "purchase-order", "read"),
-            build_permission_code("kuaizhizao", "purchase-requisition", "read"),
-            build_permission_code("kuaizhizao", "purchase-return", "read"),
-            build_permission_code("kuaizhizao", "purchase-receipt", "read"),
-        ]
     await ensure_permission_codes(
         auth,
         tenant_id,
         request,
-        permission_codes,
+        _line_price_resolve_permission_codes(data.side),
         require_all=False,
         check_abac=False,
     )
@@ -296,12 +311,37 @@ async def resolve_partner_material_line_price(
         as_of=data.as_of,
         variant_attributes=data.variant_attributes,
     )
-    return PartnerMaterialLinePriceResolveResponse(
-        found=result.found,
-        unit_price=result.unit_price if result.found else None,
-        tax_rate=result.tax_rate,
-        price_source=result.price_source,
-        currency_code=result.currency_code,
-        partner_material_code=result.partner_material_code,
-        partner_material_name=result.partner_material_name,
+    return _partner_material_line_price_response(result)
+
+
+@router.post(
+    "/resolve-partner-material-line-price-batch",
+    response_model=PartnerMaterialLinePriceBatchResponse,
+)
+async def resolve_partner_material_line_price_batch(
+    data: PartnerMaterialLinePriceBatchRequest,
+    request: Request,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    tenant_id: Annotated[int, Depends(get_current_tenant)],
+):
+    await ensure_permission_codes(
+        auth,
+        tenant_id,
+        request,
+        _line_price_resolve_permission_codes(data.side),
+        require_all=False,
+        check_abac=False,
     )
+    items: list[PartnerMaterialLinePriceResolveResponse] = []
+    for line in data.items:
+        result = await PartnerMaterialPriceResolver.resolve(
+            tenant_id,
+            data.side,
+            data.partner_id,
+            line.material_id,
+            quantity=line.quantity,
+            as_of=data.as_of,
+            variant_attributes=line.variant_attributes,
+        )
+        items.append(_partner_material_line_price_response(result))
+    return PartnerMaterialLinePriceBatchResponse(items=items)

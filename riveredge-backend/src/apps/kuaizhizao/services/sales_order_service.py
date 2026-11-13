@@ -2768,11 +2768,23 @@ class SalesOrderService:
             query = query.filter(salesman_id=int(salesman_id))
         if keyword and str(keyword).strip():
             kw = keyword.strip()
-            query = query.filter(
-                Q(order_code__icontains=kw)
-                | Q(customer_name__icontains=kw)
-                | Q(salesman_name__icontains=kw)
-                | Q(contract_code__icontains=kw)
+            from apps.kuaizhizao.models.sales_order_item import SalesOrderItem
+            from apps.kuaizhizao.utils.list_item_material_keyword import (
+                apply_query_header_or_line_material_keyword,
+            )
+
+            query = await apply_query_header_or_line_material_keyword(
+                query,
+                tenant_id=tenant_id,
+                kw=kw,
+                keyword_fields=(
+                    "order_code",
+                    "customer_name",
+                    "salesman_name",
+                    "contract_code",
+                ),
+                item_model=SalesOrderItem,
+                item_header_fk_field="order_id",
             )
         if column_filters:
             from apps.kuaizhizao.utils.column_filters import (

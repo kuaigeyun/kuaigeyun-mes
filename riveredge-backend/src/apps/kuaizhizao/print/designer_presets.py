@@ -428,6 +428,7 @@ _TABLE_COLUMNS: dict[str, list[dict[str, str]]] = {
         ("规格", "material_spec"),
         ("单位", "material_unit"),
         ("数量", "ordered_quantity"),
+        ("不含税金额", "tax_exclusive_amount"),
         ("含税单价", "tax_inclusive_unit_price"),
         ("含税金额", "tax_inclusive_amount"),
         ("备注", "notes"),
@@ -435,9 +436,9 @@ _TABLE_COLUMNS: dict[str, list[dict[str, str]]] = {
     "other_expense": _col(
         ("行号", "line_no"),
         ("费用类别", "category_name"),
+        ("摘要", "description"),
         ("金额", "amount"),
         ("领款人", "payee_name"),
-        ("摘要", "description"),
     ),
     "payment_application": _col(
         ("行号", "line_no"),
@@ -663,6 +664,7 @@ DOCUMENT_LAYOUTS: dict[str, DocumentLayout] = {
         [
             ("供应商", "supplier_name"),
             ("申请人", "applicant_name"),
+            ("申请部门", "department_name"),
             ("申请日期", "application_date"),
             ("期望付款日", "expected_payment_date"),
             ("申请金额", "total_request_amount"),
@@ -691,6 +693,9 @@ DOCUMENT_LAYOUTS: dict[str, DocumentLayout] = {
             ("单号", "code"),
             ("业务日期", "business_date"),
             ("往来单位", "counterparty_name"),
+            ("收款户名", "counterparty_account_name"),
+            ("开户行", "counterparty_bank_name"),
+            ("收款账号", "counterparty_bank_account"),
             ("往来类型", "counterparty_kind"),
             ("部门", "department_name"),
             ("收付方式", "payment_method"),

@@ -44,6 +44,7 @@ import {
   isPullRowBlockedByPartnerLock,
   resolvePullConfirmNumericIds,
   resolvePullQueryAnchorPartnerKey,
+  resolvePullQueryPartnerKey,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidatePage';
@@ -167,8 +168,29 @@ const PurchaseInvoiceList: React.FC = () => {
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const { message: messageApi } = App.useApp();
   const { token } = theme.useToken();
-  const pullPreviewZIndex = token.zIndexPopupBase + MODAL_NESTED_ABOVE_PARENT_OFFSET * 2;
   const { t } = useTranslation();
+  const pullQueryModalZIndex = token.zIndexPopupBase + MODAL_NESTED_ABOVE_PARENT_OFFSET;
+  const pullPreviewZIndex = pullQueryModalZIndex + MODAL_NESTED_ABOVE_PARENT_OFFSET;
+
+  const showPullFlowNotice = useCallback(
+    (kind: 'warning' | 'error', content: string, title?: string) => {
+      const resolvedTitle =
+        title ?? (kind === 'error' ? t('common.operationFailed') : t('common.hint'));
+      const modalProps = {
+        title: resolvedTitle,
+        content,
+        centered: true,
+        zIndex: pullQueryModalZIndex + 100,
+      };
+      if (kind === 'error') {
+        Modal.error(modalProps);
+      } else {
+        Modal.warning(modalProps);
+      }
+      messageApi.open({ type: kind, content, duration: 6 });
+    },
+    [messageApi, pullQueryModalZIndex, t],
+  );
   const navigate = useNavigate();
   const location = useLocation();
   const invoiceTypeOptions = useMemo(
@@ -494,9 +516,17 @@ const PurchaseInvoiceList: React.FC = () => {
     const sourceIds = (Array.isArray(sourceIdsInput) ? sourceIdsInput : [sourceIdsInput])
       .map((id) => Number(id))
       .filter((id) => Number.isFinite(id) && id > 0);
-    if (!sourceIds.length) return;
-    // 先关取单窗；预览接口就绪后再开发票填写弹窗（不再经过预览表）
-    options?.closeSourceModal?.();
+    if (!sourceIds.length) {
+      const sourceLabel =
+        kind === 'purchase_order'
+          ? pullFromPurchaseOrderAction.sourceLabel
+          : kind === 'purchase_receipt'
+            ? pullFromPurchaseReceiptAction.sourceLabel
+            : pullFromPayableAction.sourceLabel;
+      showPullFlowNotice('warning', t(`${P}.selectSource`, { label: sourceLabel }));
+      return;
+    }
+    // 预览成功后再关取单窗；失败时保留取单窗并提示，避免关窗后又重开像「按钮无反应」
     setPullPreviewKind(kind);
     setPullPreviewOpen(false);
     setPullPreviewLoading(true);
@@ -517,12 +547,12 @@ const PurchaseInvoiceList: React.FC = () => {
               ? await purchaseInvoiceService.previewPullFromPayable(sourceIds[0])
               : await purchaseInvoiceService.previewPullFromPayables(sourceIds);
       if (data.has_blocking_issues) {
-        messageApi.warning(
+        const blockedText =
           purchaseInvoiceCapabilityReasonMessage(data.blocking_reason, t)
-            || t(`${P}.pullPreviewBlocked`),
-        );
+          || (data.summary ? String(data.summary) : '')
+          || t(`${P}.pullPreviewBlocked`);
+        showPullFlowNotice('warning', blockedText, t(`${P}.pullPreviewBlocked`));
         resetPullPreview();
-        options?.reopenSourceModal?.();
         return;
       }
       const maxPush =
@@ -534,17 +564,17 @@ const PurchaseInvoiceList: React.FC = () => {
             ),
         ) || 0;
       if (maxPush <= 0) {
-        messageApi.warning(t(`${P}.pullNoInvoiceableAmount`));
+        const noAmtText = (data.summary ? String(data.summary) : '') || t(`${P}.pullNoInvoiceableAmount`);
+        showPullFlowNotice('warning', noAmtText, t(`${P}.pullNoInvoiceableAmount`));
         resetPullPreview();
-        options?.reopenSourceModal?.();
         return;
       }
+      options?.closeSourceModal?.();
       setPullPreviewData(data);
       setPullPreviewOpen(true);
     } catch (e: unknown) {
-      messageApi.error(resolveApiErrorMessage(e, t(`${P}.loadSourceFailed`)));
+      showPullFlowNotice('error', resolveApiErrorMessage(e, t(`${P}.loadSourceFailed`)));
       resetPullPreview();
-      options?.reopenSourceModal?.();
     } finally {
       hideLoading();
       setPullPreviewLoading(false);
@@ -552,7 +582,8 @@ const PurchaseInvoiceList: React.FC = () => {
   };
 
   const isPullPurchaseInvoiceSelectable = useCallback(
-    (record: PurchaseInvoicePullCandidate) => record.capabilities?.pull_purchase_invoice?.allowed !== false,
+    (record: PurchaseInvoicePullCandidate) =>
+      record.capabilities?.pull_purchase_invoice?.allowed === true,
     [],
   );
 
@@ -593,7 +624,10 @@ const PurchaseInvoiceList: React.FC = () => {
     onConfirm: async (keys, rows) => {
       const selectedIds = resolvePullConfirmNumericIds(keys, rows, 'id');
       if (!selectedIds.length) {
-        messageApi.warning(t(`${P}.selectSource`, { label: pullFromPurchaseOrderAction.sourceLabel }));
+        showPullFlowNotice(
+          'warning',
+          t(`${P}.selectSource`, { label: pullFromPurchaseOrderAction.sourceLabel }),
+        );
         return;
       }
       const selectedIdSet = new Set(selectedIds);
@@ -604,13 +638,16 @@ const PurchaseInvoiceList: React.FC = () => {
           .filter(Boolean),
       );
       if (partnerKeys.size > 1) {
-        messageApi.warning(t(`${P}.pull.sameSupplierRequired`));
+        showPullFlowNotice('warning', t(`${P}.pull.sameSupplierRequired`));
         return;
       }
       await openPullPreview('purchase_order', selectedIds, {
         closeSourceModal: () => pullFromPurchaseOrderCloseRef.current?.(),
         reopenSourceModal: () => pullFromPurchaseOrderOpenRef.current?.(),
       });
+    },
+    onConfirmFailed: (error) => {
+      showPullFlowNotice('error', resolveApiErrorMessage(error, t(`${P}.loadSourceFailed`)));
     },
   });
   pullFromPurchaseOrderCloseRef.current = pullFromPurchaseOrderQuery.closeModal;
@@ -1433,9 +1470,8 @@ const PurchaseInvoiceList: React.FC = () => {
         open={pullFromPurchaseOrderQuery.open}
         title={pullFromPurchaseOrderAction.label}
         onCancel={pullFromPurchaseOrderQuery.closeModal}
-        onOk={() => {
-          void pullFromPurchaseOrderQuery.handleConfirm();
-        }}
+        onOk={pullFromPurchaseOrderQuery.handleConfirm}
+        zIndex={pullQueryModalZIndex}
         rowKey="id"
         columns={pullTableColumns}
         dataSource={pullFromPurchaseOrderQuery.dataSource}

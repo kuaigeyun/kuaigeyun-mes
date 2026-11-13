@@ -1018,6 +1018,7 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
 
   // —— 88 审核 / 生命周期 / 系统 ——
   audit_phase: 89,
+  payment_settlement: 91.5,
   phase: 89,
   /** 需求变更：审核态（右固定，紧挨 lifecycle 之前） */
   approval_status: 90,
@@ -1110,6 +1111,7 @@ export const GLOBAL_DOC_DETAIL_TABLE_FIELD_RANK = {
   remarks: 80,
   // 系统尾部（与 GLOBAL_DOC_LIST_FIELD_RANK 对齐：审核 → 生命周期 → 进度 → 更新时间 → 操作）
   audit_phase: 89,
+  payment_settlement: 91.5,
   lifecycle_stage: 90,
   lifecycle: 91,
   status: 91,
