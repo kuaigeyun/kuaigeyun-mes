@@ -315,7 +315,21 @@ class SalesForecastService(AppBaseService[SalesForecast]):
                 has_downstream=await self._forecast_has_downstream(tenant_id, forecast.id),
                 has_items=bool(items_data),
             )
-            return resp
+            forecast_id = int(forecast.id)
+
+        from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+            apply_manual_create_auto_submit,
+        )
+
+        applied = await apply_manual_create_auto_submit(
+            tenant_id=tenant_id,
+            node_key="sales_forecast",
+            entity_id=forecast_id,
+            operator_id=created_by,
+        )
+        if applied:
+            return await self.get_sales_forecast_by_id(tenant_id, forecast_id)
+        return resp
 
     async def get_sales_forecast_by_id(self, tenant_id: int, forecast_id: int) -> SalesForecastResponse:
         """根据ID获取销售预测（含明细，与列表 include_items 行为一致）"""

@@ -44,6 +44,93 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'audit-hub-preview-node-key-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.audit-hub-preview-node-key-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.audit-hub-preview-node-key-r01.description',
+  },
+  {
+    id: 'kuaioa-form-template-ref-delete-guard-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-form-template-ref-delete-guard-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-form-template-ref-delete-guard-r01.description',
+  },
+  {
+    id: 'kuaioa-form-request-bt-audit-detail-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-form-request-bt-audit-detail-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-form-request-bt-audit-detail-r01.description',
+  },
+  {
+    id: 'kuaiplm-rd-project-workbench-actions-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiplm-rd-project-workbench-actions-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-rd-project-workbench-actions-r01.description',
+  },
+  {
+    id: 'kuaiplm-engineering-link-type-i18n-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiplm-engineering-link-type-i18n-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-engineering-link-type-i18n-r01.description',
+  },
+  {
+    id: 'kuaioa-form-request-entity-name-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-form-request-entity-name-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-form-request-entity-name-r01.description',
+  },
+  {
+    id: 'tenant-restore-config-heal-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.tenant-restore-config-heal-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.tenant-restore-config-heal-r01.description',
+  },
+  {
+    id: 'tenant-not-found-message-format-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.tenant-not-found-message-format-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.tenant-not-found-message-format-r01.description',
+  },
+  {
+    id: 'audit-bindings-soft-delete-revive-r01',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.audit-bindings-soft-delete-revive-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.audit-bindings-soft-delete-revive-r01.description',
+  },
+  {
+    id: 'manual-create-auto-submit-r01',
+    date: '2026-11-13',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.manual-create-auto-submit-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.manual-create-auto-submit-r01.description',
+  },
+  {
+    id: 'material-inspection-plan-required-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-inspection-plan-required-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-inspection-plan-required-r01.description',
+  },
+  {
     id: 'material-inspection-stages-save-r01',
     date: '2026-11-13',
     type: 'fix',

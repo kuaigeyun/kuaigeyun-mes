@@ -29,11 +29,7 @@ from core.services.integration.document_push_codes import (
     load_save_api_unit_code_map,
     resolve_unit_for_push,
 )
-from core.services.integration.document_push_mapping import (
-    apply_field_map,
-    resolve_kingdee_local_bill_no,
-    set_path,
-)
+from core.services.integration.document_push_mapping import apply_field_map, set_path
 from core.services.integration.document_push_pipeline import (
     DocumentPushPipeline,
     DocumentPushPrepared,
@@ -150,7 +146,6 @@ def build_kingdee_production_picking_model(
     cfg: Optional[Dict[str, Any]] = None,
     warehouse_numbers: Optional[Dict[int, Optional[str]]] = None,
     location_number_by_item_id: Optional[Dict[int, str]] = None,
-    invtype_by_item_id: Optional[Dict[int, str]] = None,
 ) -> Dict[str, Any]:
     config = cfg or {}
     template = config.get("model_template")
@@ -164,7 +159,6 @@ def build_kingdee_production_picking_model(
     ).strip()
     bill_date = _date_string(picking.picking_time or picking.created_at)
     wh_map = warehouse_numbers or {}
-    invtype_map = invtype_by_item_id or {}
 
     entries: List[Dict[str, Any]] = []
     unit_map = (
@@ -204,8 +198,7 @@ def build_kingdee_production_picking_model(
         if item.notes:
             entry["entrycomment"] = str(item.notes)
         out_invstatus = str(config.get("outinvstatus_number") or "").strip()
-        line_invtype = str(invtype_map.get(int(item.id or 0)) or "").strip()
-        out_invtype = line_invtype or str(config.get("outinvtype_number") or "").strip()
+        out_invtype = str(config.get("outinvtype_number") or "").strip()
         if out_invstatus:
             entry["outinvstatus_number"] = out_invstatus
         if out_invtype:
@@ -253,11 +246,9 @@ def build_kingdee_production_picking_model(
 
     def local_value(key: str) -> Any:
         if key == "billno":
-            return resolve_kingdee_local_bill_no(
-                config=config,
-                local_code=picking.picking_code,
-                org_number=org_number,
-            )
+            if config.get("use_local_bill_no", True):
+                return picking.picking_code
+            return None
         if key in {"biztime", "bookdate"}:
             return bill_date
         if key == "org_number":
@@ -623,34 +614,12 @@ class KingdeeProductionPickingPushService:
             config,
             warehouse_number_by_item_id=warehouse_number_by_item_id_from_wh_map(items, wh_numbers),
         )
-        from apps.kuaiconnect.services.document_push.kingdee_outbound_invtype_resolve import (
-            resolve_kingdee_out_invtype_by_item_id,
-        )
-
-        qty_by_item = {
-            int(it.id or 0): (it.picked_quantity or it.required_quantity or 0)
-            for it in items
-            if int(it.id or 0) > 0
-        }
-        preferred_invtype = str(
-            config.get("outinvtype_number") or config.get("invtype_number") or ""
-        ).strip()
-        invtype_by_item_id = await resolve_kingdee_out_invtype_by_item_id(
-            tenant_id,
-            items=items,
-            quantity_by_item_id=qty_by_item,
-            warehouse_number_by_item_id=wh_numbers,
-            location_number_by_item_id=location_number_by_item_id,
-            preferred_invtype=preferred_invtype,
-            dry_run=dry_run,
-        )
         model = build_kingdee_production_picking_model(
             picking=picking,
             items=items,
             cfg=config,
             warehouse_numbers=wh_numbers,
             location_number_by_item_id=location_number_by_item_id,
-            invtype_by_item_id=invtype_by_item_id,
         )
         if not dry_run:
             validate_kingdee_other_outbound_header(model)

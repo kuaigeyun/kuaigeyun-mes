@@ -2382,6 +2382,18 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             )
         except Exception as fai_err:
             logger.warning(f"工单创建后自动建 FAI 失败: {fai_err}")
+        from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+            apply_manual_create_auto_submit,
+        )
+
+        applied = await apply_manual_create_auto_submit(
+            tenant_id=tenant_id,
+            node_key="work_order",
+            entity_id=int(work_order_id_created),
+            operator_id=created_by,
+        )
+        if applied:
+            return await self.get_work_order_by_id(tenant_id, int(work_order_id_created))
         return response
 
     async def get_work_order_by_id(

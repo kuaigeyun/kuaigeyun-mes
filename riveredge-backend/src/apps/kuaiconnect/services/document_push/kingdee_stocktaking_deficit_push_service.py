@@ -21,11 +21,7 @@ from core.services.integration.document_push_codes import (
     load_save_api_unit_code_map,
     resolve_unit_for_push,
 )
-from core.services.integration.document_push_mapping import (
-    apply_field_map,
-    resolve_kingdee_local_bill_no,
-    set_path,
-)
+from core.services.integration.document_push_mapping import apply_field_map, set_path
 from core.services.integration.document_push_pipeline import (
     DocumentPushPipeline,
     DocumentPushPrepared,
@@ -245,11 +241,9 @@ def build_kingdee_deficit_model(
 
     def local_value(key: str) -> Any:
         if key == "billno":
-            return resolve_kingdee_local_bill_no(
-                config=config,
-                local_code=stocktaking.code,
-                org_number=org_number,
-            )
+            if config.get("use_local_bill_no", True):
+                return stocktaking.code
+            return None
         if key in {"biztime", "bookdate"}:
             return bill_date
         if key == "org_number":

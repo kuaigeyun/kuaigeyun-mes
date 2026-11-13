@@ -2083,6 +2083,21 @@ class ReportingService(AppBaseService[ReportingRecord]):
             tenant_id=tenant_id,
             work_order_id=reporting_record.work_order_id,
         )
+        if str(getattr(reporting_record, "status", "") or "").strip() == "draft":
+            from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+                apply_manual_create_auto_submit,
+            )
+
+            applied = await apply_manual_create_auto_submit(
+                tenant_id=tenant_id,
+                node_key="reporting_record",
+                entity_id=int(reporting_record.id),
+                operator_id=reported_by,
+            )
+            if applied:
+                reporting_record = await ReportingRecord.get(
+                    tenant_id=tenant_id, id=int(reporting_record.id)
+                )
         if reporting_record.status == "approved":
             await self._refresh_performance_after_approved_reporting(
                 tenant_id, reporting_record

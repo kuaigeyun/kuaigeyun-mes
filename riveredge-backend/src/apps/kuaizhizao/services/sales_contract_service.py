@@ -630,6 +630,18 @@ class SalesContractService(AppBaseService[SalesContract]):
             await contract.save(update_fields=["root_contract_id"])
         if auto_submit:
             return await self.submit_contract(tenant_id, contract.id, created_by)
+        from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+            apply_manual_create_auto_submit,
+        )
+
+        applied = await apply_manual_create_auto_submit(
+            tenant_id=tenant_id,
+            node_key="sales_contract",
+            entity_id=int(contract.id),
+            operator_id=created_by,
+        )
+        if applied:
+            return await self.get_contract_by_id(tenant_id, int(contract.id))
         items = await SalesContractItem.filter(tenant_id=tenant_id, contract_id=contract.id).order_by("id")
         milestones = await SalesContractMilestone.filter(tenant_id=tenant_id, contract_id=contract.id).order_by("id")
         return self._contract_to_response(contract, items, milestones)

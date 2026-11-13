@@ -584,15 +584,29 @@ class ApprovalInstanceService:
         tenant_id: int,
         entity_type: str,
         instance: Optional[ApprovalInstance],
+        *,
+        node_key: Optional[str] = None,
+        business_type: Optional[str] = None,
     ) -> Optional[ApprovalProcess]:
         if instance and instance.process_id:
             proc = instance.process
             if proc and proc.deleted_at is None:
                 return proc
-        from core.config.audit_registry import entry_by_entity_type
+        from core.config.audit_registry import (
+            entry_by_entity_type,
+            entry_by_entity_type_and_business,
+            entry_by_node_key,
+        )
         from core.models.audit_document_binding import AuditDocumentBinding
 
-        entry = entry_by_entity_type(entity_type)
+        entry = None
+        nk = str(node_key or "").strip()
+        if nk:
+            entry = entry_by_node_key(nk)
+        if entry is None:
+            entry = entry_by_entity_type_and_business(entity_type, business_type)
+        if entry is None:
+            entry = entry_by_entity_type(entity_type)
         if not entry:
             return None
         binding = await AuditDocumentBinding.filter(
@@ -1092,9 +1106,13 @@ class ApprovalInstanceService:
         entity_type: str,
         entity_id: int,
         viewer_id: Optional[int] = None,
+        *,
+        node_key: Optional[str] = None,
+        business_type: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         按 entity_type + entity_id 获取审批状态（统一入口，含流程图与节点概况）。
+        草稿无实例时，可用 node_key / business_type 解析对应审核声明流程（避免同 entity 多业务类型一律回落到默认名）。
         """
         from core.services.approval.approval_viewer_actions import (
             build_flow_viewer_actions,
@@ -1110,12 +1128,27 @@ class ApprovalInstanceService:
         instance = await ApprovalInstanceService._resolve_active_instance(entity_instances)
 
         process = await ApprovalInstanceService._resolve_process_for_entity_display(
-            tenant_id, entity_type, instance
+            tenant_id,
+            entity_type,
+            instance,
+            node_key=node_key,
+            business_type=business_type,
         )
 
-        from core.config.audit_registry import entry_by_entity_type
+        from core.config.audit_registry import (
+            entry_by_entity_type,
+            entry_by_entity_type_and_business,
+            entry_by_node_key,
+        )
 
-        audit_entry = entry_by_entity_type(entity_type)
+        audit_entry = None
+        nk = str(node_key or "").strip()
+        if nk:
+            audit_entry = entry_by_node_key(nk)
+        if audit_entry is None:
+            audit_entry = entry_by_entity_type_and_business(entity_type, business_type)
+        if audit_entry is None:
+            audit_entry = entry_by_entity_type(entity_type)
 
         if not instance and not process:
             return {

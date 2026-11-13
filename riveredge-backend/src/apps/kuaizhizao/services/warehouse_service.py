@@ -7928,6 +7928,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         created_by: int,
         *,
         require_batch_serial_on_create: bool = True,
+        skip_manual_create_auto_submit: bool = False,
     ) -> SalesDeliveryResponse:
         """创建销售出库单
 
@@ -8404,6 +8405,17 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     )
                     raise
 
+        if not skip_manual_create_auto_submit:
+            from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+                apply_manual_create_auto_submit,
+            )
+
+            await apply_manual_create_auto_submit(
+                tenant_id=tenant_id,
+                node_key="sales_delivery",
+                entity_id=int(created_delivery_id),
+                operator_id=created_by,
+            )
         delivery_obj = await SalesDelivery.get(tenant_id=tenant_id, id=created_delivery_id)
         return SalesDeliveryResponse.model_validate(delivery_obj)
 
@@ -9721,6 +9733,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             delivery_data=delivery_data,
             created_by=created_by,
             require_batch_serial_on_create=False,
+            skip_manual_create_auto_submit=True,
         )
 
         # 已交货/剩余数量在「确认出库」时按实发数量回写订单明细（见 confirm_delivery）
@@ -10026,6 +10039,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 ),
                 created_by=created_by,
                 require_batch_serial_on_create=False,
+                skip_manual_create_auto_submit=True,
             )
             created = await self._finalize_sales_delivery_after_document_push(
                 tenant_id,
@@ -10362,6 +10376,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 ),
                 created_by=created_by,
                 require_batch_serial_on_create=False,
+                skip_manual_create_auto_submit=True,
             )
             created = await self._finalize_sales_delivery_after_document_push(
                 tenant_id,
@@ -10582,6 +10597,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             delivery_data=delivery_data,
             created_by=created_by,
             require_batch_serial_on_create=False,
+            skip_manual_create_auto_submit=True,
         )
 
         return await self._finalize_sales_delivery_after_document_push(
@@ -11690,7 +11706,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 await self.create_sales_delivery(
                     tenant_id=tenant_id,
                     delivery_data=delivery_create_data,
-                    created_by=created_by
+                    created_by=created_by,
+                    skip_manual_create_auto_submit=True,
                 )
                 
                 success_count += 1
@@ -11785,7 +11802,14 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         self.business_config_service = BusinessConfigService()
 
     @serialize_stock_create("purchase_receipt")
-    async def create_purchase_receipt(self, tenant_id: int, receipt_data: PurchaseReceiptCreate, created_by: int) -> PurchaseReceiptResponse:
+    async def create_purchase_receipt(
+        self,
+        tenant_id: int,
+        receipt_data: PurchaseReceiptCreate,
+        created_by: int,
+        *,
+        skip_manual_create_auto_submit: bool = False,
+    ) -> PurchaseReceiptResponse:
         """创建采购入库单"""
         created_receipt_id: Optional[int] = None
         response: Optional[PurchaseReceiptResponse] = None
@@ -12187,6 +12211,20 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 logger.warning("建立采购订单→采购入库 单据关联失败: %s", e)
 
         if created_receipt_id is not None:
+            if not skip_manual_create_auto_submit:
+                from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+                    apply_manual_create_auto_submit,
+                )
+
+                await apply_manual_create_auto_submit(
+                    tenant_id=tenant_id,
+                    node_key="purchase_receipt",
+                    entity_id=int(created_receipt_id),
+                    operator_id=created_by,
+                )
+                response = await self.get_purchase_receipt_by_id(
+                    tenant_id, int(created_receipt_id)
+                )
             from apps.kuaizhizao.services.quality_automation_service import QualityAutomationService
 
             await QualityAutomationService().maybe_auto_create_iqc_from_purchase_receipt(
@@ -12514,6 +12552,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     items=receipt_items,
                 ),
                 created_by=created_by,
+                skip_manual_create_auto_submit=True,
             )
             for oid in source_order_ids[1:]:
                 source = order_by_id[oid]
@@ -12800,6 +12839,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     items=receipt_items,
                 ),
                 created_by=created_by,
+                skip_manual_create_auto_submit=True,
             )
             for nid in source_notice_ids:
                 created_by_notice[nid] = created
@@ -14758,7 +14798,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 await self.create_purchase_receipt(
                     tenant_id=tenant_id,
                     receipt_data=receipt_create_data,
-                    created_by=created_by
+                    created_by=created_by,
+                    skip_manual_create_auto_submit=True,
                 )
                 
                 success_count += 1
@@ -15004,7 +15045,14 @@ class SalesReturnService(AppBaseService[SalesReturn]):
         enriched.total_items = item_count
         return enriched
 
-    async def create_sales_return(self, tenant_id: int, return_data: SalesReturnCreate, created_by: int) -> SalesReturnResponse:
+    async def create_sales_return(
+        self,
+        tenant_id: int,
+        return_data: SalesReturnCreate,
+        created_by: int,
+        *,
+        skip_manual_create_auto_submit: bool = False,
+    ) -> SalesReturnResponse:
         """创建销售退货单"""
         async with in_transaction():
             user_info = await self.get_user_info(created_by)
@@ -15279,7 +15327,20 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                         )
                 except Exception as e:
                     logger.warning("建立销售出库→销售退货 单据关联失败: %s", e)
-            
+
+            if not skip_manual_create_auto_submit:
+                from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+                    apply_manual_create_auto_submit,
+                )
+
+                await apply_manual_create_auto_submit(
+                    tenant_id=tenant_id,
+                    node_key="sales_return",
+                    entity_id=int(return_obj.id),
+                    operator_id=created_by,
+                )
+                return_obj = await SalesReturn.get(tenant_id=tenant_id, id=return_obj.id)
+
             return await self._enrich_return_response(
                 tenant_id,
                 return_obj,
@@ -15491,7 +15552,9 @@ class SalesReturnService(AppBaseService[SalesReturn]):
             notes=f"从销售订单 {sales_order.order_code} 下推生成",
             items=return_items,
         )
-        created = await self.create_sales_return(tenant_id=tenant_id, return_data=return_data, created_by=created_by)
+        created = await self.create_sales_return(tenant_id=tenant_id, return_data=return_data, created_by=created_by,
+            skip_manual_create_auto_submit=True,
+        )
 
         try:
             from apps.kuaizhizao.schemas.document_relation import DocumentRelationCreate
@@ -15703,6 +15766,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
             tenant_id=tenant_id,
             return_data=return_data,
             created_by=created_by,
+            skip_manual_create_auto_submit=True,
         )
 
         try:
@@ -15969,6 +16033,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                     items=return_items,
                 ),
                 created_by=created_by,
+                skip_manual_create_auto_submit=True,
             )
             for oid in source_order_ids:
                 source = order_by_id[oid]
@@ -16242,6 +16307,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                     items=return_items,
                 ),
                 created_by=created_by,
+                skip_manual_create_auto_submit=True,
             )
             for did in source_delivery_ids:
                 source = delivery_by_id[did]
@@ -17627,7 +17693,14 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                 "冲减应付失败且无法自动撤回退货过账，请联系管理员处理"
             ) from wd_e
 
-    async def create_purchase_return(self, tenant_id: int, return_data: PurchaseReturnCreate, created_by: int) -> PurchaseReturnResponse:
+    async def create_purchase_return(
+        self,
+        tenant_id: int,
+        return_data: PurchaseReturnCreate,
+        created_by: int,
+        *,
+        skip_manual_create_auto_submit: bool = False,
+    ) -> PurchaseReturnResponse:
         """创建采购退货单"""
         user_info = await self.get_user_info(created_by)
         # 编码在短事务内 FOR UPDATE；勿嵌套在创建单据长事务里
@@ -17839,6 +17912,17 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                 logger.warning("建立采购入库→采购退货 单据关联失败: %s", e)
 
         await sync_purchase_orders_after_purchase_return(tenant_id, int(return_obj.id))
+        if not skip_manual_create_auto_submit:
+            from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+                apply_manual_create_auto_submit,
+            )
+
+            await apply_manual_create_auto_submit(
+                tenant_id=tenant_id,
+                node_key="purchase_return",
+                entity_id=int(return_obj.id),
+                operator_id=created_by,
+            )
         return await self.get_purchase_return_by_id(tenant_id, return_obj.id)
 
     async def pull_from_purchase_order(
@@ -17999,7 +18083,9 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             notes=f"从采购订单 {purchase_order.order_code} 下推生成",
             items=return_items,
         )
-        created = await self.create_purchase_return(tenant_id=tenant_id, return_data=return_data, created_by=created_by)
+        created = await self.create_purchase_return(tenant_id=tenant_id, return_data=return_data, created_by=created_by,
+            skip_manual_create_auto_submit=True,
+        )
 
         try:
             from apps.kuaizhizao.schemas.document_relation import DocumentRelationCreate
@@ -18200,6 +18286,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             tenant_id=tenant_id,
             return_data=return_data,
             created_by=created_by,
+            skip_manual_create_auto_submit=True,
         )
 
     async def push_purchase_return_open_by_receipt_ids(
@@ -18570,6 +18657,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                     items=return_items,
                 ),
                 created_by=created_by,
+                skip_manual_create_auto_submit=True,
             )
             returns_out.append(
                 {
@@ -18977,6 +19065,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                     items=return_items,
                 ),
                 created_by=created_by,
+                skip_manual_create_auto_submit=True,
             )
             for oid in source_order_ids:
                 source = order_by_id[oid]

@@ -142,7 +142,18 @@ class FreightBillService(AppBaseService):
             total = await self._replace_items(tenant_id, int(bill.id), data.items)
             bill.total_amount = total
             await bill.save()
-        return await self.get_bill(tenant_id, int(bill.id))
+            bill_id = int(bill.id)
+        from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+            apply_manual_create_auto_submit,
+        )
+
+        await apply_manual_create_auto_submit(
+            tenant_id=tenant_id,
+            node_key="freight_bill",
+            entity_id=bill_id,
+            operator_id=int(created_by or 0),
+        )
+        return await self.get_bill(tenant_id, bill_id)
 
     async def update_bill(
         self,

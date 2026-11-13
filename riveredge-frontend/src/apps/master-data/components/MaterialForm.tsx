@@ -108,6 +108,8 @@ import { DEFAULT_MATERIAL_BASE_UNIT } from '../constants/materialDefaults';
 import { QualityMasterDataHint } from '../../kuaizhizao/pages/quality-management/components/QualityMasterDataHint';
 import {
   InspectionStagesEditor,
+  MATERIAL_STAGE_KEYS,
+  findStagesMissingPlan,
   legacyFromStages,
   materialStagesToApiPayload,
   normalizeStagesInput,
@@ -994,6 +996,25 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
       // 处理物料来源数据（兼容处理：同时设置 camelCase 和 snake_case）
       // 受控 Select 可能使 onFinish 的 values 缺 sourceTypes，需合并 getFieldsValue(true)
       const allFormValuesForSource = formRef.current?.getFieldsValue?.(true) || {};
+      {
+        const stagesForValidate =
+          values.inspectionStages ?? allFormValuesForSource.inspectionStages;
+        const missingPlans = findStagesMissingPlan(stagesForValidate, MATERIAL_STAGE_KEYS);
+        if (missingPlans.length) {
+          const stageLabelKeys: Record<(typeof MATERIAL_STAGE_KEYS)[number], string> = {
+            iqc: 'app.master-data.materialForm.inspectionStageIqc',
+            osqc: 'app.master-data.materialForm.inspectionStageOsqc',
+            fqc: 'app.master-data.materialForm.inspectionStageFqc',
+            oqc: 'app.master-data.materialForm.inspectionStageOqc',
+          };
+          const msg = t('app.master-data.materialForm.inspectionPlanRequiredWhenPlanMode', {
+            stage: missingPlans.map((k) => t(stageLabelKeys[k])).join('、'),
+          });
+          messageApi.error(msg);
+          setActiveTab('inspection');
+          throw new Error(msg);
+        }
+      }
       const rawSourceTypes =
         values.sourceTypes ?? allFormValuesForSource.sourceTypes;
       const sourceTypes = normalizeSourceTypeValues(
@@ -2095,6 +2116,25 @@ const MaterialInspectionTab: React.FC<MaterialInspectionTabProps> = ({
       <ProFormItem
         name="inspectionStages"
         label={t('app.master-data.materialForm.inspectionStagesTitle')}
+        rules={[
+          {
+            validator: async (_, value) => {
+              const missing = findStagesMissingPlan(value, MATERIAL_STAGE_KEYS);
+              if (!missing.length) return;
+              const stageLabelKeys: Record<(typeof MATERIAL_STAGE_KEYS)[number], string> = {
+                iqc: 'app.master-data.materialForm.inspectionStageIqc',
+                osqc: 'app.master-data.materialForm.inspectionStageOsqc',
+                fqc: 'app.master-data.materialForm.inspectionStageFqc',
+                oqc: 'app.master-data.materialForm.inspectionStageOqc',
+              };
+              throw new Error(
+                t('app.master-data.materialForm.inspectionPlanRequiredWhenPlanMode', {
+                  stage: missing.map((k) => t(stageLabelKeys[k])).join('、'),
+                }),
+              );
+            },
+          },
+        ]}
         getValueFromEvent={(next) => {
           const stages = normalizeStagesInput(next);
           const leg = legacyFromStages(stages);

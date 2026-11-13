@@ -558,8 +558,25 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                 total_amount=total_amount
             )
             notice = await ShipmentNotice.get(tenant_id=tenant_id, id=notice.id)
+            notice_id = int(notice.id)
+
+        from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+            apply_manual_create_auto_submit,
+        )
+
+        applied = await apply_manual_create_auto_submit(
+            tenant_id=tenant_id,
+            node_key="shipment_notice",
+            entity_id=notice_id,
+            operator_id=created_by,
+        )
+        notice = await ShipmentNotice.get(tenant_id=tenant_id, id=notice_id)
+        resp = ShipmentNoticeResponse.model_validate(notice)
+        if applied:
+            # submit 可能已改状态，重新取数
+            notice = await ShipmentNotice.get(tenant_id=tenant_id, id=notice_id)
             resp = ShipmentNoticeResponse.model_validate(notice)
-            return await self._enrich_notice_response(tenant_id, notice, resp)
+        return await self._enrich_notice_response(tenant_id, notice, resp)
 
     async def get_shipment_notice_by_id(
         self,

@@ -444,7 +444,15 @@ class TenantInitDataService:
         from infra.models.tenant import Tenant
 
         tenant = await Tenant.get_or_none(id=tenant_id)
-        settings = (tenant.settings or {}) if tenant else {}
+        if not tenant:
+            # 幽灵组织 ID（恢复后删了组织行）：切勿当成「新组织待引导」
+            return {
+                "pending": False,
+                "bootstrap_completed": False,
+                "tenant_missing": True,
+                "steps": [],
+            }
+        settings = tenant.settings or {}
         completed = bool(settings.get("bootstrap_completed") or settings.get("init_completed"))
         initializing = bool(settings.get("tenant_data_initializing"))
         return {

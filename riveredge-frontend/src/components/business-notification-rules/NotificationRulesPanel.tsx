@@ -193,11 +193,20 @@ export const NotificationRulesPanel: React.FC<NotificationRulesPanelProps> = ({ 
     [installedAppCodes, notificationModulesReady],
   );
 
-  const { data: bizRes, isLoading: configLoading, isFetching, refetch: refetchBusinessConfig } = useQuery({
+  const {
+    data: bizResRaw,
+    isLoading: configLoading,
+    isFetching,
+    isError: businessConfigError,
+    error: businessConfigErr,
+    refetch: refetchBusinessConfig,
+  } = useQuery({
     queryKey: BUSINESS_CONFIG_QUERY_KEY,
     queryFn: getBusinessConfig,
     staleTime: 60_000,
   });
+  // 加载失败时丢弃 keepPreviousData，避免展示过期组织的规则（模板 UUID 会对不上）
+  const bizRes = businessConfigError ? undefined : bizResRaw;
 
   const { data: usersRes } = useQuery({
     queryKey: ['notificationRulesUsers'],
@@ -901,6 +910,12 @@ export const NotificationRulesPanel: React.FC<NotificationRulesPanelProps> = ({ 
               </div>
             ) : null}
             <Spin spinning={loading || isFetching}>
+              {businessConfigError ? (
+                <Paragraph type="danger" style={{ marginBottom: 12 }}>
+                  {(businessConfigErr as Error)?.message ||
+                    t('pages.system.configCenter.notification.loadFailed')}
+                </Paragraph>
+              ) : null}
               <UniTable
                 columnPersistenceId="notification-rules.config-center-r02"
                 permissionResource="system:config-center"

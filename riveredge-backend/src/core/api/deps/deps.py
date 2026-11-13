@@ -81,9 +81,17 @@ async def get_current_tenant(
             raise HTTPException(status_code=403, detail="租户上下文不匹配，禁止跨租户访问")
         tenant_id = authenticated_tenant_id
 
-    from infra.domain.tenant.tenant_access import require_operational_tenant_by_id
+    from infra.domain.tenant.tenant_access import (
+        require_existing_tenant_by_id,
+        require_operational_tenant_by_id,
+    )
 
-    if not is_infra_superadmin:
+    # 平台超管可进入非 active 组织做运维，但必须是真实存在的组织行。
+    # 跨租户恢复后 localStorage 残留幽灵 ID（如已删的 1）时，在此统一拒绝，
+    # 避免引导初始化/消息模板预设等步骤报「组织不存在」却半套跑完。
+    if is_infra_superadmin:
+        await require_existing_tenant_by_id(tenant_id)
+    else:
         await require_operational_tenant_by_id(tenant_id)
     set_current_tenant_id(tenant_id)
     return tenant_id

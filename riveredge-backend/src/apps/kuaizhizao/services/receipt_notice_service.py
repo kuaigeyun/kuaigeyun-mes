@@ -335,8 +335,17 @@ class ReceiptNoticeService(AppBaseService[ReceiptNotice]):
             order_id = int(notice.purchase_order_id) if notice.purchase_order_id else None
 
         # 事务提交后再走自动化，避免通知仓库嵌套写单被回滚
+        from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+            apply_manual_create_auto_submit,
+        )
         from apps.kuaizhizao.services.purchase_service import PurchaseService
 
+        await apply_manual_create_auto_submit(
+            tenant_id=tenant_id,
+            node_key="receipt_notice",
+            entity_id=notice_id,
+            operator_id=created_by,
+        )
         await PurchaseService().try_auto_notify_warehouse_and_confirm_receipt(
             tenant_id=tenant_id,
             notice_id=notice_id,

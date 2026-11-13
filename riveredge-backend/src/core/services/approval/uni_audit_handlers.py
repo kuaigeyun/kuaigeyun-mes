@@ -1956,6 +1956,8 @@ async def _dispatch_kuaioa_form_request(
     if action == "reject":
         await apply_form_request_decision(tenant_id, entity_id, False, user_id)
         return await svc.get_request(tenant_id, entity_id)
+    if action == "withdraw":
+        return await svc.withdraw_request(tenant_id, entity_id, user_id)
     if action == "revoke":
         return await svc.revoke_request(tenant_id, entity_id, user_id)
     _unsupported("kuaioa_form_request", action)

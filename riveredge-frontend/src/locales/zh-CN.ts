@@ -4520,6 +4520,50 @@ export default {
   '客户下拉无 id 时也能回显名称快照',
 'pages.dashboard.updateLog.entries.customer-select-snapshot-echo-r01.description':
   '仅持久化客户名称/编码的单据（如项目建议）编辑时，客户下拉不再空白；有名称快照即可回显，避免误清空。',
+'pages.dashboard.updateLog.entries.audit-hub-preview-node-key-r01.title':
+  '审核弹窗草稿预览按业务类型显示对应审批流',
+'pages.dashboard.updateLog.entries.audit-hub-preview-node-key-r01.description':
+  '同一单据实体下按业务类型拆分的审核（如轻办公评审单/样品检验），草稿打开审核时不再一律显示默认「自定义申请审核」名称，改为按实际 node_key 预览对应流程。',
+'pages.dashboard.updateLog.entries.kuaioa-form-template-ref-delete-guard-r01.title':
+  '已被通用申请单引用的表单模板禁止删除',
+'pages.dashboard.updateLog.entries.kuaioa-form-template-ref-delete-guard-r01.description':
+  '表单设计中删除模板时，若仍有未删除的通用申请单引用该模板，将直接提示并拦截，避免历史申请失去模板依据。',
+'pages.dashboard.updateLog.entries.kuaioa-form-request-bt-audit-detail-r01.title':
+  '轻办公自定义申请按业务类型对齐字段与审核',
+'pages.dashboard.updateLog.entries.kuaioa-form-request-bt-audit-detail-r01.description':
+  '评审单/确认书/领料单可套用约定字段并点名缺失项；配置中心按业务类型拆分审核流；详情改为申请内容分区，人员部门回显名称，业务类型显示中文。',
+'pages.dashboard.updateLog.entries.kuaiplm-rd-project-workbench-actions-r01.title':
+  '优化研发项目工作台链接跳转与操作列',
+'pages.dashboard.updateLog.entries.kuaiplm-rd-project-workbench-actions-r01.description':
+  '工程链接详情改为应用内跳转避免整页刷新；关卡交付物操作收入「更多」防越界；体系归档已验收后隐藏验收/驳回；补齐设计评审等链接类型中文。',
+'pages.dashboard.updateLog.entries.kuaiplm-engineering-link-type-i18n-r01.title':
+  '修复研发项目工作台工程资料链接类型文案',
+'pages.dashboard.updateLog.entries.kuaiplm-engineering-link-type-i18n-r01.description':
+  '补齐需求、工单、其他等工程链接类型中文，列表不再显示原始 key 或英文 other。',
+'pages.dashboard.updateLog.entries.kuaioa-form-request-entity-name-r01.title':
+  '修复轻办公通用申请单提交弹窗显示原始文案 key',
+'pages.dashboard.updateLog.entries.kuaioa-form-request-entity-name-r01.description':
+  '补齐 app.kuaioa.formRequest.entityName，提交/审核确认不再显示「app.kuaioa.formRequest.entityName」。',
+'pages.dashboard.updateLog.entries.tenant-restore-config-heal-r01.title':
+  '租户备份恢复后自动修复审核设置与消息提醒',
+'pages.dashboard.updateLog.entries.tenant-restore-config-heal-r01.description':
+  '租户级备份不含组织 settings，恢复会替换消息模板却留下旧 template_uuid；COPY 显式 id 后若序列未对齐，新建审批流程会撞主键并误报「代码已存在」。恢复完成后对齐序列、按模板编码重绑提醒规则，并补齐审核绑定与流程。',
+'pages.dashboard.updateLog.entries.tenant-not-found-message-format-r01.title':
+  '修正「组织不存在: 1不存在」错误文案',
+'pages.dashboard.updateLog.entries.tenant-not-found-message-format-r01.description':
+  '业务配置抛组织缺失时改为标准 tenant_not_found，不再把「组织不存在: ID」再拼一次「不存在」。',
+'pages.dashboard.updateLog.entries.audit-bindings-soft-delete-revive-r01.title':
+  '修复配置中心审核设置整页空白',
+'pages.dashboard.updateLog.entries.audit-bindings-soft-delete-revive-r01.description':
+  '补齐审核流程时若遇同代码软删残留，改为复活该流程，不再因「代码已存在」导致审核设置列表全部无法加载。',
+'pages.dashboard.updateLog.entries.manual-create-auto-submit-r01.title':
+  '手动建单可自动提交（有审批流则待审）',
+'pages.dashboard.updateLog.entries.manual-create-auto-submit-r01.description':
+  '配置中心「业务自动化」新增全局与各单据「手动创建后自动提交」：页面手工新建保存后自动提交；启用审批流时进入待审核、不会自动过审。下推仍由「下推默认生成方式」控制。',
+'pages.dashboard.updateLog.entries.material-inspection-plan-required-r01.title':
+  '方案质检时必须选择默认质检方案',
+'pages.dashboard.updateLog.entries.material-inspection-plan-required-r01.description':
+  '编辑物料或物料分组质检选项时，某场景选「方案质检」后默认质检方案为必填，未选择无法保存；后端同步校验，避免空方案落库。',
 'pages.dashboard.updateLog.entries.material-inspection-stages-save-r01.title':
   '编辑物料时可正确保存质检模式绑定',
 'pages.dashboard.updateLog.entries.material-inspection-stages-save-r01.description':
@@ -5423,6 +5467,7 @@ export default {
   'app.kuaioa.formTemplate.category': '分类',
   'app.kuaioa.formTemplate.category.general': '通用',
   'app.kuaioa.formTemplate.createButton': '新建表单模板',
+  'app.kuaioa.formRequest.entityName': '通用申请单',
   'app.kuaioa.formRequest.code': '申请单号',
   'app.kuaioa.formRequest.title': '标题',
   'app.kuaioa.formRequest.createButton': '新建通用申请单',
@@ -7149,6 +7194,11 @@ export default {
   'app.kuaiplm.common.engineeringLink.route': '工艺路线',
   'app.kuaiplm.common.engineeringLink.sop': 'SOP',
   'app.kuaiplm.common.engineeringLink.material': '物料',
+  'app.kuaiplm.common.engineeringLink.workOrder': '工单',
+  'app.kuaiplm.common.engineeringLink.requirement': '需求',
+  'app.kuaiplm.common.engineeringLink.designReview': '设计评审',
+  'app.kuaiplm.common.engineeringLink.fmea': 'FMEA',
+  'app.kuaiplm.common.engineeringLink.other': '其他',
   'app.kuaiplm.common.columns.projectCode': '项目编号',
   'app.kuaiplm.common.columns.projectType': '项目类型',
   'app.kuaiplm.common.columns.projectName': '项目名称',
@@ -7982,6 +8032,7 @@ export default {
   'app.kuaiplm.rdProjects.detail.link.materialId': '物料 ID（BOM/物料）',
   'app.kuaiplm.rdProjects.detail.link.addSuccess': '链接已添加',
   'app.kuaiplm.rdProjects.detail.link.deleteConfirm': '删除此工程链接？',
+  'app.kuaiplm.rdProjects.detail.link.openUnavailable': '该链接暂无可打开的目标',
   'app.kuaiplm.rdProjects.detail.task.createTitle': '新建任务',
   'app.kuaiplm.rdProjects.detail.task.editTitle': '编辑任务',
   'app.kuaiplm.rdProjects.detail.task.gateRequired': '请选择所属阶段门',
@@ -28291,6 +28342,9 @@ export default {
   'app.master-data.materialForm.inspectionModePlan': '方案质检（与质检模块联动）',
   'app.master-data.materialForm.inspectionModeSimpleHint': '简易质检仅记录合格数量，无需额外配置。',
   'app.master-data.materialForm.defaultInspectionPlan': '默认质检方案',
+  'app.master-data.materialForm.defaultInspectionPlanRequiredPlaceholder': '请选择默认质检方案',
+  'app.master-data.materialForm.inspectionPlanRequiredWhenPlanMode':
+    '{{stage}} 为方案质检时须选择默认质检方案',
   'app.master-data.materialForm.gotoInspectionPlans': '前往新建质检方案',
   'app.master-data.materialForm.defaults': '默认值设置',
   'app.master-data.materialForm.mainCode': '物料主编号',
@@ -30289,10 +30343,13 @@ export default {
     '为下方各单据配置人工审核及审批流程。开关关闭时提交后自动通过，开启时提交后进入审批，须选择对应审批流程。',
   'pages.system.configCenter.auditSwitch.sectionDesc': '',
   'pages.system.configCenter.auditSwitch.empty': '暂无审核配置项',
+  'pages.system.configCenter.auditSwitch.loadFailed': '审核配置加载失败，请刷新重试',
   'pages.system.configCenter.auditSwitch.updateSuccess': '审核开关已更新',
   'pages.system.configCenter.auditSwitch.updateFailed': '审核开关更新失败',
   'pages.system.configCenter.notification.title': '消息提醒',
   'pages.system.configCenter.notification.desc': '当单据发生可配置动作时，通过可配置渠道通知指定人员。已开通应用的相关单据类型将一并显示。',
+  'pages.system.configCenter.notification.loadFailed':
+    '消息提醒配置加载失败。若刚做完跨组织恢复，请确认当前切换的是真实存在的组织，不要停留在已删除的幽灵组织上。',
   'pages.system.configCenter.scheduledTasks.title': '定时任务',
   'pages.system.configCenter.scheduledTasks.description':
     '管理系统内置的后台定时任务。Cron 按站点时区墙钟解释；需同时运行 taskiq worker 与 scheduler。可调整执行周期与启用状态，并按组织独立执行。',
@@ -30749,6 +30806,9 @@ export default {
   'components.tenantBootstrap.stepFailed': '初始化步骤失败',
   'components.tenantBootstrap.completeFailed': '完成初始化失败',
   'components.tenantBootstrap.partialSuccess': '部分步骤未成功，可稍后在系统设置中补全',
+  'components.tenantBootstrap.ghostTenant':
+    '当前所选组织已不存在（{{detail}}）。请关闭本窗，在右上角切换到真实组织后再试；若刚切换过数据库，请确认后端连的是正确库。',
+  'components.tenantBootstrap.closeAndSwitchTenant': '关闭并去切换组织',
   'components.tenantBootstrap.step.application': '应用注册与启用',
   'pages.system.configCenter.tenantInit.item.data_dictionary': '数据字典',
   'pages.system.configCenter.tenantInit.item.language': '系统语言',
@@ -30807,6 +30867,36 @@ export default {
     '控制下推下游单据后是否自动提交：草稿=保持草稿；正式=自动提交（有审核→待审核，无审核→已确认）。与「创建后自动审核」无关，默认草稿。',
   'pages.system.configCenter.param.automation_push_default_mode_opt_confirm': '正式单据（自动提交）',
   'pages.system.configCenter.param.automation_push_default_mode_opt_draft': '草稿单据',
+  'pages.system.configCenter.param.automation_manual_create_auto_submit': '手动创建后自动提交',
+  'pages.system.configCenter.param.automation_manual_create_auto_submit_desc':
+    '全局开关：页面手工新建单据保存后自动提交（有审批流→待审核，无审批流→已确认）。不下推单据；默认关闭。开启审批流时不会自动过审。',
+  'pages.system.configCenter.paramSection.automation_manual_create_docs': '按单据：手动创建后自动提交',
+  'pages.system.configCenter.paramSection.automation_manual_create_docs_desc':
+    '全局关闭时，可按单据单独开启。全局开启时全部生效，无需再开单项。仅页面手工新建生效；下推仍由「下推默认生成方式」控制。有审批流则提交为待审核，不会自动过审。',
+  'pages.system.configCenter.param.automation_manual_create_doc_sales_order': '销售订单',
+  'pages.system.configCenter.param.automation_manual_create_doc_sales_forecast': '销售预测',
+  'pages.system.configCenter.param.automation_manual_create_doc_sales_contract': '框架合同',
+  'pages.system.configCenter.param.automation_manual_create_doc_quotation': '报价单',
+  'pages.system.configCenter.param.automation_manual_create_doc_shipment_notice': '发货通知单',
+  'pages.system.configCenter.param.automation_manual_create_doc_sales_delivery': '销售出库',
+  'pages.system.configCenter.param.automation_manual_create_doc_sales_return': '销售退货单',
+  'pages.system.configCenter.param.automation_manual_create_doc_demand': '需求计划',
+  'pages.system.configCenter.param.automation_manual_create_doc_purchase_order': '采购订单',
+  'pages.system.configCenter.param.automation_manual_create_doc_purchase_request': '采购申请',
+  'pages.system.configCenter.param.automation_manual_create_doc_payment_application': '付款申请',
+  'pages.system.configCenter.param.automation_manual_create_doc_purchase_inquiry': '采购询价',
+  'pages.system.configCenter.param.automation_manual_create_doc_purchase_return': '采购退货',
+  'pages.system.configCenter.param.automation_manual_create_doc_receipt_notice': '收货通知',
+  'pages.system.configCenter.param.automation_manual_create_doc_purchase_receipt': '采购入库',
+  'pages.system.configCenter.param.automation_manual_create_doc_work_order': '生产工单',
+  'pages.system.configCenter.param.automation_manual_create_doc_rework_order': '返工单',
+  'pages.system.configCenter.param.automation_manual_create_doc_reporting_record': '报工记录',
+  'pages.system.configCenter.param.automation_manual_create_doc_production_picking': '生产领料',
+  'pages.system.configCenter.param.automation_manual_create_doc_freight_bill': '运费单',
+  'pages.system.configCenter.param.automation_manual_create_doc_other_income': '其他费用收入',
+  'pages.system.configCenter.param.automation_manual_create_doc_other_expense': '其他费用支出',
+  'pages.system.configCenter.param.automation_manual_create_doc_other_expense_application':
+    '其他费用支出申请',
   'pages.system.configCenter.param.work_order_priority': '工单优先级',
   'pages.system.configCenter.param.work_order_priority_desc': '是否启用工单优先级管理',
   'pages.system.configCenter.param.work_order_score_enabled': '工单综合打分',
@@ -50915,6 +51005,7 @@ export default {
   'app.kuaioa.common.uploadFile': '上传文件（txt/md/csv/json）',
   'app.kuaioa.common.viewAttachment': '查看附件',
   'app.kuaioa.formRequest.formData': '表单数据',
+  'app.kuaioa.formRequest.applicationContent': '申请内容',
   'app.kuaioa.formRequest.template': '表单模板',
   'app.kuaioa.formRequest.templatePlaceholder': '请选择表单模板',
   'app.kuaioa.formSchema.comp.date': '日期',
@@ -50952,6 +51043,11 @@ export default {
   'app.kuaioa.formTemplate.businessType': '业务类型',
   'app.kuaioa.formTemplate.businessTypeHint': '绑定通用会签场景；空表示普通自定义申请。让步放行请使用协同模块',
   'app.kuaioa.formTemplate.businessTypePlaceholder': '普通自定义（不绑定会签类型）',
+  'app.kuaioa.formTemplate.presetFieldsHint':
+    '该业务类型提交时会校验约定字段名；新建/保存模板会自动补齐缺失字段，也可在设计器中点「套用约定字段」。',
+  'app.kuaioa.formTemplate.applyPresetFields': '套用约定字段',
+  'app.kuaioa.formTemplate.applyPresetFieldsHint': '仅追加缺失的约定字段，不覆盖已有同名字段',
+  'app.kuaioa.formTemplate.applyPresetFieldsSuccess': '已补齐约定字段',
   'app.kuaioa.formBusinessType.five_m_change': '5M 变更报告',
   'app.kuaioa.formBusinessType.material_request': '物料申请',
   'app.kuaioa.formBusinessType.sample_inspection': '样品检验',

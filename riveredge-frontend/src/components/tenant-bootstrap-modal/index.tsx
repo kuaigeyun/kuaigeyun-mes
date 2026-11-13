@@ -36,10 +36,16 @@ const TenantBootstrapModal: React.FC = () => {
   const startedRef = useRef(false);
   const finishedRef = useRef(false);
 
-  const { data: status, refetch: refetchStatus } = useQuery({
+  const {
+    data: status,
+    refetch: refetchStatus,
+    isError: bootstrapStatusError,
+    error: bootstrapStatusErr,
+  } = useQuery({
     queryKey: BOOTSTRAP_STATUS_QUERY_KEY,
     queryFn: getBootstrapStatus,
     staleTime: 0,
+    retry: false,
   });
 
   const [visible, setVisible] = useState(false);
@@ -48,6 +54,11 @@ const TenantBootstrapModal: React.FC = () => {
   const [stepStatus, setStepStatus] = useState<Record<string, StepStatus>>({});
   const [stepErrors, setStepErrors] = useState<Record<string, string>>({});
   const [bootstrapError, setBootstrapError] = useState<string>();
+  const ghostTenant =
+    bootstrapStatusError &&
+    /组织(?:\s*'[^']*'\s*)?不存在/.test(
+      String((bootstrapStatusErr as Error)?.message || ''),
+    );
 
   const steps = status?.steps ?? [];
   const completedCount = steps.filter((s) => stepStatus[s.key] === 'success').length;
@@ -120,9 +131,17 @@ const TenantBootstrapModal: React.FC = () => {
   }, [markBootstrapDoneLocally, refetchStatus, refreshMenus, stepStatus, steps, t]);
 
   useEffect(() => {
-    // 本会话已完成：忽略乱序回流的 pending=true，避免再次弹出
-    if (finishedRef.current || status?.bootstrap_completed) {
-      setVisible(false);
+    // 幽灵组织 / 组织不存在：不要当成「新组织待初始化」自动跑步骤
+    if (ghostTenant || finishedRef.current || status?.bootstrap_completed) {
+      setVisible(ghostTenant);
+      if (ghostTenant) {
+        setBootstrapError(
+          t('components.tenantBootstrap.ghostTenant', {
+            detail: String((bootstrapStatusErr as Error)?.message || ''),
+          }),
+        );
+        setRunning(false);
+      }
       return;
     }
     if (status?.pending) {
@@ -130,11 +149,12 @@ const TenantBootstrapModal: React.FC = () => {
     } else {
       setVisible(false);
     }
-  }, [status?.bootstrap_completed, status?.pending]);
+  }, [bootstrapStatusErr, ghostTenant, status?.bootstrap_completed, status?.pending, t]);
 
   useEffect(() => {
     if (
       finishedRef.current
+      || ghostTenant
       || !status?.pending
       || status?.bootstrap_completed
       || running
@@ -145,7 +165,14 @@ const TenantBootstrapModal: React.FC = () => {
     }
     startedRef.current = true;
     void runBootstrap();
-  }, [runBootstrap, running, status?.bootstrap_completed, status?.pending, steps.length]);
+  }, [
+    ghostTenant,
+    runBootstrap,
+    running,
+    status?.bootstrap_completed,
+    status?.pending,
+    steps.length,
+  ]);
 
   const handleEnter = () => {
     markBootstrapDoneLocally();
@@ -170,15 +197,27 @@ const TenantBootstrapModal: React.FC = () => {
       closable={false}
       mask={{ closable: false }}
       keyboard={false}
-      footer={running ? null : finished ? undefined : (
-        <Button type="primary" icon={<ReloadOutlined />} onClick={() => void runBootstrap()}>
-          {t('common.retry')}
-        </Button>
-      )}
+      footer={
+        ghostTenant
+          ? (
+            <Button type="primary" onClick={() => setVisible(false)}>
+              {t('components.tenantBootstrap.closeAndSwitchTenant')}
+            </Button>
+          )
+          : running
+            ? null
+            : finished
+              ? undefined
+              : (
+                <Button type="primary" icon={<ReloadOutlined />} onClick={() => void runBootstrap()}>
+                  {t('common.retry')}
+                </Button>
+              )
+      }
       okText={t('components.tenantBootstrap.enterSystem')}
       cancelButtonProps={{ style: { display: 'none' } }}
       onOk={handleEnter}
-      okButtonProps={{ disabled: running }}
+      okButtonProps={{ disabled: running || ghostTenant }}
       width={560}
       destroyOnHidden
     >

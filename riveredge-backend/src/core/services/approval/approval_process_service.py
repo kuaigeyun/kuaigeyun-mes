@@ -134,14 +134,62 @@ class ApprovalProcessService:
 
     @staticmethod
     async def create_audit_process_for_node(tenant_id: int, node_key: str) -> ApprovalProcess:
-        """为 manifest 可审核单据按需创建默认流程（code = node_key）。"""
+        """为 manifest 可审核单据按需创建默认流程（code = node_key）。
+
+        唯一约束是 ``(tenant_id, code)``，不含 deleted_at：软删残留会挡住新建。
+        配置中心 list 会批量 ensure，遇软删须复活而非抛「代码已存在」拖垮整表。
+        """
         if not is_auditable_node_key(node_key):
             raise ValidationError(f"单据节点 {node_key} 未在 manifest.audit 中声明")
         existing = await ApprovalProcessService.get_approval_process_by_code(tenant_id, node_key)
         if existing:
             return existing
+
+        soft_deleted = await ApprovalProcess.filter(
+            tenant_id=tenant_id,
+            code=node_key,
+            deleted_at__isnull=False,
+        ).order_by("-deleted_at").first()
+        if soft_deleted:
+            data = ApprovalProcessService.build_audit_process_create_data(node_key)
+            soft_deleted.deleted_at = None
+            soft_deleted.name = data.name
+            soft_deleted.description = data.description
+            soft_deleted.nodes = normalize_and_validate_flow(data.nodes)
+            soft_deleted.config = data.config or {}
+            soft_deleted.is_active = False
+            await soft_deleted.save()
+            logger.info(
+                "复活软删审批流程 tenant={} code={} id={}",
+                tenant_id,
+                node_key,
+                soft_deleted.id,
+            )
+            return soft_deleted
+
         data = ApprovalProcessService.build_audit_process_create_data(node_key)
-        return await ApprovalProcessService.create_approval_process(tenant_id, data)
+        try:
+            return await ApprovalProcessService.create_approval_process(tenant_id, data)
+        except ValidationError:
+            # 并发 ensure / 竞态：另一请求已插入同 code，或软删残留刚被其它请求复活
+            raced = await ApprovalProcessService.get_approval_process_by_code(tenant_id, node_key)
+            if raced:
+                return raced
+            soft = await ApprovalProcess.filter(
+                tenant_id=tenant_id,
+                code=node_key,
+                deleted_at__isnull=False,
+            ).order_by("-deleted_at").first()
+            if soft:
+                soft.deleted_at = None
+                soft.name = data.name
+                soft.description = data.description
+                soft.nodes = normalize_and_validate_flow(data.nodes)
+                soft.config = data.config or {}
+                soft.is_active = False
+                await soft.save()
+                return soft
+            raise
 
     @staticmethod
     def build_approval_process_response(
@@ -230,8 +278,38 @@ class ApprovalProcessService:
             await approval_process.save()
             await approval_process.fetch_related("category")
             return approval_process
-        except IntegrityError:
-            raise ValidationError(f"审批流程代码 {data.code} 已存在")
+        except IntegrityError as exc:
+            detail = str(exc)
+            # COPY 显式 id 后序列未对齐会撞 pkey，不能误报成「代码已存在」
+            if "pkey" in detail.lower() or "_pkey" in detail.lower():
+                raise ValidationError(
+                    f"审批流程主键冲突（常见于备份恢复后序列未对齐）: {detail}"
+                ) from exc
+            raced = await ApprovalProcessService.get_approval_process_by_code(
+                tenant_id, data.code
+            )
+            if raced:
+                return raced
+            soft = await ApprovalProcess.filter(
+                tenant_id=tenant_id,
+                code=data.code,
+                deleted_at__isnull=False,
+            ).order_by("-deleted_at").first()
+            if soft:
+                # 直接复活：勿经 create_audit_process_for_node（非 manifest 节点会 ValidationError）
+                soft.deleted_at = None
+                soft.name = payload.get("name") or data.name
+                soft.description = payload.get("description") or soft.name
+                soft.nodes = payload.get("nodes") or normalize_and_validate_flow(
+                    data.nodes or ApprovalProcessService._default_skeleton_nodes()
+                )
+                soft.config = payload.get("config") or data.config or {}
+                soft.is_active = False
+                soft.category_id = category_id
+                await soft.save()
+                await soft.fetch_related("category")
+                return soft
+            raise ValidationError(f"审批流程代码 {data.code} 已存在") from exc
     
     @staticmethod
     async def get_approval_process_by_uuid(

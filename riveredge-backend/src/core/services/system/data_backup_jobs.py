@@ -2362,15 +2362,29 @@ def _append_serial_sequence_resets(
     import_tables: set[str],
     table_pk_map: dict[str, list[str]],
 ) -> None:
+    """COPY 显式 id 后对齐 serial/nextval 序列，避免后续 INSERT 撞主键。
+
+    注意：
+    - ``pg_get_serial_sequence`` 参数是表名文本，不要包一层额外引号，否则恒为 NULL。
+    - 部分历史表 default 为 ``nextval('xxx_id_seq')`` 但未 ``OWNED BY``，
+      ``pg_get_serial_sequence`` 仍为 NULL，须回退到 ``{table}_id_seq``。
+    """
     for table in sorted(import_tables):
         if table_pk_map.get(table) != ["id"]:
             continue
+        # 表名来自 information_schema，仅允许安全标识符
+        if not table.replace("_", "").isalnum():
+            continue
         script_lines.append(
-            f"DO $$ DECLARE seq regclass; BEGIN "
-            f"seq := pg_get_serial_sequence('\"{table}\"', 'id'); "
-            f"IF seq IS NOT NULL THEN "
+            "DO $$ DECLARE seq regclass; BEGIN "
+            f"seq := pg_get_serial_sequence('{table}', 'id'); "
+            "IF seq IS NULL THEN "
+            f"  BEGIN seq := to_regclass('public.{table}_id_seq'); "
+            "  EXCEPTION WHEN OTHERS THEN seq := NULL; END; "
+            "END IF; "
+            "IF seq IS NOT NULL THEN "
             f"PERFORM setval(seq, GREATEST(COALESCE((SELECT MAX(id) FROM \"{table}\"), 1), 1), true); "
-            f"END IF; END $$;"
+            "END IF; END $$;"
         )
 
 
@@ -2595,6 +2609,10 @@ async def restore_tenant_backup_from_dump(
     支持跨系统迁移：CSV 内 tenant_id 会先统一重写为 target_tenant_id 再导入。
     DELETE + COPY 在同一 psql 事务中执行，失败时自动回滚，避免只删不导。
     返回备份 CSV 中推断的源租户 ID（用于 uploads 路径映射）。
+
+    注意：``infra_*``（含 ``infra_tenants.settings`` / 消息提醒规则）不在租户备份内。
+    调用方须在成功后执行 ``heal_tenant_config_after_restore``，按 template_code
+    重绑提醒规则并 ensure 审核绑定，否则会出现整表「模板不存在」。
     """
 
     raw_table_csv_map = _parse_tenant_dump_sections(dump_path)

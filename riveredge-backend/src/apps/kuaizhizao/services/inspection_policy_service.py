@@ -620,15 +620,21 @@ async def assert_master_data_inspection_stages_allowed(
             ("oqc", "出货检验", cfg["stage_enabled"]["oqc"]),
         )
         for key, label, ok in checks:
-            if normalize_stage_policy(norm.get(key))["mode"] != "none" and not ok:
+            pol = normalize_stage_policy(norm.get(key))
+            if pol["mode"] != "none" and not ok:
                 raise ConflictError(f"组织未启用{label}环节，无法将该场景的质检模式设为简易或方案质检")
+            if pol["mode"] == "plan" and not pol.get("plan_id"):
+                raise ConflictError(f"{label}为方案质检时须选择默认质检方案")
         stage_plan_ids.extend(_collect_stage_plan_ids_from_material(norm))
 
     if operation_stages:
         norm = normalize_operation_inspection_stages(operation_stages)
-        if normalize_stage_policy(norm.get("ipqc"))["mode"] != "none":
+        ipqc_pol = normalize_stage_policy(norm.get("ipqc"))
+        if ipqc_pol["mode"] != "none":
             if not (cfg["stage_enabled"]["ipqc"] and cfg["module_enabled"]["process"]):
                 raise ConflictError("组织未启用过程检验环节，无法将工序 IPQC 设为简易或方案质检")
+        if ipqc_pol["mode"] == "plan" and not ipqc_pol.get("plan_id"):
+            raise ConflictError("过程检验为方案质检时须选择默认质检方案")
         stage_plan_ids.extend(_collect_stage_plan_ids_from_operation(norm))
 
     if stage_plan_ids:

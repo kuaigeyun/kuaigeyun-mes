@@ -211,10 +211,22 @@ class DemandService(AppBaseService[Demand]):
                 # 重新加载需求以获取最新数据
                 demand = await Demand.get(tenant_id=tenant_id, id=demand.id)
 
-        # 手工「需求计划」：蓝图 nodes.demand 无需审核时，创建后直接提交并自动通过（与销售订单自动审核一致）
+        # 手工「需求计划」：全局/单证「手动建单自动提交」；有审批流则待审、不过审
         if demand_data.demand_type == "demand_plan":
+            from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+                apply_manual_create_auto_submit,
+            )
             from infra.services.business_config_service import BusinessConfigService
 
+            applied = await apply_manual_create_auto_submit(
+                tenant_id=tenant_id,
+                node_key="demand",
+                entity_id=int(demand.id),
+                operator_id=created_by,
+            )
+            if applied:
+                return await self.get_demand_by_id(tenant_id, int(demand.id))
+            # 配置未开时保留旧行为：免审则创建后直接确认
             if not await BusinessConfigService().check_audit_required(tenant_id, "demand"):
                 return await self.submit_demand(tenant_id, demand.id, created_by)
 

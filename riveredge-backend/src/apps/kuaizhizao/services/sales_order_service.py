@@ -2011,6 +2011,23 @@ class SalesOrderService:
                     sales_order_id=int(created.id),
                     created_by=created_by,
                 )
+                # 手动新建（非下推/单据流）：按业务自动化自动提交（有审批流则待审）
+                source_type = (
+                    getattr(sales_order_data, "document_flow_source_type", None) or ""
+                ).strip()
+                if not source_type:
+                    from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+                        apply_manual_create_auto_submit,
+                    )
+
+                    applied = await apply_manual_create_auto_submit(
+                        tenant_id=tenant_id,
+                        node_key="sales_order",
+                        entity_id=int(created.id),
+                        operator_id=created_by,
+                    )
+                    if applied:
+                        return await self.get_sales_order_by_id(tenant_id, int(created.id))
                 return created
             except IntegrityError as e:
                 last_error = e

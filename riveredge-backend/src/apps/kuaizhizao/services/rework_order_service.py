@@ -1137,7 +1137,7 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         op_id = getattr(rework_order_data, "operator_id", None)
         if op_id and start_work_order_operation_id is not None:
             try:
-                return await self.assign_rework_order(
+                resp = await self.assign_rework_order(
                     tenant_id,
                     rework_order.id,
                     ReworkOrderAssignRequest(assigned_worker_id=int(op_id)),
@@ -1149,6 +1149,18 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
                     rework_order.id,
                     exc,
                 )
+        from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+            apply_manual_create_auto_submit,
+        )
+
+        applied = await apply_manual_create_auto_submit(
+            tenant_id=tenant_id,
+            node_key="rework_order",
+            entity_id=int(rework_order.id),
+            operator_id=created_by,
+        )
+        if applied:
+            return await self.get_rework_order_by_id(tenant_id, int(rework_order.id))
         return resp
 
     async def create_rework_order_from_work_order(

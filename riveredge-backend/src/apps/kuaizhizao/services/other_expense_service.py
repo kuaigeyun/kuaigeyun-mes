@@ -350,6 +350,18 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
                     tenant_id=tenant_id, other_expense_id=head.id, **row
                 )
             head_id = head.id
+        # 下推自申请单不走手动建单自动提交
+        if not source_type:
+            from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+                apply_manual_create_auto_submit,
+            )
+
+            await apply_manual_create_auto_submit(
+                tenant_id=tenant_id,
+                node_key="other_expense",
+                entity_id=head_id,
+                operator_id=created_by,
+            )
         return await self.get_by_id(tenant_id, head_id)
 
     async def create_expense(

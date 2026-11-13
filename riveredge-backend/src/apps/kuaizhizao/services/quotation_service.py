@@ -797,7 +797,16 @@ class QuotationService:
                 discount_amount=discount,
             )
             quotation = await Quotation.get(id=quotation.id)
-            if auto_submit:
+            should_submit = bool(auto_submit)
+            if not should_submit:
+                from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+                    is_manual_create_auto_submit_enabled,
+                )
+
+                should_submit = await is_manual_create_auto_submit_enabled(
+                    tenant_id, "quotation"
+                )
+            if should_submit:
                 await self._submit_quotation_with_audit(
                     tenant_id, quotation.id, created_by
                 )

@@ -62,6 +62,11 @@ export interface UniAuditActionsProps {
   confirmMessages?: Partial<Record<UniAuditAction, string>>;
   resourcePrefix?: string;
   unifiedAudit?: boolean;
+  /** 返回错误文案则中断；用于业务单据提交前同口径预检 */
+  beforeAction?: (
+    action: UniAuditAction,
+    record: any,
+  ) => string | null | undefined | Promise<string | null | undefined>;
 }
 
 function inferAuditNodeKey(apiPrefix?: string): string {
@@ -207,6 +212,7 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
   confirmMessages = {},
   resourcePrefix,
   unifiedAudit = false,
+  beforeAction,
 }) => {
   const { message } = App.useApp();
   const [loadingAction, setLoadingAction] = useState<UniAuditAction | null>(null);
@@ -670,6 +676,18 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
       );
       return false;
     }
+    if (beforeAction) {
+      try {
+        const blocked = await beforeAction(action, record);
+        if (blocked) {
+          message.error(blocked);
+          return false;
+        }
+      } catch (error: any) {
+        message.error(error?.message || '提交前校验失败');
+        return false;
+      }
+    }
     setLoadingAction(action);
     try {
       const res = await doApiCall(action, reason, payload);
@@ -687,7 +705,9 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
         && resolvedEntityType
       ) {
         try {
-          const status = await getApprovalStatus(resolvedEntityType, recordId);
+          const status = await getApprovalStatus(resolvedEntityType, recordId, {
+            nodeKey: inferredNodeKey,
+          });
           const stillPending = status?.has_instance && status.status === 'pending';
           if (action === 'recall_own' && stillPending) {
             return true;
@@ -889,6 +909,7 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
           documentCode={documentCode}
           entityType={resolvedEntityType || undefined}
           entityId={recordId}
+          auditNodeKey={inferredNodeKey || undefined}
           hubActions={hubActions}
           rbacAllowed={canReview}
           onCancel={() => setAuditHubOpen(false)}
@@ -909,6 +930,7 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
           }
           entityType={resolvedEntityType || undefined}
           entityId={recordId}
+          auditNodeKey={inferredNodeKey || undefined}
           canExecute={canExecuteByAction[activeAction]}
           onCancel={() => setActiveAction(null)}
           onConfirm={handleConfirm}

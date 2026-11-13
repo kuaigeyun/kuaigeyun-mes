@@ -161,11 +161,18 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
     async def _auto_submit_when_audit_disabled(
         self, tenant_id: int, application_id: int, user_id: int
     ) -> OtherExpenseApplicationResponse:
-        """未开启审核流程时，保存后一次性提交审核（页面提交请走 commit_application）。"""
+        """免审或开启「手动建单自动提交」时，保存后一次性提交（有审批流则待审）。"""
+        from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
+            is_manual_create_auto_submit_enabled,
+        )
+
         audit_required = await self._config.check_audit_required(
             tenant_id, "other_expense_application"
         )
-        if audit_required:
+        cfg_on = await is_manual_create_auto_submit_enabled(
+            tenant_id, "other_expense_application"
+        )
+        if audit_required and not cfg_on:
             return await self.get_by_id(tenant_id, application_id)
         head = await OtherExpenseApplication.get_or_none(
             tenant_id=tenant_id, id=application_id, deleted_at__isnull=True

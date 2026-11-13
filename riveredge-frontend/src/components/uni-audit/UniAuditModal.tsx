@@ -128,6 +128,9 @@ interface UniAuditModalProps {
 
   entityId?: number;
 
+  /** 审核 node_key；同 entity 多业务类型时用于草稿预览定位流程 */
+  auditNodeKey?: string;
+
   canExecute?: boolean;
 
   hubActions?: UniAuditHubAction[];
@@ -810,6 +813,8 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
 
   entityId,
 
+  auditNodeKey,
+
   canExecute = true,
 
   hubActions = [],
@@ -1111,7 +1116,7 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
     setFlowLoading(true);
     setFlowLoadError(null);
 
-    getApprovalStatus(entityType, entityId)
+    getApprovalStatus(entityType, entityId, { nodeKey: auditNodeKey })
 
       .then((res) => {
 
@@ -1144,7 +1149,7 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
 
     };
 
-  }, [open, entityType, entityId, t]);
+  }, [open, entityType, entityId, auditNodeKey, t]);
 
   useEffect(() => {
     if (!open || !entityType || !flowStatus?.can_edit_during_approval) {
@@ -1281,7 +1286,7 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
         setBranchDecision(null);
         setFlowLoading(true);
         try {
-          const res = await getApprovalStatus(entityType, entityId);
+          const res = await getApprovalStatus(entityType, entityId, { nodeKey: auditNodeKey });
           setFlowStatus(res);
         } catch {
           setFlowStatus(null);
@@ -1333,7 +1338,7 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
         setBranchDecision(null);
         setFlowLoading(true);
         try {
-          const res = await getApprovalStatus(entityType, entityId);
+          const res = await getApprovalStatus(entityType, entityId, { nodeKey: auditNodeKey });
           setFlowStatus(res);
         } catch {
           setFlowStatus(null);
@@ -1631,7 +1636,7 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
             try {
               await onAction(action, cmt, payload);
               if (entityType && entityId) {
-                const res = await getApprovalStatus(entityType, entityId);
+                const res = await getApprovalStatus(entityType, entityId, { nodeKey: auditNodeKey });
                 setFlowStatus(res);
               }
             } finally {
