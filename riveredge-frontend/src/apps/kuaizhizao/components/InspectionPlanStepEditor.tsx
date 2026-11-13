@@ -8,7 +8,10 @@ import { useTranslation } from 'react-i18next';
 import { Button, Table, Empty, Modal, Form, Input, Select, message, theme, Space, Tag, Row, Col } from 'antd';
 import { PlusOutlined, DeleteOutlined, EditOutlined, HolderOutlined } from '@ant-design/icons';
 import { SequenceIndexCell, StepDragHandleContext, getSequenceIndexBadgeStyle } from '../../../components/sequence-index-cell';
-import { MODAL_NESTED_ABOVE_PARENT_OFFSET } from '../../../components/layout-templates/constants';
+import {
+  MODAL_ABOVE_DETAIL_SIDECHAIN_OFFSET,
+  MODAL_NESTED_ABOVE_PARENT_OFFSET,
+} from '../../../components/layout-templates/constants';
 import { MODAL_ISOLATE_POINTER_PROPS } from '../../../utils/modalEventIsolation';
 import {
   DndContext,
@@ -127,10 +130,13 @@ export const InspectionPlanStepEditor: React.FC<InspectionPlanStepEditorProps> =
 }) => {
   const { t } = useTranslation();
   const { token } = theme.useToken();
+  // 无父层 zIndex 时也要比业务抬升 Modal（base+100）再高一层，避免嵌套快速新建时步骤窗被挡住
   const stepModalZIndex =
     parentModalZIndex != null
       ? parentModalZIndex + MODAL_NESTED_ABOVE_PARENT_OFFSET
-      : token.zIndexPopupBase + 100;
+      : token.zIndexPopupBase +
+        MODAL_ABOVE_DETAIL_SIDECHAIN_OFFSET +
+        MODAL_NESTED_ABOVE_PARENT_OFFSET;
   const [steps, setSteps] = useState<InspectionPlanStepItem[]>(value);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);

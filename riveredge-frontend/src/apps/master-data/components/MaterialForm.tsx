@@ -112,6 +112,7 @@ import {
   materialStagesToApiPayload,
   normalizeStagesInput,
   stagesFromLegacy,
+  type InspectionStagesValue,
 } from './InspectionStagesEditor';
 const { Panel } = Collapse;
 
@@ -1384,27 +1385,29 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
         source_type: sourceType,
         sourceType: sourceType,
         source_config: filteredSourceConfig,
-        // 质检选项（分场景 IQC/FQC/OQC + legacy 同步）
-        inspection_stages: materialStagesToApiPayload(
-          normalizeStagesInput(
-            values.inspectionStages ||
-              stagesFromLegacy(values.inspectionMode, values.defaultInspectionPlanId),
-          ),
-        ),
+        // 质检选项（分场景 IQC/OSQC/FQC/OQC + legacy 同步）
+        // 与 sourceTypes 相同：受控分场景编辑器可能不在 onFinish.values 中，须合并 getFieldsValue(true)
         ...(() => {
-          const leg = legacyFromStages(
-            normalizeStagesInput(
-              values.inspectionStages ||
-                stagesFromLegacy(values.inspectionMode, values.defaultInspectionPlanId),
-            ),
-          );
+          const stagesRaw =
+            values.inspectionStages ??
+            allFormValuesForSource.inspectionStages ??
+            stagesFromLegacy(
+              values.inspectionMode ?? allFormValuesForSource.inspectionMode,
+              values.defaultInspectionPlanId ??
+                allFormValuesForSource.defaultInspectionPlanId,
+            );
+          const stagesNorm = normalizeStagesInput(stagesRaw);
+          const leg = legacyFromStages(stagesNorm);
           return {
+            inspection_stages: materialStagesToApiPayload(stagesNorm),
             inspection_mode: leg.inspectionMode,
             default_inspection_plan_id: leg.defaultInspectionPlanId ?? null,
           };
         })(),
-        over_report_mode: values.overReportMode || 'none',
-        over_report_value: values.overReportValue ?? 0,
+        over_report_mode:
+          values.overReportMode ?? allFormValuesForSource.overReportMode ?? 'none',
+        over_report_value:
+          values.overReportValue ?? allFormValuesForSource.overReportValue ?? 0,
         over_receipt_tolerance_pct:
           values.overReceiptTolerancePct === undefined || values.overReceiptTolerancePct === ''
             ? null
@@ -1559,10 +1562,68 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
           : {}),
       } as typeof vals;
     }
+    // 编辑：质检表单字段为 inspectionStages（camel）。
+    // - 仅有 inspection_stages（snake）→ normalize 写入 camel，勿当「已有」跳过
+    // - 两者皆无（如 BOM 弹窗漏传）→ 从 material 详情补齐，避免回显全 none
+    if (isEdit && material) {
+      const valsRec = vals as
+        | {
+            inspectionStages?: unknown;
+            inspection_stages?: unknown;
+            inspectionMode?: unknown;
+            defaultInspectionPlanId?: unknown;
+            overReportMode?: unknown;
+            overReportValue?: unknown;
+          }
+        | undefined;
+      const camelStages = valsRec?.inspectionStages;
+      const snakeStages = valsRec?.inspection_stages;
+      if (camelStages == null && snakeStages != null) {
+        const stagesNorm = normalizeStagesInput(snakeStages as InspectionStagesValue);
+        const leg = legacyFromStages(stagesNorm);
+        vals = {
+          ...(vals as object),
+          inspectionStages: stagesNorm,
+          inspectionMode: valsRec?.inspectionMode ?? leg.inspectionMode,
+          defaultInspectionPlanId:
+            valsRec?.defaultInspectionPlanId ?? leg.defaultInspectionPlanId ?? undefined,
+        } as typeof vals;
+      } else if (camelStages == null && snakeStages == null) {
+        const m = material as Material & Record<string, unknown>;
+        const mode =
+          (m.inspectionMode as string | undefined) ??
+          (m.inspection_mode as string | undefined) ??
+          'none';
+        const planId =
+          (m.defaultInspectionPlanId as number | null | undefined) ??
+          (m.default_inspection_plan_id as number | null | undefined) ??
+          null;
+        vals = {
+          ...(vals as object),
+          inspectionMode: mode,
+          inspectionStages: normalizeStagesInput(
+            (m.inspectionStages as InspectionStagesValue | undefined) ??
+              (m.inspection_stages as InspectionStagesValue | undefined) ??
+              stagesFromLegacy(mode, planId),
+          ),
+          defaultInspectionPlanId: planId ?? undefined,
+          overReportMode:
+            (m.overReportMode as string | undefined) ??
+            (m.over_report_mode as string | undefined) ??
+            'none',
+          overReportValue: Number(
+            (m.overReportValue as number | undefined) ??
+              (m.over_report_value as number | undefined) ??
+              0,
+          ),
+        } as typeof vals;
+      }
+    }
     return vals;
   }, [
     isEdit,
     initialValues,
+    material,
     warehouseTrackingFetched,
     warehouseTrackingFlags.batchManagement,
     warehouseTrackingFlags.serialManagement,
@@ -1743,6 +1804,7 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
                 material={material}
                 isEdit={isEdit}
                 suspendedModalReturnPath={pageSuspendPath}
+                nestedModalZIndex={nestedQuickCreateZIndex}
               />
             ),
           },
@@ -2001,6 +2063,8 @@ interface MaterialInspectionTabProps {
   material?: Material;
   isEdit: boolean;
   suspendedModalReturnPath?: string;
+  /** 宿主物料弹窗之上的嵌套快速新建 zIndex（质检方案 / 检验步骤） */
+  nestedModalZIndex?: number;
 }
 
 interface BasicInfoTabProps {
@@ -2019,7 +2083,9 @@ interface BasicInfoTabProps {
   nestedModalZIndex?: number;
 }
 
-const MaterialInspectionTab: React.FC<MaterialInspectionTabProps> = () => {
+const MaterialInspectionTab: React.FC<MaterialInspectionTabProps> = ({
+  nestedModalZIndex,
+}) => {
   const { t } = useTranslation();
   const form = Form.useFormInstance();
 
@@ -2029,8 +2095,17 @@ const MaterialInspectionTab: React.FC<MaterialInspectionTabProps> = () => {
       <ProFormItem
         name="inspectionStages"
         label={t('app.master-data.materialForm.inspectionStagesTitle')}
+        getValueFromEvent={(next) => {
+          const stages = normalizeStagesInput(next);
+          const leg = legacyFromStages(stages);
+          form.setFieldsValue({
+            inspectionMode: leg.inspectionMode,
+            defaultInspectionPlanId: leg.defaultInspectionPlanId ?? undefined,
+          });
+          return stages;
+        }}
       >
-        <InspectionStagesEditor scope="material" />
+        <InspectionStagesEditor scope="material" nestedModalZIndex={nestedModalZIndex} />
       </ProFormItem>
       <ProFormItem name="inspectionMode" hidden />
       <ProFormItem name="defaultInspectionPlanId" hidden />

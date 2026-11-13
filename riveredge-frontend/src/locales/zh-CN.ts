@@ -4520,6 +4520,14 @@ export default {
   '客户下拉无 id 时也能回显名称快照',
 'pages.dashboard.updateLog.entries.customer-select-snapshot-echo-r01.description':
   '仅持久化客户名称/编码的单据（如项目建议）编辑时，客户下拉不再空白；有名称快照即可回显，避免误清空。',
+'pages.dashboard.updateLog.entries.material-inspection-stages-save-r01.title':
+  '编辑物料时可正确保存质检模式绑定',
+'pages.dashboard.updateLog.entries.material-inspection-stages-save-r01.description':
+  '物料表单提交时会带上分场景质检选项（含委外检验），保存后再次打开仍能回显已绑定的质检模式与方案，不再被清空为无质检。',
+'pages.dashboard.updateLog.entries.inspection-plan-step-modal-nested-zindex-r01.title':
+  '物料质检快速新建方案时可正常添加检验步骤',
+'pages.dashboard.updateLog.entries.inspection-plan-step-modal-nested-zindex-r01.description':
+  '从 BOM 设计等入口打开物料弹窗后，在质检选项里快速新增质检方案再添加检验步骤时，步骤弹窗会正确叠在上层，不再被物料弹窗挡住。',
 'pages.dashboard.updateLog.entries.kuaiplm-rd-project-workbench-usage-guide-r01.title':
   '研发项目工作台右侧增加使用指引',
 'pages.dashboard.updateLog.entries.kuaiplm-rd-project-workbench-usage-guide-r01.description':
