@@ -4164,6 +4164,18 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.document-amount-warehouse-req-r02.title':
+    '仓储下推与采购申请金额写入收口',
+  'pages.dashboard.updateLog.entries.document-amount-warehouse-req-r02.description':
+    '销售出库导入按订单价类与税率落行金额；仓储下推/退货与其余无价税行改走 document_amount_write；采购申请列表与批量含税询价比价跟站点金额精度。',
+  'pages.dashboard.updateLog.entries.document-amount-unified-scan-r01.title':
+    '快制造单据价税统一扫描与退货金额口径',
+  'pages.dashboard.updateLog.entries.document-amount-unified-scan-r01.description':
+    '新增价税契约扫描脚本，销售/采购退货、其它入库及入库确认行金额改走 documentLineAmounts 站点精度；仓储退货行写入收口到 document_amount_write，避免硬编码二位小数。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-visible-r02.title':
+    '采购发票取单点下一步可进入填写预览',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-visible-r02.description':
+    '从采购订单/入库/应付创建采购发票时，点下一步先关闭取单窗并抬高预览弹窗层级，同时提示加载中；预览失败会提示错误并重新打开取单窗，避免看起来像无反应。',
   'pages.dashboard.updateLog.entries.finance-allow-negative-balance-r01.title':
     '业务配置支持允许账户负余额',
   'pages.dashboard.updateLog.entries.finance-allow-negative-balance-r01.description':
@@ -25033,6 +25045,7 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.form.amountModeIncl': '含税金额',
   'app.kuaicaiwu.purchaseInvoice.form.amountHintExcl': '折合不含税 ¥{{amount}}',
   'app.kuaicaiwu.purchaseInvoice.form.amountHintIncl': '折合含税 ¥{{amount}}',
+  'app.kuaicaiwu.purchaseInvoice.pullPreviewLoading': '正在加载开票预览…',
   'app.kuaicaiwu.purchaseInvoice.pullPreviewIncomplete': '预览数据未就绪，请关闭弹窗后重试',
   'app.kuaicaiwu.purchaseInvoice.pullPreviewBlocked': '当前源单不可创建采购发票',
   'app.kuaicaiwu.purchaseInvoice.pullNoInvoiceableAmount': '源单无可开票金额',

@@ -44,6 +44,30 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-invoice-pull-next-visible-r02',
+    date: '2026-11-13',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-visible-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-visible-r02.description',
+  },
+  {
+    id: 'document-amount-warehouse-req-r02',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-amount-warehouse-req-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-amount-warehouse-req-r02.description',
+  },
+  {
+    id: 'document-amount-unified-scan-r01',
+    date: '2026-11-13',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-amount-unified-scan-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-amount-unified-scan-r01.description',
+  },
+  {
     id: 'finance-allow-negative-balance-r01',
     date: '2026-11-13',
     type: 'feature',
