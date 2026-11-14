@@ -14,6 +14,8 @@ export type {
 } from './SyncPushHubModal';
 export { SyncRunHistoryPanel } from './SyncRunHistoryPanel';
 export type { SyncRunHistoryPanelProps } from './SyncRunHistoryPanel';
+export { SyncReconcilePanel } from './SyncReconcilePanel';
+export type { SyncReconcilePanelProps } from './SyncReconcilePanel';
 export { DocumentPushUnavailablePanel } from './DocumentPushUnavailablePanel';
 export type { DocumentPushUnavailablePanelProps } from './DocumentPushUnavailablePanel';
 export { ConnectorCategoryConfigLayer } from './ConnectorCategoryConfigLayer';

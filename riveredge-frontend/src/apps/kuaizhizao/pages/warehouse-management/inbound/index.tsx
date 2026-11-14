@@ -1821,6 +1821,28 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     [fixedReceiptType, hubScopedReceiptTypes, receiptTypeFilter, selectedInboundForBatch],
   );
 
+  /** 同步对账：有勾选用勾选，否则用当前列表页对应类型单据 */
+  const getInboundReconcileDocumentIds = useCallback(() => {
+    if (inboundDocumentPushMode === 'finished_goods') {
+      if (selectedFinishedGoodsReceiptIds.length) {
+        return selectedFinishedGoodsReceiptIds;
+      }
+      return [...listRowsRef.current.values()]
+        .filter((row) => row.receipt_type === 'finished_goods' && Number(row.id) > 0)
+        .map((row) => Number(row.id));
+    }
+    if (selectedPurchaseReceiptIds.length) {
+      return selectedPurchaseReceiptIds;
+    }
+    return [...listRowsRef.current.values()]
+      .filter((row) => row.receipt_type === 'purchase' && Number(row.id) > 0)
+      .map((row) => Number(row.id));
+  }, [
+    inboundDocumentPushMode,
+    selectedFinishedGoodsReceiptIds,
+    selectedPurchaseReceiptIds,
+  ]);
+
   const canToolbarPrint =
     selectedRowKeys.length === 1 &&
     !!selectedInboundForBatch[0] &&
@@ -2414,6 +2436,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                       ? ['kingdee_im_otherinbill']
                       : ['kingdee_im_purinbill']
                   }
+                  getReconcileDocumentIds={getInboundReconcileDocumentIds}
                   size="middle"
                   renderPushPanel={({ active, close }) =>
                     inboundDocumentPushMode === 'finished_goods' ? (

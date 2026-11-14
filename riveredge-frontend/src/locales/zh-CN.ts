@@ -2648,7 +2648,34 @@ export default {
   'components.syncPushHub.title': '数据互通',
   'components.syncPushHub.tabSync': '入站方向',
   'components.syncPushHub.tabPush': '出站方向',
+  'components.syncPushHub.tabReconcile': '同步对比',
   'components.syncPushHub.tabHistory': '同步记录',
+  'components.syncPushHub.reconcileHint':
+    '对比当前页或勾选的本地单据与金蝶外推单（按关联单号查询）：状态与数量不一致会标出差异。',
+  'components.syncPushHub.reconcileHintNamed':
+    '对比当前页或勾选的本地{{name}}与金蝶外推单（按关联单号查询）：状态与数量不一致会标出差异。',
+  'components.syncPushHub.reconcileRun': '开始对比',
+  'components.syncPushHub.reconcileNeedIds': '当前页没有可对比的单据，请先加载列表或勾选单据',
+  'components.syncPushHub.reconcileLoadFailed': '同步对比失败',
+  'components.syncPushHub.reconcileIdCount': '本次 {{n}} 张',
+  'components.syncPushHub.reconcileColLocalCode': '本地单号',
+  'components.syncPushHub.reconcileColLocalStatus': '本地状态',
+  'components.syncPushHub.reconcileColLocalQty': '本地数量',
+  'components.syncPushHub.reconcileColRemoteBillno': '金蝶单号',
+  'components.syncPushHub.reconcileColRemoteStatus': '金蝶状态',
+  'components.syncPushHub.reconcileColRemoteQty': '金蝶数量',
+  'components.syncPushHub.reconcileColResult': '对比结果',
+  'components.syncPushHub.reconcileResult.matched': '一致',
+  'components.syncPushHub.reconcileResult.mismatch': '不一致',
+  'components.syncPushHub.reconcileResult.not_pushed': '未外推',
+  'components.syncPushHub.reconcileResult.remote_missing': '金蝶无单',
+  'components.syncPushHub.reconcileResult.local_missing': '本地无单',
+  'components.syncPushHub.reconcileResult.error': '查询失败',
+  'components.syncPushHub.reconcileSummaryMatched': '一致 {{n}}',
+  'components.syncPushHub.reconcileSummaryMismatch': '不一致 {{n}}',
+  'components.syncPushHub.reconcileSummaryNotPushed': '未外推 {{n}}',
+  'components.syncPushHub.reconcileSummaryRemoteMissing': '金蝶无单 {{n}}',
+  'components.syncPushHub.reconcileSummaryError': '失败 {{n}}',
   'components.syncPushHub.autoPushPause': '暂停',
   'components.syncPushHub.autoPushResume': '恢复',
   'components.syncPushHub.autoPushPauseHint':
@@ -4164,6 +4191,14 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-r01.title':
+    '数据互通增加同步对比',
+  'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-r01.description':
+    '数据互通弹窗新增「同步对比」页签，可按当前页或勾选单据对比本地与金蝶外推单的状态与数量，标出未外推、金蝶无单或不一致。',
+  'pages.dashboard.updateLog.entries.other-outbound-list-total-qty-sync-r01.title':
+    '修复其他出库列表总数量与明细不一致',
+  'pages.dashboard.updateLog.entries.other-outbound-list-total-qty-sync-r01.description':
+    '确认出库若改了明细数量或多批拆行，会按明细重算头表总数量/金额，避免列表总数量仍显示旧值而详情已变。',
   'pages.dashboard.updateLog.entries.production-inbound-push-finished-goods-r01.title':
     '修复生产入库数据互通误绑采购入库',
   'pages.dashboard.updateLog.entries.production-inbound-push-finished-goods-r01.description':
@@ -4172,6 +4207,10 @@ export default {
     '税率录入统一为百分比整数加%后缀',
   'pages.dashboard.updateLog.entries.tax-rate-percent-suffix-input-r01.description':
     '销售出库等明细税率改为「税率%」表头与右侧%后缀输入，只填13这类整数，避免误填0.13；采购发票空白建单与合并开票同控件。',
+  'pages.dashboard.updateLog.entries.material-default-tax-rate-1pct-r01.title':
+    '物料默认税率增加 1% 档位',
+  'pages.dashboard.updateLog.entries.material-default-tax-rate-1pct-r01.description':
+    '物料默认值设置与批量改默认税率下拉补齐 1%（小规模纳税人优惠征收率等），与财务税率目录一致。',
   'pages.dashboard.updateLog.entries.purchase-invoice-doc-relation-deleted-at-r01.title':
     '修复采购发票登记报关联过滤错误',
   'pages.dashboard.updateLog.entries.purchase-invoice-doc-relation-deleted-at-r01.description':
@@ -28926,6 +28965,7 @@ export default {
   'app.master-data.defaults.defaultTaxRate': '默认税率（%）',
   'app.master-data.defaults.defaultTaxRatePlaceholder': '请选择默认税率',
   'app.master-data.defaults.taxRate0': '0%（零税率/出口等）',
+  'app.master-data.defaults.taxRate1': '1%（小规模纳税人优惠征收率等）',
   'app.master-data.defaults.taxRate3': '3%（征收率/小规模纳税人等）',
   'app.master-data.defaults.taxRate6': '6%（服务业、无形资产等）',
   'app.master-data.defaults.taxRate9': '9%（交通运输、建筑、不动产等）',

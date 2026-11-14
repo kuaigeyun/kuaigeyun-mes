@@ -239,3 +239,53 @@ export async function listDocumentPushRunHistory(params: {
     { params: query },
   );
 }
+
+/** SyncPushHub「同步对账」：本地单据 vs 金蝶 IM */
+export type DocumentPushReconcileResult =
+  | 'matched'
+  | 'mismatch'
+  | 'not_pushed'
+  | 'remote_missing'
+  | 'local_missing'
+  | 'error';
+
+export interface DocumentPushReconcileRow {
+  source_id: number;
+  local_code: string;
+  local_status: string;
+  local_qty?: string | null;
+  remote_billno?: string | null;
+  remote_status?: string | null;
+  remote_qty?: string | null;
+  result: DocumentPushReconcileResult | string;
+  mismatch_fields?: string[];
+  message?: string | null;
+}
+
+export interface DocumentPushReconcileResponse {
+  success: boolean;
+  source_type: string;
+  target_type: string;
+  form_id: string;
+  doc_label: string;
+  total: number;
+  summary: Record<string, number>;
+  rows: DocumentPushReconcileRow[];
+}
+
+export async function reconcileDocumentPush(params: {
+  sourceType: string;
+  sourceIds: number[];
+}): Promise<DocumentPushReconcileResponse> {
+  return apiRequest<DocumentPushReconcileResponse>(
+    '/apps/kuaizhizao/document-push/reconcile',
+    {
+      method: 'POST',
+      data: {
+        source_type: params.sourceType,
+        source_ids: params.sourceIds,
+      },
+      timeoutMs: 120_000,
+    },
+  );
+}

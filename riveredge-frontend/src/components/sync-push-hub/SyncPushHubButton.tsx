@@ -39,8 +39,11 @@ export const SyncPushHubButton: React.FC<SyncPushHubButtonProps> = ({
   historySourceType,
   historyTargetProfiles,
   historyEnabled = true,
+  getReconcileDocumentIds,
+  reconcileEnabled = true,
   syncTitle,
   pushTitle,
+  reconcileTitle,
   historyTitle,
   title,
   width,
@@ -48,9 +51,11 @@ export const SyncPushHubButton: React.FC<SyncPushHubButtonProps> = ({
   defaultTab,
   renderSyncPanel,
   renderPushPanel,
+  renderReconcilePanel,
   renderHistoryPanel,
   syncPanel,
   pushPanel,
+  reconcilePanel,
   historyPanel,
   buttonText,
   iconOnly = false,
@@ -73,6 +78,13 @@ export const SyncPushHubButton: React.FC<SyncPushHubButtonProps> = ({
   const showHistory =
     Boolean(historyEnabled) &&
     Boolean(renderHistoryPanel || historyPanel || historySource);
+  const showReconcile =
+    Boolean(reconcileEnabled) &&
+    Boolean(
+      renderReconcilePanel ||
+        reconcilePanel ||
+        (historySource && typeof getReconcileDocumentIds === 'function'),
+    );
   const pauseApi = showPush ? resolvePushBindingPauseApi(historySource) : null;
 
   const reloadPauseState = useCallback(async () => {
@@ -92,7 +104,7 @@ export const SyncPushHubButton: React.FC<SyncPushHubButtonProps> = ({
     void reloadPauseState();
   }, [reloadPauseState]);
 
-  if (!showSync && !showPush && !showHistory) return null;
+  if (!showSync && !showPush && !showReconcile && !showHistory) return null;
 
   const label = buttonText ?? t('components.syncPushHub.button');
   const ariaLabel = typeof label === 'string' ? label : t('components.syncPushHub.button');
@@ -194,8 +206,11 @@ export const SyncPushHubButton: React.FC<SyncPushHubButtonProps> = ({
           historyEnabled={showHistory}
           historySourceType={historySourceType}
           historyTargetProfiles={historyTargetProfiles}
+          getReconcileDocumentIds={getReconcileDocumentIds}
+          reconcileEnabled={showReconcile}
           syncTitle={syncTitle}
           pushTitle={pushTitle}
+          reconcileTitle={reconcileTitle}
           historyTitle={historyTitle}
           title={title}
           width={width}
@@ -203,9 +218,11 @@ export const SyncPushHubButton: React.FC<SyncPushHubButtonProps> = ({
           defaultTab={defaultTab}
           renderSyncPanel={renderSyncPanel}
           renderPushPanel={renderPushPanel}
+          renderReconcilePanel={renderReconcilePanel}
           renderHistoryPanel={renderHistoryPanel}
           syncPanel={syncPanel}
           pushPanel={pushPanel}
+          reconcilePanel={reconcilePanel}
           historyPanel={historyPanel}
         />
       ) : null}
