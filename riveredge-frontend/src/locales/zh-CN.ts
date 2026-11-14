@@ -4191,6 +4191,14 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.approval-skip-same-prior-approver-r01.title':
+    '同人连任两级审批时自动跳过下一级',
+  'pages.dashboard.updateLog.entries.approval-skip-same-prior-approver-r01.description':
+    '当直接上级与二级上级解析为同一人（如本级与上级部门负责人相同）时，一级通过后自动跳过二级，避免同人批两次；若二级之后有须选边的条件节点，改由一级审核时选择分支。',
+  'pages.dashboard.updateLog.entries.audit-phase-submitted-not-in-review-r01.title':
+    '修复已提交单据误显示为审核中',
+  'pages.dashboard.updateLog.entries.audit-phase-submitted-not-in-review-r01.description':
+    '开启人工审核时，仅「提交」尚未「提交审核」的单据审核状态会误显示成审核中，且详情看不到审批流。现已改回显示已提交；需点提交菜单中的提交审核才会进入审批并生成审批流。',
   'pages.dashboard.updateLog.entries.batch-inventory-primary-qty-display-r01.title':
     '修复批次库存数量全显示为0',
   'pages.dashboard.updateLog.entries.batch-inventory-primary-qty-display-r01.description':
