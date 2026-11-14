@@ -84,6 +84,23 @@ export function isTrialRunModeEnabled(config: BusinessConfig | null | undefined)
   return Boolean(config?.parameters?.common?.trial_run_mode);
 }
 
+/**
+ * 单据物料下拉是否允许「快速新增物料」。
+ * 读取 parameters.master_data.allow_material_quick_create；缺省 true（保持历史行为）。
+ */
+export function isMaterialQuickCreateAllowed(
+  config: BusinessConfig | null | undefined,
+): boolean {
+  const raw = config?.parameters?.master_data?.allow_material_quick_create;
+  if (raw === undefined || raw === null) return true;
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'number') return raw !== 0;
+  const text = String(raw).trim().toLowerCase();
+  if (['0', 'false', 'no', 'off', 'n'].includes(text)) return false;
+  if (['1', 'true', 'yes', 'on', 'y'].includes(text)) return true;
+  return true;
+}
+
 /** 详情抽屉全链路模式：关闭 / 启用（含节点时间） / 只显示单据（不展示节点创建时间） */
 export type DetailFullChainMode = 'off' | 'on' | 'documents_only';
 

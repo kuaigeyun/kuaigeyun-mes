@@ -22,6 +22,7 @@ import {
   MaterialSelectOptionContent,
   formatMaterialSelectLabel,
 } from './materialSelectOption';
+import { useMaterialQuickCreateAllowed } from '../../hooks/useMaterialQuickCreateAllowed';
 
 const MATERIAL_REFERENCE_RESOURCE = 'master-data:material';
 
@@ -205,15 +206,17 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
   } = (fieldProps || {}) as Partial<SelectProps & { quickCreate?: unknown; advancedSearch?: unknown }>;
   const form = Form.useFormInstance();
   const [materialModalVisible, setMaterialModalVisible] = useState(false);
+  const allowMaterialQuickCreate = useMaterialQuickCreateAllowed(true);
 
-  const effectiveQuickCreate =
-    quickCreateProp ??
-    (showQuickCreate
-      ? {
-          label: '快速新增物料',
-          onClick: () => setMaterialModalVisible(true),
-        }
-      : undefined);
+  const effectiveQuickCreate = allowMaterialQuickCreate
+    ? quickCreateProp ??
+      (showQuickCreate
+        ? {
+            label: '快速新增物料',
+            onClick: () => setMaterialModalVisible(true),
+          }
+        : undefined)
+    : undefined;
   const { message } = App.useApp();
   const [data, setData] = useState<Material[]>([]);
   const [loading, setLoading] = useState(false);
@@ -822,7 +825,7 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
 
   const modal = (
     <MaterialFormModal
-      open={materialModalVisible}
+      open={materialModalVisible && allowMaterialQuickCreate}
       onClose={() => setMaterialModalVisible(false)}
       onSuccess={(newMaterial) => {
         setData((prev) => [newMaterial, ...prev.filter((m) => m.id !== newMaterial.id)]);

@@ -1,5 +1,5 @@
 /**
- * 同步/推送组合弹窗：页内 Tabs 为「入站方向」「出站方向」「同步对账」「同步记录」。
+ * 同步/推送组合弹窗：页内 Tabs 为「入站方向」「出站方向」「同步对比」「同步记录」。
  *
  * 面板内容故意放在 Tabs 外：antd Tabs 的 items 每次父级重渲染都会换新引用，
  * 若把 DocumentPushBatchPanel / SyncFromSource 放进 items[].children，
@@ -10,6 +10,7 @@ import { Modal, Tabs } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { SyncRunHistoryPanel } from './SyncRunHistoryPanel';
 import { SyncReconcilePanel } from './SyncReconcilePanel';
+import { supportsDocumentPushReconcile } from './reconcileSourceTypes';
 
 export type SyncPushHubTabKey = 'sync' | 'push' | 'reconcile' | 'history';
 
@@ -28,8 +29,8 @@ export interface SyncPushHubModalProps {
   historyTargetProfiles?: string[];
   historyEnabled?: boolean;
   /**
-   * 同步对账：返回当前页或勾选的本地单据 ID。
-   * 与 historySourceType 同时有值时展示内置 SyncReconcilePanel。
+   * 同步对比：返回当前页或勾选的本地单据 ID。
+   * 页签是否出现由 historySourceType 是否支持组件级对比决定；本函数只负责供数。
    */
   getReconcileDocumentIds?: () => number[];
   reconcileEnabled?: boolean;
@@ -88,12 +89,14 @@ export const SyncPushHubModal: React.FC<SyncPushHubModalProps> = ({
     Boolean(historyEnabled) &&
     Boolean(renderHistoryPanel || historyPanel || builtInHistory);
   const builtInReconcile =
-    Boolean(reconcileEnabled) &&
-    Boolean(historySource) &&
-    typeof getReconcileDocumentIds === 'function';
+    Boolean(reconcileEnabled) && supportsDocumentPushReconcile(historySource);
   const showReconcile =
     Boolean(reconcileEnabled) &&
     Boolean(renderReconcilePanel || reconcilePanel || builtInReconcile);
+  const resolveReconcileIds =
+    typeof getReconcileDocumentIds === 'function'
+      ? getReconcileDocumentIds
+      : () => [] as number[];
 
   const initialTab = useMemo<SyncPushHubTabKey>(() => {
     if (defaultTab === 'sync' && showSync) return 'sync';
@@ -226,12 +229,12 @@ export const SyncPushHubModal: React.FC<SyncPushHubModalProps> = ({
                 ? renderReconcilePanel({ active: reconcileActive, close })
                 : reconcilePanel
                   ? reconcilePanel
-                  : builtInReconcile && getReconcileDocumentIds
+                  : builtInReconcile
                     ? (
                         <SyncReconcilePanel
                           active={reconcileActive}
                           sourceType={historySource}
-                          getDocumentIds={getReconcileDocumentIds}
+                          getDocumentIds={resolveReconcileIds}
                         />
                       )
                     : null

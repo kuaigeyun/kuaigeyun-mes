@@ -44,6 +44,36 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-receipt-warehouse-service-nameerror-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-warehouse-service-nameerror-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-warehouse-service-nameerror-r01.description',
+  },
+  {
+    id: 'material-quick-create-config-r01',
+    date: '2026-11-14',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-quick-create-config-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.material-quick-create-config-r01.description',
+  },
+  {
+    id: 'batch-inventory-primary-qty-display-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.batch-inventory-primary-qty-display-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.batch-inventory-primary-qty-display-r01.description',
+  },
+  {
+    id: 'sync-push-hub-reconcile-component-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-component-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-component-r01.description',
+  },
+  {
     id: 'sync-push-hub-reconcile-r01',
     date: '2026-11-14',
     type: 'feature',

@@ -374,6 +374,7 @@ REGISTRY_PARAM_CONTROL_META: Dict[str, Dict[str, Any]] = {
     "parameters.automation.manual_create_auto_submit": {"type": "boolean"},
 
     "parameters.master_data.drawing_max_upload_size_mb": {"type": "number", "min": 1, "max": 200},
+    "parameters.master_data.allow_material_quick_create": {"type": "boolean"},
     "parameters.warehouse.fifo_mode": {
         "type": "select",
         "options": [
@@ -625,6 +626,7 @@ PARAMETER_KEYS = {
     "parameters.automation.push_default_mode",
     "parameters.automation.manual_create_auto_submit",
     "parameters.master_data.drawing_max_upload_size_mb",
+    "parameters.master_data.allow_material_quick_create",
     "parameters.kuaiplm.lab_request_delegate_dept_uuids",
     "parameters.kuaiplm.lab_request_test_dept_uuids",
     "parameters.supply_chain.partner_price_resolution_order",
@@ -728,6 +730,7 @@ IMPLEMENTED_PARAMETER_KEYS = {
     "parameters.automation.push_default_mode",
     "parameters.automation.manual_create_auto_submit",
     "parameters.master_data.drawing_max_upload_size_mb",
+    "parameters.master_data.allow_material_quick_create",
     "parameters.kuaiplm.lab_request_delegate_dept_uuids",
     "parameters.kuaiplm.lab_request_test_dept_uuids",
     "parameters.supply_chain.partner_price_resolution_order",
@@ -805,10 +808,29 @@ def coerce_drawing_max_upload_size_mb(raw: Any, *, default: int = 200) -> int:
     return max(1, min(global_max_mb, mb))
 
 
+def coerce_allow_material_quick_create(raw: Any, *, default: bool = True) -> bool:
+    """单据物料下拉是否允许「快速新增物料」；缺省开启以保持既有行为。"""
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, (int, float)):
+        return bool(raw)
+    text = str(raw).strip().lower()
+    if text in {"1", "true", "yes", "on", "y"}:
+        return True
+    if text in {"0", "false", "no", "off", "n"}:
+        return False
+    return default
+
+
 def coerce_master_data_parameters(master_data: Dict[str, Any]) -> Dict[str, Any]:
     data = dict(master_data or {})
     data["drawing_max_upload_size_mb"] = coerce_drawing_max_upload_size_mb(
         data.get("drawing_max_upload_size_mb")
+    )
+    data["allow_material_quick_create"] = coerce_allow_material_quick_create(
+        data.get("allow_material_quick_create")
     )
     return data
 
@@ -1365,6 +1387,7 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
     },
     "master_data": {
         "drawing_max_upload_size_mb": 200,
+        "allow_material_quick_create": True,
     },
     "supply_chain": {
         "partner_price_resolution_order": "recent,book_standard,book_tier",

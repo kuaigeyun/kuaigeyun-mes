@@ -17,6 +17,7 @@ import {
   resolvePushBindingPauseApi,
   setPushBindingPaused,
 } from './pushBindingPause';
+import { supportsDocumentPushReconcile } from './reconcileSourceTypes';
 import { useUniTableDataActionIconOnly } from '../uni-table/dataActionIconOnlyContext';
 import { getApiErrorMessage } from '../../utils/errorHandler';
 
@@ -83,7 +84,7 @@ export const SyncPushHubButton: React.FC<SyncPushHubButtonProps> = ({
     Boolean(
       renderReconcilePanel ||
         reconcilePanel ||
-        (historySource && typeof getReconcileDocumentIds === 'function'),
+        supportsDocumentPushReconcile(historySource),
     );
   const pauseApi = showPush ? resolvePushBindingPauseApi(historySource) : null;
 

@@ -3235,6 +3235,8 @@ class ReportService:
             aging_bucket=aging_bucket,
             keyword=keyword,
         )
+        # 先 finalize 再排序：对外仅有 primary_quantity，无 legacy quantity
+        rows = await self._finalize_inventory_api_rows(tenant_id, rows)
         from apps.kuaizhizao.services.warehouse_list_core import (
             INVENTORY_BATCH_LINE_SORTABLE_FIELDS,
             sort_inventory_report_rows,
@@ -3245,7 +3247,6 @@ class ReportService:
             INVENTORY_BATCH_LINE_SORTABLE_FIELDS,
             "material_code",
         )
-        rows = await self._finalize_inventory_api_rows(tenant_id, rows)
         return self._paginate(rows, current=current, page_size=page_size)
 
     async def get_inventory_batch_lines_summary(

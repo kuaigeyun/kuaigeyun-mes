@@ -4191,6 +4191,22 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.batch-inventory-primary-qty-display-r01.title':
+    '修复批次库存数量全显示为0',
+  'pages.dashboard.updateLog.entries.batch-inventory-primary-qty-display-r01.description':
+    '批次库存查询改为读取台账主数量 primary_quantity（与即时库存一致）；此前仍读已下线的 quantity 字段，导致有库存行在界面上全显示为0。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-warehouse-service-nameerror-r01.title':
+    '修复采购入库确认报 WarehouseService 未定义',
+  'pages.dashboard.updateLog.entries.purchase-receipt-warehouse-service-nameerror-r01.description':
+    '采购入库确认及同类出入库写行金额时误引用不存在的 WarehouseService，已改为统一金额工具函数，确认入库可正常过账。',
+  'pages.dashboard.updateLog.entries.material-quick-create-config-r01.title':
+    '单据快速新增物料可配置开关',
+  'pages.dashboard.updateLog.entries.material-quick-create-config-r01.description':
+    '配置中心基础数据新增「允许单据内快速新增物料」；关闭后销售订单等物料下拉不再显示快速新增入口，需在物料管理建档。默认开启。',
+  'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-component-r01.title':
+    '同步对比改为组件级自动出现',
+  'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-component-r01.description':
+    '数据互通只要外推源属于仓储金蝶 IM（采购入库/成品入库/销售出库/其他出入库/生产领料），即自动显示「同步对比」页签，不再依赖各页单独传开关。',
   'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-r01.title':
     '数据互通增加同步对比',
   'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-r01.description':
@@ -31184,6 +31200,10 @@ export default {
   'pages.system.configCenter.param.kuaiplm_lab_request_test_dept_uuids': '实验委托可选检测部门',
   'pages.system.configCenter.param.kuaiplm_lab_request_test_dept_uuids_desc':
     '部门 UUID 白名单；空表示不限制。建议在实验委托列表「部门设置」中维护。',
+  'pages.system.configCenter.param.master_data_allow_material_quick_create':
+    '允许单据内快速新增物料',
+  'pages.system.configCenter.param.master_data_allow_material_quick_create_desc':
+    '开启后，销售订单等单据的物料下拉底部显示「快速新增物料」。关闭后仅能在物料管理中建档，避免业务人员随意建料。默认开启。',
   'pages.system.configCenter.param.master_data_drawing_max_upload_size_mb': '图纸主文件上传大小',
   'pages.system.configCenter.param.master_data_drawing_max_upload_size_mb_desc':
     '新建、编辑与批量上传图纸时，主文件与附加页单文件大小上限（MB）；默认 200 MB，不超过平台文件服务硬上限 200 MB。',
