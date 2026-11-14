@@ -4191,6 +4191,10 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.material-create-permission-gate-r01.title':
+    '修复物料管理关闭新建后仍可新建',
+  'pages.dashboard.updateLog.entries.material-create-permission-gate-r01.description':
+    '物料管理列表「新建物料」、新建分组与 Alt+N，以及单据物料下拉「快速新增」此前未按物料新建权限隐藏，关闭角色矩阵「新建」后仍可进新建页。现已与 master-data:material:create 对齐；无权限时按钮不显示，直链新建页提示无权限。',
   'pages.dashboard.updateLog.entries.approval-skip-same-prior-approver-r01.title':
     '同人连任两级审批时自动跳过下一级',
   'pages.dashboard.updateLog.entries.approval-skip-same-prior-approver-r01.description':
@@ -6221,7 +6225,7 @@ export default {
   'app.kuaioa.payroll.columnSource.pieceWage':
     '计薪方式为计件或产线：应发小计减基本工资，再减岗位津贴、各项补贴、高温补贴、工龄奖、等级津贴之和；计件且已填小计时保存后写入计件字段。计时行本列显示为横线。月薪行展示绩效汇总等带入的计件金额。',
   'app.kuaioa.payroll.columnSource.timeWage':
-    '月薪/计时：按考勤与 21.75 公式自动计算。产线：在已填应发小计时由小计减其余应发列反推。计件行本列显示为横线（应发在计件工资与小计列体现）。',
+    '月薪/计时：小时单价=基本工资÷21.75÷8，再按日常/周末×2/法定×3加班工时计算。产线：在已填应发小计时由小计减其余应发列反推。计件行本列显示为横线（应发在计件工资与小计列体现）。',
   'app.kuaioa.payroll.columnSource.earningSubtotal':
     '月薪/计时：各应发列自动合计。计件/产线：可 Excel 导入或手工维护小计，作为应发总额真源。',
   'app.kuaioa.payroll.columnSource.livingDeduct':
@@ -6246,6 +6250,29 @@ export default {
     '计薪方式为产线的员工：填产线总产量与产线总工资后须点「按考勤重建」才按工时分摊。',
   'app.kuaioa.payroll.timeWage': '计时工资',
   'app.kuaioa.payroll.overtimeWage': '加班工资',
+  'app.kuaioa.payroll.otDetail.button': '明细',
+  'app.kuaioa.payroll.otDetail.mgmtFormula':
+    '加班工资 = 小时单价 × 日常加班 + 小时单价 × 周末加班×2 + 小时单价 × 法定加班×3（小时单价 = 基本工资÷21.75÷8）',
+  'app.kuaioa.payroll.otDetail.mgmtUnit':
+    '小时单价 = {{basic}} ÷ {{days}} ÷ {{dayHours}} = {{unit}}',
+  'app.kuaioa.payroll.otDetail.mgmtDaily':
+    '日常：{{hours}} × {{unit}} × 1 = {{part}}',
+  'app.kuaioa.payroll.otDetail.mgmtWeekend':
+    '周末：{{hours}} × {{unit}} × 2 = {{part}}',
+  'app.kuaioa.payroll.otDetail.mgmtLegal':
+    '法定：{{hours}} × {{unit}} × 3 = {{part}}',
+  'app.kuaioa.payroll.otDetail.mgmtSum':
+    '合计 {{result}}（本行加班工资 {{actual}}）',
+  'app.kuaioa.payroll.otDetail.frontlineFormula':
+    '加班工资 = 应发小计 − 基本工资 − 岗位工资 − 高温补贴 − 夜班补贴',
+  'app.kuaioa.payroll.otDetail.frontlineExpand':
+    '{{sub}} − {{basic}} − {{post}} − {{high}} − {{night}} = {{result}}',
+  'app.kuaioa.payroll.otDetail.hourlyFormula':
+    '计时工资 =（正班 + 日常加班 + 周末加班 + 法定加班）× 计时单价',
+  'app.kuaioa.payroll.otDetail.hourlyExpand':
+    '（{{regular}} + {{daily}} + {{weekend}} + {{legal}}）= {{total}} × {{rate}} = {{result}}',
+  'app.kuaioa.payroll.otDetail.rebuildHint':
+    '分项加班工时未带到本页：请先重启后端服务并刷新页面；仍无分项时再点「按考勤重建」。',
   'app.kuaioa.payroll.performanceBonus': '绩效奖金',
   'app.kuaioa.payroll.holidayAllowance': '节日福利',
   'app.kuaioa.payroll.nightSubsidyCalculated': '夜班补贴',
@@ -9197,7 +9224,35 @@ export default {
   'app.haoligo.menu.productDirectory': '产品名录',
   'app.haoligo.menu.hr': '人事管理',
   'app.haoligo.menu.rewards': '奖励绩效登记',
+  'app.haoligo.menu.payroll-settlements-mgmt': '管理层',
+  'app.haoligo.menu.payroll-settlements-frontline': '一线员工',
+  'app.haoligo.menu.payroll-settlements-labor': '劳务工',
+  'app.haoligo.menu.payroll-settlements-temp': '临时工',
+  'app.haoligo.payroll.createMgmt': '新建管理层工资结算',
+  'app.haoligo.payroll.createFrontline': '新建一线员工工资结算',
+  'app.haoligo.payroll.createLabor': '新建劳务工工资结算',
+  'app.haoligo.payroll.createTemp': '新建临时工工资结算',
   'app.haoligo.reward.createButton': '新建奖励绩效登记',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-settlements-menu-group-r01.title':
+    '工资结算收拢为菜单组',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-settlements-menu-group-r01.description':
+    '薪酬管理下「工资结算」为分组，子菜单直接显示管理层、一线员工、劳务工、临时工，不再重复「工资结算」前缀。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-ot-detail-button-r01.title':
+    '加班工资旁可查看计算明细',
+  'pages.dashboard.updateLog.entries.haoligo-finance-payment-invoice-exclusive-r01.title':
+    '登记付款不再列出已关联发票',
+  'pages.dashboard.updateLog.entries.haoligo-finance-payment-invoice-exclusive-r01.description':
+    '关联发票下拉排除已挂到其他付款单的发票；保存时若重复关联会明确报错。编辑本单时仍可看到并保留本单已选发票。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-ot-hourly-div8-r01.title':
+    '管理层加班小时单价改为基本÷21.75÷8',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-ot-hourly-div8-r01.description':
+    '管理层与月薪加班工资的小时单价在月平均计薪天数21.75之外再除以标准日工时8；明细弹层与按考勤重建同步按新口径计算。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-ot-detail-button-r01.description':
+    '工资结算明细「加班工资」列增加明细按钮；管理层展示基本÷21.75÷8小时单价与日常/周末/法定加班分项，一线展示小计反推，劳务/临时展示总工时×计时单价。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-settlement-scope-split-r01.title':
+    '工资结算拆为管理层一线劳务临时四入口',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-settlement-scope-split-r01.description':
+    '薪酬管理下按顺序提供四类工资结算；同车间同月可各建一张。劳务/临时按总工时×计时单价；一线保留档案岗位工资并由导入小计反推加班；管理层仍按基本工资÷月平均工作日21.75计算加班。',
   'app.haoligo.reward.exportFileName': '奖励绩效登记',
   'app.haoligo.reward.importTitle': '导入奖励绩效登记',
   'app.haoligo.reward.importSuccess': '成功导入 {{count}} 条奖励绩效登记',

@@ -23,6 +23,7 @@ import {
   formatMaterialSelectLabel,
 } from './materialSelectOption';
 import { useMaterialQuickCreateAllowed } from '../../hooks/useMaterialQuickCreateAllowed';
+import { useResourcePermissions } from '../../hooks/useResourcePermissions';
 
 const MATERIAL_REFERENCE_RESOURCE = 'master-data:material';
 
@@ -207,16 +208,18 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
   const form = Form.useFormInstance();
   const [materialModalVisible, setMaterialModalVisible] = useState(false);
   const allowMaterialQuickCreate = useMaterialQuickCreateAllowed(true);
+  const { canCreate: canCreateMaterial } = useResourcePermissions(MATERIAL_REFERENCE_RESOURCE);
 
-  const effectiveQuickCreate = allowMaterialQuickCreate
-    ? quickCreateProp ??
-      (showQuickCreate
-        ? {
-            label: '快速新增物料',
-            onClick: () => setMaterialModalVisible(true),
-          }
-        : undefined)
-    : undefined;
+  const effectiveQuickCreate =
+    allowMaterialQuickCreate && canCreateMaterial
+      ? quickCreateProp ??
+        (showQuickCreate
+          ? {
+              label: '快速新增物料',
+              onClick: () => setMaterialModalVisible(true),
+            }
+          : undefined)
+      : undefined;
   const { message } = App.useApp();
   const [data, setData] = useState<Material[]>([]);
   const [loading, setLoading] = useState(false);

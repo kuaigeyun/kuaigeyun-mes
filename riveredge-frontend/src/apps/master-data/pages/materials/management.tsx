@@ -1571,18 +1571,20 @@ const MaterialsManagementPage: React.FC = () => {
 
   const materialGroupContextMenuItems = useMemo((): MenuProps['items'] => {
     const items: NonNullable<MenuProps['items']> = []
-    if (contextMenuGroup) {
+    if (canCreate && contextMenuGroup) {
       items.push({
         key: 'createSub',
         icon: <PlusOutlined />,
         label: t('app.master-data.materials.createSubGroup'),
       })
     }
-    items.push({
-      key: 'create',
-      icon: <PlusOutlined />,
-      label: t('app.master-data.materials.createGroup'),
-    })
+    if (canCreate) {
+      items.push({
+        key: 'create',
+        icon: <PlusOutlined />,
+        label: t('app.master-data.materials.createGroup'),
+      })
+    }
     if (contextMenuGroup) {
       items.push(
         {
@@ -1599,7 +1601,7 @@ const MaterialsManagementPage: React.FC = () => {
       )
     }
     return items
-  }, [contextMenuGroup, t])
+  }, [canCreate, contextMenuGroup, t])
 
   // 物料来源类型选项（用于搜索下拉框和列表展示，使用 i18n）
   const sourceTypeOptions = useMemo(() => buildMaterialSourceTypeOptions(t), [t])
@@ -1733,13 +1735,14 @@ const MaterialsManagementPage: React.FC = () => {
    * 物料相关操作
    */
   const handleCreateMaterial = useCallback(() => {
+    if (!canCreate) return
     const gid = selectedGroupIdRef.current
     const qs = gid != null && gid > 0 ? `?groupId=${gid}` : ''
     navigate(`${MATERIAL_CREATE_PATH}${qs}`, { state: buildMaterialFormNavigationState() })
-  }, [navigate, buildMaterialFormNavigationState])
+  }, [canCreate, navigate, buildMaterialFormNavigationState])
 
-  // Alt+N 绑定到新建物料（与新建分组区分，仅新建物料响应快捷键）
-  useNewShortcut(isFormPage ? undefined : handleCreateMaterial)
+  // Alt+N 绑定到新建物料（与新建分组区分，仅新建物料响应快捷键；无 create 不注册）
+  useNewShortcut(isFormPage || !canCreate ? undefined : handleCreateMaterial)
 
   useEffect(() => {
     if (!isFormPage) {
@@ -4575,6 +4578,36 @@ const MaterialsManagementPage: React.FC = () => {
     const formPageTitle = isCreatePage
       ? t('app.master-data.menu.materials.management.new')
       : t('app.master-data.menu.materials.management.edit')
+    if (isCreatePage && !canCreate) {
+      return (
+        <DocumentFormPageLayout
+          header={
+            <Space align="center" size={8}>
+              <Button
+                type="text"
+                icon={<ArrowLeftOutlined />}
+                aria-label={t('common.back')}
+                onClick={leaveMaterialFormPage}
+              />
+              <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+                {formPageTitle}
+              </Typography.Title>
+            </Space>
+          }
+        >
+          <Result
+            status="403"
+            title={t('common.permissionDenied')}
+            subTitle={t('common.noPermission')}
+            extra={
+              <Button type="primary" onClick={leaveMaterialFormPage}>
+                {t('common.back')}
+              </Button>
+            }
+          />
+        </DocumentFormPageLayout>
+      )
+    }
     const retryFormPage = () => {
       formPageInitializedRef.current = false
       setFormPageError(null)
@@ -4670,14 +4703,16 @@ const MaterialsManagementPage: React.FC = () => {
           },
           actions: [
             <div key="group-actions" style={{ display: 'flex', gap: 8 }}>
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                style={{ flex: 1 }}
-                onClick={handleCreateGroup}
-              >
-                {t('app.master-data.materials.createGroup')}
-              </Button>
+              {canCreate ? (
+                <Button
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  style={{ flex: 1 }}
+                  onClick={handleCreateGroup}
+                >
+                  {t('app.master-data.materials.createGroup')}
+                </Button>
+              ) : null}
               <Button
                 icon={expandedKeys.length > 1 ? <CompressOutlined /> : <ExpandOutlined />}
                 onClick={handleToggleExpand}
@@ -4761,9 +4796,11 @@ const MaterialsManagementPage: React.FC = () => {
                 }
                 headerActions={
                   <Space>
-                    <Button type="primary" icon={<PlusOutlined />} onClick={handleCreateMaterial}>
-                      {t('app.master-data.materials.createMaterial') + NEW_SHORTCUT_HINT}
-                    </Button>
+                    {canCreate ? (
+                      <Button type="primary" icon={<PlusOutlined />} onClick={handleCreateMaterial}>
+                        {t('app.master-data.materials.createMaterial') + NEW_SHORTCUT_HINT}
+                      </Button>
+                    ) : null}
                     <UniBatchSplitToolbar
                       selectedRowKeys={selectedRowKeys}
                       onDelete={executeBatchDelete}

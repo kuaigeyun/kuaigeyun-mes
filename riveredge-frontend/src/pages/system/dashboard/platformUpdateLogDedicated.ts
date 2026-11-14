@@ -9,6 +9,56 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-finance-payment-invoice-exclusive-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-finance-payment-invoice-exclusive-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-finance-payment-invoice-exclusive-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-ot-hourly-div8-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-payroll-ot-hourly-div8-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-ot-hourly-div8-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-settlements-menu-group-r01',
+    date: '2026-11-14',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-payroll-settlements-menu-group-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-settlements-menu-group-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-ot-detail-button-r01',
+    date: '2026-11-14',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-payroll-ot-detail-button-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-ot-detail-button-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-settlement-scope-split-r01',
+    date: '2026-11-14',
+    type: 'feature',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-payroll-settlement-scope-split-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-settlement-scope-split-r01.description',
+  },
+  {
     id: 'funide-oa-rework-signoff-view-done-r01',
     date: '2026-11-11',
     type: 'improvement',
