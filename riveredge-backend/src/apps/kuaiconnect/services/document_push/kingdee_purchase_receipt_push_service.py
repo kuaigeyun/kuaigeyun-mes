@@ -22,7 +22,11 @@ from core.services.integration.document_push_codes import (
     load_save_api_unit_code_map,
     resolve_unit_for_push,
 )
-from core.services.integration.document_push_mapping import apply_field_map, set_path
+from core.services.integration.document_push_mapping import (
+    apply_field_map,
+    resolve_kingdee_local_bill_no,
+    set_path,
+)
 from core.services.integration.document_push_pipeline import (
     DocumentPushPipeline,
     DocumentPushPrepared,
@@ -352,9 +356,12 @@ def build_kingdee_purchase_receipt_model(
 
     def local_value(key: str) -> Any:
         if key == "trdbillno":
-            if config.get("use_local_bill_no", True):
-                return receipt.receipt_code
-            return None
+            # 多租户共用连接时本地单号可撞；见 resolve_kingdee_local_bill_no。
+            return resolve_kingdee_local_bill_no(
+                config=config,
+                local_code=receipt.receipt_code,
+                org_number=org_number,
+            )
         if key in {"biztime", "exratedate", "bookdate"}:
             return bill_date
         if key == "paymode":

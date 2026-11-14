@@ -20,7 +20,11 @@ from core.services.integration.document_push_codes import (
     load_save_api_unit_code_map,
     resolve_unit_for_push,
 )
-from core.services.integration.document_push_mapping import apply_field_map, set_path
+from core.services.integration.document_push_mapping import (
+    apply_field_map,
+    resolve_kingdee_local_bill_no,
+    set_path,
+)
 from core.services.integration.document_push_pipeline import (
     DocumentPushPipeline,
     DocumentPushPrepared,
@@ -291,9 +295,10 @@ def build_kingdee_sales_order_model(
         if key == "bill_date":
             return _date_string(order.order_date or order.created_at)
         if key == "bill_no":
-            if config.get("use_local_bill_no", True):
-                return order.order_code
-            return None
+            return resolve_kingdee_local_bill_no(
+                config=config,
+                local_code=order.order_code,
+            )
         if key == "bill_type_number":
             return config.get("bill_type_number") or SAL_SALE_ORDER_DEFAULT_BILL_TYPE
         if key == "sale_org_number":
