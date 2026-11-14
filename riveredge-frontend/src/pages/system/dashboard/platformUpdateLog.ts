@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'material-sync-keep-miss-active-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-sync-keep-miss-active-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-sync-keep-miss-active-r01.description',
+  },
+  {
     id: 'inbound-detail-warehouse-edit-btn-r01',
     date: '2026-11-14',
     type: 'fix',
