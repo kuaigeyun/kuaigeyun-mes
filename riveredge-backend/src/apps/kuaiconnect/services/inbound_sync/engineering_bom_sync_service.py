@@ -21,7 +21,7 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     mark_external_sync_record,
     normalize_schedule_interval,
     normalize_sync_mode,
-    record_fields_unchanged,
+    sync_record_needs_update,
     resolve_incremental_since,
     resolve_sync_sources,
     serialize_binding_row,
@@ -271,7 +271,7 @@ class EngineeringBomSyncService:
                         proposed["bom_code"] = bom_code
                     if bom_name is not None:
                         proposed["bom_name"] = bom_name
-                    if record_fields_unchanged(existing, proposed):
+                    if not sync_record_needs_update(existing, proposed):
                         skipped += 1
                         continue
                     existing.quantity = qty

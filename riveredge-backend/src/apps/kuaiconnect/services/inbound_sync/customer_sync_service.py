@@ -19,23 +19,27 @@ from apps.master_data.schemas.master_data_sync import (
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     apply_mapped_custom_field_values,
     apply_mapped_scalar_fields,
+    apply_proposed_fields_to_record,
     attach_sync_fetch_meta,
     cell_optional_bool,
     cell_str,
+    collect_mapped_scalar_proposed,
     expand_legacy_partner_settlement_mapped_row,
     filter_kingdee_approved_active_master_rows,
+    is_force_rewrite_sync_mode,
     load_custom_fields_by_code,
     mark_binding_failure,
     mark_binding_success,
     normalize_schedule_interval,
     normalize_sync_mode,
-    record_fields_unchanged,
     resolve_incremental_since,
     resolve_sync_sources,
     serialize_binding_row,
     sources_from_upsert_body,
+    sync_record_needs_update,
     upsert_sync_binding,
     resolve_upsert_schedule_from_body,
+    resolve_schedule_window_for_sync_request,
 )
 from apps.kuaiconnect.services.inbound_sync.sync_binding_sources import fetch_mapped_rows_from_sources
 from core.services.data.sync_progress import emit_sync_progress
@@ -44,6 +48,11 @@ from core.utils.timezone_utils import resolve_business_datetime
 CUSTOMER_CUSTOM_FIELD_TABLE = "master_data_customers"
 CUSTOMER_SYNC_STRING_FIELDS = frozenset(
     {
+        "short_name",
+        "contact_person",
+        "phone",
+        "email",
+        "address",
         "category",
         "contact_title",
         "industry_code",
@@ -75,14 +84,6 @@ CUSTOMER_SYNC_STRING_FIELDS = frozenset(
 CUSTOMER_SYNC_BOOL_FIELDS = frozenset({"is_active"})
 CUSTOMER_SYNC_DECIMAL_FIELDS = frozenset({"estimated_annual_purchase", "credit_limit"})
 CUSTOMER_SYNC_INT_FIELDS = frozenset({"payment_terms_days"})
-
-_CORE_OPTIONAL_FIELDS = (
-    "short_name",
-    "contact_person",
-    "phone",
-    "email",
-    "address",
-)
 _LOOKUP_CHUNK = 2000
 _WRITE_BATCH = 500
 _UPDATE_CONCURRENCY = 50
@@ -264,7 +265,13 @@ class CustomerSyncService:
                 )
                 fetched += invalid_skipped
             await emit_sync_progress(f"字段映射完成，准备写入 {len(rows)} 条客户…")
-            result = await self._upsert_customers(tenant_id, current_user, rows, match_key)
+            result = await self._upsert_customers(
+                tenant_id,
+                current_user,
+                rows,
+                match_key,
+                force_rewrite=is_force_rewrite_sync_mode(sync_mode),
+            )
             if source_errors:
                 result.errors = (source_errors + list(result.errors))[:20]
             attach_sync_fetch_meta(result, fetched=fetched, since=since)
@@ -329,13 +336,16 @@ class CustomerSyncService:
         return any(str(key).startswith("custom:") for key in mapped_row.keys())
 
     @staticmethod
-    def _core_proposed(name: str, mapped_row: Dict[str, Any]) -> Dict[str, Any]:
-        proposed: Dict[str, Any] = {"name": name}
-        for field_name in _CORE_OPTIONAL_FIELDS:
-            text = cell_str(mapped_row.get(field_name))
-            if text:
-                proposed[field_name] = text
-        return proposed
+    def _customer_sync_proposed(name: str, mapped_row: Dict[str, Any]) -> Dict[str, Any]:
+        """只收录映射行出现的可写字段 + name。"""
+        return collect_mapped_scalar_proposed(
+            mapped_row,
+            string_fields=CUSTOMER_SYNC_STRING_FIELDS,
+            bool_fields=CUSTOMER_SYNC_BOOL_FIELDS,
+            decimal_fields=CUSTOMER_SYNC_DECIMAL_FIELDS,
+            int_fields=CUSTOMER_SYNC_INT_FIELDS,
+            always={"name": name},
+        )
 
     async def _upsert_customers(
         self,
@@ -343,6 +353,8 @@ class CustomerSyncService:
         current_user: User,
         rows: List[Dict[str, Any]],
         match_key: str,
+        *,
+        force_rewrite: bool = False,
     ) -> MasterDataSyncFromSourceOut:
         created = 0
         updated = 0
@@ -410,53 +422,19 @@ class CustomerSyncService:
             try:
                 custom_payload_by_code[code] = mapped_row
                 existing = existing_by_code.get(code)
-                core = self._core_proposed(name, mapped_row)
+                proposed = self._customer_sync_proposed(name, mapped_row)
                 if existing:
-                    proposed: Dict[str, Any] = dict(core)
-                    extras_probe = type("ExtrasProbe", (), {})()
-                    for field_name in (
-                        *CUSTOMER_SYNC_STRING_FIELDS,
-                        *CUSTOMER_SYNC_BOOL_FIELDS,
-                        *CUSTOMER_SYNC_DECIMAL_FIELDS,
-                        *CUSTOMER_SYNC_INT_FIELDS,
-                    ):
-                        setattr(extras_probe, field_name, getattr(existing, field_name, None))
-                    apply_mapped_scalar_fields(
-                        extras_probe,
-                        mapped_row,
-                        string_fields=CUSTOMER_SYNC_STRING_FIELDS,
-                        bool_fields=CUSTOMER_SYNC_BOOL_FIELDS,
-                        decimal_fields=CUSTOMER_SYNC_DECIMAL_FIELDS,
-                        int_fields=CUSTOMER_SYNC_INT_FIELDS,
-                    )
-                    for field_name in (
-                        *CUSTOMER_SYNC_STRING_FIELDS,
-                        *CUSTOMER_SYNC_BOOL_FIELDS,
-                        *CUSTOMER_SYNC_DECIMAL_FIELDS,
-                        *CUSTOMER_SYNC_INT_FIELDS,
-                    ):
-                        if field_name in mapped_row:
-                            proposed[field_name] = getattr(extras_probe, field_name, None)
-
                     has_custom = bool(custom_fields_by_code) and self._has_custom_mapping(
                         mapped_row
                     )
-                    if not has_custom and record_fields_unchanged(existing, proposed):
+                    if not has_custom and not sync_record_needs_update(
+                        existing, proposed, force=force_rewrite
+                    ):
                         skipped += 1
                         continue
 
                     update_fields = ["external_sync_at", "updated_at"]
-                    for field_name, value in core.items():
-                        setattr(existing, field_name, value)
-                        update_fields.append(field_name)
-                    touched = apply_mapped_scalar_fields(
-                        existing,
-                        mapped_row,
-                        string_fields=CUSTOMER_SYNC_STRING_FIELDS,
-                        bool_fields=CUSTOMER_SYNC_BOOL_FIELDS,
-                        decimal_fields=CUSTOMER_SYNC_DECIMAL_FIELDS,
-                        int_fields=CUSTOMER_SYNC_INT_FIELDS,
-                    )
+                    touched = apply_proposed_fields_to_record(existing, proposed)
                     for field_name in touched:
                         if field_name not in update_fields:
                             update_fields.append(field_name)
