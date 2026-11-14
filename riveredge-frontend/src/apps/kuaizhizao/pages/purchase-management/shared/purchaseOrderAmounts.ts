@@ -175,7 +175,7 @@ export function resolvePurchaseOrderDisplayAmount(order: {
   return resolveDocumentStoredNetGrossAmount(order);
 }
 
-/** 详情/编辑单价：只读 display_unit_price。含税旧行没有该字段时返回 null。 */
+/** 详情「含税单价」：只读 display_unit_price；缺字段显示「—」，禁止把未税 unit_price 冒充含税。 */
 export function purchaseOrderDetailUnitPriceIncl(
   row: {
     unit_price?: number | null;
@@ -183,9 +183,12 @@ export function purchaseOrderDetailUnitPriceIncl(
     displayUnitPrice?: number | null;
   },
   _headerTaxRate?: unknown,
-  priceType: 'tax_inclusive' | 'tax_exclusive' = 'tax_inclusive',
+  _priceType: 'tax_inclusive' | 'tax_exclusive' = 'tax_inclusive',
 ): number | null {
-  return readPurchaseOrderEnteredUnitPrice(row, priceType);
+  const raw = row.display_unit_price ?? row.displayUnitPrice;
+  if (raw == null || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
 }
 
 /**

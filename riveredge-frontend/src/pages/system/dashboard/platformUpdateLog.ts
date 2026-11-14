@@ -44,6 +44,46 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-order-detail-excl-unit-price-r01',
+    date: '2026-11-14',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-detail-excl-unit-price-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-detail-excl-unit-price-r01.description',
+  },
+  {
+    id: 'purchase-order-sync-price-fields-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-sync-price-fields-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-sync-price-fields-r01.description',
+  },
+  {
+    id: 'purchase-order-sync-price-tax-validate-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-sync-price-tax-validate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-sync-price-tax-validate-r01.description',
+  },
+  {
+    id: 'purchase-order-sync-display-price-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-sync-display-price-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-sync-display-price-r01.description',
+  },
+  {
+    id: 'purchase-order-sync-prefetch-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-sync-prefetch-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-sync-prefetch-r01.description',
+  },
+  {
     id: 'material-create-permission-gate-r01',
     date: '2026-11-14',
     type: 'fix',

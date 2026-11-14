@@ -4195,6 +4195,26 @@ export default {
     '修复物料管理关闭新建后仍可新建',
   'pages.dashboard.updateLog.entries.material-create-permission-gate-r01.description':
     '物料管理列表「新建物料」、新建分组与 Alt+N，以及单据物料下拉「快速新增」此前未按物料新建权限隐藏，关闭角色矩阵「新建」后仍可进新建页。现已与 master-data:material:create 对齐；无权限时按钮不显示，直链新建页提示无权限。',
+  'pages.dashboard.updateLog.entries.purchase-order-detail-excl-unit-price-r01.title':
+    '采购订单详情：明细增加不含税单价',
+  'pages.dashboard.updateLog.entries.purchase-order-detail-excl-unit-price-r01.description':
+    '详情抽屉物料明细在含税单价前增加「不含税单价」列，与库内未税单价一致，便于对照税率与金额。',
+  'pages.dashboard.updateLog.entries.purchase-order-sync-price-fields-r01.title':
+    '采购订单同步：未税单价与含税单价分列映射',
+  'pages.dashboard.updateLog.entries.purchase-order-sync-price-fields-r01.description':
+    '主表保留建单与价税必要字段（含未税/含税单价分列）；采购员、价类、表头税率、规格单位等改到「追加字段」按需添加。金蝶 FPrice / FTaxPrice 可自动建议映射。',
+  'pages.dashboard.updateLog.entries.purchase-order-sync-price-tax-validate-r01.title':
+    '采购订单同步：单价税率映射后可正常落库',
+  'pages.dashboard.updateLog.entries.purchase-order-sync-price-tax-validate-r01.description':
+    '修复明细 total_price 必填校验导致整单失败；头表税率 13 与 0.13 均规范为小数比率，行税率规范为百分比。含税请映 FTaxPrice → 明细含税单价（display_unit_price），未税映 FPrice → 明细未税单价（unit_price）。',
+  'pages.dashboard.updateLog.entries.purchase-order-sync-display-price-r01.title':
+    '采购订单同步：含税单价写入后详情可见',
+  'pages.dashboard.updateLog.entries.purchase-order-sync-display-price-r01.description':
+    '金蝶 FTaxPrice 映到明细含税单价（display_unit_price）、FPrice 映到未税单价（unit_price）；仅映一侧时按对应价类落库且不把未税冒充含税展示。兼容摊平后的 FEntityFPrice / FEntityFTaxPrice。',
+  'pages.dashboard.updateLog.entries.purchase-order-sync-prefetch-r01.title':
+    '采购订单同步：预加载后批量写入，避免超时',
+  'pages.dashboard.updateLog.entries.purchase-order-sync-prefetch-r01.description':
+    '对齐销售订单同步：一次性预加载供应商/物料/已有订单，轻量建单与明细 bulk_create，并推送写入进度，解决大批量同步超时。',
   'pages.dashboard.updateLog.entries.inbound-sync-mapped-field-update-r01.title':
     '主数据同步：映射字段有变更即更新',
   'pages.dashboard.updateLog.entries.inbound-sync-mapped-field-update-r01.description':
@@ -15151,6 +15171,7 @@ export default {
   'app.kuaizhizao.purchaseOrder.col.spec': '规格',
   'app.kuaizhizao.purchaseOrder.col.unitPrice': '单价',
   'app.kuaizhizao.purchaseOrder.priceProvisional': '待月结定价',
+  'app.kuaizhizao.purchaseOrder.col.exclUnitPrice': '不含税单价',
   'app.kuaizhizao.purchaseOrder.col.taxUnitPrice': '含税单价',
   'app.kuaizhizao.purchaseOrder.col.exclAmount': '不含税金额',
   'app.kuaizhizao.purchaseOrder.col.inclTotal': '价税合计',
@@ -15241,13 +15262,26 @@ export default {
   'app.kuaizhizao.purchaseOrder.syncField.deliveryDate': '交货日期',
   'app.kuaizhizao.purchaseOrder.syncField.supplierCode': '供应商编码',
   'app.kuaizhizao.purchaseOrder.syncField.supplierName': '供应商名称',
+  'app.kuaizhizao.purchaseOrder.syncField.supplierContact': '供应商联系人',
+  'app.kuaizhizao.purchaseOrder.syncField.supplierPhone': '供应商电话',
+  'app.kuaizhizao.purchaseOrder.syncField.buyerName': '采购员',
+  'app.kuaizhizao.purchaseOrder.syncField.priceType': '价类（含税/未税）',
+  'app.kuaizhizao.purchaseOrder.syncField.taxRate': '表头税率',
+  'app.kuaizhizao.purchaseOrder.syncField.paymentMethod': '付款方式',
+  'app.kuaizhizao.purchaseOrder.syncField.settlementTerms': '结算方式',
+  'app.kuaizhizao.purchaseOrder.syncField.paymentCycle': '付款周期',
   'app.kuaizhizao.purchaseOrder.syncField.notes': '备注',
   'app.kuaizhizao.purchaseOrder.syncField.itemMaterialCode': '明细 物料编码',
   'app.kuaizhizao.purchaseOrder.syncField.itemMaterialName': '明细 物料名称',
+  'app.kuaizhizao.purchaseOrder.syncField.itemMaterialSpec': '明细 规格',
+  'app.kuaizhizao.purchaseOrder.syncField.itemMaterialUnit': '明细 单位',
   'app.kuaizhizao.purchaseOrder.syncField.itemOrderedQuantity': '明细 采购数量',
   'app.kuaizhizao.purchaseOrder.syncField.itemUnitPrice': '明细 单价',
+  'app.kuaizhizao.purchaseOrder.syncField.itemUnitPriceExcl': '明细 未税单价',
+  'app.kuaizhizao.purchaseOrder.syncField.itemUnitPriceIncl': '明细 含税单价',
   'app.kuaizhizao.purchaseOrder.syncField.itemTaxRate': '明细 税率',
   'app.kuaizhizao.purchaseOrder.syncField.itemDeliveryDate': '明细 交货日期',
+  'app.kuaizhizao.purchaseOrder.syncField.itemNotes': '明细 备注',
   'app.kuaizhizao.purchaseOrder.importEmpty': '导入数据为空或格式不正确',
   'app.kuaizhizao.purchaseOrder.importNoRows': '没有可导入的数据行（请从第3行开始填写）',
   'app.kuaizhizao.purchaseOrder.importMissingColumns': '缺少必需列：供应商名称、订单日期、物料编码、数量',

@@ -161,9 +161,19 @@ const KINGDEE_TARGET_ALIASES: Record<string, string[]> = {
   ],
   'item.required_quantity': ['FQty', 'billentry.qty', 'billentryqty'],
   'item.ordered_quantity': ['FQty', 'billentry.qty', 'billentryqty'],
+  // 未税单价：勿混入 FTaxPrice（含税请映 item.display_unit_price）
   'item.unit_price': [
     'FPrice',
+    'FEntityFPrice',
+    'billentryFPrice',
+    'billentry.price',
+    'billentryprice',
+  ],
+  'item.display_unit_price': [
     'FTaxPrice',
+    'FEntityFTaxPrice',
+    'TaxPrice',
+    'FPriceIncludingTax',
     'billentry.priceandtax',
     'billentrypriceandtax',
   ],
