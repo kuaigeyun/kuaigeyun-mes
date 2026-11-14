@@ -1,6 +1,5 @@
 import type { TFunction } from 'i18next';
 import type { Dayjs } from 'dayjs';
-import { lineLocationSelectionRequired } from '../../../../../components/uni-wh-dropdown';
 import { toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
 import { warehouseApi, outsourceMaterialReceiptApi } from '../../../services/production';
 import type { InboundReceiptType } from '../inbound/inboundHubTypes';
@@ -91,16 +90,7 @@ async function validateInboundLinesForConfirm(
         }),
       );
     }
-    const locId = it.location_id;
-    const locCode = it.location_code;
-    const needLoc = await lineLocationSelectionRequired(lineWh, locId, locCode);
-    if (needLoc) {
-      throw new Error(
-        t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', {
-          material: it.material_code || it.material_name || '-',
-        }),
-      );
-    }
+    // 库位非必填：未选手选时由后端 `_require_line_location` / ensure 整仓解析，禁止前端猜选首库位
     const rowId = Number(it.id);
     const meta = materialMeta[rowId] ?? materialMeta[Number(it.material_id)];
     if (isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) {
@@ -219,6 +209,7 @@ export async function executeInboundConfirmFromDetail(options: {
   const servicePurchase = isServicePurchaseReceipt(receiptType, detail);
   const detailHeaderWhId = Number(detail.warehouse_id ?? 0);
   const detailHeaderWhName = String(detail.warehouse_name ?? '');
+  // 成品等明细无行仓字段时回落表头仓；库位空值原样交给后端 ensure，勿前端猜选
   const items = rawItems.map((it) => ({
     ...it,
     warehouse_id: Number(it.warehouse_id ?? detailHeaderWhId) || undefined,

@@ -29,7 +29,6 @@ import {
   UniWhDropdown,
   UniWhLocationDropdown,
   useWarehouseHasLocations,
-  lineLocationSelectionRequired,
 } from '../../../../../components/uni-wh-dropdown';
 import { getPopupContainerInModal } from '../../../../../utils/modalEventIsolation';
 import { warehouseApi } from '../../../services/production';
@@ -256,28 +255,13 @@ function FinishedGoodsReceiptCreateLocationCell({
           </span>
         </>
       ) : (
-        <AntForm.Item
-          name={[index, 'location_id']}
-          rules={[
-            {
-              validator: async (_, value) => {
-                if (!(warehouseId > 0)) return;
-                const code = formRef.current?.getFieldValue(['items', index, 'location_code']);
-                const need = await lineLocationSelectionRequired(warehouseId, value, code);
-                if (need) {
-                  throw new Error(t('app.kuaizhizao.warehouseOutbound.msg.selectLocation'));
-                }
-              },
-            },
-          ]}
-          noStyle
-        >
+        <AntForm.Item name={[index, 'location_id']} noStyle>
           <UniWhLocationDropdown
             warehouseId={warehouseId > 0 ? warehouseId : undefined}
             materialId={materialId > 0 ? materialId : undefined}
             hostResource={INBOUND_HOST_RESOURCE}
             showStock={false}
-            allowClear={false}
+            allowClear
             size={DOCUMENT_DETAIL_CONTROL_SIZE}
             getPopupContainer={getPopupContainerInModal}
             disabled={!(warehouseId > 0) || hasLocations === undefined}
@@ -439,6 +423,19 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
     });
   }, [defaultPerson, resetActiveFormFieldValues]);
 
+  // 新建时 currentUser 晚到则补填；仅当入库人 id 与姓名皆空时回填，禁止把当前用户 id 贴到单据残留姓名上
+  useEffect(() => {
+    if (!open) return;
+    if (defaultPerson.id == null && !defaultPerson.name) return;
+    const rid = formRef.current?.getFieldValue('receiver_id');
+    const rname = String(formRef.current?.getFieldValue('receiver_name') ?? '').trim();
+    if ((rid != null && rid !== '') || rname) return;
+    formRef.current?.setFieldsValue({
+      receiver_id: defaultPerson.id,
+      receiver_name: defaultPerson.name,
+    });
+  }, [open, editingId, defaultPerson]);
+
   useEffect(() => {
     if (!open) {
       setFormLoading(false);
@@ -504,9 +501,12 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
             })
           : [{ ...defaultLineItem, warehouse_id: headerWhId, warehouse_name: headerWhName }];
         const receiptTimeRaw = detail.receipt_time;
+        const detailReceiverId = positiveId(detail.receiver_id);
+        const detailReceiverName = String(detail.receiver_name ?? '').trim();
+        const receiverEmpty = detailReceiverId == null && !detailReceiverName;
         formRef.current?.setFieldsValue({
-          receiver_id: positiveId(detail.receiver_id) ?? undefined,
-          receiver_name: String(detail.receiver_name ?? ''),
+          receiver_id: receiverEmpty ? defaultPerson.id : detailReceiverId,
+          receiver_name: receiverEmpty ? defaultPerson.name : detailReceiverName,
           receipt_time: receiptTimeRaw ? dayjs(String(receiptTimeRaw)) : dayjs(),
           notes: String(detail.notes ?? ''),
           items,
@@ -539,6 +539,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
       cancelled = true;
     };
   }, [
+    defaultPerson,
     editingId,
     loadActiveFormFieldValues,
     messageApi,
@@ -799,18 +800,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
         messageApi.error(msg);
         throw new Error(msg);
       }
-      const needLoc = await lineLocationSelectionRequired(
-        lineWhId,
-        it.location_id,
-        it.location_code,
-      );
-      if (needLoc) {
-        const msg = t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', {
-          material: materialLabel,
-        });
-        messageApi.error(msg);
-        throw new Error(msg);
-      }
+      // 库位可空：保存后由后端 `_resolve_line_location_*` / ensure 整仓解析
       const material = await fetchMaterialForUnitSelectCache(Number(it.material_id));
       const batchManaged =
         it.batch_managed != null

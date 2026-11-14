@@ -2780,9 +2780,9 @@ export default {
   'components.syncFromSource.activeOnlyOn': '开',
   'components.syncFromSource.activeOnlyOff': '关',
   'components.syncFromSource.activeOnlyHintOn':
-    '主数据只拉已审核且未禁用；单据只拉已审核且未关闭，避免无效与历史全量',
+    '主数据只拉已审核且未禁用；单据只拉已审核且未关闭。物料同步仅更新命中行，未命中的本地物料不改启用状态',
   'components.syncFromSource.activeOnlyHintOff':
-    '关闭后将去掉有效/未完成限制，可能拉入禁用、草稿、已关闭等数据，量会明显变大',
+    '关闭后将去掉有效/未完成限制，可能拉入禁用、草稿、已关闭等数据，量会明显变大；物料仍只更新命中行，未命中本地料不改启用状态',
   'components.syncFromSource.apiRealtimeHintDefault': '数据接口：确认同步时将实时调用接口并写入本地',
   'components.syncFromSource.datasetBatchHintDefault': '数据集：确认同步时由服务端分页拉取并 upsert',
   'components.syncFromSource.fetching': '正在拉取数据…',
@@ -4168,6 +4168,26 @@ export default {
     '修复采购发票登记报关联过滤错误',
   'pages.dashboard.updateLog.entries.purchase-invoice-doc-relation-deleted-at-r01.description':
     '登记采购发票解析立账策略时，对无软删字段的单据关联表误用 deleted_at__isnull 导致 Unknown filter；改为按入库→发票关联查询，并不再传该过滤。',
+  'pages.dashboard.updateLog.entries.material-sync-keep-miss-active-r01.title':
+    '物料同步不再停用未命中的本地物料',
+  'pages.dashboard.updateLog.entries.material-sync-keep-miss-active-r01.description':
+    '从源同步物料时只更新本次命中的编码；库内原有但未被本次拉取命中的物料不再自动改为禁用，也不再因此软删除。',
+  'pages.dashboard.updateLog.entries.inbound-detail-warehouse-edit-btn-r01.title':
+    '入库详情明细仓库回落表头并修复编辑按钮',
+  'pages.dashboard.updateLog.entries.inbound-detail-warehouse-edit-btn-r01.description':
+    '成品/半成品等行仓未存明细时，详情抽屉仓库列回落单据表头仓库不再显示横杠；抽屉右上角编辑改为 prepareRowActionButton，图标与文案正常显示。',
+  'pages.dashboard.updateLog.entries.inbound-confirm-auto-location-r01.title':
+    '确认入库库位改为后端解析不再前端猜选',
+  'pages.dashboard.updateLog.entries.inbound-confirm-auto-location-r01.description':
+    '入库管理确认与成品入库保存时，库位可空；未选手选库位不再前端取仓内最小 id，改由后端 `_require_line_location` / ensure 整仓按金蝶默认与仓规则解析，避免与写路径不一致。',
+  'pages.dashboard.updateLog.entries.inbound-hub-confirm-receiver-default-r01.title':
+    '确认入库无入库人时默认当前登录用户',
+  'pages.dashboard.updateLog.entries.inbound-hub-confirm-receiver-default-r01.description':
+    '入库管理点确认入库时，若单据未指定入库人，自动写入当前登录用户后再过账；已有入库人仍按单据保留。',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-receiver-default-r01.title':
+    '成品入库单入库人默认当前登录用户',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-receiver-default-r01.description':
+    '新建或编辑成品/半成品入库单时，仅当入库人编号与姓名皆空才回填当前登录用户；单据已有姓名或编号则整组保留，避免 id 与姓名错配。',
   'pages.dashboard.updateLog.entries.sales-order-list-item-scope-r01.title':
     '修复销售订单列表加载失败',
   'pages.dashboard.updateLog.entries.sales-order-list-item-scope-r01.description':

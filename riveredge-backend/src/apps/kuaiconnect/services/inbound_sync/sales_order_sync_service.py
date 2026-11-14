@@ -44,6 +44,7 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     resolve_sync_sources,
     sources_from_upsert_body,
     upsert_sync_binding,
+    resolve_schedule_window_for_sync_request,
     resolve_upsert_schedule_from_body,
 )
 from apps.master_data.services.sync_association_service import (

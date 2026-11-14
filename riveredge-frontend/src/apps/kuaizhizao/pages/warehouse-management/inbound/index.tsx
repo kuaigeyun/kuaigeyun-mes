@@ -6,6 +6,7 @@
 
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import {
+  prepareRowActionButton,
   rowActionKind,
   rowActionLabelKeep,
   rowActionPackingBinding,
@@ -2837,14 +2838,13 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                   }}
                 />
               ) : null}
-              {isInboundHubEditable(currentOrder) && inboundPerms.canUpdate ? (
-                <Button
-                  {...rowActionKind('update')}
-                  onClick={() => {
-                    handleEdit(currentOrder);
-                  }}
-                />
-              ) : null}
+              {isInboundHubEditable(currentOrder) && inboundPerms.canUpdate
+                ? prepareRowActionButton('update', {
+                    onClick: () => {
+                      handleEdit(currentOrder);
+                    },
+                  })
+                : null}
               {isInboundConfirmable(currentOrder) &&
               (inboundPerms.canAction?.('execute') ?? false) ? (
                 <>

@@ -34,6 +34,7 @@ import { payableLedgerRecognitionLabel } from '../../../../../../utils/documentL
 import { partnerDefaultPaymentMethodLabel } from '../../../../../master-data/utils/partner-static-labels';
 import { getInboundLifecycle } from '../../../../utils/inboundLifecycle';
 import { renderInboundReceiptTypeMarkerTag } from '../../shared/warehouseMarkerTags';
+import { applyHeaderWarehouseToInboundLines } from '../inboundHubNormalize';
 import {
   inboundDocumentTrackingType,
   resolveInboundHubOperator,
@@ -355,7 +356,15 @@ export const InboundDetailDrawer: React.FC<InboundDetailDrawerProps> = ({
       : t('app.kuaizhizao.warehouseInbound.section.detailInfo');
 
   const trackingFlags = useWarehouseTrackingFlags();
-  const items = (Array.isArray(effective.items) ? effective.items : []) as Array<Record<string, unknown>>;
+  const items = useMemo(() => {
+    const raw = (Array.isArray(effective.items) ? effective.items : []) as Array<
+      Record<string, unknown> & { warehouse_id?: number; warehouse_name?: string }
+    >;
+    return applyHeaderWarehouseToInboundLines(raw, {
+      warehouse_id: Number(effective.warehouse_id ?? 0) || undefined,
+      warehouse_name: String(effective.warehouse_name ?? '').trim() || undefined,
+    });
+  }, [effective.items, effective.warehouse_id, effective.warehouse_name]);
 
   const lineColumns = useMemo(
     () =>
