@@ -4195,6 +4195,26 @@ export default {
     '修复物料管理关闭新建后仍可新建',
   'pages.dashboard.updateLog.entries.material-create-permission-gate-r01.description':
     '物料管理列表「新建物料」、新建分组与 Alt+N，以及单据物料下拉「快速新增」此前未按物料新建权限隐藏，关闭角色矩阵「新建」后仍可进新建页。现已与 master-data:material:create 对齐；无权限时按钮不显示，直链新建页提示无权限。',
+  'pages.dashboard.updateLog.entries.inbound-sync-mapped-field-update-r01.title':
+    '主数据同步：映射字段有变更即更新',
+  'pages.dashboard.updateLog.entries.inbound-sync-mapped-field-update-r01.description':
+    '供应商、客户、仓库、物料、工程BOM、库位等入站同步统一：仅比对已映射字段，有差异则写库；未映射字段不误清空。强制全量模式仍覆盖写入。',
+  'pages.dashboard.updateLog.entries.supplier-sync-pbdfl-active-filter-r01.title':
+    '修复苍穹供应商定制 pbdfl 同步被「仅有效」滤空',
+  'pages.dashboard.updateLog.entries.supplier-sync-pbdfl-active-filter-r01.description':
+    '定制 bd_supplier/pbdfl/query 返回 enable 与 group_*、无 status；同步不再套用标品 status=C 过滤，避免拉取后全部跳过、分类等字段无法回写。字段别名优先匹配 group_number/group_name。',
+  'pages.dashboard.updateLog.entries.kingdee-api-mgmt-query-contract-r01.title':
+    '修复苍穹接口管理同类查询契约（客户分类/地址/项目/空串筛选）',
+  'pages.dashboard.updateLog.entries.kingdee-api-mgmt-query-contract-r01.description':
+    '客户分类、地址 query、项目 getList 缺必填筛选时测试自动补 *；查询类请求体中的空串 id 等筛选字段出站前剥离，避免 400 NumberFormatException；仓库/仓位路径改为按路径段匹配，避免子串误伤。',
+  'pages.dashboard.updateLog.entries.kingdee-suppliergroup-query-star-r01.title':
+    '修复苍穹供应商分类查询缺 number/name 报 603',
+  'pages.dashboard.updateLog.entries.kingdee-suppliergroup-query-star-r01.description':
+    '本环境 bd_suppliergroup/query 强制要求 data.number、data.name；列表全量时默认传 *。空请求体测试会自动补齐，不再报参数【number】必填。',
+  'pages.dashboard.updateLog.entries.kingdee-supplier-path-substring-fix-r01.title':
+    '修复苍穹供应商分类等接口测试被改写成供应商查询',
+  'pages.dashboard.updateLog.entries.kingdee-supplier-path-substring-fix-r01.description':
+    '接口管理测试时不再用路径子串 bd_supplier 误匹配供应商分类、供应商组织公共信息、以及自定义 pbdfl 等接口；这些接口不再被强制改写为 bd_supplier/query，避免与「苍穹查询供应商」返回相同数据。',
   'pages.dashboard.updateLog.entries.approval-skip-same-prior-approver-r01.title':
     '同人连任两级审批时自动跳过下一级',
   'pages.dashboard.updateLog.entries.approval-skip-same-prior-approver-r01.description':

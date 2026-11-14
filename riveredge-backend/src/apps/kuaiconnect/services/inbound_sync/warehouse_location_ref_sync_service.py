@@ -24,7 +24,7 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     mark_binding_success,
     normalize_schedule_interval,
     normalize_sync_mode,
-    record_fields_unchanged,
+    sync_record_needs_update,
     resolve_incremental_since,
     resolve_sync_sources,
     serialize_binding_row,
@@ -365,7 +365,7 @@ class WarehouseLocationRefSyncService:
             }
             try:
                 if existing:
-                    if record_fields_unchanged(existing, proposed):
+                    if not sync_record_needs_update(existing, proposed):
                         skipped += 1
                         continue
                     existing.name = loc_name

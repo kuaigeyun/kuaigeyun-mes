@@ -20,16 +20,18 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     attach_sync_fetch_meta,
     cell_optional_bool,
     cell_str,
+    collect_mapped_scalar_proposed,
+    is_force_rewrite_sync_mode,
     load_custom_fields_by_code,
     mark_binding_failure,
     mark_binding_success,
     normalize_schedule_interval,
     normalize_sync_mode,
-    record_fields_unchanged,
     resolve_incremental_since,
     resolve_sync_sources,
     serialize_binding_row,
     sources_from_upsert_body,
+    sync_record_needs_update,
     upsert_sync_binding,
     resolve_upsert_schedule_from_body,
     resolve_schedule_window_for_sync_request,
@@ -163,7 +165,13 @@ class WarehouseSyncService:
                 since=since,
                 active_only=req.active_only,
             )
-            result = await self._upsert_warehouses(tenant_id, current_user, rows, match_key)
+            result = await self._upsert_warehouses(
+                tenant_id,
+                current_user,
+                rows,
+                match_key,
+                force_rewrite=is_force_rewrite_sync_mode(sync_mode),
+            )
             if source_errors:
                 result.errors = (source_errors + list(result.errors))[:20]
             attach_sync_fetch_meta(result, fetched=fetched, since=since, truncated=False)
@@ -184,6 +192,8 @@ class WarehouseSyncService:
         current_user: User,
         rows: List[Dict[str, Any]],
         match_key: str,
+        *,
+        force_rewrite: bool = False,
     ) -> MasterDataSyncFromSourceOut:
         created = 0
         updated = 0
@@ -262,14 +272,18 @@ class WarehouseSyncService:
                 await emit_sync_progress(f"正在解析仓库 {index}/{total}：{code}")
             custom_payload_by_key[code_key] = mapped_row
             try:
-                proposed = {"name": name, "is_active": is_active}
+                proposed = collect_mapped_scalar_proposed(
+                    mapped_row,
+                    string_fields=WAREHOUSE_SYNC_STRING_FIELDS,
+                    bool_fields=frozenset(),
+                    always={"name": name, "is_active": is_active},
+                )
                 existing = existing_by_key.get(code_key)
                 if existing:
                     has_custom = any(str(k).startswith("custom:") for k in mapped_row.keys())
-                    has_extra = any(
-                        k in mapped_row for k in WAREHOUSE_SYNC_STRING_FIELDS | WAREHOUSE_SYNC_BOOL_FIELDS
-                    )
-                    if not has_custom and not has_extra and record_fields_unchanged(existing, proposed):
+                    if not has_custom and not sync_record_needs_update(
+                        existing, proposed, force=force_rewrite
+                    ):
                         skipped += 1
                         continue
                     existing.name = name

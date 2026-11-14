@@ -51,8 +51,8 @@ export const SUPPLIER_SYNC_TARGET_ALIASES: Record<string, string[]> = {
   // 供应商 query 无简称列（客户接口有 simplename）
   short_name: [],
   is_active: ['enable'],
-  // 供应商状态.编码 → 分类（文档有；无独立分类字段时作近似）
-  category: ['supplier_status_number'],
+  // 定制 pbdfl：group_number/group_name；标品 query 无分类列，勿用 supplier_status 冒充
+  category: ['group_number', 'group_name', 'group.number', 'group.name'],
   // 伙伴类型 type：本系统无独立伙伴类型字段，不自动匹配到企业类型以免误写
 };
 
@@ -68,6 +68,9 @@ export const SUPPLIER_SYNC_PREVIEW_PREFERRED_SOURCE_KEYS = [
   'status',
   'id',
   'type',
+  'group_number',
+  'group_name',
+  'group_longnumber',
   'supplier_status_number',
   'supplier_status_name',
   'createorg_number',

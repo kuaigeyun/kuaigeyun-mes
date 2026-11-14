@@ -15,24 +15,28 @@ from apps.master_data.schemas.master_data_sync import (
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     apply_mapped_custom_field_values,
     apply_mapped_scalar_fields,
+    apply_proposed_fields_to_record,
+    attach_sync_fetch_meta,
     cell_optional_bool,
     cell_optional_decimal,
     cell_optional_int,
     cell_str,
+    collect_mapped_scalar_proposed,
     expand_legacy_partner_settlement_mapped_row,
     fetch_sync_rows,
     filter_kingdee_approved_active_master_rows,
+    is_force_rewrite_sync_mode,
     load_custom_fields_by_code,
     map_sync_rows,
     mark_binding_failure,
     mark_binding_success,
     normalize_schedule_interval,
     normalize_sync_mode,
-    record_fields_unchanged,
     resolve_incremental_since,
     resolve_sync_sources,
     serialize_binding_row,
     sources_from_upsert_body,
+    sync_record_needs_update,
     upsert_sync_binding,
     resolve_upsert_schedule_from_body,
     resolve_schedule_window_for_sync_request,
@@ -44,7 +48,7 @@ from core.utils.timezone_utils import resolve_business_datetime
 
 SUPPLIER_CUSTOM_FIELD_TABLE = "master_data_suppliers"
 SUPPLIER_SYNC_STRING_FIELDS = frozenset({
-    "contact_person", "phone", "email", "address", "category", "contact_title",
+    "short_name", "contact_person", "phone", "email", "address", "category", "contact_title",
     "industry_code", "source_channel_code", "tax_registration_no", "invoice_title",
     "invoice_address", "invoice_phone", "invoice_bank_name", "invoice_bank_account",
     "invoice_type_code", "taxpayer_type_code", "legal_representative",
@@ -120,30 +124,15 @@ def _supplier_sync_proposed_core(
     name: str,
     mapped_row: Dict[str, Any],
 ) -> Dict[str, Any]:
-    mapped_row = expand_legacy_partner_settlement_mapped_row(mapped_row)
-    proposed: Dict[str, Any] = {
-        "name": _normalize_partner_name(name),
-        "short_name": cell_str(mapped_row.get("short_name")) or None,
-    }
-    for field_name in SUPPLIER_SYNC_STRING_FIELDS:
-        if field_name in mapped_row:
-            proposed[field_name] = cell_str(mapped_row.get(field_name)) or None
-    for field_name in SUPPLIER_SYNC_BOOL_FIELDS:
-        if field_name in mapped_row:
-            coerced = cell_optional_bool(mapped_row.get(field_name))
-            if coerced is not None:
-                proposed[field_name] = coerced
-    for field_name in SUPPLIER_SYNC_DECIMAL_FIELDS:
-        if field_name in mapped_row:
-            coerced = cell_optional_decimal(mapped_row.get(field_name))
-            if coerced is not None:
-                proposed[field_name] = coerced
-    for field_name in SUPPLIER_SYNC_INT_FIELDS:
-        if field_name in mapped_row:
-            coerced = cell_optional_int(mapped_row.get(field_name))
-            if coerced is not None:
-                proposed[field_name] = coerced
-    return proposed
+    """只收录映射行出现的可写字段 + name；未映射字段不进 proposed（禁止误清空）。"""
+    return collect_mapped_scalar_proposed(
+        mapped_row,
+        string_fields=SUPPLIER_SYNC_STRING_FIELDS,
+        bool_fields=SUPPLIER_SYNC_BOOL_FIELDS,
+        decimal_fields=SUPPLIER_SYNC_DECIMAL_FIELDS,
+        int_fields=SUPPLIER_SYNC_INT_FIELDS,
+        always={"name": _normalize_partner_name(name)},
+    )
 
 
 def _apply_supplier_mapped_fields(record: Supplier, mapped_row: Dict[str, Any]) -> List[str]:
@@ -242,6 +231,20 @@ class SupplierSyncService:
             org_allowed = None
             management_org: Optional[str] = None
             use_getsupplier_org_rows = False
+            last_source_api_path = ""
+            from core.services.integration.kingdee_cosmic_supplier_org_scope import (
+                fetch_cosmic_supplier_org_allowed_numbers,
+                filter_cosmic_supplier_rows_active,
+                is_cosmic_supplier_getsupplier_api,
+                is_cosmic_supplier_row_active,
+                resolve_connector_org_for_supplier_scope,
+            )
+            from core.services.integration.kingdee_galaxy_material_active import (
+                filter_galaxy_material_rows_active,
+                is_galaxy_execute_bill_query_path,
+                is_galaxy_material_row_active,
+            )
+
             for src in sources:
                 api_uuid = str(src.get("api_uuid") or "").strip() or None
                 if not api_uuid:
@@ -250,19 +253,19 @@ class SupplierSyncService:
                 if not api_obj:
                     continue
                 path_lower = str(getattr(api_obj, "path", "") or "").lower().replace("\\", "/")
-                from core.services.integration.kingdee_cosmic_supplier_org_scope import (
-                    fetch_cosmic_supplier_org_allowed_numbers,
-                    is_cosmic_supplier_getsupplier_api,
-                    resolve_connector_org_for_supplier_scope,
-                )
-
+                last_source_api_path = path_lower
                 api_code = str(getattr(api_obj, "code", "") or "").strip()
                 is_getsupplier = is_cosmic_supplier_getsupplier_api(
                     path=path_lower,
                     code=api_code,
                 )
-                is_query = "/bd_supplier/query" in path_lower and not is_getsupplier
+                # 标品 query；勿用裸子串误伤 pbdfl
+                is_query = (
+                    path_lower.rstrip("/").endswith("/bd_supplier/query")
+                    or "/bd_supplier/query?" in path_lower
+                ) and not is_getsupplier
                 if not is_query and not is_getsupplier:
+                    # pbdfl / 其它扩展接口：不做 suppliercommon 组织交集，但仍记录 path 供有效过滤
                     continue
                 await api_obj.fetch_related("integration_config")
                 conn = getattr(api_obj, "integration_config", None)
@@ -295,20 +298,40 @@ class SupplierSyncService:
                             )
                 break
 
+            # pbdfl 等扩展源：上面 loop 可能 continue 掉，补抓 path
+            if not last_source_api_path:
+                for src in sources:
+                    api_uuid = str(src.get("api_uuid") or "").strip() or None
+                    if not api_uuid:
+                        continue
+                    api_obj = await API.filter(tenant_id=tenant_id, uuid=api_uuid).first()
+                    if api_obj:
+                        last_source_api_path = str(
+                            getattr(api_obj, "path", "") or ""
+                        ).lower().replace("\\", "/")
+                        break
+
             def _filter_raw(raw_rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-                from core.services.integration.kingdee_cosmic_material_active import (
-                    filter_cosmic_material_rows_active,
-                    is_cosmic_material_row_active,
-                )
+                path_for_active = last_source_api_path
+                is_galaxy = is_galaxy_execute_bill_query_path(path_for_active)
 
                 out = raw_rows
                 if req.active_only:
-                    kept, skipped = filter_kingdee_approved_active_master_rows(out)
-                    invalid_skipped_holder["n"] += skipped
-                    out = kept
-                    cosmic_kept = filter_cosmic_material_rows_active(out)
-                    invalid_skipped_holder["n"] += len(out) - len(cosmic_kept)
-                    out = cosmic_kept
+                    if is_galaxy:
+                        before = len(out)
+                        out = filter_galaxy_material_rows_active(out)
+                        invalid_skipped_holder["n"] += before - len(out)
+                    else:
+                        # 星空列（FDocumentStatus）无则原样放行；苍穹再按 path 分支
+                        # pbdfl 无 status：filter_cosmic_supplier_rows_active 仅看 enable
+                        kept, skipped = filter_kingdee_approved_active_master_rows(out)
+                        invalid_skipped_holder["n"] += skipped
+                        out = kept
+                        before = len(out)
+                        out = filter_cosmic_supplier_rows_active(
+                            out, path=path_for_active
+                        )
+                        invalid_skipped_holder["n"] += before - len(out)
                 if use_getsupplier_org_rows and management_org:
                     from core.services.integration.kingdee_cosmic_supplier_org_scope import (
                         filter_cosmic_supplier_rows_by_management_org_number,
@@ -333,7 +356,12 @@ class SupplierSyncService:
                     if not isinstance(row, dict):
                         continue
                     item = dict(row)
-                    item["sync_is_active"] = is_cosmic_material_row_active(item)
+                    if is_galaxy:
+                        item["sync_is_active"] = is_galaxy_material_row_active(item)
+                    else:
+                        item["sync_is_active"] = is_cosmic_supplier_row_active(
+                            item, path=path_for_active
+                        )
                     stamped.append(item)
                 return stamped
 
@@ -345,7 +373,7 @@ class SupplierSyncService:
                 src_for_fetch["field_mapping"] = mapping
                 sources_for_fetch.append(src_for_fetch)
 
-            rows, source_errors, _fetched = await fetch_mapped_rows_from_sources(
+            rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
                 tenant_id,
                 sources_for_fetch,
                 since=since,
@@ -353,11 +381,47 @@ class SupplierSyncService:
                 transform_raw_rows=_filter_raw,
             )
             invalid_skipped = invalid_skipped_holder["n"]
-            result = await self._upsert_suppliers(tenant_id, current_user, rows, match_key)
+            raw_fetched = int(fetched or 0) + int(invalid_skipped or 0)
+            if invalid_skipped:
+                await emit_sync_progress(
+                    f"已排除无效供应商 {invalid_skipped} 条，剩余 {len(rows)} 条…"
+                )
+            await emit_sync_progress(f"字段映射完成，准备写入 {len(rows)} 条供应商…")
+            result = await self._upsert_suppliers(
+                tenant_id,
+                current_user,
+                rows,
+                match_key,
+                force_rewrite=is_force_rewrite_sync_mode(sync_mode),
+            )
             if source_errors:
                 result.errors = (source_errors + list(result.errors))[:20]
+            attach_sync_fetch_meta(result, fetched=raw_fetched, since=since)
+            result.after_filter = len(rows)
             if invalid_skipped:
                 result.skipped = int(getattr(result, "skipped", 0) or 0) + invalid_skipped
+            if (
+                since is None
+                and raw_fetched > 0
+                and len(rows) == 0
+                and not (result.created or result.updated)
+            ):
+                result.empty_reason = "filtered_all"
+                result.errors = (
+                    [
+                        "源端已拉取供应商行，但经「仅有效」或组织过滤后为 0 条。"
+                        "定制 pbdfl 接口无 status 字段时须按 enable 判定；"
+                        "请确认已部署最新同步过滤逻辑后重试。"
+                    ]
+                    + list(result.errors)
+                )[:20]
+            elif (
+                since is None
+                and raw_fetched == 0
+                and not (result.created or result.updated)
+                and not source_errors
+            ):
+                result.empty_reason = "source_empty"
             # 全量：getsupplier 按组织过滤后，清掉历史多拉的集团/他组织供应商，与金蝶完全一致
             if since is None and not source_errors:
                 synced_codes = {
@@ -411,6 +475,8 @@ class SupplierSyncService:
         current_user: User,
         rows: List[Dict[str, Any]],
         match_key: str,
+        *,
+        force_rewrite: bool = False,
     ) -> MasterDataSyncFromSourceOut:
         created = 0
         updated = 0
@@ -494,15 +560,19 @@ class SupplierSyncService:
                     if (
                         not has_custom
                         and not has_payment
-                        and record_fields_unchanged(existing, proposed)
+                        and not sync_record_needs_update(
+                            existing, proposed, force=force_rewrite
+                        )
                     ):
                         skipped += 1
                         continue
-                    existing.name = proposed["name"]
-                    existing.short_name = proposed.get("short_name")
+                    apply_proposed_fields_to_record(existing, proposed)
                     existing.external_sync_at = sync_at
                     existing.updated_at = sync_at
-                    _apply_supplier_mapped_fields(existing, mapped_row)
+                    # 标量已由 proposed 写入；此处只补结算账户（不在 proposed 标量集合）
+                    apply_supplier_payment_account_sync(
+                        existing, expand_legacy_partner_settlement_mapped_row(mapped_row)
+                    )
                     if current_user is not None:
                         apply_update_audit(existing, current_user)
                     to_update.append(existing)

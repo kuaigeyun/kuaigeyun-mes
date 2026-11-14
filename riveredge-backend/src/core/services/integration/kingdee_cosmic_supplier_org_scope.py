@@ -20,11 +20,19 @@ SUPPLIER_GETSUPPLIER_PATH_SUFFIX = "/bd_supplier/getsupplier"
 # 须带 org.number：data.org_number 在部分苍穹环境不生效，与物料 common 相同须行级再筛
 SUPPLIER_ORG_SCOPE_SELECT = "masterid.number,enable,status,org.number"
 _BIZ_BD_SUPPLIER_MARKER = "bd_supplier"
+_COSMIC_AUDITED_STATUS = "C"
+_COSMIC_ENABLED = "1"
 
 
 def is_cosmic_supplier_getsupplier_path(path: str) -> bool:
     lower = str(path or "").lower().replace("\\", "/")
     return SUPPLIER_GETSUPPLIER_PATH_SUFFIX in lower
+
+
+def is_cosmic_supplier_pbdfl_path(path: str) -> bool:
+    """定制 pbdfl：返回 enable + group_*，无标品 status 列。"""
+    lower = str(path or "").lower().replace("\\", "/")
+    return "/bd_supplier/pbdfl/" in lower
 
 
 def is_cosmic_supplier_getsupplier_api(*, path: str, code: str = "") -> bool:
@@ -33,6 +41,36 @@ def is_cosmic_supplier_getsupplier_api(*, path: str, code: str = "") -> bool:
         return True
     code_lower = str(code or "").strip().lower()
     return "getsupplier" in code_lower and _BIZ_BD_SUPPLIER_MARKER in code_lower
+
+
+def is_cosmic_supplier_row_active(row: Dict[str, Any], *, path: str = "") -> bool:
+    """
+    苍穹供应商行是否「仅有效」。
+
+    - 标品 bd_supplier/query、getsupplier：status=C 且 enable=1（缺 status / 空串不放行）
+    - 定制 pbdfl：无 status，仅 enable=1（套标品过滤器会把全部行滤成 0）
+    """
+    if not isinstance(row, dict):
+        return False
+    enable = str(row.get("enable") or "").strip()
+    if enable != _COSMIC_ENABLED:
+        return False
+    if is_cosmic_supplier_pbdfl_path(path):
+        return True
+    status = str(row.get("status") or "").strip().upper()
+    return status == _COSMIC_AUDITED_STATUS
+
+
+def filter_cosmic_supplier_rows_active(
+    rows: List[Dict[str, Any]],
+    *,
+    path: str = "",
+) -> List[Dict[str, Any]]:
+    return [
+        r
+        for r in rows
+        if isinstance(r, dict) and is_cosmic_supplier_row_active(r, path=path)
+    ]
 
 
 def filter_cosmic_supplier_rows_by_management_org_number(

@@ -32,7 +32,7 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     normalize_schedule_interval,
     is_force_rewrite_sync_mode,
     normalize_sync_mode,
-    record_fields_unchanged,
+    sync_record_needs_update,
     resolve_incremental_since,
     resolve_sync_sources,
     serialize_binding_row,
@@ -760,10 +760,8 @@ class MaterialSyncService:
                     has_custom_mapping = any(
                         str(key).startswith("custom:") for key in mapped_row.keys()
                     )
-                    if (
-                        not force_rewrite
-                        and not has_custom_mapping
-                        and record_fields_unchanged(existing, proposed)
+                    if not has_custom_mapping and not sync_record_needs_update(
+                        existing, proposed, force=force_rewrite
                     ):
                         skipped += 1
                         continue
