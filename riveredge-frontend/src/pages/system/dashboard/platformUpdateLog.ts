@@ -44,6 +44,21 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'production-inbound-push-finished-goods-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.production-inbound-push-finished-goods-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-inbound-push-finished-goods-r01.description',
+  },
+  {
+    id: 'tax-rate-percent-suffix-input-r01',
+    date: '2026-11-14',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.tax-rate-percent-suffix-input-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.tax-rate-percent-suffix-input-r01.description',
+  },
+  {
     id: 'purchase-invoice-doc-relation-deleted-at-r01',
     date: '2026-11-14',
     type: 'fix',

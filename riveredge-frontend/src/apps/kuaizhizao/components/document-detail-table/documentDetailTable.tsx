@@ -219,13 +219,17 @@ const TAX_RATE_PERCENT_SUFFIX_STYLE: React.CSSProperties = {
   flexShrink: 0,
 };
 
-/** Form.Item 子组件须接收 value/onChange；不可直接用 Space.Compact 包裹 InputNumber */
-function TaxRatePercentInput({
+/** Form.Item 子组件须接收 value/onChange；不可直接用 Space.Compact 包裹 InputNumber。值一律百分比整数（13=13%），禁止小数 0.13。 */
+export function TaxRatePercentInput({
   value,
   onChange,
+  size = DOCUMENT_DETAIL_CONTROL_SIZE,
+  inputWidth = 64,
 }: {
   value?: number | null;
   onChange?: (value: number | null) => void;
+  size?: typeof DOCUMENT_DETAIL_CONTROL_SIZE | 'small' | 'large';
+  inputWidth?: number;
 }) {
   return (
     <Space.Compact style={{ width: 'auto', minWidth: 0 }}>
@@ -237,8 +241,8 @@ function TaxRatePercentInput({
         max={100}
         precision={0}
         controls={false}
-        size={DOCUMENT_DETAIL_CONTROL_SIZE}
-        style={{ width: 64, minWidth: 0 }}
+        size={size}
+        style={{ width: inputWidth, minWidth: 0 }}
       />
       <span style={TAX_RATE_PERCENT_SUFFIX_STYLE}>%</span>
     </Space.Compact>

@@ -76,6 +76,7 @@ import {
   resolveInvoiceAmountsForSubmit,
   type InvoiceAmountInputMode,
 } from '../../../utils/invoiceAmountInput';
+import { TaxRatePercentInput } from '../../../components/document-detail-table/documentDetailTable';
 import {
   initPullReceiptLineSelection,
   sumPullReceiptLineAmounts,
@@ -1853,16 +1854,15 @@ const PurchaseInvoiceList: React.FC = () => {
           fieldProps={{ style: { width: '100%' }, format: 'YYYY-MM-DD' }}
           colProps={financeColHalf}
         />
-        <ProFormDigit
+        <ProFormItem
           name="tax_rate"
           label={t(`${P}.col.taxRate`)}
           initialValue={13}
-          min={0}
-          max={100}
           rules={[{ required: true, message: t(`${P}.form.taxRateRequired`) }]}
-          fieldProps={{ style: { width: '100%' } }}
           colProps={financeColHalf}
-        />
+        >
+          <TaxRatePercentInput />
+        </ProFormItem>
         <ProFormDigit
           name="invoice_amount"
           label={t(`${P}.col.exclTax`)}

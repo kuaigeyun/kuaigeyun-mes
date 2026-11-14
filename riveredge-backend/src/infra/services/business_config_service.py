@@ -1535,6 +1535,22 @@ def _build_parameter_implementation_schema() -> Dict[str, Dict[str, bool]]:
     return result
 
 
+def _merge_parameter_category(
+    defaults: Dict[str, Any],
+    stored: Dict[str, Any],
+) -> Dict[str, Any]:
+    """类别内一层深合并：嵌套 object（如 kingdee_*_push）保留默认键，再被租户覆盖。"""
+    out: Dict[str, Any] = dict(defaults or {})
+    for key, value in (stored or {}).items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            nested = dict(out[key])
+            nested.update(value)
+            out[key] = nested
+        else:
+            out[key] = value
+    return out
+
+
 class BusinessConfigService:
     """业务配置服务（参数 + 审核 + PRO 功能）"""
 
@@ -1617,9 +1633,9 @@ class BusinessConfigService:
 
         merged: Dict[str, Dict[str, Any]] = {}
         for category, defaults in DEFAULT_PARAMETERS.items():
-            category_values = dict(defaults)
-            category_values.update(stored_params.get(category, {}) or {})
-            merged[category] = category_values
+            merged[category] = _merge_parameter_category(
+                defaults, stored_params.get(category, {}) or {}
+            )
 
         for category, values in stored_params.items():
             if category not in merged:

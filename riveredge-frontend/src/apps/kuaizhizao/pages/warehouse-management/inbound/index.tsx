@@ -201,6 +201,7 @@ import {
   filterInboundPullCreateMenuSpecs,
   resolveDefaultInboundQuickPullKey,
   isProductionInboundHubScope,
+  resolveInboundDocumentPushMode,
 } from './inboundHubTypes';
 import { toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
 import { inboundReceiptTypeMarkerValueEnum, renderInboundReceiptTypeMarkerTag } from '../shared/warehouseMarkerTags';
@@ -1809,18 +1810,16 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     [selectedInboundForBatch],
   );
 
-  const inboundDocumentPushMode = useMemo(() => {
-    if (receiptTypeFilter === 'purchase') return 'purchase';
-    if (receiptTypeFilter === 'finished_goods') return 'finished_goods';
-    const types = new Set(
-      selectedInboundForBatch.map((row) => row.receipt_type).filter(Boolean),
-    );
-    if (types.size === 1) {
-      const only = [...types][0];
-      if (only === 'purchase' || only === 'finished_goods') return only;
-    }
-    return 'mixed';
-  }, [receiptTypeFilter, selectedInboundForBatch]);
+  const inboundDocumentPushMode = useMemo(
+    () =>
+      resolveInboundDocumentPushMode({
+        fixedReceiptType,
+        scopedReceiptTypes: hubScopedReceiptTypes,
+        receiptTypeFilter,
+        selectedReceiptTypes: selectedInboundForBatch.map((row) => row.receipt_type),
+      }),
+    [fixedReceiptType, hubScopedReceiptTypes, receiptTypeFilter, selectedInboundForBatch],
+  );
 
   const canToolbarPrint =
     selectedRowKeys.length === 1 &&
