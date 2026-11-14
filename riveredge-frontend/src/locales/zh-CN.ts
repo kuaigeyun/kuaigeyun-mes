@@ -4164,6 +4164,10 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.purchase-invoice-doc-relation-deleted-at-r01.title':
+    '修复采购发票登记报关联过滤错误',
+  'pages.dashboard.updateLog.entries.purchase-invoice-doc-relation-deleted-at-r01.description':
+    '登记采购发票解析立账策略时，对无软删字段的单据关联表误用 deleted_at__isnull 导致 Unknown filter；改为按入库→发票关联查询，并不再传该过滤。',
   'pages.dashboard.updateLog.entries.sales-order-list-item-scope-r01.title':
     '修复销售订单列表加载失败',
   'pages.dashboard.updateLog.entries.sales-order-list-item-scope-r01.description':
