@@ -62,6 +62,18 @@ describe('purchaseOrderAmounts unified with documentLineAmounts', () => {
     ).toBeNull();
   });
 
+  it('purchase receipt standalone line tax_inclusive matches purchase order logic', () => {
+    const line = computePurchaseReceiptFormLineAmounts(
+      { receipt_quantity: 1, unit_price: 60, tax_rate: 13 },
+      13,
+      'tax_inclusive',
+      null,
+    );
+    expect(line.incl).toBe(60);
+    expect(line.excl).toBeCloseTo(53.1, 2);
+    expect(line.tax).toBeCloseTo(6.9, 2);
+  });
+
   it('purchase receipt PO line uses proportional gross not qty×rate tail', () => {
     const poCtx = {
       priceType: 'tax_exclusive' as const,

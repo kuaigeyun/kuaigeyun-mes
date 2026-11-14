@@ -21,6 +21,7 @@ import { getKuaicaiwuDocumentAction } from '../../../constants/financeDocumentAc
 import { paymentService, type PaymentPullCandidate } from '../../../services/finance/payment';
 import { loadFinancePullCandidatePage } from './loadFinancePullCandidatePage';
 import { financeAmountDigitFieldProps } from '../../../utils/financeFormLayout';
+import { allocateAmountByWeights, roundBusinessAmount } from '../../../utils/documentLineAmounts';
 import { buildPaymentPayablePullQueryColumns } from './paymentPayablePullQueryColumns';
 import { purchaseOrderCapabilityReasonMessage } from '../../../../../hooks/useDocumentCapabilities';
 import { isPrepaymentOffsetPaymentMethod } from '../../../utils/financeSharedOptions';
@@ -75,7 +76,7 @@ export function syncPaymentHeaderFromOffsetPrepaymentLines(
   }
   const sum = offsetRows.reduce((acc, row) => acc + Number(row.offsetAmount ?? 0), 0);
   if (sum > 0) {
-    formRef.current?.setFieldsValue({ total_amount: Number(sum.toFixed(2)) });
+    formRef.current?.setFieldsValue({ total_amount: roundBusinessAmount(sum) });
   }
 }
 
@@ -112,7 +113,7 @@ export function syncOffsetPrepaymentLinesToHeaderTotal(
       part = 0;
     }
     budget -= part;
-    return { ...row, offsetAmount: Number(part.toFixed(2)) };
+    return { ...row, offsetAmount: roundBusinessAmount(part) };
   });
   formRef.current?.setFieldsValue({ offset_prepayment_lines: nextRows });
 }
@@ -131,17 +132,10 @@ export function applyPaymentHeaderAmountToPullLines(
     const w = Number(row.maxAmount ?? row.paymentAmount ?? 0);
     return w > 0 ? w : 1;
   });
-  const weightSum = weights.reduce((acc, w) => acc + w, 0);
-  let allocated = 0;
+  const parts = allocateAmountByWeights(headerAmount, weights);
   return rows.map((row, index) => {
     const cap = Number(row.maxAmount ?? 0);
-    let part: number;
-    if (index === rows.length - 1) {
-      part = headerAmount - allocated;
-    } else {
-      part = Number(((headerAmount * weights[index]) / weightSum).toFixed(2));
-      allocated += part;
-    }
+    let part = parts[index] ?? 0;
     if (cap > 0 && part > cap) {
       part = cap;
     }

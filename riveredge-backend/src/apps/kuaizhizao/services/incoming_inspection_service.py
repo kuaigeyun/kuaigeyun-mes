@@ -662,7 +662,9 @@ class IncomingInspectionService(AppBaseService[IncomingInspection]):
                 poi = await PurchaseOrderItem.get_or_none(tenant_id=tenant_id, id=int(poi_id))
                 if poi is not None:
                     unit_price = Decimal(str(poi.unit_price or 0))
-        total_amount = push_qty * unit_price
+        from apps.kuaizhizao.utils.document_amount_write import line_total_qty_unit_price
+
+        total_amount = line_total_qty_unit_price(push_qty, unit_price)
 
         supplier_id = inspection.supplier_id or receipt.supplier_id
         supplier_name = str(inspection.supplier_name or receipt.supplier_name or "").strip()
@@ -1015,6 +1017,8 @@ class IncomingInspectionService(AppBaseService[IncomingInspection]):
             material_id=int(inspection.material_id),
             explicit_warehouse_id=explicit_wh,
         )
+        from apps.kuaizhizao.utils.document_amount_write import line_total_qty_unit_price
+
         receipt_items: List[PurchaseReceiptItemCreate] = []
         for item, qty in allocations:
             try:
@@ -1035,7 +1039,7 @@ class IncomingInspectionService(AppBaseService[IncomingInspection]):
                     material_spec=getattr(inspection, "material_spec", None),
                     receipt_quantity=qty_f,
                     unit_price=unit_price,
-                    total_amount=qty_f * unit_price,
+                    total_amount=line_total_qty_unit_price(qty_f, unit_price),
                     qualified_quantity=qty_f,
                     unqualified_quantity=0,
                     warehouse_id=line_wh_id,

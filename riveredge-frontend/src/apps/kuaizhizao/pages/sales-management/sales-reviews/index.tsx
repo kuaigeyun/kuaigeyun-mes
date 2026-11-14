@@ -86,7 +86,6 @@ import {
   salesReviewApi,
   type SalesReview,
   type SalesReviewListItem,
-  type SalesReviewPushPreview,
 } from '../../../services/sales-review';
 import {
   listQuotations,
@@ -185,9 +184,6 @@ const SalesReviewsPage: React.FC = () => {
   const [actionLoading, setActionLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [opinionForms, setOpinionForms] = useState<Record<string, { result: 'pass' | 'fail'; opinion: string }>>({});
-  const [pushPreview, setPushPreview] = useState<SalesReviewPushPreview | null>(null);
-  const [pushPreviewOpen, setPushPreviewOpen] = useState(false);
-  const [pushTargetId, setPushTargetId] = useState<number | null>(null);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [reviewModalId, setReviewModalId] = useState<number | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
@@ -543,40 +539,25 @@ const SalesReviewsPage: React.FC = () => {
   const openPushPreview = async (id?: number) => {
     const targetId = id ?? detail?.id ?? null;
     if (targetId == null) return;
-    setPushTargetId(targetId);
     setActionLoading(true);
+    const hideLoading = message.loading(t('app.kuaizhizao.salesOrder.loadingPreview'), 0);
     try {
       const preview = await salesReviewApi.previewPushToSalesOrder(targetId);
-      setPushPreview(preview);
-      setPushPreviewOpen(true);
-    } catch (err) {
-      message.error(getApiErrorMessage(err, t('common.operationFailed')));
-      setPushTargetId(null);
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const confirmPush = async () => {
-    if (pushTargetId == null) return;
-    if (pushPreview && !pushPreview.can_push) {
-      message.warning(pushPreview.blocking_reason || t('common.operationFailed'));
-      return;
-    }
-    setActionLoading(true);
-    try {
-      await handoffSalesReviewToSalesOrderCreate(navigate, pushTargetId);
+      if (!preview.can_push) {
+        message.warning(preview.blocking_reason || t('common.operationFailed'));
+        return;
+      }
+      await handoffSalesReviewToSalesOrderCreate(navigate, targetId);
       message.success(
         t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
           target: pushToSalesOrderAction.targetLabel,
         }),
       );
-      setPushPreviewOpen(false);
-      setPushTargetId(null);
       clearTableSelection();
     } catch (err) {
       message.error(getApiErrorMessage(err, t('common.operationFailed')));
     } finally {
+      hideLoading();
       setActionLoading(false);
     }
   };
@@ -1344,46 +1325,6 @@ const SalesReviewsPage: React.FC = () => {
           }
         }}
       />
-
-      <Modal
-        title={t('app.kuaizhizao.salesReview.pushPreviewTitle')}
-        open={pushPreviewOpen}
-        onCancel={() => {
-          setPushPreviewOpen(false);
-          setPushTargetId(null);
-        }}
-        destroyOnHidden
-        confirmLoading={actionLoading}
-        onOk={() => void confirmPush()}
-        okButtonProps={{ disabled: pushPreview != null && !pushPreview.can_push }}
-        okText={t('app.kuaizhizao.salesReview.actionPush')}
-      >
-        {pushPreview ? (
-          <Space orientation="vertical" style={{ width: '100%' }}>
-            {!pushPreview.can_push ? (
-              <Alert type="warning" showIcon title={pushPreview.blocking_reason || t('common.operationFailed')} />
-            ) : (
-              <Alert type="info" showIcon title={t('app.kuaizhizao.salesReview.pushPreviewHint')} />
-            )}
-            <Descriptions size="small" column={1}>
-              <Descriptions.Item label={t('app.kuaizhizao.salesReview.colReviewCode')}>
-                {pushPreview.review_code}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.salesReview.colCustomer')}>
-                {pushPreview.customer_name}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.salesReview.colItemCount')}>
-                {pushPreview.item_count}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.salesReview.colTotalAmount')}>
-                {formatAmount(pushPreview.total_amount)}
-              </Descriptions.Item>
-            </Descriptions>
-          </Space>
-        ) : (
-          <Spin />
-        )}
-      </Modal>
 
       <UniPullQueryModal<PullQuotationCandidate>
         title={pullFromQuotationAction.label}

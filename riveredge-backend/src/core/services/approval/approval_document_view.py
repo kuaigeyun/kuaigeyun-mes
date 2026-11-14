@@ -246,9 +246,9 @@ _FIELD_LABELS: Dict[str, str] = {
     "partner_name": "往来单位",
     "counterparty_name": "往来对象",
     "counterparty_kind": "往来类型",
-    "counterparty_account_name": "对方户名",
-    "counterparty_bank_name": "对方开户行",
-    "counterparty_bank_account": "对方账号",
+    "counterparty_account_name": "收款户名",
+    "counterparty_bank_name": "收款开户行",
+    "counterparty_bank_account": "收款账号",
     "supplier_account_name": "收款户名",
     "supplier_bank_name": "收款开户行",
     "supplier_bank_account": "收款账号",
@@ -565,6 +565,7 @@ _LINE_COLLECTION_KEYS = (
     "materials",
     "measure_items",
     "operations",
+    "purchase_detail_lines",
 )
 
 
@@ -717,6 +718,7 @@ def _line_fields(item: Dict[str, Any]) -> List[ApprovalDocumentField]:
             return
         fields.append(ApprovalDocumentField(key=key, label=label, value=text))
 
+    po_code = _jsonable_scalar(item.get("purchase_order_code"))
     code = _jsonable_scalar(
         item.get("material_code")
         or item.get("product_code")
@@ -725,6 +727,7 @@ def _line_fields(item: Dict[str, Any]) -> List[ApprovalDocumentField]:
         or item.get("operation_code")
     )
     source_code = _jsonable_scalar(item.get("source_code"))
+    source_type_raw = _jsonable_scalar(item.get("source_type"))
     payable_code = _jsonable_scalar(item.get("payable_code"))
     line_kind_raw = _jsonable_scalar(item.get("line_kind"))
     line_kind = (
@@ -750,20 +753,23 @@ def _line_fields(item: Dict[str, Any]) -> List[ApprovalDocumentField]:
         item.get("total_amount")
         or item.get("amount")
         or item.get("line_amount")
+        or item.get("total_price")
         or item.get("request_amount")
     )
     delivery = _jsonable_scalar(
         item.get("delivery_date") or item.get("required_date") or item.get("plan_date")
     )
-    notes = _jsonable_scalar(
-        item.get("notes") or item.get("remark") or item.get("description")
-    )
+    summary = _jsonable_scalar(item.get("description"))
+    notes = _jsonable_scalar(item.get("notes") or item.get("remark"))
     payee = _jsonable_scalar(item.get("payee_name"))
     aux_qty = _jsonable_scalar(item.get("aux_quantity"))
     aux_unit = _jsonable_scalar(item.get("aux_unit"))
 
     add("code", "编码", code)
+    add("purchase_order_code", "采购订单", po_code)
     add("source_code", "来源单号", source_code)
+    if source_type_raw:
+        add("source_type", "来源类型", source_type_raw)
     add("payable_code", "应付单号", payable_code)
     add("line_kind", "请款类型", line_kind)
     add("spec", "规格", spec)
@@ -780,28 +786,57 @@ def _line_fields(item: Dict[str, Any]) -> List[ApprovalDocumentField]:
     add("unit_price", "单价", price)
     add("amount", "金额", amount)
     add("required_date", "交期", delivery)
+    add("description", "摘要", summary)
     add("notes", "备注", notes)
     add("payee_name", "收款人", payee)
     gl_account = _jsonable_scalar(item.get("gl_account_code"))
     add("gl_account_code", "科目", gl_account)
     category_name = _jsonable_scalar(item.get("category_name"))
     add("category_name", "费用类别", category_name)
+
+    if category_name and not _jsonable_scalar(item.get("material_code") or item.get("product_name")):
+        by_key = {f.key: f for f in fields}
+        ordered: List[ApprovalDocumentField] = []
+        for key in (
+            "category_name",
+            "description",
+            "amount",
+            "payee_name",
+            "gl_account_code",
+        ):
+            if key in by_key:
+                ordered.append(by_key[key])
+        seen_keys = {f.key for f in ordered}
+        for field in fields:
+            if field.key in seen_keys or field.key == "code":
+                continue
+            ordered.append(field)
+        return ordered
+
     return fields
 
 
 def _extract_attachments(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
     """单据附件列表（照片等）；保持结构化，不进抬头文本。"""
+    from apps.kuaizhizao.utils.sales_order_attachment_carry import normalize_attachment_entry
+
     raw = payload.get("attachments")
     if not isinstance(raw, list):
         return []
     out: List[Dict[str, Any]] = []
     for item in raw:
         if isinstance(item, dict):
-            out.append(item)
+            normalized = normalize_attachment_entry(item)
+            out.append(normalized if normalized else item)
+        elif isinstance(item, str):
+            normalized = normalize_attachment_entry(item)
+            if normalized:
+                out.append(normalized)
         elif hasattr(item, "model_dump"):
             dumped = item.model_dump(mode="python")
             if isinstance(dumped, dict):
-                out.append(dumped)
+                normalized = normalize_attachment_entry(dumped)
+                out.append(normalized if normalized else dumped)
     return out
 
 
@@ -835,8 +870,18 @@ def compose_document_view(
     for key in payload.keys():
         add_field(str(key))
 
+    line_rows = _iter_line_rows(payload)
+    if entity_type == "payment_application":
+        detail_rows = _plain_line_rows(payload.get("purchase_detail_lines"))
+        if detail_rows:
+            payment_rows = _plain_line_rows(payload.get("items"))
+            if payment_rows:
+                line_rows = list(payment_rows) + list(detail_rows)
+            else:
+                line_rows = list(detail_rows)
+
     lines: List[ApprovalDocumentLine] = []
-    for index, item in enumerate(_iter_line_rows(payload)):
+    for index, item in enumerate(line_rows):
         line_id = item.get("id")
         fields = _line_fields(item)
         lines.append(
@@ -1035,9 +1080,21 @@ async def _load_purchase_request(tenant_id: int, entity_id: int) -> Any:
 
 
 async def _load_payment_application(tenant_id: int, entity_id: int) -> Any:
+    from apps.kuaizhizao.models.payment_application import PaymentApplicationLine
+    from apps.kuaizhizao.services.payment_application_purchase_order_sources import (
+        load_payment_application_print_purchase_order_items,
+    )
     from apps.kuaizhizao.services.payment_application_service import PaymentApplicationService
 
-    return await PaymentApplicationService().get_by_id(tenant_id, entity_id)
+    resp = await PaymentApplicationService().get_by_id(tenant_id, entity_id)
+    payload = resp.model_dump(mode="python", by_alias=False)
+    db_lines = await PaymentApplicationLine.filter(
+        tenant_id=tenant_id, application_id=entity_id
+    ).order_by("line_no")
+    payload["purchase_detail_lines"] = await load_payment_application_print_purchase_order_items(
+        tenant_id, db_lines
+    )
+    return payload
 
 
 async def _load_quality_patrol(tenant_id: int, entity_id: int) -> Any:

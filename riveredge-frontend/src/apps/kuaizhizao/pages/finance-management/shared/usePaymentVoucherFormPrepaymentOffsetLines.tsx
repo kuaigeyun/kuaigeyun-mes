@@ -16,6 +16,7 @@ import {
 } from '../../../services/finance/payment';
 import { loadFinancePullCandidatePage } from './loadFinancePullCandidatePage';
 import { financeAmountDigitFieldProps } from '../../../utils/financeFormLayout';
+import { roundBusinessAmount } from '../../../utils/documentLineAmounts';
 import { buildPrepaymentPaymentPullQueryColumns } from './prepaymentPaymentPullQueryColumns';
 import { syncPaymentHeaderFromOffsetPrepaymentLines } from './usePaymentVoucherFormLinePull';
 
@@ -107,7 +108,7 @@ export function usePaymentVoucherFormPrepaymentOffsetLines({ formRef }: Props) {
           sourceCode: String(row.payment_code ?? row.code ?? prepId),
           purchaseOrderCode: row.purchase_order_code ?? '',
           maxUnsettled: unsettled,
-          offsetAmount: Number(offsetAmount.toFixed(2)),
+          offsetAmount: roundBusinessAmount(offsetAmount),
         });
       }
       if (!newLines.length) {

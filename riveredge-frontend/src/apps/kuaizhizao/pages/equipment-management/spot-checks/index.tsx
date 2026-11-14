@@ -16,10 +16,11 @@ import {
   resolveUserUuidsByIds,
 } from '../../../components/EquipmentPersonSelect';
 import { EQUIPMENT_DATE_FIELD_PROPS } from '../../../utils/equipmentFormFieldProps';
-import { App, Button, Grid, Modal, Row, Col, Table, Switch, Input, Typography, Select } from 'antd';
+import { App, Button, Grid, Modal, Row, Col, Table, Switch, Input, Typography, Select, Empty } from 'antd';
 import { MarkerTag } from '../../../../../constants/statusBadges';
 import dayjs from 'dayjs';
 import { UniTable } from '../../../../../components/uni-table';
+import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { ListPageTemplate, FormModalGridBlock, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
@@ -59,6 +60,25 @@ import {
 import { MEASURING_INSTRUMENT_NATURE } from '../measuring-instruments/measuringInstrumentConstants';
 const P = 'app.kuaizhizao.equipmentOps.spotCheck';
 const RESOURCE = 'kuaizhizao:equipment-spot-check';
+
+type SchemeBindingRow = { scheme_id: number };
+
+async function resolveEquipmentSpotCheckSchemeId(
+  equipmentId: number,
+  equipmentSchemeIds: Set<number>,
+  presetSchemeId?: number,
+): Promise<number | undefined> {
+  if (presetSchemeId) return presetSchemeId;
+  const bindings = (await schemeBindingsApi.list({
+    equipment_id: equipmentId,
+    scheme_type: 'spot_check',
+  })) as SchemeBindingRow[];
+  const equipmentBindings = bindings.filter((b) => equipmentSchemeIds.has(b.scheme_id));
+  if (equipmentBindings.length === 1) {
+    return equipmentBindings[0].scheme_id;
+  }
+  return undefined;
+}
 
 function formatSpotCheckFormDate(value: unknown): string | undefined {
   if (value == null || value === '') return undefined;
@@ -156,6 +176,7 @@ const SpotChecksPage: React.FC = () => {
     >
   >({});
   const [schemeOptions, setSchemeOptions] = useState<{ label: string; value: number }[]>([]);
+  const equipmentSchemeIdsRef = useRef<Set<number>>(new Set());
   const { open: detailVisible, loading: detailLoading, detail, openDetail, closeDetail } =
     useEquipmentDetailDrawer<SpotCheck>();
 
@@ -196,7 +217,7 @@ const SpotChecksPage: React.FC = () => {
     })();
   }, [searchParams, handleDetail, messageApi, t]);
 
-  const loadOptions = async () => {
+  const loadOptions = async (): Promise<Set<number>> => {
     const [eqRes, schRes] = await Promise.all([
       equipmentApi.list({ limit: 1000 }),
       inspectionSchemesApi.list({
@@ -205,6 +226,10 @@ const SpotChecksPage: React.FC = () => {
         ...(schemeDomain ? { domain: schemeDomain } : { domain: 'equipment' }),
       }),
     ]);
+    const equipmentSchemeIds = new Set(
+      (schRes.items ?? []).map((s: { id: number }) => s.id),
+    );
+    equipmentSchemeIdsRef.current = equipmentSchemeIds;
     const equipmentItems = eqRes.items ?? [];
     setEquipmentOptions(
       equipmentItems.map(
@@ -249,6 +274,7 @@ const SpotChecksPage: React.FC = () => {
         value: s.id,
       })),
     );
+    return equipmentSchemeIds;
   };
 
   const handlePreview = async (equipmentId?: number, schemeId?: number) => {
@@ -338,17 +364,16 @@ const SpotChecksPage: React.FC = () => {
     });
     setModalVisible(true);
     void (async () => {
-      await loadOptions();
+      const equipmentSchemeIds = await loadOptions();
       if (!initialEquipmentId) return;
       let schemeId = urlSchemeId;
       if (!schemeId) {
         try {
-          const bindings = await schemeBindingsApi.list({
-            equipment_id: initialEquipmentId,
-            scheme_type: 'spot_check',
-          });
-          if (bindings.length === 1) {
-            schemeId = bindings[0].scheme_id;
+          schemeId = await resolveEquipmentSpotCheckSchemeId(
+            initialEquipmentId,
+            equipmentSchemeIds,
+          );
+          if (schemeId) {
             formRef.current?.setFieldsValue({ scheme_id: schemeId });
           }
         } catch {
@@ -383,7 +408,8 @@ const SpotChecksPage: React.FC = () => {
       const inspectorUuids = await resolveUserUuidsByIds(inspectorIds);
       setIsEdit(true);
       setCurrent(detail);
-      setPreviewLines(detail.lines ?? []);
+      const initialLines = detail.lines ?? [];
+      setPreviewLines(initialLines);
       setCaptureMode(String(detail.capture_mode || 'A').toUpperCase());
       setHeaderAttachments(detail.attachments ?? []);
       setFormInitialValues({
@@ -397,7 +423,18 @@ const SpotChecksPage: React.FC = () => {
         remark: detail.remark,
       });
       setModalVisible(true);
-      void loadOptions();
+      void (async () => {
+        await loadOptions();
+        const mode = String(detail.capture_mode || 'A').toUpperCase();
+        if (
+          !initialLines.length &&
+          mode !== 'B' &&
+          detail.equipment_id &&
+          detail.scheme_id
+        ) {
+          void handlePreview(detail.equipment_id, detail.scheme_id);
+        }
+      })();
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
     }
@@ -613,6 +650,7 @@ const SpotChecksPage: React.FC = () => {
   const detailBasicColumns = useMemo<ProDescriptionsItemProps<SpotCheck>[]>(
     () => [
       { title: t(`${P}.col.documentNo`), dataIndex: 'document_no' },
+      { title: t(`${P}.col.equipmentCode`), dataIndex: 'equipment_code' },
       { title: t(`${P}.col.equipment`), dataIndex: 'equipment_name' },
       {
         title: t(`${P}.col.captureMode`),
@@ -762,10 +800,15 @@ const SpotChecksPage: React.FC = () => {
         uniTablePrimaryFlex: true,
         uniTableRemainderFlex: true,
         resizable: false,
-        ellipsis: true,
+        ellipsis: false,
         sorter: true,
         hideInSearch: true,
-        render: (_, r) => (r.equipment_name != null && r.equipment_name !== '' ? String(r.equipment_name) : '-'),
+        render: (_, r) => (
+          <UniTableStackedPrimaryCell
+            primary={String(r.equipment_name ?? '') || '-'}
+            secondary={String(r.equipment_code ?? '') || '-'}
+          />
+        ),
       },
       {
         title: t(`${P}.col.checkDate`),
@@ -922,7 +965,7 @@ const SpotChecksPage: React.FC = () => {
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.spotChecks)}
           headerTitle={t(`${P}.title`)}
-          columnPersistenceId="apps.kuaizhizao.pages.equipment-management.spot-checks-review-r10-v1"
+          columnPersistenceId="apps.kuaizhizao.pages.equipment-management.spot-checks-review-r11-v1"
           permissionResource={RESOURCE}
           actionRef={actionRef}
           rowKey="id"
@@ -987,14 +1030,30 @@ const SpotChecksPage: React.FC = () => {
         title={`${t(`${P}.detailTitle`, { defaultValue: t('common.detail') })}${detail?.document_no ? ` - ${detail.document_no}` : ''}`}
         onClose={closeDetail}
         basicColumns={detailBasicColumns}
-        linesTitle={t(`${P}.form.lines`, { defaultValue: '点检项' })}
+        linesTitle={
+          String(detail?.capture_mode || 'A').toUpperCase() === 'B'
+            ? t(`${P}.form.headerPhotos`)
+            : t(`${P}.form.lines`, { defaultValue: '点检项' })
+        }
         lines={
-          <MasterDataLinesTable
-            rows={detail?.lines ?? []}
-            columns={detailLineColumns}
-            rowKey={(row) => String(row.line_no ?? row.item_id ?? '')}
-            emptyDescription={t('common.noData')}
-          />
+          String(detail?.capture_mode || 'A').toUpperCase() === 'B' ? (
+            detail?.attachments?.length ? (
+              <LineAttachmentsUpload
+                category="equipment_spot_check"
+                value={detail.attachments}
+                readOnly
+              />
+            ) : (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('common.noData')} />
+            )
+          ) : (
+            <MasterDataLinesTable
+              rows={detail?.lines ?? []}
+              columns={detailLineColumns}
+              rowKey={(row) => String(row.line_no ?? row.item_id ?? '')}
+              emptyDescription={t('common.noData')}
+            />
+          )
         }
         extra={buildDetailDrawerEditExtra(
           t,
@@ -1044,12 +1103,12 @@ const SpotChecksPage: React.FC = () => {
                     let schemeId = formRef.current?.getFieldValue('scheme_id') as number | undefined;
                     if (!isEdit && val) {
                       try {
-                        const bindings = await schemeBindingsApi.list({
-                          equipment_id: val,
-                          scheme_type: 'spot_check',
-                        });
-                        if (bindings.length === 1) {
-                          schemeId = bindings[0].scheme_id;
+                        const resolved = await resolveEquipmentSpotCheckSchemeId(
+                          val,
+                          equipmentSchemeIdsRef.current,
+                        );
+                        if (resolved) {
+                          schemeId = resolved;
                           formRef.current?.setFieldsValue({ scheme_id: schemeId });
                         }
                       } catch (error: unknown) {

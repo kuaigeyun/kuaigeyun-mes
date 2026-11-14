@@ -13,6 +13,7 @@ from apps.kuaizhizao.finance.services import finance_integration_hooks as hooks
 from apps.kuaizhizao.finance.services import finance_service as finance_svc
 from apps.kuaizhizao.models.outsource_settlement import OutsourceSettlement
 from apps.kuaizhizao.utils.outsource_settlement_helpers import SETTLEMENT_KIND_CREDIT
+from core.utils.amount_precision import quantize_business_amount
 from infra.exceptions.exceptions import BusinessLogicError, ValidationError
 
 
@@ -37,7 +38,9 @@ class OutsourceSettlementFinanceBridge:
             deleted_at__isnull=True,
             is_active=True,
         ).all()
-        return sum((Decimal(str(r.total_amount or 0)) for r in rows), Decimal("0")).quantize(Decimal("0.01"))
+        return quantize_business_amount(
+            sum((Decimal(str(r.total_amount or 0)) for r in rows), Decimal("0"))
+        )
 
     @classmethod
     async def create_settlement_payable_delta(
@@ -51,7 +54,7 @@ class OutsourceSettlementFinanceBridge:
         types, _, schemas, due, hooks, svc = cls._finance()
         settlement_total = Decimal(str(settlement.total_amount or 0))
         provisional = await cls.sum_provisional_payables(tenant_id, receipt_ids)
-        diff = (settlement_total - provisional).quantize(Decimal("0.01"))
+        diff = quantize_business_amount(settlement_total - provisional)
         if diff == 0:
             return None
 

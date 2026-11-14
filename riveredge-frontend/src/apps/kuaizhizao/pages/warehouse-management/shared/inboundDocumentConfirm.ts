@@ -14,6 +14,7 @@ import {
   fetchMaterialForUnitSelectCache,
   registerMaterialsForUnitSelect,
 } from '../../../../../components/material-unit-select';
+import { computeSimpleDocumentLineTotal } from '../../../utils/documentLineAmounts';
 
 export type InboundConfirmLineInput = Record<string, unknown> & {
   id?: number;
@@ -149,7 +150,7 @@ function mapInboundConfirmItems(
       material_unit: it.material_unit || it.unit || '个',
       receipt_quantity: qty,
       unit_price: unitPrice,
-      total_amount: Number((qty * unitPrice).toFixed(2)),
+      total_amount: computeSimpleDocumentLineTotal(qty, unitPrice),
       qualified_quantity: Number((qualified + unqualified > qty ? qty : qualified).toFixed(2)),
       unqualified_quantity: Number((qualified + unqualified > qty ? 0 : unqualified).toFixed(2)),
       batch_number: batchStr || undefined,

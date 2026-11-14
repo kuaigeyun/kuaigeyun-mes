@@ -17,6 +17,7 @@ import {
   isOrderChangeLineUnitPriceLocked,
   resolveOrderChangeLineAfterUnitPrice,
 } from '../../utils/orderChangeLinePricing';
+import { computeSimpleDocumentLineTotal } from '../../utils/documentLineAmounts';
 
 export type OrderChangeItemsTablePricing = {
   side: 'sales' | 'purchase';
@@ -43,7 +44,9 @@ function calcDelta(row: OrderChangeItem): number {
   const aq = Number(row.after_quantity ?? 0);
   const bp = Number(row.before_unit_price ?? 0);
   const ap = Number(row.after_unit_price ?? 0);
-  return Number((aq * ap - bq * bp).toFixed(2));
+  return (
+    computeSimpleDocumentLineTotal(aq, ap) - computeSimpleDocumentLineTotal(bq, bp)
+  );
 }
 
 /** 与后端 diff_sales_item / diff_purchase_item 一致：按 before/after 推断变更维度 */

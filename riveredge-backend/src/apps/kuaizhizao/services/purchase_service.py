@@ -46,6 +46,7 @@ from apps.kuaizhizao.services.document_action_policy.enricher import (
 )
 from core.utils.timezone_utils import resolve_business_datetime, to_site_date, today_site_str
 from core.utils.quantity_precision import quantize_business_quantity
+from apps.kuaizhizao.utils.document_amount_write import line_total_qty_unit_price
 from apps.kuaizhizao.services.document_action_policy.purchase_order import (
     assert_purchase_order_capability,
     derive_purchase_order_capabilities,
@@ -208,6 +209,48 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         item_dict["price_settlement_status"] = settlement_status
         item_dict["provisional_unit_price"] = provisional_price
 
+    @staticmethod
+    def _po_line_excl_total_from_form_item(
+        *,
+        qty: Decimal,
+        item_data: Any,
+        order_price_type: str,
+        header_tax_rate: Any,
+        price_decimal_places: int,
+        amount_decimal_places: int,
+    ) -> Decimal:
+        """表单落库行未税合计（与 calc_document_line_amounts / 变更生效写价一致）。"""
+        from apps.kuaizhizao.finance.services.finance_tax import quantize_money
+        from apps.kuaizhizao.finance.services.purchase_settlement import (
+            coerce_purchase_order_display_unit_price,
+            normalize_po_tax_rate_to_percent,
+        )
+        from apps.kuaizhizao.utils.document_line_amounts import calc_document_line_amounts
+
+        if item_data.total_price is not None:
+            return quantize_money(item_data.total_price)
+
+        price_type = str(order_price_type or "tax_exclusive")
+        line_tax_pct = normalize_po_tax_rate_to_percent(getattr(item_data, "tax_rate", None))
+        if line_tax_pct <= 0:
+            line_tax_pct = normalize_po_tax_rate_to_percent(header_tax_rate)
+
+        display = coerce_purchase_order_display_unit_price(
+            getattr(item_data, "display_unit_price", None),
+            price_decimal_places,
+        )
+        if display is None:
+            display = coerce_purchase_order_display_unit_price(
+                item_data.unit_price, price_decimal_places
+            )
+        if display is None:
+            display = Decimal("0")
+
+        excl, _tax, _incl = calc_document_line_amounts(
+            qty, display, line_tax_pct, price_type, amount_decimal_places
+        )
+        return quantize_money(excl)
+
     async def _ensure_prepayment_payment_after_confirm(
         self,
         *,
@@ -284,6 +327,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             purchase_price_fluctuation_limit = await config_service.get_purchase_price_fluctuation_limit_percent(tenant_id)
             quantity_decimal_places = await config_service.get_quantity_decimal_places(tenant_id)
             price_decimal_places = await config_service.get_price_decimal_places(tenant_id)
+            amount_decimal_places = await config_service.get_amount_decimal_places(tenant_id)
             require_purchase_requisition = (
                 biz_config.get("parameters", {})
                 .get("procurement", {})
@@ -429,7 +473,14 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 if item_data.total_price is not None:
                     total_price = quantize_money(item_data.total_price)
                 else:
-                    total_price = quantize_money(ordered_qty * item_data.unit_price)
+                    total_price = self._po_line_excl_total_from_form_item(
+                        qty=ordered_qty,
+                        item_data=item_data,
+                        order_price_type=order_dict["price_type"],
+                        header_tax_rate=order_data.tax_rate,
+                        price_decimal_places=price_decimal_places,
+                        amount_decimal_places=amount_decimal_places,
+                    )
                 outstanding_quantity = ordered_qty
                 line_tax_pct = normalize_po_tax_rate_to_percent(
                     getattr(item_data, "tax_rate", None)
@@ -731,6 +782,25 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             ),
             payment_progress=finance_lifecycle.payment_progress if finance_lifecycle else None,
         )
+        if finance_lifecycle:
+            from apps.kuaizhizao.finance.services.purchase_order_finance_lifecycle import (
+                purchase_order_shows_payment_settlement,
+            )
+
+            if (
+                hasattr(response, "model_fields")
+                and "payment_settlement" in response.model_fields
+                and hasattr(response, "model_copy")
+            ):
+                response = response.model_copy(
+                    update={
+                        "payment_settlement": (
+                            finance_lifecycle.payment_settlement
+                            if purchase_order_shows_payment_settlement(order)
+                            else None
+                        )
+                    }
+                )
         response.payment_milestones = payment_milestones
 
         async def _enrich_caps():
@@ -831,22 +901,22 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         if params.keyword:
             keyword = params.keyword.strip()
             if keyword:
-                material_order_ids = (
-                    await PurchaseOrderItem.filter(tenant_id=tenant_id)
-                    .filter(
-                        Q(material_code__icontains=keyword)
-                        | Q(material_name__icontains=keyword)
-                        | Q(material_spec__icontains=keyword)
-                    )
-                    .distinct()
-                    .values_list("order_id", flat=True)
+                from apps.kuaizhizao.utils.list_item_material_keyword import (
+                    apply_query_header_or_line_material_keyword,
                 )
-                query = query.filter(
-                    Q(order_code__icontains=keyword)
-                    | Q(supplier_name__icontains=keyword)
-                    | Q(buyer_name__icontains=keyword)
-                    | Q(notes__icontains=keyword)
-                    | Q(id__in=list(material_order_ids))
+
+                query = await apply_query_header_or_line_material_keyword(
+                    query,
+                    tenant_id=tenant_id,
+                    kw=keyword,
+                    keyword_fields=(
+                        "order_code",
+                        "supplier_name",
+                        "buyer_name",
+                        "notes",
+                    ),
+                    item_model=PurchaseOrderItem,
+                    item_header_fk_field="order_id",
                 )
 
         if getattr(params, "column_filters", None):
@@ -1038,6 +1108,41 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         enriched = await enrich_purchase_order_list_capabilities(
             tenant_id, orders, result, has_items_by_id=has_items_by_id
         )
+
+        from apps.common.optional_pro import finance_orm_ready
+
+        settlement_map: Dict[int, Optional[str]] = {}
+        if finance_orm_ready() and orders:
+            from apps.kuaizhizao.finance.services.purchase_order_finance_lifecycle import (
+                batch_purchase_order_payment_settlement,
+            )
+
+            try:
+                settlement_map = await batch_purchase_order_payment_settlement(
+                    tenant_id, orders
+                )
+            except Exception as exc:
+                logger.exception(
+                    "采购订单列表 payment_settlement 计算失败 tenant_id=%s: %s",
+                    tenant_id,
+                    exc,
+                )
+
+        if settlement_map and enriched:
+            sample = enriched[0]
+            if (
+                hasattr(sample, "model_fields")
+                and "payment_settlement" in sample.model_fields
+                and hasattr(sample, "model_copy")
+            ):
+                enriched = [
+                    item.model_copy(
+                        update={
+                            "payment_settlement": settlement_map.get(int(item.id)),
+                        }
+                    )
+                    for item in enriched
+                ]
 
         # 返回前端期望的格式 { data, total, success }
         from core.services.approval.audit_record_enricher import (
@@ -1498,6 +1603,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 )
                 quantity_decimal_places = await BusinessConfigService().get_quantity_decimal_places(tenant_id)
                 price_decimal_places = await BusinessConfigService().get_price_decimal_places(tenant_id)
+                amount_decimal_places = await BusinessConfigService().get_amount_decimal_places(tenant_id)
                 partner_settlement_method = None
                 supplier_id_for_items = int(update_dict.get("supplier_id", order.supplier_id) or 0)
                 if supplier_id_for_items > 0:
@@ -1559,7 +1665,17 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                     if item_data.total_price is not None:
                         total_price = quantize_money(item_data.total_price)
                     else:
-                        total_price = quantize_money(ordered_qty * item_data.unit_price)
+                        order_price_type = str(
+                            update_dict.get("price_type", order.price_type) or "tax_exclusive"
+                        )
+                        total_price = self._po_line_excl_total_from_form_item(
+                            qty=ordered_qty,
+                            item_data=item_data,
+                            order_price_type=order_price_type,
+                            header_tax_rate=header_tax_fallback,
+                            price_decimal_places=price_decimal_places,
+                            amount_decimal_places=amount_decimal_places,
+                        )
                     outstanding_quantity = ordered_qty
                     line_tax_pct = normalize_po_tax_rate_to_percent(
                         getattr(item_data, "tax_rate", None)
@@ -3653,7 +3769,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 material_unit=snapshot["material_unit"],
                 receipt_quantity=receipt_quantity,
                 unit_price=item.unit_price,
-                total_amount=receipt_quantity * item.unit_price,
+                total_amount=line_total_qty_unit_price(receipt_quantity, item.unit_price),
                 qualified_quantity=receipt_quantity,  # 默认全部合格，后续可通过检验调整
                 unqualified_quantity=Decimal('0'),  # 默认无不合格数量
                 batch_number=batch_number,
@@ -4044,7 +4160,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 material_unit=str(item.unit or "件"),
                 notice_quantity=qty,
                 unit_price=unit_price,
-                total_amount=qty * unit_price,
+                total_amount=line_total_qty_unit_price(qty, unit_price),
                 purchase_order_item_id=item.id,
                 warehouse_id=line_wh_id,
                 warehouse_name=line_wh_name,
@@ -4258,7 +4374,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                         material_unit=str(item.unit or "件"),
                         notice_quantity=qty,
                         unit_price=unit_price,
-                        total_amount=qty * unit_price,
+                        total_amount=line_total_qty_unit_price(qty, unit_price),
                         purchase_order_item_id=item.id,
                         warehouse_id=line_wh_id,
                         warehouse_name=line_wh_name,

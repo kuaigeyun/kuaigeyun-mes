@@ -2,12 +2,13 @@
  * 销售发票列表页
  *
  * 管理向客户开具的销项发票，支持关联销售订单和应收单。
+ * amount_contract: none — 取单行只读出库/订单 settlement 快照，本页不跑 DocumentAmountSummary。
  */
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { rowActionKind, rowActionFillInvoiceNumber } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { ActionType, ProColumns, type ProFormInstance } from '@ant-design/pro-components';
-import { App, Button, Modal, Typography, Space, Dropdown, Alert, Spin, Table, Empty, Form } from 'antd';
+import { App, Button, Modal, Space, Dropdown, Form, theme } from 'antd';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   ModalForm,
@@ -45,12 +46,18 @@ import {
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
-import { ListPageTemplate, MODAL_CONFIG, FormModalGridBlock } from '../../../../../components/layout-templates';
+import {
+  ListPageTemplate,
+  MODAL_CONFIG,
+  MODAL_NESTED_ABOVE_PARENT_OFFSET,
+  FormModalGridBlock,
+} from '../../../../../components/layout-templates';
 import { financeColFull, financeColHalf, financeFormGridProps } from '../../../utils/financeFormLayout';
 import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
+  resolvePullConfirmNumericIds,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidatePage';
@@ -161,11 +168,37 @@ const SalesInvoicesPage: React.FC = () => {
   const pullAmountModeRef = useRef<InvoiceAmountInputMode>('tax_exclusive');
   const pullTaxRateRef = useRef<number>(13);
   const pullFromSalesOrderCloseRef = useRef<(() => void) | null>(null);
+  const pullFromSalesOrderOpenRef = useRef<(() => void) | null>(null);
   const pullFromSalesDeliveryCloseRef = useRef<(() => void) | null>(null);
+  const pullFromSalesDeliveryOpenRef = useRef<(() => void) | null>(null);
   const pullFromReceivableCloseRef = useRef<(() => void) | null>(null);
+  const pullFromReceivableOpenRef = useRef<(() => void) | null>(null);
+  const { token } = theme.useToken();
+  const pullQueryModalZIndex = token.zIndexPopupBase + MODAL_NESTED_ABOVE_PARENT_OFFSET;
+  const pullPreviewZIndex = pullQueryModalZIndex + MODAL_NESTED_ABOVE_PARENT_OFFSET;
   const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const { message: messageApi } = App.useApp();
+
+  const showPullFlowNotice = useCallback(
+    (kind: 'warning' | 'error', content: string, title?: string) => {
+      const resolvedTitle =
+        title ?? (kind === 'error' ? t('common.operationFailed') : t('common.hint'));
+      const modalProps = {
+        title: resolvedTitle,
+        content,
+        centered: true,
+        zIndex: pullQueryModalZIndex + 100,
+      };
+      if (kind === 'error') {
+        Modal.error(modalProps);
+      } else {
+        Modal.warning(modalProps);
+      }
+      messageApi.open({ type: kind, content, duration: 6 });
+    },
+    [messageApi, pullQueryModalZIndex, t],
+  );
   const pullFromSalesOrderAction = getKuaicaiwuDocumentAction('sales_invoice.pull_from_sales_order');
   const pullFromSalesDeliveryAction = getKuaicaiwuDocumentAction('sales_invoice.pull_from_sales_delivery');
   const pullFromReceivableAction = getKuaicaiwuDocumentAction('sales_invoice.pull_from_receivable');
@@ -255,12 +288,27 @@ const SalesInvoicesPage: React.FC = () => {
     pullForm.resetFields();
   };
 
-  const openPullPreview = async (kind: PullPreviewKind, sourceId: number) => {
+  const openPullPreview = async (
+    kind: PullPreviewKind,
+    sourceId: number,
+    options?: { closeSourceModal?: () => void; reopenSourceModal?: () => void },
+  ) => {
+    if (!Number.isFinite(sourceId) || sourceId <= 0) {
+      const sourceLabel =
+        kind === 'sales_order'
+          ? pullFromSalesOrderAction.sourceLabel
+          : kind === 'sales_delivery'
+            ? pullFromSalesDeliveryAction.sourceLabel
+            : pullFromReceivableAction.sourceLabel;
+      showPullFlowNotice('warning', t(`${P}.selectSource`, { label: sourceLabel }));
+      return;
+    }
     setPullPreviewKind(kind);
-    setPullPreviewOpen(true);
+    setPullPreviewOpen(false);
     setPullPreviewLoading(true);
     setPullPreviewData(null);
     setPullPreviewSourceId(sourceId);
+    const hideLoading = messageApi.loading(t(`${P}.pullPreviewLoading`), 0);
     try {
       const data =
         kind === 'sales_order'
@@ -268,18 +316,51 @@ const SalesInvoicesPage: React.FC = () => {
           : kind === 'sales_delivery'
             ? await salesInvoiceService.previewPullFromSalesDelivery(sourceId)
             : await salesInvoiceService.previewPullFromReceivable(sourceId);
+      if (data.has_blocking_issues) {
+        const blockedText =
+          salesInvoiceCapabilityReasonMessage(data.blocking_reason, t)
+          || (data.summary ? String(data.summary) : '')
+          || t(`${P}.pullPreviewBlocked`);
+        showPullFlowNotice('warning', blockedText, t(`${P}.pullPreviewBlocked`));
+        resetPullPreview();
+        return;
+      }
+      const maxPush =
+        Number(
+          data.max_push_total
+            ?? (data.items || []).reduce(
+              (sum, row) => sum + Number(row.max_push_quantity ?? 0),
+              0,
+            ),
+        ) || 0;
+      if (maxPush <= 0) {
+        const noAmtText = (data.summary ? String(data.summary) : '') || t(`${P}.pullNoInvoiceableAmount`);
+        showPullFlowNotice('warning', noAmtText, t(`${P}.pullNoInvoiceableAmount`));
+        resetPullPreview();
+        return;
+      }
+      options?.closeSourceModal?.();
       setPullPreviewData(data);
+      setPullPreviewOpen(true);
     } catch (e: unknown) {
-      messageApi.error(resolveApiErrorMessage(e, t(`${P}.loadSourceFailed`)));
+      showPullFlowNotice('error', resolveApiErrorMessage(e, t(`${P}.loadSourceFailed`)));
       resetPullPreview();
     } finally {
+      hideLoading();
       setPullPreviewLoading(false);
     }
   };
 
   const isPullSalesInvoiceSelectable = useCallback(
-    (record: SalesInvoicePullCandidate) => record.capabilities?.pull_sales_invoice?.allowed !== false,
+    (record: SalesInvoicePullCandidate) => record.capabilities?.pull_sales_invoice?.allowed === true,
     [],
+  );
+
+  const pullConfirmFailed = useCallback(
+    (error: unknown) => {
+      showPullFlowNotice('error', resolveApiErrorMessage(error, t(`${P}.loadSourceFailed`)));
+    },
+    [showPullFlowNotice, t],
   );
 
   const pullQueryScopeOptions = useMemo(
@@ -310,16 +391,23 @@ const SalesInvoicesPage: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((x) => String(x.id) === String(keys[0]));
-      if (!selected?.id) {
-        messageApi.warning(t(`${P}.selectSource`, { label: pullFromSalesOrderAction.sourceLabel }));
+      const sourceId = resolvePullConfirmNumericIds(keys, rows, 'id')[0];
+      if (!sourceId) {
+        showPullFlowNotice(
+          'warning',
+          t(`${P}.selectSource`, { label: pullFromSalesOrderAction.sourceLabel }),
+        );
         return;
       }
-      pullFromSalesOrderCloseRef.current?.();
-      await openPullPreview('sales_order', selected.id);
+      await openPullPreview('sales_order', sourceId, {
+        closeSourceModal: () => pullFromSalesOrderCloseRef.current?.(),
+        reopenSourceModal: () => pullFromSalesOrderOpenRef.current?.(),
+      });
     },
+    onConfirmFailed: pullConfirmFailed,
   });
   pullFromSalesOrderCloseRef.current = pullFromSalesOrderQuery.closeModal;
+  pullFromSalesOrderOpenRef.current = pullFromSalesOrderQuery.openModal;
 
   const pullFromSalesDeliveryQuery = useUniPullQuery<SalesInvoicePullCandidate>({
     rowKey: 'id',
@@ -341,16 +429,23 @@ const SalesInvoicesPage: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((x) => String(x.id) === String(keys[0]));
-      if (!selected?.id) {
-        messageApi.warning(t(`${P}.selectSource`, { label: pullFromSalesDeliveryAction.sourceLabel }));
+      const sourceId = resolvePullConfirmNumericIds(keys, rows, 'id')[0];
+      if (!sourceId) {
+        showPullFlowNotice(
+          'warning',
+          t(`${P}.selectSource`, { label: pullFromSalesDeliveryAction.sourceLabel }),
+        );
         return;
       }
-      pullFromSalesDeliveryCloseRef.current?.();
-      await openPullPreview('sales_delivery', selected.id);
+      await openPullPreview('sales_delivery', sourceId, {
+        closeSourceModal: () => pullFromSalesDeliveryCloseRef.current?.(),
+        reopenSourceModal: () => pullFromSalesDeliveryOpenRef.current?.(),
+      });
     },
+    onConfirmFailed: pullConfirmFailed,
   });
   pullFromSalesDeliveryCloseRef.current = pullFromSalesDeliveryQuery.closeModal;
+  pullFromSalesDeliveryOpenRef.current = pullFromSalesDeliveryQuery.openModal;
 
   const pullFromReceivableQuery = useUniPullQuery<SalesInvoicePullCandidate>({
     rowKey: 'id',
@@ -372,16 +467,23 @@ const SalesInvoicesPage: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((x) => String(x.id) === String(keys[0]));
-      if (!selected?.id) {
-        messageApi.warning(t(`${P}.selectSource`, { label: pullFromReceivableAction.sourceLabel }));
+      const sourceId = resolvePullConfirmNumericIds(keys, rows, 'id')[0];
+      if (!sourceId) {
+        showPullFlowNotice(
+          'warning',
+          t(`${P}.selectSource`, { label: pullFromReceivableAction.sourceLabel }),
+        );
         return;
       }
-      pullFromReceivableCloseRef.current?.();
-      await openPullPreview('receivable', selected.id);
+      await openPullPreview('receivable', sourceId, {
+        closeSourceModal: () => pullFromReceivableCloseRef.current?.(),
+        reopenSourceModal: () => pullFromReceivableOpenRef.current?.(),
+      });
     },
+    onConfirmFailed: pullConfirmFailed,
   });
   pullFromReceivableCloseRef.current = pullFromReceivableQuery.closeModal;
+  pullFromReceivableOpenRef.current = pullFromReceivableQuery.openModal;
 
   const handlePullCreateSubmit = async (values: any) => {
     if (!pullPreviewData || !pullPreviewSourceId || !pullPreviewKind) {
@@ -952,9 +1054,14 @@ const SalesInvoicesPage: React.FC = () => {
     [t],
   );
 
-  const pullPreviewMaxPush = Number(pullPreviewData?.items?.[0]?.max_push_quantity ?? 0);
-  const formatPullMoney = (v: number) =>
-    formatCurrencyAmount(v || 0);
+  const pullPreviewMaxPush =
+    Number(
+      pullPreviewData?.max_push_total
+        ?? (pullPreviewData?.items || []).reduce(
+          (sum, row) => sum + Number(row.max_push_quantity ?? 0),
+          0,
+        ),
+    ) || 0;
   const pullPreviewTargetLabel =
     pullPreviewKind === 'sales_delivery'
       ? pullFromSalesDeliveryAction.targetLabel
@@ -1179,9 +1286,8 @@ const SalesInvoicesPage: React.FC = () => {
         open={pullFromSalesOrderQuery.open}
         title={pullFromSalesOrderAction.label}
         onCancel={pullFromSalesOrderQuery.closeModal}
-        onOk={() => {
-          void pullFromSalesOrderQuery.handleConfirm();
-        }}
+        onOk={pullFromSalesOrderQuery.handleConfirm}
+        zIndex={pullQueryModalZIndex}
         rowKey="id"
         columns={pullTableColumns}
         dataSource={pullFromSalesOrderQuery.dataSource}
@@ -1206,16 +1312,15 @@ const SalesInvoicesPage: React.FC = () => {
         scope={pullFromSalesOrderQuery.scope}
         onScopeChange={pullFromSalesOrderQuery.handleScopeChange}
         pullQuery={pullFromSalesOrderQuery.pullQuery}
-        okText={t('common.next')}
+        okText={pullFromSalesOrderAction.targetLabel}
       />
 
       <UniPullQueryModal<SalesInvoicePullCandidate>
         open={pullFromSalesDeliveryQuery.open}
         title={pullFromSalesDeliveryAction.label}
         onCancel={pullFromSalesDeliveryQuery.closeModal}
-        onOk={() => {
-          void pullFromSalesDeliveryQuery.handleConfirm();
-        }}
+        onOk={pullFromSalesDeliveryQuery.handleConfirm}
+        zIndex={pullQueryModalZIndex}
         rowKey="id"
         columns={pullTableColumns}
         dataSource={pullFromSalesDeliveryQuery.dataSource}
@@ -1240,16 +1345,15 @@ const SalesInvoicesPage: React.FC = () => {
         scope={pullFromSalesDeliveryQuery.scope}
         onScopeChange={pullFromSalesDeliveryQuery.handleScopeChange}
         pullQuery={pullFromSalesDeliveryQuery.pullQuery}
-        okText={t('common.next')}
+        okText={pullFromSalesDeliveryAction.targetLabel}
       />
 
       <UniPullQueryModal<SalesInvoicePullCandidate>
         open={pullFromReceivableQuery.open}
         title={pullFromReceivableAction.label}
         onCancel={pullFromReceivableQuery.closeModal}
-        onOk={() => {
-          void pullFromReceivableQuery.handleConfirm();
-        }}
+        onOk={pullFromReceivableQuery.handleConfirm}
+        zIndex={pullQueryModalZIndex}
         rowKey="id"
         columns={pullTableColumns}
         dataSource={pullFromReceivableQuery.dataSource}
@@ -1274,20 +1378,15 @@ const SalesInvoicesPage: React.FC = () => {
         scope={pullFromReceivableQuery.scope}
         onScopeChange={pullFromReceivableQuery.handleScopeChange}
         pullQuery={pullFromReceivableQuery.pullQuery}
-        okText={t('common.next')}
+        okText={pullFromReceivableAction.targetLabel}
       />
 
       <Modal
-        title={
-          pullPreviewKind === 'sales_delivery'
-            ? pullFromSalesDeliveryAction.label
-            : pullPreviewKind === 'receivable'
-              ? pullFromReceivableAction.label
-              : pullFromSalesOrderAction.label
-        }
+        title={t(`${P}.pullFormTitle`)}
         open={pullPreviewOpen}
         destroyOnHidden
-        width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
+        width={MODAL_CONFIG.STANDARD_WIDTH}
+        zIndex={pullPreviewZIndex}
         onCancel={resetPullPreview}
         okText={pullPreviewTargetLabel}
         cancelText={t('common.cancel')}
@@ -1296,74 +1395,10 @@ const SalesInvoicesPage: React.FC = () => {
           void handlePullPreviewOk();
         }}
         okButtonProps={{
-          disabled:
-            pullPreviewLoading ||
-            !pullPreviewData ||
-            !!pullPreviewData?.has_blocking_issues ||
-            pullPreviewMaxPush <= 0,
+          disabled: !pullPreviewData || pullPreviewMaxPush <= 0,
         }}
       >
-        {pullPreviewLoading ? (
-          <div style={{ minHeight: 120, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-            <Spin />
-            <div style={{ color: 'var(--ant-color-primary)' }}>{t('app.kuaizhizao.salesOrder.loadingPreview')}</div>
-          </div>
-        ) : pullPreviewData ? (
-          <div>
-            <p style={{ marginBottom: 12, fontWeight: 500 }}>{pullPreviewData.summary}</p>
-            {pullPreviewData.has_blocking_issues && pullPreviewData.blocking_reason ? (
-              <Alert
-                type="warning"
-                showIcon
-                style={{ marginBottom: 12 }}
-                title={
-                  salesInvoiceCapabilityReasonMessage(pullPreviewData.blocking_reason, t)
-                  || t(`${P}.pullPreviewBlocked`)
-                }
-              />
-            ) : null}
-            {pullPreviewData.items?.length > 0 ? (
-              <Table
-                size="small"
-                dataSource={pullPreviewData.items}
-                rowKey={(row) => String(row.item_id)}
-                pagination={false}
-                scroll={{ x: 720 }}
-                columns={[
-                  { title: t(`${P}.pull.col.sourceCode`), dataIndex: 'source_code', width: 140, ellipsis: true },
-                  { title: t('app.kuaicaiwu.common.customer'), dataIndex: 'customer_name', width: 160, ellipsis: true },
-                  {
-                    title: t(`${P}.pull.col.docAmount`),
-                    dataIndex: 'quantity',
-                    width: 120,
-                    align: 'right',
-                    render: (v: number) => formatPullMoney(v),
-                  },
-                  {
-                    title: t(`${P}.pull.col.invoicedAmount`),
-                    dataIndex: 'pushed_quantity',
-                    width: 120,
-                    align: 'right',
-                    render: (v: number) => formatPullMoney(v),
-                  },
-                  {
-                    title: t(`${P}.pull.col.invoiceableAmount`),
-                    dataIndex: 'max_push_quantity',
-                    width: 120,
-                    align: 'right',
-                    render: (v: number) => formatPullMoney(v),
-                  },
-                ]}
-              />
-            ) : (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('app.kuaizhizao.purchaseReturn.pull.previewNoLines')} />
-            )}
-            {pullPreviewData.tip ? (
-              <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 16 }}>
-                {pullPreviewData.tip}
-              </Typography.Paragraph>
-            ) : null}
-            {!pullPreviewData.has_blocking_issues && pullPreviewMaxPush > 0 ? (
+        {pullPreviewData ? (
               <ProForm
                 key={`pull-sales-invoice-${pullPreviewKind}-${pullPreviewSourceId}`}
                 form={pullForm}
@@ -1510,8 +1545,6 @@ const SalesInvoicesPage: React.FC = () => {
                 ) : null}
                 <DocumentAttachmentsField category="sales_invoice_attachments" />
               </ProForm>
-            ) : null}
-          </div>
         ) : null}
       </Modal>
 

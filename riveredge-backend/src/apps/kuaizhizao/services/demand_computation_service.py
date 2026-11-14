@@ -47,6 +47,7 @@ from apps.kuaizhizao.utils.material_source_helper import (
     expand_bom_with_source_control,
     explode_bom_one_level_for_mrp,
     resolve_computation_item_source_config,
+    resolve_default_supplier_id_from_material,
     resolve_default_supplier_id_from_source_config,
     SOURCE_TYPE_MAKE,
     SOURCE_TYPE_BUY,
@@ -6282,8 +6283,11 @@ class DemandComputationService(AppBaseService):
                 continue
             remaining = remaining_by_material.get(mid, 0.0)
             pushed_qty = self._purchase_pushed_qty_for_material(mid, suggested, exclusions)
-            sc = resolve_computation_item_source_config(item.material_source_config)
-            supplier_id = sc.get("default_supplier_id")
+            supplier_id = resolve_default_supplier_id_from_source_config(
+                item.material_source_config
+            )
+            if not supplier_id and material:
+                supplier_id = resolve_default_supplier_id_from_material(material)
             if push_as_confirm and not supplier_id and remaining > 0:
                 skipped_without_supplier += 1
             material = material_by_id.get(mid)
@@ -7038,9 +7042,11 @@ class DemandComputationService(AppBaseService):
             supplier_code = getattr(supplier, "code", None) or str(outsource_supplier_id)
             supplier_name = getattr(supplier, "name", None) or mc.get("outsource_supplier_name", "待指定")
             
+            from apps.kuaizhizao.utils.document_amount_write import line_total_qty_unit_price
+
             quantity = item.suggested_work_order_quantity or Decimal("0")
             unit_price = Decimal(str(mc.get("outsource_price") or 0))
-            total_amount = quantity * unit_price
+            total_amount = line_total_qty_unit_price(quantity, unit_price)
             
             schedule_direction = normalize_schedule_direction(
                 (computation.computation_params or {}).get("schedule_direction")

@@ -179,6 +179,162 @@ def patch_purchase_requisition_print_line_no(schema: dict) -> bool:
     return changed
 
 
+_OTHER_EXPENSE_DETAIL_COLUMN_KEYS = (
+    "line_no",
+    "category_name",
+    "description",
+    "amount",
+    "payee_name",
+)
+_OTHER_EXPENSE_DETAIL_COLUMN_KEYS_LEGACY = (
+    "line_no",
+    "category_name",
+    "amount",
+    "payee_name",
+    "description",
+)
+
+
+def patch_other_expense_print_detail_columns(schema: dict) -> bool:
+    """其他费用支出明细：摘要列置于金额前（仅升级旧版预置列序）。"""
+    changed = False
+
+    def visit(block: dict) -> None:
+        nonlocal changed
+        if block.get("type") != "detail_table":
+            return
+        if str(block.get("collection") or "items") != "items":
+            return
+        columns = block.get("columns")
+        if not isinstance(columns, list):
+            return
+        keys = [str(c.get("key") or "") for c in columns if isinstance(c, dict)]
+        if keys == list(_OTHER_EXPENSE_DETAIL_COLUMN_KEYS):
+            return
+        if keys != list(_OTHER_EXPENSE_DETAIL_COLUMN_KEYS_LEGACY):
+            return
+        by_key = {str(c.get("key") or ""): c for c in columns if isinstance(c, dict)}
+        block["columns"] = [dict(by_key[k]) for k in _OTHER_EXPENSE_DETAIL_COLUMN_KEYS]
+        changed = True
+
+    def walk(blocks: object) -> None:
+        if not isinstance(blocks, list):
+            return
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            visit(block)
+            walk(block.get("blocks"))
+            cols = block.get("cols")
+            if isinstance(cols, list):
+                for col in cols:
+                    if isinstance(col, dict):
+                        walk(col.get("blocks"))
+
+    walk(schema.get("blocks"))
+    return changed
+
+
+def _schema_tree_field_keys(nodes: object) -> set[str]:
+    keys: set[str] = set()
+
+    def walk(blocks: object) -> None:
+        if not isinstance(blocks, list):
+            return
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "field":
+                key = str(block.get("key") or "").strip()
+                if key:
+                    keys.add(key)
+            walk(block.get("blocks"))
+            cols = block.get("cols")
+            if isinstance(cols, list):
+                for col in cols:
+                    if isinstance(col, dict):
+                        walk(col.get("blocks"))
+
+    walk(nodes)
+    return keys
+
+
+def patch_other_expense_print_basic_fields(schema: dict) -> bool:
+    """其他费用支出基本信息：补往来收款户名、开户行、账号。"""
+    required = {
+        "counterparty_account_name",
+        "counterparty_bank_name",
+        "counterparty_bank_account",
+    }
+    all_keys = _schema_tree_field_keys(schema.get("blocks"))
+    if required.issubset(all_keys):
+        return False
+    if "counterparty_name" not in all_keys:
+        return False
+    from apps.kuaizhizao.print.designer_presets import DOCUMENT_LAYOUTS, _info_columns
+
+    layout = DOCUMENT_LAYOUTS.get("other_expense")
+    if not layout:
+        return False
+    new_col = _info_columns(layout.info_items)
+    blocks = schema.get("blocks")
+    if not isinstance(blocks, list):
+        return False
+    for index, block in enumerate(blocks):
+        if not isinstance(block, dict) or block.get("type") != "columns":
+            continue
+        col_keys = _schema_tree_field_keys(block.get("cols"))
+        if "counterparty_name" in col_keys:
+            blocks[index] = new_col
+            return True
+    return False
+
+
+async def upgrade_other_expense_print_detail_columns(tenant_id: int) -> int:
+    """已落地的其他费用支出打印模板：明细列序与基本信息字段升级。"""
+    from apps.kuaizhizao.print.red_voucher_presets import recompile_designer_schema
+
+    upgraded = 0
+    templates = await PrintTemplate.filter(
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+        config__contains={"document_type": "other_expense"},
+    ).all()
+    for tpl in templates:
+        config_raw = tpl.config
+        if not isinstance(config_raw, dict):
+            continue
+        schema = config_raw.get("designer_schema")
+        if not isinstance(schema, dict):
+            continue
+        schema_copy = copy.deepcopy(schema)
+        changed = patch_other_expense_print_detail_columns(schema_copy)
+        changed = patch_other_expense_print_basic_fields(schema_copy) or changed
+        if not changed:
+            continue
+        try:
+            tpl.content = recompile_designer_schema(schema_copy)
+        except Exception as e:
+            logger.warning(
+                "编译其他费用支出打印模板失败 tenant={} code={}: {}",
+                tenant_id,
+                tpl.code,
+                e,
+            )
+            continue
+        next_config = dict(config_raw)
+        next_config["designer_schema"] = schema_copy
+        tpl.config = next_config
+        await tpl.save()
+        upgraded += 1
+        logger.info(
+            "其他费用支出打印模板已升级 tenant={} code={}",
+            tenant_id,
+            tpl.code,
+        )
+    return upgraded
+
+
 async def upgrade_purchase_requisition_print_line_no(tenant_id: int) -> int:
     """已落地的采购申请打印模板补行号列，并重编译版式。"""
     from apps.kuaizhizao.print.red_voucher_presets import recompile_designer_schema
@@ -239,6 +395,10 @@ def _set_style_font_size(block: dict, font_size: str) -> bool:
     return True
 
 
+_PAYMENT_PRINT_HEADER_FIELDS: tuple[tuple[str, str], ...] = (
+    ("department_name", "申请部门"),
+)
+
 _PO_PRINT_HEADER_FIELDS: tuple[tuple[str, str], ...] = (
     ("department_name", "申请部门"),
     ("settlement_terms", "供应商结算方式"),
@@ -246,8 +406,13 @@ _PO_PRINT_HEADER_FIELDS: tuple[tuple[str, str], ...] = (
 )
 
 
-def patch_purchase_order_print_basic_info_fields(schema: dict) -> bool:
-    """采购订单基本信息补申请部门、供应商结算方式、付款周期。"""
+def _patch_print_basic_info_fields(
+    schema: dict,
+    fields: tuple[tuple[str, str], ...],
+    *,
+    field_id_prefix: str,
+) -> bool:
+    """在基本信息 columns 中补缺失字段。"""
     changed = False
 
     def find_info_columns_blocks(blocks: object) -> list | None:
@@ -288,11 +453,10 @@ def patch_purchase_order_print_basic_info_fields(schema: dict) -> bool:
                 if key:
                     existing_keys.add(key)
 
-    missing = [(k, label) for k, label in _PO_PRINT_HEADER_FIELDS if k not in existing_keys]
+    missing = [(k, label) for k, label in fields if k not in existing_keys]
     if not missing:
         return False
 
-    # 轮询写入各列，保持两列栅格大致均衡
     for index, (key, label) in enumerate(missing):
         target = cols[index % len(cols)]
         if not isinstance(target, dict):
@@ -303,7 +467,7 @@ def patch_purchase_order_print_basic_info_fields(schema: dict) -> bool:
             target["blocks"] = blocks
         blocks.append(
             {
-                "id": f"po-field-{key}",
+                "id": f"{field_id_prefix}-{key}",
                 "type": "field",
                 "key": key,
                 "label": label,
@@ -313,6 +477,24 @@ def patch_purchase_order_print_basic_info_fields(schema: dict) -> bool:
         )
         changed = True
     return changed
+
+
+def patch_payment_application_print_department_field(schema: dict) -> bool:
+    """付款申请基本信息补申请部门。"""
+    return _patch_print_basic_info_fields(
+        schema,
+        _PAYMENT_PRINT_HEADER_FIELDS,
+        field_id_prefix="pa-field",
+    )
+
+
+def patch_purchase_order_print_basic_info_fields(schema: dict) -> bool:
+    """采购订单基本信息补申请部门、供应商结算方式、付款周期。"""
+    return _patch_print_basic_info_fields(
+        schema,
+        _PO_PRINT_HEADER_FIELDS,
+        field_id_prefix="po-field",
+    )
 
 
 def patch_purchase_order_print_header_and_type(schema: dict) -> bool:
@@ -491,6 +673,30 @@ def patch_purchase_order_print_tax_inclusive_amount(schema: dict) -> bool:
                     {
                         "key": "tax_inclusive_amount",
                         "label": "含税金额",
+                        "type": "number",
+                        "precision": 2,
+                    },
+                )
+                changed = True
+
+            if not any(
+                isinstance(col, dict) and col.get("key") == "tax_exclusive_amount"
+                for col in next_columns
+            ):
+                insert_at = next(
+                    (
+                        index
+                        for index, col in enumerate(next_columns)
+                        if isinstance(col, dict)
+                        and col.get("key") == "tax_inclusive_amount"
+                    ),
+                    len(next_columns),
+                )
+                next_columns.insert(
+                    insert_at,
+                    {
+                        "key": "tax_exclusive_amount",
+                        "label": "不含税金额",
                         "type": "number",
                         "precision": 2,
                     },
@@ -996,7 +1202,8 @@ async def upgrade_payment_application_print_template(tenant_id: int) -> int:
         schema_copy = copy.deepcopy(schema)
         layout_changed = patch_document_header_site_name_layout(schema_copy)
         detail_changed = patch_payment_application_print_po_detail(schema_copy)
-        if not layout_changed and not detail_changed:
+        dept_changed = patch_payment_application_print_department_field(schema_copy)
+        if not layout_changed and not detail_changed and not dept_changed:
             continue
         try:
             tpl.content = recompile_designer_schema(schema_copy)
@@ -1233,6 +1440,10 @@ async def load_kuaizhizao_print_template_presets(tenant_id: int) -> int:
         created += await upgrade_purchase_requisition_print_line_no(tenant_id)
     except Exception as e:
         logger.warning("升级采购申请打印行号失败 tenant={}: {}", tenant_id, e)
+    try:
+        created += await upgrade_other_expense_print_detail_columns(tenant_id)
+    except Exception as e:
+        logger.warning("升级其他费用支出打印明细列序失败 tenant={}: {}", tenant_id, e)
     try:
         created += await upgrade_payment_application_print_template(tenant_id)
     except Exception as e:

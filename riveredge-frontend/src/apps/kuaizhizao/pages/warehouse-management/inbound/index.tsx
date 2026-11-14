@@ -107,7 +107,16 @@ import {
 } from '../shared/warehouseTrackingFlags';
 import { buildKuaizhizaoPullCreateMenuItems } from '../../../constants/documentActionRegistry';
 import { customerMaterialRegistrationApi } from '../../../services/customer-material-registration';
-import { formatBusinessDateOnly, formatQuantity } from '../../../../../utils/format';
+import { formatBusinessDateOnly, formatQuantity, todaySiteDateString } from '../../../../../utils/format';
+import {
+  enrichInboundHubOrdersForExport,
+  exportWarehouseDocLinesXlsx,
+  fetchAllPaged,
+  filterWarehouseFlatRowsByExportKeys,
+  flattenInboundHubForExport,
+  isWarehouseFlatExportRow,
+  resolveWarehouseListExportHeaders,
+} from '../shared/warehouseDocListExport';
 import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { renderWarehouseLineQuantity, renderWarehouseHeaderQuantity } from '../shared/warehouseListQuantity';
 import { formatApiErrorDetail } from '../../../../../services/api';
@@ -2455,6 +2464,78 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             noun: t('app.kuaizhizao.warehouseInbound.title'),
           })
         }
+        showExportButton
+        onExport={async (type, keys, pageData) => {
+          try {
+            const loadAll = async () => {
+              const typeFilter = receiptTypeFilterRef.current;
+              const searchFormValues = searchFormRef.current?.getFieldsValue?.() ?? {};
+              const listParams = resolveInboundHubListParams(
+                {
+                  ...(searchFormValues as Record<string, unknown>),
+                  receipt_type: typeFilter === 'all' ? undefined : typeFilter,
+                  hub_scoped_receipt_types: hubScopedReceiptTypes?.length
+                    ? [...hubScopedReceiptTypes]
+                    : undefined,
+                },
+                undefined,
+              );
+              return fetchAllPaged(async (current, pageSize) => {
+                const result = await fetchInboundHubList(
+                  { current, pageSize, ...listParams },
+                  {
+                    enrichPurchaseReceiptRecordsWithCustomFields,
+                    enrichFinishedGoodsReceiptRecordsWithCustomFields,
+                    enrichSemiFinishedGoodsReceiptRecordsWithCustomFields,
+                    enrichProductionReturnRecordsWithCustomFields,
+                  },
+                  currentUser,
+                );
+                const filtered = filterInboundHubRowsByDeepLink(result.data, inboundDeepLinkRef.current);
+                return {
+                  data: filtered,
+                  total: inboundDeepLinkRef.current ? filtered.length : result.total,
+                };
+              });
+            };
+            const headers = await resolveWarehouseListExportHeaders(
+              type,
+              keys,
+              pageData as InboundOrder[] | undefined,
+              listRowsRef.current,
+              loadAll,
+            );
+            if (headers.length === 0) {
+              messageApi.warning(t('common.exportNoData'));
+              return;
+            }
+            const enriched = await enrichInboundHubOrdersForExport(headers);
+            let flatRows = flattenInboundHubForExport(enriched);
+            if (type === 'currentPage' && pageData?.length) {
+              const first = pageData[0] as Record<string, unknown>;
+              if (isWarehouseFlatExportRow(first)) {
+                flatRows = pageData as Array<Record<string, unknown>>;
+              }
+            }
+            if (type === 'selected' && keys?.length) {
+              flatRows = filterWarehouseFlatRowsByExportKeys(flatRows, keys);
+            }
+            const exportCtx = {
+              t,
+              sheetName: t('app.kuaizhizao.warehouseInbound.title'),
+              includeDocTypeColumn: true,
+              direction: 'inbound' as const,
+            };
+            await exportWarehouseDocLinesXlsx(
+              flatRows,
+              `inbound-doc-lines-${todaySiteDateString()}.xlsx`,
+              exportCtx,
+            );
+            messageApi.success(t('common.exportSuccess', { count: flatRows.length }));
+          } catch (error: unknown) {
+            messageApi.error((error as { message?: string })?.message || t('common.exportFailed'));
+          }
+        }}
         request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
           try {
             const typeFilter = receiptTypeFilterRef.current;

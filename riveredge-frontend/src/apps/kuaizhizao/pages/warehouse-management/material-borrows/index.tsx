@@ -84,7 +84,13 @@ import {
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import { fetchAllListItems } from '../../../../../utils/fetchAllListPages';
-import { downloadRecordsAsXlsx } from '../../../../../utils/exportRecordsXlsx';
+import {
+  enrichStandaloneDocsWithDetail,
+  exportWarehouseDocLinesXlsx,
+  filterWarehouseFlatRowsByExportKeys,
+  flattenStandaloneWarehouseDocsForExport,
+  resolveWarehouseListExportHeaders,
+} from '../shared/warehouseDocListExport';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { useCustomFields } from '../../../../../hooks/useCustomFields';
 import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
@@ -914,23 +920,52 @@ const MaterialBorrowsPage: React.FC = () => {
           showExportButton
           onExport={async (type, keys, pageData) => {
             try {
-              let items = (type === 'currentPage' ? (pageData ?? []) : await fetchAllListItems((p) => warehouseApi.materialBorrow.list(p)));
-              if (type === 'currentPage' && pageData?.length) {
-                items = pageData;
-              } else if (type === 'selected' && keys?.length) {
-                items = rawData.filter((d: MaterialBorrow) => d.id != null && keys.map(String).includes(String(d.id)));
-              }
-              if (items.length === 0) {
+              const loadAll = async () => {
+                const listParams = resolveWarehouseDocListParams({}, undefined, {
+                  docDateParamPrefix: 'borrow',
+                });
+                const rows = await fetchAllListItems((p) =>
+                  warehouseApi.materialBorrow.list({ ...listParams, ...p }),
+                );
+                return enrichMaterialBorrowRecordsWithCustomFields(rows);
+              };
+              const headers = await resolveWarehouseListExportHeaders(
+                type,
+                keys,
+                pageData as MaterialBorrow[] | undefined,
+                listRowsRef.current,
+                loadAll,
+              );
+              if (headers.length === 0) {
                 messageApi.warning(t('common.exportNoData'));
                 return;
               }
-              await downloadRecordsAsXlsx(
-                items as Array<Record<string, unknown>>,
-                `material-borrows-${todaySiteDateString()}.xlsx`,
+              const enriched = await enrichStandaloneDocsWithDetail(headers, (id) =>
+                warehouseApi.materialBorrow.get(String(id)),
               );
-              messageApi.success(t('app.kuaizhizao.materialBorrow.msg.exportSuccess', { count: items.length }));
-            } catch (error: any) {
-              messageApi.error(error?.message || t('common.exportFailed'));
+              let flatRows = flattenStandaloneWarehouseDocsForExport(enriched, {
+                docCodeField: 'borrow_code',
+                docTypeLabel: t('app.kuaizhizao.warehouseOutbound.type.materialBorrow'),
+                partnerField: 'borrower_name',
+                dateFields: ['borrow_time'],
+                operatorFields: ['borrower_name'],
+              });
+              if (type === 'selected' && keys?.length) {
+                flatRows = filterWarehouseFlatRowsByExportKeys(flatRows, keys);
+              }
+              await exportWarehouseDocLinesXlsx(
+                flatRows,
+                `material-borrow-lines-${todaySiteDateString()}.xlsx`,
+                {
+                  t,
+                  sheetName: t('app.kuaizhizao.materialBorrow.title'),
+                  includeDocTypeColumn: false,
+                  direction: 'standalone',
+                },
+              );
+              messageApi.success(t('common.exportSuccess', { count: flatRows.length }));
+            } catch (error: unknown) {
+              messageApi.error((error as { message?: string })?.message || t('common.exportFailed'));
             }
           }}
           showSyncButton

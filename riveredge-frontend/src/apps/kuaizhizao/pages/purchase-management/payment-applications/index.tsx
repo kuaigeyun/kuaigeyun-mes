@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ActionType, ProColumns, ProFormInstance } from '@ant-design/pro-components';
 import {
   ModalForm,
+  ProForm,
   ProFormDatePicker,
   ProFormDependency,
   ProFormDigit,
@@ -27,10 +28,12 @@ import {
   Row,
   Select,
   Space,
+  Spin,
   Table,
   Typography,
 } from 'antd';
-import { PlusOutlined, PrinterOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, PlusOutlined, PrinterOutlined } from '@ant-design/icons';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { TFunction } from 'i18next';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import { buildUniPushMenuItems, buildUniPushToolbarDisabledReason, UniPushToolbarButton } from '../../../../../components/uni-push';
@@ -56,10 +59,14 @@ import {
   ListPageTemplate,
   DetailDrawerTemplate,
   DetailDrawerLinesScroll,
-  FormModalTemplate,
   DRAWER_CONFIG,
   MODAL_CONFIG,
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
 } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import {
   UniBatchMenuButton,
   UniCapabilityBatchButton,
@@ -84,11 +91,17 @@ import {
 } from '../../../utils/documentAttachments';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
 import { MarkerTag } from '../../../../../constants/statusBadges';
-import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
+import {
+  UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+  UNI_TABLE_PAYMENT_SETTLEMENT_COLUMN_DEFAULTS,
+} from '../../../../../utils/uniTableLayoutColumns';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
-import { financeDocCodePartnerSearchColumns } from '../../../utils/financeListCore';
+import {
+  financeDocCodePartnerSearchColumns,
+  resolvePaymentApplicationListParams,
+} from '../../../utils/financeListCore';
 import {
   assertBankAccountForPaymentMethod,
   BANK_TRANSFER_PAYMENT_METHOD,
@@ -148,8 +161,20 @@ import {
   type PaymentApplicationPurchaseOrderSource,
 } from '../../../services/payment-application';
 import { getPurchaseOrder, type PurchaseOrderItem } from '../../../services/purchase';
+import {
+  PurchaseDepartmentFormField,
+  resolvePurchaseDepartmentPayload,
+  usePurchaseDepartmentOptions,
+} from '../shared/PurchaseDepartmentFormField';
+import { resolvePaymentApplicationSettlementDisplay } from './paymentApplicationListStatus';
 
 const RESOURCE = 'kuaizhizao:payment-application';
+
+/** 搜索行钉住 Tab：审批阶段 + 付款状态 */
+const PAYMENT_APPLICATION_PINNED_TABS_FIELDS = ['approvalPhase', 'paymentSettlement'] as const;
+const PAYMENT_APPLICATION_LIST_PATH = '/apps/kuaizhizao/purchase-management/payment-applications';
+const PAYMENT_APPLICATION_CREATE_PATH = `${PAYMENT_APPLICATION_LIST_PATH}/new`;
+const paymentApplicationEditPath = (id: number) => `${PAYMENT_APPLICATION_LIST_PATH}/${id}/edit`;
 
 /** 详情明细列宽：来源类型最长「其他费用支出」，来源单号按采购单号整段展示 */
 const PAYMENT_APPLICATION_DETAIL_LINE_WIDTH = {
@@ -424,6 +449,16 @@ function resolvePaymentApplicationLinkedDocType(sourceType: string): string {
 
 const PaymentApplicationsPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isCreatePage = location.pathname.endsWith('/payment-applications/new');
+  const editRouteMatch = location.pathname.match(/\/payment-applications\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isFormPage = isCreatePage || isEditPage;
+  const leavePaymentApplicationFormPage = useLeaveFormTab(PAYMENT_APPLICATION_LIST_PATH);
+  const formPageInitKeyRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
   const { message: messageApi } = App.useApp();
   const linkedDetail = useLinkedDocumentDetail();
   const [pullPayableOpen, setPullPayableOpen] = useState(false);
@@ -441,6 +476,33 @@ const PaymentApplicationsPage: React.FC = () => {
     onOpenPayablePull: () => setPullPayableOpen(true),
   });
   const perms = useResourcePermissions(RESOURCE);
+  const {
+    options: departmentOptions,
+    loading: departmentOptionsLoading,
+    resolveName: resolveDepartmentName,
+  } = usePurchaseDepartmentOptions();
+  const paymentApplicationApprovalPhaseEnum = useMemo(
+    () =>
+      ({
+        draft: { text: t('app.kuaizhizao.paymentApplication.approvalPhase.draft') },
+        submitted: { text: t('app.kuaizhizao.paymentApplication.approvalPhase.submitted') },
+        pending_review: {
+          text: t('app.kuaizhizao.paymentApplication.approvalPhase.pendingReview'),
+        },
+        approved: { text: t('app.kuaizhizao.paymentApplication.approvalPhase.approved') },
+        rejected: { text: t('app.kuaizhizao.paymentApplication.approvalPhase.rejected') },
+      }) as const,
+    [t],
+  );
+  const paymentApplicationSettlementEnum = useMemo(
+    () =>
+      ({
+        unpaid: { text: t('app.kuaizhizao.paymentApplication.settlement.unpaid') },
+        partial: { text: t('app.kuaizhizao.paymentApplication.settlement.partial') },
+        paid: { text: t('app.kuaizhizao.paymentApplication.settlement.paid') },
+      }) as const,
+    [t],
+  );
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const auditEnabled = useAuditRequired('payment_application', true);
   const paymentApplicationAuditColumn = useMemo(
@@ -618,7 +680,6 @@ const PaymentApplicationsPage: React.FC = () => {
   const [poLinePreviewByOrderId, setPoLinePreviewByOrderId] = useState<
     Record<number, DocumentLineMaterialPreviewItem[]>
   >({});
-  const [editOpen, setEditOpen] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
   const [editingStatus, setEditingStatus] = useState<string | null>(null);
   const commitAfterSaveRef = useRef(false);
@@ -633,7 +694,7 @@ const PaymentApplicationsPage: React.FC = () => {
     [],
   );
   const formLinePull = usePaymentApplicationFormLinePull({ formRef, getApplicationKind });
-  /** 编辑打开前缓存初值，等 Modal 挂载后再写入（禁止在 setEditOpen 前 setFieldsValue） */
+  /** 复制新建：在 Tab 表单页挂载前缓存初值，由 initPaymentApplicationCreateForm 写入 */
   const pendingEditValuesRef = useRef<Record<string, unknown> | null>(null);
   const [supplierOptions, setSupplierOptions] = useState<Array<{ id: number; name: string }>>([]);
   const [payableOptions, setPayableOptions] = useState<
@@ -742,45 +803,110 @@ const PaymentApplicationsPage: React.FC = () => {
     };
   }, [detailOpen, detail?.id, detail?.items, detail?.purchaseOrderSources]);
 
+  const loadPaymentApplicationEditForm = useCallback(
+    async (id: number) => {
+      setFormPageLoading(true);
+      try {
+        const full = await getPaymentApplication(id);
+        const suppliers = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.paymentApplication);
+        setSupplierOptions(suppliers.map((s) => ({ id: s.id, name: s.name })));
+        setEditId(full.id);
+        setEditingStatus(full.status ?? null);
+        const formItems = await buildPaymentApplicationEditFormItems(
+          full.applicationKind,
+          full.items ?? [],
+        );
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          supplierId: full.supplierId,
+          department_id: full.departmentId,
+          applicationDate: coerceFormDate(full.applicationDate) ?? dayjs(),
+          expectedPaymentDate: coerceFormDate(full.expectedPaymentDate),
+          paymentMethod: full.paymentMethod || BANK_TRANSFER_PAYMENT_METHOD,
+          advancePayeeId: full.advancePayeeId,
+          applicationKind: formApplicationKind(full.applicationKind),
+          invoiceStatus: full.invoiceStatus,
+          supplierAccountName: full.supplierAccountName,
+          supplierBankName: full.supplierBankName,
+          supplierBankAccount: full.supplierBankAccount,
+          notes: full.notes,
+          requirePaymentVoucher: Boolean(full.requirePaymentVoucher),
+          attachments: mapAttachmentsToUploadList(
+            full.attachments as Parameters<typeof mapAttachmentsToUploadList>[0],
+          ),
+          headerRequestAmount: full.totalRequestAmount,
+          items: formItems,
+        });
+        await onSupplierChange(Number(full.supplierId), { silentEmpty: true });
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t('common.loadFailed')));
+        leavePaymentApplicationFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    },
+    [leavePaymentApplicationFormPage, messageApi, onSupplierChange, t],
+  );
+
   const openEdit = useCallback(
-    async (record: PaymentApplication) => {
+    (record: PaymentApplication) => {
       if (record.capabilities?.update?.allowed === false) {
         messageApi.warning(t('common.updateFailed'));
         return;
       }
-      const full = await getPaymentApplication(record.id);
-      const suppliers = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.paymentApplication);
-      setSupplierOptions(suppliers.map((s) => ({ id: s.id, name: s.name })));
-      setEditId(full.id);
-      setEditingStatus(full.status ?? null);
-      const formItems = await buildPaymentApplicationEditFormItems(
-        full.applicationKind,
-        full.items ?? [],
-      );
-      pendingEditValuesRef.current = {
-        supplierId: full.supplierId,
-        applicationDate: coerceFormDate(full.applicationDate) ?? dayjs(),
-        expectedPaymentDate: coerceFormDate(full.expectedPaymentDate),
-        paymentMethod: full.paymentMethod || BANK_TRANSFER_PAYMENT_METHOD,
-        advancePayeeId: full.advancePayeeId,
-        applicationKind: formApplicationKind(full.applicationKind),
-        invoiceStatus: full.invoiceStatus,
-        supplierAccountName: full.supplierAccountName,
-        supplierBankName: full.supplierBankName,
-        supplierBankAccount: full.supplierBankAccount,
-        notes: full.notes,
-        requirePaymentVoucher: Boolean(full.requirePaymentVoucher),
-        attachments: mapAttachmentsToUploadList(
-          full.attachments as Parameters<typeof mapAttachmentsToUploadList>[0],
-        ),
-        headerRequestAmount: full.totalRequestAmount,
-        items: formItems,
-      };
-      setEditOpen(true);
-      await onSupplierChange(Number(full.supplierId), { silentEmpty: true });
+      navigate(paymentApplicationEditPath(record.id));
     },
-    [messageApi, onSupplierChange, t],
+    [messageApi, navigate, t],
   );
+
+  const initPaymentApplicationCreateForm = useCallback(async () => {
+    setEditId(null);
+    setEditingStatus(null);
+    const suppliers = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.paymentApplication);
+    setSupplierOptions(suppliers.map((s) => ({ id: s.id, name: s.name })));
+    setPayableOptions([]);
+    setPayableSupplierId(null);
+    formRef.current?.resetFields();
+    const pending = pendingEditValuesRef.current;
+    if (pending) {
+      pendingEditValuesRef.current = null;
+      formRef.current?.setFieldsValue(pending);
+      const supplierId = pending.supplierId;
+      if (supplierId != null && Number(supplierId) > 0) {
+        await onSupplierChange(Number(supplierId), { silentEmpty: true });
+      }
+      return;
+    }
+    formRef.current?.setFieldsValue({
+      applicationDate: dayjs(),
+      paymentMethod: BANK_TRANSFER_PAYMENT_METHOD,
+      applicationKind: 'goods',
+      requirePaymentVoucher: false,
+      attachments: [],
+      items: [],
+    });
+  }, [onSupplierChange]);
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitKeyRef.current = null;
+      return;
+    }
+    const initKey = isCreatePage ? 'create' : `edit-${editRouteId}`;
+    if (formPageInitKeyRef.current === initKey) return;
+    formPageInitKeyRef.current = initKey;
+    if (isCreatePage) {
+      void initPaymentApplicationCreateForm();
+    } else if (editRouteId != null) {
+      void loadPaymentApplicationEditForm(editRouteId);
+    }
+  }, [
+    editRouteId,
+    initPaymentApplicationCreateForm,
+    isCreatePage,
+    isFormPage,
+    loadPaymentApplicationEditForm,
+  ]);
 
   const executeDeleteOne = useCallback(
     async (row: PaymentApplication) => {
@@ -922,14 +1048,25 @@ const PaymentApplicationsPage: React.FC = () => {
           ...buildDocumentAuditColumns<PaymentApplication>(t),
           ...(paymentApplicationAuditColumn ? [paymentApplicationAuditColumn] : []),
           {
-            title: t('app.kuaizhizao.paymentApplication.status'),
-            key: 'lifecycle',
-            dataIndex: 'status',
+            title: t('app.kuaizhizao.paymentApplication.col.approvalStatus'),
+            key: 'approval_phase',
+            dataIndex: 'approvalPhase',
+            hideInTable: true,
+            valueType: 'select',
+            valueEnum: paymentApplicationApprovalPhaseEnum,
+          },
+          {
+            title: t('app.kuaizhizao.paymentApplication.col.paymentSettlement'),
+            key: 'payment_settlement',
+            dataIndex: 'paymentSettlement',
+            ...UNI_TABLE_PAYMENT_SETTLEMENT_COLUMN_DEFAULTS,
             fixed: 'right',
-            hideInSearch: true,
+            valueType: 'select',
+            valueEnum: paymentApplicationSettlementEnum,
             render: (_, r) => {
-              const raw = String(r.status ?? '');
-              return renderDocumentStatusTag(getStatusLabel(raw), raw);
+              const settlement = resolvePaymentApplicationSettlementDisplay(r);
+              if (!settlement) return '—';
+              return renderDocumentStatusTag(settlement.label, settlement.raw);
             },
           },
           {
@@ -959,20 +1096,17 @@ const PaymentApplicationsPage: React.FC = () => {
       openDetail,
       openEdit,
       paymentApplicationAuditColumn,
+      paymentApplicationApprovalPhaseEnum,
+      paymentApplicationSettlementEnum,
       perms.canRead,
       perms.canUpdate,
       t,
     ],
   );
 
-  const openCreate = async () => {
-    const suppliers = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.paymentApplication);
-    setSupplierOptions(suppliers.map((s) => ({ id: s.id, name: s.name })));
-    setEditId(null);
-    setEditingStatus(null);
-    setPayableOptions([]);
-    setPayableSupplierId(null);
-    setEditOpen(true);
+  const openCreate = () => {
+    pendingEditValuesRef.current = null;
+    navigate(PAYMENT_APPLICATION_CREATE_PATH);
   };
 
   const handleBatchDelete = async (keys: React.Key[]) => {
@@ -1038,9 +1172,15 @@ const PaymentApplicationsPage: React.FC = () => {
     const employeeAdvance = isEmployeeAdvancePaymentMethod(values.paymentMethod);
     const hidePayeeAccount = hidesSupplierPayeeAccount(values.paymentMethod);
     const applicationKind = formApplicationKind(values.applicationKind);
+    const deptPayload = resolvePurchaseDepartmentPayload(
+      values.department_id,
+      resolveDepartmentName,
+    );
     const payload = {
       supplierId: values.supplierId,
       supplierName: supplier?.name ?? values.supplierName,
+      departmentId: deptPayload.department_id,
+      departmentName: deptPayload.department_name,
       applicationKind,
       applicationDate: toApiDateString(values.applicationDate),
       expectedPaymentDate: toApiDateString(values.expectedPaymentDate),
@@ -1091,7 +1231,9 @@ const PaymentApplicationsPage: React.FC = () => {
       } else {
         messageApi.success(t('common.createSuccess'));
       }
-      setEditOpen(false);
+      leavePaymentApplicationFormPage();
+      setEditId(null);
+      setEditingStatus(null);
       actionRef.current?.reload();
     } finally {
       setPaymentFormBusy(false);
@@ -1099,7 +1241,8 @@ const PaymentApplicationsPage: React.FC = () => {
   };
 
   const paymentApplicationCanCommit =
-    editId == null
+    isCreatePage
+    || editId == null
     || ['', '草稿', 'draft', 'DRAFT', '已驳回', 'REJECTED', 'rejected'].includes(
       String(editingStatus || '').trim(),
     );
@@ -1146,8 +1289,6 @@ const PaymentApplicationsPage: React.FC = () => {
     }
     try {
       const full = await getPaymentApplication(row.id);
-      const suppliers = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.paymentApplication);
-      setSupplierOptions(suppliers.map((s) => ({ id: s.id, name: s.name })));
       const formItems = (await buildPaymentApplicationEditFormItems(
         full.applicationKind,
         full.items ?? [],
@@ -1159,8 +1300,6 @@ const PaymentApplicationsPage: React.FC = () => {
         quantity: line.quantity,
         materialUnit: line.materialUnit,
       }));
-      setEditId(null);
-      setEditingStatus(null);
       pendingEditValuesRef.current = {
         supplierId: full.supplierId,
         applicationDate: dayjs(),
@@ -1180,610 +1319,140 @@ const PaymentApplicationsPage: React.FC = () => {
         headerRequestAmount: full.totalRequestAmount,
         items: formItems,
       };
-      setEditOpen(true);
-      if (full.supplierId) {
-        await onSupplierChange(Number(full.supplierId), { silentEmpty: true });
-      }
+      formPageInitKeyRef.current = null;
+      navigate(PAYMENT_APPLICATION_CREATE_PATH);
     } catch (error) {
       messageApi.error(getApiErrorMessage(error, t('common.loadFailed')));
     }
   }
 
-  return (
-    <>
-      {paymentApplicationAuditModal}
-      <ListPageTemplate>
-        <UniTable<PaymentApplication>
-          actionRef={actionRef}
-          permissionResource={RESOURCE}
-          columnPersistenceId="apps.kuaizhizao.pages.purchase-management.payment-applications-width-v7"
-          headerTitle={t('app.kuaizhizao.menu.purchase-management.payment-applications')}
-          rowKey="id"
-          columns={columns}
-          showCreateButton={false}
-          toolBarRender={() => [
-            ...(perms.canCreate ? [
-              <UniPullCreateToolbar
-                key="create-payment-application-with-pull"
-                compactKey="create-payment-application-with-pull"
-                createIcon={<PlusOutlined />}
-                createLabel={t('app.kuaizhizao.paymentApplication.create')}
-                onCreate={() => void openCreate()}
-                menuItems={[
-                  ...pullCreateMenuItems,
-                  { type: 'divider', key: 'copy-selected-divider' },
-                  {
-                    key: 'copy-selected',
-                    label: t('app.kuaizhizao.paymentApplication.copySelectedCreate'),
-                    disabled: !selectedApplicationForToolbar,
-                    onClick: () => void handleCopySelectedPaymentApplication(),
-                  },
-                ]}
-              />,
-            ] : []),
-            <UniPushToolbarButton
-              key={`payment-application-push-${selectedApplicationForToolbar?.id ?? 'none'}`}
-              menuItems={toolbarPushMenuItems}
-              disabled={selectedRowKeys.length !== 1 || !selectedApplicationForToolbar}
-              disabledReason={toolbarPushDisabledReason}
-              sourceDocument={
-                selectedApplicationForToolbar?.id
-                  ? { type: 'payment_application', id: Number(selectedApplicationForToolbar.id) }
-                  : null
-              }
-              pushTargets={{ 'push-payment': 'payment' }}
-            />,
-            <UniBatchMenuButton
-              key="payment-application-submit"
-              selectedRowKeys={selectedRowKeys}
-              menuItems={paymentApplicationToolbarAuditMenus.submit}
-              buttonText={t('common.submit')}
-            />,
-            <UniBatchMenuButton
-              key="payment-application-audit"
-              selectedRowKeys={selectedRowKeys}
-              menuItems={paymentApplicationToolbarAuditMenus.audit}
-              buttonText={t('components.uniAction.audit')}
-            />,
-          ]}
-          enableRowSelection
-          selectedRowKeys={selectedRowKeys}
-          onRowSelectionChange={setSelectedRowKeys}
-          showDeleteButton={perms.canDelete}
-          deleteButtonText={t('common.delete')}
-          onDelete={handleBatchDelete}
-          deleteConfirmTitle={(count) =>
-            t('app.kuaizhizao.paymentApplication.confirmBatchDelete', { count })
-          }
-          toolBarActionsAfterDelete={[]}
-          rightToolBarActionsBeforeExport={[
-            <UniCapabilityBatchButton
-              key="payment-application-print"
-              selectedRowKeys={selectedRowKeys}
-              selectedRecords={selectedApplicationsForBatch}
-              capabilityKey="print"
-              permAllowed={perms.canPrint}
-              batchAllowed={(records, perm) =>
-                Boolean(perm) && records.some((record) => record.capabilities?.print?.allowed === true)
-              }
-              singleOnly
-              onRun={async (id) => {
-                openPrint({ documentType: 'payment_application', documentId: id });
-              }}
-              labels={{
-                single: t('components.uniAction.print'),
-                batch: t('components.uniAction.print'),
-              }}
-              icon={<PrinterOutlined />}
-              size="medium"
-            />,
-          ]}
-          showExportButton
-          onExport={async (type, keys, pageData) => {
-            try {
-              let items =
-                type === 'currentPage'
-                  ? (pageData ?? [])
-                  : await fetchAllListItems((p) => listPaymentApplications(p));
-              if (type === 'currentPage' && pageData?.length) {
-                items = pageData;
-              } else if (type === 'selected' && keys?.length) {
-                items = items.filter(
-                  (d: PaymentApplication) => d.id != null && keys.includes(d.id),
-                );
-              }
-              if (items.length === 0) {
-                messageApi.warning(t('common.noDataToExport'));
-                return;
-              }
-              await downloadRecordsAsXlsx(
-                items as Array<Record<string, unknown>>,
-                `payment-applications-${todaySiteDateString()}.xlsx`,
-              );
-              messageApi.success(t('common.exportSuccess', { count: items.length }));
-            } catch (error: any) {
-              messageApi.error(error?.message || t('common.exportFailed'));
-            }
-          }}
-          onTableDataChange={(rows) => {
-            tableRowsRef.current = rows;
-          }}
-          request={async (params) => {
-            const res = await listPaymentApplications({
-              skip: ((params.current ?? 1) - 1) * (params.pageSize ?? 20),
-              limit: params.pageSize ?? 20,
-              keyword: params.applicationCode as string,
-            });
-            return { data: res.data, success: true, total: res.total };
-          }}
-        />
-      </ListPageTemplate>
-
-      <DetailDrawerTemplate
-        open={detailOpen}
-        onClose={() => setDetailOpen(false)}
-        width={DRAWER_CONFIG.STANDARD_WIDTH}
-        title={detail?.applicationCode}
-        extra={
-          detail ? (
-            <Space>
-              {perms.canDelete && detail.capabilities?.delete?.allowed === true ? (
-                <ActionConfirmPopconfirm
-                  {...rowActionKind('delete')}
-                  title={t('app.kuaizhizao.paymentApplication.deleteTitle')}
-                  description={t('app.kuaizhizao.paymentApplication.deleteContent', {
-                    code: detail.applicationCode,
-                  })}
-                  okType="danger"
-                  onConfirm={() => executeDeleteOne(detail)}
-                >
-                  <Button {...rowActionKind('delete')} danger onClick={(e) => e.stopPropagation()}>
-                    {t('common.delete')}
-                  </Button>
-                </ActionConfirmPopconfirm>
-              ) : null}
-              <UniWorkflowActions
-                record={detail}
-                entityType="payment_application"
-                entityName={t('app.kuaizhizao.paymentApplication.entityName')}
-                statusField="status"
-                reviewStatusField="reviewStatus"
-                {...paymentApplicationWorkflowStatuses}
-                theme="default"
-                size="middle"
-                onSuccess={() => {
-                  void getPaymentApplication(detail.id).then(setDetail);
-                  actionRef.current?.reload();
-                }}
-              />
-              {detail.capabilities?.push_payment?.allowed && perms.canAction?.('push') ? (
-                <Button type="primary" onClick={openPushPaymentModal}>
-                  {t('app.kuaizhizao.paymentApplication.pushPayment')}
-                </Button>
-              ) : null}
-            </Space>
-          ) : null
-        }
-      >
-        {detail ? (
-          <>
-            <Descriptions column={2} size="small" bordered>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierName')}>
-                {detail.supplierName}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.status')}>
-                {renderDocumentStatusTag(getStatusLabel(detail.status), detail.status)}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.invoiceStatus')}>
-                {detail.invoiceStatus || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.applicantName')}>
-                {detail.applicantName || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.reviewerName')}>
-                {detail.reviewerName || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.applicationDate')}>
-                {detail.applicationDate ? formatDateBySiteSetting(detail.applicationDate) : '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.expectedPaymentDate')}>
-                {detail.expectedPaymentDate
-                  ? formatDateBySiteSetting(detail.expectedPaymentDate)
-                  : '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.totalRequestAmount')}>
-                {formatCurrencyAmount(detail.totalRequestAmount)}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.remainingAmount')}>
-                {formatCurrencyAmount(detail.remainingAmount)}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.paymentMethod')}>
-                {formatPaymentMethod(detail.paymentMethod, t)}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.applicationKind')}>
-                {formApplicationKind(detail.applicationKind) === 'prepayment'
-                  ? t('app.kuaizhizao.paymentApplication.applicationKind.prepayment')
-                  : t('app.kuaizhizao.paymentApplication.applicationKind.goods')}
-              </Descriptions.Item>
-              {isEmployeeAdvancePaymentMethod(detail.paymentMethod) ? (
-                <Descriptions.Item label={t('app.kuaicaiwu.payment.advancePayee')}>
-                  {detail.advancePayeeName || '—'}
-                </Descriptions.Item>
-              ) : null}
-              {!hidesSupplierPayeeAccount(detail.paymentMethod) ? (
-                <>
-                  <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierAccountName')}>
-                    {detail.supplierAccountName || '—'}
-                  </Descriptions.Item>
-                  <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierBankName')}>
-                    {detail.supplierBankName || '—'}
-                  </Descriptions.Item>
-                  <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierBankAccount')}>
-                    {detail.supplierBankAccount || '—'}
-                  </Descriptions.Item>
-                </>
-              ) : null}
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.notes')} span={2}>
-                {detail.notes?.trim() || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.requirePaymentVoucher')}>
-                {detail.requirePaymentVoucher ? t('common.yes') : t('common.no')}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.attachments')} span={2}>
-                {Array.isArray(detail.attachments) && detail.attachments.length > 0 ? (
-                  <Space wrap size={[8, 4]}>
-                    {detail.attachments.map((file, idx) => {
-                      const name = String(
-                        (file as { name?: string; original_name?: string }).name
-                          || (file as { original_name?: string }).original_name
-                          || (file as { uid?: string }).uid
-                          || idx + 1,
-                      );
-                      return (
-                        <Button
-                          key={String((file as { uid?: string }).uid || idx)}
-                          type="link"
-                          size="small"
-                          style={{ padding: 0, height: 'auto' }}
-                          onClick={() =>
-                            void openDocumentAttachment(
-                              file as Parameters<typeof openDocumentAttachment>[0],
-                            )
-                          }
-                        >
-                          {name}
-                        </Button>
-                      );
-                    })}
-                  </Space>
-                ) : (
-                  '—'
-                )}
-              </Descriptions.Item>
-            </Descriptions>
-            {detail.linkedPayments && detail.linkedPayments.length > 0 ? (
-              <Descriptions column={1} size="small" style={{ marginTop: 16 }}>
-                <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.linkedPayments')}>
-                  <Space wrap size={[8, 4]}>
-                    {detail.linkedPayments.map((p) => {
-                      const canOpen = canOpenLinkedDocumentDetail('payment');
-                      return (
-                        <Button
-                          key={p.id}
-                          type="link"
-                          size="small"
-                          style={{ padding: 0, height: 'auto' }}
-                          onClick={() => {
-                            if (!canOpen || !linkedDetail) {
-                              messageApi.warning(t('app.kuaizhizao.paymentApplication.linkedPaymentOpenFailed'));
-                              return;
-                            }
-                            const ok = linkedDetail.openLinkedDocumentDetail('payment', p.id);
-                            if (!ok) {
-                              messageApi.warning(t('app.kuaizhizao.paymentApplication.linkedPaymentOpenFailed'));
-                            }
-                          }}
-                        >
-                          {p.code || p.id}
-                        </Button>
-                      );
-                    })}
-                  </Space>
-                </Descriptions.Item>
-              </Descriptions>
-            ) : null}
-            {detail.purchaseOrderSources && detail.purchaseOrderSources.length > 0 ? (
-              <div style={{ marginTop: 16 }}>
-                <Typography.Text strong>
-                  {t('app.kuaizhizao.paymentApplication.sourcePurchaseOrders')}
-                </Typography.Text>
-                {detail.purchaseOrderSources.map((po) => (
-                  <div key={po.id} style={{ marginTop: 12 }}>
-                    <Descriptions size="small" column={3} bordered>
-                      <Descriptions.Item label={t('app.kuaizhizao.purchaseOrder.col.code')}>
-                        {canOpenLinkedDocumentDetail('purchase_order') ? (
-                          <Button
-                            type="link"
-                            size="small"
-                            style={{ padding: 0, height: 'auto' }}
-                            onClick={() =>
-                              linkedDetail?.openLinkedDocumentDetail('purchase_order', po.id)
-                            }
-                          >
-                            {po.orderCode}
-                          </Button>
-                        ) : (
-                          po.orderCode
-                        )}
-                      </Descriptions.Item>
-                      <Descriptions.Item label={t('app.kuaizhizao.purchaseOrder.form.orderDate')}>
-                        {po.orderDate ? formatDateBySiteSetting(po.orderDate) : '—'}
-                      </Descriptions.Item>
-                      <Descriptions.Item label={t('app.kuaizhizao.purchaseOrder.form.orderType')}>
-                        {po.orderType || '—'}
-                      </Descriptions.Item>
-                      <Descriptions.Item label={t('app.kuaizhizao.purchaseOrder.form.buyer')}>
-                        {po.buyerName || '—'}
-                      </Descriptions.Item>
-                      <Descriptions.Item label={t('app.kuaizhizao.salesOrder.totalAmountLabel')}>
-                        {formatCurrencyAmount(po.totalAmount)}
-                      </Descriptions.Item>
-                    </Descriptions>
-                    <Table
-                      style={{ marginTop: 8 }}
-                      size="small"
-                      pagination={false}
-                      rowKey="id"
-                      dataSource={po.items}
-                      columns={[
-                        {
-                          title: t('app.kuaizhizao.purchaseOrder.col.materialCode'),
-                          dataIndex: 'materialCode',
-                          width: 110,
-                          ellipsis: true,
-                        },
-                        {
-                          title: t('app.kuaizhizao.purchaseOrder.col.materialName'),
-                          dataIndex: 'materialName',
-                          width: 140,
-                          ellipsis: true,
-                        },
-                        {
-                          title: t('app.kuaizhizao.purchaseOrder.col.spec'),
-                          dataIndex: 'materialSpec',
-                          width: 100,
-                          ellipsis: true,
-                        },
-                        {
-                          title: t('common.quantity'),
-                          key: 'qty',
-                          width: 100,
-                          align: 'right',
-                          render: (_, row) =>
-                            row.quantity ? `${row.quantity}${row.unit ? ` ${row.unit}` : ''}` : '—',
-                        },
-                        {
-                          title: t('app.kuaizhizao.purchaseOrder.col.unitPrice'),
-                          key: 'unitPrice',
-                          width: 100,
-                          align: 'right',
-                          render: (_, row) => formatCurrencyAmount(row.unitPrice),
-                        },
-                        {
-                          title: t('app.kuaizhizao.salesOrder.totalAmountLabel'),
-                          dataIndex: 'totalPrice',
-                          width: 110,
-                          align: 'right',
-                          render: (v) => formatCurrencyAmount(v),
-                        },
-                        {
-                          title: t('common.remark'),
-                          dataIndex: 'notes',
-                          ellipsis: true,
-                        },
-                      ]}
-                    />
-                  </div>
-                ))}
-              </div>
-            ) : null}
-            <DetailDrawerLinesScroll style={{ marginTop: 16 }}>
-              <Table
-                size="small"
-                pagination={false}
-                rowKey="id"
-                tableLayout="fixed"
-                style={{ minWidth: PAYMENT_APPLICATION_DETAIL_LINES_MIN_WIDTH }}
-                dataSource={detail.items}
-                columns={[
-                  {
-                    title: t('app.kuaizhizao.paymentApplication.sourceType'),
-                    key: 'sourceType',
-                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.sourceType,
-                    render: (_, row) => paymentApplicationSourceTypeLabel(t, row.sourceType),
-                  },
-                  {
-                    title: t('app.kuaizhizao.paymentApplication.sourceCode'),
-                    key: 'source',
-                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.sourceCode,
-                    render: (_, row) => {
-                      const st = String(row.sourceType ?? '').trim();
-                      const sid = row.sourceId;
-                      const code = row.sourceCode || row.payableCode;
-                      if (!code && sid == null) return '—';
-                      const docType = resolvePaymentApplicationLinkedDocType(st);
-                      if (sid != null && canOpenLinkedDocumentDetail(docType)) {
-                        return (
-                          <Button
-                            type="link"
-                            size="small"
-                            style={{ padding: 0, height: 'auto', whiteSpace: 'nowrap' }}
-                            onClick={() =>
-                              linkedDetail?.openLinkedDocumentDetail(docType, Number(sid))
-                            }
-                          >
-                            {code || sid}
-                          </Button>
-                        );
-                      }
-                      return code || String(sid ?? '—');
-                    },
-                  },
-                  {
-                    title: t('app.kuaizhizao.common.colLineMaterials'),
-                    key: 'lineMaterials',
-                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.lineMaterials,
-                    ellipsis: false,
-                    render: (_, row) => {
-                      const preview = resolvePaymentApplicationLineMaterialPreview(
-                        row,
-                        detail.purchaseOrderSources,
-                        poLinePreviewByOrderId,
-                      );
-                      const node = renderDocumentLineMaterialsPreview(preview, t);
-                      return preview.length > 0 ? node : '—';
-                    },
-                  },
-                  {
-                    title: t('app.kuaizhizao.paymentApplication.quantity'),
-                    key: 'quantity',
-                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.quantity,
-                    align: 'right',
-                    render: (_, row) => {
-                      if (row.quantity == null) return '—';
-                      const unit = row.materialUnit ? ` ${row.materialUnit}` : '';
-                      return `${row.quantity}${unit}`;
-                    },
-                  },
-                  {
-                    title: t('app.kuaizhizao.paymentApplication.payableCode'),
-                    dataIndex: 'payableCode',
-                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.payableCode,
-                    ellipsis: true,
-                  },
-                  {
-                    title: t('app.kuaizhizao.paymentApplication.requestAmount'),
-                    dataIndex: 'requestAmount',
-                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.requestAmount,
-                    align: 'right',
-                    render: (v) => formatCurrencyAmount(v),
-                  },
-                  {
-                    title: t('app.kuaizhizao.paymentApplication.paidAmount'),
-                    dataIndex: 'paidAmount',
-                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.paidAmount,
-                    align: 'right',
-                    render: (v) => formatCurrencyAmount(v),
-                  },
-                ]}
-              />
-            </DetailDrawerLinesScroll>
-          </>
-        ) : null}
-      </DetailDrawerTemplate>
-
-      <FormModalTemplate
-        open={editOpen}
-        loading={paymentFormBusy}
-        extraFooterAfter={
-          paymentApplicationCanCommit ? (
-            <Button
-              key="commit-payment-application"
-              loading={paymentFormBusy}
-              onClick={() => {
-                commitAfterSaveRef.current = true;
-                void formRef.current?.validateFields().then((values) => handleSave(values as Record<string, unknown>)).catch((error: unknown) => {
-                  commitAfterSaveRef.current = false;
-                  if (error && typeof error === 'object' && 'errorFields' in (error as object)) return;
-                  messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
-                });
-              }}
-            >
-              {t('common.submit')}
-            </Button>
-          ) : null
-        }
-        onClose={() => setEditOpen(false)}
-        title={
-          editId
-            ? t('app.kuaizhizao.paymentApplication.editTitle')
-            : t('app.kuaizhizao.paymentApplication.create')
-        }
-        isEdit={editId != null}
-        formRef={formRef}
-        afterOpenChange={(open) => {
-          if (!open) {
-            formRef.current?.resetFields();
-            pendingEditValuesRef.current = null;
-            setPayableSupplierId(null);
-            setPayableOptions([]);
-            return;
-          }
-          if (pendingEditValuesRef.current) {
-            formRef.current?.setFieldsValue(pendingEditValuesRef.current);
-            pendingEditValuesRef.current = null;
-            return;
-          }
-          if (editId == null) {
-            formRef.current?.setFieldsValue({
-              applicationDate: dayjs(),
-              paymentMethod: BANK_TRANSFER_PAYMENT_METHOD,
-              applicationKind: 'goods',
-              requirePaymentVoucher: false,
-              attachments: [],
-              items: [],
-            });
-          }
-        }}
-        onFinish={async (values) => {
-          try {
-            await handleSave(values as Record<string, unknown>);
-          } catch (error) {
-            messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
-          }
-        }}
-        onValuesChange={(changedValues, allValues) => {
-          if (Object.prototype.hasOwnProperty.call(changedValues, 'items')) {
-            const sum = sumPaymentApplicationFormLineAmounts(allValues.items);
-            const rows = normalizeFormListItems<Record<string, unknown>>(allValues.items);
-            if (rows.length > 0) {
-              formRef.current?.setFieldsValue({
-                headerRequestAmount: sum > 0 ? sum : undefined,
-              });
-            }
-            return;
-          }
-          if (!Object.prototype.hasOwnProperty.call(changedValues, 'headerRequestAmount')) {
-            return;
-          }
-          const rows = normalizeFormListItems<Record<string, unknown>>(allValues.items);
-          if (!rows.length) {
-            return;
-          }
-          const kind = formApplicationKind(allValues.applicationKind);
-          const nextAmount = Number(changedValues.headerRequestAmount);
-          if (!Number.isFinite(nextAmount)) {
-            return;
-          }
-          if (
-            kind === 'prepayment'
-            && rows.every((row) => isPrepaymentPurchaseOrderFormLine(row, kind))
-          ) {
-            formRef.current?.setFieldsValue({
-              items: applyHeaderAmountToPrepaymentLines(nextAmount, rows),
-            });
-            return;
-          }
-          if (rows.length !== 1) {
-            return;
-          }
+  const handlePaymentFormValuesChange = useCallback(
+    (changedValues: Record<string, unknown>, allValues: Record<string, unknown>) => {
+      if (Object.prototype.hasOwnProperty.call(changedValues, 'items')) {
+        const sum = sumPaymentApplicationFormLineAmounts(allValues.items);
+        const rows = normalizeFormListItems<Record<string, unknown>>(allValues.items);
+        if (rows.length > 0) {
           formRef.current?.setFieldsValue({
-            items: [{ ...rows[0], requestAmount: nextAmount }],
+            headerRequestAmount: sum > 0 ? sum : undefined,
           });
-        }}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        grid={false}
-      >
+        }
+        return;
+      }
+      if (!Object.prototype.hasOwnProperty.call(changedValues, 'headerRequestAmount')) {
+        return;
+      }
+      const rows = normalizeFormListItems<Record<string, unknown>>(allValues.items);
+      if (!rows.length) {
+        return;
+      }
+      const kind = formApplicationKind(allValues.applicationKind);
+      const nextAmount = Number(changedValues.headerRequestAmount);
+      if (!Number.isFinite(nextAmount)) {
+        return;
+      }
+      if (
+        kind === 'prepayment'
+        && rows.every((row) => isPrepaymentPurchaseOrderFormLine(row, kind))
+      ) {
+        formRef.current?.setFieldsValue({
+          items: applyHeaderAmountToPrepaymentLines(nextAmount, rows),
+        });
+        return;
+      }
+      if (rows.length !== 1) {
+        return;
+      }
+      formRef.current?.setFieldsValue({
+        items: [{ ...rows[0], requestAmount: nextAmount }],
+      });
+    },
+    [formRef],
+  );
+
+  const triggerPaymentApplicationCommit = useCallback(() => {
+    commitAfterSaveRef.current = true;
+    void formRef.current
+      ?.validateFields()
+      .then((values) => handleSave(values as Record<string, unknown>))
+      .catch((error: unknown) => {
+        commitAfterSaveRef.current = false;
+        if (error && typeof error === 'object' && 'errorFields' in (error as object)) return;
+        messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
+      });
+  }, [formRef, handleSave, messageApi, t]);
+
+  useSubmitShortcut(() => {
+    void formRef.current
+      ?.validateFields()
+      .then((values) => handleSave(values as Record<string, unknown>))
+      .catch(() => {});
+  }, isFormPage);
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout
+          header={
+            <>
+              <Space align="center" size={8}>
+                <Button
+                  type="text"
+                  icon={<ArrowLeftOutlined />}
+                  aria-label={t('common.back')}
+                  onClick={leavePaymentApplicationFormPage}
+                />
+                <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+                  {isCreatePage
+                    ? t('app.kuaizhizao.paymentApplication.create')
+                    : t('app.kuaizhizao.paymentApplication.editTitle')}
+                </Typography.Title>
+              </Space>
+              <DocumentFormPageHeaderActions
+                onCancel={leavePaymentApplicationFormPage}
+                onSaveDraft={() => {
+                  void formRef.current
+                    ?.validateFields()
+                    .then((values) => handleSave(values as Record<string, unknown>))
+                    .catch((error: unknown) => {
+                      if (error && typeof error === 'object' && 'errorFields' in (error as object)) return;
+                      messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
+                    });
+                }}
+                onPrimarySubmit={() => {
+                  void formRef.current
+                    ?.validateFields()
+                    .then((values) => handleSave(values as Record<string, unknown>))
+                    .catch((error: unknown) => {
+                      if (error && typeof error === 'object' && 'errorFields' in (error as object)) return;
+                      messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
+                    });
+                }}
+                isCreatePage={isCreatePage}
+                showSaveDraft={false}
+                canSubmitAfterSave={false}
+                showCommitSubmit={paymentApplicationCanCommit}
+                saveDraftLoading={paymentFormBusy}
+                commitSubmitLoading={paymentFormBusy}
+                onCommitSubmit={triggerPaymentApplicationCommit}
+              />
+            </>
+          }
+        >
+          <Spin spinning={formPageLoading || paymentFormBusy}>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={formRef}
+                layout="vertical"
+                submitter={false}
+                onFinish={async (values) => {
+                  try {
+                    await handleSave(values as Record<string, unknown>);
+                  } catch (error) {
+                    messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
+                  }
+                }}
+                onValuesChange={handlePaymentFormValuesChange}
+              >
         <Row gutter={16}>
           <Col span={8}>
             <ProFormSelect
@@ -1814,6 +1483,13 @@ const PaymentApplicationsPage: React.FC = () => {
               name="expectedPaymentDate"
               label={t('app.kuaizhizao.paymentApplication.expectedPaymentDate')}
               fieldProps={{ style: { width: '100%' } }}
+            />
+          </Col>
+          <Col span={8}>
+            <PurchaseDepartmentFormField
+              required
+              options={departmentOptions}
+              loading={departmentOptionsLoading}
             />
           </Col>
           <Col span={8}>
@@ -2153,8 +1829,517 @@ const PaymentApplicationsPage: React.FC = () => {
             />
           </Col>
         </Row>
-      </FormModalTemplate>
-      {formLinePull.renderPullModals()}
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+        {formLinePull.renderPullModals()}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {paymentApplicationAuditModal}
+      <ListPageTemplate>
+        <UniTable<PaymentApplication>
+          actionRef={actionRef}
+          permissionResource={RESOURCE}
+          pinnedTabsField={[...PAYMENT_APPLICATION_PINNED_TABS_FIELDS]}
+          columnPersistenceId="apps.kuaizhizao.pages.purchase-management.payment-applications-width-v9"
+          headerTitle={t('app.kuaizhizao.menu.purchase-management.payment-applications')}
+          rowKey="id"
+          columns={columns}
+          showCreateButton={false}
+          toolBarRender={() => [
+            ...(perms.canCreate ? [
+              <UniPullCreateToolbar
+                key="create-payment-application-with-pull"
+                compactKey="create-payment-application-with-pull"
+                createIcon={<PlusOutlined />}
+                createLabel={t('app.kuaizhizao.paymentApplication.create')}
+                onCreate={() => void openCreate()}
+                menuItems={[
+                  ...pullCreateMenuItems,
+                  { type: 'divider', key: 'copy-selected-divider' },
+                  {
+                    key: 'copy-selected',
+                    label: t('app.kuaizhizao.paymentApplication.copySelectedCreate'),
+                    disabled: !selectedApplicationForToolbar,
+                    onClick: () => void handleCopySelectedPaymentApplication(),
+                  },
+                ]}
+              />,
+            ] : []),
+            <UniPushToolbarButton
+              key={`payment-application-push-${selectedApplicationForToolbar?.id ?? 'none'}`}
+              menuItems={toolbarPushMenuItems}
+              disabled={selectedRowKeys.length !== 1 || !selectedApplicationForToolbar}
+              disabledReason={toolbarPushDisabledReason}
+              sourceDocument={
+                selectedApplicationForToolbar?.id
+                  ? { type: 'payment_application', id: Number(selectedApplicationForToolbar.id) }
+                  : null
+              }
+              pushTargets={{ 'push-payment': 'payment' }}
+            />,
+            <UniBatchMenuButton
+              key="payment-application-submit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={paymentApplicationToolbarAuditMenus.submit}
+              buttonText={t('common.submit')}
+            />,
+            <UniBatchMenuButton
+              key="payment-application-audit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={paymentApplicationToolbarAuditMenus.audit}
+              buttonText={t('components.uniAction.audit')}
+            />,
+          ]}
+          enableRowSelection
+          selectedRowKeys={selectedRowKeys}
+          onRowSelectionChange={setSelectedRowKeys}
+          showDeleteButton={perms.canDelete}
+          deleteButtonText={t('common.delete')}
+          onDelete={handleBatchDelete}
+          deleteConfirmTitle={(count) =>
+            t('app.kuaizhizao.paymentApplication.confirmBatchDelete', { count })
+          }
+          toolBarActionsAfterDelete={[]}
+          rightToolBarActionsBeforeExport={[
+            <UniCapabilityBatchButton
+              key="payment-application-print"
+              selectedRowKeys={selectedRowKeys}
+              selectedRecords={selectedApplicationsForBatch}
+              capabilityKey="print"
+              permAllowed={perms.canPrint}
+              batchAllowed={(records, perm) =>
+                Boolean(perm) && records.some((record) => record.capabilities?.print?.allowed === true)
+              }
+              singleOnly
+              onRun={async (id) => {
+                openPrint({ documentType: 'payment_application', documentId: id });
+              }}
+              labels={{
+                single: t('components.uniAction.print'),
+                batch: t('components.uniAction.print'),
+              }}
+              icon={<PrinterOutlined />}
+              size="medium"
+            />,
+          ]}
+          showExportButton
+          onExport={async (type, keys, pageData) => {
+            try {
+              let items =
+                type === 'currentPage'
+                  ? (pageData ?? [])
+                  : await fetchAllListItems((p) => listPaymentApplications(p));
+              if (type === 'currentPage' && pageData?.length) {
+                items = pageData;
+              } else if (type === 'selected' && keys?.length) {
+                items = items.filter(
+                  (d: PaymentApplication) => d.id != null && keys.includes(d.id),
+                );
+              }
+              if (items.length === 0) {
+                messageApi.warning(t('common.noDataToExport'));
+                return;
+              }
+              await downloadRecordsAsXlsx(
+                items as Array<Record<string, unknown>>,
+                `payment-applications-${todaySiteDateString()}.xlsx`,
+              );
+              messageApi.success(t('common.exportSuccess', { count: items.length }));
+            } catch (error: any) {
+              messageApi.error(error?.message || t('common.exportFailed'));
+            }
+          }}
+          onTableDataChange={(rows) => {
+            tableRowsRef.current = rows;
+          }}
+          skipFuzzyPinyinClientFilter
+          request={async (params, _sort, _filter, searchFormValues) => {
+            const listParams = resolvePaymentApplicationListParams(searchFormValues);
+            const res = await listPaymentApplications({
+              skip: ((params.current ?? 1) - 1) * (params.pageSize ?? 20),
+              limit: params.pageSize ?? 20,
+              ...listParams,
+            });
+            return { data: res.data, success: true, total: res.total };
+          }}
+        />
+      </ListPageTemplate>
+
+      <DetailDrawerTemplate
+        open={detailOpen}
+        onClose={() => setDetailOpen(false)}
+        width={DRAWER_CONFIG.STANDARD_WIDTH}
+        title={detail?.applicationCode}
+        extra={
+          detail ? (
+            <Space>
+              {perms.canDelete && detail.capabilities?.delete?.allowed === true ? (
+                <ActionConfirmPopconfirm
+                  {...rowActionKind('delete')}
+                  title={t('app.kuaizhizao.paymentApplication.deleteTitle')}
+                  description={t('app.kuaizhizao.paymentApplication.deleteContent', {
+                    code: detail.applicationCode,
+                  })}
+                  okType="danger"
+                  onConfirm={() => executeDeleteOne(detail)}
+                >
+                  <Button {...rowActionKind('delete')} danger onClick={(e) => e.stopPropagation()}>
+                    {t('common.delete')}
+                  </Button>
+                </ActionConfirmPopconfirm>
+              ) : null}
+              <UniWorkflowActions
+                record={detail}
+                entityType="payment_application"
+                entityName={t('app.kuaizhizao.paymentApplication.entityName')}
+                statusField="status"
+                reviewStatusField="reviewStatus"
+                {...paymentApplicationWorkflowStatuses}
+                theme="default"
+                size="middle"
+                onSuccess={() => {
+                  void getPaymentApplication(detail.id).then(setDetail);
+                  actionRef.current?.reload();
+                }}
+              />
+              {detail.capabilities?.push_payment?.allowed && perms.canAction?.('push') ? (
+                <Button type="primary" onClick={openPushPaymentModal}>
+                  {t('app.kuaizhizao.paymentApplication.pushPayment')}
+                </Button>
+              ) : null}
+            </Space>
+          ) : null
+        }
+      >
+        {detail ? (
+          <>
+            <Descriptions column={2} size="small" bordered>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierName')}>
+                {detail.supplierName}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.col.paymentSettlement')}>
+                {(() => {
+                  const settlement = resolvePaymentApplicationSettlementDisplay(detail);
+                  if (!settlement) return '—';
+                  return renderDocumentStatusTag(settlement.label, settlement.raw);
+                })()}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.purchase.field.department')}>
+                {detail.departmentName?.trim() || '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.invoiceStatus')}>
+                {detail.invoiceStatus || '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.applicantName')}>
+                {detail.applicantName || '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.reviewerName')}>
+                {detail.reviewerName || '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.applicationDate')}>
+                {detail.applicationDate ? formatDateBySiteSetting(detail.applicationDate) : '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.expectedPaymentDate')}>
+                {detail.expectedPaymentDate
+                  ? formatDateBySiteSetting(detail.expectedPaymentDate)
+                  : '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.totalRequestAmount')}>
+                {formatCurrencyAmount(detail.totalRequestAmount)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.remainingAmount')}>
+                {formatCurrencyAmount(detail.remainingAmount)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.paymentMethod')}>
+                {formatPaymentMethod(detail.paymentMethod, t)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.applicationKind')}>
+                {formApplicationKind(detail.applicationKind) === 'prepayment'
+                  ? t('app.kuaizhizao.paymentApplication.applicationKind.prepayment')
+                  : t('app.kuaizhizao.paymentApplication.applicationKind.goods')}
+              </Descriptions.Item>
+              {isEmployeeAdvancePaymentMethod(detail.paymentMethod) ? (
+                <Descriptions.Item label={t('app.kuaicaiwu.payment.advancePayee')}>
+                  {detail.advancePayeeName || '—'}
+                </Descriptions.Item>
+              ) : null}
+              {!hidesSupplierPayeeAccount(detail.paymentMethod) ? (
+                <>
+                  <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierAccountName')}>
+                    {detail.supplierAccountName || '—'}
+                  </Descriptions.Item>
+                  <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierBankName')}>
+                    {detail.supplierBankName || '—'}
+                  </Descriptions.Item>
+                  <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierBankAccount')}>
+                    {detail.supplierBankAccount || '—'}
+                  </Descriptions.Item>
+                </>
+              ) : null}
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.notes')} span={2}>
+                {detail.notes?.trim() || '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.requirePaymentVoucher')}>
+                {detail.requirePaymentVoucher ? t('common.yes') : t('common.no')}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.attachments')} span={2}>
+                {Array.isArray(detail.attachments) && detail.attachments.length > 0 ? (
+                  <Space wrap size={[8, 4]}>
+                    {detail.attachments.map((file, idx) => {
+                      const name = String(
+                        (file as { name?: string; original_name?: string }).name
+                          || (file as { original_name?: string }).original_name
+                          || (file as { uid?: string }).uid
+                          || idx + 1,
+                      );
+                      return (
+                        <Button
+                          key={String((file as { uid?: string }).uid || idx)}
+                          type="link"
+                          size="small"
+                          style={{ padding: 0, height: 'auto' }}
+                          onClick={() =>
+                            void openDocumentAttachment(
+                              file as Parameters<typeof openDocumentAttachment>[0],
+                            )
+                          }
+                        >
+                          {name}
+                        </Button>
+                      );
+                    })}
+                  </Space>
+                ) : (
+                  '—'
+                )}
+              </Descriptions.Item>
+            </Descriptions>
+            {detail.linkedPayments && detail.linkedPayments.length > 0 ? (
+              <Descriptions column={1} size="small" style={{ marginTop: 16 }}>
+                <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.linkedPayments')}>
+                  <Space wrap size={[8, 4]}>
+                    {detail.linkedPayments.map((p) => {
+                      const canOpen = canOpenLinkedDocumentDetail('payment');
+                      return (
+                        <Button
+                          key={p.id}
+                          type="link"
+                          size="small"
+                          style={{ padding: 0, height: 'auto' }}
+                          onClick={() => {
+                            if (!canOpen || !linkedDetail) {
+                              messageApi.warning(t('app.kuaizhizao.paymentApplication.linkedPaymentOpenFailed'));
+                              return;
+                            }
+                            const ok = linkedDetail.openLinkedDocumentDetail('payment', p.id);
+                            if (!ok) {
+                              messageApi.warning(t('app.kuaizhizao.paymentApplication.linkedPaymentOpenFailed'));
+                            }
+                          }}
+                        >
+                          {p.code || p.id}
+                        </Button>
+                      );
+                    })}
+                  </Space>
+                </Descriptions.Item>
+              </Descriptions>
+            ) : null}
+            {detail.purchaseOrderSources && detail.purchaseOrderSources.length > 0 ? (
+              <div style={{ marginTop: 16 }}>
+                <Typography.Text strong>
+                  {t('app.kuaizhizao.paymentApplication.sourcePurchaseOrders')}
+                </Typography.Text>
+                {detail.purchaseOrderSources.map((po) => (
+                  <div key={po.id} style={{ marginTop: 12 }}>
+                    <Descriptions size="small" column={3} bordered>
+                      <Descriptions.Item label={t('app.kuaizhizao.purchaseOrder.col.code')}>
+                        {canOpenLinkedDocumentDetail('purchase_order') ? (
+                          <Button
+                            type="link"
+                            size="small"
+                            style={{ padding: 0, height: 'auto' }}
+                            onClick={() =>
+                              linkedDetail?.openLinkedDocumentDetail('purchase_order', po.id)
+                            }
+                          >
+                            {po.orderCode}
+                          </Button>
+                        ) : (
+                          po.orderCode
+                        )}
+                      </Descriptions.Item>
+                      <Descriptions.Item label={t('app.kuaizhizao.purchaseOrder.form.orderDate')}>
+                        {po.orderDate ? formatDateBySiteSetting(po.orderDate) : '—'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label={t('app.kuaizhizao.purchaseOrder.form.orderType')}>
+                        {po.orderType || '—'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label={t('app.kuaizhizao.purchaseOrder.form.buyer')}>
+                        {po.buyerName || '—'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label={t('app.kuaizhizao.salesOrder.totalAmountLabel')}>
+                        {formatCurrencyAmount(po.totalAmount)}
+                      </Descriptions.Item>
+                    </Descriptions>
+                    <Table
+                      style={{ marginTop: 8 }}
+                      size="small"
+                      pagination={false}
+                      rowKey="id"
+                      dataSource={po.items}
+                      columns={[
+                        {
+                          title: t('app.kuaizhizao.purchaseOrder.col.materialCode'),
+                          dataIndex: 'materialCode',
+                          width: 110,
+                          ellipsis: true,
+                        },
+                        {
+                          title: t('app.kuaizhizao.purchaseOrder.col.materialName'),
+                          dataIndex: 'materialName',
+                          width: 140,
+                          ellipsis: true,
+                        },
+                        {
+                          title: t('app.kuaizhizao.purchaseOrder.col.spec'),
+                          dataIndex: 'materialSpec',
+                          width: 100,
+                          ellipsis: true,
+                        },
+                        {
+                          title: t('common.quantity'),
+                          key: 'qty',
+                          width: 100,
+                          align: 'right',
+                          render: (_, row) =>
+                            row.quantity ? `${row.quantity}${row.unit ? ` ${row.unit}` : ''}` : '—',
+                        },
+                        {
+                          title: t('app.kuaizhizao.purchaseOrder.col.unitPrice'),
+                          key: 'unitPrice',
+                          width: 100,
+                          align: 'right',
+                          render: (_, row) => formatCurrencyAmount(row.unitPrice),
+                        },
+                        {
+                          title: t('app.kuaizhizao.salesOrder.totalAmountLabel'),
+                          dataIndex: 'totalPrice',
+                          width: 110,
+                          align: 'right',
+                          render: (v) => formatCurrencyAmount(v),
+                        },
+                        {
+                          title: t('common.remark'),
+                          dataIndex: 'notes',
+                          ellipsis: true,
+                        },
+                      ]}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            <DetailDrawerLinesScroll style={{ marginTop: 16 }}>
+              <Table
+                size="small"
+                pagination={false}
+                rowKey="id"
+                tableLayout="fixed"
+                style={{ minWidth: PAYMENT_APPLICATION_DETAIL_LINES_MIN_WIDTH }}
+                dataSource={detail.items}
+                columns={[
+                  {
+                    title: t('app.kuaizhizao.paymentApplication.sourceType'),
+                    key: 'sourceType',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.sourceType,
+                    render: (_, row) => paymentApplicationSourceTypeLabel(t, row.sourceType),
+                  },
+                  {
+                    title: t('app.kuaizhizao.paymentApplication.sourceCode'),
+                    key: 'source',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.sourceCode,
+                    render: (_, row) => {
+                      const st = String(row.sourceType ?? '').trim();
+                      const sid = row.sourceId;
+                      const code = row.sourceCode || row.payableCode;
+                      if (!code && sid == null) return '—';
+                      const docType = resolvePaymentApplicationLinkedDocType(st);
+                      if (sid != null && canOpenLinkedDocumentDetail(docType)) {
+                        return (
+                          <Button
+                            type="link"
+                            size="small"
+                            style={{ padding: 0, height: 'auto', whiteSpace: 'nowrap' }}
+                            onClick={() =>
+                              linkedDetail?.openLinkedDocumentDetail(docType, Number(sid))
+                            }
+                          >
+                            {code || sid}
+                          </Button>
+                        );
+                      }
+                      return code || String(sid ?? '—');
+                    },
+                  },
+                  {
+                    title: t('app.kuaizhizao.common.colLineMaterials'),
+                    key: 'lineMaterials',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.lineMaterials,
+                    ellipsis: false,
+                    render: (_, row) => {
+                      const preview = resolvePaymentApplicationLineMaterialPreview(
+                        row,
+                        detail.purchaseOrderSources,
+                        poLinePreviewByOrderId,
+                      );
+                      const node = renderDocumentLineMaterialsPreview(preview, t);
+                      return preview.length > 0 ? node : '—';
+                    },
+                  },
+                  {
+                    title: t('app.kuaizhizao.paymentApplication.quantity'),
+                    key: 'quantity',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.quantity,
+                    align: 'right',
+                    render: (_, row) => {
+                      if (row.quantity == null) return '—';
+                      const unit = row.materialUnit ? ` ${row.materialUnit}` : '';
+                      return `${row.quantity}${unit}`;
+                    },
+                  },
+                  {
+                    title: t('app.kuaizhizao.paymentApplication.payableCode'),
+                    dataIndex: 'payableCode',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.payableCode,
+                    ellipsis: true,
+                  },
+                  {
+                    title: t('app.kuaizhizao.paymentApplication.requestAmount'),
+                    dataIndex: 'requestAmount',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.requestAmount,
+                    align: 'right',
+                    render: (v) => formatCurrencyAmount(v),
+                  },
+                  {
+                    title: t('app.kuaizhizao.paymentApplication.paidAmount'),
+                    dataIndex: 'paidAmount',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.paidAmount,
+                    align: 'right',
+                    render: (v) => formatCurrencyAmount(v),
+                  },
+                ]}
+              />
+            </DetailDrawerLinesScroll>
+          </>
+        ) : null}
+      </DetailDrawerTemplate>
 
       <Modal
         open={pullPayableOpen}

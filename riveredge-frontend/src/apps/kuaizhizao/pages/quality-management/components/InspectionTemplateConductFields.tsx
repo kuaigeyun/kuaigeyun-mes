@@ -10,6 +10,7 @@ import {
 import {
   defaultValueSpec,
   evaluateDerivedFormula,
+  formatAcceptanceCriteriaPreview,
   formatSamplingCriteriaPreview,
   getCriteriaSupplement,
   getStepConductKey,
@@ -168,10 +169,11 @@ const STEP_META_VALUE_STYLE: React.CSSProperties = {
 
 const StepCriteriaBlocks: React.FC<{
   inspectionMethod?: string;
+  acceptanceCriteria?: string;
   criteriaSupplement?: string;
-}> = ({ inspectionMethod, criteriaSupplement }) => {
+}> = ({ inspectionMethod, acceptanceCriteria, criteriaSupplement }) => {
   const { t } = useTranslation();
-  if (!inspectionMethod && !criteriaSupplement) return null;
+  if (!inspectionMethod && !acceptanceCriteria && !criteriaSupplement) return null;
   return (
     <div style={{ marginBottom: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
       {inspectionMethod ? (
@@ -180,6 +182,14 @@ const StepCriteriaBlocks: React.FC<{
             {t('app.kuaizhizao.quality.plans.step.inspectionMethod')}：
           </Text>
           <Text style={STEP_META_VALUE_STYLE}>{inspectionMethod}</Text>
+        </div>
+      ) : null}
+      {acceptanceCriteria ? (
+        <div>
+          <Text style={STEP_META_LABEL_STYLE}>
+            {t('app.kuaizhizao.quality.plans.step.acceptanceCriteria')}：
+          </Text>
+          <Text style={STEP_META_VALUE_STYLE}>{acceptanceCriteria}</Text>
         </div>
       ) : null}
       {criteriaSupplement ? (
@@ -199,6 +209,7 @@ const TypedStepFields: React.FC<{
   stepKey: string;
   label: string;
   inspectionMethod?: string;
+  acceptanceCriteria?: string;
   criteriaSupplement?: string;
   photoCategory?: string;
   stepPhotoRequired?: boolean;
@@ -207,6 +218,7 @@ const TypedStepFields: React.FC<{
   stepKey,
   label,
   inspectionMethod,
+  acceptanceCriteria,
   criteriaSupplement,
   photoCategory,
   stepPhotoRequired = true,
@@ -285,6 +297,7 @@ const TypedStepFields: React.FC<{
       <Card size="small" type="inner" style={{ marginBottom: 8 }} title={stepTitle} extra={stepExtra}>
         <StepCriteriaBlocks
           inspectionMethod={inspectionMethod}
+          acceptanceCriteria={acceptanceCriteria}
           criteriaSupplement={criteriaSupplement}
         />
         <Form.Item
@@ -315,6 +328,7 @@ const TypedStepFields: React.FC<{
     <Card size="small" type="inner" style={{ marginBottom: 8 }} title={stepTitle} extra={stepExtra}>
       <StepCriteriaBlocks
         inspectionMethod={inspectionMethod}
+        acceptanceCriteria={acceptanceCriteria}
         criteriaSupplement={criteriaSupplement}
       />
 
@@ -499,6 +513,13 @@ const InspectionTemplateConductFields: React.FC<InspectionTemplateConductFieldsP
               (step as { resolved_sampling?: { label?: string } }).resolved_sampling,
             );
             const criteriaSupplement = getCriteriaSupplement(step.value_spec);
+            const typeCriteria = formatAcceptanceCriteriaPreview(
+              step.value_type || 'boolean',
+              step.value_spec,
+              t,
+            );
+            const acceptanceCriteria =
+              typeCriteria.trim() || String(step.acceptance_criteria || '').trim() || undefined;
             const method = String(step.inspection_method || '').trim();
             const inspectionMethod = [method && method !== label ? method : null, samplingHint]
               .filter(Boolean)
@@ -510,6 +531,7 @@ const InspectionTemplateConductFields: React.FC<InspectionTemplateConductFieldsP
                 stepKey={stepKey}
                 label={label}
                 inspectionMethod={inspectionMethod || undefined}
+                acceptanceCriteria={acceptanceCriteria}
                 criteriaSupplement={criteriaSupplement || undefined}
                 photoCategory={photoCategory}
                 stepPhotoRequired={stepPhotoRequired}

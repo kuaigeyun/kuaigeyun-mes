@@ -22,26 +22,7 @@ import {
   loadBatchOptionsByMaterialId,
   type InventoryPickOption,
 } from './outboundConfirmInventoryOptions';
-
-async function fetchOutboundDetail(record: OutboundHubOrder): Promise<Record<string, unknown> | null> {
-  const id = String(record.id);
-  if (record.outbound_type === 'production_picking') {
-    return (await warehouseApi.productionPicking.get(id)) as Record<string, unknown>;
-  }
-  if (record.outbound_type === 'sales_delivery') {
-    return (await warehouseApi.salesDelivery.get(id)) as Record<string, unknown>;
-  }
-  if (record.outbound_type === 'other_outbound') {
-    return (await warehouseApi.otherOutbound.get(id)) as Record<string, unknown>;
-  }
-  if (record.outbound_type === 'material_borrow') {
-    return (await warehouseApi.materialBorrow.get(id)) as Record<string, unknown>;
-  }
-  if (record.outbound_type === 'purchase_return') {
-    return (await warehouseApi.purchaseReturn.get(id)) as Record<string, unknown>;
-  }
-  return null;
-}
+import { fetchOutboundHubDetail } from '../shared/outboundHubDetail';
 
 function headerFromDetail(
   outboundType: OutboundIssueType,
@@ -181,7 +162,7 @@ export async function runOutboundHubConfirmFromRecord(options: {
   const id = String(record.id);
 
   if (outboundType === 'purchase_return') {
-    const detail = await fetchOutboundDetail(record);
+    const detail = await fetchOutboundHubDetail(record);
     if (!detail) {
       throw new Error(t('app.kuaizhizao.warehouseOutbound.msg.loadDetailFailed'));
     }
@@ -200,7 +181,7 @@ export async function runOutboundHubConfirmFromRecord(options: {
     }
   }
 
-  const detail = await fetchOutboundDetail(record);
+  const detail = await fetchOutboundHubDetail(record);
   if (!detail) {
     throw new Error(t('app.kuaizhizao.warehouseOutbound.msg.loadDetailFailed'));
   }

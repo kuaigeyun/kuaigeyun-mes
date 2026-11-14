@@ -6011,6 +6011,7 @@ const SalesOrdersPage: React.FC = () => {
                 <DocumentDetailTableStyles />
                 <UniTableDetail
                   name="items"
+                  enableRowDragSort
                   title={t('app.kuaizhizao.salesOrder.orderItems')}
                   required
                   requiredMessage={t('app.kuaizhizao.salesOrder.itemsRequired')}

@@ -4162,6 +4162,7 @@ const QuotationsPage: React.FC = () => {
                   `}</style>
               <UniTableDetail
                 name="items"
+                enableRowDragSort
                 title={t('app.kuaizhizao.quotation.form.itemsTitle')}
                 required
                 leftExtra={(

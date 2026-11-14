@@ -249,6 +249,10 @@ class PurchaseOrderResponse(PurchaseOrderBase):
     payment_milestones: Optional[List[PurchaseOrderMilestoneResponse]] = Field(
         None, description="付款计划"
     )
+    payment_settlement: Optional[str] = Field(
+        None,
+        description="付款状态 unpaid=未付款 partial=部分付款 paid=已付款（审核通过后才有意义）",
+    )
 
 
 class PurchaseOrderListResponse(PurchaseOrderResponse):

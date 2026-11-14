@@ -193,7 +193,11 @@ export interface PurchaseOrder {
   prepayment_unsettled_balance?: number | null;
   estimated_payable_after_prepayment?: number | null;
   payment_milestones?: PurchaseOrderPaymentMilestone[];
+  /** 列表/详情：未付款 unpaid / 部分付款 partial / 已付款 paid */
+  payment_settlement?: PurchaseOrderPaymentSettlement | string | null;
 }
+
+export type PurchaseOrderPaymentSettlement = 'unpaid' | 'partial' | 'paid';
 
 export interface PurchaseOrderItem {
   id?: number;

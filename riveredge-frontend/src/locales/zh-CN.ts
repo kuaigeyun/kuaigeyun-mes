@@ -4180,6 +4180,94 @@ export default {
     '成品入库单入库人默认当前登录用户',
   'pages.dashboard.updateLog.entries.finished-goods-receipt-receiver-default-r01.description':
     '新建或编辑成品/半成品入库单时，仅当入库人编号与姓名皆空才回填当前登录用户；单据已有姓名或编号则整组保留，避免 id 与姓名错配。',
+  'pages.dashboard.updateLog.entries.sales-order-list-item-scope-r01.title':
+    '修复销售订单列表加载失败',
+  'pages.dashboard.updateLog.entries.sales-order-list-item-scope-r01.description':
+    '列表接口因 keyword 分支内局部 import 遮蔽 SalesOrderItem，无搜索词时明细加载闭包报 free variable；改为使用模块级模型，并按 sales_order_id 反查明细物料关键字。',
+  'pages.dashboard.updateLog.entries.document-line-tax-unified-r01.title':
+    '有价税明细统一走 documentLineAmounts',
+  'pages.dashboard.updateLog.entries.document-line-tax-unified-r01.description':
+    '采购入库、销售出库等含税单价与价税拆分与采购/销售订单同源（前端 resolveDocumentFormLineAmounts、后端 calc_document_line_amounts）；汇总区缺省价类与采购默认含税对齐。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-line-tax-calc-r01.title':
+    '采购入库含税单价金额拆分修正',
+  'pages.dashboard.updateLog.entries.purchase-receipt-line-tax-calc-r01.description':
+    '采购入库明细在含税价类下的未税金额、税额与价税合计与采购订单共用同一套 documentLineAmounts 计算，不再把含税单价误当未税金额推算。',
+  'pages.dashboard.updateLog.entries.warehouse-doc-line-price-type-switch-r01.title':
+    '仓储价税明细表补齐含税开关',
+  'pages.dashboard.updateLog.entries.warehouse-doc-line-price-type-switch-r01.description':
+    '采购入库与销售出库新建/编辑明细表增加含税/不含税开关，列展示与金额换算对齐采购/销售订单；由采购订单带入入库时价类随订单锁定。',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m4-r01.title':
+    '销售与采购退货改为独立 Tab 表单页',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m4-r01.description':
+    '销售退货单、采购退货单的新建与编辑改为 UniTab 独立路由页（含保存与提交）；采购退货出库 Hub 编辑直达编辑页，列表侧取单与确认退货等交互保持不变。',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m3-r01.title':
+    '收货与发货通知改为独立 Tab 表单页',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m3-r01.description':
+    '收货通知单、发货通知单的新建与编辑改为 UniTab 独立路由页（含保存与提交）；列表侧「通知仓库」预览确认仍用弹窗，订单下推、明细导入与批量选料等交互保持不变。',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m2-r01.title':
+    '采购询价与付款申请改为独立 Tab 表单页',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m2-r01.description':
+    '采购询价单、付款申请单的新建与编辑改为 UniTab 独立路由页（含保存与提交）；采购申请下推询价直达新建页，取单/复制等仍走既有交互，明细拉单弹窗保留。',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m1-r01.title':
+    '销售与采购订单变更改为独立 Tab 表单页',
+  'pages.dashboard.updateLog.entries.supply-chain-doc-form-unitab-m1-r01.description':
+    '销售订单变更、采购订单变更新建与编辑不再使用弹窗，改为 UniTab 独立路由页（含保存与提交）；采购变更仍从采购订单取单创建后进入编辑页。',
+  'pages.dashboard.updateLog.entries.quality-inspection-conduct-numeric-criteria-r01.title':
+    '检验执行页恢复显示尺寸合格限',
+  'pages.dashboard.updateLog.entries.quality-inspection-conduct-numeric-criteria-r01.description':
+    '来料、过程、成品与出库检验执行页在检验方法与抽检说明之外，再次展示方案中数值项的合格标准（上下限、目标公差等）及补充说明，与检验方案列表一致。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-payable-unwind-r01.title':
+    '采购入库撤回可自动清理已审核应付',
+  'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-payable-unwind-r01.description':
+    '入库过账自动生成的应付单处于已审核/待审核时，撤回入库前系统自动撤销审核并删除应付（仍无付款、无发票时），不再提示「仅草稿或已驳回的应付单可删除」。',
+  'pages.dashboard.updateLog.entries.warehouse-inout-list-export-r01.title':
+    '仓储出入库列表导出统一为明细行 Excel',
+  'pages.dashboard.updateLog.entries.warehouse-inout-list-export-r01.description':
+    '入库出库 Hub、其它入出库、还料、借料、送货通知、客供料登记等列表恢复导出按钮；导出为中文表头并按单据头加明细行展开，含数量金额批号库位等字段。',
+  'pages.dashboard.updateLog.entries.document-amount-shipment-push-r13.title':
+    '销售订单下推发货通知金额对齐',
+  'pages.dashboard.updateLog.entries.document-amount-shipment-push-r13.description':
+    '销售订单整单与批量下推发货通知行合计改走 ShipmentNoticeService 与订单价类税率同源计算；金额契约扫描补强 amt=qty* 模式。',
+  'pages.dashboard.updateLog.entries.document-amount-wh-notice-r12.title':
+    '发货通知下推出库与其它入库金额对齐',
+  'pages.dashboard.updateLog.entries.document-amount-wh-notice-r12.description':
+    '发货通知批量下推销售出库行金额改走订单价类与 stored_sales_line_amount；其它入库新建与编辑行合计统一 _qty_price_line_total。',
+  'pages.dashboard.updateLog.entries.document-amount-so-wh-r11.title':
+    '销售整单分摊与仓储退货金额对齐',
+  'pages.dashboard.updateLog.entries.document-amount-so-wh-r11.description':
+    '销售订单整单金额覆盖改走 allocate_amount_by_weights；采购入库确认行合计、应付落账与销采退货头明细同步比较统一 amount_places 真源。',
+  'pages.dashboard.updateLog.entries.document-amount-contract-r10.title':
+    '销售合同释放与委外扣款金额对齐',
+  'pages.dashboard.updateLog.entries.document-amount-contract-r10.description':
+    '销售合同按数量释放、优惠分摊与头表价税净额统一 quantize_business_amount；委外红字结算、超耗扣款预览与应付差额走 document_amount_write 真源。',
+  'pages.dashboard.updateLog.entries.document-amount-po-tiera-r09.title':
+    '采购订单建单行未税合计对齐价税拆分',
+  'pages.dashboard.updateLog.entries.document-amount-po-tiera-r09.description':
+    '采购订单新建与编辑明细未税 total_price 改走 calc_document_line_amounts；采购落地杂费分摊与标准采购价核算统一 amount_places 与尾差分摊真源。',
+  'pages.dashboard.updateLog.entries.document-amount-change-mrp-r08.title':
+    '订单变更与需求计算金额对齐',
+  'pages.dashboard.updateLog.entries.document-amount-change-mrp-r08.description':
+    '销售采购订单变更共享 line_amount、变更明细差额预览与需求计算下推委外工单合计统一 amount_places；委外结算预览汇总去除硬编码 0.01。',
+  'pages.dashboard.updateLog.entries.document-amount-outsource-r07.title':
+    '委外工单与结算行金额写入统一',
+  'pages.dashboard.updateLog.entries.document-amount-outsource-r07.description':
+    '委外单与委外工单创建编辑、委外结算加工行与扣款校验、委外工单弹窗提交合计统一走 document_amount_write 与前端 computeSimpleDocumentLineTotal；金额契约扫描补强下推散落乘法。',
+  'pages.dashboard.updateLog.entries.document-amount-po-push-r06.title':
+    '采购下推与其它出库行金额统一',
+  'pages.dashboard.updateLog.entries.document-amount-po-push-r06.description':
+    '采购订单下推收货单收货通知与来料检验下推入库行合计走 amount_places 真源；其它出库创建与委外收货金额写入对齐 document_amount_write，付款申请分摊与前端一致。',
+  'pages.dashboard.updateLog.entries.document-amount-delivery-note-r05.title':
+    '送货单行金额与出库价类对齐',
+  'pages.dashboard.updateLog.entries.document-amount-delivery-note-r05.description':
+    '送货单创建关联销售出库行时按出库价类与行税率落金额；送货单弹窗增加明细金额汇总与站点精度行合计提交。',
+  'pages.dashboard.updateLog.entries.document-amount-notice-wave-r04.title':
+    '收发通知与下推出入库金额对齐',
+  'pages.dashboard.updateLog.entries.document-amount-notice-wave-r04.description':
+    '发货通知创建及通知仓库下推销售出库按订单价类与行税率落金额；收货通知与通知入库行金额统一 amount_places，收货弹窗增加明细金额汇总。',
+  'pages.dashboard.updateLog.entries.document-amount-tierb-r03.title':
+    '付款分摊询价与财务取单金额精度',
+  'pages.dashboard.updateLog.entries.document-amount-tierb-r03.description':
+    '付款申请与付款单多行请款按站点小数位尾差分摊；采购询价定标与报价汇总改走 document_amount_write；仓储与退货前端行金额恢复 computeSimpleDocumentLineTotal。',
   'pages.dashboard.updateLog.entries.document-amount-warehouse-req-r02.title':
     '仓储下推与采购申请金额写入收口',
   'pages.dashboard.updateLog.entries.document-amount-warehouse-req-r02.description':
@@ -4188,6 +4276,146 @@ export default {
     '快制造单据价税统一扫描与退货金额口径',
   'pages.dashboard.updateLog.entries.document-amount-unified-scan-r01.description':
     '新增价税契约扫描脚本，销售/采购退货、其它入库及入库确认行金额改走 documentLineAmounts 站点精度；仓储退货行写入收口到 document_amount_write，避免硬编码二位小数。',
+  'pages.dashboard.updateLog.entries.equipment-spot-check-lines-display-r02.title':
+    '点检单点检内容与方案预选修复',
+  'pages.dashboard.updateLog.entries.equipment-spot-check-lines-display-r02.description':
+    '老设备点检新建会排除 ESD 方案并正确预选设备点检方案；详情缺行时按方案补展示点检项，B 采集方式展示头表点检照片。',
+  'pages.dashboard.updateLog.entries.equipment-spot-check-detail-equipment-code-r01.title':
+    '点检单详情展示设备编号',
+  'pages.dashboard.updateLog.entries.equipment-spot-check-detail-equipment-code-r01.description':
+    '设备点检列表在设备名称下展示编号，详情基本信息增加设备编号字段，便于区分同名多台设备。',
+  'pages.dashboard.updateLog.entries.partner-price-source-exclusive-r01.title':
+    '销售与采购取价在历史价与价格本间二选一',
+  'pages.dashboard.updateLog.entries.partner-price-source-exclusive-r01.description':
+    '配置中心销售、采购模块各增加取价来源：历史成交价或价格本（含阶梯）；报价单、销售订单、采购订单选料与改数量重算统一走该策略，未命中时再落物料默认价。原主数据六项取价顺序已下线。',
+  'pages.dashboard.updateLog.entries.material-select-partner-code-search-r01.title':
+    '物料选择框支持按客户料号快速定位',
+  'pages.dashboard.updateLog.entries.material-select-partner-code-search-r01.description':
+    '单据明细选料时除物料编号、名称与拼音首字母外，可按当前表单客户的客户料号或客户品名检索；采购单按供应商料号同理。限仓出库场景与伙伴编号映射检索结果取交集。',
+  'pages.dashboard.updateLog.entries.sales-doc-partner-material-snapshot-r01.title':
+    '销售单据明细客户料号品名可正确带出',
+  'pages.dashboard.updateLog.entries.sales-doc-partner-material-snapshot-r01.description':
+    '修复报价单、销售订单与销售出库在选客户、选料或改客户后客户料号与客户品名不刷新问题；取价走最近价或物料默认价时仍返回客户编号映射，销售出库明细表补齐客户料号品名列。',
+  'pages.dashboard.updateLog.entries.sales-doc-customer-contact-address-r01.title':
+    '销售单据选客户自动带出联系人与收货地址',
+  'pages.dashboard.updateLog.entries.sales-doc-customer-contact-address-r01.description':
+    '报价单、销售订单与空白销售出库单选择客户后，按客户资料联系人明细与地址明细回填联系人与收货地址；引用下拉也同步客户主数据快照。',
+  'pages.dashboard.updateLog.entries.master-partner-multi-address-r01.title':
+    '客户与供应商支持多地址维护',
+  'pages.dashboard.updateLog.entries.master-partner-multi-address-r01.description':
+    '客户/供应商资料基本信息中，在联系人下方可维护多条地址（登记、收货、开票等），保存后同步至列表与单据沿用的地址快照；详情抽屉可查看地址明细。',
+  'pages.dashboard.updateLog.entries.sales-order-line-drag-sort-r01.title':
+    '销售订单明细支持拖拽排序',
+  'pages.dashboard.updateLog.entries.sales-order-line-drag-sort-r01.description':
+    '新建与编辑销售订单时，明细表左侧序号列可拖拽调整行顺序，排序结果随保存一并提交。',
+  'pages.dashboard.updateLog.entries.quotation-line-drag-sort-r01.title':
+    '报价单明细支持拖拽排序',
+  'pages.dashboard.updateLog.entries.quotation-line-drag-sort-r01.description':
+    '新建与编辑报价单时，明细表左侧序号列可拖拽调整行顺序，排序结果随保存一并提交。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-detail-dual-qty-r01.title':
+    '采购申请详情展示主副数量',
+  'pages.dashboard.updateLog.entries.purchase-requisition-detail-dual-qty-r01.description':
+    '采购申请详情明细表与新建编辑一致，分别展示主数量与副数量列；双单位物料可看到副数量及副单位，无副单位时副数量列为横线占位。',
+  'pages.dashboard.updateLog.entries.material-default-supplier-defaults-fallback-r01.title':
+    '下推采购认物料默认值首选供应商',
+  'pages.dashboard.updateLog.entries.material-default-supplier-defaults-fallback-r01.description':
+    '仅在采购默认值维护了默认供应商、来源区未填时，下推销售订单、需求计算与询价推荐会按 defaults.defaultSuppliers 第一项带出；保存物料时同步写回 source_config 优先供应商。',
+  'pages.dashboard.updateLog.entries.mobile-approval-tier-a-document-r01.title':
+    '手机高频审批抬头与明细对齐',
+  'pages.dashboard.updateLog.entries.mobile-approval-tier-a-document-r01.description':
+    '采购申请与付款申请审批详情合并抬头补申请人、收款账户与付款事由；付款申请优先后端明细、缺来源或金额时再拉业务单；费用申请行统一摘要列序；后端审批 compose 补充收付款来源类型等黄金用例。',
+  'pages.dashboard.updateLog.entries.mobile-other-expense-approval-payee-r01.title':
+    '手机审批其他费用支出展示收款账户',
+  'pages.dashboard.updateLog.entries.mobile-other-expense-approval-payee-r01.description':
+    '其他费用支出审批详情抬头补收款户名、开户行与账号；有后端抬头时也合并业务接口账户快照，支出单头空则从来源申请继承。',
+  'pages.dashboard.updateLog.entries.production-picking-create-line-stock-r01.title':
+    '生产领料建单明细展示当前库存',
+  'pages.dashboard.updateLog.entries.production-picking-create-line-stock-r01.description':
+    '新建与编辑生产领料单明细在出库仓库列后展示当前库存；按所选物料与仓库汇总可出库数量（自购在库），未选仓时按物料全仓汇总，领用数量大于库存时标红提示。',
+  'pages.dashboard.updateLog.entries.po-print-exclusive-amount-r01.title':
+    '采购订单打印明细增加不含税金额',
+  'pages.dashboard.updateLog.entries.po-print-exclusive-amount-r01.description':
+    '明细列在含税金额前展示行不含税金额，计算与订单列表同源；存量模板打印采购订单时自动补列。',
+  'pages.dashboard.updateLog.entries.payment-application-print-department-r01.title':
+    '付款申请打印增加申请部门',
+  'pages.dashboard.updateLog.entries.payment-application-print-department-r01.description':
+    '付款申请打印基本信息展示申请部门；打印数据带出 department_name，存量模板自动补字段。',
+  'pages.dashboard.updateLog.entries.other-expense-print-counterparty-bank-r01.title':
+    '其他费用支出打印补往来收款信息',
+  'pages.dashboard.updateLog.entries.other-expense-print-counterparty-bank-r01.description':
+    '基本信息增加收款户名、开户行、收款账号与金额；打印数据带出单据往来银行快照，存量模板打印时自动升级版式。',
+  'pages.dashboard.updateLog.entries.other-expense-print-created-by-r01.title':
+    '其他费用支出打印带出制单人',
+  'pages.dashboard.updateLog.entries.other-expense-print-created-by-r01.description':
+    '打印签核栏「制单人」绑定 created_by_name，与其它单据打印一致。',
+  'pages.dashboard.updateLog.entries.other-expense-approval-summary-attachments-r01.title':
+    '其他费用支出审批展示摘要与附件',
+  'pages.dashboard.updateLog.entries.other-expense-approval-summary-attachments-r01.description':
+    '审批详情与企微手机端明细行单独展示「摘要」并规范附件 uid；来自申请的支出单会继承申请单现场照片。',
+  'pages.dashboard.updateLog.entries.other-expense-print-detail-column-r01.title':
+    '其他费用支出打印摘要在金额前',
+  'pages.dashboard.updateLog.entries.other-expense-print-detail-column-r01.description':
+    '预置打印模板明细列顺序调整为行号、费用类别、摘要、金额、领款人；存量租户打印时自动升级旧版列序。',
+  'pages.dashboard.updateLog.entries.print-reviewer-last-approver-r01.title':
+    '单据打印审核人按终审最后通过人展示',
+  'pages.dashboard.updateLog.entries.print-reviewer-last-approver-r01.description':
+    '各类单据打印签核栏「审核人」不再沿用单据头第一位审核人快照，统一按审批流终审节点时间序最后通过人解析姓名；无审批记录时仍回退单据头字段。',
+  'pages.dashboard.updateLog.entries.unitable-flow-status-badge-width-r01.title':
+    '列表审核执行付款状态列宽统一为 80',
+  'pages.dashboard.updateLog.entries.unitable-flow-status-badge-width-r01.description':
+    'UniTable 将审核状态、执行状态与付款状态列统一为 SystemFixed 80px，与启用等窄徽章列一致；宽度假行引擎注入，页面列设置不会漂移。',
+  'pages.dashboard.updateLog.entries.purchase-order-list-payment-settlement-r01.title':
+    '采购订单列表增加付款状态',
+  'pages.dashboard.updateLog.entries.purchase-order-list-payment-settlement-r01.description':
+    '采购订单列表在审核状态右侧展示未付款、部分付款、已付款；预付付款单已确认即计入已付，预付款订单未入库也可看到已付款或部分付款。',
+  'pages.dashboard.updateLog.entries.audit-phase-column-in-review-audited-r01.title':
+    '审核状态列统一展示审核中与已审核',
+  'pages.dashboard.updateLog.entries.audit-phase-column-in-review-audited-r01.description':
+    '全站列表「审核状态」列（AuditPhaseBadge）在流程进行中显示「审核中」，终审通过后显示「已审核」；保留「待我审核」「您已审核」多级待办提示，具体节点仍在审核详情查看。',
+  'pages.dashboard.updateLog.entries.payment-application-pin-settlement-tabs-r01.title':
+    '付款申请预置付款状态快捷筛选',
+  'pages.dashboard.updateLog.entries.payment-application-pin-settlement-tabs-r01.description':
+    '列表搜索行钉住条件同时支持审批阶段与付款状态（未付款、部分付款、已付款），可与审批阶段钉住项组合使用。',
+  'pages.dashboard.updateLog.entries.payment-application-hide-approval-col-r01.title':
+    '付款申请列表隐藏审批状态列',
+  'pages.dashboard.updateLog.entries.payment-application-hide-approval-col-r01.description':
+    '列表仅保留审核状态与付款状态列，审批进度仍可在筛选条件中按阶段过滤，避免与「已通过」重复展示。',
+  'pages.dashboard.updateLog.entries.payment-application-approval-settlement-filter-r01.title':
+    '付款申请区分审批与付款状态',
+  'pages.dashboard.updateLog.entries.payment-application-approval-settlement-filter-r01.description':
+    '列表拆分审批状态与付款状态列，已批准与已付款徽章分色；筛选项可单独按审批进度与付款进度过滤；新建编辑须选择申请部门，下推继承来源单据部门。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-list-line-material-search-r01.title':
+    '采购入库单支持按明细物料搜索',
+  'pages.dashboard.updateLog.entries.purchase-receipt-list-line-material-search-r01.description':
+    '列表模糊搜索匹配入库明细行的物料编码、名称与规格；修复 Hub 客户端二次筛选未含明细预览导致搜物料名无结果的问题。',
+  'pages.dashboard.updateLog.entries.sales-invoice-pull-flow-align-r01.title':
+    '销售发票取单与采购发票体验对齐',
+  'pages.dashboard.updateLog.entries.sales-invoice-pull-flow-align-r01.description':
+    '从销售订单、出库或应收取单创建销售发票：预览成功后再关取单窗，失败弹窗提示；勾选解析与可加载门控收紧，避免像按钮无反应。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-partner-key-import-r05.title':
+    '修复采购发票取单确认报错',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-partner-key-import-r05.description':
+    '补全采购发票取单多选时供应商校验所需的 resolvePullQueryPartnerKey 引用，取单点确认不再因未定义函数中断。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-list-t-init-r04.title':
+    '修复采购发票列表页无法打开',
+  'pages.dashboard.updateLog.entries.purchase-invoice-list-t-init-r04.description':
+    '修正采购发票列表取单提示在文案函数初始化前引用导致的页面报错，列表与取单可正常进入。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-po-pull-notice-modal-r03.title':
+    '采购发票取单失败改用弹窗提示',
+  'pages.dashboard.updateLog.entries.purchase-invoice-po-pull-notice-modal-r03.description':
+    '从采购订单等创建采购发票时，预览阻塞、无可开票额或接口失败会弹出明确提示框，避免取单窗内仅有消息条不明显；采购订单可加载候选与预览门控对齐。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-po-pull-defer-close-r02.title':
+    '采购订单取单创建采购发票失败有明确提示',
+  'pages.dashboard.updateLog.entries.purchase-invoice-po-pull-defer-close-r02.description':
+    '从采购订单创建采购发票点采购发票时，取单窗在预览成功后再关闭；预览失败或无可开票金额时留在取单窗并提示原因，避免像按钮无任何反应。',
+  'pages.dashboard.updateLog.entries.finance-pull-preview-direct-form-r04.title':
+    '财务取单减少汇总预览直达填写',
+  'pages.dashboard.updateLog.entries.finance-pull-preview-direct-form-r04.description':
+    '销售发票、应收/应付/收付款及退款取单后去掉汇总预览表，加载完可转金额后直接进入填写弹窗；应付从入库取单仍保留明细行勾选。订单评审下推销售订单、需求下推需求计算去掉纯汇总确认窗。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-direct-form-r03.title':
+    '采购发票取单后直接进入填写弹窗',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-direct-form-r03.description':
+    '从采购订单/入库/应付创建采购发票时，确认取单后不再弹出汇总预览表，加载完可开票金额后直接打开「填写采购发票信息」弹窗；入库/应付明细默认全选参与开票。',
   'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-visible-r02.title':
     '采购发票取单点下一步可进入填写预览',
   'pages.dashboard.updateLog.entries.purchase-invoice-pull-next-visible-r02.description':
@@ -4276,6 +4504,10 @@ export default {
     '手机审批付款申请明细可看清来源与金额',
   'pages.dashboard.updateLog.entries.mobile-payment-application-approval-lines-r01.description':
     '付款申请审批详情明细不再只显示「明细 1」占位；按行带出来源单号、应付单号、请款类型、申请金额与备注。',
+  'pages.dashboard.updateLog.entries.mobile-payment-application-approval-purchase-lines-r02.title':
+    '手机审批付款申请展示采购物料明细',
+  'pages.dashboard.updateLog.entries.mobile-payment-application-approval-purchase-lines-r02.description':
+    '付款申请待办详情在请款明细下方补全关联采购订单物料（编码、规格、数量、单价与行金额）；从采购入库取款的单据会反查订单明细，便于财务副总审批时核对。',
   'pages.dashboard.updateLog.entries.wecom-approval-tenant-header-jwt-r01.title':
     '修复企微审批偶发租户上下文不匹配',
   'pages.dashboard.updateLog.entries.wecom-approval-tenant-header-jwt-r01.description':
@@ -11446,6 +11678,16 @@ export default {
   'app.kuaizhizao.paymentApplication.orderOriginalAmount': '订单金额',
   'app.kuaizhizao.paymentApplication.remainingAmount': '待付金额',
   'app.kuaizhizao.paymentApplication.status': '状态',
+  'app.kuaizhizao.paymentApplication.col.approvalStatus': '审批状态',
+  'app.kuaizhizao.paymentApplication.col.paymentSettlement': '付款状态',
+  'app.kuaizhizao.paymentApplication.approvalPhase.draft': '草稿',
+  'app.kuaizhizao.paymentApplication.approvalPhase.submitted': '已提交',
+  'app.kuaizhizao.paymentApplication.approvalPhase.pendingReview': '待审核',
+  'app.kuaizhizao.paymentApplication.approvalPhase.approved': '已批准',
+  'app.kuaizhizao.paymentApplication.approvalPhase.rejected': '已驳回',
+  'app.kuaizhizao.paymentApplication.settlement.unpaid': '未付款',
+  'app.kuaizhizao.paymentApplication.settlement.partial': '部分付款',
+  'app.kuaizhizao.paymentApplication.settlement.paid': '已付款',
   'app.kuaizhizao.paymentApplication.applicationDate': '申请日期',
   'app.kuaizhizao.paymentApplication.expectedPaymentDate': '期望付款日',
   'app.kuaizhizao.paymentApplication.paymentReason': '付款事由',
@@ -22428,6 +22670,7 @@ export default {
   'app.kuaizhizao.equipmentOps.spotCheck.headerPhotosRequired': '采集方式 B 须至少上传一张点检照片',
   'app.kuaizhizao.equipmentOps.spotCheck.linePhotoRequired': '点检项「{{name}}」须上传照片',
   'app.kuaizhizao.equipmentOps.spotCheck.col.documentNo': '单据号',
+  'app.kuaizhizao.equipmentOps.spotCheck.col.equipmentCode': '设备编号',
   'app.kuaizhizao.equipmentOps.spotCheck.col.equipment': '设备',
   'app.kuaizhizao.equipmentOps.spotCheck.col.captureMode': '采集方式',
   'app.kuaizhizao.equipmentOps.spotCheck.col.checkDate': '点检日期',
@@ -24324,7 +24567,9 @@ export default {
   'app.kuaicaiwu.receivable.selectSource': '请选择{{label}}',
   'app.kuaicaiwu.receivable.amountRequired': '请输入应收金额',
   'app.kuaicaiwu.receivable.pullFormValidationFailed': '请完善应收金额、到期日等必填项后再提交',
-  'app.kuaicaiwu.receivable.pullPreviewIncomplete': '预览数据未就绪，请关闭弹窗后重试',
+  'app.kuaicaiwu.receivable.pullFormTitle': '填写应收单信息',
+  'app.kuaicaiwu.receivable.pullPreviewLoading': '正在加载应收信息…',
+  'app.kuaicaiwu.receivable.pullPreviewIncomplete': '应收数据未就绪，请关闭弹窗后重试',
   'app.kuaicaiwu.receivable.pullPreviewBlocked': '当前源单不可创建应收单',
   'app.kuaicaiwu.receivable.pull.sameCustomerRequired': '多选出库单须为同一客户',
   'app.kuaicaiwu.receivable.pullNoReceivableAmount': '源单无可应收金额',
@@ -24464,7 +24709,9 @@ export default {
   'app.kuaicaiwu.payable.selectSource': '请选择{{label}}',
   'app.kuaicaiwu.payable.amountRequired': '请输入应付金额',
   'app.kuaicaiwu.payable.pullFormValidationFailed': '请完善应付金额、到期日等必填项后再提交',
-  'app.kuaicaiwu.payable.pullPreviewIncomplete': '预览数据未就绪，请关闭弹窗后重试',
+  'app.kuaicaiwu.payable.pullFormTitle': '填写应付单信息',
+  'app.kuaicaiwu.payable.pullPreviewLoading': '正在加载应付信息…',
+  'app.kuaicaiwu.payable.pullPreviewIncomplete': '应付数据未就绪，请关闭弹窗后重试',
   'app.kuaicaiwu.payable.pullPreviewBlocked': '当前源单不可创建应付单',
   'app.kuaicaiwu.payable.pullNoPayableAmount': '源单无可应付金额',
   'app.kuaicaiwu.payable.pullExceedMax': '应付金额不能超过可应付金额 ¥{{max}}',
@@ -24565,6 +24812,10 @@ export default {
   'app.kuaicaiwu.receipt.pullExceedMax': '收款金额不能超过可收款金额 {{max}}',
   'app.kuaicaiwu.receipt.amountRequired': '收款金额必须大于 0',
   'app.kuaicaiwu.receipt.pullCreateSuccess': '已创建{{target}}（草稿），请确认后正式入账',
+  'app.kuaicaiwu.receipt.pullFormTitle': '填写收款单信息',
+  'app.kuaicaiwu.receipt.pullPreviewLoading': '正在加载收款信息…',
+  'app.kuaicaiwu.receipt.pullPreviewBlocked': '当前源单不可创建收款单',
+  'app.kuaicaiwu.receipt.pullNoReceivableAmount': '源单无可收款金额',
   'app.kuaicaiwu.receipt.loadSourceFailed': '加载来源单失败',
   'app.kuaicaiwu.receiptRefund.confirmAction': '确认退款',
   'app.kuaicaiwu.receiptRefund.voidAction': '作废',
@@ -24586,6 +24837,9 @@ export default {
   'app.kuaicaiwu.receiptRefund.pullSearchPlaceholder': '按收款单号/客户搜索',
   'app.kuaicaiwu.receiptRefund.pullModalTitle': '选择源收款单',
   'app.kuaicaiwu.receiptRefund.pullPreviewTitle': '创建收款退款',
+  'app.kuaicaiwu.receiptRefund.pullPreviewLoading': '正在加载退款信息…',
+  'app.kuaicaiwu.receiptRefund.pullPreviewBlocked': '当前源单不可创建收款退款',
+  'app.kuaicaiwu.receiptRefund.pullNoRefundableAmount': '源单无可退金额',
   'app.kuaicaiwu.receiptRefund.pullCreateSubmit': '创建退款',
   'app.kuaicaiwu.receiptRefund.pullCol.sourceCode': '源收款单号',
   'app.kuaicaiwu.receiptRefund.pullCol.docAmount': '收款金额',
@@ -24788,6 +25042,10 @@ export default {
   'app.kuaicaiwu.payment.sameSupplierRequired': '多笔一起付款须为同一供应商',
   'app.kuaicaiwu.payment.pullExceedMax': '付款金额不能超过可付款金额 {{max}}',
   'app.kuaicaiwu.payment.pullCreateSuccess': '已创建{{target}}（草稿），请确认后正式入账',
+  'app.kuaicaiwu.payment.pullFormTitle': '填写付款单信息',
+  'app.kuaicaiwu.payment.pullPreviewLoading': '正在加载付款信息…',
+  'app.kuaicaiwu.payment.pullPreviewBlocked': '当前源单不可创建付款单',
+  'app.kuaicaiwu.payment.pullNoPayableAmount': '源单无可付款金额',
   'app.kuaicaiwu.payment.loadSourceFailed': '加载来源单失败',
   'app.kuaicaiwu.paymentRefund.createTitle': '新建付款退款',
   'app.kuaicaiwu.paymentRefund.pageTitle': '付款退款',
@@ -24800,6 +25058,9 @@ export default {
   'app.kuaicaiwu.paymentRefund.pullSearchPlaceholder': '按付款单号/供应商搜索',
   'app.kuaicaiwu.paymentRefund.pullModalTitle': '选择源付款单',
   'app.kuaicaiwu.paymentRefund.pullPreviewTitle': '创建付款退款',
+  'app.kuaicaiwu.paymentRefund.pullPreviewLoading': '正在加载退款信息…',
+  'app.kuaicaiwu.paymentRefund.pullPreviewBlocked': '当前源单不可创建付款退款',
+  'app.kuaicaiwu.paymentRefund.pullNoRefundableAmount': '源单无可退金额',
   'app.kuaicaiwu.paymentRefund.pullCreateSubmit': '创建退款',
   'app.kuaicaiwu.paymentRefund.pullCol.sourceCode': '源付款单号',
   'app.kuaicaiwu.paymentRefund.pullCol.docAmount': '付款金额',
@@ -24978,7 +25239,8 @@ export default {
   'app.kuaicaiwu.salesInvoice.form.amountModeIncl': '含税金额',
   'app.kuaicaiwu.salesInvoice.form.amountHintExcl': '折合不含税 ¥{{amount}}',
   'app.kuaicaiwu.salesInvoice.form.amountHintIncl': '折合含税 ¥{{amount}}',
-  'app.kuaicaiwu.salesInvoice.pullPreviewIncomplete': '预览数据未就绪，请关闭弹窗后重试',
+  'app.kuaicaiwu.salesInvoice.pullPreviewLoading': '正在加载发票信息…',
+  'app.kuaicaiwu.salesInvoice.pullPreviewIncomplete': '发票数据未就绪，请关闭弹窗后重试',
   'app.kuaicaiwu.salesInvoice.pullPreviewBlocked': '当前源单不可创建销售发票',
   'app.kuaicaiwu.salesInvoice.pullNoInvoiceableAmount': '源单无可开票金额',
   'app.kuaicaiwu.salesInvoice.pullCreateSuccess': '已创建{{target}}',
@@ -25112,8 +25374,8 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.form.amountModeIncl': '含税金额',
   'app.kuaicaiwu.purchaseInvoice.form.amountHintExcl': '折合不含税 ¥{{amount}}',
   'app.kuaicaiwu.purchaseInvoice.form.amountHintIncl': '折合含税 ¥{{amount}}',
-  'app.kuaicaiwu.purchaseInvoice.pullPreviewLoading': '正在加载开票预览…',
-  'app.kuaicaiwu.purchaseInvoice.pullPreviewIncomplete': '预览数据未就绪，请关闭弹窗后重试',
+  'app.kuaicaiwu.purchaseInvoice.pullPreviewLoading': '正在加载发票信息…',
+  'app.kuaicaiwu.purchaseInvoice.pullPreviewIncomplete': '发票数据未就绪，请关闭弹窗后重试',
   'app.kuaicaiwu.purchaseInvoice.pullPreviewBlocked': '当前源单不可创建采购发票',
   'app.kuaicaiwu.purchaseInvoice.pullNoInvoiceableAmount': '源单无可开票金额',
   'app.kuaicaiwu.purchaseInvoice.pullCreateSuccess': '已创建{{target}}',
@@ -26702,6 +26964,16 @@ export default {
   'app.master-data.defaults.purchasePriceMethodTier': '阶梯采购价',
   'app.master-data.defaults.purchaseTierPricesHint': '按订购数量维护采购阶梯价',
   'app.master-data.defaults.purchaseTierPricesRequired': '请至少维护一档采购阶梯价',
+  'pages.system.configCenter.param.sales_partner_price_source': '销售取价来源',
+  'pages.system.configCenter.param.sales_partner_price_source_desc':
+    '报价单、销售订单等选料取价时，仅使用其中一种：与该客户最近成交单价，或客户价格本（含数量阶梯）；均未命中时再取物料默认销售价。',
+  'pages.system.configCenter.param.sales_partner_price_source_opt_recent': '历史成交价',
+  'pages.system.configCenter.param.sales_partner_price_source_opt_price_book': '客户价格本',
+  'pages.system.configCenter.param.purchase_partner_price_source': '采购取价来源',
+  'pages.system.configCenter.param.purchase_partner_price_source_desc':
+    '采购订单等选料取价时，仅使用其中一种：与该供应商最近成交单价，或供应商价格本（含数量阶梯）；均未命中时再取物料默认采购价。',
+  'pages.system.configCenter.param.purchase_partner_price_source_opt_recent': '历史成交价',
+  'pages.system.configCenter.param.purchase_partner_price_source_opt_price_book': '供应商价格本',
   'pages.system.configCenter.param.supply_chain_partner_price_resolution_order': '客商取价顺序',
   'pages.system.configCenter.param.supply_chain_partner_price_resolution_order_desc':
     '未锁定来源的单据行取价时，依次尝试最近成交价与价本；价本有订购数量时优先命中阶梯价，未命中再用标准价（同本标准/阶梯不互相短路）',
@@ -28925,6 +29197,7 @@ export default {
   'field.customer.nameCode': '客户名称/编号',
   'field.customer.shortName': '简称',
   'field.customer.contacts': '联系人',
+  'field.customer.addresses': '地址',
   'field.customer.contactPerson': '联系人',
   'field.customer.phone': '电话',
   'field.customer.email': '邮箱',
@@ -29017,6 +29290,17 @@ export default {
   'field.partner.settlementBankAccountPlaceholder': '请输入银行账号',
   'field.partner.settlementBankAccountMaxLength': '银行账号不能超过64个字符',
   'field.partner.settlementAccountDefault': '默认',
+  'field.partner.addressTypeLabel': '地址类型',
+  'field.partner.addressTypeRequired': '请选择地址类型',
+  'field.partner.addressType.registered': '登记地址',
+  'field.partner.addressType.delivery': '收货地址',
+  'field.partner.addressType.invoice': '开票地址',
+  'field.partner.addressType.other': '其他',
+  'field.partner.addressLine': '详细地址',
+  'field.partner.addressLinePlaceholder': '请输入详细地址',
+  'field.partner.addressLineRequired': '请输入详细地址',
+  'field.partner.addressLineMaxLength': '详细地址不能超过500个字符',
+  'field.partner.addressDefault': '默认',
   'field.supplier.paymentAccounts': '收款账户',
   'field.supplier.paymentAccountName': '付款户名',
   'field.supplier.paymentBankName': '付款开户银行',
@@ -29124,6 +29408,7 @@ export default {
   'field.supplier.name': '供应商名称',
   'field.supplier.shortName': '简称',
   'field.supplier.contacts': '联系人',
+  'field.supplier.addresses': '地址',
   'field.supplier.contactPerson': '联系人',
   'field.supplier.phone': '电话',
   'field.supplier.email': '邮箱',
@@ -49937,6 +50222,8 @@ export default {
     '确定要从该需求创建需求计算吗？创建后将生成需求计算任务。',
   'app.kuaizhizao.demandManagement.pushSuccess': '已创建需求计算',
   'app.kuaizhizao.demandManagement.pushToMrp': '从需求创建需求计算',
+  'app.kuaizhizao.demandManagement.pushPreviewLoading': '正在校验可下推明细…',
+  'app.kuaizhizao.demandManagement.pushPreviewBlocked': '当前需求不可下推需求计算',
   'app.kuaizhizao.demandManagement.pushPreviewFailed': '加载下推预览失败',
   'app.kuaizhizao.demandManagement.pushPreviewSelectAtLeastOne': '请至少选择一条可下推明细',
   'app.kuaizhizao.demandManagement.pushPreviewRequiresAllLines': '需求须整单下推，请确认全部可下推明细',
@@ -52525,10 +52812,11 @@ export default {
   'components.uniAudit.phaseDraft': '草稿',
   'components.uniAudit.phaseSubmitted': '已提交',
   'components.uniAudit.phasePending': '待审核',
+  'components.uniAudit.phaseInReview': '审核中',
   'components.uniAudit.phasePendingMine': '待我审核',
   'components.uniAudit.youAudited': '您已审核',
   'components.uniAudit.youAuditedWaiting': '您已完成本级审核，等待后续节点',
-  'components.uniAudit.phaseApproved': '已通过',
+  'components.uniAudit.phaseApproved': '已审核',
   'components.uniAudit.phaseRejected': '已驳回',
   'components.uniAudit.phaseNone': '—',
   'components.uniAudit.noPermission': '您没有该操作权限',

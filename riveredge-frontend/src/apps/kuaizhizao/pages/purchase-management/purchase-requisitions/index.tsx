@@ -192,6 +192,7 @@ import {
 } from '../../../components/documentLineAttachmentsColumns';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { formatBusinessDateOnly, formatDateTime, formatNumber, formatQuantity, todaySiteDateString, formatCurrencyAmount, formatCurrencyPrice } from '../../../../../utils/format';
+import { computeSimpleDocumentLineTotal } from '../../../utils/documentLineAmounts';
 import { QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { extractProTableSort } from '../../../../../utils/tableQueryKey';
@@ -2593,7 +2594,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
             render: (_: unknown, record) => {
               const qty = Number(record.quantity ?? 0);
               const price = Number(record.suggested_unit_price ?? 0);
-              return formatCurrencyAmount(qty * price);
+              return formatCurrencyAmount(computeSimpleDocumentLineTotal(qty, price));
             },
           },
           {
@@ -3941,7 +3942,7 @@ const ConvertForm: React.FC<{
   const formatLineAmount = (itemId: number) => {
     const qty = quantities[itemId] ?? 0;
     const price = unitPrices[itemId] ?? 0;
-    return (qty * price).toLocaleString('zh-CN', {
+    return computeSimpleDocumentLineTotal(qty, price).toLocaleString('zh-CN', {
       minimumFractionDigits: amountDecimals,
       maximumFractionDigits: amountDecimals,
     });

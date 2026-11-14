@@ -86,6 +86,7 @@ import { getDataDictionaryList, getDictionaryItemList } from '../../../../../ser
 import {   useDetailDrawerDescriptionItems, detailDrawerBasicColumn, DetailDrawerTemplate, DRAWER_CONFIG, FormModalTemplate, ListPageTemplate, MODAL_CONFIG, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
 import { warehouseApi } from '../../../services/production';
 import { getOtherOutboundLifecycle } from '../../../utils/otherOutboundLifecycle';
+import { computeSimpleDocumentLineTotal } from '../../../utils/documentLineAmounts';
 import { UniLifecycle, UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
@@ -103,6 +104,14 @@ import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import { formatBusinessDateOnly, formatDateTime, formatQuantity, todaySiteDateString } from '../../../../../utils/format';
+import { fetchAllListItems } from '../../../../../utils/fetchAllListPages';
+import {
+  enrichStandaloneDocsWithDetail,
+  exportWarehouseDocLinesXlsx,
+  filterWarehouseFlatRowsByExportKeys,
+  flattenStandaloneWarehouseDocsForExport,
+  resolveWarehouseListExportHeaders,
+} from '../shared/warehouseDocListExport';
 import { formDateRangeFormItemProps, toApiDateString } from '../../../../../utils/formDate';
 import { alignDescriptionColumns, alignProColumns } from '../../sales-management/shared/documentFieldAlignment';
 import { WAREHOUSE_DOC_LIST_FIELD_RANK } from '../shared/warehouseDocListFieldRank';
@@ -1678,7 +1687,7 @@ const OtherOutboundPage: React.FC = () => {
             return allocs.map((a) => ({
               ...base,
               outbound_quantity: a.quantity,
-              total_amount: a.quantity * unitPrice,
+              total_amount: computeSimpleDocumentLineTotal(a.quantity, unitPrice),
               batch_number: a.batchNo,
             }));
           }
@@ -1686,7 +1695,7 @@ const OtherOutboundPage: React.FC = () => {
             {
               ...base,
               outbound_quantity: outboundQty,
-              total_amount: outboundQty * unitPrice,
+              total_amount: computeSimpleDocumentLineTotal(outboundQty, unitPrice),
               batch_number: allocs[0]?.batchNo || it.batch_number || undefined,
             },
           ];
@@ -1929,6 +1938,56 @@ const OtherOutboundPage: React.FC = () => {
               noun: t('app.kuaizhizao.otherOutbound.title'),
             })
           }
+          showExportButton
+          onExport={async (type, keys, pageData) => {
+            try {
+              const loadAll = async () => {
+                const listParams = resolveWarehouseDocListParams({}, undefined, {
+                  docDateParamPrefix: 'delivery',
+                });
+                const rows = await fetchAllListItems((p) =>
+                  warehouseApi.otherOutbound.list({ ...listParams, ...p }),
+                );
+                return enrichOtherOutboundRecordsWithCustomFields(rows);
+              };
+              const headers = await resolveWarehouseListExportHeaders(
+                type,
+                keys,
+                pageData as OtherOutbound[] | undefined,
+                listRowsRef.current,
+                loadAll,
+              );
+              if (headers.length === 0) {
+                messageApi.warning(t('common.exportNoData'));
+                return;
+              }
+              const enriched = await enrichStandaloneDocsWithDetail(headers, (id) =>
+                warehouseApi.otherOutbound.get(String(id)),
+              );
+              let flatRows = flattenStandaloneWarehouseDocsForExport(enriched, {
+                docCodeField: 'outbound_code',
+                docTypeLabel: t('app.kuaizhizao.warehouseOutbound.type.otherOutbound'),
+                dateFields: ['delivery_time', 'pick_date'],
+                operatorFields: ['deliverer_name', 'picker_name'],
+              });
+              if (type === 'selected' && keys?.length) {
+                flatRows = filterWarehouseFlatRowsByExportKeys(flatRows, keys);
+              }
+              await exportWarehouseDocLinesXlsx(
+                flatRows,
+                `other-outbound-lines-${todaySiteDateString()}.xlsx`,
+                {
+                  t,
+                  sheetName: t('app.kuaizhizao.otherOutbound.title'),
+                  includeDocTypeColumn: false,
+                  direction: 'standalone',
+                },
+              );
+              messageApi.success(t('common.exportSuccess', { count: flatRows.length }));
+            } catch (error: unknown) {
+              messageApi.error((error as { message?: string })?.message || t('common.exportFailed'));
+            }
+          }}
           request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
             try {
               const listParams = resolveWarehouseDocListParams(searchFormValues, sort, {

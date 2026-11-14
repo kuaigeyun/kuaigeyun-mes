@@ -281,6 +281,12 @@ import { useKuaiaiEntryAvailable } from '../../../../../hooks/useKuaiaiEntryAvai
 import { UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
 import { ListUniLifecycleCell } from '../../sales-management/shared/ListUniLifecycleCell';
 import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
+import { UNI_TABLE_PAYMENT_SETTLEMENT_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
+import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
+import {
+  buildPurchaseOrderPaymentSettlementEnum,
+  resolvePurchaseOrderPaymentSettlementDisplay,
+} from './purchaseOrderListStatus';
 import {
   alignProColumns,
   GLOBAL_DOC_DETAIL_TABLE_FIELD_RANK,
@@ -561,7 +567,7 @@ const PurchaseOrdersPage: React.FC = () => {
   /** 列表当前页数据（唯一源：UniTable onTableDataChange，与表格展示一致） */
   const [tableOrders, setTableOrders] = useState<PurchaseOrder[]>([]);
   const purchaseOrderListPersistenceId =
-    'apps.kuaizhizao.pages.purchase-management.purchase-orders-width-v3';
+    'apps.kuaizhizao.pages.purchase-management.purchase-orders-width-v7';
   const [viewTypeState, setViewTypeState] = useState<'table' | 'detailTable' | 'help'>(() =>
     readPersistedUniTableViewType(purchaseOrderListPersistenceId, 'table', [
       'table',
@@ -880,6 +886,10 @@ const PurchaseOrdersPage: React.FC = () => {
   const purchaseOrderAuditColumn = useMemo(
     () => createListAuditPhaseColumn<PurchaseOrder>({ t, auditEnabled: purchaseOrderAuditEnabled }),
     [t, purchaseOrderAuditEnabled],
+  );
+  const purchaseOrderPaymentSettlementEnum = useMemo(
+    () => buildPurchaseOrderPaymentSettlementEnum(t),
+    [t],
   );
 
   // 供应商列表、订单类型、币种
@@ -1350,6 +1360,21 @@ const PurchaseOrdersPage: React.FC = () => {
         <ListUniLifecycleCell lifecycle={getPurchaseOrderLifecycle(record, purchaseOrderAuditEnabled, t)} />
       ),
     },
+    {
+      title: t('app.kuaizhizao.paymentApplication.col.paymentSettlement'),
+      key: 'payment_settlement',
+      dataIndex: 'paymentSettlement',
+      ...UNI_TABLE_PAYMENT_SETTLEMENT_COLUMN_DEFAULTS,
+      fixed: 'right',
+      hideInSearch: true,
+      valueType: 'select',
+      valueEnum: purchaseOrderPaymentSettlementEnum,
+      render: (_, record) => {
+        const settlement = resolvePurchaseOrderPaymentSettlementDisplay(record, t);
+        if (!settlement) return '—';
+        return renderDocumentStatusTag(settlement.label, settlement.raw);
+      },
+    },
     ...purchaseOrderCustomFieldColumns,
     {
       title: t('common.actions'),
@@ -1426,7 +1451,7 @@ const PurchaseOrdersPage: React.FC = () => {
         return parts;
       },
     },
-  ], SALES_DOC_LIST_FIELD_RANK), [t, purchaseOrderAuditEnabled, lifecycleValueEnum, purchaseOrderAuditColumn, purchaseOrderCustomFieldColumns, purchaseOrderPerms, purchaseOrderSupplierSearchOptions, detailDrawerVisible, orderDetail?.id, viewTypeState]);
+  ], SALES_DOC_LIST_FIELD_RANK), [t, purchaseOrderAuditEnabled, lifecycleValueEnum, purchaseOrderAuditColumn, purchaseOrderPaymentSettlementEnum, purchaseOrderCustomFieldColumns, purchaseOrderPerms, purchaseOrderSupplierSearchOptions, detailDrawerVisible, orderDetail?.id, viewTypeState]);
 
   /** 明细表格列序：GLOBAL_DOC_DETAIL_TABLE_FIELD_RANK（禁止套用 LIST rank） */
   const detailTableColumns: ProColumns<PurchaseOrderItemRow>[] = useMemo(

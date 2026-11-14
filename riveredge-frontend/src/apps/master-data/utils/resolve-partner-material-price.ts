@@ -316,12 +316,27 @@ export async function resolveCustomerSalePrice(
   asOf?: string | dayjs.Dayjs,
   variantAttributes?: Record<string, unknown>,
 ): Promise<PartnerPriceResolveResult> {
-  return customerPriceBookApi.resolve({
+  const { resolvePartnerMaterialLinePrice } = await import('../services/partner-price-book');
+  const item = await resolvePartnerMaterialLinePrice({
+    side: 'sales',
     partnerId: customerId,
     materialId,
     asOf: formatAsOf(asOf),
     variantAttributes,
   });
+  return partnerLinePriceToResolveResult(item);
+}
+
+function partnerLinePriceToResolveResult(
+  item: import('../services/partner-price-book').PartnerMaterialLinePriceResolveResult,
+): PartnerPriceResolveResult {
+  return {
+    found: item.found,
+    unitPrice: item.unitPrice,
+    taxRate: item.taxRate,
+    partnerMaterialCode: item.partnerMaterialCode,
+    partnerMaterialName: item.partnerMaterialName,
+  } as PartnerPriceResolveResult;
 }
 
 export async function resolveCustomerSalePricesBatch(
@@ -332,12 +347,17 @@ export async function resolveCustomerSalePricesBatch(
 ): Promise<PartnerPriceResolveResult[]> {
   const lines = normalizeBatchLines(materialIdsOrLines, materials);
   if (!customerId || !lines.length) return [];
-  const res = await customerPriceBookApi.resolveBatch({
+  const { resolvePartnerMaterialLinePriceBatch } = await import('../services/partner-price-book');
+  const res = await resolvePartnerMaterialLinePriceBatch({
+    side: 'sales',
     partnerId: customerId,
-    items: lines,
     asOf: formatAsOf(asOf),
+    items: lines.map((line) => ({
+      materialId: line.materialId,
+      variantAttributes: line.variantAttributes,
+    })),
   });
-  return res.items ?? [];
+  return (res.items ?? []).map(partnerLinePriceToResolveResult);
 }
 
 export async function resolveSupplierPurchasePrice(
@@ -346,12 +366,15 @@ export async function resolveSupplierPurchasePrice(
   asOf?: string | dayjs.Dayjs,
   variantAttributes?: Record<string, unknown>,
 ): Promise<PartnerPriceResolveResult> {
-  return supplierPriceBookApi.resolve({
+  const { resolvePartnerMaterialLinePrice } = await import('../services/partner-price-book');
+  const item = await resolvePartnerMaterialLinePrice({
+    side: 'purchase',
     partnerId: supplierId,
     materialId,
     asOf: formatAsOf(asOf),
     variantAttributes,
   });
+  return partnerLinePriceToResolveResult(item);
 }
 
 export async function resolveSupplierPurchasePricesBatch(
@@ -362,12 +385,17 @@ export async function resolveSupplierPurchasePricesBatch(
 ): Promise<PartnerPriceResolveResult[]> {
   const lines = normalizeBatchLines(materialIdsOrLines, materials);
   if (!supplierId || !lines.length) return [];
-  const res = await supplierPriceBookApi.resolveBatch({
+  const { resolvePartnerMaterialLinePriceBatch } = await import('../services/partner-price-book');
+  const res = await resolvePartnerMaterialLinePriceBatch({
+    side: 'purchase',
     partnerId: supplierId,
-    items: lines,
     asOf: formatAsOf(asOf),
+    items: lines.map((line) => ({
+      materialId: line.materialId,
+      variantAttributes: line.variantAttributes,
+    })),
   });
-  return res.items ?? [];
+  return (res.items ?? []).map(partnerLinePriceToResolveResult);
 }
 
 export function pickSaleUnitPrice(
@@ -524,20 +552,28 @@ export async function resolveOrderLineSalePrice(
       asOf: formatAsOf(asOf),
       variantAttributes: attrs,
     });
+    const resolvedFromUnified = {
+      found: unified.found,
+      unitPrice: unified.unitPrice,
+      taxRate: unified.taxRate,
+      partnerMaterialCode: unified.partnerMaterialCode,
+      partnerMaterialName: unified.partnerMaterialName,
+    } as PartnerPriceResolveResult;
+    const partnerCode = String(unified.partnerMaterialCode ?? '').trim();
+    const partnerName = String(unified.partnerMaterialName ?? '').trim();
+    const hasPartnerSnapshot = partnerCode !== '' || partnerName !== '';
     if (unified.found && unified.unitPrice != null && unified.unitPrice > 0) {
       const taxRate = unified.taxRate != null ? Number(unified.taxRate) : taxR;
       return {
         unitPrice: Number(unified.unitPrice),
         taxRate,
-        resolved: {
-          found: true,
-          unitPrice: unified.unitPrice,
-          taxRate: unified.taxRate,
-          partnerMaterialCode: unified.partnerMaterialCode,
-          partnerMaterialName: unified.partnerMaterialName,
-        } as PartnerPriceResolveResult,
+        resolved: resolvedFromUnified,
         snapshot: null,
       };
+    }
+    if (hasPartnerSnapshot) {
+      const fb = await fallbackMarket();
+      return { ...fb, resolved: resolvedFromUnified };
     }
   } catch {
     /* 统一解析失败则走物料/行情回落 */
@@ -681,6 +717,9 @@ export async function applySalesDocumentLineMaterialPricing(
       }
     }
   }
+  const customerIdNum = customerId != null && customerId !== '' ? Number(customerId) : NaN;
+  const refreshPartnerSnapshot =
+    !priceOnly || (Number.isFinite(customerIdNum) && customerIdNum > 0);
   const nextRow: Record<string, unknown> = {
     ...items[index],
     unit_price: up,
@@ -690,6 +729,8 @@ export async function applySalesDocumentLineMaterialPricing(
   if (!priceOnly) {
     nextRow.material_spec = materialSpec;
     nextRow.material_model = materialModel;
+  }
+  if (refreshPartnerSnapshot) {
     nextRow.partner_material_code = partnerSnapshot.partner_material_code;
     nextRow.partner_material_name = partnerSnapshot.partner_material_name;
   }
@@ -713,6 +754,8 @@ export async function applySalesDocumentLineMaterialPricing(
   if (!priceOnly) {
     form.setFieldValue?.(['items', index, 'material_spec'], materialSpec);
     form.setFieldValue?.(['items', index, 'material_model'], materialModel);
+  }
+  if (refreshPartnerSnapshot) {
     form.setFieldValue?.(['items', index, 'partner_material_code'], partnerSnapshot.partner_material_code);
     form.setFieldValue?.(['items', index, 'partner_material_name'], partnerSnapshot.partner_material_name);
   }
