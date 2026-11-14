@@ -4164,6 +4164,10 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.sales-order-list-item-scope-r01.title':
+    '修复销售订单列表加载失败',
+  'pages.dashboard.updateLog.entries.sales-order-list-item-scope-r01.description':
+    '列表接口因 keyword 分支内局部 import 遮蔽 SalesOrderItem，无搜索词时明细加载闭包报 free variable；改为使用模块级模型，并按 sales_order_id 反查明细物料关键字。',
   'pages.dashboard.updateLog.entries.document-line-tax-unified-r01.title':
     '有价税明细统一走 documentLineAmounts',
   'pages.dashboard.updateLog.entries.document-line-tax-unified-r01.description':
