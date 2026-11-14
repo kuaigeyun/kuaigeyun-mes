@@ -4164,6 +4164,22 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.inbound-detail-warehouse-edit-btn-r01.title':
+    '入库详情明细仓库回落表头并修复编辑按钮',
+  'pages.dashboard.updateLog.entries.inbound-detail-warehouse-edit-btn-r01.description':
+    '成品/半成品等行仓未存明细时，详情抽屉仓库列回落单据表头仓库不再显示横杠；抽屉右上角编辑改为 prepareRowActionButton，图标与文案正常显示。',
+  'pages.dashboard.updateLog.entries.inbound-confirm-auto-location-r01.title':
+    '确认入库库位改为后端解析不再前端猜选',
+  'pages.dashboard.updateLog.entries.inbound-confirm-auto-location-r01.description':
+    '入库管理确认与成品入库保存时，库位可空；未选手选库位不再前端取仓内最小 id，改由后端 `_require_line_location` / ensure 整仓按金蝶默认与仓规则解析，避免与写路径不一致。',
+  'pages.dashboard.updateLog.entries.inbound-hub-confirm-receiver-default-r01.title':
+    '确认入库无入库人时默认当前登录用户',
+  'pages.dashboard.updateLog.entries.inbound-hub-confirm-receiver-default-r01.description':
+    '入库管理点确认入库时，若单据未指定入库人，自动写入当前登录用户后再过账；已有入库人仍按单据保留。',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-receiver-default-r01.title':
+    '成品入库单入库人默认当前登录用户',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-receiver-default-r01.description':
+    '新建或编辑成品/半成品入库单时，仅当入库人编号与姓名皆空才回填当前登录用户；单据已有姓名或编号则整组保留，避免 id 与姓名错配。',
   'pages.dashboard.updateLog.entries.document-amount-warehouse-req-r02.title':
     '仓储下推与采购申请金额写入收口',
   'pages.dashboard.updateLog.entries.document-amount-warehouse-req-r02.description':

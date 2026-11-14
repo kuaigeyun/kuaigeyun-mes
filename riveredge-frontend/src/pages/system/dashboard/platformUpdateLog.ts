@@ -44,6 +44,38 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'inbound-detail-warehouse-edit-btn-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inbound-detail-warehouse-edit-btn-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inbound-detail-warehouse-edit-btn-r01.description',
+  },
+  {
+    id: 'inbound-confirm-auto-location-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inbound-confirm-auto-location-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inbound-confirm-auto-location-r01.description',
+  },
+  {
+    id: 'inbound-hub-confirm-receiver-default-r01',
+    date: '2026-11-14',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.inbound-hub-confirm-receiver-default-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inbound-hub-confirm-receiver-default-r01.description',
+  },
+  {
+    id: 'finished-goods-receipt-receiver-default-r01',
+    date: '2026-11-14',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finished-goods-receipt-receiver-default-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finished-goods-receipt-receiver-default-r01.description',
+  },
+  {
     id: 'audit-hub-preview-node-key-r01',
     date: '2026-11-13',
     type: 'fix',
