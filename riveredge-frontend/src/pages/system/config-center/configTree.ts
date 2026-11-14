@@ -100,6 +100,15 @@ const MASTER_DATA_PARAMETER_CATEGORY: ConfigCategory = {
       min: 1,
       max: 200,
     },
+    {
+      key: 'master_data.allow_material_quick_create',
+      nameKey: 'pages.system.configCenter.param.master_data_allow_material_quick_create',
+      descriptionKey:
+        'pages.system.configCenter.param.master_data_allow_material_quick_create_desc',
+      source: 'business_config',
+      sourcePath: 'parameters.master_data.allow_material_quick_create',
+      type: 'boolean',
+    },
   ],
 };
 

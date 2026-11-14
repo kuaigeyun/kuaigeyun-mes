@@ -84,6 +84,96 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.kingdee-supplier-path-substring-fix-r01.description',
   },
   {
+    id: 'approval-skip-same-prior-approver-r01',
+    date: '2026-11-14',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-skip-same-prior-approver-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-skip-same-prior-approver-r01.description',
+  },
+  {
+    id: 'audit-phase-submitted-not-in-review-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.audit-phase-submitted-not-in-review-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.audit-phase-submitted-not-in-review-r01.description',
+  },
+  {
+    id: 'purchase-receipt-warehouse-service-nameerror-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-warehouse-service-nameerror-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-warehouse-service-nameerror-r01.description',
+  },
+  {
+    id: 'material-quick-create-config-r01',
+    date: '2026-11-14',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-quick-create-config-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.material-quick-create-config-r01.description',
+  },
+  {
+    id: 'batch-inventory-primary-qty-display-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.batch-inventory-primary-qty-display-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.batch-inventory-primary-qty-display-r01.description',
+  },
+  {
+    id: 'sync-push-hub-reconcile-component-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-component-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-component-r01.description',
+  },
+  {
+    id: 'sync-push-hub-reconcile-r01',
+    date: '2026-11-14',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-r01.description',
+  },
+  {
+    id: 'other-outbound-list-total-qty-sync-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-list-total-qty-sync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-list-total-qty-sync-r01.description',
+  },
+  {
+    id: 'material-default-tax-rate-1pct-r01',
+    date: '2026-11-14',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-default-tax-rate-1pct-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.material-default-tax-rate-1pct-r01.description',
+  },
+  {
+    id: 'production-inbound-push-finished-goods-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.production-inbound-push-finished-goods-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-inbound-push-finished-goods-r01.description',
+  },
+  {
+    id: 'tax-rate-percent-suffix-input-r01',
+    date: '2026-11-14',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.tax-rate-percent-suffix-input-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.tax-rate-percent-suffix-input-r01.description',
+  },
+  {
+    id: 'purchase-invoice-doc-relation-deleted-at-r01',
+    date: '2026-11-14',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-doc-relation-deleted-at-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-invoice-doc-relation-deleted-at-r01.description',
+  },
+  {
     id: 'material-sync-keep-miss-active-r01',
     date: '2026-11-14',
     type: 'fix',

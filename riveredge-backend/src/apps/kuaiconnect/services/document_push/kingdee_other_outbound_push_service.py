@@ -22,7 +22,11 @@ from core.services.integration.document_push_codes import (
     load_save_api_unit_code_map,
     resolve_unit_for_push,
 )
-from core.services.integration.document_push_mapping import apply_field_map, set_path
+from core.services.integration.document_push_mapping import (
+    apply_field_map,
+    resolve_kingdee_local_bill_no,
+    set_path,
+)
 from core.services.integration.document_push_pipeline import (
     DocumentPushPipeline,
     DocumentPushPrepared,
@@ -337,6 +341,7 @@ def build_kingdee_other_outbound_model(
     warehouse_numbers: Optional[Dict[int, Optional[str]]] = None,
     location_number_by_item_id: Optional[Dict[int, str]] = None,
     line_unit_qty_by_item_id: Optional[Dict[int, Dict[str, Any]]] = None,
+    invtype_by_item_id: Optional[Dict[int, str]] = None,
 ) -> Dict[str, Any]:
     config = cfg or {}
     template = config.get("model_template")
@@ -353,6 +358,7 @@ def build_kingdee_other_outbound_model(
     )
     wh_map = warehouse_numbers or {}
     line_plan = line_unit_qty_by_item_id or {}
+    invtype_map = invtype_by_item_id or {}
 
     entries: List[Dict[str, Any]] = []
     for item in items:
@@ -398,7 +404,8 @@ def build_kingdee_other_outbound_model(
         invstatus = str(
             config.get("invstatus_number") or config.get("outinvstatus_number") or ""
         ).strip()
-        invtype = str(
+        line_invtype = str(invtype_map.get(int(item.id or 0)) or "").strip()
+        invtype = line_invtype or str(
             config.get("invtype_number") or config.get("outinvtype_number") or ""
         ).strip()
         if invstatus:
@@ -406,7 +413,9 @@ def build_kingdee_other_outbound_model(
         if invtype:
             entry["invtype_number"] = invtype
         out_invstatus = str(config.get("outinvstatus_number") or invstatus or "").strip()
-        out_invtype = str(config.get("outinvtype_number") or invtype or "").strip()
+        out_invtype = line_invtype or str(
+            config.get("outinvtype_number") or invtype or ""
+        ).strip()
         if out_invstatus:
             entry["outinvstatus_number"] = out_invstatus
         if out_invtype:
@@ -460,9 +469,11 @@ def build_kingdee_other_outbound_model(
 
     def local_value(key: str) -> Any:
         if key == "billno":
-            if config.get("use_local_bill_no", True):
-                return outbound.outbound_code
-            return None
+            return resolve_kingdee_local_bill_no(
+                config=config,
+                local_code=outbound.outbound_code,
+                org_number=org_number,
+            )
         if key in {"biztime", "bookdate"}:
             return bill_date
         if key == "org_number":
@@ -807,6 +818,22 @@ class KingdeeOtherOutboundPushService:
             default_warehouse_number=header_warehouse_number,
             warehouse_number_by_item_id=warehouse_number_by_item_id_from_wh_map(items, wh_numbers),
         )
+        from apps.kuaiconnect.services.document_push.kingdee_outbound_invtype_resolve import (
+            resolve_kingdee_out_invtype_by_item_id,
+        )
+
+        preferred_invtype = str(
+            config.get("invtype_number") or config.get("outinvtype_number") or ""
+        ).strip()
+        invtype_by_item_id = await resolve_kingdee_out_invtype_by_item_id(
+            tenant_id,
+            items=items,
+            quantity_attr="outbound_quantity",
+            warehouse_number_by_item_id=wh_numbers,
+            location_number_by_item_id=location_number_by_item_id,
+            preferred_invtype=preferred_invtype,
+            dry_run=dry_run,
+        )
         model = build_kingdee_other_outbound_model(
             outbound=outbound,
             items=items,
@@ -815,6 +842,7 @@ class KingdeeOtherOutboundPushService:
             warehouse_numbers=wh_numbers,
             location_number_by_item_id=location_number_by_item_id,
             line_unit_qty_by_item_id=line_unit_qty_by_item_id,
+            invtype_by_item_id=invtype_by_item_id,
         )
         log_billentry_dual_qty(
             doc_label="其他出库",

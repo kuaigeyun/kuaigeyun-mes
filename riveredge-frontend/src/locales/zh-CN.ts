@@ -2648,7 +2648,34 @@ export default {
   'components.syncPushHub.title': '数据互通',
   'components.syncPushHub.tabSync': '入站方向',
   'components.syncPushHub.tabPush': '出站方向',
+  'components.syncPushHub.tabReconcile': '同步对比',
   'components.syncPushHub.tabHistory': '同步记录',
+  'components.syncPushHub.reconcileHint':
+    '对比当前页或勾选的本地单据与金蝶外推单（按关联单号查询）：状态与数量不一致会标出差异。',
+  'components.syncPushHub.reconcileHintNamed':
+    '对比当前页或勾选的本地{{name}}与金蝶外推单（按关联单号查询）：状态与数量不一致会标出差异。',
+  'components.syncPushHub.reconcileRun': '开始对比',
+  'components.syncPushHub.reconcileNeedIds': '当前页没有可对比的单据，请先加载列表或勾选单据',
+  'components.syncPushHub.reconcileLoadFailed': '同步对比失败',
+  'components.syncPushHub.reconcileIdCount': '本次 {{n}} 张',
+  'components.syncPushHub.reconcileColLocalCode': '本地单号',
+  'components.syncPushHub.reconcileColLocalStatus': '本地状态',
+  'components.syncPushHub.reconcileColLocalQty': '本地数量',
+  'components.syncPushHub.reconcileColRemoteBillno': '金蝶单号',
+  'components.syncPushHub.reconcileColRemoteStatus': '金蝶状态',
+  'components.syncPushHub.reconcileColRemoteQty': '金蝶数量',
+  'components.syncPushHub.reconcileColResult': '对比结果',
+  'components.syncPushHub.reconcileResult.matched': '一致',
+  'components.syncPushHub.reconcileResult.mismatch': '不一致',
+  'components.syncPushHub.reconcileResult.not_pushed': '未外推',
+  'components.syncPushHub.reconcileResult.remote_missing': '金蝶无单',
+  'components.syncPushHub.reconcileResult.local_missing': '本地无单',
+  'components.syncPushHub.reconcileResult.error': '查询失败',
+  'components.syncPushHub.reconcileSummaryMatched': '一致 {{n}}',
+  'components.syncPushHub.reconcileSummaryMismatch': '不一致 {{n}}',
+  'components.syncPushHub.reconcileSummaryNotPushed': '未外推 {{n}}',
+  'components.syncPushHub.reconcileSummaryRemoteMissing': '金蝶无单 {{n}}',
+  'components.syncPushHub.reconcileSummaryError': '失败 {{n}}',
   'components.syncPushHub.autoPushPause': '暂停',
   'components.syncPushHub.autoPushResume': '恢复',
   'components.syncPushHub.autoPushPauseHint':
@@ -4184,6 +4211,54 @@ export default {
     '修复苍穹供应商分类等接口测试被改写成供应商查询',
   'pages.dashboard.updateLog.entries.kingdee-supplier-path-substring-fix-r01.description':
     '接口管理测试时不再用路径子串 bd_supplier 误匹配供应商分类、供应商组织公共信息、以及自定义 pbdfl 等接口；这些接口不再被强制改写为 bd_supplier/query，避免与「苍穹查询供应商」返回相同数据。',
+  'pages.dashboard.updateLog.entries.approval-skip-same-prior-approver-r01.title':
+    '同人连任两级审批时自动跳过下一级',
+  'pages.dashboard.updateLog.entries.approval-skip-same-prior-approver-r01.description':
+    '当直接上级与二级上级解析为同一人（如本级与上级部门负责人相同）时，一级通过后自动跳过二级，避免同人批两次；若二级之后有须选边的条件节点，改由一级审核时选择分支。',
+  'pages.dashboard.updateLog.entries.audit-phase-submitted-not-in-review-r01.title':
+    '修复已提交单据误显示为审核中',
+  'pages.dashboard.updateLog.entries.audit-phase-submitted-not-in-review-r01.description':
+    '开启人工审核时，仅「提交」尚未「提交审核」的单据审核状态会误显示成审核中，且详情看不到审批流。现已改回显示已提交；需点提交菜单中的提交审核才会进入审批并生成审批流。',
+  'pages.dashboard.updateLog.entries.batch-inventory-primary-qty-display-r01.title':
+    '修复批次库存数量全显示为0',
+  'pages.dashboard.updateLog.entries.batch-inventory-primary-qty-display-r01.description':
+    '批次库存查询改为读取台账主数量 primary_quantity（与即时库存一致）；此前仍读已下线的 quantity 字段，导致有库存行在界面上全显示为0。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-warehouse-service-nameerror-r01.title':
+    '修复采购入库确认报 WarehouseService 未定义',
+  'pages.dashboard.updateLog.entries.purchase-receipt-warehouse-service-nameerror-r01.description':
+    '采购入库确认及同类出入库写行金额时误引用不存在的 WarehouseService，已改为统一金额工具函数，确认入库可正常过账。',
+  'pages.dashboard.updateLog.entries.material-quick-create-config-r01.title':
+    '单据快速新增物料可配置开关',
+  'pages.dashboard.updateLog.entries.material-quick-create-config-r01.description':
+    '配置中心基础数据新增「允许单据内快速新增物料」；关闭后销售订单等物料下拉不再显示快速新增入口，需在物料管理建档。默认开启。',
+  'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-component-r01.title':
+    '同步对比改为组件级自动出现',
+  'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-component-r01.description':
+    '数据互通只要外推源属于仓储金蝶 IM（采购入库/成品入库/销售出库/其他出入库/生产领料），即自动显示「同步对比」页签，不再依赖各页单独传开关。',
+  'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-r01.title':
+    '数据互通增加同步对比',
+  'pages.dashboard.updateLog.entries.sync-push-hub-reconcile-r01.description':
+    '数据互通弹窗新增「同步对比」页签，可按当前页或勾选单据对比本地与金蝶外推单的状态与数量，标出未外推、金蝶无单或不一致。',
+  'pages.dashboard.updateLog.entries.other-outbound-list-total-qty-sync-r01.title':
+    '修复其他出库列表总数量与明细不一致',
+  'pages.dashboard.updateLog.entries.other-outbound-list-total-qty-sync-r01.description':
+    '确认出库若改了明细数量或多批拆行，会按明细重算头表总数量/金额，避免列表总数量仍显示旧值而详情已变。',
+  'pages.dashboard.updateLog.entries.production-inbound-push-finished-goods-r01.title':
+    '修复生产入库数据互通误绑采购入库',
+  'pages.dashboard.updateLog.entries.production-inbound-push-finished-goods-r01.description':
+    '生产入库菜单打开数据互通时不再回落采购入库推送面板；改为成品入库外推（苍穹其他入库/生产完工入库），避免出现采购入库单接口目标。',
+  'pages.dashboard.updateLog.entries.tax-rate-percent-suffix-input-r01.title':
+    '税率录入统一为百分比整数加%后缀',
+  'pages.dashboard.updateLog.entries.tax-rate-percent-suffix-input-r01.description':
+    '销售出库等明细税率改为「税率%」表头与右侧%后缀输入，只填13这类整数，避免误填0.13；采购发票空白建单与合并开票同控件。',
+  'pages.dashboard.updateLog.entries.material-default-tax-rate-1pct-r01.title':
+    '物料默认税率增加 1% 档位',
+  'pages.dashboard.updateLog.entries.material-default-tax-rate-1pct-r01.description':
+    '物料默认值设置与批量改默认税率下拉补齐 1%（小规模纳税人优惠征收率等），与财务税率目录一致。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-doc-relation-deleted-at-r01.title':
+    '修复采购发票登记报关联过滤错误',
+  'pages.dashboard.updateLog.entries.purchase-invoice-doc-relation-deleted-at-r01.description':
+    '登记采购发票解析立账策略时，对无软删字段的单据关联表误用 deleted_at__isnull 导致 Unknown filter；改为按入库→发票关联查询，并不再传该过滤。',
   'pages.dashboard.updateLog.entries.material-sync-keep-miss-active-r01.title':
     '物料同步不再停用未命中的本地物料',
   'pages.dashboard.updateLog.entries.material-sync-keep-miss-active-r01.description':
@@ -12198,7 +12273,7 @@ export default {
   'app.kuaizhizao.purchaseInquiry.currency': '交易币种',
   'app.kuaizhizao.purchaseInquiry.exchangeRate': '汇率',
   'app.kuaizhizao.purchaseInquiry.invoiceType': '发票类型',
-  'app.kuaizhizao.purchaseInquiry.taxRate': '税率',
+  'app.kuaizhizao.purchaseInquiry.taxRate': '税率%',
   'app.kuaizhizao.purchaseInquiry.approvalRecords': '审批记录',
   'app.kuaizhizao.purchaseInquiry.emptyApprovalRecords': '暂无审批记录',
   'app.kuaizhizao.purchaseInquiry.approvalLoadFailed': '加载审批记录失败',
@@ -15012,7 +15087,7 @@ export default {
   'app.kuaizhizao.purchaseOrder.lifecycleNextResubmitAfterReject': '修改后重新提交审核',
   'app.kuaizhizao.purchaseOrder.lifecycleNextResubmit': '修改后重新提交',
   'app.kuaizhizao.purchaseOrder.col.reviewStatus': '审核状态',
-  'app.kuaizhizao.purchaseOrder.col.taxRate': '税率',
+  'app.kuaizhizao.purchaseOrder.col.taxRate': '税率%',
   'app.kuaizhizao.purchaseOrder.col.taxAmount': '税额',
   'app.kuaizhizao.purchaseOrder.col.inclAmount': '含税金额',
   'app.kuaizhizao.purchaseOrder.col.orderType': '采购类型',
@@ -15216,7 +15291,7 @@ export default {
   'app.kuaizhizao.purchaseOrder.form.addLine': '添加明细',
   'app.kuaizhizao.purchaseOrder.form.material': '物料',
   'app.kuaizhizao.purchaseOrder.form.spec': '规格',
-  'app.kuaizhizao.purchaseOrder.form.taxRatePercent': '税率(%)',
+  'app.kuaizhizao.purchaseOrder.form.taxRatePercent': '税率%',
   'app.kuaizhizao.purchaseOrder.form.batchTaxRate': '批量',
   'app.kuaizhizao.purchaseOrder.form.batchTaxRatePrompt': '批量设置税率',
   'app.kuaizhizao.purchaseOrder.form.attachments': '附件',
@@ -19223,7 +19298,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.field.bizOrgNumberPlaceholder': '对方采购组织编码',
   'app.kuaizhizao.warehouseInbound.field.bizOrgNumberTip':
     '空则跟库存组织或接口管理默认值；推送时单据填写优先',
-  'app.kuaizhizao.warehouseInbound.field.taxRate': '税率',
+  'app.kuaizhizao.warehouseInbound.field.taxRate': '税率%',
   'app.kuaizhizao.warehouseInbound.field.taxRateRequired': '请填写税率',
   'app.kuaizhizao.warehouseInbound.field.currency': '币别',
   'app.kuaizhizao.warehouseInbound.field.currencyRequired': '请填写币别',
@@ -24639,7 +24714,7 @@ export default {
   'app.kuaicaiwu.mergeFinance.invoiceNumber': '发票号码',
   'app.kuaicaiwu.mergeFinance.invoiceNumberRequired': '请填写发票号码',
   'app.kuaicaiwu.mergeFinance.invoiceType': '发票类型',
-  'app.kuaicaiwu.mergeFinance.taxRate': '税率',
+  'app.kuaicaiwu.mergeFinance.taxRate': '税率%',
   'app.kuaicaiwu.receivable.pull.searchPlaceholder': '搜索订单号/出库单号/客户',
   'app.kuaicaiwu.receivable.pullCol.sourceCode': '源单号',
   'app.kuaicaiwu.receivable.pullCol.sourceStatus': '源单状态',
@@ -25292,7 +25367,7 @@ export default {
   'app.kuaicaiwu.salesInvoice.col.partnerTaxNo': '纳税人识别号',
   'app.kuaicaiwu.salesInvoice.col.partnerBankInfo': '开户行及账号',
   'app.kuaicaiwu.salesInvoice.col.partnerAddressPhone': '地址及电话',
-  'app.kuaicaiwu.salesInvoice.col.taxRate': '税率(%)',
+  'app.kuaicaiwu.salesInvoice.col.taxRate': '税率%',
   'app.kuaicaiwu.salesInvoice.col.exclTax': '不含税金额',
   'app.kuaicaiwu.salesInvoice.col.taxAmount': '税额',
   'app.kuaicaiwu.salesInvoice.col.linkedReceivable': '关联应收',
@@ -25344,7 +25419,7 @@ export default {
   'app.kuaicaiwu.salesInvoice.reasonPlaceholder': '请填写原因，留存审计痕迹',
   'app.kuaicaiwu.salesInvoice.form.invoiceNumberFace': '取得税控票面号码后填写',
   'app.kuaicaiwu.salesInvoice.form.sourceCode': '来源单号',
-  'app.kuaicaiwu.salesInvoice.form.taxRate': '税率',
+  'app.kuaicaiwu.salesInvoice.form.taxRate': '税率%',
   'app.kuaicaiwu.salesInvoice.form.selectInvoiceType': '请选择发票类型',
   'app.kuaicaiwu.salesInvoice.form.selectInvoiceDate': '请选择开票日期',
   'app.kuaicaiwu.salesInvoice.form.selectTaxRate': '请选择税率',
@@ -25433,7 +25508,7 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.col.invoiceNumber': '发票号码',
   'app.kuaicaiwu.purchaseInvoice.col.totalAmount': '价税合计',
   'app.kuaicaiwu.purchaseInvoice.col.invoiceType': '发票类型',
-  'app.kuaicaiwu.purchaseInvoice.col.taxRate': '税率(%)',
+  'app.kuaicaiwu.purchaseInvoice.col.taxRate': '税率%',
   'app.kuaicaiwu.purchaseInvoice.col.exclTax': '不含税金额',
   'app.kuaicaiwu.purchaseInvoice.col.taxAmount': '税额',
   'app.kuaicaiwu.purchaseInvoice.col.amount': '金额',
@@ -28934,6 +29009,7 @@ export default {
   'app.master-data.defaults.defaultTaxRate': '默认税率（%）',
   'app.master-data.defaults.defaultTaxRatePlaceholder': '请选择默认税率',
   'app.master-data.defaults.taxRate0': '0%（零税率/出口等）',
+  'app.master-data.defaults.taxRate1': '1%（小规模纳税人优惠征收率等）',
   'app.master-data.defaults.taxRate3': '3%（征收率/小规模纳税人等）',
   'app.master-data.defaults.taxRate6': '6%（服务业、无形资产等）',
   'app.master-data.defaults.taxRate9': '9%（交通运输、建筑、不动产等）',
@@ -31152,6 +31228,10 @@ export default {
   'pages.system.configCenter.param.kuaiplm_lab_request_test_dept_uuids': '实验委托可选检测部门',
   'pages.system.configCenter.param.kuaiplm_lab_request_test_dept_uuids_desc':
     '部门 UUID 白名单；空表示不限制。建议在实验委托列表「部门设置」中维护。',
+  'pages.system.configCenter.param.master_data_allow_material_quick_create':
+    '允许单据内快速新增物料',
+  'pages.system.configCenter.param.master_data_allow_material_quick_create_desc':
+    '开启后，销售订单等单据的物料下拉底部显示「快速新增物料」。关闭后仅能在物料管理中建档，避免业务人员随意建料。默认开启。',
   'pages.system.configCenter.param.master_data_drawing_max_upload_size_mb': '图纸主文件上传大小',
   'pages.system.configCenter.param.master_data_drawing_max_upload_size_mb_desc':
     '新建、编辑与批量上传图纸时，主文件与附加页单文件大小上限（MB）；默认 200 MB，不超过平台文件服务硬上限 200 MB。',

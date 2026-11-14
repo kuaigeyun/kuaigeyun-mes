@@ -944,6 +944,7 @@ class ApprovalInstanceService:
                 h.from_node == node_id
                 and (
                     "空审批人自动通过" in (h.comment or "")
+                    or "与前序节点审批人相同，自动跳过" in (h.comment or "")
                     or "emptyApproverPolicy=auto_pass" in (h.comment or "").lower()
                 )
                 for h in node_history
@@ -1448,7 +1449,11 @@ class ApprovalInstanceService:
             cur = get_node_config(graph, instance.current_node)
             if cur and cur.get("type") == "approval":
                 spec = await ApprovalInstanceService._resolve_decision_on_approve_spec_for_instance(
-                    tenant_id, graph, cur, instance
+                    tenant_id,
+                    graph,
+                    cur,
+                    instance,
+                    treating_as_approved=int(viewer_id) if viewer_id is not None else None,
                 )
                 if spec and spec.get("field"):
                     current_node_decision = {
@@ -3295,6 +3300,27 @@ class ApprovalInstanceService:
                     f"审批节点 {node_id or ''} 无可用审批人，无法提交审核"
                 )
 
+        # 本节点解析出的审批人若均已在前序审批节点通过，自动跳过（避免同人连审两级）
+        if await ApprovalInstanceService._node_would_auto_pass_same_prior_approver(
+            tenant_id,
+            node,
+            instance,
+            known_approvers=approvers,
+        ):
+            logger.info(
+                "审批节点 {} 审批人与前序已通过人相同，自动跳过: {}",
+                node_id,
+                approvers,
+            )
+            return await ApprovalInstanceService._auto_pass_empty_approval_node(
+                tenant_id,
+                instance,
+                node,
+                on_missing_branch=on_missing_branch,
+                notify_pending_approvers=notify_pending_approvers,
+                comment="与前序节点审批人相同，自动跳过",
+            )
+
         tasks = await ApprovalInstanceService._sync_node_approver_tasks(
             tenant_id, instance, node, approvers
         )
@@ -3327,6 +3353,72 @@ class ApprovalInstanceService:
         return list(dict.fromkeys(int(uid) for uid in rows if uid is not None))
 
     @staticmethod
+    async def _prior_approved_approver_ids(
+        tenant_id: int,
+        instance: ApprovalInstance,
+        *,
+        exclude_node_id: Optional[str] = None,
+        extra_user_ids: Optional[List[int]] = None,
+    ) -> set[int]:
+        """本实例中已在审批节点通过的审批人（可排除当前节点，可并入即将通过的人）。"""
+        rows = await ApprovalTask.filter(
+            tenant_id=tenant_id,
+            approval_instance_id=int(instance.id),
+            status="approved",
+        )
+        out: set[int] = set()
+        for row in rows:
+            if exclude_node_id and str(row.node_id or "") == str(exclude_node_id):
+                continue
+            try:
+                out.add(int(row.approver_id))
+            except (TypeError, ValueError):
+                continue
+        for uid in extra_user_ids or []:
+            try:
+                out.add(int(uid))
+            except (TypeError, ValueError):
+                continue
+        return out
+
+    @staticmethod
+    async def _node_would_auto_pass_same_prior_approver(
+        tenant_id: int,
+        node: dict,
+        instance: ApprovalInstance,
+        *,
+        known_approvers: Optional[List[int]] = None,
+        treating_as_approved: Optional[int] = None,
+    ) -> bool:
+        """
+        本节点解析审批人若均已在前序节点通过（或将视为刚通过），则应自动跳过。
+        用于：创建任务时跳过同人连审；前一节点通过时提前要求选后续分支。
+        """
+        node_type = node.get("type") or (node.get("data") or {}).get("type")
+        if str(node_type or "") != "approval":
+            return False
+        node_id = str(node.get("id") or "")
+        approvers = known_approvers
+        if approvers is None:
+            try:
+                approvers = await ApprovalInstanceService._resolve_node_approvers(
+                    node, instance
+                )
+            except ValidationError:
+                return False
+        if not approvers:
+            return False
+        prior = await ApprovalInstanceService._prior_approved_approver_ids(
+            tenant_id,
+            instance,
+            exclude_node_id=node_id or None,
+            extra_user_ids=[treating_as_approved] if treating_as_approved else None,
+        )
+        if not prior:
+            return False
+        return all(int(uid) in prior for uid in approvers)
+
+    @staticmethod
     async def _auto_pass_empty_approval_node(
         tenant_id: int,
         instance: ApprovalInstance,
@@ -3334,8 +3426,9 @@ class ApprovalInstanceService:
         *,
         on_missing_branch: str = "raise",
         notify_pending_approvers: bool = False,
+        comment: str = "空审批人自动通过",
     ) -> List[ApprovalTask]:
-        """空审批人且策略为 auto_pass：记历史并推进到下一节点（或直接通过）。"""
+        """空审批人 / 与前序同人：记历史并推进到下一节点（或直接通过）。"""
         node_id = node.get("id")
         nodes_config = (instance.process.nodes or {}) if instance.process else {}
         next_structural = ApprovalInstanceService._get_next_node(
@@ -3360,7 +3453,7 @@ class ApprovalInstanceService:
                     node_label = ApprovalInstanceService._node_display_label(node) or str(node_id)
                     cond_label = ApprovalInstanceService._node_display_label(next_structural) or "后续分支"
                     raise ValidationError(
-                        f"节点「{node_label}」无审批人，无法自动跳过："
+                        f"节点「{node_label}」无法自动跳过："
                         f"须由上一节点审批人在审核时选择「{cond_label}」，禁止默认跳转"
                     )
         await ApprovalInstanceService._create_approval_history(
@@ -3370,7 +3463,7 @@ class ApprovalInstanceService:
             action_by=instance.submitter_id,
             from_node=str(node_id) if node_id else None,
             to_node=None,
-            comment="空审批人自动通过",
+            comment=comment or "空审批人自动通过",
         )
         next_node = ApprovalInstanceService._get_next_node(
             instance.process.nodes if instance.process else {},
@@ -4189,10 +4282,13 @@ class ApprovalInstanceService:
         graph: Dict[str, Any],
         approval_node: dict,
         instance: ApprovalInstance,
+        *,
+        treating_as_approved: Optional[int] = None,
     ) -> Optional[Dict[str, Any]]:
         """
         当前审批节点是否须选 previous_approver 分支。
-        若紧接下一审批节点会空审批人自动跳过且再后为条件节点，则分支由本节点审批人选择。
+        若紧接下一审批节点会空审批人自动跳过 / 与前序同人跳过，且再后为条件节点，
+        则分支由本节点审批人选择。
         """
         inst_data = instance.data if isinstance(instance.data, dict) else {}
         spec = ApprovalInstanceService._resolve_decision_on_approve_spec(graph, approval_node)
@@ -4212,9 +4308,23 @@ class ApprovalInstanceService:
         bridge = ApprovalInstanceService._get_next_node(graph, node_id, instance=None)
         if not bridge or bridge.get("type") != "approval":
             return None
-        if not await ApprovalInstanceService._node_would_auto_pass_when_empty(
+        # 当前审核人即将通过本节点，预测下一节点是否会因「同人已审」被跳过
+        treating_id = treating_as_approved
+        if treating_id is None:
+            try:
+                cur = int(getattr(instance, "current_approver_id", None) or 0)
+                treating_id = cur or None
+            except (TypeError, ValueError):
+                treating_id = None
+        bridge_would_skip = await ApprovalInstanceService._node_would_auto_pass_when_empty(
             tenant_id, bridge, instance
-        ):
+        ) or await ApprovalInstanceService._node_would_auto_pass_same_prior_approver(
+            tenant_id,
+            bridge,
+            instance,
+            treating_as_approved=treating_id,
+        )
+        if not bridge_would_skip:
             return None
         cond = ApprovalInstanceService._get_next_node(
             graph, str(bridge.get("id") or ""), instance=None
@@ -4253,7 +4363,11 @@ class ApprovalInstanceService:
         if not node or node.get("type") != "approval":
             return
         spec = await ApprovalInstanceService._resolve_decision_on_approve_spec_for_instance(
-            tenant_id, graph, node, instance
+            tenant_id,
+            graph,
+            node,
+            instance,
+            treating_as_approved=decided_by,
         )
         if not spec:
             return

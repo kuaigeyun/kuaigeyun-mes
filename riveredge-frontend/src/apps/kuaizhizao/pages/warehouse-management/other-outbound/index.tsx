@@ -1095,6 +1095,15 @@ const OtherOutboundPage: React.FC = () => {
     [selectedOtherOutboundForBatch],
   );
 
+  const getOtherOutboundReconcileDocumentIds = useCallback(() => {
+    if (selectedOtherOutboundIdsForDocumentPush.length) {
+      return selectedOtherOutboundIdsForDocumentPush;
+    }
+    return [...listRowsRef.current.values()]
+      .filter((row) => Number(row.id) > 0)
+      .map((row) => Number(row.id));
+  }, [selectedOtherOutboundIdsForDocumentPush]);
+
   const canToolbarPrint =
     selectedRowKeys.length === 1 &&
     !!selectedOtherOutboundForBatch[0] &&
@@ -1857,6 +1866,7 @@ const OtherOutboundPage: React.FC = () => {
                     pushEnabled={toolbarSyncPush.pushEnabled}
                     historySourceType="other_outbound"
                     historyTargetProfiles={['kingdee_im_otheroutbill']}
+                    getReconcileDocumentIds={getOtherOutboundReconcileDocumentIds}
                     size="middle"
                     renderPushPanel={({ active, close }) => (
                       <OtherOutboundDocumentPushPanel

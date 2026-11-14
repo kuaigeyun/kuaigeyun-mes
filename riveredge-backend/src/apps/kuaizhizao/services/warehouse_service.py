@@ -38,6 +38,10 @@ from apps.kuaizhizao.utils.material_dual_quantity_utils import (
     convert_document_line_quantity_to_base,
     document_line_dual_quantity_for_push,
 )
+from apps.kuaizhizao.utils.document_amount_write import (
+    line_total_qty_unit_price,
+    resolve_simple_line_total,
+)
 
 
 def _agent_debug_ndjson(location: str, message: str, data: dict, hypothesis_id: str, run_id: str = "pre-fix") -> None:
@@ -10628,7 +10632,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             unit_price = Decimal("0")  # 默认价格为0
             
             # 计算金额
-            item_total_amount = WarehouseService._qty_price_line_total(delivery_qty, unit_price)
+            item_total_amount = line_total_qty_unit_price(delivery_qty, unit_price)
             
             delivery_items.append(
                 SalesDeliveryItemCreate(
@@ -12599,7 +12603,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                         material_unit=snapshot["material_unit"],
                         receipt_quantity=qty,
                         unit_price=unit_price,
-                        total_amount=WarehouseService._qty_price_line_total(qty, unit_price),
+                        total_amount=line_total_qty_unit_price(qty, unit_price),
                         tax_rate=line_tax_pct if line_tax_pct > 0 else None,
                         qualified_quantity=qty,
                         unqualified_quantity=0,
@@ -12896,7 +12900,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                         material_unit=item.material_unit or "件",
                         receipt_quantity=qty,
                         unit_price=unit_price,
-                        total_amount=WarehouseService._qty_price_line_total(qty, unit_price),
+                        total_amount=line_total_qty_unit_price(qty, unit_price),
                         qualified_quantity=qty,
                         unqualified_quantity=0,
                         warehouse_id=line_wh_id,
@@ -14254,7 +14258,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                             if existing is not None:
                                 unit_price = getattr(existing, "unit_price", None)
                                 if unit_price is not None:
-                                    item_update["total_amount"] = WarehouseService._qty_price_line_total(
+                                    item_update["total_amount"] = line_total_qty_unit_price(
                                         qty, unit_price
                                     )
                         if getattr(item_data, "secondary_quantity", None) is not None:
@@ -14891,7 +14895,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                             material_unit=item.unit,
                             receipt_quantity=item.outstanding_quantity,
                             unit_price=item.unit_price,
-                            total_amount=WarehouseService._qty_price_line_total(
+                            total_amount=line_total_qty_unit_price(
                                 item.outstanding_quantity, item.unit_price
                             )
                         ))
@@ -15050,19 +15054,11 @@ class SalesReturnService(AppBaseService[SalesReturn]):
         return {int(r["return_id"]): int(r["cnt"] or 0) for r in rows}
 
     @staticmethod
-    def _qty_price_line_total(qty: Any, unit_price: Any) -> Decimal:
-        from apps.kuaizhizao.utils.document_amount_write import line_total_qty_unit_price
-
-        return line_total_qty_unit_price(qty, unit_price)
-
-    @staticmethod
     def _sales_return_line_amount(
         qty: Any,
         unit_price: Any,
         total_amount: Any = None,
     ) -> Decimal:
-        from apps.kuaizhizao.utils.document_amount_write import resolve_simple_line_total
-
         return resolve_simple_line_total(qty, unit_price, total_amount)
 
     async def _backfill_sales_return_item_unit_price(
@@ -15642,7 +15638,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
             if item_delivery_id:
                 header_delivery_ids.add(item_delivery_id)
             unit_price = Decimal(str(item.unit_price or 0))
-            total_amount = WarehouseService._sales_return_line_amount(selected_qty, unit_price)
+            total_amount = resolve_simple_line_total(selected_qty, unit_price)
             return_items.append(
                 SalesReturnItemCreate(
                     material_id=item.material_id,
@@ -15847,7 +15843,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
             line = line_by_item_id[item_id]
             batch_number = str(line.batch_number or "").strip() or None
             unit_price = Decimal(str(line.unit_price or 0))
-            total_amount = WarehouseService._sales_return_line_amount(selected_qty, unit_price)
+            total_amount = resolve_simple_line_total(selected_qty, unit_price)
             delivery_item = await SalesDeliveryItem.get_or_none(
                 tenant_id=tenant_id,
                 id=item_id,
@@ -16136,7 +16132,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                         material_unit=item.material_unit or "个",
                         return_quantity=qty,
                         unit_price=unit_price,
-                        total_amount=WarehouseService._qty_price_line_total(qty, unit_price),
+                        total_amount=line_total_qty_unit_price(qty, unit_price),
                         batch_number=batch_number,
                         status="待退货",
                     )
@@ -16410,7 +16406,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                         material_unit=item.material_unit or "个",
                         return_quantity=qty,
                         unit_price=unit_price,
-                        total_amount=WarehouseService._qty_price_line_total(qty, unit_price),
+                        total_amount=line_total_qty_unit_price(qty, unit_price),
                         batch_number=str(getattr(item, "batch_number", None) or "").strip() or None,
                         status="待退货",
                     )
@@ -17643,8 +17639,6 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
         unit_price: Any,
         total_amount: Any = None,
     ) -> Decimal:
-        from apps.kuaizhizao.utils.document_amount_write import resolve_simple_line_total
-
         return resolve_simple_line_total(qty, unit_price, total_amount)
 
     async def _purchase_return_totals_by_id(
@@ -18132,7 +18126,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                     f"物料 {item.material_code or item.material_name} 的退货数量不能超过可退数量 {max_return_qty}"
                 )
             unit_price = Decimal(str(item.unit_price or 0))
-            total_amount = WarehouseService._purchase_return_line_amount(selected_qty, unit_price)
+            total_amount = resolve_simple_line_total(selected_qty, unit_price)
             material = material_by_id.get(int(item.material_id or 0))
             requires_batch = bool(
                 batch_mgmt_enabled and material and getattr(material, "batch_managed", False)
@@ -18369,7 +18363,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             line = line_by_item_id[item_id]
             batch_number = str(line.batch_number or "").strip() or None
             unit_price = Decimal(str(line.unit_price or 0))
-            total_amount = WarehouseService._purchase_return_line_amount(selected_qty, unit_price)
+            total_amount = resolve_simple_line_total(selected_qty, unit_price)
             return_items.append(
                 PurchaseReturnItemCreate(
                     purchase_receipt_item_id=item_id,
@@ -18750,7 +18744,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                         material_unit=item.material_unit or "个",
                         return_quantity=qty,
                         unit_price=unit_price,
-                        total_amount=WarehouseService._qty_price_line_total(qty, unit_price),
+                        total_amount=line_total_qty_unit_price(qty, unit_price),
                         batch_number=batch,
                         location_id=resolved_loc_id,
                         location_code=resolved_loc_code,
@@ -19150,7 +19144,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                         material_unit=item.unit or "件",
                         return_quantity=qty,
                         unit_price=unit_price,
-                        total_amount=WarehouseService._qty_price_line_total(qty, unit_price),
+                        total_amount=line_total_qty_unit_price(qty, unit_price),
                         batch_number=requested_batch,
                         location_id=resolved_loc_id,
                         location_code=resolved_loc_code,
@@ -20296,7 +20290,7 @@ class OtherInboundService(AppBaseService[OtherInbound]):
             for item_data in items:
                 qty = Decimal(str(item_data.inbound_quantity))
                 price = Decimal(str(item_data.unit_price or 0))
-                amt = WarehouseService._qty_price_line_total(qty, price)
+                amt = line_total_qty_unit_price(qty, price)
                 item_dict = item_data.model_dump(exclude_unset=True, exclude={"inbound_quantity", "unit_price", "total_amount"})
                 material = material_by_id.get(int(item_data.material_id))
                 if material:
@@ -20534,7 +20528,7 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                             f"物料 {item_data.material_code or item_data.material_id} 的入库数量必须大于 0"
                         )
                     price = Decimal(str(item_data.unit_price or 0))
-                    amt = WarehouseService._qty_price_line_total(qty, price)
+                    amt = line_total_qty_unit_price(qty, price)
                     item_dict = item_data.model_dump(
                         exclude_unset=True,
                         exclude={"inbound_quantity", "unit_price", "total_amount"},
@@ -21143,7 +21137,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     material_label=material_label,
                 )
                 price = Decimal(str(item_data.unit_price or 0))
-                amt = WarehouseService._qty_price_line_total(qty, price)
+                amt = line_total_qty_unit_price(qty, price)
                 oo_line_rows.append(
                     OtherOutboundItem(
                         tenant_id=tenant_id,
@@ -21385,7 +21379,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     else:
                         unit_price = Decimal(str(item_updates.get("unit_price", item.unit_price or 0)))
                     effective_qty = Decimal(str(item_updates.get("outbound_quantity", qty)))
-                    item_updates["total_amount"] = WarehouseService._qty_price_line_total(
+                    item_updates["total_amount"] = line_total_qty_unit_price(
                         effective_qty, unit_price
                     )
 
@@ -21447,21 +21441,8 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                             **item_updates
                         )
 
-                all_items = await OtherOutboundItem.filter(
-                    tenant_id=tenant_id,
-                    outbound_id=outbound_id,
-                ).all()
-                total_quantity = sum(
-                    (Decimal(str(it.outbound_quantity or 0)) for it in all_items),
-                    Decimal("0"),
-                )
-                total_amount = sum(
-                    (Decimal(str(it.total_amount or 0)) for it in all_items),
-                    Decimal("0"),
-                )
+                await self._sync_other_outbound_header_totals(tenant_id, outbound_id)
                 await OtherOutbound.filter(tenant_id=tenant_id, id=outbound_id).update(
-                    total_quantity=total_quantity,
-                    total_amount=total_amount,
                     updated_by=updated_by,
                     updated_by_name=user_info["name"],
                 )
@@ -21502,6 +21483,29 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
         )
         return True
 
+    async def _sync_other_outbound_header_totals(
+        self,
+        tenant_id: int,
+        outbound_id: int,
+    ) -> tuple[Decimal, Decimal]:
+        """用明细出库数量/金额重算并写回头表（列表总数量真源）。"""
+        items = await OtherOutboundItem.filter(
+            tenant_id=tenant_id, outbound_id=outbound_id
+        ).all()
+        total_quantity = sum(
+            (Decimal(str(it.outbound_quantity or 0)) for it in items),
+            Decimal("0"),
+        )
+        total_amount = sum(
+            (Decimal(str(it.total_amount or 0)) for it in items),
+            Decimal("0"),
+        )
+        await OtherOutbound.filter(tenant_id=tenant_id, id=outbound_id).update(
+            total_quantity=total_quantity,
+            total_amount=total_amount,
+        )
+        return total_quantity, total_amount
+
     async def _split_other_outbound_item_for_batch_allocations(
         self,
         tenant_id: int,
@@ -21522,7 +21526,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
         unit_price = Decimal(str(item.unit_price or 0))
         item_update["batch_number"] = first_batch
         item_update["outbound_quantity"] = first_qty
-        item_update["total_amount"] = WarehouseService._qty_price_line_total(first_qty, unit_price)
+        item_update["total_amount"] = line_total_qty_unit_price(first_qty, unit_price)
         await OtherOutboundItem.filter(
             tenant_id=tenant_id, id=item.id, outbound_id=outbound_id
         ).update(**item_update)
@@ -21539,7 +21543,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 **_document_line_dual_quantity_write_kwargs(item),
                 outbound_quantity=qty,
                 unit_price=item.unit_price,
-                total_amount=WarehouseService._qty_price_line_total(qty, unit_price),
+                total_amount=line_total_qty_unit_price(qty, unit_price),
                 warehouse_id=getattr(item, "warehouse_id", None),
                 warehouse_name=getattr(item, "warehouse_name", None),
                 location_id=item.location_id,
@@ -21802,6 +21806,9 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 )
             except Exception as ev_e:
                 logger.warning("其他出库确认-会计事件失败: %s", ev_e)
+
+            # 确认体可改主数量/多批拆行；须重算头表，避免列表总数量与明细不一致
+            await self._sync_other_outbound_header_totals(tenant_id, outbound_id)
 
             result = OtherOutboundResponse.model_validate(
                 await OtherOutbound.get(tenant_id=tenant_id, id=outbound_id)

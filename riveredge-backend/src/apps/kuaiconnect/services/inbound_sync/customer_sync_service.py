@@ -38,6 +38,7 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     sources_from_upsert_body,
     sync_record_needs_update,
     upsert_sync_binding,
+    resolve_schedule_window_for_sync_request,
     resolve_upsert_schedule_from_body,
     resolve_schedule_window_for_sync_request,
 )

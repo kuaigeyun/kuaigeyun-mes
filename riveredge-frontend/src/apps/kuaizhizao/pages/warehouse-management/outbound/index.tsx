@@ -1342,6 +1342,27 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     return 'sales_delivery';
   }, [fixedOutboundType, outboundTypeFilter, selectedOutboundForBatch]);
 
+  const getOutboundReconcileDocumentIds = useCallback(() => {
+    if (outboundDocumentPushMode === 'production_picking') {
+      if (selectedProductionPickingIdsForDocumentPush.length) {
+        return selectedProductionPickingIdsForDocumentPush;
+      }
+      return [...listRowsRef.current.values()]
+        .filter((row) => row.outbound_type === 'production_picking' && Number(row.id) > 0)
+        .map((row) => Number(row.id));
+    }
+    if (selectedSalesDeliveryIdsForDocumentPush.length) {
+      return selectedSalesDeliveryIdsForDocumentPush;
+    }
+    return [...listRowsRef.current.values()]
+      .filter((row) => row.outbound_type === 'sales_delivery' && Number(row.id) > 0)
+      .map((row) => Number(row.id));
+  }, [
+    outboundDocumentPushMode,
+    selectedProductionPickingIdsForDocumentPush,
+    selectedSalesDeliveryIdsForDocumentPush,
+  ]);
+
   const handlePushToDeliveryNotice = useCallback(
     async (record: OutboundOrder) => {
       const salesDeliveryId = Number(record.id);
@@ -2069,6 +2090,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
                       ? ['kingdee_im_otheroutbill']
                       : ['kingdee_im_saloutbill']
                   }
+                  getReconcileDocumentIds={getOutboundReconcileDocumentIds}
                   size="middle"
                   renderPushPanel={({ active, close }) =>
                     outboundDocumentPushMode === 'production_picking' ? (

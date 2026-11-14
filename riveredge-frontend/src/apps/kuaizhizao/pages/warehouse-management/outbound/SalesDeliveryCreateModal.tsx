@@ -53,6 +53,8 @@ import {
   DOCUMENT_DETAIL_TABLE_PROPS,
   DOCUMENT_DETAIL_TEXT_COL,
   DocumentDetailTableStyles,
+  TaxRateBatchColumnTitle,
+  TaxRateDetailCell,
 } from '../../../components/document-detail-table/documentDetailTable';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import {
@@ -1170,19 +1172,25 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
       ...(showTaxColumns
         ? [
             {
-              title: t('app.kuaizhizao.salesOrder.taxRate'),
+              title: (
+                <TaxRateBatchColumnTitle
+                  onBatch={(num) => {
+                    const items = normalizeFormListItems<Record<string, unknown>>(
+                      formRef.current?.getFieldValue('items'),
+                    );
+                    if (items.length === 0) return;
+                    formRef.current?.setFieldsValue({
+                      items: items.map((it) => ({ ...it, tax_rate: num })),
+                    });
+                  }}
+                />
+              ),
               dataIndex: 'tax_rate',
-              width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
+              width: DOCUMENT_DETAIL_COL_WIDTH.taxRate,
               ...DOCUMENT_DETAIL_NUM_COL,
+              onCell: () => ({ className: 'quotation-tax-rate-col' }),
               render: (_: unknown, __: unknown, index: number) => (
-                <AntForm.Item name={[index, 'tax_rate']} noStyle>
-                  <InputNumber
-                    size={DOCUMENT_DETAIL_CONTROL_SIZE}
-                    style={{ width: '100%' }}
-                    min={0}
-                    max={100}
-                  />
-                </AntForm.Item>
+                <TaxRateDetailCell index={index} />
               ),
             },
           ]

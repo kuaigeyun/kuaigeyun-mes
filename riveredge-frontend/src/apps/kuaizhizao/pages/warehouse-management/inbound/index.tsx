@@ -201,6 +201,7 @@ import {
   filterInboundPullCreateMenuSpecs,
   resolveDefaultInboundQuickPullKey,
   isProductionInboundHubScope,
+  resolveInboundDocumentPushMode,
 } from './inboundHubTypes';
 import { toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
 import { inboundReceiptTypeMarkerValueEnum, renderInboundReceiptTypeMarkerTag } from '../shared/warehouseMarkerTags';
@@ -1809,18 +1810,38 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     [selectedInboundForBatch],
   );
 
-  const inboundDocumentPushMode = useMemo(() => {
-    if (receiptTypeFilter === 'purchase') return 'purchase';
-    if (receiptTypeFilter === 'finished_goods') return 'finished_goods';
-    const types = new Set(
-      selectedInboundForBatch.map((row) => row.receipt_type).filter(Boolean),
-    );
-    if (types.size === 1) {
-      const only = [...types][0];
-      if (only === 'purchase' || only === 'finished_goods') return only;
+  const inboundDocumentPushMode = useMemo(
+    () =>
+      resolveInboundDocumentPushMode({
+        fixedReceiptType,
+        scopedReceiptTypes: hubScopedReceiptTypes,
+        receiptTypeFilter,
+        selectedReceiptTypes: selectedInboundForBatch.map((row) => row.receipt_type),
+      }),
+    [fixedReceiptType, hubScopedReceiptTypes, receiptTypeFilter, selectedInboundForBatch],
+  );
+
+  /** 同步对账：有勾选用勾选，否则用当前列表页对应类型单据 */
+  const getInboundReconcileDocumentIds = useCallback(() => {
+    if (inboundDocumentPushMode === 'finished_goods') {
+      if (selectedFinishedGoodsReceiptIds.length) {
+        return selectedFinishedGoodsReceiptIds;
+      }
+      return [...listRowsRef.current.values()]
+        .filter((row) => row.receipt_type === 'finished_goods' && Number(row.id) > 0)
+        .map((row) => Number(row.id));
     }
-    return 'mixed';
-  }, [receiptTypeFilter, selectedInboundForBatch]);
+    if (selectedPurchaseReceiptIds.length) {
+      return selectedPurchaseReceiptIds;
+    }
+    return [...listRowsRef.current.values()]
+      .filter((row) => row.receipt_type === 'purchase' && Number(row.id) > 0)
+      .map((row) => Number(row.id));
+  }, [
+    inboundDocumentPushMode,
+    selectedFinishedGoodsReceiptIds,
+    selectedPurchaseReceiptIds,
+  ]);
 
   const canToolbarPrint =
     selectedRowKeys.length === 1 &&
@@ -2415,6 +2436,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                       ? ['kingdee_im_otherinbill']
                       : ['kingdee_im_purinbill']
                   }
+                  getReconcileDocumentIds={getInboundReconcileDocumentIds}
                   size="middle"
                   renderPushPanel={({ active, close }) =>
                     inboundDocumentPushMode === 'finished_goods' ? (

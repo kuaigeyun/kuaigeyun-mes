@@ -1320,11 +1320,11 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         from apps.kuaizhizao.finance.models.invoice import Invoice
         from apps.kuaizhizao.models.document_relation import DocumentRelation
 
+        # DocumentRelation 无软删字段，禁止 deleted_at__isnull
         rels = await DocumentRelation.filter(
             tenant_id=tenant_id,
             target_type="sales_delivery",
             target_id=delivery_id,
-            deleted_at__isnull=True,
         ).all()
         invoice_ids: List[int] = []
         for rel in rels:
