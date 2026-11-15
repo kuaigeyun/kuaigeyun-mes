@@ -1732,6 +1732,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
   }, true);
 
   return (
+    <>
     <DocumentFormPageLayout
       header={
         <>
@@ -2082,6 +2083,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
       </Spin>
     </DocumentFormPageLayout>
     {purchaseReceiptInitiatorModal}
+    </>
   );
 };
 
