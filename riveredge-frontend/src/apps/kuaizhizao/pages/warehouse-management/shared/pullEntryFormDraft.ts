@@ -62,6 +62,16 @@ export function mergeMaterialIssueQuantities<T extends { materialId: number; iss
   );
 }
 
+export function mergeLineIssueQuantities<T extends { key: number; issueQuantity: number }>(
+  lines: T[],
+  qtyByLineKey: Record<number, number> | undefined,
+): T[] {
+  if (!qtyByLineKey) return lines;
+  return lines.map((row) =>
+    qtyByLineKey[row.key] != null ? { ...row, issueQuantity: Number(qtyByLineKey[row.key]) } : row,
+  );
+}
+
 export function usePullEntryFormDraft(resourceKey: string) {
   const location = useLocation();
   const draftKey = useMemo(

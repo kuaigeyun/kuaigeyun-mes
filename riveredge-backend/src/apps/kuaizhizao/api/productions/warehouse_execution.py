@@ -767,6 +767,20 @@ def _parse_selected_item_ids(request: Dict[str, Any], empty_detail: str) -> List
 
 
 @router.get(
+    "/inventory/material-line-warehouse-stock",
+    summary="Material on-hand by warehouse for document detail total stock",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:warehouse-management-inventory:read"))],
+)
+async def get_material_line_warehouse_stock(
+    material_ids: List[int] = Query(..., description="物料 ID 列表"),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    from apps.kuaizhizao.services.material_line_stock_service import MaterialLineStockService
+
+    return await MaterialLineStockService.material_on_hand_by_warehouse(tenant_id, material_ids)
+
+
+@router.get(
     "/production-pickings/work-order-pull-lines",
     summary="Open work order kitting lines for production picking pull",
     dependencies=[Depends(require_read_or_display("kuaizhizao:work-order"))],
@@ -2166,6 +2180,31 @@ async def preview_work_order_inbound(
         tenant_id=tenant_id,
         work_order_id=work_order_id,
     )
+
+
+@router.post(
+    "/finished-goods-receipts/preview-blank-from-work-orders",
+    summary="Preview finished goods blank receipt lines from work orders",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:inbound:read"))],
+)
+async def preview_blank_finished_goods_from_work_orders(
+    body: Dict[str, Any] = Body(...),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    from apps.kuaizhizao.schemas.warehouse import FinishedGoodsBlankFromWorkOrdersRequest
+
+    try:
+        req = FinishedGoodsBlankFromWorkOrdersRequest.model_validate(body)
+    except ValidationError as e:
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
+    try:
+        return await FinishedGoodsReceiptService().preview_blank_finished_goods_from_work_orders(
+            tenant_id=tenant_id,
+            work_order_ids=req.work_order_ids,
+        )
+    except (BusinessLogicError, ValidationError) as e:
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
 @router.get(

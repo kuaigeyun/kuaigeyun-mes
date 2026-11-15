@@ -1570,11 +1570,12 @@ class ReportingService(AppBaseService[ReportingRecord]):
                     "该工序为委外工序，请通过委外接收完成数量，不可厂内报工"
                 )
 
-            if (
-                not work_order_operation.assigned_worker_id
-                and not getattr(work_order_operation, "assigned_team_id", None)
-            ):
-                raise ValidationError("该工序尚未派工，请先派工后再报工")
+            if await BusinessConfigService().require_operation_dispatch(tenant_id):
+                if (
+                    not work_order_operation.assigned_worker_id
+                    and not getattr(work_order_operation, "assigned_team_id", None)
+                ):
+                    raise ValidationError("该工序尚未派工，请先派工后再报工")
 
             # 报工会将 pending 工序隐式置为 in_progress，等同开工，须同样校验领料
             if work_order_operation.status == "pending":

@@ -299,6 +299,7 @@ class BOM(BaseModel):
         tenant_id: 组织ID（用于多组织数据隔离，继承自BaseModel）
         material_id: 主物料ID（外键，父件）
         component_id: 子物料ID（外键，子件）
+        install_position: 安装位置（重复子件时手工区分）
         quantity: 用量（必填，数字）
         base_quantity: 基准数量（本版本用量对应的成品基数，默认 1）
         unit: 单位（可选，如：个、kg、m等）
@@ -353,6 +354,16 @@ class BOM(BaseModel):
     id = fields.IntField(pk=True, description="主键ID")
     
     # 基本信息
+    install_position = fields.CharField(
+        max_length=100,
+        null=True,
+        description="安装位置（同一子物料多行时手工区分）",
+    )
+    material_warehouse_id = fields.IntField(null=True, description="主物料发料仓库（版本级，各行一致）")
+    manufacturing_department_id = fields.IntField(null=True, description="制造部门（版本级）")
+    attachments = fields.JSONField(null=True, description="BOM版本附件列表")
+    warehouse_id = fields.IntField(null=True, description="子件发料仓库")
+    is_outsource = fields.BooleanField(default=False, description="子件是否委外")
     quantity = fields.DecimalField(max_digits=18, decimal_places=4, description="用量（必填，数字）")
     base_quantity = fields.DecimalField(
         max_digits=18,

@@ -86,6 +86,7 @@ export type PurchaseReceiptOrderPullLine = {
   order_code?: string;
   supplier_id?: number;
   supplier_name?: string;
+  buyer_name?: string | null;
   material_id?: number;
   material_code?: string;
   material_name?: string;
@@ -98,6 +99,7 @@ export type PurchaseReceiptOrderPullLine = {
   document_date?: string | null;
   order_date?: string | null;
   required_date?: string | null;
+  line_notes?: string | null;
   warehouse_id?: number | null;
   warehouse_name?: string | null;
 };
@@ -137,13 +139,17 @@ export type SalesDeliveryOrderPullLine = {
   warehouse_id?: number | null;
   warehouse_name?: string | null;
   suggested_quantity?: number;
+  current_stock?: number;
   pushed_quantity?: number;
   remaining_quantity?: number;
   unit_price?: number;
   tax_rate?: number;
   price_type?: string;
   line_amount?: number;
+  document_date?: string | null;
+  order_date?: string | null;
   required_date?: string | null;
+  line_notes?: string | null;
 };
 
 export type SalesDeliveryNoticePullLine = {
@@ -162,8 +168,10 @@ export type SalesDeliveryNoticePullLine = {
   warehouse_id?: number | null;
   warehouse_name?: string | null;
   suggested_quantity?: number;
+  current_stock?: number;
   pushed_quantity?: number;
   remaining_quantity?: number;
+  price_type?: string;
 };
 
 export type WorkOrderFinishedGoodsPullLine = {
@@ -676,6 +684,25 @@ export const warehouseApi = {
       apiRequest('/apps/kuaizhizao/finished-goods-receipts/push-binding', {
         method: 'PUT',
         data: payload,
+      }),
+    previewBlankFromWorkOrders: async (work_order_ids: number[]) =>
+      apiRequest<{
+        items: Array<{
+          work_order_id: number;
+          work_order_code: string;
+          work_order_quantity: number;
+          received_quantity: number;
+          receipt_quantity: number;
+          material_id: number;
+          material_code: string;
+          material_name: string;
+          material_spec?: string;
+          material_unit: string;
+        }>;
+        message?: string;
+      }>('/apps/kuaizhizao/finished-goods-receipts/preview-blank-from-work-orders', {
+        method: 'POST',
+        data: { work_order_ids },
       }),
     /** 批量入库：从多个工单下推创建成品入库单 */
     batchReceipt: async (params: {

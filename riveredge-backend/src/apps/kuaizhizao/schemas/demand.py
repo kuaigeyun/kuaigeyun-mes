@@ -103,9 +103,9 @@ class DemandBase(BaseSchema):
         elif self.demand_type == "demand_plan":
             # 需求计划（手工计划/半成品计划等）：必填名称与开始日期
             if not self.demand_name or not self.demand_name.strip():
-                raise ValueError("需求计划必须填写计划名称")
+                raise ValueError("计划生产必须填写计划名称")
             if not self.start_date:
-                raise ValueError("需求计划必须填写开始日期")
+                raise ValueError("计划生产必须填写开始日期")
         return self
 
 
@@ -133,7 +133,7 @@ class DemandCreate(DemandBase):
                         raise ValueError("销售订单明细必须填写交货日期")
                 elif self.demand_type == "demand_plan":
                     if not item.delivery_date:
-                        raise ValueError("需求计划明细必须填写需求日期")
+                        raise ValueError("计划生产明细必须填写需求日期")
         return self
 
 

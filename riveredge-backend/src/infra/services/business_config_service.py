@@ -32,6 +32,7 @@ from core.config.functional_domain_spec import FUNCTIONAL_DOMAINS, normalize_fun
 DEPRECATED_PARAMETER_KEYS: Dict[str, frozenset] = {
     "sales": frozenset({
         "require_contract_before_order",
+        "require_audit_before_print",
         "toolbar_sync_enabled",
         "toolbar_push_enabled",
     }),
@@ -41,6 +42,36 @@ DEPRECATED_PARAMETER_KEYS: Dict[str, frozenset] = {
     "reporting": frozenset({"toolbar_sync_enabled", "toolbar_push_enabled"}),
     "purchase": frozenset({"toolbar_sync_enabled", "toolbar_push_enabled"}),
 }
+
+
+_TENANT_ALLOW_PRINT_UNAUDITED: Dict[int, bool] = {}
+
+
+def peek_allow_print_unaudited(tenant_id: int) -> bool:
+    """同步读取当前进程内已加载的租户「未审核可打印」配置，缺省为 True。"""
+    cached = _TENANT_ALLOW_PRINT_UNAUDITED.get(int(tenant_id))
+    if cached is None:
+        return True
+    return bool(cached)
+
+
+def migrate_allow_print_unaudited_parameters(parameters: Dict[str, Any]) -> None:
+    """旧 sales.require_audit_before_print → common.allow_print_unaudited（就地）。"""
+    if not isinstance(parameters, dict):
+        return
+    sales = parameters.get("sales")
+    old_val: bool | None = None
+    if isinstance(sales, dict) and "require_audit_before_print" in sales:
+        old_val = bool(sales.get("require_audit_before_print"))
+    common = parameters.get("common")
+    if not isinstance(common, dict):
+        common = {}
+        parameters["common"] = common
+    if "allow_print_unaudited" not in common:
+        if old_val is not None:
+            common["allow_print_unaudited"] = not old_val
+        else:
+            common["allow_print_unaudited"] = True
 
 
 def strip_deprecated_parameters(parameters: Dict[str, Any]) -> Dict[str, Any]:
@@ -290,6 +321,7 @@ REGISTRY_PARAM_CONTROL_META: Dict[str, Dict[str, Any]] = {
     "parameters.common.quantity_decimal_places": {"type": "number", "min": 0, "max": 6},
     "parameters.common.price_decimal_places": {"type": "number", "min": 0, "max": 6},
     "parameters.common.amount_decimal_places": {"type": "number", "min": 0, "max": 6},
+    "parameters.common.allow_print_unaudited": {"type": "boolean"},
     "parameters.purchase.tolerance_percentage": {"type": "number", "min": 0, "max": 100},
     "parameters.purchase.price_fluctuation_limit_percent": {"type": "number", "min": 0, "max": 100},
     "parameters.work_order.material_shortage_block_level": {"type": "number", "min": 0, "max": 3},
@@ -343,7 +375,6 @@ REGISTRY_PARAM_CONTROL_META: Dict[str, Dict[str, Any]] = {
     },
     "parameters.sales.low_margin_threshold_percent": {"type": "number", "min": 0, "max": 100},
     "parameters.sales.price_deviation_approval_threshold_percent": {"type": "number", "min": 0, "max": 100},
-    "parameters.sales.require_audit_before_print": {"type": "boolean"},
     "parameters.sales.require_shipment_notice_before_delivery": {"type": "boolean"},
     "parameters.sales.auto_confirm_sales_delivery": {"type": "boolean"},
     "parameters.planning.auto_push_sales_to_computation_on_approve": {"type": "boolean"},
@@ -393,6 +424,19 @@ REGISTRY_PARAM_CONTROL_META: Dict[str, Dict[str, Any]] = {
         ],
     },
     "parameters.warehouse.over_issue_allowance_ratio": {"type": "number", "min": 0, "max": 1},
+    "parameters.warehouse.finished_goods_inbound_limit_mode": {
+        "type": "select",
+        "options": [
+            {
+                "value": "work_order_quantity",
+                "labelKey": "pages.system.configCenter.param.warehouse_finished_goods_inbound_limit_mode_opt_work_order_quantity",
+            },
+            {
+                "value": "picking_kit_sets",
+                "labelKey": "pages.system.configCenter.param.warehouse_finished_goods_inbound_limit_mode_opt_picking_kit_sets",
+            },
+        ],
+    },
     "parameters.procurement.arrival_imminent_days": {"type": "number", "min": 0, "max": 365},
     "parameters.work_order.picking_confirm_allowed_role_codes": {"type": "tags"},
     "parameters.work_order.picking_confirm_allowed_functional_domains": {"type": "multiselect"},
@@ -537,6 +581,7 @@ PROCESS_KEYS = {
     "parameters.work_order.picking_confirm_allowed_functional_domains",
     "parameters.work_order.require_confirmed_picking_before_operation_start",
     "parameters.work_order.require_confirmed_picking_before_reporting",
+    "parameters.work_order.require_operation_dispatch",
 }
 
 # 参数设置：具体业务值（数值、阈值、功能开关）
@@ -548,6 +593,7 @@ PARAMETER_KEYS = {
     "parameters.common.quantity_decimal_places",
     "parameters.common.price_decimal_places",
     "parameters.common.amount_decimal_places",
+    "parameters.common.allow_print_unaudited",
     "parameters.work_order.allow_production_without_material",
     "parameters.work_order.allow_work_order_without_bom",
     "parameters.work_order.auto_generate",
@@ -575,6 +621,7 @@ PARAMETER_KEYS = {
     "parameters.warehouse.allow_negative_inventory",
     "parameters.warehouse.over_issue_allowance_ratio",
     "parameters.warehouse.allow_non_bom_production_issue",
+    "parameters.warehouse.finished_goods_inbound_limit_mode",
     "parameters.purchase.tolerance_percentage",
     "parameters.purchase.price_fluctuation_limit_percent",
     "parameters.purchase.partner_price_source",
@@ -608,7 +655,6 @@ PARAMETER_KEYS = {
     "parameters.finance.require_payment_application",
     "parameters.sales.low_margin_threshold_percent",
     "parameters.sales.price_deviation_approval_threshold_percent",
-    "parameters.sales.require_audit_before_print",
     "parameters.sales.require_shipment_notice_before_delivery",
     "parameters.sales.auto_confirm_sales_delivery",
     "parameters.sales.contract_expiry_alert_days",
@@ -643,6 +689,7 @@ IMPLEMENTED_PARAMETER_KEYS = {
     "parameters.common.quantity_decimal_places",
     "parameters.common.price_decimal_places",
     "parameters.common.amount_decimal_places",
+    "parameters.common.allow_print_unaudited",
     "parameters.procurement.require_purchase_requisition",
     "parameters.procurement.require_supplier_qualification",
     "parameters.procurement.require_purchase_order_change_confirm",
@@ -653,6 +700,7 @@ IMPLEMENTED_PARAMETER_KEYS = {
     "parameters.work_order.picking_confirm_allowed_functional_domains",
     "parameters.work_order.require_confirmed_picking_before_operation_start",
     "parameters.work_order.require_confirmed_picking_before_reporting",
+    "parameters.work_order.require_operation_dispatch",
     "parameters.work_order.allow_production_without_material",
     "parameters.work_order.allow_work_order_without_bom",
     "parameters.work_order.auto_generate",
@@ -680,6 +728,7 @@ IMPLEMENTED_PARAMETER_KEYS = {
     "parameters.warehouse.allow_negative_inventory",
     "parameters.warehouse.over_issue_allowance_ratio",
     "parameters.warehouse.allow_non_bom_production_issue",
+    "parameters.warehouse.finished_goods_inbound_limit_mode",
     "parameters.purchase.tolerance_percentage",
     "parameters.purchase.price_fluctuation_limit_percent",
     "parameters.purchase.partner_price_source",
@@ -713,7 +762,6 @@ IMPLEMENTED_PARAMETER_KEYS = {
     "parameters.finance.require_payment_application",
     "parameters.sales.low_margin_threshold_percent",
     "parameters.sales.price_deviation_approval_threshold_percent",
-    "parameters.sales.require_audit_before_print",
     "parameters.sales.require_shipment_notice_before_delivery",
     "parameters.sales.auto_confirm_sales_delivery",
     "parameters.sales.contract_expiry_alert_days",
@@ -914,6 +962,7 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         # 单价默认 4 位（打印/录入与常见 ERP 单价精度一致）；金额/税额默认 2 位
         "price_decimal_places": 4,
         "amount_decimal_places": 2,
+        "allow_print_unaudited": True,
     },
     "work_order": {
         "auto_generate": True,
@@ -929,6 +978,8 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "picking_confirm_allowed_functional_domains": [],
         "require_confirmed_picking_before_operation_start": False,
         "require_confirmed_picking_before_reporting": False,
+        # 默认开：与历史硬门禁一致（未派工不可报工）；关闭后允许未派工报工
+        "require_operation_dispatch": True,
         "last_operation_auto_inbound_mode": "none",
         "show_customer_name": False,
         "score_enabled": True,
@@ -998,6 +1049,7 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "allow_negative_inventory": False,
         "over_issue_allowance_ratio": 0,
         "allow_non_bom_production_issue": False,
+        "finished_goods_inbound_limit_mode": "work_order_quantity",
         "kingdee_inventory_push": {
             "enabled": False,
             "form_id": "STK_Miscellaneous",
@@ -1320,7 +1372,6 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "audit_enabled": False,
         "low_margin_threshold_percent": 0,
         "price_deviation_approval_threshold_percent": 0,
-        "require_audit_before_print": False,
         "require_shipment_notice_before_delivery": False,
         "auto_confirm_sales_delivery": False,
         "contract_expiry_alert_days": 30,
@@ -1676,7 +1727,10 @@ class BusinessConfigService:
         if "kuaiplm" in merged:
             merged["kuaiplm"] = coerce_kuaiplm_parameters(dict(merged["kuaiplm"] or {}))
 
+        migrate_allow_print_unaudited_parameters(merged)
         strip_deprecated_parameters(merged)
+        allow_val = bool((merged.get("common") or {}).get("allow_print_unaudited", True))
+        _TENANT_ALLOW_PRINT_UNAUDITED[int(tenant_id)] = allow_val
         return {"parameters": merged}
 
     async def get_bom_multi_version_allowed(self, tenant_id: int) -> bool:
@@ -1817,10 +1871,12 @@ class BusinessConfigService:
     async def get_sales_price_deviation_approval_threshold_percent(self, tenant_id: int) -> float:
         return await self._get_percentage_param(tenant_id, "sales", "price_deviation_approval_threshold_percent")
 
-    async def get_sales_require_audit_before_print(self, tenant_id: int) -> bool:
-        """报价单/销售订单：开启后须审核通过才可打印（默认关闭）。"""
+    async def get_allow_print_unaudited(self, tenant_id: int) -> bool:
+        """未审核单据是否允许打印（默认 True）。"""
         config = await self.get_business_config(tenant_id)
-        return bool(config["parameters"].get("sales", {}).get("require_audit_before_print", False))
+        allow = bool(config["parameters"].get("common", {}).get("allow_print_unaudited", True))
+        _TENANT_ALLOW_PRINT_UNAUDITED[int(tenant_id)] = allow
+        return allow
 
     async def require_shipment_notice_before_delivery(self, tenant_id: int) -> bool:
         """销售出库须先发货通知：开启后禁止销售订单直连出库（默认关闭）。"""
@@ -1912,7 +1968,11 @@ class BusinessConfigService:
         return resolved not in ("manual", "on_partner_statement")
 
     async def should_auto_generate_receivable_from_sales_invoice_effective(
-        self, tenant_id: int, customer_id: Optional[int] = None
+        self,
+        tenant_id: int,
+        customer_id: Optional[int] = None,
+        *,
+        resolved_strategy: Optional[str] = None,
     ) -> bool:
         """
         销项发票是否尝试自动生成应收。
@@ -1921,7 +1981,13 @@ class BusinessConfigService:
         - 组织默认为「按发货」时：参数互斥会把上述开关 coerce 为 False，此时仅当客户在主数据上
           显式覆盖为 on_invoice 时，仍允许走发票路径（避免无法为个别客户按票记账）。
         """
-        resolved = await self.resolve_revenue_recognition(tenant_id, customer_id)
+        from apps.kuaizhizao.services.document_recognition import coerce_revenue_recognition
+
+        resolved = (
+            coerce_revenue_recognition(resolved_strategy)
+            if resolved_strategy is not None
+            else await self.resolve_revenue_recognition(tenant_id, customer_id)
+        )
         if resolved != "on_invoice":
             return False
         config = await self.get_business_config(tenant_id)
@@ -2165,6 +2231,14 @@ class BusinessConfigService:
             "effective_allowed_functional_domains": sorted(allowed_domains),
         }
 
+    async def get_finished_goods_inbound_limit_mode(self, tenant_id: int) -> str:
+        config = await self.get_business_config(tenant_id)
+        raw = config["parameters"].get("warehouse", {}).get(
+            "finished_goods_inbound_limit_mode", "work_order_quantity"
+        )
+        v = str(raw or "work_order_quantity").strip()
+        return v if v in ("work_order_quantity", "picking_kit_sets") else "work_order_quantity"
+
     async def get_last_operation_auto_inbound_mode(self, tenant_id: int) -> str:
         config = await self.get_business_config(tenant_id)
         raw = config["parameters"].get("work_order", {}).get("last_operation_auto_inbound_mode", "none")
@@ -2176,6 +2250,15 @@ class BusinessConfigService:
         raw = config["parameters"].get("reporting", {}).get("default_production_worker_mode", "auto")
         v = str(raw or "auto").strip()
         return v if v in ("current_user", "operation_assigned", "auto") else "auto"
+
+    async def require_operation_dispatch(self, tenant_id: int) -> bool:
+        """是否每道工序必须派工（人员或班组）后才允许报工。默认 True。"""
+        config = await self.get_business_config(tenant_id)
+        return bool(
+            config.get("parameters", {})
+            .get("work_order", {})
+            .get("require_operation_dispatch", True)
+        )
 
     async def get_drawing_max_upload_size_bytes(self, tenant_id: int) -> int:
         """图纸 engineering_drawing 分类上传大小上限（字节，默认 200MB，可配至平台硬上限）。"""

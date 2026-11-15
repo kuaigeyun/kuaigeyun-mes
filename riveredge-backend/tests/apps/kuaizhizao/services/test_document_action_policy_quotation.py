@@ -247,27 +247,16 @@ def test_audit_phase_no_revoke_on_accepted():
     assert "revoke" not in audit["allowed_actions"]
 
 
-def test_require_audit_before_print_blocks_unapproved():
-    caps = derive_quotation_capabilities(
-        _q(status="已发送", review_status="待审核"),
-        audit_required=False,
-        require_audit_before_print=True,
+def test_print_unaudited_gate_in_assert_path():
+    from apps.kuaizhizao.services.document_action_policy.print_unaudited_gate import (
+        apply_print_unaudited_gate_to_capabilities,
+        PRINT_UNAUDITED_DENIED_REASON,
+    )
+
+    q = _q(status="已发送", review_status="待审核")
+    caps = derive_quotation_capabilities(q, audit_required=False)
+    caps = apply_print_unaudited_gate_to_capabilities(
+        caps, q, allow_print_unaudited=False
     )
     assert not caps.print_formal.allowed
-    assert caps.print_formal.reason == "quotation.print.requires_audit"
-
-    caps_ok = derive_quotation_capabilities(
-        _q(status="已发送", review_status="审核通过"),
-        audit_required=False,
-        require_audit_before_print=True,
-    )
-    assert caps_ok.print_formal.allowed
-
-
-def test_require_audit_before_print_off_keeps_existing_rules():
-    caps = derive_quotation_capabilities(
-        _q(status="已发送", review_status=""),
-        audit_required=False,
-        require_audit_before_print=False,
-    )
-    assert caps.print_formal.allowed
+    assert caps.print_formal.reason == PRINT_UNAUDITED_DENIED_REASON

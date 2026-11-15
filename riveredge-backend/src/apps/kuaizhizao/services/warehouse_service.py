@@ -13,7 +13,7 @@ from apps.kuaizhizao.utils.stock_posting import (
     serialize_stock_document,
     serialize_stock_create,
 )
-from typing import List, Optional, Dict, Any, Tuple, Iterable
+from typing import List, Optional, Dict, Any, Tuple, Iterable, Sequence
 from datetime import datetime, date, timedelta
 from decimal import Decimal, InvalidOperation
 import json
@@ -2243,6 +2243,42 @@ async def _find_open_picking_for_work_order(
     ).first()
 
 
+async def _assert_production_picking_save_stock_lines(
+    tenant_id: int,
+    lines: Sequence[Any],
+) -> None:
+    """空白建单/保存前校验所选仓库可用库存（与确认出库同口径）。"""
+    from decimal import Decimal
+
+    from apps.kuaizhizao.utils.inventory_helper import assert_outbound_warehouse_stock_available
+
+    for line in lines:
+        if isinstance(line, dict):
+            material_id = int(line.get("material_id") or 0)
+            wh_id = int(line.get("warehouse_id") or 0)
+            qty = Decimal(str(line.get("required_quantity") or 0))
+            batch_no = str(line.get("batch_number") or "").strip() or None
+            material_label = str(line.get("material_code") or line.get("material_name") or "").strip()
+        else:
+            material_id = int(getattr(line, "material_id", 0) or 0)
+            wh_id = int(getattr(line, "warehouse_id", 0) or 0)
+            qty = Decimal(str(getattr(line, "required_quantity", 0) or 0))
+            batch_no = str(getattr(line, "batch_number", "") or "").strip() or None
+            material_label = str(
+                getattr(line, "material_code", "") or getattr(line, "material_name", "") or ""
+            ).strip()
+        if material_id <= 0 or wh_id <= 0 or qty <= 0:
+            continue
+        await assert_outbound_warehouse_stock_available(
+            tenant_id,
+            material_id,
+            wh_id,
+            qty,
+            batch_no=batch_no,
+            material_label=material_label or None,
+        )
+
+
 class ProductionPickingService(AppBaseService[ProductionPicking]):
     """生产领料单服务"""
 
@@ -2501,6 +2537,7 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
             work_order_code = wo.code
 
         location_required, _ = await _get_warehouse_policy_flags(tenant_id)
+        await _assert_production_picking_save_stock_lines(tenant_id, items)
         created_picking_id: Optional[int] = None
 
         async with in_transaction():
@@ -2616,16 +2653,24 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 serial_numbers = _parse_serial_numbers(serial_raw)
                 serial_numbers_json = json.dumps(serial_numbers) if serial_numbers else None
 
+                line_wo_id = (
+                    int(getattr(item_data, "work_order_id", 0) or 0) or work_order_id or None
+                )
+                line_wo_code = (
+                    str(getattr(item_data, "work_order_code", "") or "").strip()
+                    or work_order_code
+                    or None
+                )
                 line_rows.append(
                     ProductionPickingItem(
                         tenant_id=tenant_id,
                         picking_id=picking.id,
-                        work_order_id=work_order_id,
-                        work_order_code=work_order_code or None,
+                        work_order_id=line_wo_id,
+                        work_order_code=line_wo_code,
                         material_id=item_data.material_id,
                         material_code=str(item_data.material_code or material.main_code or ""),
                         material_name=str(item_data.material_name or material.name or ""),
-                        material_spec=item_data.material_spec or getattr(material, "specification", None),
+                        material_spec=getattr(material, "specification", None),
                         material_unit=await _canonical_material_unit(
                             tenant_id,
                             unit=item_data.material_unit,
@@ -2962,6 +3007,39 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 }
                 if not picking_data.items:
                     raise ValidationError("领料明细不能为空")
+                stock_check_rows: List[Dict[str, Any]] = []
+                for line in picking_data.items:
+                    item = existing.get(int(line.id))
+                    if not item:
+                        continue
+                    wh_id = (
+                        int(line.warehouse_id)
+                        if line.warehouse_id is not None
+                        else int(item.warehouse_id or 0)
+                    )
+                    qty = (
+                        float(line.required_quantity)
+                        if line.required_quantity is not None
+                        else float(item.required_quantity or 0)
+                    )
+                    if wh_id > 0 and qty > 0:
+                        batch_no = None
+                        if line.batch_number is not None:
+                            batch_no = str(line.batch_number).strip() or None
+                        elif item.batch_number:
+                            batch_no = str(item.batch_number).strip() or None
+                        stock_check_rows.append(
+                            {
+                                "material_id": int(item.material_id),
+                                "warehouse_id": wh_id,
+                                "required_quantity": qty,
+                                "batch_number": batch_no,
+                                "material_code": item.material_code,
+                                "material_name": item.material_name,
+                            }
+                        )
+                if stock_check_rows:
+                    await _assert_production_picking_save_stock_lines(tenant_id, stock_check_rows)
                 for line in picking_data.items:
                     item = existing.get(int(line.id))
                     if not item:
@@ -4149,19 +4227,24 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
             if work_order.status not in ['已下达', '进行中', 'released', 'in_progress']:
                 raise BusinessLogicError(f"工单状态为 {work_order.status}，无法创建领料单")
             
-            # 2. 从master_data获取产品的BOM并计算物料需求
-            # 领料只发一阶物料：自制/委外子件走各自工单或库存，不拆子 BOM
-            # （多阶展开会把半成品与其原材料同时列入领料需求，导致双重扣料）
-            try:
-                material_requirements = await calculate_material_requirements_from_bom(
-                    tenant_id=tenant_id,
-                    material_id=work_order.product_id,
-                    required_quantity=float(work_order.quantity),
-                    only_approved=True,
-                    for_kitting_analysis=True,
-                )
-            except NotFoundError as e:
-                raise NotFoundError(f"产品 {work_order.product_code} 的BOM不存在或未审核: {e}")
+            # 2. 物料需求：已保存工单子件行优先
+            from apps.kuaizhizao.services.work_order_bom_line_service import WorkOrderBomLineService
+
+            bom_line_svc = WorkOrderBomLineService()
+            material_requirements = await bom_line_svc.build_requirements_from_saved_lines(
+                tenant_id, work_order
+            )
+            if material_requirements is None:
+                try:
+                    material_requirements = await calculate_material_requirements_from_bom(
+                        tenant_id=tenant_id,
+                        material_id=work_order.product_id,
+                        required_quantity=float(work_order.quantity),
+                        only_approved=True,
+                        for_kitting_analysis=True,
+                    )
+                except NotFoundError as e:
+                    raise NotFoundError(f"产品 {work_order.product_code} 的BOM不存在或未审核: {e}")
             
             if not material_requirements:
                 raise ValidationError("BOM中没有物料明细，无法生成领料单")
@@ -4365,13 +4448,15 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 }
             )
 
-        blocking_reason: Optional[str] = None
+        pending_picking_warning: Optional[str] = None
         if pending_picking:
-            blocking_reason = CAPABILITY_REASON_MESSAGES.get(
+            pending_picking_warning = CAPABILITY_REASON_MESSAGES.get(
                 "work_order.push_production_picking.pending_picking",
-                "已存在待领料单，请先处理后再下推",
+                "已存在待领料单，本次保存将追加到该单",
             )
-        elif not preview_items:
+
+        blocking_reason: Optional[str] = None
+        if not preview_items:
             kitting_rows = list(kitting.items or [])
             if not kitting_rows or getattr(kitting, "status", None) == "no_bom":
                 blocking_reason = (
@@ -4411,6 +4496,9 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
             "tip": "确认后进入生产领料录入页；本次发料默认按 BOM 待领数量，可领上限含超发容差，可按需调高。",
             "has_blocking_issues": bool(blocking_reason),
             "blocking_reason": blocking_reason,
+            "pending_picking_id": int(pending_picking.id) if pending_picking else None,
+            "pending_picking_code": str(pending_picking.picking_code or "") if pending_picking else None,
+            "pending_picking_warning": pending_picking_warning,
         }
 
     async def create_production_picking_from_work_order_pull(
@@ -4447,13 +4535,6 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
         assert_work_order_capability(work_order, "push_production_picking")
 
         pending_picking = await _find_open_picking_for_work_order(tenant_id, work_order_id)
-        if pending_picking:
-            raise BusinessLogicError(
-                CAPABILITY_REASON_MESSAGES.get(
-                    "work_order.push_production_picking.pending_picking",
-                    "已存在待领料单，请先处理后再下推",
-                )
-            )
 
         from apps.kuaizhizao.utils.issue_method_resolver import is_pick_list_material
 
@@ -4514,36 +4595,73 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
             }
 
         async with in_transaction():
-            today = today_site_str()
-            picking_code = await self.generate_code(tenant_id, "PRODUCTION_PICKING_CODE", prefix=f"PP{today}")
             user_info = await self.get_user_info(created_by)
-            initial_status, initial_review = await self._resolve_picking_create_status(tenant_id)
             resolved_picker_id = int(picker_id) if picker_id and int(picker_id) > 0 else None
             resolved_picker_name = str(picker_name or "").strip() or None
             if resolved_picker_id and not resolved_picker_name:
                 resolved_picker_name = await self.get_user_name(resolved_picker_id)
             resolved_picking_time = resolve_business_datetime(picking_time)
-            picking = await ProductionPicking.create(
-                tenant_id=tenant_id,
-                picking_code=picking_code,
-                work_order_id=work_order_id,
-                work_order_code=work_order.code,
-                workshop_id=work_order.workshop_id,
-                workshop_name=work_order.workshop_name,
-                status=initial_status,
-                review_status=initial_review,
-                picker_id=resolved_picker_id,
-                picker_name=resolved_picker_name,
-                picking_time=resolved_picking_time,
-                notes=notes,
-                created_by=created_by,
-                created_by_name=user_info["name"],
-                updated_by=created_by,
-                updated_by_name=user_info["name"],
-            )
+
+            if pending_picking:
+                picking = pending_picking
+                header_patch: Dict[str, Any] = {
+                    "updated_by": created_by,
+                    "updated_by_name": user_info["name"],
+                }
+                if notes is not None and str(notes).strip():
+                    header_patch["notes"] = str(notes).strip()
+                if resolved_picker_id:
+                    header_patch["picker_id"] = resolved_picker_id
+                if resolved_picker_name:
+                    header_patch["picker_name"] = resolved_picker_name
+                if resolved_picking_time:
+                    header_patch["picking_time"] = resolved_picking_time
+                if header_patch:
+                    await ProductionPicking.filter(
+                        tenant_id=tenant_id, id=int(picking.id)
+                    ).update(**header_patch)
+            else:
+                today = today_site_str()
+                picking_code = await self.generate_code(
+                    tenant_id, "PRODUCTION_PICKING_CODE", prefix=f"PP{today}"
+                )
+                initial_status, initial_review = await self._resolve_picking_create_status(
+                    tenant_id
+                )
+                picking = await ProductionPicking.create(
+                    tenant_id=tenant_id,
+                    picking_code=picking_code,
+                    work_order_id=work_order_id,
+                    work_order_code=work_order.code,
+                    workshop_id=work_order.workshop_id,
+                    workshop_name=work_order.workshop_name,
+                    status=initial_status,
+                    review_status=initial_review,
+                    picker_id=resolved_picker_id,
+                    picker_name=resolved_picker_name,
+                    picking_time=resolved_picking_time,
+                    notes=notes,
+                    created_by=created_by,
+                    created_by_name=user_info["name"],
+                    updated_by=created_by,
+                    updated_by_name=user_info["name"],
+                )
 
             # 同物料可拆多行（多批号各一行）；可领上限按 material_id 累计校验
             issued_by_material: Dict[int, Decimal] = {}
+            if pending_picking:
+                open_items = await ProductionPickingItem.filter(
+                    tenant_id=tenant_id,
+                    picking_id=int(picking.id),
+                    deleted_at__isnull=True,
+                ).all()
+                for open_item in open_items:
+                    mid = int(getattr(open_item, "material_id", 0) or 0)
+                    if mid <= 0:
+                        continue
+                    issued_by_material[mid] = issued_by_material.get(mid, Decimal("0")) + Decimal(
+                        str(getattr(open_item, "required_quantity", 0) or 0)
+                    )
             unit_lookup = await _load_unit_name_lookup(tenant_id)
             pull_material_ids: List[int] = []
             pull_warehouse_ids: List[int] = []
@@ -4700,32 +4818,39 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
             if pick_line_rows:
                 await ProductionPickingItem.bulk_create(pick_line_rows)
 
-            try:
-                from apps.kuaizhizao.services.document_relation_new_service import DocumentRelationNewService
-                from apps.kuaizhizao.schemas.document_relation import DocumentRelationCreate
+            if not pending_picking:
+                try:
+                    from apps.kuaizhizao.services.document_relation_new_service import (
+                        DocumentRelationNewService,
+                    )
+                    from apps.kuaizhizao.schemas.document_relation import DocumentRelationCreate
 
-                rel_svc = DocumentRelationNewService()
-                await rel_svc.create_relation(
-                    tenant_id=tenant_id,
-                    relation_data=DocumentRelationCreate(
-                        source_type="work_order",
-                        source_id=work_order_id,
-                        source_code=work_order.code,
-                        source_name=work_order.name,
-                        target_type="production_picking",
-                        target_id=picking.id,
-                        target_code=picking.picking_code,
-                        target_name=None,
-                        relation_type="source",
-                        relation_mode="push",
-                        relation_desc="工单加载创建生产领料单",
-                    ),
-                    created_by=created_by,
-                )
-            except Exception as e:
-                logger.warning("建立工单→生产领料 单据关联失败: %s", e)
+                    rel_svc = DocumentRelationNewService()
+                    await rel_svc.create_relation(
+                        tenant_id=tenant_id,
+                        relation_data=DocumentRelationCreate(
+                            source_type="work_order",
+                            source_id=work_order_id,
+                            source_code=work_order.code,
+                            source_name=work_order.name,
+                            target_type="production_picking",
+                            target_id=picking.id,
+                            target_code=picking.picking_code,
+                            target_name=None,
+                            relation_type="source",
+                            relation_mode="push",
+                            relation_desc="工单加载创建生产领料单",
+                        ),
+                        created_by=created_by,
+                    )
+                except Exception as e:
+                    logger.warning("建立工单→生产领料 单据关联失败: %s", e)
 
             created_picking_id = int(picking.id)
+
+        if pending_picking:
+            detail = await self.get_production_picking_by_id(tenant_id, created_picking_id)
+            return ProductionPickingWithItemsResponse.model_validate(detail.model_dump())
 
         return await self._start_production_picking_approval_after_create(
             tenant_id, created_picking_id, created_by
@@ -4858,13 +4983,15 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 }
             )
 
-        blocking_reason: Optional[str] = None
+        pending_picking_warning: Optional[str] = None
         if pending_picking:
-            blocking_reason = CAPABILITY_REASON_MESSAGES.get(
+            pending_picking_warning = CAPABILITY_REASON_MESSAGES.get(
                 "work_order.push_production_picking.pending_picking",
-                "已存在待领料单，请先处理后再下推",
+                "已存在待领料单，本次保存将追加到该单",
             )
-        elif not preview_items:
+
+        blocking_reason: Optional[str] = None
+        if not preview_items:
             blocking_reason = "补料申请明细均已处理完毕，无可领数量"
 
         pushable_count = len(preview_items)
@@ -4878,6 +5005,9 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
             "tip": "确认后将进入生产领料录入页，按补料申请明细生成领料单（正式发料）。",
             "has_blocking_issues": bool(blocking_reason),
             "blocking_reason": blocking_reason,
+            "pending_picking_id": int(pending_picking.id) if pending_picking else None,
+            "pending_picking_code": str(pending_picking.picking_code or "") if pending_picking else None,
+            "pending_picking_warning": pending_picking_warning,
         }
 
     async def create_production_picking_from_material_call_pull(
@@ -4906,19 +5036,10 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
         )
 
         pending_picking = await _find_open_picking_for_work_order(tenant_id, int(call.work_order_id))
-        if pending_picking:
-            raise BusinessLogicError(
-                CAPABILITY_REASON_MESSAGES.get(
-                    "work_order.push_production_picking.pending_picking",
-                    "已存在待领料单，请先处理后再下推",
-                )
-            )
 
         work_order_id = int(call.work_order_id)
 
         async with in_transaction():
-            today = today_site_str()
-            picking_code = await self.generate_code(tenant_id, "PRODUCTION_PICKING_CODE", prefix=f"PP{today}")
             user_info = await self.get_user_info(created_by)
             initial_status, initial_review = await self._resolve_picking_create_status(tenant_id)
             resolved_picker_id = int(picker_id) if picker_id and int(picker_id) > 0 else None
@@ -4926,26 +5047,63 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
             if resolved_picker_id and not resolved_picker_name:
                 resolved_picker_name = await self.get_user_name(resolved_picker_id)
             resolved_picking_time = resolve_business_datetime(picking_time)
-            picking = await ProductionPicking.create(
-                tenant_id=tenant_id,
-                picking_code=picking_code,
-                work_order_id=work_order_id,
-                work_order_code=work_order.code,
-                workshop_id=work_order.workshop_id,
-                workshop_name=work_order.workshop_name,
-                status=initial_status,
-                review_status=initial_review,
-                picker_id=resolved_picker_id,
-                picker_name=resolved_picker_name,
-                picking_time=resolved_picking_time,
-                notes=notes,
-                created_by=created_by,
-                created_by_name=user_info["name"],
-                updated_by=created_by,
-                updated_by_name=user_info["name"],
-            )
+
+            if pending_picking:
+                picking = pending_picking
+                header_patch: Dict[str, Any] = {
+                    "updated_by": created_by,
+                    "updated_by_name": user_info["name"],
+                }
+                if notes is not None and str(notes).strip():
+                    header_patch["notes"] = str(notes).strip()
+                if resolved_picker_id:
+                    header_patch["picker_id"] = resolved_picker_id
+                if resolved_picker_name:
+                    header_patch["picker_name"] = resolved_picker_name
+                if resolved_picking_time:
+                    header_patch["picking_time"] = resolved_picking_time
+                if header_patch:
+                    await ProductionPicking.filter(
+                        tenant_id=tenant_id, id=int(picking.id)
+                    ).update(**header_patch)
+            else:
+                today = today_site_str()
+                picking_code = await self.generate_code(
+                    tenant_id, "PRODUCTION_PICKING_CODE", prefix=f"PP{today}"
+                )
+                picking = await ProductionPicking.create(
+                    tenant_id=tenant_id,
+                    picking_code=picking_code,
+                    work_order_id=work_order_id,
+                    work_order_code=work_order.code,
+                    workshop_id=work_order.workshop_id,
+                    workshop_name=work_order.workshop_name,
+                    status=initial_status,
+                    review_status=initial_review,
+                    picker_id=resolved_picker_id,
+                    picker_name=resolved_picker_name,
+                    picking_time=resolved_picking_time,
+                    notes=notes,
+                    created_by=created_by,
+                    created_by_name=user_info["name"],
+                    updated_by=created_by,
+                    updated_by_name=user_info["name"],
+                )
 
             issued_by_material: dict[int, Decimal] = {}
+            if pending_picking:
+                open_items = await ProductionPickingItem.filter(
+                    tenant_id=tenant_id,
+                    picking_id=int(picking.id),
+                    deleted_at__isnull=True,
+                ).all()
+                for open_item in open_items:
+                    mid = int(getattr(open_item, "material_id", 0) or 0)
+                    if mid <= 0:
+                        continue
+                    issued_by_material[mid] = issued_by_material.get(mid, Decimal("0")) + Decimal(
+                        str(getattr(open_item, "required_quantity", 0) or 0)
+                    )
             call_warehouse_ids: List[int] = []
             for line in lines:
                 line_wh_id = getattr(line, "warehouse_id", None)
@@ -5075,23 +5233,24 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 from apps.kuaizhizao.schemas.document_relation import DocumentRelationCreate
 
                 rel_svc = DocumentRelationNewService()
-                await rel_svc.create_relation(
-                    tenant_id=tenant_id,
-                    relation_data=DocumentRelationCreate(
-                        source_type="work_order",
-                        source_id=work_order_id,
-                        source_code=work_order.code,
-                        source_name=work_order.name,
-                        target_type="production_picking",
-                        target_id=picking.id,
-                        target_code=picking.picking_code,
-                        target_name=None,
-                        relation_type="source",
-                        relation_mode="push",
-                        relation_desc="补料申请下推创建生产领料单",
-                    ),
-                    created_by=created_by,
-                )
+                if not pending_picking:
+                    await rel_svc.create_relation(
+                        tenant_id=tenant_id,
+                        relation_data=DocumentRelationCreate(
+                            source_type="work_order",
+                            source_id=work_order_id,
+                            source_code=work_order.code,
+                            source_name=work_order.name,
+                            target_type="production_picking",
+                            target_id=picking.id,
+                            target_code=picking.picking_code,
+                            target_name=None,
+                            relation_type="source",
+                            relation_mode="push",
+                            relation_desc="补料申请下推创建生产领料单",
+                        ),
+                        created_by=created_by,
+                    )
                 await rel_svc.create_relation(
                     tenant_id=tenant_id,
                     relation_data=DocumentRelationCreate(
@@ -5113,6 +5272,10 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 logger.warning("建立补料→生产领料 单据关联失败: %s", e)
 
             created_picking_id = int(picking.id)
+
+        if pending_picking:
+            detail = await self.get_production_picking_by_id(tenant_id, created_picking_id)
+            return ProductionPickingWithItemsResponse.model_validate(detail.model_dump())
 
         return await self._start_production_picking_approval_after_create(
             tenant_id, created_picking_id, created_by
@@ -6181,12 +6344,12 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
 
         raw_wo_id = getattr(receipt_data, "work_order_id", None)
         work_order_id = int(raw_wo_id) if raw_wo_id not in (None, 0, "0") else None
-        if work_order_id:
-            await self._assert_work_order_inbound_quantity(
-                tenant_id,
-                int(work_order_id),
-                float(total_quantity or 0),
-            )
+        await self._assert_finished_goods_inbound_lines_by_work_order(
+            tenant_id,
+            items or [],
+            header_work_order_id=work_order_id,
+            header_total_qty=float(total_quantity or 0),
+        )
 
         # 让步接收等外层事务内创建：复用外层，避免 NestedTransaction 提前独立提交
         async with reuse_or_begin_transaction():
@@ -6289,10 +6452,17 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
 
                     snap = snapshot_kwargs_for_orm(enriched_line)
 
+                    line_wo_id = getattr(item_data, "work_order_id", None)
+                    line_wo_code = getattr(item_data, "work_order_code", None)
+                    serials = getattr(item_data, "serial_numbers", None)
+                    serial_json = json.dumps(_parse_serial_numbers(serials)) if serials else None
+
                     fgr_line_rows.append(
                         FinishedGoodsReceiptItem(
                             tenant_id=tenant_id,
                             receipt_id=receipt.id,
+                            work_order_id=int(line_wo_id) if line_wo_id not in (None, 0) else None,
+                            work_order_code=str(line_wo_code or "").strip() or None,
                             material_id=item_data.material_id,
                             material_code=item_data.material_code,
                             material_name=item_data.material_name,
@@ -6311,6 +6481,7 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                             location_id=loc_id,
                             location_code=loc_code,
                             batch_number=batch_number,
+                            serial_numbers=serial_json,
                             expiry_date=getattr(item_data, 'expiry_date', None),
                             quality_status=getattr(item_data, 'quality_status', '合格'),
                             quality_inspection_id=getattr(item_data, 'quality_inspection_id', None),
@@ -6387,12 +6558,13 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
             raw_wo = getattr(receipt_data, "work_order_id", None)
             if "work_order_id" in receipt_data.model_fields_set:
                 work_order_id = int(raw_wo) if raw_wo not in (None, 0, "0") else None
-            if work_order_id and items is not None:
-                await self._assert_work_order_inbound_quantity(
+            if items is not None:
+                await self._assert_finished_goods_inbound_lines_by_work_order(
                     tenant_id,
-                    int(work_order_id),
-                    float(total_quantity or 0),
+                    items,
                     exclude_finished_receipt_id=receipt_id,
+                    header_work_order_id=int(work_order_id) if work_order_id else None,
+                    header_total_qty=float(total_quantity or 0),
                 )
 
             dump = receipt_data.model_dump(
@@ -6489,9 +6661,13 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                     )
                     snap = snapshot_kwargs_for_orm(enriched[0])
                     serials = getattr(item_data, "serial_numbers", None)
+                    line_wo_id = getattr(item_data, "work_order_id", None)
+                    line_wo_code = getattr(item_data, "work_order_code", None)
                     await FinishedGoodsReceiptItem.create(
                         tenant_id=tenant_id,
                         receipt_id=receipt_id,
+                        work_order_id=int(line_wo_id) if line_wo_id not in (None, 0) else None,
+                        work_order_code=str(line_wo_code or "").strip() or None,
                         material_id=item_data.material_id,
                         material_code=item_data.material_code,
                         material_name=item_data.material_name,
@@ -7334,6 +7510,57 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         ).all()
         return sum(float(r.total_quantity or 0) for r in fg_rows + sf_rows)
 
+    async def _compute_picking_kit_sets_cap(self, tenant_id: int, work_order: Any) -> float:
+        """按 BOM 齐套计入物料与已确认领料量折算的可装配套数上限（件）。"""
+        from apps.kuaizhizao.utils.bom_helper import calculate_material_requirements_from_bom
+        from apps.kuaizhizao.utils.issue_method_resolver import is_kitting_rate_material
+        from apps.kuaizhizao.utils.mrp_bom_snapshot import bom_expand_kwargs_from_work_order
+        from apps.kuaizhizao.utils.picking_posting import sum_confirmed_picked_by_material
+        from math import floor
+
+        planned = float(work_order.quantity or 0)
+        if planned <= 0:
+            return 0.0
+
+        try:
+            requirements = await calculate_material_requirements_from_bom(
+                tenant_id=tenant_id,
+                material_id=int(work_order.product_id),
+                required_quantity=planned,
+                only_approved=True,
+                for_kitting_analysis=True,
+                **bom_expand_kwargs_from_work_order(work_order),
+            )
+        except Exception:
+            return 0.0
+
+        if not requirements:
+            return 0.0
+
+        picked_by_material = await sum_confirmed_picked_by_material(
+            tenant_id, int(work_order.id)
+        )
+        kit_set_caps: List[float] = []
+        for req in requirements:
+            if not is_kitting_rate_material(
+                getattr(req, "issue_method", None),
+                getattr(req, "component_type", None),
+            ):
+                continue
+            material_id = int(getattr(req, "component_id", 0) or 0)
+            if material_id <= 0:
+                continue
+            gross = float(getattr(req, "gross_requirement", 0) or 0)
+            per_unit = gross / planned if planned > 0 else 0.0
+            if per_unit <= 0:
+                continue
+            picked = float(picked_by_material.get(material_id, 0) or 0)
+            kit_set_caps.append(float(floor(picked / per_unit)))
+
+        if not kit_set_caps:
+            return 0.0
+        return float(min(kit_set_caps))
+
     async def _get_work_order_inbound_quota(
         self,
         tenant_id: int,
@@ -7397,6 +7624,17 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         max_with_tolerance = float(
             max_allowed(Decimal(str(max_qty)), receipt_pct)
         )
+        from infra.services.business_config_service import BusinessConfigService
+
+        limit_mode = await BusinessConfigService().get_finished_goods_inbound_limit_mode(
+            tenant_id
+        )
+        picking_kit_sets_cap: Optional[float] = None
+        if limit_mode == "picking_kit_sets":
+            picking_kit_sets_cap = await self._compute_picking_kit_sets_cap(
+                tenant_id, work_order
+            )
+            max_with_tolerance = min(max_with_tolerance, float(picking_kit_sets_cap))
         pending = max(0.0, max_with_tolerance - received)
         # FQC 合格余量只约束「确认入库」，不得夹死待入库单可创建额度（末道自动入库/工单下推建单）。
         fqc_qualified_remaining: Optional[float] = None
@@ -7424,7 +7662,53 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
             "received": received,
             "pending": pending,
             "fqc_qualified_remaining": fqc_qualified_remaining,
+            "inbound_limit_mode": limit_mode,
+            "picking_kit_sets_cap": picking_kit_sets_cap,
         }
+
+    async def _assert_finished_goods_inbound_lines_by_work_order(
+        self,
+        tenant_id: int,
+        items: Sequence[Any],
+        *,
+        exclude_finished_receipt_id: Optional[int] = None,
+        header_work_order_id: Optional[int] = None,
+        header_total_qty: Optional[float] = None,
+    ) -> None:
+        """按明细行工单汇总本次入库量并校验额度（支持空白建单多工单）。"""
+        qty_by_wo: Dict[int, Decimal] = {}
+        for item in items or []:
+            line_wo = getattr(item, "work_order_id", None)
+            if line_wo is None and isinstance(item, dict):
+                line_wo = item.get("work_order_id")
+            if line_wo in (None, 0, "0", ""):
+                continue
+            wo_id = int(line_wo)
+            raw_qty = getattr(item, "receipt_quantity", None)
+            if raw_qty is None and isinstance(item, dict):
+                raw_qty = item.get("receipt_quantity")
+            qty = Decimal(str(raw_qty or 0))
+            if qty <= 0:
+                continue
+            qty_by_wo[wo_id] = qty_by_wo.get(wo_id, Decimal("0")) + qty
+
+        if qty_by_wo:
+            for wo_id, total in qty_by_wo.items():
+                await self._assert_work_order_inbound_quantity(
+                    tenant_id,
+                    wo_id,
+                    float(total),
+                    exclude_finished_receipt_id=exclude_finished_receipt_id,
+                )
+            return
+
+        if header_work_order_id and header_total_qty and float(header_total_qty) > 0:
+            await self._assert_work_order_inbound_quantity(
+                tenant_id,
+                int(header_work_order_id),
+                float(header_total_qty),
+                exclude_finished_receipt_id=exclude_finished_receipt_id,
+            )
 
     async def _assert_work_order_inbound_quantity(
         self,
@@ -7672,6 +7956,13 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         elif fqc_rem is not None:
             confirmable = min(effective_pending, float(fqc_rem))
             hint = f"可创建待入库单（最多 {effective_pending}）；确认入库须 FQC 合格剩余 {confirmable}"
+        if quota.get("inbound_limit_mode") == "picking_kit_sets":
+            kit_cap = quota.get("picking_kit_sets_cap")
+            if kit_cap is not None and float(kit_cap) <= 0:
+                hint = "按领料套数尚无可缴库数量（齐套物料领料不足或未维护 BOM）"
+            elif kit_cap is not None:
+                kit_hint = f"按领料套数可缴上限 {float(kit_cap)} 件"
+                hint = f"{kit_hint}；{hint}" if hint else kit_hint
 
         material = await Material.get_or_none(
             tenant_id=tenant_id,
@@ -7696,6 +7987,68 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
             inbound_doc_kind="finished_goods",
             lines=[line],
             message=hint,
+        )
+
+    async def preview_blank_finished_goods_from_work_orders(
+        self,
+        tenant_id: int,
+        work_order_ids: List[int],
+    ):
+        from apps.kuaizhizao.schemas.warehouse import (
+            FinishedGoodsBlankFromWorkOrdersLine,
+            FinishedGoodsBlankFromWorkOrdersResponse,
+        )
+
+        ordered: List[int] = []
+        seen: set[int] = set()
+        for raw in work_order_ids or []:
+            wid = int(raw or 0)
+            if wid <= 0 or wid in seen:
+                continue
+            seen.add(wid)
+            ordered.append(wid)
+        if not ordered:
+            raise ValidationError("请至少选择一个工单")
+
+        items: List[FinishedGoodsBlankFromWorkOrdersLine] = []
+        messages: List[str] = []
+        for wid in ordered:
+            try:
+                preview = await self.get_work_order_inbound_preview(tenant_id, wid)
+            except (BusinessLogicError, ValidationError, NotFoundError) as e:
+                messages.append(f"工单 {wid}：{e}")
+                continue
+            if str(getattr(preview, "inbound_doc_kind", "")) != "finished_goods":
+                messages.append(f"工单 {preview.work_order_code} 为半成品，已跳过")
+                continue
+            line = (preview.lines or [None])[0]
+            if not line:
+                messages.append(f"工单 {preview.work_order_code} 无产品明细")
+                continue
+            pending = float(line.source_pending_quantity or line.receipt_quantity or 0)
+            if pending <= 0:
+                messages.append(preview.message or f"工单 {preview.work_order_code} 无可缴库余量")
+                continue
+            quota = await self._get_work_order_inbound_quota(tenant_id, wid)
+            items.append(
+                FinishedGoodsBlankFromWorkOrdersLine(
+                    work_order_id=int(preview.work_order_id),
+                    work_order_code=str(preview.work_order_code),
+                    work_order_quantity=float(quota.get("planned") or line.source_doc_quantity or 0),
+                    received_quantity=float(quota.get("received") or line.source_received_quantity or 0),
+                    receipt_quantity=float(pending),
+                    material_id=int(line.material_id),
+                    material_code=str(line.material_code),
+                    material_name=str(line.material_name),
+                    material_spec=line.material_spec,
+                    material_unit=str(line.material_unit),
+                )
+            )
+        if not items and not messages:
+            raise BusinessLogicError("所选工单均无可加载的成品入库明细")
+        return FinishedGoodsBlankFromWorkOrdersResponse(
+            items=items,
+            message="；".join(messages) if messages else None,
         )
 
     async def quick_receipt_from_work_order(
@@ -9745,6 +10098,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     warehouse_name=warehouse_name,
                     demand_id=None,
                     demand_item_id=None,
+                    notes=(getattr(item, "notes", None) or None),
                 )
             )
             
@@ -9769,6 +10123,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             demand_type="sales_order",  # 销售出库与需求关联功能增强
             customer_id=sales_order.customer_id,
             customer_name=sales_order.customer_name,
+            revenue_recognition=getattr(sales_order, "revenue_recognition", None),
             warehouse_id=warehouse_id,
             warehouse_name=warehouse_name,
             status="待出库",
@@ -9827,7 +10182,13 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             so_query, field="order_date", date_from=date_from, date_to=date_to
         )
         orders = await so_query.only(
-            "id", "order_code", "status", "customer_id", "customer_name", "price_type"
+            "id",
+            "order_code",
+            "order_date",
+            "status",
+            "customer_id",
+            "customer_name",
+            "price_type",
         )
         order_by_id = {int(o.id): o for o in orders}
         if not order_by_id:
@@ -9854,10 +10215,24 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             material_code = str(item.material_code or "").strip()
             material_name = str(item.material_name or "").strip()
             material_spec = str(item.material_spec or "").strip()
+            customer_name = str(order.customer_name or "").strip()
+            line_notes = str(getattr(item, "notes", None) or "").strip()
+            order_code = str(order.order_code or "").strip()
             if kw:
-                haystack = " ".join([material_code, material_name, material_spec]).lower()
+                haystack = " ".join(
+                    [
+                        order_code,
+                        customer_name,
+                        material_code,
+                        material_name,
+                        material_spec,
+                        line_notes,
+                    ]
+                ).lower()
                 if kw not in haystack:
                     continue
+            order_date = getattr(order, "order_date", None)
+            document_date = str(order_date)[:10] if order_date else None
             lines.append(
                 {
                     "id": int(item.id),
@@ -9885,17 +10260,23 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                             is_gift=bool(getattr(item, "is_gift", False)),
                         )
                     ),
+                    "document_date": document_date,
+                    "order_date": document_date,
                     "required_date": str(item.delivery_date) if getattr(item, "delivery_date", None) else None,
+                    "line_notes": line_notes or None,
                 }
             )
         lines.sort(
             key=lambda r: (
+                str(r.get("document_date") or ""),
                 str(r.get("order_code") or ""),
-                str(r.get("material_code") or ""),
                 int(r.get("id") or 0),
-            )
+            ),
+            reverse=True,
         )
-        return {"data": lines[skip : skip + limit], "total": len(lines)}
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
 
     async def create_sales_deliveries_from_sales_order_items(
         self,
@@ -9907,7 +10288,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         line_location_ids: Optional[Dict[int, int]] = None,
         push_mode: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """按销售订单行 id 建销售出库单，可跨多张订单；同客户同仓合并一张。
+        """按销售订单行 id 建销售出库单，可跨多张订单；同客户同价类合并一张（行仓可不同）。
 
         delivery_quantities: 可选 {item_id: qty}，与单头下推 pull_from_sales_order 同契约；
         未传则按可下推剩余全量出库。
@@ -10015,10 +10396,10 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             order = order_by_id[int(item.sales_order_id)]
             customer_id = int(order.customer_id or 0)
             line_price_type = normalize_price_type(getattr(order, "price_type", None))
-            groups.setdefault((customer_id, row[2], line_price_type), []).append(row)
+            groups.setdefault((customer_id, line_price_type), []).append(row)
 
         deliveries_out: List[Dict[str, Any]] = []
-        for (_cid, _wh, group_price_type), group_rows in groups.items():
+        for (_cid, group_price_type), group_rows in groups.items():
             source_order_ids = sorted({int(r[0].sales_order_id) for r in group_rows})
             primary = order_by_id[source_order_ids[0]]
             source_codes = " ".join(order_by_id[oid].order_code for oid in source_order_ids)
@@ -10065,6 +10446,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         warehouse_name=line_wh_name,
                         location_id=loc_id,
                         location_code=loc_code,
+                        notes=(getattr(item, "notes", None) or None),
                     )
                 )
                 total_quantity += qty
@@ -10079,6 +10461,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     demand_type="sales_order",
                     customer_id=primary.customer_id,
                     customer_name=primary.customer_name,
+                    revenue_recognition=getattr(primary, "revenue_recognition", None),
                     warehouse_id=header_wh_id,
                     warehouse_name=header_wh_name,
                     delivery_time=resolve_business_datetime(),
@@ -10187,6 +10570,20 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         notice_by_id = {int(n.id): n for n in notices}
         if not notice_by_id:
             return {"data": [], "total": 0}
+        from apps.kuaizhizao.constants.price_type import DEFAULT_SALES_PRICE_TYPE, normalize_price_type
+        from apps.kuaizhizao.models.sales_order import SalesOrder
+
+        notice_order_ids = sorted(
+            {int(n.sales_order_id) for n in notices if getattr(n, "sales_order_id", None)}
+        )
+        price_type_by_order: Dict[int, str] = {}
+        if notice_order_ids:
+            notice_orders = await SalesOrder.filter(
+                tenant_id=tenant_id, id__in=notice_order_ids, deleted_at__isnull=True
+            ).only("id", "price_type")
+            price_type_by_order = {
+                int(o.id): normalize_price_type(getattr(o, "price_type", None)) for o in notice_orders
+            }
         items = await ShipmentNoticeItem.filter(
             tenant_id=tenant_id, notice_id__in=list(notice_by_id.keys())
         ).all()
@@ -10229,6 +10626,12 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             if line_wh_id is None and getattr(notice, "warehouse_id", None):
                 line_wh_id = int(notice.warehouse_id)
                 line_wh_name = notice.warehouse_name
+            so_id = int(notice.sales_order_id) if getattr(notice, "sales_order_id", None) else 0
+            line_price_type = (
+                price_type_by_order.get(so_id, DEFAULT_SALES_PRICE_TYPE)
+                if so_id > 0
+                else DEFAULT_SALES_PRICE_TYPE
+            )
             lines.append(
                 {
                     "id": int(item.id),
@@ -10248,6 +10651,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     "suggested_quantity": qty,
                     "pushed_quantity": occupied,
                     "remaining_quantity": remaining,
+                    "price_type": line_price_type,
                 }
             )
         lines.sort(
@@ -10257,7 +10661,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 int(r.get("id") or 0),
             )
         )
-        return {"data": lines[skip : skip + limit], "total": len(lines)}
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
 
     async def create_sales_deliveries_from_notice_items(
         self,
@@ -10267,7 +10673,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         line_warehouses: Optional[Dict[int, int]] = None,
         push_mode: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """按发货通知行 id 建销售出库单，可跨多张通知；同客户同仓合并一张。
+        """按发货通知行 id 建销售出库单，可跨多张通知；同客户同价类合并一张（行仓可不同）。
 
         line_warehouses: 必填 {notice_item_id: warehouse_id}，由前端取单时选定。
         push_mode: draft=保存为草稿；confirm=提交审核（免审则已通过）。默认 draft。
@@ -10301,29 +10707,34 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             raise BusinessLogicError("没有可出库的发货通知行")
         from apps.kuaizhizao.models.sales_order_item import SalesOrderItem
 
-        so_line_ids = [
-            int(i.sales_order_item_id)
-            for i in items
-            if getattr(i, "sales_order_item_id", None)
-        ]
-        so_line_by_id = {}
-        order_by_id: Dict[int, Any] = {}
-        if so_line_ids:
-            so_lines = await SalesOrderItem.filter(tenant_id=tenant_id, id__in=so_line_ids).all()
-            so_line_by_id = {int(line.id): line for line in so_lines}
-            order_ids = sorted({int(line.sales_order_id) for line in so_lines})
-            if order_ids:
-                from apps.kuaizhizao.models.sales_order import SalesOrder
-
-                orders = await SalesOrder.filter(
-                    tenant_id=tenant_id, id__in=order_ids, deleted_at__isnull=True
-                ).all()
-                order_by_id = {int(o.id): o for o in orders}
         notice_ids = sorted({int(i.notice_id) for i in items})
         notices = await ShipmentNotice.filter(
             tenant_id=tenant_id, id__in=notice_ids, deleted_at__isnull=True
         ).all()
         notice_by_id = {int(n.id): n for n in notices}
+        so_line_ids = [
+            int(i.sales_order_item_id)
+            for i in items
+            if getattr(i, "sales_order_item_id", None)
+        ]
+        so_line_by_id: Dict[int, SalesOrderItem] = {}
+        if so_line_ids:
+            so_lines = await SalesOrderItem.filter(tenant_id=tenant_id, id__in=so_line_ids).all()
+            so_line_by_id = {int(line.id): line for line in so_lines}
+        order_id_set = {
+            int(n.sales_order_id) for n in notices if getattr(n, "sales_order_id", None)
+        }
+        order_id_set.update(int(line.sales_order_id) for line in so_line_by_id.values())
+        order_by_id: Dict[int, Any] = {}
+        if order_id_set:
+            from apps.kuaizhizao.models.sales_order import SalesOrder
+
+            orders = await SalesOrder.filter(
+                tenant_id=tenant_id,
+                id__in=sorted(order_id_set),
+                deleted_at__isnull=True,
+            ).all()
+            order_by_id = {int(o.id): o for o in orders}
         if len(notice_by_id) != len(notice_ids):
             raise NotFoundError("发货通知单不存在")
         occupied_by_item = await occupied_sales_delivery_qty_by_notice_item_ids(tenant_id, selected_ids)
@@ -10363,15 +10774,34 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 )
             prepared.append((item, qty, line_wh_id, str(line_wh_name)))
 
-        groups: Dict[tuple[int, int], List[tuple[ShipmentNoticeItem, Decimal, int, str]]] = {}
+        from apps.kuaizhizao.constants.price_type import (
+            DEFAULT_SALES_PRICE_TYPE,
+            normalize_price_type,
+        )
+
+        def _notice_item_price_type(notice_item: ShipmentNoticeItem) -> str:
+            so_item_id = getattr(notice_item, "sales_order_item_id", None)
+            if so_item_id and int(so_item_id) in so_line_by_id:
+                oid = int(so_line_by_id[int(so_item_id)].sales_order_id)
+                order = order_by_id.get(oid)
+                if order is not None:
+                    return normalize_price_type(getattr(order, "price_type", None))
+            notice = notice_by_id[int(notice_item.notice_id)]
+            if getattr(notice, "sales_order_id", None):
+                order = order_by_id.get(int(notice.sales_order_id))
+                if order is not None:
+                    return normalize_price_type(getattr(order, "price_type", None))
+            return DEFAULT_SALES_PRICE_TYPE
+
+        groups: Dict[tuple[int, str], List[tuple[ShipmentNoticeItem, Decimal, int, str]]] = {}
         for row in prepared:
             item = row[0]
             customer_id = int(notice_by_id[int(item.notice_id)].customer_id or 0)
-            groups.setdefault((customer_id, row[2]), []).append(row)
+            groups.setdefault((customer_id, _notice_item_price_type(item)), []).append(row)
 
         deliveries_out: List[Dict[str, Any]] = []
         created_by_notice: Dict[int, Any] = {}
-        for (_cid, _wh), group_rows in groups.items():
+        for (_cid, group_price_type), group_rows in groups.items():
             source_notice_ids = sorted({int(r[0].notice_id) for r in group_rows})
             primary = notice_by_id[source_notice_ids[0]]
             source_codes = " ".join(notice_by_id[nid].notice_code for nid in source_notice_ids)
@@ -10383,29 +10813,23 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             for item, qty, _line_wh_id, _line_wh_name in group_rows:
                 loc_id, loc_code = await _default_location_if_required(
                     tenant_id,
-                    header_wh_id,
+                    _line_wh_id,
                     material_label=str(item.material_code or item.material_name or item.id),
                 )
                 so_item_id = getattr(item, "sales_order_item_id", None)
                 src_so_line = so_line_by_id.get(int(so_item_id)) if so_item_id else None
                 line_tax = getattr(src_so_line, "tax_rate", 0) or 0 if src_so_line else 0
-                from apps.kuaizhizao.constants.price_type import (
-                    DEFAULT_SALES_PRICE_TYPE,
-                    normalize_price_type,
-                )
                 from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
 
-                price_type = DEFAULT_SALES_PRICE_TYPE
-                if src_so_line is not None:
-                    order = order_by_id.get(int(src_so_line.sales_order_id))
-                    if order is not None:
-                        price_type = normalize_price_type(getattr(order, "price_type", None))
                 item_total = stored_sales_line_amount(
                     qty,
                     Decimal(str(item.unit_price or 0)),
                     line_tax,
-                    price_type,
+                    group_price_type,
                     is_gift=bool(getattr(item, "is_gift", False)),
+                )
+                line_notes = getattr(item, "notes", None) or (
+                    getattr(src_so_line, "notes", None) if src_so_line else None
                 )
                 delivery_items.append(
                     SalesDeliveryItemCreate(
@@ -10430,12 +10854,18 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         warehouse_name=_line_wh_name,
                         location_id=loc_id,
                         location_code=loc_code,
+                        notes=(line_notes or None),
                     )
                 )
                 total_quantity += qty
                 total_amount += item_total
             if not delivery_items:
                 continue
+            revenue_recognition = None
+            if getattr(primary, "sales_order_id", None):
+                src_order = order_by_id.get(int(primary.sales_order_id))
+                if src_order is not None:
+                    revenue_recognition = getattr(src_order, "revenue_recognition", None)
             created = await self.create_sales_delivery(
                 tenant_id=tenant_id,
                 delivery_data=SalesDeliveryCreate(
@@ -10444,12 +10874,14 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     demand_type="sales_order",
                     customer_id=primary.customer_id,
                     customer_name=primary.customer_name,
+                    revenue_recognition=revenue_recognition,
                     warehouse_id=header_wh_id,
                     warehouse_name=header_wh_name,
                     delivery_time=resolve_business_datetime(),
                     status="待出库",
                     total_quantity=float(total_quantity),
                     total_amount=float(total_amount),
+                    price_type=group_price_type,
                     shipping_address=primary.shipping_address,
                     notes=f"从发货通知 {source_codes} 下推生成",
                     items=delivery_items,
@@ -11420,12 +11852,20 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         # 与外层嵌套时部分环境下会导致出库/库存更新被回滚，但接口仍返回成功体（用户看到成功提示但单据未过账）。
         # 收入确认策略为「以开票为准」时不在此处生成应收，避免与销项发票路径重复记账。
         from apps.kuaizhizao.services.document_recognition import (
+            describe_sales_delivery_receivable_auto_skip,
             revenue_recognition_from_doc,
             should_auto_receivable_on_sales_delivery,
         )
 
         delivery_strategy = revenue_recognition_from_doc(updated_delivery)
         if not should_auto_receivable_on_sales_delivery(delivery_strategy):
+            skip_reason = describe_sales_delivery_receivable_auto_skip(delivery_strategy)
+            if skip_reason:
+                logger.info(
+                    "销售出库单 %s 跳过自动生成应收：%s",
+                    getattr(updated_delivery, "delivery_code", delivery_id),
+                    skip_reason,
+                )
             return updated_delivery
         try:
             require_finance_orm()
@@ -12242,8 +12682,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 poi_id = int(item_dict.get("purchase_order_item_id") or 0)
                 item_dict["purchase_order_item_id"] = poi_id if poi_id > 0 else None
 
-                if not str(item_dict.get("material_spec") or "").strip():
-                    item_dict["material_spec"] = enriched_line.get("material_spec")
+                item_dict["material_spec"] = enriched_line.get("material_spec")
                 item_dict.update(snapshot_kwargs_for_orm(enriched_line))
 
                 pr_line_rows.append(PurchaseReceiptItem(**item_dict))
@@ -12352,7 +12791,13 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             po_query, field="order_date", date_from=date_from, date_to=date_to
         )
         orders = await po_query.only(
-            "id", "order_code", "order_date", "status", "supplier_id", "supplier_name"
+            "id",
+            "order_code",
+            "order_date",
+            "status",
+            "supplier_id",
+            "supplier_name",
+            "buyer_name",
         )
         order_by_id = {int(o.id): o for o in orders}
         if not order_by_id:
@@ -12409,14 +12854,18 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             material_spec = str(item.material_spec or "").strip()
             order_code = str(order.order_code or "").strip()
             supplier_name = str(order.supplier_name or "").strip()
+            buyer_name = str(getattr(order, "buyer_name", None) or "").strip()
+            line_notes = str(getattr(item, "notes", None) or "").strip()
             if kw:
                 haystack = " ".join(
                     [
                         order_code,
                         supplier_name,
+                        buyer_name,
                         material_code,
                         material_name,
                         material_spec,
+                        line_notes,
                     ]
                 ).lower()
                 if kw not in haystack:
@@ -12432,6 +12881,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     "order_code": order.order_code,
                     "supplier_id": order.supplier_id,
                     "supplier_name": order.supplier_name,
+                    "buyer_name": buyer_name or None,
                     "material_id": item.material_id,
                     "material_code": material_code,
                     "material_name": material_name,
@@ -12441,6 +12891,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     "pushed_quantity": max(0.0, qty - remaining),
                     "remaining_quantity": remaining,
                     "required_date": str(item.required_date) if item.required_date else None,
+                    "line_notes": line_notes or None,
                     "document_date": document_date,
                     "order_date": document_date,
                     "warehouse_id": line_wh_id,
@@ -12456,7 +12907,9 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             ),
             reverse=True,
         )
-        return {"data": lines[skip : skip + limit], "total": len(lines)}
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
 
     async def create_purchase_receipts_from_po_items(
         self,
@@ -12786,7 +13239,9 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 }
             )
         lines.sort(key=lambda r: str(r.get("document_date") or ""), reverse=True)
-        return {"data": lines[skip : skip + limit], "total": len(lines)}
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
 
     async def create_purchase_receipts_from_notice_items(
         self,
@@ -13430,8 +13885,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     poi_id = int(item_dict.get("purchase_order_item_id") or 0)
                     item_dict["purchase_order_item_id"] = poi_id if poi_id > 0 else None
 
-                    if not str(item_dict.get("material_spec") or "").strip():
-                        item_dict["material_spec"] = enriched_line.get("material_spec")
+                    item_dict["material_spec"] = enriched_line.get("material_spec")
                     item_dict.update(snapshot_kwargs_for_orm(enriched_line))
 
                     pr_line_rows.append(PurchaseReceiptItem(**item_dict))
@@ -16008,7 +16462,9 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                 int(r.get("id") or 0),
             )
         )
-        return {"data": lines[skip : skip + limit], "total": len(lines)}
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
 
     async def create_sales_returns_from_sales_order_items(
         self,
@@ -16304,7 +16760,9 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                 int(r.get("id") or 0),
             )
         )
-        return {"data": lines[skip : skip + limit], "total": len(lines)}
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
 
     async def create_sales_returns_from_sales_delivery_items(
         self,
@@ -18593,7 +19051,9 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             )
         )
         lines.sort(key=lambda r: str(r.get("document_date") or ""), reverse=True)
-        return {"data": lines[skip : skip + limit], "total": len(lines)}
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
 
     async def create_purchase_returns_from_purchase_receipt_items(
         self,
@@ -18959,7 +19419,9 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                 }
             )
         lines.sort(key=lambda r: str(r.get("document_date") or ""), reverse=True)
-        return {"data": lines[skip : skip + limit], "total": len(lines)}
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
 
     async def create_purchase_returns_from_po_items(
         self,
@@ -20286,6 +20748,13 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                 alive_only=True,
             )
             location_required, _ = await _get_warehouse_policy_flags(tenant_id)
+            wh_by_id = await _load_active_warehouses_by_ids(
+                tenant_id,
+                [
+                    int(getattr(it, "warehouse_id", None) or inbound.warehouse_id or 0)
+                    for it in items
+                ],
+            )
             oi_line_rows: List[OtherInboundItem] = []
             for item_data in items:
                 qty = Decimal(str(item_data.inbound_quantity))
@@ -20322,9 +20791,17 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                     str(item_dict.get("material_name") or item_dict.get("material_code") or "未知物料")
                 )
                 line_wh = item_dict.get("warehouse_id") or inbound.warehouse_id
+                if not line_wh:
+                    raise ValidationError(f"物料 {material_label} 未选择入库仓库")
+                item_dict["warehouse_id"] = int(line_wh)
+                item_dict["warehouse_name"] = _warehouse_name_from_loaded(
+                    wh_by_id,
+                    int(line_wh),
+                    item_dict.get("warehouse_name"),
+                )
                 await _resolve_line_location_into_mapping(
                     tenant_id,
-                    warehouse_id=line_wh,
+                    warehouse_id=int(line_wh),
                     location_id=item_dict.get("location_id"),
                     location_code=item_dict.get("location_code"),
                     material_label=material_label,
@@ -20353,10 +20830,20 @@ class OtherInboundService(AppBaseService[OtherInbound]):
             if oi_line_rows:
                 await OtherInboundItem.bulk_create(oi_line_rows)
 
-            await OtherInbound.filter(tenant_id=tenant_id, id=inbound.id).update(
-                total_quantity=total_quantity,
-                total_amount=total_amount
-            )
+            header_patch: Dict[str, Any] = {
+                "total_quantity": total_quantity,
+                "total_amount": total_amount,
+            }
+            if items:
+                first_wh = getattr(items[0], "warehouse_id", None) or inbound.warehouse_id
+                if first_wh:
+                    header_patch["warehouse_id"] = int(first_wh)
+                    header_patch["warehouse_name"] = await _resolve_warehouse_name_by_id(
+                        tenant_id,
+                        int(first_wh),
+                        getattr(items[0], "warehouse_name", None) or inbound.warehouse_name,
+                    )
+            await OtherInbound.filter(tenant_id=tenant_id, id=inbound.id).update(**header_patch)
             inbound = await OtherInbound.get(tenant_id=tenant_id, id=inbound.id)
             return OtherInboundResponse.model_validate(inbound)
 
@@ -20520,6 +21007,15 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                     [int(getattr(it, "material_id", 0) or 0) for it in inbound_data.items],
                     alive_only=True,
                 )
+                location_required, _ = await _get_warehouse_policy_flags(tenant_id)
+                inbound_hdr = await OtherInbound.get(tenant_id=tenant_id, id=inbound_id)
+                wh_by_id = await _load_active_warehouses_by_ids(
+                    tenant_id,
+                    [
+                        int(getattr(it, "warehouse_id", None) or inbound_hdr.warehouse_id or 0)
+                        for it in inbound_data.items
+                    ],
+                )
                 oi_line_rows: List[OtherInboundItem] = []
                 for item_data in inbound_data.items:
                     qty = Decimal(str(item_data.inbound_quantity))
@@ -20562,6 +21058,34 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                         )
                         if batch_no is not None:
                             item_dict["batch_number"] = batch_no
+                    material_label = (
+                        str(item_dict.get("material_name") or item_dict.get("material_code") or "未知物料")
+                    )
+                    line_wh = item_dict.get("warehouse_id") or inbound_hdr.warehouse_id
+                    if not line_wh:
+                        raise ValidationError(f"物料 {material_label} 未选择入库仓库")
+                    item_dict["warehouse_id"] = int(line_wh)
+                    item_dict["warehouse_name"] = _warehouse_name_from_loaded(
+                        wh_by_id,
+                        int(line_wh),
+                        item_dict.get("warehouse_name"),
+                    )
+                    await _resolve_line_location_into_mapping(
+                        tenant_id,
+                        warehouse_id=int(line_wh),
+                        location_id=item_dict.get("location_id"),
+                        location_code=item_dict.get("location_code"),
+                        material_label=material_label,
+                        direction_label="入库",
+                        target=item_dict,
+                    )
+                    _validate_location_if_required(
+                        location_required=location_required,
+                        location_id=item_dict.get("location_id"),
+                        location_code=item_dict.get("location_code"),
+                        scene="其他入库",
+                        material_label=material_label,
+                    )
                     oi_line_rows.append(
                         OtherInboundItem(
                             tenant_id=tenant_id,
@@ -20577,10 +21101,23 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                 if oi_line_rows:
                     await OtherInboundItem.bulk_create(oi_line_rows)
 
-                await OtherInbound.filter(tenant_id=tenant_id, id=inbound_id).update(
-                    total_quantity=total_quantity,
-                    total_amount=total_amount,
-                )
+                header_patch: Dict[str, Any] = {
+                    "total_quantity": total_quantity,
+                    "total_amount": total_amount,
+                }
+                if inbound_data.items:
+                    first_wh = (
+                        getattr(inbound_data.items[0], "warehouse_id", None) or inbound_hdr.warehouse_id
+                    )
+                    if first_wh:
+                        header_patch["warehouse_id"] = int(first_wh)
+                        header_patch["warehouse_name"] = await _resolve_warehouse_name_by_id(
+                            tenant_id,
+                            int(first_wh),
+                            getattr(inbound_data.items[0], "warehouse_name", None)
+                            or inbound_hdr.warehouse_name,
+                        )
+                await OtherInbound.filter(tenant_id=tenant_id, id=inbound_id).update(**header_patch)
 
             result = OtherInboundResponse.model_validate(
                 await OtherInbound.get(tenant_id=tenant_id, id=inbound_id)
@@ -20742,7 +21279,13 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                 if confirmation_data.items:
                     for item_data in confirmation_data.items:
                         item_update = {}
-                        # OtherInboundItem has no warehouse_id; the warehouse is stored on the header.
+                        if item_data.warehouse_id:
+                            item_update["warehouse_id"] = int(item_data.warehouse_id)
+                            item_update["warehouse_name"] = await _resolve_warehouse_name_by_id(
+                                tenant_id,
+                                int(item_data.warehouse_id),
+                                getattr(item_data, "warehouse_name", None),
+                            )
                         if item_data.location_id:
                             item_update["location_id"] = item_data.location_id
                             item_update["location_code"] = item_data.location_code or f"库位{item_data.location_id}"

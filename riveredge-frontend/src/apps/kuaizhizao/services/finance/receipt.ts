@@ -35,6 +35,9 @@ export interface ReceiptVoucher {
   payment_method: string;
   bank_account?: string;
   bank_account_id?: number;
+  counterparty_account_name?: string;
+  counterparty_bank_name?: string;
+  counterparty_bank_account?: string;
   status: string;
   review_status?: string;
   audit?: { phase?: string; allowed_actions?: string[] };
@@ -53,6 +56,14 @@ export interface ReceiptVoucher {
     pull_receipt_refund?: { allowed?: boolean; reason?: string };
     repair_bank_flow?: { allowed?: boolean; reason?: string };
   };
+  pull_lines?: Array<{
+    line_no: number;
+    source_type: string;
+    source_id: number;
+    source_code?: string;
+    amount: number;
+    max_amount?: number;
+  }>;
 }
 
 export type ReceiptPullPreview = DocumentPushPreview & {
@@ -87,12 +98,21 @@ export type ReceiptCreateData = {
   payment_method: string;
   bank_account?: string;
   bank_account_id?: number;
+  counterparty_account_name?: string;
+  counterparty_bank_name?: string;
+  counterparty_bank_account?: string;
   settlement_type?: string;
   notes?: string;
   attachments?: unknown;
   source_type?: 'receivable';
   source_id?: number;
   source_ids?: number[];
+  pull_lines?: Array<{
+    source_type: string;
+    source_id: number;
+    source_code?: string;
+    amount: number;
+  }>;
 };
 
 const RECEIPT_API = '/apps/kuaizhizao/receipts';
@@ -183,6 +203,12 @@ export const receiptService = {
   previewPullFromReceivables: async (receivableIds: number[]) =>
     apiRequest<ReceiptPullPreview>(
       `${RECEIPT_API}/from-receivables/pull-preview?receivable_ids=${receivableIds.join(',')}`,
+      { method: 'GET' },
+    ),
+
+  previewPullFromSalesOrder: async (salesOrderId: number) =>
+    apiRequest<DocumentPushPreview & { customer_id?: number; source_code?: string }>(
+      `${RECEIPT_API}/from-sales-order/${salesOrderId}/pull-preview`,
       { method: 'GET' },
     ),
 };

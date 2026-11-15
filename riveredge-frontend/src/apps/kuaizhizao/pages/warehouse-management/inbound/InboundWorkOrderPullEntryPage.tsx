@@ -461,9 +461,12 @@ const InboundWorkOrderPullEntryPage: React.FC = () => {
           INBOUND_LIST_PATH,
           pullEntryTabKey(location.pathname, location.search),
           {
-            inboundDirectConfirm: {
+            inboundOpenDetail: {
               id: Number(createdId),
               receipt_type: receiptType,
+            },
+            inboundHubEntry: {
+              receiptTypeFilter: receiptType,
             },
           },
         );

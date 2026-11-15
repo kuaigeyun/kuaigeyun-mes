@@ -761,6 +761,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
   const packingBindingPerms = useResourcePermissions('kuaizhizao:production-execution-packing-binding');
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
   const handledDirectConfirmKeyRef = useRef<string | null>(null);
+  const handledOpenDetailKeyRef = useRef<string | null>(null);
   const inboundDeepLinkRef = useRef<InboundHubDeepLinkFilter | null>(null);
   const inboundDeepLinkOpenedRef = useRef(false);
 
@@ -932,6 +933,32 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       }
     }
   };
+
+  useEffect(() => {
+    const st = location.state as InboundPullEntryNavigationState | null;
+    const od = st?.inboundOpenDetail;
+    if (!od?.id || !od.receipt_type) return;
+    const key = `${od.receipt_type}:${od.id}`;
+    if (handledOpenDetailKeyRef.current === key) return;
+    handledOpenDetailKeyRef.current = key;
+    const hubEntry = st?.inboundHubEntry;
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: hubEntry ? { inboundHubEntry: hubEntry } : null,
+    });
+    void handleDetail({ id: od.id, receipt_type: od.receipt_type } as InboundOrder);
+  }, [location.pathname, location.search, location.state, navigate, handleDetail]);
+
+  useEffect(() => {
+    const entry = (location.state as InboundPullEntryNavigationState | null)?.inboundHubEntry;
+    if (!entry) return;
+    if (entry.receiptTypeFilter && entry.receiptTypeFilter !== 'all') {
+      handleReceiptTypeFilterChange(entry.receiptTypeFilter);
+    }
+    if (entry.toastMessage) {
+      messageApi.success(entry.toastMessage);
+    }
+  }, [location.state, handleReceiptTypeFilterChange, messageApi]);
 
   const isEditablePurchaseReceipt = (order?: InboundOrder | null) =>
     order?.receipt_type === 'purchase' && isInboundEditable(order);
@@ -1221,6 +1248,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
   useEffect(() => {
     const dc = (location.state as InboundPullEntryNavigationState | null)?.inboundDirectConfirm;
     if (!dc?.id) return;
+    if (dc.receipt_type === 'finished_goods' || dc.receipt_type === 'semi_finished_goods') return;
     const key = `${dc.receipt_type}:${dc.id}`;
     if (handledDirectConfirmKeyRef.current === key) return;
     handledDirectConfirmKeyRef.current = key;
@@ -2811,6 +2839,17 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
           const editId = Number(result?.editPurchaseReceiptId);
           if (Number.isFinite(editId) && editId > 0) {
             navigate(purchaseReceiptEditPath(editId, inboundFormListPath));
+            return;
+          }
+          const od = result?.inboundOpenDetail;
+          if (od?.id && od.receipt_type) {
+            handledOpenDetailKeyRef.current = null;
+            navigate(`${location.pathname}${location.search}`, {
+              state: {
+                inboundOpenDetail: od,
+                inboundHubEntry: { receiptTypeFilter: od.receipt_type },
+              },
+            });
           }
         }}
       />

@@ -35,6 +35,7 @@ export type OutsourceOrderProgressHandlers = {
   release: (record: OutsourceOrderProgressRecord) => Promise<void>;
   revokeRelease: (record: OutsourceOrderProgressRecord) => Promise<void>;
   start: (record: OutsourceOrderProgressRecord) => Promise<void>;
+  processIssue: (record: OutsourceOrderProgressRecord) => Promise<void>;
   complete: (record: OutsourceOrderProgressRecord) => Promise<void>;
 };
 
@@ -91,6 +92,20 @@ export function useOutsourceOrderProgressHandlers(
     [afterSuccess, message, t],
   );
 
+  const processIssue = useCallback(
+    async (record: OutsourceOrderProgressRecord) => {
+      if (record.id == null) return;
+      try {
+        await outsourceOrderApi.processIssue(String(record.id));
+        const refreshed = await outsourceOrderApi.get(String(record.id));
+        afterSuccess(refreshed as OutsourceOrderProgressRecord, 'app.kuaizhizao.outsourceOrder.processIssueSuccess');
+      } catch (error) {
+        message.error(getApiErrorMessage(error, t('app.kuaizhizao.outsourceOrder.processIssueFailed')));
+      }
+    },
+    [afterSuccess, message, t],
+  );
+
   const complete = useCallback(
     async (record: OutsourceOrderProgressRecord) => {
       if (record.id == null) return;
@@ -104,7 +119,7 @@ export function useOutsourceOrderProgressHandlers(
     [afterSuccess, message, t],
   );
 
-  return { release, revokeRelease, start, complete };
+  return { release, revokeRelease, start, processIssue, complete };
 }
 
 type BuildProgressActionsArgs = {
@@ -184,10 +199,10 @@ export function buildOutsourceOrderProgressActionNodes(args: BuildProgressAction
         icon={isRow ? undefined : <PlayCircleOutlined />}
         onClick={(e) => {
           e.stopPropagation();
-          void handlers.start(record);
+          void handlers.processIssue(record);
         }}
       >
-        {t('app.kuaizhizao.outsourceOrder.actionStart')}
+        {t('app.kuaizhizao.outsourceOrder.actionProcessIssue')}
       </Button>,
     );
   }
@@ -294,21 +309,29 @@ export function OutsourceOrderRegisterReceiptModal(props: {
   const { message } = App.useApp();
   const [form] = Form.useForm<{ received_quantity: number; qualified_quantity: number; unqualified_quantity: number }>();
   const [submitting, setSubmitting] = useState(false);
-  const maxQty = Number(record?.outsource_quantity ?? 0);
+  const outQty = Number(record?.outsource_quantity ?? 0);
+  const accumulated = Number(record?.received_quantity ?? 0);
+  const remainingQty = Math.max(0, outQty - accumulated);
+  const batchReceived = Form.useWatch('received_quantity', form);
+  const batchQualified = Form.useWatch('qualified_quantity', form);
 
   useEffect(() => {
     if (!open || !record) return;
+    const defaultRecv = remainingQty > 0 ? remainingQty : undefined;
     form.setFieldsValue({
-      received_quantity: Number(record.received_quantity ?? 0),
-      qualified_quantity: Number(record.qualified_quantity ?? 0),
-      unqualified_quantity: Number(record.unqualified_quantity ?? 0),
+      received_quantity: defaultRecv,
+      qualified_quantity: defaultRecv,
+      unqualified_quantity: 0,
     });
-  }, [open, record, form]);
+  }, [open, record, form, remainingQty]);
 
   const handleOk = async () => {
     if (record?.id == null) return;
     try {
       const values = await form.validateFields();
+      const recv = Number(values.received_quantity ?? 0);
+      const qual = Number(values.qualified_quantity ?? 0);
+      values.unqualified_quantity = Math.max(0, recv - qual);
       setSubmitting(true);
       const updated = await outsourceOrderApi.registerReceipt(String(record.id), values);
       message.success(t('app.kuaizhizao.outsourceOrder.registerReceiptSuccess'));
@@ -334,24 +357,47 @@ export function OutsourceOrderRegisterReceiptModal(props: {
       <Form form={form} layout="vertical">
         <Form.Item
           name="received_quantity"
-          label={t('app.kuaizhizao.outsourceOrder.fieldReceivedQty')}
+          label={t('app.kuaizhizao.outsourceOrder.fieldBatchCompletedQty')}
           rules={[{ required: true, message: t('app.kuaizhizao.outsourceOrder.placeholderReceivedQty') }]}
         >
-          <InputNumber min={0} max={maxQty > 0 ? maxQty : undefined} precision={2} style={{ width: '100%' }} />
+          <InputNumber
+            min={0}
+            max={remainingQty > 0 ? remainingQty : undefined}
+            precision={2}
+            style={{ width: '100%' }}
+            onChange={(val) => {
+              const n = Number(val ?? 0);
+              form.setFieldValue('qualified_quantity', n);
+            }}
+          />
         </Form.Item>
         <Form.Item
           name="qualified_quantity"
           label={t('app.kuaizhizao.outsourceOrder.fieldQualifiedQty')}
           rules={[{ required: true, message: t('app.kuaizhizao.outsourceOrder.placeholderQualifiedQty') }]}
         >
-          <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+          <InputNumber
+            min={0}
+            max={batchReceived != null ? Number(batchReceived) : undefined}
+            precision={2}
+            style={{ width: '100%' }}
+          />
         </Form.Item>
         <Form.Item
           name="unqualified_quantity"
           label={t('app.kuaizhizao.outsourceOrder.fieldUnqualifiedQty')}
-          rules={[{ required: true, message: t('app.kuaizhizao.outsourceOrder.placeholderUnqualifiedQty') }]}
         >
-          <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+          <InputNumber
+            value={
+              batchReceived != null && batchQualified != null
+                ? Math.max(0, Number(batchReceived) - Number(batchQualified))
+                : undefined
+            }
+            readOnly
+            disabled
+            precision={2}
+            style={{ width: '100%' }}
+          />
         </Form.Item>
       </Form>
     </Modal>

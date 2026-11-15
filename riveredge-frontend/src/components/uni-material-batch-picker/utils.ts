@@ -1,4 +1,6 @@
+import type { DataNode } from 'antd/es/tree';
 import { apiRequest } from '../../services/api';
+import { formatMaterialGroupLabel } from '../../apps/master-data/types/material';
 import {
   parseMaterialTotalsPrimary,
   type MaterialTotalBucket,
@@ -71,7 +73,7 @@ export type MaterialGroupTreeNode = { title: string; value: number; key: string;
 
 export function mapMaterialGroupTree(nodes: unknown[]): MaterialGroupTreeNode[] {
   if (!Array.isArray(nodes)) return [];
-  return nodes.map((raw, idx) => {
+  return nodes.map((raw) => {
     const n = raw as Record<string, unknown>;
     const id = (n.id as number) ?? 0;
     const code = String(n.code ?? '');
@@ -85,4 +87,76 @@ export function mapMaterialGroupTree(nodes: unknown[]): MaterialGroupTreeNode[] 
     };
     return node;
   });
+}
+
+export function buildMaterialBatchPickerGroupTree(
+  treeItems: unknown[],
+  t: (key: string, options?: Record<string, unknown>) => string,
+  summary?: { ungroupedMaterialCount?: number; totalMaterialCount?: number },
+): DataNode[] {
+  const withCount = (label: string, count: number | undefined) =>
+    typeof count === 'number' && Number.isFinite(count) ? `${label} (${count})` : label;
+
+  const convertNode = (node: Record<string, unknown>): DataNode & { searchLabel?: string } => {
+    const count = Number(node.materialCount ?? node.material_count);
+    const pick = formatMaterialGroupLabel({
+      code: String(node.code ?? ''),
+      name: String(node.name ?? ''),
+      alias: typeof node.alias === 'string' ? node.alias : undefined,
+    });
+    const label = withCount(pick, Number.isFinite(count) ? count : undefined);
+    const childrenRaw = node.children as unknown[] | undefined;
+    return {
+      title: label,
+      searchLabel: label,
+      key: String(node.id),
+      isLeaf: !childrenRaw?.length,
+      children: childrenRaw?.length
+        ? childrenRaw.map((child) => convertNode(child as Record<string, unknown>))
+        : undefined,
+    };
+  };
+
+  const allLabel = withCount(
+    t('app.master-data.materials.allMaterials'),
+    summary?.totalMaterialCount,
+  );
+  const children: DataNode[] = (Array.isArray(treeItems) ? treeItems : []).map((item) =>
+    convertNode(item as Record<string, unknown>),
+  );
+
+  return [
+    {
+      title: allLabel,
+      searchLabel: allLabel,
+      key: 'all',
+      isLeaf: children.length === 0,
+      children: children.length ? children : undefined,
+    },
+  ];
+}
+
+/** 按分组树展示标题过滤（保留匹配分支祖先） */
+export function filterMaterialGroupTreeData(nodes: DataNode[], keyword: string): DataNode[] {
+  const kw = keyword.trim().toLowerCase();
+  if (!kw) return nodes;
+  const walk = (list: DataNode[]): DataNode[] => {
+    const out: DataNode[] = [];
+    for (const node of list) {
+      const searchLabel = (node as DataNode & { searchLabel?: string }).searchLabel;
+      const titleText =
+        searchLabel ??
+        (typeof node.title === 'string' ? node.title : String(node.title ?? ''));
+      const childFiltered = node.children?.length ? walk(node.children) : [];
+      const selfMatch = titleText.toLowerCase().includes(kw);
+      if (selfMatch || childFiltered.length > 0) {
+        out.push({
+          ...node,
+          children: childFiltered.length ? childFiltered : node.children,
+        });
+      }
+    }
+    return out;
+  };
+  return walk(nodes);
 }

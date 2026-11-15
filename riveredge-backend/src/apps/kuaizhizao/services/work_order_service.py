@@ -2021,6 +2021,16 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 sales_order_id=work_order_data.sales_order_id,
                 sales_order_code=resolved_so_code,
                 sales_order_name=resolved_so_name,
+                warehouse_id=getattr(work_order_data, "warehouse_id", None),
+                warehouse_name=getattr(work_order_data, "warehouse_name", None),
+                manufacturing_department_id=getattr(work_order_data, "manufacturing_department_id", None),
+                manufacturing_department_name=getattr(work_order_data, "manufacturing_department_name", None),
+                customer_id=getattr(work_order_data, "customer_id", None),
+                customer_name=getattr(work_order_data, "customer_name", None),
+                customer_order_no=getattr(work_order_data, "customer_order_no", None),
+                required_date=coerce_business_datetime_to_utc(
+                    getattr(work_order_data, "required_date", None)
+                ),
                 workshop_id=work_order_data.workshop_id,
                 workshop_name=work_order_data.workshop_name,
                 work_center_id=work_order_data.work_center_id,
@@ -2278,6 +2288,8 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                             planned_end_date=planned_end_date,
                             standard_time=op_data.standard_time,
                             setup_time=op_data.setup_time,
+                            piece_rate=getattr(op_data, "piece_rate", None),
+                            work_requirement=getattr(op_data, "work_requirement", None),
                             remarks=op_data.remarks,
                             reporting_type=rt,
                             allow_jump=aj,
@@ -2348,6 +2360,19 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 )
 
             work_order_id_created = work_order.id
+            bom_lines_input = getattr(work_order_data, "bom_lines", None)
+            if bom_lines_input is not None:
+                from apps.kuaizhizao.services.work_order_bom_line_service import (
+                    WorkOrderBomLineService,
+                )
+
+                await WorkOrderBomLineService().replace_lines(
+                    tenant_id,
+                    work_order_id_created,
+                    bom_lines_input,
+                    created_by=created_by,
+                    created_by_name=user_info["name"],
+                )
             response = WorkOrderResponse.model_validate(work_order)
             response = response.model_copy(
                 update=WorkOrderTrackingService.tracking_fields_for_response(work_order)
@@ -2556,6 +2581,11 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             has_downstream_documents=downstream_map.get(work_order_id, False),
             audit_required=audit_required,
         )
+        from apps.kuaizhizao.services.work_order_bom_line_service import WorkOrderBomLineService
+
+        bom_lines = await WorkOrderBomLineService().list_lines(tenant_id, work_order_id)
+        if bom_lines:
+            response = response.model_copy(update={"bom_lines": bom_lines})
         return await enrich_record(
             tenant_id, "work_order", response, audit_enabled=audit_required
         )
@@ -3512,6 +3542,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             "planned_serial_no",
             "confirmed_serial_no",
         )
+        bom_lines_input = None
         async with in_transaction():
             work_order = await self.get_by_id(tenant_id, work_order_id, raise_if_not_found=True)
             update_data = work_order_data.model_dump(exclude_unset=True)
@@ -3555,11 +3586,13 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                         tenant_id, work_order_id, raise_if_not_found=True
                     )
 
+            bom_lines_input = update_data.pop("bom_lines", None)
             for _dt_key in (
                 "planned_start_date",
                 "planned_end_date",
                 "actual_start_date",
                 "actual_end_date",
+                "required_date",
             ):
                 if _dt_key in update_data and update_data[_dt_key] is not None:
                     update_data[_dt_key] = coerce_business_datetime_to_utc(update_data[_dt_key])
@@ -3644,6 +3677,20 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 **update_data
             )
 
+            if bom_lines_input is not None:
+                user_info = await self.get_user_info(updated_by)
+                from apps.kuaizhizao.services.work_order_bom_line_service import (
+                    WorkOrderBomLineService,
+                )
+
+                await WorkOrderBomLineService().replace_lines(
+                    tenant_id,
+                    work_order_id,
+                    bom_lines_input,
+                    created_by=updated_by,
+                    created_by_name=user_info["name"],
+                )
+
             if any(field in update_data for field in ("planned_start_date", "planned_end_date")):
                 work_order = await self.get_by_id(
                     tenant_id, work_order_id, raise_if_not_found=True
@@ -3703,7 +3750,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             "configurable_selections",
             "status",
         )
-        if any(f in update_data for f in readiness_recalc_fields):
+        if any(f in update_data for f in readiness_recalc_fields) or bom_lines_input is not None:
             from apps.kuaizhizao.services.work_order_readiness_service import (
                 dispatch_work_order_readiness_refresh,
             )
@@ -8422,21 +8469,26 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         if not wo:
             raise NotFoundError(f"工单不存在: {work_order_id}")
 
-        # 2. 从 BOM 计算物料需求
-        try:
-            requirements = await calculate_material_requirements_from_bom(
-                tenant_id=tenant_id,
-                material_id=wo.product_id,
-                required_quantity=float(wo.quantity),
-                only_approved=True,
-                variant_attributes=wo.variant_attributes,
-                configurable_selections=wo.configurable_selections,
-                for_kitting_analysis=True,
-                **bom_expand_kwargs_from_work_order(wo),
-            )
-        except Exception as e:
-            logger.warning(f"BOM 展开失败: {e}")
-            requirements = []
+        # 2. 物料需求：已保存子件行优先
+        from apps.kuaizhizao.services.work_order_bom_line_service import WorkOrderBomLineService
+
+        bom_line_svc = WorkOrderBomLineService()
+        requirements = await bom_line_svc.build_requirements_from_saved_lines(tenant_id, wo)
+        if requirements is None:
+            try:
+                requirements = await calculate_material_requirements_from_bom(
+                    tenant_id=tenant_id,
+                    material_id=wo.product_id,
+                    required_quantity=float(wo.quantity),
+                    only_approved=True,
+                    variant_attributes=wo.variant_attributes,
+                    configurable_selections=wo.configurable_selections,
+                    for_kitting_analysis=True,
+                    **bom_expand_kwargs_from_work_order(wo),
+                )
+            except Exception as e:
+                logger.warning(f"BOM 展开失败: {e}")
+                requirements = []
 
         if not requirements:
             return WorkOrderKittingAnalysisResponse(

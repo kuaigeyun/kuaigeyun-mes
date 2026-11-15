@@ -131,7 +131,7 @@ export function buildCommitAndSubmitReviewMenuItem(options: {
   };
 }
 
-/** 插在「提交」之后、「撤销提交」之前；已有合一项则不重复插入 */
+/** 「保存并审核」置顶；已有合一项则不重复插入 */
 export function insertCommitAndSubmitReviewMenuItem(
   items: UniBatchMenuItem[],
   combined: UniBatchMenuItem,
@@ -139,13 +139,7 @@ export function insertCommitAndSubmitReviewMenuItem(
   if (items.some((it) => it.key === combined.key)) {
     return items;
   }
-  const submitIdx = items.findIndex((it) => it.key === 'submit');
-  if (submitIdx < 0) {
-    return [combined, ...items];
-  }
-  const next = [...items];
-  next.splice(submitIdx + 1, 0, combined);
-  return next;
+  return [combined, ...items.filter((it) => it.key !== combined.key)];
 }
 
 /**
@@ -219,7 +213,7 @@ export type BuildDocumentSubmitMenuItemsOptions<T extends { id?: number }> = {
 };
 
 /**
- * 提交下拉完整四项真源：提交、直接提交审核、撤销提交、提交审核。
+ * 提交下拉完整四项真源：保存并审核、仅提交、撤销提交、提交审核。
  */
 export function buildDocumentSubmitMenuItems<T extends { id?: number }>(
   options: BuildDocumentSubmitMenuItemsOptions<T>,
@@ -278,11 +272,10 @@ export function buildDocumentSubmitMenuItems<T extends { id?: number }>(
   };
   const run = runBatch ?? defaultRun;
 
-  return withDocumentSubmitCombinedItem(
-    [
+  const coreItems: UniBatchMenuItem[] = [
       {
         key: 'submit',
-        label: t('common.submit'),
+        label: t('common.submitDocumentCommitOnly'),
         disabled: submitDisabled,
         onClick: () => run(submitRows, 'submit', canSubmit, commit),
       },
@@ -305,8 +298,9 @@ export function buildDocumentSubmitMenuItems<T extends { id?: number }>(
             labels.submitReviewNotAllowed,
           ),
       },
-    ],
-    {
+  ];
+
+  return withDocumentSubmitCombinedItem(coreItems, {
       t,
       message,
       disabled: submitDisabled,

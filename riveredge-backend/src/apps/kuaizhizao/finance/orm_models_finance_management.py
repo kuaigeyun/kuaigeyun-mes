@@ -29,6 +29,7 @@ FINANCE_MANAGEMENT_ORM_MODEL_MODULES: list[str] = [
     "apps.kuaizhizao.finance.models.purchase_invoice",
     "apps.kuaizhizao.finance.models.purchase_receipt_line_finance_occupancy",
     "apps.kuaizhizao.finance.models.receipt",
+    "apps.kuaizhizao.finance.models.receipt_pull_line",
     "apps.kuaizhizao.finance.models.receivable",
     "apps.kuaizhizao.finance.models.settlement",
 ]

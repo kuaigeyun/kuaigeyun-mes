@@ -57,6 +57,7 @@ const FlowDataGeneratePage = _flowDataGenerateLoader
 // 生产执行页面
 const ManufacturingDashboardPage = lazy(() => import('./pages/production-execution/dashboard'));
 const WorkOrdersPage = lazy(() => import('./pages/production-execution/work-orders'));
+const WorkOrderFormPage = lazy(() => import('./pages/production-execution/work-orders/WorkOrderFormPage'));
 const ProductionOutboundPage = lazy(() => import('./pages/production-execution/outbound'));
 const ProductionInboundPage = lazy(() => import('./pages/production-execution/inbound'));
 // 生产终端路由已下线，页面保留：./pages/production-execution/work-orders/kiosk.tsx
@@ -485,6 +486,8 @@ const KuaizhizaoApp: React.FC = () => {
 
       {/* 生产执行路由 */}
       <Route path="production-execution/dashboard" element={withPageSuspense(ManufacturingDashboardPage)} />
+      <Route path="production-execution/work-orders/new" element={withPageSuspense(WorkOrderFormPage)} />
+      <Route path="production-execution/work-orders/:id/edit" element={withPageSuspense(WorkOrderFormPage)} />
       <Route path="production-execution/work-orders" element={withPageSuspense(WorkOrdersPage)} />
       <Route path="production-execution/outbound" element={withPageSuspense(ProductionOutboundPage)} />
       <Route path="production-execution/inbound" element={withPageSuspense(ProductionInboundPage)} />

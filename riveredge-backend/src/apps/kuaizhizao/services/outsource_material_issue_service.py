@@ -65,6 +65,113 @@ class OutsourceMaterialIssueService(AppBaseService[OutsourceMaterialIssue]):
             update={"lifecycle": get_outsource_material_issue_lifecycle(issue, milestones=[])}
         )
 
+    async def create_material_issue_for_outsource_order(
+        self,
+        tenant_id: int,
+        issue_data: OutsourceMaterialIssueCreate,
+        *,
+        outsource_order,
+        created_by: int,
+    ) -> OutsourceMaterialIssueResponse:
+        from apps.kuaizhizao.services.document_action_policy.outsource_order import (
+            assert_outsource_order_push_issue,
+        )
+
+        assert_outsource_order_push_issue(outsource_order)
+        if not issue_data.outsource_order_id:
+            issue_data = issue_data.model_copy(
+                update={
+                    "outsource_order_id": int(outsource_order.id),
+                    "outsource_order_code": str(outsource_order.code or ""),
+                }
+            )
+        if issue_data.quantity <= 0:
+            raise ValidationError("发料数量必须大于 0")
+        if not issue_data.warehouse_id or int(issue_data.warehouse_id) <= 0:
+            raise ValidationError(
+                f"物料 {issue_data.material_code or issue_data.material_name} 须指定出库仓库"
+            )
+        user_info = await self.get_user_info(created_by)
+        from apps.kuaizhizao.models.work_order import WorkOrder
+
+        work_order = await WorkOrder.filter(
+            tenant_id=tenant_id,
+            id=int(outsource_order.work_order_id),
+            deleted_at__isnull=True,
+        ).first()
+        if not work_order:
+            raise NotFoundError("工单不存在")
+
+        async with in_transaction():
+            code = issue_data.code
+            if not code:
+                today = today_site_str()
+                existing_codes = await OutsourceMaterialIssue.filter(
+                    tenant_id=tenant_id,
+                    code__startswith=f"OWI-{today}",
+                    deleted_at__isnull=True,
+                ).order_by("-code").limit(1).values_list("code", flat=True)
+                if existing_codes:
+                    last_seq = int(existing_codes[0].split("-")[-1]) if existing_codes[0].split("-")[-1].isdigit() else 0
+                    seq = last_seq + 1
+                else:
+                    seq = 1
+                code = f"OWI-{today}-{seq:04d}"
+            now = resolve_business_datetime(issue_data.issued_at)
+            resolved_issued_by = (
+                int(issue_data.issued_by) if getattr(issue_data, "issued_by", None) and int(issue_data.issued_by) > 0 else created_by
+            )
+            resolved_issued_by_name = (
+                str(getattr(issue_data, "issued_by_name", None) or "").strip() or user_info["name"]
+            )
+            material_issue = await OutsourceMaterialIssue.create(
+                tenant_id=tenant_id,
+                uuid=str(uuid.uuid4()),
+                code=code,
+                outsource_order_id=int(outsource_order.id),
+                outsource_order_code=str(outsource_order.code or ""),
+                material_id=issue_data.material_id,
+                material_code=issue_data.material_code,
+                material_name=issue_data.material_name,
+                quantity=issue_data.quantity,
+                unit=issue_data.unit,
+                warehouse_id=issue_data.warehouse_id,
+                warehouse_name=issue_data.warehouse_name,
+                location_id=issue_data.location_id,
+                location_name=issue_data.location_name,
+                batch_number=issue_data.batch_number,
+                status="completed",
+                issued_at=now,
+                issued_by=resolved_issued_by,
+                issued_by_name=resolved_issued_by_name,
+                remarks=issue_data.remarks,
+                created_by=created_by,
+                created_by_name=user_info["name"],
+            )
+            from apps.kuaizhizao.services.inventory_service import InventoryService
+
+            await InventoryService.decrease_stock(
+                tenant_id=tenant_id,
+                material_id=issue_data.material_id,
+                quantity=issue_data.quantity,
+                warehouse_id=issue_data.warehouse_id,
+                batch_no=getattr(issue_data, "batch_number", None),
+                source_type="outsource_material_issue",
+                source_doc_id=material_issue.id,
+                source_doc_code=code,
+                movement_type="outsource_issue",
+                from_warehouse_id=issue_data.warehouse_id,
+                from_warehouse_name=issue_data.warehouse_name,
+                work_order_id=int(work_order.id),
+                work_order_code=str(work_order.code or ""),
+                operator_id=created_by,
+                operator_name=user_info["name"],
+                idempotency_key=f"outsource_material_issue:{material_issue.id}:dec",
+            )
+            await material_issue.refresh_from_db()
+            response = OutsourceMaterialIssueResponse.model_validate(material_issue)
+            return self._attach_lifecycle(material_issue, response)
+
     async def create_material_issue(
         self,
         tenant_id: int,
@@ -85,6 +192,9 @@ class OutsourceMaterialIssueService(AppBaseService[OutsourceMaterialIssue]):
         Raises:
             ValidationError: 数据验证失败
         """
+        if not issue_data.outsource_work_order_id:
+            raise ValidationError("委外工单ID不能为空")
+
         outsource_work_order = await OutsourceWorkOrder.filter(
             tenant_id=tenant_id,
             id=issue_data.outsource_work_order_id,
@@ -412,6 +522,8 @@ class OutsourceMaterialIssueService(AppBaseService[OutsourceMaterialIssue]):
         """批量创建委外发料单。"""
         if not batch_data.lines:
             raise ValidationError("请至少填写一条发料明细")
+        if not batch_data.outsource_work_order_id:
+            raise ValidationError("委外工单ID不能为空")
 
         created: List[OutsourceMaterialIssueResponse] = []
         for line in batch_data.lines:

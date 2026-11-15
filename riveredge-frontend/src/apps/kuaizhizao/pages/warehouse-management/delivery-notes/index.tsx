@@ -1453,8 +1453,9 @@ const DeliveryNotesPage: React.FC = () => {
               const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
               pullSourceDeliveryIdRef.current = next;
               setPullSourceDeliveryId(next);
-              pullFromSalesDeliveryQuery.handleSelectedRowKeysChange([], []);
-              pullFromSalesDeliveryQuery.handleSearchApply(pullFromSalesDeliveryQuery.appliedKeyword);
+              pullFromSalesDeliveryQuery.handleSearchApply(
+                pullFromSalesDeliveryQuery.appliedKeyword,
+              );
             }}
           />
         )}

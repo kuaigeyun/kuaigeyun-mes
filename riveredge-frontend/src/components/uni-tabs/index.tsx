@@ -1218,8 +1218,14 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
    * 点叉时 antd 常先发 onChange：此时关当前页，而不是切到邻页。
    */
   const handleTabChange = (key: string) => {
-    if (closingTabKeyRef.current) {
-      return;
+    const closingKey = closingTabKeyRef.current;
+    if (closingKey) {
+      const routeKey = resolveRouteTabKey(location.pathname, location.search);
+      // 仍停在被关页时等 closeTab/关页导航；已落到其它页则清标志，避免保存后点页签无反应
+      if (isSameTabIdentity(closingKey, routeKey)) {
+        return;
+      }
+      closingTabKeyRef.current = null;
     }
     if (removeIntentRef.current) {
       removeIntentRef.current = false;
@@ -1270,7 +1276,6 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
       return;
     }
 
-    closingTabKeyRef.current = targetKey;
     if (isSameTabIdentity(targetKey, tenantHomePath)) {
       dismissedHomePathRef.current = tabPathname(targetKey);
     }
@@ -1287,6 +1292,8 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
     if (!closingActive) {
       return;
     }
+
+    closingTabKeyRef.current = targetKey;
 
     const homeAfterClose = resolveHomeAfterClose(targetKey);
     if (homeAfterClose === 'pending') {

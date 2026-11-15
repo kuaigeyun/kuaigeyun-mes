@@ -333,7 +333,7 @@ export const OutsourceOrdersTable: React.FC = () => {
 
   const pullFromWorkOrderQuery = useUniPullQuery<PullOutsourceOperationCandidate>({
     rowKey: 'pull_row_key',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullFromWorkOrderScopeOptions,
     defaultScope: 'outsourceable',
     loadData: async ({ keyword, page, pageSize, scope }) => {
@@ -410,6 +410,9 @@ export const OutsourceOrdersTable: React.FC = () => {
         return;
       }
       pullFromWorkOrderQuery.closeModal();
+      if (selectedRows.length > 1) {
+        messageApi.info(t('components.uniPullQuery.multiSelectedFirstOnly'));
+      }
       await openOutsourceCreateFromSource(selected.work_order_id, selected.work_order_operation_id);
     },
   });

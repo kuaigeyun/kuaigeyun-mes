@@ -692,7 +692,7 @@ const PaymentsPage: React.FC = () => {
 
   const pullFromPaymentApplicationQuery = useUniPullQuery<PaymentPullCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (record) => record.capabilities?.pull_payment?.allowed === false,
@@ -714,14 +714,17 @@ const PaymentsPage: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((x) => String(x.id) === String(keys[0]));
-      if (!selected?.id) {
+      const selectedIds = rows
+        .filter((x) => keys.some((k) => String(k) === String(x.id)))
+        .map((x) => Number(x.id))
+        .filter((id) => Number.isFinite(id) && id > 0);
+      if (!selectedIds.length) {
         messageApi.warning(
           t(`${P}.selectSource`, { label: pullFromPaymentApplicationAction.sourceLabel }),
         );
         return;
       }
-      await openPullPreview(selected.id, 'payment_application', {
+      await openPullPreview(selectedIds, 'payment_application', {
         closeSourceModal: () => pullFromPaymentApplicationCloseRef.current?.(),
         reopenSourceModal: () => pullFromPaymentApplicationOpenRef.current?.(),
       });

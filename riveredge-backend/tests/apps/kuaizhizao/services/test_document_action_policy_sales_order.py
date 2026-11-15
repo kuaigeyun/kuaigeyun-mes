@@ -221,21 +221,21 @@ def test_assert_raises_on_delete_audited():
         assert_sales_order_capability(_o(status="已审核", review_status="审核通过"), "delete")
 
 
-def test_require_audit_before_print_blocks_unapproved():
-    caps = derive_sales_order_capabilities(
-        _o(status="草稿", review_status="待审核"),
-        require_audit_before_print=True,
+def test_print_unaudited_gate_blocks_when_disabled():
+    from apps.kuaizhizao.services.document_action_policy.print_unaudited_gate import (
+        apply_print_unaudited_gate_to_capabilities,
+        PRINT_UNAUDITED_DENIED_REASON,
+    )
+
+    order = _o(status="草稿", review_status="待审核")
+    caps = derive_sales_order_capabilities(order)
+    caps = apply_print_unaudited_gate_to_capabilities(
+        caps, order, allow_print_unaudited=False
     )
     assert not caps.print.allowed
-    assert caps.print.reason == "sales_order.print.requires_audit"
-
-    caps_ok = derive_sales_order_capabilities(
-        _o(status="已审核", review_status="审核通过"),
-        require_audit_before_print=True,
-    )
-    assert caps_ok.print.allowed
+    assert caps.print.reason == PRINT_UNAUDITED_DENIED_REASON
 
 
-def test_require_audit_before_print_default_allows():
+def test_derive_print_default_allows_before_gate():
     caps = derive_sales_order_capabilities(_o(status="草稿", review_status="待审核"))
     assert caps.print.allowed

@@ -50,7 +50,7 @@ export function DocumentFormPageLayout({
         <Card
           className="document-form-page-body-card"
           styles={{ body: { padding: PAGE_SPACING.PADDING } }}
-          style={{ marginBottom: PAGE_SPACING.BLOCK_GAP }}
+          style={{ marginBottom: 0 }}
         >
           {children}
         </Card>

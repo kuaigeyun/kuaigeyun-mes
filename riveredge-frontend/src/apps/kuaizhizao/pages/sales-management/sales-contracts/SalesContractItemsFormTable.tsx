@@ -8,7 +8,7 @@ import { AppstoreAddOutlined, ImportOutlined, PlusOutlined } from '@ant-design/i
 import { Button, DatePicker, Form, Input, InputNumber, Space } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useNumericPrecision } from '../../../../../hooks/useNumericPrecision';
-import { ThemedSegmented } from '../../../../../components/themed-segmented';
+import { ProductScopeColumnTitle } from '../shared/ProductScopeColumnTitle';
 import PriceTypeSwitch from '../../../../../components/price-type-switch/PriceTypeSwitch';
 import { DEFAULT_SALES_PRICE_TYPE, salesFormPriceType } from '../shared/salesPriceType';
 import {
@@ -86,18 +86,7 @@ export const SalesContractItemsFormTable: React.FC<ContractItemsFormTableProps> 
   const [productScope, setProductScope] = React.useState<'make' | 'all'>('make');
   const materialSourceType = productScope === 'make' ? 'Make' : undefined;
   const productColumnTitle = (
-    <Space size={8} align="center">
-      <span>{t('app.kuaizhizao.salesOrder.material')}</span>
-      <ThemedSegmented
-        size="small"
-        value={productScope}
-        options={[
-          { label: t('app.kuaizhizao.sales.common.productScopeMake'), value: 'make' },
-          { label: t('app.kuaizhizao.sales.common.productScopeAll'), value: 'all' },
-        ]}
-        onChange={(val) => setProductScope((val as 'make' | 'all') ?? 'make')}
-      />
-    </Space>
+    <ProductScopeColumnTitle productScope={productScope} onProductScopeChange={setProductScope} />
   );
 
   return (

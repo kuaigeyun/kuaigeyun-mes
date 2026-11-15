@@ -146,6 +146,14 @@ function mapBomFromApi(raw: Record<string, unknown>): BOM {
     tenantId: (raw.tenant_id ?? raw.tenantId) as number,
     materialId: (raw.material_id ?? raw.materialId) as number,
     componentId: (raw.component_id ?? raw.componentId) as number,
+    installPosition: (raw.install_position ?? raw.installPosition) as string | null | undefined,
+    materialWarehouseId: optionalNumberId(raw.material_warehouse_id ?? raw.materialWarehouseId),
+    manufacturingDepartmentId: optionalNumberId(
+      raw.manufacturing_department_id ?? raw.manufacturingDepartmentId,
+    ),
+    attachments: raw.attachments,
+    warehouseId: optionalNumberId(raw.warehouse_id ?? raw.warehouseId),
+    isOutsource: (raw.is_outsource ?? raw.isOutsource) === true,
     quantity: Number(raw.quantity),
     baseQuantity: Number(raw.base_quantity ?? raw.baseQuantity ?? 1),
     unit: (raw.unit as string) ?? undefined,
@@ -716,6 +724,8 @@ export const bomApi = {
       is_default: !!(item.is_default ?? item.isDefault),
       is_obsolete: !!(item.is_obsolete ?? item.isObsolete),
       item_count: item.item_count ?? item.itemCount ?? 0,
+      material_code: item.material_code ?? item.materialCode ?? null,
+      material_name: item.material_name ?? item.materialName ?? null,
     }));
     return {
       data,

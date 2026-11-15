@@ -115,6 +115,53 @@ class WorkOrderBase(BaseSchema):
     effective_batch_no: Optional[str] = Field(None, description="有效批号（确认优先，回落计划）")
     effective_serial_no: Optional[str] = Field(None, description="有效序列号（确认优先，回落计划）")
 
+    warehouse_id: Optional[int] = Field(None, description="仓库ID")
+    warehouse_name: Optional[str] = Field(None, description="仓库名称")
+    manufacturing_department_id: Optional[int] = Field(None, description="生产部门ID")
+    manufacturing_department_name: Optional[str] = Field(None, description="生产部门名称")
+    customer_id: Optional[int] = Field(None, description="客户ID")
+    customer_name: Optional[str] = Field(None, description="客户名称")
+    customer_order_no: Optional[str] = Field(None, max_length=100, description="客户订单号")
+    required_date: Optional[datetime] = Field(None, description="需求日")
+
+
+class WorkOrderBomLineBase(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    material_id: int = Field(..., description="物料ID")
+    material_code: str = Field(..., max_length=50, description="物料编码")
+    material_name: str = Field(..., max_length=200, description="物料名称")
+    material_spec: Optional[str] = Field(None, max_length=500, description="规格")
+    warehouse_id: Optional[int] = Field(None, description="仓库ID")
+    warehouse_name: Optional[str] = Field(None, max_length=200, description="仓库名称")
+    unit: Optional[str] = Field(None, max_length=50, description="单位")
+    required_quantity: Decimal = Field(..., description="应发量")
+    batch_no: Optional[str] = Field(None, max_length=100, description="批号")
+    bom_version: Optional[str] = Field(None, max_length=20, description="BOM版本")
+    line_remarks: Optional[str] = Field(None, description="行备注")
+    sequence: Optional[int] = Field(None, description="行序")
+
+
+class WorkOrderBomLineCreate(WorkOrderBomLineBase):
+    id: Optional[int] = Field(None, description="既有行ID（编辑时可选）")
+
+
+class WorkOrderBomLineResponse(WorkOrderBomLineBase):
+    id: Optional[int] = Field(None, description="行ID")
+    issued_quantity: Optional[Decimal] = Field(None, description="已发量（汇总只读）")
+    current_stock: Optional[Decimal] = Field(None, description="现有库存（只读展示）")
+
+
+class WorkOrderBomLinePreviewRequest(BaseModel):
+    product_id: int = Field(..., description="产品ID")
+    quantity: Decimal = Field(..., description="计划数量")
+    product_bom_version: Optional[str] = Field(None, description="成品BOM版本")
+    variant_attributes: Optional[dict] = Field(None, description="配置件属性")
+    configurable_selections: Optional[dict] = Field(None, description="配置位选择")
+    lines: Optional[List[WorkOrderBomLineCreate]] = Field(
+        None, description="当前表单行（重算时保留仓库/批号/备注）"
+    )
+
 
 class WorkOrderCreate(WorkOrderBase):
     """
@@ -153,6 +200,7 @@ class WorkOrderCreate(WorkOrderBase):
     planned_serial_nos: Optional[List[str]] = Field(None, description="计划序列号列表（序列号物料，数量须等于 quantity）")
     batch_rule_id: Optional[int] = Field(None, description="批号规则ID（覆盖物料默认）")
     serial_rule_id: Optional[int] = Field(None, description="序列号规则ID（覆盖物料默认）")
+    bom_lines: Optional[List[WorkOrderBomLineCreate]] = Field(None, description="BOM子件明细")
 
 
 class WorkOrderBatchUpdateDatesItem(BaseModel):
@@ -247,6 +295,15 @@ class WorkOrderUpdate(BaseModel):
     planned_serial_no: Optional[str] = Field(None, description="计划序列号")
     confirmed_serial_no: Optional[str] = Field(None, description="确认序列号")
     code: Optional[str] = Field(None, description="工单编码（仅草稿或无下游时可改）")
+    warehouse_id: Optional[int] = Field(None, description="仓库ID")
+    warehouse_name: Optional[str] = Field(None, description="仓库名称")
+    manufacturing_department_id: Optional[int] = Field(None, description="生产部门ID")
+    manufacturing_department_name: Optional[str] = Field(None, description="生产部门名称")
+    customer_id: Optional[int] = Field(None, description="客户ID")
+    customer_name: Optional[str] = Field(None, description="客户名称")
+    customer_order_no: Optional[str] = Field(None, description="客户订单号")
+    required_date: Optional[datetime] = Field(None, description="需求日")
+    bom_lines: Optional[List[WorkOrderBomLineCreate]] = Field(None, description="BOM子件明细")
 
 
 class WorkOrderResponse(WorkOrderBase):
@@ -285,6 +342,9 @@ class WorkOrderResponse(WorkOrderBase):
     bom_parent_work_order_id: Optional[int] = Field(None, description="BOM 上级工单 ID")
     demand_item_id: Optional[int] = Field(None, description="需求行 ID")
     supply_mode: Optional[str] = Field(None, description="供应模式 stocked/direct")
+    bom_lines: Optional[List[WorkOrderBomLineResponse]] = Field(
+        None, description="BOM子件明细（含已发量只读）"
+    )
     serial_split_child_count: Optional[int] = Field(
         None, description="序列号自动拆分子工单数量（仅父单）"
     )
@@ -685,7 +745,9 @@ class WorkOrderOperationBase(BaseSchema):
     planned_end_date: Optional[datetime] = Field(None, description="计划结束时间")
     standard_time: Optional[Decimal] = Field(None, description="标准工时（小时/件）")
     setup_time: Optional[Decimal] = Field(None, description="准备时间（小时）")
-    
+    piece_rate: Optional[Decimal] = Field(None, description="工价")
+    work_requirement: Optional[str] = Field(None, description="作业要求")
+
     # 派工信息
     assigned_worker_id: Optional[int] = Field(None, description="分配的员工ID（主责/兼容，取 assigned_worker_ids 首项）")
     assigned_worker_name: Optional[str] = Field(None, description="分配的员工姓名（多人以顿号分隔）")

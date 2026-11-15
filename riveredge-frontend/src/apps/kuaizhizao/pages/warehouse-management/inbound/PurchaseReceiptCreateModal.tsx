@@ -28,6 +28,7 @@ import {
 import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
 import { setCustomPageTitle, removeCustomPageTitle } from '../../../../../utils/customPageTitle';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
 import { purchaseReceiptEditPath, resolveInboundListPath } from './inboundPaths';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
@@ -444,6 +445,13 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
   const params = useParams<{ id?: string }>();
   const listPath = resolveInboundListPath(location.pathname);
   const leaveFormPage = useLeaveFormTab(listPath);
+
+  const { runAfterPersist: runPurchaseReceiptSaveAndAudit, initiatorModal: purchaseReceiptInitiatorModal } =
+    useDocumentFormCommitAndSubmitReview({
+      entityType: 'purchase_receipt',
+      entityLabel: t('app.kuaizhizao.warehouseInbound.purchaseReceiptEntity'),
+      commit: (id) => warehouseApi.purchaseReceipt.commit(id),
+    });
   const isCreatePage = /\/inbound\/new$/.test(location.pathname);
   const editRouteId = (() => {
     const fromParams = Number(params.id);
@@ -1649,7 +1657,13 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           return;
         }
         try {
-          await warehouseApi.purchaseReceipt.commit(savedId);
+          const { completed } = await runPurchaseReceiptSaveAndAudit(savedId);
+          if (!completed) {
+            if (!editingId && savedId != null) {
+              navigate(purchaseReceiptEditPath(savedId, listPath), { replace: true });
+            }
+            return;
+          }
         } catch (error: unknown) {
           if (!editingId && savedId != null) {
             navigate(purchaseReceiptEditPath(savedId, listPath), { replace: true });
@@ -1658,7 +1672,6 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           messageApi.error(err?.message || t('common.operationFailed'));
           return;
         }
-        messageApi.success(t('app.kuaizhizao.warehouseInbound.committed'));
       }
       leaveFormPage();
     } catch (error: unknown) {
@@ -2068,6 +2081,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
         </ProForm>
       </Spin>
     </DocumentFormPageLayout>
+    {purchaseReceiptInitiatorModal}
   );
 };
 

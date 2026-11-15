@@ -51,6 +51,7 @@ import {
 } from '../../../../../components/layout-templates';
 import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
 import { DocumentTrackingTimelineBody, useDocumentTracking } from '../../../../../components/document-tracking-panel';
@@ -152,6 +153,15 @@ const PurchaseOrderChangesPage: React.FC = () => {
   const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
   const isFormPage = isEditPage;
   const leavePurchaseOrderChangeFormPage = useLeaveFormTab(PURCHASE_ORDER_CHANGE_LIST_PATH);
+
+  const {
+    runAfterPersist: runPurchaseOrderChangeSaveAndAudit,
+    initiatorModal: purchaseOrderChangeInitiatorModal,
+  } = useDocumentFormCommitAndSubmitReview({
+    entityType: 'purchase_order_change',
+    entityLabel: t('app.kuaizhizao.purchaseOrderChange.entityName'),
+    commit: submitPurchaseOrderChange,
+  });
   const formPageInitKeyRef = useRef<string | null>(null);
   const [formPageLoading, setFormPageLoading] = useState(false);
   const pullFromPurchaseOrderAction = resolveKuaizhizaoDocumentAction(t, 'purchase_order_change.pull_from_purchase_order');
@@ -353,7 +363,7 @@ const PurchaseOrderChangesPage: React.FC = () => {
 
   const pullFromPurchaseOrderQuery = useUniPullQuery<PullPurchaseOrderCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullDocumentScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (record) => !isPullChangeOrderSourceSelectable(record),
@@ -373,14 +383,19 @@ const PurchaseOrderChangesPage: React.FC = () => {
         return { data: [], total: 0 };
       }
     },
-    onConfirm: async (keys) => {
-      const orderId = Number(keys[0]);
-      if (!orderId || orderId <= 0) {
+    onConfirm: async (_keys, rows) => {
+      const orderIds = rows
+        .filter((row) => isPullChangeOrderSourceSelectable(row))
+        .map((row) => Number(row.id))
+        .filter((id) => id > 0);
+      if (!orderIds.length) {
         message.warning(t('app.kuaizhizao.purchaseOrderChange.selectPurchaseOrder'));
         return;
       }
       pullQueryCloseRef.current?.();
-      await createChangeFromPurchaseOrder(orderId);
+      for (const orderId of orderIds) {
+        await createChangeFromPurchaseOrder(orderId);
+      }
     },
   });
 
@@ -489,11 +504,19 @@ const PurchaseOrderChangesPage: React.FC = () => {
   const confirmSubmit = async () => {
     const id = pendingSubmitId;
     if (!id) return;
-    await submitPurchaseOrderChange(id);
-    message.success(t('app.kuaizhizao.purchaseOrderChange.committed'));
+    try {
+      const { completed } = await runPurchaseOrderChangeSaveAndAudit(id);
+      if (!completed) {
+        return;
+      }
+    } catch (error: unknown) {
+      message.error(getApiErrorMessage(error, t('common.operationFailed')));
+      return;
+    }
     setImpactOpen(false);
     setPendingSubmitId(null);
     reloadTable();
+    leavePurchaseOrderChangeFormPage();
     if (detail?.id === id) setDetail(await getPurchaseOrderChange(id));
   };
 
@@ -1126,6 +1149,7 @@ const PurchaseOrderChangesPage: React.FC = () => {
             </ProForm>
           </Spin>
         </DocumentFormPageLayout>
+        {purchaseOrderChangeInitiatorModal}
         <OrderChangeImpactModal
           open={impactOpen}
           loading={impactLoading}

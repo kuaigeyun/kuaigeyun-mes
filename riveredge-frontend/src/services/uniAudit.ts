@@ -59,6 +59,18 @@ export async function fetchSubmitInitiatorRequirements(
   };
 }
 
+/** 表单/列表送审；initiator 选人时传 payload */
+export async function postSubmitReview(
+  entityType: string,
+  entityId: number,
+  payload?: Record<string, unknown>,
+): Promise<unknown> {
+  return apiRequest(`/core/uni-audit/${encodeURIComponent(entityType)}/${entityId}/submit_review`, {
+    method: 'POST',
+    data: payload ?? {},
+  });
+}
+
 export async function fetchSubmitInitiatorNodes(
   entityType: string,
 ): Promise<SubmitInitiatorNodeHint[]> {

@@ -340,6 +340,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   );
 
   const handledDirectConfirmKeyRef = useRef<string | null>(null);
+  const handledOpenDetailKeyRef = useRef<string | null>(null);
   const handledOutboundHubEntryKeyRef = useRef<string | null>(null);
   const outboundDeepLinkRef = useRef<OutboundHubDeepLinkFilter | null>(null);
   const outboundDeepLinkOpenedRef = useRef(false);
@@ -508,6 +509,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   useEffect(() => {
     const dc = (location.state as OutboundPullEntryNavigationState | null)?.outboundDirectConfirm;
     if (!dc?.id || !dc.outbound_type) return;
+    if (dc.outbound_type === 'production_picking') return;
     const key = `${dc.outbound_type}:${dc.id}`;
     if (handledDirectConfirmKeyRef.current === key) return;
     handledDirectConfirmKeyRef.current = key;
@@ -547,8 +549,27 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         handleOutboundTypeFilterChange('production_picking');
       }
       actionRef.current?.reload();
+      const pickingId = detail?.pickingId;
+      if (pickingId != null && pickingId > 0) {
+        handledOpenDetailKeyRef.current = null;
+        navigate(`${location.pathname}${location.search}`, {
+          state: {
+            outboundOpenDetail: {
+              id: pickingId,
+              outbound_type: 'production_picking',
+            },
+            outboundHubEntry: { outboundTypeFilter: 'production_picking' },
+          },
+        });
+      }
     },
-    [handleOutboundTypeFilterChange, invalidateMenuBadgeCounts],
+    [
+      handleOutboundTypeFilterChange,
+      invalidateMenuBadgeCounts,
+      location.pathname,
+      location.search,
+      navigate,
+    ],
   );
 
   const defaultOutboundQuickPullKey = useMemo(
@@ -721,6 +742,21 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       setDetailLoading(false);
     }
   };
+
+  useEffect(() => {
+    const st = location.state as OutboundPullEntryNavigationState | null;
+    const od = st?.outboundOpenDetail;
+    if (!od?.id || !od.outbound_type) return;
+    const key = `${od.outbound_type}:${od.id}`;
+    if (handledOpenDetailKeyRef.current === key) return;
+    handledOpenDetailKeyRef.current = key;
+    const hubEntry = st?.outboundHubEntry;
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: hubEntry ? { outboundHubEntry: hubEntry } : null,
+    });
+    void handleDetail({ id: od.id, outbound_type: od.outbound_type } as OutboundOrder);
+  }, [location.pathname, location.search, location.state, navigate, handleDetail]);
 
   useEffect(() => {
     const filter = parseOutboundHubDeepLink(searchParams);

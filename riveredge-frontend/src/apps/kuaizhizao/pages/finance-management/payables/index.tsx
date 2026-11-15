@@ -574,7 +574,7 @@ const PayableList: React.FC = () => {
 
     const pullFromPurchaseOrderQuery = useUniPullQuery<PayablePullCandidate>({
         rowKey: 'id',
-        selectionType: 'radio',
+        selectionType: 'checkbox',
         scopeOptions: pullQueryScopeOptions,
         defaultScope: 'pullable',
         isRowDisabled: (record) => !isPullPayableSelectable(record),
@@ -594,15 +594,21 @@ const PayableList: React.FC = () => {
             }
         },
         onConfirm: async (keys, rows) => {
-            const selected = rows.find((x) => String(x.id) === String(keys[0]));
-            if (!selected?.id) {
+            const selectedIds = rows
+                .filter((x) => keys.some((k) => String(k) === String(x.id)))
+                .map((x) => Number(x.id))
+                .filter((id) => Number.isFinite(id) && id > 0);
+            if (!selectedIds.length) {
                 messageApi.warning(t(`${P}.selectSource`, { label: pullFromPurchaseOrderAction.sourceLabel }));
                 return;
             }
-            await openPullPreview('purchase_order', selected.id, {
+            await openPullPreview('purchase_order', selectedIds[0], {
                 closeSourceModal: () => pullFromPurchaseOrderCloseRef.current?.(),
                 reopenSourceModal: () => pullFromPurchaseOrderOpenRef.current?.(),
             });
+            if (selectedIds.length > 1) {
+                messageApi.info(t(`${P}.pull.multiSelectedFirstOnly`));
+            }
         },
     });
     pullFromPurchaseOrderCloseRef.current = pullFromPurchaseOrderQuery.closeModal;

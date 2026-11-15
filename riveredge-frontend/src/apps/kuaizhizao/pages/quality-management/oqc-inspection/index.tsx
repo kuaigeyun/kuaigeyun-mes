@@ -299,7 +299,7 @@ const OQCInspectionPage: React.FC = () => {
 
   const pullFromShipmentNoticeQuery = useUniPullQuery<OqcPullSourceCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     loadData: async ({ keyword, page, pageSize, scope }) => {
@@ -319,12 +319,16 @@ const OQCInspectionPage: React.FC = () => {
     },
     isRowDisabled: (row) => !isPullOqcInspectionSelectable(row),
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((x) => String(x.id) === String(keys[0]));
+      const selectedRows = rows.filter((x) => keys.some((k) => String(k) === String(x.id)));
+      const selected = selectedRows[0];
       if (!selected?.id) {
         messageApi.warning(t('app.kuaizhizao.quality.oqc.messages.selectShipmentNotice'));
         return;
       }
       pullFromShipmentNoticeCloseRef.current?.();
+      if (selectedRows.length > 1) {
+        messageApi.info(t('components.uniPullQuery.multiSelectedFirstOnly'));
+      }
       await openPullPreview('shipment_notice', selected.id);
     },
   });
@@ -332,7 +336,7 @@ const OQCInspectionPage: React.FC = () => {
 
   const pullFromSalesDeliveryQuery = useUniPullQuery<OqcPullSourceCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     loadData: async ({ keyword, page, pageSize, scope }) => {
@@ -352,12 +356,16 @@ const OQCInspectionPage: React.FC = () => {
     },
     isRowDisabled: (row) => !isPullOqcInspectionSelectable(row),
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((x) => String(x.id) === String(keys[0]));
+      const selectedRows = rows.filter((x) => keys.some((k) => String(k) === String(x.id)));
+      const selected = selectedRows[0];
       if (!selected?.id) {
         messageApi.warning(t('app.kuaizhizao.quality.oqc.messages.selectSalesDelivery'));
         return;
       }
       pullFromSalesDeliveryCloseRef.current?.();
+      if (selectedRows.length > 1) {
+        messageApi.info(t('components.uniPullQuery.multiSelectedFirstOnly'));
+      }
       await openPullPreview('sales_delivery', selected.id);
     },
   });

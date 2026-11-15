@@ -27,6 +27,14 @@ _PURCHASE_ORDER_REFERENCE_GET_RE = re.compile(
     r")(?:/|$)",
     re.IGNORECASE,
 )
+_SALES_ORDER_REFERENCE_GET_RE = re.compile(
+    r"/sales-orders/(?:"
+    r"work-order-pull-lines|"
+    r"mrp-pull-lines|"
+    r"shipment-notice-pull-lines"
+    r")(?:/|$)",
+    re.IGNORECASE,
+)
 
 # 仅声明 :audit（无 :approve/:reject）的模块：/approve、/reject 均走 audit
 _AUDIT_ONLY_REVIEW_MODULES = frozenset({
@@ -306,6 +314,16 @@ def require_kuaizhizao_sales_order_access(
             and action == "create"
         ):
             required = list(collection_create_permissions)
+        elif (
+            action == "read"
+            and _SALES_ORDER_REFERENCE_GET_RE.search(request.url.path or "")
+        ):
+            required = [
+                build_permission_code("kuaizhizao", "sales-order", "read"),
+                build_permission_code("kuaizhizao", "sales-order", "display"),
+                build_permission_code("kuaizhizao", "work-order", "create"),
+                build_permission_code("kuaizhizao", "work-order", "read"),
+            ]
         else:
             required = [build_permission_code("kuaizhizao", "sales-order", action)]
         await ensure_permission_codes(

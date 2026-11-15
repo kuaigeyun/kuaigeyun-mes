@@ -56,6 +56,8 @@ class ProductionPickingBase(BaseSchema):
 
 class ProductionPickingBlankItemCreate(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """生产领料空白建单明细行"""
+    work_order_id: Optional[int] = Field(None, description="来源工单ID（按行）")
+    work_order_code: Optional[str] = Field(None, max_length=50, description="来源工单编码（按行）")
     material_id: int = Field(..., description="物料ID")
     material_code: str = Field(..., max_length=50, description="物料编码")
     material_name: str = Field(..., max_length=200, description="物料名称")
@@ -409,6 +411,31 @@ class WorkOrderInboundPreviewResponse(BaseSchema):
     message: Optional[str] = Field(None, description="提示信息")
 
 
+class FinishedGoodsBlankFromWorkOrdersRequest(BaseSchema):
+    """空白成品入库 — 从多工单加载预览"""
+    work_order_ids: List[int] = Field(..., min_length=1, description="工单 ID 列表")
+
+
+class FinishedGoodsBlankFromWorkOrdersLine(BaseSchema):
+    """空白成品入库 — 工单加载明细行"""
+    work_order_id: int = Field(..., description="工单ID")
+    work_order_code: str = Field(..., description="工单编码")
+    work_order_quantity: float = Field(..., description="工单计划数量")
+    received_quantity: float = Field(..., description="已缴库数量")
+    receipt_quantity: float = Field(..., description="本次入库数量默认")
+    material_id: int = Field(..., description="产品物料ID")
+    material_code: str = Field(..., description="物料编码")
+    material_name: str = Field(..., description="物料名称")
+    material_spec: Optional[str] = Field(None, description="物料规格")
+    material_unit: str = Field(..., description="单位")
+
+
+class FinishedGoodsBlankFromWorkOrdersResponse(BaseSchema):
+    """空白成品入库 — 从工单加载预览响应"""
+    items: List[FinishedGoodsBlankFromWorkOrdersLine] = Field(default_factory=list)
+    message: Optional[str] = Field(None, description="提示信息")
+
+
 class ProductionReturnPreviewPicking(BaseSchema):
     """生产退料 — 领料单预览"""
     picking_id: int = Field(..., description="领料单ID")
@@ -564,6 +591,8 @@ class FinishedGoodsReceiptWithItemsResponse(FinishedGoodsReceiptResponse):
 
 class FinishedGoodsReceiptItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """成品入库单明细基础schema"""
+    work_order_id: Optional[int] = Field(None, description="来源工单ID（按行）")
+    work_order_code: Optional[str] = Field(None, max_length=50, description="来源工单编码（按行）")
     material_id: int = Field(..., description="物料ID")
     material_code: str = Field(..., max_length=50, description="物料编码")
     material_name: str = Field(..., max_length=200, description="物料名称")
@@ -1597,6 +1626,8 @@ class OtherInboundItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     inbound_quantity: float = Field(..., gt=0, description="入库数量")
     unit_price: float = Field(0, ge=0, description="单价")
     total_amount: float = Field(0, ge=0, description="金额")
+    warehouse_id: Optional[int] = Field(None, description="行入库仓库ID")
+    warehouse_name: Optional[str] = Field(None, max_length=100, description="行入库仓库名称")
     location_id: Optional[int] = Field(None, description="库位ID")
     location_code: Optional[str] = Field(None, max_length=50, description="库位编码")
     batch_number: Optional[str] = Field(None, max_length=50, description="批次号")
@@ -1612,6 +1643,8 @@ class OtherInboundItemCreate(OtherInboundItemBase):
     material_name: Optional[str] = Field(None, max_length=200, description="物料名称")
     total_amount: Optional[float] = Field(None, ge=0, description="金额")
     unit_price: Optional[float] = Field(None, ge=0, description="单价（选填）")
+    warehouse_id: int = Field(..., description="行入库仓库ID")
+    warehouse_name: Optional[str] = Field(None, max_length=100, description="行入库仓库名称")
 
 
 class OtherInboundItemUpdate(OtherInboundItemBase):

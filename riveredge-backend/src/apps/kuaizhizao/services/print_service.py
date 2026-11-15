@@ -420,30 +420,37 @@ def _quotation_formal_print_allowed(
     quotation: Quotation,
     *,
     audit_required: bool = True,
-    require_audit_before_print: bool = False,
+    allow_print_unaudited: bool = True,
 ) -> bool:
     """正式对外报价 PDF：与 document_action_policy 一致。"""
     from apps.kuaizhizao.services.document_action_policy import derive_quotation_capabilities
+    from apps.kuaizhizao.services.document_action_policy.print_unaudited_gate import (
+        apply_print_unaudited_gate_to_capabilities,
+    )
 
-    return derive_quotation_capabilities(
-        quotation,
-        audit_required=audit_required,
-        require_audit_before_print=require_audit_before_print,
-    ).print_formal.allowed
+    caps = derive_quotation_capabilities(quotation, audit_required=audit_required)
+    caps = apply_print_unaudited_gate_to_capabilities(
+        caps, quotation, allow_print_unaudited=allow_print_unaudited
+    )
+    return caps.print_formal.allowed
 
 
 def _sales_order_print_allowed(
     order: SalesOrder,
     *,
-    require_audit_before_print: bool = False,
+    allow_print_unaudited: bool = True,
 ) -> bool:
     """销售订单打印：与 document_action_policy 一致。"""
     from apps.kuaizhizao.services.document_action_policy import derive_sales_order_capabilities
+    from apps.kuaizhizao.services.document_action_policy.print_unaudited_gate import (
+        apply_print_unaudited_gate_to_capabilities,
+    )
 
-    return derive_sales_order_capabilities(
-        order,
-        require_audit_before_print=require_audit_before_print,
-    ).print.allowed
+    caps = derive_sales_order_capabilities(order)
+    caps = apply_print_unaudited_gate_to_capabilities(
+        caps, order, allow_print_unaudited=allow_print_unaudited
+    )
+    return caps.print.allowed
 
 
 def _sales_contract_formal_print_allowed(contract: SalesContract) -> bool:
@@ -990,6 +997,21 @@ class DocumentPrintService:
         """
         i18n = await PrintLocalization.for_tenant(tenant_id)
         document_data = await self._get_document_data(tenant_id, document_type, document_id, i18n=i18n)
+        from apps.kuaizhizao.services.document_action_policy.print_unaudited_gate import (
+            assert_allow_print_unaudited_or_raise,
+        )
+        from apps.kuaizhizao.services.document_action_policy.types import (
+            CAPABILITY_REASON_MESSAGES,
+        )
+
+        await assert_allow_print_unaudited_or_raise(
+            tenant_id,
+            document_data,
+            default_message=CAPABILITY_REASON_MESSAGES.get(
+                "document.print.unaudited_denied",
+                "未审核单据不可打印（系统参数已关闭未审核打印）",
+            ),
+        )
         try:
             from apps.kuaizhizao.services.print_template_presets import (
                 upgrade_print_numeric_column_precision,
@@ -1434,16 +1456,16 @@ class DocumentPrintService:
                 CAPABILITY_REASON_MESSAGES,
             )
 
-            require_audit_before_print = (
-                await BusinessConfigService().get_sales_require_audit_before_print(tenant_id)
+            allow_print_unaudited = await BusinessConfigService().get_allow_print_unaudited(
+                tenant_id
             )
             if not _sales_order_print_allowed(
-                document, require_audit_before_print=require_audit_before_print
+                document, allow_print_unaudited=allow_print_unaudited
             ):
                 raise BusinessLogicError(
                     CAPABILITY_REASON_MESSAGES.get(
-                        "sales_order.print.requires_audit",
-                        "已开启「打印须审核」，未审核通过的销售订单不可打印",
+                        "document.print.unaudited_denied",
+                        "未审核单据不可打印（系统参数已关闭未审核打印）",
                     )
                 )
             return await self._format_sales_order_data(document, loc)
@@ -1509,14 +1531,23 @@ class DocumentPrintService:
             audit_required = await BusinessConfigService().check_audit_required(
                 tenant_id, "quotation"
             )
-            require_audit_before_print = (
-                await BusinessConfigService().get_sales_require_audit_before_print(tenant_id)
+            allow_print_unaudited = await BusinessConfigService().get_allow_print_unaudited(
+                tenant_id
             )
-            print_cap = derive_quotation_capabilities(
+            from apps.kuaizhizao.services.document_action_policy.print_unaudited_gate import (
+                apply_print_unaudited_gate_to_capabilities,
+            )
+
+            caps = derive_quotation_capabilities(
                 document,
                 audit_required=audit_required,
-                require_audit_before_print=require_audit_before_print,
-            ).print_formal
+            )
+            caps = apply_print_unaudited_gate_to_capabilities(
+                caps,
+                document,
+                allow_print_unaudited=allow_print_unaudited,
+            )
+            print_cap = caps.print_formal
             if not print_cap.allowed:
                 raise BusinessLogicError(
                     CAPABILITY_REASON_MESSAGES.get(
@@ -2840,6 +2871,7 @@ class DocumentPrintService:
             "total_amount": fmt_amount(order.total_amount),
             "status": i18n.document_status(order.status),
             "status_code": order.status,
+            "review_status": getattr(order, "review_status", None) or "",
             "created_at": to_api_isoformat(order.created_at) if order.created_at else None,
             "salesman_name": getattr(order, "salesman_name", None),
             "reviewer_name": await self._resolve_print_reviewer_name(

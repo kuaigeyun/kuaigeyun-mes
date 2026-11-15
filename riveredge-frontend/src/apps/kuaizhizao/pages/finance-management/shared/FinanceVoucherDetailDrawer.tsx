@@ -17,6 +17,7 @@ import {
 import { UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
 import { alignDescriptionColumns } from '../../sales-management/shared/documentFieldAlignment';
 import { getFinanceVoucherLifecycle } from '../../../utils/financeLifecycle';
+import { formatPayeeAccountFields } from '../../../utils/partnerPayeeAccounts';
 import {
   formatPaymentMethod,
   formatPaymentSettlementType,
@@ -178,6 +179,19 @@ export const FinanceVoucherDetailDrawer: React.FC<FinanceVoucherDetailDrawerProp
                 key: 'bank_account_note',
                 render: (_: unknown, row: FinanceVoucherDetail) => row.bank_account || '—',
               } as ProDescriptionsItemProps<FinanceVoucherDetail>,
+              {
+                title: t('app.kuaicaiwu.receipt.counterpartyAccountPick'),
+                dataIndex: 'counterparty_account_name',
+                render: (_: unknown, row: FinanceVoucherDetail) => {
+                  const r = row as ReceiptVoucher;
+                  const text = formatPayeeAccountFields(
+                    r.counterparty_account_name,
+                    r.counterparty_bank_name,
+                    r.counterparty_bank_account,
+                  );
+                  return text || '—';
+                },
+              } as ProDescriptionsItemProps<FinanceVoucherDetail>,
             ]),
         ...(!isReceipt
           ? [
@@ -192,22 +206,17 @@ export const FinanceVoucherDetailDrawer: React.FC<FinanceVoucherDetailDrawerProp
                   ]
                 : [
                     {
-                      title: t('app.kuaicaiwu.payment.counterpartyAccountName'),
+                      title: t('app.kuaicaiwu.payment.counterpartyAccountPick'),
                       dataIndex: 'counterparty_account_name',
-                      render: (_: unknown, row: FinanceVoucherDetail) =>
-                        (row as PaymentVoucher).counterparty_account_name || '—',
-                    } as ProDescriptionsItemProps<FinanceVoucherDetail>,
-                    {
-                      title: t('app.kuaicaiwu.payment.counterpartyBankName'),
-                      dataIndex: 'counterparty_bank_name',
-                      render: (_: unknown, row: FinanceVoucherDetail) =>
-                        (row as PaymentVoucher).counterparty_bank_name || '—',
-                    } as ProDescriptionsItemProps<FinanceVoucherDetail>,
-                    {
-                      title: t('app.kuaicaiwu.payment.counterpartyBankAccount'),
-                      dataIndex: 'counterparty_bank_account',
-                      render: (_: unknown, row: FinanceVoucherDetail) =>
-                        (row as PaymentVoucher).counterparty_bank_account || '—',
+                      render: (_: unknown, row: FinanceVoucherDetail) => {
+                        const p = row as PaymentVoucher;
+                        const text = formatPayeeAccountFields(
+                          p.counterparty_account_name,
+                          p.counterparty_bank_name,
+                          p.counterparty_bank_account,
+                        );
+                        return text || '—';
+                      },
                     } as ProDescriptionsItemProps<FinanceVoucherDetail>,
                   ]),
             ]

@@ -34,6 +34,7 @@ export {
   pagePullCandidates,
   paginatePullRows,
 } from './pullScope';
+export { buildPullQueryCurrentStockColumn } from './pullQueryCurrentStockColumn.tsx';
 export {
   isPullOpenLineRowDisabled,
   isPullOpenLineSelectable,

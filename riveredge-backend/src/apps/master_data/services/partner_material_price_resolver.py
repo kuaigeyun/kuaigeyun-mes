@@ -69,7 +69,7 @@ class PartnerMaterialPriceResolver:
 
         for step in order:
             if step == "recent":
-                recent = await cls._resolve_recent(
+                recent, recent_tax = await cls._resolve_recent(
                     tenant_id, side, partner_id, material_id
                 )
                 if recent is not None and recent > 0:
@@ -77,6 +77,7 @@ class PartnerMaterialPriceResolver:
                         PartnerMaterialPriceResult(
                             found=True,
                             unit_price=recent,
+                            tax_rate=recent_tax,
                             price_source="recent",
                         )
                     )
@@ -153,11 +154,13 @@ class PartnerMaterialPriceResolver:
         side: Side,
         partner_id: int,
         material_id: int,
-    ) -> Optional[Decimal]:
+    ) -> tuple[Optional[Decimal], Optional[Decimal]]:
+        """返回 (未税单价, 税率%)。采购订单行单价已是未税。"""
         if side == "sales":
-            return await cls._trend.get_latest_sales_unit_price(
+            return await cls._trend.get_latest_sales_exclusive_unit_price(
                 tenant_id, material_id, partner_id
             )
-        return await cls._trend.get_latest_purchase_unit_price(
+        price = await cls._trend.get_latest_purchase_unit_price(
             tenant_id, material_id, partner_id
         )
+        return price, None

@@ -44,6 +44,10 @@ import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { pullPaymentApplicationFromReconciliation } from '../../../services/payment-application';
 import { purchaseInvoiceService } from '../../../services/finance/purchase-invoice';
 import { salesInvoiceService } from '../../../services/finance/sales-invoice';
+import {
+  collectStatementInvoiceLines,
+  invoiceSourceDocTypeForMode,
+} from '../../../utils/partnerStatementInvoicePull';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 
@@ -51,22 +55,19 @@ const PS = 'app.kuaicaiwu.partnerStatement';
 const PARTNER_STATEMENT_RESOURCE = 'kuaicaiwu:partner-statement';
 const PARTNER_STATEMENT_ENTITY = 'partner_statement';
 
-function collectSalesDeliveryStatementLines(lines: PartnerStatementLine[]): PartnerStatementLine[] {
-  return lines.filter((ln) => {
-    if (String(ln.doc_type || '').trim() !== '销售出库') return false;
-    if (ln.doc_id == null) return false;
-      if (Number(ln.tree_level ?? 0) > 0) return false;
-    return Number(ln.statement_amount ?? ln.debit ?? 0) > 0;
-  });
+function collectPayableStatementLines(lines: PartnerStatementLine[]): PartnerStatementLine[] {
+  return collectStatementInvoiceLines(lines, 'Supplier', 'immediate');
 }
 
-function collectPayableStatementLines(lines: PartnerStatementLine[]): PartnerStatementLine[] {
-  return lines.filter((ln) => {
-    if (String(ln.doc_type || '').trim() !== '应付单') return false;
-    if (ln.doc_id == null) return false;
-    if (Number(ln.tree_level ?? 0) > 0) return false;
-    return Number(ln.statement_amount ?? ln.debit ?? 0) > 0;
-  });
+function statementInvoiceEmptyMessageKey(
+  partnerType: string,
+  ledgerPostingMode?: string | null,
+): string {
+  const docType = invoiceSourceDocTypeForMode(partnerType, ledgerPostingMode);
+  if (docType === '销售出库') return `${PS}.detail.pushSelectDelivery`;
+  if (docType === '应收单') return `${PS}.detail.pushSelectReceivable`;
+  if (docType === '采购入库') return `${PS}.detail.pushSelectPurchaseReceipt`;
+  return `${PS}.detail.pushSelectPayable`;
 }
 
 function linePushAmount(ln: PartnerStatementLine): number {
@@ -409,17 +410,24 @@ const PartnerStatementDetailPage: React.FC = () => {
       message.warning(t(`${PS}.detail.pushNeedConfirmed`));
       return;
     }
-    const payableLines = collectPayableStatementLines(localLines);
-    if (!payableLines.length) {
-      message.warning(t(`${PS}.detail.pushSelectPayable`));
+    const invoiceLines = collectStatementInvoiceLines(
+      localLines,
+      data.partner_type,
+      data.ledger_posting_mode,
+    );
+    if (!invoiceLines.length) {
+      message.warning(t(statementInvoiceEmptyMessageKey(data.partner_type, data.ledger_posting_mode)));
       return;
     }
+    const byInvoice = data.ledger_posting_mode === 'by_invoice';
     setPushingInvoice(true);
     try {
       const sources: MergeFinanceSourceRow[] = [];
-      for (const ln of payableLines) {
-        const payableId = Number(ln.doc_id);
-        const preview = await purchaseInvoiceService.previewPullFromPayable(payableId);
+      for (const ln of invoiceLines) {
+        const sourceId = Number(ln.doc_id);
+        const preview = byInvoice
+          ? await purchaseInvoiceService.previewPullFromPurchaseReceipt(sourceId)
+          : await purchaseInvoiceService.previewPullFromPayable(sourceId);
         if (preview.has_blocking_issues) {
           continue;
         }
@@ -428,8 +436,8 @@ const PartnerStatementDetailPage: React.FC = () => {
         const amount = Math.min(stmtAmt, pushable > 0 ? pushable : stmtAmt);
         if (!(amount > 0)) continue;
         sources.push({
-          id: payableId,
-          code: String(ln.doc_code || payableId),
+          id: sourceId,
+          code: String(ln.doc_code || sourceId),
           partnerId: Number(data.partner_id),
           partnerName: String(data.partner_name || ''),
           availableAmount: amount,
@@ -460,17 +468,24 @@ const PartnerStatementDetailPage: React.FC = () => {
       message.warning(t(`${PS}.detail.pushNeedConfirmed`));
       return;
     }
-    const deliveryLines = collectSalesDeliveryStatementLines(localLines);
-    if (!deliveryLines.length) {
-      message.warning(t(`${PS}.detail.pushSelectDelivery`));
+    const invoiceLines = collectStatementInvoiceLines(
+      localLines,
+      data.partner_type,
+      data.ledger_posting_mode,
+    );
+    if (!invoiceLines.length) {
+      message.warning(t(statementInvoiceEmptyMessageKey(data.partner_type, data.ledger_posting_mode)));
       return;
     }
+    const byInvoice = data.ledger_posting_mode === 'by_invoice';
     setPushingSalesInvoice(true);
     try {
       const sources: MergeFinanceSourceRow[] = [];
-      for (const ln of deliveryLines) {
-        const deliveryId = Number(ln.doc_id);
-        const preview = await salesInvoiceService.previewPullFromSalesDelivery(deliveryId);
+      for (const ln of invoiceLines) {
+        const sourceId = Number(ln.doc_id);
+        const preview = byInvoice
+          ? await salesInvoiceService.previewPullFromSalesDelivery(sourceId)
+          : await salesInvoiceService.previewPullFromReceivable(sourceId);
         if (preview.has_blocking_issues) {
           continue;
         }
@@ -479,8 +494,8 @@ const PartnerStatementDetailPage: React.FC = () => {
         const amount = Math.min(stmtAmt, pushable > 0 ? pushable : stmtAmt);
         if (!(amount > 0)) continue;
         sources.push({
-          id: deliveryId,
-          code: String(ln.doc_code || deliveryId),
+          id: sourceId,
+          code: String(ln.doc_code || sourceId),
           partnerId: Number(data.partner_id),
           partnerName: String(data.partner_name || ''),
           availableAmount: amount,

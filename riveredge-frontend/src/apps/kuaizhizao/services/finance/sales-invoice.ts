@@ -21,12 +21,22 @@ export type SalesInvoicePullPreview = DocumentPushPreview & {
 export type SalesInvoicePullCandidate = {
   id: number;
   code: string;
+  doc_code?: string;
   order_code?: string;
   delivery_code?: string;
+  receivable_code?: string;
+  statement_code?: string;
   customer_name?: string;
+  customer_id?: number;
   source_status?: string;
   source_date?: string;
   amount?: number;
+  closing_balance?: number;
+  invoiceable_amount?: number;
+  invoiced_amount?: number;
+  delivery_ids?: number[];
+  receivable_ids?: number[];
+  ledger_posting_mode?: 'immediate' | 'by_invoice' | string;
   capabilities?: { pull_sales_invoice?: { allowed?: boolean; reason?: string } };
 };
 
@@ -61,6 +71,11 @@ export const salesInvoiceService = {
   listReceivablePullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: SalesInvoicePullCandidate[]; total: number; success: boolean }>(
       '/apps/kuaizhizao/sales-invoices/pull-candidates/receivables',
+      { method: 'GET', params },
+    ),
+  listPartnerStatementPullCandidates: async (params?: FinancePullCandidateListParams) =>
+    apiRequest<{ data: SalesInvoicePullCandidate[]; total: number; success: boolean }>(
+      '/apps/kuaizhizao/sales-invoices/pull-candidates/partner-statements',
       { method: 'GET', params },
     ),
   previewPullFromReceivable: async (receivableId: number) =>

@@ -258,7 +258,7 @@ const InstallExecutionPage: React.FC = () => {
 
   const pullFromSalesOrderQuery = useUniPullQuery<PullSalesOrderCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     loadData: async ({ keyword, page, pageSize }) => {
       try {
         const res = await listSalesOrders({
@@ -291,13 +291,15 @@ const InstallExecutionPage: React.FC = () => {
       }
     },
     onConfirm: async (keys) => {
-      const selectedId = Number(keys[0]);
-      if (!selectedId || selectedId <= 0) {
+      const selectedIds = keys.map((k) => Number(k)).filter((id) => id > 0);
+      if (!selectedIds.length) {
         messageApi.warning(t('app.kuaizhizao.afterSalesTicket.selectSalesOrder'));
         return;
       }
       try {
-        await installExecutionApi.pullFromSalesOrder({ sales_order_id: selectedId });
+        for (const selectedId of selectedIds) {
+          await installExecutionApi.pullFromSalesOrder({ sales_order_id: selectedId });
+        }
         messageApi.success(t('app.kuaizhizao.installExecution.pullSuccess'));
         pullFromSalesOrderQuery.closeModal();
         reload();
@@ -309,7 +311,7 @@ const InstallExecutionPage: React.FC = () => {
 
   const pullFromSalesDeliveryQuery = useUniPullQuery<PullSalesDeliveryCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     loadData: async ({ keyword, page, pageSize }) => {
       try {
         const res = await warehouseApi.salesDelivery.list({
@@ -341,13 +343,15 @@ const InstallExecutionPage: React.FC = () => {
       }
     },
     onConfirm: async (keys) => {
-      const selectedId = Number(keys[0]);
-      if (!selectedId || selectedId <= 0) {
+      const selectedIds = keys.map((k) => Number(k)).filter((id) => id > 0);
+      if (!selectedIds.length) {
         messageApi.warning(t('app.kuaizhizao.afterSalesTicket.selectSalesDelivery'));
         return;
       }
       try {
-        await installExecutionApi.pullFromSalesDelivery({ sales_delivery_id: selectedId });
+        for (const selectedId of selectedIds) {
+          await installExecutionApi.pullFromSalesDelivery({ sales_delivery_id: selectedId });
+        }
         messageApi.success(t('app.kuaizhizao.installExecution.pullSuccess'));
         pullFromSalesDeliveryQuery.closeModal();
         reload();

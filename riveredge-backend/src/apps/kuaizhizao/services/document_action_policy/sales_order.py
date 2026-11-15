@@ -148,7 +148,6 @@ def derive_sales_order_capabilities(
     has_purchasable_remaining: bool = False,
     require_purchase_requisition: bool = False,
     require_shipment_notice_before_delivery: bool = False,
-    require_audit_before_print: bool = False,
     has_prepayment_receipt: bool = False,
 ) -> SalesOrderCapabilities:
     status = getattr(order, "status", None)
@@ -234,11 +233,8 @@ def derive_sales_order_capabilities(
         "sales_order.reopen.not_closed" if not reopen_allowed else None,
     )
 
-    # print — 默认无业务态限制；开启「打印须审核」后仅审核通过可打
-    if require_audit_before_print and not _is_review_approved(review_status):
-        print_cap = _cap(False, "sales_order.print.requires_audit")
-    else:
-        print_cap = _cap(True)
+    # print — 默认无业务态限制；未审核禁打由 enricher / print_unaudited_gate 统一处理
+    print_cap = _cap(True)
 
     # withdraw_submit — 批量撤回提交
     withdraw_submit_allowed = False
@@ -511,7 +507,6 @@ def assert_sales_order_capability(
     has_purchasable_remaining: bool = False,
     require_purchase_requisition: bool = False,
     require_shipment_notice_before_delivery: bool = False,
-    require_audit_before_print: bool = False,
     has_prepayment_receipt: bool = False,
     review_submitted: Optional[bool] = None,
 ) -> None:
@@ -531,8 +526,17 @@ def assert_sales_order_capability(
         has_purchasable_remaining=has_purchasable_remaining,
         require_purchase_requisition=require_purchase_requisition,
         require_shipment_notice_before_delivery=require_shipment_notice_before_delivery,
-        require_audit_before_print=require_audit_before_print,
         has_prepayment_receipt=has_prepayment_receipt,
+    )
+    from apps.kuaizhizao.services.document_action_policy.print_unaudited_gate import (
+        apply_print_unaudited_gate_to_capabilities,
+    )
+    from infra.services.business_config_service import peek_allow_print_unaudited
+
+    tenant_id = int(getattr(order, "tenant_id", 0) or 0)
+    allow_print = peek_allow_print_unaudited(tenant_id) if tenant_id else True
+    caps = apply_print_unaudited_gate_to_capabilities(
+        caps, order, allow_print_unaudited=allow_print
     )
     cap_map = {
         "update": caps.update,

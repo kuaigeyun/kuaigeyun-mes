@@ -23,9 +23,19 @@ def test_material_defaults_purchase_tier():
 def test_material_defaults_sales_tier():
     defaults = {
         "salePriceMethod": "tier",
+        "defaultSalePriceType": "tax_exclusive",
         "sales": {"tierPrices": [{"minQuantity": 1, "unitPrice": "12.5"}]},
     }
     assert resolve_material_default_unit_price(defaults, "sales", Decimal("3")) == Decimal("12.5")
+
+
+def test_material_defaults_sales_inclusive_strips_to_exclusive():
+    defaults = {
+        "defaultSalePriceType": "tax_inclusive",
+        "defaultTaxRate": 13,
+        "defaultSalePrice": "113",
+    }
+    assert resolve_material_default_unit_price(defaults, "sales", None) == Decimal("100.0000")
 
 
 def test_material_defaults_tier_skipped_without_quantity():

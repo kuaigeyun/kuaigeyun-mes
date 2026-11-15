@@ -361,6 +361,9 @@ class DocumentPushPullService:
         )
         from decimal import Decimal
         from apps.master_data.models.material import Material
+        from core.utils.timezone_utils import resolve_business_datetime, to_site_date
+
+        site_today = to_site_date(resolve_business_datetime())
 
         selected_ids: Optional[set] = None
         if selected_item_ids is not None:
@@ -510,12 +513,8 @@ class DocumentPushPullService:
                 line_required_date = (
                     date_override_by_material.get(mid)
                     or date_override_by_item.get(int(item.id))
-                    or item.procurement_completion_date
+                    or site_today
                 )
-                if line_required_date is None:
-                    raise BusinessLogicError(
-                        f"物料 {material_code or mid} 缺少要求到货日期，请确认后再创建"
-                    )
 
                 suggested_unit_price = await resolve_material_purchase_line_unit_price_async(
                     tenant_id=tenant_id,

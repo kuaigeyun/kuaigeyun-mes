@@ -14,6 +14,7 @@ import { App, Button, Space, Table, Input, InputNumber, Row, Col, Form as AntFor
 import { PlusOutlined, DeleteOutlined, EditOutlined, AppstoreAddOutlined, ImportOutlined, ArrowLeftOutlined, PrinterOutlined, ArrowDownOutlined } from '@ant-design/icons'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab'
+import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview'
 import { useTranslation } from 'react-i18next'
 import { useNumericPrecisionPlaces } from '../../../../../hooks/useNumericPrecision'
 import { useCustomFields } from '../../../../../hooks/useCustomFields'
@@ -94,6 +95,7 @@ import { MarkerTag } from '../../../../../constants/statusBadges'
 import { UniMaterialSelect } from '../../../../../components/uni-material-select'
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker'
 import { ThemedSegmented } from '../../../../../components/themed-segmented'
+import { ProductScopeColumnTitle } from '../shared/ProductScopeColumnTitle'
 import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit'
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity'
 import { UniTableDetail } from '../../../../../components/uni-table-detail'
@@ -273,6 +275,13 @@ export default function SalesForecastsPage() {
   const [pushSelectedItemIds, setPushSelectedItemIds] = useState<number[]>([])
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const leaveSalesForecastFormPage = useLeaveFormTab(SALES_FORECAST_LIST_PATH);
+
+  const { runAfterPersist: runSalesForecastSaveAndAudit, initiatorModal: salesForecastInitiatorModal } =
+    useDocumentFormCommitAndSubmitReview({
+      entityType: 'sales_forecast',
+      entityLabel: t('app.kuaizhizao.salesForecast.title'),
+      commit: submitSalesForecast,
+    });
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false)
   const [productScope, setProductScope] = useState<'make' | 'all'>('make')
   const [importModalVisible, setImportModalVisible] = useState(false)
@@ -389,18 +398,11 @@ export default function SalesForecastsPage() {
   )
   const materialSourceType = productScope === 'make' ? 'Make' : undefined
   const productColumnTitle = (
-    <Space size={8} align="center">
-      <span>{t('app.kuaizhizao.salesForecast.material')}</span>
-      <ThemedSegmented
-        size="small"
-        value={productScope}
-        options={[
-          { label: t('app.kuaizhizao.sales.common.productScopeMake'), value: 'make' },
-          { label: t('app.kuaizhizao.sales.common.productScopeAll'), value: 'all' },
-        ]}
-        onChange={(val) => setProductScope((val as 'make' | 'all') ?? 'make')}
-      />
-    </Space>
+    <ProductScopeColumnTitle
+      productScope={productScope}
+      onProductScopeChange={setProductScope}
+      titleKey="app.kuaizhizao.salesForecast.material"
+    />
   )
 
   const [matrixModalVisible, setMatrixModalVisible] = useState(false)
@@ -1045,14 +1047,14 @@ export default function SalesForecastsPage() {
           messageApi.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'))
         }
         if (commit) {
-          await submitSalesForecast(recordId)
+          const { completed } = await runSalesForecastSaveAndAudit(recordId)
+          if (!completed) {
+            return
+          }
+        } else {
+          messageApi.success(t('app.kuaizhizao.salesForecast.draftSaved'))
         }
       }
-      messageApi.success(
-        commit
-          ? t('app.kuaizhizao.salesForecast.committed')
-          : t('app.kuaizhizao.salesForecast.draftSaved'),
-      )
       setPreviewCode(null)
       setEffectiveRuleCode(null)
       setEffectiveAutoGen(null)
@@ -2263,6 +2265,7 @@ export default function SalesForecastsPage() {
               </ProForm>
             </div>
         </DocumentFormPageLayout>
+        {salesForecastInitiatorModal}
         {forecastFormSecondaryModals}
       </>
     );

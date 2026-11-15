@@ -131,8 +131,26 @@ from core.services.approval.audit_flow_viewer_gate import (
 T = TypeVar("T")
 
 
-def _attach_capabilities_to_response(response: T, caps: Any) -> T:
+def _attach_capabilities_to_response(
+    response: T,
+    caps: Any,
+    *,
+    print_gate_record: Any | None = None,
+    allow_print_unaudited: bool | None = None,
+) -> T:
     """写入 capabilities，并按 capabilities 裁剪 audit.allowed_actions。"""
+    from apps.kuaizhizao.services.document_action_policy.print_unaudited_gate import (
+        apply_print_unaudited_gate_to_capabilities,
+        resolve_allow_print_unaudited_for_attach,
+    )
+
+    gate_record = print_gate_record if print_gate_record is not None else response
+    allow = resolve_allow_print_unaudited_for_attach(
+        gate_record, explicit=allow_print_unaudited
+    )
+    caps = apply_print_unaudited_gate_to_capabilities(
+        caps, gate_record, allow_print_unaudited=allow
+    )
     audit = getattr(response, "audit", None)
     if audit is None and isinstance(response, dict):
         audit = response.get("audit")
@@ -362,8 +380,8 @@ async def _quotation_audit_required(tenant_id: int) -> bool:
     return await BusinessConfigService().check_audit_required(tenant_id, "quotation")
 
 
-async def _sales_require_audit_before_print(tenant_id: int) -> bool:
-    return await BusinessConfigService().get_sales_require_audit_before_print(tenant_id)
+async def _allow_print_unaudited(tenant_id: int) -> bool:
+    return await BusinessConfigService().get_allow_print_unaudited(tenant_id)
 
 
 async def enrich_quotation_capabilities_on_model(
@@ -375,18 +393,19 @@ async def enrich_quotation_capabilities_on_model(
     contract_downstream_missing: bool = False,
     sales_review_downstream_missing: bool = False,
 ) -> T:
+    await _allow_print_unaudited(tenant_id)
     audit_required = await _quotation_audit_required(tenant_id)
-    require_audit_before_print = await _sales_require_audit_before_print(tenant_id)
     caps = derive_quotation_capabilities(
         quotation_model,
         audit_required=audit_required,
-        require_audit_before_print=require_audit_before_print,
         conversion_downstream_missing=conversion_downstream_missing,
         contract_downstream_missing=contract_downstream_missing,
         sales_review_downstream_missing=sales_review_downstream_missing,
     )
     if hasattr(response, "model_copy"):
-        return _attach_capabilities_to_response(response, caps)
+        return _attach_capabilities_to_response(
+            response, caps, print_gate_record=quotation_model
+        )
     return response
 
 
@@ -399,8 +418,8 @@ async def enrich_quotation_list_capabilities(
     contract_downstream_missing_by_id: Optional[dict[int, bool]] = None,
     sales_review_downstream_missing_by_id: Optional[dict[int, bool]] = None,
 ) -> List[T]:
+    await _allow_print_unaudited(tenant_id)
     audit_required = await _quotation_audit_required(tenant_id)
-    require_audit_before_print = await _sales_require_audit_before_print(tenant_id)
     missing_map = conversion_downstream_missing_by_id or {}
     contract_missing_map = contract_downstream_missing_by_id or {}
     review_missing_map = sales_review_downstream_missing_by_id or {}
@@ -410,13 +429,16 @@ async def enrich_quotation_list_capabilities(
         caps = derive_quotation_capabilities(
             q_model,
             audit_required=audit_required,
-            require_audit_before_print=require_audit_before_print,
             conversion_downstream_missing=missing_map.get(qid, False),
             contract_downstream_missing=contract_missing_map.get(qid, False),
             sales_review_downstream_missing=review_missing_map.get(qid, False),
         )
         if hasattr(resp, "model_copy"):
-            out.append(_attach_capabilities_to_response(resp, caps))
+            out.append(
+                _attach_capabilities_to_response(
+                    resp, caps, print_gate_record=q_model
+                )
+            )
         else:
             out.append(resp)
     return out
@@ -426,7 +448,6 @@ def get_quotation_capabilities_from_record(
     quotation: Any,
     *,
     audit_required: bool,
-    require_audit_before_print: bool = False,
     conversion_downstream_missing: bool = False,
     contract_downstream_missing: bool = False,
     sales_review_downstream_missing: bool = False,
@@ -434,7 +455,6 @@ def get_quotation_capabilities_from_record(
     return derive_quotation_capabilities(
         quotation,
         audit_required=audit_required,
-        require_audit_before_print=require_audit_before_print,
         conversion_downstream_missing=conversion_downstream_missing,
         contract_downstream_missing=contract_downstream_missing,
         sales_review_downstream_missing=sales_review_downstream_missing,
@@ -459,7 +479,6 @@ def enrich_sales_order_capabilities_on_response(
     has_purchasable_remaining: bool = False,
     require_purchase_requisition: bool = False,
     require_shipment_notice_before_delivery: bool = False,
-    require_audit_before_print: bool = False,
     has_prepayment_receipt: bool = False,
 ) -> T:
     caps = derive_sales_order_capabilities(
@@ -478,11 +497,12 @@ def enrich_sales_order_capabilities_on_response(
         has_purchasable_remaining=has_purchasable_remaining,
         require_purchase_requisition=require_purchase_requisition,
         require_shipment_notice_before_delivery=require_shipment_notice_before_delivery,
-        require_audit_before_print=require_audit_before_print,
         has_prepayment_receipt=has_prepayment_receipt,
     )
     if hasattr(response, "model_copy"):
-        return _attach_capabilities_to_response(response, caps)
+        return _attach_capabilities_to_response(
+            response, caps, print_gate_record=order_model
+        )
     return response
 
 
@@ -501,7 +521,6 @@ def enrich_sales_order_list_capabilities(
     has_downstream_documents_by_id: Optional[dict[int, bool]] = None,
     has_remaining_invoice_amount_by_id: Optional[dict[int, bool]] = None,
     has_prepayment_receipt_by_id: Optional[dict[int, bool]] = None,
-    require_audit_before_print: bool = False,
     review_submitted_by_id: Optional[dict[int, bool]] = None,
 ) -> List[T]:
     pushed_map = pushed_to_computation_by_id or {}
@@ -533,10 +552,13 @@ def enrich_sales_order_list_capabilities(
             has_downstream_documents=downstream_map.get(oid, False),
             has_remaining_invoice_amount=invoice_remainder_map.get(oid, True),
             has_prepayment_receipt=prepay_map.get(oid, False),
-            require_audit_before_print=require_audit_before_print,
         )
         if hasattr(resp, "model_copy"):
-            out.append(_attach_capabilities_to_response(resp, caps))
+            out.append(
+                _attach_capabilities_to_response(
+                    resp, caps, print_gate_record=order_model
+                )
+            )
         else:
             out.append(resp)
     return out
@@ -555,7 +577,6 @@ def get_sales_order_capabilities_from_record(
     has_existing_delivery_project: bool = False,
     has_downstream_documents: bool = False,
     has_remaining_invoice_amount: bool = True,
-    require_audit_before_print: bool = False,
     has_prepayment_receipt: bool = False,
 ) -> SalesOrderCapabilities:
     return derive_sales_order_capabilities(
@@ -570,7 +591,6 @@ def get_sales_order_capabilities_from_record(
         has_existing_delivery_project=has_existing_delivery_project,
         has_downstream_documents=has_downstream_documents,
         has_remaining_invoice_amount=has_remaining_invoice_amount,
-        require_audit_before_print=require_audit_before_print,
         has_prepayment_receipt=has_prepayment_receipt,
     )
 
@@ -996,7 +1016,9 @@ def enrich_purchase_requisition_capabilities_on_response(
         review_submitted=review_submitted,
     )
     if hasattr(response, "model_copy"):
-        return _attach_capabilities_to_response(response, caps)
+        return _attach_capabilities_to_response(
+            response, caps, print_gate_record=req
+        )
     return response
 
 
@@ -1005,6 +1027,7 @@ async def enrich_purchase_requisition_detail_capabilities(
     req: Any,
     response: T,
 ) -> T:
+    await _allow_print_unaudited(tenant_id)
     has_linked = await purchase_requisition_has_linked_purchase_order(
         tenant_id, int(req.id)
     )
@@ -1024,6 +1047,7 @@ async def enrich_purchase_requisition_list_capabilities(
     reqs: List[Any],
     responses: List[T],
 ) -> List[T]:
+    await _allow_print_unaudited(tenant_id)
     req_ids = [int(getattr(r, "id", 0) or 0) for r in reqs]
     linked_map = await purchase_requisition_linked_po_by_ids(tenant_id, req_ids)
     review_submitted_map = await batch_review_submitted_for_documents(
@@ -1038,7 +1062,11 @@ async def enrich_purchase_requisition_list_capabilities(
             review_submitted=review_submitted_map.get(rid),
         )
         if hasattr(resp, "model_copy"):
-            out.append(_attach_capabilities_to_response(resp, caps))
+            out.append(
+                _attach_capabilities_to_response(
+                    resp, caps, print_gate_record=req_model
+                )
+            )
         else:
             out.append(resp)
     return out
@@ -1366,7 +1394,9 @@ def enrich_purchase_order_capabilities_on_response(
         prepayment_application_remaining=prepayment_application_remaining,
     )
     if hasattr(response, "model_copy"):
-        return _attach_capabilities_to_response(response, caps)
+        return _attach_capabilities_to_response(
+            response, caps, print_gate_record=order
+        )
     return response
 
 
@@ -1377,6 +1407,7 @@ async def enrich_purchase_order_detail_capabilities(
     *,
     has_items: bool = True,
 ) -> T:
+    await _allow_print_unaudited(tenant_id)
     from apps.kuaizhizao.services.payment_application_pull_service import (
         PaymentApplicationPullService,
         compute_prepayment_application_remaining,
@@ -1445,6 +1476,7 @@ async def enrich_purchase_order_list_capabilities(
     *,
     has_items_by_id: Optional[dict[int, bool]] = None,
 ) -> List[T]:
+    await _allow_print_unaudited(tenant_id)
     from apps.kuaizhizao.services.payment_application_pull_service import (
         PaymentApplicationPullService,
         compute_prepayment_application_remaining,
@@ -1505,7 +1537,11 @@ async def enrich_purchase_order_list_capabilities(
             prepayment_application_remaining=prepay_remaining,
         )
         if hasattr(resp, "model_copy"):
-            out.append(_attach_capabilities_to_response(resp, caps))
+            out.append(
+                _attach_capabilities_to_response(
+                    resp, caps, print_gate_record=order_model
+                )
+            )
         else:
             out.append(resp)
     return out
@@ -2058,6 +2094,7 @@ async def enrich_nonconforming_ledger_list_capabilities(
     records: List[Any],
     responses: List[T],
 ) -> List[T]:
+    await _allow_print_unaudited(tenant_id)
     defect_ids = [int(getattr(r, "id", 0) or 0) for r in records]
     linked_map = await _linked_8d_report_by_defect_ids(tenant_id, defect_ids)
     out: List[T] = []

@@ -406,6 +406,38 @@ export interface SalesContractListParams extends Record<string, unknown> {
 
 
 
+export type SalesContractSalesOrderPullLine = {
+  id: number;
+  contract_id: number;
+  contract_code?: string;
+  contract_status?: string;
+  document_date?: string | null;
+  contract_date?: string | null;
+  customer_name?: string | null;
+  material_id?: number;
+  material_code?: string;
+  material_name?: string;
+  material_spec?: string | null;
+  unit?: string;
+  suggested_quantity?: number;
+  pushed_quantity?: number;
+  remaining_quantity?: number;
+  can_push?: boolean;
+};
+
+export async function listSalesContractSalesOrderPullLines(params: {
+  skip?: number;
+  limit?: number;
+  keyword?: string;
+  contract_id?: number;
+  pullable_only?: boolean;
+}): Promise<{ data: SalesContractSalesOrderPullLine[]; total: number }> {
+  return apiRequest(`${'/apps/kuaizhizao/sales-contracts'}/sales-order-pull-lines`, {
+    method: 'GET',
+    params,
+  });
+}
+
 const BASE = '/apps/kuaizhizao/sales-contracts';
 
 

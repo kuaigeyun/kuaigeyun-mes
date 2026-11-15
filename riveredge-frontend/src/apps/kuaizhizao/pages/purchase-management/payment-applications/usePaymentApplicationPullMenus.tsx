@@ -344,7 +344,7 @@ export function usePaymentApplicationPullMenus({ onCreated, onOpenPayablePull }:
 
   const pullFromStatementQuery = useUniPullQuery<PullRow>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (row) => !isPullable(row),
@@ -377,45 +377,54 @@ export function usePaymentApplicationPullMenus({ onCreated, onOpenPayablePull }:
       }
     },
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((r) => String(r.id) === String(keys[0]));
-      if (!selected?.id) {
+      const selectedRows = selectedPullRows(keys, rows);
+      if (!selectedRows.length) {
         messageApi.warning(t('common.required'));
         return;
       }
       try {
-        const stmt = await partnerStatementService.get(selected.id);
-        if (stmt.partner_type !== 'Supplier') {
-          messageApi.warning(t('app.kuaicaiwu.partnerStatement.detail.pushSupplierOnly'));
+        let lastCode = '';
+        let created = 0;
+        for (const selected of selectedRows) {
+          const stmt = await partnerStatementService.get(selected.id);
+          if (stmt.partner_type !== 'Supplier') {
+            messageApi.warning(t('app.kuaicaiwu.partnerStatement.detail.pushSupplierOnly'));
+            continue;
+          }
+          const lines = stmt.transaction_details?.lines || [];
+          const payableItems = lines
+            .filter(
+              (ln) =>
+                String(ln.doc_type || '').trim() === '应付单'
+                && ln.doc_id != null
+                && Number(ln.tree_level ?? 0) === 0
+                && Number(ln.statement_amount ?? ln.debit ?? 0) > 0,
+            )
+            .map((ln) => ({
+              doc_type: 'payable',
+              doc_id: Number(ln.doc_id),
+              amount: Number(
+                ln.statement_amount ?? ln.remaining_amount ?? ln.doc_amount ?? ln.debit ?? 0,
+              ),
+            }))
+            .filter((it) => it.amount > 0);
+          if (!payableItems.length) {
+            messageApi.warning(t('app.kuaicaiwu.partnerStatement.detail.pushSelectPayable'));
+            continue;
+          }
+          const app = await pullPaymentApplicationFromReconciliation({
+            supplierId: stmt.partner_id,
+            items: payableItems,
+          });
+          lastCode = app.applicationCode;
+          created += 1;
+        }
+        if (!created) {
           return;
         }
-        const lines = stmt.transaction_details?.lines || [];
-        const payableItems = lines
-          .filter(
-            (ln) =>
-              String(ln.doc_type || '').trim() === '应付单'
-              && ln.doc_id != null
-              && Number(ln.tree_level ?? 0) === 0
-              && Number(ln.statement_amount ?? ln.debit ?? 0) > 0,
-          )
-          .map((ln) => ({
-            doc_type: 'payable',
-            doc_id: Number(ln.doc_id),
-            amount: Number(
-              ln.statement_amount ?? ln.remaining_amount ?? ln.doc_amount ?? ln.debit ?? 0,
-            ),
-          }))
-          .filter((it) => it.amount > 0);
-        if (!payableItems.length) {
-          messageApi.warning(t('app.kuaicaiwu.partnerStatement.detail.pushSelectPayable'));
-          return;
-        }
-        const app = await pullPaymentApplicationFromReconciliation({
-          supplierId: stmt.partner_id,
-          items: payableItems,
-        });
         messageApi.success(
           t('app.kuaizhizao.paymentApplication.createFromSourceSuccess', {
-            code: app.applicationCode,
+            code: lastCode,
             source: pullFromStatementAction.sourceLabel,
           }),
         );
@@ -430,7 +439,7 @@ export function usePaymentApplicationPullMenus({ onCreated, onOpenPayablePull }:
 
   const pullFromExpenseQuery = useUniPullQuery<PullRow>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (row) => !isPullable(row),
@@ -461,45 +470,54 @@ export function usePaymentApplicationPullMenus({ onCreated, onOpenPayablePull }:
       }
     },
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((r) => String(r.id) === String(keys[0]));
-      if (!selected?.id) {
+      const selectedRows = selectedPullRows(keys, rows);
+      if (!selectedRows.length) {
         messageApi.warning(t('common.required'));
         return;
       }
       try {
-        const detail = (await otherExpenseService.get(selected.id)) as ExpenseWithFinance;
-        const payableId = Number(detail.payable_id || 0);
-        const supplierId = Number(detail.counterparty_id || 0);
-        if (!payableId || !supplierId) {
-          messageApi.warning(t('app.kuaizhizao.paymentApplication.otherExpenseNoPayable'));
+        let lastCode = '';
+        let created = 0;
+        for (const selected of selectedRows) {
+          const detail = (await otherExpenseService.get(selected.id)) as ExpenseWithFinance;
+          const payableId = Number(detail.payable_id || 0);
+          const supplierId = Number(detail.counterparty_id || 0);
+          if (!payableId || !supplierId) {
+            messageApi.warning(t('app.kuaizhizao.paymentApplication.otherExpenseNoPayable'));
+            continue;
+          }
+          const payables = await listPayablesForPaymentApplication(supplierId, { limit: 200 });
+          const match = (payables.data ?? []).find((row) => Number(row.payable_id) === payableId);
+          const amount = Number(match?.max_request_amount ?? detail.total_amount ?? 0);
+          if (!(amount > 0)) {
+            messageApi.warning(t('app.kuaizhizao.paymentApplication.otherExpenseNoOpenAmount'));
+            continue;
+          }
+          const app = await createPaymentApplication({
+            supplierId,
+            supplierName: String(detail.counterparty_name ?? selected.partnerName ?? ''),
+            items: [
+              {
+                sourceType: 'other_expense',
+                sourceId: selected.id,
+                sourceCode: selected.code,
+                payableId,
+                payableCode: String(detail.payable_code ?? match?.payable_code ?? ''),
+                lineKind: 'goods',
+                requestAmount: amount,
+                lineNo: 1,
+              },
+            ],
+          });
+          lastCode = app.applicationCode;
+          created += 1;
+        }
+        if (!created) {
           return;
         }
-        const payables = await listPayablesForPaymentApplication(supplierId, { limit: 200 });
-        const match = (payables.data ?? []).find((row) => Number(row.payable_id) === payableId);
-        const amount = Number(match?.max_request_amount ?? detail.total_amount ?? 0);
-        if (!(amount > 0)) {
-          messageApi.warning(t('app.kuaizhizao.paymentApplication.otherExpenseNoOpenAmount'));
-          return;
-        }
-        const app = await createPaymentApplication({
-          supplierId,
-          supplierName: String(detail.counterparty_name ?? selected.partnerName ?? ''),
-          items: [
-            {
-              sourceType: 'other_expense',
-              sourceId: selected.id,
-              sourceCode: selected.code,
-              payableId,
-              payableCode: String(detail.payable_code ?? match?.payable_code ?? ''),
-              lineKind: 'goods',
-              requestAmount: amount,
-              lineNo: 1,
-            },
-          ],
-        });
         messageApi.success(
           t('app.kuaizhizao.paymentApplication.createFromSourceSuccess', {
-            code: app.applicationCode,
+            code: lastCode,
             source: pullFromExpenseAction.sourceLabel,
           }),
         );

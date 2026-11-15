@@ -576,6 +576,33 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
         setHierarchyDepartmentOptions(hierarchyOptions);
         setDefaultHierarchyDepartmentUuid(requirements.default_hierarchy_department_uuid ?? null);
         setInitiatorSubmitOpen(true);
+      } else if (action === 'submit_review') {
+        setLoadingAction('submit_review');
+        try {
+          if (!adminOpen && !canSubmit) {
+            message.warning('您没有该操作权限，仅可查看审核流程');
+            return;
+          }
+          if (beforeAction) {
+            const blocked = await beforeAction(action, record);
+            if (blocked) {
+              message.error(blocked);
+              return;
+            }
+          }
+          const res = await doApiCall('submit_review', undefined, {});
+          if (res?.demand_synced) {
+            message.success('提交审核成功，已同步关联需求。');
+          } else {
+            message.success('提交审核成功');
+          }
+          onSuccess?.();
+        } catch (error: unknown) {
+          const errMsg = error instanceof Error ? error.message : String(error);
+          message.error(`提交审核失败: ${errMsg || '未知错误'}`);
+        } finally {
+          setLoadingAction(null);
+        }
       } else {
         openActionModal(action);
       }
@@ -585,7 +612,18 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
     } finally {
       setInitiatorLoading(false);
     }
-  }, [auditFeatureEnabled, resolvedEntityType, message, recordId]);
+  }, [
+    adminOpen,
+    auditFeatureEnabled,
+    resolvedEntityType,
+    message,
+    recordId,
+    canSubmit,
+    beforeAction,
+    record,
+    doApiCall,
+    onSuccess,
+  ]);
 
   const beginSubmit = useCallback(async () => {
     if (

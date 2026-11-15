@@ -64,7 +64,7 @@ function buildFallbackLifecycle(record: Record<string, unknown>): BackendLifecyc
       next_step_suggestions.push('撤回下达');
     }
     if (receiptOpen) next_step_suggestions.push('委外入库');
-    next_step_suggestions.push('开始执行');
+    next_step_suggestions.push('工序发料');
   } else if (stageName === '执行中') {
     next_step_suggestions = [];
     if (receiptOpen) next_step_suggestions.push('委外入库');

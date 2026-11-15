@@ -101,6 +101,8 @@ class WorkOrderOperation(BaseModel):
     # 工时信息
     standard_time = fields.DecimalField(max_digits=10, decimal_places=2, null=True, description="标准工时（小时/件）")
     setup_time = fields.DecimalField(max_digits=10, decimal_places=2, null=True, description="准备时间（小时）")
+    piece_rate = fields.DecimalField(max_digits=14, decimal_places=4, null=True, description="工价")
+    work_requirement = fields.TextField(null=True, description="作业要求")
 
     # 完成信息
     completed_quantity = fields.DecimalField(max_digits=14, decimal_places=4, default=0, description="已完成数量")

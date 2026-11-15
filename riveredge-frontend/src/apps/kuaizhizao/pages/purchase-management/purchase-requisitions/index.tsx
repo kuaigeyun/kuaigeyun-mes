@@ -59,6 +59,7 @@ import { SourceDocumentCode } from '../../../../../components/linked-document-co
 import { ListPageTemplate, DetailDrawerSection, DetailDrawerActions, MODAL_CONFIG, DocumentFormPageLayout, DocumentFormPageHeaderActions, DOCUMENT_DETAIL_PAGE_TITLE_STYLE } from '../../../../../components/layout-templates';
 import { setCustomPageTitle, removeCustomPageTitle } from '../../../../../utils/customPageTitle';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
 import { buildFutureDateShortcutFieldProps, FutureDatePicker } from '../../../../../utils/futureDatePickerShortcuts';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
@@ -154,10 +155,6 @@ import {
   PurchaseRequisitionDetailDrawer,
   PURCHASE_REQUISITION_WORKFLOW_PROPS,
 } from './components/PurchaseRequisitionDetailDrawer';
-import {
-  PurchaseRequisitionLineStockCell,
-  PurchaseRequisitionLineStockProvider,
-} from './components/PurchaseRequisitionLineStock';
 import { PurchaseRequisitionFormFieldSettings } from './components/PurchaseRequisitionFormFieldSettings';
 import { resolvePurchaseRequisitionFormFieldVisibility } from './purchaseRequisitionFormFieldPrefs';
 import {
@@ -629,6 +626,15 @@ const PurchaseRequisitionsPage: React.FC = () => {
     t,
   ]);
   const leavePurchaseRequisitionFormPage = useLeaveFormTab(PURCHASE_REQUISITION_LIST_PATH);
+
+  const {
+    runAfterPersist: runPurchaseRequisitionSaveAndAudit,
+    initiatorModal: purchaseRequisitionInitiatorModal,
+  } = useDocumentFormCommitAndSubmitReview({
+    entityType: 'purchase_request',
+    entityLabel: t('app.kuaizhizao.purchaseRequisition.entityName'),
+    commit: submitPurchaseRequisition,
+  });
   const [detailVisible, setDetailVisible] = useState(false);
   const [currentReq, setCurrentReq] = useState<PurchaseRequisition | null>(null);
   const [supplierList, setSupplierList] = useState<Array<{ id: number; code?: string; name: string }>>([]);
@@ -1726,8 +1732,13 @@ const PurchaseRequisitionsPage: React.FC = () => {
         submitAfterSaveRef.current = false;
         const wasEdit = editingId != null;
         try {
-          await submitPurchaseRequisition(requisitionId);
-          messageApi.success(t('app.kuaizhizao.purchaseRequisition.committed'));
+          const { completed } = await runPurchaseRequisitionSaveAndAudit(requisitionId);
+          if (!completed) {
+            if (!wasEdit) {
+              navigate(purchaseRequisitionEditPath(requisitionId), { replace: true });
+            }
+            return;
+          }
           finalizePurchaseRequisitionForm();
         } catch (submitErr: unknown) {
           const submitMessage =
@@ -2837,14 +2848,6 @@ const PurchaseRequisitionsPage: React.FC = () => {
       </DetailDrawerSection>
 
       <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
-        <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items !== curr?.items}>
-          {({ getFieldValue }) => {
-            const formItems = (getFieldValue('items') as Array<{ material_id?: number }>) ?? [];
-            const lineMaterialIds = formItems
-              .map((row) => Number(row?.material_id))
-              .filter((id) => Number.isFinite(id) && id > 0);
-            return (
-              <PurchaseRequisitionLineStockProvider materialIds={lineMaterialIds}>
         <UniTableDetail
           name="items"
           title={t('app.kuaizhizao.purchaseRequisition.form.itemsTitle')}
@@ -2960,24 +2963,6 @@ const PurchaseRequisitionsPage: React.FC = () => {
                               </AntForm.Item>
                             </>
                           );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
-                  {
-                    title: t('app.kuaizhizao.purchaseRequisition.form.totalStock'),
-                    dataIndex: '_warehouse_stock',
-                    width: 152,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item
-                        noStyle
-                        shouldUpdate={(prev: any, curr: any) =>
-                          prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-                        }
-                      >
-                        {({ getFieldValue }) => {
-                          const materialId = getFieldValue(['items', index, 'material_id']);
-                          return <PurchaseRequisitionLineStockCell materialId={materialId} />;
                         }}
                       </AntForm.Item>
                     ),
@@ -3115,10 +3100,6 @@ const PurchaseRequisitionsPage: React.FC = () => {
           initialValue={{ ...INITIAL_PR_FORM_ITEM_ROW }}
           tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
         />
-              </PurchaseRequisitionLineStockProvider>
-            );
-          }}
-        </AntForm.Item>
         <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('common.remark')} />
       </DetailDrawerSection>
 
@@ -3191,6 +3172,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
               </ProForm>
             </div>
         </DocumentFormPageLayout>
+        {purchaseRequisitionInitiatorModal}
         <UniMaterialBatchPicker
           open={materialPickerOpen}
           sourceType={materialPickSourceType}
@@ -3521,8 +3503,9 @@ const PurchaseRequisitionsPage: React.FC = () => {
               const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
               pullSourceComputationIdRef.current = next;
               setPullSourceComputationId(next);
-              pullFromComputationQuery.handleSelectedRowKeysChange([], []);
-              pullFromComputationQuery.handleSearchApply(pullFromComputationQuery.appliedKeyword);
+              pullFromComputationQuery.handleSearchApply(
+                pullFromComputationQuery.appliedKeyword,
+              );
             }}
           />
         )}

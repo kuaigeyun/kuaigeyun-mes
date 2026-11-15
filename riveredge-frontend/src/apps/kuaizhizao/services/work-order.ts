@@ -397,6 +397,12 @@ export const workOrderApi = {
   getKittingAnalysis: async (id: string) =>
     apiRequest(`/apps/kuaizhizao/work-orders/${id}/kitting-analysis`, { method: 'GET' }),
 
+  previewBomLines: async (data: Record<string, unknown>) =>
+    apiRequest<Array<Record<string, unknown>>>('/apps/kuaizhizao/work-orders/bom-lines/preview', {
+      method: 'POST',
+      data,
+    }),
+
   previewPushPurchaseRequisition: async (id: string | number) =>
     apiRequest<{
       work_order_id: number

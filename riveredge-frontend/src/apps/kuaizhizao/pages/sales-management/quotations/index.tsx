@@ -40,6 +40,7 @@ import {
 import { MarkerTag } from '../../../../../constants/statusBadges';
 import { renderDocumentLineMaterialsPreview } from '../shared/documentLineMaterialsPreview';
 import { ThemedSegmented } from '../../../../../components/themed-segmented';
+import { ProductScopeColumnTitle } from '../shared/ProductScopeColumnTitle';
 import {
   UniBatchButton,
   UniBatchMenuButton,
@@ -97,6 +98,7 @@ import {
   resolveMaterialForPricing,
   resolveOrderLineSalePrice,
   resolveSalesDocumentMaterialLinesPricing,
+  toFormUnitPriceFromExclusive,
 } from '../../../../master-data/utils/resolve-partner-material-price';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
 import { OrderLineVariantAttributesCell } from '../../../../master-data/components/OrderLineVariantAttributesCell';
@@ -240,6 +242,7 @@ import {
   TaxRateDetailCell,
 } from '../../../components/document-detail-table/documentDetailTable';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
 import { setCustomPageTitle, removeCustomPageTitle } from '../../../../../utils/customPageTitle';
 import {
   alignDescriptionColumns,
@@ -1037,18 +1040,7 @@ const QuotationsPage: React.FC = () => {
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
   const materialSourceType = productScope === 'make' ? 'Make' : undefined;
   const productColumnTitle = (
-    <Space size={8} align="center">
-      <span>{t('app.kuaizhizao.salesOrder.material')}</span>
-      <ThemedSegmented
-        size="small"
-        value={productScope}
-        options={[
-          { label: t('app.kuaizhizao.sales.common.productScopeMake'), value: 'make' },
-          { label: t('app.kuaizhizao.sales.common.productScopeAll'), value: 'all' },
-        ]}
-        onChange={(val) => setProductScope((val as 'make' | 'all') ?? 'make')}
-      />
-    </Space>
+    <ProductScopeColumnTitle productScope={productScope} onProductScopeChange={setProductScope} />
   );
 
   /** 发货方式字典选项（数据字典 SHIPPING_METHOD） */
@@ -1066,6 +1058,13 @@ const QuotationsPage: React.FC = () => {
   const [pushPreviewRecord, setPushPreviewRecord] = useState<Quotation | null>(null);
   const [pushSelectedItemIds, setPushSelectedItemIds] = useState<number[]>([]);
   const leaveQuotationFormPage = useLeaveFormTab(QUOTATION_LIST_PATH);
+
+  const { runAfterPersist: runQuotationSaveAndAudit, initiatorModal: quotationInitiatorModal } =
+    useDocumentFormCommitAndSubmitReview({
+      entityType: 'quotation',
+      entityLabel: t('app.kuaizhizao.quotation.entityName'),
+      commit: submitQuotation,
+    });
 
   const currentUser = useCurrentUser();
   const quotationPerms = useResourcePermissions(QUOTATION_RESOURCE);
@@ -3092,12 +3091,14 @@ const QuotationsPage: React.FC = () => {
     if (created?.id != null) {
       await saveQuotationCustomFieldValues(created.id, customData);
       if (commit) {
-        await submitQuotation(created.id);
+        const { completed } = await runQuotationSaveAndAudit(created.id);
+        if (!completed) {
+          return;
+        }
+      } else {
+        messageApi.success(t('app.kuaizhizao.quotation.savedDraft'));
       }
     }
-    messageApi.success(
-      commit ? t('app.kuaizhizao.quotation.committed') : t('app.kuaizhizao.quotation.savedDraft'),
-    );
     setEffectiveRuleCode(null);
     setEffectiveAutoGen(null);
     invalidateMenuBadgeCounts();
@@ -3166,11 +3167,13 @@ const QuotationsPage: React.FC = () => {
     });
     await saveQuotationCustomFieldValues(quotationId, customData);
     if (commit) {
-      await submitQuotation(quotationId);
+      const { completed } = await runQuotationSaveAndAudit(quotationId);
+      if (!completed) {
+        return;
+      }
+    } else {
+      messageApi.success(t('app.kuaizhizao.quotation.savedDraft'));
     }
-    messageApi.success(
-      commit ? t('app.kuaizhizao.quotation.committed') : t('app.kuaizhizao.quotation.savedDraft'),
-    );
     setEffectiveRuleCode(null);
     setEffectiveAutoGen(null);
     invalidateMenuBadgeCounts();
@@ -3351,17 +3354,14 @@ const QuotationsPage: React.FC = () => {
       const asOf =
         quotationDate != null ? (dayjs.isDayjs(quotationDate) ? quotationDate : dayjs(quotationDate)) : dayjs();
       const pt = salesFormPriceType(formRef.current?.getFieldValue('price_type'));
-      const { unitPrice, taxRate } = await resolveOrderLineSalePrice(
+      const { unitPrice, taxRate, inflateTaxRate } = await resolveOrderLineSalePrice(
         customerId ? Number(customerId) : undefined,
         materialId ? Number(materialId) : undefined,
         attrs,
         full,
         asOf,
       );
-      let up = unitPrice;
-      if (pt === 'tax_inclusive' && up > 0) {
-        up = convertUnitPriceByPriceType(up, taxRate, 'tax_exclusive', 'tax_inclusive');
-      }
+      const up = toFormUnitPriceFromExclusive(unitPrice, pt, inflateTaxRate);
       const items = [...normalizeFormListItems<any>(formRef.current?.getFieldValue('items'))];
       if (items[index]) {
         const nextRow = {
@@ -4324,6 +4324,7 @@ const QuotationsPage: React.FC = () => {
               </ProForm>
             </div>
         </DocumentFormPageLayout>
+        {quotationInitiatorModal}
         {quotationFormModals}
       </>
     );

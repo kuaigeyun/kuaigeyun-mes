@@ -74,6 +74,7 @@ export function referenceDisplayItemsToBankAccountOptions(
       return {
         label: formatBankAccountOptionLabel({
           account_name: accountName,
+          bank_name: (extra.bank_name as string | null | undefined) ?? null,
           account_number: (extra.account_number as string | null | undefined) ?? null,
           account_type: (extra.account_type as string | null | undefined) ?? null,
         }),

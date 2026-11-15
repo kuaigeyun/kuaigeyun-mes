@@ -2222,7 +2222,11 @@
       "master-data:material",
       "master-data:factory:workshop",
       "master-data:factory:work-center",
-      "master-data:supply-chain:supplier"
+      "master-data:warehouse:warehouse",
+      "master-data:supply-chain:supplier",
+      "master-data:supply-chain:customer",
+      "system:department",
+      "kuaizhizao:plan-management-demand-management"
     ],
     "sales-delivery": [
       "master-data:supply-chain:customer",
@@ -5163,10 +5167,10 @@
     },
     {
       "page_code": "kuaizhizao-demand-plan",
-      "page_name": "需求计划",
+      "page_name": "计划生产",
       "page_path": "/apps/kuaizhizao/plan-management/demand-management",
       "code_field": "demand_code",
-      "code_field_label": "需求计划编码",
+      "code_field_label": "计划生产编码",
       "module": "快制造",
       "module_icon": "tool",
       "auto_generate": true,
@@ -6251,10 +6255,10 @@
     },
     {
       "page_code": "kuaizhizao-demand-plan",
-      "page_name": "需求计划",
+      "page_name": "计划生产",
       "page_path": "/apps/kuaizhizao/plan-management/demand-management",
       "table_name": "apps_kuaizhizao_demands",
-      "table_name_label": "需求计划表",
+      "table_name_label": "计划生产表",
       "module": "快制造",
       "module_icon": "tool"
     },

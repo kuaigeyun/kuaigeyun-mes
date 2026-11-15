@@ -7,10 +7,12 @@ import pytest
 from apps.kuaizhizao.services.document_recognition import (
     coerce_payable_recognition,
     coerce_revenue_recognition,
+    describe_sales_delivery_receivable_auto_skip,
     resolve_payable_for_downstream,
     resolve_revenue_for_downstream,
     should_auto_payable_on_purchase_receipt,
     should_auto_receivable_on_sales_delivery,
+    should_auto_receivable_on_sales_invoice,
     should_auto_receivable_on_misc_voucher_approve,
 )
 
@@ -24,6 +26,18 @@ def test_delivery_gate_uses_doc_strategy_not_partner():
     assert should_auto_receivable_on_sales_delivery("on_shipment") is True
     assert should_auto_receivable_on_sales_delivery("on_partner_statement") is False
     assert should_auto_receivable_on_sales_delivery("manual") is False
+    assert should_auto_receivable_on_sales_delivery("on_invoice") is False
+
+
+def test_sales_invoice_gate_on_invoice_only():
+    assert should_auto_receivable_on_sales_invoice("on_invoice") is True
+    assert should_auto_receivable_on_sales_invoice("on_shipment") is False
+    assert should_auto_receivable_on_sales_invoice("on_partner_statement") is False
+
+
+def test_describe_sales_delivery_skip_for_non_shipment_strategies():
+    assert "销售发票" in (describe_sales_delivery_receivable_auto_skip("on_invoice") or "")
+    assert describe_sales_delivery_receivable_auto_skip("on_shipment") is None
 
 
 def test_purchase_receipt_gate_on_receipt_only():

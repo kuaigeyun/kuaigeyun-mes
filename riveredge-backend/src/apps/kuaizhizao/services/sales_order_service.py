@@ -1439,9 +1439,7 @@ class SalesOrderService:
             ),
             has_prepayment_receipt=prepay_map.get(int(order.id), False),
         )
-        require_audit_before_print = (
-            await self.business_config_service.get_sales_require_audit_before_print(tenant_id)
-        )
+        await self.business_config_service.get_allow_print_unaudited(tenant_id)
         if action in ("delete", "revoke_approval"):
             from apps.kuaizhizao.services.sales_order_code_sync import (
                 format_sales_order_downstream_labels,
@@ -1456,7 +1454,6 @@ class SalesOrderService:
                 assert_sales_order_capability(
                     order,
                     action,
-                    require_audit_before_print=require_audit_before_print,
                     review_submitted=review_submitted,
                     **ctx,
                 )
@@ -1477,7 +1474,6 @@ class SalesOrderService:
         assert_sales_order_capability(
             order,
             action,
-            require_audit_before_print=require_audit_before_print,
             review_submitted=review_submitted,
             **ctx,
         )
@@ -2463,7 +2459,7 @@ class SalesOrderService:
             shipped_by,
             finance,
             audit_enabled,
-            require_audit_before_print,
+            _allow_print_unaudited,
             pushable_by_item,
             has_existing_delivery_project,
             pushed_wo,
@@ -2482,7 +2478,7 @@ class SalesOrderService:
             self._shipped_qty_by_sales_order(tenant_id, [sales_order_id]),
             _load_deliveries_and_finance(),
             self.business_config_service.check_audit_required(tenant_id, "sales_order"),
-            self.business_config_service.get_sales_require_audit_before_print(tenant_id),
+            self.business_config_service.get_allow_print_unaudited(tenant_id),
             get_pushable_qty_for_order_items(tenant_id, sales_order_id, capability_items),
             self._order_has_delivery_project(tenant_id, sales_order_id),
             self._pushed_work_orders_by_sales_order(tenant_id, [sales_order_id]),
@@ -2555,7 +2551,6 @@ class SalesOrderService:
                 lifecycle_items=capability_items,
                 has_shipment_notice=bool(has_shipment_notice),
             ),
-            require_audit_before_print=require_audit_before_print,
             has_downstream_documents=has_downstream_documents,
             **self._sales_order_capability_context(
                 order, capability_items, demand, pushable_by_item=pushable_by_item,
@@ -3104,7 +3099,7 @@ class SalesOrderService:
             shipped_by_order,
             pushed_work_orders_by_order,
             audit_enabled,
-            require_audit_before_print,
+            _allow_print_unaudited,
             delivery_project_by_order,
             downstream_by_order,
             invoice_remainder_by_order,
@@ -3127,7 +3122,7 @@ class SalesOrderService:
                 sales_order_ids=order_ids,
             ),
             self.business_config_service.check_audit_required(tenant_id, "sales_order"),
-            self.business_config_service.get_sales_require_audit_before_print(tenant_id),
+            self.business_config_service.get_allow_print_unaudited(tenant_id),
             self._batch_has_delivery_project_by_order(tenant_id, order_ids),
             sales_order_downstream_by_ids(tenant_id, order_ids),
             _load_invoice_remainder(),
@@ -3262,7 +3257,6 @@ class SalesOrderService:
                         review_submitted=row_review_submitted,
                     ),
                     review_submitted=row_review_submitted,
-                    require_audit_before_print=require_audit_before_print,
                     has_downstream_documents=downstream_by_order.get(order.id, False),
                     **self._sales_order_capability_context(
                         order,
@@ -6883,6 +6877,281 @@ class SalesOrderService:
             "related_sales_delivery_ids": related_deliveries,
         }
 
+    async def list_sales_order_work_order_pull_lines(
+        self,
+        tenant_id: int,
+        *,
+        skip: int = 0,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+        sales_order_id: Optional[int] = None,
+        pullable_only: bool = True,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
+    ) -> Dict[str, Any]:
+        """开口销售订单行：可直推工单的剩余明细。"""
+        from apps.kuaizhizao.services.plan_source_line_fulfillment import (
+            enrich_pull_lines_bom_warehouse,
+            sales_order_item_fulfillment_rows,
+        )
+        from apps.kuaizhizao.utils.pull_query_date_filter import apply_pull_query_document_date_filter
+
+        so_query = SalesOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
+        if sales_order_id is not None:
+            so_query = so_query.filter(id=int(sales_order_id))
+        so_query = apply_pull_query_document_date_filter(
+            so_query, field="order_date", date_from=date_from, date_to=date_to
+        )
+        orders = await so_query.only(
+            "id",
+            "order_code",
+            "order_date",
+            "status",
+            "customer_id",
+            "customer_name",
+        ).all()
+        order_by_id = {int(o.id): o for o in orders}
+        if not order_by_id:
+            return {"data": [], "total": 0}
+
+        order_ids = list(order_by_id.keys())
+        computation_blocked: set[int] = set()
+        if pullable_only:
+            demand_rows = await Demand.filter(
+                tenant_id=tenant_id,
+                source_type="sales_order",
+                source_id__in=order_ids,
+                deleted_at__isnull=True,
+            ).exclude(status__in=["cancelled", "CANCELLED", "已取消"]).values_list(
+                "source_id", flat=True
+            )
+            computation_blocked = {int(v) for v in demand_rows if v is not None}
+
+        items = await SalesOrderItem.filter(
+            tenant_id=tenant_id,
+            sales_order_id__in=order_ids,
+            deleted_at__isnull=True,
+        ).all()
+        items_by_order: Dict[int, List[Any]] = defaultdict(list)
+        for item in items:
+            items_by_order[int(item.sales_order_id)].append(item)
+
+        fulfill_rows = await sales_order_item_fulfillment_rows(
+            tenant_id, items_by_order, target="work_order"
+        )
+
+        kw = (keyword or "").strip().lower()
+        lines: List[Dict[str, Any]] = []
+        for order_id, order_items in items_by_order.items():
+            order = order_by_id.get(order_id)
+            if not order:
+                continue
+            if pullable_only and order_id in computation_blocked:
+                continue
+            for item in sorted(order_items, key=lambda it: int(getattr(it, "id", 0) or 0)):
+                lid = int(item.id)
+                qty = Decimal(str(item.order_quantity or 0))
+                if qty <= 0:
+                    continue
+                frow = fulfill_rows.get(lid)
+                if not frow:
+                    continue
+                remain = float(frow.get("remaining_quantity") or 0)
+                can_push = self._is_audited(order.status) and remain > 0
+                if pullable_only and not can_push:
+                    continue
+                material_code = str(item.material_code or "").strip()
+                material_name = str(item.material_name or "").strip()
+                material_spec = str(item.material_spec or "").strip()
+                customer_name = str(order.customer_name or "").strip()
+                line_notes = str(getattr(item, "notes", None) or "").strip()
+                order_code = str(order.order_code or "").strip()
+                if kw:
+                    haystack = " ".join(
+                        [
+                            order_code,
+                            customer_name,
+                            material_code,
+                            material_name,
+                            material_spec,
+                            line_notes,
+                        ]
+                    ).lower()
+                    if kw not in haystack:
+                        continue
+                order_date = getattr(order, "order_date", None)
+                document_date = str(order_date)[:10] if order_date else None
+                transferred = float(frow.get("transferred_quantity") or 0)
+                lines.append(
+                    {
+                        "id": lid,
+                        "line_id": lid,
+                        "sales_order_item_id": lid,
+                        "sales_order_id": order_id,
+                        "order_code": order.order_code,
+                        "customer_id": order.customer_id,
+                        "customer_name": order.customer_name,
+                        "material_id": item.material_id,
+                        "material_code": material_code,
+                        "material_name": material_name,
+                        "material_spec": material_spec or None,
+                        "unit": item.material_unit or "件",
+                        "quantity": float(qty),
+                        "suggested_quantity": float(qty),
+                        "transferred_quantity": transferred,
+                        "pushed_quantity": transferred,
+                        "remaining_quantity": remain,
+                        "document_date": document_date,
+                        "order_date": document_date,
+                        "required_date": (
+                            str(item.delivery_date)
+                            if getattr(item, "delivery_date", None)
+                            else None
+                        ),
+                        "line_notes": line_notes or None,
+                        "capabilities": {
+                            "push_work_order": {
+                                "allowed": can_push,
+                                "reason": None
+                                if can_push
+                                else (
+                                    "sales_order.push_work_order.no_remaining"
+                                    if self._is_audited(order.status)
+                                    else "sales_order.push_work_order.not_allowed"
+                                ),
+                            }
+                        },
+                    }
+                )
+        lines.sort(
+            key=lambda r: (
+                str(r.get("document_date") or ""),
+                str(r.get("order_code") or ""),
+                int(r.get("id") or 0),
+            ),
+            reverse=True,
+        )
+        await enrich_pull_lines_bom_warehouse(tenant_id, lines)
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
+
+    async def list_sales_order_mrp_pull_lines(
+        self,
+        tenant_id: int,
+        *,
+        skip: int = 0,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+        sales_order_id: Optional[int] = None,
+        pullable_only: bool = True,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
+    ) -> Dict[str, Any]:
+        """开口销售订单行：可下推需求计算的剩余明细。"""
+        from apps.kuaizhizao.services.plan_source_line_fulfillment import (
+            enrich_pull_lines_bom_warehouse,
+            sales_order_item_fulfillment_rows,
+        )
+        from apps.kuaizhizao.utils.pull_query_date_filter import apply_pull_query_document_date_filter
+
+        so_query = SalesOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
+        if sales_order_id is not None:
+            so_query = so_query.filter(id=int(sales_order_id))
+        so_query = apply_pull_query_document_date_filter(
+            so_query, field="order_date", date_from=date_from, date_to=date_to
+        )
+        orders = await so_query.only(
+            "id",
+            "order_code",
+            "order_date",
+            "status",
+            "review_status",
+            "customer_id",
+            "customer_name",
+        ).all()
+        order_by_id = {int(o.id): o for o in orders}
+        if not order_by_id:
+            return {"data": [], "total": 0}
+        items = await SalesOrderItem.filter(
+            tenant_id=tenant_id,
+            sales_order_id__in=list(order_by_id.keys()),
+            deleted_at__isnull=True,
+        ).all()
+        items_by_order: Dict[int, List[Any]] = defaultdict(list)
+        for item in items:
+            items_by_order[int(item.sales_order_id)].append(item)
+        fulfill_rows = await sales_order_item_fulfillment_rows(
+            tenant_id, items_by_order, target="mrp"
+        )
+        kw = (keyword or "").strip().lower()
+        lines: List[Dict[str, Any]] = []
+        for order_id, order_items in items_by_order.items():
+            order = order_by_id.get(order_id)
+            if not order:
+                continue
+            can_order = self._is_audited(order.status)
+            for item in sorted(order_items, key=lambda it: int(getattr(it, "id", 0) or 0)):
+                lid = int(item.id)
+                frow = fulfill_rows.get(lid)
+                if not frow:
+                    continue
+                remain = float(frow.get("remaining_quantity") or 0)
+                if pullable_only and remain <= 0:
+                    continue
+                if pullable_only and not can_order:
+                    continue
+                if kw:
+                    hay = " ".join(
+                        [
+                            str(order.order_code or ""),
+                            str(order.customer_name or ""),
+                            str(item.material_code or ""),
+                            str(item.material_name or ""),
+                            str(item.material_spec or ""),
+                            str(getattr(item, "notes", "") or ""),
+                        ]
+                    ).lower()
+                    if kw not in hay:
+                        continue
+                order_date = order.order_date
+                doc_date = str(order_date)[:10] if order_date else None
+                lines.append(
+                    {
+                        "id": lid,
+                        "line_id": lid,
+                        "sales_order_item_id": lid,
+                        "sales_order_id": order_id,
+                        "order_code": order.order_code,
+                        "customer_name": order.customer_name,
+                        "material_id": item.material_id,
+                        "material_code": item.material_code,
+                        "material_name": item.material_name,
+                        "material_spec": item.material_spec,
+                        "unit": item.material_unit,
+                        "quantity": frow["quantity"],
+                        "analyzed_quantity": frow["analyzed_quantity"],
+                        "remaining_quantity": remain,
+                        "order_date": doc_date,
+                        "required_date": (
+                            str(item.delivery_date) if item.delivery_date else None
+                        ),
+                        "line_notes": (str(item.notes).strip() if item.notes else None),
+                    }
+                )
+        lines.sort(
+            key=lambda r: (
+                str(r.get("order_date") or ""),
+                str(r.get("order_code") or ""),
+                int(r.get("id") or 0),
+            ),
+            reverse=True,
+        )
+        await enrich_pull_lines_bom_warehouse(tenant_id, lines)
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
+
     async def list_shipment_notice_pull_lines(
         self,
         tenant_id: int,
@@ -6955,7 +7224,9 @@ class SalesOrderService:
                 int(r.get("id") or 0),
             )
         )
-        return {"data": lines[skip : skip + limit], "total": len(lines)}
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
 
     async def create_shipment_notices_from_sales_order_items(
         self,

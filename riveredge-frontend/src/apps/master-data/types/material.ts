@@ -627,6 +627,13 @@ export interface BOM {
   tenantId: number;
   materialId: number;
   componentId: number;
+  /** 安装位置（重复子件时手工区分） */
+  installPosition?: string | null;
+  materialWarehouseId?: number | null;
+  manufacturingDepartmentId?: number | null;
+  attachments?: unknown;
+  warehouseId?: number | null;
+  isOutsource?: boolean;
   quantity: number;
   baseQuantity?: number;
   unit?: string;
@@ -676,6 +683,13 @@ export interface BOM {
 export interface BOMCreate {
   materialId: number;
   componentId: number;
+  /** 安装位置（重复子件时手工区分） */
+  installPosition?: string | null;
+  materialWarehouseId?: number | null;
+  manufacturingDepartmentId?: number | null;
+  attachments?: unknown;
+  warehouseId?: number | null;
+  isOutsource?: boolean;
   quantity: number;
   baseQuantity?: number;
   unit?: string;
@@ -733,10 +747,16 @@ export interface BOMGroupSummary {
   is_default: boolean;
   is_obsolete: boolean;
   item_count: number;
+  /** 主物料编码（groups 接口一次带回，取单勿再二次拉主数据） */
+  material_code?: string | null;
+  material_name?: string | null;
 }
 
 export interface BOMItemCreate {
   componentId: number;
+  installPosition?: string | null;
+  warehouseId?: number | null;
+  isOutsource?: boolean;
   quantity: number;
   baseQuantity?: number;
   unit?: string;
@@ -756,6 +776,9 @@ export interface BOMItemCreate {
 export interface BOMBatchCreate {
   materialId: number;
   items: BOMItemCreate[];
+  materialWarehouseId?: number | null;
+  manufacturingDepartmentId?: number | null;
+  attachments?: unknown;
   baseQuantity?: number;
   bomName?: string | null;
   // 版本控制

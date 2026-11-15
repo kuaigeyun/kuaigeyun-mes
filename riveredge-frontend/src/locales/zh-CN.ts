@@ -1697,7 +1697,7 @@ export default {
   'path.timeconfig': '详情抽屉时间显示',
   'path.kuaicaiwu': '轻管理会计',
   'path.plan-management': '计划管理',
-  'path.demand-management': '需求计划',
+  'path.demand-management': '计划生产',
   'path.scheduling': '可视排产 (APS)',
   'path.production-execution': '生产执行',
   'path.work-orders': '工单管理',
@@ -1893,7 +1893,7 @@ export default {
   'lifecycle.stage.pushed': '已下推计算',
   'lifecycle.stage.from_forecast': '从预测同步（自动）',
   'lifecycle.stage.from_order': '从订单同步（自动）',
-  'lifecycle.stage.manual_plan': '手工需求计划',
+  'lifecycle.stage.manual_plan': '手工计划生产',
   'lifecycle.stage.sales_invoice': '销售发票',
   'lifecycle.stage.receivable_collection': '账款收款',
   'lifecycle.stage.payable_payment': '付款核销',
@@ -2130,9 +2130,10 @@ export default {
   'common.select': '选择',
   'common.import': '导入',
   'common.submit': '提交',
-  'common.submitDocumentAndSubmitReview': '直接提交审核',
-  'common.submitDocumentAndSubmitReviewNotAllowed': '所选单据不可直接提交审核（须为可提交的草稿或已驳回）',
-  'common.submitDocumentAndSubmitReviewSuccess': '已直接提交审核 {{count}} 条',
+  'common.submitDocumentCommitOnly': '仅提交',
+  'common.submitDocumentAndSubmitReview': '保存并审核',
+  'common.submitDocumentAndSubmitReviewNotAllowed': '所选单据不可保存并审核（须为可提交的草稿或已驳回）',
+  'common.submitDocumentAndSubmitReviewSuccess': '已保存并审核 {{count}} 条',
   'common.submitDocumentAndSubmitReviewPartial': '操作完成：成功 {{success}} 条，失败 {{failed}} 条',
   'common.submitDocumentAndSubmitReviewPartialWithReason':
     '操作完成：成功 {{success}} 条，失败 {{failed}} 条（{{reason}}）',
@@ -2487,7 +2488,10 @@ export default {
   // 布局模板（ListPage / FormModal / Dashboard / Wizard 等平台级 UI）
   'components.layoutTemplates.formModal.submitUpdate': '更新',
   'components.twoColumnLayout.resizeLeftPanel': '拖拽调整左侧面板宽度',
-  'components.layoutTemplates.documentFormPage.saveDraft': '保存为草稿',
+  'components.layoutTemplates.documentFormPage.saveDraft': '保存草稿',
+  'components.layoutTemplates.documentFormPage.saveAndAudit': '保存并审核',
+  'components.layoutTemplates.documentFormPage.saveAndAuditSuccess': '已保存并送审',
+  'components.layoutTemplates.documentFormPage.saveAndAuditFailed': '保存并审核失败',
   'components.layoutTemplates.documentFormPage.saveAndSubmit': '保存并提交',
   'components.layoutTemplates.formModal.checkFormHint': '请检查表单填写是否完整',
   'components.layoutTemplates.formModal.checkFormHintWithCount':
@@ -4191,6 +4195,237 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'app.kuaizhizao.documentDetail.totalStock': '总库存',
+  'app.kuaizhizao.documentDetail.stockLoading': '加载库存…',
+  'app.kuaizhizao.documentDetail.stockEmpty': '无在库',
+  'app.kuaizhizao.documentDetail.warehouseStock': '各仓在库',
+  'pages.dashboard.updateLog.entries.finished-goods-inbound-limit-wo-load-r01.title':
+    '成品入库限额、工单取单确认与空白多工单加载',
+  'pages.dashboard.updateLog.entries.finished-goods-inbound-limit-wo-load-r01.description':
+    '配置中心可切换成品入库上限为工单量或领料套数；工单取单生成待入库后打开详情抽屉二次确认并展示序列号；空白成品入库支持多选工单加载明细并校验行级额度。',
+  'pages.dashboard.updateLog.entries.production-picking-wo-load-detail-confirm-r01.title':
+    '生产领料支持工单加载与详情二次确认',
+  'pages.dashboard.updateLog.entries.production-picking-wo-load-detail-confirm-r01.description':
+    '新建领料单可从工单加载明细并展示应发、已发，默认待领数量；工单取单保留全部物料行，未完单可追加；确认后打开出库详情抽屉复核；保存时校验仓库可用库存。',
+  'pages.dashboard.updateLog.entries.bom-form-approval-readonly-r01.title':
+    'BOM表单审核状态改为只读',
+  'pages.dashboard.updateLog.entries.bom-form-approval-readonly-r01.description':
+    '新建与编辑 BOM 弹窗不再手选审核状态，保存默认草稿；审核与撤销须在列表批量操作中办理。',
+  'pages.dashboard.updateLog.entries.material-batch-picker-group-tree-r01.title': '多选物料左侧分组树筛选',
+  'pages.dashboard.updateLog.entries.material-batch-picker-group-tree-r01.description':
+    '统一多选物料弹窗左侧增加物料分组树；点选分组筛右侧列表（含子分组），与物料管理页交互一致，各单据明细多选物料入口一并生效。',
+  'pages.dashboard.updateLog.entries.material-batch-picker-group-tree-r02.title': '多选物料分组树展示与宽度',
+  'pages.dashboard.updateLog.entries.material-batch-picker-group-tree-r02.description':
+    '分组树加宽以容纳编码与名称；树节点展示与物料管理一致为「编码 - 名称」，完整编号代号名称仅悬停提示，避免出现三段短杠。',
+  'pages.dashboard.updateLog.entries.material-batch-picker-layout-balance-r01.title': '多选物料左右栏高度对齐',
+  'pages.dashboard.updateLog.entries.material-batch-picker-layout-balance-r01.description':
+    '撤回 Spin 撑高方案；左侧分组树视口高度与右侧已选条加表格滚动区对齐，分组在固定高度内滚动，底部不再出现大块空白。',
+  'pages.dashboard.updateLog.entries.document-form-page-ghost-scroll-r01.title': '独立录入页底部幽灵滚动修复',
+  'pages.dashboard.updateLog.entries.document-form-page-ghost-scroll-r01.description':
+    '去掉内容区卡片底边距叠加，并将备注 showCount 收入框内，避免表单未铺满视口时主内容区仍可多余下滑。',
+  'pages.dashboard.updateLog.entries.uni-tabs-switch-after-save-r01.title': '单据保存后切换页签无反应',
+  'pages.dashboard.updateLog.entries.sales-order-ledger-help-collapse-r01.title': '销售订单立账策略说明改为标题问号',
+  'pages.dashboard.updateLog.entries.sales-order-ledger-help-collapse-r01.description':
+    '新建与编辑销售订单的立账策略说明改为与付款周期相同的标题后问号提示，不再占用表头下方 extra 区域。',
+  'pages.dashboard.updateLog.entries.uni-pull-query-selected-tag-primary-r01.title': '取单已选标签改为主题色',
+  'pages.dashboard.updateLog.entries.uni-pull-query-selected-tag-primary-r01.description':
+    '取单与选产品弹窗「已选」预览标签统一为主题色 filled，替代原先灰底，选中更醒目。',
+  'pages.dashboard.updateLog.entries.bom-groups-material-fields-r01.title': 'BOM分组摘要一次带回物料编码名称',
+  'pages.dashboard.updateLog.entries.bom-groups-material-fields-r01.description':
+    '工程BOM分组列表接口在查询时 JOIN 主物料，直接返回物料编码与名称；复制其他BOM取单翻页不再二次拉物料主数据，减轻卡顿。',
+  'pages.dashboard.updateLog.entries.bom-copy-source-pull-query-r01.title': '复制其他BOM改为取单选择',
+  'pages.dashboard.updateLog.entries.bom-copy-source-pull-query-r01.description':
+    '新建与编辑工程BOM的「复制其他BOM物料」改为取单弹窗，展示BOM编号、物料编码名称、版本、行数与审核状态，并可按编码名称搜索，避免下拉仅显示物料ID难以区分。',
+  'pages.dashboard.updateLog.entries.bom-detail-control-size-width-r01.title': 'BOM子件明细输入框高度与列宽统一',
+  'pages.dashboard.updateLog.entries.bom-detail-control-size-width-r01.description':
+    '新建与编辑工程BOM的子物料明细表，行内输入框与下拉统一为单据明细标准尺寸，并按列设定宽度，避免高低不一与单元格溢出。',
+  'pages.dashboard.updateLog.entries.process-outsource-issue-ledger-receipt-statement-r01.title': '工序委外发料立账与分批收货对账',
+  'pages.dashboard.updateLog.entries.process-outsource-issue-ledger-receipt-statement-r01.description':
+    '工序委外取单补齐品号与上道报工数量；下达后工序发料扣库存并开工；新建支持立账策略；登记收货支持分批且不合格自动计算；对账单增加外协页签；工单委外工序隐藏派工报工。',
+  'pages.dashboard.updateLog.entries.reporting-default-work-time-from-operation-r01.title': '报工默认带出工序开始与当前结束时间',
+  'pages.dashboard.updateLog.entries.reporting-default-work-time-from-operation-r01.description':
+    '新建报工与工单快速报工时，开始时间默认取工序实际开始，结束时间默认取当前时刻并自动推算工时；开始、结束与工时均可手工修改。',
+  'pages.dashboard.updateLog.entries.work-order-require-operation-dispatch-r01.title': '配置中心支持每道工序必须派工',
+  'pages.dashboard.updateLog.entries.work-order-require-operation-dispatch-r01.description':
+    '系统业务配置中心工单区新增「每道工序必须派工」；开启时未派人员或班组不可报工，关闭后可不派工直接报工。默认开启，与原有行为一致。',
+  'pages.dashboard.updateLog.entries.work-order-ops-meta-header-left-r01.title': '工序超报改到表头左侧',
+  'pages.dashboard.updateLog.entries.work-order-ops-meta-header-left-r01.description':
+    '工单默认超报、超报数值、允许跳转工序在工序表左上角横向排列，宽度随内容自适应，添加工序仍在表头右侧。',
+  'pages.dashboard.updateLog.entries.work-order-line-table-drag-r01.title': '工单明细表对齐物料清单并支持工序拖动',
+  'pages.dashboard.updateLog.entries.work-order-line-table-drag-r01.description':
+    '工单工序明细和子件明细改为与物料清单相同的明细表。添加工序在表头右侧。工序序号列可拖动调整顺序。',
+  'pages.dashboard.updateLog.entries.work-order-basic-field-group-r01.title': '工单基本信息按相关字段排列',
+  'pages.dashboard.updateLog.entries.work-order-basic-field-group-r01.description':
+    '新建与编辑工单时，产品与BOM版本、计划日期与工艺路线、仓库与生产部门、客户与客户订单号各自排在一起。仓库、生产部门、客户和BOM版本改为下拉选择。',
+  'pages.dashboard.updateLog.entries.work-order-ops-meta-remark-gap-r01.title': '工序超报与备注间距对齐表单',
+  'pages.dashboard.updateLog.entries.work-order-ops-meta-remark-gap-r01.description':
+    '工序明细里工单默认超报、超报数值、允许跳转工序与下方备注的间距，改为与其它表单项相同的 16 像素。',
+  'pages.dashboard.updateLog.entries.work-order-ops-meta-row-r01.title': '工序超报与跳转排成一行',
+  'pages.dashboard.updateLog.entries.work-order-ops-meta-row-r01.description':
+    '工单默认超报、超报数值、允许跳转工序排在添加工序按钮下面同一行，每项占五分之一宽并从左排列。工序表与添加工序按钮紧挨在一起。',
+  'pages.dashboard.updateLog.entries.work-order-op-jump-under-table-r01.title': '允许跳转工序改到工序表下方',
+  'pages.dashboard.updateLog.entries.work-order-op-jump-under-table-r01.description':
+    '允许跳转工序从表头移到工序明细页签，与工单默认超报、超报数值排在同一行，仍按整单生效。',
+  'pages.dashboard.updateLog.entries.work-order-over-report-on-ops-tab-r01.title': '工单超报改到工序明细页签',
+  'pages.dashboard.updateLog.entries.work-order-over-report-on-ops-tab-r01.description':
+    '工序明细排在子件明细之前。工单默认超报与超报数值从表头移到工序明细页签上方，仍按整单生效，不做到工序行上。',
+  'pages.dashboard.updateLog.entries.work-order-line-tabs-r01.title': '工单明细拆成子件与工序两个页签',
+  'pages.dashboard.updateLog.entries.work-order-line-tabs-r01.description':
+    '新建与编辑工单的明细信息改为子件明细、工序明细两个页签，分组方式与 BOM 明细一致。',
+  'pages.dashboard.updateLog.entries.work-order-hide-name-field-r01.title': '新建工单不再填写工单名称',
+  'pages.dashboard.updateLog.entries.work-order-hide-name-field-r01.description':
+    '工单新建与编辑表单隐藏工单名称，基本信息从工单编号直接接到产品。',
+  'pages.dashboard.updateLog.entries.work-order-product-scope-title-r01.title': '工单产品标题后切换自制件范围',
+  'pages.dashboard.updateLog.entries.work-order-product-scope-title-r01.description':
+    '新建工单时，自制件与全部的切换放到产品标题后面，不再单独占一列。',
+  'pages.dashboard.updateLog.entries.pull-current-stock-hover-r01.title': '取单当前库存可查看分仓明细',
+  'pages.dashboard.updateLog.entries.pull-current-stock-hover-r01.description':
+    '开口行取单与工单子件的当前库存改为与采购申请相同的总库存展示，悬停可查看各仓库存结存。',
+  'pages.dashboard.updateLog.entries.work-order-forecast-pull-modal-r01.title': '从销售预测创建工单改用取单窗口',
+  'pages.dashboard.updateLog.entries.work-order-forecast-pull-modal-r01.description':
+    '工单列表「从销售预测创建工单」改为与需求计算、销售订单、计划生产相同的取单窗口，可选范围、搜索并勾选预测明细后创建工单。',
+  'pages.dashboard.updateLog.entries.work-order-forecast-pull-menu-r01.title': '工单新建菜单增加从销售预测创建工单',
+  'pages.dashboard.updateLog.entries.work-order-forecast-pull-menu-r01.description':
+    '新建工单页签去掉表头上的三处取单按钮。从销售预测创建工单改到工单列表新建菜单，选中预测明细后进入新建页并带出产品与数量。',
+  'pages.dashboard.updateLog.entries.work-order-form-unitab-r01.title': '工单新建编辑改为独立页签',
+  'pages.dashboard.updateLog.entries.work-order-form-unitab-r01.description':
+    '普通工单新建与编辑迁入 UniTab 表单页，表头补仓库、生产部门、客户、需求日与 BOM 版本，子件与工序可在保存前调整；领料与齐套优先读已保存子件行。',
+  'pages.dashboard.updateLog.entries.work-order-pull-so-unpack-r01.title': '销售订单开口行取工单失败',
+  'pages.dashboard.updateLog.entries.work-order-pull-so-unpack-r01.description':
+    '修正销售订单剩余可转量计算时把采购占用字典误拆成两个变量，导致从销售订单创建工单整单加载失败。',
+  'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.title': '工单从销售订单与需求计算取单',
+  'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.description':
+    '销售订单开口行放宽工单权限并修复取数；需求计算取单改专用接口并纳入委外可转工单判定。',
+  'pages.dashboard.updateLog.entries.work-order-pull-lines-enrich-r01.title': '工单开口行取单加载失败',
+  'pages.dashboard.updateLog.entries.work-order-pull-lines-enrich-r01.description':
+    '修正计划生产与销售订单工单开口行在补充 BOM 与默认仓时触发整单失败；需求计算取单放宽已完成状态识别。',
+  'pages.dashboard.updateLog.entries.sales-order-list-failed-i18n-r01.title': '销售订单取单误提示保养项',
+  'pages.dashboard.updateLog.entries.sales-order-list-failed-i18n-r01.description':
+    '修正销售订单列表加载失败文案被误写成「加载保养项失败」；工单从销售订单创建时改展示真实接口错误。',
+  'pages.dashboard.updateLog.entries.work-order-demand-plan-pull-lines-perm-r01.title': '工单从计划生产取单列表加载失败',
+  'pages.dashboard.updateLog.entries.work-order-demand-plan-pull-lines-perm-r01.description':
+    '修复从计划生产创建工单取单失败：纠正开口行 API 路由顺序与鉴权，并修复开口行 enrich 中 BOM 模块导入与 material_id 查询字段错误导致的 500。',
+  'pages.dashboard.updateLog.entries.mrp-push-open-downstream-form-r01.title': '需求计算下推打开单据录入页',
+  'pages.dashboard.updateLog.entries.mrp-push-open-downstream-form-r01.description':
+    'MRP 完成后下推工单、采购申请或采购订单时不再在计算页一键落库，改为打开下游录入页或工单下推预览，核对后保存或确认生成。',
+  'pages.dashboard.updateLog.entries.mrp-readiness-and-push-dates-r01.title': 'MRP 补齐项与下推日期规则',
+  'pages.dashboard.updateLog.entries.mrp-readiness-and-push-dates-r01.description':
+    '执行需求计算不再强制补齐工艺路线及未维护的提前期、批量、安全库存等主数据；下推工单开工取当前日、完工取需求日，下推采购申请预交日取当前日。',
+  'pages.dashboard.updateLog.entries.mrp-work-order-open-line-pull-r01.title': 'MRP 与工单开口明细取单',
+  'pages.dashboard.updateLog.entries.mrp-work-order-open-line-pull-r01.description':
+    '需求计算支持按计划生产或销售订单开口行多选合并创建 MRP，展示已分析数量含转采购与工单占用；工单支持计划生产与销售订单开口行单选取单，默认数量为剩余可转量。',
+  'pages.dashboard.updateLog.entries.demand-plan-rename-planned-production-r01.title': '计划生产命名与工单取单',
+  'pages.dashboard.updateLog.entries.demand-plan-rename-planned-production-r01.description':
+    '计划模块原「需求计划」菜单与页面统一改名为「计划生产」；工单新建支持下拉「从计划生产创建工单」，表单内同样可从计划生产明细带入产品与数量。',
+  'pages.dashboard.updateLog.entries.uni-tabs-switch-after-save-r01.description':
+    '修复独立新建页保存回列表后，关页标志未清除导致点击其它页签被拦截的问题；关非当前页签时也不再误置该标志。',
+  'pages.dashboard.updateLog.entries.bom-form-header-layout-r01.title': 'BOM新建页表头一行五列与附件位置',
+  'pages.dashboard.updateLog.entries.bom-form-header-layout-r01.description':
+    '工程BOM新建与编辑表单对齐销售订单式分组（基本信息、明细信息），表头两行各五格，主物料与同排部门及效期并列；附件在备注与启用之后。',
+  'pages.dashboard.updateLog.entries.bom-form-hide-approval-status-r01.title': '新建编辑BOM不再显示审核状态',
+  'pages.dashboard.updateLog.entries.bom-form-hide-approval-status-r01.description':
+    '工程BOM新建页与编辑弹窗移除表头「审核状态」下拉；保存仍为草稿，审核仅在列表功能区操作。',
+  'pages.dashboard.updateLog.entries.bom-warehouse-outsource-header-r01.title': 'BOM增加仓库委外与版本附件',
+  'pages.dashboard.updateLog.entries.bom-warehouse-outsource-header-r01.description':
+    '工程BOM主件可选仓库、制造部门与附件；子件明细增加仓库与是否委外，仓库默认取物料主数据默认仓库可改，委外件默认委外、自制件可选、其他来源不可委外。',
+  'pages.dashboard.updateLog.entries.bom-install-position-r01.title': 'BOM子件支持位置区分重复行',
+  'pages.dashboard.updateLog.entries.bom-install-position-r01.description':
+    '工程BOM新建与编辑的子件明细增加可手工填写的「位置」列；同一子物料多行时须用不同位置区分，保存后写入版本明细。',
+  'pages.dashboard.updateLog.entries.bom-create-unitab-r01.title': '新建BOM改为独立标签页',
+  'pages.dashboard.updateLog.entries.bom-create-unitab-r01.description':
+    '列表点「新建BOM」进入独立 UniTab 全页表单，与采购订单等单据一致；编辑仍在弹窗办理。',
+  'pages.dashboard.updateLog.entries.bom-form-hide-approval-field-r01.title':
+    '新建编辑BOM弹窗不再展示审核状态',
+  'pages.dashboard.updateLog.entries.bom-form-hide-approval-field-r01.description':
+    '与采购订单等主流单据一致：表单内不展示审核状态，保存即草稿，在列表与详情查看状态并办理审核。',
+  'pages.dashboard.updateLog.entries.bom-form-main-material-r01.title':
+    '新建BOM主物料与编号区布局调整',
+  'pages.dashboard.updateLog.entries.bom-form-main-material-r01.description':
+    '新建BOM弹窗将主物料与版本号置于表头上行、BOM编号名称下移；主物料仅可选自制件与委外件，移除「全部物料」切换。',
+  'pages.dashboard.updateLog.entries.operation-pick-modal-table-r01.title':
+    '选择工序弹窗加宽并列表格展示',
+  'pages.dashboard.updateLog.entries.operation-pick-modal-table-r01.description':
+    '工艺路线等「选择工序」弹窗加宽，列表改为表格展示编号、名称、报工类型与说明，便于辨认工序。',
+  'pages.dashboard.updateLog.entries.process-route-operation-pick-perf-r01.title':
+    '工艺路线选择工序加载提速',
+  'pages.dashboard.updateLog.entries.process-route-operation-pick-perf-r01.description':
+    '工序列表接口改为批量预取关联数据，路线编辑与工序选择复用同一次工序主数据请求，选择弹窗已有缓存时不再整块「加载中」。',
+  'pages.dashboard.updateLog.entries.process-route-standard-time-ui-r01.title':
+    '工艺路线标准工时录入与产品工艺对齐',
+  'pages.dashboard.updateLog.entries.process-route-standard-time-ui-r01.description':
+    '工艺路线工序序列「标准工时」改为工时+单位、件数基准与产品工艺一致；保存后路线 JSON 写入秒与件数，旧路线仍按小时兼容读取。',
+  'pages.dashboard.updateLog.entries.product-process-standard-time-col-r01.title':
+    '产品工艺标准工时列加宽',
+  'pages.dashboard.updateLog.entries.product-process-standard-time-col-r01.description':
+    '产品工艺工序明细表「标准工时」列加宽，避免工时+单位+件数基准控件挤在一起溢出。',
+  'pages.dashboard.updateLog.entries.product-process-group-binding-r01.title':
+    '产品工艺支持按物料分组维护',
+  'pages.dashboard.updateLog.entries.product-process-group-binding-r01.description':
+    '产品工艺页可切换「按物料」「按物料分组」分别维护；分组配置独立存储，运行时物料配置优先于分组。需执行数据库迁移并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.process-route-labor-hours-price-r01.title':
+    '工艺路线支持工序工时与工价',
+  'pages.dashboard.updateLog.entries.process-route-labor-hours-price-r01.description':
+    '工艺路线每道工序可维护工时、工价；产品工艺获取或重载路线时默认带入，可再改；产品工艺已填的工时工价优先于路线模板。更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.receipt-counterparty-payer-r01.title':
+    '收款单可记录对方付款账户',
+  'pages.dashboard.updateLog.entries.receipt-counterparty-payer-r01.description':
+    '收款单新建、编辑与从应收取单支持选择客户资料中的付款账户（账户名、银行、账号），落库后详情可见；不可手工改三要素。需执行数据库迁移并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.partner-payee-account-single-field-r01.title':
+    '往来收款账户改为单栏主数据选择',
+  'pages.dashboard.updateLog.entries.partner-payee-account-single-field-r01.description':
+    '对方收款账户（付款单、付款申请、其他费用、销项发票等）合并为「账户名、银行、账号」一栏，仅从客户或供应商资料带入选择，不可手改；收付款及购销订单预收/预付等我方入账账户下拉同步按「账户名、银行、账号」展示。更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-r01.title':
+    '对账单按立账方式生成购销发票',
+  'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-r01.description':
+    '采购发票与销售发票从往来对账单加载时按对账单立账方式过滤明细：根据发票立账取销售出库或采购入库，立即立账取应收单或应付单；对账单详情下推与列表取单规则一致。需重启后端并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.other-inbound-line-warehouse-r01.title':
+    '其他入库单明细行可选仓库',
+  'pages.dashboard.updateLog.entries.other-inbound-line-warehouse-r01.description':
+    '其他入库新建与编辑与其它出库一致：表头不再选仓库，明细行各自选择入库仓库与库位（库位联动行仓）；列表表头仓库为首行汇总。需执行数据库迁移并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.so-revenue-recognition-align-r01.title':
+    '销售订单立账策略与自动应收时点对齐',
+  'pages.dashboard.updateLog.entries.so-revenue-recognition-align-r01.description':
+    '以单据头立账策略为准：出库确认仅在「以出库确认（发货）为准」时自动应收；销项发票在审核通过后按「以销售发票为准」自动应收（读源订单或出库策略）；对账单立账仅处理「以按月结对账单为准」的销售出库行。需重启后端后生效。',
+    'pages.dashboard.updateLog.entries.so-delivery-pull-fix-r01.title':
+    '出库 Hub 销售订单/发货通知取单创建行为修正',
+  'pages.dashboard.updateLog.entries.so-delivery-pull-fix-r01.description':
+    '从销售订单或发货通知创建销售出库：底栏仅取消与创建（默认草稿）；同客户同价类合并一张单（行仓可分）；带入源单立账策略与行备注。跨客户或价类在前端拦截。需重启后端并更新 Web 端后生效。',
+'pages.dashboard.updateLog.entries.document-line-total-stock-r01.title':
+    '单据明细与取单展示当前总库存',
+  'pages.dashboard.updateLog.entries.document-line-total-stock-r01.description':
+    '新建编辑单据明细在物料后展示总库存（悬停可看各仓结存）；开口行取单统一返回并展示 current_stock。明细库存接口需库存查看权限。需重启后端并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.document-line-spec-from-material-r01.title':
+    '单据明细规格统一从物料资料带入',
+  'pages.dashboard.updateLog.entries.document-line-spec-from-material-r01.description':
+    '销售/采购/仓储等单据明细的规格、型号只读展示，保存时以后端物料资料为准覆盖，不可在明细行手改。需重启后端并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.pull-fields-7-2-7-10-r01.title':
+    '取单字段补齐与对账单开票入口',
+  'pages.dashboard.updateLog.entries.pull-fields-7-2-7-10-r01.description':
+    '采购入库/报价转销售订单/销售出库/销售订单转工单等开口行取单拆列物料并补采购员、有效期至、当前库存与行备注；采购与销售发票取单分列可开票与已收票/已开票；新建从往来对账单创建采购/销售发票取单。需重启后端并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-fields-r01.title':
+    '从采购申请创建采购订单取单字段补齐',
+  'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-fields-r01.description':
+    '取单明细展示单据日期、申请单号、物料编码/名称/规格、申请数量、当前库存、已转单数量、要求到货日期、行备注、申请人与申请部门。需重启后端并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.pull-query-checkbox-chains-r01.title':
+    '取单链路全面改为多选勾选',
+  'pages.dashboard.updateLog.entries.pull-query-checkbox-chains-r01.description':
+    '变更单、销售发票、应收应付、质检、工单、委外、售后等「从 XXX 创建」取单改为多选；报工选工序仍为单选。',
+  'pages.dashboard.updateLog.entries.pull-query-open-lines-r01.title':
+    '取单弹窗统一为明细多选并保留跨筛勾选',
+  'pages.dashboard.updateLog.entries.pull-query-open-lines-r01.description':
+    '销售订单从报价/合同/评审、采购订单从销售订单等取单改为开口行多选；换物料搜索或来源单筛选时已选保留，多选默认跨页。',
+  'pages.dashboard.updateLog.entries.common-allow-print-unaudited-r01.title':
+    '未审核单据打印统一由系统参数控制',
+  'pages.dashboard.updateLog.entries.common-allow-print-unaudited-r01.description':
+    '配置中心通用参数「未审核单据是否打印」默认允许；关闭后全单据列表与打印接口与 capabilities 一致，仅审核通过后可打印。',
+  'pages.dashboard.updateLog.entries.document-form-save-and-audit-r01.title':
+    '单据表单保存并审核',
+  'pages.dashboard.updateLog.entries.document-form-save-and-audit-r01.description':
+    '已迁移单据的独立表单顶栏改为「保存草稿」与「保存并审核」（先提交再送审）；列表提交下拉以「保存并审核」为主项，免审送审不再二次确认。',
+  'pages.dashboard.updateLog.entries.price-book-tax-inclusive-no-double-r01.title':
+    '价格本含税标准价带入单据不再二次加税',
+  'pages.dashboard.updateLog.entries.price-book-tax-inclusive-no-double-r01.description':
+    '含税价本须填写税率；取价统一按未税口径，含税单据再还原。修复价本未填税率、最近成交含税价与物料默认售价被再次乘税率导致金额上浮的问题。',
   'pages.dashboard.updateLog.entries.material-create-permission-gate-r01.title':
     '修复物料管理关闭新建后仍可新建',
   'pages.dashboard.updateLog.entries.material-create-permission-gate-r01.description':
@@ -10635,7 +10870,7 @@ export default {
   'app.kuaizhizao.salesOrder.capability.sales_order.push_delivery_project.already_pushed': '该销售订单已下推交付项目',
   'app.kuaizhizao.salesOrder.capability.sales_order.push_delivery_project.no_items': '销售订单无明细，无法下推交付项目',
   'app.kuaizhizao.menu.plan-management': '计划管理',
-  'app.kuaizhizao.menu.plan-management.demand-management': '需求计划',
+  'app.kuaizhizao.menu.plan-management.demand-management': '计划生产',
   'app.kuaizhizao.menu.plan-management.demand-computation': '需求计算 (MRP)',
   'app.kuaizhizao.menu.plan-management.demand-change': '需求变更',
   'app.kuaizhizao.menu.plan-management.control-tower': '计划中心',
@@ -12113,6 +12348,8 @@ export default {
   'app.kuaizhizao.salesOrderChange.lifecycleNextResubmit': '修改后重新提交',
   'app.kuaizhizao.salesOrderChange.createModalTitle': '从销售订单创建变更单',
   'app.kuaizhizao.salesOrderChange.selectSalesOrder': '请选择销售订单',
+  'app.kuaizhizao.salesOrderChange.pull.multiSelectedFirstOnly':
+    '已按所选第一张销售订单打开变更单；其余订单请再次取单创建',
   'app.kuaizhizao.salesOrderChange.salesOrderLabel': '销售订单',
   'app.kuaizhizao.salesOrderChange.selectSalesOrderPlaceholder': '请点击右侧选择销售订单',
   'app.kuaizhizao.salesOrderChange.editTitle': '编辑销售变更单',
@@ -13978,7 +14215,7 @@ export default {
   'app.kuaizhizao.menu.reports.sales-trend-analysis': '销售趋势表',
   'app.kuaizhizao.menu.reports.sales-return-analysis': '销售退货分析',
   'app.kuaizhizao.menu.reports.salesperson-performance': '销售人员业绩',
-  'app.kuaizhizao.menu.reports.demand-plan-detail': '需求计划明细',
+  'app.kuaizhizao.menu.reports.demand-plan-detail': '计划生产明细',
   'app.kuaizhizao.menu.reports.production-plan-comparison': '生产计划对比',
   'app.kuaizhizao.menu.reports.purchase-plan-comparison': '采购计划对比',
   'app.kuaizhizao.menu.reports.capacity-load-analysis': '产能负荷分析',
@@ -14778,6 +15015,8 @@ export default {
   'app.kuaizhizao.salesOrder.shippingMethod': '发货方式',
   'app.kuaizhizao.salesOrder.paymentMethod': '付款方式',
   'app.kuaizhizao.salesOrder.settlementTerms': '结算方式',
+  'app.kuaizhizao.salesOrder.revenueRecognitionHelp':
+    '以出库确认（发货）为准：出库确认后自动应收。以销售发票为准：发票审核通过后自动应收。以按月结对账单为准：对账单审核立账生成应收。手工立账：不自动生成，须在应收单手工立账。',
   'app.kuaizhizao.salesOrder.paymentCycle': '付款周期',
   'app.kuaizhizao.salesOrder.paymentTerms': '付款周期',
   'app.kuaizhizao.salesOrder.exchangeRate': '汇率',
@@ -14786,7 +15025,7 @@ export default {
   'app.kuaizhizao.salesOrder.prepaymentAmount': '预收金额',
   'app.kuaizhizao.salesOrder.prepaymentAmountPlaceholder': '请输入预收金额',
   'app.kuaizhizao.salesOrder.prepaymentBankAccount': '预收银行账户',
-  'app.kuaizhizao.salesOrder.prepaymentBankAccountPlaceholder': '请选择预收银行账户',
+  'app.kuaizhizao.salesOrder.prepaymentBankAccountPlaceholder': '请选择预收银行账户（账户名 银行 账号）',
   'app.kuaizhizao.salesOrder.loadBankAccountsFailed': '加载银行账户失败，请确认已在财务管理维护启用账户',
   'app.kuaizhizao.salesOrder.reviewStatus': '审核状态',
   'app.kuaizhizao.salesOrder.lifecycle': '执行状态',
@@ -15370,7 +15609,7 @@ export default {
   'app.kuaizhizao.purchaseOrder.form.prepaymentAmount': '预付金额',
   'app.kuaizhizao.purchaseOrder.form.prepaymentAmountPlaceholder': '请输入预付金额',
   'app.kuaizhizao.purchaseOrder.form.prepaymentBankAccount': '预付银行账户',
-  'app.kuaizhizao.purchaseOrder.form.prepaymentBankAccountPlaceholder': '请选择预付银行账户',
+  'app.kuaizhizao.purchaseOrder.form.prepaymentBankAccountPlaceholder': '请选择预付银行账户（账户名 银行 账号）',
   'app.kuaizhizao.purchaseOrder.loadBankAccountsFailed': '加载银行账户失败，请确认已在财务管理维护启用账户',
   'app.kuaizhizao.purchaseOrder.form.itemsTitle': '采购明细',
   'app.kuaizhizao.purchaseOrder.form.itemsRequired': '请至少添加一条采购明细',
@@ -15637,7 +15876,16 @@ export default {
   'app.kuaizhizao.purchaseOrder.amountEstimatedTotalCostHint': '价税合计 + 我方成本',
   'app.kuaizhizao.purchaseOrder.pull.title': '从采购申请创建采购订单',
   'app.kuaizhizao.purchaseOrder.pull.ok': '创建采购订单',
-  'app.kuaizhizao.purchaseOrder.pull.searchPlaceholder': '搜索采购申请明细（申请单号/申请名称）',
+  'app.kuaizhizao.purchaseOrder.pull.col.requisitionCode': '采购申请单号',
+  'app.kuaizhizao.purchaseOrder.pull.col.materialCode': '物料编码',
+  'app.kuaizhizao.purchaseOrder.pull.col.materialName': '物料名称',
+  'app.kuaizhizao.purchaseOrder.pull.col.materialSpec': '规格',
+  'app.kuaizhizao.purchaseOrder.pull.col.requestQty': '申请数量',
+  'app.kuaizhizao.purchaseOrder.pull.col.currentStock': '当前库存',
+  'app.kuaizhizao.purchaseOrder.pull.col.convertedQty': '已转单数量',
+  'app.kuaizhizao.purchaseOrder.pull.col.lineDueDate': '要求到货日期',
+  'app.kuaizhizao.purchaseOrder.pull.col.lineNotes': '行备注',
+  'app.kuaizhizao.purchaseOrder.pull.searchPlaceholder': '搜索申请单号/物料编码/名称/规格/申请人',
   'app.kuaizhizao.purchaseOrder.pull.searchSalesOrderPlaceholder': '按销售订单号/客户搜索',
   'app.kuaizhizao.purchaseOrder.pull.empty': '暂无可选采购申请明细',
   'app.kuaizhizao.purchaseOrder.pull.emptySearch': '未找到匹配采购申请明细',
@@ -16276,6 +16524,19 @@ export default {
   'app.kuaizhizao.outsourceOrder.statDraft': '草稿',
   'app.kuaizhizao.outsourceOrder.statInProgress': '执行中',
   'app.kuaizhizao.outsourceOrder.colCode': '工序委外单编号',
+  'app.kuaizhizao.outsourceOrder.pullColMaterialCode': '品号',
+  'app.kuaizhizao.outsourceOrder.pullColMaterialName': '品名',
+  'app.kuaizhizao.outsourceOrder.pullColSpecification': '规格',
+  'app.kuaizhizao.outsourceOrder.pullColPrevOpReportedQty': '上道工序报工数量',
+  'app.kuaizhizao.outsourceOrder.pullColAlreadyOutsourcedQty': '已外协数量',
+  'app.kuaizhizao.outsourceOrder.actionProcessIssue': '工序发料',
+  'app.kuaizhizao.outsourceOrder.processIssueSuccess': '工序发料成功，工序委外与工单工序已进入执行',
+  'app.kuaizhizao.outsourceOrder.processIssueFailed': '工序发料失败',
+  'app.kuaizhizao.outsourceOrder.fieldBatchCompletedQty': '本批完成数量',
+  'app.kuaizhizao.outsourceOrder.payableOnReceiptOrReport': '以报工或收货',
+  'app.kuaizhizao.outsourceOrder.payableOnInvoice': '以收票记账',
+  'app.kuaizhizao.outsourceOrder.payableOnMonthlyStatement': '以月结',
+  'app.kuaicaiwu.partnerStatement.tabOutsource': '外协对账单',
   'app.kuaizhizao.outsourceOrder.colWorkOrderCode': '工单编号',
   'app.kuaizhizao.outsourceOrder.colOperationName': '工序名称',
   'app.kuaizhizao.outsourceOrder.colSupplierName': '供应商名称',
@@ -16552,6 +16813,10 @@ export default {
   'app.kuaizhizao.workOrder.pull.cannotConvertWorkOrder': '当前不可直接转工单',
   'app.kuaizhizao.workOrder.pull.computationUnavailable': '该需求运算单当前不可用于创建工单',
   'app.kuaizhizao.workOrder.pull.selectComputation': '请选择{{source}}',
+  'app.kuaizhizao.workOrder.pull.demandPlanLinesLoadFailed': '加载计划生产开口行失败',
+  'app.kuaizhizao.workOrder.pull.salesOrderLinesLoadFailed': '加载销售订单开口行失败',
+  'app.kuaizhizao.workOrder.pull.salesForecastLinesLoadFailed': '加载销售预测明细失败',
+  'app.kuaizhizao.workOrder.pull.computationListLoadFailed': '加载需求计算取单列表失败',
   'app.kuaizhizao.workOrder.push.selectSplitChild': '已拆分主工单不可下推，请勾选拆分子工单',
   'app.kuaizhizao.workOrder.push.outboundStatusBlocked': '仅「已下达 / 执行中」工单可下推领料出库',
   'app.kuaizhizao.workOrder.push.inboundStatusBlocked': '仅「执行中 / 已完成」工单可下推成品入库',
@@ -17091,7 +17356,7 @@ export default {
   'app.kuaizhizao.workOrder.formExpandOpCards': '点击展开工序卡',
   'app.kuaizhizao.workOrder.formGroupName': '工单组名称',
   'app.kuaizhizao.workOrder.formGroupNamePlaceholder': '可选；未填则使用默认名称',
-  'app.kuaizhizao.workOrder.formLoadFromDemand': '从需求管理加载',
+  'app.kuaizhizao.workOrder.formLoadFromDemand': '从计划生产创建工单',
   'app.kuaizhizao.workOrder.formLoadFromSalesForecast': '从销售预测加载',
   'app.kuaizhizao.workOrder.formLoadFromSalesOrder': '从销售订单加载',
   'app.kuaizhizao.workOrder.formPlannedEndRequired': '请选择计划结束时间',
@@ -17315,9 +17580,37 @@ export default {
   'app.kuaizhizao.workOrder.modalAddOperation': '添加工序',
   'app.kuaizhizao.workOrder.modalBarcodePrintOperationLevel': '工序级',
   'app.kuaizhizao.workOrder.modalCreate': '新建工单',
+  'app.kuaizhizao.workOrder.formBomLinesSection': '子件明细',
+  'app.kuaizhizao.workOrder.formOperationsSection': '工序明细',
+  'app.kuaizhizao.workOrder.bomLineMaterialCode': '品号',
+  'app.kuaizhizao.workOrder.bomLineMaterialName': '品名',
+  'app.kuaizhizao.workOrder.bomLineSpec': '规格',
+  'app.kuaizhizao.workOrder.bomLineWarehouse': '仓库',
+  'app.kuaizhizao.workOrder.bomLineRequiredQty': '应发量',
+  'app.kuaizhizao.workOrder.bomLineIssuedQty': '已发量',
+  'app.kuaizhizao.workOrder.bomLineCurrentStock': '现有库存',
+  'app.kuaizhizao.workOrder.bomLineBatchNo': '批号',
+  'app.kuaizhizao.workOrder.bomLineBomVersion': '版本号',
+  'app.kuaizhizao.workOrder.bomLineRemarks': '行备注',
+  'app.kuaizhizao.workOrder.opColSequence': '序号',
+  'app.kuaizhizao.workOrder.opColOperation': '工序',
+  'app.kuaizhizao.workOrder.opColWorkshop': '车间',
+  'app.kuaizhizao.workOrder.opColEquipment': '设备',
+  'app.kuaizhizao.workOrder.opColWorkers': '作业人员',
+  'app.kuaizhizao.workOrder.opColStandardTime': '标准工时',
+  'app.kuaizhizao.workOrder.opColPieceRate': '工价',
+  'app.kuaizhizao.workOrder.opColWorkRequirement': '作业要求',
+  'app.kuaizhizao.workOrder.formWarehouse': '仓库',
+  'app.kuaizhizao.workOrder.formManufacturingDepartment': '生产部门',
+  'app.kuaizhizao.workOrder.formCustomer': '客户',
+  'app.kuaizhizao.workOrder.formCustomerOrderNo': '客户订单号',
+  'app.kuaizhizao.workOrder.formRequiredDate': '需求日',
+  'app.kuaizhizao.workOrder.formProductBomVersion': 'BOM版本',
+  'app.kuaizhizao.workOrder.formProductBomVersionLoadFailed': '成品BOM版本加载失败',
+  'app.kuaizhizao.workOrder.formDepartmentLoadFailed': '生产部门加载失败',
   'app.kuaizhizao.workOrder.modalEdit': '编辑工单',
   'app.kuaizhizao.workOrder.modalEditOperation': '编辑工序',
-  'app.kuaizhizao.workOrder.modalSelectProductSourceDemand': '选择需求 - 产品明细',
+  'app.kuaizhizao.workOrder.modalSelectProductSourceDemand': '选择计划生产 - 产品明细',
   'app.kuaizhizao.workOrder.modalSelectProductSourceGeneric': '选择 - 产品明细',
   'app.kuaizhizao.workOrder.modalSelectProductSourceSalesForecast': '选择销售预测 - 产品明细',
   'app.kuaizhizao.workOrder.modalSelectProductSourceSalesOrder': '选择销售订单 - 产品明细',
@@ -17412,7 +17705,7 @@ export default {
   'app.kuaizhizao.workOrder.msgWorkOrderIdMissingPreview': '工单ID缺失，无法预览',
   'app.kuaizhizao.workOrder.msgWorkOrderIdMissingPrint': '工单ID缺失，无法打印',
   'app.kuaizhizao.workOrder.searchOperationPlaceholder': '搜索工序编号/名称',
-  'app.kuaizhizao.workOrder.searchProductSourceDemand': '搜索需求编号/需求名称/产品/型号',
+  'app.kuaizhizao.workOrder.searchProductSourceDemand': '搜索计划编号/计划名称/产品/型号',
   'app.kuaizhizao.workOrder.searchProductSourceForecast': '搜索预测编号/预测名称/产品/型号',
   'app.kuaizhizao.workOrder.searchProductSourceGeneric': '请输入关键词搜索',
   'app.kuaizhizao.workOrder.searchProductSourceSalesOrder': '搜索订单号/客户/产品/型号',
@@ -17848,7 +18141,7 @@ export default {
   'app.kuaizhizao.demandComputation.createComputation': '创建需求运算',
   'app.kuaizhizao.demandComputation.pushDocuments': '从需求计算创建工单 / 采购单',
   'app.kuaizhizao.demandComputation.replanDashboard': '需求重算看板',
-  'app.kuaizhizao.demandComputation.confirmPush': '确认创建',
+  'app.kuaizhizao.demandComputation.confirmPush': '打开录入页',
   'app.kuaizhizao.demandComputation.pushPreviewFailed': '加载下推预览失败',
   'app.kuaizhizao.demandComputation.sourcePullPreviewFailed': '加载预览失败',
   'app.kuaizhizao.demandComputation.sourcePullPreviewSelectAtLeastOne': '请至少选择一条可加载明细',
@@ -18033,7 +18326,7 @@ export default {
   'app.kuaizhizao.demandComputation.netRequirementHow': '净需求如何算出',
   'app.kuaizhizao.demandComputation.sourceNoteFromSalesOrder': '从销售订单 {{code}} 创建',
   'app.kuaizhizao.demandComputation.sourceNoteFromSalesForecast': '从销售预测 {{code}} 创建',
-  'app.kuaizhizao.demandComputation.sourceNoteFromDemandPlan': '从需求计划 {{code}} 创建',
+  'app.kuaizhizao.demandComputation.sourceNoteFromDemandPlan': '从计划生产 {{code}} 创建',
   'app.kuaizhizao.demandComputation.copied': '已复制',
   'app.kuaizhizao.demandComputation.sourceLinkUnavailable': '无法打开来源单据详情',
   'app.kuaizhizao.demandComputation.sourceAndMore': '等{{count}}个',
@@ -18047,7 +18340,7 @@ export default {
   'app.kuaizhizao.demandComputation.fetchRecalcHistoryFailed': '获取重算历史失败',
   'app.kuaizhizao.demandComputation.fetchSnapshotFailed': '获取重算前快照失败',
   'app.kuaizhizao.demandComputation.loadPushConfigFailed': '加载下推配置失败',
-  'app.kuaizhizao.demandComputation.noAuditedDemands': '暂无已审核通过的需求，请先在需求管理中提交并审核需求',
+  'app.kuaizhizao.demandComputation.noAuditedDemands': '暂无已审核通过的计划，请先在计划生产中提交并审核',
   'app.kuaizhizao.demandComputation.loadDemandListFailed': '加载需求列表失败',
   'app.kuaizhizao.demandComputation.selectSource': '请选择{{source}}',
   'app.kuaizhizao.demandComputation.alreadyPushed': '该{{source}}已创建过{{target}}，请勿重复创建',
@@ -18059,8 +18352,10 @@ export default {
   'app.kuaizhizao.demandComputation.executeSuccess': '计算执行成功',
   'app.kuaizhizao.demandComputation.executeFailed': '计算执行失败',
   'app.kuaizhizao.demandComputation.readinessTitle': '补齐基础资料',
-  'app.kuaizhizao.demandComputation.readinessHint': '发现 {{count}} 项计算所需基础资料未维护，可在此补齐并回写物料主数据后继续。',
-  'app.kuaizhizao.demandComputation.readinessBlockingHint': '部分缺失项（如 BOM、工艺路线）必须在物料主数据或 BOM 设计中维护，不可跳过继续执行。',
+  'app.kuaizhizao.demandComputation.readinessHint':
+    '发现 {{count}} 项须先处理的结构性缺失，可在物料主数据或 BOM 设计中维护后继续；未填写的提前期、批量等参数无需在此补齐。',
+  'app.kuaizhizao.demandComputation.readinessBlockingHint':
+    '部分缺失项（如 BOM）须在物料主数据或 BOM 设计中维护，不可跳过继续执行；工艺路线及未填写的提前期、批量、库存参数不再强制补齐。',
   'app.kuaizhizao.demandComputation.analysisTitle': '计算结果分析 - {{code}}',
   'app.kuaizhizao.demandComputation.analysisTabResults': '计算结果 ({{count}})',
   'app.kuaizhizao.demandComputation.analysisTabMasterData': '基础资料 ({{count}})',
@@ -18115,6 +18410,10 @@ export default {
   'app.kuaizhizao.demandComputation.workOrderPushSuccess': '下推成功，已创建工单',
   'app.kuaizhizao.demandComputation.requisitionPushSuccess': '下推成功，已创建采购申请',
   'app.kuaizhizao.demandComputation.purchaseOrderPushSuccess': '下推成功，已创建采购订单',
+  'app.kuaizhizao.demandComputation.pushHandoffOneTargetAtATime':
+    '请分别下推生产与采购，以便打开对应单据录入页核对后保存',
+  'app.kuaizhizao.demandComputation.pushHandoffWorkOrderOpened':
+    '已打开{{target}}下推预览，请核对行项目后确认生成工单',
   'app.kuaizhizao.demandComputation.pushSelectAtLeastOne': '请至少选择一项下推内容',
   'app.kuaizhizao.demandComputation.pushFailed': '下推失败',
   'app.kuaizhizao.demandComputation.selectOneFirst': '请先选择一条需求计算',
@@ -18986,10 +19285,14 @@ export default {
   'components.uniPullQuery.crossPageLabel': '跨页选择',
   'components.uniPullQuery.crossPageOff': '仅本页',
   'components.uniPullQuery.crossPageOn': '跨页',
+  'components.collapsibleFormExtra.expand': '展开说明',
+  'components.collapsibleFormExtra.collapse': '收起',
   'components.uniPullQuery.selectedPreview': '已选',
   'components.uniPullQuery.selectedEmpty': '未选择',
   'components.uniPullQuery.clearSelection': '清除选择',
   'components.uniPullQuery.selectedUnlabeled': '未命名',
+  'components.uniPullQuery.multiSelectedFirstOnly':
+    '已按所选第一张来源打开；其余请再次取单',
   'app.kuaizhizao.purchaseRequisition.pull.selectLinesFirst': '请至少选择一条可下推采购件明细',
   'app.kuaizhizao.purchaseRequisition.pull.sourceDocPlaceholder': '按需求计算单筛选',
   'app.kuaizhizao.purchaseRequisition.pull.loadSourceFailed': '加载需求计算单失败',
@@ -19145,6 +19448,9 @@ export default {
   'app.kuaizhizao.documentAction.purchase_invoice.pull_from_payable.label': '从应付单创建采购发票',
   'app.kuaizhizao.documentAction.purchase_invoice.pull_from_payable.source': '应付单',
   'app.kuaizhizao.documentAction.purchase_invoice.pull_from_payable.target': '采购发票',
+  'app.kuaizhizao.documentAction.purchase_invoice.pull_from_partner_statement.label': '从往来对账单创建采购发票',
+  'app.kuaizhizao.documentAction.purchase_invoice.pull_from_partner_statement.source': '往来对账单',
+  'app.kuaizhizao.documentAction.purchase_invoice.pull_from_partner_statement.target': '采购发票',
   'app.kuaizhizao.documentAction.payment_application.pull_from_payable.label': '从应付单创建付款申请单',
   'app.kuaizhizao.documentAction.payment_application.pull_from_payable.source': '应付单',
   'app.kuaizhizao.documentAction.payment_application.pull_from_payable.target': '付款申请单',
@@ -19199,6 +19505,9 @@ export default {
   'app.kuaizhizao.documentAction.sales_invoice.pull_from_receivable.label': '从应收单创建销售发票',
   'app.kuaizhizao.documentAction.sales_invoice.pull_from_receivable.source': '应收单',
   'app.kuaizhizao.documentAction.sales_invoice.pull_from_receivable.target': '销售发票',
+  'app.kuaizhizao.documentAction.sales_invoice.pull_from_partner_statement.label': '从往来对账单创建销售发票',
+  'app.kuaizhizao.documentAction.sales_invoice.pull_from_partner_statement.source': '往来对账单',
+  'app.kuaizhizao.documentAction.sales_invoice.pull_from_partner_statement.target': '销售发票',
   'app.kuaizhizao.documentAction.sales_delivery.pull_from_sales_order.label': '从销售订单创建销售出库单',
   'app.kuaizhizao.documentAction.sales_delivery.pull_from_sales_order.source': '销售订单',
   'app.kuaizhizao.documentAction.sales_delivery.pull_from_sales_order.target': '销售出库单',
@@ -19265,15 +19574,23 @@ export default {
   'app.kuaizhizao.documentAction.demand_computation.pull_from_sales_forecast.label': '从销售预测创建需求计算',
   'app.kuaizhizao.documentAction.demand_computation.pull_from_sales_forecast.source': '销售预测',
   'app.kuaizhizao.documentAction.demand_computation.pull_from_sales_forecast.target': '需求计算',
-  'app.kuaizhizao.documentAction.demand_computation.pull_from_demand.label': '从需求创建需求计算',
-  'app.kuaizhizao.documentAction.demand_computation.pull_from_demand.source': '需求',
+  'app.kuaizhizao.documentAction.demand_computation.pull_from_demand.label': '从计划生产中创建需求计算',
+  'app.kuaizhizao.documentAction.demand_computation.pull_from_demand.source': '计划生产',
   'app.kuaizhizao.documentAction.demand_computation.pull_from_demand.target': '需求计算',
+  'app.kuaizhizao.demandComputation.pull.colPlanDate': '计划日期',
+  'app.kuaizhizao.demandComputation.pull.colBomVersion': '配方号',
+  'app.kuaizhizao.demandComputation.pull.colWarehouse': '仓库',
+  'app.kuaizhizao.demandComputation.pull.colAnalyzedQty': '已分析数量',
+  'app.kuaizhizao.demandComputation.pull.colTransferredQty': '已转单数量',
   'app.kuaizhizao.documentAction.demand_computation.pull_from_sales_order.label': '从销售订单创建需求计算',
   'app.kuaizhizao.documentAction.demand_computation.pull_from_sales_order.source': '销售订单',
   'app.kuaizhizao.documentAction.demand_computation.pull_from_sales_order.target': '需求计算',
   'app.kuaizhizao.documentAction.work_order.pull_from_demand_computation.label': '从需求计算创建工单',
   'app.kuaizhizao.documentAction.work_order.pull_from_demand_computation.source': '需求计算',
   'app.kuaizhizao.documentAction.work_order.pull_from_demand_computation.target': '工单',
+  'app.kuaizhizao.documentAction.work_order.pull_from_demand_plan.label': '从计划生产创建工单',
+  'app.kuaizhizao.documentAction.work_order.pull_from_demand_plan.source': '计划生产',
+  'app.kuaizhizao.documentAction.work_order.pull_from_demand_plan.target': '工单',
   'app.kuaizhizao.documentAction.purchase_order.pull_from_demand_computation.label': '从需求计算创建采购单',
   'app.kuaizhizao.documentAction.purchase_order.pull_from_demand_computation.source': '需求计算',
   'app.kuaizhizao.documentAction.purchase_order.pull_from_demand_computation.target': '采购单',
@@ -19283,6 +19600,9 @@ export default {
   'app.kuaizhizao.documentAction.work_order.pull_from_sales_order.label': '从销售订单创建工单',
   'app.kuaizhizao.documentAction.work_order.pull_from_sales_order.source': '销售订单',
   'app.kuaizhizao.documentAction.work_order.pull_from_sales_order.target': '工单',
+  'app.kuaizhizao.documentAction.work_order.pull_from_sales_forecast.label': '从销售预测创建工单',
+  'app.kuaizhizao.documentAction.work_order.pull_from_sales_forecast.source': '销售预测',
+  'app.kuaizhizao.documentAction.work_order.pull_from_sales_forecast.target': '工单',
   'app.kuaizhizao.documentAction.work_order.pull_from_sales_contract.label': '从框架合同创建工单',
   'app.kuaizhizao.documentAction.work_order.pull_from_sales_contract.source': '框架合同',
   'app.kuaizhizao.documentAction.work_order.pull_from_sales_contract.target': '工单',
@@ -19525,6 +19845,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.col.linkedReceipt': '关联入库单',
   'app.kuaizhizao.warehouseInbound.col.convertStatus': '转单状态',
   'app.kuaizhizao.warehouseInbound.col.workOrderCode': '工单号',
+  'app.kuaizhizao.warehouseInbound.col.workOrderQty': '工单数量',
   'app.kuaizhizao.warehouseInbound.col.product': '产品',
   'app.kuaizhizao.warehouseInbound.col.sourceSalesOrder': '源销售订单',
   'app.kuaizhizao.warehouseInbound.col.workOrderStatus': '工单状态',
@@ -19555,6 +19876,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.action.uploadAttachments': '上传附件',
   'app.kuaizhizao.warehouseInbound.action.batch': '批量',
   'app.kuaizhizao.warehouseInbound.action.applyToAllLines': '应用到全部明细',
+  'app.kuaizhizao.warehouseInbound.action.loadLinesFromWorkOrder': '从工单加载明细',
   'app.kuaizhizao.warehouseInbound.section.basicInfo': '基本信息',
   'app.kuaizhizao.warehouseInbound.section.lifecycle': '生命周期',
   'app.kuaizhizao.warehouseInbound.section.iqc': '来料检验 (IQC)',
@@ -19739,6 +20061,9 @@ export default {
   'app.kuaizhizao.warehouseInbound.msg.loadUsersFailed': '加载人员列表失败，请稍后重试',
   'app.kuaizhizao.warehouseInbound.msg.selectReceiverRequired': '请选择入库人',
   'app.kuaizhizao.warehouseInbound.msg.selectDocumentDateRequired': '请选择制单日期',
+  'app.kuaizhizao.warehouseInbound.msg.selectWorkOrderFirst': '请先选择工单',
+  'app.kuaizhizao.warehouseInbound.msg.workOrderLinesLoaded': '已从工单加载入库明细',
+  'app.kuaizhizao.warehouseInbound.msg.workOrderLinesLoadEmpty': '所选工单无可入库明细',
   'app.kuaizhizao.warehouseInbound.msg.noLinesToSetWarehouse': '没有可设置的明细行',
   'app.kuaizhizao.warehouseInbound.msg.batchWarehouseApplied': '已将 {{count}} 行入库仓库设置为同一仓库',
   'app.kuaizhizao.warehouseInbound.batchConfirm.loadDetailFailed': '加载单据详情失败',
@@ -21582,6 +21907,14 @@ export default {
   'app.kuaizhizao.warehouseOutbound.msg.needValidProductionPickingLine':
     '请至少填写一行有效领料明细（物料与数量）',
   'app.kuaizhizao.warehouseOutbound.msg.productionPickingBlankCreated': '生产领料单已创建',
+  'app.kuaizhizao.warehouseOutbound.msg.selectWorkOrderFirst': '请先选择工单',
+  'app.kuaizhizao.warehouseOutbound.msg.workOrderLinesLoaded': '已从工单加载领料明细',
+  'app.kuaizhizao.warehouseOutbound.msg.saveStockInsufficient':
+    '物料 {{material}} 领料数量 {{qty}} 超过当前仓库可用库存 {{stock}}',
+  'app.kuaizhizao.warehouseOutbound.action.loadLinesFromWorkOrder': '从工单加载明细',
+  'app.kuaizhizao.warehouseOutbound.entry.pendingPickingHintTitle': '存在未完的生产领料单',
+  'app.kuaizhizao.warehouseOutbound.entry.pendingPickingHintWithCode':
+    '未完单号 {{code}}：{{hint}} 本次录入可继续领其余物料。',
   'app.kuaizhizao.warehouseOutbound.createLinesTitle': '出库明细',
   'app.kuaizhizao.warehouseOutbound.field.customer': '客户',
   'app.kuaizhizao.warehouseOutbound.selectCustomerRequired': '请选择客户',
@@ -21882,6 +22215,8 @@ export default {
   'app.kuaizhizao.warehouseOutbound.pull.loadSalesOrdersFailed': '加载销售订单列表失败',
   'app.kuaizhizao.warehouseOutbound.pull.soPreviewFailed': '加载出库预览失败',
   'app.kuaizhizao.warehouseOutbound.pull.soPreviewNoLines': '无可出库明细',
+  'app.kuaizhizao.warehouseOutbound.pull.soSameCustomerPriceTypeRequired':
+    '请勾选同一客户且同一价类的明细后再创建销售出库单',
   'app.kuaizhizao.warehouseOutbound.pull.soSelectLinesFirst': '请至少选择一条可出库明细',
   'app.kuaizhizao.warehouseOutbound.pull.woPreviewFailed': '加载生产领料预览失败',
   'app.kuaizhizao.warehouseOutbound.pull.woPreviewNoLines': '无可领料明细',
@@ -24760,6 +25095,8 @@ export default {
   'app.kuaicaiwu.receivable.pullPreviewIncomplete': '应收数据未就绪，请关闭弹窗后重试',
   'app.kuaicaiwu.receivable.pullPreviewBlocked': '当前源单不可创建应收单',
   'app.kuaicaiwu.receivable.pull.sameCustomerRequired': '多选出库单须为同一客户',
+  'app.kuaicaiwu.receivable.pull.multiSelectedFirstOnly':
+    '已按所选第一张销售订单打开预览；其余订单请再次取单',
   'app.kuaicaiwu.receivable.pullNoReceivableAmount': '源单无可应收金额',
   'app.kuaicaiwu.receivable.pullExceedMax': '应收金额不能超过可应收金额 ¥{{max}}',
   'app.kuaicaiwu.receivable.pullCreateSuccess': '已成功创建{{target}}',
@@ -24905,6 +25242,8 @@ export default {
   'app.kuaicaiwu.payable.pullExceedMax': '应付金额不能超过可应付金额 ¥{{max}}',
   'app.kuaicaiwu.payable.pullCreateSuccess': '已成功创建{{target}}',
   'app.kuaicaiwu.payable.createInvoice': '开具采购发票',
+  'app.kuaicaiwu.payable.pull.multiSelectedFirstOnly':
+    '已按所选第一张采购订单打开预览；其余订单请再次取单',
   'app.kuaicaiwu.payable.pull.searchPlaceholder': '搜索订单号/入库单号/供应商',
   'app.kuaicaiwu.payable.pullCol.sourceCode': '源单号',
   'app.kuaicaiwu.payable.pullCol.sourceStatus': '源单状态',
@@ -25005,6 +25344,32 @@ export default {
   'app.kuaicaiwu.receipt.pullPreviewBlocked': '当前源单不可创建收款单',
   'app.kuaicaiwu.receipt.pullNoReceivableAmount': '源单无可收款金额',
   'app.kuaicaiwu.receipt.loadSourceFailed': '加载来源单失败',
+  'pages.dashboard.updateLog.entries.receipt-payment-pull-lines-align-r01.title': '收款单新建对齐付款单加载明细',
+  'pages.dashboard.updateLog.entries.receipt-payment-pull-lines-align-r01.description':
+    '普通收款可从应收单加载明细，预收款可从销售订单加载明细；预付付款预加载按钮统一为从采购订单加载明细。',
+  'app.kuaicaiwu.receipt.pullLines.sectionTitle': '收款明细',
+  'app.kuaicaiwu.receipt.pullLines.col.sourceType': '来源类型',
+  'app.kuaicaiwu.receipt.pullLines.col.sourceCode': '来源单号',
+  'app.kuaicaiwu.receipt.pullLines.col.maxAmount': '可收上限',
+  'app.kuaicaiwu.receipt.pullLines.col.material': '物料',
+  'app.kuaicaiwu.receipt.pullLines.sourceReceivable': '应收账款',
+  'app.kuaicaiwu.receipt.pullLines.sourceSalesOrder': '销售订单预收款',
+  'app.kuaicaiwu.receipt.pullLines.selectCustomerFirst': '请先选择客户再取单',
+  'app.kuaicaiwu.receipt.pullLines.mixedSourceForbidden': '同一收款单不可混选不同来源类型',
+  'app.kuaicaiwu.receipt.pullLines.soNotSelectable': '该销售订单当前不可选择预收款',
+  'app.kuaicaiwu.receipt.pullLines.soAllSkipped': '所选销售订单均不可加载预收明细',
+  'app.kuaicaiwu.receipt.pullLines.soPartialSkip': '部分销售订单已跳过（{{count}} 张）',
+  'app.kuaicaiwu.receipt.pullLines.soPullHint': '将按销售订单行项目拆分预收明细，与付款单采购订单取单规则一致',
+  'app.kuaicaiwu.receipt.pullLines.loadFromReceivable': '从应收单加载明细',
+  'app.kuaicaiwu.receipt.pullLines.loadFromSalesOrder': '从销售订单加载明细',
+  'app.kuaicaiwu.receipt.pullLines.prepaymentNoReceivable': '预收款不可从应收单加载明细',
+  'app.kuaicaiwu.receipt.pullLines.requiredForNormalSettlement': '普通收款须从应收单加载明细',
+  'app.kuaicaiwu.receipt.pullLines.totalMustMatchLines': '收款总额须与明细合计一致',
+  'app.kuaicaiwu.receipt.pullLines.exceedsMax': '本次收款不能超过该行可收上限',
+  'app.kuaicaiwu.receipt.pullLines.noNewLines': '没有可新增的明细行',
+  'app.kuaicaiwu.receipt.pullLines.merged': '已合并 {{count}} 条明细',
+  'app.kuaicaiwu.receipt.pullLines.modalSelectReceivable': '选择应收单',
+  'app.kuaicaiwu.receipt.pullLines.modalSelectSalesOrder': '选择销售订单',
   'app.kuaicaiwu.receiptRefund.confirmAction': '确认退款',
   'app.kuaicaiwu.receiptRefund.voidAction': '作废',
   'app.kuaicaiwu.receiptRefund.copySelectedCreate': '复制选中单据新建',
@@ -25093,6 +25458,10 @@ export default {
   'app.kuaicaiwu.receipt.bankAccountNotePlaceholder': '未选入账账户时可手工填写',
   'app.kuaicaiwu.receipt.bankAccountEmptyHint': '暂无可用账户，请先在银行账户中维护',
   'app.kuaicaiwu.receipt.bankAccountCashEmptyHint': '暂无库存现金账户，请先新建账户类型为「库存现金」的账户',
+  'app.kuaicaiwu.receipt.counterpartyAccountPick': '对方付款账户',
+  'app.kuaicaiwu.receipt.counterpartyAccountPickPlaceholder': '选择客户付款账户',
+  'app.kuaicaiwu.receipt.counterpartyAccountEmpty': '该客户未维护收款账户',
+  'app.kuaicaiwu.receipt.counterpartyAccountNeedCustomer': '请先选择客户',
   'app.kuaicaiwu.receipt.detailTitle': '收款单详情',
   'app.kuaicaiwu.receipt.detailDrawerTitle': '收款单 - {{code}}',
   'app.kuaicaiwu.receipt.detail.code': '单号',
@@ -25123,6 +25492,7 @@ export default {
   'app.kuaicaiwu.payment.pullLines.poPullHint': '将按采购订单行项目拆分预付款明细，与付款申请取单规则一致',
   'app.kuaicaiwu.payment.pullLines.loadFromPayable': '从应付单加载明细',
   'app.kuaicaiwu.payment.pullLines.loadFromApplication': '从付款申请加载明细',
+  'app.kuaicaiwu.payment.pullLines.loadFromPurchaseOrder': '从采购订单加载明细',
   'app.kuaicaiwu.payment.pullLines.prepaymentApplicationKindOnly':
     '预付款付款单仅可选择预付款类付款申请',
   'app.kuaicaiwu.payment.pullLines.offsetLoadFromPayable': '选择待抵扣应付',
@@ -25450,6 +25820,9 @@ export default {
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_receivable.not_allowed': '当前状态的应收单不可加载销售发票',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_receivable.no_lines': '应收单无可开票金额',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_receivable.already_pulled': '应收单可开票金额已全部开票，删除未审核发票后可再次加载',
+  'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_partner_statement.no_lines':
+    '往来对账单中无可用的开票明细行（根据发票立账取销售出库，立即立账取应收单）',
+  'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_partner_statement.already_pulled': '往来对账单可开票金额已全部开票，删除未审核发票后可再次加载',
   'app.kuaicaiwu.salesInvoice.pullNotes': '从{{source}} {{code}} 创建',
   'app.kuaicaiwu.salesInvoice.col.invoiceType': '发票类型',
   'app.kuaicaiwu.salesInvoice.col.internalCode': '系统编号',
@@ -25460,8 +25833,17 @@ export default {
   'app.kuaicaiwu.salesInvoice.col.exclTax': '不含税金额',
   'app.kuaicaiwu.salesInvoice.col.taxAmount': '税额',
   'app.kuaicaiwu.salesInvoice.col.linkedReceivable': '关联应收',
+  'app.kuaicaiwu.salesInvoice.pull.sameCustomerRequired': '多笔一起开票须为同一客户',
+  'app.kuaicaiwu.salesInvoice.pull.partnerStatementSameLedgerModeRequired':
+    '多选对账单时须为同一立账方式',
+  'app.kuaicaiwu.salesInvoice.partnerBankInfoPlaceholder': '请选择客户收款账户',
+  'app.kuaicaiwu.salesInvoice.partnerBankInfoEmpty': '该客户未维护收款账户',
+  'app.kuaicaiwu.salesInvoice.partnerBankInfoNeedCustomer': '请先选择客户',
   'app.kuaicaiwu.salesInvoice.pull.searchPlaceholder': '按单号/客户搜索',
   'app.kuaicaiwu.salesInvoice.pull.col.sourceCode': '源单号',
+  'app.kuaicaiwu.salesInvoice.pull.col.deliveryDate': '出库日期',
+  'app.kuaicaiwu.salesInvoice.pull.col.deliveryCode': '销售出库单号',
+  'app.kuaicaiwu.salesInvoice.pull.col.receivableCode': '应收单号',
   'app.kuaicaiwu.salesInvoice.pull.col.docStatus': '单据状态',
   'app.kuaicaiwu.salesInvoice.pull.col.docAmount': '单据金额',
   'app.kuaicaiwu.salesInvoice.pull.col.invoicedAmount': '已开票',
@@ -25546,6 +25928,8 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.col.linkedPayable': '应付单',
   'app.kuaicaiwu.purchaseInvoice.pull.searchPlaceholder': '按单号/供应商搜索',
   'app.kuaicaiwu.purchaseInvoice.pull.sameSupplierRequired': '多笔一起开票须为同一供应商',
+  'app.kuaicaiwu.purchaseInvoice.pull.partnerStatementSameLedgerModeRequired':
+    '多选对账单时须为同一立账方式',
   'app.kuaicaiwu.purchaseInvoice.detailNotFound': '未找到采购发票',
   'app.kuaicaiwu.purchaseInvoice.lifecycleHint': '采购发票未接入单据跟踪中心；与应付单、采购订单的关联以编号跳转业务系统为准。',
   'app.kuaicaiwu.purchaseInvoice.noLines': '暂无票面明细行（单头登记模式）',
@@ -25588,6 +25972,9 @@ export default {
     '采购退货冲减应付不可开蓝字采购发票',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_payable.no_lines': '应付单无可开票金额',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_payable.already_pulled': '应付单可开票金额已全部开票，删除未审核发票后可再次加载',
+  'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_partner_statement.no_lines':
+    '往来对账单中无可用的收票明细行（根据发票立账取采购入库，立即立账取应付单）',
+  'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_partner_statement.already_pulled': '往来对账单可开票金额已全部收票，删除未审核发票后可再次加载',
   'app.kuaicaiwu.payable.capability.purchase_invoice.pull_from_payable.not_allowed': '当前状态的应付单不可加载采购发票',
   'app.kuaicaiwu.payable.capability.purchase_invoice.pull_from_payable.purchase_return_offset':
     '采购退货冲减应付不可开蓝字采购发票',
@@ -25602,9 +25989,12 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.col.taxAmount': '税额',
   'app.kuaicaiwu.purchaseInvoice.col.amount': '金额',
   'app.kuaicaiwu.purchaseInvoice.pull.col.sourceCode': '源单号',
+  'app.kuaicaiwu.purchaseInvoice.pull.col.receiptDate': '入库日期',
+  'app.kuaicaiwu.purchaseInvoice.pull.col.receiptCode': '采购入库单号',
+  'app.kuaicaiwu.purchaseInvoice.pull.col.payableCode': '应付单号',
   'app.kuaicaiwu.purchaseInvoice.pull.col.docStatus': '单据状态',
   'app.kuaicaiwu.purchaseInvoice.pull.col.docAmount': '单据金额',
-  'app.kuaicaiwu.purchaseInvoice.pull.col.invoicedAmount': '已开票',
+  'app.kuaicaiwu.purchaseInvoice.pull.col.invoicedAmount': '已收票',
   'app.kuaicaiwu.purchaseInvoice.pull.col.invoiceableAmount': '可开票',
   'app.kuaicaiwu.purchaseInvoice.pull.col.convertStatus': '转单状态',
   'app.kuaicaiwu.purchaseInvoice.pull.detailTitle': '开票明细',
@@ -25835,6 +26225,8 @@ export default {
   'app.kuaicaiwu.partnerStatement.detail.pushSupplierOnly': '仅供应商对账单可下推付款申请与采购收票',
   'app.kuaicaiwu.partnerStatement.detail.pushNeedConfirmed': '请先确认对账单后再下推',
   'app.kuaicaiwu.partnerStatement.detail.pushSelectPayable': '对账单中无可用的应付单行',
+  'app.kuaicaiwu.partnerStatement.detail.pushSelectPurchaseReceipt': '对账单中无可用的采购入库行',
+  'app.kuaicaiwu.partnerStatement.detail.pushSelectReceivable': '对账单中无可用的应收单行',
   'app.kuaicaiwu.partnerStatement.detail.paymentApplicationCreated': '已生成付款申请 {{code}}',
   'app.kuaicaiwu.partnerStatement.detail.paymentApplicationFailed': '生成付款申请失败',
   'app.kuaicaiwu.partnerStatement.detail.purchaseInvoiceNoEligible': '所选应付单当前不可收票',
@@ -26910,6 +27302,7 @@ export default {
   'app.master-data.menu.process.drawings-hub': '图纸管理',
   'app.master-data.menu.process.drawings': '图纸管理',
   'app.master-data.menu.process.engineering-bom': '物料清单 (BOM)',
+  'app.master-data.menu.process.engineering-bom.new': '新建BOM',
   'app.master-data.menu.process.engineering-bom.designer': 'BOM设计',
   'app.master-data.menu.process.sop': '标准操作 (SOP)',
   'app.master-data.menu.process.sop.designer': 'SOP设计',
@@ -27108,6 +27501,7 @@ export default {
   'app.master-data.priceBook.bulkLinesRequired': '请至少添加一行物料并填写标准价',
   'app.master-data.priceBook.bulkDuplicateMaterial': '物料明细中不能重复选择同一物料',
   'app.master-data.priceBook.unitPriceMin': '标准价须大于 0',
+  'app.master-data.priceBook.taxRateRequiredWhenInclusive': '含税标准价必须填写大于 0 的默认税率',
   'app.master-data.priceBook.bulkResultSummary':
     '批量登记完成：新建 {{created}} 条，跳过 {{skipped}} 条，覆盖 {{overwritten}} 条',
   'app.master-data.priceBook.bulkConflictTitle': '发现重叠的价格本记录',
@@ -28501,7 +28895,10 @@ export default {
   'app.master-data.bom.copyOtherBomItems': '复制其他BOM物料',
   'app.master-data.bom.copyOtherBomItemsTitle': '复制其他BOM物料',
   'app.master-data.bom.copyOtherBomItemsPlaceholder': '请选择要复制的BOM版本',
+  'app.master-data.bom.copyOtherBomItemsSearchPlaceholder': '搜索物料编码、名称或BOM编号',
   'app.master-data.bom.copyOtherBomItemsSelectRequired': '请选择要复制的BOM版本',
+  'app.master-data.bom.colMaterialCode': '物料编码',
+  'app.master-data.bom.colMaterialName': '物料名称',
   'app.master-data.bom.loadBomFailed': '加载BOM数据失败',
   'app.master-data.bom.saveAsNewVersionFailed': '另存为新版本失败',
   'app.master-data.bom.getMaterialDetailFailed': '获取物料详情失败',
@@ -28712,6 +29109,9 @@ export default {
   'app.master-data.bom.mainMaterialLabel': '主物料',
   'app.master-data.bom.mainMaterialScopeMake': '自制件',
   'app.master-data.bom.mainMaterialScopeAll': '全部物料',
+  'app.master-data.bom.mainMaterialMakeOutsourceHint': '仅可选来源类型为自制件或委外件的物料',
+  'app.master-data.bom.approvalStatusFormHint':
+    '保存后为草稿，不可在此修改。请在 BOM 列表勾选单据后使用批量操作中的审核、撤销审核。',
   'app.master-data.bom.mainMaterialPlaceholder': '请选择主物料',
   'app.master-data.bom.mainMaterialRequired': '请选择主物料',
   'app.master-data.bom.versionLabel': '版本号',
@@ -28725,6 +29125,20 @@ export default {
   'app.master-data.bom.childMaterialListWithCount': '子物料列表（{{count}}项）',
   'app.master-data.bom.childMaterialListRequired': '请至少添加一个子物料',
   'app.master-data.bom.childMaterialTitleCol': '子物料',
+  'app.master-data.bom.installPositionCol': '位置',
+  'app.master-data.bom.installPositionPlaceholder': '如 A1、主板',
+  'app.master-data.bom.installPositionMax': '位置不超过100字符',
+  'app.master-data.bom.installPositionRequiredForDuplicate': '重复子物料须填写位置以区分',
+  'app.master-data.bom.installPositionDuplicate': '相同子物料与位置不能重复',
+  'app.master-data.bom.materialWarehouse': '主件仓库',
+  'app.master-data.bom.materialWarehousePlaceholder': '请选择主件默认发料仓库',
+  'app.master-data.bom.manufacturingDepartment': '制造部门',
+  'app.master-data.bom.manufacturingDepartmentPlaceholder': '请选择制造部门',
+  'app.master-data.bom.attachmentsLabel': '附件',
+  'app.master-data.bom.lineWarehouse': '仓库',
+  'app.master-data.bom.lineWarehousePlaceholder': '请选择子件仓库',
+  'app.master-data.bom.isOutsourceCol': '委外',
+  'app.master-data.bom.isOutsourceNotAllowed': '该来源类型不允许委外',
   'app.master-data.bom.materialImage': '物料图片',
   'app.master-data.bom.childMaterialRequired': '请选择子物料',
   'app.master-data.bom.childMaterialPlaceholder': '请选择子物料',
@@ -29169,9 +29583,12 @@ export default {
   'app.master-data.manufacturing.sectionLabor': '工时绩效',
   'app.master-data.manufacturing.sectionLaborDesc': '部门/职位工时单价在绩效管理维护；下表为工序明细中已配置操作员关联的员工绩效配置（只读）。计件单价请在上方工序明细表维护。',
   'app.master-data.manufacturing.standardTime': '标准工时',
+  'app.master-data.manufacturing.laborHours': '工时',
+  'app.master-data.manufacturing.laborPrice': '工价',
   'app.master-data.manufacturing.setupTime': '准备时间',
   'app.master-data.manufacturing.minuteUnit': '分钟',
   'app.master-data.manufacturing.minutePerPieceUnit': '分钟/件',
+  'app.master-data.manufacturing.yuanPerPieceUnit': '元/件',
   'app.master-data.manufacturing.timeUnitHour': '时',
   'app.master-data.manufacturing.timeUnitMinute': '分',
   'app.master-data.manufacturing.timeUnitSecond': '秒',
@@ -29202,8 +29619,19 @@ export default {
   'app.master-data.productProcess.materialListTitle': '自制件列表',
   'app.master-data.productProcess.searchMaterial': '搜索物料编码或名称',
   'app.master-data.productProcess.filterAll': '全部',
-  'app.master-data.productProcess.filterAssigned': '已指派路线',
-  'app.master-data.productProcess.filterUnassigned': '未指派路线',
+  'app.master-data.productProcess.filterAssigned': '已指派',
+  'app.master-data.productProcess.filterUnassigned': '未指派',
+  'app.master-data.productProcess.scopeMaterial': '按物料',
+  'app.master-data.productProcess.scopeGroup': '按物料分组',
+  'app.master-data.productProcess.searchGroup': '搜索分组编码或名称',
+  'app.master-data.productProcess.noGroups': '暂无物料分组',
+  'app.master-data.productProcess.selectGroupHint': '请从左侧选择物料分组',
+  'app.master-data.productProcess.groupPanelHint':
+    '为分组维护产品工艺后，组内未单独配置的自制件将继承该配置；物料已有独立产品工艺时优先使用物料配置。',
+  'app.master-data.productProcess.inheritGroupTitle': '当前继承分组产品工艺：{{group}}',
+  'app.master-data.productProcess.inheritGroupDesc':
+    '保存将为本物料建立独立产品工艺配置，之后可单独修改且优先于分组。',
+  'app.master-data.productProcess.saveAsMaterialOverride': '另存为物料配置',
   'app.master-data.productProcess.selectMaterialHint': '请从左侧选择自制件',
   'app.master-data.productProcess.loadingMaterials': '加载自制件列表…',
   'app.master-data.productProcess.routeNotFound': '物料指派的工艺路线不存在或已删除，请重新选择并保存指派',
@@ -29306,6 +29734,7 @@ export default {
   'app.master-data.operationSequence.noData': '暂无数据',
   'app.master-data.operationSequence.addOperation': '新增工序',
   'app.master-data.operationSequence.selectOperation': '选择工序',
+  'app.master-data.operationSequence.pickColDescription': '说明',
   'app.master-data.operationSequence.replaceOperation': '替换工序',
   'app.master-data.operationSequence.selectOperationPlaceholder': '搜索并选择工序（可多选）...',
   'app.master-data.operationSequence.pickSearchPlaceholder': '搜索工序代码或名称',
@@ -31213,6 +31642,9 @@ export default {
   'pages.system.configCenter.auditSection.finance_invoice': '采购发票',
   'pages.system.configCenter.auditSection.finance_invoice_desc':
     '采购发票审核。',
+  'pages.system.configCenter.param.common_allow_print_unaudited': '未审核单据是否打印',
+  'pages.system.configCenter.param.common_allow_print_unaudited_desc':
+    '选「是」时，保存并进入审核后待审状态仍可打印；选「否」时，须审核通过后才可打印（免审单据保存并审核后视同通过）',
   'pages.system.configCenter.param.common_trial_run_mode': '试运营模式',
   'pages.system.configCenter.param.common_trial_run_mode_desc':
     '开启后进入试运营阶段，部分业务校验与修改限制将更为宽松；具体规则将随各模块逐步接入。关闭后恢复常规严格校验。',
@@ -31432,7 +31864,7 @@ export default {
   'pages.system.configCenter.param.automation_manual_create_doc_shipment_notice': '发货通知单',
   'pages.system.configCenter.param.automation_manual_create_doc_sales_delivery': '销售出库',
   'pages.system.configCenter.param.automation_manual_create_doc_sales_return': '销售退货单',
-  'pages.system.configCenter.param.automation_manual_create_doc_demand': '需求计划',
+  'pages.system.configCenter.param.automation_manual_create_doc_demand': '计划生产',
   'pages.system.configCenter.param.automation_manual_create_doc_purchase_order': '采购订单',
   'pages.system.configCenter.param.automation_manual_create_doc_purchase_request': '采购申请',
   'pages.system.configCenter.param.automation_manual_create_doc_payment_application': '付款申请',
@@ -31552,6 +31984,9 @@ export default {
   'pages.system.configCenter.param.work_order_require_confirmed_picking_before_operation_start_desc': '开启后，须先确认该工单的生产领料单（正式发料）才允许开工。线边备料/补料到线边不算正式领料。',
   'pages.system.configCenter.param.work_order_require_confirmed_picking_before_reporting': '报工前必须确认领料',
   'pages.system.configCenter.param.work_order_require_confirmed_picking_before_reporting_desc': '开启后，须先确认该工单的生产领料单（正式发料）才允许报工。线边备料/补料到线边不算正式领料。',
+  'pages.system.configCenter.param.work_order_require_operation_dispatch': '每道工序必须派工',
+  'pages.system.configCenter.param.work_order_require_operation_dispatch_desc':
+    '开启后，工序须先派工（人员或班组）才允许报工；关闭后可不派工直接报工。默认开启。',
   'pages.system.configCenter.param.work_order_picking_issue_strategy': '下达后自动生成领料单',
   'pages.system.configCenter.param.work_order_picking_issue_strategy_desc': '开启后，工单下达时自动生成领料申请/领料单；关闭则需手动创建。',
   'pages.system.configCenter.param.warehouse_batch_management': '批号管理',
@@ -31570,6 +32005,13 @@ export default {
   'pages.system.configCenter.param.warehouse_allow_non_bom_production_issue': '生产领料允许 BOM 外物料',
   'pages.system.configCenter.param.warehouse_allow_non_bom_production_issue_desc':
     '开启后，从工单取单开生产领料时可手工添加不在 BOM 内的主数据物料，确认时不按 BOM 配方与补料额度拦截（仍受库存与负库存规则约束）。倒冲/不发料物料仍不可通过领料单发放。',
+  'pages.system.configCenter.param.warehouse_finished_goods_inbound_limit_mode': '成品入库限制方式',
+  'pages.system.configCenter.param.warehouse_finished_goods_inbound_limit_mode_desc':
+    '按工单计划量与超收容差限制可缴库数量，或按 BOM 齐套物料已确认领料量折算的可装配套数限制。',
+  'pages.system.configCenter.param.warehouse_finished_goods_inbound_limit_mode_opt_work_order_quantity':
+    '根据工单量',
+  'pages.system.configCenter.param.warehouse_finished_goods_inbound_limit_mode_opt_picking_kit_sets':
+    '根据领料套数',
   'pages.system.configCenter.param.warehouse_fifo_mode': '先进先出判定方式',
   'pages.system.configCenter.param.warehouse_fifo_mode_desc': '出库扣减库存时，按何种规则确定优先出库批次',
   'pages.system.configCenter.param.warehouse_fifo_mode_opt_batch_id': '按批号入库顺序',
@@ -34299,8 +34741,8 @@ export default {
   'pages.system.onboardingWizard.system.sub.processProductProcess.desc': '为产品绑定默认工艺与工序，便于工单与报工',
   'pages.system.onboardingWizard.system.sub.loopSalesOrder.name': '1 销售订单',
   'pages.system.onboardingWizard.system.sub.loopSalesOrder.desc': '创建并审核一笔试跑销售订单',
-  'pages.system.onboardingWizard.system.sub.loopDemand.name': '2 需求计划',
-  'pages.system.onboardingWizard.system.sub.loopDemand.desc': '由订单生成或维护需求计划，确认可下推生产',
+  'pages.system.onboardingWizard.system.sub.loopDemand.name': '2 计划生产',
+  'pages.system.onboardingWizard.system.sub.loopDemand.desc': '由订单生成或维护计划生产，确认可下推生产',
   'pages.system.onboardingWizard.system.sub.loopWorkOrder.name': '3 生产工单',
   'pages.system.onboardingWizard.system.sub.loopWorkOrder.desc': '下达工单并释放至车间执行',
   'pages.system.onboardingWizard.system.sub.loopReporting.name': '4 生产报工',
@@ -34382,7 +34824,7 @@ export default {
   'pages.system.onboardingWizard.guide.process_routes.standard': '完成产品工艺路线配置，且工序间的逻辑关系（串行/并行）与车间实操一致。',
   'pages.system.onboardingWizard.guide.process_routes.tip': '工时数据的精度直接影响排产（APS）的有效性，初期可使用经验值，后期通过报工数据优化。',
   'pages.system.onboardingWizard.guide.process_routes.dependency': '需预先定义【工作中心】与【资源组】。',
-  'pages.system.onboardingWizard.guide.first_order_run.mission': '制造业务全链路闭环验证：销售订单 → 需求计划 → 生产工单 → 报工 → 生产入库 → 发货通知 → 库存核对。',
+  'pages.system.onboardingWizard.guide.first_order_run.mission': '制造业务全链路闭环验证：销售订单 → 计划生产 → 生产工单 → 报工 → 生产入库 → 发货通知 → 库存核对。',
   'pages.system.onboardingWizard.guide.first_order_run.standard': '完成至少一笔端到端业务循环，销售、计划、车间、仓储各环节单据与库存台账一致。',
   'pages.system.onboardingWizard.guide.first_order_run.tip': '建议邀请销售、计划、车间、仓储各岗位骨干联调，逐步勾选闭环子项，确认数据连通无误后再切正式账期。',
   'pages.system.onboardingWizard.guide.first_order_run.dependency': '需完成主数据建模、工艺路线与期初库存核对等前置项，并已为相关岗位分配权限。',
@@ -34473,7 +34915,7 @@ export default {
   'pages.system.onboardingWizard.role.planner.empowermentValue': '系统智能排程推算交期，平衡产能负荷，最大化车间产出。',
   'pages.system.onboardingWizard.role.planner.task.plan_wc.name': '维护工作中心产能',
   'pages.system.onboardingWizard.role.planner.task.plan_wc.desc': '定义工作中心（机台或产线组）的基础产能信息',
-  'pages.system.onboardingWizard.role.planner.task.plan_demand.name': '维护需求计划',
+  'pages.system.onboardingWizard.role.planner.task.plan_demand.name': '维护计划生产',
   'pages.system.onboardingWizard.role.planner.task.plan_demand.desc': '汇总订单需求并确认可释放生产',
   'pages.system.onboardingWizard.role.planner.task.plan_mrp.name': '运行需求计算',
   'pages.system.onboardingWizard.role.planner.task.plan_mrp.desc': '推算缺料与建议，支撑采购与工单',
@@ -50341,16 +50783,16 @@ export default {
   'app.kuaizhizao.salesForecast.totalQuantity': '总数量',
 
   // Demand Management
-  'app.kuaizhizao.demandManagement.title': '需求管理',
-  'app.kuaizhizao.demandManagement.createPlan': '新建需求计划',
+  'app.kuaizhizao.demandManagement.title': '计划生产',
+  'app.kuaizhizao.demandManagement.createPlan': '新建计划生产',
   'app.kuaizhizao.demandManagement.copySelectedCreate': '复制选中单据新建',
-  'app.kuaizhizao.demandManagement.selectToCopy': '请选中一张需求计划',
+  'app.kuaizhizao.demandManagement.selectToCopy': '请选中一张计划生产',
   'app.kuaizhizao.demandManagement.entityName': '需求',
   'app.kuaizhizao.demandManagement.colDemandPrimary': '需求名称 / 编号',
   'app.kuaizhizao.demandManagement.demandCode': '需求编号',
   'app.kuaizhizao.demandManagement.demandName': '需求名称',
   'app.kuaizhizao.demandManagement.demandType': '需求类型',
-  'app.kuaizhizao.demandManagement.demandTypePlan': '需求计划',
+  'app.kuaizhizao.demandManagement.demandTypePlan': '计划生产',
   'app.kuaizhizao.demandManagement.businessMode': '业务模式',
   'app.kuaizhizao.demandManagement.businessModeTooltip':
     '下推「需求计算」时计算类型统一为 MRP；MTS / MTO / ATO 写入计算头；ATO 下推工单时与 MTO 同为按单驱动（工单生产模式为 MTO）。',
@@ -50367,7 +50809,7 @@ export default {
   'app.kuaizhizao.demandManagement.priorityLow': '低 (10)',
   'app.kuaizhizao.demandManagement.statActive': '活动需求',
   'app.kuaizhizao.demandManagement.statPushed': '已下推计算',
-  'app.kuaizhizao.demandManagement.createPlanTitle': '新建需求计划',
+  'app.kuaizhizao.demandManagement.createPlanTitle': '新建计划生产',
   'app.kuaizhizao.demandManagement.editDemand': '编辑需求',
   'app.kuaizhizao.demandManagement.modifyDemand': '修改需求',
   'app.kuaizhizao.demandManagement.update': '更新',
@@ -50388,7 +50830,7 @@ export default {
   'app.kuaizhizao.demandManagement.submitFailed': '提交失败',
   'app.kuaizhizao.demandManagement.toolbar.withdrawSubmit': '撤销提交',
   'app.kuaizhizao.demandManagement.toolbar.submitReview': '提交审核',
-  'app.kuaizhizao.demandManagement.toolbar.submitReviewNotAllowed': '所选需求计划不能提交审核',
+  'app.kuaizhizao.demandManagement.toolbar.submitReviewNotAllowed': '所选计划生产不能提交审核',
   'app.kuaizhizao.demandManagement.toolbar.withdrawReview': '撤回审核',
   'app.kuaizhizao.demandManagement.toolbar.revoke': '反审核',
   'app.kuaizhizao.demandManagement.detailFailed': '获取需求详情失败',
@@ -50397,8 +50839,8 @@ export default {
   'app.kuaizhizao.demandManagement.snapshotsFailed': '获取快照列表失败',
   'app.kuaizhizao.demandManagement.selectToDelete': '请选择要删除的需求',
   'app.kuaizhizao.demandManagement.deleteSkipped':
-    '已跳过 {{skipped}} 条（非手工需求计划或状态不可删）。仅「需求计划」且草稿/待审核可在此删除。',
-  'app.kuaizhizao.demandManagement.noDeletablePlans': '没有符合删除条件的手工需求计划',
+    '已跳过 {{skipped}} 条（非手工计划生产或状态不可删）。仅「计划生产」且草稿/待审核可在此删除。',
+  'app.kuaizhizao.demandManagement.noDeletablePlans': '没有符合删除条件的手工计划生产',
   'app.kuaizhizao.demandManagement.deleteSuccess': '成功删除 {{count}} 个需求',
   'app.kuaizhizao.demandManagement.errorsAndMore': '等 {{count}} 条',
   'app.kuaizhizao.demandManagement.mergeSelectFirst': '请先选择要合并计算的需求',
@@ -50423,7 +50865,7 @@ export default {
   'app.kuaizhizao.demandManagement.pushPreviewNoLines': '暂无可下推明细',
   'app.kuaizhizao.demandManagement.pushBlockedStatus': '当前需求不可下推需求计算',
   'app.kuaizhizao.demandManagement.capability.demand.delete.not_allowed':
-    '只能删除草稿或待审核状态的需求计划',
+    '只能删除草稿或待审核状态的计划生产',
   'app.kuaizhizao.demandManagement.capability.demand.delete.synced_upstream':
     '由销售预测或销售订单同步的需求不可删除，请在对应上游单据中处理',
   'app.kuaizhizao.demandManagement.capability.demand.push_computation.not_audited': '只能下推已审核或已确认的需求',
@@ -52487,7 +52929,7 @@ export default {
   'app.kuaizhizao.salesDashboard.overdueShipmentsTitle': '逾期发运',
   'app.kuaizhizao.salesForecast.listLoadFailed': '列表加载失败',
   'app.kuaizhizao.salesOrder.col.deliveryProgressTip': '交货进度提示',
-  'app.kuaizhizao.salesOrder.listFailed': '加载保养项失败',
+  'app.kuaizhizao.salesOrder.listFailed': '加载销售订单列表失败',
   'app.kuaizhizao.salesOrder.pullSalesReviewNotAllowed': '当前订单评审不可创建销售订单',
   'app.kuaizhizao.salesOrder.selectSalesReviewFirst': '请先选择订单评审',
   'app.kuaizhizao.salesOrder.variantAttrsEmpty': '请至少选择一条 SKU',
@@ -53506,7 +53948,7 @@ export default {
   'pages.system.applications.resetModOutsource': '委外管理',
   'pages.system.applications.resetModOutsourceHint': '委外订单、委外工单及发料收料退料',
   'pages.system.applications.resetModPlan': '计划管理',
-  'pages.system.applications.resetModPlanHint': '需求计划、需求运算、生产计划与滚动排程',
+  'pages.system.applications.resetModPlanHint': '计划生产、需求运算、生产计划与滚动排程',
   'pages.system.applications.resetModProduction': '生产执行',
   'pages.system.applications.resetModProductionHint': '工单、报工、返工、装配拆解、生产领退料与入库',
   'pages.system.applications.resetModPurchase': '采购管理',

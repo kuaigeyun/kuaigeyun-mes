@@ -5,9 +5,28 @@ import {
   REPORTING_WORK_END_FIELD,
   REPORTING_WORK_HOURS_FIELD,
   REPORTING_WORK_START_FIELD,
+  buildDefaultReportingWorkTime,
   deriveReportingWorkTimeUpdates,
   parseReportingWorkHours,
 } from './reportingWorkTime';
+
+describe('buildDefaultReportingWorkTime', () => {
+  it('uses operation actual start and current end', () => {
+    const startRaw = '2026-08-13 05:00:00';
+    const result = buildDefaultReportingWorkTime(startRaw);
+    expect(result.work_start_time.format('YYYY-MM-DD HH:mm')).toBe('2026-08-13 05:00');
+    expect(result.work_end_time.isSame(result.work_start_time) || result.work_end_time.isAfter(result.work_start_time)).toBe(
+      true,
+    );
+    expect(result.work_hours).toBeGreaterThanOrEqual(0);
+  });
+
+  it('falls back to now when operation has no actual start', () => {
+    const result = buildDefaultReportingWorkTime(null);
+    expect(result.work_start_time.isSame(result.work_end_time, 'minute')).toBe(true);
+    expect(result.work_hours).toBe(0);
+  });
+});
 
 describe('parseReportingWorkHours', () => {
   it('treats null/empty as missing', () => {

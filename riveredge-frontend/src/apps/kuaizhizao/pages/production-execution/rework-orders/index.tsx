@@ -1845,7 +1845,7 @@ const ReworkOrdersPage: React.FC = () => {
 
   const pullFromFinishedGoodsQuery = useUniPullQuery<PullFinishedGoodsInspectionCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullDocumentScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (record) => !isPullFinishedGoodsInspectionSelectable(record),
@@ -1872,7 +1872,8 @@ const ReworkOrdersPage: React.FC = () => {
       }
     },
     onConfirm: async (keys) => {
-      const selectedId = Number(keys[0]);
+      const selectedIds = keys.map((k) => Number(k)).filter((id) => id > 0);
+      const selectedId = selectedIds[0];
       if (!selectedId) {
         messageApi.warning(
           t('app.kuaizhizao.shipmentNotice.selectSource', {
@@ -1883,12 +1884,15 @@ const ReworkOrdersPage: React.FC = () => {
       }
       // 先关掉选单弹窗，再打开预览，避免同标题双层 Modal
       pullFromFinishedGoodsQuery.closeModal();
+      if (selectedIds.length > 1) {
+        messageApi.info(t('components.uniPullQuery.multiSelectedFirstOnly'));
+      }
       await openPullPreview(selectedId);
     },
   });
   const pullFromWorkOrderQuery = useUniPullQuery<PullReworkWorkOrderCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullDocumentScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (record) => !isPullReworkWorkOrderSelectable(record),
@@ -1913,7 +1917,8 @@ const ReworkOrdersPage: React.FC = () => {
       }
     },
     onConfirm: async (keys) => {
-      const selectedId = Number(keys[0]);
+      const selectedIds = keys.map((k) => Number(k)).filter((id) => id > 0);
+      const selectedId = selectedIds[0];
       if (!selectedId) {
         messageApi.warning(
           t('app.kuaizhizao.shipmentNotice.selectSource', {
@@ -1924,6 +1929,9 @@ const ReworkOrdersPage: React.FC = () => {
       }
       // 先关掉选单弹窗，再打开创建表单，避免同标题双层 Modal 叠在一起
       pullFromWorkOrderQuery.closeModal();
+      if (selectedIds.length > 1) {
+        messageApi.info(t('components.uniPullQuery.multiSelectedFirstOnly'));
+      }
       await openCreateFromWorkOrderModal(selectedId);
     },
   });

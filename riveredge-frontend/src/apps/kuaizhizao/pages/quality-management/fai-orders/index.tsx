@@ -197,7 +197,7 @@ const FaiOrdersPage: React.FC = () => {
   }, [open, editing?.work_order_id, editing?.work_order_code]);
   const balloonSheetPull = useUniPullQuery<DrawingBalloonSheet>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     loadData: async ({ keyword, page, pageSize }) => {
       const res = await drawingBalloonSheetApi.list({
         confirmed_only: true,

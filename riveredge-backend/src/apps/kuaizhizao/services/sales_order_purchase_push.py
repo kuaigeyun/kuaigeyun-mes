@@ -887,6 +887,108 @@ async def push_to_purchase_order(
     }
 
 
+async def list_purchase_order_sales_order_pull_lines(
+    tenant_id: int,
+    *,
+    skip: int = 0,
+    limit: int = 20,
+    keyword: Optional[str] = None,
+    sales_order_id: Optional[int] = None,
+    pullable_only: bool = True,
+) -> Dict[str, Any]:
+    """开口销售订单外购行，供采购订单跨单取单。"""
+    if await require_purchase_requisition_for_tenant(tenant_id):
+        return {"data": [], "total": 0}
+
+    from apps.kuaizhizao.constants import LEGACY_AUDITED_VALUES, DemandStatus, normalize_status
+    from apps.kuaizhizao.models.sales_order import SalesOrder
+    from apps.kuaizhizao.models.sales_order_item import SalesOrderItem
+
+    so_query = SalesOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
+    if sales_order_id is not None:
+        so_query = so_query.filter(id=int(sales_order_id))
+    orders = await so_query.only("id", "order_code", "status", "customer_name", "order_date")
+    audited: List[Any] = []
+    for order in orders:
+        raw = str(getattr(order, "status", "") or "").strip()
+        normalized = normalize_status(raw)
+        if normalized in (DemandStatus.AUDITED.value, DemandStatus.CONFIRMED.value) or raw in LEGACY_AUDITED_VALUES:
+            audited.append(order)
+    if not audited:
+        return {"data": [], "total": 0}
+
+    order_by_id = {int(o.id): o for o in audited}
+    items = await SalesOrderItem.filter(
+        tenant_id=tenant_id, sales_order_id__in=list(order_by_id.keys())
+    ).all()
+    items_by_order: Dict[int, List[Any]] = {}
+    for it in items:
+        items_by_order.setdefault(int(it.sales_order_id), []).append(it)
+
+    kw = (keyword or "").strip().lower()
+    lines: List[Dict[str, Any]] = []
+    for oid, order_items in items_by_order.items():
+        order = order_by_id.get(oid)
+        if not order:
+            continue
+        push_lines, _ = await collect_sales_order_buy_push_lines(tenant_id, oid, order_items)
+        pushable_by_item = {int(row["item_id"]): row for row in push_lines}
+        for it in order_items:
+            item_id = int(it.id) if it.id is not None else 0
+            if item_id <= 0:
+                continue
+            qty = float(it.order_quantity or 0)
+            if qty <= 0:
+                continue
+            push_row = pushable_by_item.get(item_id)
+            remaining = float(push_row["max_push_quantity"]) if push_row else 0.0
+            if pullable_only and remaining <= 0:
+                continue
+            material_code = str(it.material_code or "").strip()
+            material_name = str(it.material_name or "").strip()
+            material_spec = str(it.material_spec or "").strip()
+            if kw:
+                haystack = " ".join([material_code, material_name, material_spec]).lower()
+                if kw not in haystack:
+                    continue
+            pushed = max(0.0, qty - remaining)
+            order_date = (
+                order.order_date.isoformat()
+                if getattr(order, "order_date", None)
+                else None
+            )
+            lines.append(
+                {
+                    "id": item_id,
+                    "sales_order_id": oid,
+                    "order_code": order.order_code,
+                    "document_date": order_date,
+                    "order_date": order_date,
+                    "customer_name": getattr(order, "customer_name", None),
+                    "material_id": it.material_id,
+                    "material_code": material_code,
+                    "material_name": material_name,
+                    "material_spec": material_spec or None,
+                    "unit": it.material_unit or "件",
+                    "suggested_quantity": qty,
+                    "pushed_quantity": pushed,
+                    "remaining_quantity": remaining,
+                    "supplier_id": push_row.get("supplier_id") if push_row else None,
+                    "supplier_name": push_row.get("supplier_name") if push_row else None,
+                }
+            )
+    lines.sort(
+        key=lambda r: (
+            str(r.get("order_code") or ""),
+            str(r.get("material_code") or ""),
+            int(r.get("id") or 0),
+        )
+    )
+    from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+    return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
+
+
 async def list_sales_orders_for_purchase_order_pull(
     tenant_id: int,
     *,

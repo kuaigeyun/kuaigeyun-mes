@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { useNumericPrecisionPlaces } from '../../../../../hooks/useNumericPrecision';
 import { setCustomPageTitle, removeCustomPageTitle } from '../../../../../utils/customPageTitle';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import { normalizeFormListItems } from '../../../../../utils/formListItems';
 import { buildFutureDateShortcutFieldProps } from '../../../../../utils/futureDatePickerShortcuts';
@@ -168,6 +169,7 @@ import {
   resolveMaterialForPricing,
   resolveOrderLineSalePrice,
   resolveSalesDocumentMaterialLinesPricing,
+  toFormUnitPriceFromExclusive,
 } from '../../../../master-data/utils/resolve-partner-material-price';
 
 import { CustomerSelectDropdown } from '../../../../master-data/components/CustomerSelectDropdown';
@@ -556,6 +558,13 @@ const SalesContractsPage: React.FC = () => {
   );
   const leaveSalesContractFormPage = useLeaveFormTab(SALES_CONTRACT_LIST_PATH);
 
+  const { runAfterPersist: runSalesContractSaveAndAudit, initiatorModal: salesContractInitiatorModal } =
+    useDocumentFormCommitAndSubmitReview({
+      entityType: 'sales_contract',
+      entityLabel: t('app.kuaizhizao.salesContract.entityName'),
+      commit: (id) => salesContractApi.submit(id),
+    });
+
   const contractTracking = useDocumentTracking(
 
     detailOpen && detail?.id ? 'sales_contract' : undefined,
@@ -663,27 +672,15 @@ const SalesContractsPage: React.FC = () => {
         ? await resolveMaterialForPricing(material, materialList)
         : undefined;
 
-      const { unitPrice, taxRate } = await resolveOrderLineSalePrice(
-
+      const { unitPrice, taxRate, inflateTaxRate } = await resolveOrderLineSalePrice(
         customerId ? Number(customerId) : undefined,
-
         materialId ? Number(materialId) : undefined,
-
         attrs,
-
         full,
-
         asOf,
-
       );
 
-      let up = unitPrice;
-
-      if (pt === 'tax_inclusive' && up > 0) {
-
-        up = convertUnitPriceByPriceType(up, taxRate, 'tax_exclusive', 'tax_inclusive');
-
-      }
+      const up = toFormUnitPriceFromExclusive(unitPrice, pt, inflateTaxRate);
 
       const items = [...normalizeFormListItems<any>(formRef.current?.getFieldValue('items'))];
 
@@ -1295,8 +1292,10 @@ const SalesContractsPage: React.FC = () => {
         savedId = created.id ?? null;
       }
       if (commit && savedId) {
-        await salesContractApi.submit(savedId);
-        messageApi.success(t('app.kuaizhizao.salesContract.committed'));
+        const { completed } = await runSalesContractSaveAndAudit(savedId);
+        if (!completed) {
+          return;
+        }
       } else {
         messageApi.success(t('app.kuaizhizao.salesContract.savedDraft'));
       }
@@ -2826,6 +2825,7 @@ const SalesContractsPage: React.FC = () => {
               </ProForm>
             </div>
         </DocumentFormPageLayout>
+        {salesContractInitiatorModal}
         <UniMaterialBatchPicker
           open={materialPickerOpen}
           onCancel={() => setMaterialPickerOpen(false)}

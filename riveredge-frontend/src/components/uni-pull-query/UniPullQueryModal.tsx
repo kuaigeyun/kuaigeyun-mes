@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Flex, Modal, Table, theme } from 'antd';
+import type { TableColumnsType } from 'antd/es/table';
 import { MODAL_CONFIG } from '../layout-templates/constants';
 import { UniPullQueryFilterBar } from './UniPullQueryFilterBar';
 import {
@@ -10,7 +11,54 @@ import {
 import { defaultPullRowLabel } from './defaultPullRowLabel';
 import { resolvePullQueryModalFilterProps } from './resolvePullQueryModalFilterProps';
 import { normalizePullKey, resolvePullRowKey } from './pullRowKey';
+import { DocumentLineTotalStockProvider } from '../../apps/kuaizhizao/components/DocumentLineTotalStock';
+import {
+  buildPullQueryCurrentStockColumn,
+  pullRowMaterialId,
+} from './pullQueryCurrentStockColumn.tsx';
 import type { UniPullQueryModalProps } from './types';
+
+function columnDataIndex(col: { dataIndex?: unknown; key?: React.Key }): string | undefined {
+  const di = col.dataIndex;
+  if (typeof di === 'string') return di;
+  if (Array.isArray(di) && di.length) return String(di[di.length - 1]);
+  if (col.key != null) return String(col.key);
+  return undefined;
+}
+
+function shouldAppendPullCurrentStockColumn(columns: UniPullQueryModalProps<object>['columns']): boolean {
+  if (!columns?.length) return false;
+  if (columns.some((col) => columnDataIndex(col) === 'current_stock')) return false;
+  return columns.some((col) => {
+    const di = columnDataIndex(col);
+    return di === 'material_code' || di === 'material_name' || di === 'material_spec';
+  });
+}
+
+function withPullCurrentStockColumn<T extends object>(
+  columns: TableColumnsType<T>,
+  t: (key: string, defaultValue?: string) => string,
+): TableColumnsType<T> {
+  const stockRender = buildPullQueryCurrentStockColumn<T>(t).render;
+  const mapped = columns.map((col) =>
+    columnDataIndex(col) === 'current_stock' ? { ...col, render: stockRender } : col,
+  );
+  if (!shouldAppendPullCurrentStockColumn(columns)) return mapped;
+  const stockCol = buildPullQueryCurrentStockColumn<T>(t);
+  const nameIdx = mapped.findIndex((col) => columnDataIndex(col) === 'material_name');
+  if (nameIdx >= 0) {
+    const next = [...mapped];
+    next.splice(nameIdx + 1, 0, stockCol);
+    return next;
+  }
+  const codeIdx = mapped.findIndex((col) => columnDataIndex(col) === 'material_code');
+  if (codeIdx >= 0) {
+    const next = [...mapped];
+    next.splice(codeIdx + 1, 0, stockCol);
+    return next;
+  }
+  return [...mapped, stockCol];
+}
 
 /**
  * 统一加载取单弹窗：筛选栏 + 可选表格 + 分页 + 确认创建。
@@ -27,6 +75,7 @@ export function UniPullQueryModal<T extends object>({
   loading = false,
   confirmLoading = false,
   selectionType = 'radio',
+  defaultCrossPageMode: defaultCrossPageModeProp,
   selectedRowKeys,
   onSelectedRowKeysChange,
   isRowDisabled,
@@ -108,7 +157,11 @@ export function UniPullQueryModal<T extends object>({
   const resolvedTotal = filterProps.total ?? total;
   const resolvedOnPageChange = filterProps.onPageChange ?? onPageChange;
   const isMultiSelect = selectionType === 'checkbox';
-  const [crossPageMode, setCrossPageMode] = useState<UniPullQueryCrossPageMode>('page');
+  const resolvedDefaultCrossPageMode: UniPullQueryCrossPageMode =
+    defaultCrossPageModeProp ?? (isMultiSelect ? 'cross' : 'page');
+  const [crossPageMode, setCrossPageMode] = useState<UniPullQueryCrossPageMode>(
+    resolvedDefaultCrossPageMode,
+  );
 
   const resolvedSearchPlaceholder = String(
     searchPlaceholder ?? t('components.uniPullQuery.searchPlaceholder'),
@@ -117,12 +170,27 @@ export function UniPullQueryModal<T extends object>({
   const resolvedEmptySearchText = emptySearchText ?? t('components.uniPullQuery.emptySearch');
   const resolvedOkText = okText ?? t('common.confirm');
   const resolvedCancelText = cancelText ?? t('common.cancel');
+  const resolvedColumns = useMemo(
+    () => withPullCurrentStockColumn(columns, t),
+    [columns, t],
+  );
+  const stockMaterialIds = useMemo(
+    () =>
+      dataSource
+        .map((row) => pullRowMaterialId(row))
+        .filter((id): id is number => id != null),
+    [dataSource],
+  );
   const selectedCount = selectedRowKeys.length;
   const resolveLabel = getRowLabel ?? ((record: T) => defaultPullRowLabel(record));
 
   useEffect(() => {
-    if (!open) setCrossPageMode('page');
-  }, [open]);
+    if (!open) {
+      setCrossPageMode('page');
+      return;
+    }
+    setCrossPageMode(resolvedDefaultCrossPageMode);
+  }, [open, resolvedDefaultCrossPageMode]);
 
   const tableRowKey = useCallback(
     (record: T) => resolvePullRowKey(record, rowKey),
@@ -260,12 +328,13 @@ export function UniPullQueryModal<T extends object>({
         onRemove={handleRemoveSelected}
         onClear={handleClearSelected}
       />
+      <DocumentLineTotalStockProvider materialIds={stockMaterialIds}>
       <Table<T>
         rowKey={tableRowKey}
         loading={loading}
         size="small"
         tableLayout="fixed"
-        columns={columns}
+        columns={resolvedColumns}
         dataSource={dataSource}
         locale={{
           emptyText:
@@ -309,6 +378,7 @@ export function UniPullQueryModal<T extends object>({
         }}
         scroll={tableScroll}
       />
+      </DocumentLineTotalStockProvider>
       {footerHint ? <div style={{ marginTop: 12 }}>{footerHint}</div> : null}
       {alert ? <div style={{ marginTop: 12 }}>{alert}</div> : null}
     </>

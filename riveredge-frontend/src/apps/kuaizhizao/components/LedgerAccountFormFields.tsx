@@ -162,6 +162,10 @@ export const LedgerAccountFormFields: React.FC<Props> = ({
                   placeholder={placeholder}
                   showSearch
                   allowClear={!required}
+                  fieldProps={{
+                    optionFilterProp: 'label',
+                    optionLabelProp: 'label',
+                  }}
                   rules={[
                     ({ getFieldValue }) => ({
                       validator: async (_, value) => {

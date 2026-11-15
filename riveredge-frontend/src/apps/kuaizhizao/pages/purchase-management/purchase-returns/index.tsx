@@ -97,6 +97,7 @@ import {
 } from '../../../../../components/layout-templates';
 import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
 const LazyUniImport = lazy(() =>
   import('../../../../../components/uni-import').then((m) => ({ default: m.UniImport })),
 );
@@ -390,6 +391,13 @@ const PurchaseReturnsPage: React.FC = () => {
   const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
   const isFormPage = isCreatePage || isEditPage;
   const leavePurchaseReturnFormPage = useLeaveFormTab(PURCHASE_RETURN_LIST_PATH);
+
+  const { runAfterPersist: runPurchaseReturnSaveAndAudit, initiatorModal: purchaseReturnInitiatorModal } =
+    useDocumentFormCommitAndSubmitReview({
+      entityType: 'purchase_return',
+      entityLabel: t('app.kuaizhizao.purchaseReturn.entityName'),
+      commit: commitPurchaseReturn,
+    });
   const formPageInitKeyRef = useRef<string | null>(null);
   const [formPageLoading, setFormPageLoading] = useState(false);
   const pendingCreateFormValuesRef = useRef<Record<string, unknown> | null>(null);
@@ -1748,7 +1756,13 @@ const PurchaseReturnsPage: React.FC = () => {
           return;
         }
         try {
-          await commitPurchaseReturn(recordId);
+          const { completed } = await runPurchaseReturnSaveAndAudit(recordId);
+          if (!completed) {
+            setEditingId(recordId);
+            formPageInitKeyRef.current = null;
+            navigate(purchaseReturnEditPath(recordId));
+            return;
+          }
         } catch (error: unknown) {
           setEditingId(recordId);
           formPageInitKeyRef.current = null;
@@ -1757,7 +1771,6 @@ const PurchaseReturnsPage: React.FC = () => {
           actionRef.current?.reload();
           return;
         }
-        messageApi.success(t('app.kuaizhizao.purchaseReturn.committed'));
       }
       resetPurchaseReturnFormFieldValues();
       setEditingId(null);
@@ -3288,6 +3301,7 @@ const PurchaseReturnsPage: React.FC = () => {
             </ProForm>
           </Spin>
         </DocumentFormPageLayout>
+        {purchaseReturnInitiatorModal}
         <UniMaterialBatchPicker
           open={materialPickerOpen}
           onCancel={() => setMaterialPickerOpen(false)}
@@ -3593,8 +3607,9 @@ const PurchaseReturnsPage: React.FC = () => {
                 const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
                 pullSourceOrderIdRef.current = next;
                 setPullSourceOrderId(next);
-                pullFromPurchaseOrderQuery.handleSelectedRowKeysChange([], []);
-                pullFromPurchaseOrderQuery.handleSearchApply(pullFromPurchaseOrderQuery.appliedKeyword);
+                pullFromPurchaseOrderQuery.handleSearchApply(
+                  pullFromPurchaseOrderQuery.appliedKeyword,
+                );
               }}
             />
             <Select
@@ -3670,8 +3685,9 @@ const PurchaseReturnsPage: React.FC = () => {
                 const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
                 pullSourceReceiptIdRef.current = next;
                 setPullSourceReceiptId(next);
-                pullFromPurchaseReceiptQuery.handleSelectedRowKeysChange([], []);
-                pullFromPurchaseReceiptQuery.handleSearchApply(pullFromPurchaseReceiptQuery.appliedKeyword);
+                pullFromPurchaseReceiptQuery.handleSearchApply(
+                  pullFromPurchaseReceiptQuery.appliedKeyword,
+                );
               }}
             />
             <Select

@@ -80,6 +80,7 @@ import { initializeSystemDictionaries } from '../../../../../services/dataDictio
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import { ThemedSegmented } from '../../../../../components/themed-segmented';
+import { ProductScopeColumnTitle } from '../shared/ProductScopeColumnTitle';
 import type { Material } from '../../../../master-data/types/material';
 import {
   collectImportMaterialCodes,
@@ -621,18 +622,7 @@ const SalesReturnsPage: React.FC = () => {
   const [productScope, setProductScope] = useState<'make' | 'all'>('make');
   const materialSourceType = productScope === 'make' ? 'Make' : undefined;
   const productColumnTitle = (
-    <Space size={8} align="center">
-      <span>{t('app.kuaizhizao.salesOrder.material')}</span>
-      <ThemedSegmented
-        size="small"
-        value={productScope}
-        options={[
-          { label: t('app.kuaizhizao.sales.common.productScopeMake'), value: 'make' },
-          { label: t('app.kuaizhizao.sales.common.productScopeAll'), value: 'all' },
-        ]}
-        onChange={(val) => setProductScope((val as 'make' | 'all') ?? 'make')}
-      />
-    </Space>
+    <ProductScopeColumnTitle productScope={productScope} onProductScopeChange={setProductScope} />
   );
 
   const pullSourceOrderIdRef = useRef<number | undefined>(undefined);
@@ -2817,8 +2807,9 @@ const SalesReturnsPage: React.FC = () => {
               const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
               pullSourceOrderIdRef.current = next;
               setPullSourceOrderId(next);
-              pullFromSalesOrderQuery.handleSelectedRowKeysChange([], []);
-              pullFromSalesOrderQuery.handleSearchApply(pullFromSalesOrderQuery.appliedKeyword);
+              pullFromSalesOrderQuery.handleSearchApply(
+                pullFromSalesOrderQuery.appliedKeyword,
+              );
             }}
           />
         )}
@@ -2870,8 +2861,9 @@ const SalesReturnsPage: React.FC = () => {
               const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
               pullSourceDeliveryIdRef.current = next;
               setPullSourceDeliveryId(next);
-              pullFromSalesDeliveryQuery.handleSelectedRowKeysChange([], []);
-              pullFromSalesDeliveryQuery.handleSearchApply(pullFromSalesDeliveryQuery.appliedKeyword);
+              pullFromSalesDeliveryQuery.handleSearchApply(
+                pullFromSalesDeliveryQuery.appliedKeyword,
+              );
             }}
           />
         )}

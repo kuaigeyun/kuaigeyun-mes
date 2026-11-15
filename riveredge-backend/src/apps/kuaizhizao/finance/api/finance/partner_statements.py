@@ -76,7 +76,7 @@ async def _to_response(obj, *, hydrate_lines: bool = True) -> PartnerStatementRe
 @router.get("/preview", response_model=PartnerStatementPreviewResponse)
 async def preview_partner_statement(
     partner_id: int = Query(...),
-    partner_type: str = Query(..., description="Customer 或 Supplier"),
+    partner_type: str = Query(..., description="Customer、Supplier 或 Outsource"),
     start_date: date = Query(...),
     end_date: date = Query(...),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:partner-statement:read")),

@@ -7,6 +7,7 @@ from typing import List, Optional
 
 from apps.kuaizhizao.finance.models.payable import Payable
 from apps.kuaizhizao.models.purchase_order import PurchaseOrder
+from apps.kuaizhizao.models.sales_order import SalesOrder
 from apps.kuaizhizao.schemas.payment_application import PaymentApplicationLineCreate
 from apps.kuaizhizao.utils.document_amount_write import allocate_amount_by_weights
 
@@ -156,6 +157,77 @@ async def lines_from_purchase_order_items(
             )
         ]
     return lines
+
+
+async def lines_from_sales_order_items(
+    *,
+    tenant_id: int,
+    order: SalesOrder,
+    request_amount: Decimal,
+    line_kind: str = "prepayment",
+) -> List[PaymentApplicationLineCreate]:
+    """按销售订单行权分摊预收金额（与采购订单预付款行规则对齐）。"""
+    if line_kind == "prepayment":
+        from apps.kuaizhizao.models.sales_order import SalesOrderItem
+
+        items = (
+            await SalesOrderItem.filter(tenant_id=tenant_id, sales_order_id=int(order.id))
+            .order_by("id")
+            .all()
+        )
+        if not items:
+            return [
+                PaymentApplicationLineCreate(
+                    source_type="sales_order",
+                    source_id=int(order.id),
+                    source_code=order.order_code,
+                    line_kind=line_kind,
+                    request_amount=request_amount,
+                )
+            ]
+        amount_weights = [Decimal(str(it.total_amount or 0)) for it in items]
+        if sum(amount_weights) <= 0:
+            amount_weights = [Decimal(str(it.order_quantity or 0)) for it in items]
+        amounts = allocate_by_weights(request_amount, amount_weights)
+        lines: List[PaymentApplicationLineCreate] = []
+        for it, amt in zip(items, amounts):
+            if amt <= 0:
+                continue
+            lines.append(
+                PaymentApplicationLineCreate(
+                    source_type="sales_order",
+                    source_id=int(order.id),
+                    source_code=order.order_code,
+                    line_kind=line_kind,
+                    request_amount=amt,
+                    material_name=it.material_name,
+                    material_spec=it.material_spec,
+                    quantity=it.order_quantity,
+                    material_unit=it.material_unit,
+                    source_line_id=int(it.id),
+                )
+            )
+        if not lines:
+            return [
+                PaymentApplicationLineCreate(
+                    source_type="sales_order",
+                    source_id=int(order.id),
+                    source_code=order.order_code,
+                    line_kind=line_kind,
+                    request_amount=request_amount,
+                )
+            ]
+        return lines
+
+    return [
+        PaymentApplicationLineCreate(
+            source_type="sales_order",
+            source_id=int(order.id),
+            source_code=order.order_code,
+            line_kind=line_kind,
+            request_amount=request_amount,
+        )
+    ]
 
 
 async def lines_for_payable(

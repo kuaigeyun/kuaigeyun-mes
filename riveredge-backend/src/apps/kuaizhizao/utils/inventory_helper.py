@@ -116,6 +116,39 @@ def _material_batch_on_hand_base_q(*, today: date) -> Q:
     )
 
 
+async def enrich_pull_lines_with_current_stock(
+    tenant_id: int,
+    lines: List[Dict[str, Any]],
+    *,
+    material_id_key: str = "material_id",
+) -> List[Dict[str, Any]]:
+    """开口行取单：按物料补全租户全仓总库存（与 aggregate_on_hand_qty_by_material 同口径）。"""
+    if not lines:
+        return lines
+    stock_by_material = await aggregate_on_hand_qty_by_material(tenant_id)
+    for row in lines:
+        mid = int(row.get(material_id_key) or 0)
+        if mid > 0:
+            row["current_stock"] = float(stock_by_material.get(mid, Decimal("0")))
+        elif "current_stock" not in row:
+            row["current_stock"] = 0.0
+    return lines
+
+
+async def paginate_pull_lines_with_stock(
+    tenant_id: int,
+    lines: List[Dict[str, Any]],
+    skip: int,
+    limit: int,
+    *,
+    material_id_key: str = "material_id",
+) -> Dict[str, Any]:
+    lines = await enrich_pull_lines_with_current_stock(
+        tenant_id, lines, material_id_key=material_id_key
+    )
+    return {"data": lines[skip : skip + limit], "total": len(lines)}
+
+
 async def aggregate_on_hand_qty_by_material(tenant_id: int) -> Dict[int, Decimal]:
     """
     租户全仓可用库存按物料汇总（运营看板「总库存」、仓储看板 total_quantity / 金额共用）。

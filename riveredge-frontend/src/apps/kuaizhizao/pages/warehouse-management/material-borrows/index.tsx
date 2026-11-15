@@ -26,6 +26,7 @@ import CodeField from '../../../../../components/code-field';
 import SyncFromDatasetModal from '../../../../../components/sync-from-dataset-modal';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
 import {   useDetailDrawerDescriptionItems, detailDrawerBasicColumn, DetailDrawerTemplate, DRAWER_CONFIG, FormModalTemplate, ListPageTemplate, MODAL_CONFIG, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
+import { buildDocumentDetailTotalStockFormColumn } from '../../sales-management/shared/materialLineFormDetail';
 import { warehouseApi } from '../../../services/production';
 import { getMaterialBorrowLifecycle } from '../../../utils/materialBorrowLifecycle';
 import { UniLifecycle, UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
@@ -1252,6 +1253,7 @@ const MaterialBorrowsPage: React.FC = () => {
                       </AntForm.Item>
                     ),
                   },
+                  buildDocumentDetailTotalStockFormColumn(t),
                   {
                     title: t('app.kuaizhizao.warehouseOutbound.col.location'),
                     dataIndex: 'location_code',

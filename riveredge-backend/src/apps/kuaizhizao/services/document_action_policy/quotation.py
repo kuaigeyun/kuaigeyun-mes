@@ -83,7 +83,6 @@ def derive_quotation_capabilities(
     quotation: Any,
     *,
     audit_required: bool,
-    require_audit_before_print: bool = False,
     conversion_downstream_missing: bool = False,
     contract_downstream_missing: bool = False,
     sales_review_downstream_missing: bool = False,
@@ -271,10 +270,7 @@ def derive_quotation_capabilities(
         st == "已发送" and (not audit_required or _is_approved(rs))
     )
     print_reason: Optional[str] = None
-    if require_audit_before_print and not _is_approved(rs):
-        print_allowed = False
-        print_reason = "quotation.print.requires_audit"
-    elif not print_allowed:
+    if not print_allowed:
         print_reason = "quotation.print.not_allowed"
     print_cap = _cap(print_allowed, print_reason)
 
@@ -302,7 +298,6 @@ def assert_quotation_capability(
     action: str,
     *,
     audit_required: bool,
-    require_audit_before_print: bool = False,
     conversion_downstream_missing: bool = False,
     contract_downstream_missing: bool = False,
     sales_review_downstream_missing: bool = False,
@@ -310,10 +305,19 @@ def assert_quotation_capability(
     caps = derive_quotation_capabilities(
         quotation,
         audit_required=audit_required,
-        require_audit_before_print=require_audit_before_print,
         conversion_downstream_missing=conversion_downstream_missing,
         contract_downstream_missing=contract_downstream_missing,
         sales_review_downstream_missing=sales_review_downstream_missing,
+    )
+    from apps.kuaizhizao.services.document_action_policy.print_unaudited_gate import (
+        apply_print_unaudited_gate_to_capabilities,
+    )
+    from infra.services.business_config_service import peek_allow_print_unaudited
+
+    tenant_id = int(getattr(quotation, "tenant_id", 0) or 0)
+    allow_print = peek_allow_print_unaudited(tenant_id) if tenant_id else True
+    caps = apply_print_unaudited_gate_to_capabilities(
+        caps, quotation, allow_print_unaudited=allow_print
     )
     cap_map = {
         "update": caps.update,

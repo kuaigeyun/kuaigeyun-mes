@@ -443,8 +443,37 @@ export const PartnerPriceBookBatchRegisterModal: React.FC<PartnerPriceBookBatchR
             </Form.Item>
           </Col>
           <Col xs={24} sm={6}>
-            <Form.Item name="taxRate" label={t('app.master-data.defaults.defaultTaxRate', '默认税率')}>
-              <InputNumber min={0} max={100} precision={2} style={{ width: '100%' }} />
+            <Form.Item
+              noStyle
+              shouldUpdate={(prev, cur) => prev.priceType !== cur.priceType}
+            >
+              {() => {
+                const priceType = (formRef.current?.getFieldValue('priceType') ??
+                  'tax_inclusive') as PriceTypeValue;
+                return (
+                  <Form.Item
+                    name="taxRate"
+                    label={t('app.master-data.defaults.defaultTaxRate', '默认税率')}
+                    rules={
+                      priceType === 'tax_inclusive'
+                        ? [
+                            {
+                              required: true,
+                              message: t('app.master-data.priceBook.taxRateRequiredWhenInclusive'),
+                            },
+                            {
+                              type: 'number',
+                              min: 0.01,
+                              message: t('app.master-data.priceBook.taxRateRequiredWhenInclusive'),
+                            },
+                          ]
+                        : undefined
+                    }
+                  >
+                    <InputNumber min={0} max={100} precision={2} style={{ width: '100%' }} />
+                  </Form.Item>
+                );
+              }}
             </Form.Item>
           </Col>
           <Col xs={24} sm={6}>

@@ -617,7 +617,7 @@ class DemandService(AppBaseService[Demand]):
         if not demand:
             raise NotFoundError("需求", str(demand_id))
         if not is_submitted_status(str(demand.status or "")):
-            raise BusinessLogicError("请先提交需求计划，再提交审核")
+            raise BusinessLogicError("请先提交计划生产，再提交审核")
         return await self._enter_demand_review(tenant_id, demand, submitted_by)
 
     async def submit_demand(
@@ -2207,7 +2207,7 @@ class DemandService(AppBaseService[Demand]):
             push_note = f"从销售预测 {source_code} 下推创建"
         else:
             # 手工建立需求计划：保留“需求计划”语义，避免误导为订单来源
-            push_note = f"从需求计划 {source_code} 下推创建"
+            push_note = f"从计划生产 {source_code} 下推创建"
 
         comp_service = DemandComputationService()
         comp_data = DemandComputationCreate(
@@ -2295,3 +2295,218 @@ class DemandService(AppBaseService[Demand]):
             updated_at=resolve_business_datetime(),
         )
         return await self.get_demand_by_id(tenant_id, demand_id)
+
+    async def list_demand_plan_mrp_pull_lines(
+        self,
+        tenant_id: int,
+        *,
+        skip: int = 0,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+        demand_id: Optional[int] = None,
+        pullable_only: bool = True,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
+    ) -> Dict[str, Any]:
+        from apps.kuaizhizao.constants import ReviewStatus
+        from apps.kuaizhizao.services.plan_source_line_fulfillment import (
+            demand_plan_item_fulfillment_rows,
+            enrich_pull_lines_bom_warehouse,
+        )
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+        from apps.kuaizhizao.utils.pull_query_date_filter import apply_pull_query_document_date_filter
+
+        approved_review = (
+            ReviewStatus.APPROVED.value,
+            "APPROVED",
+            "已通过",
+            "审核通过",
+            "通过",
+            "已审核",
+        )
+        dq = Demand.filter(
+            tenant_id=tenant_id,
+            demand_type="demand_plan",
+            deleted_at__isnull=True,
+            review_status__in=approved_review,
+        )
+        if demand_id is not None:
+            dq = dq.filter(id=int(demand_id))
+        dq = apply_pull_query_document_date_filter(
+            dq, field="start_date", date_from=date_from, date_to=date_to
+        )
+        demands = await dq.all()
+        if not demands:
+            return {"data": [], "total": 0}
+        demand_by_id = {int(d.id): d for d in demands}
+        items = await DemandItem.filter(
+            tenant_id=tenant_id, demand_id__in=list(demand_by_id.keys())
+        ).order_by("id")
+        fulfill = await demand_plan_item_fulfillment_rows(
+            tenant_id, items, target="mrp"
+        )
+        kw = (keyword or "").strip().lower()
+        lines: List[Dict[str, Any]] = []
+        for it in items:
+            lid = int(it.id)
+            frow = fulfill.get(lid)
+            if not frow:
+                continue
+            if pullable_only and float(frow.get("remaining_quantity") or 0) <= 0:
+                continue
+            demand = demand_by_id.get(int(it.demand_id))
+            if not demand:
+                continue
+            plan_date = demand.start_date
+            code = str(demand.demand_code or "").strip()
+            if kw:
+                hay = " ".join(
+                    [
+                        code,
+                        str(demand.demand_name or ""),
+                        str(it.material_code or ""),
+                        str(it.material_name or ""),
+                        str(it.material_spec or ""),
+                        str(it.notes or ""),
+                    ]
+                ).lower()
+                if kw not in hay:
+                    continue
+            req_date = it.delivery_date or demand.start_date
+            lines.append(
+                {
+                    "id": lid,
+                    "line_id": lid,
+                    "demand_item_id": lid,
+                    "demand_id": int(demand.id),
+                    "demand_code": code,
+                    "plan_date": str(plan_date) if plan_date else None,
+                    "material_id": it.material_id,
+                    "material_code": it.material_code,
+                    "material_name": it.material_name,
+                    "material_spec": it.material_spec,
+                    "unit": it.material_unit,
+                    "quantity": frow["quantity"],
+                    "analyzed_quantity": frow["analyzed_quantity"],
+                    "remaining_quantity": frow["remaining_quantity"],
+                    "required_date": str(req_date) if req_date else None,
+                    "line_notes": (str(it.notes).strip() if it.notes else None),
+                }
+            )
+        lines.sort(
+            key=lambda r: (
+                str(r.get("plan_date") or ""),
+                str(r.get("demand_code") or ""),
+                int(r.get("id") or 0),
+            ),
+            reverse=True,
+        )
+        await enrich_pull_lines_bom_warehouse(tenant_id, lines)
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
+
+    async def list_demand_plan_work_order_pull_lines(
+        self,
+        tenant_id: int,
+        *,
+        skip: int = 0,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+        demand_id: Optional[int] = None,
+        pullable_only: bool = True,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
+    ) -> Dict[str, Any]:
+        from apps.kuaizhizao.constants import ReviewStatus
+        from apps.kuaizhizao.services.plan_source_line_fulfillment import (
+            demand_plan_item_fulfillment_rows,
+            enrich_pull_lines_bom_warehouse,
+        )
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+        from apps.kuaizhizao.utils.pull_query_date_filter import apply_pull_query_document_date_filter
+
+        approved_review = (
+            ReviewStatus.APPROVED.value,
+            "APPROVED",
+            "已通过",
+            "审核通过",
+            "通过",
+            "已审核",
+        )
+        dq = Demand.filter(
+            tenant_id=tenant_id,
+            demand_type="demand_plan",
+            deleted_at__isnull=True,
+            review_status__in=approved_review,
+        )
+        if demand_id is not None:
+            dq = dq.filter(id=int(demand_id))
+        dq = apply_pull_query_document_date_filter(
+            dq, field="start_date", date_from=date_from, date_to=date_to
+        )
+        demands = await dq.all()
+        if not demands:
+            return {"data": [], "total": 0}
+        demand_by_id = {int(d.id): d for d in demands}
+        items = await DemandItem.filter(
+            tenant_id=tenant_id, demand_id__in=list(demand_by_id.keys())
+        ).order_by("id")
+        fulfill = await demand_plan_item_fulfillment_rows(
+            tenant_id, items, target="work_order"
+        )
+        kw = (keyword or "").strip().lower()
+        lines: List[Dict[str, Any]] = []
+        for it in items:
+            lid = int(it.id)
+            frow = fulfill.get(lid)
+            if not frow:
+                continue
+            if pullable_only and float(frow.get("remaining_quantity") or 0) <= 0:
+                continue
+            demand = demand_by_id.get(int(it.demand_id))
+            if not demand:
+                continue
+            if kw:
+                hay = " ".join(
+                    [
+                        str(demand.demand_code or ""),
+                        str(demand.demand_name or ""),
+                        str(it.material_code or ""),
+                        str(it.material_name or ""),
+                        str(it.material_spec or ""),
+                        str(it.notes or ""),
+                    ]
+                ).lower()
+                if kw not in hay:
+                    continue
+            req_date = it.delivery_date or demand.start_date
+            plan_date = demand.start_date
+            lines.append(
+                {
+                    "id": lid,
+                    "line_id": lid,
+                    "demand_item_id": lid,
+                    "demand_id": int(demand.id),
+                    "demand_code": demand.demand_code,
+                    "plan_date": str(plan_date) if plan_date else None,
+                    "material_id": it.material_id,
+                    "material_code": it.material_code,
+                    "material_name": it.material_name,
+                    "material_spec": it.material_spec,
+                    "unit": it.material_unit,
+                    "quantity": frow["quantity"],
+                    "transferred_quantity": frow["transferred_quantity"],
+                    "remaining_quantity": frow["remaining_quantity"],
+                    "required_date": str(req_date) if req_date else None,
+                    "line_notes": (str(it.notes).strip() if it.notes else None),
+                }
+            )
+        lines.sort(
+            key=lambda r: (
+                str(r.get("plan_date") or ""),
+                str(r.get("demand_code") or ""),
+                int(r.get("id") or 0),
+            ),
+            reverse=True,
+        )
+        await enrich_pull_lines_bom_warehouse(tenant_id, lines)
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)

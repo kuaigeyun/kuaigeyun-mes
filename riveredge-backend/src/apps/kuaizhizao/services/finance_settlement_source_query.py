@@ -12,6 +12,8 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from tortoise.expressions import Q
 
 from apps.kuaizhizao.finance.constants.finance_source_types import (
+    PAYABLE_SOURCE_OUTSOURCE_ORDER_RECEIPT,
+    PAYABLE_SOURCE_OUTSOURCE_RECEIPT,
     PAYABLE_SOURCE_PURCHASE_RECEIPT,
     PAYABLE_SOURCE_PURCHASE_RETURN,
     RECEIVABLE_SOURCE_SALES_DELIVERY,
@@ -300,6 +302,116 @@ class FinanceSettlementSourceQuery:
                     extra=extra,
                 )
             )
+
+        lines.sort(key=lambda x: (x["sort_date"], x["doc_type"], x.get("doc_id", 0)))
+        for ln in lines:
+            ln.pop("sort_date", None)
+        return lines
+
+    async def list_outsource_supplier_unposted_lines(
+        self,
+        tenant_id: int,
+        supplier_id: int,
+        start_date: date,
+        end_date: date,
+    ) -> List[Dict[str, Any]]:
+        from apps.kuaizhizao.models.outsource_order import OutsourceOrder
+        from apps.kuaizhizao.models.outsource_order_receipt import OutsourceOrderReceipt
+        from apps.kuaizhizao.models.outsource_work_order import OutsourceMaterialReceipt
+
+        lines: List[Dict[str, Any]] = []
+        batch_rows = await OutsourceOrderReceipt.filter(
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+            ledger_posted=False,
+        ).order_by("created_at", "id").all()
+        if batch_rows:
+            order_ids = {int(b.outsource_order_id) for b in batch_rows}
+            orders = await OutsourceOrder.filter(
+                tenant_id=tenant_id,
+                id__in=list(order_ids),
+                supplier_id=supplier_id,
+                deleted_at__isnull=True,
+                payable_recognition="on_partner_statement",
+            ).all()
+            order_by_id = {int(o.id): o for o in orders}
+            for b in batch_rows:
+                oo = order_by_id.get(int(b.outsource_order_id))
+                if not oo:
+                    continue
+                biz = _business_date_from_row(b.created_at)
+                if not _in_date_range(biz, start_date, end_date):
+                    continue
+                unit_price = _q_money(oo.unit_price or 0)
+                qual = _q_money(b.qualified_quantity or 0)
+                amt = (unit_price * qual).quantize(_MONEY)
+                if amt <= 0:
+                    continue
+                lines.append(
+                    _settlement_line(
+                        biz_date=biz,
+                        doc_type="工序委外收货",
+                        doc_code=f"{oo.code}-{b.id}",
+                        doc_id=int(b.id),
+                        amount=amt,
+                        finance_source_type=PAYABLE_SOURCE_OUTSOURCE_ORDER_RECEIPT,
+                        is_credit=False,
+                        summary=f"工序委外 {oo.code} 第{b.id}批",
+                        extra={
+                            "inbound_detail_doc_type": "outsource_order_receipt",
+                            "inbound_detail_doc_id": int(b.id),
+                        },
+                    )
+                )
+
+        receipts = await OutsourceMaterialReceipt.filter(
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+            status="completed",
+        ).exclude(review_status__in=_EXCLUDED_REVIEW).order_by("received_at", "id").all()
+        if receipts:
+            from apps.kuaizhizao.models.outsource_work_order import OutsourceWorkOrder
+
+            owo_ids = {int(r.outsource_work_order_id) for r in receipts}
+            orders = await OutsourceWorkOrder.filter(
+                tenant_id=tenant_id,
+                id__in=list(owo_ids),
+                supplier_id=supplier_id,
+                deleted_at__isnull=True,
+                payable_recognition="on_partner_statement",
+            ).all()
+            owo_by_id = {int(o.id): o for o in orders}
+            receipt_ids = [int(r.id) for r in receipts if int(r.outsource_work_order_id) in owo_by_id]
+            posted = await _posted_payable_source_ids(
+                tenant_id, PAYABLE_SOURCE_OUTSOURCE_RECEIPT, receipt_ids
+            )
+            for r in receipts:
+                if int(r.outsource_work_order_id) not in owo_by_id:
+                    continue
+                if int(r.id) in posted:
+                    continue
+                biz = _business_date_from_row(r.received_at) or _business_date_from_row(r.created_at)
+                if not _in_date_range(biz, start_date, end_date):
+                    continue
+                amt = _q_money(r.total_amount or 0)
+                if amt <= 0:
+                    continue
+                lines.append(
+                    _settlement_line(
+                        biz_date=biz,
+                        doc_type="委外收货",
+                        doc_code=r.code,
+                        doc_id=int(r.id),
+                        amount=amt,
+                        finance_source_type=PAYABLE_SOURCE_OUTSOURCE_RECEIPT,
+                        is_credit=False,
+                        summary=f"委外收货 {r.code}",
+                        extra={
+                            "inbound_detail_doc_type": "outsource_material_receipt",
+                            "inbound_detail_doc_id": int(r.id),
+                        },
+                    )
+                )
 
         lines.sort(key=lambda x: (x["sort_date"], x["doc_type"], x.get("doc_id", 0)))
         for ln in lines:

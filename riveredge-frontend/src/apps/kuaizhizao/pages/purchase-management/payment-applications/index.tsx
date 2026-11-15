@@ -67,6 +67,7 @@ import {
 } from '../../../../../components/layout-templates';
 import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
 import {
   UniBatchMenuButton,
   UniCapabilityBatchButton,
@@ -111,6 +112,7 @@ import {
   hidesSupplierPayeeAccount,
   isEmployeeAdvancePaymentMethod,
 } from '../../../utils/financeSharedOptions';
+import { formatPayeeAccountFields } from '../../../utils/partnerPayeeAccounts';
 import {
   PaymentAdvancePayeeField,
   resolveAdvancePayeeName,
@@ -457,6 +459,15 @@ const PaymentApplicationsPage: React.FC = () => {
   const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
   const isFormPage = isCreatePage || isEditPage;
   const leavePaymentApplicationFormPage = useLeaveFormTab(PAYMENT_APPLICATION_LIST_PATH);
+
+  const {
+    runAfterPersist: runPaymentApplicationSaveAndAudit,
+    initiatorModal: paymentApplicationInitiatorModal,
+  } = useDocumentFormCommitAndSubmitReview({
+    entityType: 'payment_application',
+    entityLabel: t('app.kuaizhizao.paymentApplication.entityName'),
+    commit: submitPaymentApplication,
+  });
   const formPageInitKeyRef = useRef<string | null>(null);
   const [formPageLoading, setFormPageLoading] = useState(false);
   const { message: messageApi } = App.useApp();
@@ -1218,14 +1229,17 @@ const PaymentApplicationsPage: React.FC = () => {
       }
       if (shouldCommit && savedId != null) {
         try {
-          await submitPaymentApplication(savedId);
+          const { completed } = await runPaymentApplicationSaveAndAudit(savedId);
+          if (!completed) {
+            setEditId(savedId);
+            return;
+          }
         } catch (error) {
           setEditId(savedId);
           messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
           actionRef.current?.reload();
           return;
         }
-        messageApi.success(t('app.kuaizhizao.paymentApplication.committed'));
       } else if (wasEdit) {
         messageApi.success(t('common.updateSuccess'));
       } else {
@@ -1833,6 +1847,7 @@ const PaymentApplicationsPage: React.FC = () => {
             </div>
           </Spin>
         </DocumentFormPageLayout>
+        {paymentApplicationInitiatorModal}
         {formLinePull.renderPullModals()}
       </>
     );
@@ -2070,17 +2085,13 @@ const PaymentApplicationsPage: React.FC = () => {
                 </Descriptions.Item>
               ) : null}
               {!hidesSupplierPayeeAccount(detail.paymentMethod) ? (
-                <>
-                  <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierAccountName')}>
-                    {detail.supplierAccountName || '—'}
-                  </Descriptions.Item>
-                  <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierBankName')}>
-                    {detail.supplierBankName || '—'}
-                  </Descriptions.Item>
-                  <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierBankAccount')}>
-                    {detail.supplierBankAccount || '—'}
-                  </Descriptions.Item>
-                </>
+                <Descriptions.Item label={t('app.kuaicaiwu.payment.counterpartyAccountPick')}>
+                  {formatPayeeAccountFields(
+                    detail.supplierAccountName,
+                    detail.supplierBankName,
+                    detail.supplierBankAccount,
+                  ) || '—'}
+                </Descriptions.Item>
               ) : null}
               <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.notes')} span={2}>
                 {detail.notes?.trim() || '—'}

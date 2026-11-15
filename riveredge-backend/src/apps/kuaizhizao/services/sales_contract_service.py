@@ -2177,6 +2177,114 @@ class SalesContractService(AppBaseService[SalesContract]):
             )
         return preview_items
 
+    async def list_sales_contract_sales_order_pull_lines(
+        self,
+        tenant_id: int,
+        *,
+        skip: int = 0,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+        contract_id: Optional[int] = None,
+        pullable_only: bool = True,
+    ) -> Dict[str, Any]:
+        """开口合同明细，供销售订单跨单取单。"""
+        from apps.kuaizhizao.models.sales_contract import SalesContract
+        from apps.kuaizhizao.models.sales_contract_item import SalesContractItem
+        from apps.kuaizhizao.services.document_action_policy.sales_contract import (
+            derive_sales_contract_capabilities,
+        )
+
+        c_query = SalesContract.filter(tenant_id=tenant_id, deleted_at__isnull=True)
+        if contract_id is not None:
+            c_query = c_query.filter(id=int(contract_id))
+        contracts = await c_query.only(
+            "id",
+            "contract_code",
+            "contract_date",
+            "status",
+            "review_status",
+            "customer_name",
+            "enter_line_items",
+        )
+        if not contracts:
+            return {"data": [], "total": 0}
+
+        c_by_id = {int(c.id): c for c in contracts}
+        c_ids = list(c_by_id.keys())
+        items = await SalesContractItem.filter(
+            tenant_id=tenant_id, contract_id__in=c_ids
+        ).order_by("contract_id", "id")
+        kw = (keyword or "").strip().lower()
+        lines: List[Dict[str, Any]] = []
+
+        for item in items:
+            contract = c_by_id.get(int(item.contract_id))
+            if not contract:
+                continue
+            if self._is_amount_framework(getattr(contract, "enter_line_items", True)):
+                continue
+            item_rows = [item]
+            ctx = self._contract_capability_context(contract, item_rows)
+            caps = derive_sales_contract_capabilities(
+                contract,
+                has_items=ctx["has_items"],
+                has_releasable_items=ctx["has_releasable_items"],
+                remaining_amount=ctx["remaining_amount"],
+                remaining_quantity=ctx["remaining_quantity"],
+            )
+            push_allowed = caps.push_to_sales_order.allowed
+            contract_qty = float(item.contract_quantity or 0)
+            if contract_qty <= 0:
+                continue
+            released = float(item.released_quantity or 0)
+            remaining = float(self._line_remaining_qty(item)) if push_allowed else 0.0
+            pushed = max(0.0, contract_qty - remaining) if push_allowed else released
+            selectable = push_allowed and remaining > 0
+            if pullable_only and not selectable:
+                continue
+            material_code = str(item.material_code or "").strip()
+            material_name = str(item.material_name or "").strip()
+            material_spec = str(getattr(item, "material_spec", None) or "").strip()
+            if kw:
+                haystack = " ".join([material_code, material_name, material_spec]).lower()
+                if kw not in haystack:
+                    continue
+            contract_date = (
+                contract.contract_date.isoformat()
+                if getattr(contract, "contract_date", None)
+                else None
+            )
+            lines.append(
+                {
+                    "id": int(item.id),
+                    "contract_id": int(contract.id),
+                    "contract_code": contract.contract_code,
+                    "contract_status": contract.status,
+                    "document_date": contract_date,
+                    "contract_date": contract_date,
+                    "customer_name": getattr(contract, "customer_name", None),
+                    "material_id": item.material_id,
+                    "material_code": material_code,
+                    "material_name": material_name,
+                    "material_spec": material_spec or None,
+                    "unit": item.material_unit or "件",
+                    "suggested_quantity": contract_qty,
+                    "pushed_quantity": pushed,
+                    "remaining_quantity": remaining,
+                    "can_push": push_allowed,
+                }
+            )
+        lines.sort(
+            key=lambda r: (
+                str(r.get("contract_code") or ""),
+                str(r.get("material_code") or ""),
+                int(r.get("id") or 0),
+            )
+        )
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
+
     async def preview_push_sales_contract_to_sales_order(
         self,
         tenant_id: int,

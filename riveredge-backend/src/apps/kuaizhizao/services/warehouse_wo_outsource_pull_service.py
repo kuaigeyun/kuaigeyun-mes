@@ -45,8 +45,15 @@ def _match_material_keyword(keyword: Optional[str], *parts: Any) -> bool:
     return kw in haystack
 
 
-def _page(lines: List[Dict[str, Any]], skip: int, limit: int) -> Dict[str, Any]:
-    return {"data": lines[skip : skip + limit], "total": len(lines)}
+async def _page(
+    tenant_id: int,
+    lines: List[Dict[str, Any]],
+    skip: int,
+    limit: int,
+) -> Dict[str, Any]:
+    from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+    return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
 
 
 async def _resolve_material_warehouse(tenant_id: int, material_id: int, label: str) -> Tuple[int, str]:
@@ -144,7 +151,7 @@ class WarehouseWoOutsourcePullService:
                 }
             )
         lines.sort(key=lambda r: (str(r.get("work_order_code") or ""), int(r.get("id") or 0)))
-        return _page(lines, skip, limit)
+        return await _page(tenant_id, lines, skip, limit)
 
     async def create_finished_goods_from_work_orders(
         self,
@@ -294,7 +301,7 @@ class WarehouseWoOutsourcePullService:
                 int(r.get("id") or 0),
             )
         )
-        return _page(lines, skip, limit)
+        return await _page(tenant_id, lines, skip, limit)
 
     async def _occupied_return_qty_by_picking_item(
         self,
@@ -531,7 +538,7 @@ class WarehouseWoOutsourcePullService:
                 int(r.get("id") or 0),
             )
         )
-        return _page(lines, skip, limit)
+        return await _page(tenant_id, lines, skip, limit)
 
     async def create_production_pickings_from_lines(
         self,
@@ -681,7 +688,7 @@ class WarehouseWoOutsourcePullService:
                 int(r.get("id") or 0),
             )
         )
-        return _page(lines, skip, limit)
+        return await _page(tenant_id, lines, skip, limit)
 
     async def create_outsource_issues_from_lines(
         self,
@@ -871,7 +878,7 @@ class WarehouseWoOutsourcePullService:
                 }
             )
         lines.sort(key=lambda r: (str(r.get("outsource_work_order_code") or ""), int(r.get("id") or 0)))
-        return _page(lines, skip, limit)
+        return await _page(tenant_id, lines, skip, limit)
 
     async def _list_outsource_material_return_lines(
         self,
@@ -956,7 +963,7 @@ class WarehouseWoOutsourcePullService:
                 int(r.get("id") or 0),
             )
         )
-        return _page(lines, skip, limit)
+        return await _page(tenant_id, lines, skip, limit)
 
     async def _list_outsource_product_return_lines(
         self,
@@ -1040,7 +1047,7 @@ class WarehouseWoOutsourcePullService:
                 int(r.get("id") or 0),
             )
         )
-        return _page(lines, skip, limit)
+        return await _page(tenant_id, lines, skip, limit)
 
     async def create_outsource_inbound_from_items(
         self,

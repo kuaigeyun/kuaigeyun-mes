@@ -597,7 +597,7 @@ const ProcessInspectionPage: React.FC = () => {
 
   const pullFromWorkOrderQuery = useUniPullQuery<ProcessPullWorkOrderCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     loadData: async ({ keyword, page, pageSize, scope }) => {
@@ -617,12 +617,16 @@ const ProcessInspectionPage: React.FC = () => {
     },
     isRowDisabled: (row) => !isPullProcessInspectionSelectable(row),
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((x) => String(x.id) === String(keys[0]));
+      const selectedRows = rows.filter((x) => keys.some((k) => String(k) === String(x.id)));
+      const selected = selectedRows[0];
       if (!selected?.id) {
         messageApi.warning(t('app.kuaizhizao.quality.process.form.selectWorkOrder'));
         return;
       }
       pullFromWorkOrderCloseRef.current?.();
+      if (selectedRows.length > 1) {
+        messageApi.info(t('components.uniPullQuery.multiSelectedFirstOnly'));
+      }
       setPullPreviewOpen(true);
       setPullPreviewLoading(true);
       setPullPreviewConfirming(false);

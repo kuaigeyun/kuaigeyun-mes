@@ -83,6 +83,8 @@ from apps.kuaizhizao.schemas.work_order import (
     WorkOrderRemindBatchingResponse,
     WorkOrderTrackingPreviewRequest,
     WorkOrderTrackingPreviewResponse,
+    WorkOrderBomLinePreviewRequest,
+    WorkOrderBomLineResponse,
     WorkOrderConfirmTrackingRequest,
     WorkOrderCompleteRequest,
     WorkOrderPushPurchaseRequisitionRequest,
@@ -294,6 +296,30 @@ async def create_work_order(
         tenant_id=tenant_id,
         work_order_data=work_order,
         created_by=current_user.id
+    )
+
+
+@router.post(
+    "/work-orders/bom-lines/preview",
+    response_model=List[WorkOrderBomLineResponse],
+    summary="Preview work order BOM component lines",
+)
+async def preview_work_order_bom_lines(
+    body: WorkOrderBomLinePreviewRequest,
+    tenant_id: int = Depends(get_current_tenant),
+    _: None = Depends(require_kuaizhizao_work_order_access("read")),
+) -> List[WorkOrderBomLineResponse]:
+    from apps.kuaizhizao.services.work_order_bom_line_service import WorkOrderBomLineService
+
+    existing = [line.model_dump() for line in (body.lines or [])]
+    return await WorkOrderBomLineService().expand_bom_lines_for_form(
+        tenant_id,
+        product_id=body.product_id,
+        quantity=body.quantity,
+        product_bom_version=body.product_bom_version,
+        variant_attributes=body.variant_attributes,
+        configurable_selections=body.configurable_selections,
+        existing_lines=existing,
     )
 
 
@@ -773,6 +799,9 @@ async def get_work_order_execution_config(
     from apps.kuaizhizao.services.inspection_policy_service import get_quality_effective_config
 
     policy = await BusinessConfigService().get_work_order_picking_policy(tenant_id)
+    finished_goods_inbound_limit_mode = await BusinessConfigService().get_finished_goods_inbound_limit_mode(
+        tenant_id
+    )
     last_inbound_mode = await BusinessConfigService().get_last_operation_auto_inbound_mode(tenant_id)
     default_production_worker_mode = await BusinessConfigService().get_reporting_default_production_worker_mode(
         tenant_id
@@ -790,6 +819,7 @@ async def get_work_order_execution_config(
     reporting_params = biz_params.get("reporting", {}) or {}
     return {
         **policy,
+        "finished_goods_inbound_limit_mode": finished_goods_inbound_limit_mode,
         "last_operation_auto_inbound_mode": last_inbound_mode,
         "default_production_worker_mode": default_production_worker_mode,
         "default_reporting_quantity_mode": default_reporting_quantity_mode,
@@ -2251,6 +2281,7 @@ async def create_outsource_order_from_work_order(
         planned_start_date=outsource_data.planned_start_date,
         planned_end_date=outsource_data.planned_end_date,
         remarks=outsource_data.remarks,
+        payable_recognition=outsource_data.payable_recognition,
         created_by=current_user.id
     )
 
@@ -2488,6 +2519,36 @@ async def revoke_outsource_order_release(
         tenant_id=tenant_id,
         outsource_order_id=outsource_order_id,
         updated_by=current_user.id,
+    )
+
+
+@router.get(
+    "/outsource-orders/{outsource_order_id}/issue-preview",
+    summary="Preview materials for process outsource issue",
+)
+async def preview_outsource_order_issue(
+    outsource_order_id: int,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    from apps.kuaizhizao.services.outsource_order_issue_bridge import OutsourceOrderIssueBridge
+
+    return await OutsourceOrderIssueBridge().get_issue_preview(tenant_id, outsource_order_id)
+
+
+@router.post(
+    "/outsource-orders/{outsource_order_id}/process-issue",
+    summary="Auto issue BOM pending and start process outsource",
+)
+async def process_issue_outsource_order(
+    outsource_order_id: int,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    from apps.kuaizhizao.services.outsource_order_issue_bridge import OutsourceOrderIssueBridge
+
+    return await OutsourceOrderIssueBridge().auto_issue_pending(
+        tenant_id, outsource_order_id, current_user.id
     )
 
 

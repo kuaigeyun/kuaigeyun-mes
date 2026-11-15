@@ -485,18 +485,29 @@ export async function resolveSalesDocumentMaterialLinesPricing(
     enriched.map(async (full, idx) => {
       const id = Number((full as Material).id ?? (materials[idx] as Material).id);
       const resolved = resolveMap.get(id);
-      let taxRate = pickResolvedTaxRate(resolved) ?? getMaterialDefaultTaxRate(full);
+      const materialTax = getMaterialDefaultTaxRate(full);
+      let inflateTaxRate: number | null = null;
+      let taxRate = materialTax;
       let unitPrice = pickSaleUnitPrice(full, resolved);
       let pricingSnapshot: Record<string, unknown> | null = null;
-      if (!(resolved?.found) && getMaterialSalePriceMethod(full) === 'market') {
+      if (resolved?.found) {
+        const src = pickSourceTaxRate(pickResolvedTaxRate(resolved), materialTax);
+        taxRate = src.taxRate;
+        inflateTaxRate = src.inflateTaxRate;
+      } else if (getMaterialSalePriceMethod(full) === 'market') {
         const market = await resolveMaterialMarketSalePrice(full, asOf);
         unitPrice = market.unitPrice;
-        taxRate = market.taxRate;
+        const src = pickSourceTaxRate(market.taxRate, materialTax);
+        taxRate = src.taxRate;
+        inflateTaxRate = src.inflateTaxRate;
         pricingSnapshot = market.snapshot ?? null;
+      } else {
+        // pickSaleUnitPrice → getMaterialDefaultSalePrice 已剥未税
+        const src = pickSourceTaxRate(materialTax > 0 ? materialTax : null, materialTax);
+        taxRate = src.taxRate;
+        inflateTaxRate = src.inflateTaxRate;
       }
-      if (pt === 'tax_inclusive' && unitPrice > 0) {
-        unitPrice = convertUnitPriceByPriceType(unitPrice, taxRate, 'tax_exclusive', 'tax_inclusive');
-      }
+      unitPrice = toFormUnitPriceFromExclusive(unitPrice, pt, inflateTaxRate);
       const partner = pickPartnerMaterialSnapshotFields(resolved);
       return {
         material: full,
@@ -522,6 +533,8 @@ export async function resolveOrderLineSalePrice(
 ): Promise<{
   unitPrice: number;
   taxRate: number;
+  /** 取价源税率；仅 >0 时可用其将未税价乘回含税表单价 */
+  inflateTaxRate: number | null;
   resolved?: PartnerPriceResolveResult;
   snapshot?: Record<string, unknown> | null;
 }> {
@@ -530,11 +543,20 @@ export async function resolveOrderLineSalePrice(
   const fallbackMarket = async () => {
     if (material && getMaterialSalePriceMethod(material) === 'market') {
       const market = await resolveMaterialMarketSalePrice(material, asOf);
-      return { unitPrice: market.unitPrice, taxRate: market.taxRate, snapshot: market.snapshot ?? null };
+      const src = pickSourceTaxRate(market.taxRate, taxR);
+      return {
+        unitPrice: market.unitPrice,
+        taxRate: src.taxRate,
+        inflateTaxRate: src.inflateTaxRate,
+        snapshot: market.snapshot ?? null,
+      };
     }
+    // getMaterialDefaultSalePrice 已按物料价类剥成未税
+    const src = pickSourceTaxRate(taxR > 0 ? taxR : null, taxR);
     return {
       unitPrice: material ? getMaterialDefaultSalePrice(material) : 0,
-      taxRate: taxR,
+      taxRate: src.taxRate,
+      inflateTaxRate: src.inflateTaxRate,
       snapshot: null,
     };
   };
@@ -563,10 +585,11 @@ export async function resolveOrderLineSalePrice(
     const partnerName = String(unified.partnerMaterialName ?? '').trim();
     const hasPartnerSnapshot = partnerCode !== '' || partnerName !== '';
     if (unified.found && unified.unitPrice != null && unified.unitPrice > 0) {
-      const taxRate = unified.taxRate != null ? Number(unified.taxRate) : taxR;
+      const src = pickSourceTaxRate(unified.taxRate, taxR);
       return {
         unitPrice: Number(unified.unitPrice),
-        taxRate,
+        taxRate: src.taxRate,
+        inflateTaxRate: src.inflateTaxRate,
         resolved: resolvedFromUnified,
         snapshot: null,
       };
@@ -636,6 +659,40 @@ export function convertUnitPriceByPriceType(
   return fromCents(unitPriceCents);
 }
 
+/**
+ * 取价 API 约定返回未税单价；表单为含税时再乘回。
+ * 仅当取价源自身税率 > 0（已按该税率剥离）时乘回；禁止用物料回落税率对「未剥离的含税价」再乘。
+ */
+export function toFormUnitPriceFromExclusive(
+  unitPriceInput: unknown,
+  formPriceType: string,
+  inflateTaxRate: number | null | undefined,
+): number {
+  const unitPrice = toSafeNumber(unitPriceInput);
+  if (
+    formPriceType !== 'tax_inclusive' ||
+    !(unitPrice > 0) ||
+    inflateTaxRate == null ||
+    !(inflateTaxRate > 0)
+  ) {
+    return unitPrice;
+  }
+  return convertUnitPriceByPriceType(unitPrice, inflateTaxRate, 'tax_exclusive', 'tax_inclusive');
+}
+
+function pickSourceTaxRate(raw: unknown, fallback: number): {
+  taxRate: number;
+  inflateTaxRate: number | null;
+} {
+  if (raw != null && raw !== '') {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 0) {
+      return { taxRate: n, inflateTaxRate: n };
+    }
+  }
+  return { taxRate: fallback, inflateTaxRate: null };
+}
+
 /** 选物料后解析客户价本/物料默认价并回填行单价与税率（与报价单一致） */
 export async function applySalesDocumentLineMaterialPricing(
   form: FormWithLineItems | null | undefined,
@@ -670,6 +727,7 @@ export async function applySalesDocumentLineMaterialPricing(
   const materialId = Number((full as Material).id ?? (material as Record<string, unknown>).id);
   let unitPrice = 0;
   let taxRate = getMaterialDefaultTaxRate(full);
+  let inflateTaxRate: number | null = null;
   let snapshot: Record<string, unknown> | null = null;
   let partnerSnapshot = { partner_material_code: '', partner_material_name: '' };
   try {
@@ -694,15 +752,13 @@ export async function applySalesDocumentLineMaterialPricing(
     );
     unitPrice = resolved.unitPrice;
     taxRate = resolved.taxRate;
+    inflateTaxRate = resolved.inflateTaxRate;
     snapshot = resolved.snapshot ?? null;
     partnerSnapshot = pickPartnerMaterialSnapshotFields(resolved.resolved);
   } catch (e: unknown) {
     message.error(getApiErrorMessage(e, '未维护该日原料行情，请到原料行情录入'));
   }
-  let up = unitPrice;
-  if (pt === 'tax_inclusive' && up > 0) {
-    up = convertUnitPriceByPriceType(up, taxRate, 'tax_exclusive', 'tax_inclusive');
-  }
+  let up = toFormUnitPriceFromExclusive(unitPrice, pt, inflateTaxRate);
   const priceOnly = options?.priceOnly === true;
   const items = [...normalizeFormListItems<Record<string, unknown>>(form.getFieldValue('items'))];
   if (!items[index]) return;
@@ -774,13 +830,20 @@ export async function resolveOrderLinePurchasePrice(
   material: Material | Record<string, unknown> | undefined,
   asOf?: string | dayjs.Dayjs,
   quantity?: number,
-): Promise<{ unitPrice: number; taxRate: number; resolved?: PartnerPriceResolveResult }> {
+): Promise<{
+  unitPrice: number;
+  taxRate: number;
+  inflateTaxRate: number | null;
+  resolved?: PartnerPriceResolveResult;
+}> {
   const attrs = parseVariantAttributesValue(variantAttributes);
   const taxR = material != null ? getMaterialDefaultTaxRate(material) : 0;
   if (!supplierId || !materialId) {
+    const src = pickSourceTaxRate(taxR > 0 ? taxR : null, taxR);
     return {
       unitPrice: material ? getMaterialDefaultPurchasePrice(material) : 0,
-      taxRate: taxR,
+      taxRate: src.taxRate,
+      inflateTaxRate: src.inflateTaxRate,
       resolved: undefined,
     };
   }
@@ -795,10 +858,11 @@ export async function resolveOrderLinePurchasePrice(
       variantAttributes: attrs,
     });
     if (unified.found && unified.unitPrice != null && unified.unitPrice > 0) {
-      const taxRate = unified.taxRate != null ? Number(unified.taxRate) : taxR;
+      const src = pickSourceTaxRate(unified.taxRate, taxR);
       return {
         unitPrice: Number(unified.unitPrice),
-        taxRate,
+        taxRate: src.taxRate,
+        inflateTaxRate: src.inflateTaxRate,
         resolved: {
           found: true,
           unitPrice: unified.unitPrice,
@@ -811,9 +875,11 @@ export async function resolveOrderLinePurchasePrice(
   } catch {
     /* 回落物料默认采购价 */
   }
+  const src = pickSourceTaxRate(taxR > 0 ? taxR : null, taxR);
   return {
     unitPrice: material ? getMaterialDefaultPurchasePrice(material) : 0,
-    taxRate: taxR,
+    taxRate: src.taxRate,
+    inflateTaxRate: src.inflateTaxRate,
     resolved: undefined,
   };
 }
@@ -881,14 +947,20 @@ export async function resolvePurchaseDocumentMaterialLinesPricing(
     const resolved = resolveMap.get(id);
     const fromBook = pickResolvedTaxRate(resolved);
     const fromMaterial = getMaterialDefaultTaxRate(full);
-    const taxRate =
-      (fromBook != null && fromBook > 0 ? fromBook : 0) ||
-      (fromMaterial > 0 ? fromMaterial : 0) ||
-      fallbackTax;
+    const src = pickSourceTaxRate(
+      fromBook != null && fromBook > 0 ? fromBook : null,
+      (fromMaterial > 0 ? fromMaterial : 0) || fallbackTax,
+    );
+    const taxRate = src.taxRate;
     let unitPrice = pickPurchaseUnitPrice(full, resolved);
-    if (pt === 'tax_inclusive' && unitPrice > 0) {
-      unitPrice = convertUnitPriceByPriceType(unitPrice, taxRate, 'tax_exclusive', 'tax_inclusive');
-    }
+    // 未命中价本时 pickPurchaseUnitPrice 已剥未税，inflate 跟物料税率
+    const inflateTaxRate =
+      resolved?.found
+        ? src.inflateTaxRate
+        : fromMaterial > 0
+          ? fromMaterial
+          : null;
+    unitPrice = toFormUnitPriceFromExclusive(unitPrice, pt, inflateTaxRate);
     const partner = pickPartnerMaterialSnapshotFields(resolved);
     return {
       material: full,
@@ -963,7 +1035,12 @@ export async function applyPurchaseDocumentLineMaterialPricing(
     items[index]?.required_quantity ??
     items[index]?.requiredQuantity;
   const lineQty = Number(qtyRaw);
-  const { unitPrice, taxRate: resolvedTax, resolved } = await resolveOrderLinePurchasePrice(
+  const {
+    unitPrice,
+    taxRate: resolvedTax,
+    inflateTaxRate,
+    resolved,
+  } = await resolveOrderLinePurchasePrice(
     supplierId,
     Number.isFinite(materialId) ? materialId : undefined,
     undefined,
@@ -979,10 +1056,7 @@ export async function applyPurchaseDocumentLineMaterialPricing(
       ? Number(options.fallbackTaxRate)
       : 13);
   const partnerSnapshot = pickPartnerMaterialSnapshotFields(resolved);
-  let up = unitPrice;
-  if (pt === 'tax_inclusive' && up > 0) {
-    up = convertUnitPriceByPriceType(up, taxRate, 'tax_exclusive', 'tax_inclusive');
-  }
+  let up = toFormUnitPriceFromExclusive(unitPrice, pt, inflateTaxRate);
   if (options?.preserveUnitPriceWhenUnresolved && !(up > 0)) {
     const existing = Number(items[index]?.[unitPriceField]);
     if (Number.isFinite(existing) && existing > 0) {

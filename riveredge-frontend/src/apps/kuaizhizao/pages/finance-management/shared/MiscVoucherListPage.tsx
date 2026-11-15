@@ -66,6 +66,7 @@ import {
   openDocumentAttachment,
 } from '../../../utils/documentAttachments';
 import { resolveAdvancePayeeName } from './PaymentAdvancePayeeField';
+import { formatPayeeAccountFields } from '../../../utils/partnerPayeeAccounts';
 import {
   UniPullQueryModal,
   useUniPullQuery,
@@ -809,7 +810,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
   const pullFromApplicationCloseRef = useRef<(() => void) | null>(null);
   const pullFromApplicationQuery = useUniPullQuery<OtherExpenseApplicationPullCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     loadData: async (params) => {
       const http = toUniPullQueryHttpParams(params);
       try {
@@ -826,7 +827,8 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
     },
     isRowDisabled: (record) => record.capabilities?.pull_other_expense?.allowed === false,
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((row) => String(row.id) === String(keys[0]));
+      const selectedRows = rows.filter((row) => keys.some((k) => String(k) === String(row.id)));
+      const selected = selectedRows[0];
       if (!selected?.id) {
         messageApi.warning(
           t(`${i18nPrefix}.selectPullSource`, {
@@ -867,6 +869,9 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
             : [{}],
         };
         pullFromApplicationCloseRef.current?.();
+        if (selectedRows.length > 1) {
+          messageApi.info(t('components.uniPullQuery.multiSelectedFirstOnly'));
+        }
         setEditing(null);
         setModalOpen(true);
       } catch (e) {
@@ -2315,19 +2320,13 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
               {kind === 'expense' &&
               !isEmployeeAdvancePaymentMethod(detailRow.payment_method) &&
               ['supplier', 'employee'].includes(String(detailRow.counterparty_kind ?? '')) ? (
-                <>
-                  <Descriptions.Item label={t('app.kuaicaiwu.payment.counterpartyAccountName')}>
-                    {(detailRow as { counterparty_account_name?: string }).counterparty_account_name ||
-                      '—'}
-                  </Descriptions.Item>
-                  <Descriptions.Item label={t('app.kuaicaiwu.payment.counterpartyBankName')}>
-                    {(detailRow as { counterparty_bank_name?: string }).counterparty_bank_name || '—'}
-                  </Descriptions.Item>
-                  <Descriptions.Item label={t('app.kuaicaiwu.payment.counterpartyBankAccount')}>
-                    {(detailRow as { counterparty_bank_account?: string }).counterparty_bank_account ||
-                      '—'}
-                  </Descriptions.Item>
-                </>
+                <Descriptions.Item label={t('app.kuaicaiwu.payment.counterpartyAccountPick')}>
+                  {formatPayeeAccountFields(
+                    (detailRow as { counterparty_account_name?: string }).counterparty_account_name,
+                    (detailRow as { counterparty_bank_name?: string }).counterparty_bank_name,
+                    (detailRow as { counterparty_bank_account?: string }).counterparty_bank_account,
+                  ) || '—'}
+                </Descriptions.Item>
               ) : null}
               <Descriptions.Item label={t(`${i18nPrefix}.field.department`)}>
                 {(detailRow as { department_name?: string }).department_name || '—'}

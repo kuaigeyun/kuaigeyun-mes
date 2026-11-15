@@ -465,3 +465,50 @@ export async function recordQuotationPrint(quotationId: number): Promise<{ succe
   });
 }
 
+export type QuotationSalesOrderPullLine = {
+  id: number;
+  quotation_id: number;
+  quotation_code?: string;
+  quotation_status?: string;
+  document_date?: string | null;
+  quotation_date?: string | null;
+  valid_until?: string | null;
+  customer_name?: string | null;
+  material_id?: number;
+  material_code?: string;
+  material_name?: string;
+  material_spec?: string | null;
+  unit?: string;
+  suggested_quantity?: number;
+  pushed_quantity?: number;
+  remaining_quantity?: number;
+  line_notes?: string | null;
+  can_push?: boolean;
+};
+
+export async function listQuotationSalesOrderPullLines(params: {
+  skip?: number;
+  limit?: number;
+  keyword?: string;
+  quotation_id?: number;
+  pullable_only?: boolean;
+}): Promise<{ data: QuotationSalesOrderPullLine[]; total: number }> {
+  return apiRequest('/apps/kuaizhizao/quotations/sales-order-pull-lines', {
+    method: 'GET',
+    params,
+  });
+}
+
+export async function listQuotationSalesReviewPullLines(params: {
+  skip?: number;
+  limit?: number;
+  keyword?: string;
+  quotation_id?: number;
+  pullable_only?: boolean;
+}): Promise<{ data: QuotationSalesOrderPullLine[]; total: number }> {
+  return apiRequest('/apps/kuaizhizao/quotations/sales-review-pull-lines', {
+    method: 'GET',
+    params,
+  });
+}
+

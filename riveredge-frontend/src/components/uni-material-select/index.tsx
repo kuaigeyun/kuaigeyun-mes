@@ -39,6 +39,20 @@ function filterSelectableMaterials(items: Material[], mastersOnly: boolean): Mat
   return items.filter((m) => !isVariantSkuMaterial(m));
 }
 
+function materialRowSourceType(m: Material): string {
+  return String((m as { source_type?: string; sourceType?: string }).source_type ?? (m as { sourceType?: string }).sourceType ?? '');
+}
+
+/** 多种来源类型时 API 仅支持单值过滤，其余在客户端 filterClientMaterialRows 收窄 */
+export function referenceSearchSourceTypeParam(
+  sourceType?: string,
+  sourceTypes?: string[],
+): string | undefined {
+  if (sourceType) return sourceType;
+  if (sourceTypes?.length === 1) return sourceTypes[0];
+  return undefined;
+}
+
 /** 与 Form.Item 的 getValueFromEvent 对齐：将 Select 值规范为数字 ID */
 export function uniMaterialSelectValueFromEvent(val: unknown): number | undefined {
   if (val == null || val === '') return undefined;
@@ -136,6 +150,8 @@ interface UniMaterialSelectProps {
   fallbackOption?: { value: number; label: string };
   /** 按物料来源类型过滤（如 Make 仅自制件） */
   sourceType?: string;
+  /** 多种来源类型（如 Make + Outsource）；与 sourceType 二选一，优先 sourceTypes */
+  sourceTypes?: string[];
   /** 按物料分组过滤（仅展示该分组及子分组内物料） */
   groupId?: number;
   /** 限定为指定仓库内有库存的物料（即时库存汇总口径） */
@@ -183,6 +199,7 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
   showAdvancedSearch = true,
   fallbackOption,
   sourceType,
+  sourceTypes,
   groupId,
   warehouseId,
   hostResource,
@@ -293,13 +310,16 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
     });
   };
 
+  const apiSourceType = referenceSearchSourceTypeParam(sourceType, sourceTypes);
+
   const filterClientMaterialRows = (rows: Material[]): Material[] => {
     let next = rows;
-    if (sourceType) {
+    if (sourceTypes?.length) {
+      const allowed = new Set(sourceTypes.map(String));
+      next = next.filter((m) => allowed.has(materialRowSourceType(m)));
+    } else if (sourceType) {
       const st = String(sourceType);
-      next = next.filter(
-        (m) => String((m as any).source_type ?? (m as any).sourceType ?? '') === st,
-      );
+      next = next.filter((m) => materialRowSourceType(m) === st);
     }
     if (resolvedGroupId != null) {
       next = next.filter(
@@ -344,7 +364,7 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
             hostResource,
             keyword: kw,
             isActive: activeOnly ? true : undefined,
-            sourceType: sourceType || undefined,
+            sourceType: apiSourceType,
             groupId: resolvedGroupId,
             pageSize: 200,
             ...referenceSearchPartnerIds,
@@ -404,15 +424,14 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
           hostResource,
           keyword: searchText.trim() || undefined,
           isActive: activeOnly ? true : undefined,
-          sourceType: sourceType || undefined,
+          sourceType: apiSourceType,
           groupId: resolvedGroupId,
           pageSize: 200,
           ...referenceSearchPartnerIds,
         });
         if (ac.signal.aborted) return;
-        rows = filterSelectableMaterials(
-          referenceDisplayItemsToMaterials(response.items ?? []),
-          mastersOnly,
+        rows = filterClientMaterialRows(
+          filterSelectableMaterials(referenceDisplayItemsToMaterials(response.items ?? []), mastersOnly),
         );
       }
       const next = rows;
@@ -460,6 +479,7 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
     activeOnly,
     mastersOnly,
     sourceType,
+    sourceTypes,
     resolvedGroupId,
     resolvedWarehouseId,
     hostResource,
@@ -572,11 +592,11 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
         hostResource,
         keyword: codePart,
         isActive: activeOnly ? true : undefined,
-        sourceType: sourceType || undefined,
+        sourceType: apiSourceType,
         groupId: resolvedGroupId,
         pageSize: 50,
       });
-      selected = referenceDisplayItemsToMaterials(response.items ?? []).find(
+      selected = filterClientMaterialRows(referenceDisplayItemsToMaterials(response.items ?? [])).find(
         (m) => Number((m as any).id) === Number(val),
       );
       if (selected) {
@@ -800,14 +820,16 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
                     hostResource,
                     keyword: kw || undefined,
                     isActive: activeOnly ? true : undefined,
-                    sourceType: sourceType || undefined,
+                    sourceType: apiSourceType,
                     groupId: resolvedGroupId,
                     pageSize: 200,
                     ...referenceSearchPartnerIds,
                   });
-                  items = filterSelectableMaterials(
-                    referenceDisplayItemsToMaterials(response.items ?? []),
-                    mastersOnly,
+                  items = filterClientMaterialRows(
+                    filterSelectableMaterials(
+                      referenceDisplayItemsToMaterials(response.items ?? []),
+                      mastersOnly,
+                    ),
                   );
                 }
                 mergeMaterialsIntoData(items);

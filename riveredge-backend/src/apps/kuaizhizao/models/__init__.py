@@ -23,6 +23,7 @@ from .rework_position_plan_template import (
 )
 # CostRule, CostCalculation 已迁移至 kuaicaiwu
 from .outsource_order import OutsourceOrder
+from .outsource_order_receipt import OutsourceOrderReceipt
 from .outsource_work_order import (
     OutsourceWorkOrder,
     OutsourceMaterialIssue,
@@ -31,6 +32,7 @@ from .outsource_work_order import (
     OutsourceProductReturn,
 )
 from .outsource_settlement import OutsourceSettlement, OutsourceSettlementItem
+from .work_order_bom_line import WorkOrderBomLine
 from .work_order_operation import WorkOrderOperation
 from .scrap_record import ScrapRecord
 from .defect_record import DefectRecord

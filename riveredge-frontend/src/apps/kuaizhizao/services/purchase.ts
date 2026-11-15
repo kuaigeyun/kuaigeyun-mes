@@ -650,6 +650,38 @@ export async function listPurchaseOrderSalesOrderPullOrders(params: {
   });
 }
 
+export type PurchaseOrderSalesOrderPullLine = {
+  id: number;
+  sales_order_id: number;
+  order_code?: string;
+  document_date?: string | null;
+  order_date?: string | null;
+  customer_name?: string | null;
+  material_id?: number;
+  material_code?: string;
+  material_name?: string;
+  material_spec?: string | null;
+  unit?: string;
+  suggested_quantity?: number;
+  pushed_quantity?: number;
+  remaining_quantity?: number;
+  supplier_id?: number | null;
+  supplier_name?: string | null;
+};
+
+export async function listPurchaseOrderSalesOrderPullLines(params: {
+  skip?: number;
+  limit?: number;
+  keyword?: string;
+  sales_order_id?: number;
+  pullable_only?: boolean;
+}): Promise<{ data: PurchaseOrderSalesOrderPullLine[]; total: number }> {
+  return apiRequest('/apps/kuaizhizao/purchase-orders/sales-order-pull-lines', {
+    method: 'GET',
+    params,
+  });
+}
+
 export async function pullReceiptNoticesFromPurchaseOrderItems(
   selectedItemIds: number[],
 ): Promise<{

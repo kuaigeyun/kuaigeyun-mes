@@ -13,6 +13,7 @@ import { rowActionKind } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import { useNavigate } from 'react-router-dom';
+import { buildPayableLedgerRecognitionOptions } from '../../../../../utils/documentLedgerRecognition';
 import {
   ActionType,
   ProColumns,
@@ -145,6 +146,11 @@ interface PullOutsourceOperationCandidate {
   work_order_code?: string;
   work_order_name?: string;
   product_name?: string;
+  material_code?: string;
+  material_name?: string;
+  specification?: string;
+  quantity: number;
+  prev_operation_reported_quantity: number;
   work_order_operation_id: number;
   operation_code?: string;
   operation_name?: string;
@@ -337,7 +343,7 @@ export const OutsourceOrdersTable: React.FC = () => {
 
   const pullFromWorkOrderQuery = useUniPullQuery<PullOutsourceOperationCandidate>({
     rowKey: 'pull_row_key',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullFromWorkOrderScopeOptions,
     defaultScope: 'outsourceable',
     loadData: async ({ keyword, page, pageSize, scope }) => {
@@ -368,9 +374,14 @@ export const OutsourceOrdersTable: React.FC = () => {
             return options.map((opt: any) => ({
               pull_row_key: `${workOrder.id}-${opt.work_order_operation_id}`,
               work_order_id: Number(workOrder.id),
-              work_order_code: workOrder.code,
+              work_order_code: workOrder.code ?? opt.work_order_code,
               work_order_name: workOrder.name,
               product_name: workOrder.product_name,
+              material_code: opt.material_code ?? workOrder.product_code,
+              material_name: opt.material_name ?? workOrder.product_name,
+              specification: opt.specification,
+              quantity: Number(opt.quantity ?? workOrder.quantity ?? 0),
+              prev_operation_reported_quantity: Number(opt.prev_operation_reported_quantity ?? 0),
               work_order_operation_id: Number(opt.work_order_operation_id),
               operation_code: opt.operation_code,
               operation_name: opt.operation_name,
@@ -414,6 +425,9 @@ export const OutsourceOrdersTable: React.FC = () => {
         return;
       }
       pullFromWorkOrderQuery.closeModal();
+      if (selectedRows.length > 1) {
+        messageApi.info(t('components.uniPullQuery.multiSelectedFirstOnly'));
+      }
       await openOutsourceCreateFromSource(selected.work_order_id, selected.work_order_operation_id);
     },
   });
@@ -438,6 +452,7 @@ export const OutsourceOrdersTable: React.FC = () => {
         supplier_id: values.supplier_id,
         outsource_quantity: outsourceQty,
         unit_price: values.unit_price,
+        payable_recognition: values.payable_recognition,
         planned_start_date: toApiDateTimeString(values.planned_start_date),
         planned_end_date: toApiDateTimeString(values.planned_end_date),
         remarks: values.remarks,
@@ -1143,18 +1158,23 @@ export const OutsourceOrdersTable: React.FC = () => {
         rowKey="pull_row_key"
         isRowDisabled={pullFromWorkOrderQuery.isRowDisabled}
         columns={[
-          { title: t('app.kuaizhizao.outsourceOrder.colWorkOrderCode'), dataIndex: 'work_order_code', width: 160, ellipsis: true },
-          { title: t('app.kuaizhizao.workReporting.colWorkOrderName'), dataIndex: 'work_order_name', width: 180, ellipsis: true },
+          { title: t('app.kuaizhizao.outsourceOrder.colWorkOrderCode'), dataIndex: 'work_order_code', width: 140, ellipsis: true },
+          { title: t('app.kuaizhizao.outsourceOrder.pullColMaterialCode'), dataIndex: 'material_code', width: 120, ellipsis: true },
+          { title: t('app.kuaizhizao.outsourceOrder.pullColMaterialName'), dataIndex: 'material_name', width: 140, ellipsis: true },
+          { title: t('app.kuaizhizao.outsourceOrder.pullColSpecification'), dataIndex: 'specification', width: 120, ellipsis: true },
+          { title: t('common.quantity'), dataIndex: 'quantity', width: 88, align: 'right' },
           {
-            title: t('app.kuaizhizao.outsourceOrder.colOperationName'),
-            key: 'operation_display',
-            width: 200,
-            ellipsis: true,
-            render: (_, row) => `${row.operation_name || '-'} (${row.operation_code || '-'})`,
+            title: t('app.kuaizhizao.outsourceOrder.pullColPrevOpReportedQty'),
+            dataIndex: 'prev_operation_reported_quantity',
+            width: 128,
+            align: 'right',
           },
-          { title: t('common.quantity'), dataIndex: 'max_quantity', width: 90, align: 'right' },
-          { title: t('app.kuaizhizao.salesOrder.colPushedQty'), dataIndex: 'occupied_quantity', width: 90, align: 'right' },
-          { title: t('app.kuaizhizao.salesOrder.colPushableQty'), dataIndex: 'outsourceable_quantity', width: 90, align: 'right' },
+          {
+            title: t('app.kuaizhizao.outsourceOrder.pullColAlreadyOutsourcedQty'),
+            dataIndex: 'already_outsourced_quantity',
+            width: 100,
+            align: 'right',
+          },
         ]}
         dataSource={pullFromWorkOrderQuery.dataSource}
         loading={pullFromWorkOrderQuery.loading}
@@ -1262,6 +1282,20 @@ export const OutsourceOrdersTable: React.FC = () => {
               placeholder={t('app.kuaizhizao.outsourceOrder.placeholderUnitPrice')}
               min={0}
               fieldProps={{ precision: 2 }}
+            />
+            <ProFormSelect
+              name="payable_recognition"
+              label={t('field.document.ledgerRecognition')}
+              options={buildPayableLedgerRecognitionOptions(t).map((opt) =>
+                opt.value === 'on_receipt'
+                  ? { ...opt, label: t('app.kuaizhizao.outsourceOrder.payableOnReceiptOrReport') }
+                  : opt.value === 'on_purchase_invoice'
+                    ? { ...opt, label: t('app.kuaizhizao.outsourceOrder.payableOnInvoice') }
+                    : opt.value === 'on_partner_statement'
+                      ? { ...opt, label: t('app.kuaizhizao.outsourceOrder.payableOnMonthlyStatement') }
+                      : opt,
+              )}
+              rules={[{ required: true, message: t('field.document.ledgerRecognitionRequired') }]}
             />
             <ProFormDatePicker
               name="planned_start_date"

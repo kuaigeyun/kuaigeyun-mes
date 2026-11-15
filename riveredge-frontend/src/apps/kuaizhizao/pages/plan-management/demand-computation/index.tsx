@@ -83,6 +83,7 @@ import {
   renderPullQueryDocStatus,
   renderPullQueryReviewStatus,
   useUniPullQuery,
+  toUniPullQueryHttpParams,
 } from '../../../../../components/uni-pull-query'
 import { buildUniPushMenuItems, buildUniPushToolbarDisabledReason, UniPushToolbarButton } from '../../../../../components/uni-push'
 import { WarehouseTraceBriefPrimaryActions } from '../../warehouse-management/WarehouseTraceBriefFooter'
@@ -99,9 +100,9 @@ import {
   type DemandComputationReadinessGap,
   getPushOptions,
   getPushPreview,
-  pushAll,
   getDemandComputationStatistics,
   getMonitorSummariesBatch,
+  createComputationFromPullLines,
   type PushOptions,
   type PushPreview,
   type ComputationPushPreviewItem,
@@ -118,10 +119,20 @@ import {
 import { getDemandBusinessModeLabel, getDemandBusinessModeTagColor, buildDemandBusinessModeValueEnum, renderDemandBusinessModeMarkerTag } from '../../../utils/businessMode'
 import { translateDemandType, renderDemandTypeMarkerTag } from '../../../utils/demandType'
 import { DemandComputationSourceCode } from '../../../../../components/linked-document-code/DemandComputationSourceCode'
-import { listDemands, getDemand, pushDemandToComputation, Demand, DemandStatus, ReviewStatus } from '../../../services/demand'
+import {
+  listDemands,
+  getDemand,
+  pushDemandToComputation,
+  listDemandPlanMrpPullLines,
+  type DemandPlanMrpPullLine,
+  Demand,
+  DemandStatus,
+  ReviewStatus,
+} from '../../../services/demand'
 import {
   listSalesOrders as listSalesOrdersForPull,
-  pushSalesOrderToComputation,
+  listSalesOrderMrpPullLines,
+  type SalesOrderMrpPullLine,
   type SalesOrder as PullSalesOrder,
 } from '../../../services/sales-order'
 import { listSalesForecasts, pushSalesForecastToComputation, type SalesForecast } from '../../../services/sales-forecast'
@@ -152,7 +163,8 @@ import {
   DOCUMENT_LINE_MATERIALS_COLUMN_WIDTH_FLAGS,
   renderDocumentLineMaterialsPreview,
 } from '../../sales-management/shared/documentLineMaterialsPreview'
-import {formatDateBySiteSetting, formatDateTime, formatDateTimeBySiteSetting, formatQuantity} from '../../../../../utils/format'
+import {formatBusinessDateOnly, formatDateBySiteSetting, formatDateTime, formatDateTimeBySiteSetting, formatQuantity} from '../../../../../utils/format'
+import { getApiErrorMessage } from '../../../../../utils/errorHandler'
 import {
   extractProTableSort,
   pickListSearchKeyword,
@@ -175,6 +187,11 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts'
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry'
+import {
+  handoffDemandComputationToPurchaseOrderCreate,
+  handoffDemandComputationToPurchaseRequisitionCreate,
+  handoffDemandComputationToWorkOrderPull,
+} from '../../../utils/documentFlowHandoff'
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions'
 import { SupplierSelectDropdown } from '../../../../master-data/components/SupplierSelectDropdown'
 import {
@@ -224,29 +241,9 @@ interface MaterialInfo {
   bomVersions?: BomVersionOption[]
 }
 
-type PullDemandCandidate = {
-  id: number
-  demand_code?: string
-  demand_name?: string
-  demand_type?: string
-  business_mode?: string
-  status?: string
-  updated_at?: string
-  pushed_to_computation?: boolean
-  capabilities?: Demand['capabilities']
-}
+type PullDemandPlanMrpLine = DemandPlanMrpPullLine
 
-type PullSalesOrderCandidate = {
-  id: number
-  order_code?: string
-  customer_name?: string
-  status?: string
-  review_status?: string
-  delivery_date?: string
-  updated_at?: string
-  pushed_to_computation?: boolean
-  capabilities?: PullSalesOrder['capabilities']
-}
+type PullSalesOrderMrpLine = SalesOrderMrpPullLine
 
 type PullSalesForecastCandidate = {
   id: number
@@ -1156,13 +1153,13 @@ const DemandComputationPage: React.FC = () => {
     [t],
   )
 
-  const isPullDemandSelectable = useCallback(
-    (record: PullDemandCandidate) => record.capabilities?.merge_computation?.allowed === true,
+  const isPullDemandPlanMrpLineSelectable = useCallback(
+    (record: PullDemandPlanMrpLine) => Number(record.remaining_quantity ?? 0) > 0,
     [],
   )
 
-  const isPullDemandComputationSalesOrderSelectable = useCallback(
-    (record: PullSalesOrderCandidate) => record.capabilities?.push_computation?.allowed === true,
+  const isPullSalesOrderMrpLineSelectable = useCallback(
+    (record: PullSalesOrderMrpLine) => Number(record.remaining_quantity ?? 0) > 0,
     [],
   )
 
@@ -1171,73 +1168,51 @@ const DemandComputationPage: React.FC = () => {
     [],
   )
 
-  const pullFromDemandQuery = useUniPullQuery<PullDemandCandidate>({
+  const pullFromDemandQuery = useUniPullQuery<PullDemandPlanMrpLine>({
     rowKey: 'id',
     selectionType: 'checkbox',
     scopeOptions: pullDocumentScopeOptions,
     defaultScope: 'pullable',
-    loadData: async ({ keyword, page, pageSize, scope }) => {
+    loadData: async (params) => {
       try {
-        const kw = keyword.trim()
-        const demandsRes = await listDemands({
-          skip: (page - 1) * pageSize,
-          limit: pageSize,
-          keyword: kw || undefined,
-          include_items: false,
-          ...(isPullableScope(scope)
-            ? { review_status: ReviewStatus.APPROVED, pushed_to_computation: false }
-            : {}),
+        const { scope } = params
+        const listRes = await listDemandPlanMrpPullLines({
+          ...toUniPullQueryHttpParams(params),
+          pullable_only: isPullableScope(scope),
         })
-        const rows = (demandsRes.data || [])
-          .filter((d) => d.id != null)
-          .map((d) => ({
-            id: d.id!,
-            demand_code: d.demand_code,
-            demand_name: d.demand_name,
-            demand_type: d.demand_type,
-            business_mode: d.business_mode,
-            status: d.status,
-            updated_at: d.updated_at,
-            pushed_to_computation: d.pushed_to_computation,
-            capabilities: d.capabilities,
-          }))
-        return { data: rows, total: demandsRes.total ?? 0 }
+        return { data: listRes?.data ?? [], total: listRes?.total ?? 0 }
       } catch {
         messageApi.error(t('app.kuaizhizao.demandComputation.loadDemandListFailed'))
         return { data: [], total: 0 }
       }
     },
-    isRowDisabled: (record) => !isPullDemandSelectable(record),
+    isRowDisabled: (record) => !isPullDemandPlanMrpLineSelectable(record),
     onConfirm: async (keys, rows) => {
-      const selectedIds = keys.map((key) => Number(key)).filter((id) => id > 0)
-      if (!selectedIds.length) {
-        messageApi.warning(t('app.kuaizhizao.demandComputation.selectSource', { source: pullFromDemandAction.sourceLabel }))
-        return
-      }
-      const blocked = rows.find((row) => row.capabilities?.merge_computation?.allowed !== true)
-      if (blocked) {
+      const selectedRows = rows.filter((row) =>
+        keys.some((k) => String(k) === String(row.id ?? row.line_id)),
+      )
+      if (!selectedRows.length) {
         messageApi.warning(
-          demandPushCapabilityReasonMessage(blocked.capabilities?.merge_computation?.reason, t)
-            || t('app.kuaizhizao.demandComputation.alreadyPushed', { source: pullFromDemandAction.sourceLabel, target: pullFromDemandAction.targetLabel }),
+          t('app.kuaizhizao.demandComputation.selectSource', { source: pullFromDemandAction.sourceLabel }),
         )
         return
       }
       try {
-        if (selectedIds.length > 1) {
-          const created = await createDemandComputation({
-            demand_ids: selectedIds,
-            computation_type: 'MRP',
-            computation_params: PUSH_DEMAND_COMPUTATION_PARAMS,
-            notes: t('app.kuaizhizao.demandComputation.sourcePullMergeNote', { count: selectedIds.length }),
-          })
-          handleSourcePullPreviewSuccess(
-            created.computation_code ? { computation_code: created.computation_code } : created,
-            'demand',
-          )
-        } else {
-          const res = await pushDemandToComputation(selectedIds[0])
-          handleSourcePullPreviewSuccess(res, 'demand')
-        }
+        const created = await createComputationFromPullLines({
+          source_kind: 'demand_plan',
+          lines: selectedRows.map((row) => ({
+            line_id: Number(row.line_id ?? row.id),
+          })),
+          computation_params: {
+            ...PUSH_DEMAND_COMPUTATION_PARAMS,
+            auto_execute_after_create: true,
+          },
+          notes: t('app.kuaizhizao.demandComputation.sourcePullMergeNote', { count: selectedRows.length }),
+        })
+        handleSourcePullPreviewSuccess(
+          created.computation_code ? { computation_code: created.computation_code } : created,
+          'demand',
+        )
         pullFromDemandQuery.closeModal()
       } catch (error: any) {
         messageApi.error(
@@ -1252,55 +1227,53 @@ const DemandComputationPage: React.FC = () => {
     },
   })
 
-  const pullFromSalesOrderQuery = useUniPullQuery<PullSalesOrderCandidate>({
+  const pullFromSalesOrderQuery = useUniPullQuery<PullSalesOrderMrpLine>({
     rowKey: 'id',
     selectionType: 'checkbox',
     scopeOptions: pullDocumentScopeOptions,
     defaultScope: 'pullable',
-    loadData: async ({ keyword, page, pageSize, scope }) => {
+    loadData: async (params) => {
       try {
-        const result = await listSalesOrdersForPull({
-          skip: (page - 1) * pageSize,
-          limit: pageSize,
-          keyword: keyword.trim() || undefined,
+        const { scope } = params
+        const listRes = await listSalesOrderMrpPullLines({
+          ...toUniPullQueryHttpParams(params),
+          pullable_only: isPullableScope(scope),
         })
-        const rows = Array.isArray(result) ? result : (result.data ?? [])
-        const candidates = rows.map((row) => ({
-          id: Number(row.id),
-          order_code: row.order_code,
-          customer_name: row.customer_name,
-          status: row.status,
-          review_status: row.review_status,
-          delivery_date: row.delivery_date,
-          updated_at: row.updated_at,
-          pushed_to_computation: !!row.pushed_to_computation,
-          capabilities: row.capabilities,
-        }))
-        const filtered = isPullableScope(scope)
-          ? candidates.filter((row) => isPullDemandComputationSalesOrderSelectable(row))
-          : candidates
-        return { data: filtered, total: Number((result as { total?: number })?.total ?? filtered.length) }
-      } catch {
-        messageApi.error(t('app.kuaizhizao.salesOrder.listFailed'))
+        return { data: listRes?.data ?? [], total: listRes?.total ?? 0 }
+      } catch (error: unknown) {
+        messageApi.error(
+          getApiErrorMessage(error, t('app.kuaizhizao.salesOrder.listFailed')),
+        )
         return { data: [], total: 0 }
       }
     },
-    isRowDisabled: (record) => !isPullDemandComputationSalesOrderSelectable(record),
-    onConfirm: async (_keys, rows) => {
-      const selectedIds = rows
-        .filter((row) => isPullDemandComputationSalesOrderSelectable(row))
-        .map((row) => Number(row.id))
-        .filter((id) => id > 0)
-      if (!selectedIds.length) {
-        messageApi.warning(t('app.kuaizhizao.demandComputation.selectSource', { source: pullFromSalesOrderAction.sourceLabel }))
+    isRowDisabled: (record) => !isPullSalesOrderMrpLineSelectable(record),
+    onConfirm: async (keys, rows) => {
+      const selectedRows = rows.filter((row) =>
+        keys.some((k) => String(k) === String(row.id ?? row.line_id)),
+      )
+      if (!selectedRows.length) {
+        messageApi.warning(
+          t('app.kuaizhizao.demandComputation.selectSource', { source: pullFromSalesOrderAction.sourceLabel }),
+        )
         return
       }
       try {
-        let lastRes: { computation_code?: string } | null = null
-        for (const salesOrderId of selectedIds) {
-          lastRes = await pushSalesOrderToComputation(salesOrderId)
-        }
-        handleSourcePullPreviewSuccess(lastRes, 'sales_order')
+        const created = await createComputationFromPullLines({
+          source_kind: 'sales_order',
+          lines: selectedRows.map((row) => ({
+            line_id: Number(row.id),
+          })),
+          computation_params: {
+            ...PUSH_DEMAND_COMPUTATION_PARAMS,
+            auto_execute_after_create: true,
+          },
+          notes: t('app.kuaizhizao.demandComputation.sourcePullMergeNote', { count: selectedRows.length }),
+        })
+        handleSourcePullPreviewSuccess(
+          created.computation_code ? { computation_code: created.computation_code } : created,
+          'sales_order',
+        )
         pullFromSalesOrderQuery.closeModal()
       } catch (error: any) {
         messageApi.error(
@@ -2106,94 +2079,133 @@ const DemandComputationPage: React.FC = () => {
     messageApi,
   ])
 
-  /** 下推面板确认执行 */
+  /** 下推面板确认：打开下游单据录入页（或工单下推预览），核对后保存，不在此页直建 */
   const handlePushPanelConfirm = async () => {
     if (!pushPanelRecord) return
     const record = pushPanelRecord
     setPushPanelSubmitting(true)
     try {
-      const hasProduction = pushConfig.production
-      const hasPurchase = pushConfig.purchase
-      if (hasProduction || hasPurchase) {
-        let purchaseRequisitionItemIds: number[] | undefined
-        let productionItemIds: number[] | undefined
-        let purchaseOrderItemIds: number[] | undefined
-        if (pushConfig.purchase === 'requisition') {
-          const prRows = (pushPreviewData?.items || []).filter((row) =>
-            isDemandPushPreviewLineSelectable(row, { purchase: 'requisition' }),
+      const hasProduction = Boolean(pushConfig.production)
+      const hasPurchase = Boolean(pushConfig.purchase)
+      if (!hasProduction && !hasPurchase) {
+        messageApi.warning(t('app.kuaizhizao.demandComputation.pushSelectAtLeastOne'))
+        return
+      }
+      if (hasProduction && hasPurchase) {
+        messageApi.warning(t('app.kuaizhizao.demandComputation.pushHandoffOneTargetAtATime'))
+        return
+      }
+
+      const attachmentOpts =
+        showIncludeSalesOrderAttachmentsOption && includeSalesOrderAttachments
+          ? { includeSalesOrderAttachments: true as const }
+          : undefined
+
+      let purchaseRequisitionItemIds: number[] | undefined
+      let productionItemIds: number[] | undefined
+      let purchaseOrderItemIds: number[] | undefined
+      let prItemRequiredDates: Array<{ item_id: number; required_date: string }> | undefined
+
+      if (pushConfig.purchase === 'requisition') {
+        const prRows = (pushPreviewData?.items || []).filter((row) =>
+          isDemandPushPreviewLineSelectable(row, { purchase: 'requisition' }),
+        )
+        if (prRows.length > 0) {
+          const selected = pushSelectedItemIds.filter((id) =>
+            prRows.some((row) => Number(row.item_id) === id),
           )
-          if (prRows.length > 0) {
-            const selected = pushSelectedItemIds.filter((id) =>
-              prRows.some((row) => Number(row.item_id) === id),
-            )
-            if (!selected.length) {
-              messageApi.warning(t('app.kuaizhizao.purchaseRequisition.pull.selectLinesFirst'))
-              return
-            }
-            purchaseRequisitionItemIds = selected
+          if (!selected.length) {
+            messageApi.warning(t('app.kuaizhizao.purchaseRequisition.pull.selectLinesFirst'))
+            return
           }
+          purchaseRequisitionItemIds = selected
+          prItemRequiredDates = selected.map((itemId) => {
+            const row = prRows.find((r) => Number(r.item_id) === itemId)
+            const raw = row?.required_date
+            const dateStr =
+              raw != null && String(raw).trim() !== ''
+                ? formatBusinessDateOnly(String(raw))
+                : dayjs().format('YYYY-MM-DD')
+            return { item_id: itemId, required_date: dateStr }
+          })
         }
-        if (pushConfig.purchase === 'purchase_order') {
-          const poRows = (pushPreviewData?.items || []).filter((row) =>
-            isDemandPushPreviewLineSelectable(row, { purchase: 'purchase_order' }),
+      }
+      if (pushConfig.purchase === 'purchase_order') {
+        const poRows = (pushPreviewData?.items || []).filter((row) =>
+          isDemandPushPreviewLineSelectable(row, { purchase: 'purchase_order' }),
+        )
+        if (poRows.length > 0) {
+          const selected = pushSelectedItemIds.filter((id) =>
+            poRows.some((row) => Number(row.item_id) === id),
           )
-          if (poRows.length > 0) {
-            const selected = pushSelectedItemIds.filter((id) =>
-              poRows.some((row) => Number(row.item_id) === id),
-            )
-            if (!selected.length) {
-              messageApi.warning(t('app.kuaizhizao.purchaseRequisition.pull.selectLinesFirst'))
-              return
-            }
-            purchaseOrderItemIds = selected
+          if (!selected.length) {
+            messageApi.warning(t('app.kuaizhizao.purchaseRequisition.pull.selectLinesFirst'))
+            return
           }
+          purchaseOrderItemIds = selected
         }
-        if (pushConfig.production === 'work_order') {
-          const prodRows = (pushPreviewData?.items || []).filter((row) =>
-            isDemandPushPreviewLineSelectable(row, { production: 'work_order' }),
+      }
+      if (pushConfig.production === 'work_order') {
+        const prodRows = (pushPreviewData?.items || []).filter((row) =>
+          isDemandPushPreviewLineSelectable(row, { production: 'work_order' }),
+        )
+        if (prodRows.length > 0) {
+          const selected = pushSelectedItemIds.filter((id) =>
+            prodRows.some((row) => Number(row.item_id) === id),
           )
-          if (prodRows.length > 0) {
-            const selected = pushSelectedItemIds.filter((id) =>
-              prodRows.some((row) => Number(row.item_id) === id),
-            )
-            if (!selected.length) {
-              messageApi.warning(t('app.kuaizhizao.workOrder.computationPull.selectLinesFirst'))
-              return
-            }
-            productionItemIds = selected
+          if (!selected.length) {
+            messageApi.warning(t('app.kuaizhizao.workOrder.computationPull.selectLinesFirst'))
+            return
           }
+          productionItemIds = selected
         }
-        // 工单 / 采购申请 / 采购订单：确认后一律 pushAll 自动建单，不跳转工单列表 handoff（避免连弹预览窗）
-        await pushAll(record.id!, {
-          production: pushConfig.production,
-          purchase: pushConfig.purchase,
-          include_outsource: true,
-          push_mode: pushMode,
-          purchase_requisition_item_ids: purchaseRequisitionItemIds,
-          production_item_ids: productionItemIds,
-          purchase_order_item_ids: purchaseOrderItemIds,
-          include_sales_order_attachments:
-            showIncludeSalesOrderAttachmentsOption && includeSalesOrderAttachments,
-          work_order_granularity: pushConfig.production === 'work_order'
-            ? workOrderGranularity
-            : undefined,
+      }
+
+      setPushPanelRecord(null)
+      setIncludeSalesOrderAttachments(false)
+
+      if (hasProduction && pushConfig.production === 'work_order') {
+        handoffDemandComputationToWorkOrderPull(navigate, record.id!, {
+          selectedItemIds: productionItemIds,
+          pushMode,
+          workOrderGranularity:
+            pushConfig.production === 'work_order' ? workOrderGranularity : undefined,
         })
-        if (hasProduction && hasPurchase) {
-          messageApi.success(t('app.kuaizhizao.demandComputation.pushSuccess'))
-        } else if (hasProduction) {
-          messageApi.success(t('app.kuaizhizao.demandComputation.workOrderPushSuccess'))
-        } else if (pushConfig.purchase === 'purchase_order') {
-          messageApi.success(t('app.kuaizhizao.demandComputation.purchaseOrderPushSuccess'))
-        } else {
-          messageApi.success(t('app.kuaizhizao.demandComputation.requisitionPushSuccess'))
-        }
+        messageApi.success(
+          t('app.kuaizhizao.demandComputation.pushHandoffWorkOrderOpened', {
+            target: t('app.kuaizhizao.menu.production-execution.work-orders'),
+          }),
+        )
+      } else if (pushConfig.purchase === 'requisition' && purchaseRequisitionItemIds?.length) {
+        await handoffDemandComputationToPurchaseRequisitionCreate(
+          navigate,
+          purchaseRequisitionItemIds,
+          prItemRequiredDates,
+          attachmentOpts,
+        )
+        messageApi.success(
+          t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+            target: t('app.kuaizhizao.menu.purchase-management.purchase-requisitions'),
+          }),
+        )
+      } else if (pushConfig.purchase === 'purchase_order' && purchaseOrderItemIds?.length) {
+        await handoffDemandComputationToPurchaseOrderCreate(
+          navigate,
+          purchaseOrderItemIds,
+          attachmentOpts,
+        )
+        messageApi.success(
+          t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+            target: t('app.kuaizhizao.menu.purchase-management.purchase-orders'),
+          }),
+        )
       } else {
         messageApi.warning(t('app.kuaizhizao.demandComputation.pushSelectAtLeastOne'))
         return
       }
-      setPushPanelRecord(null)
-      setIncludeSalesOrderAttachments(false)
-      invalidateStatistics(); actionRef.current?.reload()
+
+      invalidateStatistics()
+      actionRef.current?.reload()
       if (drawerVisible && currentComputation?.id === record.id) {
         void getDemandComputation(record.id!, true)
           .then(setCurrentComputation)
@@ -2844,53 +2856,51 @@ const DemandComputationPage: React.FC = () => {
         ]}
       />
 
-      <UniPullQueryModal<PullDemandCandidate>
+      <UniPullQueryModal<PullDemandPlanMrpLine>
         open={pullFromDemandQuery.open}
         title={pullFromDemandAction.label}
         onCancel={pullFromDemandQuery.closeModal}
         onOk={pullFromDemandQuery.handleConfirm}
         rowKey="id"
+        width={MODAL_CONFIG.PULL_QUERY_WIDTH}
         columns={[
-          { title: t('app.kuaizhizao.demandComputation.colDemandCode'), dataIndex: 'demand_code', width: 180, ellipsis: true },
-          { title: t('app.kuaizhizao.demandComputation.colDemandName'), dataIndex: 'demand_name', width: 220, ellipsis: true },
           {
-            title: t('app.kuaizhizao.demandComputation.colDemandType'),
-            dataIndex: 'demand_type',
-            width: 130,
-            align: 'center',
-            render: (v) => renderDemandTypeMarkerTag(t, v),
+            title: t('app.kuaizhizao.demandComputation.pull.colPlanDate'),
+            dataIndex: 'plan_date',
+            width: 112,
+            render: (v) => (v ? formatBusinessDateOnly(String(v)) : '-'),
+          },
+          { title: t('app.kuaizhizao.demandComputation.colDemandCode'), dataIndex: 'demand_code', width: 148, ellipsis: true },
+          { title: t('app.kuaizhizao.purchaseOrder.col.materialCode'), dataIndex: 'material_code', width: 120, ellipsis: true },
+          { title: t('app.kuaizhizao.demandComputation.pull.colBomVersion'), dataIndex: 'bom_version', width: 88, ellipsis: true },
+          { title: t('app.kuaizhizao.purchaseOrder.col.materialName'), dataIndex: 'material_name', width: 140, ellipsis: true },
+          { title: t('app.kuaizhizao.purchaseOrder.col.spec'), dataIndex: 'material_spec', width: 120, ellipsis: true },
+          { title: t('app.kuaizhizao.demandComputation.pull.colWarehouse'), dataIndex: 'warehouse_name', width: 100, ellipsis: true },
+          {
+            title: t('app.kuaizhizao.warehouseOutbound.pull.colOrderQty'),
+            dataIndex: 'quantity',
+            width: 88,
+            align: 'right',
+            render: formatQuantity,
           },
           {
-            title: t('app.kuaizhizao.demandComputation.colBusinessMode'),
-            dataIndex: 'business_mode',
-            width: 110,
-            align: 'center',
-            render: (v) => renderDemandBusinessModeMarkerTag(t, v),
+            title: t('app.kuaizhizao.demandComputation.pull.colAnalyzedQty'),
+            dataIndex: 'analyzed_quantity',
+            width: 96,
+            align: 'right',
+            render: formatQuantity,
           },
           {
-            title: t('common.status'),
-            dataIndex: 'status',
-            width: 100,
-            align: 'center' as const,
-            render: (v) => renderPullQueryDocStatus(t, v),
+            title: t('app.kuaizhizao.salesOrder.deliveryDate'),
+            dataIndex: 'required_date',
+            width: 112,
+            render: (v) => (v ? formatBusinessDateOnly(String(v)) : '-'),
           },
           {
-            title: t('common.updatedAt'),
-            dataIndex: 'updated_at',
-            width: 180,
-            render: (v) => (v ? formatDateTime(v, 'YYYY-MM-DD HH:mm:ss') : '-'),
-          },
-          {
-            title: t('app.kuaizhizao.demandComputation.colConvertStatus'),
-            key: 'convert_status',
-            width: 150,
-            align: 'center',
-            render: (_, r) =>
-              renderPullCapabilityTag(
-                !r.pushed_to_computation,
-                t('app.kuaizhizao.demandComputation.convertCreatable'),
-                t('app.kuaizhizao.demandComputation.convertPushed'),
-              ),
+            title: t('app.kuaizhizao.purchaseOrder.form.lineNotes'),
+            dataIndex: 'line_notes',
+            width: 140,
+            ellipsis: true,
           },
         ]}
         dataSource={pullFromDemandQuery.dataSource}
@@ -2907,7 +2917,9 @@ const DemandComputationPage: React.FC = () => {
         onSearchClear={pullFromDemandQuery.handleSearchClear}
         appliedKeyword={pullFromDemandQuery.appliedKeyword}
         searchPlaceholder={t('app.kuaizhizao.demandComputation.searchDemandPlaceholder')}
-        getRowLabel={(row) => [row.demand_code, row.demand_name].filter(Boolean).join(' ')}
+        getRowLabel={(row) =>
+          [row.demand_code, row.material_code, row.material_name].filter(Boolean).join(' ')
+        }
         page={pullFromDemandQuery.page}
         pageSize={pullFromDemandQuery.pageSize}
         total={pullFromDemandQuery.total}
@@ -2918,52 +2930,55 @@ const DemandComputationPage: React.FC = () => {
         okText={t('app.kuaizhizao.demandComputation.createComputation')}
       />
 
-      <UniPullQueryModal<PullSalesOrderCandidate>
+      <UniPullQueryModal<PullSalesOrderMrpLine>
         open={pullFromSalesOrderQuery.open}
         title={pullFromSalesOrderAction.label}
         onCancel={pullFromSalesOrderQuery.closeModal}
         onOk={pullFromSalesOrderQuery.handleConfirm}
         rowKey="id"
+        width={MODAL_CONFIG.PULL_QUERY_WIDTH}
         columns={[
-          { title: t('app.kuaizhizao.salesOrder.orderCode'), dataIndex: 'order_code', width: 180, ellipsis: true },
-          { title: t('app.kuaizhizao.quotation.form.customer'), dataIndex: 'customer_name', width: 200, ellipsis: true },
           {
-            title: t('common.status'),
-            dataIndex: 'status',
-            width: 100,
-            align: 'center' as const,
-            render: (v) => renderPullQueryDocStatus(t, v),
+            title: t('components.uniPullQuery.documentDateColumn'),
+            dataIndex: 'order_date',
+            width: 112,
+            render: (_: unknown, r: PullSalesOrderMrpLine) => {
+              const raw = r.order_date || r.document_date
+              return raw ? formatBusinessDateOnly(String(raw)) : '-'
+            },
+          },
+          { title: t('app.kuaizhizao.salesOrder.orderCode'), dataIndex: 'order_code', width: 148, ellipsis: true },
+          { title: t('app.kuaizhizao.quotation.form.customer'), dataIndex: 'customer_name', width: 120, ellipsis: true },
+          { title: t('app.kuaizhizao.purchaseOrder.col.materialCode'), dataIndex: 'material_code', width: 120, ellipsis: true },
+          { title: t('app.kuaizhizao.demandComputation.pull.colBomVersion'), dataIndex: 'bom_version', width: 88, ellipsis: true },
+          { title: t('app.kuaizhizao.purchaseOrder.col.materialName'), dataIndex: 'material_name', width: 140, ellipsis: true },
+          { title: t('app.kuaizhizao.purchaseOrder.col.spec'), dataIndex: 'material_spec', width: 120, ellipsis: true },
+          { title: t('app.kuaizhizao.demandComputation.pull.colWarehouse'), dataIndex: 'warehouse_name', width: 100, ellipsis: true },
+          {
+            title: t('app.kuaizhizao.warehouseOutbound.pull.colOrderQty'),
+            dataIndex: 'quantity',
+            width: 88,
+            align: 'right',
+            render: formatQuantity,
           },
           {
-            title: t('app.kuaizhizao.salesOrder.reviewStatus'),
-            dataIndex: 'review_status',
-            width: 120,
-            align: 'center' as const,
-            render: (v) => renderPullQueryReviewStatus(t, v),
+            title: t('app.kuaizhizao.demandComputation.pull.colAnalyzedQty'),
+            dataIndex: 'analyzed_quantity',
+            width: 96,
+            align: 'right',
+            render: formatQuantity,
           },
           {
             title: t('app.kuaizhizao.salesOrder.deliveryDate'),
-            dataIndex: 'delivery_date',
-            width: 130,
-            render: (v) => (v ? formatDateTime(v, 'YYYY-MM-DD') : '-'),
+            dataIndex: 'required_date',
+            width: 112,
+            render: (v) => (v ? formatBusinessDateOnly(String(v)) : '-'),
           },
           {
-            title: t('common.updatedAt'),
-            dataIndex: 'updated_at',
-            width: 180,
-            render: (v) => (v ? formatDateTime(v, 'YYYY-MM-DD HH:mm:ss') : '-'),
-          },
-          {
-            title: t('app.kuaizhizao.demandComputation.colConvertStatus'),
-            key: 'convert_status',
-            width: 170,
-            align: 'center',
-            render: (_, r) =>
-              renderPullCapabilityTag(
-                r.capabilities?.push_computation?.allowed === true,
-                t('app.kuaizhizao.demandComputation.convertCreatable'),
-                salesOrderCapabilityReasonMessage(r.capabilities?.push_computation?.reason, t) || t('app.kuaizhizao.demandComputation.convertPushed'),
-              ),
+            title: t('app.kuaizhizao.purchaseOrder.form.lineNotes'),
+            dataIndex: 'line_notes',
+            width: 140,
+            ellipsis: true,
           },
         ]}
         dataSource={pullFromSalesOrderQuery.dataSource}
@@ -2980,7 +2995,9 @@ const DemandComputationPage: React.FC = () => {
         onSearchClear={pullFromSalesOrderQuery.handleSearchClear}
         appliedKeyword={pullFromSalesOrderQuery.appliedKeyword}
         searchPlaceholder={t('components.uniPullQuery.searchPlaceholder')}
-        getRowLabel={(row) => [row.order_code, row.customer_name].filter(Boolean).join(' ')}
+        getRowLabel={(row) =>
+          [row.order_code, row.material_code, row.material_name].filter(Boolean).join(' ')
+        }
         page={pullFromSalesOrderQuery.page}
         pageSize={pullFromSalesOrderQuery.pageSize}
         total={pullFromSalesOrderQuery.total}

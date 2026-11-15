@@ -33,6 +33,7 @@ from apps.kuaizhizao.models.demand_computation_item import DemandComputationItem
 from apps.kuaizhizao.models.demand_computation_snapshot import DemandComputationSnapshot
 from apps.kuaizhizao.models.demand_computation_recalc_history import DemandComputationRecalcHistory
 from apps.kuaizhizao.schemas.demand_computation import (
+    CreateComputationFromPullLinesRequest,
     DemandComputationCreate,
     DemandComputationUpdate,
     DemandComputationResponse,
@@ -70,6 +71,7 @@ from apps.kuaizhizao.utils.mrp_scheduling_helper import (
     planning_date_to_work_order_start,
     resolve_demand_item_delivery_date,
     resolve_source_production_window,
+    resolve_mrp_computation_push_work_order_planned_dates,
     resolve_work_order_planned_dates_for_push,
     should_prefer_source_document_planned_dates,
 )
@@ -709,25 +711,8 @@ def _collect_material_structure_gaps(
                     "info",
                     blocking=True,
                 )
-            if not has_process_route:
-                add_gap(
-                    "process_route_id",
-                    "工艺路线",
-                    None,
-                    None,
-                    "process_route_id",
-                    blocking=True,
-                )
         elif manufacturing_mode == MANUFACTURING_MODE_FABRICATION:
-            if not has_process_route:
-                add_gap(
-                    "process_route_id",
-                    "工艺路线",
-                    None,
-                    None,
-                    "process_route_id",
-                    blocking=True,
-                )
+            pass
         elif manufacturing_mode == MANUFACTURING_MODE_ASSEMBLY:
             if not bom_ok:
                 add_gap(
@@ -738,17 +723,8 @@ def _collect_material_structure_gaps(
                     "info",
                     blocking=True,
                 )
-            elif not has_process_route:
-                add_gap(
-                    "process_route_id",
-                    "工艺路线",
-                    None,
-                    None,
-                    "process_route_id",
-                    blocking=False,
-                )
         else:
-            # 未识别制造模式：与 scope 校验一致，工艺路线与 BOM 均须补齐
+            # 未识别制造模式：工艺路线非必检，仅缺 BOM 时阻断
             if not bom_ok:
                 add_gap(
                     "_bom",
@@ -758,28 +734,9 @@ def _collect_material_structure_gaps(
                     "info",
                     blocking=True,
                 )
-            if not has_process_route:
-                add_gap(
-                    "process_route_id",
-                    "工艺路线",
-                    None,
-                    None,
-                    "process_route_id",
-                    blocking=True,
-                )
     elif st == SOURCE_TYPE_PHANTOM:
         if not bom_ok:
             add_gap("_bom", "BOM配置", None, None, "info", blocking=True)
-    elif st == SOURCE_TYPE_OUTSOURCE:
-        if not source_config.get("outsource_operation"):
-            add_gap(
-                "source_config.outsource_operation",
-                "委外工序",
-                source_config.get("outsource_operation"),
-                "",
-                "text",
-            )
-
     return gaps
 
 
@@ -1152,6 +1109,212 @@ class DemandComputationService(AppBaseService):
             operator_id=created_by,
         )
         return response
+
+    async def create_from_pull_lines(
+        self,
+        tenant_id: int,
+        request: CreateComputationFromPullLinesRequest,
+        created_by: int,
+    ) -> DemandComputationResponse:
+        """从计划生产或销售订单开口行多选合并创建一张 MRP。"""
+        if not request.lines:
+            raise BusinessLogicError("请至少选择一行开口明细")
+        kind = (request.source_kind or "").strip()
+        if kind not in ("demand_plan", "sales_order"):
+            raise BusinessLogicError("source_kind 须为 demand_plan 或 sales_order")
+
+        computation_params: dict[str, Any] = {
+            "auto_execute_after_create": True,
+            "pull_line_seeds": [],
+        }
+        if request.computation_params:
+            computation_params.update(dict(request.computation_params))
+        material_bom_versions: dict[str, str] = dict(
+            computation_params.get("material_bom_versions") or {}
+        )
+        demand_ids: list[int] = []
+        seeds: list[dict[str, Any]] = []
+
+        if kind == "demand_plan":
+            from apps.kuaizhizao.constants import ReviewStatus
+            from apps.kuaizhizao.models.demand import Demand
+            from apps.kuaizhizao.models.demand_item import DemandItem
+            from apps.kuaizhizao.services.plan_source_line_fulfillment import (
+                demand_plan_item_fulfillment_rows,
+            )
+
+            approved = {ReviewStatus.APPROVED.value, "APPROVED", "已通过", "已审核"}
+            item_ids = [int(sel.line_id) for sel in request.lines]
+            items = await DemandItem.filter(
+                tenant_id=tenant_id,
+                id__in=item_ids,
+                deleted_at__isnull=True,
+            ).all()
+            by_id = {int(i.id): i for i in items}
+            missing = [lid for lid in item_ids if lid not in by_id]
+            if missing:
+                raise BusinessLogicError(f"计划行不存在: {missing}")
+
+            demand_ids_set: set[int] = set()
+            for sel in request.lines:
+                demand_ids_set.add(int(by_id[int(sel.line_id)].demand_id))
+            demands = await Demand.filter(
+                tenant_id=tenant_id,
+                id__in=list(demand_ids_set),
+                deleted_at__isnull=True,
+            ).all()
+            demand_by_id = {int(d.id): d for d in demands}
+            fulfillment_map = await demand_plan_item_fulfillment_rows(
+                tenant_id, items, target="mrp"
+            )
+
+            for sel in request.lines:
+                iid = int(sel.line_id)
+                di = by_id[iid]
+                d = demand_by_id.get(int(di.demand_id))
+                if d is None:
+                    raise BusinessLogicError(f"计划单不存在: demand_id={di.demand_id}")
+                if str(getattr(d, "demand_type", "") or "") != "demand_plan":
+                    raise BusinessLogicError("仅支持计划生产类型来源行")
+                if str(getattr(d, "review_status", "") or "") not in approved:
+                    raise BusinessLogicError(
+                        f"计划单未审核: {getattr(d, 'demand_code', d.id)}"
+                    )
+                frow = fulfillment_map.get(iid) or {}
+                rem = Decimal(str(frow.get("remaining_quantity") or 0))
+                if rem <= 0:
+                    raise BusinessLogicError(
+                        f"计划行 {d.demand_code} 无可用待分析数量"
+                    )
+                qty = Decimal(str(sel.quantity)) if sel.quantity is not None else rem
+                if qty <= 0 or qty > rem:
+                    raise BusinessLogicError(
+                        f"数量须在 (0, {rem}] 之间: 物料 {di.material_code}"
+                    )
+                seed: dict[str, Any] = {
+                    "kind": "demand_item",
+                    "line_id": iid,
+                    "quantity": str(qty),
+                }
+                if sel.bom_version:
+                    seed["bom_version"] = sel.bom_version
+                    material_bom_versions[str(di.material_id)] = sel.bom_version
+                if sel.warehouse_id is not None:
+                    seed["warehouse_id"] = int(sel.warehouse_id)
+                seeds.append(seed)
+            demand_ids = sorted(demand_ids_set)
+        else:
+            from collections import defaultdict
+
+            from apps.kuaizhizao.models.sales_order import SalesOrder, SalesOrderItem
+            from apps.kuaizhizao.services.plan_source_line_fulfillment import (
+                resolve_demand_item_id_for_sales_order_item,
+                sales_order_item_fulfillment_rows,
+            )
+            from apps.kuaizhizao.services.sales_order_service import SalesOrderService
+
+            so_svc = SalesOrderService()
+            so_by_id: dict[int, SalesOrderItem] = {}
+            selections_by_order: dict[int, list] = defaultdict(list)
+            for sel in request.lines:
+                so_item = await SalesOrderItem.get_or_none(
+                    tenant_id=tenant_id,
+                    id=int(sel.line_id),
+                    deleted_at__isnull=True,
+                )
+                if not so_item:
+                    raise BusinessLogicError(f"销售订单行不存在: {sel.line_id}")
+                so_by_id[int(so_item.id)] = so_item
+                selections_by_order[int(so_item.sales_order_id)].append(sel)
+
+            order_ids = sorted(selections_by_order.keys())
+            orders = await SalesOrder.filter(
+                tenant_id=tenant_id,
+                id__in=order_ids,
+                deleted_at__isnull=True,
+            ).all()
+            order_by_id = {int(o.id): o for o in orders}
+
+            items_by_order: dict[int, list] = defaultdict(list)
+            for oid in order_ids:
+                order_items = await SalesOrderItem.filter(
+                    tenant_id=tenant_id, sales_order_id=oid, deleted_at__isnull=True
+                ).all()
+                items_by_order[oid] = order_items
+            fulfill_rows = await sales_order_item_fulfillment_rows(
+                tenant_id, items_by_order, target="mrp"
+            )
+
+            for oid, sels in selections_by_order.items():
+                order = order_by_id.get(oid)
+                if order is None:
+                    raise BusinessLogicError(f"销售订单不存在: {oid}")
+                if not SalesOrderService._is_audited(order.status):
+                    raise BusinessLogicError(
+                        f"销售订单未审核: {order.order_code}"
+                    )
+                selected_ids = [int(s.line_id) for s in sels]
+                selected_qty: dict[int, float] = {}
+                for s in sels:
+                    so_it = so_by_id[int(s.line_id)]
+                    frow = fulfill_rows.get(int(s.line_id)) or {}
+                    rem = Decimal(str(frow.get("remaining_quantity") or 0))
+                    if rem <= 0:
+                        raise BusinessLogicError(
+                            f"销售订单行无可用待分析数量: {order.order_code} {so_it.material_code}"
+                        )
+                    qty = Decimal(str(s.quantity)) if s.quantity is not None else rem
+                    if qty <= 0 or qty > rem:
+                        raise BusinessLogicError(
+                            f"数量须在 (0, {rem}] 之间: {so_it.material_code}"
+                        )
+                    selected_qty[int(s.line_id)] = float(qty)
+
+                demand = await so_svc._get_linked_demand(tenant_id, oid)
+                if not demand:
+                    demand = await so_svc._create_demand_from_sales_order(
+                        tenant_id,
+                        oid,
+                        created_by,
+                        selected_item_ids=selected_ids,
+                        selected_quantities=selected_qty,
+                    )
+                did = int(demand.id)
+                if did not in demand_ids:
+                    demand_ids.append(did)
+
+                for s in sels:
+                    so_it = so_by_id[int(s.line_id)]
+                    diid = await resolve_demand_item_id_for_sales_order_item(
+                        tenant_id, oid, int(s.line_id)
+                    )
+                    if diid is None:
+                        raise BusinessLogicError(
+                            f"无法匹配需求明细: 订单 {order.order_code} 物料 {so_it.material_code}"
+                        )
+                    qty = Decimal(str(selected_qty[int(s.line_id)]))
+                    seed = {
+                        "kind": "demand_item",
+                        "line_id": diid,
+                        "quantity": str(qty),
+                        "sales_order_item_id": int(so_it.id),
+                    }
+                    if s.bom_version:
+                        seed["bom_version"] = s.bom_version
+                        material_bom_versions[str(so_it.material_id)] = s.bom_version
+                    if s.warehouse_id is not None:
+                        seed["warehouse_id"] = int(s.warehouse_id)
+                    seeds.append(seed)
+
+        computation_params["pull_line_seeds"] = seeds
+        if material_bom_versions:
+            computation_params["material_bom_versions"] = material_bom_versions
+
+        create_req = DemandComputationCreate(
+            demand_ids=demand_ids,
+            computation_params=computation_params,
+        )
+        return await self.create_computation(tenant_id, create_req, created_by)
 
     async def _maybe_enqueue_computation_automation(
         self,
@@ -1720,7 +1883,7 @@ class DemandComputationService(AppBaseService):
         computation_id: int,
         computation_params_override: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        """执行前检查物料主数据缺失项（提前期/安全库存/批量/供应商/BOM/工艺路线等）。"""
+        """执行前检查结构性缺失（来源类型、BOM 等阻断项）；未维护的提前期/批量/安全库存等不再弹出补齐。"""
         from apps.master_data.models.material import Material
         from apps.master_data.services.material_service import MaterialService
 
@@ -1759,7 +1922,6 @@ class DemandComputationService(AppBaseService):
                     has_process_route=effective_route is not None,
                 )
             )
-            gaps.extend(_collect_material_mrp_gaps(material, source_type))
 
         gaps = _dedupe_readiness_gaps(gaps)
 
@@ -1781,7 +1943,7 @@ class DemandComputationService(AppBaseService):
         blocking_count = sum(1 for g in gaps if g.get("blocking") or g.get("value_type") == "info")
 
         return {
-            "ready": len(gaps) == 0,
+            "ready": blocking_count == 0,
             "gaps": gaps,
             "material_count": len(material_ids),
             "gap_count": len(gaps),
@@ -2935,6 +3097,26 @@ class DemandComputationService(AppBaseService):
             items = await DemandItem.filter(tenant_id=tenant_id, demand_id=demand_id).all()
             demand_items.extend(items)
 
+        computation_params = computation.computation_params or {}
+        seed_qty_override: Dict[int, float] = {}
+        raw_seeds = computation_params.get("pull_line_seeds") or []
+        if isinstance(raw_seeds, list) and raw_seeds:
+            allowed: set[int] = set()
+            for s in raw_seeds:
+                if not isinstance(s, dict):
+                    continue
+                if str(s.get("kind") or "") != "demand_item":
+                    continue
+                lid = int(s.get("line_id") or 0)
+                if lid <= 0:
+                    continue
+                allowed.add(lid)
+                q = float(s.get("quantity") or 0)
+                if q > 0:
+                    seed_qty_override[lid] = q
+            if allowed:
+                demand_items = [it for it in demand_items if int(it.id) in allowed]
+
         if not demand_items:
             logger.warning(f"需求明细为空，计算ID: {computation.id}")
             return
@@ -2945,7 +3127,6 @@ class DemandComputationService(AppBaseService):
             if demand_row:
                 demand_by_id[demand_row.id] = demand_row
 
-        computation_params = computation.computation_params or {}
         logger.debug(
             "需求计算 4M 约束(占位): capacity=%s material=%s equipment=%s mold_tool=%s",
             computation_params.get("consider_capacity", True),
@@ -3035,7 +3216,12 @@ class DemandComputationService(AppBaseService):
             material_id = demand_item.material_id
             demand_hdr = demand_by_id.get(int(demand_item.demand_id))
             demand_type = (demand_hdr.demand_type if demand_hdr else None) or ""
-            required_quantity = float(demand_item.required_quantity or 0)
+            override_q = seed_qty_override.get(int(demand_item.id))
+            required_quantity = (
+                float(override_q)
+                if override_q is not None and override_q > 0
+                else float(demand_item.required_quantity or 0)
+            )
             delivery_date = resolve_demand_item_delivery_date(demand_item, demand_by_id)
             if required_quantity <= 0:
                 continue
@@ -5552,6 +5738,134 @@ class DemandComputationService(AppBaseService):
             return "demand_computation.push.covered_by_supply"
         return "demand_computation.push.no_suggested_qty"
 
+    def _summarize_push_counts_from_items(
+        self, items: List[DemandComputationItem]
+    ) -> Dict[str, Any]:
+        """按明细汇总生产/委外/采购可下推量（与 get_push_options 计数口径一致）。"""
+        from apps.kuaizhizao.utils.material_source_helper import (
+            SOURCE_TYPE_BUY,
+            SOURCE_TYPE_CONFIGURE,
+            SOURCE_TYPE_MAKE,
+            SOURCE_TYPE_OUTSOURCE,
+            SOURCE_TYPE_PHANTOM,
+            resolve_computation_item_source_config,
+        )
+
+        make_count = 0
+        outsource_count = 0
+        purchase_items_with_supplier = 0
+        purchase_items_without_supplier = 0
+
+        for item in items:
+            st = item.material_source_type
+            if st == SOURCE_TYPE_PHANTOM:
+                continue
+            if st == SOURCE_TYPE_MAKE or st == SOURCE_TYPE_CONFIGURE:
+                if item.suggested_work_order_quantity and item.suggested_work_order_quantity > 0:
+                    make_count += 1
+            elif st == SOURCE_TYPE_OUTSOURCE:
+                if item.suggested_work_order_quantity and item.suggested_work_order_quantity > 0:
+                    outsource_count += 1
+            elif st == SOURCE_TYPE_BUY:
+                if item.suggested_purchase_order_quantity and item.suggested_purchase_order_quantity > 0:
+                    sc = resolve_computation_item_source_config(item.material_source_config)
+                    supplier_id = sc.get("default_supplier_id")
+                    if supplier_id:
+                        purchase_items_with_supplier += 1
+                    else:
+                        purchase_items_without_supplier += 1
+
+        has_production_items = make_count > 0
+        has_outsource_items = outsource_count > 0
+        has_purchase_items = (
+            purchase_items_with_supplier > 0 or purchase_items_without_supplier > 0
+        )
+        no_push_reason = self._resolve_no_push_reason(
+            items,
+            has_production_items=has_production_items,
+            has_outsource_items=has_outsource_items,
+            has_purchase_items=has_purchase_items,
+        )
+        can_push_work_order = (
+            has_production_items or has_outsource_items
+        ) and no_push_reason is None
+        return {
+            "make_count": make_count,
+            "outsource_count": outsource_count,
+            "has_production_items": has_production_items,
+            "has_outsource_items": has_outsource_items,
+            "has_purchase_items": has_purchase_items,
+            "no_push_reason": no_push_reason,
+            "can_push_work_order": can_push_work_order,
+        }
+
+    async def list_work_order_pull_computations(
+        self,
+        tenant_id: int,
+        *,
+        skip: int = 0,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+        pullable_only: bool = True,
+    ) -> Dict[str, Any]:
+        """已完成需求计算单：工单从需求计算取单候选（单请求批量汇总，避免 N 次 push-options）。"""
+        from collections import defaultdict
+
+        from tortoise.expressions import Q
+
+        query = DemandComputation.filter(
+            tenant_id=tenant_id,
+            computation_status=DEMAND_COMPUTATION_STATUS_COMPLETED,
+        )
+        kw = (keyword or "").strip()
+        if kw:
+            query = query.filter(
+                Q(computation_code__icontains=kw) | Q(demand_code__icontains=kw)
+            )
+        computations = await query.order_by("-computation_start_time").all()
+        if not computations:
+            return {"data": [], "total": 0}
+
+        comp_ids = [int(c.id) for c in computations if c.id is not None]
+        items = await DemandComputationItem.filter(
+            tenant_id=tenant_id, computation_id__in=comp_ids
+        ).all()
+        items_by_computation: Dict[int, List[DemandComputationItem]] = defaultdict(list)
+        for item in items:
+            items_by_computation[int(item.computation_id)].append(item)
+
+        lines: List[Dict[str, Any]] = []
+        for computation in computations:
+            cid = int(computation.id)
+            summary = self._summarize_push_counts_from_items(
+                items_by_computation.get(cid, [])
+            )
+            can_push = bool(summary.get("can_push_work_order"))
+            if pullable_only and not can_push:
+                continue
+            disabled = summary.get("no_push_reason")
+            lines.append(
+                {
+                    "id": cid,
+                    "computation_code": computation.computation_code,
+                    "business_mode": computation.business_mode,
+                    "computation_status": computation.computation_status,
+                    "created_at": computation.created_at,
+                    "updated_at": computation.updated_at,
+                    "can_push_work_order": can_push,
+                    "disabled_reason": disabled,
+                    "capabilities": {
+                        "push_work_order": {
+                            "allowed": can_push,
+                            "reason": disabled,
+                        }
+                    },
+                }
+            )
+
+        total = len(lines)
+        return {"data": lines[skip : skip + limit], "total": total}
+
     async def get_push_options(
         self,
         tenant_id: int,
@@ -5686,6 +6000,11 @@ class DemandComputationService(AppBaseService):
         material_by_id = {m.id: m for m in material_rows}
 
         preview_items: List[Dict[str, Any]] = []
+        from core.utils.timezone_utils import resolve_business_datetime, to_site_date
+
+        site_today = to_site_date(resolve_business_datetime())
+        site_today_str = site_today.isoformat() if site_today else None
+
         seen_material_ids: set = set()
         for item in buy_items:
             if item.material_id is None or item.material_id in seen_material_ids:
@@ -5719,9 +6038,7 @@ class DemandComputationService(AppBaseService):
                     "quantity": suggested,
                     "pushed_quantity": pushed_qty,
                     "max_push_quantity": remaining,
-                    "required_date": str(item.procurement_completion_date)
-                    if item.procurement_completion_date
-                    else None,
+                    "required_date": site_today_str,
                 }
             )
 
@@ -5854,6 +6171,9 @@ class DemandComputationService(AppBaseService):
     ) -> Dict[str, Any]:
         """开口采购件行：已完成计算单中仍有剩余可转量的 Buy 行。"""
         from apps.master_data.models.material import Material
+        from core.utils.timezone_utils import resolve_business_datetime, to_site_date
+
+        site_today_str = to_site_date(resolve_business_datetime()).isoformat()
 
         computation_query = DemandComputation.filter(
             tenant_id=tenant_id,
@@ -5976,9 +6296,7 @@ class DemandComputationService(AppBaseService):
                     "suggested_quantity": suggested,
                     "pushed_quantity": pushed_qty,
                     "remaining_quantity": remaining,
-                    "required_date": str(item.procurement_completion_date)
-                    if item.procurement_completion_date
-                    else None,
+                    "required_date": site_today_str,
                 }
                 if kw:
                     haystack = " ".join(
@@ -5993,9 +6311,9 @@ class DemandComputationService(AppBaseService):
                 lines.append(row)
 
         lines.sort(key=lambda r: str(r.get("document_date") or ""), reverse=True)
-        total = len(lines)
-        page = lines[skip : skip + limit]
-        return {"data": page, "total": total}
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
 
     async def _build_work_order_pull_preview_items(
         self,
@@ -6897,28 +7215,19 @@ class DemandComputationService(AppBaseService):
                         f"{so.order_code} - {so.customer_name}" if so.customer_name else so.order_code
                     )
 
-            # 计划时间：顶层/成品优先来源单据起止；BOM 子件保留 MRP 挂接
-            schedule_direction = normalize_schedule_direction(
-                (computation.computation_params or {}).get("schedule_direction")
+            from core.utils.timezone_utils import resolve_business_datetime, to_site_date
+
+            site_today = to_site_date(resolve_business_datetime())
+            requirement_date = normalize_planning_date(
+                getattr(item, "delivery_date", None)
+            ) or normalize_planning_date(getattr(item, "production_completion_date", None))
+            planned_start_date, planned_end_date = (
+                resolve_mrp_computation_push_work_order_planned_dates(
+                    delivery_date=requirement_date,
+                    today=site_today,
+                )
             )
-            source_start, source_end = await resolve_source_production_window(
-                tenant_id,
-                computation=computation,
-                item=item,
-            )
-            prefer_source = should_prefer_source_document_planned_dates(
-                item,
-                source_end=source_end,
-            )
-            planned_start_date, planned_end_date = resolve_work_order_planned_dates_for_push(
-                source_start=source_start,
-                source_end=source_end,
-                mrp_start=normalize_planning_date(getattr(item, "production_start_date", None)),
-                mrp_end=normalize_planning_date(getattr(item, "production_completion_date", None)),
-                schedule_direction=schedule_direction,
-                prefer_source=prefer_source,
-            )
-            
+
             # 创建工单（物料来源控制增强）
             remarks = None
             if not getattr(self, "_omit_document_notes", False):
@@ -7048,27 +7357,19 @@ class DemandComputationService(AppBaseService):
             unit_price = Decimal(str(mc.get("outsource_price") or 0))
             total_amount = line_total_qty_unit_price(quantity, unit_price)
             
-            schedule_direction = normalize_schedule_direction(
-                (computation.computation_params or {}).get("schedule_direction")
+            from core.utils.timezone_utils import resolve_business_datetime, to_site_date
+
+            site_today = to_site_date(resolve_business_datetime())
+            requirement_date = normalize_planning_date(
+                getattr(item, "delivery_date", None)
+            ) or normalize_planning_date(getattr(item, "production_completion_date", None))
+            planned_start_date, planned_end_date = (
+                resolve_mrp_computation_push_work_order_planned_dates(
+                    delivery_date=requirement_date,
+                    today=site_today,
+                )
             )
-            source_start, source_end = await resolve_source_production_window(
-                tenant_id,
-                computation=computation,
-                item=item,
-            )
-            prefer_source = should_prefer_source_document_planned_dates(
-                item,
-                source_end=source_end,
-            )
-            planned_start_date, planned_end_date = resolve_work_order_planned_dates_for_push(
-                source_start=source_start,
-                source_end=source_end,
-                mrp_start=normalize_planning_date(getattr(item, "production_start_date", None)),
-                mrp_end=normalize_planning_date(getattr(item, "production_completion_date", None)),
-                schedule_direction=schedule_direction,
-                prefer_source=prefer_source,
-            )
-            
+
             work_order_data = OutsourceWorkOrderCreate(
                 product_id=item.material_id,
                 product_code=item.material_code,

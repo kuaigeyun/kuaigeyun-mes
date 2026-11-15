@@ -3,7 +3,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App, Button, Col, Form as AntForm, Input, Row, Space } from 'antd';
+import { App, Button, Col, Form as AntForm, Input, Modal, Row, Select, Space } from 'antd';
 import { ThunderboltOutlined } from '@ant-design/icons';
 import {
   ProFormDatePicker,
@@ -84,6 +84,10 @@ const SEMI_FINISHED_GOODS_RECEIPT_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_semi_fin
 
 const defaultLineItem = {
   receipt_quantity: 1,
+  work_order_id: undefined as number | undefined,
+  work_order_code: undefined as string | undefined,
+  work_order_quantity: undefined as number | undefined,
+  received_quantity: undefined as number | undefined,
   warehouse_id: undefined as number | undefined,
   warehouse_name: undefined as string | undefined,
   location_id: undefined as number | undefined,
@@ -306,6 +310,10 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
   const [users, setUsers] = useState<User[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
+  const [woLoadOpen, setWoLoadOpen] = useState(false);
+  const [woLoadLoading, setWoLoadLoading] = useState(false);
+  const [woLoadOptions, setWoLoadOptions] = useState<Array<{ value: number; label: string }>>([]);
+  const [woLoadSelectedIds, setWoLoadSelectedIds] = useState<number[]>([]);
   const editingId = open && receiptId != null && Number(receiptId) > 0 ? Number(receiptId) : null;
 
   const {
@@ -553,7 +561,143 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
   const [generatingBatchIdx, setGeneratingBatchIdx] = useState<number | null>(null);
   const [generatingSerialIdx, setGeneratingSerialIdx] = useState<number | null>(null);
 
+  const handleOpenLoadWorkOrders = useCallback(() => {
+    if (editingId || receiptKind !== 'finished_goods') return;
+    setWoLoadSelectedIds([]);
+    setWoLoadOpen(true);
+    void warehouseApi.finishedGoodsReceipt
+      .listWorkOrderPullLines({ limit: 100, pullable_only: true })
+      .then((res) => {
+        const opts = (res.data ?? [])
+          .filter((row) => Number(row.work_order_id) > 0)
+          .map((row) => ({
+            value: Number(row.work_order_id),
+            label: String(row.work_order_code || row.work_order_id),
+          }));
+        setWoLoadOptions(opts);
+      })
+      .catch(() => setWoLoadOptions([]));
+  }, [editingId, receiptKind]);
+
+  const handleConfirmLoadWorkOrders = useCallback(async () => {
+    if (!woLoadSelectedIds.length) {
+      messageApi.warning(t('app.kuaizhizao.warehouseInbound.msg.selectWorkOrderFirst'));
+      return;
+    }
+    setWoLoadLoading(true);
+    try {
+      const res = await warehouseApi.finishedGoodsReceipt.previewBlankFromWorkOrders(woLoadSelectedIds);
+      if (res.message) {
+        messageApi.info(res.message);
+      }
+      const previewItems = res.items ?? [];
+      if (!previewItems.length) {
+        messageApi.warning(t('app.kuaizhizao.warehouseInbound.msg.workOrderLinesLoadEmpty'));
+        return;
+      }
+      const newLines = await Promise.all(
+        previewItems.map(async (row) => {
+          const materialId = Number(row.material_id);
+          const material =
+            materialId > 0 ? await fetchMaterialForUnitSelectCache(materialId) : null;
+          const qty = Number(row.receipt_quantity) || 0;
+          const line: Record<string, unknown> = {
+            ...defaultLineItem,
+            work_order_id: row.work_order_id,
+            work_order_code: row.work_order_code,
+            work_order_quantity: Number(row.work_order_quantity) || 0,
+            received_quantity: Number(row.received_quantity) || 0,
+            material_id: materialId,
+            material_code: row.material_code,
+            material_name: row.material_name,
+            material_spec: row.material_spec,
+            material_unit:
+              String(row.material_unit ?? '').trim() ||
+              (material ? resolveMaterialScenarioUnit(material, 'production') : '个'),
+            receipt_quantity: qty > 0 ? qty : 0,
+            batch_managed: material
+              ? isMaterialBatchEntryEnabled(trackingFlags, material.batchManaged)
+              : false,
+            serial_managed: material
+              ? isMaterialSerialEntryEnabled(trackingFlags, material.serialManaged)
+              : false,
+          };
+          const primaryWh = material ? resolvePrimaryDefaultWarehouse(material) : null;
+          if (primaryWh) {
+            line.warehouse_id = primaryWh.id;
+            line.warehouse_name = primaryWh.name;
+          }
+          return line;
+        }),
+      );
+      const current = normalizeFormListItems<Record<string, unknown>>(
+        formRef.current?.getFieldValue('items'),
+      );
+      const merged = [
+        ...current.filter((it) => Number(it.material_id) > 0),
+        ...newLines.filter(
+          (nl) =>
+            !current.some(
+              (c) =>
+                Number(c.work_order_id) === Number(nl.work_order_id) &&
+                Number(c.material_id) === Number(nl.material_id),
+            ),
+        ),
+      ];
+      formRef.current?.setFieldsValue({ items: merged.length ? merged : newLines });
+      messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.workOrderLinesLoaded'));
+      setWoLoadOpen(false);
+    } catch (error: unknown) {
+      messageApi.error((error as Error)?.message || t('app.kuaizhizao.warehouseInbound.pull.workOrder.previewFailed'));
+    } finally {
+      setWoLoadLoading(false);
+    }
+  }, [messageApi, t, trackingFlags, woLoadSelectedIds]);
+
   const formItemColumns = useMemo(() => {
+    const woCols =
+      receiptKind === 'finished_goods'
+        ? [
+            {
+              title: t('app.kuaizhizao.warehouseInbound.col.workOrderCode'),
+              dataIndex: 'work_order_code',
+              width: 110,
+              ellipsis: true,
+              render: (_: unknown, __: unknown, index: number) => (
+                <>
+                  <AntForm.Item name={[index, 'work_order_id']} hidden>
+                    <Input />
+                  </AntForm.Item>
+                  <AntForm.Item name={[index, 'work_order_code']} noStyle>
+                    <Input readOnly bordered={false} placeholder="—" />
+                  </AntForm.Item>
+                </>
+              ),
+            },
+            {
+              title: t('app.kuaizhizao.warehouseInbound.col.workOrderQty'),
+              dataIndex: 'work_order_quantity',
+              width: 96,
+              align: 'right' as const,
+              render: (_: unknown, __: unknown, index: number) => (
+                <AntForm.Item name={[index, 'work_order_quantity']} noStyle>
+                  <Input readOnly bordered={false} />
+                </AntForm.Item>
+              ),
+            },
+            {
+              title: t('app.kuaizhizao.warehouseInbound.col.receivedQty'),
+              dataIndex: 'received_quantity',
+              width: 96,
+              align: 'right' as const,
+              render: (_: unknown, __: unknown, index: number) => (
+                <AntForm.Item name={[index, 'received_quantity']} noStyle>
+                  <Input readOnly bordered={false} />
+                </AntForm.Item>
+              ),
+            },
+          ]
+        : [];
     const cols = [
       {
         title: t('common.material'),
@@ -613,6 +757,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
           </div>
         ),
       },
+      ...woCols,
       ...buildDocumentDetailSpecModelFormColumns(t),
       ...buildDocumentLineDualQuantityPairColumns({
         t,
@@ -770,6 +915,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
     syncLineMaterialTracking,
     t,
     trackingFlags,
+    receiptKind,
   ]);
 
   const handleFinish = async (values: Record<string, unknown>) => {
@@ -893,6 +1039,11 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
           serial_numbers: Array.isArray(it.serial_numbers)
             ? it.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
             : undefined,
+          work_order_id:
+            it.work_order_id != null && Number(it.work_order_id) > 0
+              ? Number(it.work_order_id)
+              : undefined,
+          work_order_code: it.work_order_code ? String(it.work_order_code) : undefined,
         };
       }),
     };
@@ -943,6 +1094,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
       : t('app.kuaizhizao.warehouseInbound.createFinishedGoodsReceiptModal');
 
   return (
+    <>
     <FormModalTemplate
       open={open}
       title={modalTitle}
@@ -1000,6 +1152,11 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
         requiredMessage={t('app.kuaizhizao.warehouseInbound.msg.needValidFinishedGoodsLine')}
         headerExtra={
           <Space size={8}>
+            {receiptKind === 'finished_goods' && !editingId ? (
+              <Button type="default" onClick={handleOpenLoadWorkOrders}>
+                {t('app.kuaizhizao.warehouseInbound.action.loadLinesFromWorkOrder')}
+              </Button>
+            ) : null}
             <Button
               type="default"
               icon={<PlusOutlined />}
@@ -1031,6 +1188,26 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
         </Col>
       </Row>
     </FormModalTemplate>
+      <Modal
+        title={t('app.kuaizhizao.warehouseInbound.action.loadLinesFromWorkOrder')}
+        open={woLoadOpen}
+        confirmLoading={woLoadLoading}
+        onCancel={() => setWoLoadOpen(false)}
+        onOk={() => void handleConfirmLoadWorkOrders()}
+        destroyOnHidden
+      >
+        <Select
+          mode="multiple"
+          style={{ width: '100%' }}
+          placeholder={t('app.kuaizhizao.warehouseInbound.msg.selectWorkOrderFirst')}
+          options={woLoadOptions}
+          value={woLoadSelectedIds}
+          onChange={(v) => setWoLoadSelectedIds(v.map(Number))}
+          showSearch
+          optionFilterProp="label"
+        />
+      </Modal>
+    </>
   );
 };
 

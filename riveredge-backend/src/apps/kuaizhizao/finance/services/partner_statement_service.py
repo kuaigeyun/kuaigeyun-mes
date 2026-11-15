@@ -212,7 +212,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 "finance_contact_phone": getattr(obj, "finance_contact_phone", None),
                 "finance_contact_email": getattr(obj, "finance_contact_email", None),
             }
-        if partner_type == "Supplier":
+        if partner_type in ("Supplier", "Outsource"):
             obj = await Supplier.get_or_none(tenant_id=tenant_id, id=partner_id, deleted_at__isnull=True)
             if not obj:
                 raise NotFoundError(f"供应商不存在: {partner_id}")
@@ -223,7 +223,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 "finance_contact_phone": getattr(obj, "finance_contact_phone", None),
                 "finance_contact_email": getattr(obj, "finance_contact_email", None),
             }
-        raise ValidationError("partner_type 必须为 Customer 或 Supplier")
+        raise ValidationError("partner_type 必须为 Customer、Supplier 或 Outsource")
 
     async def _partner_uses_statement_ledger(
         self, tenant_id: int, partner_id: int, partner_type: str
@@ -234,6 +234,8 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         if partner_type == "Customer":
             resolved = await cfg.resolve_revenue_recognition(tenant_id, partner_id)
             return resolved == "on_partner_statement"
+        if partner_type == "Outsource":
+            return True
         resolved = await cfg.resolve_payable_recognition(tenant_id, partner_id)
         return resolved == "on_partner_statement"
 
@@ -391,6 +393,34 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                     "debit": float(amt) if is_refund else 0.0,
                     "credit": 0.0 if is_refund else float(amt),
                     "doc_id": r.id,
+                    "doc_amount": float(amt),
+                })
+        elif partner_type == "Outsource":
+            lines.extend(
+                await q.list_outsource_supplier_unposted_lines(
+                    tenant_id, partner_id, start_date, end_date
+                )
+            )
+            payments = await Payment.filter(
+                tenant_id=tenant_id,
+                supplier_id=partner_id,
+                payment_date__gte=start_date,
+                payment_date__lte=end_date,
+                status="Confirmed",
+                deleted_at__isnull=True,
+            ).order_by("payment_date", "id").all()
+            for p in payments:
+                amt = _abs_money(p.total_amount)
+                is_refund = _is_refund_voucher(getattr(p, "settlement_type", None), p.total_amount)
+                lines.append({
+                    "date": to_api_isoformat(p.payment_date),
+                    "sort_date": p.payment_date,
+                    "doc_type": "付款退款" if is_refund else "付款单",
+                    "doc_code": p.payment_code,
+                    "summary": p.notes or ("付款退款" if is_refund else "付款"),
+                    "debit": float(amt) if is_refund else 0.0,
+                    "credit": 0.0 if is_refund else float(amt),
+                    "doc_id": p.id,
                     "doc_amount": float(amt),
                 })
         else:
@@ -1497,6 +1527,12 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                             tenant_id=tenant_id, id=source_id, deleted_at__isnull=True
                         )
                         if not delivery:
+                            continue
+                        from apps.kuaizhizao.services.document_recognition import (
+                            revenue_recognition_from_doc,
+                        )
+
+                        if revenue_recognition_from_doc(delivery) != "on_partner_statement":
                             continue
                         biz_date = to_site_date(delivery.delivery_time or resolve_business_datetime())
                         due = await resolve_partner_due_date(

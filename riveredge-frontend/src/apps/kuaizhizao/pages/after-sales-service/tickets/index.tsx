@@ -622,7 +622,7 @@ const AfterSalesTicketsPage: React.FC = () => {
 
   const pullFromSalesOrderQuery = useUniPullQuery<PullSalesOrderCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     loadData: async ({ keyword, page, pageSize }) => {
       try {
         const [res, ticketRes] = await Promise.all([
@@ -667,13 +667,15 @@ const AfterSalesTicketsPage: React.FC = () => {
       }
     },
     onConfirm: async (keys) => {
-      const selectedId = Number(keys[0]);
-      if (!selectedId || selectedId <= 0) {
+      const selectedIds = keys.map((k) => Number(k)).filter((id) => id > 0);
+      if (!selectedIds.length) {
         message.warning(t('app.kuaizhizao.afterSalesTicket.selectSalesOrder'));
         return;
       }
       try {
-        await afterSalesTicketApi.pullFromSalesOrder({ sales_order_id: selectedId });
+        for (const selectedId of selectedIds) {
+          await afterSalesTicketApi.pullFromSalesOrder({ sales_order_id: selectedId });
+        }
         message.success(t('app.kuaizhizao.afterSalesTicket.pullSuccess'));
         pullFromSalesOrderQuery.closeModal();
         reloadTable();
@@ -685,7 +687,7 @@ const AfterSalesTicketsPage: React.FC = () => {
 
   const pullFromSalesDeliveryQuery = useUniPullQuery<PullSalesDeliveryCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     loadData: async ({ keyword, page, pageSize }) => {
       try {
         const [res, ticketRes] = await Promise.all([
@@ -729,13 +731,15 @@ const AfterSalesTicketsPage: React.FC = () => {
       }
     },
     onConfirm: async (keys) => {
-      const selectedId = Number(keys[0]);
-      if (!selectedId || selectedId <= 0) {
+      const selectedIds = keys.map((k) => Number(k)).filter((id) => id > 0);
+      if (!selectedIds.length) {
         message.warning(t('app.kuaizhizao.afterSalesTicket.selectSalesDelivery'));
         return;
       }
       try {
-        await afterSalesTicketApi.pullFromSalesDelivery({ sales_delivery_id: selectedId });
+        for (const selectedId of selectedIds) {
+          await afterSalesTicketApi.pullFromSalesDelivery({ sales_delivery_id: selectedId });
+        }
         message.success(t('app.kuaizhizao.afterSalesTicket.pullSuccess'));
         pullFromSalesDeliveryQuery.closeModal();
         reloadTable();

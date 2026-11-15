@@ -96,6 +96,7 @@ import { resolveUserDisplay, type User } from '../../../../../services/user';
 import { getRemainingReportableQuantity, getStatusReportingCompleteQuantity, resolveDefaultReportingQuantityFields } from '../../../utils/workOrderReporting';
 import { coerceReportingCreateStrings } from '../../../utils/reportingPayload';
 import {
+  buildDefaultReportingWorkTime,
   resolveReportingWorkTimeForSubmit,
   toReportingDayjs,
   formatReportingDateTime,
@@ -929,15 +930,12 @@ const ReportingPage: React.FC = () => {
       work_order_id: Number(workOrder.id),
       operation_id: Number(operation.operation_id),
     };
-    if (operation.standard_time) {
-      const qtyDisplay =
-        Number(workOrder.display_quantity ?? workOrder.displayQuantity) ||
-        convertBaseQtyToProductionDisplay(
-          parseFloat(workOrder.quantity?.toString() || '0') || 0,
-          workOrder,
-        )
-      autoFillValues.work_hours = parseFloat(operation.standard_time.toString()) * qtyDisplay
-    }
+    const defaultWorkTime = buildDefaultReportingWorkTime(
+      operation.actual_start_date ?? operation.actualStartDate,
+    );
+    autoFillValues.work_start_time = defaultWorkTime.work_start_time;
+    autoFillValues.work_end_time = defaultWorkTime.work_end_time;
+    autoFillValues.work_hours = defaultWorkTime.work_hours;
     if (operation.reporting_type === 'quantity') {
       const remainingBase = getRemainingReportableQuantity(
         operation,

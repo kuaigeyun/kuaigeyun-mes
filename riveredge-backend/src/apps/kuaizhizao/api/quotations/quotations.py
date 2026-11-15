@@ -13,6 +13,7 @@ from fastapi import APIRouter, Body, Depends, Query, Path, HTTPException, status
 from loguru import logger
 
 from core.api.deps import get_current_user, get_current_tenant
+from core.api.deps.access import require_read_or_display
 from apps.kuaizhizao.api._kuaizhizao_route_access import require_kuaizhizao_module_access
 from core.services.authorization.permission_policy_service import PermissionPolicyService
 from infra.models.user import User
@@ -205,6 +206,70 @@ async def list_quotation_salesmen(
         raise HTTPException(
             status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="获取报价单销售人员选项失败",
+        )
+
+
+@router.get(
+    "/sales-order-pull-lines",
+    summary="Open quotation lines for sales order pull",
+    dependencies=[Depends(require_read_or_display("kuaizhizao:quotation"))],
+)
+async def list_quotation_sales_order_pull_lines(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    keyword: Optional[str] = Query(None, description="物料编码/名称/规格"),
+    quotation_id: Optional[int] = Query(None, description="来源报价单"),
+    pullable_only: bool = Query(True, description="仅剩余可转量大于 0"),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    try:
+        return await quotation_service.list_quotation_sales_order_pull_lines(
+            tenant_id=tenant_id,
+            skip=skip,
+            limit=limit,
+            keyword=keyword,
+            quotation_id=quotation_id,
+            pullable_only=pullable_only,
+        )
+    except BusinessLogicError as e:
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception:
+        logger.exception("列出销售订单取单报价开口行失败")
+        raise HTTPException(
+            status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="列出销售订单取单报价开口行失败",
+        )
+
+
+@router.get(
+    "/sales-review-pull-lines",
+    summary="Open quotation lines for sales review pull",
+    dependencies=[Depends(require_read_or_display("kuaizhizao:quotation"))],
+)
+async def list_quotation_sales_review_pull_lines(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    keyword: Optional[str] = Query(None, description="物料编码/名称/规格"),
+    quotation_id: Optional[int] = Query(None, description="来源报价单"),
+    pullable_only: bool = Query(True, description="仅剩余可转量大于 0"),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    try:
+        return await quotation_service.list_quotation_sales_review_pull_lines(
+            tenant_id=tenant_id,
+            skip=skip,
+            limit=limit,
+            keyword=keyword,
+            quotation_id=quotation_id,
+            pullable_only=pullable_only,
+        )
+    except BusinessLogicError as e:
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception:
+        logger.exception("列出订单评审取单报价开口行失败")
+        raise HTTPException(
+            status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="列出订单评审取单报价开口行失败",
         )
 
 

@@ -11,6 +11,7 @@ import {
   renderPullCapabilityTag,
   toUniPullQueryHttpParams,
   useUniPullQuery,
+  buildPullQueryCurrentStockColumn,
 } from '../../../../../components/uni-pull-query';
 import { MaterialStackedCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { formatBusinessDateOnly, formatQuantity } from '../../../../../utils/format';
@@ -54,6 +55,7 @@ export type InboundQuickPullSuccess = {
   editPurchaseReceiptId?: number;
   /** 采购订单取单：先打开编辑弹窗，保存时再建单 */
   purchaseReceiptPoCompose?: PurchaseReceiptPoComposePayload;
+  inboundOpenDetail?: { id: number; receipt_type: 'finished_goods' };
 };
 
 function firstPulledPurchaseReceiptId(res: {
@@ -354,7 +356,24 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
               }),
           );
           pullFromWorkOrderQuery.closeModal();
-          onSuccess();
+          const receiptId = Number(res.receipt_id);
+          const receiptIds = (res.receipts ?? [])
+            .map((r: { receipt_id?: number }) => Number(r.receipt_id))
+            .filter((id: number) => id > 0);
+          if (receiptIds.length === 1) {
+            onSuccess({
+              inboundOpenDetail: {
+                id: receiptIds[0],
+                receipt_type: 'finished_goods',
+              },
+            });
+          } else if (receiptId > 0) {
+            onSuccess({
+              inboundOpenDetail: { id: receiptId, receipt_type: 'finished_goods' },
+            });
+          } else {
+            onSuccess();
+          }
         } catch (error: unknown) {
           messageApi.error(
             getApiErrorMessage(
@@ -773,24 +792,9 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
     const poPullColumns = useMemo(
       () => [
         {
-          title: t('app.kuaizhizao.warehouseInbound.col.poCode'),
-          dataIndex: 'order_code',
-          width: 150,
-          ellipsis: true,
-          sorter: (a: PullPurchaseOrderCandidate, b: PullPurchaseOrderCandidate) =>
-            String(a.order_code || '').localeCompare(String(b.order_code || '')),
-        },
-        {
-          title: t('app.kuaizhizao.warehouseInbound.col.supplier'),
-          dataIndex: 'supplier_name',
-          width: 200,
-          ellipsis: true,
-        },
-        {
           title: t('components.uniPullQuery.documentDateColumn'),
           dataIndex: 'document_date',
           width: 112,
-          // 默认：单据日期倒序优先，同日再按单号倒序
           sorter: (a: PullPurchaseOrderCandidate, b: PullPurchaseOrderCandidate) => {
             const dateCmp = String(a.document_date || a.order_date || '').localeCompare(
               String(b.document_date || b.order_date || ''),
@@ -805,49 +809,65 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
           },
         },
         {
-          title: t('app.kuaizhizao.salesOrder.materialName'),
-          dataIndex: 'material_name',
+          title: t('app.kuaizhizao.warehouseInbound.col.poCode'),
+          dataIndex: 'order_code',
+          width: 150,
           ellipsis: true,
-          render: (_: unknown, record: PullPurchaseOrderCandidate) => (
-            <MaterialStackedCell
-              material_name={record.material_name}
-              material_code={record.material_code}
-              material_spec={record.material_spec}
-            />
-          ),
         },
         {
-          title: t('common.quantity'),
+          title: t('app.kuaizhizao.purchaseOrder.import.supplierName'),
+          dataIndex: 'supplier_name',
+          width: 160,
+          ellipsis: true,
+          render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
+        },
+        {
+          title: t('app.kuaizhizao.purchaseOrder.col.materialCode'),
+          dataIndex: 'material_code',
+          width: 128,
+          ellipsis: true,
+        },
+        {
+          title: t('app.kuaizhizao.purchaseOrder.col.materialName'),
+          dataIndex: 'material_name',
+          width: 160,
+          ellipsis: true,
+        },
+        {
+          title: t('app.kuaizhizao.purchaseOrder.col.spec'),
+          dataIndex: 'material_spec',
+          width: 140,
+          ellipsis: true,
+          render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
+        },
+        buildPullQueryCurrentStockColumn<PullPurchaseOrderCandidate>(t),
+        {
+          title: t('app.kuaizhizao.purchaseOrder.col.orderedQty'),
           dataIndex: 'suggested_quantity',
-          width: 88,
+          width: 100,
           align: 'right' as const,
           render: (v: unknown) => formatQuantity(v),
         },
         {
-          title: t('app.kuaizhizao.salesOrder.colShippedQty'),
+          title: t('app.kuaizhizao.purchaseOrder.pull.col.convertedQty'),
           dataIndex: 'pushed_quantity',
-          width: 88,
+          width: 112,
           align: 'right' as const,
           render: (v: unknown) => formatQuantity(v),
         },
         {
-          title: t('app.kuaizhizao.salesOrder.colShippableQty'),
-          dataIndex: 'remaining_quantity',
-          width: 88,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
+          title: t('app.kuaizhizao.purchaseOrder.form.lineNotes'),
+          dataIndex: 'line_notes',
+          width: 160,
+          ellipsis: true,
+          render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
         },
         {
-          title: t('app.kuaizhizao.warehouseInbound.pull.gateStatus'),
-          key: 'convert_status',
-          width: 96,
-          align: 'center' as const,
-          render: (_: unknown, record: PullPurchaseOrderCandidate) =>
-            renderPullCapabilityTag(
-              Number(record.remaining_quantity ?? 0) > 0,
-              t('app.kuaizhizao.warehouseInbound.pull.canCreate'),
-              t('app.kuaizhizao.purchaseRequisition.pull.cannotCreate'),
-            ),
+          title: t('app.kuaizhizao.purchaseOrder.col.buyer'),
+          dataIndex: 'buyer_name',
+          width: 100,
+          ellipsis: true,
+          render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
         },
       ],
       [t],
@@ -1283,8 +1303,9 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
                 const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
                 pullSourceOrderIdRef.current = next;
                 setPullSourceOrderId(next);
-                pullFromPurchaseOrderQuery.handleSelectedRowKeysChange([], []);
-                pullFromPurchaseOrderQuery.handleSearchApply(pullFromPurchaseOrderQuery.appliedKeyword);
+                pullFromPurchaseOrderQuery.handleSearchApply(
+                  pullFromPurchaseOrderQuery.appliedKeyword,
+                );
               }}
             />
           )}
@@ -1340,8 +1361,9 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
                 const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
                 pullSourceNoticeIdRef.current = next;
                 setPullSourceNoticeId(next);
-                pullFromReceiptNoticeQuery.handleSelectedRowKeysChange([], []);
-                pullFromReceiptNoticeQuery.handleSearchApply(pullFromReceiptNoticeQuery.appliedKeyword);
+                pullFromReceiptNoticeQuery.handleSearchApply(
+                  pullFromReceiptNoticeQuery.appliedKeyword,
+                );
               }}
             />
           )}
@@ -1392,8 +1414,9 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
                 const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
                 pullSourceWorkOrderIdRef.current = next;
                 setPullSourceWorkOrderId(next);
-                pullFromWorkOrderQuery.handleSelectedRowKeysChange([], []);
-                pullFromWorkOrderQuery.handleSearchApply(pullFromWorkOrderQuery.appliedKeyword);
+                pullFromWorkOrderQuery.handleSearchApply(
+                  pullFromWorkOrderQuery.appliedKeyword,
+                );
               }}
             />
           )}
@@ -1444,8 +1467,9 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
                 const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
                 pullSourceReturnWorkOrderIdRef.current = next;
                 setPullSourceReturnWorkOrderId(next);
-                pullFromProductionReturnQuery.handleSelectedRowKeysChange([], []);
-                pullFromProductionReturnQuery.handleSearchApply(pullFromProductionReturnQuery.appliedKeyword);
+                pullFromProductionReturnQuery.handleSearchApply(
+                  pullFromProductionReturnQuery.appliedKeyword,
+                );
               }}
             />
           )}
@@ -1496,8 +1520,9 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
                 const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
                 pullSourceSalesOrderIdRef.current = next;
                 setPullSourceSalesOrderId(next);
-                pullFromSalesOrderQuery.handleSelectedRowKeysChange([], []);
-                pullFromSalesOrderQuery.handleSearchApply(pullFromSalesOrderQuery.appliedKeyword);
+                pullFromSalesOrderQuery.handleSearchApply(
+                  pullFromSalesOrderQuery.appliedKeyword,
+                );
               }}
             />
           )}
@@ -1543,7 +1568,6 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
                   const nextType = v as InboundOutsourcePullType;
                   setOutsourcePullType(nextType);
                   outsourcePullTypeRef.current = nextType;
-                  pullFromOutsourceWorkOrderQuery.handleSelectedRowKeysChange([], []);
                   pullFromOutsourceWorkOrderQuery.reloadCurrent();
                 }}
               />
@@ -1560,8 +1584,9 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
                   const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
                   pullSourceOutsourceIdRef.current = next;
                   setPullSourceOutsourceId(next);
-                  pullFromOutsourceWorkOrderQuery.handleSelectedRowKeysChange([], []);
-                  pullFromOutsourceWorkOrderQuery.handleSearchApply(pullFromOutsourceWorkOrderQuery.appliedKeyword);
+                  pullFromOutsourceWorkOrderQuery.handleSearchApply(
+                    pullFromOutsourceWorkOrderQuery.appliedKeyword,
+                  );
                 }}
               />
             </>

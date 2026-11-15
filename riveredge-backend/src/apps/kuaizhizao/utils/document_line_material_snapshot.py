@@ -100,14 +100,16 @@ def apply_snapshot_to_line_dict(
     *,
     fill_spec_if_empty: bool = True,
 ) -> Dict[str, Any]:
-    """将快照写入行 dict（create/update/push 共用）。"""
+    """将快照写入行 dict（create/update/push 共用）。
+
+    规格/型号一律以物料资料为准，不接受前端手改覆盖。
+    ``fill_spec_if_empty`` 已废弃（保留参数以免旧调用方报错），行为等同强制覆盖。
+    """
+    del fill_spec_if_empty  # 契约：规格不可手改
     line["partner_material_code"] = snapshot.partner_material_code
     line["partner_material_name"] = snapshot.partner_material_name
     line["material_model"] = snapshot.material_model
-    if fill_spec_if_empty and snapshot.material_spec:
-        existing = str(line.get("material_spec") or "").strip()
-        if not existing:
-            line["material_spec"] = snapshot.material_spec
+    line["material_spec"] = snapshot.material_spec
     return line
 
 
@@ -119,7 +121,7 @@ async def enrich_line_dicts_with_partner_snapshots(
     lines: Sequence[Mapping[str, Any]],
     material_id_key: str = "material_id",
 ) -> List[Dict[str, Any]]:
-    """对多行明细批量补伙伴料号/品名/型号快照。"""
+    """对多行明细批量补伙伴料号/品名/型号快照（规格/型号强制取自物料资料）。"""
     material_ids = [
         int(line.get(material_id_key) or 0)
         for line in lines
@@ -139,6 +141,37 @@ async def enrich_line_dicts_with_partner_snapshots(
             apply_snapshot_to_line_dict(row, snaps[mid])
         enriched.append(row)
     return enriched
+
+
+async def overwrite_line_spec_model_from_material(
+    tenant_id: int,
+    lines: Sequence[Mapping[str, Any]],
+    *,
+    material_id_key: str = "material_id",
+) -> List[Dict[str, Any]]:
+    """仅覆盖规格/型号（不改伙伴料号），供无伙伴快照的单据写路径。"""
+    material_ids = [
+        int(line.get(material_id_key) or 0)
+        for line in lines
+        if int(line.get(material_id_key) or 0) > 0
+    ]
+    if not material_ids:
+        return [dict(line) for line in lines]
+    materials = await Material.filter(
+        tenant_id=tenant_id, id__in=sorted(set(material_ids)), deleted_at__isnull=True
+    ).all()
+    by_id = {m.id: m for m in materials}
+    out: List[Dict[str, Any]] = []
+    for raw in lines:
+        row = dict(raw)
+        mid = int(row.get(material_id_key) or 0)
+        mat = by_id.get(mid) if mid > 0 else None
+        if mat:
+            snap = snapshot_from_material(mat)
+            row["material_spec"] = snap.material_spec
+            row["material_model"] = snap.material_model
+        out.append(row)
+    return out
 
 
 def snapshot_kwargs_for_orm(row: Mapping[str, Any]) -> Dict[str, Optional[str]]:

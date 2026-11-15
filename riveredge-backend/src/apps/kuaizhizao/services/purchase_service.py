@@ -4279,7 +4279,9 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 }
             )
         lines.sort(key=lambda r: str(r.get("document_date") or ""), reverse=True)
-        return {"data": lines[skip : skip + limit], "total": len(lines)}
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
 
     async def create_receipt_notices_from_po_items(
         self,

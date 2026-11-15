@@ -57,6 +57,7 @@ import {
 } from '../../../../../components/layout-templates';
 import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
 import { MarkerTag } from '../../../../../constants/statusBadges';
 import { SourceDocumentCode } from '../../../../../components/linked-document-code/SourceDocumentCode';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
@@ -204,6 +205,13 @@ const PurchaseInquiriesPage: React.FC = () => {
   const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
   const isFormPage = isCreatePage || isEditPage;
   const leavePurchaseInquiryFormPage = useLeaveFormTab(PURCHASE_INQUIRY_LIST_PATH);
+
+  const { runAfterPersist: runPurchaseInquirySaveAndAudit, initiatorModal: purchaseInquiryInitiatorModal } =
+    useDocumentFormCommitAndSubmitReview({
+      entityType: 'purchase_inquiry',
+      entityLabel: t('app.kuaizhizao.purchaseInquiry.entityName'),
+      commit: submitPurchaseInquiry,
+    });
   const formPageInitKeyRef = useRef<string | null>(null);
   const [formPageLoading, setFormPageLoading] = useState(false);
   const pendingEditFormValuesRef = useRef<Record<string, unknown> | null>(null);
@@ -580,8 +588,11 @@ const PurchaseInquiriesPage: React.FC = () => {
     }
     if (shouldCommit && savedId) {
       try {
-        await submitPurchaseInquiry(savedId);
-        message.success(t('app.kuaizhizao.purchaseInquiry.committed'));
+        const { completed } = await runPurchaseInquirySaveAndAudit(savedId);
+        if (!completed) {
+          setEditingId(savedId);
+          return;
+        }
       } catch (submitError: unknown) {
         setEditingId(savedId);
         message.error(getApiErrorMessage(submitError, t('common.operationFailed')));
@@ -2363,6 +2374,7 @@ const PurchaseInquiriesPage: React.FC = () => {
             </ProForm>
           </Spin>
         </DocumentFormPageLayout>
+        {purchaseInquiryInitiatorModal}
         <Modal
           title={t('app.kuaizhizao.purchaseInquiry.selectVendorTitle')}
           open={addVendorModalOpen}
@@ -2841,8 +2853,9 @@ const PurchaseInquiriesPage: React.FC = () => {
               const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
               pullSourceRequisitionIdRef.current = next;
               setPullSourceRequisitionId(next);
-              pullFromRequisitionQuery.handleSelectedRowKeysChange([], []);
-              pullFromRequisitionQuery.handleSearchApply(pullFromRequisitionQuery.appliedKeyword);
+              pullFromRequisitionQuery.handleSearchApply(
+                pullFromRequisitionQuery.appliedKeyword,
+              );
             }}
           />
         )}

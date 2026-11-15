@@ -19,6 +19,7 @@ import {
   buildOperationSequencePayload,
   parseOperationSequenceFromRoute,
 } from '../utils/processRouteSequenceUtils';
+import { fetchActiveOperationCatalog } from '../utils/activeOperationCatalog';
 import { routeFormSchema } from '../schemas/route';
 import { useCustomFields } from '../../../hooks/useCustomFields';
 import { CustomFieldsFormSection } from '../../../components/custom-fields';
@@ -191,10 +192,7 @@ export const RouteFormModal: React.FC<RouteFormModalProps> = ({
           overReportValue: Number((detail as any).over_report_value ?? (detail as any).overReportValue ?? 0) || 0,
         });
         const seq = detail.operation_sequence ?? (detail as any).operationSequence;
-        const { operationApi, unwrapProcessPagedList } = await import('../services/process');
-        const ops = await parseOperationSequenceFromRoute(seq, t, async () =>
-          unwrapProcessPagedList(await operationApi.list({ limit: 1000, is_active: true })),
-        );
+        const ops = await parseOperationSequenceFromRoute(seq, t, () => fetchActiveOperationCatalog());
         if (ops.length > 0) setOperationSequence(ops);
         const fieldFormValues = await loadFieldValues(detail.id);
         formRef.current?.setFieldsValue(fieldFormValues);
@@ -365,6 +363,7 @@ export const RouteFormModal: React.FC<RouteFormModalProps> = ({
                 value={operationSequence}
                 onChange={setOperationSequence}
                 showNodeOperationColumn={!!allowOperationJump}
+                showTimeColumns
                 nestedModalZIndex={operationPickModalZIndex}
                 onPickModalOpenChange={setPickModalOpen}
               />

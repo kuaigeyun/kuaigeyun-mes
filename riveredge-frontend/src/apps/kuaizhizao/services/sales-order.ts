@@ -522,6 +522,9 @@ export function resolveDefaultPushQuantity(row: {
 export interface PushPreviewResponse {
   target_type: string;
   summary: string;
+  pending_picking_id?: number;
+  pending_picking_code?: string;
+  pending_picking_warning?: string;
   items: {
     item_id?: number;
     material_id?: number;
@@ -880,6 +883,66 @@ export async function withdrawSalesOrder(id: number): Promise<SalesOrder> {
   return apiRequest<SalesOrder>(`/apps/kuaizhizao/sales-orders/${id}/withdraw`, {
     method: 'POST',
   });
+}
+
+export type SalesOrderWorkOrderPullLine = {
+  id: number;
+  sales_order_id: number;
+  order_code?: string;
+  customer_id?: number;
+  customer_name?: string;
+  material_id?: number;
+  material_code?: string;
+  material_name?: string;
+  material_spec?: string | null;
+  unit?: string;
+  suggested_quantity?: number;
+  current_stock?: number;
+  pushed_quantity?: number;
+  remaining_quantity?: number;
+  document_date?: string | null;
+  order_date?: string | null;
+  required_date?: string | null;
+  line_notes?: string | null;
+  capabilities?: {
+    push_work_order?: { allowed?: boolean; reason?: string };
+  };
+};
+
+export type SalesOrderMrpPullLine = SalesOrderWorkOrderPullLine & {
+  analyzed_quantity?: number;
+};
+
+/** 销售订单→MRP 开口行取单 */
+export async function listSalesOrderMrpPullLines(params?: {
+  skip?: number;
+  limit?: number;
+  keyword?: string;
+  sales_order_id?: number;
+  pullable_only?: boolean;
+  date_from?: string;
+  date_to?: string;
+}): Promise<{ data: SalesOrderMrpPullLine[]; total: number }> {
+  return apiRequest<{ data: SalesOrderMrpPullLine[]; total: number }>(
+    '/apps/kuaizhizao/sales-orders/mrp-pull-lines',
+    { method: 'GET', params },
+  );
+}
+
+/** 销售订单→工单开口行取单 */
+export async function listSalesOrderWorkOrderPullLines(params?: {
+  skip?: number;
+  limit?: number;
+  keyword?: string;
+  sales_order_id?: number;
+  pullable_only?: boolean;
+  date_from?: string;
+  date_to?: string;
+}): Promise<{ data: SalesOrderWorkOrderPullLine[]; total: number }> {
+  return apiRequest<{ data: SalesOrderWorkOrderPullLine[]; total: number }>(
+    '/apps/kuaizhizao/sales-orders/work-order-pull-lines',
+    { method: 'GET', params },
+  );
 }
 
 /**

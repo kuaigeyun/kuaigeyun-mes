@@ -38,9 +38,13 @@ from apps.kuaizhizao.constants.price_type import DEFAULT_PURCHASE_PRICE_TYPE
 from apps.kuaizhizao.schemas.purchase import PurchaseOrderCreate, PurchaseOrderItemCreate
 from apps.kuaizhizao.services.purchase_service import PurchaseService
 from apps.kuaizhizao.utils.document_source_types import is_purchase_requisition_source_type
+from apps.kuaizhizao.utils.inventory_helper import aggregate_on_hand_qty_by_material
 from apps.kuaizhizao.utils.material_dual_quantity_utils import (
     document_line_dual_quantity_for_push,
     document_line_dual_quantity_write_kwargs,
+)
+from apps.kuaizhizao.utils.document_line_material_snapshot import (
+    overwrite_line_spec_model_from_material,
 )
 from apps.kuaizhizao.utils.material_source_helper import (
     SOURCE_TYPE_BUY,
@@ -278,14 +282,18 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 updated_by_name=user_info["name"],
             )
 
-            for item_data in data.items:
+            item_rows = await overwrite_line_spec_model_from_material(
+                tenant_id,
+                [item.model_dump() if hasattr(item, "model_dump") else dict(item) for item in data.items],
+            )
+            for item_data, row in zip(data.items, item_rows):
                 await PurchaseRequisitionItem.create(
                     tenant_id=tenant_id,
                     requisition_id=req.id,
                     material_id=item_data.material_id,
                     material_code=item_data.material_code,
                     material_name=item_data.material_name,
-                    material_spec=item_data.material_spec,
+                    material_spec=row.get("material_spec"),
                     unit=item_data.unit or "件",
                     quantity=item_data.quantity,
                     suggested_unit_price=item_data.suggested_unit_price or Decimal(0),
@@ -500,8 +508,13 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                             repaired_fields["material_code"] = str(candidate_code)
                     if not str(d.get("material_name") or "").strip() and getattr(material, "name", None):
                         repaired_fields["material_name"] = str(material.name)
-                    if not str(d.get("material_spec") or "").strip() and getattr(material, "specification", None):
-                        repaired_fields["material_spec"] = str(material.specification)
+                    master_spec = (
+                        str(material.specification).strip()
+                        if getattr(material, "specification", None)
+                        else ""
+                    ) or None
+                    if (str(d.get("material_spec") or "").strip() or None) != master_spec:
+                        repaired_fields["material_spec"] = master_spec
                     if not str(d.get("unit") or "").strip() and getattr(material, "base_unit", None):
                         from apps.master_data.services.sync_association_service import (
                             material_snapshot_unit_name,
@@ -1153,14 +1166,18 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             await PurchaseRequisitionItem.filter(
                 tenant_id=tenant_id, requisition_id=requisition_id
             ).delete()
-            for item_data in data.items:
+            item_rows = await overwrite_line_spec_model_from_material(
+                tenant_id,
+                [item.model_dump() if hasattr(item, "model_dump") else dict(item) for item in data.items],
+            )
+            for item_data, row in zip(data.items, item_rows):
                 await PurchaseRequisitionItem.create(
                     tenant_id=tenant_id,
                     requisition_id=requisition_id,
                     material_id=item_data.material_id,
                     material_code=item_data.material_code,
                     material_name=item_data.material_name,
-                    material_spec=item_data.material_spec,
+                    material_spec=row.get("material_spec"),
                     unit=item_data.unit or "件",
                     quantity=item_data.quantity,
                     suggested_unit_price=item_data.suggested_unit_price or Decimal(0),
@@ -2306,6 +2323,8 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             "review_status",
             "requisition_date",
             "applicant_name",
+            "department_id",
+            "department_name",
         )
         req_by_id = {int(r.id): r for r in requisitions}
         if not req_by_id:
@@ -2327,6 +2346,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             if target == "inquiry"
             else {}
         )
+        stock_by_material = await aggregate_on_hand_qty_by_material(tenant_id)
 
         kw = (keyword or "").strip().lower()
         lines: List[Dict[str, Any]] = []
@@ -2357,14 +2377,18 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             material_spec = str(item.material_spec or "").strip()
             requisition_code = str(req.requisition_code or "").strip()
             applicant_name = str(req.applicant_name or "").strip()
+            department_name = str(req.department_name or "").strip()
+            line_notes = str(item.notes or "").strip()
             if kw:
                 haystack = " ".join(
                     [
                         requisition_code,
                         applicant_name,
+                        department_name,
                         material_code,
                         material_name,
                         material_spec,
+                        line_notes,
                     ]
                 ).lower()
                 if kw not in haystack:
@@ -2373,6 +2397,12 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 req.requisition_date.isoformat()
                 if getattr(req, "requisition_date", None)
                 else None
+            )
+            material_id = int(item.material_id) if item.material_id is not None else 0
+            current_stock = (
+                float(stock_by_material.get(material_id, Decimal("0")))
+                if material_id > 0
+                else 0.0
             )
             lines.append(
                 {
@@ -2383,16 +2413,20 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     "can_push": can_push,
                     "document_date": requisition_date,
                     "requisition_date": requisition_date,
-                    "applicant_name": (str(req.applicant_name or "").strip() or None),
+                    "applicant_name": applicant_name or None,
+                    "department_id": req.department_id,
+                    "department_name": department_name or None,
                     "material_id": item.material_id,
                     "material_code": material_code,
                     "material_name": material_name,
                     "material_spec": material_spec or None,
                     "unit": item.unit or "件",
                     "suggested_quantity": qty,
+                    "current_stock": current_stock,
                     "pushed_quantity": pushed,
                     "remaining_quantity": remaining,
                     "required_date": str(item.required_date) if item.required_date else None,
+                    "line_notes": line_notes or None,
                     "supplier_id": item.supplier_id,
                 }
             )
@@ -2406,8 +2440,9 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             ),
             reverse=True,
         )
-        total = len(lines)
-        return {"data": lines[skip : skip + limit], "total": total}
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
 
     class _RequisitionPoPlan(NamedTuple):
         po_create: PurchaseOrderCreate

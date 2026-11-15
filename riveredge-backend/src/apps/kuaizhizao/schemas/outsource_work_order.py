@@ -125,8 +125,10 @@ class OutsourceMaterialIssueBase(BaseModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     code: Optional[str] = Field(None, description="委外发料单编码（可选，创建时自动生成）")
-    outsource_work_order_id: int = Field(..., description="委外工单ID")
-    outsource_work_order_code: str = Field(..., description="委外工单编码")
+    outsource_work_order_id: Optional[int] = Field(None, description="委外工单ID")
+    outsource_work_order_code: Optional[str] = Field(None, description="委外工单编码")
+    outsource_order_id: Optional[int] = Field(None, description="工序委外单ID")
+    outsource_order_code: Optional[str] = Field(None, description="工序委外单编码")
     material_id: int = Field(..., description="物料ID（原材料）")
     material_code: str = Field(..., description="物料编码")
     material_name: str = Field(..., description="物料名称")
@@ -206,8 +208,10 @@ class OutsourceMaterialIssuePreviewResponse(BaseModel):
     """委外发料预览响应"""
     model_config = ConfigDict(from_attributes=True)
 
-    outsource_work_order_id: int = Field(...)
-    outsource_work_order_code: str = Field(...)
+    outsource_work_order_id: Optional[int] = Field(None)
+    outsource_work_order_code: Optional[str] = Field(None)
+    outsource_order_id: Optional[int] = Field(None, description="工序委外单ID")
+    outsource_order_code: Optional[str] = Field(None, description="工序委外单编码")
     product_name: str = Field(...)
     quantity: Decimal = Field(..., description="委外数量")
     lines: List[OutsourceMaterialIssuePreviewLine] = Field(default_factory=list)
@@ -234,8 +238,10 @@ class OutsourceMaterialIssueLineCreate(BaseModel):
 
 class OutsourceMaterialIssueBatchCreate(BaseModel):
     """委外发料批量创建"""
-    outsource_work_order_id: int = Field(..., description="委外工单ID")
-    outsource_work_order_code: str = Field(..., description="委外工单编码")
+    outsource_work_order_id: Optional[int] = Field(None, description="委外工单ID")
+    outsource_work_order_code: Optional[str] = Field(None, description="委外工单编码")
+    outsource_order_id: Optional[int] = Field(None, description="工序委外单ID")
+    outsource_order_code: Optional[str] = Field(None, description="工序委外单编码")
     warehouse_id: Optional[int] = Field(None, description="默认仓库ID")
     warehouse_name: Optional[str] = Field(None, description="默认仓库名称")
     issued_at: Optional[datetime] = Field(None, description="发料时间/制单日期")

@@ -75,14 +75,11 @@ class QuotationService:
         sales_review_downstream_missing: bool = False,
     ) -> None:
         audit_required = await self._quotation_audit_required(tenant_id)
-        require_audit_before_print = (
-            await self.business_config_service.get_sales_require_audit_before_print(tenant_id)
-        )
+        await self.business_config_service.get_allow_print_unaudited(tenant_id)
         assert_quotation_capability(
             quotation,
             action,
             audit_required=audit_required,
-            require_audit_before_print=require_audit_before_print,
             conversion_downstream_missing=conversion_downstream_missing,
             contract_downstream_missing=contract_downstream_missing,
             sales_review_downstream_missing=sales_review_downstream_missing,
@@ -2432,6 +2429,298 @@ class QuotationService:
                 }
             )
         return preview_items
+
+    async def list_quotation_sales_order_pull_lines(
+        self,
+        tenant_id: int,
+        *,
+        skip: int = 0,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+        quotation_id: Optional[int] = None,
+        pullable_only: bool = True,
+    ) -> Dict[str, Any]:
+        """开口报价明细，供销售订单跨单取单。"""
+        from apps.kuaizhizao.models.quotation import Quotation
+        from apps.kuaizhizao.models.quotation_item import QuotationItem
+        from apps.kuaizhizao.services.document_action_policy.quotation import (
+            _has_live_sales_order_link,
+            derive_quotation_capabilities,
+        )
+
+        q_query = Quotation.filter(tenant_id=tenant_id, deleted_at__isnull=True)
+        if quotation_id is not None:
+            q_query = q_query.filter(id=int(quotation_id))
+        quotations = await q_query.only(
+            "id",
+            "quotation_code",
+            "quotation_date",
+            "valid_until",
+            "status",
+            "review_status",
+            "customer_name",
+            "sales_order_id",
+            "contract_id",
+            "sales_review_id",
+        )
+        if not quotations:
+            return {"data": [], "total": 0}
+
+        audit_required = await self.business_config_service.check_audit_required(
+            tenant_id, "quotation"
+        )
+        q_by_id = {int(q.id): q for q in quotations}
+        q_ids = list(q_by_id.keys())
+        conv_missing_by_q: Dict[int, bool] = {}
+        contract_missing_by_q: Dict[int, bool] = {}
+        review_missing_by_q: Dict[int, bool] = {}
+        for q in quotations:
+            qid = int(q.id)
+            conv_missing_by_q[qid] = await self._quotation_conversion_downstream_missing(
+                tenant_id, q
+            )
+            contract_missing_by_q[qid] = await self._quotation_contract_downstream_missing(
+                tenant_id, q
+            )
+            review_missing_by_q[qid] = await self._quotation_sales_review_downstream_missing(
+                tenant_id, q
+            )
+
+        items = await QuotationItem.filter(
+            tenant_id=tenant_id, quotation_id__in=q_ids
+        ).order_by("quotation_id", "id")
+        kw = (keyword or "").strip().lower()
+        lines: List[Dict[str, Any]] = []
+        for item in items:
+            q = q_by_id.get(int(item.quotation_id))
+            if not q:
+                continue
+            qid = int(q.id)
+            conv_missing = conv_missing_by_q.get(qid, True)
+            caps = derive_quotation_capabilities(
+                q,
+                audit_required=audit_required,
+                conversion_downstream_missing=conv_missing,
+                contract_downstream_missing=contract_missing_by_q.get(qid, True),
+                sales_review_downstream_missing=review_missing_by_q.get(qid, True),
+            )
+            push_allowed = caps.convert_to_order.allowed
+            already_pushed = _has_live_sales_order_link(q, conv_missing)
+            qty = float(item.quote_quantity or 0)
+            if qty <= 0:
+                continue
+            if already_pushed:
+                remaining = 0.0
+                pushed = qty
+                can_push = False
+            elif push_allowed:
+                remaining = qty
+                pushed = 0.0
+                can_push = True
+            else:
+                remaining = 0.0
+                pushed = 0.0
+                can_push = False
+            selectable = can_push and remaining > 0
+            if pullable_only and not selectable:
+                continue
+            material_code = str(item.material_code or "").strip()
+            material_name = str(item.material_name or "").strip()
+            material_spec = str(item.material_spec or "").strip()
+            customer_name = str(getattr(q, "customer_name", None) or "").strip()
+            line_notes = str(getattr(item, "notes", None) or "").strip()
+            if kw:
+                haystack = " ".join(
+                    [
+                        str(q.quotation_code or ""),
+                        customer_name,
+                        material_code,
+                        material_name,
+                        material_spec,
+                        line_notes,
+                    ]
+                ).lower()
+                if kw not in haystack:
+                    continue
+            quotation_date = (
+                q.quotation_date.isoformat()
+                if getattr(q, "quotation_date", None)
+                else None
+            )
+            valid_until = (
+                q.valid_until.isoformat()
+                if getattr(q, "valid_until", None)
+                else None
+            )
+            lines.append(
+                {
+                    "id": int(item.id),
+                    "quotation_id": qid,
+                    "quotation_code": q.quotation_code,
+                    "quotation_status": q.status,
+                    "document_date": quotation_date,
+                    "quotation_date": quotation_date,
+                    "valid_until": valid_until,
+                    "customer_name": customer_name or None,
+                    "material_id": item.material_id,
+                    "material_code": material_code,
+                    "material_name": material_name,
+                    "material_spec": material_spec or None,
+                    "unit": item.material_unit or "件",
+                    "suggested_quantity": qty,
+                    "pushed_quantity": pushed,
+                    "remaining_quantity": remaining,
+                    "line_notes": line_notes or None,
+                    "can_push": can_push,
+                }
+            )
+        lines.sort(
+            key=lambda r: (
+                str(r.get("document_date") or ""),
+                str(r.get("quotation_code") or ""),
+                int(r.get("id") or 0),
+            ),
+            reverse=True,
+        )
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
+
+    async def list_quotation_sales_review_pull_lines(
+        self,
+        tenant_id: int,
+        *,
+        skip: int = 0,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+        quotation_id: Optional[int] = None,
+        pullable_only: bool = True,
+    ) -> Dict[str, Any]:
+        """开口报价明细，供订单评审跨单取单。"""
+        from apps.kuaizhizao.models.quotation import Quotation
+        from apps.kuaizhizao.models.quotation_item import QuotationItem
+        from apps.kuaizhizao.services.document_action_policy.quotation import (
+            _has_live_sales_review_link,
+            derive_quotation_capabilities,
+        )
+
+        q_query = Quotation.filter(tenant_id=tenant_id, deleted_at__isnull=True)
+        if quotation_id is not None:
+            q_query = q_query.filter(id=int(quotation_id))
+        quotations = await q_query.only(
+            "id",
+            "quotation_code",
+            "quotation_date",
+            "status",
+            "review_status",
+            "customer_name",
+            "sales_order_id",
+            "contract_id",
+            "sales_review_id",
+        )
+        if not quotations:
+            return {"data": [], "total": 0}
+
+        audit_required = await self.business_config_service.check_audit_required(
+            tenant_id, "quotation"
+        )
+        q_by_id = {int(q.id): q for q in quotations}
+        q_ids = list(q_by_id.keys())
+        conv_missing_by_q: Dict[int, bool] = {}
+        contract_missing_by_q: Dict[int, bool] = {}
+        review_missing_by_q: Dict[int, bool] = {}
+        for q in quotations:
+            qid = int(q.id)
+            conv_missing_by_q[qid] = await self._quotation_conversion_downstream_missing(
+                tenant_id, q
+            )
+            contract_missing_by_q[qid] = await self._quotation_contract_downstream_missing(
+                tenant_id, q
+            )
+            review_missing_by_q[qid] = await self._quotation_sales_review_downstream_missing(
+                tenant_id, q
+            )
+
+        items = await QuotationItem.filter(
+            tenant_id=tenant_id, quotation_id__in=q_ids
+        ).order_by("quotation_id", "id")
+        kw = (keyword or "").strip().lower()
+        lines: List[Dict[str, Any]] = []
+        for item in items:
+            q = q_by_id.get(int(item.quotation_id))
+            if not q:
+                continue
+            qid = int(q.id)
+            review_missing = review_missing_by_q.get(qid, True)
+            caps = derive_quotation_capabilities(
+                q,
+                audit_required=audit_required,
+                conversion_downstream_missing=conv_missing_by_q.get(qid, True),
+                contract_downstream_missing=contract_missing_by_q.get(qid, True),
+                sales_review_downstream_missing=review_missing,
+            )
+            push_allowed = caps.convert_to_sales_review.allowed
+            already_pushed = _has_live_sales_review_link(q, review_missing)
+            qty = float(item.quote_quantity or 0)
+            if qty <= 0:
+                continue
+            if already_pushed:
+                remaining = 0.0
+                pushed = qty
+                can_push = False
+            elif push_allowed:
+                remaining = qty
+                pushed = 0.0
+                can_push = True
+            else:
+                remaining = 0.0
+                pushed = 0.0
+                can_push = False
+            selectable = can_push and remaining > 0
+            if pullable_only and not selectable:
+                continue
+            material_code = str(item.material_code or "").strip()
+            material_name = str(item.material_name or "").strip()
+            material_spec = str(item.material_spec or "").strip()
+            if kw:
+                haystack = " ".join([material_code, material_name, material_spec]).lower()
+                if kw not in haystack:
+                    continue
+            quotation_date = (
+                q.quotation_date.isoformat()
+                if getattr(q, "quotation_date", None)
+                else None
+            )
+            lines.append(
+                {
+                    "id": int(item.id),
+                    "quotation_id": qid,
+                    "quotation_code": q.quotation_code,
+                    "quotation_status": q.status,
+                    "document_date": quotation_date,
+                    "quotation_date": quotation_date,
+                    "customer_name": getattr(q, "customer_name", None),
+                    "material_id": item.material_id,
+                    "material_code": material_code,
+                    "material_name": material_name,
+                    "material_spec": material_spec or None,
+                    "unit": item.material_unit or "件",
+                    "suggested_quantity": qty,
+                    "pushed_quantity": pushed,
+                    "remaining_quantity": remaining,
+                    "can_push": can_push,
+                }
+            )
+        lines.sort(
+            key=lambda r: (
+                str(r.get("quotation_code") or ""),
+                str(r.get("material_code") or ""),
+                int(r.get("id") or 0),
+            )
+        )
+        from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
+
+        return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
 
     async def preview_push_quotation_to_sales_order(
         self,

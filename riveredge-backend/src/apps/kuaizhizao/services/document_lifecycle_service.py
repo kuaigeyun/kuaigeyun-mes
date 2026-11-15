@@ -203,7 +203,7 @@ def _demand_origin_sub_stages(demand_type: Optional[str]) -> Optional[List[Dict[
     if dt == "sales_order":
         return [{"key": "from_order", "label": "从订单同步（自动）", "status": "done"}]
     if dt == "demand_plan":
-        return [{"key": "manual_plan", "label": "手工需求计划", "status": "done"}]
+        return [{"key": "manual_plan", "label": "手工计划生产", "status": "done"}]
     return None
 
 

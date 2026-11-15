@@ -472,3 +472,61 @@ export async function cleanOrphanDemands(): Promise<CleanOrphanDemandsResponse> 
     method: 'POST',
   });
 }
+
+export type DemandPlanMrpPullLine = {
+  id: number;
+  line_id: number;
+  demand_item_id?: number;
+  demand_id?: number;
+  demand_code?: string;
+  plan_date?: string | null;
+  material_id?: number;
+  material_code?: string;
+  material_name?: string;
+  material_spec?: string | null;
+  unit?: string;
+  quantity?: number;
+  analyzed_quantity?: number;
+  remaining_quantity?: number;
+  required_date?: string | null;
+  line_notes?: string | null;
+  bom_version?: string | null;
+  bom_multi_version_allowed?: boolean;
+  warehouse_id?: number | null;
+  warehouse_name?: string | null;
+  current_stock?: number;
+};
+
+export type DemandPlanWorkOrderPullLine = DemandPlanMrpPullLine & {
+  transferred_quantity?: number;
+};
+
+export async function listDemandPlanMrpPullLines(params?: {
+  skip?: number;
+  limit?: number;
+  keyword?: string;
+  demand_id?: number;
+  pullable_only?: boolean;
+  date_from?: string;
+  date_to?: string;
+}): Promise<{ data: DemandPlanMrpPullLine[]; total: number }> {
+  return apiRequest<{ data: DemandPlanMrpPullLine[]; total: number }>(
+    '/apps/kuaizhizao/demands/mrp-pull-lines',
+    { method: 'GET', params },
+  );
+}
+
+export async function listDemandPlanWorkOrderPullLines(params?: {
+  skip?: number;
+  limit?: number;
+  keyword?: string;
+  demand_id?: number;
+  pullable_only?: boolean;
+  date_from?: string;
+  date_to?: string;
+}): Promise<{ data: DemandPlanWorkOrderPullLine[]; total: number }> {
+  return apiRequest<{ data: DemandPlanWorkOrderPullLine[]; total: number }>(
+    '/apps/kuaizhizao/demands/work-order-pull-lines',
+    { method: 'GET', params },
+  );
+}

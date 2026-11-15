@@ -4419,6 +4419,14 @@ class MaterialService:
         return ver
 
     @staticmethod
+    def _bom_version_header_fields(data: BOMBatchCreate) -> Dict[str, Any]:
+        return {
+            "material_warehouse_id": getattr(data, "material_warehouse_id", None),
+            "manufacturing_department_id": getattr(data, "manufacturing_department_id", None),
+            "attachments": getattr(data, "attachments", None),
+        }
+
+    @staticmethod
     def _assert_bom_components_have_source_type(components: List[Material]) -> None:
         """BOM 子件须在物料主数据已维护来源类型，禁止在 BOM 保存/审核时静默回写或兜底。"""
         missing_labels: List[str] = []
@@ -4513,6 +4521,16 @@ class MaterialService:
             raise ValidationError(f"子物料 {missing_ids} 不存在")
         
         MaterialService._assert_bom_components_have_source_type(list(components))
+        component_by_id = {c.id: c for c in components}
+        from apps.master_data.schemas.material_schemas import (
+            assert_bom_items_outsource_policy,
+            resolve_bom_line_is_outsource,
+        )
+
+        try:
+            assert_bom_items_outsource_policy(data.items, component_by_id)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
         
         # 检查主物料和子物料不能相同
         if data.material_id in component_ids:
@@ -4568,12 +4586,18 @@ class MaterialService:
             data.bom_code,
             version,
         )
+        version_header = MaterialService._bom_version_header_fields(data)
         async with in_transaction():
             for item in data.items:
+                component = component_by_id[item.component_id]
                 bom_payload = {
                     "tenant_id": tenant_id,
                     "material_id": data.material_id,
                     "component_id": item.component_id,
+                    "install_position": getattr(item, "install_position", None),
+                    "warehouse_id": getattr(item, "warehouse_id", None),
+                    "is_outsource": resolve_bom_line_is_outsource(item, component.source_type),
+                    **version_header,
                     "quantity": item.quantity,
                     "base_quantity": version_base_qty,
                     "unit": item.unit,
@@ -4796,8 +4820,12 @@ class MaterialService:
                    MAX(b.approval_status) AS approval_status,
                    BOOL_OR(b.is_default) AS is_default,
                    BOOL_OR(b.is_obsolete) AS is_obsolete,
-                   COUNT(*)::int AS item_count
+                   COUNT(*)::int AS item_count,
+                   MAX(COALESCE(NULLIF(m.main_code, ''), NULLIF(m.code, ''), '')) AS material_code,
+                   MAX(COALESCE(m.name, '')) AS material_name
             FROM "{table}" b
+            LEFT JOIN "{mat_table}" m
+              ON m.id = b.material_id AND m.tenant_id = b.tenant_id AND m.deleted_at IS NULL
             WHERE b.tenant_id = $1 AND b.deleted_at IS NULL{obsolete_sql}{view_sql}{filter_sql}
             GROUP BY b.material_id, b.version
         '''
@@ -5717,19 +5745,40 @@ class MaterialService:
         # 验证子件数量是否大于0（已在Schema验证）
         # 验证损耗率（已在Schema验证）
         
-        # 步骤3：检测重复子件（同一父件下，非配置位且非替代料时子件编码不能重复；配置位/替代料同组内可有多行）
-        parent_component_map = defaultdict(set)  # 父件ID -> 子件ID集合（排除配置位、替代料）
+        # 步骤3：检测重复子件（非配置位/非替代料：同子件可多行，但重复时 install_position 须区分）
+        from apps.master_data.schemas.material_schemas import (
+            assert_bom_non_alternative_items_unique_by_position,
+            normalize_bom_install_position,
+        )
+
+        parent_items_for_dup: Dict[int, List[Any]] = defaultdict(list)
         for item in data.items:
             parent_id = code_to_material[item.parent_code]
             component_id = code_to_material[item.component_code]
             is_cfg = getattr(item, "is_configurable", False) or False
             is_alt = getattr(item, "is_alternative", False) or False
-            if not is_cfg and not is_alt and component_id in parent_component_map[parent_id]:
-                raise ValidationError(
-                    f"父件 {item.parent_code} 下，子件 {item.component_code} 重复"
-                )
-            if not is_cfg and not is_alt:
-                parent_component_map[parent_id].add(component_id)
+            if is_cfg or is_alt:
+                continue
+            parent_items_for_dup[parent_id].append(
+                type(
+                    "BomImportDupRow",
+                    (),
+                    {
+                        "component_id": component_id,
+                        "install_position": normalize_bom_install_position(
+                            getattr(item, "install_position", None)
+                        )
+                        or None,
+                        "is_alternative": False,
+                    },
+                )()
+            )
+        for parent_id, dup_rows in parent_items_for_dup.items():
+            try:
+                assert_bom_non_alternative_items_unique_by_position(dup_rows)
+            except ValueError as exc:
+                parent_code = material_id_to_code.get(parent_id, str(parent_id))
+                raise ValidationError(f"父件 {parent_code} 下子件重复：{exc}") from exc
         
         # 步骤4：检测循环依赖（批次边 + 库内有效 BOM，父→子）
         # 先解析各父件目标版本，仅剔除将被全量替换的 (parent, version) 边
@@ -5926,6 +5975,10 @@ class MaterialService:
                         tenant_id=tenant_id,
                         material_id=parent_id,
                         component_id=component_id,
+                        install_position=normalize_bom_install_position(
+                            getattr(item, "install_position", None)
+                        )
+                        or None,
                         quantity=item.quantity,
                         base_quantity=parent_base_qty,
                         unit=item.unit,
@@ -7439,6 +7492,16 @@ class MaterialService:
         if missing:
             raise ValidationError(f"子物料 {missing} 不存在")
         MaterialService._assert_bom_components_have_source_type(list(components))
+        component_by_id = {c.id: c for c in components}
+        from apps.master_data.schemas.material_schemas import (
+            assert_bom_items_outsource_policy,
+            resolve_bom_line_is_outsource,
+        )
+
+        try:
+            assert_bom_items_outsource_policy(data.items, component_by_id)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
 
         exclude_ids = {int(b.id) for b in existing}
         for item in data.items:
@@ -7473,6 +7536,7 @@ class MaterialService:
         version_bom_name = MaterialService.resolve_version_bom_name(
             data.bom_name, material, bom_code, version
         )
+        version_header = MaterialService._bom_version_header_fields(data)
         bom_list: List[BOM] = []
         async with in_transaction():
             if existing:
@@ -7483,10 +7547,15 @@ class MaterialService:
                     deleted_at__isnull=True,
                 ).update(deleted_at=now_utc())
             for item in data.items:
+                component = component_by_id[item.component_id]
                 payload = {
                     "tenant_id": tenant_id,
                     "material_id": material_id,
                     "component_id": item.component_id,
+                    "install_position": getattr(item, "install_position", None),
+                    "warehouse_id": getattr(item, "warehouse_id", None),
+                    "is_outsource": resolve_bom_line_is_outsource(item, component.source_type),
+                    **version_header,
                     "quantity": item.quantity,
                     "base_quantity": version_base_qty,
                     "unit": item.unit,

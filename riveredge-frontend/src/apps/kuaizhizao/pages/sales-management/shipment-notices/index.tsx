@@ -57,6 +57,7 @@ import {
 } from '../shared/materialLineColumns';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import { ThemedSegmented } from '../../../../../components/themed-segmented';
+import { ProductScopeColumnTitle } from '../shared/ProductScopeColumnTitle';
 const LazyUniImport = lazy(() =>
   import('../../../../../components/uni-import').then((m) => ({ default: m.UniImport })),
 );
@@ -82,6 +83,7 @@ import {
 } from '../../../../../components/layout-templates';
 import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
@@ -231,6 +233,13 @@ const ShipmentNoticesPage: React.FC = () => {
   const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
   const isFormPage = isCreatePage || isEditPage;
   const leaveShipmentNoticeFormPage = useLeaveFormTab(SHIPMENT_NOTICE_LIST_PATH);
+
+  const { runAfterPersist: runShipmentNoticeSaveAndAudit, initiatorModal: shipmentNoticeInitiatorModal } =
+    useDocumentFormCommitAndSubmitReview({
+      entityType: 'shipment_notice',
+      entityLabel: t('app.kuaizhizao.shipmentNotice.entityName'),
+      commit: (id) => shipmentNoticeApi.commit(id),
+    });
   const formPageInitKeyRef = useRef<string | null>(null);
   const [formPageLoading, setFormPageLoading] = useState(false);
   const pendingCreateFormValuesRef = useRef<Record<string, unknown> | null>(null);
@@ -310,18 +319,7 @@ const ShipmentNoticesPage: React.FC = () => {
   );
   const materialSourceType = productScope === 'make' ? 'Make' : undefined;
   const productColumnTitle = (
-    <Space size={8} align="center">
-      <span>{t('app.kuaizhizao.salesOrder.material')}</span>
-      <ThemedSegmented
-        size="small"
-        value={productScope}
-        options={[
-          { label: t('app.kuaizhizao.sales.common.productScopeMake'), value: 'make' },
-          { label: t('app.kuaizhizao.sales.common.productScopeAll'), value: 'all' },
-        ]}
-        onChange={(val) => setProductScope((val as 'make' | 'all') ?? 'make')}
-      />
-    </Space>
+    <ProductScopeColumnTitle productScope={productScope} onProductScopeChange={setProductScope} />
   );
 
   const [salesOrderList, setSalesOrderList] = useState<any[]>([]);
@@ -1511,7 +1509,15 @@ const ShipmentNoticesPage: React.FC = () => {
           return;
         }
         try {
-          await shipmentNoticeApi.commit(createdId);
+          const { completed } = await runShipmentNoticeSaveAndAudit(createdId);
+          if (!completed) {
+            setEditingId(createdId);
+            setEditingBusinessStatus('待发货');
+            setEditingReviewStatus('草稿');
+            formPageInitKeyRef.current = null;
+            navigate(shipmentNoticeEditPath(createdId));
+            return;
+          }
         } catch (error: unknown) {
           setEditingId(createdId);
           setEditingBusinessStatus('待发货');
@@ -1539,7 +1545,6 @@ const ShipmentNoticesPage: React.FC = () => {
           actionRef.current?.reload();
           return;
         }
-        messageApi.success(t('app.kuaizhizao.shipmentNotice.committed'));
       } else {
         messageApi.success(t('common.createSuccess'));
       }
@@ -1583,13 +1588,15 @@ const ShipmentNoticesPage: React.FC = () => {
       }
       if (shouldCommit) {
         try {
-          await shipmentNoticeApi.commit(saveId);
+          const { completed } = await runShipmentNoticeSaveAndAudit(saveId);
+          if (!completed) {
+            return;
+          }
         } catch (error: unknown) {
           messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
           actionRef.current?.reload();
           return;
         }
-        messageApi.success(t('app.kuaizhizao.shipmentNotice.committed'));
       } else {
         messageApi.success(t('common.updateSuccess'));
       }
@@ -2171,6 +2178,7 @@ const ShipmentNoticesPage: React.FC = () => {
             </ProForm>
           </Spin>
         </DocumentFormPageLayout>
+        {shipmentNoticeInitiatorModal}
         {isCreatePage ? (
           <>
             <UniMaterialBatchPicker
@@ -2446,8 +2454,9 @@ const ShipmentNoticesPage: React.FC = () => {
               const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
               pullSourceOrderIdRef.current = next;
               setPullSourceOrderId(next);
-              pullFromSalesOrderQuery.handleSelectedRowKeysChange([], []);
-              pullFromSalesOrderQuery.handleSearchApply(pullFromSalesOrderQuery.appliedKeyword);
+              pullFromSalesOrderQuery.handleSearchApply(
+                pullFromSalesOrderQuery.appliedKeyword,
+              );
             }}
           />
         )}

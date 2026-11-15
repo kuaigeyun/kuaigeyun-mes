@@ -186,6 +186,59 @@
   }
 }
 
+/* 标题行（表单项 label / 明细表头）内嵌分段：与标题文字垂直居中，不撑高邻列表头 */
+.form-field-title-segmented-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  vertical-align: middle;
+}
+
+.form-field-title-segmented-row__text {
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.ant-form-item-label > label:has(.form-field-title-segmented-row) {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  width: 100%;
+  max-width: 100%;
+  line-height: 1.5714285714285714;
+}
+
+.ant-form-item-label > label:has(.form-field-title-segmented-row) .ant-form-item-required {
+  align-self: center;
+  line-height: 1;
+}
+
+.ant-form-item-label .form-field-segmented-sm.ant-segmented,
+.ant-table-thead .form-field-segmented-sm.ant-segmented {
+  margin-block: 0;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  vertical-align: middle;
+  padding-block: 0;
+  .ant-segmented-item-label {
+    min-height: 20px;
+    line-height: 18px;
+    padding-block: 1px;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+}
+
+.ant-table-thead .form-field-segmented-sm.ant-segmented .ant-segmented-item-label {
+  min-height: 18px;
+  line-height: 16px;
+  padding-block: 0;
+}
+
 .quotation-create-form-card {
   width: 100%;
   box-sizing: border-box;
@@ -306,6 +359,25 @@
     display: none;
     width: 0;
     height: 0;
+  }
+}
+
+/* 内容区底部留白由 body padding 承担，勿再叠 Card margin（否则 scrollHeight 多出约 16px 幽灵滚动） */
+.document-form-page-layout .document-form-page-body-card.ant-card {
+  margin-bottom: 0 !important;
+}
+
+/*
+ * 独立录入页备注 showCount：计数条默认在边框外，会撑高可滚动区（与 customer-follow-up-modal 同源）。
+ */
+.document-form-page-layout {
+  .ant-input-textarea-affix-wrapper.ant-input-textarea-show-count textarea {
+    padding-bottom: 28px !important;
+  }
+  .ant-input-textarea-affix-wrapper.ant-input-textarea-show-count .ant-input-data-count {
+    bottom: 6px !important;
+    inset-inline-end: 10px !important;
+    z-index: 1;
   }
 }
 

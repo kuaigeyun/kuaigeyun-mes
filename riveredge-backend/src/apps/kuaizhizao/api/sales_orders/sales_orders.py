@@ -335,6 +335,102 @@ SALES_ORDER_SORTABLE_FIELDS = frozenset({
 
 
 @router.get(
+    "/mrp-pull-lines",
+    summary="Open sales order lines for MRP pull",
+    dependencies=[
+        Depends(require_read_or_display("kuaizhizao:sales-order")),
+        Depends(require_permission_codes("kuaizhizao:plan-management-demand-computation:create")),
+    ],
+)
+async def list_sales_order_mrp_pull_lines(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    keyword: Optional[str] = Query(None, description="单号/客户/物料"),
+    sales_order_id: Optional[int] = Query(None, description="来源销售订单"),
+    pullable_only: bool = Query(True, description="仅剩余可分析量大于 0"),
+    date_from: Optional[date] = Query(None, description="单据日期起"),
+    date_to: Optional[date] = Query(None, description="单据日期止"),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    try:
+        return await sales_order_service.list_sales_order_mrp_pull_lines(
+            tenant_id=tenant_id,
+            skip=skip,
+            limit=limit,
+            keyword=keyword,
+            sales_order_id=sales_order_id,
+            pullable_only=pullable_only,
+            date_from=date_from,
+            date_to=date_to,
+        )
+    except BusinessLogicError as e:
+        raise _http_exception_with_trace(
+            http_status.HTTP_400_BAD_REQUEST, str(e), "/sales-orders/mrp-pull-lines", tenant_id
+        )
+    except Exception:
+        logger.exception("列出销售订单 MRP 开口行失败")
+        raise _http_exception_with_trace(
+            http_status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "列出销售订单 MRP 开口行失败",
+            "/sales-orders/mrp-pull-lines",
+            tenant_id,
+        )
+
+
+@router.get(
+    "/work-order-pull-lines",
+    summary="Open sales order lines for work order pull",
+    dependencies=[
+        Depends(
+            require_permission_codes(
+                "kuaizhizao:sales-order:read",
+                "kuaizhizao:sales-order:display",
+                "kuaizhizao:work-order:create",
+                "kuaizhizao:work-order:read",
+                require_all=False,
+            )
+        ),
+    ],
+)
+async def list_sales_order_work_order_pull_lines(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    keyword: Optional[str] = Query(None, description="单号/客户/物料"),
+    sales_order_id: Optional[int] = Query(None, description="来源销售订单"),
+    pullable_only: bool = Query(True, description="仅剩余可下推量大于 0"),
+    date_from: Optional[date] = Query(None, description="单据日期起"),
+    date_to: Optional[date] = Query(None, description="单据日期止"),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    """开口销售订单行，供工单页从销售订单取明细。"""
+    try:
+        return await sales_order_service.list_sales_order_work_order_pull_lines(
+            tenant_id=tenant_id,
+            skip=skip,
+            limit=limit,
+            keyword=keyword,
+            sales_order_id=sales_order_id,
+            pullable_only=pullable_only,
+            date_from=date_from,
+            date_to=date_to,
+        )
+    except BusinessLogicError as e:
+        raise _http_exception_with_trace(
+            http_status.HTTP_400_BAD_REQUEST, str(e), "/sales-orders/work-order-pull-lines", tenant_id
+        )
+    except Exception as e:
+        logger.exception("列出工单开口销售行失败")
+        raise _http_exception_with_trace(
+            http_status.HTTP_500_INTERNAL_SERVER_ERROR,
+            f"列出工单开口销售行失败：{e}",
+            "/sales-orders/work-order-pull-lines",
+            tenant_id,
+        )
+
+
+@router.get(
     "/shipment-notice-pull-lines",
     summary="Open sales order lines for shipment notice pull",
     dependencies=[Depends(require_read_or_display("kuaizhizao:sales-order"))],

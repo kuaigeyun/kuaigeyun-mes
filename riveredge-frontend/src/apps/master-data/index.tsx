@@ -99,6 +99,7 @@ const MasterDataApp: React.FC = () => {
       <Route path="process/drawing-distributions" element={<Navigate to="../drawings" replace />} />
       <Route path="process/drawing-loans" element={<Navigate to="../drawings" replace />} />
       <Route path="process/engineering-bom" element={withPageSuspense(BOMPage)} />
+      <Route path="process/engineering-bom/new" element={withPageSuspense(BOMPage)} />
       <Route path="process/engineering-bom/designer" element={
         <PermissionGuard permission="master-data:process:engineering-bom:update" fallback={<Navigate to="../engineering-bom" replace />}>
           {withPageSuspense(BOMDesignerPage)}

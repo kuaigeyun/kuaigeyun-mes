@@ -81,6 +81,7 @@ import {
 } from '../../../../../components/layout-templates';
 import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
@@ -216,6 +217,13 @@ const ReceiptNoticesPage: React.FC = () => {
   const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
   const isFormPage = isCreatePage || isEditPage;
   const leaveReceiptNoticeFormPage = useLeaveFormTab(RECEIPT_NOTICE_LIST_PATH);
+
+  const { runAfterPersist: runReceiptNoticeSaveAndAudit, initiatorModal: receiptNoticeInitiatorModal } =
+    useDocumentFormCommitAndSubmitReview({
+      entityType: 'receipt_notice',
+      entityLabel: t('app.kuaizhizao.receiptNotice.entityName'),
+      commit: (id) => receiptNoticeApi.commit(id),
+    });
   const formPageInitKeyRef = useRef<string | null>(null);
   const [formPageLoading, setFormPageLoading] = useState(false);
   const pendingCreateFormValuesRef = useRef<Record<string, unknown> | null>(null);
@@ -1627,7 +1635,15 @@ const ReceiptNoticesPage: React.FC = () => {
           return;
         }
         try {
-          await receiptNoticeApi.commit(savedId);
+          const { completed } = await runReceiptNoticeSaveAndAudit(savedId);
+          if (!completed) {
+            setEditingId(savedId);
+            setEditingBusinessStatus('待收货');
+            setEditingReviewStatus('草稿');
+            formPageInitKeyRef.current = null;
+            navigate(receiptNoticeEditPath(savedId));
+            return;
+          }
         } catch (error: unknown) {
           setEditingId(savedId);
           setEditingBusinessStatus('待收货');
@@ -1655,7 +1671,6 @@ const ReceiptNoticesPage: React.FC = () => {
           actionRef.current?.reload();
           return;
         }
-        messageApi.success(t('app.kuaizhizao.receiptNotice.committed'));
       } else {
         messageApi.success(t('common.createSuccess'));
       }
@@ -1692,13 +1707,15 @@ const ReceiptNoticesPage: React.FC = () => {
       });
       if (shouldCommit) {
         try {
-          await receiptNoticeApi.commit(saveId);
+          const { completed } = await runReceiptNoticeSaveAndAudit(saveId);
+          if (!completed) {
+            return;
+          }
         } catch (error: unknown) {
           messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
           actionRef.current?.reload();
           return;
         }
-        messageApi.success(t('app.kuaizhizao.receiptNotice.committed'));
       } else {
         messageApi.success(t('common.updateSuccess'));
       }
@@ -2024,6 +2041,7 @@ const ReceiptNoticesPage: React.FC = () => {
             </ProForm>
           </Spin>
         </DocumentFormPageLayout>
+        {receiptNoticeInitiatorModal}
         {isCreatePage ? (
           <UniMaterialBatchPicker
             open={materialPickerOpen}
@@ -2271,8 +2289,9 @@ const ReceiptNoticesPage: React.FC = () => {
               const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
               pullSourceOrderIdRef.current = next;
               setPullSourceOrderId(next);
-              pullFromPurchaseOrderQuery.handleSelectedRowKeysChange([], []);
-              pullFromPurchaseOrderQuery.handleSearchApply(pullFromPurchaseOrderQuery.appliedKeyword);
+              pullFromPurchaseOrderQuery.handleSearchApply(
+                pullFromPurchaseOrderQuery.appliedKeyword,
+              );
             }}
           />
         )}

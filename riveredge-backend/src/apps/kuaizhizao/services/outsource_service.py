@@ -266,6 +266,19 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
         if not work_order:
             raise NotFoundError(f"工单不存在: {work_order_id}")
 
+        product_specification: Optional[str] = None
+        if work_order.product_id:
+            from apps.master_data.models.material import Material
+
+            material = await Material.filter(
+                tenant_id=tenant_id,
+                id=int(work_order.product_id),
+                deleted_at__isnull=True,
+            ).only("specification").first()
+            if material:
+                product_specification = (getattr(material, "specification", None) or "").strip() or None
+
+        plan_quantity = Decimal(str(work_order.quantity or 0))
         operations = await WorkOrderOperation.filter(
             tenant_id=tenant_id,
             work_order_id=work_order_id,
@@ -287,6 +300,12 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
                     operation_code=operation.operation_code,
                     operation_name=operation.operation_name,
                     sequence=operation.sequence,
+                    work_order_code=str(work_order.code or ""),
+                    material_code=str(work_order.product_code or ""),
+                    material_name=str(work_order.product_name or ""),
+                    specification=product_specification,
+                    quantity=plan_quantity,
+                    prev_operation_reported_quantity=breakdown["incoming_quantity"],
                     max_quantity=breakdown["max_quantity"],
                     completed_quantity=breakdown["completed_quantity"],
                     already_outsourced_quantity=breakdown["already_outsourced_quantity"],
@@ -389,6 +408,14 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
                 outsource_order_data.total_amount,
             )
 
+            from apps.kuaizhizao.services.document_recognition import ensure_payable_recognition_on_create
+
+            payable_recognition = await ensure_payable_recognition_on_create(
+                tenant_id,
+                int(supplier.id),
+                getattr(outsource_order_data, "payable_recognition", None),
+            )
+
             # 创建委外单
             outsource_order = await OutsourceOrder.create(
                 tenant_id=tenant_id,
@@ -411,6 +438,7 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
                 total_amount=total_amount,
                 planned_start_date=outsource_order_data.planned_start_date,
                 planned_end_date=outsource_order_data.planned_end_date,
+                payable_recognition=payable_recognition,
                 status="draft",
                 remarks=outsource_order_data.remarks,
                 created_by=created_by,
@@ -559,7 +587,8 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
         unit_price: Optional[Decimal] = None,
         planned_start_date: Optional[datetime] = None,
         planned_end_date: Optional[datetime] = None,
-        remarks: Optional[str] = None
+        remarks: Optional[str] = None,
+        payable_recognition: Optional[str] = None,
     ) -> OutsourceOrderResponse:
         """
         从工单工序创建委外单
@@ -628,7 +657,8 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             unit_price=unit_price,
             planned_start_date=planned_start_date or work_order_operation.planned_start_date,
             planned_end_date=planned_end_date or work_order_operation.planned_end_date,
-            remarks=remarks
+            remarks=remarks,
+            payable_recognition=payable_recognition,
         )
 
         return await self.create_outsource_order(
@@ -666,8 +696,32 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
 
         from apps.kuaizhizao.services.document_lifecycle_service import get_outsource_order_lifecycle
 
+        from apps.kuaizhizao.models.outsource_order_receipt import OutsourceOrderReceipt
+        from apps.kuaizhizao.services.document_action_policy.outsource_order import (
+            derive_outsource_order_push_issue_cap,
+        )
+
+        batches = await OutsourceOrderReceipt.filter(
+            tenant_id=tenant_id,
+            outsource_order_id=int(outsource_order.id),
+            deleted_at__isnull=True,
+        ).order_by("id").all()
         payload = OutsourceOrderResponse.model_validate(outsource_order).model_dump()
         payload["lifecycle"] = get_outsource_order_lifecycle(outsource_order)
+        payload["capabilities"] = {
+            "push_outsource_issue": derive_outsource_order_push_issue_cap(outsource_order).model_dump(),
+        }
+        payload["receipt_batches"] = [
+            {
+                "id": b.id,
+                "received_quantity": b.received_quantity,
+                "qualified_quantity": b.qualified_quantity,
+                "unqualified_quantity": b.unqualified_quantity,
+                "created_at": b.created_at,
+                "created_by_name": b.created_by_name,
+            }
+            for b in batches
+        ]
         return OutsourceOrderResponse.model_validate(payload)
 
     async def list_outsource_orders(
@@ -1026,19 +1080,7 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
         outsource_order_id: int,
         updated_by: int,
     ) -> OutsourceOrderResponse:
-        async with in_transaction():
-            row = await self._get_outsource_order_row(tenant_id, outsource_order_id)
-            if row.status != "released":
-                raise BusinessLogicError(f"当前状态为 {row.status}，仅已下达可开始执行")
-            await self._assert_outsource_order_within_executable_flow(tenant_id, row)
-            user_info = await self.get_user_info(updated_by)
-            row.status = "in_progress"
-            if not row.actual_start_date:
-                row.actual_start_date = resolve_business_datetime()
-            row.updated_by = updated_by
-            row.updated_by_name = user_info["name"]
-            await row.save()
-        return await self.get_outsource_order_by_id(tenant_id, outsource_order_id)
+        raise BusinessLogicError("请通过「工序发料」完成发料后自动开工，不可直接开始执行")
 
     async def _sync_work_order_operation_from_outsource_receipts(
         self,
@@ -1131,30 +1173,57 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
         receipt_data: OutsourceOrderRegisterReceipt,
         updated_by: int,
     ) -> OutsourceOrderResponse:
+        from apps.kuaizhizao.models.outsource_order_receipt import OutsourceOrderReceipt
+        from apps.kuaizhizao.services.outsource_order_receipt_finance import (
+            maybe_auto_payable_for_outsource_order_receipt_batch,
+        )
+
+        batch_id: Optional[int] = None
         async with in_transaction():
             row = await self._get_outsource_order_row(tenant_id, outsource_order_id)
             if row.status not in ("released", "in_progress"):
                 raise BusinessLogicError(f"当前状态为 {row.status}，无法登记收货")
             out_qty = Decimal(str(row.outsource_quantity or 0))
-            recv = Decimal(str(receipt_data.received_quantity))
-            qual = Decimal(str(receipt_data.qualified_quantity))
-            unqual = Decimal(str(receipt_data.unqualified_quantity))
-            self._validate_outsource_receipt_quantities(
-                outsource_quantity=out_qty,
-                received_quantity=recv,
-                qualified_quantity=qual,
-                unqualified_quantity=unqual,
-            )
+            batch_recv = Decimal(str(receipt_data.received_quantity))
+            batch_qual = Decimal(str(receipt_data.qualified_quantity))
+            if batch_recv <= 0:
+                raise ValidationError("本批接收数量必须大于 0")
+            if batch_qual < 0 or batch_qual > batch_recv:
+                raise ValidationError("合格数量须在 0 与本批接收数量之间")
+            batch_unqual = batch_recv - batch_qual
+            expected_unqual = Decimal(str(receipt_data.unqualified_quantity))
+            if expected_unqual != batch_unqual:
+                raise ValidationError("不合格数量须等于本批接收数量减合格数量")
+            new_recv = Decimal(str(row.received_quantity or 0)) + batch_recv
+            new_qual = Decimal(str(row.qualified_quantity or 0)) + batch_qual
+            new_unqual = Decimal(str(row.unqualified_quantity or 0)) + batch_unqual
+            if new_recv > out_qty:
+                raise BusinessLogicError(
+                    f"累计接收数量（{new_recv}）不能超过委外数量（{out_qty}）"
+                )
             await self._assert_outsource_receipt_within_incoming(
                 tenant_id,
                 row,
-                received_quantity=recv,
+                received_quantity=new_recv,
             )
             user_info = await self.get_user_info(updated_by)
             now = resolve_business_datetime()
-            row.received_quantity = recv
-            row.qualified_quantity = qual
-            row.unqualified_quantity = unqual
+            batch_row = await OutsourceOrderReceipt.create(
+                tenant_id=tenant_id,
+                uuid=str(uuid.uuid4()),
+                outsource_order_id=int(row.id),
+                outsource_order_code=str(row.code or ""),
+                received_quantity=batch_recv,
+                qualified_quantity=batch_qual,
+                unqualified_quantity=batch_unqual,
+                payable_recognition=str(row.payable_recognition or ""),
+                created_by=updated_by,
+                created_by_name=user_info["name"],
+            )
+            batch_id = int(batch_row.id)
+            row.received_quantity = new_recv
+            row.qualified_quantity = new_qual
+            row.unqualified_quantity = new_unqual
             if row.status == "released":
                 row.status = "in_progress"
                 if not row.actual_start_date:
@@ -1168,6 +1237,13 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
                     int(row.work_order_operation_id),
                     now=now,
                 )
+        if batch_id:
+            await maybe_auto_payable_for_outsource_order_receipt_batch(
+                tenant_id=tenant_id,
+                outsource_order_id=outsource_order_id,
+                batch_id=batch_id,
+                created_by=updated_by,
+            )
         return await self.get_outsource_order_by_id(tenant_id, outsource_order_id)
 
     async def complete_outsource_order(
