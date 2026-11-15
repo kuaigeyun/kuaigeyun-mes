@@ -4199,6 +4199,10 @@ export default {
   'app.kuaizhizao.documentDetail.stockLoading': '加载库存…',
   'app.kuaizhizao.documentDetail.stockEmpty': '无在库',
   'app.kuaizhizao.documentDetail.warehouseStock': '各仓在库',
+  'pages.dashboard.updateLog.entries.kuaizhizao-router-bom-preview-access-r01.title':
+    '快制造接口整包404修复',
+  'pages.dashboard.updateLog.entries.kuaizhizao-router-bom-preview-access-r01.description':
+    '工单 BOM 预览接口误传权限依赖参数，导致快制造路由加载失败，工单、角标等接口全部 404。已去掉错误依赖，路由恢复挂载。',
   'pages.dashboard.updateLog.entries.finished-goods-inbound-limit-wo-load-r01.title':
     '成品入库限额、工单取单确认与空白多工单加载',
   'pages.dashboard.updateLog.entries.finished-goods-inbound-limit-wo-load-r01.description':
@@ -10885,6 +10889,8 @@ export default {
   'app.kuaizhizao.menu.production-execution': '生产执行',
   'app.kuaizhizao.menu.production-execution.dashboard': '制造中心',
   'app.kuaizhizao.menu.production-execution.work-orders': '工单管理',
+  'app.kuaizhizao.menu.production-execution.work-orders.new': '新建工单',
+  'app.kuaizhizao.menu.production-execution.work-orders.edit': '编辑工单',
   'app.kuaizhizao.menu.production-execution.reporting': '报工管理',
   'app.kuaizhizao.menu.production-execution.production-daily-reports': '生产日报',
   'app.kuaizhizao.menu.production-execution.production-daily-templates': '日报模板',

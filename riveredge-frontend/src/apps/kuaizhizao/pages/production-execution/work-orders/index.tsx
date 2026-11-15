@@ -502,6 +502,7 @@ import { useDeferAfterPaint } from '../../../../../hooks/useDeferAfterPaint'
 import { isManualAuditEnabled } from '../../../../../utils/auditMode'
 import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
+import { setCustomPageTitle, removeCustomPageTitle } from '../../../../../utils/customPageTitle'
 const getFirstNonEmptyString = (...candidates: Array<unknown>): string | undefined => {
   for (const candidate of candidates) {
     if (typeof candidate === 'string') {
@@ -1808,6 +1809,16 @@ const WorkOrderPlannedRangeCell = React.memo(function WorkOrderPlannedRangeCell(
 })
 
 const WORK_ORDER_FORECAST_PULL_KEY = 'kuaizhizao:work-order-sales-forecast-pull'
+/** 列表「复制选中创建」→ UniTab 新建页 handoff（与销售预测取单同走 sessionStorage） */
+const WORK_ORDER_COPY_KEY = 'kuaizhizao:work-order-copy-create'
+
+type WorkOrderCopyHandoffPayload = {
+  type: 'copy'
+  detail: Record<string, unknown>
+  operations: Array<Record<string, unknown>>
+  bom_lines?: Array<Record<string, unknown>>
+  materials?: Material[]
+}
 
 const WorkOrdersPage: React.FC = () => {
   const { t, i18n } = useTranslation()
@@ -1949,6 +1960,30 @@ const WorkOrdersPage: React.FC = () => {
   const isFormPage = isCreatePage || isEditPage
   const leaveWorkOrderFormPage = useLeaveFormTab(WORK_ORDER_LIST_PATH)
   const formPageInitRef = useRef(false)
+
+  useEffect(() => {
+    if (!isFormPage) return undefined
+    const title = t(
+      isCreatePage
+        ? 'app.kuaizhizao.menu.production-execution.work-orders.new'
+        : 'app.kuaizhizao.menu.production-execution.work-orders.edit',
+    )
+    const sp = new URLSearchParams(location.search || '')
+    sp.delete('_refresh')
+    const cleanSearch = sp.toString()
+    const tabKey = location.pathname + (cleanSearch ? `?${cleanSearch}` : '')
+    setCustomPageTitle(location.pathname, title)
+    setCustomPageTitle(tabKey, title)
+    window.dispatchEvent(
+      new CustomEvent('riveredge:update-tab-title', {
+        detail: { key: tabKey, path: location.pathname, title },
+      }),
+    )
+    return () => {
+      removeCustomPageTitle(location.pathname)
+      removeCustomPageTitle(tabKey)
+    }
+  }, [isFormPage, isCreatePage, location.pathname, location.search, t])
   const actionRef = useRef<ActionType>(null)
   const tableSearchFormRef = useRef<any>(null)
   const tableSearchParamsRef = useRef<Record<string, any> | undefined>(undefined)
@@ -4281,6 +4316,106 @@ const WorkOrdersPage: React.FC = () => {
     await loadWorkOrderIntoForm(record)
   }
 
+  const applyWorkOrderCopyHandoff = useCallback(
+    (payload: WorkOrderCopyHandoffPayload) => {
+      const detail = payload.detail
+      setIsEdit(false)
+      setCurrentWorkOrder(null)
+      editInitialProcessRouteIdRef.current = null
+      setCreateWorkOrderMode('normal')
+      setProductionMode(String(detail.production_mode || 'MTS'))
+      setSelectedOperations(
+        (payload.operations || []).map((op: Record<string, unknown>, idx: number) => ({
+          operation_id: op.operation_id,
+          operation_code: op.operation_code || op.operationCode,
+          operation_name: op.operation_name || op.operationName,
+          sequence: Number(op.sequence ?? idx + 1) || idx + 1,
+          status: 'pending',
+          completed_quantity: 0,
+          has_reporting: false,
+          is_node_operation: op.is_node_operation ?? op.isNodeOperation ?? false,
+          reporting_type: op.reporting_type ?? op.reportingType ?? 'quantity',
+          over_report_mode: op.over_report_mode ?? op.overReportMode ?? 'none',
+          over_report_value: Number(op.over_report_value ?? op.overReportValue ?? 0) || 0,
+          workshop_id: op.workshop_id,
+          workshop_name: op.workshop_name,
+          work_center_id: op.work_center_id,
+          work_center_name: op.work_center_name,
+          standard_time: op.standard_time,
+          setup_time: op.setup_time,
+          remarks: op.remarks,
+        })),
+      )
+      const bomFromCopy = payload.bom_lines
+      if (Array.isArray(bomFromCopy) && bomFromCopy.length) {
+        setBomFormLines(
+          bomFromCopy.map((line, idx) => ({
+            key: `bom-copy-${line.material_id ?? idx}`,
+            material_id: Number(line.material_id),
+            material_code: String(line.material_code ?? ''),
+            material_name: String(line.material_name ?? ''),
+            material_spec: line.material_spec != null ? String(line.material_spec) : undefined,
+            warehouse_id: line.warehouse_id != null ? Number(line.warehouse_id) : undefined,
+            warehouse_name: line.warehouse_name != null ? String(line.warehouse_name) : undefined,
+            unit: line.unit != null ? String(line.unit) : undefined,
+            required_quantity: Number(line.required_quantity ?? 0) || 0,
+            issued_quantity: 0,
+            current_stock: line.current_stock != null ? Number(line.current_stock) : undefined,
+            batch_no: line.batch_no != null ? String(line.batch_no) : undefined,
+            bom_version: line.bom_version != null ? String(line.bom_version) : undefined,
+            line_remarks: line.line_remarks != null ? String(line.line_remarks) : undefined,
+          })),
+        )
+      } else {
+        setBomFormLines([])
+      }
+      const productMaterial = payload.materials?.[0] ?? null
+      setFormProductMaterial(productMaterial)
+      if (payload.materials?.length) mergeProductCache(payload.materials)
+      window.setTimeout(() => {
+        const mode = String(detail.production_mode || 'MTS')
+        formRef.current?.setFieldsValue({
+          name: detail.name,
+          product_id: detail.product_id,
+          product_code: detail.product_code,
+          product_name: detail.product_name,
+          quantity: productMaterial
+            ? Number(detail.quantity) || undefined
+            : resolveWorkOrderFormQuantity(detail as WorkOrder, 'quantity', productMaterial),
+          production_mode: mode,
+          variant_attributes:
+            detail.variant_attributes != null
+              ? typeof detail.variant_attributes === 'string'
+                ? detail.variant_attributes
+                : JSON.stringify(detail.variant_attributes, null, 2)
+              : undefined,
+          workshop_id: detail.workshop_id,
+          workshop_name: detail.workshop_name,
+          work_center_id: detail.work_center_id,
+          work_center_name: detail.work_center_name,
+          warehouse_id: detail.warehouse_id,
+          warehouse_name: detail.warehouse_name,
+          manufacturing_department_id: detail.manufacturing_department_id,
+          manufacturing_department_name: detail.manufacturing_department_name,
+          customer_id: detail.customer_id,
+          customer_name: detail.customer_name,
+          customer_order_no: detail.customer_order_no,
+          required_date: detail.required_date ? dayjs(String(detail.required_date)) : undefined,
+          product_bom_version: detail.product_bom_version,
+          priority: detail.priority,
+          planned_start_date: detail.planned_start_date ? dayjs(String(detail.planned_start_date)) : dayjs(),
+          planned_end_date: detail.planned_end_date ? dayjs(String(detail.planned_end_date)) : undefined,
+          allow_operation_jump: detail.allow_operation_jump ?? false,
+          process_route_id: detail.process_route_id ?? detail.processRouteId,
+          over_report_mode: detail.over_report_mode ?? detail.overReportMode ?? 'none',
+          over_report_value: Number(detail.over_report_value ?? detail.overReportValue ?? 0) || 0,
+          remarks: detail.remarks,
+        })
+      }, 100)
+    },
+    [mergeProductCache],
+  )
+
   useEffect(() => {
     if (!isFormPage) {
       formPageInitRef.current = false
@@ -4290,6 +4425,20 @@ const WorkOrdersPage: React.FC = () => {
     formPageInitRef.current = true
     if (isCreatePage) {
       initWorkOrderCreateForm()
+      const copyRaw = sessionStorage.getItem(WORK_ORDER_COPY_KEY)
+      if (copyRaw) {
+        sessionStorage.removeItem(WORK_ORDER_COPY_KEY)
+        try {
+          const parsed = JSON.parse(copyRaw) as WorkOrderCopyHandoffPayload
+          if (parsed?.type === 'copy' && parsed.detail) {
+            applyWorkOrderCopyHandoff(parsed)
+            return
+          }
+        } catch (error: unknown) {
+          messageApi.error(getApiErrorMessage(error, t('common.loadFailed')))
+          return
+        }
+      }
       const raw = sessionStorage.getItem(WORK_ORDER_FORECAST_PULL_KEY)
       if (raw) {
         sessionStorage.removeItem(WORK_ORDER_FORECAST_PULL_KEY)
@@ -4313,7 +4462,7 @@ const WorkOrdersPage: React.FC = () => {
     } else if (isEditPage && editRouteId) {
       void loadWorkOrderIntoForm({ id: editRouteId } as WorkOrder)
     }
-  }, [isCreatePage, isEditPage, isFormPage, editRouteId])
+  }, [isCreatePage, isEditPage, isFormPage, editRouteId, applyWorkOrderCopyHandoff, messageApi, t])
 
   const handleCopySelectedWorkOrder = async () => {
     const source = selectedWorkOrdersForBatch.length === 1 ? selectedWorkOrdersForBatch[0] : null
@@ -4323,74 +4472,21 @@ const WorkOrdersPage: React.FC = () => {
     }
     try {
       const detail = await workOrderApi.get(String(source.id))
-      setIsEdit(false)
-      setCurrentWorkOrder(null)
-      editInitialProcessRouteIdRef.current = null
-      setCreateWorkOrderMode('normal')
-      setProductionMode(detail.production_mode || 'MTS')
-      setModalVisible(true)
       const operations = await workOrderApi.getOperations(String(source.id))
-      setSelectedOperations(
-        (operations || []).map((op: any) => ({
-          operation_id: op.operation_id,
-          operation_code: op.operation_code || op.operationCode,
-          operation_name: op.operation_name || op.operationName,
-          sequence: op.sequence ?? 0,
-          status: 'pending',
-          completed_quantity: 0,
-          has_reporting: false,
-          is_node_operation: op.is_node_operation ?? op.isNodeOperation ?? false,
-          reporting_type: op.reporting_type ?? op.reportingType ?? 'quantity',
-          over_report_mode: op.over_report_mode ?? op.overReportMode ?? 'none',
-          over_report_value: Number(op.over_report_value ?? op.overReportValue ?? 0) || 0,
-          workshop_id: op.workshop_id,
-          workshop_name: op.workshop_name,
-          work_center_id: op.work_center_id,
-          work_center_name: op.work_center_name,
-          standard_time: op.standard_time,
-          setup_time: op.setup_time,
-          remarks: op.remarks,
-        })),
-      )
-      let productMaterial: Material | null = null
+      let materials: Material[] = []
       if (detail.product_id) {
-        const mats = await resolveMaterialFormReference(KUAIZHIZAO_DOC_HOST.workOrder, [detail.product_id])
-        productMaterial = mats[0] ?? null
-        setFormProductMaterial(productMaterial)
-        if (productMaterial) mergeProductCache([productMaterial])
-      } else {
-        setFormProductMaterial(null)
+        materials = await resolveMaterialFormReference(KUAIZHIZAO_DOC_HOST.workOrder, [detail.product_id])
       }
-      window.setTimeout(() => {
-        const mode = detail.production_mode || 'MTS'
-        formRef.current?.setFieldsValue({
-          name: detail.name,
-          product_id: detail.product_id,
-          product_code: detail.product_code,
-          product_name: detail.product_name,
-          quantity: productMaterial
-            ? (Number(detail.quantity) || undefined)
-            : resolveWorkOrderFormQuantity(detail, 'quantity', productMaterial),
-          production_mode: mode,
-          variant_attributes: detail.variant_attributes != null
-            ? (typeof detail.variant_attributes === 'string'
-              ? detail.variant_attributes
-              : JSON.stringify(detail.variant_attributes, null, 2))
-            : undefined,
-          workshop_id: detail.workshop_id,
-          workshop_name: detail.workshop_name,
-          work_center_id: detail.work_center_id,
-          work_center_name: detail.work_center_name,
-          priority: detail.priority,
-          planned_start_date: detail.planned_start_date ? dayjs(detail.planned_start_date) : dayjs(),
-          planned_end_date: detail.planned_end_date ? dayjs(detail.planned_end_date) : undefined,
-          allow_operation_jump: detail.allow_operation_jump ?? false,
-          process_route_id: (detail as any).process_route_id ?? (detail as any).processRouteId,
-          over_report_mode: (detail as any).over_report_mode ?? (detail as any).overReportMode ?? 'none',
-          over_report_value: Number((detail as any).over_report_value ?? (detail as any).overReportValue ?? 0) || 0,
-          remarks: detail.remarks,
-        })
-      }, 100)
+      const bomFromDetail = (detail as { bom_lines?: Array<Record<string, unknown>> }).bom_lines
+      const payload: WorkOrderCopyHandoffPayload = {
+        type: 'copy',
+        detail: detail as unknown as Record<string, unknown>,
+        operations: (operations || []) as Array<Record<string, unknown>>,
+        bom_lines: Array.isArray(bomFromDetail) ? bomFromDetail : undefined,
+        materials,
+      }
+      sessionStorage.setItem(WORK_ORDER_COPY_KEY, JSON.stringify(payload))
+      navigate(`${WORK_ORDER_LIST_PATH}/new`)
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t('common.loadFailed')))
     }
@@ -11743,7 +11839,10 @@ const WorkOrdersPage: React.FC = () => {
       </FormModalTemplate>
 
       {!isFormPage ? (
-        <FormModalTemplate {...workOrderMainFormModalProps} open={modalVisible}>
+        <FormModalTemplate
+          {...workOrderMainFormModalProps}
+          open={modalVisible && createWorkOrderMode === 'peer_group'}
+        >
           {workOrderMainModalChildren}
         </FormModalTemplate>
       ) : null}

@@ -307,7 +307,6 @@ async def create_work_order(
 async def preview_work_order_bom_lines(
     body: WorkOrderBomLinePreviewRequest,
     tenant_id: int = Depends(get_current_tenant),
-    _: None = Depends(require_kuaizhizao_work_order_access("read")),
 ) -> List[WorkOrderBomLineResponse]:
     from apps.kuaizhizao.services.work_order_bom_line_service import WorkOrderBomLineService
 
