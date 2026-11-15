@@ -111,6 +111,9 @@ const OutboundSalesOrderPullEntryPage: React.FC = () => {
   const requireShipmentNoticeBeforeDelivery = Boolean(
     businessConfig?.parameters?.sales?.require_shipment_notice_before_delivery,
   );
+  const allowNegativeInventory = Boolean(
+    businessConfig?.parameters?.warehouse?.allow_negative_inventory,
+  );
   const operatorHook = useOutboundOperatorSelect();
   const trackingFlags = useWarehouseTrackingFlags();
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
@@ -329,6 +332,7 @@ const OutboundSalesOrderPullEntryPage: React.FC = () => {
                 loading={batchLoadingSoItemId === soId}
                 disabled={!(whId > 0)}
                 materialLabel={materialLabel}
+                allowManualWithoutStock={allowNegativeInventory && !opts.length}
               />
             </span>
           );
@@ -606,7 +610,11 @@ const OutboundSalesOrderPullEntryPage: React.FC = () => {
           },
           qty,
         );
-        if (!isValidOutboundBatchAllocations(allocs, opts, qty)) {
+        if (
+          !isValidOutboundBatchAllocations(allocs, opts, qty, {
+            allowManualWithoutStock: allowNegativeInventory && !opts.length,
+          })
+        ) {
           messageApi.error(
             t('app.kuaizhizao.warehouseOutbound.confirm.batchAllocationRequired', {
               material: materialLabel,

@@ -531,17 +531,27 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             raise NotFoundError(f"销售出库单不存在: {delivery_id}")
 
         status = str(getattr(delivery, "status", "") or "").strip()
-        source_allowed = status in self._SD_ELIGIBLE_STATUSES and Decimal(
-            str(delivery.total_amount or 0)
-        ) > 0
-        preview_items = await self._build_preview_items_for_sales_delivery(tenant_id, delivery)
-        allowed, reason = self._derive_pull_capability(
-            source_allowed=source_allowed,
-            preview_items=preview_items,
-            not_allowed_reason="sales_invoice.pull_from_sales_delivery.not_allowed",
-            no_lines_reason="sales_invoice.pull_from_sales_delivery.no_lines",
-            already_pulled_reason="sales_invoice.pull_from_sales_delivery.already_pulled",
+        from apps.kuaizhizao.services.document_recognition import (
+            sales_delivery_direct_invoice_pull_block_reason,
         )
+
+        ledger_block = sales_delivery_direct_invoice_pull_block_reason(delivery)
+        source_allowed = (
+            status in self._SD_ELIGIBLE_STATUSES
+            and Decimal(str(delivery.total_amount or 0)) > 0
+            and ledger_block is None
+        )
+        preview_items = await self._build_preview_items_for_sales_delivery(tenant_id, delivery)
+        if ledger_block:
+            allowed, reason = False, ledger_block
+        else:
+            allowed, reason = self._derive_pull_capability(
+                source_allowed=source_allowed,
+                preview_items=preview_items,
+                not_allowed_reason="sales_invoice.pull_from_sales_delivery.not_allowed",
+                no_lines_reason="sales_invoice.pull_from_sales_delivery.no_lines",
+                already_pulled_reason="sales_invoice.pull_from_sales_delivery.already_pulled",
+            )
         code = str(delivery.delivery_code or delivery_id)
         pushable = float(preview_items[0]["max_push_quantity"]) if preview_items else 0.0
         price_type = DEFAULT_SALES_PRICE_TYPE
@@ -730,13 +740,21 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                 delivery,
                 pushed=pushed_map.get(did, Decimal("0")),
             )
-            allowed, reason = self._derive_pull_capability(
-                source_allowed=Decimal(str(delivery.total_amount or 0)) > 0,
-                preview_items=preview_items,
-                not_allowed_reason="sales_invoice.pull_from_sales_delivery.not_allowed",
-                no_lines_reason="sales_invoice.pull_from_sales_delivery.no_lines",
-                already_pulled_reason="sales_invoice.pull_from_sales_delivery.already_pulled",
+            from apps.kuaizhizao.services.document_recognition import (
+                sales_delivery_direct_invoice_pull_block_reason,
             )
+
+            ledger_block = sales_delivery_direct_invoice_pull_block_reason(delivery)
+            if ledger_block:
+                allowed, reason = False, ledger_block
+            else:
+                allowed, reason = self._derive_pull_capability(
+                    source_allowed=Decimal(str(delivery.total_amount or 0)) > 0,
+                    preview_items=preview_items,
+                    not_allowed_reason="sales_invoice.pull_from_sales_delivery.not_allowed",
+                    no_lines_reason="sales_invoice.pull_from_sales_delivery.no_lines",
+                    already_pulled_reason="sales_invoice.pull_from_sales_delivery.already_pulled",
+                )
             code = str(delivery.delivery_code or did)
             name = str(getattr(delivery, "customer_name", "") or "").strip()
             label = f"{code} - {name}" if name else code

@@ -1,4 +1,5 @@
 import type { Material } from '../../../../master-data/types/material';
+import { resolvePrimaryDefaultWarehouseFromMaterial } from '../../../../master-data/utils/materialDefaultWarehouse';
 import {
   storageAreaApi,
   storageLocationApi,
@@ -214,4 +215,42 @@ export function enrichPurchaseOrderItemsMaterial(
 
 export function getOutstandingPoItems(order: PurchaseOrder | null): PurchaseOrderItem[] {
   return (order?.items || []).filter((it) => getPoItemReceivableMax(it) > 0);
+}
+
+/** 采购入库行：显式行仓 → 订单行仓 → 物料默认仓 → 订单头仓 */
+export function resolvePurchaseReceiptLineWarehouse(
+  poItem: PurchaseOrderItem,
+  material: Material | undefined,
+  options?: {
+    explicitWarehouseId?: number | null;
+    headerWarehouseId?: number | null;
+  },
+): { warehouse_id?: number; warehouse_name?: string } {
+  const explicit = Number(options?.explicitWarehouseId ?? 0);
+  if (explicit > 0) {
+    return {
+      warehouse_id: explicit,
+      warehouse_name: String(poItem.warehouse_name ?? '').trim() || undefined,
+    };
+  }
+  const poLineWh = Number(
+    (poItem as { warehouse_id?: number; warehouseId?: number }).warehouse_id ??
+      (poItem as { warehouseId?: number }).warehouseId ??
+      0,
+  );
+  if (poLineWh > 0) {
+    return {
+      warehouse_id: poLineWh,
+      warehouse_name: String(poItem.warehouse_name ?? '').trim() || undefined,
+    };
+  }
+  const fromMaterial = resolvePrimaryDefaultWarehouseFromMaterial(material);
+  if (fromMaterial) {
+    return { warehouse_id: fromMaterial.id, warehouse_name: fromMaterial.name || undefined };
+  }
+  const headerWh = Number(options?.headerWarehouseId ?? 0);
+  if (headerWh > 0) {
+    return { warehouse_id: headerWh };
+  }
+  return {};
 }

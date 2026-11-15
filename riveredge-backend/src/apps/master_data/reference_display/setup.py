@@ -65,10 +65,12 @@ def _customer_display_row(entity: Any) -> dict[str, Any]:
     from apps.master_data.services.supply_chain_service import (
         _first_partner_address_row,
         _partner_addresses_for_response,
+        _partner_contacts_for_response,
     )
 
     contact = _partner_primary_contact_fields(entity)
     address_rows = _partner_addresses_for_response(entity)
+    contact_rows = _partner_contacts_for_response(entity)
     delivery = _first_partner_address_row(address_rows, "delivery")
     if delivery:
         if delivery.get("contact_name"):
@@ -100,6 +102,8 @@ def _customer_display_row(entity: Any) -> dict[str, Any]:
         default_currency_code=getattr(entity, "default_currency_code", None),
         default_exchange_rate=getattr(entity, "default_exchange_rate", None),
         revenue_recognition_override=getattr(entity, "revenue_recognition_override", None),
+        contacts=contact_rows or None,
+        addresses=address_rows or None,
     )
 
 

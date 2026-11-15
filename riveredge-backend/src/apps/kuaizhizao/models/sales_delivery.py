@@ -35,6 +35,8 @@ class SalesDelivery(BaseModel):
     
     customer_id = fields.IntField(description="客户ID")
     customer_name = fields.CharField(max_length=200, description="客户名称")
+    customer_contact = fields.CharField(max_length=100, null=True, description="客户联系人")
+    customer_phone = fields.CharField(max_length=50, null=True, description="客户电话")
     revenue_recognition = fields.CharField(
         max_length=32,
         default="on_shipment",

@@ -164,6 +164,20 @@ def describe_purchase_invoice_payable_auto_skip(strategy: str) -> str | None:
     return None
 
 
+def purchase_receipt_direct_invoice_pull_block_reason(doc: Any) -> str | None:
+    """月结对账立账的入库单不得从「采购入库→采购发票」直接取单，须先走往来对账单。"""
+    if payable_recognition_from_doc(doc) == "on_partner_statement":
+        return "purchase_invoice.pull_from_purchase_receipt.partner_statement_ledger"
+    return None
+
+
+def sales_delivery_direct_invoice_pull_block_reason(doc: Any) -> str | None:
+    """月结对账立账的出库单不得从「销售出库→销售发票」直接取单，须先走往来对账单。"""
+    if revenue_recognition_from_doc(doc) == "on_partner_statement":
+        return "sales_invoice.pull_from_sales_delivery.partner_statement_ledger"
+    return None
+
+
 async def resolve_payable_recognition_for_purchase_invoice(
     tenant_id: int,
     invoice: Any,

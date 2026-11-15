@@ -84,6 +84,25 @@ def _abs_money(value: Decimal | float | int | str) -> Decimal:
     return abs(_q_money(value))
 
 
+def _statement_line_sort_key(ln: Dict[str, Any]) -> Tuple[Any, str, int]:
+    """对账单明细排序键；未立账源单行可能在查询服务内已去掉 sort_date。"""
+    sd = ln.get("sort_date")
+    if sd is None:
+        raw = ln.get("date")
+        if isinstance(raw, str) and raw:
+            sd = raw[:10]
+        elif isinstance(raw, (date, datetime)):
+            sd = raw
+        else:
+            sd = ""
+    doc_type = str(ln.get("doc_type") or "")
+    try:
+        doc_id = int(ln.get("doc_id") or 0)
+    except (TypeError, ValueError):
+        doc_id = 0
+    return (sd, doc_type, doc_id)
+
+
 def _line_doc_amount(ln: Dict[str, Any]) -> Decimal:
     if ln.get("doc_amount") is not None:
         return _abs_money(ln["doc_amount"])
@@ -451,7 +470,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                     "doc_id": p.id,
                     "doc_amount": float(amt),
                 })
-        lines.sort(key=lambda x: (x["sort_date"], x["doc_type"], x.get("doc_id", 0)))
+        lines.sort(key=_statement_line_sort_key)
         for ln in lines:
             ln.pop("sort_date", None)
         return lines
@@ -589,7 +608,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                     "doc_id": p.id,
                     "doc_amount": float(amt),
                 })
-        lines.sort(key=lambda x: (x["sort_date"], x["doc_type"], x.get("doc_id", 0)))
+        lines.sort(key=_statement_line_sort_key)
         lines = await self._order_lines_by_settlement_hierarchy(
             tenant_id, partner_type, lines
         )

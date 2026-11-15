@@ -1589,7 +1589,7 @@ class ReportingService(AppBaseService[ReportingRecord]):
             # 根据报工类型验证数据（核心功能，新增）
             reporting_type = work_order_operation.reporting_type or "quantity"
 
-            # 跳转门禁：最近一道 allow_jump=False 的前序关闸；前序全开则可直接报
+            # 跳转门禁：唯一认工单头 allow_operation_jump
             from apps.kuaizhizao.services.operation_jump_rules import (
                 validate_reporting_respects_jump_gates,
             )
@@ -1642,6 +1642,7 @@ class ReportingService(AppBaseService[ReportingRecord]):
                 work_order_operation=work_order_operation,
                 reporting_type=reporting_type,
                 reported_quantity=reported_quantity_dec,
+                work_order=work_order,
             )
 
             # 工时合法性：允许为空/0（按标准工时×数量推导）；不允许负数

@@ -103,8 +103,9 @@ interface Operation {
   allowJump?: boolean;
 }
 
-const effectiveAllowJump = (workOrder: WorkOrder | null, operation?: Operation | null) =>
-  !!workOrder?.allow_operation_jump || !!operation?.allow_jump || !!operation?.allowJump;
+/** 跳转唯一控制源：工单头 allow_operation_jump */
+const effectiveAllowJump = (workOrder: WorkOrder | null) =>
+  !!workOrder?.allow_operation_jump;
 
 /**
  * 报工管理 - 工位机触屏模式页面
@@ -206,25 +207,10 @@ const ReportingKioskPage: React.FC = () => {
   };
 
   /**
-   * 检查工序跳转规则
+   * 检查工序跳转规则（唯一认工单头 allow_operation_jump）
    */
   const checkJumpRule = async (operation: Operation, allOperations: Operation[], workOrder: WorkOrder) => {
-    const allowJump = effectiveAllowJump(workOrder, operation);
-    const nodePreds = allOperations.filter(
-      (op: any) =>
-        op.sequence! < operation.sequence! &&
-        (op.is_node_operation || op.isNodeOperation)
-    );
-    const blockedNode = nodePreds.find(
-      (op: any) => Number(op.qualified_quantity ?? op.qualifiedQuantity ?? 0) <= 0
-    );
-    if (allowJump && blockedNode) {
-      setJumpRuleError(
-        `节点工序不可跳过：请先完成前序节点工序「${blockedNode.operation_name}」（须有报工产出）`
-      );
-      return;
-    }
-    if (allowJump) {
+    if (effectiveAllowJump(workOrder)) {
       setJumpRuleError('');
       return;
     }
@@ -564,11 +550,8 @@ const ReportingKioskPage: React.FC = () => {
                       {operation.status === 'completed' && (
                         <Tag color="success">已完成</Tag>
                       )}
-                      {currentWorkOrder && effectiveAllowJump(currentWorkOrder, operation) && (
+                      {currentWorkOrder && effectiveAllowJump(currentWorkOrder) && (
                         <Tag color="warning">可跳转</Tag>
-                      )}
-                      {(operation.is_node_operation || operation.isNodeOperation) && (
-                        <Tag color="processing">节点</Tag>
                       )}
                     </Space>
                   </TouchChip>

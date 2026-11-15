@@ -2871,10 +2871,8 @@ const DemandComputationPage: React.FC = () => {
             render: (v) => (v ? formatBusinessDateOnly(String(v)) : '-'),
           },
           { title: t('app.kuaizhizao.demandComputation.colDemandCode'), dataIndex: 'demand_code', width: 148, ellipsis: true },
-          { title: t('app.kuaizhizao.purchaseOrder.col.materialCode'), dataIndex: 'material_code', width: 120, ellipsis: true },
+          buildPullQueryMaterialIdentityColumn<PullDemandPlanMrpLine>(t),
           { title: t('app.kuaizhizao.demandComputation.pull.colBomVersion'), dataIndex: 'bom_version', width: 88, ellipsis: true },
-          { title: t('app.kuaizhizao.purchaseOrder.col.materialName'), dataIndex: 'material_name', width: 140, ellipsis: true },
-          { title: t('app.kuaizhizao.purchaseOrder.col.spec'), dataIndex: 'material_spec', width: 120, ellipsis: true },
           { title: t('app.kuaizhizao.demandComputation.pull.colWarehouse'), dataIndex: 'warehouse_name', width: 100, ellipsis: true },
           {
             title: t('app.kuaizhizao.warehouseOutbound.pull.colOrderQty'),

@@ -150,6 +150,28 @@ from infra.services.business_config_service import BusinessConfigService
 from infra.models.user import User
 
 
+def _apply_other_inbound_line_serial_storage(item_data: Any, item_dict: Dict[str, Any]) -> None:
+    """将明细序列号写入 item_dict（JSON 存库）。"""
+    if "serial_numbers" not in item_dict and not hasattr(item_data, "serial_numbers"):
+        return
+    raw = item_dict.get("serial_numbers")
+    if raw is None:
+        raw = getattr(item_data, "serial_numbers", None)
+    if raw is None:
+        item_dict.pop("serial_numbers", None)
+        return
+    serials = _parse_serial_numbers(raw)
+    item_dict["serial_numbers"] = json.dumps(serials) if serials else None
+
+
+def _other_inbound_item_response(item: OtherInboundItem) -> OtherInboundItemResponse:
+    resp = OtherInboundItemResponse.model_validate(item)
+    serials = _parse_serial_numbers(getattr(item, "serial_numbers", None)) or None
+    if serials == resp.serial_numbers:
+        return resp
+    return resp.model_copy(update={"serial_numbers": serials})
+
+
 def _parse_serial_numbers(serial_numbers: Any) -> List[str]:
     """标准化序列号输入（list/json-string）。"""
     if serial_numbers is None:
@@ -1166,6 +1188,42 @@ async def _sum_returned_qty_by_delivery_item_ids(
     return totals
 
 
+async def _sum_returned_aux_qty_by_delivery_item_ids(
+    tenant_id: int,
+    delivery_item_ids: List[int],
+) -> Dict[int, float]:
+    """按销售出库明细统计已退货副数量（含草稿/待退货，占用可退余量）。"""
+    if not delivery_item_ids:
+        return {}
+    return_items = await SalesReturnItem.filter(
+        tenant_id=tenant_id,
+        sales_delivery_item_id__in=list(delivery_item_ids),
+    ).all()
+    if not return_items:
+        return {}
+    return_ids = list({int(ri.return_id) for ri in return_items if ri.return_id})
+    active_return_ids: set[int] = set()
+    if return_ids:
+        returns = await SalesReturn.filter(
+            tenant_id=tenant_id,
+            id__in=return_ids,
+            deleted_at__isnull=True,
+        ).all()
+        active_return_ids = {int(r.id) for r in returns}
+    totals: Dict[int, float] = {}
+    for ri in return_items:
+        if int(ri.return_id) not in active_return_ids:
+            continue
+        item_id = int(ri.sales_delivery_item_id or 0)
+        if item_id <= 0:
+            continue
+        aux = getattr(ri, "aux_quantity", None)
+        if aux is None:
+            continue
+        totals[item_id] = totals.get(item_id, 0.0) + float(aux)
+    return totals
+
+
 def _optional_positive_int(value: Any) -> Optional[int]:
     try:
         parsed = int(value)
@@ -1176,7 +1234,10 @@ def _optional_positive_int(value: Any) -> Optional[int]:
 
 from apps.kuaizhizao.utils.purchase_return_qty import (
     confirmed_returned_qty_by_purchase_order_item_ids,
+    received_aux_qty_by_purchase_order_item_ids,
     replenish_return_qty_by_purchase_order_item_ids,
+    returned_aux_qty_by_purchase_order_item_ids,
+    returned_aux_qty_by_purchase_receipt_item_ids,
     returned_qty_by_purchase_order_item_ids,
     returned_qty_by_purchase_receipt_item_ids,
 )
@@ -1242,6 +1303,88 @@ async def returned_qty_by_sales_order_item_ids(
         if item_id <= 0:
             continue
         result[item_id] = result.get(item_id, 0.0) + float(ri.return_quantity or 0)
+    return result
+
+
+async def returned_aux_qty_by_sales_order_item_ids(
+    tenant_id: int,
+    sales_order_item_ids: List[int],
+) -> Dict[int, float]:
+    """按销售订单行统计已退货副数量（含待退货，占用可退余量）。"""
+    result: Dict[int, float] = {int(i): 0.0 for i in sales_order_item_ids}
+    if not sales_order_item_ids:
+        return result
+    return_items = await SalesReturnItem.filter(
+        tenant_id=tenant_id,
+        sales_order_item_id__in=list(result.keys()),
+    ).all()
+    if not return_items:
+        return result
+    return_ids = list({int(ri.return_id) for ri in return_items if ri.return_id})
+    active_return_ids: set[int] = set()
+    if return_ids:
+        returns = await SalesReturn.filter(
+            tenant_id=tenant_id,
+            id__in=return_ids,
+            deleted_at__isnull=True,
+        ).all()
+        active_return_ids = {int(r.id) for r in returns}
+    for ri in return_items:
+        if int(ri.return_id) not in active_return_ids:
+            continue
+        item_id = int(ri.sales_order_item_id or 0)
+        if item_id <= 0:
+            continue
+        aux = getattr(ri, "aux_quantity", None)
+        if aux is None:
+            continue
+        result[item_id] = result.get(item_id, 0.0) + float(aux)
+    return result
+
+
+async def delivered_aux_qty_by_sales_order_item_ids(
+    tenant_id: int,
+    sales_order_item_ids: List[int],
+) -> Dict[int, float]:
+    """按销售订单行汇总已完成出库明细副数量（退货开口 suggested 辅量真源）。"""
+    result: Dict[int, float] = {int(i): 0.0 for i in sales_order_item_ids}
+    if not sales_order_item_ids:
+        return result
+    from apps.kuaizhizao.models.sales_delivery import SalesDelivery
+    from apps.kuaizhizao.models.sales_delivery_item import SalesDeliveryItem
+    from apps.kuaizhizao.utils.sales_order_push_qty import CLOSED_DELIVERY_STATUSES
+
+    item_rows = await SalesDeliveryItem.filter(
+        tenant_id=tenant_id,
+        sales_order_item_id__in=list(result.keys()),
+    ).values("delivery_id", "sales_order_item_id", "aux_quantity")
+    if not item_rows:
+        return result
+    delivery_ids = sorted({int(r["delivery_id"]) for r in item_rows if r.get("delivery_id")})
+    closed_ids: set[int] = set()
+    if delivery_ids:
+        delivery_rows = await SalesDelivery.filter(
+            tenant_id=tenant_id,
+            id__in=delivery_ids,
+            deleted_at__isnull=True,
+        ).values("id", "status")
+        for row in delivery_rows:
+            status = str(row.get("status") or "").strip()
+            if status in CLOSED_DELIVERY_STATUSES:
+                did = int(row.get("id") or 0)
+                if did > 0:
+                    closed_ids.add(did)
+    for row in item_rows:
+        did = int(row.get("delivery_id") or 0)
+        if did not in closed_ids:
+            continue
+        so_item_id = int(row.get("sales_order_item_id") or 0)
+        if so_item_id <= 0:
+            continue
+        aux = row.get("aux_quantity")
+        if aux is None:
+            continue
+        result[so_item_id] = result.get(so_item_id, 0.0) + float(aux)
     return result
 
 
@@ -1660,6 +1803,93 @@ async def occupied_purchase_receipt_qty_by_po_item_ids(
     return occupied_by_po_item
 
 
+async def occupied_purchase_receipt_aux_qty_by_po_item_ids(
+    tenant_id: int,
+    order_ids: List[int],
+) -> dict[int, Decimal]:
+    """采购订单行被未完成入库单占用的副数量（规则与 occupied_purchase_receipt_qty_by_po_item_ids 一致）。"""
+    from apps.kuaizhizao.models.purchase_order import PurchaseOrderItem
+    from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+    from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
+
+    if not order_ids:
+        return {}
+
+    po_item_ids = [
+        int(x)
+        for x in await PurchaseOrderItem.filter(
+            tenant_id=tenant_id,
+            order_id__in=order_ids,
+        ).values_list("id", flat=True)
+    ]
+    if not po_item_ids:
+        return {}
+
+    receipt_id_set: set[int] = set()
+    header_rows = await PurchaseReceipt.filter(
+        tenant_id=tenant_id,
+        purchase_order_id__in=order_ids,
+        deleted_at__isnull=True,
+    ).values("id", "status")
+    item_linked_rows = await PurchaseReceiptItem.filter(
+        tenant_id=tenant_id,
+        purchase_order_item_id__in=po_item_ids,
+    ).values_list("receipt_id", flat=True)
+    receipt_id_set.update(int(x) for x in item_linked_rows if x is not None)
+
+    status_by_receipt_id: dict[int, str] = {}
+    for row in header_rows:
+        rid = row.get("id")
+        if rid is None:
+            continue
+        receipt_id_set.add(int(rid))
+        status_by_receipt_id[int(rid)] = str(row.get("status") or "").strip()
+
+    missing_ids = receipt_id_set - set(status_by_receipt_id)
+    if missing_ids:
+        extra_rows = await PurchaseReceipt.filter(
+            tenant_id=tenant_id,
+            id__in=list(missing_ids),
+            deleted_at__isnull=True,
+        ).values("id", "status")
+        for row in extra_rows:
+            rid = row.get("id")
+            if rid is None:
+                continue
+            status_by_receipt_id[int(rid)] = str(row.get("status") or "").strip()
+
+    occupying_receipt_ids: List[int] = []
+    for rid in receipt_id_set:
+        status = status_by_receipt_id.get(rid, "")
+        if status in _PURCHASE_RECEIPT_VOID_STATUSES:
+            continue
+        if status in _PURCHASE_RECEIPT_CONFIRMED_STATUSES:
+            continue
+        occupying_receipt_ids.append(rid)
+
+    if not occupying_receipt_ids:
+        return {}
+
+    occupied_by_po_item: dict[int, Decimal] = {}
+    item_rows = await PurchaseReceiptItem.filter(
+        tenant_id=tenant_id,
+        receipt_id__in=occupying_receipt_ids,
+        purchase_order_item_id__in=po_item_ids,
+    ).values("purchase_order_item_id", "aux_quantity")
+    for row in item_rows:
+        po_item_id = int(row.get("purchase_order_item_id") or 0)
+        if po_item_id <= 0:
+            continue
+        aux = row.get("aux_quantity")
+        if aux is None:
+            continue
+        qty = Decimal(str(aux))
+        if qty <= 0:
+            continue
+        occupied_by_po_item[po_item_id] = occupied_by_po_item.get(po_item_id, Decimal("0")) + qty
+    return occupied_by_po_item
+
+
 _SALES_DELIVERY_VOID_STATUSES = frozenset(
     {"已取消", "cancelled", "CANCELLED", "已作废", "作废", "void", "VOID"}
 )
@@ -1706,6 +1936,50 @@ async def occupied_purchase_receipt_qty_by_notice_item_ids(
     return occupied
 
 
+async def occupied_purchase_receipt_aux_qty_by_notice_item_ids(
+    tenant_id: int,
+    notice_item_ids: List[int],
+) -> dict[int, Decimal]:
+    """收货通知行被未作废采购入库占用的副数量。"""
+    from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+    from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
+
+    selected_ids = [int(v) for v in notice_item_ids if v is not None]
+    if not selected_ids:
+        return {}
+    item_rows = await PurchaseReceiptItem.filter(
+        tenant_id=tenant_id,
+        receipt_notice_item_id__in=selected_ids,
+    ).values("receipt_id", "receipt_notice_item_id", "aux_quantity")
+    receipt_ids = sorted({int(row["receipt_id"]) for row in item_rows if row.get("receipt_id")})
+    if not receipt_ids:
+        return {}
+    status_rows = await PurchaseReceipt.filter(
+        tenant_id=tenant_id,
+        id__in=receipt_ids,
+        deleted_at__isnull=True,
+    ).values("id", "status")
+    occupying_ids = {
+        int(row["id"])
+        for row in status_rows
+        if str(row.get("status") or "").strip() not in _PURCHASE_RECEIPT_VOID_STATUSES
+    }
+    occupied: dict[int, Decimal] = {}
+    for row in item_rows:
+        notice_item_id = int(row.get("receipt_notice_item_id") or 0)
+        receipt_id = int(row.get("receipt_id") or 0)
+        if notice_item_id <= 0 or receipt_id not in occupying_ids:
+            continue
+        aux = row.get("aux_quantity")
+        if aux is None:
+            continue
+        qty = Decimal(str(aux))
+        if qty <= 0:
+            continue
+        occupied[notice_item_id] = occupied.get(notice_item_id, Decimal("0")) + qty
+    return occupied
+
+
 async def occupied_sales_delivery_qty_by_notice_item_ids(
     tenant_id: int,
     notice_item_ids: List[int],
@@ -1741,6 +2015,47 @@ async def occupied_sales_delivery_qty_by_notice_item_ids(
         if notice_item_id <= 0 or delivery_id not in occupying_ids:
             continue
         qty = Decimal(str(row.get("delivery_quantity") or 0))
+        if qty <= 0:
+            continue
+        occupied[notice_item_id] = occupied.get(notice_item_id, Decimal("0")) + qty
+    return occupied
+
+
+async def occupied_sales_delivery_aux_qty_by_notice_item_ids(
+    tenant_id: int,
+    notice_item_ids: List[int],
+) -> dict[int, Decimal]:
+    """发货通知行被未作废销售出库占用的副数量。"""
+    from apps.kuaizhizao.models.sales_delivery import SalesDelivery
+    from apps.kuaizhizao.models.sales_delivery_item import SalesDeliveryItem
+
+    selected_ids = [int(v) for v in notice_item_ids if v is not None]
+    if not selected_ids:
+        return {}
+    item_rows = await SalesDeliveryItem.filter(
+        tenant_id=tenant_id,
+        shipment_notice_item_id__in=selected_ids,
+    ).values("delivery_id", "shipment_notice_item_id", "aux_quantity")
+    delivery_ids = sorted({int(row["delivery_id"]) for row in item_rows if row.get("delivery_id")})
+    if not delivery_ids:
+        return {}
+    status_rows = await SalesDelivery.filter(
+        tenant_id=tenant_id,
+        id__in=delivery_ids,
+        deleted_at__isnull=True,
+    ).values("id", "status")
+    occupying_ids = {
+        int(row["id"])
+        for row in status_rows
+        if str(row.get("status") or "").strip() not in _SALES_DELIVERY_VOID_STATUSES
+    }
+    occupied: dict[int, Decimal] = {}
+    for row in item_rows:
+        notice_item_id = int(row.get("shipment_notice_item_id") or 0)
+        delivery_id = int(row.get("delivery_id") or 0)
+        if notice_item_id <= 0 or delivery_id not in occupying_ids:
+            continue
+        qty = Decimal(str(row.get("aux_quantity") or 0))
         if qty <= 0:
             continue
         occupied[notice_item_id] = occupied.get(notice_item_id, Decimal("0")) + qty
@@ -8479,6 +8794,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 demand_type=demand_type,
                 customer_id=delivery_data.customer_id,
                 customer_name=delivery_data.customer_name,
+                customer_contact=getattr(delivery_data, "customer_contact", None),
+                customer_phone=getattr(delivery_data, "customer_phone", None),
                 revenue_recognition=delivery_revenue_recognition,
                 warehouse_id=delivery_data.warehouse_id,
                 warehouse_name=delivery_data.warehouse_name,
@@ -10123,6 +10440,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             demand_type="sales_order",  # 销售出库与需求关联功能增强
             customer_id=sales_order.customer_id,
             customer_name=sales_order.customer_name,
+            customer_contact=getattr(sales_order, "customer_contact", None),
+            customer_phone=getattr(sales_order, "customer_phone", None),
             revenue_recognition=getattr(sales_order, "revenue_recognition", None),
             warehouse_id=warehouse_id,
             warehouse_name=warehouse_name,
@@ -10171,9 +10490,13 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         from apps.kuaizhizao.models.sales_order_item import SalesOrderItem
         from apps.kuaizhizao.services.sales_order_service import SalesOrderService
         from apps.kuaizhizao.utils.pull_query_date_filter import apply_pull_query_document_date_filter
-        from apps.kuaizhizao.utils.sales_order_push_qty import batch_pushable_qty_by_order_item
+        from apps.kuaizhizao.utils.sales_order_push_qty import (
+            batch_pushable_aux_qty_by_order_item,
+            batch_pushable_qty_by_order_item,
+        )
         from apps.kuaizhizao.constants.price_type import normalize_price_type
         from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
+        from apps.kuaizhizao.utils.pull_open_line_quantity import apply_pull_open_aux_from_pushable_map
 
         so_query = SalesOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if sales_order_id is not None:
@@ -10197,6 +10520,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             tenant_id=tenant_id, sales_order_id__in=list(order_by_id.keys())
         ).all()
         pushable = await batch_pushable_qty_by_order_item(tenant_id, items)
+        pushable_aux = await batch_pushable_aux_qty_by_order_item(tenant_id, items)
         sales_order_service = SalesOrderService()
         kw = (keyword or "").strip().lower()
         lines: List[Dict[str, Any]] = []
@@ -10233,39 +10557,44 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     continue
             order_date = getattr(order, "order_date", None)
             document_date = str(order_date)[:10] if order_date else None
-            lines.append(
-                {
-                    "id": int(item.id),
-                    "sales_order_id": int(item.sales_order_id),
-                    "order_code": order.order_code,
-                    "customer_id": order.customer_id,
-                    "customer_name": order.customer_name,
-                    "material_id": item.material_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": item.material_unit or "件",
-                    "suggested_quantity": qty,
-                    "pushed_quantity": pushed,
-                    "remaining_quantity": remaining,
-                    "unit_price": float(item.unit_price or 0),
-                    "tax_rate": float(getattr(item, "tax_rate", 0) or 0),
-                    "price_type": normalize_price_type(getattr(order, "price_type", None)),
-                    "line_amount": float(
-                        stored_sales_line_amount(
-                            remaining,
-                            item.unit_price or 0,
-                            getattr(item, "tax_rate", 0) or 0,
-                            getattr(order, "price_type", None),
-                            is_gift=bool(getattr(item, "is_gift", False)),
-                        )
-                    ),
-                    "document_date": document_date,
-                    "order_date": document_date,
-                    "required_date": str(item.delivery_date) if getattr(item, "delivery_date", None) else None,
-                    "line_notes": line_notes or None,
-                }
+            aux_rem = pushable_aux.get(int(order.id), {}).get(int(item.id))
+            row: Dict[str, Any] = {
+                "id": int(item.id),
+                "sales_order_id": int(item.sales_order_id),
+                "order_code": order.order_code,
+                "customer_id": order.customer_id,
+                "customer_name": order.customer_name,
+                "material_id": item.material_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": item.material_unit or "件",
+                "unit_price": float(item.unit_price or 0),
+                "tax_rate": float(getattr(item, "tax_rate", 0) or 0),
+                "price_type": normalize_price_type(getattr(order, "price_type", None)),
+                "line_amount": float(
+                    stored_sales_line_amount(
+                        remaining,
+                        item.unit_price or 0,
+                        getattr(item, "tax_rate", 0) or 0,
+                        getattr(order, "price_type", None),
+                        is_gift=bool(getattr(item, "is_gift", False)),
+                    )
+                ),
+                "document_date": document_date,
+                "order_date": document_date,
+                "required_date": str(item.delivery_date) if getattr(item, "delivery_date", None) else None,
+                "line_notes": line_notes or None,
+            }
+            apply_pull_open_aux_from_pushable_map(
+                row,
+                item,
+                suggested_primary=qty,
+                pushed_primary=pushed,
+                remaining_primary=remaining,
+                pushable_aux=float(aux_rem) if aux_rem is not None else None,
             )
+            lines.append(row)
         lines.sort(
             key=lambda r: (
                 str(r.get("document_date") or ""),
@@ -10461,6 +10790,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     demand_type="sales_order",
                     customer_id=primary.customer_id,
                     customer_name=primary.customer_name,
+                    customer_contact=getattr(primary, "customer_contact", None),
+                    customer_phone=getattr(primary, "customer_phone", None),
                     revenue_recognition=getattr(primary, "revenue_recognition", None),
                     warehouse_id=header_wh_id,
                     warehouse_name=header_wh_name,
@@ -10590,6 +10921,11 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         occupied_by_item = await occupied_sales_delivery_qty_by_notice_item_ids(
             tenant_id, [int(item.id) for item in items]
         )
+        occupied_aux_by_item = await occupied_sales_delivery_aux_qty_by_notice_item_ids(
+            tenant_id, [int(item.id) for item in items]
+        )
+        from apps.kuaizhizao.utils.pull_open_line_quantity import enrich_pull_line_from_source_item
+
         consumed_statuses = {"已通知", "已出库"}
         kw = (keyword or "").strip().lower()
         lines: List[Dict[str, Any]] = []
@@ -10632,28 +10968,35 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 if so_id > 0
                 else DEFAULT_SALES_PRICE_TYPE
             )
-            lines.append(
-                {
-                    "id": int(item.id),
-                    "notice_id": int(item.notice_id),
-                    "notice_code": notice.notice_code,
-                    "sales_order_id": notice.sales_order_id,
-                    "sales_order_code": notice.sales_order_code,
-                    "customer_id": notice.customer_id,
-                    "customer_name": notice.customer_name,
-                    "material_id": item.material_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": item.material_unit or "件",
-                    "warehouse_id": line_wh_id,
-                    "warehouse_name": line_wh_name,
-                    "suggested_quantity": qty,
-                    "pushed_quantity": occupied,
-                    "remaining_quantity": remaining,
-                    "price_type": line_price_type,
-                }
+            row: Dict[str, Any] = {
+                "id": int(item.id),
+                "notice_id": int(item.notice_id),
+                "notice_code": notice.notice_code,
+                "sales_order_id": notice.sales_order_id,
+                "sales_order_code": notice.sales_order_code,
+                "customer_id": notice.customer_id,
+                "customer_name": notice.customer_name,
+                "material_id": item.material_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": item.material_unit or "件",
+                "warehouse_id": line_wh_id,
+                "warehouse_name": line_wh_name,
+                "price_type": line_price_type,
+            }
+            enrich_pull_line_from_source_item(
+                row,
+                item,
+                suggested_primary=qty,
+                pushed_primary=occupied,
+                remaining_primary=remaining,
+                occupied_aux_pushed=float(
+                    occupied_aux_by_item.get(int(item.id), Decimal("0"))
+                ),
+                line_fully_pushed=remaining <= 0 and occupied > 0,
             )
+            lines.append(row)
         lines.sort(
             key=lambda r: (
                 str(r.get("notice_code") or ""),
@@ -10874,6 +11217,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     demand_type="sales_order",
                     customer_id=primary.customer_id,
                     customer_name=primary.customer_name,
+                    customer_contact=getattr(primary, "customer_contact", None),
+                    customer_phone=getattr(primary, "customer_phone", None),
                     revenue_recognition=revenue_recognition,
                     warehouse_id=header_wh_id,
                     warehouse_name=header_wh_name,
@@ -12225,13 +12570,18 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     sales_order_code=sales_order.order_code,
                     customer_id=sales_order.customer_id,
                     customer_name=sales_order.customer_name,
+                    customer_contact=delivery_data.get("customer_contact")
+                    or getattr(sales_order, "customer_contact", None),
+                    customer_phone=delivery_data.get("customer_phone")
+                    or getattr(sales_order, "customer_phone", None),
                     warehouse_id=delivery_wh_id,
                     warehouse_name=delivery_wh_name,
                     delivery_time=resolve_business_datetime(delivery_data.get('delivery_time')),
                     items=delivery_items,
                     shipping_method=delivery_data.get('shipping_method'),
                     tracking_number=delivery_data.get('tracking_number'),
-                    shipping_address=delivery_data.get('shipping_address'),
+                    shipping_address=delivery_data.get('shipping_address')
+                    or getattr(sales_order, "shipping_address", None),
                     notes=delivery_data.get('notes')
                 )
                 
@@ -12809,6 +13159,10 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         occupied_by_item = await occupied_purchase_receipt_qty_by_po_item_ids(
             tenant_id, list(order_by_id.keys())
         )
+        occupied_aux_by_item = await occupied_purchase_receipt_aux_qty_by_po_item_ids(
+            tenant_id, list(order_by_id.keys())
+        )
+        from apps.kuaizhizao.utils.pull_open_line_quantity import enrich_pull_line_from_source_item
         from apps.master_data.services.material_service import (
             resolve_primary_default_warehouse_from_material,
         )
@@ -12874,30 +13228,35 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             line_wh_id, line_wh_name = default_wh_by_material.get(mid, (None, None))
             order_date = getattr(order, "order_date", None)
             document_date = str(order_date)[:10] if order_date else None
-            lines.append(
-                {
-                    "id": int(item.id),
-                    "order_id": int(item.order_id),
-                    "order_code": order.order_code,
-                    "supplier_id": order.supplier_id,
-                    "supplier_name": order.supplier_name,
-                    "buyer_name": buyer_name or None,
-                    "material_id": item.material_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": item.unit or "件",
-                    "suggested_quantity": qty,
-                    "pushed_quantity": max(0.0, qty - remaining),
-                    "remaining_quantity": remaining,
-                    "required_date": str(item.required_date) if item.required_date else None,
-                    "line_notes": line_notes or None,
-                    "document_date": document_date,
-                    "order_date": document_date,
-                    "warehouse_id": line_wh_id,
-                    "warehouse_name": line_wh_name,
-                }
+            pushed_primary = max(0.0, qty - remaining)
+            line: Dict[str, Any] = {
+                "id": int(item.id),
+                "order_id": int(item.order_id),
+                "order_code": order.order_code,
+                "supplier_id": order.supplier_id,
+                "supplier_name": order.supplier_name,
+                "buyer_name": buyer_name or None,
+                "material_id": item.material_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": item.unit or "件",
+                "required_date": str(item.required_date) if item.required_date else None,
+                "line_notes": line_notes or None,
+                "document_date": document_date,
+                "order_date": document_date,
+                "warehouse_id": line_wh_id,
+                "warehouse_name": line_wh_name,
+            }
+            enrich_pull_line_from_source_item(
+                line,
+                item,
+                suggested_primary=qty,
+                pushed_primary=pushed_primary,
+                remaining_primary=remaining,
+                occupied_aux_pushed=float(occupied_aux_by_item.get(int(item.id), 0)),
             )
+            lines.append(line)
         # 单据日期优先倒序，同日再按单号倒序（新单在前）
         lines.sort(
             key=lambda r: (
@@ -13184,6 +13543,11 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         occupied_by_item = await occupied_purchase_receipt_qty_by_notice_item_ids(
             tenant_id, [int(item.id) for item in items]
         )
+        occupied_aux_by_item = await occupied_purchase_receipt_aux_qty_by_notice_item_ids(
+            tenant_id, [int(item.id) for item in items]
+        )
+        from apps.kuaizhizao.utils.pull_open_line_quantity import enrich_pull_line_from_source_item
+
         consumed_statuses = {"已通知", "已入库"}
         kw = (keyword or "").strip().lower()
         lines: List[Dict[str, Any]] = []
@@ -13217,27 +13581,31 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     continue
             planned = getattr(notice, "planned_receipt_date", None)
             document_date = str(planned)[:10] if planned else None
-            lines.append(
-                {
-                    "id": int(item.id),
-                    "notice_id": int(item.notice_id),
-                    "notice_code": notice.notice_code,
-                    "document_date": document_date,
-                    "planned_receipt_date": document_date,
-                    "purchase_order_id": notice.purchase_order_id,
-                    "purchase_order_code": notice.purchase_order_code,
-                    "supplier_id": notice.supplier_id,
-                    "supplier_name": notice.supplier_name,
-                    "material_id": item.material_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": item.material_unit or "件",
-                    "suggested_quantity": qty,
-                    "pushed_quantity": occupied,
-                    "remaining_quantity": remaining,
-                }
+            line: Dict[str, Any] = {
+                "id": int(item.id),
+                "notice_id": int(item.notice_id),
+                "notice_code": notice.notice_code,
+                "document_date": document_date,
+                "planned_receipt_date": document_date,
+                "purchase_order_id": notice.purchase_order_id,
+                "purchase_order_code": notice.purchase_order_code,
+                "supplier_id": notice.supplier_id,
+                "supplier_name": notice.supplier_name,
+                "material_id": item.material_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": item.material_unit or "件",
+            }
+            enrich_pull_line_from_source_item(
+                line,
+                item,
+                suggested_primary=qty,
+                pushed_primary=occupied,
+                remaining_primary=remaining,
+                occupied_aux_pushed=float(occupied_aux_by_item.get(int(item.id), 0)),
             )
+            lines.append(line)
         lines.sort(key=lambda r: str(r.get("document_date") or ""), reverse=True)
         from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
 
@@ -16408,9 +16776,16 @@ class SalesReturnService(AppBaseService[SalesReturn]):
             tenant_id=tenant_id, sales_order_id__in=list(order_by_id.keys())
         ).all()
         await _hydrate_item_material_snapshot(tenant_id, items)
-        returned_by_item = await returned_qty_by_sales_order_item_ids(
-            tenant_id, [int(item.id) for item in items]
+        item_ids = [int(item.id) for item in items]
+        returned_by_item = await returned_qty_by_sales_order_item_ids(tenant_id, item_ids)
+        returned_aux_by_item = await returned_aux_qty_by_sales_order_item_ids(tenant_id, item_ids)
+        delivered_aux_by_item = await delivered_aux_qty_by_sales_order_item_ids(tenant_id, item_ids)
+        from apps.kuaizhizao.utils.pull_open_line_quantity import (
+            build_partial_push_aux_triplet,
+            merge_pull_open_line_qty_fields,
+            read_line_aux_pair,
         )
+
         kw = (keyword or "").strip().lower()
         lines: List[Dict[str, Any]] = []
         for item in items:
@@ -16437,24 +16812,44 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                 haystack = " ".join([material_code, material_name, material_spec]).lower()
                 if kw not in haystack:
                     continue
-            lines.append(
-                {
-                    "id": int(item.id),
-                    "sales_order_id": int(item.sales_order_id),
-                    "order_code": order.order_code,
-                    "customer_id": order.customer_id,
-                    "customer_name": order.customer_name,
-                    "material_id": item.material_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": item.material_unit or "个",
-                    "suggested_quantity": delivered,
-                    "pushed_quantity": pushed,
-                    "remaining_quantity": remaining,
-                    "required_date": str(item.required_date) if getattr(item, "required_date", None) else None,
-                }
-            )
+            line: Dict[str, Any] = {
+                "id": int(item.id),
+                "sales_order_id": int(item.sales_order_id),
+                "order_code": order.order_code,
+                "customer_id": order.customer_id,
+                "customer_name": order.customer_name,
+                "material_id": item.material_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": item.material_unit or "个",
+                "required_date": str(item.required_date) if getattr(item, "required_date", None) else None,
+            }
+            _, aux_unit = read_line_aux_pair(item)
+            aux_sug = delivered_aux_by_item.get(int(item.id))
+            if aux_unit and aux_sug and float(aux_sug) > 0:
+                aux_triplet = build_partial_push_aux_triplet(
+                    float(aux_sug),
+                    returned_aux_by_item.get(int(item.id), 0.0),
+                )
+                merge_pull_open_line_qty_fields(
+                    line,
+                    suggested_primary=delivered,
+                    pushed_primary=pushed,
+                    remaining_primary=remaining,
+                    suggested_aux=aux_triplet[0],
+                    pushed_aux=aux_triplet[1],
+                    remaining_aux=aux_triplet[2],
+                    aux_unit=aux_unit,
+                )
+            else:
+                merge_pull_open_line_qty_fields(
+                    line,
+                    suggested_primary=delivered,
+                    pushed_primary=pushed,
+                    remaining_primary=remaining,
+                )
+            lines.append(line)
         lines.sort(
             key=lambda r: (
                 str(r.get("order_code") or ""),
@@ -16704,9 +17099,11 @@ class SalesReturnService(AppBaseService[SalesReturn]):
             deleted_at__isnull=True,
         ).all()
         await _hydrate_item_material_snapshot(tenant_id, items)
-        returned_by_item = await _sum_returned_qty_by_delivery_item_ids(
-            tenant_id, [int(item.id) for item in items]
-        )
+        delivery_item_ids = [int(item.id) for item in items]
+        returned_by_item = await _sum_returned_qty_by_delivery_item_ids(tenant_id, delivery_item_ids)
+        returned_aux_by_item = await _sum_returned_aux_qty_by_delivery_item_ids(tenant_id, delivery_item_ids)
+        from apps.kuaizhizao.utils.pull_open_line_quantity import enrich_pull_line_from_source_item
+
         kw = (keyword or "").strip().lower()
         lines: List[Dict[str, Any]] = []
         for item in items:
@@ -16733,26 +17130,30 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                 haystack = " ".join([material_code, material_name, material_spec]).lower()
                 if kw not in haystack:
                     continue
-            lines.append(
-                {
-                    "id": int(item.id),
-                    "sales_delivery_id": int(item.delivery_id),
-                    "delivery_code": delivery.delivery_code,
-                    "sales_order_id": delivery.sales_order_id,
-                    "sales_order_code": delivery.sales_order_code,
-                    "customer_id": delivery.customer_id,
-                    "customer_name": delivery.customer_name,
-                    "material_id": item.material_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": item.material_unit or "个",
-                    "suggested_quantity": delivered,
-                    "pushed_quantity": pushed,
-                    "remaining_quantity": remaining,
-                    "required_date": sales_delivery_reference_date_str(delivery),
-                }
+            line: Dict[str, Any] = {
+                "id": int(item.id),
+                "sales_delivery_id": int(item.delivery_id),
+                "delivery_code": delivery.delivery_code,
+                "sales_order_id": delivery.sales_order_id,
+                "sales_order_code": delivery.sales_order_code,
+                "customer_id": delivery.customer_id,
+                "customer_name": delivery.customer_name,
+                "material_id": item.material_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": item.material_unit or "个",
+                "required_date": sales_delivery_reference_date_str(delivery),
+            }
+            enrich_pull_line_from_source_item(
+                line,
+                item,
+                suggested_primary=delivered,
+                pushed_primary=pushed,
+                remaining_primary=remaining,
+                occupied_aux_pushed=returned_aux_by_item.get(int(item.id), 0.0),
             )
+            lines.append(line)
         lines.sort(
             key=lambda r: (
                 str(r.get("delivery_code") or ""),
@@ -18962,9 +19363,13 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             receipt_id__in=list(receipt_by_id.keys()),
         ).all()
         await _hydrate_item_material_snapshot(tenant_id, items)
-        returned_by_item = await returned_qty_by_purchase_receipt_item_ids(
-            tenant_id, [int(item.id) for item in items]
+        receipt_item_ids = [int(item.id) for item in items]
+        returned_by_item = await returned_qty_by_purchase_receipt_item_ids(tenant_id, receipt_item_ids)
+        returned_aux_by_item = await returned_aux_qty_by_purchase_receipt_item_ids(
+            tenant_id, receipt_item_ids
         )
+        from apps.kuaizhizao.utils.pull_open_line_quantity import enrich_pull_line_from_source_item
+
         batch_mgmt_enabled = await _warehouse_batch_management_enabled(tenant_id)
         from apps.master_data.models.material import Material
 
@@ -19013,36 +19418,40 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             document_date = (
                 str(receipt.receipt_time or "")[:10] if receipt.receipt_time else None
             )
-            lines.append(
-                {
-                    "id": int(item.id),
-                    "purchase_receipt_id": int(item.receipt_id),
-                    "receipt_code": receipt.receipt_code,
-                    "purchase_order_id": receipt.purchase_order_id,
-                    "purchase_order_code": receipt.purchase_order_code,
-                    "supplier_id": receipt.supplier_id,
-                    "supplier_name": receipt.supplier_name,
-                    "warehouse_id": receipt.warehouse_id,
-                    "warehouse_name": receipt.warehouse_name,
-                    "material_id": item.material_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": item.material_unit or "个",
-                    "suggested_quantity": received,
-                    "pushed_quantity": pushed,
-                    "remaining_quantity": remaining,
-                    "suggested_batch_number": batch,
-                    "requires_batch_number": requires_batch,
-                    "required_date": document_date,
-                    "document_date": document_date,
-                    "location_id": int(item.location_id)
-                    if getattr(item, "location_id", None) is not None and int(item.location_id) > 0
-                    else None,
-                    "suggested_location_code": str(getattr(item, "location_code", None) or "").strip()
-                    or None,
-                }
+            line: Dict[str, Any] = {
+                "id": int(item.id),
+                "purchase_receipt_id": int(item.receipt_id),
+                "receipt_code": receipt.receipt_code,
+                "purchase_order_id": receipt.purchase_order_id,
+                "purchase_order_code": receipt.purchase_order_code,
+                "supplier_id": receipt.supplier_id,
+                "supplier_name": receipt.supplier_name,
+                "warehouse_id": receipt.warehouse_id,
+                "warehouse_name": receipt.warehouse_name,
+                "material_id": item.material_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": item.material_unit or "个",
+                "suggested_batch_number": batch,
+                "requires_batch_number": requires_batch,
+                "required_date": document_date,
+                "document_date": document_date,
+                "location_id": int(item.location_id)
+                if getattr(item, "location_id", None) is not None and int(item.location_id) > 0
+                else None,
+                "suggested_location_code": str(getattr(item, "location_code", None) or "").strip()
+                or None,
+            }
+            enrich_pull_line_from_source_item(
+                line,
+                item,
+                suggested_primary=received,
+                pushed_primary=pushed,
+                remaining_primary=remaining,
+                occupied_aux_pushed=returned_aux_by_item.get(int(item.id), 0.0),
             )
+            lines.append(line)
         lines.sort(
             key=lambda r: (
                 str(r.get("receipt_code") or ""),
@@ -19296,9 +19705,16 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
         items = await PurchaseOrderItem.filter(
             tenant_id=tenant_id, order_id__in=list(order_by_id.keys())
         ).all()
-        returned_by_item = await returned_qty_by_purchase_order_item_ids(
-            tenant_id, [int(item.id) for item in items]
+        po_item_ids = [int(item.id) for item in items]
+        returned_by_item = await returned_qty_by_purchase_order_item_ids(tenant_id, po_item_ids)
+        returned_aux_by_item = await returned_aux_qty_by_purchase_order_item_ids(tenant_id, po_item_ids)
+        received_aux_by_item = await received_aux_qty_by_purchase_order_item_ids(tenant_id, po_item_ids)
+        from apps.kuaizhizao.utils.pull_open_line_quantity import (
+            build_partial_push_aux_triplet,
+            merge_pull_open_line_qty_fields,
+            read_line_aux_pair,
         )
+
         kw = (keyword or "").strip().lower()
         candidate_items: List[PurchaseOrderItem] = []
         for item in items:
@@ -19393,31 +19809,51 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             line_wh_id, line_wh_name = default_wh_by_material.get(mid, (None, None))
             order_date = getattr(order, "order_date", None)
             document_date = str(order_date)[:10] if order_date else None
-            lines.append(
-                {
-                    "id": int(item.id),
-                    "order_id": int(item.order_id),
-                    "order_code": order.order_code,
-                    "document_date": document_date,
-                    "order_date": document_date,
-                    "supplier_id": order.supplier_id,
-                    "supplier_name": order.supplier_name,
-                    "material_id": item.material_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": item.unit or "件",
-                    "suggested_quantity": received,
-                    "pushed_quantity": pushed,
-                    "remaining_quantity": remaining,
-                    "required_date": str(item.required_date) if item.required_date else None,
-                    "requires_batch_number": requires_batch,
-                    "suggested_batch_number": suggested_batch,
-                    "available_batches": batch_options,
-                    "warehouse_id": line_wh_id,
-                    "warehouse_name": line_wh_name,
-                }
-            )
+            line: Dict[str, Any] = {
+                "id": int(item.id),
+                "order_id": int(item.order_id),
+                "order_code": order.order_code,
+                "document_date": document_date,
+                "order_date": document_date,
+                "supplier_id": order.supplier_id,
+                "supplier_name": order.supplier_name,
+                "material_id": item.material_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": item.unit or "件",
+                "required_date": str(item.required_date) if item.required_date else None,
+                "requires_batch_number": requires_batch,
+                "suggested_batch_number": suggested_batch,
+                "available_batches": batch_options,
+                "warehouse_id": line_wh_id,
+                "warehouse_name": line_wh_name,
+            }
+            _, aux_unit = read_line_aux_pair(item)
+            aux_sug = received_aux_by_item.get(int(item.id))
+            if aux_unit and aux_sug and float(aux_sug) > 0:
+                aux_triplet = build_partial_push_aux_triplet(
+                    float(aux_sug),
+                    returned_aux_by_item.get(int(item.id), 0.0),
+                )
+                merge_pull_open_line_qty_fields(
+                    line,
+                    suggested_primary=received,
+                    pushed_primary=pushed,
+                    remaining_primary=remaining,
+                    suggested_aux=aux_triplet[0],
+                    pushed_aux=aux_triplet[1],
+                    remaining_aux=aux_triplet[2],
+                    aux_unit=aux_unit,
+                )
+            else:
+                merge_pull_open_line_qty_fields(
+                    line,
+                    suggested_primary=received,
+                    pushed_primary=pushed,
+                    remaining_primary=remaining,
+                )
+            lines.append(line)
         lines.sort(key=lambda r: str(r.get("document_date") or ""), reverse=True)
         from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
 
@@ -20815,6 +21251,7 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                     scene="其他入库",
                     material_label=material_label,
                 )
+                _apply_other_inbound_line_serial_storage(item_data, item_dict)
                 oi_line_rows.append(
                     OtherInboundItem(
                         tenant_id=tenant_id,
@@ -20866,7 +21303,7 @@ class OtherInboundService(AppBaseService[OtherInbound]):
         response = OtherInboundWithItemsResponse.model_validate(inbound)
         milestones = await get_document_milestones(inbound.tenant_id, "other_inbound", inbound.id)
         response.lifecycle = get_other_inbound_lifecycle(inbound, milestones=milestones)
-        response.items = [OtherInboundItemResponse.model_validate(i) for i in items]
+        response.items = [_other_inbound_item_response(i) for i in items]
         await _enrich_other_doc_item_responses_ledger(
             tenant_id, response.items, quantity_attr="inbound_quantity"
         )
@@ -21086,6 +21523,7 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                         scene="其他入库",
                         material_label=material_label,
                     )
+                    _apply_other_inbound_line_serial_storage(item_data, item_dict)
                     oi_line_rows.append(
                         OtherInboundItem(
                             tenant_id=tenant_id,
@@ -21256,7 +21694,6 @@ class OtherInboundService(AppBaseService[OtherInbound]):
 
             assert_inbound_hub_capability(inbound, "confirm", receipt_type="other_inbound")
 
-            # OtherInboundItem 无 serial_numbers 字段，确认流程内用 dict 暂存行级序列号
             serial_nos_by_item_id: Dict[int, List[str]] = {}
 
             # 1. 更新确认数据
@@ -21330,6 +21767,11 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                     if count <= 0:
                         continue
                     preset_serials = serial_nos_by_item_id.get(int(item.id))
+                    if not preset_serials:
+                        db_serials = _parse_serial_numbers(getattr(item, "serial_numbers", None))
+                        if db_serials:
+                            preset_serials = db_serials
+                            serial_nos_by_item_id[int(item.id)] = db_serials
                     serial_source = (
                         SimpleNamespace(serial_numbers=preset_serials)
                         if preset_serials

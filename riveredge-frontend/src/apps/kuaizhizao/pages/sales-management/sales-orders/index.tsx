@@ -99,6 +99,13 @@ import {
 } from '../../../components/direct-push-bom-version/loadDirectPushBomMaterials';
 import { applyCustomerFormFields } from '../shared/applyCustomerFormFields';
 import {
+  SalesCustomerContactFormField,
+  SalesCustomerPartnerDetailBridge,
+  SalesCustomerPhoneFormField,
+  SalesCustomerShippingAddressFormField,
+} from '../shared/SalesCustomerContactAddressFormFields';
+import { useHydrateCustomerOnCreatePrefill } from '../../../../../utils/partnerFormPrefillHydration';
+import {
   partnerPaymentMethodSelectOptions,
   partnerSettlementTermsSelectOptions,
 } from '../../../../master-data/utils/partner-static-labels';
@@ -175,11 +182,16 @@ import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
   UNI_PULL_QUERY_MAX_FETCH_LIMIT,
+  buildDefaultPullOpenLineQtyColumns,
   isPullOpenLineSelectable,
   isPullableScope,
   pagePullCandidates,
   renderPullCapabilityTag,
   renderPullQueryDocStatus,
+  buildPullQueryMaterialIdentityColumn,
+  buildPullQueryPartnerDocumentColumn,
+  renderPullQueryOptionalDate,
+  renderPullQueryOptionalText,
   renderPullQueryReviewStatus,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
@@ -1418,6 +1430,17 @@ const SalesOrdersPage: React.FC = () => {
     location.state,
     orgRevenueRecognitionDefault,
   ]);
+
+  const { markCustomerHydrated } = useHydrateCustomerOnCreatePrefill({
+    enabled: isCreatePage,
+    formRef,
+    customerId:
+      createFormSeed?.customer_id != null ? Number(createFormSeed.customer_id) : undefined,
+    customerList: customers as unknown as Array<Record<string, unknown>>,
+    users,
+    orgRevenueRecognitionDefault,
+    hostResource: 'kuaizhizao:sales-order',
+  });
 
   useEffect(() => {
     if (isCreatePage && !salesNodeEnabled.sales_order) {
@@ -3411,69 +3434,39 @@ const SalesOrdersPage: React.FC = () => {
         title: t('components.uniPullQuery.documentDateColumn'),
         dataIndex: 'document_date',
         width: 112,
-        render: (_: unknown, record: QuotationSalesOrderPullLine) => {
-          const raw = record.document_date || record.quotation_date;
-          return raw ? formatBusinessDateOnly(String(raw)) : '-';
+        render: (_: unknown, record: QuotationSalesOrderPullLine) =>
+          renderPullQueryOptionalDate(
+            record.document_date || record.quotation_date,
+            (s) => formatBusinessDateOnly(s),
+          ),
+      },
+      buildPullQueryPartnerDocumentColumn<QuotationSalesOrderPullLine>(t, {
+        titleKey: 'app.kuaizhizao.quotation.colQuotationCode',
+        codeDataIndex: 'quotation_code',
+        partnerField: 'customer_name',
+      }),
+      buildPullQueryMaterialIdentityColumn<QuotationSalesOrderPullLine>(t),
+      ...buildDefaultPullOpenLineQtyColumns(t, {
+        keys: {
+          suggested: 'app.kuaizhizao.quotation.colQuoteQuantity',
+          pushed: 'app.kuaizhizao.purchaseOrder.pull.col.convertedQty',
         },
-      },
-      {
-        title: t('app.kuaizhizao.quotation.colQuotationCode'),
-        dataIndex: 'quotation_code',
-        width: 160,
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.salesOrder.customerName'),
-        dataIndex: 'customer_name',
-        width: 140,
-        ellipsis: true,
-        render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
-      },
-      {
-        title: t('app.kuaizhizao.quotation.colMaterialCode'),
-        dataIndex: 'material_code',
-        width: 128,
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.purchaseOrder.col.materialName'),
-        dataIndex: 'material_name',
-        width: 160,
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.purchaseOrder.col.spec'),
-        dataIndex: 'material_spec',
-        width: 140,
-        ellipsis: true,
-        render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
-      },
-      {
-        title: t('app.kuaizhizao.quotation.colQuoteQuantity'),
-        dataIndex: 'suggested_quantity',
-        width: 100,
-        align: 'right' as const,
-        render: (v: number) => formatQuantity(v),
-      },
-      {
-        title: t('app.kuaizhizao.purchaseOrder.pull.col.convertedQty'),
-        dataIndex: 'pushed_quantity',
-        width: 112,
-        align: 'right' as const,
-        render: (v: number) => formatQuantity(v),
-      },
+        includeRemaining: false,
+        widths: { suggested: 112, pushed: 112 },
+      }),
       {
         title: t('app.kuaizhizao.quotation.form.validUntil'),
         dataIndex: 'valid_until',
         width: 112,
-        render: (v: string | null | undefined) => (v ? formatBusinessDateOnly(String(v)) : '-'),
+        render: (v: string | null | undefined) =>
+          renderPullQueryOptionalDate(v, (s) => formatBusinessDateOnly(s)),
       },
       {
         title: t('app.kuaizhizao.purchaseOrder.form.lineNotes'),
         dataIndex: 'line_notes',
         width: 160,
         ellipsis: true,
-        render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
+        render: (v: string | null | undefined) => renderPullQueryOptionalText(v),
       },
     ],
     [t],
@@ -3503,32 +3496,16 @@ const SalesOrdersPage: React.FC = () => {
         title: t('components.uniPullQuery.documentDateColumn'),
         dataIndex: 'document_date',
         width: 112,
-        render: (_: unknown, record: SalesContractSalesOrderPullLine) => {
-          const raw = record.document_date || record.contract_date;
-          return raw ? formatBusinessDateOnly(String(raw)) : '-';
-        },
+        render: (_: unknown, record: SalesContractSalesOrderPullLine) =>
+          renderPullQueryOptionalDate(
+            record.document_date || record.contract_date,
+            (s) => formatBusinessDateOnly(s),
+          ),
       },
-      {
-        title: t('common.quantity'),
-        dataIndex: 'suggested_quantity',
-        width: 100,
-        align: 'right' as const,
-        render: (v: number) => formatQuantity(v),
-      },
-      {
-        title: t('app.kuaizhizao.salesOrder.colShippedQty'),
-        dataIndex: 'pushed_quantity',
-        width: 100,
-        align: 'right' as const,
-        render: (v: number) => formatQuantity(v),
-      },
-      {
-        title: t('app.kuaizhizao.salesOrder.colShippableQty'),
-        dataIndex: 'remaining_quantity',
-        width: 100,
-        align: 'right' as const,
-        render: (v: number) => formatQuantity(v),
-      },
+      ...buildDefaultPullOpenLineQtyColumns(t, {
+        includeRemaining: true,
+        widths: { suggested: 100, pushed: 100, remaining: 100 },
+      }),
       {
         title: t('app.kuaizhizao.purchaseRequisition.pull.convertStatus'),
         key: 'convert_status',
@@ -3569,18 +3546,16 @@ const SalesOrdersPage: React.FC = () => {
         title: t('components.uniPullQuery.documentDateColumn'),
         dataIndex: 'document_date',
         width: 112,
-        render: (_: unknown, record: SalesReviewSalesOrderPullLine) => {
-          const raw = record.document_date || record.delivery_date;
-          return raw ? formatBusinessDateOnly(String(raw)) : '-';
-        },
+        render: (_: unknown, record: SalesReviewSalesOrderPullLine) =>
+          renderPullQueryOptionalDate(
+            record.document_date || record.delivery_date,
+            (s) => formatBusinessDateOnly(s),
+          ),
       },
-      {
-        title: t('common.quantity'),
-        dataIndex: 'suggested_quantity',
-        width: 100,
-        align: 'right' as const,
-        render: (v: number) => formatQuantity(v),
-      },
+      ...buildDefaultPullOpenLineQtyColumns(t, {
+        includeRemaining: false,
+        widths: { suggested: 112 },
+      }),
       {
         title: t('app.kuaizhizao.purchaseRequisition.pull.convertStatus'),
         key: 'convert_status',
@@ -5353,6 +5328,11 @@ const SalesOrdersPage: React.FC = () => {
               onCustomersChange={setCustomers}
               modalZIndex={nestedElevatedPopupZIndex}
               onCustomerPick={(c) => {
+                if (!c) {
+                  markCustomerHydrated(null);
+                } else {
+                  markCustomerHydrated(Number((c as { id?: number }).id));
+                }
                 applyCustomerFormFields(formRef, c as Record<string, unknown> | null, {
                   users,
                   customerList: customers as unknown as Array<Record<string, unknown>>,
@@ -5534,43 +5514,44 @@ const SalesOrdersPage: React.FC = () => {
         </Col>
       </Row>
       {/* 与上行同为 5 个 flex=1 槽（4 道 gutter）；收货地址占第 4–5 格，避免 flex=2 少一列导致竖线错位 */}
-      <Row gutter={16} wrap={false}>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <DictionarySelect
-            dictionaryCode="SHIPPING_METHOD"
-            name="shipping_method"
-            label={t('app.kuaizhizao.salesOrder.shippingMethod')}
-            placeholder={t('app.kuaizhizao.salesOrder.selectShippingMethod')}
-            formRef={formRef}
-            hostResource="kuaizhizao:sales-order"
-            valueEqualsLabel={false}
-          />
-        </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <ProFormText
-            name="customer_contact"
-            label={salesCommonFormLabels.contact}
-            placeholder={t('app.kuaizhizao.salesOrder.contactPlaceholder')}
-          />
-        </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <ProFormText
-            name="customer_phone"
-            label={salesCommonFormLabels.phone}
-            placeholder={t('app.kuaizhizao.salesOrder.phonePlaceholder')}
-          />
-        </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <div style={{ width: 'calc(200% + 16px)' }}>
-            <ProFormText
-              name="shipping_address"
+      <SalesCustomerPartnerDetailBridge
+        customerList={customers as unknown as Array<Record<string, unknown>>}
+        hostResource="kuaizhizao:sales-order"
+      >
+        <Row gutter={16} wrap={false}>
+          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <DictionarySelect
+              dictionaryCode="SHIPPING_METHOD"
+              name="shipping_method"
+              label={t('app.kuaizhizao.salesOrder.shippingMethod')}
+              placeholder={t('app.kuaizhizao.salesOrder.selectShippingMethod')}
+              formRef={formRef}
+              hostResource="kuaizhizao:sales-order"
+              valueEqualsLabel={false}
+            />
+          </Col>
+          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <SalesCustomerContactFormField
+              formRef={formRef}
+              label={salesCommonFormLabels.contact}
+              placeholder={t('app.kuaizhizao.salesOrder.contactPlaceholder')}
+            />
+          </Col>
+          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <SalesCustomerPhoneFormField
+              label={salesCommonFormLabels.phone}
+              placeholder={t('app.kuaizhizao.salesOrder.phonePlaceholder')}
+            />
+          </Col>
+          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <SalesCustomerShippingAddressFormField
               label={t('app.kuaizhizao.salesOrder.shippingAddress')}
               placeholder={t('app.kuaizhizao.salesOrder.shippingAddressPlaceholder')}
             />
-          </div>
-        </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-      </Row>
+          </Col>
+          <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
+        </Row>
+      </SalesCustomerPartnerDetailBridge>
           </div>
           <CustomFieldsFormSection
             customFields={salesOrderFormCustomFields}

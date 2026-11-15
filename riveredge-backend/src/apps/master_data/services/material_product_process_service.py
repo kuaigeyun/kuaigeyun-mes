@@ -107,8 +107,8 @@ def _convert_route_row_times_to_seconds(row: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _line_to_operation_payload(line: ProductProcessLineSchema, allow_jump: bool) -> Dict[str, Any]:
-    # 行开关（节点工序）打开 = 允许跳转；关闭 = 关闸
-    sw = bool(allow_jump) and bool(line.is_node_operation)
+    # 跳转唯一控制源在头（产品工艺/路线/工单）；行仅镜像头开关，节点工序不再关闸
+    sw = bool(allow_jump)
     row: Dict[str, Any] = {
         "uuid": line.operation_uuid,
         "code": line.code,
@@ -117,8 +117,8 @@ def _line_to_operation_payload(line: ProductProcessLineSchema, allow_jump: bool)
         "reportingType": line.reporting_type or "quantity",
         "allow_jump": sw,
         "allowJump": sw,
-        "is_node_operation": sw,
-        "isNodeOperation": sw,
+        "is_node_operation": False,
+        "isNodeOperation": False,
     }
     if line.operation_id is not None:
         row["operation_id"] = line.operation_id

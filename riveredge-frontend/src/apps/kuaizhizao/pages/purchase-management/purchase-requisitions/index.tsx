@@ -50,9 +50,11 @@ import {
 import { buildUniPushMenuItems, buildUniPushToolbarDisabledReason, UniPushToolbarButton } from '../../../../../components/uni-push';
 import {
   UniPullQueryModal,
+  buildDefaultPullOpenLineQtyColumns,
   isPullableScope,
   renderPullCapabilityTag,
   useUniPullQuery,
+  buildPullQueryMaterialIdentityColumn,
 } from '../../../../../components/uni-pull-query';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import { SourceDocumentCode } from '../../../../../components/linked-document-code/SourceDocumentCode';
@@ -1300,18 +1302,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
         width: 168,
         ellipsis: true,
       },
-      {
-        title: t('app.kuaizhizao.salesOrder.materialName'),
-        dataIndex: 'material_name',
-        ellipsis: true,
-        render: (_, record) => (
-          <MaterialStackedCell
-            material_name={record.material_name}
-            material_code={record.material_code}
-            material_spec={record.material_spec}
-          />
-        ),
-      },
+      buildPullQueryMaterialIdentityColumn<PullDemandComputationCandidate>(t),
       {
         title: t('components.uniPullQuery.documentDateColumn'),
         dataIndex: 'document_date',
@@ -1329,27 +1320,10 @@ const PurchaseRequisitionsPage: React.FC = () => {
         align: 'center',
         render: (v) => renderDemandBusinessModeMarkerTag(t, v),
       },
-      {
-        title: t('common.quantity'),
-        dataIndex: 'suggested_quantity',
-        width: 100,
-        align: 'right',
-        render: (v) => formatQuantity(v),
-      },
-      {
-        title: t('app.kuaizhizao.salesOrder.colShippedQty'),
-        dataIndex: 'pushed_quantity',
-        width: 100,
-        align: 'right',
-        render: (v) => formatQuantity(v),
-      },
-      {
-        title: t('app.kuaizhizao.salesOrder.colShippableQty'),
-        dataIndex: 'remaining_quantity',
-        width: 100,
-        align: 'right',
-        render: (v) => formatQuantity(v),
-      },
+      ...buildDefaultPullOpenLineQtyColumns(t, {
+        includeRemaining: true,
+        widths: { suggested: 100, pushed: 100, remaining: 100 },
+      }),
       {
         title: t('app.kuaizhizao.purchaseRequisition.col.requiredDate'),
         dataIndex: 'required_date',

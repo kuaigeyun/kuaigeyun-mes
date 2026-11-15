@@ -951,26 +951,33 @@ class SalesReviewService(AppBaseService):
                 if getattr(review, "delivery_date", None)
                 else None
             )
-            lines.append(
-                {
-                    "id": int(item.id),
-                    "sales_review_id": int(review.id),
-                    "review_code": review.review_code,
-                    "review_status": review.status,
-                    "document_date": delivery_date,
-                    "delivery_date": delivery_date,
-                    "customer_name": getattr(review, "customer_name", None),
-                    "material_id": item.material_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": item.material_unit or "件",
-                    "suggested_quantity": qty,
-                    "pushed_quantity": pushed,
-                    "remaining_quantity": remaining,
-                    "can_push": can_push,
-                }
+            from apps.kuaizhizao.utils.pull_open_line_quantity import enrich_pull_line_from_source_item
+
+            row: Dict[str, Any] = {
+                "id": int(item.id),
+                "sales_review_id": int(review.id),
+                "review_code": review.review_code,
+                "review_status": review.status,
+                "document_date": delivery_date,
+                "delivery_date": delivery_date,
+                "customer_name": getattr(review, "customer_name", None),
+                "material_id": item.material_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": item.material_unit or "件",
+                "can_push": can_push,
+            }
+            enrich_pull_line_from_source_item(
+                row,
+                item,
+                suggested_primary=qty,
+                pushed_primary=pushed,
+                remaining_primary=remaining,
+                already_pushed=not can_push,
+                push_allowed=can_push,
             )
+            lines.append(row)
         lines.sort(
             key=lambda r: (
                 str(r.get("review_code") or ""),

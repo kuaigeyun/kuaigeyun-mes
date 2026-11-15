@@ -1,4 +1,4 @@
-"""工序跳转关闸：按前序 allow_jump 找最近关闸道。"""
+"""工序跳转关闸：唯一认工单头 allow_operation_jump。"""
 
 from decimal import Decimal
 from types import SimpleNamespace
@@ -15,11 +15,11 @@ from apps.kuaizhizao.services.operation_jump_rules import (
 from infra.exceptions.exceptions import BusinessLogicError
 
 
-def _op(seq: int, *, allow_jump: bool, name: str = "", transfer: str = "0", status: str = "pending"):
+def _op(seq: int, *, name: str = "", transfer: str = "0", status: str = "pending"):
     return SimpleNamespace(
         id=seq,
         sequence=seq,
-        allow_jump=allow_jump,
+        allow_jump=False,
         operation_name=name or f"OP{seq}",
         deleted_at=None,
         status=status,
@@ -29,37 +29,28 @@ def _op(seq: int, *, allow_jump: bool, name: str = "", transfer: str = "0", stat
     )
 
 
-def test_all_prior_jump_open_no_gate():
-    preds = [_op(i, allow_jump=True) for i in range(1, 9)]
-    assert find_nearest_jump_gate(preds) is None
+def _wo(*, allow_operation_jump: bool):
+    return SimpleNamespace(id=1, allow_operation_jump=allow_operation_jump, quantity=Decimal("100"))
 
 
-def test_nearest_closed_gate_wins():
-    preds = [
-        _op(1, allow_jump=True),
-        _op(2, allow_jump=True),
-        _op(3, allow_jump=True),
-        _op(4, allow_jump=False, name="关闸4"),
-        _op(5, allow_jump=True),
-    ]
-    gate = find_nearest_jump_gate(preds)
-    assert gate is not None
-    assert gate.sequence == 4
-    assert gate.operation_name == "关闸4"
+def test_jump_open_no_gate():
+    preds = [_op(i) for i in range(1, 9)]
+    assert find_nearest_jump_gate(preds, allow_operation_jump=True) is None
 
 
-def test_sequential_all_closed_uses_adjacent():
-    preds = [_op(i, allow_jump=False) for i in range(1, 5)]
-    gate = find_nearest_jump_gate(preds)
+def test_jump_closed_uses_adjacent():
+    preds = [_op(i) for i in range(1, 5)]
+    gate = find_nearest_jump_gate(preds, allow_operation_jump=False)
     assert gate is not None
     assert gate.sequence == 4
 
 
 @pytest.mark.asyncio
-async def test_start_blocked_when_gate_has_no_transfer():
-    current = _op(5, allow_jump=True)
-    gate = _op(4, allow_jump=False, name="关闸4", transfer="0")
-    ordered = [_op(1, allow_jump=True), _op(2, allow_jump=True), _op(3, allow_jump=True), gate, current]
+async def test_start_blocked_when_sequential_and_no_transfer():
+    current = _op(5)
+    gate = _op(4, name="关闸4", transfer="0")
+    ordered = [_op(1), _op(2), _op(3), gate, current]
+    wo = _wo(allow_operation_jump=False)
 
     with patch(
         "apps.kuaizhizao.services.operation_jump_rules.qualified_transfer_quantity_async",
@@ -67,22 +58,26 @@ async def test_start_blocked_when_gate_has_no_transfer():
     ):
         with pytest.raises(BusinessLogicError, match="关闸4"):
             await validate_start_respects_jump_gates(
-                1, 1, current, ordered_operations=ordered
+                1, 1, current, work_order=wo, ordered_operations=ordered
             )
 
 
 @pytest.mark.asyncio
-async def test_start_ok_when_all_prior_open():
-    current = _op(9, allow_jump=False)
-    ordered = [_op(i, allow_jump=True) for i in range(1, 9)] + [current]
-    await validate_start_respects_jump_gates(1, 1, current, ordered_operations=ordered)
+async def test_start_ok_when_wo_allows_jump():
+    current = _op(9)
+    ordered = [_op(i) for i in range(1, 9)] + [current]
+    wo = _wo(allow_operation_jump=True)
+    await validate_start_respects_jump_gates(
+        1, 1, current, work_order=wo, ordered_operations=ordered
+    )
 
 
 @pytest.mark.asyncio
-async def test_report_capped_by_gate_transfer():
-    current = _op(5, allow_jump=True)
-    gate = _op(4, allow_jump=False, name="关闸4", transfer="30")
-    ordered = [_op(1, allow_jump=True), _op(2, allow_jump=True), _op(3, allow_jump=True), gate, current]
+async def test_report_capped_when_sequential():
+    current = _op(5)
+    gate = _op(4, name="关闸4", transfer="30")
+    ordered = [_op(1), _op(2), _op(3), gate, current]
+    wo = _wo(allow_operation_jump=False)
 
     with patch(
         "apps.kuaizhizao.services.operation_jump_rules.qualified_transfer_quantity_async",
@@ -95,61 +90,32 @@ async def test_report_capped_by_gate_transfer():
                 current,
                 reporting_type="quantity",
                 reported_quantity=Decimal("40"),
+                work_order=wo,
                 ordered_operations=ordered,
             )
 
 
 @pytest.mark.asyncio
-async def test_report_free_when_all_prior_open():
-    current = _op(9, allow_jump=False)
-    ordered = [_op(i, allow_jump=True) for i in range(1, 9)] + [current]
+async def test_report_free_when_wo_allows_jump():
+    current = _op(9)
+    ordered = [_op(i) for i in range(1, 9)] + [current]
+    wo = _wo(allow_operation_jump=True)
     await validate_reporting_respects_jump_gates(
         1,
         1,
         current,
         reporting_type="quantity",
         reported_quantity=Decimal("100"),
+        work_order=wo,
         ordered_operations=ordered,
     )
 
 
 @pytest.mark.asyncio
-async def test_incoming_uses_gate_not_adjacent_when_skipped():
-    """1～3 开跳转、4 关 → 第 6 道转入取 4，而非紧邻 5。"""
-    current = _op(6, allow_jump=True)
-    gate = _op(4, allow_jump=False, name="关闸4")
-    op5 = _op(5, allow_jump=True)
-    ordered = [
-        _op(1, allow_jump=True),
-        _op(2, allow_jump=True),
-        _op(3, allow_jump=True),
-        gate,
-        op5,
-        current,
-    ]
-    wo = SimpleNamespace(id=1, quantity=Decimal("100"))
-
-    with patch(
-        "apps.kuaizhizao.services.operation_jump_rules.qualified_transfer_quantity_async",
-        new=AsyncMock(return_value=Decimal("25")),
-    ) as transfer_mock:
-        incoming = await resolve_material_incoming_qty(
-            1,
-            wo,
-            current,
-            plan_qty=Decimal("100"),
-            adjacent_prev_transfer=Decimal("99"),  # 紧邻 5 的转入，不应采用
-            ordered_operations=ordered,
-        )
-    assert incoming == Decimal("25")
-    assert transfer_mock.await_args.args[2].sequence == 4
-
-
-@pytest.mark.asyncio
-async def test_incoming_plan_when_all_prior_open():
-    current = _op(9, allow_jump=False)
-    ordered = [_op(i, allow_jump=True) for i in range(1, 9)] + [current]
-    wo = SimpleNamespace(id=1, quantity=Decimal("100"), over_report_mode="none", over_report_value=0)
+async def test_incoming_plan_when_wo_allows_jump():
+    current = _op(9)
+    ordered = [_op(i) for i in range(1, 9)] + [current]
+    wo = _wo(allow_operation_jump=True)
 
     with patch(
         "apps.kuaizhizao.services.over_report_rules.first_operation_material_incoming",
@@ -164,3 +130,19 @@ async def test_incoming_plan_when_all_prior_open():
             ordered_operations=ordered,
         )
     assert incoming == Decimal("100")
+
+
+@pytest.mark.asyncio
+async def test_incoming_adjacent_when_sequential():
+    current = _op(6)
+    ordered = [_op(i) for i in range(1, 6)] + [current]
+    wo = _wo(allow_operation_jump=False)
+    incoming = await resolve_material_incoming_qty(
+        1,
+        wo,
+        current,
+        plan_qty=Decimal("100"),
+        adjacent_prev_transfer=Decimal("25"),
+        ordered_operations=ordered,
+    )
+    assert incoming == Decimal("25")

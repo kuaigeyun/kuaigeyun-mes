@@ -86,6 +86,7 @@ import {
   applySupplierFormFields,
   resolveOrgPayableDefaultFromBusinessConfig,
 } from '../shared/applySupplierFormFields';
+import { useHydrateSupplierOnCreatePrefill } from '../../../../../utils/partnerFormPrefillHydration';
 import {
   DEFAULT_PURCHASE_PRICE_TYPE,
   DEFAULT_PURCHASE_TAX_RATE_PERCENT,
@@ -133,6 +134,8 @@ import {
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
+  buildDefaultPullOpenLineQtyColumns,
+  buildPullQueryMaterialIdentityColumn,
   isPullOpenLineSelectable,
   isPullRequisitionOpenLineSelectable,
   isPullableScope,
@@ -3075,6 +3078,18 @@ const PurchaseOrdersPage: React.FC = () => {
     orgPayableRecognitionDefault,
   ]);
 
+  const { markSupplierHydrated } = useHydrateSupplierOnCreatePrefill({
+    enabled: isCreatePage,
+    formRef,
+    supplierId:
+      createFormSeed?.supplier_id != null ? Number(createFormSeed.supplier_id) : undefined,
+    supplierList: supplierList as Array<Record<string, unknown>>,
+    users,
+    orgPayableDefault: orgPayableRecognitionDefault,
+    defaultCurrency: defaultPurchaseOrderCurrency,
+    hostResource: KUAIZHIZAO_DOC_HOST.purchaseOrder,
+  });
+
   const handleEdit = (record: PurchaseOrder) => {
     if (!record.id) return;
     setDetailDrawerVisible(false);
@@ -3227,45 +3242,22 @@ const PurchaseOrdersPage: React.FC = () => {
         width: 160,
         ellipsis: true,
       },
-      {
-        title: t('app.kuaizhizao.purchaseOrder.pull.col.materialCode'),
-        dataIndex: 'material_code',
-        width: 128,
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.purchaseOrder.pull.col.materialName'),
-        dataIndex: 'material_name',
-        width: 160,
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.purchaseOrder.pull.col.materialSpec'),
-        dataIndex: 'material_spec',
-        width: 140,
-        ellipsis: true,
-        render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
-      },
-      {
-        title: t('app.kuaizhizao.purchaseOrder.pull.col.requestQty'),
-        dataIndex: 'suggested_quantity',
-        width: 100,
-        align: 'right' as const,
-        render: (v: number) => formatQuantity(v),
-      },
+      buildPullQueryMaterialIdentityColumn<PullPurchaseRequisitionCandidate>(t),
+      ...buildDefaultPullOpenLineQtyColumns(t, {
+        keys: {
+          suggested: 'app.kuaizhizao.purchaseOrder.pull.col.requestQty',
+          pushed: 'app.kuaizhizao.purchaseOrder.pull.col.convertedQty',
+          remaining: 'components.uniPullQuery.openLineQty.remaining',
+        },
+        includeRemaining: true,
+        widths: { suggested: 100, pushed: 112, remaining: 100 },
+      }),
       {
         title: t('app.kuaizhizao.purchaseOrder.pull.col.currentStock'),
         dataIndex: 'current_stock',
         width: 112,
         align: 'right' as const,
         render: (v: number | undefined) => formatQuantity(Number(v ?? 0)),
-      },
-      {
-        title: t('app.kuaizhizao.purchaseOrder.pull.col.convertedQty'),
-        dataIndex: 'pushed_quantity',
-        width: 112,
-        align: 'right' as const,
-        render: (v: number) => formatQuantity(v),
       },
       {
         title: t('app.kuaizhizao.purchaseOrder.pull.col.lineDueDate'),
@@ -4319,6 +4311,11 @@ const PurchaseOrdersPage: React.FC = () => {
               style={{ width: '100%' }}
               onSuppliersChange={setSupplierList}
               onSupplierPick={(s) => {
+                if (!s) {
+                  markSupplierHydrated(null);
+                } else {
+                  markSupplierHydrated(Number((s as { id?: number }).id));
+                }
                 applySupplierFormFields(formRef, s as Record<string, unknown> | null, {
                   users,
                   supplierList: supplierList as unknown as Array<Record<string, unknown>>,

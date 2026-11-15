@@ -65,9 +65,14 @@ import {
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
+  buildDefaultPullOpenLineQtyColumns,
+  buildPullQueryMaterialIdentityColumn,
+  buildPullQueryPartnerDocumentColumn,
   isPullOpenLineSelectable,
   isPullableScope,
   renderPullCapabilityTag,
+  renderPullQueryOptionalDate,
+  renderPullQueryOptionalText,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
@@ -684,69 +689,39 @@ const SalesReviewsPage: React.FC = () => {
         title: t('components.uniPullQuery.documentDateColumn'),
         dataIndex: 'document_date',
         width: 112,
-        render: (_: unknown, record: QuotationSalesOrderPullLine) => {
-          const raw = record.document_date || record.quotation_date;
-          return raw ? formatBusinessDateOnly(String(raw)) : '-';
+        render: (_: unknown, record: QuotationSalesOrderPullLine) =>
+          renderPullQueryOptionalDate(
+            record.document_date || record.quotation_date,
+            (s) => formatBusinessDateOnly(s),
+          ),
+      },
+      buildPullQueryPartnerDocumentColumn<QuotationSalesOrderPullLine>(t, {
+        titleKey: 'app.kuaizhizao.quotation.colQuotationCode',
+        codeDataIndex: 'quotation_code',
+        partnerField: 'customer_name',
+      }),
+      buildPullQueryMaterialIdentityColumn<QuotationSalesOrderPullLine>(t),
+      ...buildDefaultPullOpenLineQtyColumns(t, {
+        keys: {
+          suggested: 'app.kuaizhizao.quotation.colQuoteQuantity',
+          pushed: 'app.kuaizhizao.purchaseOrder.pull.col.convertedQty',
         },
-      },
-      {
-        title: t('app.kuaizhizao.quotation.colQuotationCode'),
-        dataIndex: 'quotation_code',
-        width: 160,
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.salesOrder.customerName'),
-        dataIndex: 'customer_name',
-        width: 140,
-        ellipsis: true,
-        render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
-      },
-      {
-        title: t('app.kuaizhizao.quotation.colMaterialCode'),
-        dataIndex: 'material_code',
-        width: 128,
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.purchaseOrder.col.materialName'),
-        dataIndex: 'material_name',
-        width: 160,
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.purchaseOrder.col.spec'),
-        dataIndex: 'material_spec',
-        width: 140,
-        ellipsis: true,
-        render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
-      },
-      {
-        title: t('app.kuaizhizao.quotation.colQuoteQuantity'),
-        dataIndex: 'suggested_quantity',
-        width: 100,
-        align: 'right' as const,
-        render: (v: number) => formatQuantity(v),
-      },
-      {
-        title: t('app.kuaizhizao.purchaseOrder.pull.col.convertedQty'),
-        dataIndex: 'pushed_quantity',
-        width: 112,
-        align: 'right' as const,
-        render: (v: number) => formatQuantity(v),
-      },
+        includeRemaining: false,
+        widths: { suggested: 112, pushed: 112 },
+      }),
       {
         title: t('app.kuaizhizao.quotation.form.validUntil'),
         dataIndex: 'valid_until',
         width: 112,
-        render: (v: string | null | undefined) => (v ? formatBusinessDateOnly(String(v)) : '-'),
+        render: (v: string | null | undefined) =>
+          renderPullQueryOptionalDate(v, (s) => formatBusinessDateOnly(s)),
       },
       {
         title: t('app.kuaizhizao.purchaseOrder.form.lineNotes'),
         dataIndex: 'line_notes',
         width: 160,
         ellipsis: true,
-        render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
+        render: (v: string | null | undefined) => renderPullQueryOptionalText(v),
       },
     ],
     [t],

@@ -1436,6 +1436,15 @@ async def push_sales_order_to_work_order(
                     selected_item_remarks[int(k)] = str(v or "")
                 except Exception:
                     continue
+        selected_item_bom_expand_raw = payload.get("selected_item_bom_expand")
+        selected_item_bom_expand = None
+        if isinstance(selected_item_bom_expand_raw, dict):
+            selected_item_bom_expand = {}
+            for k, v in selected_item_bom_expand_raw.items():
+                try:
+                    selected_item_bom_expand[int(k)] = bool(v)
+                except Exception:
+                    continue
         result = await sales_order_service.push_sales_order_to_work_order(
             tenant_id=tenant_id,
             sales_order_id=sales_order_id,
@@ -1448,6 +1457,7 @@ async def push_sales_order_to_work_order(
             push_mode=payload.get("push_mode"),
             bom_version=payload.get("bom_version"),
             material_bom_versions=payload.get("material_bom_versions"),
+            selected_item_bom_expand=selected_item_bom_expand,
         )
         return result
     except NotFoundError as e:

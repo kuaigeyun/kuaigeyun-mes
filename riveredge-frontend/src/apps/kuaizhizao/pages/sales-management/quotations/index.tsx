@@ -257,6 +257,12 @@ import {
   quotationDownstreamPushPercent,
 } from '../shared/pushProgress';
 import { applyCustomerFormFields } from '../shared/applyCustomerFormFields';
+import {
+  SalesCustomerContactFormField,
+  SalesCustomerPartnerDetailBridge,
+  SalesCustomerPhoneFormField,
+  SalesCustomerShippingAddressFormField,
+} from '../shared/SalesCustomerContactAddressFormFields';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import { flattenDocumentDetailRows, resolveDetailTableViewMode } from '../../shared/detailTableFlatRows';
 import { resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
@@ -3653,58 +3659,66 @@ const QuotationsPage: React.FC = () => {
           </Row>
         </div>
         {/* 履约与商务：发货 / 联系 / 付款 / 币种 */}
-        <div className="document-form-untitled-group">
-          <Row gutter={16}>
-            <Col span={5}>
-              <DictionarySelect
-                dictionaryCode="SHIPPING_METHOD"
-                name="shipping_method"
-                label={t('app.kuaizhizao.salesOrder.shippingMethod')}
-                placeholder={t('app.kuaizhizao.quotation.form.selectShippingMethod')}
-                formRef={formRef}
-                simpleQuickCreate
-                quickCreatePopoverZIndex={quotationNestedElevatedPopupZIndex}
-              />
-            </Col>
-            <Col span={5}>
-              <ProFormText name="customer_contact" label={salesCommonFormLabels.contact} />
-            </Col>
-            <Col span={5}>
-              <ProFormText name="customer_phone" label={salesCommonFormLabels.phone} />
-            </Col>
-            <Col span={5}>
-              <DictionarySelect
-                dictionaryCode="PAYMENT_TERMS"
-                name="payment_terms"
-                label={t('app.kuaizhizao.salesOrder.paymentTerms')}
-                placeholder={t('app.kuaizhizao.quotation.form.selectPaymentTerms')}
-                formRef={formRef}
-                simpleQuickCreate
-                quickCreatePopoverZIndex={quotationNestedElevatedPopupZIndex}
-              />
-            </Col>
-            <Col span={4}>
-              <DictionarySelect
-                dictionaryCode="CURRENCY"
-                name="currency_code"
-                label={t('app.kuaizhizao.quotation.form.currency')}
-                placeholder={t('app.kuaizhizao.quotation.form.selectCurrency')}
-                formRef={formRef}
-                valueEqualsLabel={false}
-                quickCreatePopoverZIndex={quotationNestedElevatedPopupZIndex}
-              />
-            </Col>
-          </Row>
-          <Row gutter={16}>
-            <Col span={24}>
-              <ProFormText
-                name="shipping_address"
-                label={t('app.kuaizhizao.salesOrder.shippingAddress')}
-                placeholder={t('app.kuaizhizao.quotation.form.shippingAddressPlaceholder')}
-              />
-            </Col>
-          </Row>
-        </div>
+        <SalesCustomerPartnerDetailBridge
+          customerList={customerList as unknown as Array<Record<string, unknown>>}
+          hostResource="kuaizhizao:quotation"
+        >
+          <div className="document-form-untitled-group">
+            <Row gutter={16}>
+              <Col span={5}>
+                <DictionarySelect
+                  dictionaryCode="SHIPPING_METHOD"
+                  name="shipping_method"
+                  label={t('app.kuaizhizao.salesOrder.shippingMethod')}
+                  placeholder={t('app.kuaizhizao.quotation.form.selectShippingMethod')}
+                  formRef={formRef}
+                  simpleQuickCreate
+                  quickCreatePopoverZIndex={quotationNestedElevatedPopupZIndex}
+                />
+              </Col>
+              <Col span={5}>
+                <SalesCustomerContactFormField
+                  formRef={formRef}
+                  label={salesCommonFormLabels.contact}
+                />
+              </Col>
+              <Col span={5}>
+                <SalesCustomerPhoneFormField label={salesCommonFormLabels.phone} />
+              </Col>
+              <Col span={5}>
+                <DictionarySelect
+                  dictionaryCode="PAYMENT_TERMS"
+                  name="payment_terms"
+                  label={t('app.kuaizhizao.salesOrder.paymentTerms')}
+                  placeholder={t('app.kuaizhizao.quotation.form.selectPaymentTerms')}
+                  formRef={formRef}
+                  simpleQuickCreate
+                  quickCreatePopoverZIndex={quotationNestedElevatedPopupZIndex}
+                />
+              </Col>
+              <Col span={4}>
+                <DictionarySelect
+                  dictionaryCode="CURRENCY"
+                  name="currency_code"
+                  label={t('app.kuaizhizao.quotation.form.currency')}
+                  placeholder={t('app.kuaizhizao.quotation.form.selectCurrency')}
+                  formRef={formRef}
+                  valueEqualsLabel={false}
+                  quickCreatePopoverZIndex={quotationNestedElevatedPopupZIndex}
+                />
+              </Col>
+            </Row>
+            <Row gutter={16}>
+              <Col span={24}>
+                <SalesCustomerShippingAddressFormField
+                  wide
+                  label={t('app.kuaizhizao.salesOrder.shippingAddress')}
+                  placeholder={t('app.kuaizhizao.quotation.form.shippingAddressPlaceholder')}
+                />
+              </Col>
+            </Row>
+          </div>
+        </SalesCustomerPartnerDetailBridge>
         <CustomFieldsFormSection
           customFields={quotationFormCustomFields}
           customFieldValues={quotationFormCustomFieldValues}

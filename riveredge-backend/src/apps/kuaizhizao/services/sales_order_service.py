@@ -4973,6 +4973,7 @@ class SalesOrderService:
         push_mode: Optional[str] = None,
         bom_version: Optional[str] = None,
         material_bom_versions: Optional[Dict[Any, Any]] = None,
+        selected_item_bom_expand: Optional[Dict[int, bool]] = None,
     ) -> Dict[str, Any]:
         """
         直推销售订单到工单（跳过需求计算）。
@@ -5039,6 +5040,14 @@ class SalesOrderService:
                         work_center_by_item[item_id] = center_id
                 except Exception:
                     continue
+        bom_expand_by_item: Dict[int, bool] = {}
+        if isinstance(selected_item_bom_expand, dict):
+            for k, v in selected_item_bom_expand.items():
+                try:
+                    bom_expand_by_item[int(k)] = bool(v)
+                except Exception:
+                    continue
+
         work_center_name_by_id: Dict[int, str] = {}
         if work_center_by_item:
             center_ids = sorted(set(work_center_by_item.values()))
@@ -5107,6 +5116,8 @@ class SalesOrderService:
             work_center_id: Optional[int] = None,
             work_center_name: Optional[str] = None,
             line_remarks: Optional[str] = None,
+            *,
+            populate_bom_lines: bool = False,
         ):
             if qty <= 0:
                 return
@@ -5121,8 +5132,11 @@ class SalesOrderService:
                     "work_center_id": int(work_center_id) if work_center_id else None,
                     "work_center_name": work_center_name or None,
                     "remarks": None,
+                    "populate_bom_lines": bool(populate_bom_lines),
                 }
             wo_pool[key]["quantity"] += Decimal(str(qty))
+            if populate_bom_lines:
+                wo_pool[key]["populate_bom_lines"] = True
             if delivery_date and (
                 wo_pool[key]["earliest_delivery"] is None
                 or delivery_date < wo_pool[key]["earliest_delivery"]
@@ -5190,6 +5204,7 @@ class SalesOrderService:
                 version=root_version,
                 use_default=root_use_default if not root_version else False,
             )
+            expand_from_bom = bom_expand_by_item.get(item_id, True)
             material_row = await Material.get_or_none(
                 tenant_id=tenant_id, id=material_id, deleted_at__isnull=True
             )
@@ -5201,8 +5216,8 @@ class SalesOrderService:
                         material_id
                     )
                     skipped_non_make_products.append(label)
-            if bom and bom.bom_code:
-                # 有BOM：展开，成品+半成品（Make/Outsource/Configure）生成工单
+            if bom and bom.bom_code and expand_from_bom:
+                # 有BOM且勾选按BOM展开：成品+半成品（Make/Outsource/Configure）生成工单
                 if not skip_root_wo:
                     _add_to_pool(
                         it.material_id,
@@ -5213,6 +5228,7 @@ class SalesOrderService:
                         selected_work_center_id,
                         selected_work_center_name,
                         line_remarks=line_remarks,
+                        populate_bom_lines=True,
                     )
                     variant_attrs = getattr(it, "variant_attributes", None)
                     cfg_selections = getattr(it, "configurable_selections", None)
@@ -5249,7 +5265,7 @@ class SalesOrderService:
                                 selected_work_center_name,
                             )
             else:
-                # 无BOM：仅成品工单
+                # 无BOM或未勾选按BOM展开：仅本层工单（子件可在工单页手工维护）
                 if not skip_root_wo:
                     _add_to_pool(
                         it.material_id,
@@ -5260,6 +5276,7 @@ class SalesOrderService:
                         selected_work_center_id,
                         selected_work_center_name,
                         line_remarks=line_remarks,
+                        populate_bom_lines=expand_from_bom and bool(bom and bom.bom_code),
                     )
 
         for mid, sel_qty in selected_by_material.items():
@@ -5348,6 +5365,35 @@ class SalesOrderService:
                 relation_data=relation_data,
                 created_by=created_by,
             )
+            if info.get("populate_bom_lines"):
+                from apps.kuaizhizao.schemas.work_order import WorkOrderBomLineCreate
+                from apps.kuaizhizao.services.work_order_bom_line_service import (
+                    WorkOrderBomLineService,
+                )
+
+                product_ver = bom_snap.get("product_bom_version") or bom_snap.get("bom_version")
+                wo_bom_svc = WorkOrderBomLineService()
+                expanded = await wo_bom_svc.expand_bom_lines_for_form(
+                    tenant_id,
+                    product_id=int(info["material_id"]),
+                    quantity=qty_dec,
+                    product_bom_version=str(product_ver).strip() if product_ver else None,
+                    variant_attributes=None,
+                    configurable_selections=None,
+                )
+                if expanded:
+                    user_info = await work_order_service.get_user_info(created_by)
+                    bom_creates: List[WorkOrderBomLineCreate] = []
+                    for line in expanded:
+                        payload = line.model_dump(exclude={"id", "issued_quantity", "current_stock"})
+                        bom_creates.append(WorkOrderBomLineCreate(**payload))
+                    await wo_bom_svc.replace_lines(
+                        tenant_id,
+                        int(wo_id),
+                        bom_creates,
+                        created_by=created_by,
+                        created_by_name=user_info["name"],
+                    )
             work_orders.append(wo)
 
         for info in wo_pool.values():
@@ -5673,6 +5719,11 @@ class SalesOrderService:
         preview_items: List[Dict[str, Any]] = []
         has_blocking_issues = False
         material_ids = [int(getattr(it, "material_id", 0) or 0) for it in items]
+        from apps.master_data.services.material_service import MaterialService
+
+        bom_map = await MaterialService.batch_check_has_bom(
+            tenant_id, [mid for mid in material_ids if mid > 0]
+        )
         pushed_by_material = await self._pushed_work_order_qty_by_material(
             tenant_id=tenant_id,
             sales_order_id=sales_order_id,
@@ -5703,6 +5754,7 @@ class SalesOrderService:
                 tenant_id=tenant_id,
                 material_id=it.material_id,
                 source_type=source_type or "Make",
+                relax_bom_requirements=True,
             )
             errors = [str(e) for e in (source_errors or []) if str(e).strip()]
             if errors:
@@ -5732,6 +5784,7 @@ class SalesOrderService:
                     "item_notes": (getattr(it, "notes", None) or "").strip() or None,
                     "suggested_action": "生产",
                     "source_type": source_type or "Make",
+                    "has_bom": bool(bom_map.get(mid, False)),
                     "blocking_issues": errors,
                 }
             )
@@ -5749,11 +5802,10 @@ class SalesOrderService:
                 tenant_id
             ),
             "tip": (
-                "确认后将按所选数量下推工单；系统会按 BOM 展开成品/半成品工单。"
-                "仓库现存量供参考；「其他销售占用」为除本单外有效销售订单未交付量（锁单口径），"
-                "新单可用库存约等于可用库存减其他销售占用。"
-                "现有库存不会阻止下推，建议生产量仅供参考。"
-                "若缺少主数据可先草稿下推，后续补齐再下达。"
+                "确认后将按所选数量下推工单；有 BOM 且勾选子件时按 BOM 展开半成品并带入工单子件。"
+                "无 BOM 时可勾选子件，草稿工单生成后在子件明细页手工维护。"
+                "仓库现存量供参考；「其他销售占用」为除本单外有效销售订单未交付量（锁单口径）。"
+                "未配置 BOM 或工艺路线时不阻止草稿下推；正式下推仍须在主数据齐备后确认。"
             ),
         }
 
@@ -7177,7 +7229,11 @@ class SalesOrderService:
         items = await SalesOrderItem.filter(
             tenant_id=tenant_id, sales_order_id__in=list(order_by_id.keys())
         ).all()
+        from apps.kuaizhizao.utils.pull_open_line_quantity import apply_pull_open_aux_from_pushable_map
+        from apps.kuaizhizao.utils.sales_order_push_qty import batch_pushable_aux_qty_by_order_item
+
         pushable = await batch_pushable_qty_by_order_item(tenant_id, items)
+        pushable_aux = await batch_pushable_aux_qty_by_order_item(tenant_id, items)
         kw = (keyword or "").strip().lower()
         lines: List[Dict[str, Any]] = []
         for item in items:
@@ -7199,24 +7255,29 @@ class SalesOrderService:
                 haystack = " ".join([material_code, material_name, material_spec]).lower()
                 if kw not in haystack:
                     continue
-            lines.append(
-                {
-                    "id": int(item.id),
-                    "sales_order_id": int(item.sales_order_id),
-                    "order_code": order.order_code,
-                    "customer_id": order.customer_id,
-                    "customer_name": order.customer_name,
-                    "material_id": item.material_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": item.material_unit or "件",
-                    "suggested_quantity": qty,
-                    "pushed_quantity": pushed,
-                    "remaining_quantity": remaining,
-                    "required_date": str(item.required_date) if getattr(item, "required_date", None) else None,
-                }
+            aux_rem = pushable_aux.get(int(order.id), {}).get(int(item.id))
+            row: Dict[str, Any] = {
+                "id": int(item.id),
+                "sales_order_id": int(item.sales_order_id),
+                "order_code": order.order_code,
+                "customer_id": order.customer_id,
+                "customer_name": order.customer_name,
+                "material_id": item.material_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": item.material_unit or "件",
+                "required_date": str(item.required_date) if getattr(item, "required_date", None) else None,
+            }
+            apply_pull_open_aux_from_pushable_map(
+                row,
+                item,
+                suggested_primary=qty,
+                pushed_primary=pushed,
+                remaining_primary=remaining,
+                pushable_aux=float(aux_rem) if aux_rem is not None else None,
             )
+            lines.append(row)
         lines.sort(
             key=lambda r: (
                 str(r.get("order_code") or ""),

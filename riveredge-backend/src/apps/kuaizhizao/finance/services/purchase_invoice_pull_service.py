@@ -731,15 +731,25 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         )
 
         settlement_total = await purchase_receipt_settlement_gross_async(tenant_id, receipt)
-        source_allowed = status in self._PR_ELIGIBLE_STATUSES and settlement_total > 0
-        preview_items = await self._build_preview_items_for_purchase_receipt(tenant_id, receipt)
-        allowed, reason = self._derive_pull_capability(
-            source_allowed=source_allowed,
-            preview_items=preview_items,
-            not_allowed_reason="purchase_invoice.pull_from_purchase_receipt.not_allowed",
-            no_lines_reason="purchase_invoice.pull_from_purchase_receipt.no_lines",
-            already_pulled_reason="purchase_invoice.pull_from_purchase_receipt.already_pulled",
+        from apps.kuaizhizao.services.document_recognition import (
+            purchase_receipt_direct_invoice_pull_block_reason,
         )
+
+        ledger_block = purchase_receipt_direct_invoice_pull_block_reason(receipt)
+        source_allowed = (
+            status in self._PR_ELIGIBLE_STATUSES and settlement_total > 0 and ledger_block is None
+        )
+        preview_items = await self._build_preview_items_for_purchase_receipt(tenant_id, receipt)
+        if ledger_block:
+            allowed, reason = False, ledger_block
+        else:
+            allowed, reason = self._derive_pull_capability(
+                source_allowed=source_allowed,
+                preview_items=preview_items,
+                not_allowed_reason="purchase_invoice.pull_from_purchase_receipt.not_allowed",
+                no_lines_reason="purchase_invoice.pull_from_purchase_receipt.no_lines",
+                already_pulled_reason="purchase_invoice.pull_from_purchase_receipt.already_pulled",
+            )
         code = str(receipt.receipt_code or receipt_id)
         pushable = float(preview_items[0]["max_push_quantity"]) if preview_items else 0.0
         from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
@@ -1352,13 +1362,21 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 pushed=pushed_map.get(rid, Decimal("0")),
             )
             receipt_gross = await purchase_receipt_settlement_gross_async(tenant_id, receipt)
-            allowed, reason = self._derive_pull_capability(
-                source_allowed=receipt_gross > 0,
-                preview_items=preview_items,
-                not_allowed_reason="purchase_invoice.pull_from_purchase_receipt.not_allowed",
-                no_lines_reason="purchase_invoice.pull_from_purchase_receipt.no_lines",
-                already_pulled_reason="purchase_invoice.pull_from_purchase_receipt.already_pulled",
+            from apps.kuaizhizao.services.document_recognition import (
+                purchase_receipt_direct_invoice_pull_block_reason,
             )
+
+            ledger_block = purchase_receipt_direct_invoice_pull_block_reason(receipt)
+            if ledger_block:
+                allowed, reason = False, ledger_block
+            else:
+                allowed, reason = self._derive_pull_capability(
+                    source_allowed=receipt_gross > 0,
+                    preview_items=preview_items,
+                    not_allowed_reason="purchase_invoice.pull_from_purchase_receipt.not_allowed",
+                    no_lines_reason="purchase_invoice.pull_from_purchase_receipt.no_lines",
+                    already_pulled_reason="purchase_invoice.pull_from_purchase_receipt.already_pulled",
+                )
             code = str(receipt.receipt_code or rid)
             name = str(getattr(receipt, "supplier_name", "") or "").strip()
             label = f"{code} - {name}" if name else code

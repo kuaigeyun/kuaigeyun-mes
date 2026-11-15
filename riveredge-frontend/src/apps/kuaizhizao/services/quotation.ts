@@ -482,6 +482,10 @@ export type QuotationSalesOrderPullLine = {
   suggested_quantity?: number;
   pushed_quantity?: number;
   remaining_quantity?: number;
+  suggested_aux_quantity?: number | null;
+  pushed_aux_quantity?: number | null;
+  remaining_aux_quantity?: number | null;
+  aux_unit?: string | null;
   line_notes?: string | null;
   can_push?: boolean;
 };

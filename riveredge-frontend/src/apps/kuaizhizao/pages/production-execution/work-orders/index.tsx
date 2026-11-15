@@ -232,6 +232,8 @@ import {
   renderPullQueryReviewStatus,
   toUniPullQueryHttpParams,
   useUniPullQuery,
+  buildPullQueryMaterialIdentityColumn,
+  buildPullQueryPartnerDocumentColumn,
 } from '../../../../../components/uni-pull-query'
 import { buildUniPushMenuItems, buildUniPushToolbarDisabledReason, UniPushToolbarButton } from '../../../../../components/uni-push'
 import { useCustomFields } from '../../../../../hooks/useCustomFields'
@@ -2040,6 +2042,7 @@ const WorkOrdersPage: React.FC = () => {
   const [soPullBomParams, setSoPullBomParams] = useState<DirectPushBomParams>({})
   const [soPullBomMaterials, setSoPullBomMaterials] = useState<DirectPushBomMaterialRow[]>([])
   const [soPullBomMaterialsLoading, setSoPullBomMaterialsLoading] = useState(false)
+  const [soPullBomExpand, setSoPullBomExpand] = useState<Record<number, boolean>>({})
 
   const [notifyInboundPreviewOpen, setNotifyInboundPreviewOpen] = useState(false)
   const [notifyInboundPreviewLoading, setNotifyInboundPreviewLoading] = useState(false)
@@ -2518,14 +2521,13 @@ const WorkOrdersPage: React.FC = () => {
             const workshopIds = Array.isArray(ln.workshopIds)
               ? ln.workshopIds.map((id: unknown) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)
               : []
-            const isNode = Boolean(ln.isNodeOperation)
             return {
               operation_id: op.id,
               operation_code: ln.code ?? op.code,
               operation_name: ln.name ?? op.name,
               sequence: index + 1,
-              is_node_operation: isNode,
-              allow_jump: ppAllowJump && isNode,
+              is_node_operation: false,
+              allow_jump: ppAllowJump,
               reporting_type:
                 ln.reportingType ?? op.reportingType ?? (op as any).reporting_type ?? 'quantity',
               // 产品工艺行未写超报时继承工序档案，禁止默认 none 盖掉档案配置
@@ -3606,6 +3608,7 @@ const WorkOrdersPage: React.FC = () => {
     setSoPullBomParams({})
     setSoPullBomMaterials([])
     setSoPullBomMaterialsLoading(false)
+    setSoPullBomExpand({})
   }, [])
 
   const ensureSoPullWorkCenters = useCallback(async () => {
@@ -3635,6 +3638,7 @@ const WorkOrdersPage: React.FC = () => {
       setSoPullGranularity('grouped')
       setSoPullBomParams({})
       setSoPullBomMaterials([])
+      setSoPullBomExpand({})
       try {
         const [res] = await Promise.all([
           previewPushSalesOrderToWorkOrder(salesOrderId),
@@ -3646,11 +3650,13 @@ const WorkOrdersPage: React.FC = () => {
         )
         const ids: number[] = []
         const qtyMap: Record<number, number> = {}
+        const bomExpandMap: Record<number, boolean> = {}
         ;(res.items || []).forEach((row: any) => {
           const itemId = Number(row.item_id)
           if (!Number.isFinite(itemId) || itemId <= 0) return
           const defaultQty = Number(row.max_push_quantity ?? row.quantity ?? 0)
           qtyMap[itemId] = defaultQty > 0 ? defaultQty : 0
+          bomExpandMap[itemId] = row.has_bom === true
           if (defaultQty <= 0) return
           if (preferred.size > 0) {
             if (preferred.has(itemId)) ids.push(itemId)
@@ -3660,8 +3666,11 @@ const WorkOrdersPage: React.FC = () => {
         })
         setSoPullSelectedItemIds(ids)
         setSoPullQuantities(qtyMap)
+        setSoPullBomExpand(bomExpandMap)
         if (res.push_mode_default === 'confirm') setSoPullMode('confirm')
-        if (res.bom_multi_version_allowed) {
+        const shouldLoadBomVersions =
+          res.bom_multi_version_allowed || (res.items || []).some((row: any) => row?.has_bom)
+        if (shouldLoadBomVersions) {
           setSoPullBomMaterialsLoading(true)
           void loadDirectPushBomMaterials(res.items || [])
             .then((loaded) => {
@@ -3756,12 +3765,17 @@ const WorkOrdersPage: React.FC = () => {
     setSoPullPreviewConfirming(true)
     try {
       const bomPayload = buildDirectPushBomPayload(soPullBomParams)
+      const selectedBomExpand: Record<number, boolean> = {}
+      for (const id of selectedIds) {
+        selectedBomExpand[id] = soPullBomExpand[id] ?? Boolean(rowById.get(id)?.has_bom)
+      }
       const res = await pushSalesOrderToWorkOrder(soPullSourceId, {
         push_mode: soPullMode,
         work_order_granularity: soPullGranularity,
         selected_item_ids: selectedIds,
         selected_quantities: selectedQuantities,
         selected_work_centers: selectedWorkCenters,
+        selected_item_bom_expand: selectedBomExpand,
         ...bomPayload,
       })
       const count = Number(res?.target_documents?.length ?? 0)
@@ -3805,6 +3819,8 @@ const WorkOrdersPage: React.FC = () => {
     soPullSelectedItemIds,
     soPullSourceId,
     soPullWorkCenters,
+    soPullBomExpand,
+    soPullBomParams,
     t,
   ])
 
@@ -6358,10 +6374,10 @@ const WorkOrdersPage: React.FC = () => {
             work_requirement: op.work_requirement,
             remarks: op.remarks,
             reporting_type: op.reporting_type ?? 'quantity',
-            allow_jump:
-              Boolean(values.allow_operation_jump ?? currentWorkOrder?.allow_operation_jump) &&
-              Boolean(op.is_node_operation),
-            is_node_operation: op.is_node_operation ?? false,
+            allow_jump: Boolean(
+              values.allow_operation_jump ?? currentWorkOrder?.allow_operation_jump,
+            ),
+            is_node_operation: false,
             ...overReportFields,
             ...(Array.isArray(op.assigned_worker_ids) && op.assigned_worker_ids.length
               ? { assigned_worker_ids: op.assigned_worker_ids }
@@ -9861,11 +9877,10 @@ const WorkOrdersPage: React.FC = () => {
                       setSelectedOperations(
                         operations.map((op: any) => {
                           const { id: _woOpId, ...rest } = op
-                          const isNode = Boolean(rest.is_node_operation ?? rest.isNodeOperation)
                           return {
                             ...rest,
-                            is_node_operation: isNode,
-                            allow_jump: routeJump && isNode,
+                            is_node_operation: false,
+                            allow_jump: routeJump,
                           }
                         }),
                       )
@@ -10884,38 +10899,12 @@ const WorkOrdersPage: React.FC = () => {
               return raw ? formatBusinessDateOnly(String(raw)) : '-'
             },
           },
-          {
-            title: t('app.kuaizhizao.warehouseOutbound.pull.colSalesOrderCode'),
-            dataIndex: 'order_code',
-            width: 160,
-            ellipsis: true,
-          },
-          {
-            title: t('app.kuaizhizao.salesOrder.customerName'),
-            dataIndex: 'customer_name',
-            width: 140,
-            ellipsis: true,
-            render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
-          },
-          {
-            title: t('app.kuaizhizao.purchaseOrder.col.materialCode'),
-            dataIndex: 'material_code',
-            width: 128,
-            ellipsis: true,
-          },
-          {
-            title: t('app.kuaizhizao.purchaseOrder.col.materialName'),
-            dataIndex: 'material_name',
-            width: 160,
-            ellipsis: true,
-          },
-          {
-            title: t('app.kuaizhizao.purchaseOrder.col.spec'),
-            dataIndex: 'material_spec',
-            width: 140,
-            ellipsis: true,
-            render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
-          },
+          buildPullQueryPartnerDocumentColumn<PullSalesOrderCandidate>(t, {
+            titleKey: 'app.kuaizhizao.warehouseOutbound.pull.colSalesOrderCode',
+            codeDataIndex: 'order_code',
+            partnerField: 'customer_name',
+          }),
+          buildPullQueryMaterialIdentityColumn<PullSalesOrderCandidate>(t),
           {
             title: t('app.kuaizhizao.warehouseOutbound.pull.colOrderQty'),
             dataIndex: 'suggested_quantity',
@@ -10990,9 +10979,8 @@ const WorkOrdersPage: React.FC = () => {
             render: (v) => (v ? formatBusinessDateOnly(String(v)) : '-'),
           },
           { title: t('app.kuaizhizao.demandComputation.colDemandCode'), dataIndex: 'demand_code', width: 148, ellipsis: true },
-          { title: t('app.kuaizhizao.purchaseOrder.col.materialCode'), dataIndex: 'material_code', width: 128, ellipsis: true },
+          buildPullQueryMaterialIdentityColumn<PullDemandPlanWorkOrderLine>(t),
           { title: t('app.kuaizhizao.demandComputation.pull.colBomVersion'), dataIndex: 'bom_version', width: 88, ellipsis: true },
-          { title: t('app.kuaizhizao.purchaseOrder.col.materialName'), dataIndex: 'material_name', width: 160, ellipsis: true },
           {
             title: t('app.kuaizhizao.warehouseOutbound.pull.colOrderQty'),
             dataIndex: 'quantity',
@@ -11285,7 +11273,7 @@ const WorkOrdersPage: React.FC = () => {
           disabled:
             soPullPreviewLoading ||
             !soPullPreviewData ||
-            !!soPullPreviewData?.has_blocking_issues,
+            (!!soPullPreviewData?.has_blocking_issues && !!soPullPreviewData?.blocking_reason),
         }}
       >
         {soPullPreviewLoading ? (
@@ -11305,6 +11293,14 @@ const WorkOrdersPage: React.FC = () => {
                   salesOrderCapabilityReasonMessage(soPullPreviewData.blocking_reason, t) ||
                   t('app.kuaizhizao.salesOrder.pushFailed')
                 }
+              />
+            ) : null}
+            {soPullPreviewData.has_blocking_issues && !soPullPreviewData.blocking_reason ? (
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 12 }}
+                title={t('app.kuaizhizao.salesOrder.masterDataMissingAlert')}
               />
             ) : null}
             <div style={{ marginBottom: 10 }}>
@@ -11331,19 +11327,21 @@ const WorkOrdersPage: React.FC = () => {
                 />
               </Space>
             </div>
-            {soPullPreviewData.bom_multi_version_allowed ? (
+            {soPullPreviewData.bom_multi_version_allowed ||
+            soPullBomMaterials.length > 0 ||
+            soPullBomMaterialsLoading ? (
               soPullBomMaterialsLoading ? (
                 <div style={{ marginBottom: 12 }}>
                   <Spin size="small" /> {t('app.kuaizhizao.salesOrder.directPushBomLoading')}
                 </div>
-              ) : (
+              ) : soPullBomMaterials.length > 0 ? (
                 <DirectPushBomVersionFields
                   enabled
                   materials={soPullBomMaterials}
                   value={soPullBomParams}
                   onChange={setSoPullBomParams}
                 />
-              )
+              ) : null
             ) : null}
             {soPullPreviewData.items?.length > 0 ? (
               <Table
@@ -11423,6 +11421,43 @@ const WorkOrdersPage: React.FC = () => {
                   },
                   { title: t('app.kuaizhizao.salesOrder.colPushedQty'), dataIndex: 'pushed_quantity', width: 90, align: 'right', render: formatQuantity },
                   { title: t('app.kuaizhizao.salesOrder.colPushableQty'), dataIndex: 'max_push_quantity', width: 90, align: 'right', render: formatQuantity },
+                  {
+                    title: (
+                      <Tooltip title={t('app.kuaizhizao.salesOrder.colBomExpandChildrenTip')}>
+                        {t('app.kuaizhizao.salesOrder.colBomExpandChildren')}
+                      </Tooltip>
+                    ),
+                    width: 108,
+                    align: 'center' as const,
+                    render: (_: unknown, row: any) => {
+                      const itemId = Number(row?.item_id)
+                      const hasBom = row?.has_bom === true
+                      if (hasBom) {
+                        return (
+                          <Tooltip title={t('app.kuaizhizao.salesOrder.colBomExpandChildrenTip')}>
+                            <Switch
+                              size="small"
+                              checked={soPullBomExpand[itemId] !== false}
+                              disabled={!soPullSelectedItemIds.includes(itemId)}
+                              onChange={(checked) => {
+                                setSoPullBomExpand((prev) => ({ ...prev, [itemId]: checked }))
+                              }}
+                            />
+                          </Tooltip>
+                        )
+                      }
+                      return (
+                        <Switch
+                          size="small"
+                          checked={!!soPullBomExpand[itemId]}
+                          disabled={!soPullSelectedItemIds.includes(itemId)}
+                          onChange={(checked) => {
+                            setSoPullBomExpand((prev) => ({ ...prev, [itemId]: checked }))
+                          }}
+                        />
+                      )
+                    },
+                  },
                   {
                     title: t('app.kuaizhizao.salesOrder.workCenter'),
                     width: 200,

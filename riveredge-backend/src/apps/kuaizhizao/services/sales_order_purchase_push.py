@@ -27,6 +27,25 @@ def _is_sales_order_source(source_type: Any) -> bool:
     return raw in {"sales_order", "salesorder"}
 
 
+def _is_purchase_order_doc_type(doc_type: Any) -> bool:
+    raw = str(doc_type or "").strip().lower().replace("-", "_")
+    return raw in {"purchase_order", "purchaseorder"}
+
+
+def _add_po_item_qty(
+    result: Dict[int, Dict[int, Decimal]],
+    sales_order_id: int,
+    material_id: int,
+    quantity: Any,
+) -> None:
+    oid = int(sales_order_id or 0)
+    mid = int(material_id or 0)
+    if oid not in result or mid <= 0:
+        return
+    bucket = result.setdefault(oid, {})
+    bucket[mid] = bucket.get(mid, Decimal("0")) + Decimal(str(quantity or 0))
+
+
 async def require_purchase_requisition_for_tenant(tenant_id: int) -> bool:
     from infra.services.business_config_service import BusinessConfigService
 
@@ -84,38 +103,90 @@ async def batch_pushed_purchase_qty_by_material(
             bucket = result.setdefault(oid, {})
             bucket[mid] = bucket.get(mid, Decimal("0")) + Decimal(str(item.quantity or 0))
 
+    from apps.kuaizhizao.models.document_relation import DocumentRelation
+
     pos = await PurchaseOrder.filter(
         tenant_id=tenant_id,
         source_id__in=sales_order_ids,
         deleted_at__isnull=True,
     ).all()
     po_ids_by_order: Dict[int, List[int]] = {}
+    counted_po_ids: set[int] = set()
     for po in pos:
         if not _is_sales_order_source(po.source_type):
             continue
         oid = int(po.source_id or 0)
         if oid not in result:
             continue
-        po_ids_by_order.setdefault(oid, []).append(int(po.id))
+        pid = int(po.id)
+        po_ids_by_order.setdefault(oid, []).append(pid)
+        counted_po_ids.add(pid)
+
+    def _ingest_po_items(po_items: List[Any], order_by_po: Dict[int, int]) -> None:
+        for item in po_items:
+            oid = order_by_po.get(int(item.order_id or 0))
+            if not oid:
+                continue
+            _add_po_item_qty(result, oid, int(item.material_id or 0), item.ordered_quantity)
 
     all_po_ids = [pid for ids in po_ids_by_order.values() for pid in ids]
     if all_po_ids:
         po_items = await PurchaseOrderItem.filter(
             tenant_id=tenant_id,
             order_id__in=all_po_ids,
+            deleted_at__isnull=True,
         ).all()
         po_order_by_id = {
             pid: oid for oid, ids in po_ids_by_order.items() for pid in ids
         }
-        for item in po_items:
-            oid = po_order_by_id.get(int(item.order_id))
-            mid = int(item.material_id or 0)
-            if not oid or mid <= 0:
-                continue
-            bucket = result.setdefault(oid, {})
-            bucket[mid] = bucket.get(mid, Decimal("0")) + Decimal(
-                str(item.ordered_quantity or 0)
-            )
+        _ingest_po_items(po_items, po_order_by_id)
+
+    # 头 source 缺失时：单据关联 + 行 source 仍应计入已转采购
+    extra_po_by_order: Dict[int, List[int]] = {}
+    rels = await DocumentRelation.filter(
+        tenant_id=tenant_id,
+        source_id__in=sales_order_ids,
+        deleted_at__isnull=True,
+    ).all()
+    for rel in rels:
+        if not _is_sales_order_source(rel.source_type):
+            continue
+        if not _is_purchase_order_doc_type(rel.target_type):
+            continue
+        oid = int(rel.source_id or 0)
+        pid = int(rel.target_id or 0)
+        if oid not in result or pid <= 0 or pid in counted_po_ids:
+            continue
+        extra_po_by_order.setdefault(oid, []).append(pid)
+        counted_po_ids.add(pid)
+
+    extra_po_ids = sorted({pid for ids in extra_po_by_order.values() for pid in ids})
+    if extra_po_ids:
+        extra_items = await PurchaseOrderItem.filter(
+            tenant_id=tenant_id,
+            order_id__in=extra_po_ids,
+            deleted_at__isnull=True,
+        ).all()
+        extra_order_by_po = {
+            pid: oid for oid, ids in extra_po_by_order.items() for pid in ids
+        }
+        _ingest_po_items(extra_items, extra_order_by_po)
+
+    line_items = await PurchaseOrderItem.filter(
+        tenant_id=tenant_id,
+        source_id__in=sales_order_ids,
+        deleted_at__isnull=True,
+    ).all()
+    for item in line_items:
+        if not _is_sales_order_source(item.source_type):
+            continue
+        pid = int(item.order_id or 0)
+        if pid in counted_po_ids:
+            continue
+        oid = int(item.source_id or 0)
+        if oid not in result:
+            continue
+        _add_po_item_qty(result, oid, int(item.material_id or 0), item.ordered_quantity)
 
     return result
 
@@ -925,6 +996,8 @@ async def list_purchase_order_sales_order_pull_lines(
     for it in items:
         items_by_order.setdefault(int(it.sales_order_id), []).append(it)
 
+    from apps.kuaizhizao.utils.pull_open_line_quantity import enrich_pull_line_from_source_item
+
     kw = (keyword or "").strip().lower()
     lines: List[Dict[str, Any]] = []
     for oid, order_items in items_by_order.items():
@@ -957,26 +1030,30 @@ async def list_purchase_order_sales_order_pull_lines(
                 if getattr(order, "order_date", None)
                 else None
             )
-            lines.append(
-                {
-                    "id": item_id,
-                    "sales_order_id": oid,
-                    "order_code": order.order_code,
-                    "document_date": order_date,
-                    "order_date": order_date,
-                    "customer_name": getattr(order, "customer_name", None),
-                    "material_id": it.material_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": it.material_unit or "件",
-                    "suggested_quantity": qty,
-                    "pushed_quantity": pushed,
-                    "remaining_quantity": remaining,
-                    "supplier_id": push_row.get("supplier_id") if push_row else None,
-                    "supplier_name": push_row.get("supplier_name") if push_row else None,
-                }
+            line: Dict[str, Any] = {
+                "id": item_id,
+                "sales_order_id": oid,
+                "order_code": order.order_code,
+                "document_date": order_date,
+                "order_date": order_date,
+                "customer_name": getattr(order, "customer_name", None),
+                "material_id": it.material_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": it.material_unit or "件",
+                "supplier_id": push_row.get("supplier_id") if push_row else None,
+                "supplier_name": push_row.get("supplier_name") if push_row else None,
+            }
+            enrich_pull_line_from_source_item(
+                line,
+                it,
+                suggested_primary=qty,
+                pushed_primary=pushed,
+                remaining_primary=remaining,
+                occupied_aux_pushed=0,
             )
+            lines.append(line)
     lines.sort(
         key=lambda r: (
             str(r.get("order_code") or ""),

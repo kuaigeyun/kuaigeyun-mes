@@ -80,13 +80,16 @@ import {
   prefetchMaterialsForUnitSelect,
 } from '../../../../../components/material-unit-select';
 import type { Material } from '../../../../master-data/types/material';
-import {
-  applySalesDocumentLineMaterialPricing,
-  repriceUnlockedSalesDocumentLineIfNeeded,
-} from '../../../../master-data/utils/resolve-partner-material-price';
+import { applySalesDocumentLineMaterialPricing } from '../../../../master-data/utils/resolve-partner-material-price';
 import { normalizeFormListItems } from '../../../../../utils/formListItems';
 import { getBusinessConfig } from '../../../../../services/businessConfig';
 import { applyCustomerFormFields } from '../../sales-management/shared/applyCustomerFormFields';
+import {
+  SalesCustomerContactFormField,
+  SalesCustomerPartnerDetailBridge,
+  SalesCustomerPhoneFormField,
+  SalesCustomerShippingAddressFormField,
+} from '../../sales-management/shared/SalesCustomerContactAddressFormFields';
 import {
   buildRevenueLedgerRecognitionOptions,
   orgFinanceRevenueDefault,
@@ -110,6 +113,7 @@ import {
 import {
   loadBatchOptionsByMaterialId,
   loadInStockSerialOptions,
+  resolveAllowNegativeInventory,
   resolveOutboundConfirmBatchValue,
   type InventoryPickOption,
 } from './outboundConfirmInventoryOptions';
@@ -433,8 +437,20 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
   const [serialOptionsLoadingUuid, setSerialOptionsLoadingUuid] = useState<string | null>(null);
   const serialOptionsLoadingRef = useRef<Record<string, boolean>>({});
   const [splitLineIndex, setSplitLineIndex] = useState<number | null>(null);
+  const [allowNegativeInventory, setAllowNegativeInventory] = useState(false);
   /** 编辑灌数时的明细行 id（提交时若 Form 未带回则按行序回填） */
   const editLineIdsRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void resolveAllowNegativeInventory().then((v) => {
+      if (!cancelled) setAllowNegativeInventory(v);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   const applySplitByWarehouse = useCallback(
     (lineIndex: number, allocations: SplitByWarehouseAllocation[]) => {
@@ -916,9 +932,6 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         columnSpread: DOCUMENT_DETAIL_NUM_COL,
         inlineUnitWithQuantity: true,
         onAfterQuantityChange: (index) => {
-          void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, index, {
-            asOfField: 'delivery_time',
-          });
           const qty = Number(
             formRef.current?.getFieldValue(['items', index, 'delivery_quantity']) || 0,
           );
@@ -1057,6 +1070,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                     totalQuantity={qty}
                     loading={loading}
                     disabled={disabled}
+                    allowManualWithoutStock={allowNegativeInventory && !opts.length}
                     materialLabel={materialLabel}
                   />
                 </span>
@@ -1164,6 +1178,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
               size={DOCUMENT_DETAIL_CONTROL_SIZE}
               style={{ width: '100%' }}
               min={0}
+              precision={priceDecimals}
               prefix="¥"
             />
           </AntForm.Item>
@@ -1344,6 +1359,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     t,
     trackingFlags,
     priceDecimals,
+    allowNegativeInventory,
   ]);
 
   const handleSalesDeliveryPriceTypeChange = useCallback(
@@ -1431,11 +1447,15 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
       const batchKey =
         materialId > 0 && lineWhId > 0 ? batchOptionsCacheKey(materialId, lineWhId) : '';
       const batchOpts = batchKey ? batchOptionsByKey[batchKey] ?? [] : [];
-      const batchRequired = batchStrict || batchOpts.length > 0;
+      const batchRequired = batchLine && batchStrict;
       const qty = Number(it.delivery_quantity) || 0;
       const allocs = lineBatchAllocations(it, qty);
-      if (batchLine && batchRequired) {
-        if (!isValidOutboundBatchAllocations(allocs, batchOpts, qty)) {
+      if (batchRequired) {
+        if (
+          !isValidOutboundBatchAllocations(allocs, batchOpts, qty, {
+            allowManualWithoutStock: allowNegativeInventory && !batchOpts.length,
+          })
+        ) {
           throw new Error(
             t('app.kuaizhizao.warehouseOutbound.confirm.batchAllocationRequired', {
               material: materialLabel,
@@ -1507,6 +1527,8 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         await warehouseApi.salesDelivery.update(String(editingId), {
           customer_id: customerId,
           customer_name: String(values.customer_name ?? '').trim(),
+          customer_contact: String(values.customer_contact ?? '').trim() || undefined,
+          customer_phone: String(values.customer_phone ?? '').trim() || undefined,
           shipping_address: String(values.shipping_address ?? '').trim() || undefined,
           warehouse_id: headerWhId,
           warehouse_name: headerWhName,
@@ -1561,6 +1583,8 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
           sales_order_code: '',
           customer_id: customerId,
           customer_name: String(values.customer_name ?? '').trim(),
+          customer_contact: String(values.customer_contact ?? '').trim() || undefined,
+          customer_phone: String(values.customer_phone ?? '').trim() || undefined,
           shipping_address: String(values.shipping_address ?? '').trim() || undefined,
           revenue_recognition: values.revenue_recognition,
           // 表头仓仅列表汇总：取首行；真源在明细行
@@ -1584,8 +1608,9 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
               );
             const lineWhId = Number(it.warehouse_id) || 0;
             const allocs = lineBatchAllocations(it, qty);
+            const soItemId = Number(it.sales_order_item_id);
             const base = {
-              sales_order_item_id: null as null,
+              sales_order_item_id: soItemId > 0 ? soItemId : null,
               material_id: Number(it.material_id),
               material_code: String(it.material_code ?? ''),
               material_name: String(it.material_name ?? ''),
@@ -1704,14 +1729,6 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                   customer_id: customer.id,
                   customer_name: customer.name ?? '',
                 });
-                const items = normalizeFormListItems<Record<string, unknown>>(
-                  formRef.current?.getFieldValue('items'),
-                );
-                items.forEach((_, idx) => {
-                  void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, idx, {
-                    asOfField: 'delivery_time',
-                  });
-                });
               }}
               onChange={(val) => {
                 if (val == null || val === '') {
@@ -1732,54 +1749,43 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
             <UniDropdown options={revenueLedgerRecognitionOptions} style={{ width: '100%' }} />
           </ProFormItem>
         </Col>
-        <Col span={8}>
-          <ProFormText
-            name="customer_contact"
-            label={t('app.kuaizhizao.salesOrder.customerContact')}
-            placeholder={t('field.customer.contactPersonPlaceholder')}
-          />
-        </Col>
-        <Col span={8}>
-          <ProFormText
-            name="customer_phone"
-            label={t('app.kuaizhizao.salesOrder.customerPhone')}
-            placeholder={t('field.customer.phonePlaceholder')}
-          />
-        </Col>
-        <Col span={8}>
-          <UserPickField
-            name="deliverer_id"
-            nameField="deliverer_name"
-            label={t('app.kuaizhizao.warehouseOutbound.field.operator')}
-            placeholder={t('app.kuaizhizao.warehouseOutbound.field.operator')}
-            userList={users}
-            loading={usersLoading}
-          />
-        </Col>
-        <Col span={24}>
-          <ProFormText
-            name="shipping_address"
-            label={t('app.kuaizhizao.salesOrder.shippingAddress')}
-            placeholder={t('app.kuaizhizao.quotation.form.shippingAddressPlaceholder')}
-          />
-        </Col>
+        <SalesCustomerPartnerDetailBridge customerList={[]} hostResource={OUTBOUND_HOST_RESOURCE}>
+          <Col span={8}>
+            <SalesCustomerContactFormField
+              formRef={formRef}
+              label={t('app.kuaizhizao.salesOrder.customerContact')}
+              placeholder={t('field.customer.contactPersonPlaceholder')}
+            />
+          </Col>
+          <Col span={8}>
+            <SalesCustomerPhoneFormField
+              label={t('app.kuaizhizao.salesOrder.customerPhone')}
+              placeholder={t('field.customer.phonePlaceholder')}
+            />
+          </Col>
+          <Col span={8}>
+            <UserPickField
+              name="deliverer_id"
+              nameField="deliverer_name"
+              label={t('app.kuaizhizao.warehouseOutbound.field.operator')}
+              placeholder={t('app.kuaizhizao.warehouseOutbound.field.operator')}
+              userList={users}
+              loading={usersLoading}
+            />
+          </Col>
+          <Col span={24}>
+            <SalesCustomerShippingAddressFormField
+              wide
+              label={t('app.kuaizhizao.salesOrder.shippingAddress')}
+              placeholder={t('app.kuaizhizao.quotation.form.shippingAddressPlaceholder')}
+            />
+          </Col>
+        </SalesCustomerPartnerDetailBridge>
         <Col span={12}>
           <ProFormDatePicker
             name="delivery_time"
             label={t('app.kuaizhizao.warehouseOutbound.field.documentDate')}
-            fieldProps={{
-              style: { width: '100%' },
-              onChange: () => {
-                const items = normalizeFormListItems<Record<string, unknown>>(
-                  formRef.current?.getFieldValue('items'),
-                );
-                items.forEach((_, idx) => {
-                  void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, idx, {
-                    asOfField: 'delivery_time',
-                  });
-                });
-              },
-            }}
+            fieldProps={{ style: { width: '100%' } }}
           />
         </Col>
         <Col span={12}>

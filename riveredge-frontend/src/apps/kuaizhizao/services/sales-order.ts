@@ -971,6 +971,7 @@ export interface PushToWorkOrderRequest {
   selected_quantities?: Record<number, number>;
   selected_work_centers?: Record<number, number>;
   selected_item_remarks?: Record<number, string>;
+  selected_item_bom_expand?: Record<number, boolean>;
   bom_version?: string;
   material_bom_versions?: Record<number, string>;
 }

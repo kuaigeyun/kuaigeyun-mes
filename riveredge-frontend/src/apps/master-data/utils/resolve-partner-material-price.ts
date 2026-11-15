@@ -857,19 +857,32 @@ export async function resolveOrderLinePurchasePrice(
       asOf: formatAsOf(asOf),
       variantAttributes: attrs,
     });
+    const resolvedFromUnified = {
+      found: unified.found,
+      unitPrice: unified.unitPrice,
+      taxRate: unified.taxRate,
+      partnerMaterialCode: unified.partnerMaterialCode,
+      partnerMaterialName: unified.partnerMaterialName,
+    } as PartnerPriceResolveResult;
+    const partnerCode = String(unified.partnerMaterialCode ?? '').trim();
+    const partnerName = String(unified.partnerMaterialName ?? '').trim();
+    const hasPartnerSnapshot = partnerCode !== '' || partnerName !== '';
     if (unified.found && unified.unitPrice != null && unified.unitPrice > 0) {
       const src = pickSourceTaxRate(unified.taxRate, taxR);
       return {
         unitPrice: Number(unified.unitPrice),
         taxRate: src.taxRate,
         inflateTaxRate: src.inflateTaxRate,
-        resolved: {
-          found: true,
-          unitPrice: unified.unitPrice,
-          taxRate: unified.taxRate,
-          partnerMaterialCode: unified.partnerMaterialCode,
-          partnerMaterialName: unified.partnerMaterialName,
-        } as PartnerPriceResolveResult,
+        resolved: resolvedFromUnified,
+      };
+    }
+    if (hasPartnerSnapshot) {
+      const src = pickSourceTaxRate(taxR > 0 ? taxR : null, taxR);
+      return {
+        unitPrice: material ? getMaterialDefaultPurchasePrice(material) : 0,
+        taxRate: src.taxRate,
+        inflateTaxRate: src.inflateTaxRate,
+        resolved: resolvedFromUnified,
       };
     }
   } catch {
@@ -1065,6 +1078,9 @@ export async function applyPurchaseDocumentLineMaterialPricing(
   }
   /** 改数量重算与销售一致：只动价税，不冲行规格/型号/伙伴料号快照 */
   const priceOnly = options?.preserveUnitPriceWhenUnresolved === true;
+  const refreshPartnerSnapshot =
+    !priceOnly ||
+    (supplierId != null && supplierId > 0);
   const nextRow: Record<string, unknown> = {
     ...items[index],
     [unitPriceField]: up,
@@ -1072,6 +1088,8 @@ export async function applyPurchaseDocumentLineMaterialPricing(
   if (!priceOnly) {
     nextRow.material_spec = materialSpec;
     nextRow.material_model = materialModel;
+  }
+  if (refreshPartnerSnapshot) {
     nextRow.partner_material_code = partnerSnapshot.partner_material_code;
     nextRow.partner_material_name = partnerSnapshot.partner_material_name;
   }
@@ -1084,6 +1102,8 @@ export async function applyPurchaseDocumentLineMaterialPricing(
   if (!priceOnly) {
     form.setFieldValue?.(['items', index, 'material_spec'], materialSpec);
     form.setFieldValue?.(['items', index, 'material_model'], materialModel);
+  }
+  if (refreshPartnerSnapshot) {
     form.setFieldValue?.(['items', index, 'partner_material_code'], partnerSnapshot.partner_material_code);
     form.setFieldValue?.(['items', index, 'partner_material_name'], partnerSnapshot.partner_material_name);
   }

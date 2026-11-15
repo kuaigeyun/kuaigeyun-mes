@@ -4,7 +4,7 @@
 
 import React, { useRef, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ProFormInstance, ProForm, ProFormDependency } from '@ant-design/pro-components';
+import { ProFormInstance, ProForm } from '@ant-design/pro-components';
 import { App, Tag, theme } from 'antd';
 import { FormModalTemplate } from '../../../components/layout-templates';
 import { MODAL_CONFIG, MODAL_NESTED_ABOVE_PARENT_OFFSET } from '../../../components/layout-templates/constants';
@@ -356,19 +356,15 @@ export const RouteFormModal: React.FC<RouteFormModalProps> = ({
         className="operation-sequence-form-item"
       >
         <div style={{ width: '100%', minWidth: 0 }}>
-          <ProFormDependency name={['allowOperationJump']}>
-            {({ allowOperationJump }) => (
-              <OperationSequenceEditor
-                key="route-operation-sequence"
-                value={operationSequence}
-                onChange={setOperationSequence}
-                showNodeOperationColumn={!!allowOperationJump}
-                showTimeColumns
-                nestedModalZIndex={operationPickModalZIndex}
-                onPickModalOpenChange={setPickModalOpen}
-              />
-            )}
-          </ProFormDependency>
+          <OperationSequenceEditor
+            key="route-operation-sequence"
+            value={operationSequence}
+            onChange={setOperationSequence}
+            showNodeOperationColumn={false}
+            showTimeColumns
+            nestedModalZIndex={operationPickModalZIndex}
+            onPickModalOpenChange={setPickModalOpen}
+          />
         </div>
       </ProForm.Item>
       <SchemaFormRenderer

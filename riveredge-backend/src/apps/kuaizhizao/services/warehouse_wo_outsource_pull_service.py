@@ -37,6 +37,27 @@ def decode_header_material_id(line_id: int) -> Tuple[int, int]:
     return hid, mid
 
 
+def _attach_pull_open_qty(
+    line: Dict[str, Any],
+    source: Any,
+    *,
+    suggested_primary: float,
+    pushed_primary: float,
+    remaining_primary: float,
+    occupied_aux_pushed: Any = 0,
+) -> Dict[str, Any]:
+    from apps.kuaizhizao.utils.pull_open_line_quantity import enrich_pull_line_from_source_item
+
+    return enrich_pull_line_from_source_item(
+        line,
+        source,
+        suggested_primary=suggested_primary,
+        pushed_primary=pushed_primary,
+        remaining_primary=remaining_primary,
+        occupied_aux_pushed=occupied_aux_pushed,
+    )
+
+
 def _match_material_keyword(keyword: Optional[str], *parts: Any) -> bool:
     kw = (keyword or "").strip().lower()
     if not kw:
@@ -135,20 +156,24 @@ class WarehouseWoOutsourcePullService:
             ).strip()
             if not _match_material_keyword(keyword, material_code, material_name, material_spec):
                 continue
+            line = {
+                "id": int(wo.id),
+                "work_order_id": int(wo.id),
+                "work_order_code": wo.code,
+                "material_id": wo.product_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": (getattr(material, "base_unit", None) or "个") if material else "个",
+            }
             lines.append(
-                {
-                    "id": int(wo.id),
-                    "work_order_id": int(wo.id),
-                    "work_order_code": wo.code,
-                    "material_id": wo.product_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": (getattr(material, "base_unit", None) or "个") if material else "个",
-                    "suggested_quantity": planned,
-                    "pushed_quantity": received,
-                    "remaining_quantity": remaining,
-                }
+                _attach_pull_open_qty(
+                    line,
+                    wo,
+                    suggested_primary=planned,
+                    pushed_primary=received,
+                    remaining_primary=remaining,
+                )
             )
         lines.sort(key=lambda r: (str(r.get("work_order_code") or ""), int(r.get("id") or 0)))
         return await _page(tenant_id, lines, skip, limit)
@@ -277,22 +302,26 @@ class WarehouseWoOutsourcePullService:
                 continue
             if not _match_material_keyword(keyword, item.material_code, item.material_name, item.material_spec):
                 continue
+            line = {
+                "id": int(item.id),
+                "work_order_id": int(wo.id),
+                "work_order_code": wo.code,
+                "picking_id": int(picking.id),
+                "picking_code": picking.picking_code,
+                "material_id": item.material_id,
+                "material_code": item.material_code,
+                "material_name": item.material_name,
+                "material_spec": item.material_spec,
+                "unit": item.material_unit or "个",
+            }
             lines.append(
-                {
-                    "id": int(item.id),
-                    "work_order_id": int(wo.id),
-                    "work_order_code": wo.code,
-                    "picking_id": int(picking.id),
-                    "picking_code": picking.picking_code,
-                    "material_id": item.material_id,
-                    "material_code": item.material_code,
-                    "material_name": item.material_name,
-                    "material_spec": item.material_spec,
-                    "unit": item.material_unit or "个",
-                    "suggested_quantity": picked,
-                    "pushed_quantity": used,
-                    "remaining_quantity": remaining,
-                }
+                _attach_pull_open_qty(
+                    line,
+                    item,
+                    suggested_primary=picked,
+                    pushed_primary=used,
+                    remaining_primary=remaining,
+                )
             )
         lines.sort(
             key=lambda r: (
@@ -516,20 +545,24 @@ class WarehouseWoOutsourcePullService:
                 material_id = int(row.get("item_id") or 0)
                 if material_id <= 0:
                     continue
+                line = {
+                    "id": encode_header_material_id(int(wo.id), material_id),
+                    "work_order_id": int(wo.id),
+                    "work_order_code": wo.code,
+                    "material_id": material_id,
+                    "material_code": material_code,
+                    "material_name": material_name,
+                    "material_spec": None,
+                    "unit": str(row.get("material_unit") or "个"),
+                }
                 lines.append(
-                    {
-                        "id": encode_header_material_id(int(wo.id), material_id),
-                        "work_order_id": int(wo.id),
-                        "work_order_code": wo.code,
-                        "material_id": material_id,
-                        "material_code": material_code,
-                        "material_name": material_name,
-                        "material_spec": None,
-                        "unit": str(row.get("material_unit") or "个"),
-                        "suggested_quantity": float(row.get("quantity") or 0),
-                        "pushed_quantity": float(row.get("pushed_quantity") or 0),
-                        "remaining_quantity": remaining,
-                    }
+                    _attach_pull_open_qty(
+                        line,
+                        row,
+                        suggested_primary=float(row.get("quantity") or 0),
+                        pushed_primary=float(row.get("pushed_quantity") or 0),
+                        remaining_primary=remaining,
+                    )
                 )
         lines.sort(
             key=lambda r: (
@@ -665,21 +698,25 @@ class WarehouseWoOutsourcePullService:
                 if not _match_material_keyword(keyword, row.material_code, row.material_name):
                     continue
                 material_id = int(row.material_id)
+                line = {
+                    "id": encode_header_material_id(int(owo.id), material_id),
+                    "outsource_work_order_id": int(owo.id),
+                    "outsource_work_order_code": owo.code,
+                    "supplier_name": owo.supplier_name,
+                    "material_id": material_id,
+                    "material_code": row.material_code,
+                    "material_name": row.material_name,
+                    "material_spec": None,
+                    "unit": row.unit or "个",
+                }
                 lines.append(
-                    {
-                        "id": encode_header_material_id(int(owo.id), material_id),
-                        "outsource_work_order_id": int(owo.id),
-                        "outsource_work_order_code": owo.code,
-                        "supplier_name": owo.supplier_name,
-                        "material_id": material_id,
-                        "material_code": row.material_code,
-                        "material_name": row.material_name,
-                        "material_spec": None,
-                        "unit": row.unit or "个",
-                        "suggested_quantity": float(row.required_quantity or 0),
-                        "pushed_quantity": float(row.issued_quantity or 0),
-                        "remaining_quantity": remaining,
-                    }
+                    _attach_pull_open_qty(
+                        line,
+                        row,
+                        suggested_primary=float(row.required_quantity or 0),
+                        pushed_primary=float(row.issued_quantity or 0),
+                        remaining_primary=remaining,
+                    )
                 )
         lines.sort(
             key=lambda r: (
@@ -860,22 +897,26 @@ class WarehouseWoOutsourcePullService:
                 continue
             if not _match_material_keyword(keyword, owo.product_code, owo.product_name):
                 continue
+            line = {
+                "id": int(owo.id),
+                "outsource_work_order_id": int(owo.id),
+                "outsource_work_order_code": owo.code,
+                "supplier_name": owo.supplier_name,
+                "material_id": owo.product_id,
+                "material_code": owo.product_code,
+                "material_name": owo.product_name,
+                "material_spec": None,
+                "unit": "件",
+                "pull_type": "outsource_receipt",
+            }
             lines.append(
-                {
-                    "id": int(owo.id),
-                    "outsource_work_order_id": int(owo.id),
-                    "outsource_work_order_code": owo.code,
-                    "supplier_name": owo.supplier_name,
-                    "material_id": owo.product_id,
-                    "material_code": owo.product_code,
-                    "material_name": owo.product_name,
-                    "material_spec": None,
-                    "unit": "件",
-                    "suggested_quantity": ordered,
-                    "pushed_quantity": received,
-                    "remaining_quantity": remaining,
-                    "pull_type": "outsource_receipt",
-                }
+                _attach_pull_open_qty(
+                    line,
+                    owo,
+                    suggested_primary=ordered,
+                    pushed_primary=received,
+                    remaining_primary=remaining,
+                )
             )
         lines.sort(key=lambda r: (str(r.get("outsource_work_order_code") or ""), int(r.get("id") or 0)))
         return await _page(tenant_id, lines, skip, limit)
@@ -939,22 +980,26 @@ class WarehouseWoOutsourcePullService:
                 continue
             if not _match_material_keyword(keyword, issue.material_code, issue.material_name):
                 continue
+            line = {
+                "id": int(issue.id),
+                "outsource_work_order_id": int(owo.id),
+                "outsource_work_order_code": owo.code,
+                "supplier_name": owo.supplier_name,
+                "material_id": issue.material_id,
+                "material_code": issue.material_code,
+                "material_name": issue.material_name,
+                "material_spec": None,
+                "unit": issue.unit or "个",
+                "pull_type": "outsource_material_return",
+            }
             lines.append(
-                {
-                    "id": int(issue.id),
-                    "outsource_work_order_id": int(owo.id),
-                    "outsource_work_order_code": owo.code,
-                    "supplier_name": owo.supplier_name,
-                    "material_id": issue.material_id,
-                    "material_code": issue.material_code,
-                    "material_name": issue.material_name,
-                    "material_spec": None,
-                    "unit": issue.unit or "个",
-                    "suggested_quantity": issued,
-                    "pushed_quantity": returned,
-                    "remaining_quantity": remaining,
-                    "pull_type": "outsource_material_return",
-                }
+                _attach_pull_open_qty(
+                    line,
+                    issue,
+                    suggested_primary=issued,
+                    pushed_primary=returned,
+                    remaining_primary=remaining,
+                )
             )
         lines.sort(
             key=lambda r: (
@@ -1024,22 +1069,26 @@ class WarehouseWoOutsourcePullService:
                 continue
             if not _match_material_keyword(keyword, owo.product_code, owo.product_name, receipt.code):
                 continue
+            line = {
+                "id": int(receipt.id),
+                "outsource_work_order_id": int(owo.id),
+                "outsource_work_order_code": owo.code,
+                "supplier_name": owo.supplier_name,
+                "material_id": owo.product_id,
+                "material_code": owo.product_code,
+                "material_name": owo.product_name,
+                "material_spec": None,
+                "unit": receipt.unit or "件",
+                "pull_type": "outsource_product_return",
+            }
             lines.append(
-                {
-                    "id": int(receipt.id),
-                    "outsource_work_order_id": int(owo.id),
-                    "outsource_work_order_code": owo.code,
-                    "supplier_name": owo.supplier_name,
-                    "material_id": owo.product_id,
-                    "material_code": owo.product_code,
-                    "material_name": owo.product_name,
-                    "material_spec": None,
-                    "unit": receipt.unit or "件",
-                    "suggested_quantity": received,
-                    "pushed_quantity": returned,
-                    "remaining_quantity": remaining,
-                    "pull_type": "outsource_product_return",
-                }
+                _attach_pull_open_qty(
+                    line,
+                    receipt,
+                    suggested_primary=received,
+                    pushed_primary=returned,
+                    remaining_primary=remaining,
+                )
             )
         lines.sort(
             key=lambda r: (

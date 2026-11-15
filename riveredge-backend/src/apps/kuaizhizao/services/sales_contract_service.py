@@ -2254,26 +2254,33 @@ class SalesContractService(AppBaseService[SalesContract]):
                 if getattr(contract, "contract_date", None)
                 else None
             )
-            lines.append(
-                {
-                    "id": int(item.id),
-                    "contract_id": int(contract.id),
-                    "contract_code": contract.contract_code,
-                    "contract_status": contract.status,
-                    "document_date": contract_date,
-                    "contract_date": contract_date,
-                    "customer_name": getattr(contract, "customer_name", None),
-                    "material_id": item.material_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": item.material_unit or "件",
-                    "suggested_quantity": contract_qty,
-                    "pushed_quantity": pushed,
-                    "remaining_quantity": remaining,
-                    "can_push": push_allowed,
-                }
+            from apps.kuaizhizao.utils.pull_open_line_quantity import enrich_pull_line_from_source_item
+
+            row: Dict[str, Any] = {
+                "id": int(item.id),
+                "contract_id": int(contract.id),
+                "contract_code": contract.contract_code,
+                "contract_status": contract.status,
+                "document_date": contract_date,
+                "contract_date": contract_date,
+                "customer_name": getattr(contract, "customer_name", None),
+                "material_id": item.material_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": item.material_unit or "件",
+                "can_push": push_allowed,
+            }
+            enrich_pull_line_from_source_item(
+                row,
+                item,
+                suggested_primary=contract_qty,
+                pushed_primary=pushed,
+                remaining_primary=remaining,
+                occupied_aux_pushed=0,
+                line_fully_pushed=remaining <= 0 and pushed > 0,
             )
+            lines.append(row)
         lines.sort(
             key=lambda r: (
                 str(r.get("contract_code") or ""),

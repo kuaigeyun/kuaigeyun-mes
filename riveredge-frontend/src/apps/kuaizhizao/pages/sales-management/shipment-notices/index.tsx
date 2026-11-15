@@ -90,6 +90,8 @@ import {
   isPullableScope,
   renderPullCapabilityTag,
   useUniPullQuery,
+  buildPullQueryMaterialIdentityColumn,
+  buildPullQueryPartnerDocumentColumn,
 } from '../../../../../components/uni-pull-query';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
 import { shipmentNoticeApi, type ShipmentNotice, type ShipmentNoticeItem, type ShipmentNoticeNotifyPreviewResponse, type ShipmentNoticeListParams } from '../../../services/shipment-notice';
@@ -1231,24 +1233,12 @@ const ShipmentNoticesPage: React.FC = () => {
 
   const pullSalesOrderColumns = useMemo(
     () => [
-      {
-        title: t('app.kuaizhizao.shipmentNotice.salesOrderCode'),
-        dataIndex: 'order_code',
-        width: 168,
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.salesOrder.materialName'),
-        dataIndex: 'material_name',
-        ellipsis: true,
-        render: (_: unknown, record: PullSalesOrderCandidate) => (
-          <MaterialStackedCell
-            material_name={record.material_name}
-            material_code={record.material_code}
-            material_spec={record.material_spec}
-          />
-        ),
-      },
+      buildPullQueryPartnerDocumentColumn<PullSalesOrderCandidate>(t, {
+        titleKey: 'app.kuaizhizao.shipmentNotice.salesOrderCode',
+        codeDataIndex: 'order_code',
+        partnerField: 'customer_name',
+      }),
+      buildPullQueryMaterialIdentityColumn<PullSalesOrderCandidate>(t),
       {
         title: t('common.quantity'),
         dataIndex: 'suggested_quantity',
@@ -1269,12 +1259,6 @@ const ShipmentNoticesPage: React.FC = () => {
         width: 100,
         align: 'right' as const,
         render: (v: number) => formatQuantity(v),
-      },
-      {
-        title: t('app.kuaizhizao.quotation.form.customer'),
-        dataIndex: 'customer_name',
-        width: 140,
-        ellipsis: true,
       },
       {
         title: t('app.kuaizhizao.salesOrder.deliveryDate'),

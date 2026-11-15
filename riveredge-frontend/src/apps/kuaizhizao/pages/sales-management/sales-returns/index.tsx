@@ -51,6 +51,8 @@ import {
   renderPullCapabilityTag,
   renderPullQueryDocStatus,
   useUniPullQuery,
+  buildPullQueryMaterialIdentityColumn,
+  buildPullQueryPartnerDocumentColumn,
 } from '../../../../../components/uni-pull-query';
 import {
   ListPageTemplate,
@@ -1129,24 +1131,12 @@ const SalesReturnsPage: React.FC = () => {
 
   const pullSalesOrderColumns: ProColumns<SalesReturnOrderPullLine>[] = useMemo(
     () => [
-      {
-        title: t('app.kuaizhizao.salesReturn.salesOrderNo'),
-        dataIndex: 'order_code',
-        width: 168,
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.salesOrder.materialName'),
-        dataIndex: 'material_name',
-        ellipsis: true,
-        render: (_: unknown, record: SalesReturnOrderPullLine) => (
-          <MaterialStackedCell
-            material_name={record.material_name}
-            material_code={record.material_code}
-            material_spec={record.material_spec}
-          />
-        ),
-      },
+      buildPullQueryPartnerDocumentColumn<SalesReturnOrderPullLine>(t, {
+        titleKey: 'app.kuaizhizao.salesReturn.salesOrderNo',
+        codeDataIndex: 'order_code',
+        partnerField: 'customer_name',
+      }),
+      buildPullQueryMaterialIdentityColumn<SalesReturnOrderPullLine>(t),
       {
         title: t('common.quantity'),
         dataIndex: 'suggested_quantity',
@@ -1167,12 +1157,6 @@ const SalesReturnsPage: React.FC = () => {
         width: 100,
         align: 'right',
         render: (v) => formatQuantity(v),
-      },
-      {
-        title: t('app.kuaizhizao.salesReturn.customer'),
-        dataIndex: 'customer_name',
-        width: 140,
-        ellipsis: true,
       },
       {
         title: t('app.kuaizhizao.salesReturn.deliveryDate'),
@@ -1198,24 +1182,12 @@ const SalesReturnsPage: React.FC = () => {
 
   const pullSalesDeliveryColumns: ProColumns<SalesReturnDeliveryPullLine>[] = useMemo(
     () => [
-      {
-        title: t('app.kuaizhizao.salesReturn.colSalesDeliveryCode'),
-        dataIndex: 'delivery_code',
-        width: 168,
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.salesOrder.materialName'),
-        dataIndex: 'material_name',
-        ellipsis: true,
-        render: (_: unknown, record: SalesReturnDeliveryPullLine) => (
-          <MaterialStackedCell
-            material_name={record.material_name}
-            material_code={record.material_code}
-            material_spec={record.material_spec}
-          />
-        ),
-      },
+      buildPullQueryPartnerDocumentColumn<SalesReturnDeliveryPullLine>(t, {
+        titleKey: 'app.kuaizhizao.salesReturn.colSalesDeliveryCode',
+        codeDataIndex: 'delivery_code',
+        partnerField: 'customer_name',
+      }),
+      buildPullQueryMaterialIdentityColumn<SalesReturnDeliveryPullLine>(t),
       {
         title: t('common.quantity'),
         dataIndex: 'suggested_quantity',
@@ -1236,12 +1208,6 @@ const SalesReturnsPage: React.FC = () => {
         width: 100,
         align: 'right',
         render: (v) => formatQuantity(v),
-      },
-      {
-        title: t('app.kuaizhizao.salesReturn.customer'),
-        dataIndex: 'customer_name',
-        width: 140,
-        ellipsis: true,
       },
       {
         title: t('app.kuaizhizao.warehouseOutbound.pull.colOutboundDate'),

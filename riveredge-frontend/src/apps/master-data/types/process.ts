@@ -74,7 +74,7 @@ export interface Operation {
   description?: string;
   reportingType: 'quantity' | 'status';
   allowJump: boolean;
-  /** 节点工序：允许跳转时前序节点仍不可跳过 */
+  /** 已废弃关闸语义；跳转只认路线/产品工艺/工单头 allowOperationJump */
   isNodeOperation?: boolean;
   overReportMode?: 'none' | 'fixed' | 'percent';
   over_report_mode?: string;

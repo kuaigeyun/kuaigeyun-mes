@@ -154,11 +154,11 @@ class WorkOrderOperation(BaseModel):
     )
     allow_jump = fields.BooleanField(
         default=False,
-        description="是否允许跳转（true:允许跳转，不依赖上道工序完成, false:不允许跳转，必须完成上道工序）"
+        description="工单头 allow_operation_jump 的行镜像（不作独立关闸真源）",
     )
     is_node_operation = fields.BooleanField(
         default=False,
-        description="是否节点工序（允许跳转时前序节点工序仍不可跳过）"
+        description="已废弃关闸语义；保留字段兼容，运行时不参与跳转判定",
     )
     over_report_mode = fields.CharField(
         max_length=20,

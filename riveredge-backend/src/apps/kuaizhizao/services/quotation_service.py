@@ -2489,6 +2489,19 @@ class QuotationService:
         items = await QuotationItem.filter(
             tenant_id=tenant_id, quotation_id__in=q_ids
         ).order_by("quotation_id", "id")
+        material_ids = {
+            int(it.material_id) for it in items if getattr(it, "material_id", None)
+        }
+        material_by_id: Dict[int, Any] = {}
+        if material_ids:
+            from apps.master_data.models.material import Material
+
+            materials = await Material.filter(
+                tenant_id=tenant_id, id__in=list(material_ids), deleted_at__isnull=True
+            ).all()
+            material_by_id = {int(m.id): m for m in materials}
+        from apps.kuaizhizao.utils.pull_open_line_quantity import build_pull_open_qty_source
+
         kw = (keyword or "").strip().lower()
         lines: List[Dict[str, Any]] = []
         for item in items:
@@ -2509,17 +2522,21 @@ class QuotationService:
             qty = float(item.quote_quantity or 0)
             if qty <= 0:
                 continue
+            from apps.kuaizhizao.utils.pull_open_line_quantity import (
+                build_whole_line_gate_primary_triplet,
+                enrich_pull_line_from_source_item,
+            )
+
+            qty, pushed, remaining = build_whole_line_gate_primary_triplet(
+                qty,
+                already_pushed=already_pushed,
+                push_allowed=push_allowed,
+            )
             if already_pushed:
-                remaining = 0.0
-                pushed = qty
                 can_push = False
             elif push_allowed:
-                remaining = qty
-                pushed = 0.0
                 can_push = True
             else:
-                remaining = 0.0
-                pushed = 0.0
                 can_push = False
             selectable = can_push and remaining > 0
             if pullable_only and not selectable:
@@ -2552,28 +2569,36 @@ class QuotationService:
                 if getattr(q, "valid_until", None)
                 else None
             )
-            lines.append(
-                {
-                    "id": int(item.id),
-                    "quotation_id": qid,
-                    "quotation_code": q.quotation_code,
-                    "quotation_status": q.status,
-                    "document_date": quotation_date,
-                    "quotation_date": quotation_date,
-                    "valid_until": valid_until,
-                    "customer_name": customer_name or None,
-                    "material_id": item.material_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": item.material_unit or "件",
-                    "suggested_quantity": qty,
-                    "pushed_quantity": pushed,
-                    "remaining_quantity": remaining,
-                    "line_notes": line_notes or None,
-                    "can_push": can_push,
-                }
+            row: Dict[str, Any] = {
+                "id": int(item.id),
+                "quotation_id": qid,
+                "quotation_code": q.quotation_code,
+                "quotation_status": q.status,
+                "document_date": quotation_date,
+                "quotation_date": quotation_date,
+                "valid_until": valid_until,
+                "customer_name": customer_name or None,
+                "material_id": item.material_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": item.material_unit or "件",
+                "line_notes": line_notes or None,
+                "can_push": can_push,
+            }
+            qty_source = build_pull_open_qty_source(
+                item, material_by_id.get(int(item.material_id or 0))
             )
+            enrich_pull_line_from_source_item(
+                row,
+                qty_source,
+                suggested_primary=qty,
+                pushed_primary=pushed,
+                remaining_primary=remaining,
+                already_pushed=already_pushed,
+                push_allowed=push_allowed,
+            )
+            lines.append(row)
         lines.sort(
             key=lambda r: (
                 str(r.get("document_date") or ""),
@@ -2644,6 +2669,19 @@ class QuotationService:
         items = await QuotationItem.filter(
             tenant_id=tenant_id, quotation_id__in=q_ids
         ).order_by("quotation_id", "id")
+        material_ids = {
+            int(it.material_id) for it in items if getattr(it, "material_id", None)
+        }
+        material_by_id_review: Dict[int, Any] = {}
+        if material_ids:
+            from apps.master_data.models.material import Material
+
+            materials = await Material.filter(
+                tenant_id=tenant_id, id__in=list(material_ids), deleted_at__isnull=True
+            ).all()
+            material_by_id_review = {int(m.id): m for m in materials}
+        from apps.kuaizhizao.utils.pull_open_line_quantity import build_pull_open_qty_source
+
         kw = (keyword or "").strip().lower()
         lines: List[Dict[str, Any]] = []
         for item in items:
@@ -2664,17 +2702,21 @@ class QuotationService:
             qty = float(item.quote_quantity or 0)
             if qty <= 0:
                 continue
+            from apps.kuaizhizao.utils.pull_open_line_quantity import (
+                build_whole_line_gate_primary_triplet,
+                enrich_pull_line_from_source_item,
+            )
+
+            qty, pushed, remaining = build_whole_line_gate_primary_triplet(
+                qty,
+                already_pushed=already_pushed,
+                push_allowed=push_allowed,
+            )
             if already_pushed:
-                remaining = 0.0
-                pushed = qty
                 can_push = False
             elif push_allowed:
-                remaining = qty
-                pushed = 0.0
                 can_push = True
             else:
-                remaining = 0.0
-                pushed = 0.0
                 can_push = False
             selectable = can_push and remaining > 0
             if pullable_only and not selectable:
@@ -2691,26 +2733,34 @@ class QuotationService:
                 if getattr(q, "quotation_date", None)
                 else None
             )
-            lines.append(
-                {
-                    "id": int(item.id),
-                    "quotation_id": qid,
-                    "quotation_code": q.quotation_code,
-                    "quotation_status": q.status,
-                    "document_date": quotation_date,
-                    "quotation_date": quotation_date,
-                    "customer_name": getattr(q, "customer_name", None),
-                    "material_id": item.material_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": item.material_unit or "件",
-                    "suggested_quantity": qty,
-                    "pushed_quantity": pushed,
-                    "remaining_quantity": remaining,
-                    "can_push": can_push,
-                }
+            row: Dict[str, Any] = {
+                "id": int(item.id),
+                "quotation_id": qid,
+                "quotation_code": q.quotation_code,
+                "quotation_status": q.status,
+                "document_date": quotation_date,
+                "quotation_date": quotation_date,
+                "customer_name": getattr(q, "customer_name", None),
+                "material_id": item.material_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": item.material_unit or "件",
+                "can_push": can_push,
+            }
+            qty_source = build_pull_open_qty_source(
+                item, material_by_id_review.get(int(item.material_id or 0))
             )
+            enrich_pull_line_from_source_item(
+                row,
+                qty_source,
+                suggested_primary=qty,
+                pushed_primary=pushed,
+                remaining_primary=remaining,
+                already_pushed=already_pushed,
+                push_allowed=push_allowed,
+            )
+            lines.append(row)
         lines.sort(
             key=lambda r: (
                 str(r.get("quotation_code") or ""),

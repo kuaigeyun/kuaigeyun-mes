@@ -89,6 +89,8 @@ import {
   isPullableScope,
   renderPullCapabilityTag,
   useUniPullQuery,
+  buildPullQueryMaterialIdentityColumn,
+  buildPullQueryPartnerDocumentColumn,
 } from '../../../../../components/uni-pull-query';
 import { SimpleSparkline } from '../../../../../components';
 import { UniLifecycle, UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
@@ -1224,24 +1226,12 @@ const ReceiptNoticesPage: React.FC = () => {
 
   const pullPurchaseOrderColumns = useMemo(
     () => [
-      {
-        title: t('app.kuaizhizao.receiptNotice.purchaseOrderCode'),
-        dataIndex: 'order_code',
-        width: 168,
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.salesOrder.materialName'),
-        dataIndex: 'material_name',
-        ellipsis: true,
-        render: (_: unknown, record: PullPurchaseOrderCandidate) => (
-          <MaterialStackedCell
-            material_name={record.material_name}
-            material_code={record.material_code}
-            material_spec={record.material_spec}
-          />
-        ),
-      },
+      buildPullQueryPartnerDocumentColumn<PullPurchaseOrderCandidate>(t, {
+        titleKey: 'app.kuaizhizao.receiptNotice.purchaseOrderCode',
+        codeDataIndex: 'order_code',
+        partnerField: 'supplier_name',
+      }),
+      buildPullQueryMaterialIdentityColumn<PullPurchaseOrderCandidate>(t),
       {
         title: t('components.uniPullQuery.documentDateColumn'),
         dataIndex: 'document_date',
@@ -1276,12 +1266,6 @@ const ReceiptNoticesPage: React.FC = () => {
         width: 100,
         align: 'right' as const,
         render: (v: number) => formatQuantity(v),
-      },
-      {
-        title: t('app.kuaizhizao.receiptNotice.supplier'),
-        dataIndex: 'supplier_name',
-        width: 140,
-        ellipsis: true,
       },
       {
         title: t('app.kuaizhizao.purchaseRequisition.pull.convertStatus'),

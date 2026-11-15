@@ -1767,7 +1767,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             for item in (detail.items or [])
             if item.id is not None and not item.purchase_order_id and float(item.quantity or 0) > 0
         ]
-        occupied_po = await self._occupied_purchase_order_qty_by_requisition_item_ids(
+        occupied_po, _occupied_po_aux = await self._occupied_purchase_order_qty_by_requisition_item_ids(
             tenant_id, [int(item.id) for item in open_items]
         )
         preview_items: List[Dict[str, Any]] = []
@@ -2189,10 +2189,10 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         self,
         tenant_id: int,
         item_ids: List[int],
-    ) -> Dict[int, Decimal]:
-        """按申请行汇总下游采购订单占用数量（含草稿；删除的 PO 不计）。"""
+    ) -> Tuple[Dict[int, Decimal], Dict[int, Decimal]]:
+        """按申请行汇总下游采购订单占用数量（含草稿；删除的 PO 不计）。返回 (主, 副)。"""
         if not item_ids:
-            return {}
+            return {}, {}
         from apps.kuaizhizao.models.purchase_order import PurchaseOrder, PurchaseOrderItem
 
         pois = await PurchaseOrderItem.filter(
@@ -2201,7 +2201,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             deleted_at__isnull=True,
         ).all()
         if not pois:
-            return {}
+            return {}, {}
         order_ids = {int(pi.order_id) for pi in pois if pi.order_id}
         live_order_ids = set(
             await PurchaseOrder.filter(
@@ -2211,6 +2211,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             ).values_list("id", flat=True)
         )
         occupied: Dict[int, Decimal] = {}
+        occupied_aux: Dict[int, Decimal] = {}
         for pi in pois:
             if int(pi.order_id or 0) not in live_order_ids:
                 continue
@@ -2222,16 +2223,20 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             occupied[sid] = occupied.get(sid, Decimal("0")) + Decimal(
                 str(pi.ordered_quantity or 0)
             )
-        return occupied
+            if getattr(pi, "aux_quantity", None) is not None:
+                occupied_aux[sid] = occupied_aux.get(sid, Decimal("0")) + Decimal(
+                    str(pi.aux_quantity or 0)
+                )
+        return occupied, occupied_aux
 
     async def _occupied_inquiry_qty_by_requisition_item_ids(
         self,
         tenant_id: int,
         item_ids: List[int],
-    ) -> Dict[int, Decimal]:
-        """按申请行汇总下游询价占用数量（含草稿；删除的询价不计）。"""
+    ) -> Tuple[Dict[int, Decimal], Dict[int, Decimal]]:
+        """按申请行汇总下游询价占用数量（含草稿；删除的询价不计）。返回 (主, 副)。"""
         if not item_ids:
-            return {}
+            return {}, {}
         from apps.kuaizhizao.models.purchase_inquiry import PurchaseInquiry, PurchaseInquiryItem
 
         rows = await PurchaseInquiryItem.filter(
@@ -2239,7 +2244,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             source_requisition_item_id__in=item_ids,
         ).all()
         if not rows:
-            return {}
+            return {}, {}
         inquiry_ids = {int(r.inquiry_id) for r in rows if r.inquiry_id}
         live_inquiry_ids = set(
             await PurchaseInquiry.filter(
@@ -2249,6 +2254,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             ).values_list("id", flat=True)
         )
         occupied: Dict[int, Decimal] = {}
+        occupied_aux: Dict[int, Decimal] = {}
         for row in rows:
             if int(row.inquiry_id or 0) not in live_inquiry_ids:
                 continue
@@ -2256,7 +2262,11 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             if sid <= 0:
                 continue
             occupied[sid] = occupied.get(sid, Decimal("0")) + Decimal(str(row.quantity or 0))
-        return occupied
+            if getattr(row, "aux_quantity", None) is not None:
+                occupied_aux[sid] = occupied_aux.get(sid, Decimal("0")) + Decimal(
+                    str(row.aux_quantity or 0)
+                )
+        return occupied, occupied_aux
 
     async def list_purchase_order_pull_lines(
         self,
@@ -2336,17 +2346,33 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         ).all()
 
         item_ids = [int(i.id) for i in items if i.id is not None]
-        occupied_po = (
-            await self._occupied_purchase_order_qty_by_requisition_item_ids(tenant_id, item_ids)
-            if target == "purchase_order"
-            else {}
-        )
-        occupied_inquiry = (
-            await self._occupied_inquiry_qty_by_requisition_item_ids(tenant_id, item_ids)
-            if target == "inquiry"
-            else {}
-        )
+        occupied_po: Dict[int, Decimal] = {}
+        occupied_po_aux: Dict[int, Decimal] = {}
+        occupied_inquiry: Dict[int, Decimal] = {}
+        occupied_inquiry_aux: Dict[int, Decimal] = {}
+        if target == "purchase_order":
+            occupied_po, occupied_po_aux = (
+                await self._occupied_purchase_order_qty_by_requisition_item_ids(tenant_id, item_ids)
+            )
+        elif target == "inquiry":
+            occupied_inquiry, occupied_inquiry_aux = (
+                await self._occupied_inquiry_qty_by_requisition_item_ids(tenant_id, item_ids)
+            )
         stock_by_material = await aggregate_on_hand_qty_by_material(tenant_id)
+
+        from apps.kuaizhizao.utils.pull_open_line_quantity import (
+            requisition_material_group_key,
+            resolve_requisition_material_aux_triplet,
+        )
+
+        items_by_material_group: Dict[Tuple[int, int], List] = {}
+        for it in items:
+            gkey = requisition_material_group_key(
+                it.requisition_id,
+                it.material_id,
+                fallback_item_id=int(it.id or 0) or None,
+            )
+            items_by_material_group.setdefault(gkey, []).append(it)
 
         kw = (keyword or "").strip().lower()
         lines: List[Dict[str, Any]] = []
@@ -2359,16 +2385,49 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             if qty <= 0:
                 continue
             item_id = int(item.id) if item.id is not None else 0
-            # 挂链行视为本行数量已取完；未挂链则按下游占用数量（含草稿）算剩余
-            if item.purchase_order_id:
-                remaining = 0.0
-                pushed = qty
+            from apps.kuaizhizao.utils.pull_open_line_quantity import (
+                build_partial_push_qty_triplet,
+                enrich_pull_line_from_source_item,
+            )
+
+            line_fully = bool(item.purchase_order_id)
+            group_key = requisition_material_group_key(
+                item.requisition_id,
+                item.material_id,
+                fallback_item_id=item_id or None,
+            )
+            group_items = items_by_material_group.get(group_key, [item])
+            occupied_aux_map = (
+                occupied_po_aux if target == "purchase_order" else occupied_inquiry_aux
+            )
+            group_occ_aux_by_item = {
+                int(i.id): occupied_aux_map.get(int(i.id), Decimal("0"))
+                for i in group_items
+                if i.id is not None
+            }
+            group_occ_aux_sum = float(
+                sum(Decimal(str(v or 0)) for v in group_occ_aux_by_item.values())
+            )
+            (
+                group_aux_sug,
+                _group_aux_pushed,
+                _group_aux_rem,
+                group_aux_unit,
+            ) = resolve_requisition_material_aux_triplet(
+                group_items=group_items,
+                occupied_aux_by_item_id=group_occ_aux_by_item,
+                line_fully_pushed=line_fully,
+            )
+            if line_fully:
+                qty_s, pushed, remaining = build_partial_push_qty_triplet(
+                    qty, qty, line_fully_pushed=True
+                )
             elif target == "purchase_order":
-                pushed = min(qty, float(occupied_po.get(item_id, Decimal("0"))))
-                remaining = max(0.0, qty - pushed)
+                occ = float(occupied_po.get(item_id, Decimal("0")))
+                qty_s, pushed, remaining = build_partial_push_qty_triplet(qty, occ)
             else:
-                pushed = min(qty, float(occupied_inquiry.get(item_id, Decimal("0"))))
-                remaining = max(0.0, qty - pushed)
+                occ = float(occupied_inquiry.get(item_id, Decimal("0")))
+                qty_s, pushed, remaining = build_partial_push_qty_triplet(qty, occ)
             selectable = can_push and remaining > 0
             if pullable_only and not selectable:
                 continue
@@ -2404,32 +2463,39 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 if material_id > 0
                 else 0.0
             )
-            lines.append(
-                {
-                    "id": int(item.id),
-                    "requisition_id": int(item.requisition_id),
-                    "requisition_code": req.requisition_code,
-                    "requisition_status": req.status,
-                    "can_push": can_push,
-                    "document_date": requisition_date,
-                    "requisition_date": requisition_date,
-                    "applicant_name": applicant_name or None,
-                    "department_id": req.department_id,
-                    "department_name": department_name or None,
-                    "material_id": item.material_id,
-                    "material_code": material_code,
-                    "material_name": material_name,
-                    "material_spec": material_spec or None,
-                    "unit": item.unit or "件",
-                    "suggested_quantity": qty,
-                    "current_stock": current_stock,
-                    "pushed_quantity": pushed,
-                    "remaining_quantity": remaining,
-                    "required_date": str(item.required_date) if item.required_date else None,
-                    "line_notes": line_notes or None,
-                    "supplier_id": item.supplier_id,
-                }
+            row: Dict[str, Any] = {
+                "id": int(item.id),
+                "requisition_id": int(item.requisition_id),
+                "requisition_code": req.requisition_code,
+                "requisition_status": req.status,
+                "can_push": can_push,
+                "document_date": requisition_date,
+                "requisition_date": requisition_date,
+                "applicant_name": applicant_name or None,
+                "department_id": req.department_id,
+                "department_name": department_name or None,
+                "material_id": item.material_id,
+                "material_code": material_code,
+                "material_name": material_name,
+                "material_spec": material_spec or None,
+                "unit": item.unit or "件",
+                "current_stock": current_stock,
+                "required_date": str(item.required_date) if item.required_date else None,
+                "line_notes": line_notes or None,
+                "supplier_id": item.supplier_id,
+            }
+            enrich_pull_line_from_source_item(
+                row,
+                item,
+                suggested_primary=qty_s,
+                pushed_primary=pushed,
+                remaining_primary=remaining,
+                occupied_aux_pushed=group_occ_aux_sum,
+                line_fully_pushed=line_fully,
+                suggested_aux_override=group_aux_sug,
+                aux_unit_override=group_aux_unit,
             )
+            lines.append(row)
 
         # 单据日期倒序（最新在前），同日按申请/行 id 倒序
         lines.sort(

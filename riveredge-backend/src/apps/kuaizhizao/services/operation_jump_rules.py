@@ -1,11 +1,16 @@
 """
 工单工序跳转门禁。
 
-运行时真源是工序行 ``allow_jump``（开单：工单允许跳转且行「节点工序」开关打开）：
-- ``allow_jump=True``（开关开）：后续工序可跳过本道，不强制吃本道转入；
-- ``allow_jump=False``（开关关）：关闸，后道报工/开工须校验本道合格转入。
+唯一控制源：工单头 ``allow_operation_jump``（开单快照，之后可再改）。
 
-例：1～8 开关开 → 第 9 道可直接报；1～3 开、4 关 → 第 5 道必须卡第 4 道转入。
+默认写入快照前的读取优先级：
+  工单表单显式值 > 物料产品工艺 > 物料分组产品工艺 > 工艺路线
+
+运行时（开工 / 报工 / 在制转入）只认工单快照，不认工序行 ``allow_jump`` /
+``is_node_operation``（行上可镜像头字段，仅展示/兼容，不作关闸）。
+
+- ``allow_operation_jump=True``：允许跳过前序，不强制前序合格转入
+- ``allow_operation_jump=False``：按序，紧邻前序须有可转下道合格数量
 """
 
 from decimal import Decimal
@@ -16,23 +21,23 @@ from apps.kuaizhizao.services.operation_transfer_service import resolve_operatio
 from infra.exceptions.exceptions import BusinessLogicError
 
 
+def work_order_allows_operation_jump(work_order: Any) -> bool:
+    """工单是否允许工序跳转（唯一控制源）。"""
+    return bool(getattr(work_order, "allow_operation_jump", False))
+
+
 def operation_allows_jump(operation: Any) -> bool:
-    """本道是否允许被后道跳过。"""
+    """
+    兼容旧调用：行上 allow_jump 仅为头字段镜像，不作独立真源。
+    新逻辑请用 ``work_order_allows_operation_jump``。
+    """
     return bool(getattr(operation, "allow_jump", False))
 
 
 def effective_allow_jump(work_order: Any, work_order_operation: Optional[WorkOrderOperation] = None) -> bool:
-    """
-    兼容旧调用：是否「相对紧邻上道」放宽。
-
-    新门禁以 ``find_nearest_jump_gate`` 为准；本函数仅表示「前序存在可跳过道」
-    或工单级跳转开关（用于少数仍按布尔放宽的旁路，逐步淘汰）。
-    """
-    if work_order_operation is not None and operation_allows_jump(work_order_operation):
-        return True
-    if bool(getattr(work_order, "allow_operation_jump", False)):
-        return True
-    return False
+    """是否允许跳过前序：只认工单头。"""
+    _ = work_order_operation
+    return work_order_allows_operation_jump(work_order)
 
 
 def qualified_transfer_quantity(operation: WorkOrderOperation) -> Decimal:
@@ -58,19 +63,26 @@ async def qualified_transfer_quantity_async(
     )
 
 
+def find_adjacent_predecessor(predecessors: Sequence[Any]) -> Optional[Any]:
+    """按序门禁：紧邻前序（sequence 最大的未删除前序）。"""
+    alive = [op for op in predecessors if getattr(op, "deleted_at", None) is None]
+    return alive[-1] if alive else None
+
+
 def find_nearest_jump_gate(
     predecessors: Sequence[Any],
+    *,
+    allow_operation_jump: bool = False,
 ) -> Optional[Any]:
     """
-    自近及远找最近一道 ``allow_jump=False`` 的前序（关闸工序）。
-    若前序全部开跳转则返回 None（本道可不卡前序转入）。
+    关闸前序。
+
+    允许跳转时无关闸；不允许时关闸为紧邻前序。
+    ``predecessors`` 上的行 ``allow_jump`` 不再参与判定。
     """
-    for op in reversed(list(predecessors)):
-        if getattr(op, "deleted_at", None) is not None:
-            continue
-        if not operation_allows_jump(op):
-            return op
-    return None
+    if allow_operation_jump:
+        return None
+    return find_adjacent_predecessor(predecessors)
 
 
 async def list_predecessors(
@@ -86,13 +98,33 @@ async def list_predecessors(
     ).order_by("sequence").all()
 
 
+async def _load_work_order(tenant_id: int, work_order_id: int, work_order: Optional[Any] = None) -> Any:
+    if work_order is not None:
+        return work_order
+    from apps.kuaizhizao.models.work_order import WorkOrder
+
+    wo = await WorkOrder.get_or_none(
+        id=work_order_id,
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+    )
+    if wo is None:
+        raise BusinessLogicError(f"工单不存在: id={work_order_id}")
+    return wo
+
+
 async def resolve_jump_gate_predecessor(
     tenant_id: int,
     work_order_id: int,
     work_order_operation: WorkOrderOperation,
     *,
+    work_order: Optional[Any] = None,
     ordered_operations: Optional[Sequence[WorkOrderOperation]] = None,
 ) -> Optional[WorkOrderOperation]:
+    wo = await _load_work_order(tenant_id, work_order_id, work_order)
+    if work_order_allows_operation_jump(wo):
+        return None
+
     current_seq = int(getattr(work_order_operation, "sequence", None) or 0)
     if ordered_operations is not None:
         preds = [
@@ -103,7 +135,7 @@ async def resolve_jump_gate_predecessor(
         ]
     else:
         preds = await list_predecessors(tenant_id, work_order_id, current_seq)
-    return find_nearest_jump_gate(preds)
+    return find_adjacent_predecessor(preds)
 
 
 async def resolve_material_incoming_qty(
@@ -120,43 +152,27 @@ async def resolve_material_incoming_qty(
     """
     本道可用的在制转入上限。
 
-    - 最近关闸前序存在：取其合格转出；
-    - 前序全开跳转（或无前序）：按计划数 + 本道超报（与首道口径一致）。
-
-    ``adjacent_prev_transfer`` 保留兼容；关闸为紧邻上道时与其一致。
+    - 工单允许跳转：按计划数 + 本道超报（与首道口径一致）；
+    - 不允许跳转：取紧邻前序合格转出（无前序则同首道）。
     """
     plan = plan_qty if plan_qty > 0 else Decimal("0")
     from apps.kuaizhizao.services.over_report_rules import first_operation_material_incoming
+
+    if work_order_allows_operation_jump(work_order):
+        return first_operation_material_incoming(plan, work_order_operation, work_order)
 
     work_order_id = int(getattr(work_order_operation, "work_order_id", None) or getattr(work_order, "id") or 0)
     gate = await resolve_jump_gate_predecessor(
         tenant_id,
         work_order_id,
         work_order_operation,
+        work_order=work_order,
         ordered_operations=ordered_operations,
     )
     if gate is None:
         return first_operation_material_incoming(plan, work_order_operation, work_order)
 
-    # 关闸即紧邻上道时，调用方已算好 adjacent，可直接用，避免重复 IO
-    if ordered_operations is not None:
-        preds = [
-            op
-            for op in ordered_operations
-            if int(getattr(op, "sequence", None) or 0)
-            < int(getattr(work_order_operation, "sequence", None) or 0)
-            and getattr(op, "deleted_at", None) is None
-        ]
-        if preds and int(getattr(preds[-1], "id", 0) or 0) == int(getattr(gate, "id", 0) or 0):
-            return adjacent_prev_transfer if adjacent_prev_transfer > 0 else Decimal("0")
-
-    return await qualified_transfer_quantity_async(
-        tenant_id,
-        work_order_id,
-        gate,
-        policy_cache=policy_cache,
-        inspections_by_op=inspections_by_op,
-    )
+    return adjacent_prev_transfer if adjacent_prev_transfer > 0 else Decimal("0")
 
 
 async def list_node_predecessors(
@@ -164,9 +180,9 @@ async def list_node_predecessors(
     work_order_id: int,
     current_sequence: int,
 ) -> List[WorkOrderOperation]:
-    """兼容旧名：关闸前序（allow_jump=False），含节点落库形态。"""
+    """兼容旧名：按序时返回紧邻前序；允许跳转时由调用方先看工单头。"""
     preds = await list_predecessors(tenant_id, work_order_id, current_sequence)
-    gate = find_nearest_jump_gate(preds)
+    gate = find_adjacent_predecessor(preds)
     return [gate] if gate is not None else []
 
 
@@ -175,7 +191,7 @@ async def validate_start_respects_node_operations(
     work_order_id: int,
     work_order_operation: WorkOrderOperation,
 ) -> None:
-    """开工：若有关闸前序，其合格转入须 > 0。"""
+    """开工：不允许跳转时，紧邻前序合格转入须 > 0。"""
     await validate_start_respects_jump_gates(tenant_id, work_order_id, work_order_operation)
 
 
@@ -184,12 +200,14 @@ async def validate_start_respects_jump_gates(
     work_order_id: int,
     work_order_operation: WorkOrderOperation,
     *,
+    work_order: Optional[Any] = None,
     ordered_operations: Optional[Sequence[WorkOrderOperation]] = None,
 ) -> None:
     gate = await resolve_jump_gate_predecessor(
         tenant_id,
         work_order_id,
         work_order_operation,
+        work_order=work_order,
         ordered_operations=ordered_operations,
     )
     if gate is None:
@@ -208,7 +226,7 @@ async def validate_reporting_respects_node_operations(
     reporting_type: str,
     reported_quantity: Decimal,
 ) -> None:
-    """兼容旧名 → 关闸前序报工校验。"""
+    """兼容旧名 → 工单头跳转报工校验。"""
     await validate_reporting_respects_jump_gates(
         tenant_id,
         work_order_id,
@@ -225,17 +243,19 @@ async def validate_reporting_respects_jump_gates(
     reporting_type: str,
     reported_quantity: Decimal,
     *,
+    work_order: Optional[Any] = None,
     ordered_operations: Optional[Sequence[WorkOrderOperation]] = None,
 ) -> None:
     """
     报工：
-    - 无关闸前序：不卡前序转入；
-    - 有关闸：数量累计不可超过该道合格产出；状态报完成时该道须 completed。
+    - 工单允许跳转：不卡前序转入；
+    - 不允许：数量累计不可超过紧邻前序合格产出；状态报完成时前序须 completed。
     """
     gate = await resolve_jump_gate_predecessor(
         tenant_id,
         work_order_id,
         work_order_operation,
+        work_order=work_order,
         ordered_operations=ordered_operations,
     )
     if gate is None:

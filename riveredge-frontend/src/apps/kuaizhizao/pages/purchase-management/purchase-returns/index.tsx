@@ -72,6 +72,8 @@ import {
   renderPullCapabilityTag,
   toUniPullQueryHttpParams,
   useUniPullQuery,
+  buildPullQueryMaterialIdentityColumn,
+  buildPullQueryPartnerDocumentColumn,
 } from '../../../../../components/uni-pull-query';
 import {
   UniTableStackedPrimaryCell,
@@ -2537,31 +2539,12 @@ const PurchaseReturnsPage: React.FC = () => {
 
   const pullPurchaseOrderColumns = useMemo<ProColumns<PurchaseReturnPullLine>[]>(
     () => [
-      {
-        title: t('app.kuaizhizao.purchaseOrder.col.orderCode'),
-        dataIndex: 'order_code',
-        width: 136,
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.salesOrder.materialCode'),
-        dataIndex: 'material_code',
-        width: 120,
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.salesOrder.materialName'),
-        dataIndex: 'material_name',
-        width: 200,
-        ellipsis: true,
-        render: (_: unknown, record: PurchaseReturnPullLine) => (
-          <MaterialStackedCell
-            material_name={record.material_name}
-            material_code={record.material_code}
-            material_spec={record.material_spec}
-          />
-        ),
-      },
+      buildPullQueryPartnerDocumentColumn<PurchaseReturnPullLine>(t, {
+        titleKey: 'app.kuaizhizao.purchaseOrder.col.orderCode',
+        codeDataIndex: 'order_code',
+        partnerField: 'supplier_name',
+      }),
+      buildPullQueryMaterialIdentityColumn<PurchaseReturnPullLine>(t),
       {
         title: t('components.uniPullQuery.documentDateColumn'),
         dataIndex: 'document_date',
@@ -2710,12 +2693,6 @@ const PurchaseReturnsPage: React.FC = () => {
           const loc = String(batchRow?.location_code ?? '').trim();
           return loc || '—';
         },
-      },
-      {
-        title: t('app.kuaizhizao.receiptNotice.supplier'),
-        dataIndex: 'supplier_name',
-        width: 120,
-        ellipsis: true,
       },
       {
         title: t('app.kuaizhizao.purchaseOrder.col.deliveryDate'),

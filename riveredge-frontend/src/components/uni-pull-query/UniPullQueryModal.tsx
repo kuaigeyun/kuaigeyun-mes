@@ -16,23 +16,17 @@ import {
   buildPullQueryCurrentStockColumn,
   pullRowMaterialId,
 } from './pullQueryCurrentStockColumn.tsx';
+import {
+  columnsHavePullMaterialFields,
+  pullQueryColumnDataIndex,
+  resolvePullCurrentStockInsertIndex,
+} from './pullQueryColumnUtils';
 import type { UniPullQueryModalProps } from './types';
-
-function columnDataIndex(col: { dataIndex?: unknown; key?: React.Key }): string | undefined {
-  const di = col.dataIndex;
-  if (typeof di === 'string') return di;
-  if (Array.isArray(di) && di.length) return String(di[di.length - 1]);
-  if (col.key != null) return String(col.key);
-  return undefined;
-}
 
 function shouldAppendPullCurrentStockColumn(columns: UniPullQueryModalProps<object>['columns']): boolean {
   if (!columns?.length) return false;
-  if (columns.some((col) => columnDataIndex(col) === 'current_stock')) return false;
-  return columns.some((col) => {
-    const di = columnDataIndex(col);
-    return di === 'material_code' || di === 'material_name' || di === 'material_spec';
-  });
+  if (columns.some((col) => pullQueryColumnDataIndex(col) === 'current_stock')) return false;
+  return columnsHavePullMaterialFields(columns as TableColumnsType<unknown>);
 }
 
 function withPullCurrentStockColumn<T extends object>(
@@ -41,23 +35,14 @@ function withPullCurrentStockColumn<T extends object>(
 ): TableColumnsType<T> {
   const stockRender = buildPullQueryCurrentStockColumn<T>(t).render;
   const mapped = columns.map((col) =>
-    columnDataIndex(col) === 'current_stock' ? { ...col, render: stockRender } : col,
+    pullQueryColumnDataIndex(col) === 'current_stock' ? { ...col, render: stockRender } : col,
   );
   if (!shouldAppendPullCurrentStockColumn(columns)) return mapped;
   const stockCol = buildPullQueryCurrentStockColumn<T>(t);
-  const nameIdx = mapped.findIndex((col) => columnDataIndex(col) === 'material_name');
-  if (nameIdx >= 0) {
-    const next = [...mapped];
-    next.splice(nameIdx + 1, 0, stockCol);
-    return next;
-  }
-  const codeIdx = mapped.findIndex((col) => columnDataIndex(col) === 'material_code');
-  if (codeIdx >= 0) {
-    const next = [...mapped];
-    next.splice(codeIdx + 1, 0, stockCol);
-    return next;
-  }
-  return [...mapped, stockCol];
+  const insertAt = resolvePullCurrentStockInsertIndex(mapped as TableColumnsType<unknown>);
+  const next = [...mapped];
+  next.splice(insertAt, 0, stockCol);
+  return next;
 }
 
 /**
@@ -110,7 +95,7 @@ export function UniPullQueryModal<T extends object>({
   cancelText,
   okButtonProps,
   footer,
-  width = MODAL_CONFIG.PULL_QUERY_WIDTH,
+  width = MODAL_CONFIG.EXTRA_LARGE_WIDTH,
   zIndex,
   destroyOnHidden = true,
   afterOpenChange,

@@ -27,7 +27,10 @@ export type InboundHubEntryIntent = {
 
 /** 采购订单取单页 → Hub 新建弹窗：尚未调用下推 API，保存时才建单 */
 export type PurchaseReceiptPoComposePayload = {
+  /** 兼容字段：多选时为首张采购订单 id */
   purchaseOrderId: number;
+  /** 同供应商合并入库时可含多张采购订单 */
+  purchaseOrderIds?: number[];
   quantities: Record<number, number>;
   batchNumbers: Record<number, string>;
   lineWh: Record<number, number>;

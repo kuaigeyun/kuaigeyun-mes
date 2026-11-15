@@ -70,6 +70,8 @@ import {
   isPullableScope,
   renderPullCapabilityTag,
   useUniPullQuery,
+  buildDefaultPullOpenLineQtyColumns,
+  buildPullQueryMaterialIdentityColumn,
 } from '../../../../../components/uni-pull-query';
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import {
@@ -2014,18 +2016,7 @@ const PurchaseInquiriesPage: React.FC = () => {
         width: 168,
         ellipsis: true,
       },
-      {
-        title: t('app.kuaizhizao.salesOrder.materialName'),
-        dataIndex: 'material_name',
-        ellipsis: true,
-        render: (_: unknown, record: PullPurchaseRequisitionCandidate) => (
-          <MaterialStackedCell
-            material_name={record.material_name}
-            material_code={record.material_code}
-            material_spec={record.material_spec}
-          />
-        ),
-      },
+      buildPullQueryMaterialIdentityColumn<PullPurchaseRequisitionCandidate>(t),
       {
         title: t('components.uniPullQuery.documentDateColumn'),
         dataIndex: 'document_date',
@@ -2040,27 +2031,15 @@ const PurchaseInquiriesPage: React.FC = () => {
           return raw ? formatBusinessDateOnly(String(raw)) : '-';
         },
       },
-      {
-        title: t('common.quantity'),
-        dataIndex: 'suggested_quantity',
-        width: 100,
-        align: 'right' as const,
-        render: (v: number) => formatQuantity(v),
-      },
-      {
-        title: t('app.kuaizhizao.salesOrder.colShippedQty'),
-        dataIndex: 'pushed_quantity',
-        width: 100,
-        align: 'right' as const,
-        render: (v: number) => formatQuantity(v),
-      },
-      {
-        title: t('app.kuaizhizao.salesOrder.colShippableQty'),
-        dataIndex: 'remaining_quantity',
-        width: 100,
-        align: 'right' as const,
-        render: (v: number) => formatQuantity(v),
-      },
+      ...buildDefaultPullOpenLineQtyColumns(t, {
+        keys: {
+          suggested: 'common.quantity',
+          pushed: 'app.kuaizhizao.salesOrder.colShippedQty',
+          remaining: 'app.kuaizhizao.salesOrder.colShippableQty',
+        },
+        includeRemaining: true,
+        widths: { suggested: 100, pushed: 100, remaining: 100 },
+      }),
       {
         title: t('app.kuaizhizao.purchaseInquiry.colRequiredDate'),
         dataIndex: 'required_date',

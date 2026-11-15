@@ -782,6 +782,8 @@ class SalesDeliveryBase(BaseSchema):
     
     customer_id: int = Field(..., description="客户ID")
     customer_name: str = Field(..., max_length=200, description="客户名称")
+    customer_contact: Optional[str] = Field(None, max_length=100, description="客户联系人")
+    customer_phone: Optional[str] = Field(None, max_length=50, description="客户电话")
     revenue_recognition: Optional[str] = Field(
         None,
         max_length=32,
@@ -843,6 +845,8 @@ class SalesDeliveryUpdate(BaseSchema):
     delivery_code: Optional[str] = Field(None, max_length=50, description="出库单编码")
     customer_id: Optional[int] = Field(None, description="客户ID")
     customer_name: Optional[str] = Field(None, max_length=200, description="客户名称")
+    customer_contact: Optional[str] = Field(None, max_length=100, description="客户联系人")
+    customer_phone: Optional[str] = Field(None, max_length=50, description="客户电话")
     warehouse_id: Optional[int] = Field(None, description="出库仓库ID")
     warehouse_name: Optional[str] = Field(None, max_length=100, description="出库仓库名称")
     delivery_time: Optional[datetime] = Field(None, description="实际出库时间")
@@ -1632,6 +1636,7 @@ class OtherInboundItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     location_code: Optional[str] = Field(None, max_length=50, description="库位编码")
     batch_number: Optional[str] = Field(None, max_length=50, description="批次号")
     expiry_date: Optional[datetime] = Field(None, description="到期日期")
+    serial_numbers: Optional[List[str]] = Field(None, description="序列号列表")
     status: str = Field("待入库", max_length=20, description="入库状态")
     receipt_time: Optional[datetime] = Field(None, description="实际入库时间")
     notes: Optional[str] = Field(None, description="备注")

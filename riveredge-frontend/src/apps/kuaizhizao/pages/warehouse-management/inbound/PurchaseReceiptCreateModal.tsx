@@ -81,7 +81,9 @@ import {
   enrichPurchaseOrderItemsMaterial,
   getOutstandingPoItems,
   normalizePurchaseOrderDetail,
+  resolvePurchaseReceiptLineWarehouse,
 } from './inboundPoReceiptEntryUtils';
+import { resolvePrimaryDefaultWarehouseFromMaterial } from '../../../../master-data/utils/materialDefaultWarehouse';
 import type { PurchaseReceiptPoComposePayload } from './inboundPullEntryTypes';
 import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import {
@@ -171,18 +173,6 @@ const defaultLineItem = {
   aux_unit: undefined,
   unit_conversion_rate: undefined,
 };
-
-function resolvePrimaryDefaultWarehouse(
-  material: Material | null | undefined,
-): { id: number; name: string } | null {
-  const defWhs = material?.defaults?.defaultWarehouses;
-  if (!defWhs?.length) return null;
-  const sorted = [...defWhs].sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999));
-  const first = sorted[0];
-  const id = Number(first?.warehouseId ?? 0);
-  if (!(id > 0)) return null;
-  return { id, name: String(first?.warehouseName ?? '').trim() };
-}
 
 function PurchaseReceiptCreateLocationCell({
   index,
@@ -712,6 +702,24 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
         ['items', index, 'batch_managed'],
         isMaterialBatchEntryEnabled(trackingFlags, batchManaged),
       );
+      const existingWh = Number(formRef.current.getFieldValue(['items', index, 'warehouse_id']));
+      if (!(existingWh > 0)) {
+        let matForWh: Material | undefined = material;
+        const mid = Number(material.id);
+        if (mid > 0 && !resolvePrimaryDefaultWarehouseFromMaterial(material)) {
+          try {
+            const full = await fetchMaterialForUnitSelectCache(mid);
+            if (full) matForWh = full;
+          } catch {
+            /* 列表快照无 defaults 时尝试完整档案 */
+          }
+        }
+        const primaryWh = resolvePrimaryDefaultWarehouseFromMaterial(matForWh);
+        if (primaryWh) {
+          formRef.current.setFieldValue(['items', index, 'warehouse_id'], primaryWh.id);
+          formRef.current.setFieldValue(['items', index, 'warehouse_name'], primaryWh.name);
+        }
+      }
     },
     [trackingFlags],
   );
@@ -734,103 +742,185 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
       setFormLoading(true);
       void (async () => {
         try {
-          const orderRaw = await getPurchaseOrder(String(poCompose.purchaseOrderId));
-          if (cancelled) return;
-          const order = normalizePurchaseOrderDetail(orderRaw);
-          const materialById = await prefetchMaterialsForUnitSelect(
-            (order.items || []).map((it) => it.material_id),
+          const orderIds = (
+            poCompose.purchaseOrderIds?.length
+              ? [...poCompose.purchaseOrderIds]
+              : [poCompose.purchaseOrderId]
+          )
+            .map((id) => Number(id))
+            .filter((id) => id > 0);
+          const ordersNormalized = await Promise.all(
+            orderIds.map(async (oid) =>
+              normalizePurchaseOrderDetail(await getPurchaseOrder(String(oid))),
+            ),
           );
+          if (cancelled || !ordersNormalized.length) return;
+
+          const primary = ordersNormalized[0];
+          const materialIdSet = new Set<number>();
+          for (const order of ordersNormalized) {
+            for (const it of order.items || []) {
+              const mid = Number(it.material_id);
+              if (mid > 0) materialIdSet.add(mid);
+            }
+          }
+          const materialById = await prefetchMaterialsForUnitSelect([...materialIdSet]);
           if (cancelled) return;
-          const orderWithMaterials = {
-            ...order,
-            items: enrichPurchaseOrderItemsMaterial(order.items || [], materialById),
-          };
-          const outstanding = getOutstandingPoItems(orderWithMaterials);
-          const poCode = String(order.order_code ?? '').trim();
+
+          type ComposeLine = { order: (typeof ordersNormalized)[0]; item: NonNullable<(typeof ordersNormalized)[0]['items']>[0] };
+          const composeLines: ComposeLine[] = [];
+          for (const order of ordersNormalized) {
+            const orderWithMaterials = {
+              ...order,
+              items: enrichPurchaseOrderItemsMaterial(order.items || [], materialById),
+            };
+            const outstanding = getOutstandingPoItems(orderWithMaterials);
+            for (const it of outstanding) {
+              if (it.id != null && (poCompose.quantities[it.id] ?? 0) > 0) {
+                composeLines.push({ order: orderWithMaterials, item: it });
+              }
+            }
+          }
+
+          const poCodes = ordersNormalized
+            .map((o) => String(o.order_code ?? '').trim())
+            .filter(Boolean);
+          const poCodeLabel = poCodes.join('、');
           sourceLinkRef.current = {
             purchase_order_id: poCompose.purchaseOrderId,
-            purchase_order_code: poCode,
+            purchase_order_code: poCodeLabel,
           };
-          setLinkedPoId(poCompose.purchaseOrderId);
-          const headerTaxPct = purchaseOrderTaxRateToPercent(orderWithMaterials.tax_rate ?? 13);
-          const formItems = outstanding
-            .filter((it) => it.id != null && (poCompose.quantities[it.id] ?? 0) > 0)
-            .map((it) => {
-              const lineId = it.id!;
-              const serialList = poCompose.lineSerials[lineId] ?? [];
-              const lineTaxPct = (() => {
-                const fromLine = purchaseOrderTaxRateToPercent(
-                  (it as { tax_rate?: number }).tax_rate,
-                );
-                return fromLine > 0 ? fromLine : headerTaxPct;
-              })();
-              const pushQty = Number(poCompose.quantities[lineId]) || 0;
-              const poPriceType = (() => {
-                const raw = String(
-                  (orderWithMaterials as { price_type?: string; priceType?: string }).price_type ??
-                    (orderWithMaterials as { priceType?: string }).priceType ??
-                    '',
-                ).trim();
-                return raw === 'tax_inclusive' || raw === 'tax_exclusive'
-                  ? raw
-                  : purchaseReceiptFormPriceType(headerTaxPct);
-              })();
-              const dual = documentLineDualQuantityForPush(it as unknown as Record<string, unknown>, {
-                sourcePrimaryQty: Number(it.ordered_quantity) || 0,
-                pushPrimaryQty: pushQty,
-              });
-              return {
-                purchase_order_item_id: lineId,
-                material_id: it.material_id,
-                material_code: String(it.material_code ?? ''),
-                material_name: String(it.material_name ?? ''),
-                material_spec: it.material_spec != null ? String(it.material_spec) : undefined,
-                material_unit: String(it.material_unit ?? ''),
-                receipt_quantity: pushQty,
-                tax_rate: lineTaxPct,
-                unit_price: readPurchaseOrderEnteredUnitPrice(it, poPriceType) ?? undefined,
-                warehouse_id: poCompose.lineWh[lineId],
-                warehouse_name: String(it.warehouse_name ?? ''),
-                location_id: poCompose.lineLoc[lineId],
-                location_code: poCompose.lineLocCode[lineId] ?? '',
-                batch_number: poCompose.batchNumbers[lineId],
-                aux_quantity: dual.aux_quantity,
-                aux_unit: dual.aux_unit,
-                unit_conversion_rate: dual.unit_conversion_rate,
-                serial_numbers_json: serialList.length ? JSON.stringify(serialList) : '',
-                unqualified_quantity: 0,
-                quality_status: '合格',
-                line_status: '待入库',
-              };
+          if (orderIds.length > 1) {
+            setLinkedPoId(null);
+          } else {
+            setLinkedPoId(poCompose.purchaseOrderId);
+          }
+          const headerTaxPct = purchaseOrderTaxRateToPercent(primary.tax_rate ?? 13);
+          const formItems: typeof defaultLineItem[] = [];
+          for (const { order: orderWithMaterials, item: it } of composeLines) {
+            const lineId = it.id!;
+            const serialList = poCompose.lineSerials[lineId] ?? [];
+            const orderHeaderTax = purchaseOrderTaxRateToPercent(orderWithMaterials.tax_rate ?? 13);
+            const lineTaxPct = (() => {
+              const fromLine = purchaseOrderTaxRateToPercent(
+                (it as { tax_rate?: number }).tax_rate,
+              );
+              return fromLine > 0 ? fromLine : orderHeaderTax;
+            })();
+            const pushQty = Number(poCompose.quantities[lineId]) || 0;
+            const poPriceType = (() => {
+              const raw = String(
+                (orderWithMaterials as { price_type?: string; priceType?: string }).price_type ??
+                  (orderWithMaterials as { priceType?: string }).priceType ??
+                  '',
+              ).trim();
+              return raw === 'tax_inclusive' || raw === 'tax_exclusive'
+                ? raw
+                : purchaseReceiptFormPriceType(orderHeaderTax);
+            })();
+            const dual = documentLineDualQuantityForPush(it as unknown as Record<string, unknown>, {
+              sourcePrimaryQty: Number(it.ordered_quantity) || 0,
+              pushPrimaryQty: pushQty,
             });
+            let material = it.material_id
+              ? materialById.get(String(it.material_id))
+              : undefined;
+            if (
+              material &&
+              !resolvePrimaryDefaultWarehouseFromMaterial(material) &&
+              !(Number(poCompose.lineWh[lineId]) > 0) &&
+              !(Number((it as { warehouse_id?: number }).warehouse_id) > 0)
+            ) {
+              try {
+                const full = await fetchMaterialForUnitSelectCache(Number(it.material_id));
+                if (full) material = full;
+              } catch {
+                /* ignore */
+              }
+            }
+            const headerWh = Number(
+              (orderWithMaterials as { warehouse_id?: number }).warehouse_id ?? 0,
+            );
+            const lineWh = resolvePurchaseReceiptLineWarehouse(it, material, {
+              explicitWarehouseId: poCompose.lineWh[lineId],
+              headerWarehouseId: headerWh > 0 ? headerWh : undefined,
+            });
+            formItems.push({
+              purchase_order_item_id: lineId,
+              material_id: it.material_id,
+              material_code: String(it.material_code ?? ''),
+              material_name: String(it.material_name ?? ''),
+              material_spec: it.material_spec != null ? String(it.material_spec) : undefined,
+              material_unit: String(it.material_unit ?? ''),
+              receipt_quantity: pushQty,
+              tax_rate: lineTaxPct,
+              unit_price: readPurchaseOrderEnteredUnitPrice(it, poPriceType) ?? undefined,
+              warehouse_id: lineWh.warehouse_id,
+              warehouse_name: String(lineWh.warehouse_name ?? it.warehouse_name ?? ''),
+              location_id: poCompose.lineLoc[lineId],
+              location_code: poCompose.lineLocCode[lineId] ?? '',
+              batch_number: poCompose.batchNumbers[lineId],
+              aux_quantity: dual.aux_quantity,
+              aux_unit: dual.aux_unit,
+              unit_conversion_rate: dual.unit_conversion_rate,
+              serial_numbers_json: serialList.length ? JSON.stringify(serialList) : '',
+              unqualified_quantity: 0,
+              quality_status: '合格',
+              line_status: '待入库',
+            });
+          }
           const notesText =
             String(poCompose.notes ?? '').trim() ||
-            (poCode
-              ? t('app.kuaizhizao.warehouseInbound.poCompose.defaultNotes', { code: poCode })
+            (poCodeLabel
+              ? t('app.kuaizhizao.warehouseInbound.poCompose.defaultNotes', { code: poCodeLabel })
               : '');
-          const poPayMode = normalizeReceiptPayModeForForm(orderWithMaterials.payment_method_code);
+          const poPayMode = normalizeReceiptPayModeForForm(primary.payment_method_code);
           const poPayableRecognition = String(
-            orderWithMaterials.payable_recognition ??
-              (orderWithMaterials as { payableRecognition?: string }).payableRecognition ??
+            primary.payable_recognition ??
+              (primary as { payableRecognition?: string }).payableRecognition ??
               orgPayableDefault,
           );
           setIncludeLegacyCreditOption(poPayMode === 'CREDIT');
+          if (orderIds.length > 1) {
+            const poiById: PurchaseReceiptPoSettlementCtx['poiById'] = {};
+            for (const { item } of composeLines) {
+              const poiId = Number(item.id);
+              if (poiId > 0) {
+                poiById[poiId] = item as PurchaseReceiptPoSettlementCtx['poiById'][number];
+              }
+            }
+            const primaryPriceType = (() => {
+              const raw = String(
+                (primary as { price_type?: string; priceType?: string }).price_type ??
+                  (primary as { priceType?: string }).priceType ??
+                  '',
+              ).trim();
+              return raw === 'tax_inclusive' || raw === 'tax_exclusive'
+                ? raw
+                : purchaseReceiptFormPriceType(headerTaxPct);
+            })();
+            setPoSettlementCtx({
+              priceType: primaryPriceType,
+              headerTaxRate: primary.tax_rate,
+              poiById,
+            });
+          }
           formRef.current?.setFieldsValue({
-            order_type: String(orderWithMaterials.order_type ?? '标准采购').trim() || '标准采购',
-            supplier_id: positiveId(orderWithMaterials.supplier_id) ?? undefined,
-            supplier_name: String(orderWithMaterials.supplier_name ?? ''),
+            order_type: String(primary.order_type ?? '标准采购').trim() || '标准采购',
+            supplier_id: positiveId(primary.supplier_id) ?? undefined,
+            supplier_name: String(primary.supplier_name ?? ''),
             payable_recognition: poPayableRecognition,
-            buyer_id: positiveId(orderWithMaterials.buyer_id) ?? undefined,
-            buyer_name: String(orderWithMaterials.buyer_name ?? ''),
-            department_id: positiveId(orderWithMaterials.department_id) ?? undefined,
-            department_name: String(orderWithMaterials.department_name ?? ''),
+            buyer_id: positiveId(primary.buyer_id) ?? undefined,
+            buyer_name: String(primary.buyer_name ?? ''),
+            department_id: positiveId(primary.department_id) ?? undefined,
+            department_name: String(primary.department_name ?? ''),
             receiver_id: poCompose.receiverId ?? defaultPerson.id,
             receiver_name: String(poCompose.receiverName ?? '').trim() || defaultPerson.name,
             receipt_time: poCompose.receiptTimeIso ? dayjs(poCompose.receiptTimeIso) : dayjs(),
             delivery_note: poCompose.deliveryNote ?? '',
             pay_mode: poPayMode,
             price_type: purchaseReceiptFormPriceType(headerTaxPct),
-            currency: String(orderWithMaterials.currency ?? 'CNY').trim() || 'CNY',
+            currency: String(primary.currency ?? 'CNY').trim() || 'CNY',
             notes: notesText,
             attachments: [],
             items: formItems.length ? formItems : [{ ...defaultLineItem }],
@@ -1157,7 +1247,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
                   resolveMaterialScenarioUnit(mat, 'purchase'),
                 );
                 void syncLineMaterialTracking(index, mat);
-                const primaryWh = resolvePrimaryDefaultWarehouse(mat);
+                const primaryWh = resolvePrimaryDefaultWarehouseFromMaterial(mat);
                 if (primaryWh) {
                   formRef.current?.setFieldValue(['items', index, 'warehouse_id'], primaryWh.id);
                   formRef.current?.setFieldValue(['items', index, 'warehouse_name'], primaryWh.name);

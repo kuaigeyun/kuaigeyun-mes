@@ -73,6 +73,96 @@ export function resolveCustomerContactFieldsFromPartner(
   };
 }
 
+export type CustomerContactPickOption = {
+  value: string;
+  label: string;
+  phone?: string;
+};
+
+export type CustomerAddressPickOption = {
+  value: string;
+  label: string;
+  addressType?: string;
+};
+
+export function buildCustomerContactPickOptions(customer: CustomerLike): CustomerContactPickOption[] {
+  const seen = new Set<string>();
+  const out: CustomerContactPickOption[] = [];
+  const push = (name?: string, phone?: string, suffix?: string) => {
+    const contact = name?.trim();
+    if (!contact) return;
+    const key = `${contact}\u0000${phone ?? ''}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const phoneText = phone?.trim();
+    const base = phoneText ? `${contact} ${phoneText}` : contact;
+    const label = suffix ? `${suffix} ${base}` : base;
+    out.push({ value: contact, label, phone: phoneText });
+  };
+
+  for (const row of normalizeContactRows(customer)) {
+    const r = row as Record<string, unknown>;
+    push(
+      pickText(r, 'contactPerson', 'contact_person'),
+      pickText(r, 'phone'),
+      undefined,
+    );
+  }
+  for (const row of normalizeAddressRows(customer)) {
+    const r = row as Record<string, unknown>;
+    push(
+      pickText(r, 'contactName', 'contact_name'),
+      pickText(r, 'contactPhone', 'contact_phone'),
+      undefined,
+    );
+  }
+  push(
+    pickText(customer, 'contactPerson', 'contact_person', 'contact', 'customer_contact'),
+    pickText(customer, 'phone', 'customer_phone'),
+    undefined,
+  );
+  return out;
+}
+
+const ADDRESS_TYPE_RANK: Record<string, number> = {
+  delivery: 0,
+  registered: 1,
+  invoice: 2,
+  other: 3,
+};
+
+export function buildCustomerShippingAddressPickOptions(
+  customer: CustomerLike,
+  formatTypeLabel?: (type: string) => string,
+): CustomerAddressPickOption[] {
+  const seen = new Set<string>();
+  const out: CustomerAddressPickOption[] = [];
+  const addresses = normalizeAddressRows(customer);
+  const ranked = [...addresses].sort((a, b) => {
+    const ta = pickText(a as Record<string, unknown>, 'addressType', 'address_type') || 'other';
+    const tb = pickText(b as Record<string, unknown>, 'addressType', 'address_type') || 'other';
+    return (ADDRESS_TYPE_RANK[ta] ?? 9) - (ADDRESS_TYPE_RANK[tb] ?? 9);
+  });
+  for (const row of ranked) {
+    const r = row as Record<string, unknown>;
+    const line = pickText(r, 'address');
+    if (!line || seen.has(line)) continue;
+    seen.add(line);
+    const addressType = pickText(r, 'addressType', 'address_type') || 'other';
+    const typeLabel = formatTypeLabel?.(addressType);
+    out.push({
+      value: line,
+      label: typeLabel ? `${typeLabel}：${line}` : line,
+      addressType,
+    });
+  }
+  const legacy = resolveCustomerShippingAddressFromPartner(customer);
+  if (legacy && !seen.has(legacy)) {
+    out.push({ value: legacy, label: legacy });
+  }
+  return out;
+}
+
 export function resolveCustomerShippingAddressFromPartner(customer: CustomerLike): string | undefined {
   const addresses = normalizeAddressRows(customer);
   if (addresses.length > 0) {

@@ -63,7 +63,6 @@ export function buildOperationsForCreatePayload(
         throw new Error(`工序ID ${opId} 不存在`)
       }
       const so = selectedOperations.find((o) => o.operation_id === opId)
-      const isNode = Boolean(so?.is_node_operation)
       const lineOr = resolveLineOverReport(headerExplicit, headerOrm, headerOrv, so)
       return {
         operation_id: opId,
@@ -75,8 +74,9 @@ export function buildOperationsForCreatePayload(
           operationDetail.reportingType ??
           operationDetail.reporting_type ??
           'quantity',
-        allow_jump: woAllowJump && isNode,
-        is_node_operation: isNode,
+        // 跳转唯一控制源：工单头 allow_operation_jump；行仅镜像
+        allow_jump: woAllowJump,
+        is_node_operation: false,
         over_report_mode: lineOr.over_report_mode,
         over_report_value: lineOr.over_report_value,
       }
@@ -91,8 +91,8 @@ export function buildOperationsForCreatePayload(
         operation_name: op.operation_name,
         sequence: op.sequence ?? i + 1,
         reporting_type: op.reporting_type ?? 'quantity',
-        allow_jump: woAllowJump && Boolean(op.is_node_operation),
-        is_node_operation: op.is_node_operation ?? false,
+        allow_jump: woAllowJump,
+        is_node_operation: false,
         over_report_mode: lineOr.over_report_mode,
         over_report_value: lineOr.over_report_value,
         ...(Array.isArray(op.assigned_worker_ids) && (op.assigned_worker_ids as unknown[]).length

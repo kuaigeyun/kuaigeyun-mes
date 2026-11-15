@@ -1234,7 +1234,12 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     const compose = (location.state as InboundPullEntryNavigationState | null)
       ?.purchaseReceiptPoCompose;
     if (compose?.purchaseOrderId) {
-      const key = `po:${compose.purchaseOrderId}:${JSON.stringify(compose.quantities)}`;
+      const orderKey = (
+        compose.purchaseOrderIds?.length
+          ? [...compose.purchaseOrderIds].sort((a, b) => a - b)
+          : [compose.purchaseOrderId]
+      ).join(',');
+      const key = `po:${orderKey}:${JSON.stringify(compose.quantities)}`;
       if (handledPoComposeKeyRef.current !== key) {
         handledPoComposeKeyRef.current = key;
         navigate(purchaseReceiptCreatePath(inboundFormListPath), {

@@ -63,7 +63,10 @@ class WorkOrderBase(BaseSchema):
     manually_completed: bool = Field(False, description="是否指定结束（true:手动指定结束, false:正常完成）")
     
     # 工序跳转控制（快照；创建时默认来自来源工艺路线）
-    allow_operation_jump: bool = Field(False, description="是否允许跳转工序（true:允许自由报工, false:下一道工序报工数量不可超过上一道工序）")
+    allow_operation_jump: bool = Field(
+        False,
+        description="是否允许跳转工序（工单唯一控制源；true=可跳过前序，false=须按序且不超前序合格转入）",
+    )
 
     # 来源工艺路线（可选，持久化）
     process_route_id: Optional[int] = Field(None, alias="processRouteId", description="来源工艺路线ID")
@@ -175,11 +178,11 @@ class WorkOrderCreate(WorkOrderBase):
     - 如果只提供 product_code，product_id 将被自动查找
     - code 和 code_rule 至少提供一个：如果提供 code 则手工填写，如果提供 code_rule 则使用编码规则生成
     - operations: 可选，如果提供则使用提供的工序，否则自动匹配工艺路线生成工序
-    - allow_operation_jump 为 None 时，默认采用产品工艺「允许工序跳转」（无产品工艺则回落工艺路线）
+    - allow_operation_jump 为 None 时，默认优先级：物料产品工艺 > 分组产品工艺 > 工艺路线；写入工单后可再改（运行时唯一真源）
     """
     allow_operation_jump: Optional[bool] = Field(
         None,
-        description="是否允许跳转工序；不传则采用产品工艺/工艺路线默认值",
+        description="是否允许跳转工序（工单唯一控制源）；不传则按产品工艺>分组>路线默认",
     )
     code: Optional[str] = Field(None, description="工单编码（可选，如果未提供 code_rule 则为必填）")
     code_rule: Optional[str] = Field(None, description="编码规则代码（可选，如果未提供 code 则为必填）")
@@ -878,11 +881,11 @@ class WorkOrderOperationResponse(WorkOrderOperationBase):
     reporting_type: str = Field("quantity", description="报工类型（quantity/status）")
     allow_jump: bool = Field(
         False,
-        description="是否允许跳转（true：后道可跳过本道；false：关闸，后道须校验本道合格转入）",
+        description="工单头 allow_operation_jump 的行镜像（不作独立关闸真源）",
     )
     is_node_operation: bool = Field(
         False,
-        description="节点工序开关（打开=允许跳转，与 allow_jump 在工单开跳转时同向）",
+        description="已废弃关闸语义；保留字段兼容，运行时不参与跳转判定",
     )
     default_operators: List[DefaultOperatorSnapshot] = Field(
         default_factory=list,

@@ -12,8 +12,10 @@ import {
   toUniPullQueryHttpParams,
   useUniPullQuery,
   buildPullQueryCurrentStockColumn,
+  buildPullQueryMaterialIdentityColumn,
+  buildPullQueryPartnerDocumentColumn,
+  buildDefaultPullOpenLineQtyColumns,
 } from '../../../../../components/uni-pull-query';
-import { MaterialStackedCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { formatBusinessDateOnly, formatQuantity } from '../../../../../utils/format';
 import {
   warehouseApi,
@@ -200,14 +202,24 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
           messageApi.warning(t('app.kuaizhizao.warehouseInbound.pull.po.selectLinesFirst'));
           return;
         }
-        const orderIds = new Set(
-          selectedRows.map((row) => Number(row.order_id)).filter((id) => id > 0),
+        const supplierKeys = new Set(
+          selectedRows
+            .map((row) => {
+              const sid = Number(row.supplier_id);
+              if (Number.isFinite(sid) && sid > 0) return `id:${sid}`;
+              const name = String(row.supplier_name ?? '').trim();
+              return name ? `name:${name}` : '';
+            })
+            .filter(Boolean),
         );
-        if (orderIds.size !== 1) {
-          messageApi.warning(t('app.kuaizhizao.warehouseInbound.pull.po.selectOnlyOne'));
+        if (supplierKeys.size !== 1) {
+          messageApi.warning(t('app.kuaizhizao.warehouseInbound.pull.po.sameSupplierRequired'));
           return;
         }
-        const purchaseOrderId = Number(selectedRows[0].order_id);
+        const purchaseOrderIds = [
+          ...new Set(selectedRows.map((row) => Number(row.order_id)).filter((id) => id > 0)),
+        ].sort((a, b) => a - b);
+        const purchaseOrderId = purchaseOrderIds[0] ?? Number(selectedRows[0].order_id);
         const quantities: Record<number, number> = {};
         for (const row of selectedRows) {
           const lineId = Number(row.id);
@@ -223,6 +235,7 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
         onSuccess({
           purchaseReceiptPoCompose: {
             purchaseOrderId,
+            purchaseOrderIds,
             quantities,
             batchNumbers: {},
             lineWh: {},
@@ -789,6 +802,28 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
       },
     }));
 
+    const pullOpenQtyPairColumns = useMemo(
+      () =>
+        buildDefaultPullOpenLineQtyColumns(t, {
+          keys: {
+            suggested: 'app.kuaizhizao.purchaseOrder.col.orderedQty',
+            pushed: 'app.kuaizhizao.purchaseOrder.pull.col.convertedQty',
+          },
+          includeRemaining: false,
+          widths: { suggested: 100, pushed: 112 },
+        }),
+      [t],
+    );
+
+    const pullOpenQtyTripleColumns = useMemo(
+      () =>
+        buildDefaultPullOpenLineQtyColumns(t, {
+          includeRemaining: true,
+          widths: { suggested: 100, pushed: 100, remaining: 100 },
+        }),
+      [t],
+    );
+
     const poPullColumns = useMemo(
       () => [
         {
@@ -808,53 +843,14 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
             return raw ? formatBusinessDateOnly(String(raw)) : '-';
           },
         },
-        {
-          title: t('app.kuaizhizao.warehouseInbound.col.poCode'),
-          dataIndex: 'order_code',
-          width: 150,
-          ellipsis: true,
-        },
-        {
-          title: t('app.kuaizhizao.purchaseOrder.import.supplierName'),
-          dataIndex: 'supplier_name',
-          width: 160,
-          ellipsis: true,
-          render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
-        },
-        {
-          title: t('app.kuaizhizao.purchaseOrder.col.materialCode'),
-          dataIndex: 'material_code',
-          width: 128,
-          ellipsis: true,
-        },
-        {
-          title: t('app.kuaizhizao.purchaseOrder.col.materialName'),
-          dataIndex: 'material_name',
-          width: 160,
-          ellipsis: true,
-        },
-        {
-          title: t('app.kuaizhizao.purchaseOrder.col.spec'),
-          dataIndex: 'material_spec',
-          width: 140,
-          ellipsis: true,
-          render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
-        },
+        buildPullQueryPartnerDocumentColumn<PullPurchaseOrderCandidate>(t, {
+          titleKey: 'app.kuaizhizao.warehouseInbound.col.poCode',
+          codeDataIndex: 'order_code',
+          partnerField: 'supplier_name',
+        }),
+        buildPullQueryMaterialIdentityColumn<PullPurchaseOrderCandidate>(t),
         buildPullQueryCurrentStockColumn<PullPurchaseOrderCandidate>(t),
-        {
-          title: t('app.kuaizhizao.purchaseOrder.col.orderedQty'),
-          dataIndex: 'suggested_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
-        {
-          title: t('app.kuaizhizao.purchaseOrder.pull.col.convertedQty'),
-          dataIndex: 'pushed_quantity',
-          width: 112,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
+        ...pullOpenQtyPairColumns,
         {
           title: t('app.kuaizhizao.purchaseOrder.form.lineNotes'),
           dataIndex: 'line_notes',
@@ -870,24 +866,17 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
           render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
         },
       ],
-      [t],
+      [t, pullOpenQtyPairColumns],
     );
 
     const receiptNoticePullColumns = useMemo(
       () => [
-        { title: t('app.kuaizhizao.warehouseInbound.col.noticeCode'), dataIndex: 'notice_code', width: 168, ellipsis: true },
-        {
-          title: t('app.kuaizhizao.salesOrder.materialName'),
-          dataIndex: 'material_name',
-          ellipsis: true,
-          render: (_: unknown, record: PullReceiptNoticeCandidate) => (
-            <MaterialStackedCell
-              material_name={record.material_name}
-              material_code={record.material_code}
-              material_spec={record.material_spec}
-            />
-          ),
-        },
+        buildPullQueryPartnerDocumentColumn<PullReceiptNoticeCandidate>(t, {
+          titleKey: 'app.kuaizhizao.warehouseInbound.col.noticeCode',
+          codeDataIndex: 'notice_code',
+          partnerField: 'supplier_name',
+        }),
+        buildPullQueryMaterialIdentityColumn<PullReceiptNoticeCandidate>(t),
         {
           title: t('components.uniPullQuery.documentDateColumn'),
           dataIndex: 'document_date',
@@ -902,28 +891,7 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
             return raw ? formatBusinessDateOnly(String(raw)) : '-';
           },
         },
-        {
-          title: t('common.quantity'),
-          dataIndex: 'suggested_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
-        {
-          title: t('app.kuaizhizao.salesOrder.colShippedQty'),
-          dataIndex: 'pushed_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
-        {
-          title: t('app.kuaizhizao.salesOrder.colShippableQty'),
-          dataIndex: 'remaining_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
-        { title: t('app.kuaizhizao.warehouseInbound.col.supplier'), dataIndex: 'supplier_name', width: 140, ellipsis: true },
+        ...pullOpenQtyTripleColumns,
         {
           title: t('app.kuaizhizao.warehouseInbound.pull.gateStatus'),
           key: 'convert_status',
@@ -943,39 +911,8 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
     const workOrderPullColumns = useMemo(
       () => [
         { title: t('app.kuaizhizao.warehouseInbound.col.workOrderCode'), dataIndex: 'work_order_code', width: 168, ellipsis: true },
-        {
-          title: t('app.kuaizhizao.salesOrder.materialName'),
-          dataIndex: 'material_name',
-          ellipsis: true,
-          render: (_: unknown, record: PullWorkOrderCandidate) => (
-            <MaterialStackedCell
-              material_name={record.material_name}
-              material_code={record.material_code}
-              material_spec={record.material_spec}
-            />
-          ),
-        },
-        {
-          title: t('common.quantity'),
-          dataIndex: 'suggested_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
-        {
-          title: t('app.kuaizhizao.salesOrder.colShippedQty'),
-          dataIndex: 'pushed_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
-        {
-          title: t('app.kuaizhizao.salesOrder.colShippableQty'),
-          dataIndex: 'remaining_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
+        buildPullQueryMaterialIdentityColumn<PullWorkOrderCandidate>(t),
+        ...pullOpenQtyTripleColumns,
         {
           title: t('app.kuaizhizao.warehouseInbound.pull.gateStatus'),
           key: 'convert_status',
@@ -996,39 +933,8 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
       () => [
         { title: t('app.kuaizhizao.warehouseInbound.col.workOrderCode'), dataIndex: 'work_order_code', width: 168, ellipsis: true },
         { title: t('app.kuaizhizao.warehouseInbound.pull.productionReturn.pickingLabel'), dataIndex: 'picking_code', width: 168, ellipsis: true },
-        {
-          title: t('app.kuaizhizao.salesOrder.materialName'),
-          dataIndex: 'material_name',
-          ellipsis: true,
-          render: (_: unknown, record: PullProductionReturnCandidate) => (
-            <MaterialStackedCell
-              material_name={record.material_name}
-              material_code={record.material_code}
-              material_spec={record.material_spec}
-            />
-          ),
-        },
-        {
-          title: t('common.quantity'),
-          dataIndex: 'suggested_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
-        {
-          title: t('app.kuaizhizao.salesOrder.colShippedQty'),
-          dataIndex: 'pushed_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
-        {
-          title: t('app.kuaizhizao.salesOrder.colShippableQty'),
-          dataIndex: 'remaining_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
+        buildPullQueryMaterialIdentityColumn<PullProductionReturnCandidate>(t),
+        ...pullOpenQtyTripleColumns,
         {
           title: t('app.kuaizhizao.warehouseInbound.pull.gateStatus'),
           key: 'convert_status',
@@ -1047,40 +953,13 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
 
     const salesReturnPullColumns = useMemo(
       () => [
-        { title: t('app.kuaizhizao.warehouseInbound.col.salesOrderCode'), dataIndex: 'order_code', width: 168, ellipsis: true },
-        {
-          title: t('app.kuaizhizao.salesOrder.materialName'),
-          dataIndex: 'material_name',
-          ellipsis: true,
-          render: (_: unknown, record: PullSalesOrderCandidate) => (
-            <MaterialStackedCell
-              material_name={record.material_name}
-              material_code={record.material_code}
-              material_spec={record.material_spec}
-            />
-          ),
-        },
-        {
-          title: t('common.quantity'),
-          dataIndex: 'suggested_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
-        {
-          title: t('app.kuaizhizao.salesOrder.colShippedQty'),
-          dataIndex: 'pushed_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
-        {
-          title: t('app.kuaizhizao.salesOrder.colShippableQty'),
-          dataIndex: 'remaining_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
+        buildPullQueryPartnerDocumentColumn<PullSalesOrderCandidate>(t, {
+          titleKey: 'app.kuaizhizao.warehouseInbound.col.salesOrderCode',
+          codeDataIndex: 'order_code',
+          partnerField: 'customer_name',
+        }),
+        buildPullQueryMaterialIdentityColumn<PullSalesOrderCandidate>(t),
+        ...pullOpenQtyTripleColumns,
         { title: t('app.kuaizhizao.warehouseInbound.col.customer'), dataIndex: 'customer_name', width: 140, ellipsis: true },
         {
           title: t('app.kuaizhizao.warehouseInbound.pull.gateStatus'),
@@ -1101,39 +980,8 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
     const outsourcePullColumns = useMemo(
       () => [
         { title: t('app.kuaizhizao.warehouseInbound.col.outsourceWoCode'), dataIndex: 'outsource_work_order_code', width: 168, ellipsis: true },
-        {
-          title: t('app.kuaizhizao.salesOrder.materialName'),
-          dataIndex: 'material_name',
-          ellipsis: true,
-          render: (_: unknown, record: PullOutsourceWoCandidate) => (
-            <MaterialStackedCell
-              material_name={record.material_name}
-              material_code={record.material_code}
-              material_spec={record.material_spec}
-            />
-          ),
-        },
-        {
-          title: t('common.quantity'),
-          dataIndex: 'suggested_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
-        {
-          title: t('app.kuaizhizao.salesOrder.colShippedQty'),
-          dataIndex: 'pushed_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
-        {
-          title: t('app.kuaizhizao.salesOrder.colShippableQty'),
-          dataIndex: 'remaining_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (v: unknown) => formatQuantity(v),
-        },
+        buildPullQueryMaterialIdentityColumn<PullOutsourceWoCandidate>(t),
+        ...pullOpenQtyTripleColumns,
         { title: t('app.kuaizhizao.warehouseInbound.col.outsourceSupplier'), dataIndex: 'supplier_name', width: 140, ellipsis: true },
         {
           title: t('app.kuaizhizao.warehouseInbound.pull.gateStatus'),
@@ -1165,18 +1013,7 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
           width: 140,
           ellipsis: true,
         },
-        {
-          title: t('app.kuaizhizao.salesOrder.materialName'),
-          dataIndex: 'material_name',
-          ellipsis: true,
-          render: (_: unknown, record: PullFinishedGoodsInspectionCandidate) => (
-            <MaterialStackedCell
-              material_name={record.material_name}
-              material_code={record.material_code}
-              material_spec={record.material_spec}
-            />
-          ),
-        },
+        buildPullQueryMaterialIdentityColumn<PullFinishedGoodsInspectionCandidate>(t),
         {
           title: t('app.kuaizhizao.warehouseInbound.pull.fqc.colQualifiedQty'),
           dataIndex: 'qualified_quantity',
@@ -1219,18 +1056,7 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
           width: 140,
           ellipsis: true,
         },
-        {
-          title: t('app.kuaizhizao.salesOrder.materialName'),
-          dataIndex: 'material_name',
-          ellipsis: true,
-          render: (_: unknown, record: PullIncomingInspectionCandidate) => (
-            <MaterialStackedCell
-              material_name={record.material_name}
-              material_code={record.material_code}
-              material_spec={record.material_spec}
-            />
-          ),
-        },
+        buildPullQueryMaterialIdentityColumn<PullIncomingInspectionCandidate>(t),
         {
           title: t('app.kuaizhizao.warehouseInbound.col.supplier'),
           dataIndex: 'supplier_name',

@@ -432,6 +432,15 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 fallback=DEFAULT_PURCHASE_PRICE_TYPE,
             )
 
+            flow_src = (getattr(order_data, "document_flow_source_type", None) or "").strip()
+            flow_so_id = getattr(order_data, "document_flow_sales_order_id", None)
+            if flow_src == "sales_order_buy_push" and flow_so_id:
+                head_src = str(order_dict.get("source_type") or "").strip().lower().replace("-", "_")
+                if head_src not in {"sales_order", "salesorder"}:
+                    order_dict["source_type"] = "sales_order"
+                if not order_dict.get("source_id"):
+                    order_dict["source_id"] = int(flow_so_id)
+
             order = await PurchaseOrder.create(**order_dict)
 
             # 创建订单明细

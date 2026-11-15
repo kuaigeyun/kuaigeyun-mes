@@ -128,7 +128,10 @@ class WorkOrder(BaseModel):
     manually_completed = fields.BooleanField(default=False, description="是否指定结束（true:手动指定结束, false:正常完成）")
     
     # 工序跳转控制（快照：创建时默认来自来源工艺路线，开工单时可再改）
-    allow_operation_jump = fields.BooleanField(default=False, description="是否允许跳转工序（true:允许自由报工, false:下一道工序报工数量不可超过上一道工序）")
+    allow_operation_jump = fields.BooleanField(
+        default=False,
+        description="是否允许跳转工序（工单唯一控制源；true=可跳过前序，false=须按序）",
+    )
 
     # 来源工艺路线（开工单选择，草稿下可修改）
     process_route = fields.ForeignKeyField(

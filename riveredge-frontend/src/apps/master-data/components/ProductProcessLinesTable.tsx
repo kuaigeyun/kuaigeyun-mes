@@ -588,23 +588,6 @@ export const ProductProcessLinesTable: React.FC<ProductProcessLinesTableProps> =
           />
         ),
       },
-      ...(allowOperationJump
-        ? [
-            {
-              title: t('app.master-data.operationSequence.nodeOperation'),
-              width: 72,
-              align: 'center' as const,
-              render: (_: unknown, row: ProductProcessLine, index: number) => (
-                <Switch
-                  size="small"
-                  disabled={disabled}
-                  checked={Boolean(row.isNodeOperation)}
-                  onChange={(v) => patchLine(index, { isNodeOperation: v })}
-                />
-              ),
-            },
-          ]
-        : []),
       {
         title: t('app.master-data.operationSequence.plannedOutsource'),
         width: 88,
@@ -775,7 +758,7 @@ export const ProductProcessLinesTable: React.FC<ProductProcessLinesTableProps> =
       size="small"
       rowKey="operationUuid"
       pagination={false}
-      scroll={{ x: allowOperationJump ? 1652 : 1580 }}
+      scroll={{ x: 1580 }}
       locale={{ emptyText: t('app.master-data.productProcess.noLines') }}
       dataSource={lines}
       columns={columns}

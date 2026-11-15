@@ -1286,17 +1286,9 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             setup_time = extra_data.get("setup_time")
 
             reporting_type = extra_data.get("reporting_type") or extra_data.get("reportingType") or "quantity"
-            allow_jump_raw = extra_data.get("allow_jump")
-            if allow_jump_raw is None:
-                allow_jump_raw = extra_data.get("allowJump")
-            if allow_jump_raw is None:
-                allow_jump = bool(getattr(operation, "allow_jump", False))
-            else:
-                allow_jump = bool(allow_jump_raw)
-            is_node = extra_data.get("is_node_operation")
-            if is_node is None:
-                is_node = extra_data.get("isNodeOperation")
-            is_node = bool(is_node) if is_node is not None else False
+            # 行 allow_jump 镜像工单头唯一控制源；节点工序不再关闸
+            allow_jump = bool(getattr(work_order, "allow_operation_jump", False))
+            is_node = False
 
             from apps.kuaizhizao.utils.outsource_operation import parse_route_step_outsource
             from apps.kuaizhizao.utils.route_step_ipqc import parse_route_step_ipqc
@@ -1959,7 +1951,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 )
 
             resolved_operation_sequence: Optional[Any] = None
-            # 产品工艺优先：无论是否手工带工序，都解析产品工艺的「允许工序跳转」
+            # 跳转默认优先级：物料产品工艺 > 分组产品工艺 > 工艺路线；工单显式值覆盖后写入快照
             resolved_allow_jump = False
             pp_sequence, pp_allow_jump = (
                 await MaterialProductProcessService.resolve_sequence_for_material(
@@ -2178,25 +2170,12 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                             # 未维护工时：与开始同一时刻，不默认 +1 小时
                             planned_end_date = planned_start_date
                         
-                        # 创建工序单：行开关（节点工序）打开=允许跳转；开单未传 allow_jump 则按「工单跳转且行开关开」
+                        # 工序行 allow_jump 仅镜像工单头（唯一控制源）；节点工序不再参与关闸
                         rt = getattr(op_data, "reporting_type", None)
                         if rt is None:
                             rt = operation.reporting_type or "quantity"
-                        ino = getattr(op_data, "is_node_operation", None)
-                        if ino is not None:
-                            ino = bool(ino)
-                        else:
-                            ino = False
-                        aj = getattr(op_data, "allow_jump", None)
-                        if aj is None:
-                            # 前端常显式传 false；以 model_fields_set 区分「未传」与「传 false」
-                            fs_aj = getattr(op_data, "model_fields_set", set()) or set()
-                            if "allow_jump" not in fs_aj:
-                                aj = bool(wo_allow_jump) and ino
-                            else:
-                                aj = False
-                        else:
-                            aj = bool(aj)
+                        ino = False
+                        aj = bool(wo_allow_jump)
 
                         fs = getattr(op_data, "model_fields_set", set()) or set()
                         from apps.kuaizhizao.services.over_report_rules import (
@@ -3701,6 +3680,15 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 await self._propagate_header_over_report_to_unreported_operations(
                     tenant_id, work_order, updated_by=updated_by
                 )
+
+            # 头表跳转开关变更：工序行 allow_jump 镜像头字段（运行时仍只认头）
+            if "allow_operation_jump" in update_data:
+                jump_mirror = bool(getattr(work_order, "allow_operation_jump", False))
+                await WorkOrderOperation.filter(
+                    tenant_id=tenant_id,
+                    work_order_id=work_order_id,
+                    deleted_at__isnull=True,
+                ).update(allow_jump=jump_mirror, is_node_operation=False)
 
             # 头表计划起止变更，或工序仍停在旧系统排程时刻时：对齐到工单窗口（手工窗口仅继承，不重算）
             await self.resync_operations_to_work_order_planned_window(
@@ -6921,16 +6909,11 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                         existing_op.reporting_type = op_data.reporting_type or "quantity"
                     elif op_id_changed and master_op:
                         existing_op.reporting_type = master_op.reporting_type or "quantity"
-                    if getattr(op_data, "allow_jump", None) is not None:
-                        existing_op.allow_jump = bool(op_data.allow_jump)
-                    elif op_id_changed and master_op:
-                        existing_op.allow_jump = bool(getattr(master_op, "allow_jump", False))
-                    elif op_id_changed:
-                        existing_op.allow_jump = False
-                    if getattr(op_data, "is_node_operation", None) is not None:
-                        existing_op.is_node_operation = bool(op_data.is_node_operation)
-                    elif op_id_changed:
-                        existing_op.is_node_operation = False
+                    # 行 allow_jump 镜像工单头；节点工序不再作关闸
+                    existing_op.allow_jump = bool(
+                        getattr(work_order, "allow_operation_jump", False)
+                    )
+                    existing_op.is_node_operation = False
                     fs_or = getattr(op_data, "model_fields_set", set()) or set()
                     from apps.kuaizhizao.services.over_report_rules import (
                         is_line_over_report_explicit,
@@ -6973,15 +6956,8 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                     reporting_type = op_data.reporting_type if getattr(op_data, "reporting_type", None) is not None else None
                     if reporting_type is None:
                         reporting_type = (master_op.reporting_type or "quantity") if master_op else "quantity"
-                    if getattr(op_data, "allow_jump", None) is not None:
-                        allow_jump_new = bool(op_data.allow_jump)
-                    else:
-                        allow_jump_new = bool(getattr(master_op, "allow_jump", False)) if master_op else False
-                    is_node_new = (
-                        bool(op_data.is_node_operation)
-                        if getattr(op_data, "is_node_operation", None) is not None
-                        else False
-                    )
+                    allow_jump_new = bool(getattr(work_order, "allow_operation_jump", False))
+                    is_node_new = False
                     fs_new = getattr(op_data, "model_fields_set", set()) or set()
                     from apps.kuaizhizao.services.over_report_rules import (
                         is_line_over_report_explicit,
@@ -7365,13 +7341,16 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 label = op_status_labels.get(status, status)
                 raise BusinessLogicError(f'只能开工「待开工」状态的工序，当前为「{label}」')
 
-            # 跳转门禁：找最近一道 allow_jump=False 的前序关闸；全开则可直接开工
+            # 跳转门禁：唯一认工单头 allow_operation_jump
             from apps.kuaizhizao.services.operation_jump_rules import (
                 validate_start_respects_jump_gates,
             )
 
             await validate_start_respects_jump_gates(
-                tenant_id, work_order_id, work_order_operation
+                tenant_id,
+                work_order_id,
+                work_order_operation,
+                work_order=work_order,
             )
 
             # 获取开始人信息

@@ -4199,6 +4199,10 @@ export default {
   'app.kuaizhizao.documentDetail.stockLoading': '加载库存…',
   'app.kuaizhizao.documentDetail.stockEmpty': '无在库',
   'app.kuaizhizao.documentDetail.warehouseStock': '各仓在库',
+  'pages.dashboard.updateLog.entries.work-order-jump-single-source-r01.title':
+    '工序跳转收口为工单唯一开关',
+  'pages.dashboard.updateLog.entries.work-order-jump-single-source-r01.description':
+    '开工与报工只认工单「允许工序跳转」；默认按产品工艺、分组产品工艺、工艺路线优先级带入，开单后可改。不再要求逐行「节点工序」才能跳过前序。',
   'pages.dashboard.updateLog.entries.kuaizhizao-router-bom-preview-access-r01.title':
     '快制造接口整包404修复',
   'pages.dashboard.updateLog.entries.kuaizhizao-router-bom-preview-access-r01.description':
@@ -4303,6 +4307,12 @@ export default {
   'pages.dashboard.updateLog.entries.work-order-pull-lines-enrich-r01.title': '工单开口行取单加载失败',
   'pages.dashboard.updateLog.entries.work-order-pull-lines-enrich-r01.description':
     '修正计划生产与销售订单工单开口行在补充 BOM 与默认仓时触发整单失败；需求计算取单放宽已完成状态识别。',
+  'pages.dashboard.updateLog.entries.work-order-pull-so-transferred-qty-r01.title': '工单从销售订单取单已转单量修复',
+  'pages.dashboard.updateLog.entries.work-order-pull-so-transferred-qty-r01.description':
+    '修正已转单数量未计入销售订单直推采购：采购占用除订单头外还认明细来源与单据关联，手工落采购单时补齐销售订单来源头；重启后端后生效。',
+  'pages.dashboard.updateLog.entries.work-order-pull-so-no-bom-r01.title': '销售订单下推工单支持无 BOM',
+  'pages.dashboard.updateLog.entries.work-order-pull-so-no-bom-r01.description':
+    '预览不再因缺 BOM 整单禁用下推；无 BOM 可勾选是否维护子件，有 BOM 默认按 BOM 展开并带入工单子件。工单列表从销售订单创建工单入口同步，需重启后端并更新 Web 端后生效。',
   'pages.dashboard.updateLog.entries.sales-order-list-failed-i18n-r01.title': '销售订单取单误提示保养项',
   'pages.dashboard.updateLog.entries.sales-order-list-failed-i18n-r01.description':
     '修正销售订单列表加载失败文案被误写成「加载保养项失败」；工单从销售订单创建时改展示真实接口错误。',
@@ -5636,6 +5646,48 @@ export default {
     '返工单号改为 FR 产品线加年流水',
   'pages.dashboard.updateLog.entries.rework-order-code-fr-line-year-r01.description':
     '返工单编码按 FR、产品线码、两位年份与三位流水生成，例如产品线 1 在 2026 年为 FR126001。会签与从工单创建均须填写产品线。',
+  'pages.dashboard.updateLog.entries.sales-delivery-line-pricing-r01.title': '销售出库价税与订单行单价对齐',
+  'pages.dashboard.updateLog.entries.sales-delivery-line-pricing-r01.description':
+    '销售出库编辑不再调用价目表重算冲掉订单下推行单价；行金额仍按表头价类与 documentLineAmounts / stored_sales_line_amount 写入。表头联系人、电话可保存并支持多联系人地址选择，下推从订单/发货通知带出。允许负库存时在无在库批号下可手工录入批号并保存。已错成 799.99 等单请按订单行单价改回或重新下推。需更新 Web 端并重启后端。',
+  'pages.dashboard.updateLog.entries.other-inbound-serial-numbers-r01.title': '其他入库序列号保存与确认入库',
+  'pages.dashboard.updateLog.entries.other-inbound-serial-numbers-r01.description':
+    '其他入库单编辑时录入或导入的序列号会写入明细并随详情返回；列表确认入库时按明细序列号校验，不再出现已录 9 个仍提示 0 个。需重启后端并更新 Web 端；已保存但未落库的单据请打开编辑再保存一次。',
+  'pages.dashboard.updateLog.entries.purchase-partner-material-snapshot-r01.title':
+    '采购单供应商料号回填修复',
+  'pages.dashboard.updateLog.entries.purchase-partner-material-snapshot-r01.description':
+    '采购订单等选料时，未命中供应商价本但存在物料编号映射时，与销售单一致回填供应商料号/品名；切换供应商后改数量重算也会刷新伙伴料号。需更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.sales-doc-contact-address-pick-r01.title':
+    '销售单据多联系人多地址可选',
+  'pages.dashboard.updateLog.entries.sales-doc-contact-address-pick-r01.description':
+    '客户资料有多条联系人或地址时，销售订单与报价单的客户联系人、收货地址改为下拉选择；选中联系人会同步带出电话。客户下拉引用回显携带联系人地址明细。需重启后端并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-receipt-partner-statement-gate-r01.title':
+    '月结入库单不再直连采购发票取单',
+  'pages.dashboard.updateLog.entries.purchase-invoice-receipt-partner-statement-gate-r01.description':
+    '立账策略为以按月结对账单为准的采购入库、销售出库不再出现在入库出库直转发票的可加载列表；须先往来对账再从对账单加载发票。销售侧对称处理。需重启后端并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.payment-voucher-typography-import-r01.title':
+    '付款单页 Typography 引用修复',
+  'pages.dashboard.updateLog.entries.payment-voucher-typography-import-r01.description':
+    '付款单列表新建或打开弹窗时不再因缺少 Typography 组件导入而整页报错；需更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.partner-statement-preview-sort-date-r01.title':
+    '往来对账单预览修复',
+  'pages.dashboard.updateLog.entries.partner-statement-preview-sort-date-r01.description':
+    '供应商或客户立账策略为「按月结对账单为准」时，预览对账单不再因明细缺少 sort_date 报错；未立账入库出库行与收付款合并排序改用业务日期回退。需重启后端后生效。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-default-warehouse-r01.title':
+    '采购入库带出物料默认仓库',
+  'pages.dashboard.updateLog.entries.purchase-receipt-default-warehouse-r01.description':
+    '从采购订单下推编辑入库单时，行入库仓按订单行、物料默认仓与表头仓解析；列表预取缺 defaults 时补拉物料档案，避免第二行等未自动带出默认仓库。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-same-supplier-r01.title':
+    '采购入库可取单同供应商多订单合并',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-same-supplier-r01.description':
+    '从采购订单创建入库单时，可勾选同一供应商多张订单的明细合并进入编辑页；仅不同供应商混选时拦截。',
+  'pages.dashboard.updateLog.entries.doc-partner-ledger-recognition-prefill-r01.title':
+    '销售采购订单立账策略跟随客商',
+  'pages.dashboard.updateLog.entries.doc-partner-ledger-recognition-prefill-r01.description':
+    '修复引用展示未带出客商立账策略导致选供应商/客户后仍只显示组织默认；下推预填客商时也会按主数据与参数中心规则回填应付/应收确认时点。',
+  'pages.dashboard.updateLog.entries.purchase-pull-aux-split-r01.title':
+    '采购申请取单拆行后副数量可对账',
+  'pages.dashboard.updateLog.entries.purchase-pull-aux-split-r01.description':
+    '部分转采购订单拆行后，开口取单按同申请同物料汇总已转副数量（与 PO 实存一致），第二次取单可看到副可取 4 等正确剩余；采购订单与询价从申请取单补齐主副六列。',
   'pages.dashboard.updateLog.entries.purchase-pull-open-line-remaining-r01.title':
     '采购取单按剩余数量开口',
   'pages.dashboard.updateLog.entries.purchase-pull-open-line-remaining-r01.description':
@@ -14974,6 +15026,11 @@ export default {
   'app.kuaizhizao.salesOrder.materialPickerHasBomNo': '无',
   'app.kuaizhizao.salesOrder.materialPickerHasBomConfigured': '已配置BOM',
   'app.kuaizhizao.salesOrder.materialPickerHasBomNone': '未配置BOM',
+  'app.kuaizhizao.salesOrder.colBomExpandChildren': '子件',
+  'app.kuaizhizao.salesOrder.colBomExpandChildrenTip':
+    '有 BOM 时默认按 BOM 展开半成品工单并带入工单子件；无 BOM 时可勾选，生成工单后在子件明细页手工维护',
+  'app.kuaizhizao.salesOrder.colBomExpandFromBom': '按 BOM',
+  'app.kuaizhizao.salesOrder.colBomExpandManual': '手工',
   'app.kuaizhizao.salesOrder.materialPickerAvailableInventory': '可用库存量',
   'app.kuaizhizao.salesOrder.materialPickerSourceType': '来源',
   'app.kuaizhizao.salesOrder.materialPickerLoadGroupFailed': '加载产品分类失败',
@@ -17348,7 +17405,7 @@ export default {
   'app.kuaizhizao.workOrder.formDefaultMaterialRule': '默认使用物料规则',
   'app.kuaizhizao.workOrder.formEnterQualifiedQty': '请输入合格数量',
   'app.kuaizhizao.workOrder.formAllowOpJumpExtra':
-    '默认随所选工艺路线；可再修改。关闭时各道须按序报工。开启后以工序行「节点工序」开关为准：打开=允许后道跳过本道；关闭=关闸，后道须校验本道转入。',
+    '默认按优先级读取：物料产品工艺 > 物料分组产品工艺 > 工艺路线；开单后可再改。开启后可跳过前序直接开工/报工；关闭时须按序，前道须有可转下道合格数量。',
   'app.kuaizhizao.workOrder.formAttributes': '属性',
   'app.kuaizhizao.workOrder.formAttributesJsonFormatInvalid': '请输入有效的 JSON 格式',
   'app.kuaizhizao.workOrder.formAttributesJsonInvalid': '请输入有效的 JSON 对象，如 {"color":"red","size":"M"}',
@@ -19278,6 +19335,36 @@ export default {
   // warehouse other inbound page
   // warehouse material return page
   'components.uniPull.loadFromDocument': '从单据加载',
+  'pages.dashboard.updateLog.entries.uni-pull-query-modal-width-r01.title': '取单弹窗加宽大档',
+  'pages.dashboard.updateLog.entries.uni-pull-query-modal-width-r01.description':
+    'UniPullQueryModal 默认宽度由 1200 调整为 1400（EXTRA_LARGE 档），减少宽表取单横向滚动。',
+  'pages.dashboard.updateLog.entries.pull-open-line-qty-col-order-r01.title': '取单数量列主副分组',
+  'pages.dashboard.updateLog.entries.pull-open-line-qty-col-order-r01.description':
+    '开口行取单数量列顺序改为主数量组（报价/已转/可取）在前、副数量组在后，便于对照主主副副阅读。',
+  'pages.dashboard.updateLog.entries.uni-pull-query-stacked-columns-r01.title': '取单弹窗来源与物料叠列',
+  'pages.dashboard.updateLog.entries.uni-pull-query-stacked-columns-r01.description':
+    '取单表将报价单号与客户、物料编码名称规格等并列列改为叠列展示，减少横向滚动；开口行取单统一走 buildPullQueryPartnerDocumentColumn 与 buildPullQueryMaterialIdentityColumn。',
+  'pages.dashboard.updateLog.entries.uni-pull-query-material-col-order-r01.title': '取单表物料列顺序统一',
+  'pages.dashboard.updateLog.entries.uni-pull-query-material-col-order-r01.description':
+    '开口行取单弹窗统一为物料编码、物料名称、规格相邻排列，当前库存插在规格之后；壳层自动插列与规格列工厂一并生效。',
+  'pages.dashboard.updateLog.entries.pull-open-line-pull-empty-dash-r01.title': '取单弹窗空值占位统一',
+  'pages.dashboard.updateLog.entries.pull-open-line-pull-empty-dash-r01.description':
+    '取单表规格、行备注、副数量等无值单元格统一为长横线占位，与全站 EMPTY_VALUE_PLACEHOLDER 一致，不再混用短横线。',
+  'pages.dashboard.updateLog.entries.pull-open-line-dual-qty-r03.title': '取单弹窗固定展示副数量列',
+  'pages.dashboard.updateLog.entries.pull-open-line-dual-qty-r03.description':
+    '开口行取单在报价数量、已转数量旁并列副单据数量、副已转数量等列，无副单位时显示占位符。',
+  'pages.dashboard.updateLog.entries.pull-open-line-dual-qty-r02.title': '取单弹窗副数量叠显修复',
+  'pages.dashboard.updateLog.entries.pull-open-line-dual-qty-r02.description':
+    '开口行取单在报价数量、已转数量等同列内叠显副单位数量；物料有辅助单位或行已录副数量时可见。',
+  'pages.dashboard.updateLog.entries.pull-open-line-dual-qty-r01.title': '取单开口行可看主副数量',
+  'pages.dashboard.updateLog.entries.pull-open-line-dual-qty-r01.description':
+    '数量开口行取单的「单据数量 / 已转 / 可取」支持主单位与副单位并列展示；可勾选仍按主数量剩余量判断。',
+  'components.uniPullQuery.openLineQty.suggested': '单据数量',
+  'components.uniPullQuery.openLineQty.pushed': '已转数量',
+  'components.uniPullQuery.openLineQty.remaining': '可取数量',
+  'components.uniPullQuery.openLineQty.auxSuggested': '副单据数量',
+  'components.uniPullQuery.openLineQty.auxPushed': '副已转数量',
+  'components.uniPullQuery.openLineQty.auxRemaining': '副可取数量',
   'components.uniPullQuery.documentDateColumn': '单据日期',
   'components.uniPullQuery.dateFromPlaceholder': '来源日期起',
   'components.uniPullQuery.dateToPlaceholder': '来源日期止',
@@ -20092,6 +20179,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.pull.po.selectAtLeastOne': '请选择至少一个采购订单',
   'app.kuaizhizao.warehouseInbound.pull.po.allCompleted': '所选采购订单均已入库完成，无可取单数量',
   'app.kuaizhizao.warehouseInbound.pull.po.selectOnlyOne': '入库请仅选择一个采购订单',
+  'app.kuaizhizao.warehouseInbound.pull.po.sameSupplierRequired': '合并入库须为同一供应商',
   'app.kuaizhizao.warehouseInbound.pull.po.loadFailed': '加载采购订单失败',
   'app.kuaizhizao.warehouseInbound.pull.po.previewFailed': '加载入库预览失败',
   'app.kuaizhizao.warehouseInbound.pull.po.previewNoLines': '无可入库明细',
@@ -22146,6 +22234,8 @@ export default {
   'app.kuaizhizao.warehouseOutbound.confirm.fifoLink': '配置中心 → 仓储参数',
   'app.kuaizhizao.warehouseOutbound.confirm.loadingBatches': '加载批次…',
   'app.kuaizhizao.warehouseOutbound.confirm.noBatchAvailable': '无可用批次',
+  'app.kuaizhizao.warehouseOutbound.confirm.batchPicker.manualWithoutStockHint':
+    '当前仓库无在库批号；组织已允许负库存出库，请手工录入本次出库批号。',
   'app.kuaizhizao.warehouseOutbound.confirm.loadingSerials': '加载序列号…',
   'app.kuaizhizao.warehouseOutbound.confirm.noSerialAvailable': '无在库序列号',
   'app.kuaizhizao.warehouseOutbound.confirm.serialPicker.title': '选择序列号',
@@ -25823,6 +25913,8 @@ export default {
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_sales_delivery.not_allowed': '当前状态的销售出库单不可加载销售发票',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_sales_delivery.no_lines': '销售出库单无可开票金额',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_sales_delivery.already_pulled': '销售出库单可开票金额已全部开票，删除未审核发票后可再次加载',
+  'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_sales_delivery.partner_statement_ledger':
+    '立账策略为以按月结对账单为准，须先完成往来对账单后再从对账单加载销售发票',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_receivable.not_allowed': '当前状态的应收单不可加载销售发票',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_receivable.no_lines': '应收单无可开票金额',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_receivable.already_pulled': '应收单可开票金额已全部开票，删除未审核发票后可再次加载',
@@ -25973,6 +26065,8 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_purchase_receipt.not_allowed': '当前状态的采购入库单不可加载采购发票',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_purchase_receipt.no_lines': '采购入库单无可开票金额',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_purchase_receipt.already_pulled': '采购入库单可开票金额已全部开票，删除未审核发票后可再次加载',
+  'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_purchase_receipt.partner_statement_ledger':
+    '立账策略为以按月结对账单为准，须先完成往来对账单后再从对账单加载采购发票',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_payable.not_allowed': '当前状态的应付单不可加载采购发票',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_payable.purchase_return_offset':
     '采购退货冲减应付不可开蓝字采购发票',
@@ -30277,7 +30371,7 @@ export default {
   'field.route.overReportValueExtra': '工序行未单独配置时继承；序列中可逐行覆盖。',
   'field.route.allowOperationJump': '允许工序跳转',
   'field.route.allowOperationJumpExtra':
-    '整条路线统一为「允许」或「不允许」。允许后可在工序序列中逐行打开「节点工序」开关（打开=该道允许跳转）；不允许时工单须按序报工。',
+    '整条路线统一开关。开单默认写入工单头（可再改）；产品工艺可覆盖路线默认。开启后可跳过前序；关闭时须按序报工。',
   'field.operation.inspectionMode': '质检模式',
   'field.operation.inspectionModePlaceholder': '请选择质检模式',
   'field.operation.inspectionModeNone': '无质检',
