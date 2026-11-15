@@ -3,4 +3,4 @@ export {
   DocumentLineTotalStockProvider as PurchaseRequisitionLineStockProvider,
   DocumentLineTotalStockCell as PurchaseRequisitionLineStockCell,
   type DocumentLineWarehouseStockLine as WarehouseStockLine,
-} from '../../../components/DocumentLineTotalStock';
+} from '../../../../components/DocumentLineTotalStock';
