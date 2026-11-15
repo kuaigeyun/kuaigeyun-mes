@@ -4,10 +4,18 @@ import {
   computePurchaseReceiptFormLineAmounts,
   purchaseOrderFormLineToStored,
   purchaseOrderTaxRateToPercent,
+  purchaseStoredExclAsFormItemAmount,
   readPurchaseOrderEnteredUnitPrice,
   resolvePurchaseOrderDisplayAmount,
   resolvePurchaseOrderLineAmounts,
 } from './purchaseOrderAmounts';
+
+describe('purchaseStoredExclAsFormItemAmount', () => {
+  it('never maps stored excl into inclusive item_amount', () => {
+    expect(purchaseStoredExclAsFormItemAmount(97.35, 'tax_inclusive')).toBeUndefined();
+    expect(purchaseStoredExclAsFormItemAmount(97.35, 'tax_exclusive')).toBe(97.35);
+  });
+});
 
 describe('purchaseOrderTaxRateToPercent', () => {
   it('keeps percent 1 as 1% and converts header decimal 0.01 to 1', () => {
@@ -72,6 +80,36 @@ describe('purchaseOrderAmounts unified with documentLineAmounts', () => {
     expect(line.incl).toBe(60);
     expect(line.excl).toBeCloseTo(53.1, 2);
     expect(line.tax).toBeCloseTo(6.9, 2);
+  });
+
+  it('purchase receipt PO tax_inclusive uses display price for gross not excl total_price', () => {
+    const poCtx = {
+      priceType: 'tax_inclusive' as const,
+      headerTaxRate: 13,
+      poiById: {
+        101: {
+          ordered_quantity: 2,
+          total_price: 97.35,
+          unit_price: 48.6725,
+          display_unit_price: 55,
+          tax_rate: 13,
+        },
+      },
+    };
+    const line = computePurchaseReceiptFormLineAmounts(
+      {
+        receipt_quantity: 2,
+        unit_price: 55,
+        tax_rate: 13,
+        purchase_order_item_id: 101,
+      },
+      13,
+      'tax_inclusive',
+      poCtx,
+    );
+    expect(line.excl).toBeCloseTo(97.35, 2);
+    expect(line.incl).toBe(110);
+    expect(line.tax).toBeCloseTo(12.65, 2);
   });
 
   it('purchase receipt PO line uses proportional gross not qty×rate tail', () => {

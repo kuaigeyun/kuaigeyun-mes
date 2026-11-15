@@ -5646,6 +5646,30 @@ export default {
     '返工单号改为 FR 产品线加年流水',
   'pages.dashboard.updateLog.entries.rework-order-code-fr-line-year-r01.description':
     '返工单编码按 FR、产品线码、两位年份与三位流水生成，例如产品线 1 在 2026 年为 FR126001。会签与从工单创建均须填写产品线。',
+  'pages.dashboard.updateLog.entries.sales-order-list-document-relation-filter-r01.title':
+    '销售订单列表加载修复',
+  'pages.dashboard.updateLog.entries.sales-order-list-document-relation-filter-r01.description':
+    '列表汇总已下推采购时不再对单据关联表误用 deleted_at 过滤，修复「获取销售订单列表失败 Unknown filter param deleted_at__isnull」导致列表为空。需重启后端后生效。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-amount-single-entry-r01.title':
+    '采购入库行价税单一计算入口',
+  'pages.dashboard.updateLog.entries.purchase-receipt-amount-single-entry-r01.description':
+    '采购入库明细未税/税额/价税合计统一经 computePurchaseReceiptLineSettlementAmounts，与后端 settlement 同源；Web 构建默认跑 scan_purchase_amount_contract，禁止把未税 total_price 当含税 item_amount。关联订单行仅为同比例分摊 PO 行价税。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-inclusive-gross-r01.title':
+    '采购入库含税价税合计修复',
+  'pages.dashboard.updateLog.entries.purchase-receipt-inclusive-gross-r01.description':
+    '关联含税采购订单入库时，行价税合计按录入含税单价与数量推导，不再把订单行未税 total_price 误当价税合计，避免税额为 0、合计等于未税金额。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-dual-qty-no-aux-r01.title':
+    '无副单位物料入库保存误拦',
+  'pages.dashboard.updateLog.entries.purchase-receipt-dual-qty-no-aux-r01.description':
+    '仅主单位入库的物料不再因主数据里存在其它辅助单位配置而提示须填副数量；仍对在界面开启双单位且无固定换算的物料做双录校验。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-dual-qty-submit-r01.title':
+    '采购入库双单位保存修复',
+  'pages.dashboard.updateLog.entries.purchase-receipt-dual-qty-submit-r01.description':
+    '编辑采购入库保存时从表单实例读取明细主副数量，避免界面已填副数量仍被判定缺失；无固定换算且主单位为主单位数量时也会校验副数量；报错会带上物料名称便于定位行。',
+  'pages.dashboard.updateLog.entries.purchase-order-supplier-contact-pick-r01.title':
+    '采购单据供应商联系人可选',
+  'pages.dashboard.updateLog.entries.purchase-order-supplier-contact-pick-r01.description':
+    '采购订单、收货通知的供应商联系人，以及采购询价邀请供应商表中的联系人，均按主数据联系人明细支持下拉选择，选中后自动带出电话；无明细时仍可手工填写。采购申请申请人、询价采购员仍为人员选择器。需更新 Web 端后生效。',
   'pages.dashboard.updateLog.entries.sales-delivery-line-pricing-r01.title': '销售出库价税与订单行单价对齐',
   'pages.dashboard.updateLog.entries.sales-delivery-line-pricing-r01.description':
     '销售出库编辑不再调用价目表重算冲掉订单下推行单价；行金额仍按表头价类与 documentLineAmounts / stored_sales_line_amount 写入。表头联系人、电话可保存并支持多联系人地址选择，下推从订单/发货通知带出。允许负库存时在无在库批号下可手工录入批号并保存。已错成 799.99 等单请按订单行单价改回或重新下推。需更新 Web 端并重启后端。',

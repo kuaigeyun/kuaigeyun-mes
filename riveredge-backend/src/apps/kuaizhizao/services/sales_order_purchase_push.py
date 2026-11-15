@@ -142,11 +142,11 @@ async def batch_pushed_purchase_qty_by_material(
         _ingest_po_items(po_items, po_order_by_id)
 
     # 头 source 缺失时：单据关联 + 行 source 仍应计入已转采购
+    # DocumentRelation 无 soft-delete 字段，禁止 deleted_at__isnull
     extra_po_by_order: Dict[int, List[int]] = {}
     rels = await DocumentRelation.filter(
         tenant_id=tenant_id,
         source_id__in=sales_order_ids,
-        deleted_at__isnull=True,
     ).all()
     for rel in rels:
         if not _is_sales_order_source(rel.source_type):

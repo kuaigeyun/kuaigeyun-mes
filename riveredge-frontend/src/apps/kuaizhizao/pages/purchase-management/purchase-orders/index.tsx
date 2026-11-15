@@ -86,6 +86,11 @@ import {
   applySupplierFormFields,
   resolveOrgPayableDefaultFromBusinessConfig,
 } from '../shared/applySupplierFormFields';
+import {
+  PurchaseSupplierContactFormField,
+  PurchaseSupplierPartnerDetailBridge,
+  PurchaseSupplierPhoneFormField,
+} from '../shared/PurchaseSupplierContactFormFields';
 import { useHydrateSupplierOnCreatePrefill } from '../../../../../utils/partnerFormPrefillHydration';
 import {
   DEFAULT_PURCHASE_PRICE_TYPE,
@@ -4500,29 +4505,33 @@ const PurchaseOrdersPage: React.FC = () => {
           </Row>
         </Col>
       </Row>
-      <Row gutter={16} wrap={false}>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <PurchaseDepartmentFormField
-            options={departmentOptions}
-            loading={departmentOptionsLoading}
-          />
-        </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <ProFormText
-            name="supplier_contact"
-            label={t('app.kuaizhizao.purchaseOrder.form.contact')}
-            placeholder={t('app.kuaizhizao.purchaseOrder.form.contactPlaceholder')}
-          />
-        </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <ProFormText
-            name="supplier_phone"
-            label={t('app.kuaizhizao.purchaseOrder.form.phone')}
-            placeholder={t('app.kuaizhizao.purchaseOrder.form.phonePlaceholder')}
-          />
-        </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-      </Row>
+      <PurchaseSupplierPartnerDetailBridge
+        supplierList={supplierList as unknown as Array<Record<string, unknown>>}
+        hostResource={KUAIZHIZAO_DOC_HOST.purchaseOrder}
+      >
+        <Row gutter={16} wrap={false}>
+          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <PurchaseDepartmentFormField
+              options={departmentOptions}
+              loading={departmentOptionsLoading}
+            />
+          </Col>
+          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <PurchaseSupplierContactFormField
+              formRef={formRef}
+              label={t('app.kuaizhizao.purchaseOrder.form.contact')}
+              placeholder={t('app.kuaizhizao.purchaseOrder.form.contactPlaceholder')}
+            />
+          </Col>
+          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <PurchaseSupplierPhoneFormField
+              label={t('app.kuaizhizao.purchaseOrder.form.phone')}
+              placeholder={t('app.kuaizhizao.purchaseOrder.form.phonePlaceholder')}
+            />
+          </Col>
+          <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
+        </Row>
+      </PurchaseSupplierPartnerDetailBridge>
           </div>
           <CustomFieldsFormSection
             customFields={purchaseOrderFormCustomFields}

@@ -90,7 +90,16 @@ WEB_DIST="$PROJECT_ROOT/riveredge-frontend/dist"
 if [ "${BUILD_WEB_SKIP_NPM_BUILD:-0}" = "1" ]; then
   echo "BUILD_WEB_SKIP_NPM_BUILD=1：跳过 npm，使用已有 ${WEB_DIST}"
 else
+  if [ "${BUILD_WEB_SKIP_AMOUNT_SCAN:-0}" != "1" ]; then
+    echo "采购价税契约扫描（scan_purchase_amount_contract）..."
+  fi
   cd "$PROJECT_ROOT/riveredge-frontend"
+  if [ "${BUILD_WEB_SKIP_AMOUNT_SCAN:-0}" != "1" ]; then
+    python scripts/scan_purchase_amount_contract.py --fail-on high || {
+      echo "错误: 采购价税契约扫描失败。修复后重试，或仅本地调试 BUILD_WEB_SKIP_AMOUNT_SCAN=1"
+      exit 1
+    }
+  fi
   SYNC_START=$SECONDS
   npm run sync:libredwg
   echo "sync:libredwg 耗时 $((SECONDS - SYNC_START))s"

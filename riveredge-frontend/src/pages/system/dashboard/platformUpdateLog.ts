@@ -44,6 +44,55 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sales-order-list-document-relation-filter-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.sales-order-list-document-relation-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-list-document-relation-filter-r01.description',
+  },
+  {
+    id: 'purchase-receipt-amount-single-entry-r01',
+    date: '2026-11-16',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-amount-single-entry-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-amount-single-entry-r01.description',
+  },
+  {
+    id: 'purchase-receipt-inclusive-gross-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-inclusive-gross-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-inclusive-gross-r01.description',
+  },
+  {
+    id: 'purchase-receipt-dual-qty-no-aux-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-dual-qty-no-aux-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-dual-qty-no-aux-r01.description',
+  },
+  {
+    id: 'purchase-receipt-dual-qty-submit-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-dual-qty-submit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-dual-qty-submit-r01.description',
+  },
+  {
+    id: 'purchase-order-supplier-contact-pick-r01',
+    date: '2026-11-16',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-supplier-contact-pick-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-supplier-contact-pick-r01.description',
+  },
+  {
     id: 'sales-delivery-line-pricing-r01',
     date: '2026-11-16',
     type: 'fix',
