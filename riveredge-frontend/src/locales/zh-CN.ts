@@ -3925,9 +3925,10 @@ export default {
   'app.ind-relay.menu.autoReport': '自动报工',
   'app.ind-relay.home.title': '继电器制造行业包',
   'app.ind-relay.home.intro':
-    '启用后应生效：实现产能仅计末道有效合格；可视排产默认按产线资源。请在侧栏「行业包」进入本模块；若口径未变，可点「重新应用默认配置」。',
+    '启用后应生效：实现产能仅计末道有效合格；可视排产默认按产线资源。自动化线按数量×节拍排产、按日产能卡负荷，不依赖工位。请在侧栏「行业包」进入本模块；若口径未变，可点「重新应用默认配置」。',
   'app.ind-relay.home.apsBoundary':
-    '本行业包已接入：末道产能口径、产线资源排程、换型矩阵扣时与禁共线。可视排产支持局部重排与原因说明；产线专属日历仍走厂级工作日历。',
+    '自动化产线 APS（仅行业包路径）：资源真源为产线+节拍/日产能，条长=数量×节拍，日闸门=日产能件数；拖入产线泳道即盖产线并按节拍排程，补齐弹窗只选产线（无人员/设备/模具），不强制工单头计划日、不回落工位。工位 APS 仍走原路径。换型矩阵按料号族扣时与禁共线；日历仍走厂级工作日历。',
+  'app.ind-relay.home.hintsTitle': '联调检查清单',
   'app.ind-relay.home.statusTitle': '当前生效状态',
   'app.ind-relay.home.outputBasis': '实现产能口径',
   'app.ind-relay.home.resourceMode': '排程资源维度',
@@ -4501,6 +4502,46 @@ export default {
     '修复物料管理关闭新建后仍可新建',
   'pages.dashboard.updateLog.entries.material-create-permission-gate-r01.description':
     '物料管理列表「新建物料」、新建分组与 Alt+N，以及单据物料下拉「快速新增」此前未按物料新建权限隐藏，关闭角色矩阵「新建」后仍可进新建页。现已与 master-data:material:create 对齐；无权限时按钮不显示，直链新建页提示无权限。',
+  'pages.dashboard.updateLog.entries.aps-line-validate-pending-capacity-r01.title':
+    '修复产线排产校验：待指派产线纳入冲突与节拍失败可见',
+  'pages.dashboard.updateLog.entries.aps-line-validate-pending-capacity-r01.description':
+    '重叠与换型校验现使用本次待写入的产线，不再只看库内旧指派；日负荷排除已完工/已取消单；节拍接口失败与缺节拍时不再静默当空或回落 8 小时。工位排产路径不变。',
+  'pages.dashboard.updateLog.entries.aps-line-closed-loop-audit-r01.title':
+    '修复产线排产闭环：上板判定、补齐落库与工单条改派',
+  'pages.dashboard.updateLog.entries.aps-line-closed-loop-audit-r01.description':
+    '「已排上板」改为以工序计划起止为准，避免 MRP 头表日期误拦拖入；补齐弹窗同步写回工单头计划；产线甘特竖直改派扩写整单厂内工序；委外工序不再被盖产线。撤排与工位路径行为不变。',
+  'pages.dashboard.updateLog.entries.aps-clear-scheduling-freeze-window-r01.title':
+    '修复撤排被冻结窗误拦',
+  'pages.dashboard.updateLog.entries.aps-clear-scheduling-freeze-window-r01.description':
+    '撤排此前把「计划开始落在冻结天数内」也当成不可撤，未人工冻结的近期已排单无法拿回待排池。现仅跳过已人工冻结的工单；冻结窗仍只约束拖拽改期，不拦明确撤排。',
+  'pages.dashboard.updateLog.entries.aps-line-unschedule-wo-bar-r01.title':
+    '产线排产：撤排、整单节拍与工单甘特条',
+  'pages.dashboard.updateLog.entries.aps-line-unschedule-wo-bar-r01.description':
+    '「按产线」下可选中已排工单一键撤排回待排池；拖入与自动重排按整单数量×节拍占产线一次，不再按工序叠加拉长到月末；产线泳道改为工单级条。工位排产路径不变。',
+  'pages.dashboard.updateLog.entries.aps-line-drop-takt-prep-slim-r01.title':
+    '产线排产：拖入泳道按节拍落排，补齐只选产线',
+  'pages.dashboard.updateLog.entries.aps-line-drop-takt-prep-slim-r01.description':
+    '行业包「按产线」模式下，工单拖到产线泳道即写入产线并按数量×节拍排程，不再强制工单头计划日；缺产线时的补齐弹窗只保留产线与起止，隐藏人员/设备/模具。工位排产路径不变。',
+  'pages.dashboard.updateLog.entries.aps-line-takt-daily-capacity-r01.title':
+    '自动化产线 APS：按节拍与日产能排产',
+  'pages.dashboard.updateLog.entries.aps-line-takt-daily-capacity-r01.description':
+    '排程资源为「按产线」时，工序落库产线指派、甘特条长按数量×节拍计算，并按产线日产能件数校验；不再把产线映射成工位。未维护节拍/日产能时拖入与重排会提示先配置行业包「产线节拍」。',
+  'pages.dashboard.updateLog.entries.aps-line-auto-reschedule-buttons-r01.title':
+    '修复按产线时自动重排与补齐设置',
+  'pages.dashboard.updateLog.entries.aps-line-auto-reschedule-buttons-r01.description':
+    '「按产线」下自动/局部重排前补齐弹窗误按工位工作中心过滤导致产线选不了；应用草稿与 AI 提案未同步产线指派。现已按产线候选补齐、草稿落产线字段，仅一条已配节拍产线时可默认指派。工位路径不变。',
+  'pages.dashboard.updateLog.entries.aps-line-drop-prep-slim-r01.title':
+    '按产线排产：拖入泳道即可排程，补齐只选产线',
+  'pages.dashboard.updateLog.entries.aps-line-drop-prep-slim-r01.description':
+    '继电器行业包「按产线」路径下，拖入产线泳道即盖产线并按节拍排程，不强制工单头计划日；补齐弹窗只保留产线与起止（无人员/设备/模具）；待排诊断改报缺产线。工位 APS 仍走原路径。',
+  'pages.dashboard.updateLog.entries.aps-production-line-resource-rows-r01.title':
+    '可视排产按产线时显示产线泳道',
+  'pages.dashboard.updateLog.entries.aps-production-line-resource-rows-r01.description':
+    '继电器行业包或排程配置为「按产线」后，页面未正确读取已解包的默认配置，一直回落「工位」且空态无泳道。现已正确加载 resource_mode，资源切换与空态显示「产线」，并以主数据产线作为空闲泳道。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-auto-payable-quantize-r01.title':
+    '修复采购入库确认时自动生成应付失败',
+  'pages.dashboard.updateLog.entries.purchase-receipt-auto-payable-quantize-r01.description':
+    '确认入库后按「入库立账」自动开应付时，金额量化少传了小数位参数，会报「自动生成应付或核销预付失败」。现已按组织金额小数位正确舍入，并在失败提示中带出具体原因。',
   'pages.dashboard.updateLog.entries.purchase-order-detail-excl-unit-price-r01.title':
     '采购订单详情：明细增加不含税单价',
   'pages.dashboard.updateLog.entries.purchase-order-detail-excl-unit-price-r01.description':
@@ -18721,6 +18762,8 @@ export default {
   'app.kuaizhizao.scheduling.ganttToolbar.title': '可视排产',
   'app.kuaizhizao.scheduling.ganttToolbar.fullscreenTip': '建议点击 UniTab 右上角全屏按钮，扩大排产可操作区域（甘特拖拽与资源调度更顺畅）',
   'app.kuaizhizao.scheduling.ganttToolbar.stationOpStats': '工位 {{stations}}｜工序 {{operations}}',
+  'app.kuaizhizao.scheduling.ganttToolbar.productionLineOpStats': '产线 {{lines}}｜工单条 {{operations}}',
+  'app.kuaizhizao.scheduling.ganttToolbar.clearScheduling': '撤排',
   'app.kuaizhizao.scheduling.ganttToolbar.equipmentOpStats': '设备 {{equipments}}｜工序 {{operations}}',
   'app.kuaizhizao.scheduling.ganttToolbar.workerOpStats': '人员 {{workers}}｜工序 {{operations}}',
   'app.kuaizhizao.scheduling.ganttToolbar.selectedStats': '｜已选 {{workOrders}} 工单 / {{operations}} 工序',
@@ -18744,6 +18787,7 @@ export default {
   'app.kuaizhizao.scheduling.ganttToolbar.equipmentTypeFilterLabel': '类型：',
   'app.kuaizhizao.scheduling.ganttToolbar.workerRoleFilterLabel': '角色：',
   'app.kuaizhizao.scheduling.ganttToolbar.resourceStation': '工位',
+  'app.kuaizhizao.scheduling.ganttToolbar.resourceProductionLine': '产线/工单条',
   'app.kuaizhizao.scheduling.ganttToolbar.resourceEquipment': '设备',
   'app.kuaizhizao.scheduling.ganttToolbar.resourceWorker': '人员',
   'app.kuaizhizao.scheduling.ganttToolbar.viewLabel': '时间',
@@ -18854,18 +18898,22 @@ export default {
   'app.kuaizhizao.scheduling.gantt.scale.year': '%Y年',
   'app.kuaizhizao.scheduling.gantt.scale.monthShort': '%m月',
   'app.kuaizhizao.scheduling.gantt.col.station': '工位',
+  'app.kuaizhizao.scheduling.gantt.col.productionLine': '产线',
   'app.kuaizhizao.scheduling.gantt.col.operation': '工序',
   'app.kuaizhizao.scheduling.gantt.col.equipment': '设备',
   'app.kuaizhizao.scheduling.gantt.col.worker': '人员',
   'app.kuaizhizao.scheduling.gantt.col.workOrder': '工单',
   'app.kuaizhizao.scheduling.gantt.empty.title.operation': '暂无工序计划',
   'app.kuaizhizao.scheduling.gantt.empty.title.station': '暂无工位或工序计划',
+  'app.kuaizhizao.scheduling.gantt.empty.title.production_line': '暂无产线或工序计划',
   'app.kuaizhizao.scheduling.gantt.empty.title.equipment': '暂无设备或工序计划',
   'app.kuaizhizao.scheduling.gantt.empty.title.worker': '暂无人员或工序计划',
   'app.kuaizhizao.scheduling.gantt.empty.title.work_order': '暂无待排产工单',
   'app.kuaizhizao.scheduling.gantt.empty.hint.operation': '请先在工单中维护工序并排定计划时间',
   'app.kuaizhizao.scheduling.gantt.empty.hint.work_order': '请先在需求计算或生产计划中生成工单',
   'app.kuaizhizao.scheduling.gantt.empty.hint.resource': '当前无已排工序，可在下方工单列表中设置计划时间',
+  'app.kuaizhizao.scheduling.gantt.empty.hint.productionLine':
+    '当前无已排工序；已加载主数据产线为空行，可在下方工单列表设置计划时间后拖入对应产线',
   'app.kuaizhizao.scheduling.gantt.unassignedStation': '未分配工位',
   'app.kuaizhizao.scheduling.col.workOrderCode': '工单编号',
   'app.kuaizhizao.scheduling.col.operationCount': '工序数',
@@ -18890,6 +18938,7 @@ export default {
   'app.kuaizhizao.scheduling.diagnostics.missingPlannedStart': '未设计划开始',
   'app.kuaizhizao.scheduling.diagnostics.missingPlannedEnd': '未设计划结束',
   'app.kuaizhizao.scheduling.diagnostics.missingStations': '{{count}} 道工序缺工位',
+  'app.kuaizhizao.scheduling.diagnostics.missingProductionLines': '{{count}} 道工序缺产线',
   'app.kuaizhizao.scheduling.diagnostics.unscheduledFallback': '未设置计划起止时间',
   'app.kuaizhizao.scheduling.diagnostics.materialShortageFallback': '齐套不足',
   'app.kuaizhizao.scheduling.diagnostics.conflict.stationOverlap': '工位重叠',
@@ -18902,6 +18951,7 @@ export default {
   'app.kuaizhizao.scheduling.batch.label.workOrderDates': '工单日期',
   'app.kuaizhizao.scheduling.batch.label.operationDates': '工序日期',
   'app.kuaizhizao.scheduling.batch.label.operationStations': '工序工位',
+  'app.kuaizhizao.scheduling.batch.label.operationProductionLines': '工序产线',
   'app.kuaizhizao.scheduling.batch.label.operationAssignments': '工序派工',
   'app.kuaizhizao.scheduling.batch.updated': '{{label}}：已更新 {{count}} 条',
   'app.kuaizhizao.scheduling.batch.skippedFrozen': '{{label}}：{{count}} 条因工单冻结未更新',
@@ -18927,6 +18977,8 @@ export default {
   'app.kuaizhizao.scheduling.msg.batchShiftFailed': '批量平移失败',
   'app.kuaizhizao.scheduling.msg.stationValidationFailed': '改派工位校验未通过',
   'app.kuaizhizao.scheduling.msg.stationReassignFailed': '改派工位失败',
+  'app.kuaizhizao.scheduling.msg.productionLineValidationFailed': '改派产线校验未通过',
+  'app.kuaizhizao.scheduling.msg.productionLineReassignFailed': '改派产线失败',
   'app.kuaizhizao.scheduling.msg.assignmentReassignFailed': '改派设备或人员失败',
   'app.kuaizhizao.scheduling.msg.quickActionFailed': '快捷处置失败',
   'app.kuaizhizao.scheduling.msg.quickActionConfirm': '已选 {{count}} 张工单，是否继续？',
@@ -18946,6 +18998,18 @@ export default {
   'app.kuaizhizao.scheduling.msg.stationsSavedPending': '工位已保存，{{pending}} 道工序仍缺工位；{{scheduledPart}}请继续补充',
   'app.kuaizhizao.scheduling.msg.stationsSavedScheduledPart': '已排入 {{count}} 道工序，',
   'app.kuaizhizao.scheduling.msg.savedToGantt': '已保存并排入甘特图 {{count}} 道工序',
+  'app.kuaizhizao.scheduling.msg.savedWorkOrderToGantt': '已按整单节拍排入产线甘特',
+  'app.kuaizhizao.scheduling.msg.dailyCapacityExceeded': '该产线当日已排件数加上本单将超出日产能，请改日或改线',
+  'app.kuaizhizao.scheduling.msg.clearSchedulingTitle': '确认撤排',
+  'app.kuaizhizao.scheduling.msg.clearSchedulingConfirm':
+    '将清空已选 {{count}} 张工单的计划时间与产线/工位指派，工单回到待排池。已人工冻结的工单会跳过（冻结窗内未冻结的仍可撤排）。',
+  'app.kuaizhizao.scheduling.msg.clearSchedulingSuccess': '已撤排 {{count}} 张工单',
+  'app.kuaizhizao.scheduling.msg.clearSchedulingSkippedFrozen': '已跳过 {{count}} 张冻结工单',
+  'app.kuaizhizao.scheduling.msg.clearSchedulingSkippedFreezeWindow':
+    '已跳过 {{count}} 张处于冻结窗内的工单，请先解冻窗或顺延后再撤排',
+  'app.kuaizhizao.scheduling.msg.clearSchedulingFailed': '{{count}} 张工单撤排失败',
+  'app.kuaizhizao.scheduling.msg.clearSchedulingNothing': '没有可撤排的工单',
+  'app.kuaizhizao.scheduling.msg.clearSchedulingError': '撤排失败',
   'app.kuaizhizao.scheduling.msg.stationsSavedDisplay': '工位已保存，工序将按工单计划时间展示在甘特图',
   'app.kuaizhizao.scheduling.msg.loadOperationsFailed': '加载工序失败',
   'app.kuaizhizao.scheduling.msg.workOrderNotFound': '未找到该工单',
@@ -18967,13 +19031,19 @@ export default {
   'app.kuaizhizao.scheduling.alert.returnRollingPlan': '返回滚动计划',
   'app.kuaizhizao.scheduling.alert.ganttLimitWarning': '甘特图仅展示前 {{limit}} 条工单，请用筛选或深链缩小范围',
   'app.kuaizhizao.scheduling.alert.missingSettings': '发现 {{count}} 项排产必填设置缺失（工序工时/工位），请先补齐',
+  'app.kuaizhizao.scheduling.alert.missingSettingsLine':
+    '发现 {{count}} 项排产必填设置缺失（产线/节拍日产能），请先补齐',
   'app.kuaizhizao.scheduling.alert.missingSettingsAction': '去补齐',
   'app.kuaizhizao.scheduling.msg.missingSettingsTitle': '补齐排产设置',
   'app.kuaizhizao.scheduling.msg.missingSettingsHint': '补齐后将回写工单工序并重算计划时长；自动重排前也会先检查这些项。',
+  'app.kuaizhizao.scheduling.msg.missingSettingsHintLine':
+    '产线模式下请为工序指派产线；节拍/日产能请在行业包「产线节拍」维护。补齐后可继续自动重排。',
+  'app.kuaizhizao.scheduling.msg.missingCapacityGoConfig': '请先维护产线节拍/日产能',
   'app.kuaizhizao.scheduling.msg.missingBackfill': '补齐并保存',
   'app.kuaizhizao.scheduling.msg.missingBackfillAndReschedule': '补齐并继续重排',
   'app.kuaizhizao.scheduling.msg.missingBackfillSuccess': '排产设置已回写',
   'app.kuaizhizao.scheduling.msg.missingBackfillFailed': '排产设置回写失败',
+  'app.kuaizhizao.scheduling.msg.missingProductionLineRequired': '工单 {{code}} 工序 {{op}} 请选择产线',
   'app.kuaizhizao.scheduling.msg.missingHoursRequired': '工单 {{code}} 工序 {{op}} 请至少填写准备工时或标准工时',
   'app.kuaizhizao.scheduling.msg.missingStationRequired': '工单 {{code}} 工序 {{op}} 请选择工位',
   'app.kuaizhizao.scheduling.msg.setupHours': '准备工时',
@@ -19012,6 +19082,9 @@ export default {
   'app.kuaizhizao.scheduling.draft.discardAndClose': '丢弃并关闭',
   'app.kuaizhizao.scheduling.prep.title': '补充排产信息',
   'app.kuaizhizao.scheduling.prep.description': '工单 {{code}} 缺少排产必备信息，补充后将自动排入上方排产区。工序未填开始时间时默认接上道工序结束；若开始时间早于前道结束，将自动顺延以保持顺序时间线。',
+  'app.kuaizhizao.scheduling.prep.descriptionProductionLine':
+    '工单 {{code}} 需指定产线后按节拍排入甘特（行业包产线模式）。只需选产线；时长按数量×节拍自动推算，不强制工单头计划日，也不要求人员/设备/模具。',
+  'app.kuaizhizao.scheduling.prep.placeholderTaktDuration': '默认数量×节拍',
   'app.kuaizhizao.scheduling.prep.operationScheduling': '工序排产',
   'app.kuaizhizao.scheduling.prep.colOperation': '工序',
   'app.kuaizhizao.scheduling.prep.colStation': '工位',
@@ -19056,6 +19129,16 @@ export default {
   'app.kuaizhizao.scheduling.prep.selectStation': '请选择工位',
   'app.kuaizhizao.scheduling.prep.noStationsAvailable': '暂无可用工位',
   'app.kuaizhizao.scheduling.prep.selectStationForOp': '请为工序「{{name}}」选择工位',
+  'app.kuaizhizao.scheduling.prep.selectProductionLineForOp': '请为工序「{{name}}」选择产线',
+  'app.kuaizhizao.scheduling.prep.selectProductionLineRequired': '请选择产线',
+  'app.kuaizhizao.scheduling.prep.selectProductionLine': '请选择产线',
+  'app.kuaizhizao.scheduling.prep.noProductionLinesAvailable': '暂无可用产线',
+  'app.kuaizhizao.scheduling.prep.colProductionLine': '产线',
+  'app.kuaizhizao.scheduling.prep.missingTaktCapacity': '所选产线未维护有效节拍或日产能，请先到行业包「产线节拍」配置',
+  'app.kuaizhizao.scheduling.msg.lineCapacityLoadFailed':
+    '产线节拍/日产能加载失败，产线排产已暂停，请检查行业包权限或网络后刷新重试',
+  'app.kuaizhizao.scheduling.prep.gotoLineCapacity': '前往产线节拍',
+  'app.kuaizhizao.scheduling.loadTable.missingTakt': '缺节拍',
   'app.kuaizhizao.scheduling.prep.placeholderAfterPrevOp': '默认接上道工序',
   'app.kuaizhizao.scheduling.prep.placeholderCurrentTime': '默认当前时间',
   'app.kuaizhizao.scheduling.prep.placeholderStartPlus8h': '默认开始+8小时',

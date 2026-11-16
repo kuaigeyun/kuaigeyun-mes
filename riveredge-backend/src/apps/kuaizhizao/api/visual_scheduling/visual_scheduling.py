@@ -88,6 +88,9 @@ async def validate_schedule_adjustments(
         work_order_updates=[u.model_dump() for u in body.work_order_updates],
         operation_updates=[u.model_dump() for u in body.operation_updates],
         operation_station_updates=[u.model_dump() for u in body.operation_station_updates],
+        operation_production_line_updates=[
+            u.model_dump() for u in body.operation_production_line_updates
+        ],
     )
     return VisualSchedulingValidateResponse(**raw)
 

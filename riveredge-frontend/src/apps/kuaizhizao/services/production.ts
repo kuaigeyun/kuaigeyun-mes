@@ -727,6 +727,10 @@ export const visualSchedulingApi = {
       planned_end_date: string;
     }>;
     operation_station_updates?: Array<{ operation_id: number; assigned_station_id: number }>;
+    operation_production_line_updates?: Array<{
+      operation_id: number;
+      assigned_production_line_id: number;
+    }>;
   }) => {
     return apiRequest<{ valid: boolean; conflicts: VisualSchedulingConflict[]; conflict_count: number }>(
       '/apps/kuaizhizao/scheduling/validate-adjustments',

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 平台更新日志（工作台版本卡展示）
  *
  * 通用条目写入 `PLATFORM_UPDATE_LOG_GENERAL` 头部；定制应用专属写入
@@ -126,6 +126,85 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     type: 'fix',
     titleKey: 'pages.dashboard.updateLog.entries.dept-user-delete-release-r01.title',
     descriptionKey: 'pages.dashboard.updateLog.entries.dept-user-delete-release-r01.description',
+  },
+  {
+    id: 'aps-line-validate-pending-capacity-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.aps-line-validate-pending-capacity-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.aps-line-validate-pending-capacity-r01.description',
+  },
+  {
+    id: 'aps-line-closed-loop-audit-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.aps-line-closed-loop-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.aps-line-closed-loop-audit-r01.description',
+  },
+  {
+    id: 'aps-clear-scheduling-freeze-window-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.aps-clear-scheduling-freeze-window-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.aps-clear-scheduling-freeze-window-r01.description',
+  },
+  {
+    id: 'aps-line-unschedule-wo-bar-r01',
+    date: '2026-11-16',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.aps-line-unschedule-wo-bar-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.aps-line-unschedule-wo-bar-r01.description',
+  },
+  {
+    id: 'aps-line-drop-takt-prep-slim-r01',
+    date: '2026-11-16',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.aps-line-drop-takt-prep-slim-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.aps-line-drop-takt-prep-slim-r01.description',
+  },
+  {
+    id: 'aps-line-auto-reschedule-buttons-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.aps-line-auto-reschedule-buttons-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.aps-line-auto-reschedule-buttons-r01.description',
+  },
+  {
+    id: 'aps-line-drop-prep-slim-r01',
+    date: '2026-11-16',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.aps-line-drop-prep-slim-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.aps-line-drop-prep-slim-r01.description',
+  },
+  {
+    id: 'aps-line-takt-daily-capacity-r01',
+    date: '2026-11-16',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.aps-line-takt-daily-capacity-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.aps-line-takt-daily-capacity-r01.description',
+  },
+  {
+    id: 'aps-production-line-resource-rows-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.aps-production-line-resource-rows-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.aps-production-line-resource-rows-r01.description',
+  },
+  {
+    id: 'purchase-receipt-auto-payable-quantize-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-auto-payable-quantize-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-auto-payable-quantize-r01.description',
   },
   {
     id: 'partner-statement-ledger-line-save-r01',

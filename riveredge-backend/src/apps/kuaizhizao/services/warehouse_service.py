@@ -14945,8 +14945,14 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                             tenant_id, "supplier", int(receipt_for_payable.supplier_id), biz_date
                         )
                         from core.utils.amount_precision import quantize_business_amount
+                        from infra.services.business_config_service import BusinessConfigService
 
-                        money_total = quantize_business_amount(Decimal(str(total_amount)))
+                        amount_places = await BusinessConfigService().get_amount_decimal_places(
+                            tenant_id
+                        )
+                        money_total = quantize_business_amount(
+                            Decimal(str(total_amount)), amount_places
+                        )
                         payable_data = PayableCreate(
                             source_type="采购入库",
                             source_id=receipt_id,
@@ -15040,8 +15046,10 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     "自动生成应付单失败 receipt_code=%s",
                     receipt_for_payable.receipt_code,
                 )
+                detail = str(e).strip() or e.__class__.__name__
                 raise BusinessLogicError(
-                    f"采购入库单 {receipt_for_payable.receipt_code} 自动生成应付或核销预付失败"
+                    f"采购入库单 {receipt_for_payable.receipt_code} "
+                    f"自动生成应付或核销预付失败（{detail}）"
                 ) from e
         # #region agent log
         _agent_debug_ndjson(
@@ -16011,7 +16019,9 @@ class SalesReturnService(AppBaseService[SalesReturn]):
     ) -> tuple[Decimal, Decimal]:
         """用明细重算头表总数量/总金额；可选写回库（对齐采购退货确认写路径）。"""
         from core.utils.amount_precision import quantize_business_amount
+        from infra.services.business_config_service import BusinessConfigService
 
+        amount_places = await BusinessConfigService().get_amount_decimal_places(tenant_id)
         items = await SalesReturnItem.filter(tenant_id=tenant_id, return_id=return_id).all()
         total_quantity = Decimal("0")
         total_amount = Decimal("0")
@@ -16020,10 +16030,14 @@ class SalesReturnService(AppBaseService[SalesReturn]):
             unit_price = await self._backfill_sales_return_item_unit_price(tenant_id, item)
             line_amt = self._sales_return_line_amount(qty, unit_price, item.total_amount)
             dirty = False
-            if quantize_business_amount(item.unit_price or 0) != quantize_business_amount(unit_price):
+            if quantize_business_amount(item.unit_price or 0, amount_places) != quantize_business_amount(
+                unit_price, amount_places
+            ):
                 item.unit_price = unit_price
                 dirty = True
-            if quantize_business_amount(item.total_amount or 0) != quantize_business_amount(line_amt):
+            if quantize_business_amount(item.total_amount or 0, amount_places) != quantize_business_amount(
+                line_amt, amount_places
+            ):
                 item.total_amount = line_amt
                 dirty = True
             if dirty and persist:
@@ -18660,7 +18674,9 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
     ) -> tuple[Decimal, Decimal]:
         """用明细重算头表总数量/总金额；可选写回库（修复历史头表明细不同步）。"""
         from core.utils.amount_precision import quantize_business_amount
+        from infra.services.business_config_service import BusinessConfigService
 
+        amount_places = await BusinessConfigService().get_amount_decimal_places(tenant_id)
         items = await PurchaseReturnItem.filter(tenant_id=tenant_id, return_id=return_id).all()
         total_quantity = Decimal("0")
         total_amount = Decimal("0")
@@ -18669,7 +18685,9 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             line_amt = self._purchase_return_line_amount(
                 qty, item.unit_price, item.total_amount
             )
-            if quantize_business_amount(item.total_amount or 0) != quantize_business_amount(line_amt):
+            if quantize_business_amount(item.total_amount or 0, amount_places) != quantize_business_amount(
+                line_amt, amount_places
+            ):
                 item.total_amount = line_amt
                 if persist:
                     await item.save(update_fields=["total_amount"])

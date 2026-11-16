@@ -101,6 +101,8 @@ export interface SchedulingAiAssistantDrawerProps {
   onPoolReorder?: (order: number[]) => void;
   onSelectSuggested?: (order: number[]) => void;
   onSelectOverdue?: () => void;
+  /** 行业包产线模式：提案资源 ID 同步写入 assigned_production_line_id */
+  resourceMode?: 'workstation' | 'production_line';
 }
 
 export function SchedulingAiAssistantTrigger({
@@ -135,6 +137,7 @@ export function SchedulingAiAssistantDrawer({
   onPoolReorder,
   onSelectSuggested,
   onSelectOverdue,
+  resourceMode = 'workstation',
 }: SchedulingAiAssistantDrawerProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
@@ -396,6 +399,7 @@ export function SchedulingAiAssistantDrawer({
           syncDraftPendingCount,
           setDraftMode,
           onPoolReorder,
+          resourceMode,
           message,
           t,
         });
@@ -411,6 +415,7 @@ export function SchedulingAiAssistantDrawer({
       mutateGanttWorkOrders,
       onPoolReorder,
       pushUndoSnapshot,
+      resourceMode,
       setDraftMode,
       syncDraftPendingCount,
       t,
