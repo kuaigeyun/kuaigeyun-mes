@@ -1055,10 +1055,31 @@ const EquipmentScopeHudColumns: React.FC<EquipmentScopeHudColumnsProps> = ({
   const panelBodyMinHeight = isFullscreen ? 280 : 220;
   const spotRate = Number(m?.spot_check_rate ?? 0);
 
-  const runtimeTopRows = useMemo(() => {
+  /** 有产量米数时按产量排行；否则回退运行小时（兼容未灌产量参数的租户） */
+  const productionPanelMode = useMemo(
+    () => statusMonitors.some((r) => Number(r.production_meters ?? 0) > 0),
+    [statusMonitors],
+  );
+
+  const productionTopRows = useMemo(() => {
+    if (productionPanelMode) {
+      const ranked = statusMonitors
+        .map((row) => ({
+          ...row,
+          meters: Math.max(0, Number(row.production_meters ?? 0)),
+          hours: Math.max(0, Number(row.runtime_hours ?? 0)),
+        }))
+        .sort((a, b) => b.meters - a.meters || String(a.code).localeCompare(String(b.code)));
+      const withMeters = ranked.filter((row) => row.meters > 0);
+      if (withMeters.length >= 6) {
+        return withMeters.slice(0, 10);
+      }
+      return ranked.slice(0, 10);
+    }
     const ranked = statusMonitors
       .map((row) => ({
         ...row,
+        meters: 0,
         hours: Math.max(0, Number(row.runtime_hours ?? 0)),
       }))
       .sort((a, b) => b.hours - a.hours || String(a.code).localeCompare(String(b.code)));
@@ -1067,20 +1088,40 @@ const EquipmentScopeHudColumns: React.FC<EquipmentScopeHudColumnsProps> = ({
       return withHours.slice(0, 10);
     }
     return ranked.slice(0, 10);
-  }, [statusMonitors]);
+  }, [statusMonitors, productionPanelMode]);
 
-  const runtimeMaxHours = useMemo(
-    () => Math.max(1, ...runtimeTopRows.map((row) => row.hours)),
-    [runtimeTopRows],
-  );
+  const productionMaxValue = useMemo(() => {
+    if (productionPanelMode) {
+      return Math.max(1, ...productionTopRows.map((row) => row.meters));
+    }
+    return Math.max(1, ...productionTopRows.map((row) => row.hours));
+  }, [productionTopRows, productionPanelMode]);
 
-  const runtimeAvgHours = useMemo(() => {
+  const productionAvgValue = useMemo(() => {
+    if (productionPanelMode) {
+      const vals = statusMonitors.map((r) => Number(r.production_meters ?? 0)).filter((m) => m > 0);
+      if (!vals.length) {
+        return null;
+      }
+      return vals.reduce((s, m) => s + m, 0) / vals.length;
+    }
     const vals = statusMonitors.map((r) => Number(r.runtime_hours ?? 0)).filter((h) => h > 0);
     if (!vals.length) {
       return null;
     }
     return vals.reduce((s, h) => s + h, 0) / vals.length;
-  }, [statusMonitors]);
+  }, [statusMonitors, productionPanelMode]);
+
+  const formatBoardMeters = (meters: number) => {
+    if (meters >= 10000) {
+      return t('app.kuaiems.equipmentBusinessBoard.productionOutput.metersWan', {
+        value: (meters / 10000).toFixed(1),
+      });
+    }
+    return t('app.kuaiems.equipmentBusinessBoard.productionOutput.meters', {
+      value: meters.toFixed(0),
+    });
+  };
 
   const alertScrollItems = useMemo(
     () =>
@@ -1253,21 +1294,31 @@ const EquipmentScopeHudColumns: React.FC<EquipmentScopeHudColumnsProps> = ({
 
         <HudPanel variant="middleBottom" style={{ flex: '1 1 0', minHeight: panelBodyMinHeight, display: 'flex', flexDirection: 'column' }}>
           <HudTitle
-            title={t('app.kuaiems.equipmentBusinessBoard.section.runtimeLoad')}
+            title={
+              productionPanelMode
+                ? t('app.kuaiems.equipmentBusinessBoard.section.productionOutput')
+                : t('app.kuaiems.equipmentBusinessBoard.section.runtimeLoad')
+            }
             right={
               <span style={{ fontSize: 10, color: getBoardHud().textDim, fontFamily: clockFont }}>
-                {runtimeAvgHours != null
-                  ? t('app.kuaiems.equipmentBusinessBoard.runtimeLoad.avg', {
-                      hours: runtimeAvgHours.toFixed(0),
-                    })
+                {productionAvgValue != null
+                  ? productionPanelMode
+                    ? t('app.kuaiems.equipmentBusinessBoard.productionOutput.avg', {
+                        meters: formatBoardMeters(productionAvgValue),
+                      })
+                    : t('app.kuaiems.equipmentBusinessBoard.runtimeLoad.avg', {
+                        hours: productionAvgValue.toFixed(0),
+                      })
                   : null}
-                <span style={{ color: getBoardHud().cyan, marginLeft: runtimeAvgHours != null ? 8 : 0 }}>
-                  {t('app.kuaiems.equipmentBusinessBoard.runtimeLoad.topN', { count: runtimeTopRows.length })}
+                <span style={{ color: getBoardHud().cyan, marginLeft: productionAvgValue != null ? 8 : 0 }}>
+                  {t('app.kuaiems.equipmentBusinessBoard.runtimeLoad.topN', {
+                    count: productionTopRows.length,
+                  })}
                 </span>
               </span>
             }
           />
-          {runtimeTopRows.length === 0 ? (
+          {productionTopRows.length === 0 ? (
             <div
               style={{
                 flex: 1,
@@ -1293,9 +1344,13 @@ const EquipmentScopeHudColumns: React.FC<EquipmentScopeHudColumnsProps> = ({
                 overflow: 'hidden',
               }}
             >
-              {runtimeTopRows.map((row, idx) => {
-                const pct = (row.hours / runtimeMaxHours) * 100;
+              {productionTopRows.map((row, idx) => {
+                const metric = productionPanelMode ? row.meters : row.hours;
+                const pct = (metric / productionMaxValue) * 100;
                 const barColor = resolveEquipmentHudStatusColor(row.status);
+                const titleLine = productionPanelMode
+                  ? [row.name, row.specification].filter(Boolean).join(' ')
+                  : row.name;
                 return (
                   <div key={`${row.equipment_id}-${row.code}`} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span
@@ -1323,7 +1378,7 @@ const EquipmentScopeHudColumns: React.FC<EquipmentScopeHudColumnsProps> = ({
                             textOverflow: 'ellipsis',
                           }}
                         >
-                          {row.name}
+                          {titleLine}
                         </span>
                         <span style={{ fontSize: 11, color: barColor, flexShrink: 0 }}>{row.status}</span>
                       </div>
@@ -1331,9 +1386,9 @@ const EquipmentScopeHudColumns: React.FC<EquipmentScopeHudColumnsProps> = ({
                         <div
                           style={{
                             height: '100%',
-                            width: `${Math.max(row.hours > 0 ? 4 : 0, pct)}%`,
+                            width: `${Math.max(metric > 0 ? 4 : 0, pct)}%`,
                             background: `linear-gradient(90deg, ${barColor}44, ${barColor})`,
-                            boxShadow: row.hours > 0 ? `0 0 8px ${barColor}55` : undefined,
+                            boxShadow: metric > 0 ? `0 0 8px ${barColor}55` : undefined,
                             borderRadius: 3,
                           }}
                         />
@@ -1341,7 +1396,7 @@ const EquipmentScopeHudColumns: React.FC<EquipmentScopeHudColumnsProps> = ({
                     </div>
                     <span
                       style={{
-                        width: 56,
+                        width: productionPanelMode ? 72 : 56,
                         textAlign: 'right',
                         fontSize: 12,
                         color: getBoardHud().textPrimary,
@@ -1349,10 +1404,12 @@ const EquipmentScopeHudColumns: React.FC<EquipmentScopeHudColumnsProps> = ({
                         flexShrink: 0,
                       }}
                     >
-                      {row.hours > 0
-                        ? t('app.kuaiems.equipmentBusinessBoard.runtimeLoad.hours', {
-                            hours: row.hours.toFixed(0),
-                          })
+                      {metric > 0
+                        ? productionPanelMode
+                          ? formatBoardMeters(metric)
+                          : t('app.kuaiems.equipmentBusinessBoard.runtimeLoad.hours', {
+                              hours: metric.toFixed(0),
+                            })
                         : '—'}
                     </span>
                   </div>
@@ -1912,6 +1969,13 @@ const BusinessBoardPage: React.FC<{ scope?: BusinessBoardScope }> = ({ scope = '
         if (!eq?.id) {
           return null;
         }
+        const other =
+          row.other_parameters && typeof row.other_parameters === 'object'
+            ? (row.other_parameters as Record<string, unknown>)
+            : {};
+        const metersRaw =
+          row.production_meters ?? other.production_meters ?? other.drawn_meters ?? other['产量米数'];
+        const specRaw = row.specification ?? other.specification ?? other['规格'];
         return {
           equipment_id: eq.id,
           code: eq.code ?? '',
@@ -1919,6 +1983,8 @@ const BusinessBoardPage: React.FC<{ scope?: BusinessBoardScope }> = ({ scope = '
           status: String(row.status ?? '正常'),
           is_online: Boolean(row.is_online),
           runtime_hours: row.runtime_hours != null ? Number(row.runtime_hours) : null,
+          production_meters: metersRaw != null ? Number(metersRaw) : null,
+          specification: specRaw != null ? String(specRaw) : null,
           monitored_at: row.monitored_at ?? null,
         };
       })

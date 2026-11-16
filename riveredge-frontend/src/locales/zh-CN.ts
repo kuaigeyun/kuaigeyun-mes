@@ -3129,9 +3129,13 @@ export default {
   'app.kuaiems.equipmentBusinessBoard.section.faultTrend': '故障趋势',
   'app.kuaiems.equipmentBusinessBoard.faultTrend.total': '合计 {{count}} 单',
   'app.kuaiems.equipmentBusinessBoard.section.runtimeLoad': '设备运行负荷',
+  'app.kuaiems.equipmentBusinessBoard.section.productionOutput': '设备产量排行',
   'app.kuaiems.equipmentBusinessBoard.runtimeLoad.avg': '平均 {{hours}} 小时',
   'app.kuaiems.equipmentBusinessBoard.runtimeLoad.topN': 'TOP {{count}}',
   'app.kuaiems.equipmentBusinessBoard.runtimeLoad.hours': '{{hours}}h',
+  'app.kuaiems.equipmentBusinessBoard.productionOutput.avg': '平均 {{meters}}',
+  'app.kuaiems.equipmentBusinessBoard.productionOutput.meters': '{{value}}米',
+  'app.kuaiems.equipmentBusinessBoard.productionOutput.metersWan': '{{value}}万米',
   'app.kuaiems.equipmentBusinessBoard.spot.due': '今日应点检',
   'app.kuaiems.equipmentBusinessBoard.spot.done': '已完成点检',
   'app.kuaiems.equipmentBusinessBoard.spot.pending': '待做点检',
@@ -4315,6 +4319,10 @@ export default {
     '物料图片预览改为仅用系统图片预览',
   'pages.dashboard.updateLog.entries.material-image-antd-preview-only-r01.description':
     '物料管理列表与详情附件中的图片，点击后只打开 antd 图片预览，不再叠开文件预览窗；PDF/DWG 等非图片附件仍用文件预览。',
+  'pages.dashboard.updateLog.entries.equipment-board-production-output-r01.title':
+    '设备看板负荷区改为产量排行',
+  'pages.dashboard.updateLog.entries.equipment-board-production-output-r01.description':
+    '设备看板在状态监控带有产量米数时，原「设备运行负荷」展示为「设备产量排行」（规格与产量米数 TOP）；无产量数据的租户仍显示运行小时。需更新 Web 端并重启后端。',
   'pages.dashboard.updateLog.entries.finished-goods-inbound-batch-serial-input-r01.title':
     '成品入库批号与序列号可正常录入',
   'pages.dashboard.updateLog.entries.finished-goods-inbound-batch-serial-input-r01.description':

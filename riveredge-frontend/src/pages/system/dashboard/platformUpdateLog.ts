@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'equipment-board-production-output-r01',
+    date: '2026-11-17',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-board-production-output-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-board-production-output-r01.description',
+  },
+  {
     id: 'finished-goods-inbound-batch-serial-input-r01',
     date: '2026-11-17',
     type: 'fix',

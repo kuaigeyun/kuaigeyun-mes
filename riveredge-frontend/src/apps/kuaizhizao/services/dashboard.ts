@@ -140,6 +140,10 @@ export const mesDashboardService = {
         status: string;
         is_online: boolean;
         runtime_hours?: number | null;
+        /** 产量米数（状态监控 other_parameters / 台账 technical_parameters） */
+        production_meters?: number | null;
+        /** 规格，如 Φ0.45mm */
+        specification?: string | null;
         monitored_at?: string | null;
       }[];
       alerts: {

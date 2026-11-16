@@ -101,6 +101,52 @@ async def _latest_monitors_for_equipment(
     return picked
 
 
+def _production_fields_from_monitor(
+    mon: Optional[EquipmentStatusMonitor],
+    eq: Equipment,
+) -> Dict[str, Any]:
+    """从状态监控 other_parameters / 台账 technical_parameters 取产量米数与规格。"""
+    other = mon.other_parameters if mon and isinstance(mon.other_parameters, dict) else {}
+    tech = eq.technical_parameters if isinstance(getattr(eq, "technical_parameters", None), dict) else {}
+
+    def _pick_meters(src: dict) -> Optional[float]:
+        for key in ("production_meters", "drawn_meters", "产量米数"):
+            if key not in src or src[key] is None:
+                continue
+            try:
+                return float(src[key])
+            except (TypeError, ValueError):
+                continue
+        return None
+
+    def _pick_spec(src: dict) -> Optional[str]:
+        for key in ("specification", "规格"):
+            val = src.get(key)
+            if val is None:
+                continue
+            text = str(val).strip()
+            if text:
+                return text
+        diameter = src.get("wire_diameter_mm")
+        if diameter is None:
+            return None
+        try:
+            return f"Φ{float(diameter):g}mm"
+        except (TypeError, ValueError):
+            return None
+
+    meters = _pick_meters(other)
+    if meters is None:
+        meters = _pick_meters(tech)
+    spec = _pick_spec(other)
+    if not spec:
+        spec = _pick_spec(tech)
+    return {
+        "production_meters": meters,
+        "specification": spec,
+    }
+
+
 def _build_status_rows(
     equipments: Sequence[Equipment],
     latest: Dict[int, EquipmentStatusMonitor],
@@ -111,6 +157,7 @@ def _build_status_rows(
     for eq in equipments:
         mon = latest.get(eq.id)
         status = str(eq.status or "正常").strip() or "正常"
+        prod = _production_fields_from_monitor(mon, eq)
         rows.append(
             {
                 "equipment_id": eq.id,
@@ -119,6 +166,8 @@ def _build_status_rows(
                 "status": status,
                 "is_online": bool(mon.is_online) if mon else False,
                 "runtime_hours": float(mon.runtime_hours) if mon and mon.runtime_hours is not None else None,
+                "production_meters": prod.get("production_meters"),
+                "specification": prod.get("specification"),
                 "monitored_at": to_api_isoformat(mon.monitored_at) if mon and mon.monitored_at else None,
             }
         )
