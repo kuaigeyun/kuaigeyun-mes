@@ -4315,6 +4315,10 @@ export default {
     '物料图片预览改为仅用系统图片预览',
   'pages.dashboard.updateLog.entries.material-image-antd-preview-only-r01.description':
     '物料管理列表与详情附件中的图片，点击后只打开 antd 图片预览，不再叠开文件预览窗；PDF/DWG 等非图片附件仍用文件预览。',
+  'pages.dashboard.updateLog.entries.finished-goods-inbound-batch-serial-input-r01.title':
+    '成品入库批号与序列号可正常录入',
+  'pages.dashboard.updateLog.entries.finished-goods-inbound-batch-serial-input-r01.description':
+    '新建成品/半成品入库时，换仓不再误清空已填批号与序列号；明细批号输入框不再因整行重绘导致输入无效；缺省校验改为提示录入或生成，不再误用「从在库批号中选择」。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.outsource-order-receipt-audit-cols-r01.title':
     '工序委外下达报缺 updated_by 列',
   'pages.dashboard.updateLog.entries.outsource-order-receipt-audit-cols-r01.description':
@@ -20394,6 +20398,11 @@ export default {
   'app.kuaizhizao.warehouseInbound.msg.noEditableLines': '暂无可编辑明细',
   'app.kuaizhizao.warehouseInbound.msg.actualQtyMustBePositive': '物料 {{material}} 的实际数量必须大于 0',
   'app.kuaizhizao.warehouseInbound.msg.actualQtySaved': '实际数量已保存',
+  'app.kuaizhizao.warehouseInbound.field.batchNoPlaceholder': '录入或生成',
+  'app.kuaizhizao.warehouseInbound.msg.batchRequiredForSave':
+    '物料 {{material}} 已启用批号管理，请录入或生成批号',
+  'app.kuaizhizao.warehouseInbound.msg.serialCountMismatch':
+    '物料 {{material}} 须录入 {{required}} 个序列号，当前 {{actual}} 个',
   'app.kuaizhizao.warehouseInbound.msg.serialMax100': '单次最多生成{{max}}个序列号',
   'app.kuaizhizao.warehouseInbound.msg.serialGenerated': '已生成 {{count}} 个序列号',
   'app.kuaizhizao.warehouseInbound.msg.serialGenerateFailed': '序列号生成失败',

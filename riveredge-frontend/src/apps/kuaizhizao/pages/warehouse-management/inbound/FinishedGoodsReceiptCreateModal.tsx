@@ -382,10 +382,9 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
   }, [currentUser]);
 
   const clearLineWarehouseDependents = useCallback((index: number) => {
+    // 入库批号/序列号为新录入（非在库批），换仓只清库位；勿清空用户已填跟踪号
     formRef.current?.setFieldValue(['items', index, 'location_id'], undefined);
     formRef.current?.setFieldValue(['items', index, 'location_code'], '');
-    formRef.current?.setFieldValue(['items', index, 'batch_number'], undefined);
-    formRef.current?.setFieldValue(['items', index, 'serial_numbers'], undefined);
   }, []);
 
   const syncLineMaterialTracking = useCallback(
@@ -835,6 +834,9 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
               skipFuzzyPinyinClientFilter
               onChange={(_v, material) => {
                 clearLineWarehouseDependents(index);
+                // 换物料时清空跟踪号（与库位一并重置）
+                formRef.current?.setFieldValue(['items', index, 'batch_number'], undefined);
+                formRef.current?.setFieldValue(['items', index, 'serial_numbers'], undefined);
                 if (!material) {
                   void syncLineMaterialTracking(index, undefined);
                   return;
@@ -898,7 +900,9 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
         render: (_: unknown, __: unknown, index: number) => (
           <AntForm.Item
             noStyle
-            shouldUpdate={(prev, curr) => prev?.items?.[index] !== curr?.items?.[index]}
+            shouldUpdate={(prev, curr) =>
+              prev?.items?.[index]?.batch_managed !== curr?.items?.[index]?.batch_managed
+            }
           >
             {({ getFieldValue }) => {
               const row = getFieldValue('items')?.[index];
@@ -906,7 +910,11 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
               return (
                 <Space size={2}>
                   <AntForm.Item name={[index, 'batch_number']} noStyle>
-                    <Input size={DOCUMENT_DETAIL_CONTROL_SIZE} style={{ width: 96 }} />
+                    <Input
+                      size={DOCUMENT_DETAIL_CONTROL_SIZE}
+                      style={{ width: 96 }}
+                      placeholder={t('app.kuaizhizao.warehouseInbound.field.batchNoPlaceholder')}
+                    />
                   </AntForm.Item>
                   <Button
                     type="link"
@@ -949,7 +957,17 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
             </AntForm.Item>
             <AntForm.Item
               noStyle
-              shouldUpdate={(prev, curr) => prev?.items?.[index] !== curr?.items?.[index]}
+              shouldUpdate={(prev, curr) => {
+                const p = prev?.items?.[index];
+                const c = curr?.items?.[index];
+                return (
+                  p?.serial_managed !== c?.serial_managed ||
+                  p?.receipt_quantity !== c?.receipt_quantity ||
+                  p?.serial_numbers !== c?.serial_numbers ||
+                  p?.material_code !== c?.material_code ||
+                  p?.material_name !== c?.material_name
+                );
+              }}
             >
               {({ getFieldValue }) => {
                 const row = getFieldValue('items')?.[index];
@@ -1051,9 +1069,8 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
           ? !!it.batch_managed
           : !!(material as Material | null)?.batchManaged;
       if (isMaterialBatchEntryEnabled(trackingFlags, batchManaged) && !String(it.batch_number ?? '').trim()) {
-        const msg = t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', {
+        const msg = t('app.kuaizhizao.warehouseInbound.msg.batchRequiredForSave', {
           material: materialLabel,
-          batches: '—',
         });
         messageApi.error(msg);
         throw new Error(msg);
@@ -1068,7 +1085,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
           : [];
         const qty = Math.floor(Number(it.receipt_quantity) || 0);
         if (serials.length !== qty) {
-          const msg = t('app.kuaizhizao.warehouseOutbound.entry.serialCountMismatch', {
+          const msg = t('app.kuaizhizao.warehouseInbound.msg.serialCountMismatch', {
             material: materialLabel,
             required: qty,
             actual: serials.length,
