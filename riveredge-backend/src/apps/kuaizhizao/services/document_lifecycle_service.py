@@ -619,24 +619,41 @@ def get_work_order_lifecycle(
             "milestones": milestones,
         }
 
-    # 草稿（审核开启时先走提交/通过，再下达）
-    if status in ("draft", "草稿"):
+    # 草稿（审核开启时先走提交/通过，再下达；已通过后执行态展示「待下达」，主状态仍为 draft）
+    if status in ("draft", "草稿", "DRAFT"):
         review = _norm(getattr(work_order, "review_status", None) or "")
+        review_approved = review in (
+            "已通过",
+            "审核通过",
+            "approved",
+            "APPROVED",
+            "通过",
+            "已审核",
+        )
         if review in ("待审核", "pending_review", "pending_approval", "PENDING"):
             draft_suggestions = ["等待审核"]
         elif review in ("已驳回", "审核驳回", "rejected", "REJECTED"):
             draft_suggestions = ["修改后重新提交审核"]
-        elif review in ("已通过", "审核通过", "approved", "APPROVED"):
+        elif review_approved:
             draft_suggestions = ["下达工单"]
-        elif review in ("草稿", "draft", "DRAFT"):
+        elif review in ("草稿", "draft", "DRAFT", ""):
+            draft_suggestions = ["提交审核"]
+        elif review == "SUBMITTED":
             draft_suggestions = ["提交审核"]
         else:
             draft_suggestions = ["下达工单"]
+        stage_name = "待下达" if review_approved else "草稿"
+        main_stages = _build_main_stages(WORK_ORDER_MAIN_STAGES, "draft")
+        if review_approved:
+            main_stages = [
+                {**s, "label": "待下达"} if s.get("key") == "draft" else s
+                for s in main_stages
+            ]
         return {
             "current_stage_key": "draft",
-            "current_stage_name": "草稿",
+            "current_stage_name": stage_name,
             "status": "normal",
-            "main_stages": _build_main_stages(WORK_ORDER_MAIN_STAGES, "draft"),
+            "main_stages": main_stages,
             "sub_stages": None,
             "next_step_suggestions": draft_suggestions,
             "milestones": milestones,

@@ -488,6 +488,10 @@ class WorkOrderListResponse(BaseSchema):
     customer_id: Optional[int] = Field(None, description="客户ID（来自关联销售订单）")
     customer_name: Optional[str] = Field(None, description="客户名称（来自关联销售订单）")
     status: str = Field(..., description="工单状态")
+    review_status: Optional[str] = Field(
+        None,
+        description="审核状态（列表审核列由 audit.phase 派生，须带回本字段否则草稿主状态会误显草稿）",
+    )
     priority: Optional[str] = Field(None, description="优先级")
     planned_start_date: Optional[datetime] = Field(None, description="计划开始时间")
     planned_end_date: Optional[datetime] = Field(None, description="计划结束时间")

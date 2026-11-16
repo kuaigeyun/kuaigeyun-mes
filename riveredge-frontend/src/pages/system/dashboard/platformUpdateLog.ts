@@ -44,6 +44,62 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'work-order-bom-material-batch-picker-r01',
+    date: '2026-11-16',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-bom-material-batch-picker-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-bom-material-batch-picker-r01.description',
+  },
+  {
+    id: 'work-order-bom-warehouse-select-r01',
+    date: '2026-11-16',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-bom-warehouse-select-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-bom-warehouse-select-r01.description',
+  },
+  {
+    id: 'work-order-ops-workshop-select-r01',
+    date: '2026-11-16',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-ops-workshop-select-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-ops-workshop-select-r01.description',
+  },
+  {
+    id: 'work-order-approved-pending-release-display-r01',
+    date: '2026-11-16',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-approved-pending-release-display-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-approved-pending-release-display-r01.description',
+  },
+  {
+    id: 'work-order-list-review-status-audit-phase-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-list-review-status-audit-phase-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-list-review-status-audit-phase-r01.description',
+  },
+  {
+    id: 'work-order-list-save-and-audit-row-key-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-list-save-and-audit-row-key-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-list-save-and-audit-row-key-r01.description',
+  },
+  {
+    id: 'work-order-save-and-audit-draft-commit-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-save-and-audit-draft-commit-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-save-and-audit-draft-commit-r01.description',
+  },
+  {
+    id: 'work-order-manual-bom-lines-without-master-bom-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-manual-bom-lines-without-master-bom-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-manual-bom-lines-without-master-bom-r01.description',
+  },
+  {
     id: 'partner-statement-tax-inclusive-amount-r01',
     date: '2026-11-16',
     type: 'fix',

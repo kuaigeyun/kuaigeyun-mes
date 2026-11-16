@@ -4311,6 +4311,30 @@ export default {
   'pages.dashboard.updateLog.entries.work-order-pull-so-transferred-qty-r01.title': '工单从销售订单取单已转单量修复',
   'pages.dashboard.updateLog.entries.work-order-pull-so-transferred-qty-r01.description':
     '修正已转单数量未计入销售订单直推采购：采购占用除订单头外还认明细来源与单据关联，手工落采购单时补齐销售订单来源头；重启后端后生效。',
+  'pages.dashboard.updateLog.entries.work-order-bom-material-batch-picker-r01.title': '工单子件添加明细改用物料选单',
+  'pages.dashboard.updateLog.entries.work-order-bom-material-batch-picker-r01.description':
+    '新建/编辑工单的子件明细「添加明细」改为统一物料选单弹窗，可多选物料并一次加入；已存在子件自动跳过。',
+  'pages.dashboard.updateLog.entries.work-order-bom-warehouse-select-r01.title': '工单子件明细仓库改为下拉选择',
+  'pages.dashboard.updateLog.entries.work-order-bom-warehouse-select-r01.description':
+    '新建/编辑工单的子件明细「仓库」改为从仓库主数据选择，不再手输名称；保存时同时写入仓库 ID 与名称。',
+  'pages.dashboard.updateLog.entries.work-order-ops-workshop-select-r01.title': '工单工序明细车间改为下拉选择',
+  'pages.dashboard.updateLog.entries.work-order-ops-workshop-select-r01.description':
+    '新建/编辑工单的工序明细「车间」改为从车间主数据选择，不再手输名称；保存时同时写入车间 ID 与名称。',
+  'pages.dashboard.updateLog.entries.work-order-approved-pending-release-display-r01.title': '审核通过工单执行状态改为待下达',
+  'pages.dashboard.updateLog.entries.work-order-approved-pending-release-display-r01.description':
+    '生产工单审核通过后，审核状态显示已审核，执行状态显示待下达；库内主状态仍是草稿，下达门禁不变。需重启后端并刷新页面后生效。',
+  'pages.dashboard.updateLog.entries.work-order-list-review-status-audit-phase-r01.title': '工单列表审核状态显示修复',
+  'pages.dashboard.updateLog.entries.work-order-list-review-status-audit-phase-r01.description':
+    '工单列表带回审核状态后，已提交或已通过的草稿工单审核列显示已提交或已审核，不再一直显示草稿。需重启后端后生效。',
+  'pages.dashboard.updateLog.entries.work-order-list-save-and-audit-row-key-r01.title': '草稿工单列表可保存并审核',
+  'pages.dashboard.updateLog.entries.work-order-list-save-and-audit-row-key-r01.description':
+    '工单列表勾选草稿后点保存并审核，按工单行键解析单据，不再把草稿提示成不可提交。',
+  'pages.dashboard.updateLog.entries.work-order-save-and-audit-draft-commit-r01.title': '工单保存并审核可提交草稿',
+  'pages.dashboard.updateLog.entries.work-order-save-and-audit-draft-commit-r01.description':
+    '草稿工单点保存并审核或提交时，主状态为 DRAFT、或免审创建后审核已是已通过，都会按已可提交处理，不再提示仅草稿或已驳回可提交。失败时只提示一次。需重启后端后生效。',
+  'pages.dashboard.updateLog.entries.work-order-manual-bom-lines-without-master-bom-r01.title': '无BOM时手工子件可保存工单',
+  'pages.dashboard.updateLog.entries.work-order-manual-bom-lines-without-master-bom-r01.description':
+    '自制件没有已审核 BOM 时，工单里手工填了子件物料即可保存。未填子件仍要求物料主数据有 BOM。需重启后端后生效。',
   'pages.dashboard.updateLog.entries.partner-statement-tax-inclusive-amount-r01.title': '对账单可按含税金额对账',
   'pages.dashboard.updateLog.entries.partner-statement-tax-inclusive-amount-r01.description':
     '采购入库对账单原先取未税合计。新建对账单可选择含税或不含税，默认含税。明细同时列出不含税金额、税额、价税合计，单据金额、未对金额和本次对账按所选口径取单据已保存金额。需重启后端并更新 Web 端后生效。',
@@ -17794,6 +17818,7 @@ export default {
   'app.kuaizhizao.workOrder.modalAddBomLine': '添加明细',
   'app.kuaizhizao.workOrder.formBomPreviewFailed': '子件明细预览失败，请检查成品 BOM 或计划数量',
   'app.kuaizhizao.workOrder.formBomLineDuplicateMaterial': '该物料已在子件明细中',
+  'app.kuaizhizao.workOrder.formBomLineDuplicateMaterialSkipped': '已跳过 {{count}} 条重复子件',
   'app.kuaizhizao.workOrder.formSelectBomComponent': '选择子件物料',
   'app.kuaizhizao.workOrder.modalBarcodePrintOperationLevel': '工序级',
   'app.kuaizhizao.workOrder.modalCreate': '新建工单',
@@ -17803,6 +17828,8 @@ export default {
   'app.kuaizhizao.workOrder.bomLineMaterialName': '品名',
   'app.kuaizhizao.workOrder.bomLineSpec': '规格',
   'app.kuaizhizao.workOrder.bomLineWarehouse': '仓库',
+  'app.kuaizhizao.workOrder.bomLineWarehousePlaceholder': '请选择仓库',
+  'app.kuaizhizao.workOrder.bomLineWarehouseLoadFailed': '加载仓库列表失败，请稍后重试',
   'app.kuaizhizao.workOrder.bomLineRequiredQty': '应发量',
   'app.kuaizhizao.workOrder.bomLineIssuedQty': '已发量',
   'app.kuaizhizao.workOrder.bomLineCurrentStock': '现有库存',
@@ -17812,6 +17839,7 @@ export default {
   'app.kuaizhizao.workOrder.opColSequence': '序号',
   'app.kuaizhizao.workOrder.opColOperation': '工序',
   'app.kuaizhizao.workOrder.opColWorkshop': '车间',
+  'app.kuaizhizao.workOrder.opWorkshopPlaceholder': '请选择车间',
   'app.kuaizhizao.workOrder.opColEquipment': '设备',
   'app.kuaizhizao.workOrder.opColWorkers': '作业人员',
   'app.kuaizhizao.workOrder.opColStandardTime': '标准工时',

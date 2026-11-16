@@ -1,6 +1,6 @@
-import React, { useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Input, InputNumber, Table } from 'antd'
+import { App, Button, Input, InputNumber, Select, Table } from 'antd'
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { DOCUMENT_DETAIL_CONTROL_SIZE } from '../../../../components/document-detail-table/documentDetailTable'
 import { UniTableDetailHeader } from '../../../../../../components/uni-table-detail/UniTableDetail'
@@ -8,6 +8,11 @@ import {
   DocumentLineTotalStockCell,
   DocumentLineTotalStockProvider,
 } from '../../../../components/DocumentLineTotalStock'
+import { KUAIZHIZAO_DOC_HOST } from '../../../../../../utils/documentFormReferenceLoad'
+import {
+  ReferenceDisplayAccessError,
+  searchReferenceDisplay,
+} from '../../../../../../utils/referenceDisplay'
 
 export type WorkOrderBomLineRow = {
   key: string
@@ -26,6 +31,11 @@ export type WorkOrderBomLineRow = {
   line_remarks?: string
 }
 
+export type WorkOrderWarehouseSelectOption = {
+  value: number
+  label: string
+}
+
 export interface WorkOrderBomLinesDetailProps {
   rows: WorkOrderBomLineRow[]
   onChange: (rows: WorkOrderBomLineRow[]) => void
@@ -34,6 +44,8 @@ export interface WorkOrderBomLinesDetailProps {
   hideSectionTitle?: boolean
   /** 无 BOM 时手工加行 */
   onAdd?: () => void
+  /** 宿主 {app}:{module}，供引用展示鉴权；默认工单宿主 */
+  hostResource?: string
 }
 
 export const mapApiBomLineToFormRow = (line: Record<string, unknown>, idx: number): WorkOrderBomLineRow => ({
@@ -77,14 +89,30 @@ const patchRows = (
   patch: Partial<WorkOrderBomLineRow>,
 ): WorkOrderBomLineRow[] => rows.map((r) => (r.key === key ? { ...r, ...patch } : r))
 
+const warehouseOptionsForRow = (
+  options: WorkOrderWarehouseSelectOption[],
+  row: WorkOrderBomLineRow,
+): WorkOrderWarehouseSelectOption[] => {
+  const id = Number(row.warehouse_id)
+  if (!Number.isInteger(id) || id <= 0) return options
+  if (options.some((item) => item.value === id)) return options
+  const storedName = String(row.warehouse_name ?? '').trim()
+  return [{ value: id, label: storedName || String(id) }, ...options]
+}
+
 export const WorkOrderBomLinesDetail: React.FC<WorkOrderBomLinesDetailProps> = ({
   rows,
   onChange,
   readOnly = false,
   hideSectionTitle = false,
   onAdd,
+  hostResource = KUAIZHIZAO_DOC_HOST.workOrder,
 }) => {
   const { t } = useTranslation()
+  const { message } = App.useApp()
+  const [warehouseOptions, setWarehouseOptions] = useState<WorkOrderWarehouseSelectOption[]>([])
+  const [warehouseLoading, setWarehouseLoading] = useState(false)
+
   const stockMaterialIds = useMemo(
     () =>
       rows
@@ -92,6 +120,45 @@ export const WorkOrderBomLinesDetail: React.FC<WorkOrderBomLinesDetailProps> = (
         .filter((id) => Number.isFinite(id) && id > 0),
     [rows],
   )
+
+  useEffect(() => {
+    if (readOnly) return
+    let cancelled = false
+    const load = async () => {
+      setWarehouseLoading(true)
+      try {
+        const response = await searchReferenceDisplay({
+          resource: 'master-data:warehouse:warehouse',
+          hostResource,
+          isActive: true,
+          pageSize: 200,
+        })
+        if (cancelled) return
+        setWarehouseOptions(
+          (response.items || []).map((item) => {
+            const id = Number(item.id)
+            const label = `${item.code ?? ''} ${item.name ?? ''}`.trim() || String(id)
+            return { value: id, label }
+          }).filter((item) => Number.isInteger(item.value) && item.value > 0),
+        )
+      } catch (error) {
+        if (cancelled) return
+        console.error(error)
+        if (error instanceof ReferenceDisplayAccessError) {
+          message.error(error.message)
+        } else {
+          message.error(t('app.kuaizhizao.workOrder.bomLineWarehouseLoadFailed'))
+        }
+        setWarehouseOptions([])
+      } finally {
+        if (!cancelled) setWarehouseLoading(false)
+      }
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [hostResource, message, readOnly, t])
 
   return (
     <div className="uni-table-detail" style={{ marginBottom: 0 }}>
@@ -133,18 +200,46 @@ export const WorkOrderBomLinesDetail: React.FC<WorkOrderBomLinesDetailProps> = (
               },
               {
                 title: t('app.kuaizhizao.workOrder.bomLineWarehouse'),
-                dataIndex: 'warehouse_name',
-                width: 140,
-                render: (v, row) =>
-                  readOnly ? (
-                    v || '—'
-                  ) : (
-                    <Input
+                dataIndex: 'warehouse_id',
+                width: 160,
+                render: (_v, row) => {
+                  const selectedId = Number(row.warehouse_id)
+                  const value = Number.isInteger(selectedId) && selectedId > 0 ? selectedId : undefined
+                  if (readOnly) {
+                    return row.warehouse_name || (value != null ? String(value) : '—')
+                  }
+                  return (
+                    <Select
                       size={DOCUMENT_DETAIL_CONTROL_SIZE}
-                      value={v}
-                      onChange={(e) => onChange(patchRows(rows, row.key, { warehouse_name: e.target.value }))}
+                      style={{ width: '100%' }}
+                      allowClear
+                      showSearch
+                      optionFilterProp="label"
+                      loading={warehouseLoading}
+                      placeholder={t('app.kuaizhizao.workOrder.bomLineWarehousePlaceholder')}
+                      options={warehouseOptionsForRow(warehouseOptions, row)}
+                      value={value}
+                      onChange={(nextId: number | null | undefined) => {
+                        const id = Number(nextId)
+                        if (!Number.isInteger(id) || id <= 0) {
+                          onChange(patchRows(rows, row.key, {
+                            warehouse_id: undefined,
+                            warehouse_name: undefined,
+                          }))
+                          return
+                        }
+                        const label =
+                          warehouseOptions.find((item) => item.value === id)?.label ||
+                          String(row.warehouse_name ?? '').trim() ||
+                          String(id)
+                        onChange(patchRows(rows, row.key, {
+                          warehouse_id: id,
+                          warehouse_name: label,
+                        }))
+                      }}
                     />
-                  ),
+                  )
+                },
               },
               { title: t('common.unit'), dataIndex: 'unit', width: 72 },
               {

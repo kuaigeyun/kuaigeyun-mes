@@ -38,6 +38,9 @@ from apps.kuaizhizao.models.work_order_operation import (
 from apps.kuaizhizao.models.delivery_delay_exception import DeliveryDelayException
 from apps.kuaizhizao.models.sales_order import SalesOrder
 from apps.kuaizhizao.services.document_action_policy.work_order import (
+    _DRAFT as _WORK_ORDER_DRAFT_STATUSES,
+    _review_approved,
+    _review_pending,
     assert_work_order_capability,
     derive_work_order_capabilities,
 )
@@ -352,6 +355,21 @@ async def _resolve_assigned_worker_fields(
     if not ordered_ids:
         return [], None, None
     return ordered_ids, ordered_ids[0], ("、".join(names) if names else None)
+
+
+def _work_order_payload_has_manual_bom_lines(work_order_data: Any) -> bool:
+    """工单保存时是否带了手工子件（物料主数据没有 BOM 时，用这些行代替 BOM）。"""
+    lines = getattr(work_order_data, "bom_lines", None) or []
+    for line in lines:
+        material_id = getattr(line, "material_id", None)
+        if material_id is None and isinstance(line, dict):
+            material_id = line.get("material_id")
+        try:
+            if int(material_id or 0) > 0:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
 
 
 def _first_positive_int(*candidates: Any) -> Optional[int]:
@@ -1906,12 +1924,13 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             else:
                 raise ValidationError("必须提供 product_id 或 product_code")
 
-            # 物料来源验证（核心功能，新增）
-            relax_bom_requirements = (
-                False
-                if allow_draft
-                else await BusinessConfigService().allow_work_order_without_bom(tenant_id)
-            )
+            # 物料来源验证。无主数据 BOM 时，本次已手工填写子件则不再要求 BOM。
+            relax_bom_requirements = False
+            if not allow_draft:
+                relax_bom_requirements = (
+                    _work_order_payload_has_manual_bom_lines(work_order_data)
+                    or await BusinessConfigService().allow_work_order_without_bom(tenant_id)
+                )
             # 1. 获取物料来源类型
             source_type = await get_material_source_type(tenant_id, product_id)
             
@@ -1927,7 +1946,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 # 3. 根据物料来源类型验证是否可以创建工单（allow_draft 时跳过验证，生成草稿由下游补全）
                 if not allow_draft:
                     if source_type == SOURCE_TYPE_MAKE:
-                        # 自制件：必须有BOM和工艺路线
+                        # 自制件：工艺路线仍按制造模式校验；BOM 可由主数据或本次手工子件满足
                         if not validation_passed:
                             error_msg = f"自制件物料来源验证失败，无法创建工单：\n" + "\n".join(validation_errors)
                             logger.warning(f"工单创建失败 - {error_msg}")
@@ -4916,7 +4935,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         """内部一键：草稿直接进入待审核或免审通过。页面提交走 commit。"""
         work_order = await self.get_by_id(tenant_id, work_order_id, raise_if_not_found=True)
         status = str(work_order.status or "").strip()
-        if status not in ("draft", "草稿"):
+        if status not in _WORK_ORDER_DRAFT_STATUSES:
             raise BusinessLogicError(f"当前状态不可提交审核: {status or '-'}")
         return await self._enter_work_order_review(
             tenant_id, work_order_id, submitted_by, work_order
@@ -4931,21 +4950,10 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         from apps.kuaizhizao.constants import DocumentStatus, is_submitted_status
 
         work_order = await self.get_by_id(tenant_id, work_order_id, raise_if_not_found=True)
-        status = str(work_order.status or "").strip()
-        review = str(work_order.review_status or "").strip()
-        if status in ("draft", "草稿") and is_submitted_status(review):
+        review = work_order.review_status
+        # 已提交、待审核、免审已通过：提交步骤已经完成，保存并审核继续送审或直接结束
+        if is_submitted_status(review) or _review_pending(review) or _review_approved(review):
             return await self.get_work_order_by_id(tenant_id, work_order_id)
-        if status not in ("draft", "草稿") or review not in (
-            "",
-            "草稿",
-            "draft",
-            "DRAFT",
-            "已驳回",
-            "审核驳回",
-            "rejected",
-            "REJECTED",
-        ):
-            raise BusinessLogicError("仅草稿或已驳回可提交")
         assert_work_order_capability(work_order, "submit")
         await WorkOrder.filter(tenant_id=tenant_id, id=work_order_id).update(
             review_status=DocumentStatus.SUBMITTED,
@@ -4966,8 +4974,11 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         from apps.kuaizhizao.constants import is_submitted_status
 
         work_order = await self.get_by_id(tenant_id, work_order_id, raise_if_not_found=True)
+        review = work_order.review_status
+        if _review_approved(review) or _review_pending(review):
+            return await self.get_work_order_by_id(tenant_id, work_order_id)
         status = str(work_order.status or "").strip()
-        if status not in ("draft", "草稿") or not is_submitted_status(work_order.review_status):
+        if status not in _WORK_ORDER_DRAFT_STATUSES or not is_submitted_status(review):
             raise BusinessLogicError("请先提交工单，再提交审核")
         assert_work_order_capability(work_order, "submit_review")
         return await self._enter_work_order_review(
@@ -5279,7 +5290,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             if (work_order.status or "") == "split":
                 raise BusinessLogicError("已拆分主工单不可下达，请将剩余数量拆分为子工单后由子工单执行")
 
-            if work_order.status != 'draft':
+            if str(work_order.status or "").strip() not in _WORK_ORDER_DRAFT_STATUSES:
                 raise ValidationError("只能下达草稿状态的工单")
 
             # 检查缺料（按参数开关 + 缺料拦截级别在“下达”阶段是否生效）

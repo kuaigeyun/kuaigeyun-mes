@@ -414,6 +414,7 @@ import {
   reloadWorkOrderListPreservingScroll,
 } from './workOrderListScrollPreserve'
 const LazyUniMaterialSelect = lazy(() => import('../../../../../components/uni-material-select'))
+import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker'
 import { getWorkOrderLifecycle, buildWorkOrderLifecycleValueEnum, translateWorkOrderLifecycleStatus, LIST_LIFECYCLE_STAGE_FIELD, isWorkOrderPlannedEndOverdue, isWorkOrderPlannedDatesLocked } from '../../../utils/workOrderLifecycle'
 import { getReworkOrderLifecycle } from '../../../utils/reworkOrderLifecycle'
 import { getOutsourceOrderLifecycle } from '../../../utils/outsourceOrderLifecycle'
@@ -2337,6 +2338,8 @@ const WorkOrdersPage: React.FC = () => {
         permAllowed: canSubmit,
         commit: (id) => workOrderApi.commit(id),
         submitReview: (id) => workOrderApi.submitForReview(id),
+        resolveId: (key) =>
+          resolveWorkOrderIdsFromListRowKeys([key], workOrderRowByKeyRef.current)[0] ?? null,
         onSuccess: reload,
       },
     )
@@ -2481,7 +2484,6 @@ const WorkOrdersPage: React.FC = () => {
   const [createAddOperationsModalVisible, setCreateAddOperationsModalVisible] = useState(false)
   const [createAddOperationUuids, setCreateAddOperationUuids] = useState<string[]>([])
   const [createAddBomMaterialModalVisible, setCreateAddBomMaterialModalVisible] = useState(false)
-  const [createAddBomMaterialId, setCreateAddBomMaterialId] = useState<number | undefined>()
   // 当前选中产品的物料来源信息
   const [selectedMaterialSourceInfo, setSelectedMaterialSourceInfo] = useState<{
     sourceType?: string
@@ -2781,41 +2783,57 @@ const WorkOrdersPage: React.FC = () => {
     workOrderBomFormReadOnly,
   ])
   const openBomLineAddModal = useCallback(() => {
-    setCreateAddBomMaterialId(undefined)
     setCreateAddBomMaterialModalVisible(true)
   }, [])
-  const handleAppendBomMaterial = useCallback(async () => {
-    const materialId = Number(createAddBomMaterialId)
-    if (!Number.isFinite(materialId) || materialId <= 0) return
-    const current = bomFormLinesRef.current
-    if (current.some((row) => Number(row.material_id) === materialId)) {
-      messageApi.warning(t('app.kuaizhizao.workOrder.formBomLineDuplicateMaterial'))
+  const handleAppendBomMaterials = useCallback((selected: Material[]) => {
+    if (!selected.length) {
+      setCreateAddBomMaterialModalVisible(false)
       return
     }
-    const mats = await resolveMaterialFormReference(KUAIZHIZAO_DOC_HOST.workOrder, [materialId])
-    const mat = mats[0]
-    if (!mat) return
+    const current = bomFormLinesRef.current
+    const existingIds = new Set(
+      current
+        .map((row) => Number(row.material_id))
+        .filter((id) => Number.isFinite(id) && id > 0),
+    )
     const productBomVersion = formRef.current?.getFieldValue('product_bom_version')
-    setBomFormLines([
-      ...current,
-      {
-        key: `bom-manual-${materialId}-${Date.now()}`,
-        material_id: Number(mat.id),
-        material_code: String(mat.code ?? (mat as { material_code?: string }).material_code ?? ''),
-        material_name: String(mat.name ?? (mat as { material_name?: string }).material_name ?? ''),
-        material_spec:
-          mat.spec != null
-            ? String(mat.spec)
-            : (mat as { specification?: string }).specification,
-        unit: mat.baseUnit != null ? String(mat.baseUnit) : (mat as { base_unit?: string }).base_unit,
+    const stamp = Date.now()
+    const nextRows: WorkOrderBomLineRow[] = []
+    let duplicateCount = 0
+    selected.forEach((mat, idx) => {
+      const materialId = Number(mat.id)
+      if (!Number.isFinite(materialId) || materialId <= 0) return
+      if (existingIds.has(materialId)) {
+        duplicateCount += 1
+        return
+      }
+      existingIds.add(materialId)
+      nextRows.push({
+        key: `bom-manual-${materialId}-${stamp}-${idx}`,
+        material_id: materialId,
+        material_code: String(mat.mainCode ?? mat.code ?? ''),
+        material_name: String(mat.name ?? ''),
+        material_spec: mat.specification != null ? String(mat.specification) : undefined,
+        unit: mat.baseUnit != null ? String(mat.baseUnit) : undefined,
         required_quantity: 0,
         bom_version: productBomVersion != null ? String(productBomVersion) : undefined,
         issued_quantity: 0,
-      },
-    ])
+      })
+    })
+    if (nextRows.length) {
+      mergeProductCache(selected)
+      setBomFormLines([...current, ...nextRows])
+      messageApi.success(t('app.kuaizhizao.common.materialBatchAdded', { count: nextRows.length }))
+    }
+    if (duplicateCount > 0 && nextRows.length === 0) {
+      messageApi.warning(t('app.kuaizhizao.workOrder.formBomLineDuplicateMaterial'))
+    } else if (duplicateCount > 0) {
+      messageApi.warning(t('app.kuaizhizao.workOrder.formBomLineDuplicateMaterialSkipped', {
+        count: duplicateCount,
+      }))
+    }
     setCreateAddBomMaterialModalVisible(false)
-    setCreateAddBomMaterialId(undefined)
-  }, [createAddBomMaterialId, messageApi, t])
+  }, [mergeProductCache, messageApi, t])
   const manufacturingDepartmentSelectOptions = useMemo(() => {
     const savedId = Number(
       (currentWorkOrder as { manufacturing_department_id?: number } | null)?.manufacturing_department_id,
@@ -2981,15 +2999,24 @@ const WorkOrdersPage: React.FC = () => {
   const [modalDataLoaded, setModalDataLoaded] = useState(false)
   const [modalDataLoading, setModalDataLoading] = useState(false)
 
-  // 延迟加载：打开创建/编辑弹窗时拉工序/路线/人员/设备等；产品物料走 UniMaterialSelect 按需缓存（对齐销售订单）
+  // 延迟加载：打开创建/编辑弹窗或表单页时拉工序/路线/人员/设备/车间等；产品物料走 UniMaterialSelect 按需缓存
   useEffect(() => {
-    if (!modalVisible) return
+    if (!modalVisible && !isFormPage) return
     if (modalDataLoaded) return
     let cancelled = false
     const loadData = async () => {
       setModalDataLoading(true)
       try {
-        const [operations, routes, usersRes, teamsRes, equipmentRes, moldsRes, toolsRes] =
+        const [
+          operations,
+          routes,
+          usersRes,
+          teamsRes,
+          equipmentRes,
+          moldsRes,
+          toolsRes,
+          workshopsRes,
+        ] =
           await Promise.all([
             operationApi.list({ isActive: true, limit: 500 }).catch(() => ({ data: [], total: 0 })),
             processRouteApi.list({ isActive: true, limit: 500 }).catch(() => ({ data: [], total: 0 })),
@@ -2998,6 +3025,7 @@ const WorkOrdersPage: React.FC = () => {
             getEquipmentList({ is_active: true, limit: 300 }).catch(() => ({ items: [] })),
             getMoldList({ is_active: true, limit: 100 }).catch(() => ({ items: [] })),
             toolApi.list({ limit: 100 }).catch(() => ({ items: [] })),
+            workshopApi.list({ is_active: true, limit: 500 }).catch(() => ({ items: [], total: 0 })),
           ])
         if (cancelled) return
         setOperationList(unwrapProcessPagedList(operations))
@@ -3019,6 +3047,7 @@ const WorkOrdersPage: React.FC = () => {
         setEquipmentList(equipmentRes?.items || [])
         setMoldList(moldsRes?.items || [])
         setToolList(toolsRes?.items || [])
+        setWorkshopList(factoryListItems(workshopsRes as any))
         setModalDataLoaded(true)
       } catch (error) {
         if (!cancelled) {
@@ -3030,7 +3059,7 @@ const WorkOrdersPage: React.FC = () => {
     }
     loadData()
     return () => { cancelled = true }
-  }, [modalVisible, modalDataLoaded])
+  }, [modalVisible, isFormPage, modalDataLoaded])
 
   // 加载销售订单列表（MTO模式或编辑时）
   useEffect(() => {
@@ -6648,8 +6677,12 @@ const WorkOrdersPage: React.FC = () => {
           await saveWorkOrderCustomFieldValues(currentWorkOrder.id, customData)
         }
         if (shouldSaveAndAudit && currentWorkOrder.id != null) {
-          const { completed } = await runWorkOrderSaveAndAudit(Number(currentWorkOrder.id))
-          if (!completed) {
+          try {
+            const { completed } = await runWorkOrderSaveAndAudit(Number(currentWorkOrder.id))
+            if (!completed) {
+              return
+            }
+          } catch {
             return
           }
         } else if (shouldCommit && currentWorkOrder.id != null) {
@@ -6709,10 +6742,9 @@ const WorkOrdersPage: React.FC = () => {
               actionRef.current?.reload()
               return
             }
-          } catch (error: unknown) {
+          } catch {
             setIsEdit(true)
             setCurrentWorkOrder(created)
-            messageApi.error(getApiErrorMessage(error, t('common.operationFailed')))
             actionRef.current?.reload()
             return
           }
@@ -10343,6 +10375,12 @@ const WorkOrdersPage: React.FC = () => {
                       >
                         <LazyWorkOrderOperationsEditTable
                           hideSectionTitle
+                          workshopOptions={(workshopList || []).flatMap((item: any) => {
+                            const id = Number(item?.id)
+                            if (!Number.isInteger(id) || id <= 0) return []
+                            const label = String(item?.name ?? item?.code ?? '').trim()
+                            return [{ value: id, label: label || String(id) }]
+                          })}
                           equipmentOptions={(equipmentList || []).flatMap((item: any) => {
                             const id = Number(item?.id)
                             if (!Number.isInteger(id) || id <= 0) return []
@@ -12197,36 +12235,12 @@ const WorkOrdersPage: React.FC = () => {
         />
       </Modal>
 
-      <Modal
-        title={t('app.kuaizhizao.workOrder.modalAddBomLine')}
+      <UniMaterialBatchPicker
         open={createAddBomMaterialModalVisible}
-        width={520}
-        destroyOnHidden
-        onOk={() => void handleAppendBomMaterial()}
-        onCancel={() => {
-          setCreateAddBomMaterialModalVisible(false)
-          setCreateAddBomMaterialId(undefined)
-        }}
-        okText={t('common.confirm')}
-        cancelText={t('common.cancel')}
-        okButtonProps={{ disabled: createAddBomMaterialId == null }}
-      >
-        <Suspense fallback={<Spin />}>
-          <LazyUniMaterialSelect
-            embedInProFormField={false}
-            placeholder={t('app.kuaizhizao.workOrder.formSelectBomComponent')}
-            value={createAddBomMaterialId}
-            hostResource={KUAIZHIZAO_DOC_HOST.workOrder}
-            onChange={(value, material) => {
-              const id = value != null && !Array.isArray(value) ? Number(value) : undefined
-              setCreateAddBomMaterialId(Number.isFinite(id) && id! > 0 ? id : undefined)
-              if (material && !Array.isArray(material)) {
-                mergeProductCache([material as Material])
-              }
-            }}
-          />
-        </Suspense>
-      </Modal>
+        hostResource={KUAIZHIZAO_DOC_HOST.workOrder}
+        onCancel={() => setCreateAddBomMaterialModalVisible(false)}
+        onConfirm={handleAppendBomMaterials}
+      />
 
       <WorkOrderDetailDrawer
         open={drawerVisible}

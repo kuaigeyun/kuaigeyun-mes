@@ -37,12 +37,14 @@ export type WorkOrderOperationFormRow = {
   has_reporting?: boolean
 }
 
+export type WorkOrderWorkshopSelectOption = { value: number; label: string }
 export type WorkOrderEquipmentSelectOption = { value: number; label: string }
 export type WorkOrderPersonnelSelectOption = { value: string; label: string }
 
 export interface WorkOrderOperationsEditTableProps {
   rows: WorkOrderOperationFormRow[]
   onChange: (rows: WorkOrderOperationFormRow[]) => void
+  workshopOptions?: WorkOrderWorkshopSelectOption[]
   equipmentOptions?: WorkOrderEquipmentSelectOption[]
   personnelOptions?: WorkOrderPersonnelSelectOption[]
   disabled?: boolean
@@ -139,6 +141,17 @@ const equipmentOptionsForRow = (
   return [...options, ...extra]
 }
 
+const workshopOptionsForRow = (
+  options: WorkOrderWorkshopSelectOption[],
+  row: WorkOrderOperationFormRow,
+): WorkOrderWorkshopSelectOption[] => {
+  const id = Number(row.workshop_id)
+  if (!Number.isInteger(id) || id <= 0) return options
+  if (options.some((item) => item.value === id)) return options
+  const storedName = String(row.workshop_name ?? '').trim()
+  return [{ value: id, label: storedName || String(id) }, ...options]
+}
+
 const withSequence = (rows: WorkOrderOperationFormRow[]) =>
   rows.map((row, index) => ({ ...row, sequence: index + 1 }))
 
@@ -154,6 +167,7 @@ const moveRows = (rows: WorkOrderOperationFormRow[], from: number, to: number) =
 export const WorkOrderOperationsEditTable: React.FC<WorkOrderOperationsEditTableProps> = ({
   rows,
   onChange,
+  workshopOptions = [],
   equipmentOptions = [],
   personnelOptions = [],
   disabled = false,
@@ -189,18 +203,45 @@ export const WorkOrderOperationsEditTable: React.FC<WorkOrderOperationsEditTable
     },
     {
       title: t('app.kuaizhizao.workOrder.opColWorkshop'),
-      dataIndex: 'workshop_name',
+      dataIndex: 'workshop_id',
       width: 140,
-      render: (v: string, row: WorkOrderOperationFormRow) =>
-        disabled ? (
-          v || '—'
-        ) : (
-          <Input
+      render: (_: unknown, row: WorkOrderOperationFormRow) => {
+        const selectedId = Number(row.workshop_id)
+        const value = Number.isInteger(selectedId) && selectedId > 0 ? selectedId : undefined
+        if (disabled) {
+          return row.workshop_name || (value != null ? String(value) : '—')
+        }
+        return (
+          <Select
             size={DOCUMENT_DETAIL_CONTROL_SIZE}
-            value={v}
-            onChange={(e) => onChange(patchRows(rows, row.key, { workshop_name: e.target.value }))}
+            style={{ width: '100%' }}
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            placeholder={t('app.kuaizhizao.workOrder.opWorkshopPlaceholder')}
+            options={workshopOptionsForRow(workshopOptions, row)}
+            value={value}
+            onChange={(nextId: number | null | undefined) => {
+              const id = Number(nextId)
+              if (!Number.isInteger(id) || id <= 0) {
+                onChange(patchRows(rows, row.key, {
+                  workshop_id: undefined,
+                  workshop_name: undefined,
+                }))
+                return
+              }
+              const label =
+                workshopOptions.find((item) => item.value === id)?.label ||
+                String(row.workshop_name ?? '').trim() ||
+                String(id)
+              onChange(patchRows(rows, row.key, {
+                workshop_id: id,
+                workshop_name: label,
+              }))
+            }}
           />
-        ),
+        )
+      },
     },
     {
       title: t('app.kuaizhizao.workOrder.opColEquipment'),

@@ -113,6 +113,7 @@ const STATUS_SEMANTIC_ALIASES: Record<string, DocumentStatusSemantic> = {
   upkeep: 'active',
   commissioning: 'active',
   trial_recording: 'active',
+  待下达: 'pending',
   已下达: 'active',
   RELEASED: 'active',
   released: 'active',
