@@ -217,7 +217,9 @@ class OperationStationAdjustment(BaseSchema):
     assigned_station_id: int
 
 
-
+class OperationProductionLineAdjustment(BaseSchema):
+    operation_id: int
+    assigned_production_line_id: int
 
 
 class VisualSchedulingValidateRequest(BaseSchema):
@@ -227,6 +229,10 @@ class VisualSchedulingValidateRequest(BaseSchema):
     operation_updates: List[OperationDateAdjustment] = Field(default_factory=list)
 
     operation_station_updates: List[OperationStationAdjustment] = Field(default_factory=list)
+
+    operation_production_line_updates: List[OperationProductionLineAdjustment] = Field(
+        default_factory=list
+    )
 
 
 
@@ -295,7 +301,19 @@ class OperationBatchUpdateStationsResult(BaseSchema):
     failed: List[BatchUpdateFailureItem] = Field(default_factory=list)
 
 
+class OperationBatchUpdateProductionLinesResult(BaseSchema):
+    updated: List[int] = Field(default_factory=list)
+    skipped_frozen: List[int] = Field(default_factory=list)
+    failed: List[BatchUpdateFailureItem] = Field(default_factory=list)
 
+
+class WorkOrderBatchClearSchedulingResult(BaseSchema):
+    """撤排结果：updated 为已清空的工序 ID；cleared_work_order_ids 为已撤排工单"""
+    updated: List[int] = Field(default_factory=list)
+    cleared_work_order_ids: List[int] = Field(default_factory=list)
+    skipped_frozen: List[int] = Field(default_factory=list)
+    skipped_freeze_window: List[int] = Field(default_factory=list)
+    failed: List[BatchUpdateFailureItem] = Field(default_factory=list)
 
 
 class OperationBatchUpdateAssignmentsResult(BaseSchema):
@@ -411,6 +429,10 @@ class SchedulingAdjustmentProposal(BaseSchema):
     operation_adjustments: List[OperationDateAdjustment] = Field(default_factory=list)
 
     operation_station_adjustments: List[OperationStationAdjustment] = Field(default_factory=list)
+
+    operation_production_line_adjustments: List[OperationProductionLineAdjustment] = Field(
+        default_factory=list
+    )
 
 
 

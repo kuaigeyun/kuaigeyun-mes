@@ -30,7 +30,7 @@ from apps.kuaizhizao.models.outsource_order import OutsourceOrder
 from apps.kuaizhizao.utils.outsource_operation import occupies_factory_capacity
 from apps.master_data.models.work_calendar import StationUnavailableWindow
 from apps.master_data.models.factory import Workstation
-from core.utils.timezone_utils import make_aware, site_timezone_name, to_site_timezone
+from core.utils.timezone_utils import make_aware, site_timezone_name, to_site_date, to_site_timezone
 
 
 PRIORITY_WEIGHT = {"urgent": 0, "high": 1, "normal": 2, "low": 3}
@@ -172,9 +172,35 @@ class GreedyRulesSchedulingEngine:
         station_parallel = {
             int(r["id"]): max(1, int(r.get("max_parallel") or 1)) for r in station_rows
         }
-        station_to_line = {
-            int(r["id"]): int(r.get("production_line_id") or 0) for r in station_rows
-        }
+        line_capacity_map = {}
+        duration_hours_from_takt = None
+        default_line_id = 0
+        if use_line_resource:
+            from apps.kuaizhizao.services.line_capacity_lookup import (
+                duration_hours_from_takt as _duration_hours_from_takt,
+                load_line_capacity_map,
+            )
+
+            line_capacity_map = await load_line_capacity_map(tenant_id)
+            duration_hours_from_takt = _duration_hours_from_takt
+            if not line_capacity_map:
+                return {
+                    "summary": "产线节拍未配置",
+                    "warnings": ["请先在行业包「产线节拍」维护节拍与日产能后再自动重排"],
+                    "reasons": [],
+                    "unfreezed": [],
+                    "work_order_adjustments": [],
+                    "operation_adjustments": [],
+                    "operation_station_adjustments": [],
+                    "operation_production_line_adjustments": [],
+                }
+            # 仅一条已配节拍+日产能的产线时，可默认指派（对齐前端拖入单线自动盖产线）
+            configured_line_ids = [
+                lid
+                for lid, cap in line_capacity_map.items()
+                if float(cap.takt_seconds or 0) > 0 and float(cap.daily_capacity_qty or 0) > 0
+            ]
+            default_line_id = configured_line_ids[0] if len(configured_line_ids) == 1 else 0
 
         # 锚点为业务墙钟（厂级上班时刻），须按站点时区 make_aware，不可走 to_site_timezone（naive=UTC）
         anchor_start = make_aware(
@@ -182,7 +208,9 @@ class GreedyRulesSchedulingEngine:
             _business_tz_name(),
         )
 
-        candidate_ids = await self._resolve_candidate_ids(tenant_id, request, now)
+        candidate_ids = await self._resolve_candidate_ids(
+            tenant_id, request, now, use_line_resource=use_line_resource
+        )
         if not candidate_ids:
             return {
                 "summary": "无可重排工单",
@@ -192,6 +220,7 @@ class GreedyRulesSchedulingEngine:
                 "work_order_adjustments": [],
                 "operation_adjustments": [],
                 "operation_station_adjustments": [],
+                "operation_production_line_adjustments": [],
             }
 
         wos = await WorkOrder.filter(
@@ -215,13 +244,22 @@ class GreedyRulesSchedulingEngine:
 
         wos.sort(key=sort_key)
 
-        existing_ops = await WorkOrderOperation.filter(
-            tenant_id=tenant_id,
-            deleted_at__isnull=True,
-            planned_start_date__isnull=False,
-            planned_end_date__isnull=False,
-            assigned_station_id__gt=0,
-        ).all()
+        if use_line_resource:
+            existing_ops = await WorkOrderOperation.filter(
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+                planned_start_date__isnull=False,
+                planned_end_date__isnull=False,
+                assigned_production_line_id__gt=0,
+            ).all()
+        else:
+            existing_ops = await WorkOrderOperation.filter(
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+                planned_start_date__isnull=False,
+                planned_end_date__isnull=False,
+                assigned_station_id__gt=0,
+            ).all()
         candidate_op_ids = set()
         for wo in wos:
             for op in await WorkOrderOperation.filter(
@@ -232,11 +270,17 @@ class GreedyRulesSchedulingEngine:
 
         # (start, end, op_id, product_id)；产线模式下 key 为 production_line_id
         resource_timeline: Dict[int, List[Tuple[datetime, datetime, int, int]]] = defaultdict(list)
+        # 日产能：key=(day, line_id) -> {wo_id: qty}
+        day_line_qty: Dict[Tuple[date, int], Dict[int, float]] = defaultdict(dict)
         existing_wo_ids = list({int(op.work_order_id) for op in existing_ops if op.work_order_id})
         product_by_wo: Dict[int, int] = {}
+        qty_by_wo: Dict[int, float] = {}
         if existing_wo_ids:
-            for row in await WorkOrder.filter(tenant_id=tenant_id, id__in=existing_wo_ids).values("id", "product_id"):
+            for row in await WorkOrder.filter(tenant_id=tenant_id, id__in=existing_wo_ids).values(
+                "id", "product_id", "quantity"
+            ):
                 product_by_wo[int(row["id"])] = int(row.get("product_id") or 0)
+                qty_by_wo[int(row["id"])] = float(row.get("quantity") or 0)
         active_outsource_op_ids: Set[int] = set(
             await OutsourceOrder.filter(
                 tenant_id=tenant_id,
@@ -246,20 +290,19 @@ class GreedyRulesSchedulingEngine:
             .values_list("work_order_operation_id", flat=True)
         )
 
-        def _resource_key(station_id: int) -> int:
-            if not use_line_resource:
-                return station_id
-            line_id = station_to_line.get(station_id, 0)
-            return line_id if line_id > 0 else station_id
+        def _resource_key_from_op(op: WorkOrderOperation) -> int:
+            if use_line_resource:
+                return int(op.assigned_production_line_id or 0)
+            return int(op.assigned_station_id or 0)
 
-        def _resource_capacity(station_id: int) -> int:
+        def _resource_capacity(resource_id: int) -> int:
             if use_line_resource and line_exclusive:
                 return 1
-            return station_parallel.get(station_id, 1)
+            return station_parallel.get(resource_id, 1)
 
         for op in existing_ops:
-            sid = int(op.assigned_station_id or 0)
-            if sid <= 0 or not op.planned_start_date or not op.planned_end_date:
+            rkey = _resource_key_from_op(op)
+            if rkey <= 0 or not op.planned_start_date or not op.planned_end_date:
                 continue
             if not occupies_factory_capacity(
                 op, has_active_outsource_order=int(op.id) in active_outsource_op_ids
@@ -267,9 +310,6 @@ class GreedyRulesSchedulingEngine:
                 continue
             # 将被重排的工序从占用时间线中排除，避免自己挡自己
             if int(op.id) in candidate_op_ids:
-                continue
-            rkey = _resource_key(sid)
-            if use_line_resource and station_to_line.get(sid, 0) <= 0:
                 continue
             resource_timeline[rkey].append(
                 (
@@ -279,25 +319,30 @@ class GreedyRulesSchedulingEngine:
                     product_by_wo.get(int(op.work_order_id or 0), 0),
                 )
             )
-
-        downtime_rows = await StationUnavailableWindow.filter(
-            tenant_id=tenant_id,
-            deleted_at__isnull=True,
-            is_active=True,
-        ).all()
-        for row in downtime_rows:
-            sid = int(row.station_id or 0)
-            if sid <= 0 or not row.start_at or not row.end_at:
-                continue
-            rkey = _resource_key(sid)
-            resource_timeline[rkey].append(
-                (
-                    _scheduling_dt(row.start_at),
-                    _scheduling_dt(row.end_at),
-                    0,
-                    0,
+            if use_line_resource:
+                day = to_site_date(op.planned_start_date)
+                day_line_qty[(day, rkey)][int(op.work_order_id or 0)] = qty_by_wo.get(
+                    int(op.work_order_id or 0), 0.0
                 )
-            )
+
+        if not use_line_resource:
+            downtime_rows = await StationUnavailableWindow.filter(
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+                is_active=True,
+            ).all()
+            for row in downtime_rows:
+                sid = int(row.station_id or 0)
+                if sid <= 0 or not row.start_at or not row.end_at:
+                    continue
+                resource_timeline[sid].append(
+                    (
+                        _scheduling_dt(row.start_at),
+                        _scheduling_dt(row.end_at),
+                        0,
+                        0,
+                    )
+                )
 
         product_ids: Set[int] = set(product_by_wo.values())
         for wo in wos:
@@ -325,6 +370,7 @@ class GreedyRulesSchedulingEngine:
             "work_order_adjustments": [],
             "operation_adjustments": [],
             "operation_station_adjustments": [],
+            "operation_production_line_adjustments": [],
         }
         scheduled_wo = 0
 
@@ -373,13 +419,266 @@ class GreedyRulesSchedulingEngine:
             else:
                 cursor = max(anchor_start, freeze_anchor)
             wo_op_slots: List[Tuple[WorkOrderOperation, datetime, datetime, int]] = []
-            op_iter = list(reversed(pending)) if place_backward else pending
+            product_id = int(wo.product_id or 0)
+            wo_qty = float(wo.quantity or 0)
 
-            for op in op_iter:
-                is_outsource = not occupies_factory_capacity(
-                    op, has_active_outsource_order=int(op.id) in active_outsource_op_ids
-                )
-                if is_outsource:
+            # —— 产线模式：整单 qty×takt 一次，全厂内工序共享同一窗口 ——
+            if use_line_resource:
+                factory_ops = [
+                    op
+                    for op in pending
+                    if occupies_factory_capacity(
+                        op, has_active_outsource_order=int(op.id) in active_outsource_op_ids
+                    )
+                ]
+                outsource_ops = [
+                    op
+                    for op in pending
+                    if not occupies_factory_capacity(
+                        op, has_active_outsource_order=int(op.id) in active_outsource_op_ids
+                    )
+                ]
+                line_id = 0
+                for op in factory_ops:
+                    line_id = int(op.assigned_production_line_id or 0)
+                    if line_id > 0:
+                        break
+                if line_id <= 0 and default_line_id > 0:
+                    line_id = default_line_id
+                if not factory_ops:
+                    # 仅委外：按交期/锚点摆 lead days
+                    pass
+                elif line_id <= 0:
+                    proposals["warnings"].append(
+                        f"工单 {wo.code} 未指派产线，产线排程模式下跳过"
+                    )
+                    continue
+                else:
+                    cap = line_capacity_map.get(line_id)
+                    if cap is None or float(cap.takt_seconds or 0) <= 0:
+                        proposals["warnings"].append(
+                            f"工单 {wo.code} 产线 {line_id} 未维护节拍，跳过"
+                        )
+                        continue
+                    if float(cap.daily_capacity_qty or 0) <= 0:
+                        proposals["warnings"].append(
+                            f"工单 {wo.code} 产线 {line_id} 未维护日产能，跳过"
+                        )
+                        continue
+                    duration_hours = duration_hours_from_takt(wo_qty, float(cap.takt_seconds))
+                    if duration_hours is None:
+                        proposals["warnings"].append(
+                            f"工单 {wo.code} 无法按节拍计算时长，跳过"
+                        )
+                        continue
+                    rkey = line_id
+                    capacity = _resource_capacity(line_id)
+                    timeline = resource_timeline.get(rkey, [])
+                    earliest = cursor
+                    ref_op = factory_ops[0]
+                    try:
+                        start = end = None
+                        if place_backward:
+                            latest = cursor
+                            for _attempt in range(40):
+                                start, end = find_latest_working_slot(
+                                    _timeline_3(timeline),
+                                    latest,
+                                    duration_hours,
+                                    holidays=holidays,
+                                    config=work_hours,
+                                    overtime=overtime,
+                                    exclude_op_id=int(ref_op.id),
+                                    max_parallel=capacity,
+                                )
+                                nxt = None
+                                for iv in timeline:
+                                    if iv[0] >= end and (nxt is None or iv[0] < nxt[0]):
+                                        nxt = iv
+                                if nxt and product_id > 0:
+                                    nxt_pid = int(nxt[3] if len(nxt) > 3 else 0)
+                                    ch_hours, forbid, source = _neighbor_changeover_hours(
+                                        changeover_ctx,
+                                        product_id,
+                                        nxt_pid,
+                                        production_line_id=line_id,
+                                        fallback_hours=changeover_hours,
+                                    )
+                                    if forbid:
+                                        proposals["warnings"].append(
+                                            f"工单 {wo.code} 与后续产品禁共线，跳过"
+                                        )
+                                        proposals["reasons"].append(
+                                            {
+                                                "code": "forbid_same_line",
+                                                "work_order_id": int(wo.id),
+                                                "operation_id": int(ref_op.id),
+                                                "message": "料号族禁共线，无法倒排到该资源",
+                                            }
+                                        )
+                                        raise ValueError("禁共线")
+                                    if ch_hours > 0 and nxt_pid not in (0, product_id):
+                                        ready = add_working_hours(
+                                            end,
+                                            ch_hours,
+                                            holidays=holidays,
+                                            config=work_hours,
+                                            overtime=overtime,
+                                        )
+                                        if ready > nxt[0]:
+                                            latest = subtract_working_hours(
+                                                nxt[0],
+                                                ch_hours,
+                                                holidays=holidays,
+                                                config=work_hours,
+                                                overtime=overtime,
+                                            )
+                                            continue
+                                break
+                        else:
+                            for _attempt in range(40):
+                                if changeover_ctx is not None:
+                                    earliest, ch_reason = _apply_changeover_earliest(
+                                        timeline,
+                                        earliest,
+                                        product_id,
+                                        changeover_ctx,
+                                        production_line_id=line_id,
+                                        holidays=holidays,
+                                        work_hours=work_hours,
+                                        overtime=overtime,
+                                    )
+                                    if ch_reason == "forbid_same_line":
+                                        proposals["warnings"].append(
+                                            f"工单 {wo.code} 与前序产品禁共线，跳过"
+                                        )
+                                        proposals["reasons"].append(
+                                            {
+                                                "code": "forbid_same_line",
+                                                "work_order_id": int(wo.id),
+                                                "operation_id": int(ref_op.id),
+                                                "message": "料号族禁共线，无法排到该资源",
+                                            }
+                                        )
+                                        raise ValueError("禁共线")
+                                else:
+                                    ch_reason = None
+                                    if changeover_hours > 0 and product_id > 0:
+                                        prev = _prev_interval(timeline, earliest)
+                                        if prev and int(prev[3] if len(prev) > 3 else 0) not in (
+                                            0,
+                                            product_id,
+                                        ):
+                                            earliest = add_working_hours(
+                                                prev[1],
+                                                changeover_hours,
+                                                holidays=holidays,
+                                                config=work_hours,
+                                                overtime=overtime,
+                                            )
+                                            ch_reason = "changeover:fallback"
+                                start, end = find_earliest_working_slot(
+                                    _timeline_3(timeline),
+                                    earliest,
+                                    duration_hours,
+                                    holidays=holidays,
+                                    config=work_hours,
+                                    overtime=overtime,
+                                    exclude_op_id=int(ref_op.id),
+                                    max_parallel=capacity,
+                                )
+                                prev = _prev_interval(timeline, start)
+                                if prev and product_id > 0:
+                                    prev_pid = int(prev[3] if len(prev) > 3 else 0)
+                                    ch_hours, forbid, source = _neighbor_changeover_hours(
+                                        changeover_ctx,
+                                        prev_pid,
+                                        product_id,
+                                        production_line_id=line_id,
+                                        fallback_hours=changeover_hours,
+                                    )
+                                    if forbid:
+                                        proposals["warnings"].append(
+                                            f"工单 {wo.code} 与前序产品禁共线，跳过"
+                                        )
+                                        proposals["reasons"].append(
+                                            {
+                                                "code": "forbid_same_line",
+                                                "work_order_id": int(wo.id),
+                                                "operation_id": int(ref_op.id),
+                                                "message": "料号族禁共线，无法排到该资源",
+                                            }
+                                        )
+                                        raise ValueError("禁共线")
+                                    if ch_hours > 0 and prev_pid not in (0, product_id):
+                                        ready = add_working_hours(
+                                            prev[1],
+                                            ch_hours,
+                                            holidays=holidays,
+                                            config=work_hours,
+                                            overtime=overtime,
+                                        )
+                                        if start < ready:
+                                            earliest = ready
+                                            continue
+                                        if ch_reason and ch_reason.startswith("changeover:"):
+                                            proposals["reasons"].append(
+                                                {
+                                                    "code": ch_reason,
+                                                    "work_order_id": int(wo.id),
+                                                    "operation_id": int(ref_op.id),
+                                                    "message": (
+                                                        f"插入换型 {ch_hours:g}h（来源 {source}）"
+                                                    ),
+                                                    "changeover_hours": ch_hours,
+                                                }
+                                            )
+                                break
+                        if start is None or end is None:
+                            raise ValueError("无法找到可行槽位")
+                    except ValueError as e:
+                        proposals["warnings"].append(
+                            f"工单 {wo.code} 无法安排工作时段：{e}"
+                        )
+                        if str(e) != "禁共线":
+                            proposals["reasons"].append(
+                                {
+                                    "code": "no_slot",
+                                    "work_order_id": int(wo.id),
+                                    "operation_id": int(ref_op.id),
+                                    "message": str(e),
+                                }
+                            )
+                        continue
+
+                    day = to_site_date(start)
+                    bucket = day_line_qty[(day, line_id)]
+                    projected = dict(bucket)
+                    projected[int(wo.id)] = wo_qty
+                    if sum(projected.values()) > float(cap.daily_capacity_qty) + 1e-9:
+                        proposals["warnings"].append(
+                            f"工单 {wo.code} 超出产线 {line_id} 在 {day.isoformat()} 的日产能，跳过"
+                        )
+                        proposals["reasons"].append(
+                            {
+                                "code": "daily_capacity_exceeded",
+                                "work_order_id": int(wo.id),
+                                "operation_id": int(ref_op.id),
+                                "message": f"超出产线日产能（{day.isoformat()}）",
+                            }
+                        )
+                        continue
+                    bucket[int(wo.id)] = wo_qty
+
+                    # 全厂内工序共享同一整单窗口；时间轴只占用一次
+                    for op in factory_ops:
+                        wo_op_slots.append((op, start, end, line_id))
+                    resource_timeline[rkey].append(
+                        (start, end, int(ref_op.id), product_id)
+                    )
+                    cursor = start if place_backward else end
+
+                for op in outsource_ops:
                     lead_days = int(getattr(op, "outsource_lead_time_days", None) or 1)
                     lead_days = max(0, lead_days)
                     if place_backward:
@@ -395,226 +694,244 @@ class GreedyRulesSchedulingEngine:
                         end = start + timedelta(days=lead_days if lead_days > 0 else 0)
                         wo_op_slots.append((op, start, end, 0))
                         cursor = end
+
+                if not wo_op_slots:
                     continue
+            else:
+                op_iter = list(reversed(pending)) if place_backward else pending
+                for op in op_iter:
+                    is_outsource = not occupies_factory_capacity(
+                        op, has_active_outsource_order=int(op.id) in active_outsource_op_ids
+                    )
+                    if is_outsource:
+                        lead_days = int(getattr(op, "outsource_lead_time_days", None) or 1)
+                        lead_days = max(0, lead_days)
+                        if place_backward:
+                            end = cursor
+                            start = end - timedelta(days=lead_days if lead_days > 0 else 0)
+                            if start < freeze_anchor:
+                                start = freeze_anchor
+                                end = start + timedelta(days=lead_days if lead_days > 0 else 0)
+                            wo_op_slots.insert(0, (op, start, end, 0))
+                            cursor = start
+                        else:
+                            start = cursor
+                            end = start + timedelta(days=lead_days if lead_days > 0 else 0)
+                            wo_op_slots.append((op, start, end, 0))
+                            cursor = end
+                        continue
 
-                if not has_operation_hours(op.setup_time, op.standard_time):
-                    proposals["warnings"].append(
-                        f"工单 {wo.code} 工序 {op.operation_name or op.operation_code or op.id} "
-                        f"缺少工序工时（setup_time/standard_time），请先补齐后重排"
+                    if not has_operation_hours(op.setup_time, op.standard_time):
+                        proposals["warnings"].append(
+                            f"工单 {wo.code} 工序 {op.operation_name or op.operation_code or op.id} "
+                            f"缺少工序工时（setup_time/standard_time），请先补齐后重排"
+                        )
+                        wo_op_slots = []
+                        break
+                    duration_hours = operation_total_hours(
+                        op.setup_time, op.standard_time, wo.quantity
                     )
-                    wo_op_slots = []
-                    break
-                duration_hours = operation_total_hours(op.setup_time, op.standard_time, wo.quantity)
-                station_id = int(op.assigned_station_id or 0)
-                if station_id <= 0:
-                    station_id = await self._resolve_default_station_id(tenant_id, op)
-                if station_id <= 0:
-                    proposals["warnings"].append(
-                        f"工单 {wo.code} 工序 {op.operation_name} 无可用工位，跳过"
-                    )
-                    wo_op_slots = []
-                    break
-
-                product_id = int(wo.product_id or 0)
-                if use_line_resource and station_to_line.get(station_id, 0) <= 0:
-                    proposals["warnings"].append(
-                        f"工单 {wo.code} 工序 {op.operation_name} 工位未绑定产线，产线排程模式下跳过"
-                    )
-                    wo_op_slots = []
-                    break
-                rkey = _resource_key(station_id)
-                line_id = station_to_line.get(station_id, 0) if use_line_resource else 0
-                timeline = resource_timeline.get(rkey, [])
-                capacity = _resource_capacity(station_id)
-                earliest = cursor
-                try:
-                    start = end = None
-                    if place_backward:
-                        latest = cursor
-                        for _attempt in range(40):
-                            start, end = find_latest_working_slot(
-                                _timeline_3(timeline),
-                                latest,
-                                duration_hours,
-                                holidays=holidays,
-                                config=work_hours,
-                                overtime=overtime,
-                                exclude_op_id=int(op.id),
-                                max_parallel=capacity,
-                            )
-                            nxt = None
-                            for iv in timeline:
-                                if iv[0] >= end and (nxt is None or iv[0] < nxt[0]):
-                                    nxt = iv
-                            if nxt and product_id > 0:
-                                nxt_pid = int(nxt[3] if len(nxt) > 3 else 0)
-                                ch_hours, forbid, source = _neighbor_changeover_hours(
-                                    changeover_ctx,
-                                    product_id,
-                                    nxt_pid,
-                                    production_line_id=line_id or rkey,
-                                    fallback_hours=changeover_hours,
+                    station_id = int(op.assigned_station_id or 0)
+                    if station_id <= 0:
+                        station_id = await self._resolve_default_station_id(tenant_id, op)
+                    if station_id <= 0:
+                        proposals["warnings"].append(
+                            f"工单 {wo.code} 工序 {op.operation_name} 无可用工位，跳过"
+                        )
+                        wo_op_slots = []
+                        break
+                    rkey = station_id
+                    capacity = _resource_capacity(station_id)
+                    timeline = resource_timeline.get(rkey, [])
+                    earliest = cursor
+                    try:
+                        start = end = None
+                        if place_backward:
+                            latest = cursor
+                            for _attempt in range(40):
+                                start, end = find_latest_working_slot(
+                                    _timeline_3(timeline),
+                                    latest,
+                                    duration_hours,
+                                    holidays=holidays,
+                                    config=work_hours,
+                                    overtime=overtime,
+                                    exclude_op_id=int(op.id),
+                                    max_parallel=capacity,
                                 )
-                                if forbid:
-                                    proposals["warnings"].append(
-                                        f"工单 {wo.code} 工序 {op.operation_name} 与后续产品禁共线，跳过"
+                                nxt = None
+                                for iv in timeline:
+                                    if iv[0] >= end and (nxt is None or iv[0] < nxt[0]):
+                                        nxt = iv
+                                if nxt and product_id > 0:
+                                    nxt_pid = int(nxt[3] if len(nxt) > 3 else 0)
+                                    ch_hours, forbid, source = _neighbor_changeover_hours(
+                                        changeover_ctx,
+                                        product_id,
+                                        nxt_pid,
+                                        production_line_id=rkey,
+                                        fallback_hours=changeover_hours,
                                     )
-                                    proposals["reasons"].append(
-                                        {
-                                            "code": "forbid_same_line",
-                                            "work_order_id": int(wo.id),
-                                            "operation_id": int(op.id),
-                                            "message": "料号族禁共线，无法倒排到该资源",
-                                        }
-                                    )
-                                    raise ValueError("禁共线")
-                                if ch_hours > 0 and nxt_pid not in (0, product_id):
-                                    ready = add_working_hours(
-                                        end,
-                                        ch_hours,
-                                        holidays=holidays,
-                                        config=work_hours,
-                                        overtime=overtime,
-                                    )
-                                    if ready > nxt[0]:
-                                        latest = subtract_working_hours(
-                                            nxt[0],
+                                    if forbid:
+                                        proposals["warnings"].append(
+                                            f"工单 {wo.code} 工序 {op.operation_name} 与后续产品禁共线，跳过"
+                                        )
+                                        proposals["reasons"].append(
+                                            {
+                                                "code": "forbid_same_line",
+                                                "work_order_id": int(wo.id),
+                                                "operation_id": int(op.id),
+                                                "message": "料号族禁共线，无法倒排到该资源",
+                                            }
+                                        )
+                                        raise ValueError("禁共线")
+                                    if ch_hours > 0 and nxt_pid not in (0, product_id):
+                                        ready = add_working_hours(
+                                            end,
                                             ch_hours,
                                             holidays=holidays,
                                             config=work_hours,
                                             overtime=overtime,
                                         )
-                                        continue
-                            break
-                    else:
-                        for _attempt in range(40):
-                            if changeover_ctx is not None:
-                                earliest, ch_reason = _apply_changeover_earliest(
-                                    timeline,
-                                    earliest,
-                                    product_id,
-                                    changeover_ctx,
-                                    production_line_id=line_id or rkey,
-                                    holidays=holidays,
-                                    work_hours=work_hours,
-                                    overtime=overtime,
-                                )
-                                if ch_reason == "forbid_same_line":
-                                    proposals["warnings"].append(
-                                        f"工单 {wo.code} 工序 {op.operation_name} 与前序产品禁共线，跳过"
-                                    )
-                                    proposals["reasons"].append(
-                                        {
-                                            "code": "forbid_same_line",
-                                            "work_order_id": int(wo.id),
-                                            "operation_id": int(op.id),
-                                            "message": "料号族禁共线，无法排到该资源",
-                                        }
-                                    )
-                                    raise ValueError("禁共线")
-                            else:
-                                ch_reason = None
-                                if changeover_hours > 0 and product_id > 0:
-                                    prev = _prev_interval(timeline, earliest)
-                                    if prev and int(prev[3] if len(prev) > 3 else 0) not in (
-                                        0,
+                                        if ready > nxt[0]:
+                                            latest = subtract_working_hours(
+                                                nxt[0],
+                                                ch_hours,
+                                                holidays=holidays,
+                                                config=work_hours,
+                                                overtime=overtime,
+                                            )
+                                            continue
+                                break
+                        else:
+                            for _attempt in range(40):
+                                if changeover_ctx is not None:
+                                    earliest, ch_reason = _apply_changeover_earliest(
+                                        timeline,
+                                        earliest,
                                         product_id,
-                                    ):
-                                        earliest = add_working_hours(
+                                        changeover_ctx,
+                                        production_line_id=rkey,
+                                        holidays=holidays,
+                                        work_hours=work_hours,
+                                        overtime=overtime,
+                                    )
+                                    if ch_reason == "forbid_same_line":
+                                        proposals["warnings"].append(
+                                            f"工单 {wo.code} 工序 {op.operation_name} 与前序产品禁共线，跳过"
+                                        )
+                                        proposals["reasons"].append(
+                                            {
+                                                "code": "forbid_same_line",
+                                                "work_order_id": int(wo.id),
+                                                "operation_id": int(op.id),
+                                                "message": "料号族禁共线，无法排到该资源",
+                                            }
+                                        )
+                                        raise ValueError("禁共线")
+                                else:
+                                    ch_reason = None
+                                    if changeover_hours > 0 and product_id > 0:
+                                        prev = _prev_interval(timeline, earliest)
+                                        if prev and int(prev[3] if len(prev) > 3 else 0) not in (
+                                            0,
+                                            product_id,
+                                        ):
+                                            earliest = add_working_hours(
+                                                prev[1],
+                                                changeover_hours,
+                                                holidays=holidays,
+                                                config=work_hours,
+                                                overtime=overtime,
+                                            )
+                                            ch_reason = "changeover:fallback"
+                                start, end = find_earliest_working_slot(
+                                    _timeline_3(timeline),
+                                    earliest,
+                                    duration_hours,
+                                    holidays=holidays,
+                                    config=work_hours,
+                                    overtime=overtime,
+                                    exclude_op_id=int(op.id),
+                                    max_parallel=capacity,
+                                )
+                                prev = _prev_interval(timeline, start)
+                                if prev and product_id > 0:
+                                    prev_pid = int(prev[3] if len(prev) > 3 else 0)
+                                    ch_hours, forbid, source = _neighbor_changeover_hours(
+                                        changeover_ctx,
+                                        prev_pid,
+                                        product_id,
+                                        production_line_id=rkey,
+                                        fallback_hours=changeover_hours,
+                                    )
+                                    if forbid:
+                                        proposals["warnings"].append(
+                                            f"工单 {wo.code} 工序 {op.operation_name} 与前序产品禁共线，跳过"
+                                        )
+                                        proposals["reasons"].append(
+                                            {
+                                                "code": "forbid_same_line",
+                                                "work_order_id": int(wo.id),
+                                                "operation_id": int(op.id),
+                                                "message": "料号族禁共线，无法排到该资源",
+                                            }
+                                        )
+                                        raise ValueError("禁共线")
+                                    if ch_hours > 0 and prev_pid not in (0, product_id):
+                                        ready = add_working_hours(
                                             prev[1],
-                                            changeover_hours,
+                                            ch_hours,
                                             holidays=holidays,
                                             config=work_hours,
                                             overtime=overtime,
                                         )
-                                        ch_reason = "changeover:fallback"
-                            start, end = find_earliest_working_slot(
-                                _timeline_3(timeline),
-                                earliest,
-                                duration_hours,
-                                holidays=holidays,
-                                config=work_hours,
-                                overtime=overtime,
-                                exclude_op_id=int(op.id),
-                                max_parallel=capacity,
-                            )
-                            prev = _prev_interval(timeline, start)
-                            if prev and product_id > 0:
-                                prev_pid = int(prev[3] if len(prev) > 3 else 0)
-                                ch_hours, forbid, source = _neighbor_changeover_hours(
-                                    changeover_ctx,
-                                    prev_pid,
-                                    product_id,
-                                    production_line_id=line_id or rkey,
-                                    fallback_hours=changeover_hours,
-                                )
-                                if forbid:
-                                    proposals["warnings"].append(
-                                        f"工单 {wo.code} 工序 {op.operation_name} 与前序产品禁共线，跳过"
-                                    )
-                                    proposals["reasons"].append(
-                                        {
-                                            "code": "forbid_same_line",
-                                            "work_order_id": int(wo.id),
-                                            "operation_id": int(op.id),
-                                            "message": "料号族禁共线，无法排到该资源",
-                                        }
-                                    )
-                                    raise ValueError("禁共线")
-                                if ch_hours > 0 and prev_pid not in (0, product_id):
-                                    ready = add_working_hours(
-                                        prev[1],
-                                        ch_hours,
-                                        holidays=holidays,
-                                        config=work_hours,
-                                        overtime=overtime,
-                                    )
-                                    if start < ready:
-                                        earliest = ready
-                                        continue
-                                    if ch_reason and ch_reason.startswith("changeover:"):
-                                        proposals["reasons"].append(
-                                            {
-                                                "code": ch_reason,
-                                                "work_order_id": int(wo.id),
-                                                "operation_id": int(op.id),
-                                                "message": (
-                                                    f"插入换型 {ch_hours:g}h（来源 {source}）"
-                                                ),
-                                                "changeover_hours": ch_hours,
-                                            }
-                                        )
-                            break
-                    if start is None or end is None:
-                        raise ValueError("无法找到可行槽位")
-                except ValueError as e:
-                    proposals["warnings"].append(
-                        f"工单 {wo.code} 工序 {op.operation_name} 无法安排工作时段：{e}"
-                    )
-                    if str(e) != "禁共线":
-                        proposals["reasons"].append(
-                            {
-                                "code": "no_slot",
-                                "work_order_id": int(wo.id),
-                                "operation_id": int(op.id),
-                                "message": str(e),
-                            }
+                                        if start < ready:
+                                            earliest = ready
+                                            continue
+                                        if ch_reason and ch_reason.startswith("changeover:"):
+                                            proposals["reasons"].append(
+                                                {
+                                                    "code": ch_reason,
+                                                    "work_order_id": int(wo.id),
+                                                    "operation_id": int(op.id),
+                                                    "message": (
+                                                        f"插入换型 {ch_hours:g}h（来源 {source}）"
+                                                    ),
+                                                    "changeover_hours": ch_hours,
+                                                }
+                                            )
+                                break
+                        if start is None or end is None:
+                            raise ValueError("无法找到可行槽位")
+                    except ValueError as e:
+                        proposals["warnings"].append(
+                            f"工单 {wo.code} 工序 {op.operation_name} 无法安排工作时段：{e}"
                         )
-                    wo_op_slots = []
-                    break
+                        if str(e) != "禁共线":
+                            proposals["reasons"].append(
+                                {
+                                    "code": "no_slot",
+                                    "work_order_id": int(wo.id),
+                                    "operation_id": int(op.id),
+                                    "message": str(e),
+                                }
+                            )
+                        wo_op_slots = []
+                        break
 
-                if place_backward:
-                    wo_op_slots.insert(0, (op, start, end, station_id))
-                    cursor = start
-                else:
-                    wo_op_slots.append((op, start, end, station_id))
-                    cursor = end
-                resource_timeline[rkey].append((start, end, int(op.id), product_id))
+                    if place_backward:
+                        wo_op_slots.insert(0, (op, start, end, station_id))
+                        cursor = start
+                    else:
+                        wo_op_slots.append((op, start, end, station_id))
+                        cursor = end
+                    resource_timeline[rkey].append((start, end, int(op.id), product_id))
 
-            if not wo_op_slots:
-                continue
+                if not wo_op_slots:
+                    continue
 
-            for op, start, end, station_id in wo_op_slots:
+            for op, start, end, resource_id in wo_op_slots:
                 proposals["operation_adjustments"].append(
                     {
                         "operation_id": int(op.id),
@@ -622,11 +939,19 @@ class GreedyRulesSchedulingEngine:
                         "planned_end_date": end.isoformat(),
                     }
                 )
-                if station_id > 0 and int(op.assigned_station_id or 0) != station_id:
+                if use_line_resource:
+                    if resource_id > 0 and int(op.assigned_production_line_id or 0) != resource_id:
+                        proposals["operation_production_line_adjustments"].append(
+                            {
+                                "operation_id": int(op.id),
+                                "assigned_production_line_id": resource_id,
+                            }
+                        )
+                elif resource_id > 0 and int(op.assigned_station_id or 0) != resource_id:
                     proposals["operation_station_adjustments"].append(
                         {
                             "operation_id": int(op.id),
-                            "assigned_station_id": station_id,
+                            "assigned_station_id": resource_id,
                         }
                     )
 
@@ -658,13 +983,17 @@ class GreedyRulesSchedulingEngine:
         tenant_id: int,
         request: SchedulingPlanRequest,
         now: datetime,
+        *,
+        use_line_resource: bool = False,
     ) -> List[int]:
         scope = str(request.scope or "selected").strip()
         if scope == "selected" and request.work_order_ids:
             return [int(i) for i in request.work_order_ids if int(i) > 0][:50]
 
         if scope == "local":
-            return await self._resolve_local_candidate_ids(tenant_id, request, now)
+            return await self._resolve_local_candidate_ids(
+                tenant_id, request, now, use_line_resource=use_line_resource
+            )
 
         query = WorkOrder.filter(
             tenant_id=tenant_id,
@@ -683,14 +1012,25 @@ class GreedyRulesSchedulingEngine:
                 if planned_end and planned_end < now:
                     ids.append(int(wo.id))
             elif scope == "unscheduled":
-                if not wo.planned_start_date or not wo.planned_end_date:
+                ops = await WorkOrderOperation.filter(
+                    tenant_id=tenant_id,
+                    work_order_id=wo.id,
+                    deleted_at__isnull=True,
+                ).all()
+                if use_line_resource:
+                    if any(
+                        (
+                            not op.planned_start_date
+                            or not op.planned_end_date
+                            or not op.assigned_production_line_id
+                        )
+                        and op.status not in {"completed", "cancelled"}
+                        for op in ops
+                    ):
+                        ids.append(int(wo.id))
+                elif not wo.planned_start_date or not wo.planned_end_date:
                     ids.append(int(wo.id))
                 else:
-                    ops = await WorkOrderOperation.filter(
-                        tenant_id=tenant_id,
-                        work_order_id=wo.id,
-                        deleted_at__isnull=True,
-                    ).all()
                     if any(
                         (not op.planned_start_date or not op.planned_end_date or not op.assigned_station_id)
                         and op.status not in {"completed", "cancelled"}
@@ -709,21 +1049,27 @@ class GreedyRulesSchedulingEngine:
         tenant_id: int,
         request: SchedulingPlanRequest,
         now: datetime,
+        *,
+        use_line_resource: bool = False,
     ) -> List[int]:
         """局部重排：种子工单 + 同资源时间窗内邻域工单。"""
         window_hours = float(getattr(request, "local_window_hours", None) or 24)
         window_hours = max(1.0, min(window_hours, 168.0))
         seed_ids = [int(i) for i in (request.work_order_ids or []) if int(i) > 0]
+        window_end = now + timedelta(hours=window_hours)
         if not seed_ids:
             # 无种子时取当前时刻附近已排工单
-            window_end = now + timedelta(hours=window_hours)
-            near_ops = await WorkOrderOperation.filter(
+            near_q = WorkOrderOperation.filter(
                 tenant_id=tenant_id,
                 deleted_at__isnull=True,
                 planned_start_date__lte=window_end,
                 planned_end_date__gte=now,
-                assigned_station_id__gt=0,
-            ).limit(80)
+            )
+            if use_line_resource:
+                near_q = near_q.filter(assigned_production_line_id__gt=0)
+            else:
+                near_q = near_q.filter(assigned_station_id__gt=0)
+            near_ops = await near_q.limit(80)
             seed_ids = list({int(op.work_order_id) for op in near_ops if op.work_order_id})[:20]
         if not seed_ids:
             return []
@@ -732,31 +1078,50 @@ class GreedyRulesSchedulingEngine:
             tenant_id=tenant_id,
             work_order_id__in=seed_ids,
             deleted_at__isnull=True,
-            assigned_station_id__gt=0,
         ).all()
-        station_ids = {int(op.assigned_station_id) for op in seed_ops if op.assigned_station_id}
-        resource_ids = {int(i) for i in (getattr(request, "resource_ids", None) or []) if int(i) > 0}
-        if resource_ids:
-            station_ids |= resource_ids
-            # 产线 id 也可能传入：扩展为线内工位
-            line_stations = await Workstation.filter(
+        if use_line_resource:
+            line_ids = {
+                int(op.assigned_production_line_id)
+                for op in seed_ops
+                if int(op.assigned_production_line_id or 0) > 0
+            }
+            resource_ids = {
+                int(i) for i in (getattr(request, "resource_ids", None) or []) if int(i) > 0
+            }
+            line_ids |= resource_ids
+            if not line_ids:
+                return seed_ids[:50]
+            neighbor_ops = await WorkOrderOperation.filter(
                 tenant_id=tenant_id,
-                production_line_id__in=list(resource_ids),
                 deleted_at__isnull=True,
-            ).values_list("id", flat=True)
-            station_ids |= {int(i) for i in line_stations}
-
-        if not station_ids:
-            return seed_ids[:50]
-
-        window_end = now + timedelta(hours=window_hours)
-        neighbor_ops = await WorkOrderOperation.filter(
-            tenant_id=tenant_id,
-            deleted_at__isnull=True,
-            assigned_station_id__in=list(station_ids),
-            planned_start_date__lte=window_end,
-            planned_end_date__gte=now - timedelta(hours=window_hours),
-        ).all()
+                assigned_production_line_id__in=list(line_ids),
+                planned_start_date__lte=window_end,
+                planned_end_date__gte=now - timedelta(hours=window_hours),
+            ).all()
+        else:
+            station_ids = {
+                int(op.assigned_station_id) for op in seed_ops if int(op.assigned_station_id or 0) > 0
+            }
+            resource_ids = {
+                int(i) for i in (getattr(request, "resource_ids", None) or []) if int(i) > 0
+            }
+            if resource_ids:
+                station_ids |= resource_ids
+                line_stations = await Workstation.filter(
+                    tenant_id=tenant_id,
+                    production_line_id__in=list(resource_ids),
+                    deleted_at__isnull=True,
+                ).values_list("id", flat=True)
+                station_ids |= {int(i) for i in line_stations}
+            if not station_ids:
+                return seed_ids[:50]
+            neighbor_ops = await WorkOrderOperation.filter(
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+                assigned_station_id__in=list(station_ids),
+                planned_start_date__lte=window_end,
+                planned_end_date__gte=now - timedelta(hours=window_hours),
+            ).all()
         ids = set(seed_ids)
         for op in neighbor_ops:
             if op.work_order_id:

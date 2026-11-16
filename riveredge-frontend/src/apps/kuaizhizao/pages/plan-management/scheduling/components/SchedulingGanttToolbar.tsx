@@ -35,6 +35,8 @@ interface SchedulingGanttToolbarProps {
   onBoardMainViewChange: (view: SchedulingBoardMainView) => void;
   ganttViewMode: ViewMode;
   ganttTaskLevel: GanttTaskLevel;
+  /** 排程资源维度：按产线时「工位」切换项显示为「产线」 */
+  resourceMode?: 'workstation' | 'production_line';
   onGanttTaskLevelChange: (level: GanttTaskLevel) => void;
   pinnedResourceCount?: number;
   showPinnedOnly?: boolean;
@@ -59,6 +61,9 @@ interface SchedulingGanttToolbarProps {
   onOpenConfig: () => void;
   onBatchFreeze: () => void;
   onBatchUnfreeze: () => void;
+  /** 从甘特撤排：清空计划与资源指派 */
+  onClearScheduling?: () => void;
+  clearSchedulingConfirm?: SchedulingActionConfirm;
   onBatchShift: (days: number) => void;
   onShiftDaysChange: (days: number) => void;
   onViewModeChange: (mode: ViewMode) => void;
@@ -126,6 +131,7 @@ function buildSchedulingGanttToolbar({
   onBoardMainViewChange,
   ganttViewMode,
   ganttTaskLevel,
+  resourceMode = 'workstation',
   onGanttTaskLevelChange,
   pinnedResourceCount = 0,
   showPinnedOnly = false,
@@ -150,6 +156,8 @@ function buildSchedulingGanttToolbar({
   onOpenConfig,
   onBatchFreeze,
   onBatchUnfreeze,
+  onClearScheduling,
+  clearSchedulingConfirm,
   onBatchShift,
   onShiftDaysChange,
   onViewModeChange,
@@ -286,6 +294,36 @@ function buildSchedulingGanttToolbar({
           >
             {t('app.kuaizhizao.scheduling.ganttToolbar.batchUnfreeze')}
           </Button>
+          {onClearScheduling ? (
+            clearSchedulingConfirm ? (
+              <ActionConfirmPopconfirm
+                title={clearSchedulingConfirm.title}
+                description={clearSchedulingConfirm.description}
+                okText={clearSchedulingConfirm.okText}
+                onConfirm={() => void onClearScheduling()}
+              >
+                <Button
+                  size="small"
+                  danger
+                  disabled={selectedWorkOrderCount === 0}
+                  loading={batchActionLoading}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {t('app.kuaizhizao.scheduling.ganttToolbar.clearScheduling')}
+                </Button>
+              </ActionConfirmPopconfirm>
+            ) : (
+              <Button
+                size="small"
+                danger
+                disabled={selectedWorkOrderCount === 0}
+                loading={batchActionLoading}
+                onClick={onClearScheduling}
+              >
+                {t('app.kuaizhizao.scheduling.ganttToolbar.clearScheduling')}
+              </Button>
+            )
+          ) : null}
           <Space.Compact>
             <InputNumber
               size="small"
@@ -356,7 +394,13 @@ function buildSchedulingGanttToolbar({
         surfaceBackground
         value={ganttTaskLevel}
         options={[
-          { label: t('app.kuaizhizao.scheduling.ganttToolbar.resourceStation'), value: 'station' },
+          {
+            label:
+              resourceMode === 'production_line'
+                ? t('app.kuaizhizao.scheduling.ganttToolbar.resourceProductionLine')
+                : t('app.kuaizhizao.scheduling.ganttToolbar.resourceStation'),
+            value: 'station',
+          },
           { label: t('app.kuaizhizao.scheduling.ganttToolbar.resourceEquipment'), value: 'equipment' },
           { label: t('app.kuaizhizao.scheduling.ganttToolbar.resourceWorker'), value: 'worker' },
         ]}
