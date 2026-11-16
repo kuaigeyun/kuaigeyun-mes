@@ -20,9 +20,24 @@ _IN_PROGRESS = frozenset({"in_progress", "执行中", "IN_PROGRESS"})
 _COMPLETED = frozenset({"completed", "已完成", "COMPLETED"})
 _CANCELLED = frozenset({"cancelled", "已取消", "CANCELLED"})
 _SPLIT = frozenset({"split", "已拆分"})
-_REVIEW_APPROVED = frozenset({"已通过", "审核通过", "approved", "通过", "已审核"})
-_REVIEW_PENDING = frozenset({"待审核", "pending_review", "pending_approval", "pending", "已提交"})
-_REVIEW_REJECTED = frozenset({"已驳回", "审核驳回", "rejected"})
+_REVIEW_APPROVED = frozenset({
+    "已通过",
+    "审核通过",
+    "approved",
+    "APPROVED",
+    "通过",
+    "已审核",
+})
+_REVIEW_PENDING = frozenset({
+    "待审核",
+    "pending_review",
+    "PENDING_REVIEW",
+    "pending_approval",
+    "pending",
+    "PENDING",
+    "已提交",
+})
+_REVIEW_REJECTED = frozenset({"已驳回", "审核驳回", "rejected", "REJECTED"})
 
 
 def _cap(allowed: bool, reason: Optional[str] = None) -> ActionCapability:
@@ -60,19 +75,27 @@ def _review_editable(review: Any) -> bool:
     raw = _norm(review)
     if not raw:
         return True
-    if raw in _DRAFT:
+    if raw in _DRAFT or raw.upper() in {"DRAFT"}:
         return True
-    return raw in _REVIEW_REJECTED
+    return raw in _REVIEW_REJECTED or raw.upper() in {"REJECTED"}
 
 
 def _review_pending(review: Any) -> bool:
     raw = _norm(review)
-    return raw in _REVIEW_PENDING
+    if not raw:
+        return False
+    return raw in _REVIEW_PENDING or raw.upper() in {
+        "PENDING",
+        "PENDING_REVIEW",
+        "PENDING_APPROVAL",
+    }
 
 
 def _review_approved(review: Any) -> bool:
     raw = _norm(review)
-    return raw in _REVIEW_APPROVED
+    if not raw:
+        return False
+    return raw in _REVIEW_APPROVED or raw.upper() in {"APPROVED"}
 
 
 def derive_work_order_capabilities(
@@ -121,23 +144,30 @@ def derive_work_order_capabilities(
     is_split = status in _SPLIT
     is_terminal = is_cancelled or is_split
 
+    # 已提交（SUBMITTED）专供提交审核/撤销提交；删改另认审核可编辑态
     review_committed = is_submitted_status(review)
-    update_allowed = is_draft and not review_committed
-    update_cap = _cap(
-        update_allowed,
-        (
-            "work_order.update.submitted"
-            if review_committed
-            else "work_order.update.not_draft"
-        )
-        if not update_allowed
-        else None,
-    )
+    review_mutable = _review_editable(review)
+    update_allowed = is_draft and review_mutable
+    if update_allowed:
+        update_reason = None
+    elif _review_approved(review):
+        update_reason = "work_order.update.approved"
+    elif review_committed or _review_pending(review):
+        update_reason = "work_order.update.submitted"
+    else:
+        update_reason = "work_order.update.not_draft"
+    update_cap = _cap(update_allowed, update_reason)
 
+    # 规范：已提交/待审/已审核不可删；已下达须先撤回下达，已审核须先反审核
     delete_allowed = False
     delete_reason = "work_order.delete.not_allowed"
-    if review_committed:
-        delete_reason = "work_order.delete.submitted"
+    if not review_mutable:
+        if (is_released or is_in_progress) and _review_approved(review):
+            delete_reason = "work_order.delete.need_revoke_then_unaudit"
+        elif _review_approved(review):
+            delete_reason = "work_order.delete.approved"
+        else:
+            delete_reason = "work_order.delete.submitted"
     elif is_draft or is_cancelled:
         delete_allowed = True
         delete_reason = None

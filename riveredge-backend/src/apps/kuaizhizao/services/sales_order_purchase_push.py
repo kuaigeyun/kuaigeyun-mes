@@ -982,6 +982,20 @@ async def push_to_purchase_order(
     }
 
 
+def _purchase_pull_audited_status_values() -> Tuple[str, ...]:
+    from apps.kuaizhizao.constants import LEGACY_AUDITED_VALUES, DemandStatus
+
+    return tuple(
+        dict.fromkeys(
+            (
+                *LEGACY_AUDITED_VALUES,
+                DemandStatus.AUDITED.value,
+                DemandStatus.CONFIRMED.value,
+            )
+        )
+    )
+
+
 async def list_purchase_order_sales_order_pull_lines(
     tenant_id: int,
     *,
@@ -991,28 +1005,35 @@ async def list_purchase_order_sales_order_pull_lines(
     sales_order_id: Optional[int] = None,
     pullable_only: bool = True,
 ) -> Dict[str, Any]:
-    """开口销售订单外购行，供采购订单跨单取单。"""
+    """开口销售订单外购行，供采购订单跨单取单。
+
+    批量算共享余量与默认供应商；禁止对每张 SO 调 collect（含价目 N+1）。
+    """
     if await require_purchase_requisition_for_tenant(tenant_id):
         return {"data": [], "total": 0}
 
-    from apps.kuaizhizao.constants import LEGACY_AUDITED_VALUES, DemandStatus, normalize_status
     from apps.kuaizhizao.models.sales_order import SalesOrder
     from apps.kuaizhizao.models.sales_order_item import SalesOrderItem
+    from apps.kuaizhizao.utils.material_source_helper import (
+        resolve_default_supplier_id_from_material,
+        resolve_default_supplier_name_from_material,
+    )
+    from apps.kuaizhizao.utils.pull_open_line_quantity import enrich_pull_line_from_source_item
 
-    so_query = SalesOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
+    so_query = SalesOrder.filter(
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+        status__in=list(_purchase_pull_audited_status_values()),
+    )
     if sales_order_id is not None:
         so_query = so_query.filter(id=int(sales_order_id))
-    orders = await so_query.only("id", "order_code", "status", "customer_name", "order_date")
-    audited: List[Any] = []
-    for order in orders:
-        raw = str(getattr(order, "status", "") or "").strip()
-        normalized = normalize_status(raw)
-        if normalized in (DemandStatus.AUDITED.value, DemandStatus.CONFIRMED.value) or raw in LEGACY_AUDITED_VALUES:
-            audited.append(order)
-    if not audited:
+    orders = await so_query.only(
+        "id", "order_code", "status", "customer_name", "order_date"
+    )
+    if not orders:
         return {"data": [], "total": 0}
 
-    order_by_id = {int(o.id): o for o in audited}
+    order_by_id = {int(o.id): o for o in orders}
     items = await SalesOrderItem.filter(
         tenant_id=tenant_id, sales_order_id__in=list(order_by_id.keys())
     ).all()
@@ -1020,7 +1041,13 @@ async def list_purchase_order_sales_order_pull_lines(
     for it in items:
         items_by_order.setdefault(int(it.sales_order_id), []).append(it)
 
-    from apps.kuaizhizao.utils.pull_open_line_quantity import enrich_pull_line_from_source_item
+    material_by_id, fulfill_by_order = await asyncio.gather(
+        _load_materials_for_items(tenant_id, items_by_order),
+        batch_remaining_fulfillable_qty_by_material(tenant_id, items_by_order),
+    )
+    buy_ids = {
+        mid for mid, m in material_by_id.items() if material_is_buy_eligible(m)
+    }
 
     kw = (keyword or "").strip().lower()
     lines: List[Dict[str, Any]] = []
@@ -1028,27 +1055,43 @@ async def list_purchase_order_sales_order_pull_lines(
         order = order_by_id.get(oid)
         if not order:
             continue
-        push_lines, _ = await collect_sales_order_buy_push_lines(tenant_id, oid, order_items)
-        pushable_by_item = {int(row["item_id"]): row for row in push_lines}
-        for it in order_items:
+        remaining_cursor: Dict[int, Decimal] = {
+            mid: qty
+            for mid, qty in (fulfill_by_order.get(oid) or {}).items()
+            if mid in buy_ids
+        }
+        for it in sorted(order_items, key=lambda row: int(getattr(row, "id", 0) or 0)):
             item_id = int(it.id) if it.id is not None else 0
             if item_id <= 0:
                 continue
-            qty = float(it.order_quantity or 0)
-            if qty <= 0:
+            mid = int(getattr(it, "material_id", 0) or 0)
+            if mid not in buy_ids:
                 continue
-            push_row = pushable_by_item.get(item_id)
-            remaining = float(push_row["max_push_quantity"]) if push_row else 0.0
-            if pullable_only and remaining <= 0:
+            qty_dec = Decimal(str(it.order_quantity or 0))
+            if qty_dec <= 0:
                 continue
+            remain = remaining_cursor.get(mid, Decimal("0"))
+            max_qty = min(qty_dec, remain) if remain > 0 else Decimal("0")
+            if pullable_only and max_qty <= 0:
+                continue
+            remaining_cursor[mid] = remain - max_qty
             material_code = str(it.material_code or "").strip()
             material_name = str(it.material_name or "").strip()
             material_spec = str(it.material_spec or "").strip()
+            order_code = str(order.order_code or "").strip()
+            customer_name = str(getattr(order, "customer_name", None) or "").strip()
             if kw:
-                haystack = " ".join([material_code, material_name, material_spec]).lower()
+                haystack = " ".join(
+                    [order_code, customer_name, material_code, material_name, material_spec]
+                ).lower()
                 if kw not in haystack:
                     continue
+            qty = float(qty_dec)
+            remaining = float(max_qty)
             pushed = max(0.0, qty - remaining)
+            material = material_by_id.get(mid)
+            supplier_id = resolve_default_supplier_id_from_material(material)
+            supplier_name = resolve_default_supplier_name_from_material(material) or ""
             order_date = (
                 order.order_date.isoformat()
                 if getattr(order, "order_date", None)
@@ -1066,8 +1109,8 @@ async def list_purchase_order_sales_order_pull_lines(
                 "material_name": material_name,
                 "material_spec": material_spec or None,
                 "unit": it.material_unit or "件",
-                "supplier_id": push_row.get("supplier_id") if push_row else None,
-                "supplier_name": push_row.get("supplier_name") if push_row else None,
+                "supplier_id": int(supplier_id) if supplier_id else None,
+                "supplier_name": str(supplier_name or "") or None,
             }
             enrich_pull_line_from_source_item(
                 line,
@@ -1099,33 +1142,27 @@ async def list_sales_orders_for_purchase_order_pull(
     pullable_only: bool = True,
 ) -> Dict[str, Any]:
     """供采购订单「从销售订单创建」取单：已审核且仍有外购共享余量的销售订单头。"""
-    from apps.kuaizhizao.constants import LEGACY_AUDITED_VALUES, DemandStatus, normalize_status
     from apps.kuaizhizao.models.sales_order import SalesOrder
     from apps.kuaizhizao.models.sales_order_item import SalesOrderItem
+    from tortoise.expressions import Q
 
     if await require_purchase_requisition_for_tenant(tenant_id):
         return {"data": [], "total": 0, "success": True}
 
-    from tortoise.expressions import Q
-
-    q = SalesOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
+    q = SalesOrder.filter(
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+        status__in=list(_purchase_pull_audited_status_values()),
+    )
     if keyword and str(keyword).strip():
         kw = str(keyword).strip()
         # order_name 仅为响应虚拟字段，ORM/表无此列，禁止写入过滤
-        q = q.filter(
-            Q(order_code__icontains=kw)
-            | Q(customer_name__icontains=kw)
-        )
-    orders = await q.order_by("-id").limit(500).all()
-    if not orders:
-        return {"data": [], "total": 0, "success": True}
+        q = q.filter(Q(order_code__icontains=kw) | Q(customer_name__icontains=kw))
 
-    audited: List[Any] = []
-    for order in orders:
-        raw = str(getattr(order, "status", "") or "").strip()
-        normalized = normalize_status(raw)
-        if normalized in (DemandStatus.AUDITED.value, DemandStatus.CONFIRMED.value) or raw in LEGACY_AUDITED_VALUES:
-            audited.append(order)
+    # 下拉筛选只需近期可开单；按 id 倒序窗口扫描，避免全表再 Python 滤状态
+    scan_limit = max(limit + skip, 100) * 3
+    scan_limit = min(max(scan_limit, 120), 400)
+    audited = await q.order_by("-id").limit(scan_limit).all()
     if not audited:
         return {"data": [], "total": 0, "success": True}
 

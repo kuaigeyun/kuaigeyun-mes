@@ -209,6 +209,11 @@ class PurchaseOrderCreate(PurchaseOrderBase):
         description="handoff 保存后写销售订单关联",
         alias="documentFlowSalesOrderId",
     )
+    document_flow_sales_order_ids: Optional[List[int]] = Field(
+        None,
+        description="跨多张销售订单合并下推时的来源 SO id 列表",
+        alias="documentFlowSalesOrderIds",
+    )
 
 
 class PurchaseOrderUpdate(PurchaseOrderBase):

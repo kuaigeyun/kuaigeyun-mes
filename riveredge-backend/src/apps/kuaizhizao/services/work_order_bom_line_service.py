@@ -64,7 +64,13 @@ class WorkOrderBomLineService:
             work_order_id=work_order_id,
             deleted_at__isnull=True,
         ).update(deleted_at=now_utc())
-        for idx, line in enumerate(lines, 1):
+        for idx, raw in enumerate(lines, 1):
+            # update 路径常经 model_dump 得到 dict；create 路径为 Pydantic 模型
+            line = (
+                raw
+                if isinstance(raw, WorkOrderBomLineCreate)
+                else WorkOrderBomLineCreate.model_validate(raw)
+            )
             seq = line.sequence if line.sequence else idx
             await WorkOrderBomLine.create(
                 tenant_id=tenant_id,

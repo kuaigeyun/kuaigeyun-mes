@@ -7263,6 +7263,41 @@ class DemandComputationService(AppBaseService):
                 created_by=created_by,
                 allow_draft=allow_draft,
             )
+            # 与销售直推一致：有 BOM 时写入一阶子件明细，半成品工单不再空白
+            qty_dec = item.suggested_work_order_quantity or Decimal("0")
+            if qty_dec > 0 and item.material_id:
+                from apps.kuaizhizao.schemas.work_order import WorkOrderBomLineCreate
+                from apps.kuaizhizao.services.work_order_bom_line_service import (
+                    WorkOrderBomLineService,
+                )
+
+                product_ver = bom_snap.get("product_bom_version") or bom_snap.get("bom_version")
+                wo_bom_svc = WorkOrderBomLineService()
+                expanded = await wo_bom_svc.expand_bom_lines_for_form(
+                    tenant_id,
+                    product_id=int(item.material_id),
+                    quantity=qty_dec,
+                    product_bom_version=str(product_ver).strip() if product_ver else None,
+                    variant_attributes=None,
+                    configurable_selections=None,
+                )
+                if expanded:
+                    user_info = await work_order_service.get_user_info(created_by)
+                    bom_creates = [
+                        WorkOrderBomLineCreate(
+                            **line.model_dump(
+                                exclude={"id", "issued_quantity", "current_stock"}
+                            )
+                        )
+                        for line in expanded
+                    ]
+                    await wo_bom_svc.replace_lines(
+                        tenant_id,
+                        int(work_order.id),
+                        bom_creates,
+                        created_by=created_by,
+                        created_by_name=user_info["name"],
+                    )
             return {
                 "id": work_order.id,
                 "code": work_order.code,

@@ -1474,6 +1474,61 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             return await self.get_statement(tenant_id, statement_id)
         raise BusinessLogicError("仅已提交或待审核可撤回")
 
+    async def _unpost_statement_ledger(
+        self, tenant_id: int, obj: PartnerStatement, operator_id: int
+    ) -> None:
+        """撤销审核立账：删除本单生成的未结算应收/应付，状态回到 Confirmed。"""
+        from apps.kuaizhizao.finance.services.purchase_receipt_line_finance_occupancy_service import (
+            PurchaseReceiptLineFinanceOccupancyService,
+        )
+        from core.utils.timezone_utils import resolve_business_datetime
+
+        stmt_code = str(obj.statement_code or "").strip()
+        if not stmt_code:
+            raise BusinessLogicError("对账单号缺失，无法撤销立账")
+        marker = f"对账单 {stmt_code} 审核立账"
+        now = resolve_business_datetime()
+
+        payables = await Payable.filter(
+            tenant_id=tenant_id, deleted_at__isnull=True, notes__contains=marker
+        ).all()
+        receivables = await Receivable.filter(
+            tenant_id=tenant_id, deleted_at__isnull=True, notes__contains=marker
+        ).all()
+
+        for p in payables:
+            if Decimal(p.paid_amount or 0) > 0:
+                raise BusinessLogicError(
+                    f"已立账产生的应付单 {p.payable_code} 已有付款，无法反审核；请先处理付款后再试"
+                )
+            if Decimal(getattr(p, "refunded_amount", 0) or 0) > 0:
+                raise BusinessLogicError(
+                    f"已立账产生的应付单 {p.payable_code} 已有退款，无法反审核"
+                )
+        for r in receivables:
+            if Decimal(r.received_amount or 0) > 0:
+                raise BusinessLogicError(
+                    f"已立账产生的应收单 {r.receivable_code} 已有收款，无法反审核；请先处理收款后再试"
+                )
+            if Decimal(getattr(r, "refunded_amount", 0) or 0) > 0:
+                raise BusinessLogicError(
+                    f"已立账产生的应收单 {r.receivable_code} 已有退款，无法反审核"
+                )
+
+        occ_svc = PurchaseReceiptLineFinanceOccupancyService()
+        for p in payables:
+            await occ_svc.soft_delete_by_target(tenant_id, "Payable", int(p.id))
+            await Payable.filter(tenant_id=tenant_id, id=int(p.id)).update(deleted_at=now)
+        for r in receivables:
+            await Receivable.filter(tenant_id=tenant_id, id=int(r.id)).update(deleted_at=now)
+
+        await PartnerStatement.filter(tenant_id=tenant_id, id=int(obj.id)).update(
+            status="Confirmed",
+            ledger_posted_at=None,
+            ledger_posted_by=None,
+            updated_by=operator_id,
+        )
+
     async def revoke_statement(
         self, tenant_id: int, statement_id: int, revoked_by: int
     ) -> PartnerStatement:
@@ -1481,9 +1536,14 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         from tortoise.transactions import in_transaction
 
         obj = await self.get_statement(tenant_id, statement_id)
-        if obj.status not in ("Confirmed",):
-            raise BusinessLogicError("仅已确认且未发送的对账单可撤销审核")
+        status = str(obj.status or "").strip()
+        if status == "Sent":
+            raise BusinessLogicError("已发送的对账单不可撤销审核")
+        if status not in ("Confirmed", "LedgerPosted"):
+            raise BusinessLogicError("仅已确认或已立账（且未发送）的对账单可撤销审核")
         async with in_transaction():
+            if status == "LedgerPosted":
+                await self._unpost_statement_ledger(tenant_id, obj, revoked_by)
             await revoke_finance_review(
                 model=PartnerStatement,
                 tenant_id=tenant_id,

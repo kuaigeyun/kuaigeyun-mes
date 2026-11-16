@@ -57,9 +57,11 @@ export type PurchaseInvoicePullCandidate = {
   source_status?: string;
   source_date?: string;
   amount?: number;
+  period_amount?: number;
   closing_balance?: number;
   invoiceable_amount?: number;
   invoiced_amount?: number;
+  amount_basis?: 'tax_inclusive' | 'tax_exclusive' | string;
   payable_ids?: number[];
   receipt_ids?: number[];
   ledger_posting_mode?: 'immediate' | 'by_invoice' | string;

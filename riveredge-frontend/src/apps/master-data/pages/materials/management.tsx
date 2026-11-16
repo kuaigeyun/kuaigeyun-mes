@@ -484,7 +484,7 @@ function normalizeMaterialAttachmentExt(raw: string): string {
   return raw.trim().toLowerCase().replace(/^\./, '')
 }
 
-/** 列表首列附件：图片走缩略图；PDF/DWG 等显示图标；点击统一走 FilePreviewModal（与文件管理一致） */
+/** 列表/详情附件：图片只用 SecureImage（antd Image 预览）；PDF/DWG 等走 FilePreviewModal */
 const MaterialAttachmentThumb: React.FC<{ fileUuid: string; alt?: string }> = ({ fileUuid, alt }) => {
   const { t } = useTranslation()
   const [ext, setExt] = useState<string | null>(null)
@@ -515,51 +515,18 @@ const MaterialAttachmentThumb: React.FC<{ fileUuid: string; alt?: string }> = ({
     }
   }, [fileUuid])
 
-  const previewModal = (
-    <FilePreviewModal
-      open={previewOpen}
-      onClose={() => setPreviewOpen(false)}
-      fileUuid={fileUuid}
-      fileName={fileName || alt || fileUuid}
-      fileType={fileType}
-      fileExtension={ext || (fileName ? getFileExt(fileName) : undefined)}
-      title={fileName || alt || t('app.master-data.materials.openAttachment')}
-      width="calc(100vw - 32px)"
-      height="calc(100vh - 32px)"
-    />
-  )
-
   // 仅已知非图片扩展名才切文件图标；未知/空扩展名仍走 SecureImage（与改前列表行为一致）
   const showAsFileIcon = ext !== null && ext !== '' && MATERIAL_NON_IMAGE_EXT.has(ext)
   if (!showAsFileIcon) {
     return (
-      <>
-        <Tooltip title={t('app.master-data.materials.openAttachment')}>
-          <Button
-            type="link"
-            size="small"
-            style={{
-              padding: 0,
-              height: 40,
-              width: 40,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-            onClick={() => setPreviewOpen(true)}
-          >
-            <SecureImage
-              fileUuid={fileUuid}
-              alt={alt || ''}
-              width={40}
-              height={40}
-              lazyLoad
-              thumbSize={64}
-            />
-          </Button>
-        </Tooltip>
-        {previewModal}
-      </>
+      <SecureImage
+        fileUuid={fileUuid}
+        alt={alt || ''}
+        width={40}
+        height={40}
+        lazyLoad
+        thumbSize={64}
+      />
     )
   }
 
@@ -580,7 +547,17 @@ const MaterialAttachmentThumb: React.FC<{ fileUuid: string; alt?: string }> = ({
           onClick={() => setPreviewOpen(true)}
         />
       </Tooltip>
-      {previewModal}
+      <FilePreviewModal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        fileUuid={fileUuid}
+        fileName={fileName || alt || fileUuid}
+        fileType={fileType}
+        fileExtension={ext || (fileName ? getFileExt(fileName) : undefined)}
+        title={fileName || alt || t('app.master-data.materials.openAttachment')}
+        width="calc(100vw - 32px)"
+        height="calc(100vh - 32px)"
+      />
     </>
   )
 }

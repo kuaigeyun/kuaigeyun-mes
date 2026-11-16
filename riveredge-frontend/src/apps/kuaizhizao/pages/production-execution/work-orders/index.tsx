@@ -245,6 +245,7 @@ import {
   qualityInspectionCapabilityReasonMessage,
   salesOrderCapabilityReasonMessage,
   workOrderBatchCancelAllowed,
+  workOrderBatchDeleteAllowed,
   workOrderBatchFreezeAllowed,
   workOrderBatchPrintAllowed,
   workOrderBatchReleaseAllowed,
@@ -2242,6 +2243,11 @@ const WorkOrdersPage: React.FC = () => {
         .map((key) => workOrderRowByKeyRef.current.get(String(key)))
         .filter((row): row is WorkOrder => row != null && (row.row_kind ?? 'work_order') === 'work_order'),
     [selectedRowKeys, workOrderListRowIndexVersion],
+  )
+
+  const canToolbarBatchDelete = useMemo(
+    () => workOrderBatchDeleteAllowed(selectedWorkOrdersForBatch, workOrderPerms.canDelete),
+    [selectedWorkOrdersForBatch, workOrderPerms.canDelete],
   )
 
   const workOrderToolbarAuditMenus = useMemo(() => {
@@ -4419,7 +4425,37 @@ const WorkOrdersPage: React.FC = () => {
           })),
         )
       } else {
+        // 直推半成品等历史单可能未落子件：可编辑态按 BOM 预览回填表单，保存后才落库
         setBomFormLines([])
+        const productId = Number(detail.product_id)
+        const qty = Number(detail.quantity)
+        const status = String(detail.status || '')
+        const bomReadonly = ['completed', 'cancelled', 'split'].includes(status)
+        if (
+          !bomReadonly &&
+          Number.isFinite(productId) &&
+          productId > 0 &&
+          Number.isFinite(qty) &&
+          qty > 0
+        ) {
+          try {
+            const preview = await workOrderApi.previewBomLines({
+              product_id: productId,
+              quantity: qty,
+              product_bom_version:
+                (detail as { product_bom_version?: string }).product_bom_version || undefined,
+            })
+            if (preview?.length) {
+              setBomFormLines(
+                (preview as Array<Record<string, unknown>>).map((line, idx) =>
+                  mapApiBomLineToFormRow(line, idx),
+                ),
+              )
+            }
+          } catch (previewErr) {
+            console.warn('编辑工单按 BOM 回填子件失败', previewErr)
+          }
+        }
       }
       // 加载工单工序列表，用于编辑时展示
       let ops: any[] = []
@@ -11102,6 +11138,7 @@ const WorkOrdersPage: React.FC = () => {
               : []
           }
           onDelete={handleDelete}
+          deleteButtonDisabled={!canToolbarBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.workOrder.msgConfirmDeleteCount', { count })}
           viewTypes={['table', 'productTree', 'orderTree', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.workOrder)}

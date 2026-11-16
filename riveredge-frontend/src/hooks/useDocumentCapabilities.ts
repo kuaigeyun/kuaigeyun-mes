@@ -1065,7 +1065,13 @@ export function qualityInspectionCapabilityReasonMessage(
 export const WORK_ORDER_CAPABILITY_REASON_MESSAGES: Record<string, string> = {
   'work_order.not_applicable': '该行不是可操作的工单',
   'work_order.update.not_draft': '仅草稿状态工单可编辑',
+  'work_order.update.submitted': '已提交的工单不可编辑，请先撤销提交',
+  'work_order.update.approved': '已审核的工单不可编辑，请先反审核',
   'work_order.delete.not_allowed': '当前状态不可删除工单',
+  'work_order.delete.submitted': '已提交的工单不可删除，请先撤销提交',
+  'work_order.delete.approved': '已审核的工单不可删除，请先反审核',
+  'work_order.delete.need_revoke_then_unaudit':
+    '已下达且已审核的工单不可删除，请先撤回下达并反审核',
   'work_order.release.not_draft': '只能下达草稿状态的工单',
   'work_order.release.frozen': '工单已冻结，不能下达',
   'work_order.release.split': '已拆分主工单不可下达',
@@ -1161,6 +1167,15 @@ export function workOrderBatchPrintAllowed(
   canPrint: boolean,
 ): boolean {
   return batchSomeCapabilityAllowed(records, canPrint, (r) => r.capabilities?.print);
+}
+
+/** 工具栏删除：选中行须全部允许删除（避免混选后部分失败） */
+export function workOrderBatchDeleteAllowed(
+  records: { capabilities?: { delete?: ActionCapability } }[],
+  canDelete: boolean,
+): boolean {
+  if (!canDelete || records.length === 0) return false;
+  return records.every((r) => r.capabilities?.delete?.allowed === true);
 }
 
 export function workOrderBatchPushProductionPickingAllowed(

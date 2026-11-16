@@ -381,6 +381,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                     "document_flow_demand_computation_ids",
                     "document_flow_replenishment_suggestion_ids",
                     "document_flow_sales_order_id",
+                    "document_flow_sales_order_ids",
                     *PURCHASE_ORDER_COMPUTED_HEADER_FIELDS,
                 }
             )
@@ -658,20 +659,39 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             )
             return
         if source_type == "sales_order_buy_push":
-            sales_order_id = getattr(order_data, "document_flow_sales_order_id", None)
-            if not sales_order_id:
-                return
             from apps.kuaizhizao.services.sales_order_purchase_push import (
                 finalize_sales_order_after_purchase_order_created,
             )
 
-            await finalize_sales_order_after_purchase_order_created(
-                tenant_id=tenant_id,
-                sales_order_id=int(sales_order_id),
-                purchase_order_id=int(purchase_order.id),
-                purchase_order_code=purchase_order.order_code,
-                created_by=created_by,
-            )
+            sales_order_ids: list[int] = []
+            seen: set[int] = set()
+
+            def _add_so(raw: object) -> None:
+                try:
+                    oid = int(raw)  # type: ignore[arg-type]
+                except (TypeError, ValueError):
+                    return
+                if oid <= 0 or oid in seen:
+                    return
+                seen.add(oid)
+                sales_order_ids.append(oid)
+
+            _add_so(getattr(order_data, "document_flow_sales_order_id", None))
+            for raw in getattr(order_data, "document_flow_sales_order_ids", None) or []:
+                _add_so(raw)
+            for item in getattr(order_data, "items", None) or []:
+                st = str(getattr(item, "source_type", None) or "").strip().lower().replace("-", "_")
+                if st in {"sales_order", "salesorder"}:
+                    _add_so(getattr(item, "source_id", None))
+
+            for sales_order_id in sales_order_ids:
+                await finalize_sales_order_after_purchase_order_created(
+                    tenant_id=tenant_id,
+                    sales_order_id=int(sales_order_id),
+                    purchase_order_id=int(purchase_order.id),
+                    purchase_order_code=purchase_order.order_code,
+                    created_by=created_by,
+                )
 
     async def get_purchase_order_by_id(self, tenant_id: int, order_id: int) -> PurchaseOrderResponse:
         """

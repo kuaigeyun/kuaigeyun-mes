@@ -4311,6 +4311,80 @@ export default {
   'pages.dashboard.updateLog.entries.work-order-pull-so-transferred-qty-r01.title': '工单从销售订单取单已转单量修复',
   'pages.dashboard.updateLog.entries.work-order-pull-so-transferred-qty-r01.description':
     '修正已转单数量未计入销售订单直推采购：采购占用除订单头外还认明细来源与单据关联，手工落采购单时补齐销售订单来源头；重启后端后生效。',
+  'pages.dashboard.updateLog.entries.material-image-antd-preview-only-r01.title':
+    '物料图片预览改为仅用系统图片预览',
+  'pages.dashboard.updateLog.entries.material-image-antd-preview-only-r01.description':
+    '物料管理列表与详情附件中的图片，点击后只打开 antd 图片预览，不再叠开文件预览窗；PDF/DWG 等非图片附件仍用文件预览。',
+  'pages.dashboard.updateLog.entries.outsource-order-receipt-audit-cols-r01.title':
+    '工序委外下达报缺 updated_by 列',
+  'pages.dashboard.updateLog.entries.outsource-order-receipt-audit-cols-r01.description':
+    '工序委外收货批次表建表时未含更新人字段，下达后查详情会报 column updated_by does not exist。已补迁移列。需执行数据库迁移并重启后端。',
+  'pages.dashboard.updateLog.entries.work-order-semi-bom-lines-populate-r01.title':
+    '自动展开的半成品工单补齐子件明细',
+  'pages.dashboard.updateLog.entries.work-order-semi-bom-lines-populate-r01.description':
+    '销售订单/合同按 BOM 展开、需求计算下推生成的半成品等工单，原先只建单不写子件明细。现与成品工单一样按 BOM 写入一阶子件；已生成的空明细单打开编辑时可按 BOM 预览回填，保存后落库。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.work-order-bom-lines-sequence-dict-r01.title':
+    '新建工单保存并审核时 BOM 子件写入失败',
+  'pages.dashboard.updateLog.entries.work-order-bom-lines-sequence-dict-r01.description':
+    '工单带 BOM 子件明细保存（含保存并审核）时，后端误把子件行当成对象读序号，报「dict object has no attribute sequence」。已按模型校验后写入。需重启后端。',
+  'pages.dashboard.updateLog.entries.so-to-wo-customer-carry-r01.title':
+    '销售订单下推工单自动带入客户',
+  'pages.dashboard.updateLog.entries.so-to-wo-customer-carry-r01.description':
+    '从销售订单创建或下推工单时写入客户与客户订单号（客户订单号默认取销售订单号）；关联销售订单创建工单若未传客户也会按销售订单补全。需重启后端。已生成的旧工单请编辑补选或重新下推。',
+  'pages.dashboard.updateLog.entries.so-to-po-cross-order-lines-merge-r01.title':
+    '跨销售订单取行创建采购订单明细全部带出',
+  'pages.dashboard.updateLog.entries.so-to-po-cross-order-lines-merge-r01.description':
+    '从多张销售订单勾选明细创建采购订单时，合并进同一张草稿并按行保留（同物料也不合并）；不再按销售订单排队导致新建页只见首行。需重启后端并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.purchase-order-sales-order-pull-perf-r01.title':
+    '从销售订单创建采购订单取单加载加速',
+  'pages.dashboard.updateLog.entries.purchase-order-sales-order-pull-perf-r01.description':
+    '开口行改为批量算外购余量，库存只补本页物料；不再对每张销售订单逐单询价与全租户扫库存。需重启后端。',
+  'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-period-amount-r01.title':
+    '对账单开票取本期对账额不再用期末余额',
+  'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-period-amount-r01.description':
+    '从往来对账单创建购销发票时，候选金额改为本期「本次对账」合计（默认含税），并展示可开票与金额口径；不再把含期初的期末余额当成开票金额。',
+  'pages.dashboard.updateLog.entries.partner-statement-revoke-ledger-posted-r01.title': '往来对账单已立账可反审核',
+  'pages.dashboard.updateLog.entries.partner-statement-revoke-ledger-posted-r01.description':
+    '已立账对账单反审核会先撤销本单生成的未结算应收/应付，再回草稿；已发送仍不可反审；有收付款时会明确提示。需重启后端。',
+  'pages.dashboard.updateLog.entries.material-unit-conversion-preview-r01.title': '物料换算关系预览更清晰',
+  'pages.dashboard.updateLog.entries.material-unit-conversion-preview-r01.description':
+    '多单位固定换算预览改为「1箱 = 12 瓶」完整句，标明副单位与主单位方向，降低分子分母填反。',
+  'pages.dashboard.updateLog.entries.material-unit-scenario-ui-hide-r01.title': '物料多单位使用场景入口隐藏',
+  'pages.dashboard.updateLog.entries.material-unit-scenario-ui-hide-r01.description':
+    '新建/编辑物料的多单位管理中暂不展示使用场景列与场景单位映射，避免误填；后台数据与逻辑保留，可再打开。',
+  'pages.dashboard.updateLog.entries.material-aux-unit-quick-create-r01.title': '物料副单位下拉支持快速新建',
+  'pages.dashboard.updateLog.entries.material-aux-unit-quick-create-r01.description':
+    '新建/编辑物料的多单位管理中，添加副单位时单位下拉底栏可快速新建单位，与基础单位下拉一致。',
+  'pages.dashboard.updateLog.entries.uni-tabs-more-caret-down-r01.title': '页签更多改为下三角',
+  'pages.dashboard.updateLog.entries.uni-tabs-more-caret-down-r01.description':
+    '溢出「更多」入口图标由三点改为向下三角，方形点击区不变。',
+  'pages.dashboard.updateLog.entries.uni-tabs-more-square-like-fullscreen-r01.title': '页签更多按钮改为方形',
+  'pages.dashboard.updateLog.entries.uni-tabs-more-square-like-fullscreen-r01.description':
+    '「更多」三点改为与全屏按钮同款方形点击区与主题色图标，视觉对齐。',
+  'pages.dashboard.updateLog.entries.uni-tabs-remove-scroll-arrows-r01.title': '页签栏去掉左右滚动箭头',
+  'pages.dashboard.updateLog.entries.uni-tabs-remove-scroll-arrows-r01.description':
+    '溢出页签只保留「更多」三点下拉切换与关闭；全屏按钮保持不变。',
+  'pages.dashboard.updateLog.entries.uni-tabs-more-scroll-gap-r01.title': '页签滚动箭头与标签间距',
+  'pages.dashboard.updateLog.entries.uni-tabs-more-scroll-gap-r01.description':
+    '「更多」与右箭头、左箭头与当前页签之间增加留白，并微调左侧遮罩，避免贴死拥挤。',
+  'pages.dashboard.updateLog.entries.uni-tabs-more-dropdown-style-r01.title': '页签栏更多下拉样式恢复',
+  'pages.dashboard.updateLog.entries.uni-tabs-more-dropdown-style-r01.description':
+    '溢出「更多」菜单恢复为标题加关闭钮；不再把页签装饰角与栏内自管关闭叉当成菜单项内容。',
+  'pages.dashboard.updateLog.entries.uni-tabs-more-dropdown-flex-host-r01.title': '页签栏更多下拉恢复显示',
+  'pages.dashboard.updateLog.entries.uni-tabs-more-dropdown-flex-host-r01.description':
+    '修复页签宿主未参与弹性收缩导致标签撑满栏宽、溢出「更多」下拉不出现的问题。',
+  'pages.dashboard.updateLog.entries.demand-computation-pull-material-column-import-r01.title': '需求计算取单页报错修复',
+  'pages.dashboard.updateLog.entries.demand-computation-pull-material-column-import-r01.description':
+    '修复需求计算页取单时因物料叠列构建函数未导入导致的页面报错。',
+  'pages.dashboard.updateLog.entries.drawing-form-modal-upload-material-width-r01.title': '图纸弹窗关联物料宽度与上传区同高',
+  'pages.dashboard.updateLog.entries.drawing-form-modal-upload-material-width-r01.description':
+    '工程图纸新建/编辑弹窗中关联物料恢复半栏宽度；主文件与附加页上传区说明文案缩短并对齐同高。',
+  'pages.dashboard.updateLog.entries.drawing-form-modal-layout-r01.title': '工程图纸新建编辑弹窗排版优化',
+  'pages.dashboard.updateLog.entries.drawing-form-modal-layout-r01.description':
+    '图纸管理新建/编辑弹窗加宽，并按标识、分类、图档、业务关联分组重排字段，主文件与附加页并排更易操作。',
+  'pages.dashboard.updateLog.entries.work-order-delete-require-unaudit-r01.title': '已审核工单须反审核后才能删除',
+  'pages.dashboard.updateLog.entries.work-order-delete-require-unaudit-r01.description':
+    '已提交或已审核的生产工单不可直接删除；已下达且已审核须先撤回下达再反审核。需重启后端并刷新页面后生效。',
   'pages.dashboard.updateLog.entries.work-order-bom-material-batch-picker-r01.title': '工单子件添加明细改用物料选单',
   'pages.dashboard.updateLog.entries.work-order-bom-material-batch-picker-r01.description':
     '新建/编辑工单的子件明细「添加明细」改为统一物料选单弹窗，可多选物料并一次加入；已存在子件自动跳过。',
@@ -26525,6 +26599,7 @@ export default {
   'app.kuaicaiwu.partnerStatement.col.priorStatedAmount': '已对金额',
   'app.kuaicaiwu.partnerStatement.col.remainingAmount': '未对金额',
   'app.kuaicaiwu.partnerStatement.col.statementAmount': '本次对账金额',
+  'app.kuaicaiwu.partnerStatement.col.amountBasis': '金额口径',
   'app.kuaicaiwu.partnerStatement.col.periodRange': '期间',
   'app.kuaicaiwu.partnerStatement.col.debitTotal': '本期借方',
   'app.kuaicaiwu.partnerStatement.col.creditTotal': '本期贷方',
@@ -27689,10 +27764,10 @@ export default {
   'app.master-data.drawings.uploadDragHint': '点击或拖拽文件到此处上传',
   'app.master-data.drawings.uploadDragSubHint': '支持 PDF、DWG、DXF、STEP、STP、PNG、JPG',
   'app.master-data.drawings.uploadDragSubHintWithLimit':
-    '支持 PDF、DWG、DXF、STEP、STP、PNG、JPG 等，单文件不超过 {{maxMb}} MB',
+    '支持 PDF/DWG/DXF/STEP 等，单文件不超过 {{maxMb}} MB',
   'app.master-data.drawings.uploadSupplementaryDragSubHint': '支持上传多个附加页，格式同上',
   'app.master-data.drawings.uploadSupplementaryDragSubHintWithLimit':
-    '支持上传多个附加页，格式同上，单文件不超过 {{maxMb}} MB',
+    '可多选附加页，格式同上，单文件不超过 {{maxMb}} MB',
   'app.master-data.drawings.listFailed': '获取图纸列表失败',
   'app.master-data.drawings.getDetailFailed': '获取图纸详情失败',
   'app.master-data.drawings.tree.all': '全部图纸',
@@ -29740,6 +29815,8 @@ export default {
   'app.master-data.materialForm.conversionRelation': '换算关系',
   'app.master-data.materialForm.numerator': '分子',
   'app.master-data.materialForm.denominator': '分母',
+  'app.master-data.materialForm.auxUnitShort': '副单位',
+  'app.master-data.materialForm.conversionPreview': '1{{aux}} = {{rate}} {{base}}',
   'app.master-data.materialForm.useScenario': '使用场景',
   'app.master-data.materialForm.useScenarioPlaceholder': '选择使用场景',
   'app.master-data.materialForm.purchase': '采购',

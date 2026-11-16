@@ -46,15 +46,13 @@ def invoice_source_type_for_mode(partner_type: str, ledger_posting_mode: str) ->
     raise BusinessLogicError(f"不支持的往来单位类型: {partner_type}")
 
 
-def extract_statement_source_doc_ids(transaction_details: Any, doc_type: str) -> List[int]:
+def _iter_invoice_statement_lines(transaction_details: Any, doc_type: str):
     if not isinstance(transaction_details, dict):
-        return []
+        return
     lines = transaction_details.get("lines") or []
     if not isinstance(lines, list):
-        return []
+        return
     want = str(doc_type or "").strip()
-    ids: List[int] = []
-    seen: set[int] = set()
     for ln in lines:
         if not isinstance(ln, dict):
             continue
@@ -63,11 +61,18 @@ def extract_statement_source_doc_ids(transaction_details: Any, doc_type: str) ->
         if int(ln.get("tree_level") or 0) != 0:
             continue
         try:
-            amt = float(ln.get("statement_amount") or ln.get("debit") or 0)
-        except (TypeError, ValueError):
-            amt = 0.0
+            amt = Decimal(str(ln.get("statement_amount") or ln.get("debit") or 0))
+        except Exception:
+            amt = Decimal("0")
         if amt <= 0:
             continue
+        yield ln, amt
+
+
+def extract_statement_source_doc_ids(transaction_details: Any, doc_type: str) -> List[int]:
+    ids: List[int] = []
+    seen: set[int] = set()
+    for ln, _amt in _iter_invoice_statement_lines(transaction_details, doc_type):
         try:
             doc_id = int(ln.get("doc_id"))
         except (TypeError, ValueError):
@@ -77,6 +82,21 @@ def extract_statement_source_doc_ids(transaction_details: Any, doc_type: str) ->
         seen.add(doc_id)
         ids.append(doc_id)
     return ids
+
+
+def sum_statement_invoice_period_amount(transaction_details: Any, doc_type: str) -> Decimal:
+    """本期可开票对账金额：明细「本次对账金额」合计（与对账单金额口径一致，默认含税）。"""
+    total = Decimal("0")
+    for _ln, amt in _iter_invoice_statement_lines(transaction_details, doc_type):
+        total += amt
+    return total
+
+
+def resolve_statement_amount_basis(transaction_details: Any) -> str:
+    if not isinstance(transaction_details, dict):
+        return "tax_inclusive"
+    basis = str(transaction_details.get("amount_basis") or "tax_inclusive").strip()
+    return basis if basis in ("tax_inclusive", "tax_exclusive") else "tax_inclusive"
 
 
 def resolve_statement_invoice_source_ids(
@@ -218,16 +238,24 @@ async def compute_statement_invoice_pull_metrics(
     side: InvoicePullSide,
     source_ids: List[int],
     source_type: str,
+    statement_period_amount: Optional[Decimal] = None,
 ) -> Tuple[float, float, bool, Optional[str]]:
-    amount_map = await load_source_total_amounts(tenant_id, source_type, source_ids)
+    """
+    可开票剩余以对账单「本次对账」合计为上限，禁止用期末余额或源单全额冒充本期对账额。
+    已开票仍按源单累计占用；超过本期对账额时剩余为 0。
+    """
     pushed_map = await sum_pushed_by_source_type(tenant_id, source_type, source_ids)
     invoiced = float(
         sum((pushed_map.get(sid, Decimal("0")) for sid in source_ids), Decimal("0"))
     )
-    stmt_total = sum(
-        (amount_map.get(sid, Decimal("0")) for sid in source_ids),
-        Decimal("0"),
-    )
+    if statement_period_amount is not None:
+        stmt_total = Decimal(statement_period_amount)
+    else:
+        amount_map = await load_source_total_amounts(tenant_id, source_type, source_ids)
+        stmt_total = sum(
+            (amount_map.get(sid, Decimal("0")) for sid in source_ids),
+            Decimal("0"),
+        )
     remaining = float(stmt_total) - invoiced
     allowed, reason = derive_pull_capability(
         side=side, source_ids=source_ids, remaining=remaining

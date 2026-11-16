@@ -37,6 +37,7 @@ riveredge-frontend/static/cad-workers/
 riveredge-frontend/.vite/
 *.log
 .logs/
+.backups/
 .tmp/
 .playwright-browsers/
 .caddy-data/

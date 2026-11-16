@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ProForm,
+  ProFormField,
   ProFormSelect,
   ProFormText,
   ProFormTextArea,
@@ -281,6 +282,9 @@ export const DrawingFormModal: React.FC<DrawingFormModalProps> = ({
       }
     };
 
+  /** 双栏拖拽区同高，避免两侧说明文案行数不同导致高低不一 */
+  const DRAWING_UPLOAD_DRAG_MIN_HEIGHT = 168;
+
   const makeUploadFieldProps = (
     multiple: boolean,
     fieldName: 'mainFile' | 'supplementaryFiles',
@@ -288,7 +292,7 @@ export const DrawingFormModal: React.FC<DrawingFormModalProps> = ({
     accept: DRAWING_ACCEPT,
     multiple,
     maxCount: multiple ? undefined : 1,
-    style: { width: '100%' },
+    style: { width: '100%', minHeight: DRAWING_UPLOAD_DRAG_MIN_HEIGHT },
     beforeUpload: rejectOversizedDrawingFile,
     onChange: syncUploadField(fieldName),
     customRequest: async (options: any) => {
@@ -414,7 +418,7 @@ export const DrawingFormModal: React.FC<DrawingFormModalProps> = ({
       onFinish={handleSubmit}
       isEdit={isEdit}
       loading={formLoading}
-      width={MODAL_CONFIG.STANDARD_WIDTH}
+      width={MODAL_CONFIG.LARGE_WIDTH}
       formRef={formRef as React.RefObject<ProFormInstance>}
       layout="vertical"
       grid
@@ -425,6 +429,7 @@ export const DrawingFormModal: React.FC<DrawingFormModalProps> = ({
         folderUuid: defaultFolderUuid ?? undefined,
       }}
     >
+      {/* 标识：图号 / 名称 */}
       <ProFormText
         name="code"
         label={t('app.master-data.drawings.code')}
@@ -440,52 +445,87 @@ export const DrawingFormModal: React.FC<DrawingFormModalProps> = ({
         fieldProps={{ maxLength: 200 }}
         colProps={{ span: 12 }}
       />
+      {/* 版本与分类：修订 / 类型 / 图档格式 */}
       <ProFormText
         name="revision"
         label={t('app.master-data.drawings.revision')}
         rules={[{ required: true }]}
         disabled={isEdit}
         fieldProps={{ maxLength: 20 }}
-        colProps={{ span: 12 }}
+        colProps={{ span: 8 }}
       />
       {fixedDrawingType ? (
-        <ProFormText name="drawingType" hidden initialValue={fixedDrawingType} />
+        <>
+          <ProFormText name="drawingType" hidden initialValue={fixedDrawingType} />
+          <ProFormSelect
+            name="drawingFormat"
+            label={t('app.master-data.drawings.drawingFormat')}
+            allowClear
+            options={[
+              { label: t('app.master-data.drawings.drawingFormat.2d'), value: '2d' },
+              { label: t('app.master-data.drawings.drawingFormat.3d'), value: '3d' },
+            ]}
+            colProps={{ span: 8 }}
+          />
+          <ProFormSelect
+            name="securityLevel"
+            label={t('app.master-data.drawings.securityLevel')}
+            options={[
+              { label: t('app.master-data.drawings.securityLevel.public'), value: 'public' },
+              { label: t('app.master-data.drawings.securityLevel.internal'), value: 'internal' },
+              { label: t('app.master-data.drawings.securityLevel.secret'), value: 'secret' },
+              { label: t('app.master-data.drawings.securityLevel.confidential'), value: 'confidential' },
+            ]}
+            rules={[{ required: true }]}
+            colProps={{ span: 8 }}
+          />
+        </>
       ) : (
-        <DictionarySelect
-          name="drawingType"
-          label={t('app.master-data.drawings.type')}
-          dictionaryCode={DRAWING_TYPE_DICTIONARY_CODE}
-          required
-          simpleQuickCreate
-          formRef={formRef}
-          hostResource="master-data:process:drawing"
-          colProps={{ span: 12 }}
-        />
+        <>
+          <DictionarySelect
+            name="drawingType"
+            label={t('app.master-data.drawings.type')}
+            dictionaryCode={DRAWING_TYPE_DICTIONARY_CODE}
+            required
+            simpleQuickCreate
+            formRef={formRef}
+            hostResource="master-data:process:drawing"
+            colProps={{ span: 8 }}
+          />
+          <ProFormSelect
+            name="drawingFormat"
+            label={t('app.master-data.drawings.drawingFormat')}
+            allowClear
+            options={[
+              { label: t('app.master-data.drawings.drawingFormat.2d'), value: '2d' },
+              { label: t('app.master-data.drawings.drawingFormat.3d'), value: '3d' },
+            ]}
+            colProps={{ span: 8 }}
+          />
+        </>
       )}
-      <ProFormSelect
-        name="securityLevel"
-        label={t('app.master-data.drawings.securityLevel')}
-        options={[
-          { label: t('app.master-data.drawings.securityLevel.public'), value: 'public' },
-          { label: t('app.master-data.drawings.securityLevel.internal'), value: 'internal' },
-          { label: t('app.master-data.drawings.securityLevel.secret'), value: 'secret' },
-          { label: t('app.master-data.drawings.securityLevel.confidential'), value: 'confidential' },
-        ]}
-        rules={[{ required: true }]}
-        colProps={{ span: 12 }}
-      />
-      <FolderTreeSelectField folders={folders} />
-      <ProFormSelect
-        name="drawingFormat"
-        label={t('app.master-data.drawings.drawingFormat')}
-        allowClear
-        options={[
-          { label: t('app.master-data.drawings.drawingFormat.2d'), value: '2d' },
-          { label: t('app.master-data.drawings.drawingFormat.3d'), value: '3d' },
-        ]}
-        colProps={{ span: 12 }}
-      />
+      {/* 密级与存放 */}
+      {fixedDrawingType ? (
+        <FolderTreeSelectField folders={folders} colProps={{ span: 24 }} />
+      ) : (
+        <>
+          <ProFormSelect
+            name="securityLevel"
+            label={t('app.master-data.drawings.securityLevel')}
+            options={[
+              { label: t('app.master-data.drawings.securityLevel.public'), value: 'public' },
+              { label: t('app.master-data.drawings.securityLevel.internal'), value: 'internal' },
+              { label: t('app.master-data.drawings.securityLevel.secret'), value: 'secret' },
+              { label: t('app.master-data.drawings.securityLevel.confidential'), value: 'confidential' },
+            ]}
+            rules={[{ required: true }]}
+            colProps={{ span: 12 }}
+          />
+          <FolderTreeSelectField folders={folders} colProps={{ span: 12 }} />
+        </>
+      )}
       <CustomFieldsFormSection customFields={customFields} customFieldValues={customFieldValues} gridColumns={2} />
+      {/* 图档文件：主文件 + 附加页并排 */}
       <ProFormUploadDragger
         name="mainFile"
         label={t('app.master-data.drawings.uploadMain')}
@@ -525,6 +565,7 @@ export const DrawingFormModal: React.FC<DrawingFormModalProps> = ({
         fieldProps={makeUploadFieldProps(true, 'supplementaryFiles')}
         colProps={{ span: 12 }}
       />
+      {/* 业务关联 */}
       <DrawingProjectRefSelect
         name="projectRef"
         label={t('app.master-data.drawings.project')}
@@ -534,22 +575,29 @@ export const DrawingFormModal: React.FC<DrawingFormModalProps> = ({
         colProps={{ span: 12 }}
       />
       <ProForm.Item name="materialUuids" hidden />
-      <ProForm.Item colProps={{ span: 12 }} style={{ marginBottom: 0 }}>
-        <UniMaterialSelect
-          name="materialIds"
-          label={t('app.master-data.drawings.materials')}
-          placeholder={t('app.master-data.drawings.materialsPlaceholder', {
-            defaultValue: '输入编码或名称搜索物料',
-          })}
-          mode="multiple"
-          showQuickCreate={false}
-          showAdvancedSearch
-          fillMapping={{}}
-          onChange={(_ids, materials) => {
-            syncMaterialUuidsFromSelection(materials as Material | Material[] | undefined);
-          }}
-        />
-      </ProForm.Item>
+      <ProFormField
+        name="materialIds"
+        label={t('app.master-data.drawings.materials')}
+        colProps={{ span: 12 }}
+        renderFormItem={(_, { onChange: notifyProForm }) => (
+          <UniMaterialSelect
+            embedInProFormField
+            proFormFieldOnChange={notifyProForm as (value: number | number[] | undefined) => void}
+            name="materialIds"
+            placeholder={t('app.master-data.drawings.materialsPlaceholder', {
+              defaultValue: '输入编码或名称搜索物料',
+            })}
+            mode="multiple"
+            showQuickCreate={false}
+            showAdvancedSearch
+            fillMapping={{}}
+            hostResource="master-data:process:drawing"
+            onChange={(_ids, materials) => {
+              syncMaterialUuidsFromSelection(materials as Material | Material[] | undefined);
+            }}
+          />
+        )}
+      />
       <ProFormSelect
         name="processRouteUuids"
         label={t('app.master-data.drawings.routes')}
@@ -568,6 +616,7 @@ export const DrawingFormModal: React.FC<DrawingFormModalProps> = ({
         fieldProps={{ optionFilterProp: 'label' }}
         colProps={{ span: 12 }}
       />
+      {/* 备注通栏（新建默认隐藏；升版/编辑按规则展示） */}
       {requireChangeSummary || isEdit ? (
         <ProFormTextArea
           name="description"

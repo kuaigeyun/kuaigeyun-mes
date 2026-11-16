@@ -2523,6 +2523,8 @@ class SalesContractService(AppBaseService[SalesContract]):
             material_name: str,
             qty: float,
             delivery_date,
+            *,
+            populate_bom_lines: bool = False,
         ) -> None:
             if qty <= 0:
                 return
@@ -2534,8 +2536,11 @@ class SalesContractService(AppBaseService[SalesContract]):
                     "material_name": material_name,
                     "quantity": Decimal("0"),
                     "earliest_delivery": delivery_date,
+                    "populate_bom_lines": bool(populate_bom_lines),
                 }
             wo_pool[key]["quantity"] += Decimal(str(qty))
+            if populate_bom_lines:
+                wo_pool[key]["populate_bom_lines"] = True
             if delivery_date and (
                 wo_pool[key]["earliest_delivery"] is None
                 or delivery_date < wo_pool[key]["earliest_delivery"]
@@ -2558,6 +2563,7 @@ class SalesContractService(AppBaseService[SalesContract]):
                     it.material_name,
                     qty,
                     delivery_date,
+                    populate_bom_lines=True,
                 )
                 variant_attrs = getattr(it, "variant_attributes", None)
                 requirements = await expand_bom_with_source_control(
@@ -2579,6 +2585,7 @@ class SalesContractService(AppBaseService[SalesContract]):
                             req["material_name"],
                             float(req["required_quantity"]),
                             delivery_date,
+                            populate_bom_lines=True,
                         )
             else:
                 _add_to_pool(
@@ -2651,6 +2658,36 @@ class SalesContractService(AppBaseService[SalesContract]):
                 relation_data=relation_data,
                 created_by=created_by,
             )
+            if info.get("populate_bom_lines"):
+                from apps.kuaizhizao.schemas.work_order import WorkOrderBomLineCreate
+                from apps.kuaizhizao.services.work_order_bom_line_service import (
+                    WorkOrderBomLineService,
+                )
+
+                wo_bom_svc = WorkOrderBomLineService()
+                expanded = await wo_bom_svc.expand_bom_lines_for_form(
+                    tenant_id,
+                    product_id=int(info["material_id"]),
+                    quantity=qty_dec,
+                    product_bom_version=None,
+                    variant_attributes=None,
+                    configurable_selections=None,
+                )
+                if expanded:
+                    user_info = await work_order_service.get_user_info(created_by)
+                    bom_creates: List[WorkOrderBomLineCreate] = []
+                    for line in expanded:
+                        payload = line.model_dump(
+                            exclude={"id", "issued_quantity", "current_stock"}
+                        )
+                        bom_creates.append(WorkOrderBomLineCreate(**payload))
+                    await wo_bom_svc.replace_lines(
+                        tenant_id,
+                        int(wo_id),
+                        bom_creates,
+                        created_by=created_by,
+                        created_by_name=user_info["name"],
+                    )
             work_orders.append(wo)
 
         for info in wo_pool.values():

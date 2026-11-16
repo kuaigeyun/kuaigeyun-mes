@@ -515,7 +515,12 @@ const PurchaseInvoiceList: React.FC = () => {
   const openPullPreview = async (
     kind: PullPreviewKind,
     sourceIdsInput: number | number[],
-    options?: { closeSourceModal?: () => void; reopenSourceModal?: () => void },
+    options?: {
+      closeSourceModal?: () => void;
+      reopenSourceModal?: () => void;
+      /** 对账单开票：用本期可开票额封顶，禁止源单剩余把期初/未对部分带进发票 */
+      maxTotalInclCap?: number;
+    },
   ) => {
     const sourceIds = (Array.isArray(sourceIdsInput) ? sourceIdsInput : [sourceIdsInput])
       .map((id) => Number(id))
@@ -559,7 +564,7 @@ const PurchaseInvoiceList: React.FC = () => {
         resetPullPreview();
         return;
       }
-      const maxPush =
+      let maxPush =
         Number(
           data.max_push_total
             ?? (data.items || []).reduce(
@@ -567,6 +572,11 @@ const PurchaseInvoiceList: React.FC = () => {
               0,
             ),
         ) || 0;
+      const cap = Number(options?.maxTotalInclCap);
+      if (Number.isFinite(cap) && cap > 0 && maxPush > cap) {
+        maxPush = cap;
+        data.max_push_total = cap;
+      }
       if (maxPush <= 0) {
         const noAmtText = (data.summary ? String(data.summary) : '') || t(`${P}.pullNoInvoiceableAmount`);
         showPullFlowNotice('warning', noAmtText, t(`${P}.pullNoInvoiceableAmount`));
@@ -865,6 +875,10 @@ const PurchaseInvoiceList: React.FC = () => {
         return;
       }
       const mode = ledgerModes.values().next().value as 'by_invoice' | 'immediate';
+      const statementCap = selected.reduce(
+        (sum, row) => sum + Number(row.invoiceable_amount ?? row.period_amount ?? row.amount ?? 0),
+        0,
+      );
       if (mode === 'by_invoice') {
         const receiptIds = Array.from(
           new Set(
@@ -880,6 +894,7 @@ const PurchaseInvoiceList: React.FC = () => {
         await openPullPreview('purchase_receipt', receiptIds, {
           closeSourceModal: () => pullFromPartnerStatementCloseRef.current?.(),
           reopenSourceModal: () => pullFromPartnerStatementOpenRef.current?.(),
+          maxTotalInclCap: statementCap,
         });
         return;
       }
@@ -897,6 +912,7 @@ const PurchaseInvoiceList: React.FC = () => {
       await openPullPreview('payable', payableIds, {
         closeSourceModal: () => pullFromPartnerStatementCloseRef.current?.(),
         reopenSourceModal: () => pullFromPartnerStatementOpenRef.current?.(),
+        maxTotalInclCap: statementCap,
       });
     },
   });
@@ -1364,12 +1380,19 @@ const PurchaseInvoiceList: React.FC = () => {
         ellipsis: true,
       },
       {
-        title: t('app.kuaicaiwu.partnerStatement.col.closingBalance'),
-        dataIndex: 'closing_balance',
-        width: 120,
+        title: t('app.kuaicaiwu.partnerStatement.col.statementAmount'),
+        dataIndex: 'period_amount',
+        width: 128,
         align: 'right' as const,
         render: (_: unknown, row: PurchaseInvoicePullCandidate) =>
-          formatCurrencyAmount(row.closing_balance ?? row.amount ?? 0),
+          formatCurrencyAmount(row.period_amount ?? row.amount ?? 0),
+      },
+      {
+        title: t(`${P}.pull.col.invoiceableAmount`),
+        dataIndex: 'invoiceable_amount',
+        width: 120,
+        align: 'right' as const,
+        render: (v: unknown) => formatCurrencyAmount(v || 0),
       },
       {
         title: t(`${P}.pull.col.invoicedAmount`),
@@ -1377,6 +1400,15 @@ const PurchaseInvoiceList: React.FC = () => {
         width: 120,
         align: 'right' as const,
         render: (v: unknown) => formatCurrencyAmount(v || 0),
+      },
+      {
+        title: t('app.kuaicaiwu.partnerStatement.col.amountBasis'),
+        dataIndex: 'amount_basis',
+        width: 88,
+        render: (v: unknown) =>
+          v === 'tax_exclusive'
+            ? t('app.kuaicaiwu.partnerStatement.amountBasis.taxExclusive')
+            : t('app.kuaicaiwu.partnerStatement.amountBasis.taxInclusive'),
       },
     ],
     [t],

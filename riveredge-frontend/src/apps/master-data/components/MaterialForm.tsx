@@ -2210,7 +2210,12 @@ const MaterialInspectionTab: React.FC<MaterialInspectionTabProps> = ({
 
 /**
  * 多单位编辑区（Form.Item 受控子组件，value/onChange 为唯一数据源）
+ *
+ * 使用场景列 / 场景单位映射：数据与裁剪逻辑保留，前端入口默认关闭，避免填错；
+ * 需要恢复时将 SHOW_MATERIAL_UNIT_SCENARIO_UI 改为 true。
  */
+const SHOW_MATERIAL_UNIT_SCENARIO_UI = false;
+
 interface MaterialUnitsEditorProps {
   value?: MaterialUnits;
   onChange?: (value: MaterialUnits) => void;
@@ -2320,18 +2325,12 @@ const MaterialUnitsEditor: React.FC<MaterialUnitsEditorProps> = ({ value, onChan
       dataIndex: 'unit',
       width: 132,
       render: (_: unknown, record: MaterialUnit, index: number) => (
-        <Select
+        <MaterialUnitQuickSelect
           value={record.unit}
           placeholder={t('app.master-data.materialForm.unitPlaceholder')}
-          onChange={(unitValue: string) => handleUnitChange(index, 'unit', unitValue)}
+          onChange={(unitValue) => handleUnitChange(index, 'unit', unitValue)}
           style={{ width: '100%' }}
-          showSearch
           allowClear
-          loading={loadingUnits}
-          options={unitOptions}
-          filterOption={(input, option) =>
-            (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
-          }
         />
       ),
     },
@@ -2367,14 +2366,21 @@ const MaterialUnitsEditor: React.FC<MaterialUnitsEditorProps> = ({ value, onChan
         const denominator = record.denominator || 1;
         const conversionRate = numerator / denominator;
         const isInteger = Number.isInteger(conversionRate);
+        // 契约：1 副单位 = (分子/分母) 主单位，预览写成「1箱 = 12 瓶」避免填反
+        const auxLabel = String(record.unit ?? '').trim() || t('app.master-data.materialForm.auxUnitShort');
+        const rateText = isInteger ? String(conversionRate) : `${numerator}/${denominator}`;
         const previewText = baseUnit
-          ? `= ${isInteger ? conversionRate : `${numerator}/${denominator}`} ${baseUnit}`
+          ? t('app.master-data.materialForm.conversionPreview', {
+              aux: auxLabel,
+              rate: rateText,
+              base: baseUnit,
+            })
           : '';
 
         return (
           <Space.Compact block className="material-units-conversion-row">
             <Input
-              style={{ width: '24%' }}
+              style={{ width: '22%' }}
               type="number"
               value={numerator}
               placeholder={t('app.master-data.materialForm.numerator')}
@@ -2393,7 +2399,7 @@ const MaterialUnitsEditor: React.FC<MaterialUnitsEditorProps> = ({ value, onChan
               tabIndex={-1}
             />
             <Input
-              style={{ width: '24%' }}
+              style={{ width: '22%' }}
               type="number"
               value={denominator}
               placeholder={t('app.master-data.materialForm.denominator')}
@@ -2406,18 +2412,21 @@ const MaterialUnitsEditor: React.FC<MaterialUnitsEditorProps> = ({ value, onChan
             />
             <Input
               className="material-units-conversion-preview"
-              style={{ width: '44%' }}
+              style={{ width: '48%' }}
               value={previewText}
               readOnly
               tabIndex={-1}
+              title={previewText || undefined}
             />
           </Space.Compact>
         );
       },
     },
+    // 使用场景列（入口由 SHOW_MATERIAL_UNIT_SCENARIO_UI 控制，逻辑保留）
     {
       title: t('app.master-data.materialForm.useScenario'),
       dataIndex: 'scenarios',
+      hidden: !SHOW_MATERIAL_UNIT_SCENARIO_UI,
       render: (_: unknown, record: MaterialUnit, index: number) => (
         <Select
           mode="multiple"
@@ -2453,7 +2462,7 @@ const MaterialUnitsEditor: React.FC<MaterialUnitsEditorProps> = ({ value, onChan
         </div>
       ),
     },
-  ];
+  ].filter((col) => !(col as { hidden?: boolean }).hidden);
 
   return (
     <div style={{ width: '100%', display: 'block', boxSizing: 'border-box' }}>
@@ -2479,7 +2488,8 @@ const MaterialUnitsEditor: React.FC<MaterialUnitsEditorProps> = ({ value, onChan
           </Button>
         )}
       />
-      {units.length > 0 && allUnits.length > 0 && (
+      {/* 场景单位映射：入口关闭，数据裁剪与读写仍走 units.scenarios */}
+      {SHOW_MATERIAL_UNIT_SCENARIO_UI && units.length > 0 && allUnits.length > 0 && (
         <div style={{ marginTop: 16 }}>
           <div style={{ marginBottom: 8, fontWeight: 500 }}>{t('app.master-data.materialForm.scenarioUnitMappingOptional')}</div>
           <div style={{ marginBottom: 8, color: '#666', fontSize: 12 }}>

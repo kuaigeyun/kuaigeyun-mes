@@ -431,7 +431,102 @@ export async function handoffSalesOrderToPurchaseOrderCreate(
   await handoffSalesOrdersToPurchaseOrderCreate(navigate, [{ salesOrderId, payload }]);
 }
 
-/** 多张销售订单取行确认：先汇总全部 draft，再开一张队列，禁止循环 navigate 冲掉前一张。 */
+/**
+ * 跨多张销售订单取行：合并为一张采购订单草稿（明细按行保留，同物料也不合并）。
+ * 禁止再按 SO 入队导致新建页只见首张一行。
+ */
+function mergeSalesOrderPurchaseOrderDrafts(
+  drafts: Array<{ create_payload: Record<string, unknown>; document_flow: Record<string, unknown> }>,
+): Array<{ create_payload: Record<string, unknown>; document_flow: Record<string, unknown> }> {
+  if (drafts.length <= 1) return drafts;
+
+  const items: Record<string, unknown>[] = [];
+  const supplierIds = new Set<number>();
+  const salesOrderIds: number[] = [];
+  const orderCodes: string[] = [];
+  let deliveryDate: string | undefined;
+  let currency: unknown;
+  let exchangeRate: unknown;
+  let priceType: unknown;
+
+  for (const draft of drafts) {
+    const payload = draft.create_payload;
+    const rowItems = Array.isArray(payload.items)
+      ? (payload.items as Record<string, unknown>[])
+      : [];
+    items.push(...rowItems);
+
+    const supplierId = Number(payload.supplier_id ?? 0);
+    if (Number.isFinite(supplierId) && supplierId > 0) {
+      supplierIds.add(supplierId);
+    }
+
+    const soId = Number(
+      draft.document_flow.documentFlowSalesOrderId ?? payload.source_id ?? 0,
+    );
+    if (Number.isFinite(soId) && soId > 0 && !salesOrderIds.includes(soId)) {
+      salesOrderIds.push(soId);
+    }
+
+    const notes = String(payload.notes || '');
+    const codeMatch = notes.match(/销售订单\s+([^\s（(]+)/);
+    if (codeMatch?.[1] && !orderCodes.includes(codeMatch[1])) {
+      orderCodes.push(codeMatch[1]);
+    }
+
+    const nextDelivery =
+      payload.delivery_date != null ? String(payload.delivery_date) : undefined;
+    if (nextDelivery && (!deliveryDate || nextDelivery < deliveryDate)) {
+      deliveryDate = nextDelivery;
+    }
+    currency = currency ?? payload.currency;
+    exchangeRate = exchangeRate ?? payload.exchange_rate;
+    priceType = priceType ?? payload.price_type;
+  }
+
+  const singleSupplierId = supplierIds.size === 1 ? [...supplierIds][0]! : 0;
+  const supplierDraft =
+    singleSupplierId > 0
+      ? drafts.find((d) => Number(d.create_payload.supplier_id ?? 0) === singleSupplierId)
+      : undefined;
+  const supplierName =
+    singleSupplierId > 0
+      ? String(
+          supplierDraft?.create_payload.supplier_name ||
+            drafts[0]?.create_payload.supplier_name ||
+            `供应商(${singleSupplierId})`,
+        )
+      : '待定供应商';
+
+  const first = drafts[0]!;
+  const codesLabel =
+    orderCodes.length > 0 ? orderCodes.join('、') : salesOrderIds.map(String).join('、');
+
+  return [
+    {
+      create_payload: {
+        ...first.create_payload,
+        supplier_id: singleSupplierId,
+        supplier_name: supplierName,
+        delivery_date: deliveryDate ?? first.create_payload.delivery_date,
+        currency: currency ?? first.create_payload.currency,
+        exchange_rate: exchangeRate ?? first.create_payload.exchange_rate,
+        price_type: priceType ?? first.create_payload.price_type,
+        source_type: 'sales_order',
+        source_id: salesOrderIds[0] ?? first.create_payload.source_id,
+        notes: `由销售订单 ${codesLabel} 直推生成（按单外购，未做库存抵扣）`,
+        items,
+      },
+      document_flow: {
+        documentFlowSourceType: 'sales_order_buy_push',
+        documentFlowSalesOrderId: salesOrderIds[0],
+        documentFlowSalesOrderIds: salesOrderIds,
+      },
+    },
+  ];
+}
+
+/** 多张销售订单取行确认：所选行合并一张草稿再打开新建页。 */
 export async function handoffSalesOrdersToPurchaseOrderCreate(
   navigate: NavigateFunction,
   selections: Array<{ salesOrderId: number; payload: PushSalesOrderToPurchaseRequest }>,
@@ -449,7 +544,13 @@ export async function handoffSalesOrdersToPurchaseOrderCreate(
     allDrafts.push(...(draftRes.drafts ?? []));
   }
   if (!allDrafts.length) return;
-  startPoHandoffDraftQueue(navigate, config, 'sales_order', allDrafts, sourceType);
+  startPoHandoffDraftQueue(
+    navigate,
+    config,
+    'sales_order',
+    mergeSalesOrderPurchaseOrderDrafts(allDrafts),
+    sourceType,
+  );
 }
 
 export async function handoffReplenishmentToPurchaseRequisitionCreate(

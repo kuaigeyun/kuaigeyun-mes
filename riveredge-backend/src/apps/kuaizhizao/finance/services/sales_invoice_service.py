@@ -869,8 +869,10 @@ class SalesInvoiceService(AppBaseService[Invoice]):
         from apps.kuaizhizao.finance.models.partner_statement import PartnerStatement
         from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
             compute_statement_invoice_pull_metrics,
+            resolve_statement_amount_basis,
             resolve_statement_invoice_source_ids,
             snapshot_ids_for_api,
+            sum_statement_invoice_period_amount,
         )
 
         query = PartnerStatement.filter(
@@ -897,16 +899,20 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                 ledger_posting_mode=stmt.ledger_posting_mode,
                 transaction_details=stmt.transaction_details,
             )
+            period_amt = sum_statement_invoice_period_amount(
+                stmt.transaction_details, snapshot.doc_type
+            )
             invoiced, remaining, allowed, reason = await compute_statement_invoice_pull_metrics(
                 tenant_id,
                 side="sales",
                 source_ids=snapshot.source_ids,
                 source_type=snapshot.source_type,
+                statement_period_amount=period_amt,
             )
             code = str(stmt.statement_code or sid)
             name = str(stmt.partner_name or "").strip()
             label = f"{code} - {name}" if name else code
-            closing = float(stmt.closing_balance or 0)
+            period = float(period_amt)
             id_fields = snapshot_ids_for_api(snapshot)
             rows.append(
                 {
@@ -918,10 +924,12 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                     "customer_name": stmt.partner_name,
                     "source_status": stmt.status,
                     "source_date": str(stmt.end_date or ""),
-                    "amount": closing,
-                    "closing_balance": closing,
+                    "amount": period,
+                    "period_amount": period,
+                    "closing_balance": float(stmt.closing_balance or 0),
                     "invoiceable_amount": max(0.0, remaining),
                     "invoiced_amount": invoiced,
+                    "amount_basis": resolve_statement_amount_basis(stmt.transaction_details),
                     "ledger_posting_mode": snapshot.ledger_posting_mode,
                     **id_fields,
                     "capabilities": {

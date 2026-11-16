@@ -5229,6 +5229,7 @@ class SalesOrderService:
                     for req in requirements:
                         st = req.get("source_type")
                         if st in (SOURCE_TYPE_MAKE, SOURCE_TYPE_OUTSOURCE, SOURCE_TYPE_CONFIGURE):
+                            # 半成品/外协/配置件工单同样带入各自 BOM 一阶子件，避免子件明细空白
                             _add_to_pool(
                                 req["material_id"],
                                 req["material_code"],
@@ -5237,6 +5238,7 @@ class SalesOrderService:
                                 delivery_date,
                                 selected_work_center_id,
                                 selected_work_center_name,
+                                populate_bom_lines=True,
                             )
             else:
                 # 无BOM或未勾选按BOM展开：仅本层工单（子件可在工单页手工维护）
@@ -5293,6 +5295,9 @@ class SalesOrderService:
                 sales_order_id=order.id,
                 sales_order_code=order.order_code,
                 sales_order_name=order.order_code,
+                customer_id=int(order.customer_id) if order.customer_id else None,
+                customer_name=(order.customer_name or None),
+                customer_order_no=order.order_code,
                 work_center_id=info.get("work_center_id"),
                 work_center_name=info.get("work_center_name"),
                 planned_start_date=planned_start_date,

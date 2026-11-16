@@ -9,12 +9,11 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Tabs, Button, Dropdown, MenuProps, theme, Tooltip, message, Popover, Menu } from 'antd';
 import type { ItemType } from 'antd/es/menu/interface';
-import { CaretLeftFilled, CaretRightFilled, CloseOutlined, ReloadOutlined, FullscreenOutlined, FullscreenExitOutlined, PushpinFilled, StarFilled, MenuOutlined } from '@ant-design/icons';
+import { CaretDownFilled, CloseOutlined, ReloadOutlined, FullscreenOutlined, FullscreenExitOutlined, PushpinFilled, StarFilled, MenuOutlined } from '@ant-design/icons';
 import type { MenuDataItem } from '@ant-design/pro-components';
 import { useTranslation } from 'react-i18next';
 import { notifyDataRefreshed } from '../../utils/notifyDataRefreshed';
 import { findMenuTitleWithTranslation } from '../../utils/menuTranslation';
-import { subscribeResizeBus } from '../../hooks/useResizeBus';
 import { removeCustomPageTitle, resolveCustomPageTitle, setCustomPageTitle } from '../../utils/customPageTitle';
 import {
   useConfigStore,
@@ -539,9 +538,6 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
   // 不再需要 isInitialized，因为初始状态就是 initialized
   // const [isInitialized, setIsInitialized] = useState<boolean>(true);
 
-  const tabsNavRef = useRef<HTMLDivElement>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
   const [refreshKey, setRefreshKey] = useState<number>(0);
   const favoriteSavingRef = useRef(false);
 
@@ -1604,89 +1600,6 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
   };
 
   /**
-   * 检查是否可以滚动
-   */
-  const checkScrollability = useCallback(() => {
-    if (!tabsNavRef.current) return;
-
-    // Ant Design Tabs 的滚动容器是 .ant-tabs-nav-wrap，而不是 .ant-tabs-nav-list
-    const navWrapElement = tabsNavRef.current.querySelector('.ant-tabs-nav-wrap') as HTMLElement;
-    if (!navWrapElement) return;
-
-    const { scrollLeft, scrollWidth, clientWidth } = navWrapElement;
-
-    // 允许1px的误差，避免浮点数精度问题
-    // 可以向左滚动：当前滚动位置大于0
-    const canScrollLeftValue = scrollLeft > 1;
-
-    // 可以向右滚动：内容宽度大于容器宽度，且当前滚动位置未到达最右边
-    // 当标签占满时，scrollWidth <= clientWidth，此时 canScrollRight 为 false
-    const canScrollRightValue = scrollWidth > clientWidth + 1 && (scrollLeft + clientWidth) < scrollWidth - 1;
-
-    setCanScrollLeft(canScrollLeftValue);
-    setCanScrollRight(canScrollRightValue);
-  }, []);
-
-  /**
-   * 滚动标签栏
-   */
-  const scrollTabs = useCallback((direction: 'left' | 'right') => {
-    if (!tabsNavRef.current) return;
-
-    // Ant Design Tabs 的滚动容器是 .ant-tabs-nav-wrap
-    const navWrapElement = tabsNavRef.current.querySelector('.ant-tabs-nav-wrap') as HTMLElement;
-    if (!navWrapElement) return;
-
-    const scrollAmount = 200; // 每次滚动200px
-    const newScrollLeft = direction === 'left'
-      ? navWrapElement.scrollLeft - scrollAmount
-      : navWrapElement.scrollLeft + scrollAmount;
-
-    navWrapElement.scrollTo({
-      left: newScrollLeft,
-      behavior: 'smooth',
-    });
-
-    // 滚动后重新检查状态
-    setTimeout(() => {
-      checkScrollability();
-    }, 100);
-  }, [checkScrollability]);
-
-  /**
-   * 监听标签变化和窗口大小变化，检查滚动状态
-   */
-  useEffect(() => {
-    // 使用多个延迟检查，确保DOM完全渲染后再检查
-    checkScrollability();
-    const timer1 = setTimeout(checkScrollability, 50);
-    const timer2 = setTimeout(checkScrollability, 100);
-    const timer3 = setTimeout(checkScrollability, 200);
-
-    const handleResize = () => {
-      checkScrollability();
-    };
-
-    const unsubResize = subscribeResizeBus(handleResize);
-
-    // 监听滚动事件 - 使用 .ant-tabs-nav-wrap 作为滚动容器
-    const navWrapElement = tabsNavRef.current?.querySelector('.ant-tabs-nav-wrap') as HTMLElement;
-    if (navWrapElement) {
-      navWrapElement.addEventListener('scroll', checkScrollability);
-    }
-
-    return () => {
-      clearTimeout(timer1);
-      clearTimeout(timer2);
-      clearTimeout(timer3);
-      unsubResize();
-      if (navWrapElement) {
-        navWrapElement.removeEventListener('scroll', checkScrollability);
-      }
-    };
-  }, [tabs, checkScrollability]);
-
-  /**
    * 计算颜色的亮度值
    * @param color - 颜色值（十六进制或 rgb/rgba 格式）
    * @returns 亮度值（0-255）
@@ -1842,7 +1755,7 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
           padding: 0 !important;
           padding-bottom: 0 !important;
           border-bottom: none !important;
-          height: 38px !important;
+          height: 40px !important;
           overflow: visible !important;
         }
         .uni-tabs-container .ant-tabs-nav::before {
@@ -1851,11 +1764,10 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
         }
         .uni-tabs-container .ant-tabs-nav-wrap {
           border-bottom: none !important;
-          /* 横向滚动；上下给外圆角留出，避免 auto 把另一轴也裁成 hidden */
-          overflow-x: auto !important;
-          overflow-y: visible !important;
+          /* 须 hidden：rc-tabs 用 transform + 「更多」下拉，auto 会让溢出测不到、下拉不出现 */
+          overflow: hidden !important;
           height: auto !important;
-          min-height: 38px !important;
+          min-height: 40px !important;
           padding-bottom: 0 !important;
           margin-bottom: 0 !important;
           box-sizing: border-box !important;
@@ -1869,8 +1781,7 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
           width: 0 !important;
           height: 0 !important;
         }
-        /* 禁用 Ant Design 原生左侧阴影，使用自定义阴影适配小箭头按钮 */
-        /* 注意：当 can-scroll-left 时，会通过更具体的选择器覆盖此规则显示阴影 */
+        /* 禁用 Ant Design 原生左侧阴影（溢出页签改由「更多」承接，不再用滚动箭头） */
         .uni-tabs-container .ant-tabs-nav-wrap::before {
           display: none !important;
           border-bottom: none !important;
@@ -1882,7 +1793,7 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
           padding-left: ${tabRadius}px !important;
           padding-right: ${tabRadius}px !important;
           overflow: visible !important;
-          height: 38px !important;
+          height: 40px !important;
           display: flex !important;
           align-items: flex-end !important;
         }
@@ -2340,8 +2251,27 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
         .uni-tabs-header-wrapper .uni-tabs-scroll-button,
         .uni-tabs-header-wrapper .uni-tabs-scroll-button-wrapper,
         .uni-tabs-header-wrapper .uni-tabs-fullscreen-button-wrapper,
+        .uni-tabs-header-wrapper .uni-tabs-editable-host,
         .uni-tabs-header-wrapper .uni-tabs-container {
           pointer-events: auto;
+        }
+        /* 承接原 .uni-tabs-container 的 flex 槽：宿主不收缩时标签总宽撑破栏，更多下拉永不出现 */
+        .uni-tabs-editable-host {
+          flex: 1 1 0%;
+          min-width: 0;
+          max-width: 100%;
+          height: 100%;
+          display: flex;
+          align-items: flex-end;
+          overflow: hidden;
+          position: relative;
+          z-index: 1;
+        }
+        .uni-tabs-editable-host > .uni-tabs-container {
+          flex: 1 1 0%;
+          width: 100%;
+          min-width: 0;
+          max-width: 100%;
         }
         /* 滚动按钮样式 - 根据标签栏背景色自动适配颜色，统一大小和padding */
         .uni-tabs-header-wrapper .uni-tabs-scroll-button:not(:disabled):not(.ant-btn-disabled):not([disabled]),
@@ -2456,87 +2386,17 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
         .uni-tabs-header-wrapper .uni-tabs-scroll-button.ant-btn-text:not(:disabled):not(.ant-btn-disabled):not([disabled]):hover .anticon {
           color: var(--ant-colorPrimaryHover) !important;
         }
-        /* 按钮容器样式 - 高度与按钮一致，宽度等于按钮宽度 */
+        /* 全屏按钮共用容器基类（已去掉左右滚动箭头） */
         .uni-tabs-scroll-button-wrapper {
           display: flex;
           align-items: center;
           justify-content: center;
-          width: 24px; /* 按钮宽度 24px，容器宽度也设置为 24px */
-          height: 40px; /* 与按钮高度一致 */
           padding-bottom: 0 !important;
           padding-top: 0 !important;
           border-bottom: none !important;
           position: relative;
-          overflow: visible; /* 确保分割线可以显示 */
-          flex-shrink: 0; /* 防止被压缩 */
-        }
-        /* 左按钮容器 - 右侧分割线 */
-        .uni-tabs-scroll-button-left {
-          margin-right: 0;
-          position: relative;
-          z-index: 2;
-        }
-        /* 左按钮右侧分割线 - 根据标签栏背景色自动适配 */
-        .uni-tabs-scroll-button-wrapper:has(.uni-tabs-scroll-button-left)::after {
-          content: '';
-          position: absolute;
-          right: 0;
-          top: -1px;
-          bottom: 0; /* 确保分割线到底部 */
-          width: 1px;
-          background: ${tabsTextColor === '#ffffff' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.06)'} !important;
-          z-index: 1;
-          opacity: 1 !important;
-        }
-        /* 左侧阴影 - 显示在左按钮右侧，当可以向左滚动时显示，根据标签栏背景色自动适配 */
-        .uni-tabs-header-wrapper.can-scroll-left::before {
-          content: '';
-          position: absolute;
-          left: 24px; /* 按钮宽度 24px，适配新按钮尺寸 */
-          top: 0;
-          bottom: 0; /* 与右侧阴影保持一致，确保对称 */
-          width: 20px;
-          background: linear-gradient(to right, ${tabsTextColor === '#ffffff' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)'}, transparent) !important;
-          pointer-events: none;
-          z-index: 1; /* 与右侧阴影一致，确保不遮挡标签文字 */
-        }
-        /* 右按钮容器 - 左侧分割线（移除右侧分割线避免重复） */
-        .uni-tabs-scroll-button-right {
-          margin-left: 0;
-          position: relative;
-          z-index: 2;
-        }
-        /* 右按钮左侧分割线 - 根据标签栏背景色自动适配 */
-        .uni-tabs-scroll-button-wrapper:has(.uni-tabs-scroll-button-right)::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: -1px;
-          bottom: 0; /* 确保分割线到底部 */
-          width: 1px;
-          background: ${tabsTextColor === '#ffffff' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.06)'} !important;
-          z-index: 1;
-          opacity: 1 !important;
-        }
-        /* 右侧阴影 - 显示在小箭头按钮左侧，固定位置不随滚动移动，根据标签栏背景色自动适配 */
-        .uni-tabs-header-wrapper.can-scroll-right::after {
-          content: '';
-          position: absolute;
-          right: 24px; /* 按钮宽度 24px，适配新按钮尺寸 */
-          top: 0;
-          bottom: 0;
-          width: 20px;
-          background: linear-gradient(to left, ${tabsTextColor === '#ffffff' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.06)'}, transparent);
-          pointer-events: none;
-          z-index: 1;
-        }
-        /* 如果有全屏按钮且没有右按钮，右侧阴影直接在全屏按钮左侧 */
-        .uni-tabs-header-wrapper.can-scroll-right:has(.uni-tabs-fullscreen-button-wrapper):not(:has(.uni-tabs-scroll-button-right))::after {
-          right: 40px; /* 全屏按钮 40px */
-        }
-        /* 如果有全屏按钮且有右按钮，右侧阴影需要向右偏移 */
-        .uni-tabs-header-wrapper.can-scroll-right:has(.uni-tabs-fullscreen-button-wrapper):has(.uni-tabs-scroll-button-right)::after {
-          right: 64px; /* 右按钮 24px + 全屏按钮 40px */
+          overflow: visible;
+          flex-shrink: 0;
         }
         /* 全屏按钮容器：绝对贴右，不参与标签行伸缩，永不挤出视口 */
         .uni-tabs-fullscreen-button-wrapper {
@@ -2596,7 +2456,7 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
         .uni-tabs-header-wrapper .uni-tabs-fullscreen-button.ant-btn-text:hover .anticon {
           color: ${tabsTextColor === '#ffffff' ? 'rgba(255, 255, 255, 1)' : 'var(--ant-colorPrimaryHover)'} !important;
         }
-        /* 标签栏容器：flex 可收缩，避免标签总宽把全屏按钮挤出视口；横向滚动交给 nav-wrap */
+        /* 标签栏容器：在 editable-host 内占满可收缩宽度；溢出由 rc-tabs「更多」下拉承接 */
         .uni-tabs-container {
           flex: 1 1 0%;
           min-width: 0;
@@ -2616,6 +2476,13 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
         .uni-tabs-container .ant-tabs-nav-wrap {
           flex: 1 1 0% !important;
           min-width: 0 !important;
+          overflow: hidden !important;
+        }
+        .uni-tabs-container .ant-tabs-nav-operations {
+          flex-shrink: 0 !important;
+          align-self: stretch !important;
+          height: 40px !important;
+          box-shadow: none !important;
         }
         /* 强制隐藏 tabs nav 的滚动条 */
         .uni-tabs-container .ant-tabs-nav::-webkit-scrollbar {
@@ -2624,8 +2491,7 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
           height: 0 !important;
         }
         .uni-tabs-container .ant-tabs-nav {
-          overflow-x: auto;
-          overflow-y: visible !important;
+          overflow: visible !important;
           padding-bottom: 0 !important;
           margin-bottom: 0 !important;
           scrollbar-width: none !important; /* Firefox */
@@ -2638,18 +2504,47 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
         .uni-tabs-container .ant-tabs-tab {
           overflow: visible !important;
         }
-        /* 移除所有可能移动的阴影效果和分隔线 */
+        /* 「更多」下三角：与全屏同为 40×40；左侧框线与全屏左竖线同轨色 */
         .uni-tabs-container .ant-tabs-nav-more {
-          padding: 8px 0px 8px 8px !important;
-          box-shadow: none !important;
-          color: ${tabsTextColor === '#ffffff' ? 'rgba(255, 255, 255, 0.85)' : tabsTextColor} !important;
+          width: 40px !important;
+          min-width: 40px !important;
+          height: 40px !important;
+          margin: 0 !important;
+          padding: 13px !important;
+          box-sizing: border-box !important;
+          display: inline-flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          border: none !important;
+          border-radius: 0 !important;
+          background: transparent !important;
+          box-shadow: inset 1px 0 0 var(--uni-tabs-rail) !important;
+          color: ${tabsTextColor === '#ffffff' ? 'rgba(255, 255, 255, 0.85)' : token.colorPrimary} !important;
         }
-        /* 更多标签按钮图标颜色 - 根据标签栏背景色自动适配 */
         .uni-tabs-container .ant-tabs-nav-more .anticon {
-          color: ${tabsTextColor === '#ffffff' ? 'rgba(255, 255, 255, 0.85)' : tabsTextColor} !important;
+          color: ${tabsTextColor === '#ffffff' ? 'rgba(255, 255, 255, 0.85)' : token.colorPrimary} !important;
+          font-size: 14px !important;
         }
-        .uni-tabs-container .ant-tabs-nav-operations {
-          box-shadow: none !important;
+        .uni-tabs-container .ant-tabs-nav-more:hover,
+        .uni-tabs-container .ant-tabs-nav-more:hover .anticon {
+          color: ${tabsTextColor === '#ffffff' ? 'rgba(255, 255, 255, 1)' : 'var(--ant-colorPrimaryHover)'} !important;
+        }
+        /* 「更多」下拉挂在 body：隐藏页签装饰与自管关闭，只留标题 + antd menu-item-remove（对齐改造前） */
+        .ant-tabs-dropdown .uni-tab-outer-corner,
+        .ant-tabs-dropdown .uni-tabs-tab-close {
+          display: none !important;
+        }
+        .ant-tabs-dropdown .ant-tabs-dropdown-menu-item {
+          display: flex !important;
+          align-items: center !important;
+          justify-content: space-between !important;
+          gap: 8px;
+        }
+        .ant-tabs-dropdown .ant-tabs-dropdown-menu-item > span {
+          display: inline-flex !important;
+          align-items: center !important;
+          min-width: 0;
+          flex: 1 1 auto;
         }
         /* 移除 nav-operations 的伪元素分隔线 */
         .uni-tabs-container .ant-tabs-nav-operations::before,
@@ -2657,7 +2552,7 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
           display: none !important;
           box-shadow: none !important;
         }
-        /* 禁用 Ant Design 原生右侧阴影，使用自定义阴影适配小箭头按钮 */
+        /* 禁用 Ant Design 原生右侧阴影 */
         .uni-tabs-container .ant-tabs-nav-wrap::after {
           display: none !important;
         }
@@ -2773,10 +2668,7 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
         } as CSSProperties}
       >
         <div className="uni-tabs-header">
-          <div
-            className={`uni-tabs-header-wrapper ${canScrollLeft ? 'can-scroll-left' : ''} ${canScrollRight ? 'can-scroll-right' : ''}`}
-            ref={tabsNavRef}
-          >
+          <div className="uni-tabs-header-wrapper">
             {/* 全屏模式：最左侧主菜单入口 */}
             {isFullscreen && (
               <div className="uni-tabs-menu-button-wrapper">
@@ -2805,32 +2697,31 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
                 </Popover>
               </div>
             )}
-            {/* 左侧滚动箭头 - 仅在需要时显示 */}
-            {canScrollLeft && (
-              <div className="uni-tabs-scroll-button-wrapper">
-                <Button
-                  type="text"
-                  size="small"
-                  icon={<CaretLeftFilled />}
-                  onClick={() => scrollTabs('left')}
-                  disabled={!canScrollLeft}
-                  className="uni-tabs-scroll-button uni-tabs-scroll-button-left"
-                />
-              </div>
-            )}
             <div className="uni-tabs-editable-host">
               <Tabs
                 activeKey={tabsActiveKey}
                 onChange={handleTabChange}
                 type="editable-card"
                 hideAdd
-                // 关闭完全自管：不用 antd tab-remove（点叉会先 onChange 切邻页，短标题如「不良品类型」尤甚）
-                onEdit={() => undefined}
+                moreIcon={<CaretDownFilled />}
+                // 栏内关闭仍用自管钮（tab-remove 已 CSS 隐藏，避免 onChange 抢焦点）；
+                // closable 仍交给 antd，供「更多」下拉还原原文案行 + menu-item-remove
+                onEdit={(targetKey, action) => {
+                  if (action !== 'remove') return;
+                  if (typeof targetKey === 'string') {
+                    handleTabClose(targetKey);
+                    return;
+                  }
+                  if (typeof targetKey === 'number') {
+                    const tab = tabs[targetKey];
+                    if (tab?.key) handleTabClose(tab.key);
+                  }
+                }}
                 items={tabs.map((tab) => {
                   const canClose = Boolean(tab.closable && !tab.pinned);
                   return {
                   key: tab.key,
-                  closable: false,
+                  closable: canClose,
                   label: (
                     <>
                       <i className="uni-tab-outer-corner uni-tab-outer-corner--left" aria-hidden="true">
@@ -2917,20 +2808,7 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
                 className="uni-tabs-container"
               />
             </div>
-            {/* 右侧滚动箭头 - 仅在需要时显示 */}
-            {canScrollRight && (
-              <div className="uni-tabs-scroll-button-wrapper">
-                <Button
-                  type="text"
-                  size="small"
-                  icon={<CaretRightFilled />}
-                  onClick={() => scrollTabs('right')}
-                  disabled={!canScrollRight}
-                  className="uni-tabs-scroll-button uni-tabs-scroll-button-right"
-                />
-              </div>
-            )}
-            {/* 全屏按钮 */}
+            {/* 全屏按钮（溢出页签仅用 antd「更多」三点，不再使用左右滚动箭头） */}
             {onToggleFullscreen && (
               <div className="uni-tabs-scroll-button-wrapper uni-tabs-fullscreen-button-wrapper">
                 <Tooltip title={isFullscreen ? t('tabs.exitFullscreen') : t('tabs.fullscreen')} placement="left">
