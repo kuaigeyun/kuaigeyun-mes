@@ -168,12 +168,19 @@ class SalesContractService(AppBaseService[SalesContract]):
         )
 
     @staticmethod
-    def _line_release_amount(item: SalesContractItem, release_qty: Decimal) -> Decimal:
-        contract_qty = Decimal(str(item.contract_quantity or 0))
-        if contract_qty <= 0 or release_qty <= 0:
+    def _line_release_amount(
+        item: SalesContractItem, release_qty: Decimal, price_type: str
+    ) -> Decimal:
+        if release_qty <= 0:
             return Decimal("0")
-        total_amt = Decimal(str(item.total_amount or 0))
-        return quantize_business_amount(total_amt * release_qty / contract_qty)
+        from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
+
+        return stored_sales_line_amount(
+            release_qty,
+            item.unit_price or 0,
+            item.tax_rate or 0,
+            price_type,
+        )
 
     @staticmethod
     def _contract_goods_total(items: List[SalesContractItem]) -> Decimal:
@@ -381,6 +388,7 @@ class SalesContractService(AppBaseService[SalesContract]):
         contract_id: int,
         customer_id: Optional[int],
         items: List[SalesContractItemCreate],
+        price_type: str,
     ) -> None:
         from apps.kuaizhizao.utils.document_line_material_snapshot import (
             enrich_line_dicts_with_partner_snapshots,
@@ -396,6 +404,9 @@ class SalesContractService(AppBaseService[SalesContract]):
         )
         for it, row in zip(items, rows):
             spec = row.get("material_spec") if row.get("material_spec") else it.material_spec
+            line_amt = SalesContractService._line_release_amount(
+                it, Decimal(str(it.contract_quantity or 0)), price_type
+            )
             await SalesContractItem.create(
                 tenant_id=tenant_id,
                 contract_id=contract_id,
@@ -407,7 +418,7 @@ class SalesContractService(AppBaseService[SalesContract]):
                 contract_quantity=it.contract_quantity,
                 unit_price=it.unit_price,
                 tax_rate=it.tax_rate or Decimal("0"),
-                total_amount=it.total_amount,
+                total_amount=line_amt,
                 variant_attributes=it.variant_attributes,
                 delivery_date=it.delivery_date,
                 notes=it.notes,
@@ -415,12 +426,15 @@ class SalesContractService(AppBaseService[SalesContract]):
             )
 
     @staticmethod
-    def _sum_items(items: List[SalesContractItemCreate]) -> tuple[Decimal, Decimal]:
+    def _sum_items(
+        items: List[SalesContractItemCreate], price_type: str
+    ) -> tuple[Decimal, Decimal]:
         total_qty = Decimal("0")
         total_amt = Decimal("0")
         for it in items:
-            total_qty += Decimal(str(it.contract_quantity or 0))
-            total_amt += Decimal(str(it.total_amount or 0))
+            qty = Decimal(str(it.contract_quantity or 0))
+            total_qty += qty
+            total_amt += SalesContractService._line_release_amount(it, qty, price_type)
         return total_qty, total_amt
 
     @staticmethod
@@ -478,6 +492,7 @@ class SalesContractService(AppBaseService[SalesContract]):
         valid_from: Optional[date],
         valid_to: Optional[date],
         require_items_when_quantity: bool = True,
+        price_type: str = DEFAULT_SALES_PRICE_TYPE,
     ) -> tuple[List[SalesContractItemCreate], Decimal, Decimal]:
         """按录入明细模式校验并返回 (items, total_qty, net_header_amount_before_discount_apply)。
 
@@ -497,7 +512,7 @@ class SalesContractService(AppBaseService[SalesContract]):
             return [], Decimal("0"), amt
         if require_items_when_quantity and not item_list:
             raise ValidationError("合同明细不能为空")
-        total_qty, total_amt = self._sum_items(item_list)
+        total_qty, total_amt = self._sum_items(item_list, price_type)
         return item_list, total_qty, total_amt
 
     async def create_contract(
@@ -523,6 +538,7 @@ class SalesContractService(AppBaseService[SalesContract]):
             total_amount=getattr(data, "total_amount", None),
             valid_from=data.valid_from or data.contract_date,
             valid_to=data.valid_to,
+            price_type=data.price_type or DEFAULT_SALES_PRICE_TYPE,
         )
         data = data.model_copy(
             update={
@@ -624,7 +640,11 @@ class SalesContractService(AppBaseService[SalesContract]):
                     contract.quotation_code = q.quotation_code
                     await contract.save(update_fields=["quotation_code"])
             await self._persist_contract_items(
-                tenant_id, contract.id, data.customer_id, list(data.items)
+                tenant_id,
+                contract.id,
+                data.customer_id,
+                list(data.items),
+                data.price_type or DEFAULT_SALES_PRICE_TYPE,
             )
             contract.root_contract_id = contract.id
             await contract.save(update_fields=["root_contract_id"])
@@ -947,10 +967,15 @@ class SalesContractService(AppBaseService[SalesContract]):
                     total_amount=None,
                     valid_from=contract.valid_from or contract.contract_date,
                     valid_to=contract.valid_to,
+                    price_type=getattr(contract, "price_type", None) or DEFAULT_SALES_PRICE_TYPE,
                 )
                 await SalesContractItem.filter(tenant_id=tenant_id, contract_id=contract_id).delete()
                 await self._persist_contract_items(
-                    tenant_id, contract_id, contract.customer_id, list(item_list)
+                    tenant_id,
+                    contract_id,
+                    contract.customer_id,
+                    list(item_list),
+                    getattr(contract, "price_type", None) or DEFAULT_SALES_PRICE_TYPE,
                 )
                 await self._refresh_contract_totals(
                     tenant_id,
@@ -1624,6 +1649,7 @@ class SalesContractService(AppBaseService[SalesContract]):
         items: List[SalesContractItem],
         selected_item_ids: Optional[List[int]] = None,
         release_lines: Optional[List[SalesContractReleaseLine]] = None,
+        price_type: str = DEFAULT_SALES_PRICE_TYPE,
     ) -> tuple[List[tuple[SalesContractItem, Decimal]], dict[int, Decimal], Decimal, Decimal]:
         by_id = {int(it.id): it for it in items}
         plan: List[tuple[SalesContractItem, Decimal]] = []
@@ -1655,7 +1681,9 @@ class SalesContractService(AppBaseService[SalesContract]):
             raise BusinessLogicError("无可释放的合同明细")
         item_qty_map = {int(it.id): qty for it, qty in plan}
         order_qty = sum(qty for _, qty in plan)
-        order_amt = sum(self._line_release_amount(it, qty) for it, qty in plan)
+        order_amt = sum(
+            self._line_release_amount(it, qty, price_type) for it, qty in plan
+        )
         return plan, item_qty_map, order_qty, order_amt
 
     async def _sales_order_backfill_relation_exists(
@@ -1919,7 +1947,10 @@ class SalesContractService(AppBaseService[SalesContract]):
         if not all_items:
             raise BusinessLogicError("合同无明细")
         plan, _item_qty_map, order_qty, order_amt = self._resolve_release_plan(
-            all_items, selected_item_ids=selected_item_ids, release_lines=release_lines
+            all_items,
+            selected_item_ids=selected_item_ids,
+            release_lines=release_lines,
+            price_type=contract.price_type or DEFAULT_SALES_PRICE_TYPE,
         )
         await self._validate_release_capacity(
             contract, order_qty, order_amt, _item_qty_map, all_items=all_items
@@ -1939,7 +1970,9 @@ class SalesContractService(AppBaseService[SalesContract]):
                 unit_price=it.unit_price,
                 tax_rate=it.tax_rate or Decimal("0"),
                 variant_attributes=it.variant_attributes,
-                item_amount=self._line_release_amount(it, qty),
+                item_amount=self._line_release_amount(
+                    it, qty, contract.price_type or DEFAULT_SALES_PRICE_TYPE
+                ),
                 notes=it.notes,
             )
             for it, qty in plan
@@ -1994,6 +2027,7 @@ class SalesContractService(AppBaseService[SalesContract]):
             all_items,
             selected_item_ids=selected_item_ids,
             release_lines=release_lines,
+            price_type=contract.price_type or DEFAULT_SALES_PRICE_TYPE,
         )
         from apps.kuaizhizao.services.sales_order_service import SalesOrderService
         from apps.kuaizhizao.services.sales_order_terms_service import SalesOrderTermsService
@@ -2454,6 +2488,7 @@ class SalesContractService(AppBaseService[SalesContract]):
             all_items,
             selected_item_ids=selected_item_ids,
             release_lines=release_lines,
+            price_type=contract.price_type or DEFAULT_SALES_PRICE_TYPE,
         )
         await self._validate_release_capacity(
             contract, order_qty, order_amt, item_qty_map, all_items=all_items

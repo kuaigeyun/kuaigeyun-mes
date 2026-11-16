@@ -104,7 +104,10 @@ const LazyUniImport = lazy(() =>
   import('../../../../../components/uni-import').then((m) => ({ default: m.UniImport })),
 );
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
-import { buildDocumentLineDualQuantityFormColumns } from '../../../../../components/quantity-with-unit';
+import {
+  buildDocumentLineAuxQuantityDetailColumn,
+  buildDocumentLineDualQuantityFormColumns,
+} from '../../../../../components/quantity-with-unit';
 import {
   pickDocumentLineDualQuantityFields,
   resolveDocumentLineQuantityField,
@@ -291,7 +294,7 @@ type PurchaseReturnItemRow = PurchaseReturnItem & {
 
 const PURCHASE_RETURN_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_purchase_returns';
 
-const PR_DETAIL_ITEMS_MIN_WIDTH = 1000;
+const PR_DETAIL_ITEMS_MIN_WIDTH = 1120;
 
 const RETURN_REASON_VALUES = [
   'QUALITY_ISSUE',
@@ -2581,6 +2584,7 @@ const PurchaseReturnsPage: React.FC = () => {
       { title: t('app.kuaizhizao.purchaseReturn.import.materialCode'), dataIndex: 'material_code', width: 120, ellipsis: true },
       { title: t('app.kuaizhizao.shipmentNotice.import.materialName'), dataIndex: 'material_name', width: 150, ellipsis: true },
       { title: t('app.kuaizhizao.purchaseReturn.returnQuantity'), dataIndex: 'return_quantity', width: 100, align: 'right' as const , render: formatQuantity },
+      buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
       {
         title: t('app.kuaizhizao.purchaseReturn.unitPrice'),
         dataIndex: 'unit_price',

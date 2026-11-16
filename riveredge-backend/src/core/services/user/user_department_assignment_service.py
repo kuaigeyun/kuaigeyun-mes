@@ -100,7 +100,7 @@ class UserDepartmentAssignmentService:
 
     @staticmethod
     async def list_users_in_departments(tenant_id: int, department_ids: List[int]) -> List[int]:
-        """任职表或主 FK 归属上述任一部门的用户 id。"""
+        """任职表或主 FK 归属上述任一部门的有效用户 id（未删除且启用）。"""
         dept_ids = [int(d) for d in department_ids if d is not None and int(d) > 0]
         if not dept_ids:
             return []
@@ -108,6 +108,20 @@ class UserDepartmentAssignmentService:
             tenant_id=tenant_id,
             department_id__in=dept_ids,
         ).values_list("user_id", flat=True)
+        assigned_ids = [
+            int(uid) for uid in assigned if uid is not None and int(uid) > 0
+        ]
+        live_assigned: List[int] = []
+        if assigned_ids:
+            live_assigned = [
+                int(uid)
+                for uid in await User.filter(
+                    tenant_id=tenant_id,
+                    id__in=assigned_ids,
+                    deleted_at__isnull=True,
+                    is_active=True,
+                ).values_list("id", flat=True)
+            ]
         primary = await User.filter(
             tenant_id=tenant_id,
             department_id__in=dept_ids,
@@ -116,7 +130,7 @@ class UserDepartmentAssignmentService:
         ).values_list("id", flat=True)
         seen: Set[int] = set()
         out: List[int] = []
-        for raw in list(assigned) + list(primary):
+        for raw in list(live_assigned) + list(primary):
             if raw is None:
                 continue
             uid = int(raw)

@@ -62,7 +62,10 @@ const LazyUniImport = lazy(() =>
   import('../../../../../components/uni-import').then((m) => ({ default: m.UniImport })),
 );
 import type { Material } from '../../../../master-data/types/material';
-import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
+import {
+  buildDocumentLineAuxQuantityDetailColumn,
+  buildDocumentLineDualQuantityPairColumns,
+} from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { DocumentAmountSummaryWatch } from '../../../components/document-amount-summary/DocumentAmountSummary';
 import { computeSimpleDocumentLineTotal } from '../../../utils/documentLineAmounts';
@@ -2585,6 +2588,7 @@ const ShipmentNoticesPage: React.FC = () => {
                   { title: t('app.kuaizhizao.salesOrder.materialName'), dataIndex: 'material_name', width: 150 },
                   { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
                   { title: t('common.quantity'), dataIndex: 'notice_quantity', width: 90, align: 'right', render: formatQuantity },
+                  buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
                   {
                     title: t(
                       'app.kuaizhizao.salesOrder.unitPrice',

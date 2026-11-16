@@ -401,6 +401,7 @@ async def _resolve_wo_op_assignment_for_create(
     assigned_station_id: Optional[int] = None,
     assigned_station_name: Optional[str] = None,
     assigned_equipment_id: Optional[int] = None,
+    assigned_equipment_ids: Any = None,
     assigned_equipment_name: Optional[str] = None,
     route_step: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
@@ -441,13 +442,18 @@ async def _resolve_wo_op_assignment_for_create(
         step.get("stationIds"),
         getattr(operation, "default_station_ids", None),
     )
-    equipment_id = _first_positive_int(
-        assigned_equipment_id,
-        step.get("assigned_equipment_id"),
-        step.get("assignedEquipmentId"),
-        step.get("equipment_ids"),
-        step.get("equipmentIds"),
-        getattr(operation, "default_equipment_ids", None),
+    equipment_ids = _parse_assigned_equipment_ids(assigned_equipment_ids, assigned_equipment_id)
+    if not equipment_ids:
+        equipment_ids = _parse_assigned_equipment_ids(
+            step.get("equipment_ids") or step.get("equipmentIds"),
+            step.get("assigned_equipment_id") or step.get("assignedEquipmentId"),
+        )
+    if not equipment_ids:
+        equipment_ids = _parse_assigned_equipment_ids(
+            getattr(operation, "default_equipment_ids", None)
+        )
+    resolved_equipment_ids, equipment_id, resolved_equipment_name = (
+        await _resolve_assigned_equipment_fields(tenant_id, equipment_ids)
     )
 
     team_name = (str(assigned_team_name).strip() if assigned_team_name else None) or None
@@ -466,11 +472,8 @@ async def _resolve_wo_op_assignment_for_create(
             tenant_id=tenant_id, id=station_id, deleted_at__isnull=True
         )
         station_name = station.name if station else None
-    if equipment_id and not equipment_name:
-        equipment = await Equipment.get_or_none(
-            tenant_id=tenant_id, id=equipment_id, deleted_at__isnull=True
-        )
-        equipment_name = equipment.name if equipment else None
+    if not equipment_name:
+        equipment_name = resolved_equipment_name
 
     return {
         "assigned_worker_ids": resolved_ids,
@@ -480,6 +483,7 @@ async def _resolve_wo_op_assignment_for_create(
         "assigned_team_name": team_name,
         "assigned_station_id": station_id,
         "assigned_station_name": station_name,
+        "assigned_equipment_ids": resolved_equipment_ids,
         "assigned_equipment_id": equipment_id,
         "assigned_equipment_name": equipment_name,
     }
@@ -1211,6 +1215,28 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             if op.default_work_center_ids: all_work_center_ids.update(op.default_work_center_ids)
             if hasattr(op, "default_station_ids") and op.default_station_ids: all_station_ids.update(op.default_station_ids)
             if op.default_equipment_ids: all_eq_ids.update(op.default_equipment_ids)
+        for pending in operation_list:
+            extra = pending.get("extra_data") if isinstance(pending.get("extra_data"), dict) else {}
+            all_user_ids.update(
+                _parse_assigned_worker_ids(
+                    extra.get("operator_ids")
+                    or extra.get("operatorIds")
+                    or extra.get("assigned_worker_ids"),
+                    extra.get("assigned_worker_id"),
+                )
+            )
+            all_eq_ids.update(
+                _parse_assigned_equipment_ids(
+                    extra.get("equipment_ids") or extra.get("equipmentIds"),
+                    extra.get("assigned_equipment_id"),
+                )
+            )
+            team_id = _first_positive_int(
+                extra.get("assigned_team_id"),
+                extra.get("team_ids") or extra.get("teamIds"),
+            )
+            if team_id:
+                all_team_ids.add(team_id)
 
         user_names = {u.id: (u.full_name or u.username) for u in await User.filter(id__in=list(all_user_ids)).all()} if all_user_ids else {}
         team_names = {t.id: t.name for t in await WorkGroup.filter(id__in=list(all_team_ids)).all()} if all_team_ids else {}
@@ -1279,8 +1305,24 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             assigned_station_id = extra_data.get("assigned_station_id") or (getattr(operation, "default_station_ids", [])[0] if getattr(operation, "default_station_ids", None) else None)
             assigned_station_name = extra_data.get("assigned_station_name") or station_names.get(assigned_station_id)
 
-            assigned_equipment_id = extra_data.get("assigned_equipment_id") or (operation.default_equipment_ids[0] if operation.default_equipment_ids else None)
-            assigned_equipment_name = extra_data.get("assigned_equipment_name") or eq_names.get(assigned_equipment_id)
+            assigned_equipment_ids = _parse_assigned_equipment_ids(
+                extra_data.get("equipment_ids") or extra_data.get("equipmentIds"),
+                extra_data.get("assigned_equipment_id"),
+            )
+            if not assigned_equipment_ids and operation.default_equipment_ids:
+                assigned_equipment_ids = _parse_assigned_equipment_ids(
+                    operation.default_equipment_ids
+                )
+            assigned_equipment_id = assigned_equipment_ids[0] if assigned_equipment_ids else None
+            assigned_equipment_name = extra_data.get("assigned_equipment_name") or (
+                "、".join(
+                    str(eq_names[eid])
+                    for eid in assigned_equipment_ids
+                    if eid in eq_names and eq_names[eid]
+                )
+                if assigned_equipment_ids
+                else None
+            ) or eq_names.get(assigned_equipment_id)
 
             standard_time = extra_data.get("standard_time")
             setup_time = extra_data.get("setup_time")
@@ -1302,11 +1344,6 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             if outsource_meta["outsource_kind"] != "none":
                 assigned_station_id = None
                 assigned_station_name = None
-                assigned_worker_ids = []
-                assigned_worker_id = None
-                assigned_worker_name = None
-                assigned_equipment_id = None
-                assigned_equipment_name = None
 
             step_explicit = is_route_step_over_report_explicit(extra_data)
             step_t = parse_over_report_from_extra(extra_data)
@@ -1340,6 +1377,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 "assigned_team_name": assigned_team_name,
                 "assigned_station_id": assigned_station_id,
                 "assigned_station_name": assigned_station_name,
+                "assigned_equipment_ids": assigned_equipment_ids,
                 "assigned_equipment_id": assigned_equipment_id,
                 "assigned_equipment_name": assigned_equipment_name,
                 "reporting_type": reporting_type,
@@ -1425,6 +1463,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 assigned_team_name=row["assigned_team_name"],
                 assigned_station_id=row["assigned_station_id"],
                 assigned_station_name=row["assigned_station_name"],
+                assigned_equipment_ids=row.get("assigned_equipment_ids") or [],
                 assigned_equipment_id=row["assigned_equipment_id"],
                 assigned_equipment_name=row["assigned_equipment_name"],
                 planned_start_date=resolve_business_datetime(planned_start_date),
@@ -2217,6 +2256,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                             assigned_station_id=getattr(op_data, "assigned_station_id", None),
                             assigned_station_name=getattr(op_data, "assigned_station_name", None),
                             assigned_equipment_id=getattr(op_data, "assigned_equipment_id", None),
+                            assigned_equipment_ids=getattr(op_data, "assigned_equipment_ids", None),
                             assigned_equipment_name=getattr(op_data, "assigned_equipment_name", None),
                             route_step=route_step_by_op_id.get(int(operation.id)),
                         )
@@ -2261,6 +2301,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                             assigned_team_name=assignment["assigned_team_name"],
                             assigned_station_id=assignment["assigned_station_id"],
                             assigned_station_name=assignment["assigned_station_name"],
+                            assigned_equipment_ids=assignment.get("assigned_equipment_ids") or [],
                             assigned_equipment_id=assignment["assigned_equipment_id"],
                             assigned_equipment_name=assignment["assigned_equipment_name"],
                             planned_start_date=planned_start_date,
@@ -6965,6 +7006,51 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                         )
                         existing_op.over_report_mode = orm
                         existing_op.over_report_value = orv
+                    fs_assign = getattr(op_data, "model_fields_set", set()) or set()
+                    if fs_assign & {"assigned_worker_ids", "assigned_worker_id"}:
+                        if "assigned_worker_ids" in fs_assign:
+                            worker_ids = _parse_assigned_worker_ids(
+                                op_data.assigned_worker_ids, None
+                            )
+                        else:
+                            worker_ids = _parse_assigned_worker_ids(
+                                None, op_data.assigned_worker_id
+                            )
+                        resolved_ids, primary_id, joined_name = (
+                            await _resolve_assigned_worker_fields(tenant_id, worker_ids)
+                        )
+                        existing_op.assigned_worker_ids = resolved_ids
+                        existing_op.assigned_worker_id = primary_id
+                        existing_op.assigned_worker_name = joined_name
+                    if "assigned_team_id" in fs_assign:
+                        team_id = _first_positive_int(op_data.assigned_team_id)
+                        existing_op.assigned_team_id = team_id
+                        team_name = None
+                        if team_id:
+                            team = await WorkGroup.get_or_none(
+                                tenant_id=tenant_id,
+                                id=team_id,
+                                deleted_at__isnull=True,
+                            )
+                            team_name = team.name if team else None
+                        existing_op.assigned_team_name = team_name
+                    if fs_assign & {"assigned_equipment_ids", "assigned_equipment_id"}:
+                        if "assigned_equipment_ids" in fs_assign:
+                            equipment_ids = _parse_assigned_equipment_ids(
+                                op_data.assigned_equipment_ids, None
+                            )
+                        else:
+                            equipment_ids = _parse_assigned_equipment_ids(
+                                None, op_data.assigned_equipment_id
+                            )
+                        resolved_eq_ids, primary_eq_id, eq_name = (
+                            await _resolve_assigned_equipment_fields(
+                                tenant_id, equipment_ids
+                            )
+                        )
+                        existing_op.assigned_equipment_ids = resolved_eq_ids
+                        existing_op.assigned_equipment_id = primary_eq_id
+                        existing_op.assigned_equipment_name = eq_name
                     existing_op.updated_by = updated_by
                     existing_op.updated_by_name = user_info["name"]
                     await existing_op.save()
@@ -7017,6 +7103,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                         assigned_station_id=getattr(op_data, "assigned_station_id", None),
                         assigned_station_name=getattr(op_data, "assigned_station_name", None),
                         assigned_equipment_id=getattr(op_data, "assigned_equipment_id", None),
+                        assigned_equipment_ids=getattr(op_data, "assigned_equipment_ids", None),
                         assigned_equipment_name=getattr(op_data, "assigned_equipment_name", None),
                     )
                     new_op = await WorkOrderOperation.create(
@@ -7039,6 +7126,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                         assigned_team_name=assignment["assigned_team_name"],
                         assigned_station_id=assignment["assigned_station_id"],
                         assigned_station_name=assignment["assigned_station_name"],
+                        assigned_equipment_ids=assignment.get("assigned_equipment_ids") or [],
                         assigned_equipment_id=assignment["assigned_equipment_id"],
                         assigned_equipment_name=assignment["assigned_equipment_name"],
                         planned_start_date=(

@@ -32,6 +32,7 @@ import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import { formatDateTime, formatQuantity, todaySiteDateString } from '../../../../../utils/format';
+import { buildDocumentLineAuxQuantityDetailColumn } from '../../../../../components/quantity-with-unit';
 import { buildDocumentDetailSerialReadonlyColumn } from '../../../components/documentDetailSerialNumberColumn';
 import { fetchAllListItems } from '../../../../../utils/fetchAllListPages';
 import {
@@ -884,6 +885,7 @@ const MaterialReturnsPage: React.FC = () => {
             align: 'right' as const,
             render: formatQuantity,
           },
+          buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
           { title: t('common.status'), dataIndex: 'status', width: 80 },
         ],
         trackingFlags,

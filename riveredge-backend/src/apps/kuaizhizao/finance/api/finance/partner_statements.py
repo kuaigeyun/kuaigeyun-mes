@@ -79,11 +79,14 @@ async def preview_partner_statement(
     partner_type: str = Query(..., description="Customer、Supplier 或 Outsource"),
     start_date: date = Query(...),
     end_date: date = Query(...),
+    amount_basis: str = Query("tax_inclusive", description="tax_inclusive 或 tax_exclusive"),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:partner-statement:read")),
     tenant_id: int = Depends(get_current_tenant),
 ):
     try:
-        data = await service.preview_statement(tenant_id, partner_id, partner_type, start_date, end_date)
+        data = await service.preview_statement(
+            tenant_id, partner_id, partner_type, start_date, end_date, amount_basis
+        )
         return PartnerStatementPreviewResponse.model_validate(data)
     except (ValidationError, NotFoundError) as e:
         raise _http_exception_with_trace(400, str(e), "/partner-statements/preview", tenant_id)
@@ -124,6 +127,7 @@ async def create_partner_statement(
             end_date=data.end_date,
             line_amounts=[item.model_dump() for item in data.line_amounts] if data.line_amounts else None,
             ledger_posting_mode=str(data.ledger_posting_mode or "immediate"),
+            amount_basis=str(data.amount_basis or "tax_inclusive"),
         )
         return await _to_response(obj)
     except (ValidationError, NotFoundError, BusinessLogicError) as e:

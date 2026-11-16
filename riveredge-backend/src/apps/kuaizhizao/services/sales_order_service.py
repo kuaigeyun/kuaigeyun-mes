@@ -320,14 +320,11 @@ class SalesOrderService:
             line_amount=item_data.item_amount,
         )
         if not is_gift:
-            if item_data.item_amount is not None:
-                item_amt = item_data.item_amount
-            else:
-                from apps.kuaizhizao.utils.sales_price_amount import calc_sales_line_amounts
+            from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
 
-                pt = normalize_price_type(price_type)
-                excl_amt, _, incl_amt = calc_sales_line_amounts(req_qty, unit_pr, tax_r, pt)
-                item_amt = incl_amt if pt == "tax_inclusive" else excl_amt
+            item_amt = stored_sales_line_amount(
+                req_qty, unit_pr, tax_r, price_type, is_gift=False
+            )
             item_amt = money_fn(item_amt)
         SalesOrderService._validate_sales_item_non_negative(
             required_quantity=req_qty,
@@ -2196,28 +2193,13 @@ class SalesOrderService:
             )
 
             discount = Decimal(str(getattr(sales_order_data, "discount_amount", None) or 0))
-            # 仅调用方显式传入 total_amount 时才整单覆盖；省略（含旧默认 0）按明细汇总
-            provided_total = (
-                sales_order_data.total_amount
-                if "total_amount" in sales_order_data.model_fields_set
-                else None
-            )
-            target_total = (
-                Decimal(str(provided_total))
-                if provided_total is not None
-                else max(Decimal("0"), subtotal - discount)
-            )
-            target_total = self._money(target_total)
-            allocated_amounts = self._allocate_total_amount_with_proration(
-                source_amounts=[row["_item_amount"] for row in item_rows],
-                target_total=target_total,
-            )
-            total_amt = sum(allocated_amounts, Decimal("0"))
+            line_amounts = [row["_item_amount"] for row in item_rows]
+            total_amt = self._money(max(Decimal("0"), subtotal - discount))
             self._validate_sales_order_decimal_limits(
                 total_quantity=total_qty,
                 total_amount=total_amt,
             )
-            for amt in allocated_amounts:
+            for amt in line_amounts:
                 self._assert_decimal_fits(
                     amt,
                     max_digits=self._SO_AMOUNT_MAX_DIGITS,
@@ -2240,7 +2222,7 @@ class SalesOrderService:
                         remaining_quantity=row["remaining_quantity"],
                         unit_price=row["unit_price"],
                         tax_rate=row["tax_rate"],
-                        total_amount=allocated_amounts[idx],
+                        total_amount=line_amounts[idx],
                         delivery_date=row["delivery_date"],
                         delivery_status=row["delivery_status"],
                         variant_attributes=row["variant_attributes"],
@@ -3549,27 +3531,13 @@ class SalesOrderService:
                     lines=item_rows,
                 )
                 discount = Decimal(str(getattr(sales_order_data, "discount_amount", None) or 0))
-                provided_total = (
-                    sales_order_data.total_amount
-                    if "total_amount" in sales_order_data.model_fields_set
-                    else None
-                )
-                target_total = (
-                    Decimal(str(provided_total))
-                    if provided_total is not None
-                    else max(Decimal("0"), subtotal - discount)
-                )
-                target_total = self._money(target_total)
-                allocated_amounts = self._allocate_total_amount_with_proration(
-                    source_amounts=[row["_item_amount"] for row in item_rows],
-                    target_total=target_total,
-                )
-                total_amt = sum(allocated_amounts, Decimal("0"))
+                line_amounts = [row["_item_amount"] for row in item_rows]
+                total_amt = self._money(max(Decimal("0"), subtotal - discount))
                 self._validate_sales_order_decimal_limits(
                     total_quantity=total_qty,
                     total_amount=total_amt,
                 )
-                for amt in allocated_amounts:
+                for amt in line_amounts:
                     self._assert_decimal_fits(
                         amt,
                         max_digits=self._SO_AMOUNT_MAX_DIGITS,
@@ -3592,7 +3560,7 @@ class SalesOrderService:
                             remaining_quantity=row["remaining_quantity"],
                             unit_price=row["unit_price"],
                             tax_rate=row["tax_rate"],
-                            total_amount=allocated_amounts[idx],
+                            total_amount=line_amounts[idx],
                             delivery_date=row["delivery_date"],
                             delivery_status=row["delivery_status"],
                             variant_attributes=row["variant_attributes"],
@@ -4732,9 +4700,15 @@ class SalesOrderService:
             if mid > 0:
                 remaining_cursor[mid] = remain - qty
             unit_price = Decimal(str(it.unit_price or 0))
-            from apps.kuaizhizao.utils.document_amount_write import line_total_qty_unit_price
+            from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
 
-            item_amount = line_total_qty_unit_price(qty, unit_price)
+            item_amount = stored_sales_line_amount(
+                qty,
+                unit_price,
+                getattr(it, "tax_rate", 0) or 0,
+                getattr(order, "price_type", None),
+                is_gift=bool(getattr(it, "is_gift", False)),
+            )
             total_qty += qty
             total_amt += item_amount
             material_code, material_name = self._resolve_item_material_display(it, material_fallback)

@@ -39,6 +39,7 @@ import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import {
   partnerStatementService,
   PartnerStatement,
+  PartnerStatementAmountBasis,
   PartnerStatementLine,
   PartnerStatementPreview,
 } from '../../../services/finance/partnerStatement';
@@ -116,6 +117,7 @@ const PartnerStatementsPage: React.FC = () => {
   const [partnerOptions, setPartnerOptions] = useState<{ label: string; value: number }[]>([]);
   const [createForm] = ProForm.useForm();
   const [ledgerPostingMode, setLedgerPostingMode] = useState<'immediate' | 'by_invoice'>('immediate');
+  const [amountBasis, setAmountBasis] = useState<PartnerStatementAmountBasis>('tax_inclusive');
   const { message: messageApi } = App.useApp();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -358,9 +360,10 @@ const PartnerStatementsPage: React.FC = () => {
     setDateRange([month.startOf('month'), month.endOf('month')]);
     createForm.resetFields();
     setLedgerPostingMode('immediate');
+    setAmountBasis('tax_inclusive');
   };
 
-  const handlePreview = async () => {
+  const handlePreview = async (basis: PartnerStatementAmountBasis = amountBasis) => {
     if (!partnerId) {
       messageApi.warning(t(`${PS}.selectPartner`));
       return;
@@ -373,6 +376,7 @@ const PartnerStatementsPage: React.FC = () => {
         partner_type: partnerType,
         start_date: periodRange.start.format('YYYY-MM-DD'),
         end_date: periodRange.end.format('YYYY-MM-DD'),
+        amount_basis: basis,
       });
       setPreview(data);
       const recalc = recalcPartnerStatementLines(data.summary.opening_balance, data.lines || []);
@@ -416,6 +420,7 @@ const PartnerStatementsPage: React.FC = () => {
         attachments: normalizeDocumentAttachments(createForm.getFieldValue('attachments')),
         line_amounts: buildLineAmountPayload(selectedLines),
         ledger_posting_mode: ledgerPostingMode,
+        amount_basis: amountBasis,
       });
       messageApi.success(t(`${PS}.generateSuccess`));
       setCreateOpen(false);
@@ -909,6 +914,27 @@ const PartnerStatementsPage: React.FC = () => {
             />
             <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0, fontSize: 12 }}>
               {t(`${PS}.ledgerPostingModeHint`)}
+            </Typography.Paragraph>
+          </div>
+          <div>
+            <Typography.Text>{t(`${PS}.amountBasis`)}</Typography.Text>
+            <Radio.Group
+              style={{ marginTop: 8 }}
+              value={amountBasis}
+              onChange={(e) => {
+                const next = e.target.value as PartnerStatementAmountBasis;
+                setAmountBasis(next);
+                if (partnerId && preview) {
+                  void handlePreview(next);
+                }
+              }}
+              options={[
+                { label: t(`${PS}.amountBasis.taxInclusive`), value: 'tax_inclusive' },
+                { label: t(`${PS}.amountBasis.taxExclusive`), value: 'tax_exclusive' },
+              ]}
+            />
+            <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0, fontSize: 12 }}>
+              {t(`${PS}.amountBasisHint`)}
             </Typography.Paragraph>
           </div>
 

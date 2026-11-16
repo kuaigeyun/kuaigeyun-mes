@@ -571,6 +571,13 @@ const PartnerStatementDetailPage: React.FC = () => {
     data?.ledger_posting_mode === 'by_invoice'
       ? t(`${PS}.ledgerPostingMode.byInvoice`)
       : t(`${PS}.ledgerPostingMode.immediate`);
+  const amountBasis = data?.transaction_details?.amount_basis;
+  const amountBasisLabel =
+    amountBasis === 'tax_exclusive'
+      ? t(`${PS}.amountBasis.taxExclusive`)
+      : amountBasis === 'tax_inclusive'
+        ? t(`${PS}.amountBasis.taxInclusive`)
+        : null;
 
   const pageActions = data ? (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyItems: 'center', justifyContent: 'space-between', width: '100%' }}>
@@ -682,6 +689,9 @@ const PartnerStatementDetailPage: React.FC = () => {
                 : t(`${PS}.partnerType.supplier`)}
             </Descriptions.Item>
             <Descriptions.Item label={t(`${PS}.ledgerPostingMode`)}>{ledgerModeLabel}</Descriptions.Item>
+            {amountBasisLabel ? (
+              <Descriptions.Item label={t(`${PS}.amountBasis`)}>{amountBasisLabel}</Descriptions.Item>
+            ) : null}
             {data.ledger_posted_at ? (
               <Descriptions.Item label={t(`${PS}.detail.ledgerPostedAt`)}>
                 {formatDateTime(data.ledger_posted_at, 'YYYY-MM-DD HH:mm')}

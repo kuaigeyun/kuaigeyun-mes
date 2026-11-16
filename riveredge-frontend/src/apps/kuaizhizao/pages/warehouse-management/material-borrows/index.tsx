@@ -60,7 +60,10 @@ import {
 import OutboundHubEditModal from '../outbound/OutboundHubEditModal';
 import { isOutboundEditable, type OutboundHubOrder } from '../outbound/outboundHubTypes';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
-import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
+import {
+  buildDocumentLineAuxQuantityDetailColumn,
+  buildDocumentLineDualQuantityPairColumns,
+} from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
@@ -1130,6 +1133,7 @@ const MaterialBorrowsPage: React.FC = () => {
                       width: 100,
                       align: 'right',
                     },
+                    buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
                     {
                       title: t('app.kuaizhizao.materialBorrow.col.returnedQty'),
                       dataIndex: 'returned_quantity',

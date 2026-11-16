@@ -171,7 +171,10 @@ import {
   loadSupplierFormReferenceList,
 } from '../../../../../utils/documentFormReferenceLoad';
 import { formatBusinessDateOnly, formatDateTime, formatDateBySiteSetting, formatNumber, formatQuantity, formatCurrencyAmount, formatPrice } from '../../../../../utils/format';
-import { QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
+import {
+  buildDocumentLineAuxQuantityDetailColumn,
+  QuantityWithUnitDisplay,
+} from '../../../../../components/quantity-with-unit';
 import { extractProTableSort } from '../../../../../utils/tableQueryKey';
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
@@ -1780,6 +1783,7 @@ const PurchaseInquiriesPage: React.FC = () => {
       { title: t('app.kuaizhizao.purchaseInquiry.colMaterialCode'), dataIndex: 'material_code', width: 120 },
       { title: t('app.kuaizhizao.purchaseInquiry.colMaterialName'), dataIndex: 'material_name' },
       { title: t('common.quantity'), dataIndex: 'quantity', width: 90, render: formatQuantity },
+      buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
       { title: t('common.unit'), dataIndex: 'unit', width: 60 },
       { title: t('app.kuaizhizao.purchaseInquiry.requiredDate'), dataIndex: 'required_date', width: 110, render: (v: string) => (v ? formatDateBySiteSetting(v) : '-') },
     ],

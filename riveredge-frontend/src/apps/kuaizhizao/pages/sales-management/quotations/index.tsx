@@ -64,7 +64,10 @@ import {
   prefetchMaterialsForUnitSelect,
   registerMaterialsForUnitSelect,
 } from '../../../../../components/material-unit-select';
-import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
+import {
+  buildDocumentLineAuxQuantityDetailColumn,
+  buildDocumentLineDualQuantityPairColumns,
+} from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { DictionarySelect } from '../../../../../components/dictionary-select';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
@@ -331,7 +334,7 @@ function toApiDateString(v: unknown): string | undefined {
 }
 
 /** 报价明细表最小横向滚动宽度（避免列换行，以横向滚动为主） */
-const QUOTATION_DETAIL_ITEMS_SCROLL_X = 1060;
+const QUOTATION_DETAIL_ITEMS_SCROLL_X = 1180;
 
 /** 报价单详情内打开下游销售订单时：二层抽屉宽度（zIndex 见组件内 token.zIndexPopupBase + 50） */
 /** 列表树形行（antd Table children） */
@@ -4910,6 +4913,7 @@ const QuotationsPage: React.FC = () => {
                           render: (v: string) => <MaterialUnitLabel value={v} />,
                         },
                         { title: t('app.kuaizhizao.quotation.form.quoteQuantity'), dataIndex: 'quote_quantity', width: 100, ...QUOTATION_DETAIL_NUM_COL },
+                        buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
                         {
                           title: t('app.kuaizhizao.salesOrder.unitPrice', currencyVars),
                           dataIndex: 'unit_price',

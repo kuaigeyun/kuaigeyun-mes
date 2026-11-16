@@ -227,6 +227,8 @@ class FinanceSettlementSourceQuery:
         supplier_id: int,
         start_date: date,
         end_date: date,
+        *,
+        tax_inclusive: bool = True,
     ) -> List[Dict[str, Any]]:
         lines: List[Dict[str, Any]] = []
 
@@ -247,8 +249,14 @@ class FinanceSettlementSourceQuery:
                 continue
             if int(p.id) in posted_rc:
                 continue
-            amt = _q_money(p.total_amount)
-            if amt <= 0:
+            # total_amount=未税合计，tax_amount=税额，net_amount=价税合计。对账口径只取已保存字段。
+            excl = _q_money(p.total_amount)
+            tax = _q_money(p.tax_amount)
+            incl = _q_money(p.net_amount)
+            if incl <= 0:
+                incl = excl
+            active = incl if tax_inclusive else excl
+            if active <= 0:
                 continue
             lines.append(
                 _settlement_line(
@@ -256,13 +264,16 @@ class FinanceSettlementSourceQuery:
                     doc_type="采购入库",
                     doc_code=p.receipt_code,
                     doc_id=int(p.id),
-                    amount=amt,
+                    amount=active,
                     finance_source_type=PAYABLE_SOURCE_PURCHASE_RECEIPT,
                     is_credit=False,
                     summary=f"采购入库 {p.receipt_code}",
                     extra={
                         "inbound_detail_doc_type": "purchase_receipt",
                         "inbound_detail_doc_id": int(p.id),
+                        "amount_excluding_tax": float(excl),
+                        "tax_amount": float(tax),
+                        "amount_including_tax": float(incl),
                     },
                 )
             )
@@ -432,13 +443,20 @@ class FinanceSettlementSourceQuery:
         return _q_money(total)
 
     async def sum_supplier_unposted_debits_before(
-        self, tenant_id: int, supplier_id: int, before_date: date
+        self,
+        tenant_id: int,
+        supplier_id: int,
+        before_date: date,
+        *,
+        tax_inclusive: bool = True,
     ) -> Decimal:
         start = date(1970, 1, 1)
         end = before_date.fromordinal(before_date.toordinal() - 1) if before_date.toordinal() > 1 else before_date
         if end < start:
             return Decimal("0")
-        lines = await self.list_supplier_unposted_lines(tenant_id, supplier_id, start, end)
+        lines = await self.list_supplier_unposted_lines(
+            tenant_id, supplier_id, start, end, tax_inclusive=tax_inclusive
+        )
         total = Decimal("0")
         for ln in lines:
             total += _q_money(ln.get("debit", 0)) - _q_money(ln.get("credit", 0))

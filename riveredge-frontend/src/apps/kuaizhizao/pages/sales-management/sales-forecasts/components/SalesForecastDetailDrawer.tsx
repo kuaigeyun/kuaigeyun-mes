@@ -23,6 +23,7 @@ import { useKuaizhizaoPrintModal } from '../../../../hooks/useKuaizhizaoPrintMod
 import { getSalesForecastLifecycle } from '../../../../utils/salesForecastLifecycle';
 import type { SalesForecast } from '../../../../services/sales-forecast';
 import { alignDescriptionColumns } from '../../shared/documentFieldAlignment';
+import { buildDocumentLineAuxQuantityDetailColumn } from '../../../../../../components/quantity-with-unit';
 import { formatDateBySiteSetting } from '../../../../../../utils/format';
 import {
   CustomFieldsDetailSection,
@@ -246,7 +247,7 @@ export const SalesForecastDetailDrawer: React.FC<SalesForecastDetailDrawerProps>
               size="small"
               rowKey="id"
               tableLayout="fixed"
-              style={{ minWidth: 760 }}
+              style={{ minWidth: 880 }}
               dataSource={effective.items || []}
               pagination={false}
               columns={[
@@ -263,6 +264,7 @@ export const SalesForecastDetailDrawer: React.FC<SalesForecastDetailDrawerProps>
                   width: 120,
                   align: 'right',
                 },
+                buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
                 {
                   title: t('app.kuaizhizao.salesForecast.forecastDate'),
                   dataIndex: 'forecast_date',

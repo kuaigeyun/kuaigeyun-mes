@@ -55,6 +55,27 @@ export function usePartnerStatementLineColumns(
         render: (v: string | null | undefined) => formatBusinessDateOnly(v, '—'),
       },
       {
+        title: t(`${PS}.col.amountExcludingTax`),
+        dataIndex: 'amount_excluding_tax',
+        width: 110,
+        align: 'right' as const,
+        render: (v: number | null | undefined) => (v == null ? '—' : partnerStatementMoney(v)),
+      },
+      {
+        title: t(`${PS}.col.taxAmount`),
+        dataIndex: 'tax_amount',
+        width: 100,
+        align: 'right' as const,
+        render: (v: number | null | undefined) => (v == null ? '—' : partnerStatementMoney(v)),
+      },
+      {
+        title: t(`${PS}.col.amountIncludingTax`),
+        dataIndex: 'amount_including_tax',
+        width: 110,
+        align: 'right' as const,
+        render: (v: number | null | undefined) => (v == null ? '—' : partnerStatementMoney(v)),
+      },
+      {
         title: t(`${PS}.col.docAmount`),
         dataIndex: 'doc_amount',
         width: 110,

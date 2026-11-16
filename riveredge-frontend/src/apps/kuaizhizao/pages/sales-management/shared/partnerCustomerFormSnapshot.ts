@@ -113,19 +113,7 @@ export function resolveCustomerContactFieldsFromPartner(
     };
   }
 
-  const deliveryAddress = pickAddressRow(normalizeAddressRows(customer), 'delivery');
-  if (deliveryAddress) {
-    const row = deliveryAddress as Record<string, unknown>;
-    const contact = pickText(row, 'contactName', 'contact_name');
-    const phone = pickText(row, 'contactPhone', 'contact_phone');
-    if (contact != null || phone != null) {
-      return {
-        ...(contact != null ? { customer_contact: contact } : {}),
-        ...(phone != null ? { customer_phone: phone } : {}),
-      };
-    }
-  }
-
+  // 单据「客户联系人」只认联系人明细 / 主档联系人，不取地址行上的收货/开票联系人
   const contact = pickText(customer, 'contactPerson', 'contact_person', 'contact', 'customer_contact');
   const phone = pickText(customer, 'phone', 'customer_phone');
 
@@ -152,15 +140,14 @@ export type CustomerAddressPickOption = {
 export function buildCustomerContactPickOptions(customer: CustomerLike): CustomerContactPickOption[] {
   const seen = new Set<string>();
   const out: CustomerContactPickOption[] = [];
-  const push = (name?: string, phone?: string, suffix?: string) => {
+  const push = (name?: string, phone?: string) => {
     const contact = name?.trim();
     if (!contact) return;
     const phoneText = phone?.trim() || undefined;
     const value = contactPickValue(contact, phoneText);
     if (seen.has(value)) return;
     seen.add(value);
-    const base = phoneText ? `${contact} ${phoneText}` : contact;
-    const label = suffix ? `${suffix} ${base}` : base;
+    const label = phoneText ? `${contact} ${phoneText}` : contact;
     out.push({ value, contact, label, phone: phoneText });
   };
 
@@ -169,30 +156,11 @@ export function buildCustomerContactPickOptions(customer: CustomerLike): Custome
     push(
       pickText(r, 'contactPerson', 'contact_person'),
       pickText(r, 'phone'),
-      undefined,
-    );
-  }
-  for (const row of normalizeAddressRows(customer)) {
-    const r = row as Record<string, unknown>;
-    const addressType = pickText(r, 'addressType', 'address_type') || 'other';
-    const suffix =
-      addressType === 'delivery'
-        ? '收货'
-        : addressType === 'registered'
-          ? '注册'
-          : addressType === 'invoice'
-            ? '开票'
-            : '地址';
-    push(
-      pickText(r, 'contactName', 'contact_name'),
-      pickText(r, 'contactPhone', 'contact_phone'),
-      suffix,
     );
   }
   push(
     pickText(customer, 'contactPerson', 'contact_person', 'contact', 'customer_contact'),
     pickText(customer, 'phone', 'customer_phone'),
-    undefined,
   );
   return out;
 }

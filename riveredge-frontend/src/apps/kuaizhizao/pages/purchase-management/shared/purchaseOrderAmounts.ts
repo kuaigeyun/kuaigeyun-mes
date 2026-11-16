@@ -266,9 +266,18 @@ export function computePurchaseReceiptLineSettlementAmounts(
 ): { excl: number; tax: number; incl: number; taxPct: number } {
   const taxPct = resolvePurchaseReceiptLineTaxPercent(row.tax_rate, headerTaxRate);
   const qty = Number(row.receipt_quantity) || 0;
+  const pt = purchaseFormPriceType(priceType);
   const displayRaw = row.display_unit_price ?? row.displayUnitPrice;
   const hasDisplay =
     displayRaw != null && displayRaw !== '' && Number(displayRaw) > 0;
+  const unit = Number(row.unit_price) || 0;
+  if (pt === 'tax_inclusive') {
+    const enteredUnit = hasDisplay ? Number(displayRaw) : unit;
+    if (enteredUnit > 0 && qty > 0) {
+      const line = calcDocumentLineAmounts(qty, enteredUnit, taxPct, 'tax_inclusive');
+      return { excl: line.excl, tax: line.tax, incl: line.incl, taxPct };
+    }
+  }
   if (hasDisplay) {
     const line = calcDocumentLineAmounts(
       qty,
@@ -278,7 +287,6 @@ export function computePurchaseReceiptLineSettlementAmounts(
     );
     return { excl: line.excl, tax: line.tax, incl: line.incl, taxPct };
   }
-  const unit = Number(row.unit_price) || 0;
   const line = calcDocumentLineAmounts(qty, unit, taxPct, 'tax_exclusive');
   return { excl: line.excl, tax: line.tax, incl: line.incl, taxPct };
 }

@@ -77,8 +77,9 @@ import {
 } from '../../../../../components/uni-pull-query';
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import {
-  handoffQuotationToSalesReviewCreate,
+  handoffQuotationsToSalesReviewCreate,
   handoffSalesReviewToSalesOrderCreate,
+  continuePoHandoffQueueIfAny,
 } from '../../../utils/documentFlowHandoff';
 import {
   buildDocumentCreateDraftKey,
@@ -657,11 +658,13 @@ const SalesReviewsPage: React.FC = () => {
         }
       }
       try {
-        for (const [quotationId, itemIds] of byQuotation.entries()) {
-          await handoffQuotationToSalesReviewCreate(navigate, quotationId, {
+        await handoffQuotationsToSalesReviewCreate(
+          navigate,
+          [...byQuotation.entries()].map(([quotationId, itemIds]) => ({
+            quotationId,
             selectedItemIds: itemIds,
-          });
-        }
+          })),
+        );
         message.success(
           t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
             target: pullFromQuotationAction.targetLabel,
@@ -1268,9 +1271,15 @@ const SalesReviewsPage: React.FC = () => {
           documentFlowSubmitExtrasRef.current = null;
         }}
         onSuccess={(row) => {
+          const hadFlowHandoff = Boolean(
+            documentFlowSubmitExtrasRef.current?.documentFlowSourceType,
+          );
           reloadTable();
           if (detailOpen && detailIdRef.current === row.id) {
             setDetail(row);
+          }
+          if (!editing && hadFlowHandoff) {
+            continuePoHandoffQueueIfAny(navigate);
           }
         }}
       />

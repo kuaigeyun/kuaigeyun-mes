@@ -47,14 +47,9 @@ class DeliveryNoticeService(AppBaseService[DeliveryNotice]):
         qty: Decimal,
         unit_price: Any,
         *,
-        explicit_total: Any = None,
         sales_delivery_item: Any = None,
         price_type: Optional[str] = None,
     ) -> Decimal:
-        if explicit_total is not None:
-            from apps.kuaizhizao.utils.document_amount_write import resolve_simple_line_total
-
-            return resolve_simple_line_total(qty, unit_price, explicit_total)
         if sales_delivery_item is not None and price_type is not None:
             from apps.kuaizhizao.constants.price_type import normalize_price_type
             from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
@@ -604,7 +599,6 @@ class DeliveryNoticeService(AppBaseService[DeliveryNotice]):
                 amt = self._delivery_notice_line_amount(
                     qty,
                     item_data.unit_price,
-                    explicit_total=item_data.total_amount,
                     sales_delivery_item=delivery_line,
                     price_type=price_type,
                 )

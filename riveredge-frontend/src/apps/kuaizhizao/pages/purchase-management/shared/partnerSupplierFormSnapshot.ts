@@ -1,7 +1,7 @@
 /**
  * 供应商主数据 → 采购单据头联系人/电话（联系人明细真源）
  */
-import type { PartnerAddress, PartnerContact } from '../../../../master-data/types/supply-chain';
+import type { PartnerContact } from '../../../../master-data/types/supply-chain';
 import type { SupplierLike } from './applySupplierFormFields';
 
 function pickText(row: Record<string, unknown>, ...keys: string[]): string | undefined {
@@ -20,14 +20,6 @@ function normalizeContactRows(supplier: SupplierLike): PartnerContact[] {
   return raw
     .filter((row) => row && typeof row === 'object')
     .map((row) => row as PartnerContact);
-}
-
-function normalizeAddressRows(supplier: SupplierLike): PartnerAddress[] {
-  const raw = supplier.addresses;
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((row) => row && typeof row === 'object')
-    .map((row) => row as PartnerAddress);
 }
 
 export type SupplierContactPickOption = {
@@ -57,13 +49,7 @@ export function buildSupplierContactPickOptions(supplier: SupplierLike): Supplie
       pickText(r, 'phone'),
     );
   }
-  for (const row of normalizeAddressRows(supplier)) {
-    const r = row as Record<string, unknown>;
-    push(
-      pickText(r, 'contactName', 'contact_name'),
-      pickText(r, 'contactPhone', 'contact_phone'),
-    );
-  }
+  // 单据「供应商联系人」只认联系人明细 / 主档联系人，不取地址行联系人
   push(
     pickText(supplier, 'contactPerson', 'contact_person', 'contact', 'supplier_contact'),
     pickText(supplier, 'phone', 'supplier_phone'),

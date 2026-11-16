@@ -21,7 +21,10 @@ import { AmountDisplay } from '../../../../../../components/permission';
 import { KUAIZHIZAO_SALES_ORDER_FIELD_RESOURCE as SO } from '../../../../constants/fieldPermissionResources';
 import { MaterialBomIndicator } from '../../../../components/MaterialBomIndicator';
 import { MaterialInventoryIndicator } from '../../../../components/MaterialInventoryIndicator';
-import { QuantityWithUnitDisplay } from '../../../../../../components/quantity-with-unit';
+import {
+  buildDocumentLineAuxQuantityDetailColumn,
+  QuantityWithUnitDisplay,
+} from '../../../../../../components/quantity-with-unit';
 import { DOCUMENT_DETAIL_COL_WIDTH } from '../../../../components/document-detail-table/documentDetailTable';
 import { calcDocumentLineAmounts } from '../../../../utils/documentLineAmounts';
 import { normalizeSalesPriceType } from '../../shared/salesPriceType';
@@ -649,7 +652,7 @@ export const SalesOrderDetailLinesPane: React.FC = () => {
           <Table<SalesOrderItem>
             size="small"
             tableLayout="fixed"
-            style={{ minWidth: 1480 }}
+            style={{ minWidth: 1600 }}
             columns={(() => {
               const pt = normalizeSalesPriceType(order.price_type);
               const showTax = pt === 'tax_inclusive';
@@ -708,6 +711,7 @@ export const SalesOrderDetailLinesPane: React.FC = () => {
                     </span>
                   ),
                 },
+                buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
                 {
                   title: t('app.kuaizhizao.salesOrder.unitPrice', currencyVars),
                   dataIndex: 'unit_price',

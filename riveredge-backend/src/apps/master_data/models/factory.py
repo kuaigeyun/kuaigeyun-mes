@@ -365,7 +365,7 @@ class WorkGroupMember(BaseModel):
     employee_name = fields.CharField(max_length=100, null=True, description="员工姓名（冗余）")
     performance_weight = fields.DecimalField(
         max_digits=6, decimal_places=4, default=1,
-        description="绩效权重（如 0.4 表示 40%）"
+        description="绩效权重（相对比例；分配时按权重/组内权重合计）"
     )
     sort_order = fields.IntField(default=0, description="排序")
     deleted_at = fields.DatetimeField(null=True, description="删除时间（软删除）")

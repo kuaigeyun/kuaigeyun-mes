@@ -781,6 +781,9 @@ class PartnerStatementLineResponse(BaseSchema):
         None, description="可展开入库明细类型：purchase_receipt / outsource_material_receipt"
     )
     inbound_detail_doc_id: Optional[int] = Field(None, description="可展开入库明细单据 ID")
+    amount_excluding_tax: Optional[float] = Field(None, description="不含税金额（单据已保存未税合计）")
+    tax_amount: Optional[float] = Field(None, description="税额（单据已保存）")
+    amount_including_tax: Optional[float] = Field(None, description="价税合计（单据已保存）")
 
 
 class PartnerStatementLineAmountInput(BaseSchema):
@@ -846,6 +849,9 @@ class PartnerStatementPreviewResponse(BaseSchema):
     )
     existing_period_statement_code: Optional[str] = None
     existing_period: Optional[str] = None
+    amount_basis: str = Field(
+        "tax_inclusive", description="对账金额口径 tax_inclusive 或 tax_exclusive"
+    )
 
 
 class PartnerStatementCreate(BaseSchema):
@@ -861,6 +867,9 @@ class PartnerStatementCreate(BaseSchema):
     )
     ledger_posting_mode: Optional[str] = Field(
         "immediate", description="立账方式 immediate 或 by_invoice（按对账单立账客商）"
+    )
+    amount_basis: Optional[str] = Field(
+        "tax_inclusive", description="对账金额口径 tax_inclusive 或 tax_exclusive"
     )
 
 

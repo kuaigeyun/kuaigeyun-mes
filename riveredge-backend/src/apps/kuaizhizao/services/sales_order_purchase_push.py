@@ -412,6 +412,7 @@ async def collect_sales_order_buy_push_lines(
         supplier_id = resolve_default_supplier_id_from_material(material)
         supplier_name = resolve_default_supplier_name_from_material(material) or ""
         unit_price = Decimal("0")
+        suggested_tax_rate = None
         if material and supplier_id:
             from apps.master_data.services.partner_material_price_resolver import (
                 PartnerMaterialPriceResolver,
@@ -426,6 +427,7 @@ async def collect_sales_order_buy_push_lines(
             )
             if resolved.found and resolved.unit_price > 0:
                 unit_price = resolved.unit_price
+                suggested_tax_rate = resolved.tax_rate
         elif material:
             from apps.kuaizhizao.utils.material_source_helper import (
                 resolve_material_purchase_line_unit_price,
@@ -462,6 +464,7 @@ async def collect_sales_order_buy_push_lines(
                 "supplier_id": int(supplier_id) if supplier_id else None,
                 "supplier_name": str(supplier_name or ""),
                 "suggested_unit_price": unit_price or Decimal("0"),
+                "suggested_tax_rate": suggested_tax_rate,
                 "material": material,
             }
         )
@@ -733,7 +736,7 @@ async def preview_push_to_purchase_order(
         "sales_order_id": int(order.id),
         "sales_order_code": order.order_code,
         "summary": (
-            f"将按供应商分组生成采购订单，共 {pushable} 行可下推"
+            f"将生成一张采购订单草稿，共 {pushable} 行可下推"
             if not has_blocking
             else "销售订单无可下推采购件"
         ),
@@ -742,7 +745,7 @@ async def preview_push_to_purchase_order(
         "blocking_reason": (
             "sales_order.push_purchase_order.no_buy_items" if has_blocking else None
         ),
-        "tip": "按销售订单数量下推，不做库存净需求；无默认供应商的行将归入「待定供应商」草稿单。",
+        "tip": "按销售订单数量下推，不做库存净需求；所选明细合并为一张采购订单。默认供应商不一致时表头为待定供应商，可在新建页改选。",
     }
 
 
@@ -774,67 +777,88 @@ async def plan_purchase_orders_from_sales_order(
     if not lines:
         raise BusinessLogicError("销售订单无可下推采购件，无法生成采购订单")
 
+    from apps.kuaizhizao.utils.document_line_amounts import calc_document_line_amounts
+    from apps.kuaizhizao.utils.purchase_order_line_amounts import (
+        coalesce_purchase_tax_percent,
+        load_price_amount_places,
+    )
+    from apps.master_data.services.partner_material_price_defaults import (
+        material_default_tax_rate,
+    )
+    from core.utils.price_precision import quantize_business_price
+
+    price_places, amount_places = await load_price_amount_places(tenant_id)
     today = to_site_date(resolve_business_datetime())
-    by_supplier: Dict[int, List[Dict[str, Any]]] = {}
-    for row in lines:
-        sid = int(row["supplier_id"] or 0)
-        by_supplier.setdefault(sid, []).append(row)
-
-    plans: List[PurchaseOrderCreate] = []
-    for supplier_id, group in by_supplier.items():
+    # 销售订单直推：所选明细合并为一张采购订单（与采购申请直推一致）。
+    # 物料默认供应商仅作表头预填建议；不一致或缺失时用「待定供应商」，禁止按供应商拆成多张导致多选只见一行。
+    supplier_ids = {int(row["supplier_id"] or 0) for row in lines}
+    supplier_id = next(iter(supplier_ids)) if len(supplier_ids) == 1 else 0
+    if supplier_id <= 0:
+        supplier_id = 0
         supplier_name = "待定供应商"
-        if supplier_id > 0:
-            supplier = await Supplier.get_or_none(tenant_id=tenant_id, id=supplier_id)
-            if supplier:
-                supplier_name = supplier.name
-            else:
-                supplier_name = group[0].get("supplier_name") or f"供应商({supplier_id})"
-        elif group[0].get("supplier_name"):
-            supplier_name = str(group[0]["supplier_name"])
+    else:
+        supplier = await Supplier.get_or_none(tenant_id=tenant_id, id=supplier_id)
+        if supplier:
+            supplier_name = supplier.name
+        else:
+            supplier_name = str(lines[0].get("supplier_name") or f"供应商({supplier_id})")
 
-        po_items: List[PurchaseOrderItemCreate] = []
-        required_dates = []
-        for row in group:
-            qty = row["max_push_quantity"]
-            unit_price = row["suggested_unit_price"] or Decimal(0)
-            req_date = row["required_date"] or today
-            required_dates.append(req_date)
-            po_items.append(
-                PurchaseOrderItemCreate(
-                    material_id=row["material_id"],
-                    material_code=row["material_code"],
-                    material_name=row["material_name"],
-                    material_spec=row["material_spec"],
-                    ordered_quantity=qty,
-                    unit=row["unit"],
-                    unit_price=unit_price,
-                    total_price=qty * unit_price,
-                    received_quantity=Decimal(0),
-                    outstanding_quantity=qty,
-                    required_date=req_date,
-                    source_type="sales_order",
-                    source_id=int(order.id),
-                    notes=f"销售订单 {order.order_code} 明细#{row['item_id']} 直推采购",
-                )
-            )
-
-        plans.append(
-            PurchaseOrderCreate(
-                supplier_id=supplier_id if supplier_id > 0 else 0,
-                supplier_name=supplier_name,
-                order_date=today,
-                delivery_date=min(required_dates) if required_dates else today,
-                order_type="标准采购",
-                status=DocumentStatus.DRAFT.value,
-                currency=so_currency["currency"],
-                exchange_rate=so_currency["exchange_rate"],
+    po_items: List[PurchaseOrderItemCreate] = []
+    required_dates = []
+    for row in lines:
+        qty = row["max_push_quantity"]
+        unit_price = row["suggested_unit_price"] or Decimal(0)
+        material = row.get("material")
+        mat_tax = (
+            material_default_tax_rate(material.defaults or {})
+            if material is not None
+            else None
+        )
+        tax_pct = coalesce_purchase_tax_percent(row.get("suggested_tax_rate"), mat_tax)
+        entered_unit = quantize_business_price(unit_price, price_places)
+        excl, _tax, _incl = calc_document_line_amounts(
+            qty, entered_unit, tax_pct, "tax_exclusive", amount_places
+        )
+        req_date = row["required_date"] or today
+        required_dates.append(req_date)
+        po_items.append(
+            PurchaseOrderItemCreate(
+                material_id=row["material_id"],
+                material_code=row["material_code"],
+                material_name=row["material_name"],
+                material_spec=row["material_spec"],
+                ordered_quantity=qty,
+                unit=row["unit"],
+                unit_price=entered_unit,
+                display_unit_price=entered_unit,
+                total_price=excl,
+                tax_rate=tax_pct,
+                received_quantity=Decimal(0),
+                outstanding_quantity=qty,
+                required_date=req_date,
                 source_type="sales_order",
                 source_id=int(order.id),
-                notes=f"由销售订单 {order.order_code} 直推生成（按单外购，未做库存抵扣）",
-                items=po_items,
+                notes=f"销售订单 {order.order_code} 明细#{row['item_id']} 直推采购",
             )
         )
-    return plans
+
+    return [
+        PurchaseOrderCreate(
+            supplier_id=supplier_id if supplier_id > 0 else 0,
+            supplier_name=supplier_name,
+            order_date=today,
+            delivery_date=min(required_dates) if required_dates else today,
+            order_type="标准采购",
+            price_type="tax_exclusive",
+            status=DocumentStatus.DRAFT.value,
+            currency=so_currency["currency"],
+            exchange_rate=so_currency["exchange_rate"],
+            source_type="sales_order",
+            source_id=int(order.id),
+            notes=f"由销售订单 {order.order_code} 直推生成（按单外购，未做库存抵扣）",
+            items=po_items,
+        )
+    ]
 
 
 async def draft_purchase_orders_from_sales_order(

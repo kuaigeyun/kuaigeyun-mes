@@ -215,7 +215,7 @@ import {
   continuePoHandoffQueueIfAny,
   handoffInquiryToPurchaseOrderCreate,
   handoffRequisitionToPurchaseOrderCreate,
-  handoffSalesOrderToPurchaseOrderCreate,
+  handoffSalesOrdersToPurchaseOrderCreate,
   hydrateDocumentFlowCreateFormValues,
 } from '../../../utils/documentFlowHandoff';
 import { inboundPoEntryPath } from '../../warehouse-management/inbound/inboundPaths';
@@ -3629,11 +3629,13 @@ const PurchaseOrdersPage: React.FC = () => {
         return;
       }
       try {
-        for (const [orderId, itemIds] of byOrder.entries()) {
-          await handoffSalesOrderToPurchaseOrderCreate(navigate, orderId, {
-            selected_item_ids: itemIds,
-          });
-        }
+        await handoffSalesOrdersToPurchaseOrderCreate(
+          navigate,
+          [...byOrder.entries()].map(([orderId, itemIds]) => ({
+            salesOrderId: orderId,
+            payload: { selected_item_ids: itemIds },
+          })),
+        );
         messageApi.success(
           t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
             target: pullFromSalesOrderAction.targetLabel,

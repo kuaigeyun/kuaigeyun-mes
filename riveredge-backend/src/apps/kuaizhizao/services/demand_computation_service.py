@@ -6649,7 +6649,7 @@ class DemandComputationService(AppBaseService):
             )
         elif push_as_confirm:
             summary = (
-                f"将按供应商生成采购订单，共 {pushable_count} 条已配置供应商的采购件明细"
+                f"将生成采购订单，共 {pushable_count} 条已配置供应商的采购件明细"
             )
             if skipped_without_supplier > 0:
                 tip = (
@@ -6657,16 +6657,16 @@ class DemandComputationService(AppBaseService):
                     "正式下推将跳过；可改用草稿下推或先维护默认供应商。"
                 )
             else:
-                tip = "确认后将按默认供应商分组生成采购订单并自动提交。"
+                tip = "确认后将所选采购件合并生成采购订单并自动提交；默认供应商不一致时表头为待定供应商。"
         elif pending_supplier_count > 0:
             summary = (
                 f"将生成采购订单草稿，共 {pushable_count} 条采购件明细"
                 f"（{pending_supplier_count} 条待指定供应商）"
             )
-            tip = "草稿下推允许未配置默认供应商，生成后可在采购单中补充供应商再提交。"
+            tip = "草稿下推允许未配置默认供应商；所选明细合并为一张采购单，可在新建页补充供应商再提交。"
         else:
-            summary = f"将按供应商生成采购订单草稿，共 {pushable_count} 条采购件明细"
-            tip = "确认后将按默认供应商分组生成采购订单草稿。"
+            summary = f"将生成采购订单草稿，共 {pushable_count} 条采购件明细"
+            tip = "确认后将所选采购件合并为一张采购订单草稿；默认供应商不一致时表头为待定供应商。"
         return preview_items, summary, tip, has_blocking, blocking_reason
 
     async def _enrich_push_preview_items_material_meta(
@@ -7481,10 +7481,22 @@ class DemandComputationService(AppBaseService):
             Dict: 创建的采购单信息
         """
         try:
+            from apps.kuaizhizao.constants.price_type import DEFAULT_PURCHASE_PRICE_TYPE
+            from apps.kuaizhizao.finance.services.purchase_settlement import (
+                sync_purchase_order_header_amounts,
+            )
             from apps.kuaizhizao.models.purchase_order import PurchaseOrder, PurchaseOrderItem
+            from apps.kuaizhizao.utils.purchase_order_line_amounts import (
+                coalesce_purchase_tax_percent,
+                load_price_amount_places,
+                split_purchase_entered_line,
+            )
             from apps.master_data.models import Supplier
             from datetime import timedelta
             from decimal import Decimal
+
+            price_places, amount_places = await load_price_amount_places(tenant_id)
+            tax_pct = coalesce_purchase_tax_percent()
 
             # 从物料来源配置获取默认供应商和采购价格（物料来源控制增强）
             supplier_id = None
@@ -7530,6 +7542,8 @@ class DemandComputationService(AppBaseService):
                 "status": "草稿",
                 "source_type": "demand_computation",
                 "source_id": computation.id,
+                "price_type": DEFAULT_PURCHASE_PRICE_TYPE,
+                "tax_rate": tax_pct / Decimal("100"),
             }
             if not getattr(self, "_omit_document_notes", False):
                 order_data["notes"] = (
@@ -7550,9 +7564,15 @@ class DemandComputationService(AppBaseService):
             apply_create_audit(order_data, user)
             purchase_order = await PurchaseOrder.create(**order_data)
             
-            # 计算总价（全程 Decimal，禁止 float 中转后再 Decimal(str)）
             quantity = item.suggested_purchase_order_quantity or Decimal("0")
-            total_price = Decimal(str(unit_price or 0)) * quantity
+            unit, excl, _tax, _incl = split_purchase_entered_line(
+                quantity,
+                unit_price,
+                tax_pct,
+                DEFAULT_PURCHASE_PRICE_TYPE,
+                price_places=price_places,
+                amount_places=amount_places,
+            )
             
             # 创建采购订单行
             item_data: Dict[str, Any] = {
@@ -7565,8 +7585,10 @@ class DemandComputationService(AppBaseService):
                 "ordered_quantity": quantity,
                 "outstanding_quantity": quantity,
                 "unit": item.material_unit,
-                "unit_price": unit_price,
-                "total_price": total_price,
+                "unit_price": unit,
+                "display_unit_price": unit,
+                "total_price": excl,
+                "tax_rate": tax_pct,
                 "required_date": delivery_date,
                 "inspection_required": True,
                 "source_type": "demand_computation",
@@ -7575,7 +7597,10 @@ class DemandComputationService(AppBaseService):
             }
             apply_create_audit(item_data, user)
             await PurchaseOrderItem.create(**item_data)
-            
+            _excl, _tax_amt, net_amt, _changed = await sync_purchase_order_header_amounts(
+                tenant_id, purchase_order.id
+            )
+
             return {
                 "id": purchase_order.id,
                 "order_code": purchase_order.order_code,
@@ -7583,8 +7608,8 @@ class DemandComputationService(AppBaseService):
                 "material_name": item.material_name,
                 "quantity": quantity,
                 "supplier_name": supplier_name,
-                "unit_price": unit_price,
-                "total_price": total_price,
+                "unit_price": unit,
+                "total_price": net_amt,
             }
         except Exception as e:
             logger.error(f"创建采购单失败: {e}")
@@ -7689,7 +7714,10 @@ class DemandComputationService(AppBaseService):
                 mid = int(getattr(item, "material_id", 0) or 0)
                 return live_supplier_by_material.get(mid)
 
-            purchase_items_by_supplier: Dict[int, List[Any]] = {}
+            # 所选采购件合并为一张采购订单（与销售订单直推一致）。
+            # 默认供应商只作表头预填；不一致时待定，禁止按默认供应商拆单导致多选只见一行。
+            merged_push_items: List[Any] = []
+            supplier_ids_seen: set[int] = set()
             created_po_material_ids: set = set()
 
             for item in items:
@@ -7713,15 +7741,12 @@ class DemandComputationService(AppBaseService):
                 ):
                     continue
                 supplier_id = _item_default_supplier_id(item)
-                group_key = (
+                supplier_ids_seen.add(
                     int(supplier_id) if supplier_id else PURCHASE_ORDER_NO_SUPPLIER_GROUP
                 )
                 push_lines = self._resolve_purchase_push_lines(item, remaining_qty)
-                purchase_items_by_supplier.setdefault(group_key, [])
                 for line in push_lines:
-                    purchase_items_by_supplier[group_key].append(
-                        self._build_purchase_push_item(item, line)
-                    )
+                    merged_push_items.append(self._build_purchase_push_item(item, line))
                 created_po_material_ids.add(item.material_id)
 
             attachments = await resolve_carried_sales_order_attachments(
@@ -7731,14 +7756,17 @@ class DemandComputationService(AppBaseService):
                 include=include_sales_order_attachments,
             )
 
-            for supplier_id, push_items in purchase_items_by_supplier.items():
-                if not push_items:
-                    continue
+            if merged_push_items:
+                header_supplier_id = (
+                    next(iter(supplier_ids_seen))
+                    if len(supplier_ids_seen) == 1
+                    else PURCHASE_ORDER_NO_SUPPLIER_GROUP
+                )
                 po_plan = await self._build_computation_po_create_plan(
                     tenant_id=tenant_id,
                     computation=computation,
-                    supplier_id=int(supplier_id or 0),
-                    push_items=push_items,
+                    supplier_id=int(header_supplier_id or 0),
+                    push_items=merged_push_items,
                     attachments=attachments,
                     site_today=site_today,
                     user=user,
@@ -7792,6 +7820,15 @@ class DemandComputationService(AppBaseService):
                 lead_time_days = source_config.get("purchase_lead_time", 7)
             delivery_date = site_today + timedelta(days=lead_time_days)
 
+        from apps.kuaizhizao.constants.price_type import DEFAULT_PURCHASE_PRICE_TYPE
+        from apps.kuaizhizao.utils.purchase_order_line_amounts import (
+            coalesce_purchase_tax_percent,
+            load_price_amount_places,
+            split_purchase_entered_line,
+        )
+
+        price_places, amount_places = await load_price_amount_places(tenant_id)
+        tax_pct = coalesce_purchase_tax_percent()
         po_items: List[PurchaseOrderItemCreate] = []
         dc_item_ids: List[int] = []
         for item in push_items:
@@ -7802,7 +7839,14 @@ class DemandComputationService(AppBaseService):
             quantity = Decimal(str(item.suggested_purchase_order_quantity or 0))
             if quantity <= 0:
                 continue
-            total_price = unit_price * quantity
+            unit, excl, _tax, _incl = split_purchase_entered_line(
+                quantity,
+                unit_price,
+                tax_pct,
+                DEFAULT_PURCHASE_PRICE_TYPE,
+                price_places=price_places,
+                amount_places=amount_places,
+            )
             line_required_date = (
                 item.procurement_completion_date or item.delivery_date or delivery_date
             )
@@ -7815,8 +7859,10 @@ class DemandComputationService(AppBaseService):
                     material_spec=item.material_spec,
                     ordered_quantity=quantity,
                     unit=item.material_unit or "件",
-                    unit_price=unit_price,
-                    total_price=total_price,
+                    unit_price=unit,
+                    display_unit_price=unit,
+                    total_price=excl,
+                    tax_rate=tax_pct,
                     received_quantity=Decimal(0),
                     outstanding_quantity=quantity,
                     required_date=line_required_date,
@@ -7841,6 +7887,8 @@ class DemandComputationService(AppBaseService):
             status=DocumentStatus.DRAFT.value,
             source_type="demand_computation",
             source_id=int(computation.id),
+            price_type=DEFAULT_PURCHASE_PRICE_TYPE,
+            tax_rate=tax_pct / Decimal("100"),
             items=po_items,
             attachments=attachments or None,
         )
@@ -7883,12 +7931,24 @@ class DemandComputationService(AppBaseService):
             Dict: 创建的采购单信息
         """
         try:
+            from apps.kuaizhizao.constants.price_type import DEFAULT_PURCHASE_PRICE_TYPE
+            from apps.kuaizhizao.finance.services.purchase_settlement import (
+                sync_purchase_order_header_amounts,
+            )
             from apps.kuaizhizao.models.purchase_order import PurchaseOrder, PurchaseOrderItem
+            from apps.kuaizhizao.utils.purchase_order_line_amounts import (
+                coalesce_purchase_tax_percent,
+                load_price_amount_places,
+                split_purchase_entered_line,
+            )
             from apps.master_data.models import Supplier
             from core.services.business.code_generation_service import CodeGenerationService
             from datetime import timedelta
             from decimal import Decimal
-            
+
+            price_places, amount_places = await load_price_amount_places(tenant_id)
+            tax_pct = coalesce_purchase_tax_percent()
+
             # 验证供应商（supplier_id<=0 为草稿待定供应商，不查主数据）
             supplier_name = "待定供应商"
             supplier = None
@@ -7941,6 +8001,8 @@ class DemandComputationService(AppBaseService):
                 "status": "草稿",
                 "source_type": "demand_computation",
                 "source_id": computation.id,
+                "price_type": DEFAULT_PURCHASE_PRICE_TYPE,
+                "tax_rate": tax_pct / Decimal("100"),
             }
             if not getattr(self, "_omit_document_notes", False):
                 order_data["notes"] = (
@@ -7972,7 +8034,14 @@ class DemandComputationService(AppBaseService):
                 
                 # 计算数量和总价
                 quantity = Decimal(str(item.suggested_purchase_order_quantity or 0))
-                total_price = unit_price * quantity
+                unit, excl, _tax, _incl = split_purchase_entered_line(
+                    quantity,
+                    unit_price,
+                    tax_pct,
+                    DEFAULT_PURCHASE_PRICE_TYPE,
+                    price_places=price_places,
+                    amount_places=amount_places,
+                )
                 line_required_date = (
                     item.procurement_completion_date
                     or item.delivery_date
@@ -7990,8 +8059,10 @@ class DemandComputationService(AppBaseService):
                     "ordered_quantity": quantity,
                     "outstanding_quantity": quantity,
                     "unit": item.material_unit,
-                    "unit_price": unit_price,
-                    "total_price": total_price,
+                    "unit_price": unit,
+                    "display_unit_price": unit,
+                    "total_price": excl,
+                    "tax_rate": tax_pct,
                     "required_date": line_required_date,
                     "inspection_required": True,
                     "source_type": "demand_computation",
@@ -8002,18 +8073,12 @@ class DemandComputationService(AppBaseService):
                 await PurchaseOrderItem.create(**item_data)
                 
                 total_quantity += quantity
-                total_amount += total_price
-            
-            # 更新订单头金额信息
-            amount_update: Dict[str, Any] = {
-                "total_quantity": total_quantity,
-                "total_amount": total_amount,
-                "tax_amount": Decimal(0),  # 默认税率为0
-                "net_amount": total_amount,
-            }
-            apply_update_audit(amount_update, user)
-            await purchase_order.update_from_dict(amount_update).save()
-            
+                total_amount += excl
+
+            _excl_h, _tax_h, net_amt, _changed = await sync_purchase_order_header_amounts(
+                tenant_id, purchase_order.id
+            )
+
             return {
                 "id": purchase_order.id,
                 "order_code": purchase_order.order_code,
@@ -8021,7 +8086,7 @@ class DemandComputationService(AppBaseService):
                 "supplier_name": supplier_name,
                 "items_count": len(items),
                 "total_quantity": float(total_quantity),
-                "total_amount": float(total_amount),
+                "total_amount": float(net_amt),
             }
         except Exception as e:
             logger.error(f"创建采购单失败: {e}")

@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Input, InputNumber, Table, theme } from 'antd'
+import { Button, Input, InputNumber, Select, Table, theme } from 'antd'
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import type { FormListFieldData } from 'antd/es/form/FormList'
 import { DOCUMENT_DETAIL_CONTROL_SIZE } from '../../../../components/document-detail-table/documentDetailTable'
@@ -24,18 +24,27 @@ export type WorkOrderOperationFormRow = {
   workshop_id?: number
   workshop_name?: string
   assigned_equipment_id?: number
+  assigned_equipment_ids?: number[]
   assigned_equipment_name?: string
   assigned_worker_id?: number
+  assigned_worker_ids?: number[]
   assigned_worker_name?: string
+  assigned_team_id?: number
+  assigned_team_name?: string
   standard_time?: number
   piece_rate?: number
   work_requirement?: string
   has_reporting?: boolean
 }
 
+export type WorkOrderEquipmentSelectOption = { value: number; label: string }
+export type WorkOrderPersonnelSelectOption = { value: string; label: string }
+
 export interface WorkOrderOperationsEditTableProps {
   rows: WorkOrderOperationFormRow[]
   onChange: (rows: WorkOrderOperationFormRow[]) => void
+  equipmentOptions?: WorkOrderEquipmentSelectOption[]
+  personnelOptions?: WorkOrderPersonnelSelectOption[]
   disabled?: boolean
   /** 外层已用页签标出分组时不再重复标题 */
   hideSectionTitle?: boolean
@@ -50,6 +59,85 @@ const patchRows = (
   key: string,
   patch: Partial<WorkOrderOperationFormRow>,
 ): WorkOrderOperationFormRow[] => rows.map((r) => (r.key === key ? { ...r, ...patch } : r))
+
+const positiveIds = (raw: unknown): number[] => {
+  if (!Array.isArray(raw)) return []
+  const out: number[] = []
+  for (const item of raw) {
+    const id = Number(item)
+    if (Number.isInteger(id) && id > 0 && !out.includes(id)) out.push(id)
+  }
+  return out
+}
+
+const equipmentIdsOf = (row: WorkOrderOperationFormRow): number[] => {
+  const ids = positiveIds(row.assigned_equipment_ids)
+  if (ids.length) return ids
+  const one = Number(row.assigned_equipment_id)
+  return Number.isInteger(one) && one > 0 ? [one] : []
+}
+
+const personnelValuesOf = (row: WorkOrderOperationFormRow): string[] => {
+  const workerIds = positiveIds(row.assigned_worker_ids)
+  const ids = workerIds.length
+    ? workerIds
+    : (Number.isInteger(Number(row.assigned_worker_id)) && Number(row.assigned_worker_id) > 0
+      ? [Number(row.assigned_worker_id)]
+      : [])
+  const values = ids.map((id) => `U_${id}`)
+  const teamId = Number(row.assigned_team_id)
+  if (Number.isInteger(teamId) && teamId > 0) values.push(`T_${teamId}`)
+  return values
+}
+
+/** 工单只存一个工作小组：多选里后选的小组替换先前的小组。 */
+const normalizePersonnelValues = (values: string[]): string[] => {
+  const workers: string[] = []
+  let team: string | undefined
+  for (const value of values) {
+    if (value.startsWith('U_')) workers.push(value)
+    else if (value.startsWith('T_')) team = value
+  }
+  return team ? [...workers, team] : workers
+}
+
+const personnelOptionsForRow = (
+  options: WorkOrderPersonnelSelectOption[],
+  row: WorkOrderOperationFormRow,
+): WorkOrderPersonnelSelectOption[] => {
+  const values = personnelValuesOf(row)
+  const known = new Set(options.map((item) => item.value))
+  const missing = values.filter((value) => !known.has(value))
+  if (!missing.length) return options
+  const workerName = String(row.assigned_worker_name ?? '').trim()
+  const teamName = String(row.assigned_team_name ?? '').trim()
+  const extra = missing.map((value) => {
+    if (value.startsWith('U_') && missing.filter((item) => item.startsWith('U_')).length === 1 && workerName) {
+      return { value, label: `[人员] ${workerName}` }
+    }
+    if (value.startsWith('T_') && teamName) {
+      return { value, label: `[小组] ${teamName}` }
+    }
+    return { value, label: value }
+  })
+  return [...options, ...extra]
+}
+
+const equipmentOptionsForRow = (
+  options: WorkOrderEquipmentSelectOption[],
+  row: WorkOrderOperationFormRow,
+): WorkOrderEquipmentSelectOption[] => {
+  const ids = equipmentIdsOf(row)
+  const known = new Set(options.map((item) => item.value))
+  const missing = ids.filter((id) => !known.has(id))
+  if (!missing.length) return options
+  const storedName = String(row.assigned_equipment_name ?? '').trim()
+  const extra = missing.map((id) => ({
+    value: id,
+    label: missing.length === 1 && storedName ? storedName : String(id),
+  }))
+  return [...options, ...extra]
+}
 
 const withSequence = (rows: WorkOrderOperationFormRow[]) =>
   rows.map((row, index) => ({ ...row, sequence: index + 1 }))
@@ -66,6 +154,8 @@ const moveRows = (rows: WorkOrderOperationFormRow[], from: number, to: number) =
 export const WorkOrderOperationsEditTable: React.FC<WorkOrderOperationsEditTableProps> = ({
   rows,
   onChange,
+  equipmentOptions = [],
+  personnelOptions = [],
   disabled = false,
   hideSectionTitle = false,
   onAdd,
@@ -114,37 +204,87 @@ export const WorkOrderOperationsEditTable: React.FC<WorkOrderOperationsEditTable
     },
     {
       title: t('app.kuaizhizao.workOrder.opColEquipment'),
-      dataIndex: 'assigned_equipment_name',
-      width: 140,
-      render: (v: string, row: WorkOrderOperationFormRow) =>
-        disabled ? (
-          v || '—'
-        ) : (
-          <Input
+      dataIndex: 'assigned_equipment_ids',
+      width: 200,
+      render: (_: unknown, row: WorkOrderOperationFormRow) => {
+        const selected = equipmentIdsOf(row)
+        return (
+          <Select
+            mode="multiple"
             size={DOCUMENT_DETAIL_CONTROL_SIZE}
-            value={v}
-            onChange={(e) =>
-              onChange(patchRows(rows, row.key, { assigned_equipment_name: e.target.value }))
-            }
+            style={{ width: '100%' }}
+            disabled={disabled || row.has_reporting}
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            maxTagCount="responsive"
+            placeholder={t('field.operation.defaultEquipmentIdsPlaceholder')}
+            options={equipmentOptionsForRow(equipmentOptions, row)}
+            value={selected}
+            onChange={(values: number[]) => {
+              const ids = positiveIds(values)
+              const labels = ids
+                .map((id) => equipmentOptions.find((item) => item.value === id)?.label)
+                .filter((label): label is string => Boolean(label))
+              onChange(patchRows(rows, row.key, {
+                assigned_equipment_ids: ids,
+                assigned_equipment_id: ids[0],
+                assigned_equipment_name: labels.length ? labels.join('、') : undefined,
+              }))
+            }}
           />
-        ),
+        )
+      },
     },
     {
       title: t('app.kuaizhizao.workOrder.opColWorkers'),
-      dataIndex: 'assigned_worker_name',
-      width: 140,
-      render: (v: string, row: WorkOrderOperationFormRow) =>
-        disabled ? (
-          v || '—'
-        ) : (
-          <Input
-            size={DOCUMENT_DETAIL_CONTROL_SIZE}
-            value={v}
-            onChange={(e) =>
-              onChange(patchRows(rows, row.key, { assigned_worker_name: e.target.value }))
+      dataIndex: 'assigned_worker_ids',
+      width: 220,
+      render: (_: unknown, row: WorkOrderOperationFormRow) => (
+        <Select
+          mode="multiple"
+          size={DOCUMENT_DETAIL_CONTROL_SIZE}
+          style={{ width: '100%' }}
+          disabled={disabled || row.has_reporting}
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          maxTagCount="responsive"
+          placeholder={t('field.operation.defaultPersonnelConfigsPlaceholder')}
+          options={personnelOptionsForRow(personnelOptions, row)}
+          value={personnelValuesOf(row)}
+          onChange={(values: string[]) => {
+            const normalized = normalizePersonnelValues(values)
+            const workerIds: number[] = []
+            const workerNames: string[] = []
+            let teamId: number | undefined
+            let teamName: string | undefined
+            for (const value of normalized) {
+              if (value.startsWith('U_')) {
+                const id = Number(value.slice(2))
+                if (!Number.isInteger(id) || id <= 0) continue
+                workerIds.push(id)
+                const label = personnelOptions.find((item) => item.value === value)?.label ?? ''
+                const name = label.replace(/^\[人员\]\s*/, '').trim()
+                if (name) workerNames.push(name)
+              } else if (value.startsWith('T_')) {
+                const id = Number(value.slice(2))
+                if (!Number.isInteger(id) || id <= 0) continue
+                teamId = id
+                const label = personnelOptions.find((item) => item.value === value)?.label ?? ''
+                teamName = label.replace(/^\[小组\]\s*/, '').trim() || undefined
+              }
             }
-          />
-        ),
+            onChange(patchRows(rows, row.key, {
+              assigned_worker_ids: workerIds,
+              assigned_worker_id: workerIds[0],
+              assigned_worker_name: workerNames.length ? workerNames.join('、') : undefined,
+              assigned_team_id: teamId,
+              assigned_team_name: teamName,
+            }))
+          }}
+        />
+      ),
     },
     {
       title: t('app.kuaizhizao.workOrder.opColStandardTime'),

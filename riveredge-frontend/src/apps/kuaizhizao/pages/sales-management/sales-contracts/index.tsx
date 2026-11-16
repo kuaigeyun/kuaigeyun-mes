@@ -118,7 +118,10 @@ import {
 
 import dayjs from 'dayjs';
 import { formatDateTime, formatQuantity, formatCurrencyAmount, formatCurrencyPrice, todaySiteDateString } from '../../../../../utils/format';
-import { QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
+import {
+  buildDocumentLineAuxQuantityDetailColumn,
+  QuantityWithUnitDisplay,
+} from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 
 import {
@@ -3172,6 +3175,8 @@ const SalesContractsPage: React.FC = () => {
                     })),
 
                     { title: t('app.kuaizhizao.salesContract.contractQuantity'), dataIndex: 'contract_quantity', width: 100, align: 'right' as const, render: formatQuantity },
+
+                    buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
 
                     { title: t('app.kuaizhizao.salesContract.released'), dataIndex: 'released_quantity', width: 100, align: 'right' as const, render: formatQuantity },
 

@@ -456,14 +456,9 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
         qty: Decimal,
         unit_price: Any,
         *,
-        explicit_total: Any = None,
         sales_order_item: Any = None,
         price_type: Optional[str] = None,
     ) -> Decimal:
-        if explicit_total is not None:
-            from apps.kuaizhizao.utils.document_amount_write import resolve_simple_line_total
-
-            return resolve_simple_line_total(qty, unit_price, explicit_total)
         if sales_order_item is not None and price_type is not None:
             from apps.kuaizhizao.constants.price_type import normalize_price_type
             from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
@@ -584,7 +579,6 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                 amt = self._shipment_notice_line_amount(
                     qty,
                     item_data.unit_price,
-                    explicit_total=item_data.total_amount,
                     sales_order_item=so_item,
                     price_type=price_type,
                 )

@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import type { ColumnsType } from 'antd/es/table';
 import type { TFunction } from 'i18next';
 import { formatCurrencyAmount, formatCurrencyPrice, formatQuantity } from '../../../../../utils/format';
+import { buildDocumentLineAuxQuantityDetailColumn } from '../../../../../components/quantity-with-unit';
 import { purchaseReceiptDetailUnitPriceIncl } from '../../purchase-management/shared/purchaseOrderAmounts';
 import { readPurchaseReceiptDetailLineAmounts } from './purchaseReceiptWarehouseAmounts';
 import {
@@ -19,6 +20,26 @@ import { resolveInboundHubLineQuantity } from '../inbound/inboundHubNormalize';
 import type { OutboundIssueType } from '../outbound/outboundHubTypes';
 
 const dash = (v: unknown) => (v != null && String(v).trim() ? String(v) : '—');
+
+const INBOUND_AUX_QUANTITY_TYPES = new Set<InboundReceiptType>([
+  'purchase',
+  'finished_goods',
+  'sales_return',
+  'other_inbound',
+  'material_return',
+]);
+
+const OUTBOUND_AUX_QUANTITY_TYPES = new Set<OutboundIssueType>([
+  'production_picking',
+  'sales_delivery',
+  'other_outbound',
+  'material_borrow',
+  'purchase_return',
+]);
+
+function auxQuantityDetailColumn<T>(t: TFunction) {
+  return buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }) as ColumnsType<T>[number];
+}
 
 export function renderInboundDetailSerialCell(
   t: TFunction,
@@ -238,6 +259,9 @@ export function buildInboundHubDetailLineColumns(
           align: 'right' as const,
           render: (_: unknown, row) => formatQuantity(row.receipt_quantity),
         },
+        ...(receiptType && INBOUND_AUX_QUANTITY_TYPES.has(receiptType)
+          ? [auxQuantityDetailColumn<InboundHubDetailLineRow>(t)]
+          : []),
         {
           title: t('common.unit'),
           dataIndex: 'material_unit',
@@ -319,6 +343,9 @@ export function buildInboundHubDetailLineColumns(
       render: (_: unknown, row) =>
         formatQuantity(resolveInboundHubLineQuantity(row as Record<string, unknown>)),
     },
+    ...(receiptType && INBOUND_AUX_QUANTITY_TYPES.has(receiptType)
+      ? [auxQuantityDetailColumn<InboundHubDetailLineRow>(t)]
+      : []),
     {
       title: t('common.unit'),
       dataIndex: 'material_unit',
@@ -386,6 +413,9 @@ export function buildOutboundHubDetailLineColumns(
         align: 'right' as const,
         render: (_: unknown, row) => formatQuantity(row.required_quantity as number | undefined),
       },
+      ...(outboundType && OUTBOUND_AUX_QUANTITY_TYPES.has(outboundType)
+        ? [auxQuantityDetailColumn<Record<string, unknown>>(t)]
+        : []),
       {
         title: t('app.kuaizhizao.warehouseOutbound.col.pickedQty'),
         dataIndex: 'picked_quantity',
@@ -411,6 +441,9 @@ export function buildOutboundHubDetailLineColumns(
             align: 'right' as const,
             render: (_: unknown, row) => formatQuantity(row.delivery_quantity as number | undefined),
           },
+          ...(outboundType && OUTBOUND_AUX_QUANTITY_TYPES.has(outboundType)
+            ? [auxQuantityDetailColumn<Record<string, unknown>>(t)]
+            : []),
           { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
           ...tail,
           { title: t('common.remark'), dataIndex: 'notes' },
@@ -460,6 +493,9 @@ export function buildOutboundHubDetailLineColumns(
               row.quantity) as number | undefined,
           ),
       },
+      ...(outboundType && OUTBOUND_AUX_QUANTITY_TYPES.has(outboundType)
+        ? [auxQuantityDetailColumn<Record<string, unknown>>(t)]
+        : []),
       { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
       ...tail,
     ],

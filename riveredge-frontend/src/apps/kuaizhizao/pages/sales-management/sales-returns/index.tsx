@@ -155,7 +155,11 @@ import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal'
 import { formatBusinessDateOnly, formatDateTime, formatQuantity, formatAmount } from '../../../../../utils/format';
 import { useNumericPrecision } from '../../../../../hooks/useNumericPrecision';
 import type { SalesReturnDeliveryPullLine, SalesReturnOrderPullLine } from '../../../services/warehouse-execution';
-import { QuantityWithUnitDisplay, buildDocumentLineDualQuantityFormColumns } from '../../../../../components/quantity-with-unit';
+import {
+  buildDocumentLineAuxQuantityDetailColumn,
+  buildDocumentLineDualQuantityFormColumns,
+  QuantityWithUnitDisplay,
+} from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { extractProTableSort } from '../../../../../utils/tableQueryKey';
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
@@ -3056,11 +3060,12 @@ const SalesReturnsPage: React.FC = () => {
                     size="small"
                     pagination={false}
                     tableLayout="fixed"
-                    style={{ minWidth: 860 }}
+                    style={{ minWidth: 980 }}
                     columns={[
                       { title: t('app.kuaizhizao.salesOrder.materialCode'), dataIndex: 'material_code', width: 120 },
                       { title: t('app.kuaizhizao.salesOrder.materialName'), dataIndex: 'material_name', width: 150 },
                       { title: t('app.kuaizhizao.salesReturn.returnQuantity'), dataIndex: 'return_quantity', width: 100, align: 'right', render: formatQuantity },
+                      buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
                       {
                         title: t(
                           'app.kuaizhizao.salesOrder.unitPrice',

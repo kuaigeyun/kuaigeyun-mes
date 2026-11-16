@@ -50,6 +50,7 @@ export {
   type DocumentLineUnitFields,
 } from './formHelpers';
 export {
+  buildDocumentLineAuxQuantityDetailColumn,
   buildDocumentLineDualQuantityDetailColumns,
   buildDocumentLineDualQuantityFormColumns,
   buildDocumentLineDualQuantityPairColumns,

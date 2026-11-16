@@ -21,7 +21,15 @@ export interface PartnerStatementLine {
   parent_doc_code?: string;
   inbound_detail_doc_type?: string;
   inbound_detail_doc_id?: number;
+  /** 采购入库已保存未税合计；其它单据无拆分时为空 */
+  amount_excluding_tax?: number | null;
+  /** 采购入库已保存税额 */
+  tax_amount?: number | null;
+  /** 采购入库已保存价税合计 */
+  amount_including_tax?: number | null;
 }
+
+export type PartnerStatementAmountBasis = 'tax_inclusive' | 'tax_exclusive';
 
 export interface PartnerStatementSummary {
   opening_balance: number;
@@ -47,6 +55,7 @@ export interface PartnerStatementPreview {
   existing_period_statement_id?: number | null;
   existing_period_statement_code?: string | null;
   existing_period?: string | null;
+  amount_basis?: PartnerStatementAmountBasis;
 }
 
 export interface PartnerStatement {
@@ -74,6 +83,7 @@ export interface PartnerStatement {
     lines?: PartnerStatementLine[];
     balance_label?: string;
     partner_snapshot?: Record<string, unknown>;
+    amount_basis?: PartnerStatementAmountBasis;
   };
   confirmed_at?: string;
   sent_at?: string;
@@ -126,6 +136,7 @@ export const partnerStatementService = {
     partner_type: string;
     start_date: string;
     end_date: string;
+    amount_basis?: PartnerStatementAmountBasis;
   }) =>
     apiRequest<PartnerStatementPreview>(`${API}/preview`, { method: 'GET', params }),
 
@@ -139,6 +150,7 @@ export const partnerStatementService = {
     attachments?: Array<{ uid?: string; name?: string; status?: string; url?: string }>;
     line_amounts?: PartnerStatementLineAmountInput[];
     ledger_posting_mode?: 'immediate' | 'by_invoice';
+    amount_basis?: PartnerStatementAmountBasis;
   }) => apiRequest<PartnerStatement>(API, { method: 'POST', data }),
 
   list: (params?: PartnerStatementListParams) =>

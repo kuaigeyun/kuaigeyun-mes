@@ -82,6 +82,18 @@ describe('purchaseOrderAmounts unified with documentLineAmounts', () => {
     expect(line.tax).toBeCloseTo(6.9, 2);
   });
 
+  it('purchase receipt tax_inclusive form row without display_unit_price uses unit_price as gross unit', () => {
+    const line = computePurchaseReceiptFormLineAmounts(
+      { receipt_quantity: 3, unit_price: 55, tax_rate: 13 },
+      13,
+      'tax_inclusive',
+      null,
+    );
+    expect(line.incl).toBe(165);
+    expect(line.excl).toBeCloseTo(146.02, 2);
+    expect(line.tax).toBeCloseTo(18.98, 2);
+  });
+
   it('purchase receipt API row uses display_unit_price not stored excl unit', () => {
     const line = computePurchaseReceiptFormLineAmounts(
       {

@@ -61,7 +61,10 @@ import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import { fetchBatchMaterialInventory } from '../../../../../components/uni-material-batch-picker/utils';
-import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
+import {
+  buildDocumentLineAuxQuantityDetailColumn,
+  buildDocumentLineDualQuantityPairColumns,
+} from '../../../../../components/quantity-with-unit';
 import {
   pickDocumentLineDualQuantityFields,
   validateDualQuantityBeforeSave,
@@ -2212,6 +2215,7 @@ const OtherOutboundPage: React.FC = () => {
                   },
                   { title: t('app.kuaizhizao.warehouseOutbound.col.location'), dataIndex: 'location_code', width: 100 },
                   { title: t('app.kuaizhizao.warehouseOutbound.col.deliveryQty'), dataIndex: 'outbound_quantity', width: 100, align: 'right' },
+                  buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
                   { title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'), dataIndex: 'batch_number', width: 100 },
                   buildDocumentDetailSerialReadonlyColumn(t),
                   { title: t('common.remark'), dataIndex: 'notes' },

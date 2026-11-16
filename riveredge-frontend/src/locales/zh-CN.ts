@@ -4310,6 +4310,42 @@ export default {
   'pages.dashboard.updateLog.entries.work-order-pull-so-transferred-qty-r01.title': '工单从销售订单取单已转单量修复',
   'pages.dashboard.updateLog.entries.work-order-pull-so-transferred-qty-r01.description':
     '修正已转单数量未计入销售订单直推采购：采购占用除订单头外还认明细来源与单据关联，手工落采购单时补齐销售订单来源头；重启后端后生效。',
+  'pages.dashboard.updateLog.entries.partner-statement-tax-inclusive-amount-r01.title': '对账单可按含税金额对账',
+  'pages.dashboard.updateLog.entries.partner-statement-tax-inclusive-amount-r01.description':
+    '采购入库对账单原先取未税合计。新建对账单可选择含税或不含税，默认含税。明细同时列出不含税金额、税额、价税合计，单据金额、未对金额和本次对账按所选口径取单据已保存金额。需重启后端并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.work-order-audit-menu-row-key-r01.title': '工单草稿不再误开反审核',
+  'pages.dashboard.updateLog.entries.work-order-audit-menu-row-key-r01.description':
+    '勾选工单后，提交和审核菜单按审核状态禁用不可用项。草稿不能反审核。可用操作按工单 id 执行，不再把列表行键当成数字后提示不可执行。更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.work-order-op-equipment-personnel-select-r01.title': '工单工序设备与作业人员从产品工艺带入',
+  'pages.dashboard.updateLog.entries.work-order-op-equipment-personnel-select-r01.description':
+    '编辑工单的工序明细里，设备和作业人员改为多选，并带出产品工艺上的默认设备和默认人员、工作小组。已有工单若这两列为空，打开编辑时按当前产品工艺补上，保存后写入工单。销售订单直推工单同样带入。需重启后端并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.document-detail-aux-quantity-r01.title': '单据详情物料明细显示副数量',
+  'pages.dashboard.updateLog.entries.document-detail-aux-quantity-r01.description':
+    '采购订单、销售订单、报价、销售合同、发货通知、销售预测、采购退货、销售退货、采购询价，以及采购入库、完工入库、销售出库、生产领料、其他出入库、调拨、借用与还料的详情物料明细，在主数量旁显示副数量。没有副单位时显示空值占位。更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.document-tax-inclusive-one-formula-r01.title': '价税合计统一为同一套计算',
+  'pages.dashboard.updateLog.entries.document-tax-inclusive-one-formula-r01.description':
+    '采购订单保存、销售订单、销售合同释放、发货通知、送货通知、补货建议、需求计算、询价与采购申请转采购，行价税只按数量、录入单价、税率和价类计算一次。不再同时采用手工金额、数量乘单价或按比例分摊。需重启后端后生效。',
+  'pages.dashboard.updateLog.entries.pull-handoff-multi-line-merge-r01.title': '取单多选明细不再被默认供应商拆丢',
+  'pages.dashboard.updateLog.entries.pull-handoff-multi-line-merge-r01.description':
+    '需求计算、补货建议下推采购订单与销售订单直推一样，所选行合并进同一张草稿；跨多张报价单/销售合同/销售订单取行先汇总再排队，避免后一次冲掉前一次。采购申请、询价仍按已定供应商拆单并排队。需重启后端并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.so-to-po-multi-line-merge-r01.title': '销售订单下推采购订单多选明细全部带出',
+  'pages.dashboard.updateLog.entries.so-to-po-multi-line-merge-r01.description':
+    '从销售订单创建采购订单时，所选多行合并进同一张采购订单草稿，不再按物料默认供应商拆成多张导致新建页只见一行；默认供应商不一致时表头为待定供应商可改选。需重启后端并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.sales-order-partner-code-on-create-r01.title': '新建销售订单选料即显示客户料号',
+  'pages.dashboard.updateLog.entries.sales-order-partner-code-on-create-r01.description':
+    '取价命中最近价或物料默认价时也会带回客户编号映射；新建明细客户料号与保存后详情一致。需重启后端并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.partner-contact-pick-no-address-r01.title': '单据客户供应商联系人不再混入地址联系人',
+  'pages.dashboard.updateLog.entries.partner-contact-pick-no-address-r01.description':
+    '销售/采购单据表头联系人下拉只取客商「联系人」明细与主档联系人，不再带出收货、注册、开票等地址行上的联系人。',
+  'pages.dashboard.updateLog.entries.drawing-upload-size-migrate-200-r01.title': '图纸上传上限旧默认 100MB 已对齐为 200MB',
+  'pages.dashboard.updateLog.entries.drawing-upload-size-migrate-200-r01.description':
+    '组织设置里若仍保留旧默认「图纸主文件上传大小」100 MB，升级后回填为 200 MB，与配置中心可配上限及平台文件服务硬上限一致。需执行数据库迁移后生效。',
+  'pages.dashboard.updateLog.entries.work-group-weight-manual-r01.title': '工作小组绩效权重按相对比例自由填写',
+  'pages.dashboard.updateLog.entries.work-group-weight-manual-r01.description':
+    '去掉自动均分与「合计不得超过 1」的限制；权重为相对比例，可直接填 1:1、2:3:5，分配时按权重占比计算。需重启后端并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.dept-user-delete-release-r01.title': '删除用户后部门人数与删除恢复正常',
+  'pages.dashboard.updateLog.entries.dept-user-delete-release-r01.description':
+    '删除用户时同步清除部门任职与负责人引用；部门人数只统计未删除且启用的人员。已删除人员不再占部门名额，空部门可正常删除。需执行数据库迁移并重启后端后生效。',
   'pages.dashboard.updateLog.entries.partner-statement-ledger-line-save-r01.title': '对账单可保存销售出库等立账明细',
   'pages.dashboard.updateLog.entries.partner-statement-ledger-line-save-r01.description':
     '按对账单立账模式下，销售出库、采购入库等行纳入 doc 族映射，勾选后生成对账单不再误报「请至少勾选一行」。',
@@ -5667,6 +5703,10 @@ export default {
     '返工单号改为 FR 产品线加年流水',
   'pages.dashboard.updateLog.entries.rework-order-code-fr-line-year-r01.description':
     '返工单编码按 FR、产品线码、两位年份与三位流水生成，例如产品线 1 在 2026 年为 FR126001。会签与从工单创建均须填写产品线。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-inclusive-form-unit-r02.title':
+    '采购入库编辑含税价税合计修正',
+  'pages.dashboard.updateLog.entries.purchase-receipt-inclusive-form-unit-r02.description':
+    '编辑采购入库单时开启含税后，明细价税合计按数量乘表单单价计算，不再把含税单价当成未税再乘税率（例如 3×55 为 165 而非 186.45）。',
   'pages.dashboard.updateLog.entries.sales-order-customer-contact-pick-r01.title':
     '销售单据客户联系人带出修正',
   'pages.dashboard.updateLog.entries.sales-order-customer-contact-pick-r01.description':
@@ -26367,6 +26407,9 @@ export default {
   'app.kuaicaiwu.partnerStatement.col.invoiceDate': '开票日期',
   'app.kuaicaiwu.partnerStatement.col.debit': '借方',
   'app.kuaicaiwu.partnerStatement.col.credit': '贷方',
+  'app.kuaicaiwu.partnerStatement.col.amountExcludingTax': '不含税金额',
+  'app.kuaicaiwu.partnerStatement.col.taxAmount': '税额',
+  'app.kuaicaiwu.partnerStatement.col.amountIncludingTax': '价税合计',
   'app.kuaicaiwu.partnerStatement.col.docAmount': '单据金额',
   'app.kuaicaiwu.partnerStatement.col.priorStatedAmount': '已对金额',
   'app.kuaicaiwu.partnerStatement.col.remainingAmount': '未对金额',
@@ -26430,6 +26473,11 @@ export default {
   'app.kuaicaiwu.partnerStatement.ledgerPostingMode.byInvoice': '根据发票立账',
   'app.kuaicaiwu.partnerStatement.ledgerPostingModeHint':
     '按对账单立账客商必选：立即立账在审核立账时按对账金额生成应收应付；根据发票立账仅对已审核发票对应行入账，其余行待开票后可再次审核立账。',
+  'app.kuaicaiwu.partnerStatement.amountBasis': '金额口径',
+  'app.kuaicaiwu.partnerStatement.amountBasis.taxInclusive': '含税',
+  'app.kuaicaiwu.partnerStatement.amountBasis.taxExclusive': '不含税',
+  'app.kuaicaiwu.partnerStatement.amountBasisHint':
+    '含税按采购入库已保存的价税合计对账，不含税按未税合计。明细同时列出不含税金额、税额、价税合计。切换后按当前口径重新预览。其它没有税额拆分的单据金额不变。',
   'app.kuaicaiwu.partnerStatement.detail.postLedger': '审核立账',
   'app.kuaicaiwu.partnerStatement.detail.postLedgerTitle': '审核立账',
   'app.kuaicaiwu.partnerStatement.detail.postLedgerContent':
@@ -30310,12 +30358,12 @@ export default {
   'field.workGroup.memberEmployeePlaceholder': '请选择员工',
   'field.workGroup.memberEmployeeRequired': '请选择员工',
   'field.workGroup.performanceWeight': '绩效权重',
-  'field.workGroup.performanceWeightPlaceholder': '请输入权重（如 0.4 表示 40%）',
+  'field.workGroup.performanceWeightPlaceholder': '请输入权重（如 2、3、5）',
+  'field.workGroup.performanceWeightRequired': '请输入绩效权重',
   'field.workGroup.performanceWeightHint':
-    '绩效权重合计上限为 {{limit}}；添加或删除成员时自动平均分配；手动调整某人权重后，其余成员自动均分剩余额度；单人与合计均不得超过上限。',
+    '绩效权重为相对比例，分配时按「个人权重 / 组内权重合计」。可直接填 1:1、2:3:5 等，不要求合计为 1。',
+  'field.workGroup.performanceWeightNegative': '绩效权重不能为负数',
   'field.workGroup.performanceWeightOverLimit': '单人绩效权重不得超过 {{limit}}',
-  'field.workGroup.performanceWeightSumExceeded':
-    '成员绩效权重合计为 {{sum}}，不得超过上限 {{limit}}',
   'field.workGroup.codePlaceholder': '请输入工作小组编号',
   'field.workGroup.codeAutoGenerated': '请输入{{label}}',
   'field.workGroup.codeRequired': '请输入工作小组编号',

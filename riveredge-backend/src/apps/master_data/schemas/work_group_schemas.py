@@ -9,30 +9,24 @@ from typing import Optional, List, Sequence
 from datetime import datetime
 from decimal import Decimal
 
-# 组内绩效权重合计上限（单人权重亦不得超过此值）
-WORK_GROUP_PERFORMANCE_WEIGHT_TOTAL_LIMIT = Decimal("1")
+# 与 WorkGroupMember.performance_weight Decimal(6,4) 对齐
+WORK_GROUP_PERFORMANCE_WEIGHT_MAX = Decimal("9999.9999")
 
 
-def assert_work_group_members_weight_within_limit(
+def assert_work_group_members_weight_valid(
     members: Optional[Sequence["WorkGroupMemberItem"]],
 ) -> None:
-    """单人 ≤ 上限，且组内合计 ≤ 上限。"""
+    """权重为相对比例，只禁止负数；分配时按权重/权重合计。"""
     if not members:
         return
-    total = Decimal("0")
     for m in members:
         w = m.performance_weight if m.performance_weight is not None else Decimal("0")
         if w < 0:
             raise ValueError("绩效权重不能为负数")
-        if w > WORK_GROUP_PERFORMANCE_WEIGHT_TOTAL_LIMIT:
+        if w > WORK_GROUP_PERFORMANCE_WEIGHT_MAX:
             raise ValueError(
-                f"绩效权重 {w} 超出上限 {WORK_GROUP_PERFORMANCE_WEIGHT_TOTAL_LIMIT}"
+                f"绩效权重 {w} 超出允许最大值 {WORK_GROUP_PERFORMANCE_WEIGHT_MAX}"
             )
-        total += w
-    if total > WORK_GROUP_PERFORMANCE_WEIGHT_TOTAL_LIMIT:
-        raise ValueError(
-            f"成员绩效权重合计为 {total}，不得超过上限 {WORK_GROUP_PERFORMANCE_WEIGHT_TOTAL_LIMIT}"
-        )
 
 
 class WorkGroupMemberItem(BaseModel):
@@ -43,9 +37,9 @@ class WorkGroupMemberItem(BaseModel):
     performance_weight: Decimal = Field(
         Decimal("1"),
         ge=0,
-        le=WORK_GROUP_PERFORMANCE_WEIGHT_TOTAL_LIMIT,
+        le=WORK_GROUP_PERFORMANCE_WEIGHT_MAX,
         alias="performanceWeight",
-        description="绩效权重（0～1；组内合计不得超过 1）",
+        description="绩效权重（相对比例，如 2:3:5；分配时按权重/权重合计）",
     )
     sort_order: int = Field(0, alias="sortOrder", description="排序")
 
@@ -99,7 +93,7 @@ class WorkGroupCreate(WorkGroupBase):
 
     @validator("members")
     def validate_members_weights(cls, v):
-        assert_work_group_members_weight_within_limit(v)
+        assert_work_group_members_weight_valid(v)
         return v
 
 
@@ -128,7 +122,7 @@ class WorkGroupUpdate(BaseModel):
 
     @validator("members")
     def validate_members_weights(cls, v):
-        assert_work_group_members_weight_within_limit(v)
+        assert_work_group_members_weight_valid(v)
         return v
 
 

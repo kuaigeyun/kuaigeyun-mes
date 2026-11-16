@@ -219,16 +219,12 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         price_decimal_places: int,
         amount_decimal_places: int,
     ) -> Decimal:
-        """表单落库行未税合计（与 calc_document_line_amounts / 变更生效写价一致）。"""
-        from apps.kuaizhizao.finance.services.finance_tax import quantize_money
+        """表单落库行未税合计。只按录入单价、数量、税率、价类计算一次。"""
         from apps.kuaizhizao.finance.services.purchase_settlement import (
             coerce_purchase_order_display_unit_price,
             normalize_po_tax_rate_to_percent,
         )
         from apps.kuaizhizao.utils.document_line_amounts import calc_document_line_amounts
-
-        if item_data.total_price is not None:
-            return quantize_money(item_data.total_price)
 
         price_type = str(order_price_type or "tax_exclusive")
         line_tax_pct = normalize_po_tax_rate_to_percent(getattr(item_data, "tax_rate", None))
@@ -249,7 +245,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         excl, _tax, _incl = calc_document_line_amounts(
             qty, display, line_tax_pct, price_type, amount_decimal_places
         )
-        return quantize_money(excl)
+        return excl
 
     async def _ensure_prepayment_payment_after_confirm(
         self,
@@ -453,16 +449,11 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             partner_settlement_method = (
                 partner_settlement_terms_for_pricing(supplier) if supplier else None
             )
-            from apps.kuaizhizao.finance.services.finance_tax import (
-                compute_purchase_order_header_amounts_from_lines,
-                quantize_money,
-            )
             from apps.kuaizhizao.finance.services.purchase_settlement import (
                 coerce_purchase_order_display_unit_price,
                 normalize_po_tax_rate_to_percent,
             )
 
-            line_excl_and_tax: list[tuple] = []
             for item_data in order_data.items:
                 # 验证物料
                 material = await Material.get_or_none(tenant_id=tenant_id, id=item_data.material_id)
@@ -479,17 +470,14 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 ordered_qty = quantize_business_quantity(
                     item_data.ordered_quantity, quantity_decimal_places
                 )
-                if item_data.total_price is not None:
-                    total_price = quantize_money(item_data.total_price)
-                else:
-                    total_price = self._po_line_excl_total_from_form_item(
-                        qty=ordered_qty,
-                        item_data=item_data,
-                        order_price_type=order_dict["price_type"],
-                        header_tax_rate=order_data.tax_rate,
-                        price_decimal_places=price_decimal_places,
-                        amount_decimal_places=amount_decimal_places,
-                    )
+                total_price = self._po_line_excl_total_from_form_item(
+                    qty=ordered_qty,
+                    item_data=item_data,
+                    order_price_type=order_dict["price_type"],
+                    header_tax_rate=order_data.tax_rate,
+                    price_decimal_places=price_decimal_places,
+                    amount_decimal_places=amount_decimal_places,
+                )
                 outstanding_quantity = ordered_qty
                 line_tax_pct = normalize_po_tax_rate_to_percent(
                     getattr(item_data, "tax_rate", None)
@@ -540,7 +528,6 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
 
                 total_quantity += ordered_qty
                 total_amount += total_price
-                line_excl_and_tax.append((total_price, line_tax_pct))
 
             await load_and_assert_purchase_order_type_materials(
                 tenant_id,
@@ -1645,16 +1632,11 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 total_quantity = Decimal(0)
                 total_amount = Decimal(0)
                 remount_req_item_ids: List[int] = []
-                from apps.kuaizhizao.finance.services.finance_tax import (
-                    compute_purchase_order_header_amounts_from_lines,
-                    quantize_money,
-                )
                 from apps.kuaizhizao.finance.services.purchase_settlement import (
                     coerce_purchase_order_display_unit_price,
                     normalize_po_tax_rate_to_percent,
                 )
 
-                line_excl_and_tax: list[tuple] = []
                 header_tax_fallback = order_data.tax_rate if order_data.tax_rate is not None else order.tax_rate
                 for item_data in order_data.items:
                     material = await Material.get_or_none(tenant_id=tenant_id, id=item_data.material_id)
@@ -1671,20 +1653,17 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                         item_data.ordered_quantity, quantity_decimal_places
                     )
 
-                    if item_data.total_price is not None:
-                        total_price = quantize_money(item_data.total_price)
-                    else:
-                        order_price_type = str(
-                            update_dict.get("price_type", order.price_type) or "tax_exclusive"
-                        )
-                        total_price = self._po_line_excl_total_from_form_item(
-                            qty=ordered_qty,
-                            item_data=item_data,
-                            order_price_type=order_price_type,
-                            header_tax_rate=header_tax_fallback,
-                            price_decimal_places=price_decimal_places,
-                            amount_decimal_places=amount_decimal_places,
-                        )
+                    order_price_type = str(
+                        update_dict.get("price_type", order.price_type) or "tax_exclusive"
+                    )
+                    total_price = self._po_line_excl_total_from_form_item(
+                        qty=ordered_qty,
+                        item_data=item_data,
+                        order_price_type=order_price_type,
+                        header_tax_rate=header_tax_fallback,
+                        price_decimal_places=price_decimal_places,
+                        amount_decimal_places=amount_decimal_places,
+                    )
                     outstanding_quantity = ordered_qty
                     line_tax_pct = normalize_po_tax_rate_to_percent(
                         getattr(item_data, "tax_rate", None)
@@ -1797,7 +1776,6 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
 
                     total_quantity += ordered_qty
                     total_amount += total_price
-                    line_excl_and_tax.append((total_price, line_tax_pct))
 
                 await sync_purchase_order_header_amounts(
                     tenant_id, order_id, order=order, persist=True

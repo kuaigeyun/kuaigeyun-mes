@@ -373,7 +373,11 @@ const LazyWorkOrderPeerGroupCreateDetail = lazy(
   () => import('./components/WorkOrderPeerGroupCreateDetail')
 )
 import { EMPTY_PEER_GROUP_ITEM } from './components/WorkOrderPeerGroupCreateDetail'
-import { buildOperationsForCreatePayload } from './workOrderCreateOperations'
+import {
+  buildOperationsForCreatePayload,
+  mergeMissingAssignmentFromProductProcess,
+  workOrderOperationAssignmentPayload,
+} from './workOrderCreateOperations'
 const LazyWorkOrderReadinessModal = lazy(() =>
   import('./components/WorkOrderReadinessPopover').then((m) => ({ default: m.WorkOrderReadinessModal })),
 )
@@ -2263,6 +2267,8 @@ const WorkOrdersPage: React.FC = () => {
         capabilityKey,
         permAllowed,
         notAllowedMessage,
+        resolveId: (key) =>
+          resolveWorkOrderIdsFromListRowKeys([key], workOrderRowByKeyRef.current)[0] ?? null,
         onRun,
         onSuccess: reload,
         message: messageApi,
@@ -2291,8 +2297,8 @@ const WorkOrdersPage: React.FC = () => {
     const canSubmit = workOrderPerms.canAction?.('submit') ?? false
     const canApprove = workOrderPerms.canAction?.('approve') ?? false
     const canRevoke = workOrderPerms.canAction?.('revoke') ?? false
-    const none = selectedWorkOrdersForBatch.length > 0
-    const submitDisabled = none && !(canSubmit && submitRows.length > 0)
+    const hasSelection = selectedRowKeys.length > 0
+    const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0)
     const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
       [
         {
@@ -2304,14 +2310,14 @@ const WorkOrdersPage: React.FC = () => {
         {
           key: 'withdraw-submit',
           label: t('app.kuaizhizao.workOrder.toolbar.withdrawSubmit'),
-          disabled: none && committedRows.length === 0,
+          disabled: hasSelection && committedRows.length === 0,
           onClick: (keys) =>
             run(keys, committedRows, 'withdraw_submit', canSubmit, (id) => workOrderApi.withdrawSubmit(id)),
         },
         {
           key: 'submit-review',
           label: t('app.kuaizhizao.workOrder.toolbar.submitReview'),
-          disabled: none && !(canSubmit && reviewRows.length > 0),
+          disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
           onClick: (keys) =>
             run(
               keys,
@@ -2338,20 +2344,20 @@ const WorkOrdersPage: React.FC = () => {
       {
         key: 'approve',
         label: t('common.audit'),
-        disabled: none && !(canApprove && approveRows.length > 0),
+        disabled: hasSelection && !(canApprove && approveRows.length > 0),
         onClick: (keys) => run(keys, approveRows, 'approve', canApprove, (id) => workOrderApi.approve(id)),
       },
       {
         key: 'withdraw-review',
         label: t('app.kuaizhizao.workOrder.toolbar.withdrawReview'),
-        disabled: none && pendingRows.length === 0,
+        disabled: hasSelection && pendingRows.length === 0,
         onClick: (keys) =>
           run(keys, pendingRows, 'withdraw_submit', canSubmit, (id) => workOrderApi.withdrawSubmit(id)),
       },
       {
         key: 'revoke',
         label: t('app.kuaizhizao.workOrder.toolbar.revoke'),
-        disabled: none && !(canRevoke && revokeRows.length > 0),
+        disabled: hasSelection && !(canRevoke && revokeRows.length > 0),
         onClick: (keys) =>
           run(keys, revokeRows, 'revoke_approval', canRevoke, (id) => workOrderApi.revokeApproval(id)),
       },
@@ -2361,6 +2367,7 @@ const WorkOrdersPage: React.FC = () => {
     actionRef,
     invalidateStatistics,
     messageApi,
+    selectedRowKeys,
     selectedWorkOrdersForBatch,
     t,
     workOrderPerms,
@@ -2562,6 +2569,7 @@ const WorkOrdersPage: React.FC = () => {
               assigned_worker_ids: operatorIds,
               assigned_worker_id: operatorIds[0],
               assigned_team_id: teamIds[0],
+              assigned_equipment_ids: equipmentIds,
               assigned_equipment_id: equipmentIds[0],
               workshop_id: workshopIds[0],
             }
@@ -2981,12 +2989,13 @@ const WorkOrdersPage: React.FC = () => {
     const loadData = async () => {
       setModalDataLoading(true)
       try {
-        const [operations, routes, usersRes, equipmentRes, moldsRes, toolsRes] =
+        const [operations, routes, usersRes, teamsRes, equipmentRes, moldsRes, toolsRes] =
           await Promise.all([
             operationApi.list({ isActive: true, limit: 500 }).catch(() => ({ data: [], total: 0 })),
             processRouteApi.list({ isActive: true, limit: 500 }).catch(() => ({ data: [], total: 0 })),
-            searchUserDisplay({ is_active: true, page_size: 100 }).catch(() => ({ items: [] })),
-            getEquipmentList({ is_active: true, limit: 100 }).catch(() => ({ items: [] })),
+            searchUserDisplay({ is_active: true, page_size: 200 }).catch(() => ({ items: [] })),
+            workGroupApi.list({ is_active: true, limit: 500 }).catch(() => ({ items: [], total: 0 })),
+            getEquipmentList({ is_active: true, limit: 300 }).catch(() => ({ items: [] })),
             getMoldList({ is_active: true, limit: 100 }).catch(() => ({ items: [] })),
             toolApi.list({ limit: 100 }).catch(() => ({ items: [] })),
           ])
@@ -2994,6 +3003,19 @@ const WorkOrdersPage: React.FC = () => {
         setOperationList(unwrapProcessPagedList(operations))
         setProcessRouteList(unwrapProcessPagedList(routes))
         setWorkerList(displayItemsToUsers(usersRes?.items || []))
+        const teams = factoryListItems(teamsRes as any)
+        setTeamList(teams)
+        const personnelOpts: Array<{ label: string; value: string }> = []
+        for (const user of (usersRes as any)?.items || []) {
+          personnelOpts.push({
+            label: `[人员] ${user.full_name || user.username}`,
+            value: `U_${user.id}`,
+          })
+        }
+        for (const team of teams) {
+          personnelOpts.push({ label: `[小组] ${team.name}`, value: `T_${team.id}` })
+        }
+        setPersonnelOptions(personnelOpts)
         setEquipmentList(equipmentRes?.items || [])
         setMoldList(moldsRes?.items || [])
         setToolList(toolsRes?.items || [])
@@ -4371,11 +4393,26 @@ const WorkOrdersPage: React.FC = () => {
         setBomFormLines([])
       }
       // 加载工单工序列表，用于编辑时展示
+      let ops: any[] = []
       try {
         const operations = await workOrderApi.getOperations(record.id!.toString())
-        const ops = (operations || []).map((op: any) => {
+        const idList = (raw: unknown, camel: unknown): number[] => {
+          const source = Array.isArray(raw) ? raw : (Array.isArray(camel) ? camel : [])
+          const out: number[] = []
+          for (const item of source) {
+            const id = Number(item)
+            if (Number.isInteger(id) && id > 0 && !out.includes(id)) out.push(id)
+          }
+          return out
+        }
+        ops = (operations || []).map((op: any) => {
           const completedQty = Number(op.completed_quantity ?? op.completedQuantity ?? 0) || 0
           const status = op.status || 'pending'
+          const workerIds = idList(op.assigned_worker_ids, op.assignedWorkerIds)
+          const workerId = Number(op.assigned_worker_id ?? op.assignedWorkerId)
+          const equipmentIds = idList(op.assigned_equipment_ids, op.assignedEquipmentIds)
+          const equipmentId = Number(op.assigned_equipment_id ?? op.assignedEquipmentId)
+          const teamId = Number(op.assigned_team_id ?? op.assignedTeamId)
           return {
             id: op.id,
             operation_id: op.operation_id,
@@ -4401,12 +4438,23 @@ const WorkOrdersPage: React.FC = () => {
             piece_rate: op.piece_rate ?? op.pieceRate,
             work_requirement: op.work_requirement ?? op.workRequirement,
             remarks: op.remarks,
+            assigned_worker_ids: workerIds.length
+              ? workerIds
+              : (Number.isInteger(workerId) && workerId > 0 ? [workerId] : []),
+            assigned_worker_id: workerIds[0] ?? (Number.isInteger(workerId) && workerId > 0 ? workerId : undefined),
+            assigned_worker_name: op.assigned_worker_name ?? op.assignedWorkerName,
+            assigned_team_id: Number.isInteger(teamId) && teamId > 0 ? teamId : undefined,
+            assigned_team_name: op.assigned_team_name ?? op.assignedTeamName,
+            assigned_equipment_ids: equipmentIds.length
+              ? equipmentIds
+              : (Number.isInteger(equipmentId) && equipmentId > 0 ? [equipmentId] : []),
+            assigned_equipment_id: equipmentIds[0] ?? (Number.isInteger(equipmentId) && equipmentId > 0 ? equipmentId : undefined),
+            assigned_equipment_name: op.assigned_equipment_name ?? op.assignedEquipmentName,
           }
         })
-        setSelectedOperations(ops)
       } catch (e) {
         console.error('加载工单工序失败', e)
-        setSelectedOperations([])
+        ops = []
       }
       // 编辑时 product_id 禁用，仍须按 id 解析物料（计划数量单位），写入按需缓存
       let editProductMaterial: Material | null = null
@@ -4420,6 +4468,15 @@ const WorkOrdersPage: React.FC = () => {
       } else {
         setFormProductMaterial(null)
       }
+      if (ops.length && editProductMaterial?.uuid) {
+        try {
+          const productProcess = await productProcessApi.get(String(editProductMaterial.uuid))
+          ops = mergeMissingAssignmentFromProductProcess(ops, productProcess.lines ?? [])
+        } catch (error) {
+          console.warn('按产品工艺补工序设备与人员失败', error)
+        }
+      }
+      setSelectedOperations(ops)
       // 延迟设置表单值，确保表单已渲染
       setTimeout(() => {
         const mode = detail.production_mode || 'MTS'
@@ -6546,18 +6603,7 @@ const WorkOrdersPage: React.FC = () => {
             ),
             is_node_operation: false,
             ...overReportFields,
-            ...(Array.isArray(op.assigned_worker_ids) && op.assigned_worker_ids.length
-              ? { assigned_worker_ids: op.assigned_worker_ids }
-              : {}),
-            ...(op.assigned_worker_id != null ? { assigned_worker_id: op.assigned_worker_id } : {}),
-            ...(op.assigned_team_id != null ? { assigned_team_id: op.assigned_team_id } : {}),
-            ...(op.assigned_equipment_id != null
-              ? { assigned_equipment_id: op.assigned_equipment_id }
-              : {}),
-            ...(op.assigned_equipment_name != null
-              ? { assigned_equipment_name: op.assigned_equipment_name }
-              : {}),
-            ...(op.assigned_worker_name != null ? { assigned_worker_name: op.assigned_worker_name } : {}),
+            ...workOrderOperationAssignmentPayload(op),
           }
         })
         await workOrderApi.updateOperations(currentWorkOrder.id.toString(), {
@@ -10297,6 +10343,13 @@ const WorkOrdersPage: React.FC = () => {
                       >
                         <LazyWorkOrderOperationsEditTable
                           hideSectionTitle
+                          equipmentOptions={(equipmentList || []).flatMap((item: any) => {
+                            const id = Number(item?.id)
+                            if (!Number.isInteger(id) || id <= 0) return []
+                            const label = `${item.code ?? ''} ${item.name ?? ''}`.trim()
+                            return [{ value: id, label: label || String(id) }]
+                          })}
+                          personnelOptions={personnelOptions}
                           rows={selectedOperations.map((op: any, idx: number) => ({
                             key: op.id != null ? `woo-${op.id}` : `new-${op.operation_id ?? idx}`,
                             ...op,

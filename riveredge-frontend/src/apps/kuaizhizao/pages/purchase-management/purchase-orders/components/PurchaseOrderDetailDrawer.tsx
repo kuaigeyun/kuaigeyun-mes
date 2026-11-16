@@ -20,7 +20,10 @@ import { UniLifecycleStepper } from '../../../../../../components/uni-lifecycle'
 import { DocumentTrackingTimelineBody, useDocumentTracking } from '../../../../../../components/document-tracking-panel';
 import { UniWorkflowActions } from '../../../../../../components/uni-workflow-actions';
 import { rowActionKind } from '../../../../../../components/uni-action';
-import { QuantityWithUnitDisplay } from '../../../../../../components/quantity-with-unit';
+import {
+  buildDocumentLineAuxQuantityDetailColumn,
+  QuantityWithUnitDisplay,
+} from '../../../../../../components/quantity-with-unit';
 import {
   buildDocumentMaterialLineExtensionColumns,
   buildPartnerMaterialLineColumns,
@@ -64,7 +67,7 @@ import { normalizePurchasePriceType } from '../../shared/purchasePriceType';
 
 const PURCHASE_ORDER_RESOURCE = 'kuaizhizao:purchase-order';
 const PLACEHOLDER: PurchaseOrder = { id: 0 };
-const DETAIL_ITEMS_MIN_WIDTH = 1320;
+const DETAIL_ITEMS_MIN_WIDTH = 1440;
 
 export const PURCHASE_ORDER_WORKFLOW_PROPS = {
   entityType: 'purchase_order' as const,
@@ -547,6 +550,7 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                     <QuantityWithUnitDisplay quantity={val} unit={row.unit} />
                   ),
                 },
+                buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
                 {
                   title: t('app.kuaizhizao.purchaseOrder.col.exclUnitPrice'),
                   dataIndex: 'unit_price',

@@ -1801,6 +1801,17 @@ class PurchaseInquiryService(AppBaseService[PurchaseInquiry]):
             id__in=inquiry_ids,
             deleted_at__isnull=True,
         ).all()
+        from apps.kuaizhizao.constants.price_type import DEFAULT_PURCHASE_PRICE_TYPE
+        from apps.kuaizhizao.finance.services.purchase_settlement import (
+            normalize_po_tax_rate_to_percent,
+        )
+        from apps.kuaizhizao.utils.purchase_order_line_amounts import (
+            coalesce_purchase_tax_percent,
+            load_price_amount_places,
+            split_purchase_entered_line,
+        )
+
+        price_places, amount_places = await load_price_amount_places(tenant_id)
         inq_by_id = {int(r.id): r for r in inquiries}
         if len(inq_by_id) != len(inquiry_ids):
             raise NotFoundError("询价单不存在")
@@ -1848,7 +1859,21 @@ class PurchaseInquiryService(AppBaseService[PurchaseInquiry]):
                 if qty <= 0:
                     continue
                 delivery = quote_item.delivery_date if quote_item else item.required_date
-                total_price = qty * unit_price
+                inq = inq_by_id[int(item.inquiry_id)]
+                raw_tax = getattr(inq, "tax_rate", None)
+                tax_pct = (
+                    coalesce_purchase_tax_percent()
+                    if raw_tax is None
+                    else normalize_po_tax_rate_to_percent(raw_tax)
+                )
+                unit, excl, _tax, _incl = split_purchase_entered_line(
+                    qty,
+                    unit_price,
+                    tax_pct,
+                    DEFAULT_PURCHASE_PRICE_TYPE,
+                    price_places=price_places,
+                    amount_places=amount_places,
+                )
                 po_items.append(
                     PurchaseOrderItemCreate(
                         material_id=item.material_id,
@@ -1857,8 +1882,10 @@ class PurchaseInquiryService(AppBaseService[PurchaseInquiry]):
                         material_spec=item.material_spec,
                         ordered_quantity=qty,
                         unit=item.unit or "件",
-                        unit_price=unit_price,
-                        total_price=total_price,
+                        unit_price=unit,
+                        display_unit_price=unit,
+                        total_price=excl,
+                        tax_rate=tax_pct,
                         received_quantity=Decimal(0),
                         outstanding_quantity=qty,
                         required_date=delivery or max_required,
@@ -1880,6 +1907,7 @@ class PurchaseInquiryService(AppBaseService[PurchaseInquiry]):
                 delivery_date=max_required,
                 order_type="标准采购",
                 status=DocumentStatus.DRAFT.value,
+                price_type=DEFAULT_PURCHASE_PRICE_TYPE,
                 source_type="PurchaseInquiry",
                 source_id=primary.id,
                 department_id=getattr(primary, "department_id", None),

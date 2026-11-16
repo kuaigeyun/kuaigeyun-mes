@@ -107,6 +107,17 @@ def _statement_line_sort_key(ln: Dict[str, Any]) -> Tuple[Any, str, int]:
     return (sd, doc_type, doc_id)
 
 
+AMOUNT_BASIS_TAX_INCLUSIVE = "tax_inclusive"
+AMOUNT_BASIS_TAX_EXCLUSIVE = "tax_exclusive"
+
+
+def parse_statement_amount_basis(value: Optional[str]) -> str:
+    basis = str(value or AMOUNT_BASIS_TAX_INCLUSIVE).strip()
+    if basis not in (AMOUNT_BASIS_TAX_INCLUSIVE, AMOUNT_BASIS_TAX_EXCLUSIVE):
+        raise ValidationError("amount_basis 须为 tax_inclusive 或 tax_exclusive")
+    return basis
+
+
 def _line_doc_amount(ln: Dict[str, Any]) -> Decimal:
     if ln.get("doc_amount") is not None:
         return _abs_money(ln["doc_amount"])
@@ -119,6 +130,22 @@ def _line_statement_amount(ln: Dict[str, Any]) -> Decimal:
     if ln.get("statement_amount") is not None:
         return _q_money(ln["statement_amount"])
     return _line_doc_amount(ln)
+
+
+def _rewrite_line_stored_amount_basis(ln: Dict[str, Any], amount_basis: str) -> None:
+    """单据金额已等于未税或价税合计时，改到本次口径。不改已经部分对账的金额。"""
+    if ln.get("amount_excluding_tax") is None or ln.get("amount_including_tax") is None:
+        return
+    excl = _q_money(ln["amount_excluding_tax"])
+    incl = _q_money(ln["amount_including_tax"])
+    current = _line_doc_amount(ln)
+    if current != excl and current != incl:
+        return
+    target = incl if amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE else excl
+    is_credit = _q_money(ln.get("credit", 0)) > 0 and _q_money(ln.get("debit", 0)) <= 0
+    ln["doc_amount"] = float(target)
+    ln["debit"] = 0.0 if is_credit else float(target)
+    ln["credit"] = float(target) if is_credit else 0.0
 
 
 def _line_is_debit_side(ln: Dict[str, Any]) -> bool:
@@ -353,8 +380,56 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
 
         return _q_money(total)
 
+    async def _attach_purchase_receipt_amount_parts(
+        self, tenant_id: int, lines: List[Dict[str, Any]]
+    ) -> None:
+        """应付单若来自采购入库，带上入库单已保存的未税、税额、价税合计。不改应付账面金额。"""
+        from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+
+        receipt_ids: List[int] = []
+        for ln in lines:
+            if ln.get("amount_including_tax") is not None and ln.get("amount_excluding_tax") is not None:
+                continue
+            rid = None
+            if ln.get("inbound_detail_doc_type") == "purchase_receipt":
+                rid = ln.get("inbound_detail_doc_id")
+            elif ln.get("doc_type") == "采购入库":
+                rid = ln.get("doc_id")
+            if rid:
+                receipt_ids.append(int(rid))
+        if not receipt_ids:
+            return
+        rows = await PurchaseReceipt.filter(
+            tenant_id=tenant_id, id__in=list(set(receipt_ids)), deleted_at__isnull=True
+        ).all()
+        by_id = {int(p.id): p for p in rows}
+        for ln in lines:
+            if ln.get("amount_including_tax") is not None and ln.get("amount_excluding_tax") is not None:
+                continue
+            rid = None
+            if ln.get("inbound_detail_doc_type") == "purchase_receipt":
+                rid = ln.get("inbound_detail_doc_id")
+            elif ln.get("doc_type") == "采购入库":
+                rid = ln.get("doc_id")
+            if not rid or int(rid) not in by_id:
+                continue
+            receipt = by_id[int(rid)]
+            excl = _q_money(receipt.total_amount)
+            tax = _q_money(receipt.tax_amount)
+            incl = _q_money(receipt.net_amount)
+            if incl <= 0:
+                incl = excl
+            ln["amount_excluding_tax"] = float(excl)
+            ln["tax_amount"] = float(tax)
+            ln["amount_including_tax"] = float(incl)
+
     async def _calc_opening_balance(
-        self, tenant_id: int, partner_id: int, partner_type: str, start_date: date
+        self,
+        tenant_id: int,
+        partner_id: int,
+        partner_type: str,
+        start_date: date,
+        amount_basis: str = AMOUNT_BASIS_TAX_INCLUSIVE,
     ) -> Decimal:
         debits = await self._sum_debits_before(tenant_id, partner_id, partner_type, start_date)
         credits = await self._sum_credits_before(tenant_id, partner_id, partner_type, start_date)
@@ -371,9 +446,73 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 )
             else:
                 opening += await q.sum_supplier_unposted_debits_before(
-                    tenant_id, partner_id, start_date
+                    tenant_id,
+                    partner_id,
+                    start_date,
+                    tax_inclusive=amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE,
                 )
+        else:
+            opening += await self._purchase_receipt_payable_basis_delta(
+                tenant_id, partner_id, partner_type, start_date, amount_basis
+            )
         return _q_money(opening)
+
+    async def _purchase_receipt_payable_basis_delta(
+        self,
+        tenant_id: int,
+        partner_id: int,
+        partner_type: str,
+        before_date: date,
+        amount_basis: str,
+    ) -> Decimal:
+        """应付账面等于入库未税或价税合计时，期初改到同一口径。"""
+        if partner_type == "Customer":
+            return Decimal("0")
+        rows = await Payable.filter(
+            tenant_id=tenant_id,
+            supplier_id=partner_id,
+            business_date__lt=before_date,
+            deleted_at__isnull=True,
+        ).exclude(review_status__in=_EXCLUDED_REVIEW).all()
+        matched: List[Payable] = []
+        receipt_ids: List[int] = []
+        for payable in rows:
+            src = str(payable.source_type or "").strip()
+            if not payable.source_id:
+                continue
+            if src not in (
+                PAYABLE_SOURCE_PURCHASE_RECEIPT,
+                "purchase_receipt",
+                "PurchaseReceipt",
+            ):
+                continue
+            matched.append(payable)
+            receipt_ids.append(int(payable.source_id))
+        if not matched:
+            return Decimal("0")
+        from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+
+        receipts = await PurchaseReceipt.filter(
+            tenant_id=tenant_id, id__in=list(set(receipt_ids))
+        ).all()
+        by_id = {int(receipt.id): receipt for receipt in receipts}
+        delta = Decimal("0")
+        for payable in matched:
+            receipt = by_id.get(int(payable.source_id))
+            if receipt is None:
+                continue
+            excl = _q_money(receipt.total_amount)
+            incl = _q_money(receipt.net_amount)
+            if incl <= 0:
+                incl = excl
+            signed = _q_money(payable.total_amount)
+            magnitude = _abs_money(signed)
+            if magnitude != excl and magnitude != incl:
+                continue
+            target = incl if amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE else excl
+            signed_target = target if signed >= 0 else -target
+            delta += signed_target - signed
+        return _q_money(delta)
 
     async def _collect_statement_ledger_period_lines(
         self,
@@ -382,6 +521,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         partner_type: str,
         start_date: date,
         end_date: date,
+        amount_basis: str = AMOUNT_BASIS_TAX_INCLUSIVE,
     ) -> List[Dict[str, Any]]:
         """按对账单立账：借方=未立账出库/入库/退货，贷方=已确认收付款。"""
         from apps.kuaizhizao.services.finance_settlement_source_query import (
@@ -449,7 +589,11 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         else:
             lines.extend(
                 await q.list_supplier_unposted_lines(
-                    tenant_id, partner_id, start_date, end_date
+                    tenant_id,
+                    partner_id,
+                    start_date,
+                    end_date,
+                    tax_inclusive=amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE,
                 )
             )
             payments = await Payment.filter(
@@ -477,6 +621,9 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         lines.sort(key=_statement_line_sort_key)
         for ln in lines:
             ln.pop("sort_date", None)
+        await self._attach_purchase_receipt_amount_parts(tenant_id, lines)
+        for ln in lines:
+            _rewrite_line_stored_amount_basis(ln, amount_basis)
         return lines
 
     async def _collect_period_raw_lines(
@@ -486,10 +633,11 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         partner_type: str,
         start_date: date,
         end_date: date,
+        amount_basis: str = AMOUNT_BASIS_TAX_INCLUSIVE,
     ) -> List[Dict[str, Any]]:
         if await self._partner_uses_statement_ledger(tenant_id, partner_id, partner_type):
             return await self._collect_statement_ledger_period_lines(
-                tenant_id, partner_id, partner_type, start_date, end_date
+                tenant_id, partner_id, partner_type, start_date, end_date, amount_basis
             )
         lines: List[Dict[str, Any]] = []
         if partner_type == "Customer":
@@ -618,6 +766,9 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         )
         for ln in lines:
             ln.pop("sort_date", None)
+        await self._attach_purchase_receipt_amount_parts(tenant_id, lines)
+        for ln in lines:
+            _rewrite_line_stored_amount_basis(ln, amount_basis)
         return lines
 
     async def _order_lines_by_settlement_hierarchy(
@@ -886,13 +1037,17 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         partner_type: str,
         start_date: date,
         end_date: date,
+        amount_basis: str = AMOUNT_BASIS_TAX_INCLUSIVE,
     ) -> Dict[str, Any]:
         if end_date < start_date:
             raise ValidationError("结束日期不能早于开始日期")
+        basis = parse_statement_amount_basis(amount_basis)
         partner = await self._load_partner_snapshot(tenant_id, partner_id, partner_type)
-        opening = await self._calc_opening_balance(tenant_id, partner_id, partner_type, start_date)
+        opening = await self._calc_opening_balance(
+            tenant_id, partner_id, partner_type, start_date, basis
+        )
         raw_lines = await self._collect_period_raw_lines(
-            tenant_id, partner_id, partner_type, start_date, end_date
+            tenant_id, partner_id, partner_type, start_date, end_date, basis
         )
         prior_map = await self._load_prior_stated_amounts(tenant_id, partner_id, partner_type)
         before_count = len(raw_lines)
@@ -930,6 +1085,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             "existing_period_statement_id": existing.id if existing else None,
             "existing_period_statement_code": existing.statement_code if existing else None,
             "existing_period": stmt_period if existing else None,
+            "amount_basis": basis,
         }
 
     async def _get_active_period_statement(
@@ -982,6 +1138,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         end_date: Optional[date] = None,
         line_amounts: Optional[List[Dict[str, Any]]] = None,
         ledger_posting_mode: str = "immediate",
+        amount_basis: str = AMOUNT_BASIS_TAX_INCLUSIVE,
     ) -> PartnerStatement:
         if start_date and end_date:
             if end_date < start_date:
@@ -994,8 +1151,9 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             period_label = period
             stmt_period = period
 
+        basis = parse_statement_amount_basis(amount_basis)
         preview = await self.preview_statement(
-            tenant_id, partner_id, partner_type, start_date, end_date
+            tenant_id, partner_id, partner_type, start_date, end_date, basis
         )
         if not (preview.get("lines") or []):
             existing_code = preview.get("existing_period_statement_code")
@@ -1032,6 +1190,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             "partner_snapshot": preview["partner_snapshot"],
             "balance_label": preview["balance_label"],
             "period_label": period_label,
+            "amount_basis": basis,
         }
 
         mode = str(ledger_posting_mode or "immediate").strip()
@@ -1950,7 +2109,14 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             "lines": lines,
             "partner_snapshot": details.get("partner_snapshot") or {},
             "notes": obj.notes,
+            "amount_basis": details.get("amount_basis"),
         }
+
+    @staticmethod
+    def _export_stored_amount(ln: Dict[str, Any], key: str):
+        if ln.get(key) is None:
+            return "—"
+        return float(_q_money(ln[key]))
 
     @staticmethod
     def _export_doc_type_label(ln: Dict[str, Any]) -> str:
@@ -1970,10 +2136,14 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
 
         ws["A1"] = f"{ctx['company_name']} — 往来对账单"
         ws["A1"].font = title_font
-        ws.merge_cells("A1:G1")
+        ws.merge_cells("A1:L1")
         ws["A2"] = f"对账单号：{ctx['statement_code']}"
         ws["A3"] = f"往来单位：{ctx['partner_name']}"
         ws["A4"] = f"对账期间：{ctx['start_date']} 至 {ctx['end_date']}"
+        if ctx.get("amount_basis") == AMOUNT_BASIS_TAX_INCLUSIVE:
+            ws["A6"] = "金额口径：含税"
+        elif ctx.get("amount_basis") == AMOUNT_BASIS_TAX_EXCLUSIVE:
+            ws["A6"] = "金额口径：不含税"
         snap = ctx.get("partner_snapshot") or {}
         if snap.get("finance_contact_name"):
             ws["A5"] = f"财务联系人：{snap.get('finance_contact_name')} {snap.get('finance_contact_phone') or ''}"
@@ -1994,7 +2164,11 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         ws.cell(row, 7, summary["closing_balance"])
 
         row += 2
-        headers = ["日期", "单据类型", "单号", "摘要", "开票日期", "借方", "贷方", ctx["balance_label"]]
+        headers = [
+            "日期", "单据类型", "单号", "摘要", "开票日期",
+            "不含税金额", "税额", "价税合计", "单据金额",
+            "借方", "贷方", ctx["balance_label"],
+        ]
         for col, h in enumerate(headers, 1):
             c = ws.cell(row, col, h)
             c.font = header_font
@@ -2006,9 +2180,13 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             ws.cell(row, 3, ln.get("doc_code", "")).font = body_font
             ws.cell(row, 4, ln.get("summary", "")).font = body_font
             ws.cell(row, 5, ln.get("invoice_date") or "—").font = body_font
-            ws.cell(row, 6, ln.get("debit", 0)).font = body_font
-            ws.cell(row, 7, ln.get("credit", 0)).font = body_font
-            ws.cell(row, 8, ln.get("balance", 0)).font = body_font
+            ws.cell(row, 6, self._export_stored_amount(ln, "amount_excluding_tax")).font = body_font
+            ws.cell(row, 7, self._export_stored_amount(ln, "tax_amount")).font = body_font
+            ws.cell(row, 8, self._export_stored_amount(ln, "amount_including_tax")).font = body_font
+            ws.cell(row, 9, ln.get("doc_amount") if ln.get("doc_amount") is not None else "—").font = body_font
+            ws.cell(row, 10, ln.get("debit", 0)).font = body_font
+            ws.cell(row, 11, ln.get("credit", 0)).font = body_font
+            ws.cell(row, 12, ln.get("balance", 0)).font = body_font
             row += 1
 
         row += 1
@@ -2026,9 +2204,20 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         contact = ""
         if snap.get("finance_contact_name"):
             contact = f"<p>财务联系人：{snap['finance_contact_name']} {snap.get('finance_contact_phone') or ''}</p>"
+        basis_label = ""
+        if ctx.get("amount_basis") == AMOUNT_BASIS_TAX_INCLUSIVE:
+            basis_label = "<p>金额口径：含税</p>"
+        elif ctx.get("amount_basis") == AMOUNT_BASIS_TAX_EXCLUSIVE:
+            basis_label = "<p>金额口径：不含税</p>"
+
+        def _html_amount(ln: Dict[str, Any], key: str) -> str:
+            if ln.get(key) is None:
+                return "—"
+            return f"{float(_q_money(ln[key])):,.2f}"
 
         rows_html = ""
         for ln in ctx["lines"]:
+            doc_amount = "—" if ln.get("doc_amount") is None else f"{float(_q_money(ln.get('doc_amount'))):,.2f}"
             rows_html += f"""
             <tr>
               <td>{ln.get('date', '')}</td>
@@ -2036,6 +2225,10 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
               <td>{ln.get('doc_code', '')}</td>
               <td>{ln.get('summary', '')}</td>
               <td>{ln.get('invoice_date') or '—'}</td>
+              <td class="num">{_html_amount(ln, 'amount_excluding_tax')}</td>
+              <td class="num">{_html_amount(ln, 'tax_amount')}</td>
+              <td class="num">{_html_amount(ln, 'amount_including_tax')}</td>
+              <td class="num">{doc_amount}</td>
               <td class="num">{ln.get('debit', 0):,.2f}</td>
               <td class="num">{ln.get('credit', 0):,.2f}</td>
               <td class="num">{ln.get('balance', 0):,.2f}</td>
@@ -2061,6 +2254,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
   <p>对账单号：{ctx['statement_code']}</p>
   <p>往来单位：{ctx['partner_name']}</p>
   <p>对账期间：{ctx['start_date']} 至 {ctx['end_date']}</p>
+  {basis_label}
   {contact}
 </div>
 <div class="summary">
@@ -2072,6 +2266,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
 <table>
   <thead><tr>
     <th>日期</th><th>单据类型</th><th>单号</th><th>摘要</th><th>开票日期</th>
+    <th>不含税金额</th><th>税额</th><th>价税合计</th><th>单据金额</th>
     <th>借方</th><th>贷方</th><th>{ctx['balance_label']}</th>
   </tr></thead>
   <tbody>{rows_html}</tbody>

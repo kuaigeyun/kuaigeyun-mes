@@ -343,10 +343,11 @@ import {
   getDocumentFormDraft,
 } from '../../../../../utils/documentFormDraftCache';
 import {
-  handoffQuotationToSalesOrderCreate,
-  handoffSalesContractToSalesOrderCreate,
   handoffSalesReviewToSalesOrderCreate,
   handoffSalesOrderToPurchaseOrderCreate,
+  handoffQuotationsToSalesOrderCreate,
+  handoffSalesContractsToSalesOrderCreate,
+  continuePoHandoffQueueIfAny,
   handoffSalesOrderToPurchaseRequisitionCreate,
   hydrateDocumentFlowCreateFormValues,
 } from '../../../utils/documentFlowHandoff';
@@ -2254,6 +2255,7 @@ const SalesOrdersPage: React.FC = () => {
       }
 
       let orderId = isEditPage ? editRouteId : null;
+      let hadFlowHandoff = false;
 
       // 1. 创建或更新订单
       if (isEditPage && editRouteId) {
@@ -2261,6 +2263,7 @@ const SalesOrdersPage: React.FC = () => {
         orderId = editRouteId;
       } else {
         const flowExtras = documentFlowSubmitExtrasRef.current;
+        hadFlowHandoff = Boolean(flowExtras);
         const payload =
           flowExtras ?
             {
@@ -2309,6 +2312,10 @@ const SalesOrdersPage: React.FC = () => {
       setEffectiveRuleCode(null);
       invalidateMenuBadge();
       invalidateStatistics();
+
+      if (!isEditPage && hadFlowHandoff && continuePoHandoffQueueIfAny(navigate)) {
+        return;
+      }
 
       if (isFormPage) {
         leaveSalesOrderFormPage();
@@ -3233,9 +3240,13 @@ const SalesOrdersPage: React.FC = () => {
         }
       }
       try {
-        for (const [quotationId, itemIds] of byQuotation.entries()) {
-          await handoffQuotationToSalesOrderCreate(navigate, quotationId, { selectedItemIds: itemIds });
-        }
+        await handoffQuotationsToSalesOrderCreate(
+          navigate,
+          [...byQuotation.entries()].map(([quotationId, itemIds]) => ({
+            quotationId,
+            selectedItemIds: itemIds,
+          })),
+        );
         pullFromQuotationQuery.closeModal();
         messageApi.success(
           t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
@@ -3334,11 +3345,13 @@ const SalesOrdersPage: React.FC = () => {
         }
       }
       try {
-        for (const [contractId, itemIds] of byContract.entries()) {
-          await handoffSalesContractToSalesOrderCreate(navigate, contractId, {
+        await handoffSalesContractsToSalesOrderCreate(
+          navigate,
+          [...byContract.entries()].map(([contractId, itemIds]) => ({
+            contractId,
             convertPayload: { selected_item_ids: itemIds },
-          });
-        }
+          })),
+        );
         messageApi.success(
           t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
             target: pullFromSalesContractAction.targetLabel,

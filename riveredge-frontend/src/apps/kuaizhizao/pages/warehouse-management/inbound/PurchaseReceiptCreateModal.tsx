@@ -155,8 +155,71 @@ import {
 } from '../../../../../utils/priceTypeSwitch';
 import {
   DEFAULT_PURCHASE_PRICE_TYPE,
+  normalizePurchasePriceType,
   purchaseFormPriceType,
 } from '../../purchase-management/shared/purchasePriceType';
+
+const shouldUpdatePurchaseReceiptAmounts = (
+  prev: Record<string, unknown> | undefined,
+  curr: Record<string, unknown> | undefined,
+) => prev?.items !== curr?.items || prev?.price_type !== curr?.price_type;
+
+function resolvePurchaseReceiptFormPriceType(
+  poCtx: PurchaseReceiptPoSettlementCtx | null,
+  formPriceType: unknown,
+): PriceTypeValue {
+  return purchaseFormPriceType(poCtx?.priceType ?? formPriceType);
+}
+
+function mapPurchaseReceiptDetailLineToForm(
+  line: Record<string, unknown>,
+  headerTax: unknown,
+  headerPriceType: unknown,
+): Record<string, unknown> {
+  const lineTaxPct = resolveReceiptLineTaxPercent(line.tax_rate, headerTax);
+  const pt = normalizePurchasePriceType(headerPriceType);
+  const formUnit = readPurchaseReceiptFormUnitPrice(line);
+  const displayRaw = line.display_unit_price ?? line.displayUnitPrice;
+  const hasStoredDisplay =
+    displayRaw != null && displayRaw !== '' && Number(displayRaw) > 0;
+  const serials = Array.isArray(line.serial_numbers)
+    ? line.serial_numbers.map((item) => String(item))
+    : [];
+  const receiptQty = Number(line.receipt_quantity) || 0;
+  return {
+    material_id: positiveId(line.material_id) ?? undefined,
+    material_code: String(line.material_code ?? ''),
+    material_name: String(line.material_name ?? ''),
+    material_spec: line.material_spec != null ? String(line.material_spec) : undefined,
+    material_model: line.material_model != null ? String(line.material_model) : undefined,
+    material_unit: String(line.material_unit ?? line.unit ?? ''),
+    receipt_quantity: receiptQty,
+    tax_rate: lineTaxPct,
+    unit_price: formUnit,
+    display_unit_price: hasStoredDisplay
+      ? Number(displayRaw)
+      : pt === 'tax_inclusive' && formUnit > 0
+        ? formUnit
+        : undefined,
+    warehouse_id: positiveId(line.warehouse_id) ?? undefined,
+    warehouse_name: String(line.warehouse_name ?? ''),
+    location_id: positiveId(line.location_id) ?? undefined,
+    location_code: line.location_code != null ? String(line.location_code) : '',
+    batch_number: line.batch_number != null ? String(line.batch_number) : undefined,
+    aux_quantity: line.aux_quantity != null ? Number(line.aux_quantity) : undefined,
+    aux_unit: line.aux_unit != null ? String(line.aux_unit) : undefined,
+    unit_conversion_rate:
+      line.unit_conversion_rate != null ? Number(line.unit_conversion_rate) : undefined,
+    purchase_order_item_id: positiveId(line.purchase_order_item_id) ?? undefined,
+    receipt_notice_item_id: positiveId(line.receipt_notice_item_id) ?? undefined,
+    serial_numbers_json: serials.length ? JSON.stringify(serials) : '',
+    serial_numbers: serials.length ? serials : undefined,
+    unqualified_quantity: Number(line.unqualified_quantity) || 0,
+    quality_status: String(line.quality_status || '合格'),
+    line_status: String(line.status ?? line.line_status ?? '待入库'),
+    attachments: line.attachments,
+  };
+}
 
 const INBOUND_HOST_RESOURCE = 'kuaizhizao:inbound';
 
@@ -561,6 +624,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           headerTaxRate: order.tax_rate,
           poiById,
         });
+        formRef.current?.setFieldsValue({ price_type: priceType });
       } catch {
         if (!cancelled) setPoSettlementCtx(null);
       }
@@ -984,42 +1048,19 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           setDocumentStatus('待入库');
           setReviewStatus('草稿');
           const rawItems = Array.isArray(detail.items) ? detail.items : [];
-          const editTaxPct = purchaseOrderTaxRateToPercent(detail.tax_rate ?? 13);
+          const headerPriceType = normalizePurchasePriceType(
+            (detail as { price_type?: string }).price_type
+              ?? (detail as { priceType?: string }).priceType,
+          );
           const items = rawItems.length
-            ? rawItems.map((row) => {
-                const line = row as Record<string, unknown>;
-                const serials = Array.isArray(line.serial_numbers)
-                  ? line.serial_numbers.map((item) => String(item))
-                  : [];
-                const receiptQty = Number(line.receipt_quantity) || 0;
-                const lineTaxPct = resolveReceiptLineTaxPercent(line.tax_rate, detail.tax_rate);
-                return {
-                  material_id: positiveId(line.material_id) ?? undefined,
-                  material_code: String(line.material_code ?? ''),
-                  material_name: String(line.material_name ?? ''),
-                  material_spec: line.material_spec != null ? String(line.material_spec) : undefined,
-                  material_model: line.material_model != null ? String(line.material_model) : undefined,
-                  material_unit: String(line.material_unit ?? line.unit ?? ''),
-                  receipt_quantity: receiptQty,
-                  tax_rate: lineTaxPct,
-                  unit_price: readPurchaseReceiptFormUnitPrice(line as Record<string, unknown>),
-                  warehouse_id: positiveId(line.warehouse_id) ?? undefined,
-                  warehouse_name: String(line.warehouse_name ?? ''),
-                  location_id: positiveId(line.location_id) ?? undefined,
-                  location_code: line.location_code != null ? String(line.location_code) : '',
-                  batch_number: line.batch_number != null ? String(line.batch_number) : undefined,
-                  aux_quantity: line.aux_quantity != null ? Number(line.aux_quantity) : undefined,
-                  aux_unit: line.aux_unit != null ? String(line.aux_unit) : undefined,
-                  unit_conversion_rate:
-                    line.unit_conversion_rate != null ? Number(line.unit_conversion_rate) : undefined,
-                  serial_numbers_json: serials.length ? JSON.stringify(serials) : '',
-                  serial_numbers: serials.length ? serials : undefined,
-                  unqualified_quantity: Number(line.unqualified_quantity) || 0,
-                  quality_status: String(line.quality_status || '合格'),
-                  line_status: '待入库',
-                  attachments: line.attachments,
-                };
-              })
+            ? rawItems.map((row) => ({
+                ...mapPurchaseReceiptDetailLineToForm(
+                  row as Record<string, unknown>,
+                  detail.tax_rate,
+                  headerPriceType,
+                ),
+                line_status: '待入库',
+              }))
             : [{ ...defaultLineItem }];
           const formPayMode = normalizeReceiptPayModeForForm(detail.pay_mode);
           setIncludeLegacyCreditOption(formPayMode === 'CREDIT');
@@ -1042,7 +1083,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
             receipt_time: dayjs(),
             delivery_note: String(detail.delivery_note ?? ''),
             pay_mode: formPayMode,
-            price_type: purchaseReceiptFormPriceType(editTaxPct),
+            price_type: headerPriceType,
             currency: String(detail.currency ?? 'CNY'),
             notes: String(detail.notes ?? ''),
             attachments: mapAttachmentsToUploadList(
@@ -1101,43 +1142,18 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
         };
         setLinkedPoId(poId);
         const rawItems = Array.isArray(detail.items) ? detail.items : [];
-        const editTaxPct = purchaseOrderTaxRateToPercent(detail.tax_rate ?? 13);
+        const headerPriceType = normalizePurchasePriceType(
+          (detail as { price_type?: string }).price_type
+            ?? (detail as { priceType?: string }).priceType,
+        );
         const items = rawItems.length
-          ? rawItems.map((row) => {
-              const line = row as Record<string, unknown>;
-              const serials = Array.isArray(line.serial_numbers)
-                ? line.serial_numbers.map((item) => String(item))
-                : [];
-              const receiptQty = Number(line.receipt_quantity) || 0;
-              const lineTaxPct = resolveReceiptLineTaxPercent(line.tax_rate, detail.tax_rate);
-              return {
-                material_id: positiveId(line.material_id) ?? undefined,
-                material_code: String(line.material_code ?? ''),
-                material_name: String(line.material_name ?? ''),
-                material_spec: line.material_spec != null ? String(line.material_spec) : undefined,
-                material_model: line.material_model != null ? String(line.material_model) : undefined,
-                material_unit: String(line.material_unit ?? line.unit ?? ''),
-                receipt_quantity: receiptQty,
-                tax_rate: lineTaxPct,
-                unit_price: readPurchaseReceiptFormUnitPrice(line),
-                warehouse_id: positiveId(line.warehouse_id) ?? undefined,
-                warehouse_name: String(line.warehouse_name ?? ''),
-                location_id: positiveId(line.location_id) ?? undefined,
-                location_code: line.location_code != null ? String(line.location_code) : '',
-                batch_number: line.batch_number != null ? String(line.batch_number) : undefined,
-                aux_quantity: line.aux_quantity != null ? Number(line.aux_quantity) : undefined,
-                aux_unit: line.aux_unit != null ? String(line.aux_unit) : undefined,
-                unit_conversion_rate:
-                  line.unit_conversion_rate != null ? Number(line.unit_conversion_rate) : undefined,
-                purchase_order_item_id: positiveId(line.purchase_order_item_id) ?? undefined,
-                receipt_notice_item_id: positiveId(line.receipt_notice_item_id) ?? undefined,
-                serial_numbers_json: serials.length ? JSON.stringify(serials) : '',
-                unqualified_quantity: Number(line.unqualified_quantity) || 0,
-                quality_status: String(line.quality_status || '合格'),
-                line_status: String(line.status || '待入库'),
-                attachments: line.attachments,
-              };
-            })
+          ? rawItems.map((row) =>
+              mapPurchaseReceiptDetailLineToForm(
+                row as Record<string, unknown>,
+                detail.tax_rate,
+                headerPriceType,
+              ),
+            )
           : [{ ...defaultLineItem }];
         const receiptTimeRaw = detail.receipt_time;
         const formPayMode = normalizeReceiptPayModeForForm(detail.pay_mode);
@@ -1161,7 +1177,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           receipt_time: receiptTimeRaw ? dayjs(String(receiptTimeRaw)) : dayjs(),
           delivery_note: String(detail.delivery_note ?? ''),
           pay_mode: formPayMode,
-          price_type: purchaseReceiptFormPriceType(editTaxPct),
+          price_type: headerPriceType,
           currency: String(detail.currency ?? 'CNY'),
           notes: String(detail.notes ?? ''),
           attachments: mapAttachmentsToUploadList(
@@ -1495,14 +1511,15 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
               width: DOCUMENT_DETAIL_COL_WIDTH.exclAmount,
               ...DOCUMENT_DETAIL_NUM_COL,
               render: (_: unknown, __: unknown, index: number) => (
-                <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items !== curr?.items}>
+                <AntForm.Item noStyle shouldUpdate={shouldUpdatePurchaseReceiptAmounts}>
                   {({ getFieldValue }) => {
                     const row = normalizeFormListItems<Record<string, unknown>>(
                       getFieldValue('items'),
                     )[index];
                     const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
-                    const priceType = purchaseFormPriceType(
-                      poSettlementCtx?.priceType ?? getFieldValue('price_type'),
+                    const priceType = resolvePurchaseReceiptFormPriceType(
+                      poSettlementCtx,
+                      getFieldValue('price_type'),
                     );
                     const line = computePurchaseReceiptFormLineAmounts(
                       row as Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
@@ -1520,14 +1537,15 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
               width: DOCUMENT_DETAIL_COL_WIDTH.taxAmount,
               ...DOCUMENT_DETAIL_NUM_COL,
               render: (_: unknown, __: unknown, index: number) => (
-                <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items !== curr?.items}>
+                <AntForm.Item noStyle shouldUpdate={shouldUpdatePurchaseReceiptAmounts}>
                   {({ getFieldValue }) => {
                     const row = normalizeFormListItems<Record<string, unknown>>(
                       getFieldValue('items'),
                     )[index];
                     const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
-                    const priceType = purchaseFormPriceType(
-                      poSettlementCtx?.priceType ?? getFieldValue('price_type'),
+                    const priceType = resolvePurchaseReceiptFormPriceType(
+                      poSettlementCtx,
+                      getFieldValue('price_type'),
                     );
                     const line = computePurchaseReceiptFormLineAmounts(
                       row as Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
@@ -1545,14 +1563,15 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
               width: DOCUMENT_DETAIL_COL_WIDTH.lineAmount,
               ...DOCUMENT_DETAIL_NUM_COL,
               render: (_: unknown, __: unknown, index: number) => (
-                <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items !== curr?.items}>
+                <AntForm.Item noStyle shouldUpdate={shouldUpdatePurchaseReceiptAmounts}>
                   {({ getFieldValue }) => {
                     const row = normalizeFormListItems<Record<string, unknown>>(
                       getFieldValue('items'),
                     )[index];
                     const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
-                    const priceType = purchaseFormPriceType(
-                      poSettlementCtx?.priceType ?? getFieldValue('price_type'),
+                    const priceType = resolvePurchaseReceiptFormPriceType(
+                      poSettlementCtx,
+                      getFieldValue('price_type'),
                     );
                     const line = computePurchaseReceiptFormLineAmounts(
                       row as Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
@@ -1572,14 +1591,15 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
               width: DOCUMENT_DETAIL_COL_WIDTH.lineAmount,
               ...DOCUMENT_DETAIL_NUM_COL,
               render: (_: unknown, __: unknown, index: number) => (
-                <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items !== curr?.items}>
+                <AntForm.Item noStyle shouldUpdate={shouldUpdatePurchaseReceiptAmounts}>
                   {({ getFieldValue }) => {
                     const row = normalizeFormListItems<Record<string, unknown>>(
                       getFieldValue('items'),
                     )[index];
                     const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
-                    const priceType = purchaseFormPriceType(
-                      poSettlementCtx?.priceType ?? getFieldValue('price_type'),
+                    const priceType = resolvePurchaseReceiptFormPriceType(
+                      poSettlementCtx,
+                      getFieldValue('price_type'),
                     );
                     const line = computePurchaseReceiptFormLineAmounts(
                       row as Parameters<typeof computePurchaseReceiptFormLineAmounts>[0],
@@ -1787,6 +1807,12 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
             {
               receipt_quantity: qty,
               unit_price: price,
+              display_unit_price:
+                it.display_unit_price != null && Number(it.display_unit_price) > 0
+                  ? Number(it.display_unit_price)
+                  : priceType === 'tax_inclusive' && price > 0
+                    ? price
+                    : undefined,
               tax_rate: taxPct,
               purchase_order_item_id: poiId ?? undefined,
             },
@@ -2200,8 +2226,9 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           shouldUpdate={(prev, curr) => prev?.price_type !== curr?.price_type}
         >
           {({ getFieldValue }) => {
-            const priceType = purchaseFormPriceType(
-              poSettlementCtx?.priceType ?? getFieldValue('price_type'),
+            const priceType = resolvePurchaseReceiptFormPriceType(
+              poSettlementCtx,
+              getFieldValue('price_type'),
             );
             const showTaxColumns = priceType === 'tax_inclusive';
             return (
@@ -2250,23 +2277,25 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
 
         <AntForm.Item
           noStyle
-          shouldUpdate={(prev, curr) => prev?.items !== curr?.items}
+          shouldUpdate={shouldUpdatePurchaseReceiptAmounts}
         >
           {({ getFieldValue }) => (
             <DocumentAmountSummary
               variant="purchase"
               getFieldValue={getFieldValue}
               quantityField="receipt_quantity"
-              priceType={
-                poSettlementCtx?.priceType ??
-                String(getFieldValue('price_type') ?? 'tax_inclusive')
-              }
+              priceType={resolvePurchaseReceiptFormPriceType(
+                poSettlementCtx,
+                getFieldValue('price_type'),
+              )}
               goodsTotalsFn={(formItems) =>
                 computePurchaseReceiptFormGoodsTotals(
                   formItems,
                   getFieldValue('tax_rate'),
-                  poSettlementCtx?.priceType ??
-                    String(getFieldValue('price_type') ?? 'tax_inclusive'),
+                  resolvePurchaseReceiptFormPriceType(
+                    poSettlementCtx,
+                    getFieldValue('price_type'),
+                  ),
                   poSettlementCtx,
                 )
               }

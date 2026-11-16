@@ -330,12 +330,13 @@ export async function resolveCustomerSalePrice(
 function partnerLinePriceToResolveResult(
   item: import('../services/partner-price-book').PartnerMaterialLinePriceResolveResult,
 ): PartnerPriceResolveResult {
+  const raw = item as Record<string, unknown>;
   return {
     found: item.found,
-    unitPrice: item.unitPrice,
-    taxRate: item.taxRate,
-    partnerMaterialCode: item.partnerMaterialCode,
-    partnerMaterialName: item.partnerMaterialName,
+    unitPrice: item.unitPrice ?? raw.unit_price,
+    taxRate: item.taxRate ?? raw.tax_rate,
+    partnerMaterialCode: item.partnerMaterialCode ?? raw.partner_material_code,
+    partnerMaterialName: item.partnerMaterialName ?? raw.partner_material_name,
   } as PartnerPriceResolveResult;
 }
 
@@ -574,20 +575,27 @@ export async function resolveOrderLineSalePrice(
       asOf: formatAsOf(asOf),
       variantAttributes: attrs,
     });
+    const unifiedRaw = unified as Record<string, unknown>;
+    const partnerMaterialCode = String(
+      unified.partnerMaterialCode ?? unifiedRaw.partner_material_code ?? '',
+    ).trim();
+    const partnerMaterialName = String(
+      unified.partnerMaterialName ?? unifiedRaw.partner_material_name ?? '',
+    ).trim();
+    const unitPriceRaw = unified.unitPrice ?? unifiedRaw.unit_price;
+    const taxRateRaw = unified.taxRate ?? unifiedRaw.tax_rate;
     const resolvedFromUnified = {
       found: unified.found,
-      unitPrice: unified.unitPrice,
-      taxRate: unified.taxRate,
-      partnerMaterialCode: unified.partnerMaterialCode,
-      partnerMaterialName: unified.partnerMaterialName,
+      unitPrice: unitPriceRaw,
+      taxRate: taxRateRaw,
+      partnerMaterialCode,
+      partnerMaterialName,
     } as PartnerPriceResolveResult;
-    const partnerCode = String(unified.partnerMaterialCode ?? '').trim();
-    const partnerName = String(unified.partnerMaterialName ?? '').trim();
-    const hasPartnerSnapshot = partnerCode !== '' || partnerName !== '';
-    if (unified.found && unified.unitPrice != null && unified.unitPrice > 0) {
-      const src = pickSourceTaxRate(unified.taxRate, taxR);
+    const hasPartnerSnapshot = partnerMaterialCode !== '' || partnerMaterialName !== '';
+    if (unified.found && unitPriceRaw != null && Number(unitPriceRaw) > 0) {
+      const src = pickSourceTaxRate(taxRateRaw, taxR);
       return {
-        unitPrice: Number(unified.unitPrice),
+        unitPrice: Number(unitPriceRaw),
         taxRate: src.taxRate,
         inflateTaxRate: src.inflateTaxRate,
         resolved: resolvedFromUnified,
@@ -857,20 +865,27 @@ export async function resolveOrderLinePurchasePrice(
       asOf: formatAsOf(asOf),
       variantAttributes: attrs,
     });
+    const unifiedRaw = unified as Record<string, unknown>;
+    const partnerMaterialCode = String(
+      unified.partnerMaterialCode ?? unifiedRaw.partner_material_code ?? '',
+    ).trim();
+    const partnerMaterialName = String(
+      unified.partnerMaterialName ?? unifiedRaw.partner_material_name ?? '',
+    ).trim();
+    const unitPriceRaw = unified.unitPrice ?? unifiedRaw.unit_price;
+    const taxRateRaw = unified.taxRate ?? unifiedRaw.tax_rate;
     const resolvedFromUnified = {
       found: unified.found,
-      unitPrice: unified.unitPrice,
-      taxRate: unified.taxRate,
-      partnerMaterialCode: unified.partnerMaterialCode,
-      partnerMaterialName: unified.partnerMaterialName,
+      unitPrice: unitPriceRaw,
+      taxRate: taxRateRaw,
+      partnerMaterialCode,
+      partnerMaterialName,
     } as PartnerPriceResolveResult;
-    const partnerCode = String(unified.partnerMaterialCode ?? '').trim();
-    const partnerName = String(unified.partnerMaterialName ?? '').trim();
-    const hasPartnerSnapshot = partnerCode !== '' || partnerName !== '';
-    if (unified.found && unified.unitPrice != null && unified.unitPrice > 0) {
-      const src = pickSourceTaxRate(unified.taxRate, taxR);
+    const hasPartnerSnapshot = partnerMaterialCode !== '' || partnerMaterialName !== '';
+    if (unified.found && unitPriceRaw != null && Number(unitPriceRaw) > 0) {
+      const src = pickSourceTaxRate(taxRateRaw, taxR);
       return {
-        unitPrice: Number(unified.unitPrice),
+        unitPrice: Number(unitPriceRaw),
         taxRate: src.taxRate,
         inflateTaxRate: src.inflateTaxRate,
         resolved: resolvedFromUnified,

@@ -47,7 +47,10 @@ import { storageAreaApi, storageLocationApi } from '../../../../master-data/serv
 import dayjs from 'dayjs';
 import { resolveListLifecycleStageFromSearch } from '../../../../../utils/listLifecycleStage';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
-import { QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
+import {
+  buildDocumentLineAuxQuantityDetailColumn,
+  QuantityWithUnitDisplay,
+} from '../../../../../components/quantity-with-unit';
 import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
@@ -1363,6 +1366,7 @@ const InventoryTransferPage: React.FC = () => {
               <QuantityWithUnitDisplay quantity={value} unit={row.material_unit} />
             ),
           },
+          buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
           {
             title: t('app.kuaizhizao.inventoryTransfer.colFromAreaLocation'),
             width: 160,

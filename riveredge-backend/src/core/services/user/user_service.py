@@ -838,11 +838,26 @@ class UserService:
         # 验证：当前登录用户不可删除自己
         if user.id == current_user_id:
             raise ValidationError("不能删除当前登录用户")
-        
+
+        # 清除部门任职与主部门，避免软删除用户继续占用部门人数、挡住部门删除
+        await UserDepartmentAssignmentService.replace_assignments(
+            tenant_id=tenant_id,
+            user_id=int(user.id),
+            primary_department_id=None,
+            secondary_department_ids=[],
+        )
+        user.department_id = None
+
+        # 清除其作为部门负责人的引用
+        await Department.filter(
+            tenant_id=tenant_id,
+            manager_id=user.id,
+        ).update(manager_id=None)
+
         # 软删除
         user.deleted_at = resolve_business_datetime()
         await user.save()
-        
+
         # 清除在线用户信息（异步，不阻塞主流程）
         import asyncio
         asyncio.create_task(

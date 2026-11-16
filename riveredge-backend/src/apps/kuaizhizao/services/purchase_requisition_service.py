@@ -71,13 +71,14 @@ _DEFAULT_PURCHASE_TAX_RATE_PERCENT = Decimal("13")
 
 
 class _RequisitionPushLinePricing(NamedTuple):
-    """申请下推采购订单行价税（库内未税单价；display_unit_price 为含税录入单价）。"""
+    """申请下推采购订单行。录入单价只计算一次，价类与该单价一致。"""
 
     stored_unit_price: Decimal
     stored_line_excl_total: Decimal
     tax_rate_percent: Decimal
     display_gross_incl: Decimal
     display_unit_price: Decimal
+    price_type: str
 
 
 PURCHASE_REQUISITION_SORTABLE_FIELDS = frozenset({
@@ -1667,12 +1668,12 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         quantity: Decimal,
         price_override: Optional[Decimal] = None,
     ) -> _RequisitionPushLinePricing:
-        """
-        申请下推采购订单行价税：建议价/转单改价按含税单价换算未税落库；
-        价本/物料回落价已为未税，不再二次除税。
-        """
-        from apps.kuaizhizao.finance.services.finance_tax import quantize_money
-        from apps.kuaizhizao.utils.document_line_amounts import calc_document_line_amounts
+        """建议价与转单改价按含税录入；价本回落价按未税录入。单价不反算。"""
+        from apps.kuaizhizao.constants.price_type import DEFAULT_PURCHASE_PRICE_TYPE
+        from apps.kuaizhizao.utils.purchase_order_line_amounts import (
+            load_price_amount_places,
+            split_purchase_entered_line,
+        )
 
         qty = quantity if quantity > 0 else Decimal("0")
         tax_pct = await self._resolve_requisition_line_tax_rate_percent(
@@ -1682,54 +1683,48 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             supplier_id=supplier_id,
             quantity=qty,
         )
+        price_places, amount_places = await load_price_amount_places(tenant_id)
 
         if price_override is not None:
-            incl_unit = price_override
+            entered = price_override
+            price_type = DEFAULT_PURCHASE_PRICE_TYPE
         elif (item.suggested_unit_price or Decimal(0)) > 0:
-            incl_unit = item.suggested_unit_price
+            entered = item.suggested_unit_price
+            price_type = DEFAULT_PURCHASE_PRICE_TYPE
         else:
-            excl_unit = await self._resolve_purchase_order_unit_price_async(
+            entered = await self._resolve_purchase_order_unit_price_async(
                 tenant_id,
                 item,
                 material_by_id,
                 supplier_id,
                 price_override=None,
             )
-            line_excl, _, gross = calc_document_line_amounts(
-                qty, excl_unit, tax_pct, "tax_exclusive"
-            )
-            line_excl = quantize_money(line_excl)
-            gross = quantize_money(gross)
-            display_unit = quantize_money(gross / qty) if qty > 0 else Decimal("0")
-            return _RequisitionPushLinePricing(
-                stored_unit_price=quantize_money(excl_unit) if qty > 0 else Decimal("0"),
-                stored_line_excl_total=line_excl,
-                tax_rate_percent=tax_pct,
-                display_gross_incl=gross,
-                display_unit_price=display_unit,
-            )
+            price_type = "tax_exclusive"
 
-        gross = quantize_money(qty * incl_unit) if qty > 0 else Decimal("0")
-        if gross <= 0:
+        if qty <= 0 or Decimal(str(entered or 0)) <= 0:
             return _RequisitionPushLinePricing(
                 stored_unit_price=Decimal("0"),
                 stored_line_excl_total=Decimal("0"),
                 tax_rate_percent=tax_pct,
                 display_gross_incl=Decimal("0"),
                 display_unit_price=Decimal("0"),
+                price_type=price_type,
             )
-        line_excl, _, line_gross = calc_document_line_amounts(
-            qty, incl_unit, tax_pct, "tax_inclusive"
+        unit, excl, _tax, incl = split_purchase_entered_line(
+            qty,
+            entered,
+            tax_pct,
+            price_type,
+            price_places=price_places,
+            amount_places=amount_places,
         )
-        line_excl = quantize_money(line_excl)
-        line_gross = quantize_money(line_gross)
-        stored_unit = quantize_money(line_excl / qty) if qty > 0 else Decimal("0")
         return _RequisitionPushLinePricing(
-            stored_unit_price=stored_unit,
-            stored_line_excl_total=line_excl,
+            stored_unit_price=unit,
+            stored_line_excl_total=excl,
             tax_rate_percent=tax_pct,
-            display_gross_incl=line_gross,
-            display_unit_price=quantize_money(incl_unit),
+            display_gross_incl=incl,
+            display_unit_price=unit,
+            price_type=price_type,
         )
 
     async def _persist_buy_default_supplier(
@@ -1993,6 +1988,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             po_items = []
             items_converted: List[tuple] = []
             po_line_required_dates: List[date] = []
+            line_price_types: List[str] = []
 
             for item in group_items:
                 price_override = None
@@ -2078,91 +2074,101 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         **dual_for_push,
                     )
                 )
+                line_price_types.append(line_pricing.price_type)
 
             if not po_items:
                 continue
 
-            delivery_date = max(po_line_required_dates, default=today)
+            grouped_indexes: Dict[str, List[int]] = {}
+            for idx, pt in enumerate(line_price_types):
+                grouped_indexes.setdefault(pt, []).append(idx)
+            flat_items = po_items
+            flat_converted = items_converted
+            flat_dates = po_line_required_dates
+            for po_price_type, indexes in grouped_indexes.items():
+                po_items = [flat_items[i] for i in indexes]
+                items_converted = [flat_converted[i] for i in indexes]
+                po_line_required_dates = [flat_dates[i] for i in indexes]
+                delivery_date = max(po_line_required_dates, default=today)
 
-            po_data = PurchaseOrderCreate(
-                supplier_id=supplier_id,
-                supplier_name=supplier_name,
-                order_date=today,
-                delivery_date=delivery_date,
-                order_type=normalize_purchase_order_type(getattr(req, "order_type", None)),
-                price_type=DEFAULT_PURCHASE_PRICE_TYPE,
-                status=DocumentStatus.DRAFT.value,
-                source_type="purchase_requisition",
-                source_id=requisition_id,
-                department_id=getattr(req, "department_id", None),
-                department_name=getattr(req, "department_name", None),
-                notes=f"由采购申请{req.requisition_code}转单生成",
-                items=po_items,
-            )
+                po_data = PurchaseOrderCreate(
+                    supplier_id=supplier_id,
+                    supplier_name=supplier_name,
+                    order_date=today,
+                    delivery_date=delivery_date,
+                    order_type=normalize_purchase_order_type(getattr(req, "order_type", None)),
+                    price_type=po_price_type,
+                    status=DocumentStatus.DRAFT.value,
+                    source_type="purchase_requisition",
+                    source_id=requisition_id,
+                    department_id=getattr(req, "department_id", None),
+                    department_name=getattr(req, "department_name", None),
+                    notes=f"由采购申请{req.requisition_code}转单生成",
+                    items=po_items,
+                )
 
-            po = await self.purchase_service.create_purchase_order(
-                tenant_id=tenant_id, order_data=po_data, created_by=created_by
-            )
-            # 与业务自动化「下推默认生成方式」一致：confirm 才自动提交，draft 保持草稿
-            if push_as_confirm:
-                try:
-                    po = await self.purchase_service.submit_purchase_order(
-                        tenant_id=tenant_id,
-                        order_id=po.id,
-                        submitted_by=created_by,
-                    )
-                except Exception as e:
-                    logger.warning(
-                        "采购申请转单后自动提交采购订单失败: requisition_id={} po_id={} err={}",
-                        requisition_id,
-                        po.id,
-                        e,
-                    )
+                po = await self.purchase_service.create_purchase_order(
+                    tenant_id=tenant_id, order_data=po_data, created_by=created_by
+                )
+                if push_as_confirm:
+                    try:
+                        po = await self.purchase_service.submit_purchase_order(
+                            tenant_id=tenant_id,
+                            order_id=po.id,
+                            submitted_by=created_by,
+                        )
+                    except Exception as e:
+                        logger.warning(
+                            "采购申请转单后自动提交采购订单失败: requisition_id={} po_id={} err={}",
+                            requisition_id,
+                            po.id,
+                            e,
+                        )
 
-            for i, (item, _) in enumerate(items_converted):
-                po_item = po.items[i] if i < len(po.items) else None
-                po_item_id = getattr(po_item, "id", None) if po_item else None
-                await item.update_from_dict({
+                for i, (item, _) in enumerate(items_converted):
+                    po_item = po.items[i] if i < len(po.items) else None
+                    po_item_id = getattr(po_item, "id", None) if po_item else None
+                    await item.update_from_dict({
+                        "purchase_order_id": po.id,
+                        "purchase_order_item_id": po_item_id,
+                        "supplier_id": supplier_id if supplier_id > 0 else None,
+                    }).save()
+
+                    if data.persist_default_supplier_to_material and supplier_id > 0:
+                        ok = await self._persist_buy_default_supplier(
+                            tenant_id, item.material_id, supplier_id, supplier_name
+                        )
+                        if ok and item.material_id not in persisted_material_ids:
+                            persisted_material_ids.append(item.material_id)
+
+                po_code = getattr(po, "order_code", str(po.id))
+                purchase_orders_out.append({
                     "purchase_order_id": po.id,
-                    "purchase_order_item_id": po_item_id,
-                    "supplier_id": supplier_id if supplier_id > 0 else None,
-                }).save()
+                    "purchase_order_code": po_code,
+                    "supplier_id": supplier_id,
+                })
 
-                if data.persist_default_supplier_to_material and supplier_id > 0:
-                    ok = await self._persist_buy_default_supplier(
-                        tenant_id, item.material_id, supplier_id, supplier_name
-                    )
-                    if ok and item.material_id not in persisted_material_ids:
-                        persisted_material_ids.append(item.material_id)
-
-            po_code = getattr(po, "order_code", str(po.id))
-            purchase_orders_out.append({
-                "purchase_order_id": po.id,
-                "purchase_order_code": po_code,
-                "supplier_id": supplier_id,
-            })
-
-            if rel_svc:
-                try:
-                    await rel_svc.create_relation(
-                        tenant_id=tenant_id,
-                        relation_data=DocumentRelationCreate(
-                            source_type="purchase_requisition",
-                            source_id=requisition_id,
-                            source_code=req.requisition_code,
-                            source_name=req.requisition_name or req.requisition_code,
-                            target_type="purchase_order",
-                            target_id=po.id,
-                            target_code=po_code,
-                            target_name=getattr(po, "order_name", None) or po_code,
-                            relation_type="source",
-                            relation_mode="push",
-                            relation_desc="采购申请转采购订单",
-                        ),
-                        created_by=created_by,
-                    )
-                except Exception as e:
-                    logger.warning("创建采购申请→采购订单 单据关联失败: %s", e)
+                if rel_svc:
+                    try:
+                        await rel_svc.create_relation(
+                            tenant_id=tenant_id,
+                            relation_data=DocumentRelationCreate(
+                                source_type="purchase_requisition",
+                                source_id=requisition_id,
+                                source_code=req.requisition_code,
+                                source_name=req.requisition_name or req.requisition_code,
+                                target_type="purchase_order",
+                                target_id=po.id,
+                                target_code=po_code,
+                                target_name=getattr(po, "order_name", None) or po_code,
+                                relation_type="source",
+                                relation_mode="push",
+                                relation_desc="采购申请转采购订单",
+                            ),
+                            created_by=created_by,
+                        )
+                    except Exception as e:
+                        logger.warning("创建采购申请→采购订单 单据关联失败: %s", e)
 
         if not purchase_orders_out:
             raise BusinessLogicError("所选明细的本次下推数量均为 0，无法生成采购订单")
@@ -2609,6 +2615,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             po_items: List[PurchaseOrderItemCreate] = []
             conversions: List[Tuple[PurchaseRequisitionItem, Decimal]] = []
             po_line_required_dates: List[date] = []
+            line_price_types: List[str] = []
 
             for item in group_items:
                 qty = self._resolve_convert_quantity(item, data)
@@ -2665,33 +2672,41 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         **dual_for_push,
                     )
                 )
+                line_price_types.append(line_pricing.price_type)
 
             if not po_items:
                 continue
-            delivery_date = max(po_line_required_dates, default=today)
-            po_create = PurchaseOrderCreate(
-                supplier_id=supplier_id,
-                supplier_name=supplier_name,
-                order_date=today,
-                delivery_date=delivery_date,
-                order_type=normalize_purchase_order_type(getattr(primary, "order_type", None)),
-                price_type=DEFAULT_PURCHASE_PRICE_TYPE,
-                status=DocumentStatus.DRAFT.value,
-                source_type="purchase_requisition",
-                source_id=primary.id,
-                department_id=getattr(primary, "department_id", None),
-                department_name=getattr(primary, "department_name", None),
-                notes=f"由采购申请{source_codes}转单生成",
-                items=po_items,
-            )
-            plans.append(
-                self._RequisitionPoPlan(
-                    po_create=po_create,
+            grouped_indexes: Dict[str, List[int]] = {}
+            for idx, pt in enumerate(line_price_types):
+                grouped_indexes.setdefault(pt, []).append(idx)
+            for po_price_type, indexes in grouped_indexes.items():
+                grouped_items = [po_items[i] for i in indexes]
+                grouped_conversions = [conversions[i] for i in indexes]
+                grouped_dates = [po_line_required_dates[i] for i in indexes]
+                delivery_date = max(grouped_dates, default=today)
+                po_create = PurchaseOrderCreate(
                     supplier_id=supplier_id,
-                    conversions=conversions,
-                    requisition_ids=source_req_ids,
+                    supplier_name=supplier_name,
+                    order_date=today,
+                    delivery_date=delivery_date,
+                    order_type=normalize_purchase_order_type(getattr(primary, "order_type", None)),
+                    price_type=po_price_type,
+                    status=DocumentStatus.DRAFT.value,
+                    source_type="purchase_requisition",
+                    source_id=primary.id,
+                    department_id=getattr(primary, "department_id", None),
+                    department_name=getattr(primary, "department_name", None),
+                    notes=f"由采购申请{source_codes}转单生成",
+                    items=grouped_items,
                 )
-            )
+                plans.append(
+                    self._RequisitionPoPlan(
+                        po_create=po_create,
+                        supplier_id=supplier_id,
+                        conversions=grouped_conversions,
+                        requisition_ids=source_req_ids,
+                    )
+                )
 
         if not plans:
             raise BusinessLogicError("所选明细的本次下推数量均为 0，无法生成采购订单")
