@@ -10,7 +10,7 @@ import { SerialNumbersImportTrigger } from '../../../components/serial-numbers-i
 import {
   materialSerialApi,
   MATERIAL_SERIAL_GENERATE_MAX_COUNT,
-} from '../../../master-data/services/material';
+} from '../../master-data/services/material';
 import {
   DOCUMENT_DETAIL_TEXT_COL,
 } from './document-detail-table/documentDetailTable';
