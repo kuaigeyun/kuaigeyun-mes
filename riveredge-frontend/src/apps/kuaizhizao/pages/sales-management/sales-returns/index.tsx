@@ -179,6 +179,17 @@ import {
   repriceUnlockedSalesDocumentLineIfNeeded,
 } from '../../../../master-data/utils/resolve-partner-material-price';
 import { normalizeFormListItems } from '../../../../../utils/formListItems';
+import {
+  isMaterialSerialEntryEnabled,
+  useWarehouseTrackingFlags,
+} from '../../warehouse-management/shared/warehouseTrackingFlags';
+import {
+  applyMaterialTrackingToFormRow,
+  enrichInboundFormItemsTracking,
+  loadConfirmPreviewMaterialMeta,
+  readMaterialTrackingFromPicker,
+} from '../../warehouse-management/inbound/inboundItemTracking';
+import { buildDocumentDetailSerialNumberColumn } from '../../../components/documentDetailSerialNumberColumn';
 
 function resolveSalesReturnSnapshotName(raw: unknown): string {
   if (typeof raw === 'string') return raw.trim();
@@ -412,6 +423,8 @@ const SalesReturnsPage: React.FC = () => {
   const [formPageLoading, setFormPageLoading] = useState(false);
   const pendingCreateFormValuesRef = useRef<Record<string, unknown> | null>(null);
   const { message: messageApi } = App.useApp();
+  const trackingFlags = useWarehouseTrackingFlags();
+  const [generatingSerialIdx, setGeneratingSerialIdx] = useState<number | null>(null);
   const actionRef = useRef<ActionType>(null);
   const { token } = AntdTheme.useToken();
   const returnDetailDrawerZIndex = token.zIndexPopupBase;
@@ -1059,6 +1072,9 @@ const SalesReturnsPage: React.FC = () => {
         unit_price: price,
         total_amount: total,
         batch_number: it.batch_number ?? undefined,
+        serial_numbers: Array.isArray(it.serial_numbers)
+          ? it.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+          : undefined,
         location_code: it.location_code ?? undefined,
         notes: it.notes ?? undefined,
       };
@@ -1101,6 +1117,11 @@ const SalesReturnsPage: React.FC = () => {
           return_quantity: it.return_quantity,
           unit_price: it.unit_price,
           batch_number: it.batch_number,
+          serial_numbers: Array.isArray((it as { serial_numbers?: unknown }).serial_numbers)
+            ? (it as { serial_numbers: unknown[] }).serial_numbers
+                .map((s) => String(s ?? '').trim())
+                .filter(Boolean)
+            : undefined,
           location_code: it.location_code,
           notes: it.notes,
           material_spec: (it as { material_spec?: string }).material_spec,
@@ -1400,6 +1421,11 @@ const SalesReturnsPage: React.FC = () => {
             return_quantity: it.return_quantity,
             unit_price: it.unit_price,
             batch_number: it.batch_number,
+            serial_numbers: Array.isArray((it as { serial_numbers?: unknown }).serial_numbers)
+              ? (it as { serial_numbers: unknown[] }).serial_numbers
+                  .map((s) => String(s ?? '').trim())
+                  .filter(Boolean)
+              : undefined,
             location_code: it.location_code,
             notes: it.notes,
             sales_delivery_item_id: it.sales_delivery_item_id,
@@ -1409,6 +1435,11 @@ const SalesReturnsPage: React.FC = () => {
               t('app.kuaizhizao.salesReturn.defaultUnit'),
           })),
         });
+        const rawItems = formRef.current?.getFieldValue('items');
+        if (Array.isArray(rawItems) && rawItems.length) {
+          const enriched = await enrichInboundFormItemsTracking(rawItems as Record<string, unknown>[]);
+          formRef.current?.setFieldValue('items', enriched);
+        }
         const fieldFormValues = await loadSalesReturnFormFieldValues(id);
         formRef.current?.setFieldsValue(fieldFormValues);
       } catch {
@@ -1510,7 +1541,42 @@ const SalesReturnsPage: React.FC = () => {
   const onFinish = async (values: any) => {
     try {
       const { customData, standardValues } = extractSalesReturnFormValues(values);
-      const itemsPayload = buildSalesReturnItemsPayload(standardValues.items);
+      const formItems = formRef.current?.getFieldValue('items');
+      const itemsPayload = buildSalesReturnItemsPayload(
+        Array.isArray(formItems) ? formItems : standardValues.items,
+      );
+      if (itemsPayload.some((line) => !(line.return_quantity > 0))) {
+        messageApi.warning(t('app.kuaizhizao.purchaseReturn.returnQuantityRequired'));
+        return;
+      }
+      const materialMeta = await loadConfirmPreviewMaterialMeta(
+        itemsPayload
+          .filter((line) => line.material_id != null && Number(line.material_id) > 0)
+          .map((line) => ({
+            id: Number(line.material_id),
+            material_id: Number(line.material_id),
+            material_code: line.material_code,
+          })),
+      );
+      for (const line of itemsPayload) {
+        const material = line.material_code || line.material_name || '-';
+        const mid = Number(line.material_id);
+        const meta = materialMeta[mid];
+        if (isMaterialSerialEntryEnabled(trackingFlags, meta?.serialManaged)) {
+          const serials = Array.isArray(line.serial_numbers) ? line.serial_numbers : [];
+          const expected = Math.floor(Number(line.return_quantity) || 0);
+          if (expected > 0 && serials.length !== expected) {
+            messageApi.error(
+              t('app.kuaizhizao.warehouseOutbound.entry.serialCountMismatch', {
+                material,
+                required: expected,
+                actual: serials.length,
+              }),
+            );
+            return;
+          }
+        }
+      }
       const returnTime =
         standardValues.return_time && typeof standardValues.return_time.format === 'function'
           ? standardValues.return_time.format('YYYY-MM-DD')
@@ -2017,6 +2083,21 @@ const SalesReturnsPage: React.FC = () => {
         ellipsis: true,
       },
       {
+        title: t('app.kuaizhizao.warehouseCommon.colSerialNo'),
+        dataIndex: 'serial_numbers',
+        width: 100,
+        minWidth: 100,
+        uniTableKeepWidth: true,
+        resizable: false,
+        hideInSearch: true,
+        render: (val: unknown) => {
+          const list = Array.isArray(val) ? val : [];
+          return list.length
+            ? t('app.kuaizhizao.warehouseInbound.detail.serialCount', { count: list.length })
+            : '—';
+        },
+      },
+      {
         title: t('app.kuaizhizao.salesReturn.location'),
         dataIndex: 'location_code',
         width: 100,
@@ -2272,6 +2353,19 @@ const SalesReturnsPage: React.FC = () => {
                             void applySalesDocumentLineMaterialPricing(formRef.current, index, material, {
                               asOfField: 'return_time',
                             });
+                            const meta = readMaterialTrackingFromPicker(material as unknown as Record<string, unknown>);
+                            if (meta) {
+                              applyMaterialTrackingToFormRow(
+                                (name, value) => formRef.current!.setFieldValue(name, value),
+                                'items',
+                                index,
+                                meta,
+                              );
+                              formRef.current.setFieldValue(
+                                ['items', index, 'serial_managed'],
+                                isMaterialSerialEntryEnabled(trackingFlags, meta.serialManaged),
+                              );
+                            }
                           }}
                         />
                       ),
@@ -2346,6 +2440,15 @@ const SalesReturnsPage: React.FC = () => {
                         </AntForm.Item>
                       ),
                     },
+                    buildDocumentDetailSerialNumberColumn({
+                      t,
+                      trackingFlags,
+                      formRef,
+                      messageApi,
+                      quantityField: 'return_quantity',
+                      generatingSerialIdx,
+                      setGeneratingSerialIdx,
+                    }),
                     {
                       title: t('app.kuaizhizao.salesReturn.location'),
                       dataIndex: 'location_code',
@@ -2978,6 +3081,17 @@ const SalesReturnsPage: React.FC = () => {
                           `${resolveDocumentCurrencyInputPrefix(returnDetail?.currency_code)}${text || 0}`,
                       },
                       { title: t('app.kuaizhizao.salesReturn.import.batchNumber'), dataIndex: 'batch_number', width: 120 },
+                      {
+                        title: t('app.kuaizhizao.warehouseCommon.colSerialNo'),
+                        dataIndex: 'serial_numbers',
+                        width: 100,
+                        render: (val: unknown) => {
+                          const list = Array.isArray(val) ? val : [];
+                          return list.length
+                            ? t('app.kuaizhizao.warehouseInbound.detail.serialCount', { count: list.length })
+                            : '—';
+                        },
+                      },
                       { title: t('app.kuaizhizao.salesReturn.location'), dataIndex: 'location_code', width: 100 },
                     ]}
                     dataSource={returnDetail.items}

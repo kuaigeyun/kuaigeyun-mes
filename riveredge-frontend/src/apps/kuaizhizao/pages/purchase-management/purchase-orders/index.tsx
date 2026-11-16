@@ -6052,6 +6052,12 @@ const PurchaseOrdersPage: React.FC = () => {
                               },
                             },
                             {
+                              title: t('app.kuaizhizao.warehouseCommon.colSerialNo'),
+                              key: 'serial_numbers',
+                              width: 88,
+                              render: () => <Typography.Text type="secondary">—</Typography.Text>,
+                            },
+                            {
                               title: t('app.kuaizhizao.salesOrder.colPushQty'),
                               key: 'push_qty',
                               width: 120,

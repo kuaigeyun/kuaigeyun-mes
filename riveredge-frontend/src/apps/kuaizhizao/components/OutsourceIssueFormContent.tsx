@@ -18,6 +18,7 @@ import { PurchaseInboundLineLocationCell } from '../pages/warehouse-management/i
 import {
   filterWarehouseTrackingColumns,
   isMaterialBatchEntryEnabled,
+  isMaterialSerialEntryEnabled,
   type WarehouseTrackingFlags,
 } from '../pages/warehouse-management/shared/warehouseTrackingFlags';
 import type { ConfirmPreviewMaterialMeta } from '../pages/warehouse-management/inbound/inboundItemTracking';
@@ -376,6 +377,18 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
                     />
                   </span>
                 );
+              },
+            } as ColumnsType<OutsourceIssueLine>[number],
+            {
+              title: t('app.kuaizhizao.warehouseOutbound.col.serialNo'),
+              key: 'serial',
+              width: 100,
+              render: (_: unknown, r: OutsourceIssueLine) => {
+                const meta = lineMaterialMeta?.[r.materialId];
+                if (!trackingFlags || !isMaterialSerialEntryEnabled(trackingFlags, meta?.serialManaged)) {
+                  return '—';
+                }
+                return '—';
               },
             } as ColumnsType<OutsourceIssueLine>[number],
           ]

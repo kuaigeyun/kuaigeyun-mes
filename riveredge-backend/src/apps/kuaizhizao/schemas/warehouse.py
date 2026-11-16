@@ -1744,6 +1744,7 @@ class OtherOutboundItemEditLine(DocumentLineDualQuantitySchemaMixin, BaseSchema)
         None,
         description="多批号分摊；保存时按批拆明细",
     )
+    serial_numbers: Optional[List[str]] = Field(None, description="序列号列表")
     notes: Optional[str] = Field(None, description="明细备注")
 
 
@@ -1806,6 +1807,7 @@ class OtherOutboundItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     location_code: Optional[str] = Field(None, max_length=50, description="库位编码")
     batch_number: Optional[str] = Field(None, max_length=50, description="批次号")
     expiry_date: Optional[datetime] = Field(None, description="到期日期")
+    serial_numbers: Optional[List[str]] = Field(None, description="序列号列表")
     status: str = Field("待出库", max_length=20, description="出库状态")
     delivery_time: Optional[datetime] = Field(None, description="实际出库时间")
     notes: Optional[str] = Field(None, description="备注")
@@ -1946,6 +1948,7 @@ class MaterialBorrowItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     borrow_time: Optional[datetime] = Field(None, description="实际借出时间")
     batch_number: Optional[str] = Field(None, max_length=50, description="批次号")
     expiry_date: Optional[datetime] = Field(None, description="到期日期")
+    serial_numbers: Optional[List[str]] = Field(None, description="序列号列表")
     notes: Optional[str] = Field(None, description="备注")
 
 
@@ -1961,6 +1964,10 @@ class MaterialBorrowItemUpdate(MaterialBorrowItemBase):
 
 class MaterialBorrowItemResponse(MaterialBorrowItemBase):
     """借料单明细响应schema"""
+    available_serial_numbers: Optional[List[str]] = Field(
+        None,
+        description="可归还序列号（借出序列号减去已占用待还/已还）",
+    )
     id: int = Field(..., description="明细ID")
     tenant_id: int = Field(..., description="租户ID")
     borrow_id: int = Field(..., description="借料单ID")
@@ -2063,6 +2070,7 @@ class MaterialReturnItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     return_time: Optional[datetime] = Field(None, description="实际归还时间")
     batch_number: Optional[str] = Field(None, max_length=50, description="批次号")
     expiry_date: Optional[datetime] = Field(None, description="到期日期")
+    serial_numbers: Optional[List[str]] = Field(None, description="序列号列表")
     notes: Optional[str] = Field(None, description="备注")
 
 

@@ -150,7 +150,7 @@ from infra.services.business_config_service import BusinessConfigService
 from infra.models.user import User
 
 
-def _apply_other_inbound_line_serial_storage(item_data: Any, item_dict: Dict[str, Any]) -> None:
+def _apply_line_serial_numbers_storage(item_data: Any, item_dict: Dict[str, Any]) -> None:
     """将明细序列号写入 item_dict（JSON 存库）。"""
     if "serial_numbers" not in item_dict and not hasattr(item_data, "serial_numbers"):
         return
@@ -162,6 +162,17 @@ def _apply_other_inbound_line_serial_storage(item_data: Any, item_dict: Dict[str
         return
     serials = _parse_serial_numbers(raw)
     item_dict["serial_numbers"] = json.dumps(serials) if serials else None
+
+
+_apply_other_inbound_line_serial_storage = _apply_line_serial_numbers_storage
+
+
+def _other_outbound_item_response(item: OtherOutboundItem) -> OtherOutboundItemResponse:
+    resp = OtherOutboundItemResponse.model_validate(item)
+    serials = _parse_serial_numbers(getattr(item, "serial_numbers", None)) or None
+    if serials == resp.serial_numbers:
+        return resp
+    return resp.model_copy(update={"serial_numbers": serials})
 
 
 def _other_inbound_item_response(item: OtherInboundItem) -> OtherInboundItemResponse:
@@ -805,7 +816,6 @@ async def _validate_batch_serial_policy(
     else:
         wh = warehouse_params
     batch_enabled = bool(wh.get("batch_management", False))
-    serial_enabled = bool(wh.get("serial_management", False))
 
     material_code = getattr(material, "main_code", None) or getattr(material, "code", "")
 
@@ -815,16 +825,25 @@ async def _validate_batch_serial_policy(
                 f"{scene}失败：物料 {material.name}（{material_code}）启用了批号管理，必须提供批号"
             )
 
-    if serial_enabled and getattr(material, "serial_managed", False):
+    if getattr(material, "serial_managed", False):
         normalized = _parse_serial_numbers(serial_numbers)
         if not normalized:
             raise ValidationError(
                 f"{scene}失败：物料 {material.name}（{material_code}）启用了序列号管理，必须提供序列号"
             )
-        if quantity is not None and Decimal(str(quantity or 0)) > 0 and len(normalized) <= 0:
-            raise ValidationError(
-                f"{scene}失败：物料 {material.name}（{material_code}）序列号数量不足"
-            )
+        qty_dec = Decimal(str(quantity or 0)) if quantity is not None else None
+        if qty_dec is not None and qty_dec > 0:
+            if qty_dec == qty_dec.to_integral_value():
+                expected = int(qty_dec)
+                if len(normalized) != expected:
+                    raise ValidationError(
+                        f"{scene}失败：物料 {material.name}（{material_code}）"
+                        f"序列号数量须等于数量 {expected}"
+                    )
+            elif len(normalized) <= 0:
+                raise ValidationError(
+                    f"{scene}失败：物料 {material.name}（{material_code}）序列号数量不足"
+                )
 
 
 def _coerce_sales_delivery_item_serials(serial_numbers: Any) -> Any:
@@ -1146,6 +1165,7 @@ async def _list_sales_order_material_outbound_batches(
             "batch_number": batch or None,
             "sales_delivery_id": int(item.delivery_id),
             "sales_delivery_item_id": int(item.id),
+            "serial_numbers": _parse_serial_numbers(getattr(item, "serial_numbers", None)),
         }
         if batch:
             if batch in seen_batches:
@@ -7809,21 +7829,104 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
     _WO_INBOUND_RECEIPT_COUNT_STATUSES = ("待入库", "草稿", "draft", "DRAFT", "已入库")
 
     async def _sum_work_order_inbound_quantity(self, tenant_id: int, work_order_id: int) -> float:
+        totals = await self.batch_sum_work_order_inbound_quantity(tenant_id, [work_order_id])
+        return float(totals.get(int(work_order_id), 0.0))
+
+    async def batch_sum_work_order_inbound_quantity(
+        self,
+        tenant_id: int,
+        work_order_ids: List[int],
+    ) -> Dict[int, float]:
+        """工单已占用入库数量（成品+半成品入库单），取单列表批量用。"""
+        from collections import defaultdict
+
         from apps.kuaizhizao.models.semi_finished_goods_receipt import SemiFinishedGoodsReceipt
 
+        ids = sorted({int(i) for i in work_order_ids if int(i) > 0})
+        if not ids:
+            return {}
+        statuses = self._WO_INBOUND_RECEIPT_COUNT_STATUSES
+        out: Dict[int, float] = defaultdict(float)
         fg_rows = await FinishedGoodsReceipt.filter(
             tenant_id=tenant_id,
-            work_order_id=work_order_id,
+            work_order_id__in=ids,
             deleted_at__isnull=True,
-            status__in=self._WO_INBOUND_RECEIPT_COUNT_STATUSES,
-        ).all()
+            status__in=statuses,
+        ).values("work_order_id", "total_quantity")
         sf_rows = await SemiFinishedGoodsReceipt.filter(
             tenant_id=tenant_id,
-            work_order_id=work_order_id,
+            work_order_id__in=ids,
             deleted_at__isnull=True,
-            status__in=self._WO_INBOUND_RECEIPT_COUNT_STATUSES,
-        ).all()
-        return sum(float(r.total_quantity or 0) for r in fg_rows + sf_rows)
+            status__in=statuses,
+        ).values("work_order_id", "total_quantity")
+        for row in fg_rows + sf_rows:
+            wid = int(row.get("work_order_id") or 0)
+            if wid <= 0:
+                continue
+            out[wid] += float(row.get("total_quantity") or 0)
+        return dict(out)
+
+    async def batch_inbound_pull_quotas_for_work_orders(
+        self,
+        tenant_id: int,
+        work_orders: Sequence[Any],
+    ) -> Dict[int, Dict[str, float]]:
+        """
+        成品入库取单列表专用额度快照：批量汇总已入库量，不算 FQC 余量（与建单 pending 口径一致）。
+        """
+        from decimal import Decimal
+
+        from apps.kuaizhizao.services.over_report_rules import (
+            max_completed_quantity_for_plan,
+            tuple_from_model,
+        )
+        from apps.kuaizhizao.utils.over_qty_tolerance import (
+            OverQtyToleranceResolver,
+            max_allowed,
+        )
+        from infra.services.business_config_service import BusinessConfigService
+
+        rows = [wo for wo in work_orders if getattr(wo, "id", None)]
+        if not rows:
+            return {}
+        ids = [int(wo.id) for wo in rows]
+        received_by_id = await self.batch_sum_work_order_inbound_quantity(tenant_id, ids)
+        limit_mode = await BusinessConfigService().get_finished_goods_inbound_limit_mode(
+            tenant_id
+        )
+        tolerance_resolver = OverQtyToleranceResolver(tenant_id)
+        picking_kit_cap_by_id: Dict[int, float] = {}
+        out: Dict[int, Dict[str, float]] = {}
+        for wo in rows:
+            wid = int(wo.id)
+            planned = float(wo.quantity or 0)
+            mode, value = tuple_from_model(wo)
+            max_qty = float(
+                max_completed_quantity_for_plan(wo.quantity, mode, value)
+            )
+            received = float(received_by_id.get(wid, 0.0))
+            receipt_pct = await tolerance_resolver.resolve_over_receipt_pct(
+                int(wo.product_id)
+            )
+            max_with_tolerance = float(
+                max_allowed(Decimal(str(max_qty)), receipt_pct)
+            )
+            if limit_mode == "picking_kit_sets":
+                if wid not in picking_kit_cap_by_id:
+                    picking_kit_cap_by_id[wid] = await self._compute_picking_kit_sets_cap(
+                        tenant_id, wo
+                    )
+                max_with_tolerance = min(
+                    max_with_tolerance, float(picking_kit_cap_by_id[wid])
+                )
+            pending = max(0.0, max_with_tolerance - received)
+            out[wid] = {
+                "planned": planned,
+                "received": received,
+                "pending": pending,
+                "max_quantity": max_with_tolerance,
+            }
+        return out
 
     async def _compute_picking_kit_sets_cap(self, tenant_id: int, work_order: Any) -> float:
         """按 BOM 齐套计入物料与已确认领料量折算的可装配套数上限（件）。"""
@@ -12864,8 +12967,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
 
             pending_po_received: Dict[int, Decimal] = {}
             from apps.kuaizhizao.finance.services.purchase_settlement import (
+                compute_purchase_receipt_line_settlement_amounts,
                 normalize_po_tax_rate_to_percent as _norm_line_tax_pct,
-                resolve_purchase_receipt_line_excl_amount,
             )
             from apps.kuaizhizao.models.purchase_order import PurchaseOrderItem
 
@@ -12987,17 +13090,10 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                         material_label=material_label,
                     )
                 
-                line_total = (
-                    Decimal(str(item_data.total_amount))
-                    if item_data.total_amount is not None
-                    else None
-                )
-                line_excl = resolve_purchase_receipt_line_excl_amount(
-                    receipt_quantity=receipt_quantity,
-                    unit_price=unit_price,
-                    purchase_order_item_id=purchase_order_item_id if purchase_order_item_id > 0 else None,
-                    line_total_amount=line_total,
-                    poi_by_id=poi_by_id,
+                line_excl, _, _ = compute_purchase_receipt_line_settlement_amounts(
+                    receipt,
+                    item_data,
+                    poi_by_id,
                 )
                 line_tax_raw = getattr(item_data, "tax_rate", None)
                 if line_tax_raw is None and purchase_order_item_id > 0:
@@ -14085,8 +14181,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 location_required, _ = await _get_warehouse_policy_flags(tenant_id)
                 pending_po_received: Dict[int, Decimal] = {}
                 from apps.kuaizhizao.finance.services.purchase_settlement import (
+                    compute_purchase_receipt_line_settlement_amounts,
                     normalize_po_tax_rate_to_percent as _norm_upd_line_tax,
-                    resolve_purchase_receipt_line_excl_amount,
                 )
                 from apps.kuaizhizao.models.purchase_order import PurchaseOrderItem
 
@@ -14146,17 +14242,10 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     unit_price = Decimal(str(item_data.unit_price or 0))
 
                     purchase_order_item_id = int(getattr(item_data, "purchase_order_item_id", 0) or 0)
-                    line_total = (
-                        Decimal(str(item_data.total_amount))
-                        if item_data.total_amount is not None
-                        else None
-                    )
-                    line_amount = resolve_purchase_receipt_line_excl_amount(
-                        receipt_quantity=qty,
-                        unit_price=unit_price,
-                        purchase_order_item_id=purchase_order_item_id if purchase_order_item_id > 0 else None,
-                        line_total_amount=line_total,
-                        poi_by_id=poi_by_id,
+                    line_amount, _, _ = compute_purchase_receipt_line_settlement_amounts(
+                        receipt,
+                        item_data,
+                        poi_by_id,
                     )
                     if purchase_order_item_id > 0:
                         from apps.kuaizhizao.models.purchase_order import PurchaseOrderItem
@@ -16386,6 +16475,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
         warehouse_name: Optional[str] = None,
         return_quantities: Optional[Dict[int, float]] = None,
         batch_numbers: Optional[Dict[int, str]] = None,
+        serial_numbers: Optional[Dict[int, List[str]]] = None,
         return_code: Optional[str] = None,
     ) -> SalesReturnResponse:
         """从销售订单下推生成销售退货单。"""
@@ -16413,7 +16503,22 @@ class SalesReturnService(AppBaseService[SalesReturn]):
 
         return_quantities = _coerce_id_float_map(return_quantities)
         batch_numbers = _coerce_id_str_map(batch_numbers)
+        serial_by_item: Dict[int, List[str]] = {}
+        if isinstance(serial_numbers, dict):
+            for k, v in serial_numbers.items():
+                try:
+                    parsed = _parse_serial_numbers(v)
+                    if parsed:
+                        serial_by_item[int(k)] = parsed
+                except Exception:
+                    continue
         qty_keys = set(return_quantities.keys()) if return_quantities else None
+        wh_params = await _load_warehouse_params(tenant_id)
+        material_by_id = await _load_materials_by_ids(
+            tenant_id,
+            [int(getattr(it, "material_id", 0) or 0) for it in order_items],
+            alive_only=True,
+        )
         return_items: List[SalesReturnItemCreate] = []
         header_delivery_ids: set[int] = set()
         for item in order_items:
@@ -16461,6 +16566,27 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                 header_delivery_ids.add(item_delivery_id)
             unit_price = Decimal(str(item.unit_price or 0))
             total_amount = resolve_simple_line_total(selected_qty, unit_price)
+            line_serials = serial_by_item.get(int(item.id))
+            material = material_by_id.get(int(item.material_id))
+            if material:
+                await _validate_batch_serial_policy(
+                    tenant_id=tenant_id,
+                    material=material,
+                    batch_number=batch_number,
+                    serial_numbers=line_serials,
+                    quantity=selected_qty,
+                    scene="销售订单下推退货",
+                    warehouse_params=wh_params,
+                )
+                if material and getattr(material, "serial_managed", False) and wh_params.get(
+                    "serial_management", False
+                ):
+                    expected = int(selected_qty) if selected_qty == selected_qty.to_integral_value() else None
+                    normalized = _parse_serial_numbers(line_serials)
+                    if expected is not None and expected > 0 and len(normalized) != expected:
+                        raise ValidationError(
+                            f"物料 {item.material_code or item.material_name} 序列号数量须等于退货数量 {expected}"
+                        )
             return_items.append(
                 SalesReturnItemCreate(
                     material_id=item.material_id,
@@ -16472,6 +16598,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                     unit_price=float(unit_price),
                     total_amount=float(total_amount),
                     batch_number=batch_number,
+                    serial_numbers=line_serials,
                     sales_delivery_item_id=sales_delivery_item_id,
                     sales_order_item_id=int(item.id),
                     status="待退货",
@@ -22064,6 +22191,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     for it in items
                 ],
             )
+            warehouse_params = await _load_warehouse_params(tenant_id)
             oo_line_rows: List[OtherOutboundItem] = []
             for item_data in items:
                 qty = Decimal(str(item_data.outbound_quantity))
@@ -22121,6 +22249,16 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     scene="其他出库",
                     material_label=material_label,
                 )
+                _apply_line_serial_numbers_storage(item_data, item_dict)
+                await _validate_batch_serial_policy(
+                    tenant_id=tenant_id,
+                    material=material,
+                    batch_number=item_dict.get("batch_number"),
+                    serial_numbers=item_dict.get("serial_numbers"),
+                    quantity=qty,
+                    scene="其他出库保存",
+                    warehouse_params=warehouse_params,
+                )
                 price = Decimal(str(item_data.unit_price or 0))
                 amt = line_total_qty_unit_price(qty, price)
                 oo_line_rows.append(
@@ -22175,7 +22313,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
         from apps.kuaizhizao.services.document_lifecycle_service import get_other_outbound_lifecycle
 
         response = OtherOutboundWithItemsResponse.model_validate(outbound)
-        response.items = [OtherOutboundItemResponse.model_validate(i) for i in items]
+        response.items = [_other_outbound_item_response(i) for i in items]
         await _enrich_other_doc_item_responses_ledger(
             tenant_id, response.items, quantity_attr="outbound_quantity"
         )
@@ -22412,13 +22550,15 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                         if "batch_number" in item_updates
                         else getattr(item, "batch_number", None)
                     )
+                    if "serial_numbers" in line_fields:
+                        _apply_line_serial_numbers_storage(line, item_updates)
                     if mat:
                         await _validate_batch_serial_policy(
                             tenant_id=tenant_id,
                             material=mat,
                             batch_number=effective_batch,
-                            serial_numbers=None,
-                            quantity=qty,
+                            serial_numbers=item_updates.get("serial_numbers", getattr(item, "serial_numbers", None)),
+                            quantity=effective_qty,
                             scene="其他出库编辑",
                         )
                     if item_updates:
@@ -22537,6 +22677,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 expiry_date=item.expiry_date,
                 status=item.status or "待出库",
                 notes=item.notes,
+                serial_numbers=None,
             )
 
     async def _apply_other_outbound_confirm_item_updates(
@@ -22731,12 +22872,14 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                         item=item,
                         confirmation_item=confirm_by_item_id.get(int(item.id)),
                     )
+                    item_serial_nos = _parse_serial_numbers(getattr(item, "serial_numbers", None))
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
                         **_inventory_posting_call_kwargs(posting),
                         warehouse_id=line_wh,
                         batch_no=item.batch_number or None,
+                        serial_nos=item_serial_nos or None,
                         source_type="other_outbound",
                         source_doc_id=outbound_id,
                         source_doc_code=outbound_obj.outbound_code,
@@ -22960,6 +23103,12 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
 
             items = getattr(borrow_data, "items", None) or []
             total_quantity = Decimal(0)
+            material_by_id = await _load_document_line_materials(
+                tenant_id,
+                [int(getattr(it, "material_id", 0) or 0) for it in items],
+                alive_only=True,
+            )
+            warehouse_params = await _load_warehouse_params(tenant_id)
             borrow_line_rows: List[MaterialBorrowItem] = []
             for item_data in items:
                 qty = Decimal(str(item_data.borrow_quantity))
@@ -22990,6 +23139,18 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
                     scene="借料",
                     material_label=material_label,
                 )
+                _apply_line_serial_numbers_storage(item_data, item_dump)
+                material = material_by_id.get(int(item_data.material_id))
+                if material:
+                    await _validate_batch_serial_policy(
+                        tenant_id=tenant_id,
+                        material=material,
+                        batch_number=item_dump.get("batch_number"),
+                        serial_numbers=item_dump.get("serial_numbers"),
+                        quantity=qty,
+                        scene="借料保存",
+                        warehouse_params=warehouse_params,
+                    )
                 borrow_line_rows.append(
                     MaterialBorrowItem(
                         tenant_id=tenant_id,
@@ -23030,7 +23191,21 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
         from apps.kuaizhizao.services.document_lifecycle_service import get_material_borrow_lifecycle
 
         response = MaterialBorrowWithItemsResponse.model_validate(borrow)
-        response.items = [MaterialBorrowItemResponse.model_validate(i) for i in items]
+        borrow_item_payloads = []
+        for i in items:
+            borrow_serials = _parse_serial_numbers(getattr(i, "serial_numbers", None))
+            occupied = await _occupied_serials_for_borrow_item(tenant_id, int(i.id))
+            available = [s for s in borrow_serials if s not in occupied]
+            borrow_item_payloads.append(
+                MaterialBorrowItemResponse.model_validate(
+                    {
+                        **MaterialBorrowItemResponse.model_validate(i).model_dump(),
+                        "serial_numbers": borrow_serials or None,
+                        "available_serial_numbers": available or None,
+                    }
+                )
+            )
+        response.items = borrow_item_payloads
         response.lifecycle = get_material_borrow_lifecycle(borrow)
         return response
 
@@ -23492,12 +23667,14 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
                         raise ValidationError(
                             f"借料单 {borrow_obj.borrow_code} 缺少借出仓库，无法确认借出"
                         )
+                    item_serial_nos = _parse_serial_numbers(getattr(item, "serial_numbers", None))
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
                         **_inventory_posting_call_kwargs(posting),
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
+                        serial_nos=item_serial_nos or None,
                         source_type="material_borrow",
                         source_doc_id=borrow_id,
                         source_doc_code=borrow_obj.borrow_code,
@@ -23591,6 +23768,75 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
             )
 
 
+def _material_return_item_response(item: MaterialReturnItem) -> MaterialReturnItemResponse:
+    resp = MaterialReturnItemResponse.model_validate(item)
+    serials = _parse_serial_numbers(getattr(item, "serial_numbers", None)) or None
+    if serials == resp.serial_numbers:
+        return resp
+    return resp.model_copy(update={"serial_numbers": serials})
+
+
+async def _occupied_serials_for_borrow_item(
+    tenant_id: int,
+    borrow_item_id: int,
+    *,
+    exclude_return_id: Optional[int] = None,
+) -> set[str]:
+    line_rows = await MaterialReturnItem.filter(
+        tenant_id=tenant_id,
+        borrow_item_id=int(borrow_item_id),
+    ).all()
+    if not line_rows:
+        return set()
+    return_ids = {int(r.return_id) for r in line_rows}
+    headers = await MaterialReturn.filter(
+        tenant_id=tenant_id,
+        id__in=return_ids,
+        deleted_at__isnull=True,
+        status__in=("待归还", "已归还"),
+    ).all()
+    active_return_ids = {int(h.id) for h in headers}
+    if exclude_return_id is not None:
+        active_return_ids.discard(int(exclude_return_id))
+    occupied: set[str] = set()
+    for row in line_rows:
+        if int(row.return_id) not in active_return_ids:
+            continue
+        occupied.update(_parse_serial_numbers(getattr(row, "serial_numbers", None)))
+    return occupied
+
+
+async def _validate_material_return_borrow_serials(
+    tenant_id: int,
+    *,
+    borrow_item: MaterialBorrowItem,
+    return_quantity: Decimal,
+    serial_numbers: Any,
+    exclude_return_id: Optional[int] = None,
+    material_label: str = "物料",
+) -> None:
+    serials = _parse_serial_numbers(serial_numbers)
+    required = int(return_quantity)
+    if len(serials) != required:
+        raise ValidationError(
+            f"{material_label} 须选择 {required} 个序列号，当前 {len(serials)} 个"
+        )
+    borrow_serials = set(_parse_serial_numbers(getattr(borrow_item, "serial_numbers", None)))
+    if not borrow_serials:
+        raise ValidationError(f"{material_label} 借出明细未记录序列号，无法按序归还")
+    unknown = [s for s in serials if s not in borrow_serials]
+    if unknown:
+        raise ValidationError(f"{material_label} 序列号不在借出行范围内: {', '.join(unknown)}")
+    occupied = await _occupied_serials_for_borrow_item(
+        tenant_id,
+        int(borrow_item.id),
+        exclude_return_id=exclude_return_id,
+    )
+    duplicated = [s for s in serials if s in occupied]
+    if duplicated:
+        raise ValidationError(f"{material_label} 序列号已占用: {', '.join(duplicated)}")
+
+
 class MaterialReturnService(AppBaseService[MaterialReturn]):
     """还料单服务"""
 
@@ -23681,9 +23927,19 @@ class MaterialReturnService(AppBaseService[MaterialReturn]):
                     mid = int(getattr(row, "material_id", 0) or 0)
                     if mid > 0 and mid not in borrow_items_by_material:
                         borrow_items_by_material[mid] = row
+            material_by_id = await _load_document_line_materials(
+                tenant_id,
+                [int(getattr(it, "material_id", 0) or 0) for it in items],
+                alive_only=True,
+            )
+            warehouse_params = await _load_warehouse_params(tenant_id)
             mr_line_rows: List[MaterialReturnItem] = []
             for item_data in items:
                 qty = Decimal(str(item_data.return_quantity))
+                material_label = (
+                    getattr(item_data, "material_name", None)
+                    or getattr(item_data, "material_code", "未知物料")
+                )
                 item_dump = item_data.model_dump(
                     exclude_unset=True, exclude={"return_quantity", "audit"}
                 )
@@ -23708,6 +23964,29 @@ class MaterialReturnService(AppBaseService[MaterialReturn]):
                 if not item_dump.get("warehouse_id"):
                     item_dump["warehouse_id"] = return_obj.warehouse_id or borrow.warehouse_id
                     item_dump["warehouse_name"] = return_obj.warehouse_name or borrow.warehouse_name
+
+                _apply_line_serial_numbers_storage(item_data, item_dump)
+                material = material_by_id.get(int(item_data.material_id))
+                if material and borrow_item:
+                    await _validate_batch_serial_policy(
+                        tenant_id=tenant_id,
+                        material=material,
+                        batch_number=item_dump.get("batch_number"),
+                        serial_numbers=item_dump.get("serial_numbers"),
+                        quantity=qty,
+                        scene="还料保存",
+                        warehouse_params=warehouse_params,
+                    )
+                    if getattr(material, "serial_managed", False) and bool(
+                        warehouse_params.get("serial_management", False)
+                    ):
+                        await _validate_material_return_borrow_serials(
+                            tenant_id,
+                            borrow_item=borrow_item,
+                            return_quantity=qty,
+                            serial_numbers=item_dump.get("serial_numbers"),
+                            material_label=str(material_label),
+                        )
 
                 mr_line_rows.append(
                     MaterialReturnItem(
@@ -23750,7 +24029,7 @@ class MaterialReturnService(AppBaseService[MaterialReturn]):
         from apps.kuaizhizao.services.document_lifecycle_service import get_material_return_lifecycle
 
         response = MaterialReturnWithItemsResponse.model_validate(return_obj)
-        response.items = [MaterialReturnItemResponse.model_validate(i) for i in items]
+        response.items = [_material_return_item_response(i) for i in items]
         response.lifecycle = get_material_return_lifecycle(return_obj)
         return response
 
@@ -23902,9 +24181,19 @@ class MaterialReturnService(AppBaseService[MaterialReturn]):
                         mid = int(getattr(row, "material_id", 0) or 0)
                         if mid > 0 and mid not in borrow_items_by_material:
                             borrow_items_by_material[mid] = row
+                material_by_id = await _load_document_line_materials(
+                    tenant_id,
+                    [int(getattr(it, "material_id", 0) or 0) for it in items],
+                    alive_only=True,
+                )
+                warehouse_params = await _load_warehouse_params(tenant_id)
                 mr_line_rows: List[MaterialReturnItem] = []
                 for item_data in items:
                     qty = Decimal(str(item_data.return_quantity))
+                    material_label = (
+                        getattr(item_data, "material_name", None)
+                        or getattr(item_data, "material_code", "未知物料")
+                    )
                     item_dump = item_data.model_dump(
                         exclude_unset=True, exclude={"return_quantity", "audit"}
                     )
@@ -23932,6 +24221,29 @@ class MaterialReturnService(AppBaseService[MaterialReturn]):
                         item_dump["warehouse_name"] = (
                             return_obj.warehouse_name or borrow.warehouse_name
                         )
+                    _apply_line_serial_numbers_storage(item_data, item_dump)
+                    material = material_by_id.get(int(item_data.material_id))
+                    if material and borrow_item:
+                        await _validate_batch_serial_policy(
+                            tenant_id=tenant_id,
+                            material=material,
+                            batch_number=item_dump.get("batch_number"),
+                            serial_numbers=item_dump.get("serial_numbers"),
+                            quantity=qty,
+                            scene="还料保存",
+                            warehouse_params=warehouse_params,
+                        )
+                        if getattr(material, "serial_managed", False) and bool(
+                            warehouse_params.get("serial_management", False)
+                        ):
+                            await _validate_material_return_borrow_serials(
+                                tenant_id,
+                                borrow_item=borrow_item,
+                                return_quantity=qty,
+                                serial_numbers=item_dump.get("serial_numbers"),
+                                exclude_return_id=return_id,
+                                material_label=str(material_label),
+                            )
                     mr_line_rows.append(
                         MaterialReturnItem(
                             tenant_id=tenant_id,
@@ -24071,12 +24383,14 @@ class MaterialReturnService(AppBaseService[MaterialReturn]):
                         raise ValidationError(
                             f"还料单 {return_entity.return_code} 缺少归还仓库，无法确认入库"
                         )
+                    item_serial_nos = _parse_serial_numbers(getattr(item, "serial_numbers", None))
                     await InventoryService._increase_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
                         **_inventory_posting_call_kwargs(posting),
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
+                        serial_nos=item_serial_nos or None,
                         **InventoryService.location_kwargs_from_line_item(item),
                         source_type="material_return",
                         source_doc_id=return_id,

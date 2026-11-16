@@ -28,6 +28,7 @@ import { renderExternalSyncPrimaryExtra } from '../../../../../components/extern
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { warehouseApi as masterWarehouseApi } from '../../../../master-data/services/warehouse';
+import OutboundSerialPickerField from '../../warehouse-management/outbound/OutboundSerialPickerField';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import { ProductScopeColumnTitle } from '../shared/ProductScopeColumnTitle';
@@ -2369,6 +2370,7 @@ const SalesOrdersPage: React.FC = () => {
   const [pushShipmentNoticeWarehouseOptions, setPushShipmentNoticeWarehouseOptions] = useState<Array<{ label: string; value: number }>>([]);
   const [pushShipmentNoticeLineWh, setPushShipmentNoticeLineWh] = useState<Record<number, number>>({});
   const [pushReturnLineBatch, setPushReturnLineBatch] = useState<Record<number, string>>({});
+  const [pushReturnLineSerial, setPushReturnLineSerial] = useState<Record<number, string[]>>({});
   const [pushDeliveryNotes, setPushDeliveryNotes] = useState('');
   const [pushPrepaymentAmount, setPushPrepaymentAmount] = useState(0);
 
@@ -2414,6 +2416,7 @@ const SalesOrdersPage: React.FC = () => {
     setPushShipmentNoticeWarehouseOptions([]);
     setPushShipmentNoticeLineWh({});
     setPushReturnLineBatch({});
+    setPushReturnLineSerial({});
     setPushDeliveryNotes('');
     setPushPrepaymentAmount(0);
     const ensureWorkCentersLoaded = async () => {
@@ -2784,6 +2787,7 @@ const SalesOrdersPage: React.FC = () => {
         }
         const returnQuantities: Record<number, number> = {};
         const batchNumbers: Record<number, string> = {};
+        const serialNumbers: Record<number, string[]> = {};
         const warehouseIds = new Set<number>();
         for (const id of selectedIds) {
           const row = rowById.get(id);
@@ -2825,6 +2829,23 @@ const SalesOrdersPage: React.FC = () => {
             }
             batchNumbers[id] = batchNo;
           }
+          if (row?.requires_serial_number) {
+            const serials = (pushReturnLineSerial[id] ?? [])
+              .map((s) => String(s ?? '').trim())
+              .filter(Boolean);
+            const required = Math.round(qty);
+            if (serials.length !== required) {
+              messageApi.warning(
+                t('app.kuaizhizao.warehouseOutbound.entry.serialCountMismatch', {
+                  material: row?.material_code || row?.material_name || id,
+                  required,
+                  actual: serials.length,
+                }),
+              );
+              return;
+            }
+            serialNumbers[id] = serials;
+          }
           returnQuantities[id] = qty;
           warehouseIds.add(lineWh);
         }
@@ -2843,6 +2864,7 @@ const SalesOrdersPage: React.FC = () => {
           warehouse_name: warehouseOption?.label,
           return_quantities: returnQuantities,
           batch_numbers: Object.keys(batchNumbers).length ? batchNumbers : undefined,
+          serial_numbers: Object.keys(serialNumbers).length ? serialNumbers : undefined,
         });
         messageApi.success(
           t('app.kuaizhizao.salesOrder.returnCreated', {
@@ -2900,6 +2922,7 @@ const SalesOrdersPage: React.FC = () => {
       setPushShipmentNoticeWarehouseOptions([]);
       setPushShipmentNoticeLineWh({});
       setPushReturnLineBatch({});
+      setPushReturnLineSerial({});
     } catch (error: any) {
       messageApi.error(salesOrderCatchMessage(error, t('app.kuaizhizao.salesOrder.pushFailed')));
     } finally {
@@ -3049,6 +3072,8 @@ const SalesOrdersPage: React.FC = () => {
         warehouse_id: number;
         warehouse_name?: string;
         return_quantities?: Record<number, number>;
+        batch_numbers?: Record<number, string>;
+        serial_numbers?: Record<number, string[]>;
       }) => pushSalesOrderToSalesReturn(id, payload!),
       () => refreshDrawerOrder(id),
       id,
@@ -7040,6 +7065,7 @@ const SalesOrdersPage: React.FC = () => {
           setPushShipmentNoticeWarehouseOptions([]);
           setPushShipmentNoticeLineWh({});
           setPushReturnLineBatch({});
+          setPushReturnLineSerial({});
           setPushDeliveryNotes('');
         }}
         okText={t('app.kuaizhizao.salesOrder.confirmPush')}
@@ -7825,6 +7851,39 @@ const SalesOrdersPage: React.FC = () => {
                           onChange={(e) => {
                             setPushReturnLineBatch((prev) => ({ ...prev, [itemId]: e.target.value }));
                           }}
+                        />
+                      );
+                    },
+                  },
+                  {
+                    title: t('app.kuaizhizao.warehouseCommon.colSerialNo'),
+                    key: 'serial_numbers',
+                    width: 160,
+                    render: (_: unknown, row: any) => {
+                      const itemId = Number(row?.item_id);
+                      if (!Number.isFinite(itemId) || itemId <= 0) return null;
+                      if (!row?.requires_serial_number) {
+                        return <Typography.Text type="secondary">—</Typography.Text>;
+                      }
+                      const selected = workOrderSelectedItemIds.includes(itemId);
+                      const qty = Number(workOrderPushQuantities[itemId] ?? 0);
+                      const serialOptions = (
+                        Array.isArray(row.outbound_serial_options) ? row.outbound_serial_options : []
+                      )
+                        .map((sn: string) => String(sn || '').trim())
+                        .filter(Boolean)
+                        .map((sn: string) => ({ label: sn, value: sn }));
+                      const value = pushReturnLineSerial[itemId] ?? [];
+                      return (
+                        <OutboundSerialPickerField
+                          value={value}
+                          onChange={(next) =>
+                            setPushReturnLineSerial((prev) => ({ ...prev, [itemId]: next }))
+                          }
+                          options={serialOptions}
+                          maxCount={qty > 0 ? Math.round(qty) : undefined}
+                          disabled={!selected}
+                          materialLabel={String(row?.material_code || row?.material_name || '')}
                         />
                       );
                     },

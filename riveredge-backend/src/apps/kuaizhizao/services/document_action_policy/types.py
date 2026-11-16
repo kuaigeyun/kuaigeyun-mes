@@ -260,6 +260,11 @@ class PurchaseReturnCapabilities(BaseModel):
 class WorkOrderCapabilities(BaseModel):
     update: ActionCapability
     delete: ActionCapability
+    submit: ActionCapability
+    submit_review: ActionCapability
+    withdraw_submit: ActionCapability
+    approve: ActionCapability
+    revoke_approval: ActionCapability
     release: ActionCapability
     revoke: ActionCapability
     withdraw_manual_complete: ActionCapability
@@ -798,6 +803,12 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "work_order.release.pending_audit": "工单待审核，通过后方可下达",
     "work_order.release.audit_rejected": "工单审核已驳回，请修改后重新提交审核",
     "work_order.release.audit_required": "请先提交并通过工单审核后再下达",
+    "work_order.submit.not_draft": "仅草稿或已驳回的工单可提交",
+    "work_order.submit_review.not_allowed": "请先提交工单，再提交审核",
+    "work_order.withdraw_submit.not_allowed": "当前工单不可撤销提交",
+    "work_order.approve.not_pending": "仅待审核工单可审核",
+    "work_order.revoke_approval.not_allowed": "当前工单不可撤回审核",
+    "work_order.revoke_approval.has_downstream": "工单已有下游单据，不能撤回审核",
     "work_order.revoke.not_allowed": "当前状态不可撤回工单",
     "work_order.revoke.has_work": "工单已有完工数量，不允许撤回",
     "work_order.revoke.has_downstream": "工单已有下游单据（如报工/领料/入库），不允许撤回",

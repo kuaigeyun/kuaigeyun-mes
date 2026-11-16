@@ -1985,11 +1985,6 @@ class InventoryService:
                     f"InventoryService.decrease_stock: tenant={tenant_id} material={material_id} "
                     f"qty={quantity} warehouse={warehouse_id} batch={batch_no}"
                 )
-                await InventoryService._mark_serials_out_stock(
-                    tenant_id=tenant_id,
-                    material_id=material_id,
-                    serial_nos=serial_nos,
-                )
             else:
                 # 线边仓（warehouse_type=line_side）：扣减 LineSideInventory
                 from apps.kuaizhizao.models.line_side_inventory import LineSideInventory
@@ -2128,6 +2123,11 @@ class InventoryService:
                     f"InventoryService.decrease_stock(line_side): tenant={tenant_id} "
                     f"warehouse={warehouse_id} material={material_id} qty={quantity}"
                 )
+            await InventoryService._mark_serials_out_stock(
+                tenant_id=tenant_id,
+                material_id=material_id,
+                serial_nos=serial_nos,
+            )
             from apps.kuaizhizao.services.work_order_readiness_service import notify_inventory_changed
 
             notify_inventory_changed(tenant_id, material_id)

@@ -56,18 +56,43 @@ def _is_manual_complete(wo: Any, *, status: str) -> bool:
     return status in _COMPLETED and bool(getattr(wo, "manually_completed", False))
 
 
+def _review_editable(review: Any) -> bool:
+    raw = _norm(review)
+    if not raw:
+        return True
+    if raw in _DRAFT:
+        return True
+    return raw in _REVIEW_REJECTED
+
+
+def _review_pending(review: Any) -> bool:
+    raw = _norm(review)
+    return raw in _REVIEW_PENDING
+
+
+def _review_approved(review: Any) -> bool:
+    raw = _norm(review)
+    return raw in _REVIEW_APPROVED
+
+
 def derive_work_order_capabilities(
     wo: Any,
     *,
     has_returnable_picking: bool | None = None,
     has_downstream_documents: bool | None = None,
     audit_required: bool | None = None,
+    review_submitted: Optional[bool] = None,
 ) -> WorkOrderCapabilities:
     if not _is_list_work_order_row(wo):
         deny = _cap(False, "work_order.not_applicable")
         return WorkOrderCapabilities(
             update=deny,
             delete=deny,
+            submit=deny,
+            submit_review=deny,
+            withdraw_submit=deny,
+            approve=deny,
+            revoke_approval=deny,
             release=deny,
             revoke=deny,
             withdraw_manual_complete=deny,
@@ -83,6 +108,7 @@ def derive_work_order_capabilities(
         )
 
     status = _norm(getattr(wo, "status", None))
+    review = getattr(wo, "review_status", None)
     is_frozen = bool(getattr(wo, "is_frozen", False))
     actual_start = getattr(wo, "actual_start_date", None)
     has_work = _has_work(wo)
@@ -95,7 +121,7 @@ def derive_work_order_capabilities(
     is_split = status in _SPLIT
     is_terminal = is_cancelled or is_split
 
-    review_committed = is_submitted_status(getattr(wo, "review_status", None))
+    review_committed = is_submitted_status(review)
     update_allowed = is_draft and not review_committed
     update_cap = _cap(
         update_allowed,
@@ -120,6 +146,54 @@ def derive_work_order_capabilities(
         delete_reason = None
     delete_cap = _cap(delete_allowed, delete_reason)
 
+    from apps.kuaizhizao.services.document_action_policy.review_submission_gate import (
+        allows_approve_submitted_pending,
+    )
+
+    if not is_draft:
+        submit_reason = "work_order.submit.not_draft"
+    elif not _review_editable(review):
+        submit_reason = "work_order.submit.not_draft"
+    else:
+        submit_reason = None
+    submit_cap = _cap(submit_reason is None, submit_reason)
+
+    submit_review_allowed = is_draft and review_committed
+    submit_review_cap = _cap(
+        submit_review_allowed,
+        None if submit_review_allowed else "work_order.submit_review.not_allowed",
+    )
+
+    withdraw_submit_allowed = is_draft and (review_committed or _review_pending(review))
+    withdraw_submit_cap = _cap(
+        withdraw_submit_allowed,
+        None if withdraw_submit_allowed else "work_order.withdraw_submit.not_allowed",
+    )
+
+    approve_allowed = (
+        is_draft
+        and not review_committed
+        and (
+            _review_pending(review)
+            or allows_approve_submitted_pending(
+                status,
+                review,
+                review_submitted=review_submitted,
+            )
+        )
+    )
+    approve_cap = _cap(
+        approve_allowed,
+        None if approve_allowed else "work_order.approve.not_pending",
+    )
+
+    if has_downstream_documents:
+        revoke_approval_cap = _cap(False, "work_order.revoke_approval.has_downstream")
+    elif is_draft and _review_approved(review):
+        revoke_approval_cap = _cap(True)
+    else:
+        revoke_approval_cap = _cap(False, "work_order.revoke_approval.not_allowed")
+
     release_allowed = is_draft and not is_split and not is_frozen
     release_reason = None
     if not is_draft:
@@ -129,14 +203,14 @@ def derive_work_order_capabilities(
     elif is_split:
         release_reason = "work_order.release.split"
     elif release_allowed and audit_required:
-        review = _norm(getattr(wo, "review_status", None))
-        if review in _REVIEW_PENDING:
+        review_norm = _norm(review)
+        if review_norm in _REVIEW_PENDING:
             release_allowed = False
             release_reason = "work_order.release.pending_audit"
-        elif review in _REVIEW_REJECTED:
+        elif review_norm in _REVIEW_REJECTED:
             release_allowed = False
             release_reason = "work_order.release.audit_rejected"
-        elif review not in _REVIEW_APPROVED:
+        elif review_norm not in _REVIEW_APPROVED:
             release_allowed = False
             release_reason = "work_order.release.audit_required"
     release_cap = _cap(release_allowed, release_reason)
@@ -254,6 +328,11 @@ def derive_work_order_capabilities(
     return WorkOrderCapabilities(
         update=update_cap,
         delete=delete_cap,
+        submit=submit_cap,
+        submit_review=submit_review_cap,
+        withdraw_submit=withdraw_submit_cap,
+        approve=approve_cap,
+        revoke_approval=revoke_approval_cap,
         release=release_cap,
         revoke=revoke_cap,
         withdraw_manual_complete=withdraw_manual_complete_cap,
@@ -276,16 +355,23 @@ def assert_work_order_capability(
     has_returnable_picking: bool | None = None,
     has_downstream_documents: bool | None = None,
     audit_required: bool | None = None,
+    review_submitted: Optional[bool] = None,
 ) -> None:
     caps = derive_work_order_capabilities(
         wo,
         has_returnable_picking=has_returnable_picking,
         has_downstream_documents=has_downstream_documents,
         audit_required=audit_required,
+        review_submitted=review_submitted,
     )
     cap_map = {
         "update": caps.update,
         "delete": caps.delete,
+        "submit": caps.submit,
+        "submit_review": caps.submit_review,
+        "withdraw_submit": caps.withdraw_submit,
+        "approve": caps.approve,
+        "revoke_approval": caps.revoke_approval,
         "release": caps.release,
         "revoke": caps.revoke,
         "withdraw_manual_complete": caps.withdraw_manual_complete,

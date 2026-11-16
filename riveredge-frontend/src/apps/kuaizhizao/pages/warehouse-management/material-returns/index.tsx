@@ -32,6 +32,7 @@ import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import { formatDateTime, formatQuantity, todaySiteDateString } from '../../../../../utils/format';
+import { buildDocumentDetailSerialReadonlyColumn } from '../../../components/documentDetailSerialNumberColumn';
 import { fetchAllListItems } from '../../../../../utils/fetchAllListPages';
 import {
   enrichStandaloneDocsWithDetail,
@@ -64,8 +65,10 @@ import { getPopupContainerInModal } from '../../../../../utils/modalEventIsolati
 import {
   filterWarehouseTrackingColumns,
   isMaterialBatchEntryEnabled,
+  isMaterialSerialEntryEnabled,
   useWarehouseTrackingFlags,
 } from '../shared/warehouseTrackingFlags';
+import OutboundSerialPickerField from '../outbound/OutboundSerialPickerField';
 import { useWarehouseLocationOptions } from '../../../hooks/useWarehouseLocationOptions';
 import { runInboundHubConfirmFromRecord } from '../inbound/inboundHubRunConfirm';
 import { formatApiErrorDetail } from '../../../../../services/api';
@@ -132,6 +135,8 @@ interface BorrowItemForReturn {
   location_code?: string;
   batch_number?: string;
   batch_managed?: boolean;
+  serial_managed?: boolean;
+  available_serial_numbers?: string[];
 }
 
 type ReturnLineTrackingDraft = {
@@ -139,6 +144,7 @@ type ReturnLineTrackingDraft = {
   location_id?: number;
   batch_number?: string;
   batch_managed?: boolean;
+  serial_managed?: boolean;
 };
 
 const MaterialReturnsPage: React.FC = () => {
@@ -164,6 +170,7 @@ const MaterialReturnsPage: React.FC = () => {
   const [borrowLoading, setBorrowLoading] = useState(false);
   const [selectedBorrowDetail, setSelectedBorrowDetail] = useState<{ borrow_id: number; borrow_code: string; warehouse_id: number; warehouse_name: string; items: BorrowItemForReturn[] } | null>(null);
   const [returnQuantities, setReturnQuantities] = useState<Record<number, number>>({});
+  const [returnLineSerial, setReturnLineSerial] = useState<Record<number, string[]>>({});
   const [returnLineTracking, setReturnLineTracking] = useState<Record<number, ReturnLineTrackingDraft>>({});
   const trackingFlags = useWarehouseTrackingFlags();
   const {
@@ -231,10 +238,19 @@ const MaterialReturnsPage: React.FC = () => {
     [trackingFlags],
   );
 
+  const resolveBorrowItemSerialManaged = useCallback(
+    async (materialId: number) => {
+      const m = await fetchMaterialForUnitSelectCache(materialId);
+      return isMaterialSerialEntryEnabled(trackingFlags, m?.serialManaged);
+    },
+    [trackingFlags],
+  );
+
   const onBorrowSelect = async (borrowId: number) => {
     if (!borrowId) {
       setSelectedBorrowDetail(null);
       setReturnQuantities({});
+      setReturnLineSerial({});
       setReturnLineTracking({});
       resetSelectedWarehouseId();
       return;
@@ -246,7 +262,14 @@ const MaterialReturnsPage: React.FC = () => {
       updateSelectedWarehouseId(whId);
       const borrowItems: BorrowItemForReturn[] = await Promise.all(
         items.map(async (it: any) => {
-          const batchManaged = await resolveBorrowItemBatchManaged(Number(it.material_id));
+          const materialId = Number(it.material_id);
+          const batchManaged = await resolveBorrowItemBatchManaged(materialId);
+          const serialManaged = await resolveBorrowItemSerialManaged(materialId);
+          const available = Array.isArray(it.available_serial_numbers)
+            ? it.available_serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+            : Array.isArray(it.serial_numbers)
+              ? it.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+              : [];
           return {
             id: it.id,
             material_id: it.material_id,
@@ -261,6 +284,8 @@ const MaterialReturnsPage: React.FC = () => {
             location_code: it.location_code ?? undefined,
             batch_number: it.batch_number ?? undefined,
             batch_managed: batchManaged,
+            serial_managed: serialManaged,
+            available_serial_numbers: available,
           };
         }),
       );
@@ -272,18 +297,26 @@ const MaterialReturnsPage: React.FC = () => {
         items: borrowItems,
       });
       const qtyMap: Record<number, number> = {};
+      const serialMap: Record<number, string[]> = {};
       const trackMap: Record<number, ReturnLineTrackingDraft> = {};
       borrowItems.forEach((it) => {
         const maxRet = Math.max(0, it.borrow_quantity - it.returned_quantity);
-        qtyMap[it.id] = maxRet > 0 ? maxRet : 0;
+        const qty = maxRet > 0 ? maxRet : 0;
+        qtyMap[it.id] = qty;
         trackMap[it.id] = {
           location_id: it.location_id,
           location_code: it.location_code,
           batch_number: it.batch_number,
           batch_managed: it.batch_managed,
+          serial_managed: it.serial_managed,
         };
+        const pool = it.available_serial_numbers ?? [];
+        if (isMaterialSerialEntryEnabled(trackingFlags, it.serial_managed) && qty > 0 && pool.length) {
+          serialMap[it.id] = pool.slice(0, Math.min(Math.round(qty), pool.length));
+        }
       });
       setReturnQuantities(qtyMap);
+      setReturnLineSerial(serialMap);
       setReturnLineTracking(trackMap);
     } catch {
       messageApi.error(t('app.kuaizhizao.warehouseMaterialReturn.msg.loadBorrowDetailFailed'));
@@ -488,18 +521,38 @@ const MaterialReturnsPage: React.FC = () => {
           messageApi.error(msg);
           throw new Error(msg);
         }
+        const returnQty = Number(returnQuantities[it.id] ?? 0);
+        const materialLabel = it.material_code || it.material_name || '-';
+        let serialPayload: string[] | undefined;
+        if (isMaterialSerialEntryEnabled(trackingFlags, track.serial_managed ?? it.serial_managed)) {
+          const serials = (returnLineSerial[it.id] ?? [])
+            .map((s) => String(s ?? '').trim())
+            .filter(Boolean);
+          const required = Math.round(returnQty);
+          if (serials.length !== required) {
+            const msg = t('app.kuaizhizao.warehouseOutbound.entry.serialCountMismatch', {
+              material: materialLabel,
+              required,
+              actual: serials.length,
+            });
+            messageApi.error(msg);
+            throw new Error(msg);
+          }
+          serialPayload = serials;
+        }
         return {
           borrow_item_id: it.id,
           material_id: it.material_id,
           material_code: it.material_code,
           material_name: it.material_name,
           material_unit: it.material_unit,
-          return_quantity: returnQuantities[it.id],
+          return_quantity: returnQty,
           warehouse_id: selectedBorrowDetail.warehouse_id,
           warehouse_name: selectedBorrowDetail.warehouse_name,
           location_id: track.location_id ?? it.location_id,
           location_code: locationCode,
           batch_number: batch || undefined,
+          ...(serialPayload?.length ? { serial_numbers: serialPayload } : {}),
         };
       });
     if (!validItems.length) {
@@ -823,6 +876,7 @@ const MaterialReturnsPage: React.FC = () => {
             width: 100,
             render: (v) => (v ? String(v) : '-'),
           },
+          buildDocumentDetailSerialReadonlyColumn(t),
           {
             title: t('app.kuaizhizao.warehouseMaterialReturn.col.returnQty'),
             dataIndex: 'return_quantity',
@@ -908,6 +962,34 @@ const MaterialReturnsPage: React.FC = () => {
             },
           },
           {
+            title: t('app.kuaizhizao.warehouseOutbound.col.serialNo'),
+            key: 'serial_numbers',
+            width: 160,
+            render: (_: unknown, record: BorrowItemForReturn) => {
+              if (!isMaterialSerialEntryEnabled(trackingFlags, record.serial_managed)) {
+                return <span>—</span>;
+              }
+              const qty = Number(returnQuantities[record.id] ?? 0);
+              const options = (record.available_serial_numbers ?? []).map((sn) => ({
+                label: sn,
+                value: sn,
+              }));
+              const value = returnLineSerial[record.id] ?? [];
+              return (
+                <OutboundSerialPickerField
+                  value={value}
+                  onChange={(next) =>
+                    setReturnLineSerial((prev) => ({ ...prev, [record.id]: next }))
+                  }
+                  options={options}
+                  maxCount={qty > 0 ? Math.round(qty) : undefined}
+                  disabled={qty <= 0}
+                  materialLabel={String(record.material_code || record.material_name || '')}
+                />
+              );
+            },
+          },
+          {
             title: t('app.kuaizhizao.warehouseMaterialReturn.col.borrowQty'),
             dataIndex: 'borrow_quantity',
             width: 90,
@@ -929,7 +1011,16 @@ const MaterialReturnsPage: React.FC = () => {
                   min={0}
                   max={maxRet}
                   value={returnQuantities[record.id] ?? 0}
-                  onChange={(v) => setReturnQuantities((prev) => ({ ...prev, [record.id]: v ?? 0 }))}
+                  onChange={(v) => {
+                    const nextQty = Number(v ?? 0);
+                    setReturnQuantities((prev) => ({ ...prev, [record.id]: nextQty }));
+                    setReturnLineSerial((prev) => {
+                      const current = prev[record.id] ?? [];
+                      const max = nextQty > 0 ? Math.round(nextQty) : 0;
+                      if (current.length <= max) return prev;
+                      return { ...prev, [record.id]: current.slice(0, max) };
+                    });
+                  }}
                   style={{ width: '100%' }}
                 />
               );
@@ -938,7 +1029,7 @@ const MaterialReturnsPage: React.FC = () => {
         ],
         trackingFlags,
       ),
-    [locationOptions, returnLineTracking, returnQuantities, t, trackingFlags],
+    [locationOptions, returnLineSerial, returnLineTracking, returnQuantities, t, trackingFlags],
   );
 
   const timeconfigBasicItems = useDetailDrawerDescriptionItems(

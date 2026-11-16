@@ -51,12 +51,16 @@ _MONEY = Decimal("0.01")
 _DOC_TYPE_FAMILY: Dict[str, str] = {
     "应收单": "receivable",
     "销售退货": "receivable",
+    "销售出库": "sales_delivery",
     "收款单": "receipt",
     "收款退款": "receipt",
     "应付单": "payable",
     "采购退货": "payable",
+    "采购入库": "purchase_receipt",
     "付款单": "payment",
     "付款退款": "payment",
+    "工序委外收货": "outsource_process_receipt",
+    "委外收货": "outsource_material_receipt",
 }
 
 

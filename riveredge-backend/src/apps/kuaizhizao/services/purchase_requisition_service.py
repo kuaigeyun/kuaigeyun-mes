@@ -1671,11 +1671,8 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         申请下推采购订单行价税：建议价/转单改价按含税单价换算未税落库；
         价本/物料回落价已为未税，不再二次除税。
         """
-        from apps.kuaizhizao.finance.services.finance_tax import (
-            compute_tax_from_excluding,
-            compute_tax_from_including,
-            quantize_money,
-        )
+        from apps.kuaizhizao.finance.services.finance_tax import quantize_money
+        from apps.kuaizhizao.utils.document_line_amounts import calc_document_line_amounts
 
         qty = quantity if quantity > 0 else Decimal("0")
         tax_pct = await self._resolve_requisition_line_tax_rate_percent(
@@ -1698,8 +1695,11 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 supplier_id,
                 price_override=None,
             )
-            line_excl = quantize_money(qty * excl_unit) if qty > 0 else Decimal("0")
-            _, _, gross = compute_tax_from_excluding(line_excl, tax_pct)
+            line_excl, _, gross = calc_document_line_amounts(
+                qty, excl_unit, tax_pct, "tax_exclusive"
+            )
+            line_excl = quantize_money(line_excl)
+            gross = quantize_money(gross)
             display_unit = quantize_money(gross / qty) if qty > 0 else Decimal("0")
             return _RequisitionPushLinePricing(
                 stored_unit_price=quantize_money(excl_unit) if qty > 0 else Decimal("0"),
@@ -1718,7 +1718,11 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 display_gross_incl=Decimal("0"),
                 display_unit_price=Decimal("0"),
             )
-        line_excl, _, line_gross = compute_tax_from_including(gross, tax_pct)
+        line_excl, _, line_gross = calc_document_line_amounts(
+            qty, incl_unit, tax_pct, "tax_inclusive"
+        )
+        line_excl = quantize_money(line_excl)
+        line_gross = quantize_money(line_gross)
         stored_unit = quantize_money(line_excl / qty) if qty > 0 else Decimal("0")
         return _RequisitionPushLinePricing(
             stored_unit_price=stored_unit,

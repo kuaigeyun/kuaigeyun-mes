@@ -36,6 +36,13 @@ BYPASS_SETTLEMENT_IMPORT = re.compile(
 
 CANONICAL_AMOUNT_FILE = "purchase-management/shared/purchaseOrderAmounts.ts"
 CANONICAL_TEST = "purchaseOrderAmounts.test.ts"
+CANONICAL_LINE_AMOUNTS = "utils/documentLineAmounts.ts"
+CANONICAL_INVOICE_INPUT = "utils/invoiceAmountInput.ts"
+
+FE_SECOND_EXCL_SPLIT = re.compile(r"calcDocumentLineAmountsFromExclTotal\s*\(")
+FE_QTY_TIMES_PRICE_TIMES_RATE = re.compile(
+    r"\*\s*\(\s*1\s*\+\s*\w+\s*/\s*100\s*\)",
+)
 
 ALLOW_ITEM_AMOUNT_LINE = re.compile(
     r"purchaseStoredExclAsFormItemAmount|itemAmount\s*!=\s*null\s*\?\s*\{\s*item_amount",
@@ -73,13 +80,37 @@ def scan_file(path: Path) -> list[Finding]:
     r = rel(path)
     findings: list[Finding] = []
 
-    if CANONICAL_AMOUNT_FILE in r.replace("\\", "/"):
+    r_norm = r.replace("\\", "/")
+    if CANONICAL_AMOUNT_FILE in r_norm or CANONICAL_LINE_AMOUNTS in r_norm:
         return []
 
     for i, raw_line in enumerate(text.splitlines(), 1):
         line = raw_line.strip()
         if not line or line.startswith("//") or line.startswith("*"):
             continue
+
+        if FE_SECOND_EXCL_SPLIT.search(raw_line):
+            findings.append(
+                Finding(
+                    "high",
+                    "second_excl_total_tax_formula",
+                    r,
+                    i,
+                    line[:200],
+                )
+            )
+        if FE_QTY_TIMES_PRICE_TIMES_RATE.search(raw_line) and (
+            "warehouse-management/inbound" in r_norm or "purchase-management" in r_norm
+        ):
+            findings.append(
+                Finding(
+                    "high",
+                    "qty_price_times_one_plus_rate",
+                    r,
+                    i,
+                    line[:200],
+                )
+            )
 
         if RAW_EXCL_AS_ITEM_AMOUNT.search(raw_line):
             if ALLOW_ITEM_AMOUNT_LINE.search(raw_line):

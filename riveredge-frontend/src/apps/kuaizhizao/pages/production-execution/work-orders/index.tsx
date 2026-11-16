@@ -12,6 +12,7 @@
 import React, { useRef, useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react'
 import { DatePicker } from 'antd'
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
+import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
 const { RangePicker } = DatePicker
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -362,6 +363,11 @@ const LazyStatTrendArea = lazy(() =>
 )
 const LazyCreateWorkOrderOperationsList = lazy(() => import('./components/WorkOrderCreateDndList'))
 const LazyWorkOrderBomLinesDetail = lazy(() => import('./components/WorkOrderBomLinesDetail'))
+import {
+  bomFormRowsToPreviewPayload,
+  mapApiBomLineToFormRow,
+  type WorkOrderBomLineRow,
+} from './components/WorkOrderBomLinesDetail'
 const LazyWorkOrderOperationsEditTable = lazy(() => import('./components/WorkOrderOperationsEditTable'))
 const LazyWorkOrderPeerGroupCreateDetail = lazy(
   () => import('./components/WorkOrderPeerGroupCreateDetail')
@@ -1831,6 +1837,13 @@ const WorkOrdersPage: React.FC = () => {
   const toolbarSyncPush = useToolbarSyncPushFlags('work_order')
   const outboundPerms = useResourcePermissions('kuaizhizao:outbound')
   const workOrderAuditEnabled = useAuditRequired('work_order', false)
+  const { runAfterPersist: runWorkOrderSaveAndAudit, initiatorModal: workOrderInitiatorModal } =
+    useDocumentFormCommitAndSubmitReview({
+      entityType: 'work_order',
+      entityLabel: t('app.kuaizhizao.workOrder.entityName'),
+      commit: (id) => workOrderApi.commit(id),
+      submitReview: (id) => workOrderApi.submitForReview(id),
+    })
   const workOrderAuditColumn = useMemo(
     () => createListAuditPhaseColumn<WorkOrder>({ t, auditEnabled: workOrderAuditEnabled }),
     [t, workOrderAuditEnabled],
@@ -2460,6 +2473,8 @@ const WorkOrdersPage: React.FC = () => {
   const [createProcessRouteId, setCreateProcessRouteId] = useState<number | undefined>()
   const [createAddOperationsModalVisible, setCreateAddOperationsModalVisible] = useState(false)
   const [createAddOperationUuids, setCreateAddOperationUuids] = useState<string[]>([])
+  const [createAddBomMaterialModalVisible, setCreateAddBomMaterialModalVisible] = useState(false)
+  const [createAddBomMaterialId, setCreateAddBomMaterialId] = useState<number | undefined>()
   // 当前选中产品的物料来源信息
   const [selectedMaterialSourceInfo, setSelectedMaterialSourceInfo] = useState<{
     sourceType?: string
@@ -2644,9 +2659,9 @@ const WorkOrdersPage: React.FC = () => {
 
   // Modal 相关状态（创建/编辑工单）
   const [modalVisible, setModalVisible] = useState(false)
-  const [bomFormLines, setBomFormLines] = useState<
-    import('./components/WorkOrderBomLinesDetail').WorkOrderBomLineRow[]
-  >([])
+  const [bomFormLines, setBomFormLines] = useState<WorkOrderBomLineRow[]>([])
+  const bomFormLinesRef = useRef(bomFormLines)
+  const bomPreviewSeqRef = useRef(0)
   const deliveryCreatePrefillRef = useRef<{ salesOrderId?: number } | null>(null)
   const [createWorkOrderMode, setCreateWorkOrderMode] = useState<'normal' | 'peer_group'>('normal')
   const [isEdit, setIsEdit] = useState(false)
@@ -2654,12 +2669,145 @@ const WorkOrdersPage: React.FC = () => {
   const formRef = useRef<any>(null)
   const productBomVersionLoadSeqRef = useRef(0)
   const commitAfterSaveRef = useRef(false)
+  const saveAndAuditAfterSaveRef = useRef(false)
   /** 编辑工单打开时的工艺路线 ID，用于识别换路线后须全量替换工序行 */
   const editInitialProcessRouteIdRef = useRef<number | null>(null)
   const workOrderPlannedDatesLocked = useMemo(
     () => isEdit && isWorkOrderPlannedDatesLocked(currentWorkOrder?.status),
     [isEdit, currentWorkOrder?.status],
   )
+  const workOrderBomFormReadOnly = useMemo(
+    () => isEdit && ['completed', 'cancelled', 'split'].includes(String(currentWorkOrder?.status || '')),
+    [currentWorkOrder?.status, isEdit],
+  )
+  useEffect(() => {
+    bomFormLinesRef.current = bomFormLines
+  }, [bomFormLines])
+  const scheduleWorkOrderBomPreview = useCallback(
+    async (
+      reason: 'product' | 'quantity' | 'bom_version',
+      overrides?: {
+        product_id?: number
+        quantity?: number
+        product_bom_version?: string | null
+      },
+    ) => {
+      if (!(isFormPage || modalVisible) || createWorkOrderMode !== 'normal' || workOrderBomFormReadOnly) return
+      const productId =
+        overrides?.product_id != null
+          ? Number(overrides.product_id)
+          : Number(formRef.current?.getFieldValue('product_id'))
+      const rawQuantity =
+        overrides?.quantity != null
+          ? Number(overrides.quantity)
+          : Number(formRef.current?.getFieldValue('quantity'))
+      const quantity = Number.isFinite(rawQuantity) && rawQuantity > 0 ? rawQuantity : 1
+      if (!Number.isFinite(productId) || productId <= 0) return
+      const variantRaw = formRef.current?.getFieldValue('variant_attributes')
+      let variant_attributes: Record<string, unknown> | undefined
+      if (variantRaw) {
+        try {
+          variant_attributes =
+            typeof variantRaw === 'string'
+              ? (JSON.parse(variantRaw) as Record<string, unknown>)
+              : (variantRaw as Record<string, unknown>)
+        } catch {
+          variant_attributes = undefined
+        }
+      }
+      const productBomVersion =
+        overrides?.product_bom_version !== undefined
+          ? overrides.product_bom_version || undefined
+          : formRef.current?.getFieldValue('product_bom_version') || undefined
+      const seq = bomPreviewSeqRef.current + 1
+      bomPreviewSeqRef.current = seq
+      const currentLines = bomFormLinesRef.current
+      const existingForPreview = reason === 'product' ? [] : bomFormRowsToPreviewPayload(currentLines)
+      try {
+        const preview = await workOrderApi.previewBomLines({
+          product_id: productId,
+          quantity,
+          product_bom_version: productBomVersion,
+          variant_attributes,
+          lines: existingForPreview.length ? existingForPreview : undefined,
+        })
+        if (seq !== bomPreviewSeqRef.current) return
+        if (!preview?.length) {
+          if (reason === 'product') setBomFormLines([])
+          return
+        }
+        const bomRows = (preview as Array<Record<string, unknown>>).map((line, idx) =>
+          mapApiBomLineToFormRow(line, idx),
+        )
+        const bomMaterialIds = new Set(bomRows.map((row) => Number(row.material_id)))
+        const extraKeep =
+          reason === 'product'
+            ? []
+            : currentLines.filter(
+                (row) => Number(row.material_id) > 0 && !bomMaterialIds.has(Number(row.material_id)),
+              )
+        setBomFormLines([...bomRows, ...extraKeep])
+      } catch (error: unknown) {
+        if (seq !== bomPreviewSeqRef.current) return
+        if (reason === 'product') setBomFormLines([])
+        messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.workOrder.formBomPreviewFailed')))
+      }
+    },
+    [createWorkOrderMode, isFormPage, messageApi, modalVisible, t, workOrderBomFormReadOnly],
+  )
+  useEffect(() => {
+    if (isEdit || workOrderBomFormReadOnly) return
+    if (!(isFormPage || modalVisible) || createWorkOrderMode !== 'normal') return
+    const materialId = Number(formProductMaterial?.id)
+    if (!Number.isFinite(materialId) || materialId <= 0) return
+    const formProductId = Number(formRef.current?.getFieldValue('product_id'))
+    if (!Number.isFinite(formProductId) || formProductId !== materialId) return
+    void scheduleWorkOrderBomPreview('product', { product_id: materialId })
+  }, [
+    createWorkOrderMode,
+    formProductMaterial?.id,
+    isEdit,
+    isFormPage,
+    modalVisible,
+    scheduleWorkOrderBomPreview,
+    workOrderBomFormReadOnly,
+  ])
+  const openBomLineAddModal = useCallback(() => {
+    setCreateAddBomMaterialId(undefined)
+    setCreateAddBomMaterialModalVisible(true)
+  }, [])
+  const handleAppendBomMaterial = useCallback(async () => {
+    const materialId = Number(createAddBomMaterialId)
+    if (!Number.isFinite(materialId) || materialId <= 0) return
+    const current = bomFormLinesRef.current
+    if (current.some((row) => Number(row.material_id) === materialId)) {
+      messageApi.warning(t('app.kuaizhizao.workOrder.formBomLineDuplicateMaterial'))
+      return
+    }
+    const mats = await resolveMaterialFormReference(KUAIZHIZAO_DOC_HOST.workOrder, [materialId])
+    const mat = mats[0]
+    if (!mat) return
+    const productBomVersion = formRef.current?.getFieldValue('product_bom_version')
+    setBomFormLines([
+      ...current,
+      {
+        key: `bom-manual-${materialId}-${Date.now()}`,
+        material_id: Number(mat.id),
+        material_code: String(mat.code ?? (mat as { material_code?: string }).material_code ?? ''),
+        material_name: String(mat.name ?? (mat as { material_name?: string }).material_name ?? ''),
+        material_spec:
+          mat.spec != null
+            ? String(mat.spec)
+            : (mat as { specification?: string }).specification,
+        unit: mat.baseUnit != null ? String(mat.baseUnit) : (mat as { base_unit?: string }).base_unit,
+        required_quantity: 0,
+        bom_version: productBomVersion != null ? String(productBomVersion) : undefined,
+        issued_quantity: 0,
+      },
+    ])
+    setCreateAddBomMaterialModalVisible(false)
+    setCreateAddBomMaterialId(undefined)
+  }, [createAddBomMaterialId, messageApi, t])
   const manufacturingDepartmentSelectOptions = useMemo(() => {
     const savedId = Number(
       (currentWorkOrder as { manufacturing_department_id?: number } | null)?.manufacturing_department_id,
@@ -2738,6 +2886,11 @@ const WorkOrdersPage: React.FC = () => {
           const defaultVersion = items.find((item) => item.isDefault)?.version
           if (defaultVersion) {
             formRef.current?.setFieldsValue({ product_bom_version: String(defaultVersion) })
+            const qty = Number(formRef.current?.getFieldValue('quantity'))
+            void scheduleWorkOrderBomPreview('bom_version', {
+              product_bom_version: String(defaultVersion),
+              quantity: Number.isFinite(qty) && qty > 0 ? qty : undefined,
+            })
           }
         }
       } catch (error: unknown) {
@@ -2746,7 +2899,7 @@ const WorkOrdersPage: React.FC = () => {
         messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.workOrder.formProductBomVersionLoadFailed')))
       }
     })()
-  }, [formProductMaterial?.id, isEdit, isFormPage, modalVisible, messageApi, t])
+  }, [formProductMaterial?.id, isEdit, isFormPage, modalVisible, messageApi, scheduleWorkOrderBomPreview, t])
 
   const {
     customFields: workOrderFormCustomFields,
@@ -2807,10 +2960,14 @@ const WorkOrdersPage: React.FC = () => {
     }
     // 自动加载物料绑定的工艺路线及工序
     if (selectedMaterial?.uuid) loadProcessRouteForMaterial(selectedMaterial.uuid)
+    void scheduleWorkOrderBomPreview('product', {
+      product_id: Number(first.productId),
+      quantity: Number(first.quantity) > 0 ? Number(first.quantity) : undefined,
+    })
     return () => {
       cancelled = true
     }
-  }, [productSourceData, modalVisible, isEdit, t])
+  }, [productSourceData, modalVisible, isEdit, scheduleWorkOrderBomPreview, t])
 
   // 创建/编辑弹窗所需数据是否已加载
   const [modalDataLoaded, setModalDataLoaded] = useState(false)
@@ -4427,9 +4584,17 @@ const WorkOrdersPage: React.FC = () => {
           over_report_value: Number(detail.over_report_value ?? detail.overReportValue ?? 0) || 0,
           remarks: detail.remarks,
         })
+        void scheduleWorkOrderBomPreview('quantity', {
+          product_id: Number(detail.product_id),
+          quantity: productMaterial
+            ? Number(detail.quantity) || undefined
+            : resolveWorkOrderFormQuantity(detail as WorkOrder, 'quantity', productMaterial),
+          product_bom_version:
+            detail.product_bom_version != null ? String(detail.product_bom_version) : null,
+        })
       }, 100)
     },
-    [mergeProductCache],
+    [mergeProductCache, scheduleWorkOrderBomPreview],
   )
 
   useEffect(() => {
@@ -6145,6 +6310,8 @@ const WorkOrdersPage: React.FC = () => {
   const handleSubmit = async (values: any): Promise<void> => {
     const shouldCommit = commitAfterSaveRef.current
     commitAfterSaveRef.current = false
+    const shouldSaveAndAudit = saveAndAuditAfterSaveRef.current
+    saveAndAuditAfterSaveRef.current = false
     try {
       const { customData, standardValues } = extractWorkOrderFormValues(values)
       Object.keys(values).forEach((key) => {
@@ -6434,7 +6601,12 @@ const WorkOrdersPage: React.FC = () => {
         if (currentWorkOrder.id != null) {
           await saveWorkOrderCustomFieldValues(currentWorkOrder.id, customData)
         }
-        if (shouldCommit && currentWorkOrder.id != null) {
+        if (shouldSaveAndAudit && currentWorkOrder.id != null) {
+          const { completed } = await runWorkOrderSaveAndAudit(Number(currentWorkOrder.id))
+          if (!completed) {
+            return
+          }
+        } else if (shouldCommit && currentWorkOrder.id != null) {
           await workOrderApi.commit(Number(currentWorkOrder.id))
           messageApi.success(t('app.kuaizhizao.workOrder.committed'))
         } else {
@@ -6478,7 +6650,27 @@ const WorkOrdersPage: React.FC = () => {
         if (created?.id != null) {
           await saveWorkOrderCustomFieldValues(created.id, customData)
         }
-        if (shouldCommit) {
+        if (shouldSaveAndAudit) {
+          if (created?.id == null) {
+            messageApi.error(t('common.operationFailed'))
+            return
+          }
+          try {
+            const { completed } = await runWorkOrderSaveAndAudit(Number(created.id))
+            if (!completed) {
+              setIsEdit(true)
+              setCurrentWorkOrder(created)
+              actionRef.current?.reload()
+              return
+            }
+          } catch (error: unknown) {
+            setIsEdit(true)
+            setCurrentWorkOrder(created)
+            messageApi.error(getApiErrorMessage(error, t('common.operationFailed')))
+            actionRef.current?.reload()
+            return
+          }
+        } else if (shouldCommit) {
           if (created?.id == null) {
             messageApi.error(t('common.operationFailed'))
             return
@@ -6568,6 +6760,11 @@ const WorkOrdersPage: React.FC = () => {
           if (wo.status !== 'draft' && wo.status !== 'released') {
             checks.passed = false
             checks.errors.push(`工单状态为"${wo.status}"，不能下达`)
+          }
+
+          if (wo.capabilities?.release?.allowed !== true) {
+            checks.passed = false
+            checks.errors.push(t('app.kuaizhizao.workOrder.batchRelease.auditOrStatusBlocked'))
           }
 
           // 检查3：齐套料检查（调用后端API）
@@ -6730,6 +6927,10 @@ const WorkOrdersPage: React.FC = () => {
    */
   const handleRelease = async (record: WorkOrder) => {
     if (!record.id) return
+    if (record.capabilities?.release?.allowed !== true) {
+      messageApi.warning(t('app.kuaizhizao.workOrder.batchRelease.auditOrStatusBlocked'))
+      return
+    }
     const doRelease = async (ignoreShortage: boolean) => {
       await workOrderApi.release(record.id!.toString(), { ignoreShortage })
       messageApi.success(t('app.kuaizhizao.workOrder.msgReleaseSuccess'))
@@ -8309,7 +8510,8 @@ const WorkOrdersPage: React.FC = () => {
                 编辑
               </Button>
             )}
-            {workOrder.status === '草稿' && (
+            {['draft', '草稿'].includes(String(workOrder.status || '').trim()) &&
+            workOrder.capabilities?.release?.allowed === true ? (
               <Button
                 type="primary"
                 size="large"
@@ -8322,7 +8524,7 @@ const WorkOrdersPage: React.FC = () => {
               >
                 下达
               </Button>
-            )}
+            ) : null}
           </div>
         </div>
       </Card>
@@ -9198,7 +9400,7 @@ const WorkOrdersPage: React.FC = () => {
             >
               {t('common.edit')}
             </Button>
-            {isDraft && (record.capabilities?.release?.allowed ?? true) ? (
+            {isDraft && record.capabilities?.release?.allowed === true ? (
               <Button
                 {...rowActionKind('release')}
                 key="release"
@@ -9662,6 +9864,7 @@ const WorkOrdersPage: React.FC = () => {
                   setSelectedMaterialSourceInfo(null)
                   setFormProductMaterial(null)
                 }
+                void scheduleWorkOrderBomPreview('product')
                   }}
                 />
               </Suspense>
@@ -9719,6 +9922,12 @@ const WorkOrdersPage: React.FC = () => {
               const n = Number(String(display).replace(/,/g, ''));
               return Number.isFinite(n) ? n : (display as string);
             },
+            onChange: (value) => {
+              const qty = Number(value)
+              void scheduleWorkOrderBomPreview('quantity', {
+                quantity: Number.isFinite(qty) ? qty : undefined,
+              })
+            },
           }}
           rules={[{ required: true, message: t('app.kuaizhizao.workOrder.formPlannedQtyRequired') }]}
           colProps={{ span: 6 }}
@@ -9733,6 +9942,11 @@ const WorkOrdersPage: React.FC = () => {
             allowClear: true,
             optionFilterProp: 'label',
             disabled: !formProductMaterial?.id,
+            onChange: (value) => {
+              void scheduleWorkOrderBomPreview('bom_version', {
+                product_bom_version: value != null ? String(value) : null,
+              })
+            },
           }}
           colProps={{ span: 6 }}
         />
@@ -10170,10 +10384,8 @@ const WorkOrdersPage: React.FC = () => {
                         hideSectionTitle
                         rows={bomFormLines}
                         onChange={setBomFormLines}
-                        readOnly={
-                          isEdit &&
-                          ['completed', 'cancelled', 'split'].includes(String(currentWorkOrder?.status || ''))
-                        }
+                        onAdd={workOrderBomFormReadOnly ? undefined : openBomLineAddModal}
+                        readOnly={workOrderBomFormReadOnly}
                       />
                     </Suspense>
                   ),
@@ -10188,9 +10400,8 @@ const WorkOrdersPage: React.FC = () => {
             <LazyWorkOrderBomLinesDetail
               rows={bomFormLines}
               onChange={setBomFormLines}
-              readOnly={
-                isEdit && ['completed', 'cancelled', 'split'].includes(String(currentWorkOrder?.status || ''))
-              }
+              onAdd={workOrderBomFormReadOnly ? undefined : openBomLineAddModal}
+              readOnly={workOrderBomFormReadOnly}
             />
           </Suspense>
         </Col>
@@ -10322,7 +10533,7 @@ const WorkOrdersPage: React.FC = () => {
             ['', 'draft', '草稿', 'DRAFT'].includes(String(currentWorkOrder.status || '').trim()))
         }
         onCommitSubmit={() => {
-          commitAfterSaveRef.current = true
+          saveAndAuditAfterSaveRef.current = true
           void formRef.current?.submit?.()
         }}
       />
@@ -10336,8 +10547,33 @@ const WorkOrdersPage: React.FC = () => {
     isEdit,
     formRef,
     grid: !isFormPage,
+    onValuesChange: (changedValues: Record<string, unknown>, allValues: Record<string, unknown>) => {
+      if (createWorkOrderMode !== 'normal' || workOrderBomFormReadOnly) return
+      if (
+        changedValues.product_id === undefined &&
+        changedValues.quantity === undefined &&
+        changedValues.product_bom_version === undefined
+      ) {
+        return
+      }
+      const reason =
+        changedValues.product_id !== undefined
+          ? 'product'
+          : changedValues.quantity !== undefined
+            ? 'quantity'
+            : 'bom_version'
+      const qty = allValues.quantity != null ? Number(allValues.quantity) : undefined
+      void scheduleWorkOrderBomPreview(reason, {
+        product_id:
+          allValues.product_id != null ? Number(allValues.product_id) : undefined,
+        quantity: qty != null && Number.isFinite(qty) ? qty : undefined,
+        product_bom_version:
+          allValues.product_bom_version != null ? String(allValues.product_bom_version) : null,
+      })
+    },
     onClose: () => {
       commitAfterSaveRef.current = false
+      saveAndAuditAfterSaveRef.current = false
       if (isFormPage) {
         leaveWorkOrderFormPage()
         return
@@ -11663,6 +11899,7 @@ const WorkOrdersPage: React.FC = () => {
       </Modal>
 
       {PrintModal}
+      {workOrderInitiatorModal}
 
       {/* 工序卡报工：与报工管理共用开始/结束/工时三向联动与提交口径 */}
       <FormModalTemplate
@@ -11907,6 +12144,37 @@ const WorkOrdersPage: React.FC = () => {
         />
       </Modal>
 
+      <Modal
+        title={t('app.kuaizhizao.workOrder.modalAddBomLine')}
+        open={createAddBomMaterialModalVisible}
+        width={520}
+        destroyOnHidden
+        onOk={() => void handleAppendBomMaterial()}
+        onCancel={() => {
+          setCreateAddBomMaterialModalVisible(false)
+          setCreateAddBomMaterialId(undefined)
+        }}
+        okText={t('common.confirm')}
+        cancelText={t('common.cancel')}
+        okButtonProps={{ disabled: createAddBomMaterialId == null }}
+      >
+        <Suspense fallback={<Spin />}>
+          <LazyUniMaterialSelect
+            embedInProFormField={false}
+            placeholder={t('app.kuaizhizao.workOrder.formSelectBomComponent')}
+            value={createAddBomMaterialId}
+            hostResource={KUAIZHIZAO_DOC_HOST.workOrder}
+            onChange={(value, material) => {
+              const id = value != null && !Array.isArray(value) ? Number(value) : undefined
+              setCreateAddBomMaterialId(Number.isFinite(id) && id! > 0 ? id : undefined)
+              if (material && !Array.isArray(material)) {
+                mergeProductCache([material as Material])
+              }
+            }}
+          />
+        </Suspense>
+      </Modal>
+
       <WorkOrderDetailDrawer
         open={drawerVisible}
         zIndex={workOrderDetailDrawerZIndex}
@@ -11958,7 +12226,7 @@ const WorkOrdersPage: React.FC = () => {
                   key: 'release',
                   visible:
                     ['draft', '草稿'].includes(workOrderDetail.status || '') &&
-                    (workOrderDetail.capabilities?.release?.allowed ?? true),
+                    workOrderDetail.capabilities?.release?.allowed === true,
                   render: () => (
                     <Button type="primary" onClick={() => handleRelease(workOrderDetail)}>
                       {t('app.kuaizhizao.workOrder.actionRelease')}

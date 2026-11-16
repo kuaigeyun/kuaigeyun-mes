@@ -35,6 +35,13 @@ const SlowMovingInventory: React.FC = () => {
         hideInSearch: true,
       },
       {
+        title: t('app.kuaizhizao.warehouseCommon.colSerialNo'),
+        dataIndex: 'serial_no',
+        width: 100,
+        hideInSearch: true,
+        render: (v: unknown) => (v != null && String(v).trim() ? String(v) : '—'),
+      },
+      {
         title: t('app.kuaizhizao.warehouseReports.colStockQty'),
         dataIndex: 'quantity',
         valueType: 'digit',

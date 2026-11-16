@@ -2,7 +2,7 @@
  * 仓储参数：批号/序列号管理总闸（parameters.warehouse.*）
  *
  * 与后端 InventoryService / _validate_batch_serial_policy 一致：
- * 租户关总闸后不强制、制单 UI 不展示录入列。
+ * 租户关总闸后保存不强制录批号/序列号；明细表仍展示批号/序列号列，单元格为 —。
  * 另：MaterialForm 新建时用同一总闸作为物料 batch_managed / serial_managed 的默认值
  *（开则默认开，免漏点；单物料仍可手改）。
  */
@@ -103,7 +103,7 @@ function columnIdentity(col: { key?: unknown; dataIndex?: unknown }): string {
   return '';
 }
 
-/** 按租户总闸过滤制单/确认表批号、序列号列（列须带 key 或 dataIndex） */
+/** 按租户总闸过滤制单/确认表批号列（序列号列始终保留，未开时单元格 —） */
 export function filterWarehouseTrackingColumns<T extends { key?: unknown; dataIndex?: unknown }>(
   columns: T[],
   flags: WarehouseTrackingFlags,
@@ -112,7 +112,6 @@ export function filterWarehouseTrackingColumns<T extends { key?: unknown; dataIn
     const id = columnIdentity(col);
     if (!id) return true;
     if (!flags.batchManagement && BATCH_COLUMN_IDS.has(id)) return false;
-    if (!flags.serialManagement && SERIAL_COLUMN_IDS.has(id)) return false;
     return true;
   });
 }

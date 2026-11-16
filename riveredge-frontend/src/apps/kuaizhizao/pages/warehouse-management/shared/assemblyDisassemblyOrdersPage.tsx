@@ -870,7 +870,17 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
     { title: config.dateLabel, dataIndex: config.dateField, valueType: 'date' },
     { title: t('app.kuaizhizao.warehouseCommon.colProductMaterial'), dataIndex: 'product_material_name' },
     ...(config.stockConsumeKind === 'product'
-      ? [{ title: t('app.kuaizhizao.warehouseCommon.colBatchNo'), dataIndex: 'product_batch_number' as const }]
+      ? [
+          { title: t('app.kuaizhizao.warehouseCommon.colBatchNo'), dataIndex: 'product_batch_number' as const },
+          {
+            title: t('app.kuaizhizao.warehouseCommon.colSerialNo'),
+            dataIndex: 'product_serial_numbers' as const,
+            render: (val: unknown) => {
+              const list = Array.isArray(val) ? val : [];
+              return list.length ? String(list.length) : '—';
+            },
+          },
+        ]
       : []),
     {
       title: t('common.status'),
@@ -975,7 +985,18 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
       { title: t('app.kuaizhizao.warehouseCommon.colComponentCode'), dataIndex: 'material_code', width: 120 },
       { title: t('app.kuaizhizao.warehouseCommon.colComponentName'), dataIndex: 'material_name', width: 150 },
       ...(config.stockConsumeKind === 'items'
-        ? [{ title: t('app.kuaizhizao.warehouseCommon.colBatchNo'), dataIndex: 'batch_number', width: 120 }]
+        ? [
+            { title: t('app.kuaizhizao.warehouseCommon.colBatchNo'), dataIndex: 'batch_number', width: 120 },
+            {
+              title: t('app.kuaizhizao.warehouseCommon.colSerialNo'),
+              dataIndex: 'serial_numbers',
+              width: 100,
+              render: (val: unknown) => {
+                const list = Array.isArray(val) ? val : [];
+                return list.length ? String(list.length) : '—';
+              },
+            },
+          ]
         : []),
       { title: t('common.quantity'), dataIndex: 'quantity', width: 90, align: 'right' as const, render: formatQuantity },
       {

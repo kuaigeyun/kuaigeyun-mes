@@ -2184,7 +2184,7 @@ async def push_sales_order_to_sales_return(
     sales_order_id: int = Path(..., description="销售订单ID"),
     body: Optional[Dict[str, Any]] = Body(
         default=None,
-        description="必填：warehouse_id；可选：warehouse_name、return_quantities={\"item_id\": qty}、batch_numbers={\"item_id\": batch}、return_code",
+        description="必填：warehouse_id；可选：warehouse_name、return_quantities、batch_numbers、serial_numbers（按订单行 item_id）、return_code",
     ),
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
@@ -2231,6 +2231,19 @@ async def push_sales_order_to_sales_return(
             except Exception:
                 continue
 
+    serial_numbers_raw = payload.get("serial_numbers")
+    serial_numbers = None
+    if isinstance(serial_numbers_raw, dict):
+        serial_numbers = {}
+        for k, v in serial_numbers_raw.items():
+            try:
+                if isinstance(v, list):
+                    nums = [str(x).strip() for x in v if str(x).strip()]
+                    if nums:
+                        serial_numbers[int(k)] = nums
+            except Exception:
+                continue
+
     try:
         return await sales_order_service.push_sales_order_to_sales_return(
             tenant_id=tenant_id,
@@ -2240,6 +2253,7 @@ async def push_sales_order_to_sales_return(
             warehouse_name=payload.get("warehouse_name"),
             return_quantities=return_quantities,
             batch_numbers=batch_numbers,
+            serial_numbers=serial_numbers,
             return_code=payload.get("return_code"),
         )
     except NotFoundError as e:

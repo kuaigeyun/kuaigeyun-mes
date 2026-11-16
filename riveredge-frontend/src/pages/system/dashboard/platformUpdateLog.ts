@@ -44,6 +44,100 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'partner-statement-ledger-line-save-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-ledger-line-save-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.partner-statement-ledger-line-save-r01.description',
+  },
+  {
+    id: 'receipt-prepayment-so-pull-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.receipt-prepayment-so-pull-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.receipt-prepayment-so-pull-r01.description',
+  },
+  {
+    id: 'outbound-serial-instock-sync-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outbound-serial-instock-sync-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.outbound-serial-instock-sync-r01.description',
+  },
+  {
+    id: 'finished-goods-pull-lines-perf-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finished-goods-pull-lines-perf-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.finished-goods-pull-lines-perf-r01.description',
+  },
+  {
+    id: 'finished-goods-receipt-pull-modal-r01',
+    date: '2026-11-16',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finished-goods-receipt-pull-modal-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.finished-goods-receipt-pull-modal-r01.description',
+  },
+  {
+    id: 'work-order-audit-release-gate-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-audit-release-gate-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-audit-release-gate-r01.description',
+  },
+  {
+    id: 'work-order-manual-bom-lines-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-manual-bom-lines-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-manual-bom-lines-r01.description',
+  },
+  {
+    id: 'sales-order-customer-contact-pick-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-customer-contact-pick-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-order-customer-contact-pick-r01.description',
+  },
+  {
+    id: 'warehouse-serial-outbound-borrow-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-serial-outbound-borrow-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.warehouse-serial-outbound-borrow-r01.description',
+  },
+  {
+    id: 'detail-batch-serial-column-r01',
+    date: '2026-11-16',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.detail-batch-serial-column-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.detail-batch-serial-column-r01.description',
+  },
+  {
+    id: 'purchase-receipt-amount-qty-price-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-amount-qty-price-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-amount-qty-price-r01.description',
+  },
+  {
+    id: 'document-attachment-upload-allowlist-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.document-attachment-upload-allowlist-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-attachment-upload-allowlist-r01.description',
+  },
+  {
+    id: 'payment-application-attachment-upload-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-attachment-upload-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-attachment-upload-r01.description',
+  },
+  {
     id: 'sales-order-list-document-relation-filter-r01',
     date: '2026-11-16',
     type: 'fix',

@@ -4310,6 +4310,27 @@ export default {
   'pages.dashboard.updateLog.entries.work-order-pull-so-transferred-qty-r01.title': '工单从销售订单取单已转单量修复',
   'pages.dashboard.updateLog.entries.work-order-pull-so-transferred-qty-r01.description':
     '修正已转单数量未计入销售订单直推采购：采购占用除订单头外还认明细来源与单据关联，手工落采购单时补齐销售订单来源头；重启后端后生效。',
+  'pages.dashboard.updateLog.entries.partner-statement-ledger-line-save-r01.title': '对账单可保存销售出库等立账明细',
+  'pages.dashboard.updateLog.entries.partner-statement-ledger-line-save-r01.description':
+    '按对账单立账模式下，销售出库、采购入库等行纳入 doc 族映射，勾选后生成对账单不再误报「请至少勾选一行」。',
+  'pages.dashboard.updateLog.entries.receipt-prepayment-so-pull-r01.title': '预收收款单可从销售订单取单',
+  'pages.dashboard.updateLog.entries.receipt-prepayment-so-pull-r01.description':
+    '预收加载改走收款专用销售订单候选接口，财务角色无需销售订单列表权限；作废预收单不再占用关联名额。',
+  'pages.dashboard.updateLog.entries.outbound-serial-instock-sync-r01.title': '出库序列号与在库数量对齐',
+  'pages.dashboard.updateLog.entries.outbound-serial-instock-sync-r01.description':
+    '确认出库后序列号台账同步为已出库；选号列表仅展示在库序列号，并与出库数量校验一致。',
+  'pages.dashboard.updateLog.entries.finished-goods-pull-lines-perf-r01.title': '成品入库从工单取单加载提速',
+  'pages.dashboard.updateLog.entries.finished-goods-pull-lines-perf-r01.description':
+    '取单列表批量汇总工单已入库量并缩小候选工单范围，避免逐单查额度与 FQC 导致弹窗长时间转圈。',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-pull-modal-r01.title': '新建成品入库单取单统一取单窗口',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-pull-modal-r01.description':
+    '「从工单加载明细」改为与入库中心相同的 UniPullQuery 取单弹窗，支持物料搜索、来源工单筛选与开口数量列。',
+  'pages.dashboard.updateLog.entries.work-order-audit-release-gate-r01.title': '工单审核与下达门禁对齐规范',
+  'pages.dashboard.updateLog.entries.work-order-audit-release-gate-r01.description':
+    '开启工单审核时列表支持提交、保存并审核与提交审核；未审核通过不可下达，前后端以 capabilities 统一门禁。',
+  'pages.dashboard.updateLog.entries.work-order-manual-bom-lines-r01.title': '工单子件无 BOM 可手工添加',
+  'pages.dashboard.updateLog.entries.work-order-manual-bom-lines-r01.description':
+    '新建或编辑工单时，填写计划数量后即按 BOM 预览展开子件（未选 BOM 版本时用默认版本）；无 BOM 可在子件明细页添加明细并保存，改数量或 BOM 版本时保留手工行。',
   'pages.dashboard.updateLog.entries.work-order-pull-so-no-bom-r01.title': '销售订单下推工单支持无 BOM',
   'pages.dashboard.updateLog.entries.work-order-pull-so-no-bom-r01.description':
     '预览不再因缺 BOM 整单禁用下推；无 BOM 可勾选是否维护子件，有 BOM 默认按 BOM 展开并带入工单子件。工单列表从销售订单创建工单入口同步，需重启后端并更新 Web 端后生效。',
@@ -5646,6 +5667,30 @@ export default {
     '返工单号改为 FR 产品线加年流水',
   'pages.dashboard.updateLog.entries.rework-order-code-fr-line-year-r01.description':
     '返工单编码按 FR、产品线码、两位年份与三位流水生成，例如产品线 1 在 2026 年为 FR126001。会签与从工单创建均须填写产品线。',
+  'pages.dashboard.updateLog.entries.sales-order-customer-contact-pick-r01.title':
+    '销售单据客户联系人带出修正',
+  'pages.dashboard.updateLog.entries.sales-order-customer-contact-pick-r01.description':
+    '选客户后默认带出联系人明细首条姓名与电话；收货地址下拉按引用详情合并客户全部地址行，同类型多条显示收货联系人以便区分。',
+  'pages.dashboard.updateLog.entries.warehouse-serial-outbound-borrow-r01.title':
+    '借还料与其它出库序列号全链路',
+  'pages.dashboard.updateLog.entries.warehouse-serial-outbound-borrow-r01.description':
+    '其它出库、借料可按在库序列号拣选并过账；还料从借出行拣可选序列号保存，确认归还写回库存；销售订单下推销售退货可选出库序列号。',
+  'pages.dashboard.updateLog.entries.detail-batch-serial-column-r01.title':
+    '明细表批号后固定序列号列',
+  'pages.dashboard.updateLog.entries.detail-batch-serial-column-r01.description':
+    '凡单据明细有批号列的页面，批号后固定显示序列号列；未开启序列号管理的物料仍显示列，单元格为 —。采购入库、销退、采退、其它出库等制单与详情已对齐。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-amount-qty-price-r01.title':
+    '采购入库价税按数量乘单价',
+  'pages.dashboard.updateLog.entries.purchase-receipt-amount-qty-price-r01.description':
+    '含税入库的价税合计等于数量乘含税单价，税额为价税合计减去未税。列表、明细、新建、编辑和取单使用同一公式，不再把未税金额乘税率多出 1 分。',
+  'pages.dashboard.updateLog.entries.document-attachment-upload-allowlist-r01.title':
+    '单据附件按本单权限上传',
+  'pages.dashboard.updateLog.entries.document-attachment-upload-allowlist-r01.description':
+    '首件检验、检验步骤照片、返工盘点附件、保养执行项、工程BOM、物料图片、SOP、个人头像和视觉模型，改为凭对应单据的新建或编辑权限上传，不再另要系统文件新建权限。',
+  'pages.dashboard.updateLog.entries.payment-application-attachment-upload-r01.title':
+    '付款申请附件可上传并打开',
+  'pages.dashboard.updateLog.entries.payment-application-attachment-upload-r01.description':
+    '有付款申请新建或编辑权限即可上传附件，不再因未单独授予系统文件新建权限而提示权限不足，点开附件也不再误报打开失败。',
   'pages.dashboard.updateLog.entries.sales-order-list-document-relation-filter-r01.title':
     '销售订单列表加载修复',
   'pages.dashboard.updateLog.entries.sales-order-list-document-relation-filter-r01.description':
@@ -5653,7 +5698,7 @@ export default {
   'pages.dashboard.updateLog.entries.purchase-receipt-amount-single-entry-r01.title':
     '采购入库行价税单一计算入口',
   'pages.dashboard.updateLog.entries.purchase-receipt-amount-single-entry-r01.description':
-    '采购入库明细未税/税额/价税合计统一经 computePurchaseReceiptLineSettlementAmounts，与后端 settlement 同源；Web 构建默认跑 scan_purchase_amount_contract，禁止把未税 total_price 当含税 item_amount。关联订单行仅为同比例分摊 PO 行价税。',
+    '采购入库明细未税/税额/价税合计统一经 computePurchaseReceiptLineSettlementAmounts（含税看 display_unit_price），与后端 calc_document_line_amounts 同源；仓储详情不再只读错落的 settlement_*。',
   'pages.dashboard.updateLog.entries.purchase-receipt-inclusive-gross-r01.title':
     '采购入库含税价税合计修复',
   'pages.dashboard.updateLog.entries.purchase-receipt-inclusive-gross-r01.description':
@@ -17665,6 +17710,10 @@ export default {
   'app.kuaizhizao.workOrder.materialBindingScanManual': '扫码或手动输入',
   'app.kuaizhizao.workOrder.materialBindingScanSupport': '扫码录入支持',
   'app.kuaizhizao.workOrder.modalAddOperation': '添加工序',
+  'app.kuaizhizao.workOrder.modalAddBomLine': '添加明细',
+  'app.kuaizhizao.workOrder.formBomPreviewFailed': '子件明细预览失败，请检查成品 BOM 或计划数量',
+  'app.kuaizhizao.workOrder.formBomLineDuplicateMaterial': '该物料已在子件明细中',
+  'app.kuaizhizao.workOrder.formSelectBomComponent': '选择子件物料',
   'app.kuaizhizao.workOrder.modalBarcodePrintOperationLevel': '工序级',
   'app.kuaizhizao.workOrder.modalCreate': '新建工单',
   'app.kuaizhizao.workOrder.formBomLinesSection': '子件明细',
@@ -17855,6 +17904,7 @@ export default {
   'app.kuaizhizao.workOrder.toolbar.withdrawSubmit': '撤销提交',
   'app.kuaizhizao.workOrder.toolbar.submitReview': '提交审核',
   'app.kuaizhizao.workOrder.toolbar.submitReviewNotAllowed': '仅已提交的工单可提交审核',
+  'app.kuaizhizao.workOrder.batchRelease.auditOrStatusBlocked': '工单须审核通过且为可下达状态',
   'app.kuaizhizao.workOrder.toolbar.withdrawReview': '撤回审核',
   'app.kuaizhizao.workOrder.toolbar.revoke': '反审核',
   'app.kuaizhizao.workOrder.qrTitle': '工单二维码',

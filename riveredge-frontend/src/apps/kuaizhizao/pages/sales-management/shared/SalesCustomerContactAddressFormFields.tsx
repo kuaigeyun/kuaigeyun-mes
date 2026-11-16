@@ -12,17 +12,11 @@ import {
 import {
   buildCustomerContactPickOptions,
   buildCustomerShippingAddressPickOptions,
+  mergePartnerCustomerDetail,
 } from './partnerCustomerFormSnapshot';
 import { resolveFullCustomerFromList, type CustomerLike } from './applyCustomerFormFields';
 
 const CustomerPartnerDetailContext = createContext<CustomerLike | null>(null);
-
-function partnerHasContactOrAddressDetail(customer: CustomerLike | null): boolean {
-  if (!customer) return false;
-  if (Array.isArray(customer.contacts) && customer.contacts.length > 0) return true;
-  if (Array.isArray(customer.addresses) && customer.addresses.length > 0) return true;
-  return false;
-}
 
 function useCustomerPartnerDetail(
   customerId: unknown,
@@ -43,10 +37,6 @@ function useCustomerPartnerDetail(
       setFetched(null);
       return;
     }
-    if (partnerHasContactOrAddressDetail(listCustomer)) {
-      setFetched(null);
-      return;
-    }
     let cancelled = false;
     void resolveReferenceDisplay({
       resource: 'master-data:supply-chain:customer',
@@ -63,13 +53,12 @@ function useCustomerPartnerDetail(
     return () => {
       cancelled = true;
     };
-  }, [customerId, hostResource, listCustomer]);
+  }, [customerId, hostResource]);
 
-  return useMemo(() => {
-    if (partnerHasContactOrAddressDetail(listCustomer)) return listCustomer;
-    if (partnerHasContactOrAddressDetail(fetched)) return fetched;
-    return listCustomer ?? fetched;
-  }, [fetched, listCustomer]);
+  return useMemo(
+    () => mergePartnerCustomerDetail(listCustomer, fetched),
+    [fetched, listCustomer],
+  );
 }
 
 function CustomerPartnerDetailBridgeInner({
@@ -121,23 +110,48 @@ export const SalesCustomerContactFormField: React.FC<{
   const multi = contactOptions.length >= 2;
   if (multi) {
     return (
-      <ProFormSelect
-        name="customer_contact"
-        label={label}
-        placeholder={placeholder}
-        showSearch
-        allowClear
-        options={contactOptions.map((o) => ({ value: o.value, label: o.label }))}
-        fieldProps={{
-          optionFilterProp: 'label',
-          onChange: (value: string) => {
-            const opt = contactOptions.find((o) => o.value === value);
-            if (opt?.phone) {
-              formRef.current?.setFieldValue('customer_phone', opt.phone);
-            }
-          },
+      <>
+        <ProFormText name="customer_contact" hidden />
+        <ProFormDependency name={['customer_contact', 'customer_phone']}>
+        {({ customer_contact, customer_phone }) => {
+          const contactStr = String(customer_contact ?? '').trim();
+          const phoneStr = String(customer_phone ?? '').trim();
+          const selectedValue =
+            contactOptions.find(
+              (o) => o.contact === contactStr && (o.phone ?? '') === phoneStr,
+            )?.value ?? undefined;
+          return (
+            <ProFormSelect
+              label={label}
+              placeholder={placeholder}
+              showSearch
+              allowClear
+              options={contactOptions.map((o) => ({ value: o.value, label: o.label }))}
+              fieldProps={{
+                value: selectedValue,
+                optionFilterProp: 'label',
+                onChange: (value: string | undefined) => {
+                  if (!value) {
+                    formRef.current?.setFieldsValue({
+                      customer_contact: undefined,
+                      customer_phone: undefined,
+                    });
+                    return;
+                  }
+                  const opt = contactOptions.find((o) => o.value === value);
+                  if (opt) {
+                    formRef.current?.setFieldsValue({
+                      customer_contact: opt.contact,
+                      customer_phone: opt.phone,
+                    });
+                  }
+                },
+              }}
+            />
+          );
         }}
-      />
+        </ProFormDependency>
+      </>
     );
   }
   return <ProFormText name="customer_contact" label={label} placeholder={placeholder} />;

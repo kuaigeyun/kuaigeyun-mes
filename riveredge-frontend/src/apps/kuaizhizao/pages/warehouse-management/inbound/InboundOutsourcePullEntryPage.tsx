@@ -565,6 +565,12 @@ const InboundOutsourcePullEntryPage: React.FC = () => {
         },
       },
       {
+        title: t('app.kuaizhizao.warehouseInbound.col.serialNo'),
+        key: 'serial_numbers',
+        width: 100,
+        render: () => '—',
+      },
+      {
         title: t('app.kuaizhizao.warehouseInbound.col.processWaste'),
         width: 100,
         align: 'right' as const,
@@ -721,6 +727,12 @@ const InboundOutsourcePullEntryPage: React.FC = () => {
               );
             },
           },
+          {
+            title: t('app.kuaizhizao.warehouseInbound.col.serialNo'),
+            key: 'serial_numbers',
+            width: 100,
+            render: () => '—',
+          },
         ],
         trackingFlags,
       ),
@@ -797,6 +809,12 @@ const InboundOutsourcePullEntryPage: React.FC = () => {
               if (!isMaterialBatchEntryEnabled(trackingFlags, productReturnMeta?.batchManaged)) return '—';
               return record.batch_number || '—';
             },
+          },
+          {
+            title: t('app.kuaizhizao.warehouseInbound.col.serialNo'),
+            key: 'serial_numbers',
+            width: 100,
+            render: () => '—',
           },
         ],
         trackingFlags,

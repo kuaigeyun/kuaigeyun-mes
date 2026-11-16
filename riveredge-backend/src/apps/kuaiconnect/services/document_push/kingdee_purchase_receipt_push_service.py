@@ -276,10 +276,7 @@ def build_kingdee_purchase_receipt_model(
         amount = _to_float(getattr(item, "total_amount", None))
         amountandtax = _to_float(getattr(item, "net_amount", None))
         if amount <= 0 or amountandtax <= 0:
-            from apps.kuaizhizao.utils.document_line_amounts import (
-                calc_document_amounts_from_excl_total,
-                calc_document_line_amounts,
-            )
+            from apps.kuaizhizao.utils.document_line_amounts import calc_document_line_amounts
 
             doc_qty = _to_float(getattr(item, "receipt_quantity", None)) or qty
             display_raw = getattr(item, "display_unit_price", None)
@@ -304,9 +301,25 @@ def build_kingdee_purchase_receipt_model(
                 if unit <= 0:
                     unit = 1.0
                 amount = round(unit * doc_qty, 4)
-            if amountandtax <= 0 and amount > 0:
-                _excl, _tax, incl = calc_document_amounts_from_excl_total(
-                    amount, taxrate
+            if amountandtax <= 0 and amount > 0 and doc_qty > 0:
+                unit_excl = Decimal(str(amount)) / Decimal(str(doc_qty))
+                price_type = (
+                    "tax_inclusive"
+                    if display_raw is not None
+                    and Decimal(str(display_raw or 0)) > 0
+                    and header_price_type == "tax_inclusive"
+                    else "tax_exclusive"
+                )
+                unit_for_calc = (
+                    Decimal(str(display_raw))
+                    if price_type == "tax_inclusive"
+                    else unit_excl
+                )
+                _excl, _tax, incl = calc_document_line_amounts(
+                    Decimal(str(doc_qty)),
+                    unit_for_calc,
+                    Decimal(str(taxrate)),
+                    price_type,
                 )
                 amountandtax = float(incl)
         amount = round(amount, 4)

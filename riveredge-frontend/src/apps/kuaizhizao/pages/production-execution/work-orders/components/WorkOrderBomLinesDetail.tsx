@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Input, InputNumber, Table } from 'antd'
-import { DeleteOutlined } from '@ant-design/icons'
+import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { DOCUMENT_DETAIL_CONTROL_SIZE } from '../../../../components/document-detail-table/documentDetailTable'
 import { UniTableDetailHeader } from '../../../../../../components/uni-table-detail/UniTableDetail'
 import {
@@ -32,7 +32,44 @@ export interface WorkOrderBomLinesDetailProps {
   readOnly?: boolean
   /** 外层已用页签标出分组时不再重复标题 */
   hideSectionTitle?: boolean
+  /** 无 BOM 时手工加行 */
+  onAdd?: () => void
 }
+
+export const mapApiBomLineToFormRow = (line: Record<string, unknown>, idx: number): WorkOrderBomLineRow => ({
+  key: `bom-${line.material_id ?? idx}`,
+  material_id: Number(line.material_id),
+  material_code: String(line.material_code ?? ''),
+  material_name: String(line.material_name ?? ''),
+  material_spec: line.material_spec != null ? String(line.material_spec) : undefined,
+  warehouse_id: line.warehouse_id != null ? Number(line.warehouse_id) : undefined,
+  warehouse_name: line.warehouse_name != null ? String(line.warehouse_name) : undefined,
+  unit: line.unit != null ? String(line.unit) : undefined,
+  required_quantity: Number(line.required_quantity ?? 0),
+  issued_quantity: line.issued_quantity != null ? Number(line.issued_quantity) : undefined,
+  current_stock: line.current_stock != null ? Number(line.current_stock) : undefined,
+  batch_no: line.batch_no != null ? String(line.batch_no) : undefined,
+  bom_version: line.bom_version != null ? String(line.bom_version) : undefined,
+  line_remarks: line.line_remarks != null ? String(line.line_remarks) : undefined,
+})
+
+export const bomFormRowsToPreviewPayload = (rows: WorkOrderBomLineRow[]) =>
+  rows
+    .filter((line) => line.material_id != null && Number(line.material_id) > 0)
+    .map((line, idx) => ({
+      material_id: Number(line.material_id),
+      material_code: line.material_code,
+      material_name: line.material_name,
+      material_spec: line.material_spec,
+      warehouse_id: line.warehouse_id,
+      warehouse_name: line.warehouse_name,
+      unit: line.unit,
+      required_quantity: line.required_quantity ?? 0,
+      batch_no: line.batch_no,
+      bom_version: line.bom_version,
+      line_remarks: line.line_remarks,
+      sequence: idx + 1,
+    }))
 
 const patchRows = (
   rows: WorkOrderBomLineRow[],
@@ -45,6 +82,7 @@ export const WorkOrderBomLinesDetail: React.FC<WorkOrderBomLinesDetailProps> = (
   onChange,
   readOnly = false,
   hideSectionTitle = false,
+  onAdd,
 }) => {
   const { t } = useTranslation()
   const stockMaterialIds = useMemo(
@@ -57,10 +95,22 @@ export const WorkOrderBomLinesDetail: React.FC<WorkOrderBomLinesDetailProps> = (
 
   return (
     <div className="uni-table-detail" style={{ marginBottom: 0 }}>
-      {hideSectionTitle ? null : (
+      {hideSectionTitle && !onAdd ? null : (
         <UniTableDetailHeader
-          title={t('app.kuaizhizao.workOrder.formBomLinesSection')}
+          title={hideSectionTitle ? undefined : t('app.kuaizhizao.workOrder.formBomLinesSection')}
           required={false}
+          actions={
+            !readOnly && onAdd
+              ? [{
+                  key: 'add',
+                  label: t('app.kuaizhizao.workOrder.modalAddBomLine'),
+                  icon: <PlusOutlined />,
+                  color: 'primary',
+                  className: 'uni-detail-action-add',
+                  onClick: onAdd,
+                }]
+              : undefined
+          }
         />
       )}
       <DocumentLineTotalStockProvider materialIds={stockMaterialIds}>
@@ -186,6 +236,7 @@ export const WorkOrderBomLinesDetail: React.FC<WorkOrderBomLinesDetailProps> = (
                         danger
                         size="small"
                         icon={<DeleteOutlined />}
+                        disabled={Number(row.issued_quantity ?? 0) > 0}
                         aria-label={t('common.delete')}
                         onClick={() => onChange(rows.filter((item) => item.key !== row.key))}
                       />

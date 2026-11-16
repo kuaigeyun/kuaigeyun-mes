@@ -42,6 +42,7 @@ import {
 import {
   loadBatchOptionsByMaterialId,
   loadInStockSerialOptions,
+  intersectSerialNumbersWithInStock,
   type InventoryPickOption,
 } from './outboundConfirmInventoryOptions';
 import OutboundBatchAllocationField from './OutboundBatchAllocationField';
@@ -423,20 +424,17 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
       setDeliverySerialOptionsLoadingByLineId((prev) => ({ ...prev, [lineId]: true }));
       try {
         const opts = await loadInStockSerialOptions(meta.materialUuid);
+        setDeliverySerialOptionsByLineId((prev) => ({ ...prev, [lineId]: opts }));
         const selected = editableDeliverySerials[lineId] ?? [];
-        const merged = [...opts];
-        for (const sn of selected) {
-          if (!merged.some((o) => o.value === sn)) {
-            merged.push({ value: sn, label: sn });
-          }
+        const trimmed = intersectSerialNumbersWithInStock(selected, opts);
+        if (trimmed.length !== selected.length) {
+          setEditableDeliverySerials((prev) => ({
+            ...prev,
+            [lineId]: trimmed,
+          }));
         }
-        setDeliverySerialOptionsByLineId((prev) => ({ ...prev, [lineId]: merged }));
       } catch {
-        const selected = editableDeliverySerials[lineId] ?? [];
-        setDeliverySerialOptionsByLineId((prev) => ({
-          ...prev,
-          [lineId]: selected.map((sn) => ({ value: sn, label: sn })),
-        }));
+        setDeliverySerialOptionsByLineId((prev) => ({ ...prev, [lineId]: [] }));
       } finally {
         deliverySerialOptionsLoadingRef.current[lineId] = false;
         setDeliverySerialOptionsLoadingByLineId((prev) => ({ ...prev, [lineId]: false }));

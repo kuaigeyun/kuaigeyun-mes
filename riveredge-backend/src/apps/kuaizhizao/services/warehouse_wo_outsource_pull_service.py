@@ -66,6 +66,18 @@ def _match_material_keyword(keyword: Optional[str], *parts: Any) -> bool:
     return kw in haystack
 
 
+_FG_PULL_WO_STATUSES = frozenset(
+    {
+        "released",
+        "in_progress",
+        "completed",
+        "已下达",
+        "执行中",
+        "已完成",
+    }
+)
+
+
 async def _page(
     tenant_id: int,
     lines: List[Dict[str, Any]],
@@ -116,6 +128,8 @@ class WarehouseWoOutsourcePullService:
         query = WorkOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if work_order_id is not None:
             query = query.filter(id=int(work_order_id))
+        elif pullable_only:
+            query = query.filter(status__in=list(_FG_PULL_WO_STATUSES), is_frozen=False)
         query = apply_pull_query_document_date_filter(
             query,
             field="planned_start_date",
@@ -124,12 +138,26 @@ class WarehouseWoOutsourcePullService:
             date_to=date_to,
         )
         orders = await query.only(
-            "id", "code", "status", "is_frozen", "product_id", "product_code",
-            "product_name", "quantity",
+            "id",
+            "code",
+            "status",
+            "is_frozen",
+            "product_id",
+            "product_code",
+            "product_name",
+            "quantity",
+            "over_report_mode",
+            "over_report_value",
         )
         if not orders:
             return {"data": [], "total": 0}
         fg_svc = FinishedGoodsReceiptService()
+        quota_by_id = await fg_svc.batch_inbound_pull_quotas_for_work_orders(tenant_id, orders)
+        from infra.services.business_config_service import BusinessConfigService
+
+        audit_required = await BusinessConfigService().check_audit_required(
+            tenant_id, "work_order"
+        )
         material_ids = [int(o.product_id) for o in orders if o.product_id]
         mats = await Material.filter(
             tenant_id=tenant_id, id__in=list(set(material_ids)), deleted_at__isnull=True
@@ -137,10 +165,10 @@ class WarehouseWoOutsourcePullService:
         mat_by_id = {int(m.id): m for m in mats}
         lines: List[Dict[str, Any]] = []
         for wo in orders:
-            caps = derive_work_order_capabilities(wo)
+            caps = derive_work_order_capabilities(wo, audit_required=audit_required)
             can_push = bool(caps.push_finished_goods_receipt.allowed)
-            quota = await fg_svc._get_work_order_inbound_quota(tenant_id, int(wo.id))
-            planned = float(wo.quantity or 0)
+            quota = quota_by_id.get(int(wo.id), {})
+            planned = float(quota.get("planned") or wo.quantity or 0)
             received = float(quota.get("received") or 0)
             remaining = float(quota.get("pending") or 0)
             selectable = can_push and remaining > 0
@@ -154,7 +182,9 @@ class WarehouseWoOutsourcePullService:
             material_spec = str(
                 getattr(material, "specification", None) or getattr(wo, "product_spec", None) or ""
             ).strip()
-            if not _match_material_keyword(keyword, material_code, material_name, material_spec):
+            if not _match_material_keyword(
+                keyword, material_code, material_name, material_spec, wo.code, wo.product_code
+            ):
                 continue
             line = {
                 "id": int(wo.id),

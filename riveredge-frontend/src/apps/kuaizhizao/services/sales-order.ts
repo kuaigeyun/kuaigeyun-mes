@@ -799,12 +799,14 @@ export async function previewPushSalesOrderToSalesReturn(salesOrderId: number): 
 export async function pushSalesOrderToSalesReturn(
   salesOrderId: number,
   data: {
-  warehouse_id: number;
-  warehouse_name?: string;
-  return_quantities?: Record<number, number>;
-  batch_numbers?: Record<number, string>;
-  return_code?: string;
-}): Promise<PushToSalesReturnResponse> {
+    warehouse_id: number;
+    warehouse_name?: string;
+    return_quantities?: Record<number, number>;
+    batch_numbers?: Record<number, string>;
+    serial_numbers?: Record<number, string[]>;
+    return_code?: string;
+  },
+): Promise<PushToSalesReturnResponse> {
   return apiRequest<PushToSalesReturnResponse>(`/apps/kuaizhizao/sales-orders/${salesOrderId}/push-to-sales-return`, {
     method: 'POST',
     data,

@@ -48,7 +48,7 @@ export function resolveDocumentAttachmentFileUuid(
   const url = String((file as DocumentAttachmentFile).url ?? '').trim();
   const fromUrl = url.match(FILE_UUID_IN_URL_RE)?.[1];
   if (fromUrl) return fromUrl;
-  return uid || undefined;
+  return undefined;
 }
 
 /** 鉴权打开附件（禁止裸 /download URL，浏览器无法带租户头） */
@@ -84,7 +84,8 @@ export async function downloadDocumentAttachment(
 export function buildDocumentAttachmentUploadHandlers(handlers?: {
   onOpenFailed?: () => void;
 }): Pick<UploadProps, 'onPreview' | 'onDownload'> {
-  const open = (file: UploadFile) => {
+  const open = (file: UploadFile, event?: { preventDefault?: () => void }) => {
+    event?.preventDefault?.();
     void openDocumentAttachment(file).catch(() => {
       handlers?.onOpenFailed?.();
     });

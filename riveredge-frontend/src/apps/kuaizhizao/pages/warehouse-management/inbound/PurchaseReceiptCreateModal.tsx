@@ -94,7 +94,13 @@ import {
   fetchMaterialForUnitSelectCache,
   prefetchMaterialsForUnitSelect,
 } from '../../../../../components/material-unit-select';
-import { materialApi, materialBatchApi } from '../../../../master-data/services/material';
+import {
+  materialApi,
+  materialBatchApi,
+  materialSerialApi,
+  MATERIAL_SERIAL_GENERATE_MAX_COUNT,
+} from '../../../../master-data/services/material';
+import { SerialNumbersImportTrigger } from '../../../../../components/serial-numbers-import';
 import type { Material } from '../../../../master-data/types/material';
 import {
   applyPurchaseDocumentLineMaterialPricing,
@@ -140,6 +146,7 @@ import {
 import { getPopupContainerInModal } from '../../../../../utils/modalEventIsolation';
 import {
   isMaterialBatchEntryEnabled,
+  isMaterialSerialEntryEnabled,
   useWarehouseTrackingFlags,
 } from '../shared/warehouseTrackingFlags';
 import PriceTypeSwitch, { type PriceTypeValue } from '../../../../../components/price-type-switch/PriceTypeSwitch';
@@ -169,6 +176,8 @@ const defaultLineItem = {
   location_code: undefined as string | undefined,
   batch_number: undefined as string | undefined,
   batch_managed: false,
+  serial_managed: false,
+  serial_numbers: undefined as string[] | undefined,
   material_uuid: undefined as string | undefined,
   batch_rule_id: undefined as number | undefined,
   default_batch_rule_id: undefined as number | undefined,
@@ -482,6 +491,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
   const amountDecimals = useNumericPrecisionPlaces('amount');
   const trackingFlags = useWarehouseTrackingFlags();
   const [generatingBatchIdx, setGeneratingBatchIdx] = useState<number | null>(null);
+  const [generatingSerialIdx, setGeneratingSerialIdx] = useState<number | null>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
@@ -669,10 +679,13 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
       if (!formRef.current) return;
       if (!material) {
         formRef.current.setFieldValue(['items', index, 'batch_managed'], false);
+        formRef.current.setFieldValue(['items', index, 'serial_managed'], false);
         formRef.current.setFieldValue(['items', index, 'material_uuid'], undefined);
+        formRef.current.setFieldValue(['items', index, 'serial_numbers'], undefined);
         return;
       }
       let batchManaged = !!(material.batchManaged ?? (material as { batch_managed?: boolean }).batch_managed);
+      let serialManaged = !!(material.serialManaged ?? (material as { serial_managed?: boolean }).serial_managed);
       const fromPicker = readMaterialTrackingFromPicker(material as unknown as Record<string, unknown>);
       if (fromPicker) {
         applyMaterialTrackingToFormRow(
@@ -682,6 +695,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           fromPicker,
         );
         batchManaged = fromPicker.batchManaged;
+        serialManaged = fromPicker.serialManaged;
       }
       if (material.uuid) {
         try {
@@ -696,6 +710,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
               meta,
             );
             batchManaged = meta.batchManaged;
+            serialManaged = meta.serialManaged;
           }
         } catch {
           /* 使用列表/选择器字段 */
@@ -704,6 +719,10 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
       formRef.current.setFieldValue(
         ['items', index, 'batch_managed'],
         isMaterialBatchEntryEnabled(trackingFlags, batchManaged),
+      );
+      formRef.current.setFieldValue(
+        ['items', index, 'serial_managed'],
+        isMaterialSerialEntryEnabled(trackingFlags, serialManaged),
       );
       const existingWh = Number(formRef.current.getFieldValue(['items', index, 'warehouse_id']));
       if (!(existingWh > 0)) {
@@ -994,6 +1013,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
                   unit_conversion_rate:
                     line.unit_conversion_rate != null ? Number(line.unit_conversion_rate) : undefined,
                   serial_numbers_json: serials.length ? JSON.stringify(serials) : '',
+                  serial_numbers: serials.length ? serials : undefined,
                   unqualified_quantity: Number(line.unqualified_quantity) || 0,
                   quality_status: String(line.quality_status || '合格'),
                   line_status: '待入库',
@@ -1208,6 +1228,9 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
             <AntForm.Item name={[index, 'serial_numbers_json']} hidden>
               <Input />
             </AntForm.Item>
+            <AntForm.Item name={[index, 'serial_managed']} hidden>
+              <Input />
+            </AntForm.Item>
             <AntForm.Item name={[index, 'unqualified_quantity']} hidden>
               <Input />
             </AntForm.Item>
@@ -1354,6 +1377,74 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
               );
             }}
           </AntForm.Item>
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.warehouseInbound.col.serialNo'),
+        dataIndex: 'serial_numbers',
+        width: 160,
+        ...DOCUMENT_DETAIL_TEXT_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <>
+            <AntForm.Item name={[index, 'serial_numbers']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item
+              noStyle
+              shouldUpdate={(prev, curr) => prev?.items?.[index] !== curr?.items?.[index]}
+            >
+              {({ getFieldValue }) => {
+                const row = getFieldValue('items')?.[index];
+                if (!isMaterialSerialEntryEnabled(trackingFlags, row?.serial_managed)) {
+                  return <span>—</span>;
+                }
+                const qty = Number(row?.receipt_quantity ?? 0);
+                const expected = qty > 0 ? Math.floor(qty) : 0;
+                const sn = getFieldValue(['items', index, 'serial_numbers']);
+                const serials = Array.isArray(sn)
+                  ? sn.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+                  : parseSerialNumbers(sn) ?? [];
+                return (
+                  <SerialNumbersImportTrigger
+                    serials={serials}
+                    expectedCount={expected > 0 ? expected : undefined}
+                    materialLabel={row?.material_code || row?.material_name}
+                    generateLoading={generatingSerialIdx === index}
+                    onSerialsChange={(next) =>
+                      formRef.current?.setFieldValue(['items', index, 'serial_numbers'], next)
+                    }
+                    onGenerate={async () => {
+                      const uuid = getFieldValue(['items', index, 'material_uuid']);
+                      if (!uuid || !(expected > 0)) return [];
+                      const count = Math.min(expected, MATERIAL_SERIAL_GENERATE_MAX_COUNT);
+                      setGeneratingSerialIdx(index);
+                      try {
+                        const res = await materialSerialApi.generate(String(uuid), count, {});
+                        formRef.current?.setFieldValue(
+                          ['items', index, 'serial_numbers'],
+                          res.serial_nos,
+                        );
+                        messageApi.success(
+                          t('app.kuaizhizao.warehouseInbound.msg.serialGenerated', {
+                            count: res.count,
+                          }),
+                        );
+                        return res.serial_nos;
+                      } catch (e: unknown) {
+                        messageApi.error(
+                          (e as Error)?.message ||
+                            t('app.kuaizhizao.warehouseInbound.msg.serialGenerateFailed'),
+                        );
+                        return [];
+                      } finally {
+                        setGeneratingSerialIdx(null);
+                      }
+                    }}
+                  />
+                );
+              }}
+            </AntForm.Item>
+          </>
         ),
       },
       {
@@ -1510,7 +1601,9 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
     [
       clearLineWarehouseDependents,
       generatingBatchIdx,
+      generatingSerialIdx,
       handleGenerateBatch,
+      messageApi,
       quantityDecimals,
       priceDecimals,
       amountDecimals,
@@ -1597,6 +1690,25 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
         throw new Error(msg);
       }
       const material = await fetchMaterialForUnitSelectCache(Number(it.material_id));
+      const serialManaged =
+        it.serial_managed != null
+          ? !!it.serial_managed
+          : !!(material as Material | null)?.serialManaged;
+      if (!servicePurchase && isMaterialSerialEntryEnabled(trackingFlags, serialManaged)) {
+        const serials = Array.isArray(it.serial_numbers)
+          ? it.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+          : parseSerialNumbers(it.serial_numbers_json) ?? [];
+        const qty = Math.floor(Number(it.receipt_quantity) || 0);
+        if (serials.length !== qty) {
+          const msg = t('app.kuaizhizao.warehouseOutbound.entry.serialCountMismatch', {
+            material: materialLabel,
+            required: qty,
+            actual: serials.length,
+          });
+          messageApi.error(msg);
+          throw new Error(msg);
+        }
+      }
       const dualErr = validateDualQuantityBeforeSave({
         material: material as Material | null,
         scenario: 'purchase',
@@ -1691,7 +1803,9 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           );
           const lineWhId = Number(it.warehouse_id) || 0;
           const unqualified = Number(it.unqualified_quantity) || 0;
-          const serials = parseSerialNumbers(it.serial_numbers_json);
+          const serials = Array.isArray(it.serial_numbers)
+            ? it.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+            : parseSerialNumbers(it.serial_numbers_json);
           return {
             purchase_order_item_id: positiveId(it.purchase_order_item_id),
             receipt_notice_item_id: positiveId(it.receipt_notice_item_id),

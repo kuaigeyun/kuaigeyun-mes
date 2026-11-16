@@ -76,6 +76,22 @@ export type ReceiptPullPreview = DocumentPushPreview & {
   max_push_total?: number;
 };
 
+export type ReceiptSalesOrderPrepaymentPullCandidate = {
+  id: number;
+  code: string;
+  order_code?: string;
+  customer_id?: number;
+  customer_name?: string;
+  partnerName?: string;
+  documentDate?: string | null;
+  amount?: number | null;
+  status?: string;
+  review_status?: string;
+  capabilities?: {
+    pull_prepayment?: { allowed?: boolean; reason?: string | null };
+  };
+};
+
 export type ReceiptPullCandidate = {
   id: number;
   code: string;
@@ -192,6 +208,12 @@ export const receiptService = {
   listReceivablePullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: ReceiptPullCandidate[]; total: number; success: boolean }>(
       `${RECEIPT_API}/pull-candidates/receivables`,
+      { method: 'GET', params },
+    ),
+
+  listSalesOrderPrepaymentPullCandidates: async (params?: FinancePullCandidateListParams) =>
+    apiRequest<{ data: ReceiptSalesOrderPrepaymentPullCandidate[]; total: number; success: boolean }>(
+      `${RECEIPT_API}/pull-candidates/sales-orders`,
       { method: 'GET', params },
     ),
 

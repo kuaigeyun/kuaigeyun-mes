@@ -2553,12 +2553,20 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         response = response.model_copy(
             update=WorkOrderTrackingService.tracking_fields_for_response(work_order)
         )
+        from apps.kuaizhizao.services.document_action_policy.enricher import (
+            batch_review_submitted_for_documents,
+        )
+
+        review_submitted_map = await batch_review_submitted_for_documents(
+            tenant_id, "work_order", [work_order]
+        )
         response = enrich_work_order_capabilities_on_response(
             work_order,
             response,
             has_returnable_picking=returnable_map.get(work_order_id, False),
             has_downstream_documents=downstream_map.get(work_order_id, False),
             audit_required=audit_required,
+            review_submitted=review_submitted_map.get(work_order_id),
         )
         from apps.kuaizhizao.services.work_order_bom_line_service import WorkOrderBomLineService
 
@@ -3331,6 +3339,14 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         )
         audit_required = bool(audit_required_map.get("work_order", False))
 
+        from apps.kuaizhizao.services.document_action_policy.enricher import (
+            batch_review_submitted_for_documents,
+        )
+
+        review_submitted_map = await batch_review_submitted_for_documents(
+            tenant_id, "work_order", work_orders
+        )
+
         push_progress_by_wo: Dict[int, float] = {}
         if include_downstream_push_progress and work_orders:
             push_progress_by_wo = await self._batch_work_order_downstream_push_progress(
@@ -3391,6 +3407,11 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                     has_returnable_picking=returnable_by_wo.get(int(wo.id), False) if wo.id is not None else False,
                     has_downstream_documents=downstream_by_wo.get(int(wo.id), False) if wo.id is not None else False,
                     audit_required=audit_required,
+                    review_submitted=(
+                        review_submitted_map.get(int(wo.id))
+                        if wo.id is not None
+                        else None
+                    ),
                 )
                 if wo.id is not None and include_downstream_push_progress:
                     item_dict["downstream_push_progress"] = push_progress_by_wo.get(int(wo.id), 0.0)
@@ -4733,6 +4754,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             "REJECTED",
         ):
             raise BusinessLogicError("仅草稿或已驳回可提交")
+        assert_work_order_capability(work_order, "submit")
         await WorkOrder.filter(tenant_id=tenant_id, id=work_order_id).update(
             review_status=DocumentStatus.SUBMITTED,
             review_remarks=None,
@@ -4755,6 +4777,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         status = str(work_order.status or "").strip()
         if status not in ("draft", "草稿") or not is_submitted_status(work_order.review_status):
             raise BusinessLogicError("请先提交工单，再提交审核")
+        assert_work_order_capability(work_order, "submit_review")
         return await self._enter_work_order_review(
             tenant_id, work_order_id, submitted_by, work_order
         )

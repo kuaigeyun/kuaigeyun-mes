@@ -1103,6 +1103,12 @@ const BatchingTaskQueue: React.FC<Props> = ({
                 </Form.Item>
               ),
             },
+            {
+              title: t('app.kuaizhizao.warehouseCommon.colSerialNo'),
+              key: 'serial_numbers',
+              width: 100,
+              render: () => '—',
+            },
           ]
         : [
             { title: t('app.kuaizhizao.warehouseCommon.colMaterial'), key: 'mat', render: (_, it) => `${it.material_code ?? ''} ${it.material_name ?? ''}`.trim() },
@@ -1155,6 +1161,12 @@ const BatchingTaskQueue: React.FC<Props> = ({
                   />
                 );
               },
+            },
+            {
+              title: t('app.kuaizhizao.warehouseCommon.colSerialNo'),
+              key: 'serial_numbers',
+              width: 100,
+              render: () => '—',
             },
           ],
     [batchAllocsByItemId, batchOptionsByMaterialId, batchOptionsLoading, completeMode, t],

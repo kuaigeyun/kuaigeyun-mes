@@ -37,12 +37,16 @@ import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenar
 import {
   filterWarehouseTrackingColumns,
   isMaterialBatchEntryEnabled,
+  isMaterialSerialEntryEnabled,
   useWarehouseTrackingFlags,
 } from '../shared/warehouseTrackingFlags';
+import { buildDocumentDetailSerialReadonlyColumn } from '../../../components/documentDetailSerialNumberColumn';
 import {
   loadBatchOptionsByMaterialId,
+  loadInStockSerialOptions,
   type InventoryPickOption,
 } from '../outbound/outboundConfirmInventoryOptions';
+import OutboundSerialPickerField from '../outbound/OutboundSerialPickerField';
 import OutboundBatchAllocationField from '../outbound/OutboundBatchAllocationField';
 import {
   isValidOutboundBatchAllocations,
@@ -222,9 +226,13 @@ const MaterialBorrowsPage: React.FC = () => {
   const trackingFlags = useWarehouseTrackingFlags();
   const [batchOptionsByKey, setBatchOptionsByKey] = useState<Record<string, InventoryPickOption[]>>({});
   const [batchOptionsLoadingKey, setBatchOptionsLoadingKey] = useState<string | null>(null);
+  const [serialOptionsByUuid, setSerialOptionsByUuid] = useState<Record<string, InventoryPickOption[]>>({});
+  const [serialOptionsLoadingUuid, setSerialOptionsLoadingUuid] = useState<string | null>(null);
+  const serialOptionsLoadingRef = useRef<Record<string, boolean>>({});
   const [lineMaterialKey, setLineMaterialKey] = useState('');
   const defaultBorrowItem = {
     material_id: undefined,
+    material_uuid: undefined as string | undefined,
     material_code: '',
     material_name: '',
     material_unit: '',
@@ -232,6 +240,8 @@ const MaterialBorrowsPage: React.FC = () => {
     batch_number: undefined as string | undefined,
     batch_allocations: [] as { batchNo: string; quantity: number }[],
     batch_managed: false,
+    serial_managed: false,
+    serial_numbers: undefined as string[] | undefined,
     borrow_quantity: 1,
   };
 
@@ -268,15 +278,34 @@ const MaterialBorrowsPage: React.FC = () => {
     [batchOptionLabel],
   );
 
+  const ensureSerialOptions = useCallback(async (materialUuid: string, selected?: string[]) => {
+    const uuid = String(materialUuid || '').trim();
+    if (!uuid || serialOptionsLoadingRef.current[uuid]) return;
+    if (serialOptionsByUuid[uuid]?.length) return;
+    serialOptionsLoadingRef.current[uuid] = true;
+    setSerialOptionsLoadingUuid(uuid);
+    try {
+      const opts = await loadInStockSerialOptions(uuid);
+      setSerialOptionsByUuid((prev) => ({ ...prev, [uuid]: opts }));
+    } catch {
+      setSerialOptionsByUuid((prev) => ({ ...prev, [uuid]: [] }));
+    } finally {
+      serialOptionsLoadingRef.current[uuid] = false;
+      setSerialOptionsLoadingUuid((cur) => (cur === uuid ? null : cur));
+    }
+  }, [serialOptionsByUuid]);
+
   const applyMaterialBatchFlags = useCallback(
     async (idx: number, material: Material | undefined) => {
       if (!material) return;
       const uuid = material.uuid;
       let batchManaged = material.batchManaged ?? false;
+      let serialManaged = material.serialManaged ?? false;
       if (uuid) {
         try {
           const full = await materialApi.get(uuid);
           batchManaged = full.batchManaged ?? false;
+          serialManaged = full.serialManaged ?? false;
         } catch {
           /* 使用列表字段 */
         }
@@ -284,6 +313,11 @@ const MaterialBorrowsPage: React.FC = () => {
       formRef.current?.setFieldValue(
         ['items', idx, 'batch_managed'],
         isMaterialBatchEntryEnabled(trackingFlags, batchManaged),
+      );
+      formRef.current?.setFieldValue(['items', idx, 'material_uuid'], uuid);
+      formRef.current?.setFieldValue(
+        ['items', idx, 'serial_managed'],
+        isMaterialSerialEntryEnabled(trackingFlags, serialManaged),
       );
     },
     [trackingFlags],
@@ -759,18 +793,40 @@ const MaterialBorrowsPage: React.FC = () => {
           messageApi.error(msg);
           throw new Error(msg);
         }
+        const qty = Number(it.borrow_quantity) || 0;
+        const allocs = lineBatchAllocationsFromRow(it as Record<string, unknown>, qty);
         if (it.batch_managed) {
-          const qty = Number(it.borrow_quantity) || 0;
           const materialId = Number(it.material_id) || 0;
           const whId = Number(standardValues.warehouse_id) || 0;
           const key = materialId > 0 && whId > 0 ? `${materialId}:${whId}` : '';
           const opts = key ? batchOptionsByKey[key] ?? [] : [];
-          const allocs = lineBatchAllocationsFromRow(it as Record<string, unknown>, qty);
           if (!isValidOutboundBatchAllocations(allocs, opts, qty)) {
             const msg = t('app.kuaizhizao.warehouseOutbound.confirm.batchAllocationRequired', {
               material,
               qty,
               batches: opts.map((o) => o.value).join('、') || '—',
+            });
+            messageApi.error(msg);
+            throw new Error(msg);
+          }
+        }
+        if (isMaterialSerialEntryEnabled(trackingFlags, !!it.serial_managed)) {
+          const serials = Array.isArray(it.serial_numbers)
+            ? it.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+            : [];
+          const required = Math.round(qty);
+          if (serials.length !== required) {
+            const msg = t('app.kuaizhizao.warehouseOutbound.entry.serialCountMismatch', {
+              material,
+              required,
+              actual: serials.length,
+            });
+            messageApi.error(msg);
+            throw new Error(msg);
+          }
+          if (allocs.length > 1) {
+            const msg = t('app.kuaizhizao.warehouseOutbound.confirm.batchSerialMultiNotSupported', {
+              material,
             });
             messageApi.error(msg);
             throw new Error(msg);
@@ -792,6 +848,11 @@ const MaterialBorrowsPage: React.FC = () => {
         items: validItems.flatMap((it: any) => {
           const qty = Number(it.borrow_quantity) || 0;
           const allocs = lineBatchAllocationsFromRow(it as Record<string, unknown>, qty);
+          const serials =
+            isMaterialSerialEntryEnabled(trackingFlags, !!it.serial_managed) &&
+            Array.isArray(it.serial_numbers)
+              ? it.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+              : undefined;
           const base = {
             material_id: it.material_id,
             material_code: it.material_code || '',
@@ -801,6 +862,7 @@ const MaterialBorrowsPage: React.FC = () => {
             location_code: it.location_code || undefined,
             warehouse_id: standardValues.warehouse_id,
             warehouse_name: warehouseName,
+            ...(serials?.length ? { serial_numbers: serials } : {}),
           };
           if (allocs.length > 1) {
             return allocs.map((a) => ({
@@ -1061,6 +1123,7 @@ const MaterialBorrowsPage: React.FC = () => {
                       width: 100,
                       render: (v) => (v ? String(v) : '-'),
                     },
+                    buildDocumentDetailSerialReadonlyColumn(t),
                     {
                       title: t('app.kuaizhizao.materialBorrow.col.borrowQty'),
                       dataIndex: 'borrow_quantity',
@@ -1345,6 +1408,51 @@ const MaterialBorrowsPage: React.FC = () => {
                                 materialLabel={String(materialLabel)}
                               />
                             </span>
+                          );
+                        }}
+                      </AntForm.Item>
+                    ),
+                  },
+                  {
+                    title: t('app.kuaizhizao.warehouseOutbound.col.serialNo'),
+                    key: 'serial_numbers',
+                    dataIndex: 'serial_numbers',
+                    width: 160,
+                    render: (_: unknown, __: unknown, index: number) => (
+                      <AntForm.Item
+                        noStyle
+                        shouldUpdate={(prev, curr) => prev?.items?.[index] !== curr?.items?.[index]}
+                      >
+                        {({ getFieldValue }) => {
+                          const row = getFieldValue('items')?.[index];
+                          if (!isMaterialSerialEntryEnabled(trackingFlags, row?.serial_managed)) {
+                            return <span>—</span>;
+                          }
+                          const qty = Number(row?.borrow_quantity ?? 0);
+                          const sn = getFieldValue(['items', index, 'serial_numbers']);
+                          const uuid = String(row?.material_uuid ?? '').trim();
+                          const serials = Array.isArray(sn)
+                            ? sn.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+                            : [];
+                          return (
+                            <>
+                              <AntForm.Item name={[index, 'serial_numbers']} hidden>
+                                <Input />
+                              </AntForm.Item>
+                              <OutboundSerialPickerField
+                                value={serials}
+                                onChange={(next) =>
+                                  formRef.current?.setFieldValue(['items', index, 'serial_numbers'], next)
+                                }
+                                options={uuid ? serialOptionsByUuid[uuid] ?? [] : []}
+                                maxCount={qty > 0 ? Math.round(qty) : undefined}
+                                loading={!!uuid && serialOptionsLoadingUuid === uuid}
+                                onOpenPicker={() => {
+                                  if (uuid) void ensureSerialOptions(uuid, serials);
+                                }}
+                                materialLabel={String(row?.material_code || row?.material_name || '')}
+                              />
+                            </>
                           );
                         }}
                       </AntForm.Item>

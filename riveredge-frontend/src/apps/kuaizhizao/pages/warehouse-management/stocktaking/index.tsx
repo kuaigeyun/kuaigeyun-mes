@@ -854,6 +854,15 @@ const StocktakingPage: React.FC = () => {
     { title: t('app.kuaizhizao.warehouseReports.colMaterialName'), dataIndex: 'material_name', width: 160 },
     { title: t('app.kuaizhizao.warehouseReports.colBatchNo'), dataIndex: 'batch_no', width: 120, render: (v: string) => v || '-' },
     {
+      title: t('app.kuaizhizao.warehouseCommon.colSerialNo'),
+      dataIndex: 'serial_numbers',
+      width: 100,
+      render: (v: unknown) => {
+        const list = Array.isArray(v) ? v : [];
+        return list.length ? String(list.length) : '—';
+      },
+    },
+    {
       title: t('app.kuaizhizao.warehouseReports.colBookQty'),
       dataIndex: 'quantity',
       width: 100,
@@ -883,6 +892,15 @@ const StocktakingPage: React.FC = () => {
       dataIndex: 'batch_no',
       width: 100,
       render: (v: string) => v || '-',
+    },
+    {
+      title: t('app.kuaizhizao.warehouseCommon.colSerialNo'),
+      dataIndex: 'serial_numbers',
+      width: 100,
+      render: (v: unknown) => {
+        const list = Array.isArray(v) ? v : [];
+        return list.length ? String(list.length) : '—';
+      },
     },
     {
       title: t('app.kuaizhizao.warehouseReports.colBookQty'),

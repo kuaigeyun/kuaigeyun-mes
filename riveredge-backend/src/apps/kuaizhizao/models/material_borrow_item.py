@@ -45,6 +45,7 @@ class MaterialBorrowItem(DocumentLineDualQuantityMixin, BaseModel):
 
     batch_number = fields.CharField(max_length=50, null=True, description="批次号")
     expiry_date = fields.DateField(null=True, description="到期日期")
+    serial_numbers = fields.JSONField(null=True, description="序列号列表（JSON数组）")
     notes = fields.TextField(null=True, description="备注")
 
     class Meta:

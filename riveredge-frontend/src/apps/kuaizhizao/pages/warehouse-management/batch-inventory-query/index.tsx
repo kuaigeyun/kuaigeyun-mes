@@ -428,6 +428,16 @@ const BatchInventoryQuery: React.FC = () => {
         },
       },
       {
+        title: t('app.kuaizhizao.warehouseCommon.colSerialNo'),
+        dataIndex: 'serial_no',
+        width: 120,
+        minWidth: 100,
+        uniTableKeepWidth: true,
+        resizable: false,
+        hideInSearch: true,
+        render: (v: unknown) => (v != null && String(v).trim() ? String(v) : '—'),
+      },
+      {
         title: t('app.kuaizhizao.batchInventoryQuery.colProductionDate'),
         dataIndex: 'production_date',
         key: 'production_date',

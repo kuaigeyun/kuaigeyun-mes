@@ -113,6 +113,7 @@ import {
 import {
   loadBatchOptionsByMaterialId,
   loadInStockSerialOptions,
+  intersectSerialNumbersWithInStock,
   resolveAllowNegativeInventory,
   resolveOutboundConfirmBatchValue,
   type InventoryPickOption,
@@ -590,20 +591,11 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     setSerialOptionsLoadingUuid(uuid);
     try {
       const opts = await loadInStockSerialOptions(uuid);
-      const merged = [...opts];
-      for (const sn of selected ?? []) {
-        const s = String(sn ?? '').trim();
-        if (s && !merged.some((o) => o.value === s)) {
-          merged.push({ value: s, label: s });
-        }
-      }
-      setSerialOptionsByUuid((prev) => ({ ...prev, [uuid]: merged }));
+      setSerialOptionsByUuid((prev) => ({ ...prev, [uuid]: opts }));
+      return { opts, trimmed: intersectSerialNumbersWithInStock(selected, opts) };
     } catch {
-      const fallback = (selected ?? [])
-        .map((sn) => String(sn ?? '').trim())
-        .filter(Boolean)
-        .map((sn) => ({ value: sn, label: sn }));
-      setSerialOptionsByUuid((prev) => ({ ...prev, [uuid]: fallback }));
+      setSerialOptionsByUuid((prev) => ({ ...prev, [uuid]: [] }));
+      return { opts: [] as InventoryPickOption[], trimmed: [] as string[] };
     } finally {
       serialOptionsLoadingRef.current[uuid] = false;
       setSerialOptionsLoadingUuid((cur) => (cur === uuid ? null : cur));
@@ -673,6 +665,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         return;
       }
       setFormLoading(true);
+      setSerialOptionsByUuid({});
       try {
         const detail = (await warehouseApi.salesDelivery.get(String(editingId))) as Record<
           string,
@@ -788,10 +781,21 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                 isMaterialSerialEntryEnabled(trackingFlags, !!material.serialManaged) &&
                 uuid
               ) {
-                await ensureSerialOptions(
+                const loaded = await ensureSerialOptions(
                   uuid,
                   Array.isArray(row.serial_numbers) ? row.serial_numbers : undefined,
                 );
+                if (loaded) {
+                  const prev = Array.isArray(row.serial_numbers)
+                    ? row.serial_numbers.map((s) => String(s ?? '').trim()).filter(Boolean)
+                    : [];
+                  if (loaded.trimmed.length !== prev.length) {
+                    formRef.current?.setFieldValue(
+                      ['items', index, 'serial_numbers'],
+                      loaded.trimmed.length ? loaded.trimmed : undefined,
+                    );
+                  }
+                }
               }
             }
             if (

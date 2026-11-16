@@ -6702,6 +6702,7 @@ class SalesOrderService:
         warehouse_name: Optional[str] = None,
         return_quantities: Optional[Dict[int, float]] = None,
         batch_numbers: Optional[Dict[int, str]] = None,
+        serial_numbers: Optional[Dict[int, List[str]]] = None,
         return_code: Optional[str] = None,
     ) -> Dict[str, Any]:
         """下推销售订单到销售退货单。"""
@@ -6725,6 +6726,7 @@ class SalesOrderService:
             warehouse_name=warehouse_name,
             return_quantities=return_quantities if isinstance(return_quantities, dict) else None,
             batch_numbers=batch_numbers if isinstance(batch_numbers, dict) else None,
+            serial_numbers=serial_numbers if isinstance(serial_numbers, dict) else None,
             return_code=return_code if return_code else None,
         )
         return {
@@ -7848,6 +7850,9 @@ class SalesOrderService:
         batch_mgmt_enabled = bool(
             cfg.get("parameters", {}).get("warehouse", {}).get("batch_management", False)
         )
+        serial_mgmt_enabled = bool(
+            cfg.get("parameters", {}).get("warehouse", {}).get("serial_management", False)
+        )
         material_ids = [
             int(line.material_id)
             for line in raw.lines
@@ -7878,6 +7883,11 @@ class SalesOrderService:
                 and material
                 and getattr(material, "batch_managed", False)
             )
+            requires_serial_number = bool(
+                serial_mgmt_enabled
+                and material
+                and getattr(material, "serial_managed", False)
+            )
             outbound_batches: List[Dict[str, Any]] = []
             suggested_batch: Optional[str] = None
             outbound_batch_options: List[str] = []
@@ -7901,6 +7911,18 @@ class SalesOrderService:
                             sales_delivery_item_id = row.get("sales_delivery_item_id")
                             sales_delivery_id = row.get("sales_delivery_id")
                             break
+            outbound_serial_options: List[str] = []
+            if sales_delivery_item_id:
+                from apps.kuaizhizao.models.sales_delivery_item import SalesDeliveryItem
+                from apps.kuaizhizao.services.warehouse_service import _parse_serial_numbers
+
+                di = await SalesDeliveryItem.get_or_none(
+                    tenant_id=tenant_id,
+                    id=int(sales_delivery_item_id),
+                    deleted_at__isnull=True,
+                )
+                if di:
+                    outbound_serial_options = _parse_serial_numbers(getattr(di, "serial_numbers", None))
             preview_items.append(
                 {
                     "item_id": int(line.sales_order_item_id),
@@ -7913,8 +7935,10 @@ class SalesOrderService:
                     "warehouse_id": line_wh_id,
                     "warehouse_name": line_wh_name,
                     "requires_batch_number": requires_batch_number,
+                    "requires_serial_number": requires_serial_number,
                     "batch_number": suggested_batch,
                     "outbound_batch_options": outbound_batch_options,
+                    "outbound_serial_options": outbound_serial_options,
                     "sales_delivery_id": sales_delivery_id,
                     "sales_delivery_item_id": sales_delivery_item_id,
                 }

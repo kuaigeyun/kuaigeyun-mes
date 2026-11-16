@@ -375,6 +375,105 @@ class ReceiptPullService(AppBaseService[Receipt]):
             )
         return {"data": rows, "total": total, "success": True}
 
+    async def list_sales_order_prepayment_pull_candidates(
+        self,
+        tenant_id: int,
+        skip: int = 0,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+        customer_id: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """预收收款单：按客户列出可加载预收的销售订单（仅需收款权限，不走销售订单列表数据范围）。"""
+        from tortoise.expressions import Q
+
+        from apps.kuaizhizao.constants import DemandStatus
+        from apps.kuaizhizao.models.sales_order import SalesOrder
+        from apps.kuaizhizao.models.sales_order_milestone import SalesOrderMilestone
+        from apps.kuaizhizao.services.document_action_policy.enricher import (
+            _order_prepayment_linked_by_ids,
+        )
+        from apps.kuaizhizao.services.document_action_policy.sales_order import (
+            derive_sales_order_capabilities,
+        )
+
+        if customer_id is None or int(customer_id) <= 0:
+            return {"data": [], "total": 0, "success": True}
+
+        audited_q = (
+            Q(status=DemandStatus.AUDITED.value)
+            | Q(status=DemandStatus.CONFIRMED.value)
+            | Q(status__in=["已审核", "审核通过", "已确认", "AUDITED", "CONFIRMED"])
+        )
+        query = SalesOrder.filter(
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+            customer_id=int(customer_id),
+        ).filter(audited_q)
+        kw = str(keyword or "").strip()
+        if kw:
+            query = query.filter(Q(order_code__icontains=kw) | Q(customer_name__icontains=kw))
+
+        total = await query.count()
+        orders = await query.offset(skip).limit(limit).order_by("-created_at")
+        order_ids = [int(o.id) for o in orders]
+        if not order_ids:
+            return {"data": [], "total": total, "success": True}
+
+        prepay_map = await _order_prepayment_linked_by_ids(
+            tenant_id,
+            order_ids,
+            source_type="sales_order",
+            target_type="receipt",
+        )
+        milestone_amounts: Dict[int, Decimal] = {}
+        for sid, amt in await SalesOrderMilestone.filter(
+            tenant_id=tenant_id,
+            sales_order_id__in=order_ids,
+            is_prepayment=True,
+        ).values_list("sales_order_id", "planned_amount"):
+            milestone_amounts[int(sid)] = Decimal(str(amt or 0))
+
+        rows: List[Dict[str, Any]] = []
+        for order in orders:
+            oid = int(order.id)
+            prepay_amt = Decimal(str(order.prepayment_amount or 0))
+            if prepay_amt <= 0:
+                prepay_amt = milestone_amounts.get(oid, Decimal("0"))
+            caps = derive_sales_order_capabilities(
+                order,
+                has_prepayment_receipt=prepay_map.get(oid, False),
+                has_items=True,
+            )
+            prepay_cap = caps.push_prepayment
+            pullable = bool(prepay_cap.allowed) and prepay_amt > 0
+            reason = prepay_cap.reason
+            if prepay_amt <= 0:
+                reason = "sales_order.push_prepayment.no_amount"
+            code = str(order.order_code or oid)
+            order_date = getattr(order, "order_date", None)
+            rows.append(
+                {
+                    "id": oid,
+                    "code": code,
+                    "order_code": code,
+                    "customer_id": order.customer_id,
+                    "customer_name": order.customer_name,
+                    "partnerName": order.customer_name,
+                    "documentDate": str(order_date) if order_date else None,
+                    "source_date": str(order_date) if order_date else "",
+                    "amount": float(prepay_amt) if prepay_amt > 0 else None,
+                    "status": order.status,
+                    "review_status": getattr(order, "review_status", None),
+                    "capabilities": {
+                        "pull_prepayment": {
+                            "allowed": pullable,
+                            "reason": reason if not pullable else None,
+                        }
+                    },
+                }
+            )
+        return {"data": rows, "total": total, "success": True}
+
     async def preview_pull_from_sales_order(
         self,
         tenant_id: int,

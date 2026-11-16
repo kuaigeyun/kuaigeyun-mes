@@ -1225,19 +1225,61 @@ async def _order_prepayment_linked_by_ids(
     source_type: str,
     target_type: str,
 ) -> dict[int, bool]:
-    """订单是否已存在预付/预收单据关联。"""
+    """订单是否已关联未作废的预收/预付单（作废单据不占用下推与取单名额）。"""
     from apps.kuaizhizao.models.document_relation import DocumentRelation
 
     if not order_ids:
         return {}
     result: dict[int, bool] = {oid: False for oid in order_ids}
-    rows = await DocumentRelation.filter(
+    rels = await DocumentRelation.filter(
         tenant_id=tenant_id,
         source_type=source_type,
         source_id__in=order_ids,
         target_type=target_type,
-    ).values_list("source_id", flat=True)
-    for sid in rows:
+    ).values_list("source_id", "target_id")
+    if not rels:
+        return result
+
+    target_ids = list({int(tid) for _, tid in rels if tid})
+    active_target_ids: set[int] = set()
+    if target_type == "receipt":
+        from apps.kuaizhizao.finance.models.receipt import Receipt
+
+        active_target_ids = {
+            int(rid)
+            for rid in await Receipt.filter(
+                tenant_id=tenant_id,
+                id__in=target_ids,
+                deleted_at__isnull=True,
+                settlement_type="prepayment",
+            )
+            .exclude(status="Cancelled")
+            .values_list("id", flat=True)
+        }
+    elif target_type == "payment":
+        from apps.kuaizhizao.finance.models.payment import Payment
+
+        active_target_ids = {
+            int(pid)
+            for pid in await Payment.filter(
+                tenant_id=tenant_id,
+                id__in=target_ids,
+                deleted_at__isnull=True,
+                settlement_type="prepayment",
+            )
+            .exclude(status="Cancelled")
+            .values_list("id", flat=True)
+        }
+    else:
+        for sid, _ in rels:
+            oid = int(sid or 0)
+            if oid in result:
+                result[oid] = True
+        return result
+
+    for sid, tid in rels:
+        if int(tid or 0) not in active_target_ids:
+            continue
         oid = int(sid or 0)
         if oid in result:
             result[oid] = True
@@ -1656,12 +1698,14 @@ def enrich_work_order_capabilities_on_response(
     has_returnable_picking: bool | None = None,
     has_downstream_documents: bool | None = None,
     audit_required: bool | None = None,
+    review_submitted: bool | None = None,
 ) -> T:
     caps = derive_work_order_capabilities(
         wo,
         has_returnable_picking=has_returnable_picking,
         has_downstream_documents=has_downstream_documents,
         audit_required=audit_required,
+        review_submitted=review_submitted,
     )
     if hasattr(response, "model_copy"):
         return _attach_capabilities_to_response(response, caps)
@@ -1675,10 +1719,12 @@ def enrich_work_order_list_capabilities(
     has_returnable_picking_by_id: dict[int, bool] | None = None,
     has_downstream_documents_by_id: dict[int, bool] | None = None,
     audit_required: bool | None = None,
+    review_submitted_by_id: dict[int, bool] | None = None,
 ) -> List[T]:
     out: List[T] = []
     lookup = has_returnable_picking_by_id or {}
     downstream_lookup = has_downstream_documents_by_id or {}
+    submitted_lookup = review_submitted_by_id or {}
     for wo, resp in zip(work_orders, responses):
         wo_id = getattr(wo, "id", None)
         has_returnable = lookup.get(int(wo_id)) if wo_id is not None else None
@@ -1688,6 +1734,7 @@ def enrich_work_order_list_capabilities(
             has_returnable_picking=has_returnable,
             has_downstream_documents=has_downstream,
             audit_required=audit_required,
+            review_submitted=submitted_lookup.get(int(wo_id)) if wo_id is not None else None,
         )
         if hasattr(resp, "model_copy"):
             out.append(_attach_capabilities_to_response(resp, caps))

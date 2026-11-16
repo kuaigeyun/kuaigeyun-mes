@@ -175,9 +175,16 @@ import { useWarehouseLocationOptions } from '../../../hooks/useWarehouseLocation
 import { lineLocationSelectionRequired } from '../../../../../components/uni-wh-dropdown';
 import {
   isMaterialBatchEntryEnabled,
+  isMaterialSerialEntryEnabled,
   useWarehouseTrackingFlags,
 } from '../../warehouse-management/shared/warehouseTrackingFlags';
-import { loadConfirmPreviewMaterialMeta } from '../../warehouse-management/inbound/inboundItemTracking';
+import {
+  applyMaterialTrackingToFormRow,
+  enrichInboundFormItemsTracking,
+  loadConfirmPreviewMaterialMeta,
+  readMaterialTrackingFromPicker,
+} from '../../warehouse-management/inbound/inboundItemTracking';
+import { buildDocumentDetailSerialNumberColumn } from '../../../components/documentDetailSerialNumberColumn';
 import {
   runOutboundHubConfirmFromRecord,
   formatOutboundConfirmError,
@@ -551,6 +558,7 @@ const PurchaseReturnsPage: React.FC = () => {
     resetSelectedWarehouseId,
   } = useWarehouseLocationOptions();
   const trackingFlags = useWarehouseTrackingFlags();
+  const [generatingSerialIdx, setGeneratingSerialIdx] = useState<number | null>(null);
 
   const confirmPurchaseReturnWithValidation = useCallback(
     async (id: number): Promise<PurchaseReturnDetail> => {
@@ -1474,6 +1482,11 @@ const PurchaseReturnsPage: React.FC = () => {
             return_quantity: it.return_quantity,
             unit_price: it.unit_price,
             batch_number: it.batch_number,
+            serial_numbers: Array.isArray((it as { serial_numbers?: unknown }).serial_numbers)
+              ? (it as { serial_numbers: unknown[] }).serial_numbers
+                  .map((s) => String(s ?? '').trim())
+                  .filter(Boolean)
+              : undefined,
             location_code: it.location_code,
             notes: it.notes,
             purchase_receipt_item_id: (it as { purchase_receipt_item_id?: number }).purchase_receipt_item_id,
@@ -1484,6 +1497,11 @@ const PurchaseReturnsPage: React.FC = () => {
             unit_conversion_rate: (it as { unit_conversion_rate?: number }).unit_conversion_rate,
           })),
         });
+        const rawItems = formRef.current?.getFieldValue('items');
+        if (Array.isArray(rawItems) && rawItems.length) {
+          const enriched = await enrichInboundFormItemsTracking(rawItems as Record<string, unknown>[]);
+          formRef.current?.setFieldValue('items', enriched);
+        }
         const fieldFormValues = await loadPurchaseReturnFormFieldValues(id);
         formRef.current?.setFieldsValue(fieldFormValues);
       } catch {
@@ -1582,6 +1600,11 @@ const PurchaseReturnsPage: React.FC = () => {
           return_quantity: it.return_quantity,
           unit_price: it.unit_price,
           batch_number: it.batch_number,
+          serial_numbers: Array.isArray((it as { serial_numbers?: unknown }).serial_numbers)
+            ? (it as { serial_numbers: unknown[] }).serial_numbers
+                .map((s) => String(s ?? '').trim())
+                .filter(Boolean)
+            : undefined,
           location_code: it.location_code,
           notes: it.notes,
           material_spec: (it as { material_spec?: string }).material_spec,
@@ -1634,6 +1657,9 @@ const PurchaseReturnsPage: React.FC = () => {
         unit_price: price,
         total_amount: total,
         batch_number: it.batch_number ?? undefined,
+        serial_numbers: Array.isArray(it.serial_numbers)
+          ? it.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+          : undefined,
         location_code: it.location_code ?? undefined,
         notes: it.notes ?? undefined,
       };
@@ -1683,6 +1709,22 @@ const PurchaseReturnsPage: React.FC = () => {
               t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', {
                 material,
                 batches: '—',
+              }),
+            );
+            return;
+          }
+        }
+        if (isMaterialSerialEntryEnabled(trackingFlags, meta?.serialManaged)) {
+          const serials = Array.isArray(line.serial_numbers)
+            ? line.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+            : [];
+          const expected = Math.floor(Number(line.return_quantity) || 0);
+          if (expected > 0 && serials.length !== expected) {
+            messageApi.error(
+              t('app.kuaizhizao.warehouseOutbound.entry.serialCountMismatch', {
+                material,
+                required: expected,
+                actual: serials.length,
               }),
             );
             return;
@@ -2438,6 +2480,19 @@ const PurchaseReturnsPage: React.FC = () => {
                 unitPriceField: 'unit_price',
                 supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
               });
+              const meta = readMaterialTrackingFromPicker(material as unknown as Record<string, unknown>);
+              if (meta) {
+                applyMaterialTrackingToFormRow(
+                  (name, value) => formRef.current!.setFieldValue(name, value),
+                  'items',
+                  index,
+                  meta,
+                );
+                formRef.current.setFieldValue(
+                  ['items', index, 'serial_managed'],
+                  isMaterialSerialEntryEnabled(trackingFlags, meta.serialManaged),
+                );
+              }
             }}
           />
         ),
@@ -2477,6 +2532,15 @@ const PurchaseReturnsPage: React.FC = () => {
           </AntForm.Item>
         ),
       },
+      buildDocumentDetailSerialNumberColumn({
+        t,
+        trackingFlags,
+        formRef,
+        messageApi,
+        quantityField: 'return_quantity',
+        generatingSerialIdx,
+        setGeneratingSerialIdx,
+      }),
       {
         title: t('app.kuaizhizao.purchaseReturn.location'),
         dataIndex: 'location_code',
@@ -2509,7 +2573,7 @@ const PurchaseReturnsPage: React.FC = () => {
         ),
       },
     ],
-    [locationOptions, selectedWarehouseId, quantityDecimals, t, i18n.language],
+    [generatingSerialIdx, locationOptions, messageApi, selectedWarehouseId, quantityDecimals, t, trackingFlags, i18n.language],
   );
 
   const detailItemColumns = useMemo(
@@ -2532,6 +2596,17 @@ const PurchaseReturnsPage: React.FC = () => {
         render: (text: number) => formatCurrencyAmount(text),
       },
       { title: t('app.kuaizhizao.purchaseReturn.import.batchNumber'), dataIndex: 'batch_number', width: 120 },
+      {
+        title: t('app.kuaizhizao.warehouseCommon.colSerialNo'),
+        dataIndex: 'serial_numbers',
+        width: 120,
+        render: (val: unknown) => {
+          const list = Array.isArray(val) ? val : [];
+          return list.length
+            ? t('app.kuaizhizao.warehouseInbound.detail.serialCount', { count: list.length })
+            : '—';
+        },
+      },
       { title: t('app.kuaizhizao.purchaseReturn.location'), dataIndex: 'location_code', width: 100 },
     ],
     [t, i18n.language],

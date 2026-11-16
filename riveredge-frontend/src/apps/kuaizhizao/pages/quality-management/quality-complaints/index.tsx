@@ -433,6 +433,11 @@ const QualityComplaintsPage: React.FC = () => {
           { title: t('app.kuaizhizao.qualityComplaint.colMaterialCode'), dataIndex: 'material_code' },
           { title: t('app.kuaizhizao.qualityComplaint.colMaterialName'), dataIndex: 'material_name' },
           { title: t('app.kuaizhizao.qualityComplaint.colBatchNo'), dataIndex: 'batch_no' },
+          {
+            title: t('app.kuaizhizao.warehouseCommon.colSerialNo'),
+            dataIndex: 'serial_no',
+            render: (v: unknown) => (v != null && String(v).trim() ? String(v) : '—'),
+          },
           { title: t('app.kuaizhizao.qualityComplaint.colSupplier'), dataIndex: 'supplier_name' },
           { title: t('app.kuaizhizao.qualityComplaint.colCustomer'), dataIndex: 'customer_name' },
           {

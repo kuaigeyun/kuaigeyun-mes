@@ -8,10 +8,7 @@ import type { FormListFieldData } from 'antd/es/form';
 import { useTranslation } from 'react-i18next';
 import {
   UniPullQueryModal,
-  filterByPullScope,
-  paginatePullRows,
   renderPullQueryDocStatus,
-  UNI_PULL_QUERY_MAX_FETCH_LIMIT,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import { formatCurrencyAmount } from '../../../../../utils/format';
@@ -21,12 +18,12 @@ import { getKuaicaiwuDocumentAction } from '../../../constants/financeDocumentAc
 import {
   receiptService,
   type ReceiptPullCandidate,
+  type ReceiptSalesOrderPrepaymentPullCandidate,
 } from '../../../services/finance/receipt';
 import { loadFinancePullCandidatePage } from './loadFinancePullCandidatePage';
 import { financeAmountDigitFieldProps } from '../../../utils/financeFormLayout';
 import { allocateAmountByWeights, roundBusinessAmount } from '../../../utils/documentLineAmounts';
 import { formatBusinessDateOnly } from '../../../../../utils/format';
-import { listSalesOrders } from '../../../services/sales-order';
 import { salesOrderCapabilityReasonMessage } from '../../../../../hooks/useDocumentCapabilities';
 
 const R = 'app.kuaicaiwu.receipt';
@@ -178,13 +175,7 @@ function sourceTypeLabel(t: (key: string) => string, sourceType: unknown): strin
   return st || '—';
 }
 
-type SoPullRow = {
-  id: number;
-  code: string;
-  documentDate?: string | null;
-  partnerName?: string;
-  amount?: number;
-  status?: string;
+type SoPullRow = ReceiptSalesOrderPrepaymentPullCandidate & {
   pullable?: boolean;
   disableReason?: string;
 };
@@ -397,7 +388,10 @@ export function useReceiptVoucherFormLinePull({ formRef }: Props) {
     [t],
   );
 
-  const isSoPullable = useCallback((row: SoPullRow) => row.pullable === true, []);
+  const isSoPullable = useCallback(
+    (row: SoPullRow) => row.capabilities?.pull_prepayment?.allowed === true,
+    [],
+  );
 
   const pullSoQuery = useUniPullQuery<SoPullRow>({
     rowKey: 'id',
@@ -405,38 +399,36 @@ export function useReceiptVoucherFormLinePull({ formRef }: Props) {
     scopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (row) => !isSoPullable(row),
-    loadData: async ({ keyword, page, pageSize, scope }) => {
+    loadData: async (params) => {
       const customerId = assertCustomerSelected();
       if (customerId == null) return { data: [], total: 0 };
       try {
-        const res = await listSalesOrders({
-          skip: 0,
-          limit: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
-          keyword: keyword.trim() || undefined,
-          customer_id: customerId,
+        const pageResult = await loadFinancePullCandidatePage(
+          params,
+          params.scope,
+          (row) => row.capabilities?.pull_prepayment?.allowed === true,
+          (api) =>
+            receiptService.listSalesOrderPrepaymentPullCandidates({
+              ...api,
+              customer_id: customerId,
+            }),
+        );
+        const rows: SoPullRow[] = pageResult.data.map((o) => {
+          const reasonCode = String(o.capabilities?.pull_prepayment?.reason ?? '');
+          return {
+            ...o,
+            partnerName: String(o.partnerName ?? o.customer_name ?? ''),
+            documentDate:
+              o.documentDate != null
+                ? String(o.documentDate).slice(0, 10)
+                : null,
+            pullable: o.capabilities?.pull_prepayment?.allowed === true,
+            disableReason: reasonCode
+              ? salesOrderCapabilityReasonMessage(reasonCode, t)
+              : t(`${R}.pullLines.soNotSelectable`),
+          };
         });
-        const items = res.data ?? [];
-        const rows: SoPullRow[] = items
-          .filter((o) => Number(o.customer_id) === customerId)
-          .map((o) => {
-            const cap = o.capabilities?.push_prepayment;
-            const prepay = Number(o.prepayment_amount ?? 0);
-            const orderDate = o.order_date ? String(o.order_date).slice(0, 10) : null;
-            const reasonCode = cap?.reason ? String(cap.reason) : '';
-            return {
-              id: Number(o.id),
-              code: String(o.order_code ?? o.id),
-              documentDate: orderDate,
-              partnerName: String(o.customer_name ?? ''),
-              amount: prepay > 0 ? prepay : undefined,
-              status: String(o.status ?? o.review_status ?? ''),
-              pullable: cap?.allowed === true,
-              disableReason: reasonCode
-                ? salesOrderCapabilityReasonMessage(reasonCode, t)
-                : t(`${R}.pullLines.soNotSelectable`),
-            };
-          });
-        return paginatePullRows(filterByPullScope(rows, scope, isSoPullable), page, pageSize);
+        return { data: rows, total: pageResult.total };
       } catch (e) {
         messageApi.error(getApiErrorMessage(e, t(`${R}.loadSourceFailed`)));
         return { data: [], total: 0 };

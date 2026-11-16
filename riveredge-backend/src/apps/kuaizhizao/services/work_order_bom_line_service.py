@@ -145,6 +145,7 @@ class WorkOrderBomLineService:
                 required_quantity=float(quantity),
                 only_approved=True,
                 bom_version=product_bom_version,
+                use_default_bom=not bool(product_bom_version),
                 variant_attributes=variant_attributes,
                 configurable_selections=configurable_selections,
                 for_kitting_analysis=True,

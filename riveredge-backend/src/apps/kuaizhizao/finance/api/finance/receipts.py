@@ -285,6 +285,27 @@ async def list_receipts(
 
 
 @router.get(
+    "/pull-candidates/sales-orders",
+    summary="List sales order prepayment pull candidates for receipt",
+)
+async def list_receipt_sales_order_prepayment_pull_candidates(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    keyword: Optional[str] = Query(None),
+    customer_id: Optional[int] = Query(None, description="客户 ID（必选，与收款单表头一致）"),
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:receipt:read")),
+    tenant_id: int = Depends(get_current_tenant),
+) -> Dict[str, Any]:
+    return await receipt_pull_service.list_sales_order_prepayment_pull_candidates(
+        tenant_id=tenant_id,
+        skip=skip,
+        limit=limit,
+        keyword=keyword,
+        customer_id=customer_id,
+    )
+
+
+@router.get(
     "/pull-candidates/receivables",
     summary="List receivable pull candidates for receipt",
 )
