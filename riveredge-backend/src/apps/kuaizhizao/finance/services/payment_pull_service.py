@@ -32,6 +32,24 @@ def _offset_money(value: Any) -> Decimal:
     return Decimal(str(value or 0)).quantize(_OFFSET_MONEY)
 
 
+def _prepayment_excess_on_other_pos(
+    prep_by_po: Dict[int, Decimal],
+    payable_by_po: Dict[int, Decimal],
+    *,
+    exclude_po_id: int,
+    unlinked_prep: Decimal,
+) -> Decimal:
+    excess = _offset_money(unlinked_prep)
+    for other_po, other_prep in prep_by_po.items():
+        if int(other_po) == int(exclude_po_id):
+            continue
+        other_pay = payable_by_po.get(int(other_po), Decimal("0"))
+        delta = _offset_money(other_prep) - _offset_money(other_pay)
+        if delta > 0:
+            excess += delta
+    return excess
+
+
 def prepayment_offset_po_coverage_error(
     *,
     prep_by_po: Dict[int, Decimal],
@@ -42,9 +60,10 @@ def prepayment_offset_po_coverage_error(
 ) -> Optional[str]:
     """预付抵扣与应付的采购订单配对。
 
-    两边都能解析到采购订单时须是同一张，且该订单预付合计不少于应付合计。
+    同订单预付须覆盖同订单应付；同订单预付不足时，若本订单已有部分预付抵扣，
+    允许用其它订单预付余额补足（须合计仍不超过所选预付明细）。
     应付单没有采购订单时，可用任意剩余预付（含已挂其他订单的余额）。
-    预付款单没有采购订单时，不能用来补已挂订单的应付。
+    预付款单没有采购订单时，不能用来补已挂订单的应付（除非全部为无订单预付）。
     """
     for po_id, pay_amt in payable_by_po.items():
         prep_amt = prep_by_po.get(int(po_id), Decimal("0"))
@@ -55,6 +74,16 @@ def prepayment_offset_po_coverage_error(
                 and _offset_money(offset_total) == _offset_money(unlinked_prep)
             ):
                 return "预付款单未关联采购订单，不能抵扣已关联采购订单的应付单"
+            shortfall = _offset_money(pay_amt) - _offset_money(prep_amt)
+            if _offset_money(prep_amt) > 0:
+                excess_other = _prepayment_excess_on_other_pos(
+                    prep_by_po,
+                    payable_by_po,
+                    exclude_po_id=int(po_id),
+                    unlinked_prep=unlinked_prep,
+                )
+                if excess_other >= shortfall:
+                    continue
             return "各采购订单下预付款抵扣合计须不少于同订单应付抵扣合计"
     linked_payable_total = sum(
         (Decimal(amount) for amount in payable_by_po.values()),
@@ -1755,8 +1784,11 @@ class PaymentPullService(AppBaseService[Payment]):
             need = Decimal(str(line.amount or 0))
             allocations, left = _take(need, po_id)
             if left.quantize(Decimal("0.01")) > 0:
+                more_alloc, left = _take(left, None)
+                allocations.extend(more_alloc)
+            if left.quantize(Decimal("0.01")) > 0:
                 raise ValidationError(
-                    "所选预付款明细不足以按采购订单完成应付抵扣，请核对明细"
+                    "所选预付款明细不足以完成应付抵扣，请核对明细"
                 )
             await _apply_line(line, allocations)
         for line in unlinked_payables:

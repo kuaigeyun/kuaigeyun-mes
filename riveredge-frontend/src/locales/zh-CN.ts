@@ -2629,6 +2629,10 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.process-outsource-issue-batch-modal-r01.title':
+    '工序委外发料支持指定批号',
+  'pages.dashboard.updateLog.entries.process-outsource-issue-batch-modal-r01.description':
+    '工序委外「工序发料」不再一键自动扣库：改为发料确认弹窗，按行选择出库仓库与批号（与委外工单取单发料一致），批号管理物料须指定批号后再开工。需更新 Web 端并重启后端。',
   'pages.dashboard.updateLog.entries.production-picking-wo-pull-query-r01.title':
     '新建生产领料可从工单取单加载明细',
   'pages.dashboard.updateLog.entries.production-picking-wo-pull-query-r01.description':
@@ -16922,6 +16926,9 @@ export default {
   'app.kuaizhizao.outsourceOrder.pullColPrevOpReportedQty': '上道工序报工数量',
   'app.kuaizhizao.outsourceOrder.pullColAlreadyOutsourcedQty': '已外协数量',
   'app.kuaizhizao.outsourceOrder.actionProcessIssue': '工序发料',
+  'app.kuaizhizao.outsourceOrder.processIssueModalTitle': '工序发料 — {{code}}',
+  'app.kuaizhizao.outsourceOrder.processIssueBatchHint':
+    '批号管理物料须选择出库仓库并在批号列指定批号（可多批分摊）；确认后扣库存并进入执行。',
   'app.kuaizhizao.outsourceOrder.processIssueSuccess': '工序发料成功，工序委外与工单工序已进入执行',
   'app.kuaizhizao.outsourceOrder.processIssueFailed': '工序发料失败',
   'app.kuaizhizao.outsourceOrder.fieldBatchCompletedQty': '本批完成数量',
@@ -37830,6 +37837,26 @@ export default {
     '从采购入库创建采购发票支持同供应商多选',
   'pages.dashboard.updateLog.entries.purchase-invoice-receipt-multi-select-r01.description':
     '取单改为多选勾选，选中一家供应商后其它供应商行不可再选；可一次合并多张同供应商入库单开票。',
+  'pages.dashboard.updateLog.entries.payment-offset-multi-prep-pool-r01.title':
+    '预付抵扣支持多张预付款合计抵扣',
+  'pages.dashboard.updateLog.entries.payment-offset-multi-prep-pool-r01.description':
+    '同一应付可用多笔关联不同采购订单的预付款合计抵扣：本订单预付不足时，在已选预付明细合计足额的前提下可用其它订单余额补足；保存与确认核销规则已对齐。需重启后端后生效。',
+  'pages.dashboard.updateLog.entries.partner-statement-preview-sort-date-r01.title':
+    '供应商对账单预览不再日期比较报错',
+  'pages.dashboard.updateLog.entries.partner-statement-preview-sort-date-r01.description':
+    '修复预览/生成对账单时合并未立账入库行与应付付款行排序，date 与字符串混比导致「datetime.date 与 str 不可比较」的问题。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-form-material-model-r01.title':
+    '采购入库单表单显示物料型号',
+  'pages.dashboard.updateLog.entries.purchase-receipt-form-material-model-r01.description':
+    '从采购订单下推或编辑采购入库单时，明细「型号」与订单/行快照一致；保存时写入型号快照，不再出现表单空白而详情有值。',
+  'pages.dashboard.updateLog.entries.payment-supplier-payee-account-load-r01.title':
+    '付款单供应商收款账户可正常加载',
+  'pages.dashboard.updateLog.entries.payment-supplier-payee-account-load-r01.description':
+    '修复新建付款单时收款账户下拉因重复请求一直处于加载、灰色不可选；改为按所选供应商单次拉取结算账户。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-to-po-line-snapshot-r01.title':
+    '采购申请转采购订单保留明细快照',
+  'pages.dashboard.updateLog.entries.purchase-requisition-to-po-line-snapshot-r01.description':
+    '从采购申请下推或取单新建采购订单时，沿用申请行的物料型号与供应商品号品名，并带出供应商联系人；保存时不再用价本快照冲掉已带下的行字段。',
   'pages.dashboard.updateLog.entries.purchase-requisition-partial-convert-remain-r01.title':
     '采购申请分批转单剩余行可再次取单',
   'pages.dashboard.updateLog.entries.purchase-requisition-partial-convert-remain-r01.description':

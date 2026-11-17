@@ -102,14 +102,20 @@ def apply_snapshot_to_line_dict(
 ) -> Dict[str, Any]:
     """将快照写入行 dict（create/update/push 共用）。
 
-    规格/型号一律以物料资料为准，不接受前端手改覆盖。
-    ``fill_spec_if_empty`` 已废弃（保留参数以免旧调用方报错），行为等同强制覆盖。
+    仅补空字段：下推/取单已带的型号、规格、供应商品号须保留（如采购申请转采购订单）。
+    ``fill_spec_if_empty`` 保留参数以兼容旧调用方。
     """
-    del fill_spec_if_empty  # 契约：规格不可手改
-    line["partner_material_code"] = snapshot.partner_material_code
-    line["partner_material_name"] = snapshot.partner_material_name
-    line["material_model"] = snapshot.material_model
-    line["material_spec"] = snapshot.material_spec
+    del fill_spec_if_empty
+    for key, snap_val in (
+        ("partner_material_code", snapshot.partner_material_code),
+        ("partner_material_name", snapshot.partner_material_name),
+        ("material_model", snapshot.material_model),
+        ("material_spec", snapshot.material_spec),
+    ):
+        if not str(snap_val or "").strip():
+            continue
+        if not str(line.get(key) or "").strip():
+            line[key] = snap_val
     return line
 
 

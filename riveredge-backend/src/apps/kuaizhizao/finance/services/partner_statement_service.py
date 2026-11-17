@@ -88,23 +88,32 @@ def _abs_money(value: Decimal | float | int | str) -> Decimal:
     return abs(_q_money(value))
 
 
-def _statement_line_sort_key(ln: Dict[str, Any]) -> Tuple[Any, str, int]:
+def _coerce_statement_sort_date(value: Any) -> date:
+    """排序键统一为 date；未立账源单仅带 ISO 字符串 date，须与 ORM date 可比较。"""
+    if value is None:
+        return date.min
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = str(value).strip()
+    if not text:
+        return date.min
+    return date.fromisoformat(text[:10])
+
+
+def _statement_line_sort_key(ln: Dict[str, Any]) -> Tuple[date, str, int]:
     """对账单明细排序键；未立账源单行可能在查询服务内已去掉 sort_date。"""
-    sd = ln.get("sort_date")
-    if sd is None:
-        raw = ln.get("date")
-        if isinstance(raw, str) and raw:
-            sd = raw[:10]
-        elif isinstance(raw, (date, datetime)):
-            sd = raw
-        else:
-            sd = ""
+    sd_raw = ln.get("sort_date")
+    if sd_raw is None:
+        sd_raw = ln.get("date")
+    sort_date = _coerce_statement_sort_date(sd_raw)
     doc_type = str(ln.get("doc_type") or "")
     try:
         doc_id = int(ln.get("doc_id") or 0)
     except (TypeError, ValueError):
         doc_id = 0
-    return (sd, doc_type, doc_id)
+    return (sort_date, doc_type, doc_id)
 
 
 AMOUNT_BASIS_TAX_INCLUSIVE = "tax_inclusive"

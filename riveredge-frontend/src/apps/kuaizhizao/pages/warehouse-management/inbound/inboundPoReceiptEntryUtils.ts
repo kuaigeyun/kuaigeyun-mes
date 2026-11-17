@@ -156,6 +156,7 @@ export function normalizePurchaseOrderItem(raw: Record<string, unknown>): Purcha
     material_code: String(raw.material_code ?? raw.materialCode ?? '').trim(),
     material_name: String(raw.material_name ?? raw.materialName ?? '').trim(),
     material_spec: String(raw.material_spec ?? raw.materialSpec ?? '').trim() || undefined,
+    material_model: String(raw.material_model ?? raw.materialModel ?? '').trim() || undefined,
     ordered_quantity: Number(raw.ordered_quantity ?? raw.orderedQuantity ?? 0),
     received_quantity: Number(raw.received_quantity ?? raw.receivedQuantity ?? 0),
     outstanding_quantity: Number(raw.outstanding_quantity ?? raw.outstandingQuantity ?? 0),
@@ -198,17 +199,43 @@ export function normalizePurchaseOrderDetail(detail: PurchaseOrder): PurchaseOrd
   };
 }
 
+export function resolveDocumentLineMaterialSpec(
+  line: Record<string, unknown>,
+  material?: Material,
+): string | undefined {
+  const fromLine = String(line.material_spec ?? line.materialSpec ?? '').trim();
+  if (fromLine) return fromLine;
+  const fromMat = String(material?.specification ?? '').trim();
+  return fromMat || undefined;
+}
+
+export function resolveDocumentLineMaterialModel(
+  line: Record<string, unknown>,
+  material?: Material,
+): string | undefined {
+  const fromLine = String(line.material_model ?? line.materialModel ?? '').trim();
+  if (fromLine) return fromLine;
+  const fromMat = String(material?.model ?? '').trim();
+  return fromMat || undefined;
+}
+
 export function enrichPurchaseOrderItemsMaterial(
   items: PurchaseOrderItem[],
   materialById: Map<string, Material>,
 ): PurchaseOrderItem[] {
   return items.map((it) => {
     const m = it.material_id ? materialById.get(String(it.material_id)) : undefined;
+    const lineRec = it as unknown as Record<string, unknown>;
     return {
       ...it,
       material_code: it.material_code || m?.mainCode || m?.code || '',
       material_name: it.material_name || m?.name || '',
       unit: it.unit || m?.baseUnit || it.unit,
+      material_spec:
+        it.material_spec != null && String(it.material_spec).trim()
+          ? it.material_spec
+          : resolveDocumentLineMaterialSpec(lineRec, m),
+      material_model: resolveDocumentLineMaterialModel(lineRec, m),
     };
   });
 }

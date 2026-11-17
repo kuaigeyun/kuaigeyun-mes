@@ -35,7 +35,6 @@ export type OutsourceOrderProgressHandlers = {
   release: (record: OutsourceOrderProgressRecord) => Promise<void>;
   revokeRelease: (record: OutsourceOrderProgressRecord) => Promise<void>;
   start: (record: OutsourceOrderProgressRecord) => Promise<void>;
-  processIssue: (record: OutsourceOrderProgressRecord) => Promise<void>;
   complete: (record: OutsourceOrderProgressRecord) => Promise<void>;
 };
 
@@ -92,20 +91,6 @@ export function useOutsourceOrderProgressHandlers(
     [afterSuccess, message, t],
   );
 
-  const processIssue = useCallback(
-    async (record: OutsourceOrderProgressRecord) => {
-      if (record.id == null) return;
-      try {
-        await outsourceOrderApi.processIssue(String(record.id));
-        const refreshed = await outsourceOrderApi.get(String(record.id));
-        afterSuccess(refreshed as OutsourceOrderProgressRecord, 'app.kuaizhizao.outsourceOrder.processIssueSuccess');
-      } catch (error) {
-        message.error(getApiErrorMessage(error, t('app.kuaizhizao.outsourceOrder.processIssueFailed')));
-      }
-    },
-    [afterSuccess, message, t],
-  );
-
   const complete = useCallback(
     async (record: OutsourceOrderProgressRecord) => {
       if (record.id == null) return;
@@ -119,7 +104,7 @@ export function useOutsourceOrderProgressHandlers(
     [afterSuccess, message, t],
   );
 
-  return { release, revokeRelease, start, processIssue, complete };
+  return { release, revokeRelease, start, complete };
 }
 
 type BuildProgressActionsArgs = {
@@ -129,13 +114,15 @@ type BuildProgressActionsArgs = {
   linkedDetail: LinkedDocumentDetailCtx;
   handlers: OutsourceOrderProgressHandlers;
   onOpenRegisterReceipt: (record: OutsourceOrderProgressRecord) => void;
+  onOpenProcessIssue: (record: OutsourceOrderProgressRecord) => void;
   layout: 'drawer' | 'row';
   closeDrawer?: () => void;
 };
 
 /** 每个后续动作单独一个节点，供操作列直出（禁止包在单组件 Fragment 里）。 */
 export function buildOutsourceOrderProgressActionNodes(args: BuildProgressActionsArgs): React.ReactNode[] {
-  const { record, t, navigate, linkedDetail, handlers, onOpenRegisterReceipt, layout, closeDrawer } = args;
+  const { record, t, navigate, linkedDetail, handlers, onOpenRegisterReceipt, onOpenProcessIssue, layout, closeDrawer } =
+    args;
   const flags = getOutsourceOrderProgressFlags(record as Record<string, unknown>);
   const isRow = layout === 'row';
   const primaryBtn = isRow ? { type: 'link' as const, size: 'small' as const } : { type: 'primary' as const };
@@ -199,7 +186,7 @@ export function buildOutsourceOrderProgressActionNodes(args: BuildProgressAction
         icon={isRow ? undefined : <PlayCircleOutlined />}
         onClick={(e) => {
           e.stopPropagation();
-          void handlers.processIssue(record);
+          onOpenProcessIssue(record);
         }}
       >
         {t('app.kuaizhizao.outsourceOrder.actionProcessIssue')}
@@ -411,6 +398,7 @@ export function OutsourceOrderProgressButtons(props: {
   linkedDetail: LinkedDocumentDetailCtx;
   handlers: OutsourceOrderProgressHandlers;
   onOpenRegisterReceipt: (record: OutsourceOrderProgressRecord) => void;
+  onOpenProcessIssue: (record: OutsourceOrderProgressRecord) => void;
   closeDrawer?: () => void;
 }) {
   const nodes = buildOutsourceOrderProgressActionNodes({ ...props, layout: 'drawer' });

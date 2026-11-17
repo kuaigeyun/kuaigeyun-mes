@@ -191,6 +191,7 @@ class SalesContractService(AppBaseService[SalesContract]):
         contract: SalesContract,
         all_items: List[SalesContractItem],
         gross_release_amt: Decimal,
+        amount_places: int = 2,
     ) -> Decimal:
         """按合同整单优惠比例分摊本次释放优惠（与下推销售订单一致）。"""
         full_goods = SalesContractService._contract_goods_total(all_items)
@@ -199,18 +200,25 @@ class SalesContractService(AppBaseService[SalesContract]):
             return Decimal("0")
         if gross_release_amt >= full_goods - Decimal("0.005"):
             return contract_discount
-        return quantize_business_amount(contract_discount * gross_release_amt / full_goods)
+        return quantize_business_amount(
+            contract_discount * gross_release_amt / full_goods,
+            amount_places,
+        )
 
     @staticmethod
     def _release_net_amount(
         contract: SalesContract,
         all_items: List[SalesContractItem],
         gross_release_amt: Decimal,
+        amount_places: int = 2,
     ) -> Decimal:
         discount = SalesContractService._allocate_release_discount(
-            contract, all_items, gross_release_amt
+            contract,
+            all_items,
+            gross_release_amt,
+            amount_places,
         )
-        return quantize_business_amount(gross_release_amt - discount)
+        return quantize_business_amount(gross_release_amt - discount, amount_places)
 
     @staticmethod
     def _contract_capability_context(
@@ -441,13 +449,14 @@ class SalesContractService(AppBaseService[SalesContract]):
     def _apply_header_discount(
         goods_incl: Decimal,
         discount_amount: Optional[Decimal],
+        amount_places: int = 2,
     ) -> tuple[Decimal, Decimal]:
         discount = Decimal(str(discount_amount or 0))
         if discount < Decimal("0"):
             raise ValidationError("整单优惠不能为负数")
         if discount > goods_incl:
             raise ValidationError("整单优惠不能大于价税合计")
-        net = quantize_business_amount(goods_incl - discount)
+        net = quantize_business_amount(goods_incl - discount, amount_places)
         return discount, net
 
     async def _refresh_contract_totals(
@@ -465,7 +474,14 @@ class SalesContractService(AppBaseService[SalesContract]):
             if discount_amount is not None
             else getattr(contract, "discount_amount", None) or Decimal("0")
         )
-        discount, net_amt = self._apply_header_discount(goods_incl, discount_val)
+        amount_places = await self.business_config_service.get_amount_decimal_places(
+            tenant_id
+        )
+        discount, net_amt = self._apply_header_discount(
+            goods_incl,
+            discount_val,
+            amount_places,
+        )
         await SalesContract.filter(id=contract_id).update(
             total_quantity=total_qty,
             total_amount=net_amt,
@@ -547,8 +563,13 @@ class SalesContractService(AppBaseService[SalesContract]):
                 "items": item_list,
             }
         )
+        amount_places = await self.business_config_service.get_amount_decimal_places(
+            tenant_id
+        )
         discount, net_amt = self._apply_header_discount(
-            goods_amt, getattr(data, "discount_amount", None)
+            goods_amt,
+            getattr(data, "discount_amount", None),
+            amount_places,
         )
         term_group_id, term_group_name, contract_terms = None, None, None
         contract_code = (data.contract_code or "").strip() if data.contract_code else ""
@@ -956,6 +977,9 @@ class SalesContractService(AppBaseService[SalesContract]):
                     data.discount_amount
                     if data.discount_amount is not None
                     else getattr(contract, "discount_amount", None),
+                    await self.business_config_service.get_amount_decimal_places(
+                        tenant_id
+                    ),
                 )
                 contract.total_quantity = total_qty
                 contract.total_amount = net_amt
@@ -1360,8 +1384,16 @@ class SalesContractService(AppBaseService[SalesContract]):
         all_items: Optional[List[SalesContractItem]] = None,
     ) -> None:
         rem_qty, rem_amt = self._remaining(contract)
+        amount_places = await self.business_config_service.get_amount_decimal_places(
+            contract.tenant_id
+        )
         net_order_amt = (
-            self._release_net_amount(contract, all_items, order_amt)
+            self._release_net_amount(
+                contract,
+                all_items,
+                order_amt,
+                amount_places,
+            )
             if all_items is not None
             else order_amt
         )
@@ -1515,8 +1547,16 @@ class SalesContractService(AppBaseService[SalesContract]):
         item_quantities: Optional[dict[int, Decimal]] = None,
         all_items: Optional[List[SalesContractItem]] = None,
     ) -> None:
+        amount_places = await self.business_config_service.get_amount_decimal_places(
+            contract.tenant_id
+        )
         net_order_amt = (
-            self._release_net_amount(contract, all_items, order_amt)
+            self._release_net_amount(
+                contract,
+                all_items,
+                order_amt,
+                amount_places,
+            )
             if all_items is not None
             else order_amt
         )
@@ -1977,7 +2017,15 @@ class SalesContractService(AppBaseService[SalesContract]):
             )
             for it, qty in plan
         ]
-        discount = self._allocate_release_discount(contract, all_items, order_amt)
+        amount_places = await self.business_config_service.get_amount_decimal_places(
+            tenant_id
+        )
+        discount = self._allocate_release_discount(
+            contract,
+            all_items,
+            order_amt,
+            amount_places,
+        )
         so_create = SalesOrderCreate(
             order_date=date.today(),
             delivery_date=delivery_date,

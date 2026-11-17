@@ -231,6 +231,20 @@ def test_offset_rejects_cross_purchase_order():
     assert message == "各采购订单下预付款抵扣合计须不少于同订单应付抵扣合计"
 
 
+def test_offset_allows_multi_prep_pool_same_payable_po():
+    """同应付订单：本分订单预付不足时，可用其它订单预付补足。"""
+    assert (
+        prepayment_offset_po_coverage_error(
+            prep_by_po={3: Decimal("50"), 2: Decimal("100")},
+            unlinked_prep=Decimal("0"),
+            payable_by_po={3: Decimal("150")},
+            unlinked_payable=Decimal("0"),
+            offset_total=Decimal("150"),
+        )
+        is None
+    )
+
+
 def test_offset_rejects_unlinked_prepayment_against_linked_payable():
     message = prepayment_offset_po_coverage_error(
         prep_by_po={},

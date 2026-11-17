@@ -68,6 +68,16 @@ def test_amount_framework_ok():
     assert amt == Decimal("50000")
 
 
+def test_header_discount_quantizes_with_explicit_amount_places():
+    discount, net = SalesContractService._apply_header_discount(
+        Decimal("100.005"),
+        Decimal("0"),
+        amount_places=2,
+    )
+    assert discount == Decimal("0")
+    assert net == Decimal("100.01")
+
+
 def test_quantity_framework_still_requires_items():
     svc = SalesContractService()
     with pytest.raises(ValidationError) as exc:
