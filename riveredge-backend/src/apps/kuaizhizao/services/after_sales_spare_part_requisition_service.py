@@ -336,10 +336,16 @@ class AfterSalesSparePartRequisitionService:
         if not items:
             raise ValidationError("申领单无明细，无法审核")
 
+        # 其他出库明细 schema 要求行级 warehouse_id；与申领头出库仓对齐写入，禁止缺字段落库
+        line_warehouse_id = int(row.warehouse_id)
+        line_warehouse_name = str(row.warehouse_name or "").strip() or None
         outbound_items: List[OtherOutboundItemCreate] = []
         for item in items:
             if item.material_id is None:
                 raise ValidationError(f"第 {item.line_no} 行缺少物料，无法审核")
+            qty = float(item.quantity or 0)
+            if qty <= 0:
+                raise ValidationError(f"第 {item.line_no} 行申领数量须大于 0")
             outbound_items.append(
                 OtherOutboundItemCreate(
                     material_id=int(item.material_id),
@@ -347,9 +353,11 @@ class AfterSalesSparePartRequisitionService:
                     material_name=str(item.material_name or ""),
                     material_spec=item.material_spec,
                     material_unit=str(item.material_unit or ""),
-                    outbound_quantity=float(item.quantity or 0),
+                    outbound_quantity=qty,
                     unit_price=0,
                     total_amount=0,
+                    warehouse_id=line_warehouse_id,
+                    warehouse_name=line_warehouse_name,
                 )
             )
 
@@ -369,8 +377,8 @@ class AfterSalesSparePartRequisitionService:
                     outbound_data=OtherOutboundCreate(
                         reason_type="其他",
                         reason_desc=f"售后备件申领 {row.requisition_code}",
-                        warehouse_id=int(row.warehouse_id),
-                        warehouse_name=str(row.warehouse_name or ""),
+                        warehouse_id=line_warehouse_id,
+                        warehouse_name=line_warehouse_name or "",
                         items=outbound_items,
                     ),
                     created_by=current_user.id,

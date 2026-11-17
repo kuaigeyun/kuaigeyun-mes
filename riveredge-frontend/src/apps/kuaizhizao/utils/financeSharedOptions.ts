@@ -7,6 +7,7 @@ import type { TFunction } from 'i18next';
 /** 按采购付款常用程度排序（银行转账默认；「其他」垫底） */
 const PAYMENT_METHOD_I18N: Record<string, string> = {
   银行转账: 'app.kuaicaiwu.financeUi.paymentMethod.bankTransfer',
+  银行承兑: 'app.kuaicaiwu.financeUi.paymentMethod.bankAcceptance',
   预付抵扣: 'app.kuaicaiwu.financeUi.paymentMethod.prepaymentOffset',
   票据: 'app.kuaicaiwu.financeUi.paymentMethod.note',
   现金: 'app.kuaicaiwu.financeUi.paymentMethod.cash',
@@ -30,6 +31,7 @@ export function formatPaymentMethod(value: string | null | undefined, t: TFuncti
 
 /** 与后端收款/付款单 payment_method 存值一致 */
 export const BANK_TRANSFER_PAYMENT_METHOD = '银行转账';
+export const BANK_ACCEPTANCE_PAYMENT_METHOD = '银行承兑';
 export const CASH_PAYMENT_METHOD = '现金';
 /** 收/付款方式「票据」：关联应收/应付票据台账（票种在台账内区分） */
 export const NOTE_PAYMENT_METHOD = '票据';

@@ -131,7 +131,7 @@ def _filter_scope_sections(
             icon_group = (entry.get("icon_group") or "").strip()
             if icon_group:
                 item["icon_group"] = icon_group
-            if entry.get("solo_row"):
+            if entry.get("solo_row") and (entry.get("key") or "").strip() != "today-tasks":
                 item["solo_row"] = True
             badge_keys = _entry_badge_keys(entry)
             if badge_keys:

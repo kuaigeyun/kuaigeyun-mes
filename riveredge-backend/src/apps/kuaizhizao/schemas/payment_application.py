@@ -6,7 +6,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 from core.schemas.base import BaseSchema, UuidStrCoerceMixin
 
@@ -82,7 +82,7 @@ class PaymentApplicationCreate(BaseModel):
     supplier_account_name: Optional[str] = Field(None, alias="supplierAccountName")
     supplier_bank_name: Optional[str] = Field(None, alias="supplierBankName")
     supplier_bank_account: Optional[str] = Field(None, alias="supplierBankAccount")
-    payment_reason: Optional[str] = Field(None, alias="paymentReason")
+    payment_reason: str = Field(..., min_length=1, alias="paymentReason")
     payment_method: Optional[str] = Field(None, alias="paymentMethod")
     advance_payee_id: Optional[int] = Field(None, alias="advancePayeeId")
     advance_payee_name: Optional[str] = Field(None, alias="advancePayeeName")
@@ -96,6 +96,13 @@ class PaymentApplicationCreate(BaseModel):
     )
     attachments: Optional[List[dict]] = None
     items: List[PaymentApplicationLineCreate] = Field(..., min_length=1)
+
+    @field_validator("payment_reason", mode="before")
+    @classmethod
+    def validate_payment_reason(cls, value):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("请填写付款事由")
+        return value.strip()
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -125,6 +132,13 @@ class PaymentApplicationUpdate(BaseModel):
     )
     attachments: Optional[List[dict]] = None
     items: Optional[List[PaymentApplicationLineCreate]] = None
+
+    @field_validator("payment_reason", mode="before")
+    @classmethod
+    def validate_payment_reason(cls, value):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("请填写付款事由")
+        return value.strip()
 
     model_config = ConfigDict(populate_by_name=True)
 

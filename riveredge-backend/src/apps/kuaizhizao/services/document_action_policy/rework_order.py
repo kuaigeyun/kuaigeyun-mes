@@ -153,7 +153,10 @@ def derive_rework_order_capabilities(
             withdraw_submit_allowed,
             None if withdraw_submit_allowed else "rework_order.withdraw_submit.not_allowed",
         )
-        approve_allowed = is_draft and _review_pending(review) and not review_committed
+        # 会签链运行中 review 常为已提交；节点待审时仍须允许审批人操作
+        approve_allowed = is_draft and _review_pending(review) and (
+            is_multi_signoff or not review_committed
+        )
         approve_cap = _cap(
             approve_allowed,
             None if approve_allowed else "rework_order.approve.not_pending",

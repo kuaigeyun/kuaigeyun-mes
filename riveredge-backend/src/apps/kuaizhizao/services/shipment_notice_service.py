@@ -584,9 +584,18 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                 )
                 dump = item_data.model_dump(
                     exclude_unset=True,
-                    exclude={"notice_quantity", "unit_price", "total_amount"},
+                    exclude={
+                        "notice_quantity",
+                        "unit_price",
+                        "total_amount",
+                        # 下方显式写入，避免与 **dump 关键字重复
+                        "material_spec",
+                        "partner_material_code",
+                        "partner_material_name",
+                        "material_model",
+                    },
                 )
-                spec = row.get("material_spec") or dump.get("material_spec")
+                spec = row.get("material_spec") or getattr(item_data, "material_spec", None)
                 await ShipmentNoticeItem.create(
                     tenant_id=tenant_id,
                     notice_id=notice.id,
@@ -1428,6 +1437,19 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                 ),
             )
             delivery_items = []
+            from apps.master_data.models.material import Material
+            from apps.kuaizhizao.utils.material_dual_quantity_utils import is_floating_line_unit
+
+            material_ids = {
+                int(getattr(item, "material_id", 0) or 0)
+                for item, _qty in group_items
+                if int(getattr(item, "material_id", 0) or 0) > 0
+            }
+            material_by_id: Dict[int, Any] = {}
+            if material_ids:
+                for mat in await Material.filter(tenant_id=tenant_id, id__in=list(material_ids)):
+                    material_by_id[int(mat.id)] = mat
+
             for item, qty in group_items:
                 unit_price = getattr(item, "unit_price", None)
                 so_item_id = getattr(item, "sales_order_item_id", None)
@@ -1440,6 +1462,23 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                     sales_order_item=so_item,
                     price_type=price_type,
                 )
+                material_unit = str(getattr(item, "material_unit", None) or "").strip() or None
+                aux_quantity = getattr(item, "aux_quantity", None)
+                aux_unit = getattr(item, "aux_unit", None)
+                unit_conversion_rate = getattr(item, "unit_conversion_rate", None)
+                mid = int(getattr(item, "material_id", 0) or 0)
+                mat = material_by_id.get(mid)
+                # 通知下推出库：行单位若是无固定换算副单位且未带副数量/换算率，回落主单位，避免确认出库被卡
+                if (
+                    mat is not None
+                    and material_unit
+                    and is_floating_line_unit(mat, material_unit)
+                    and aux_quantity is None
+                    and unit_conversion_rate is None
+                ):
+                    base_unit = str(getattr(mat, "base_unit", None) or "").strip()
+                    if base_unit:
+                        material_unit = base_unit
                 delivery_items.append(
                     SalesDeliveryItemCreate(
                         sales_order_item_id=int(so_item_id) if so_item_id else None,
@@ -1448,16 +1487,21 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                         material_code=item.material_code,
                         material_name=item.material_name,
                         material_spec=getattr(item, "material_spec", None),
-                        material_unit=item.material_unit,
+                        material_unit=material_unit or item.material_unit,
                         delivery_quantity=float(qty),
                         unit_price=float(unit_price) if unit_price is not None else 0.0,
-                        tax_rate=float(line_tax) if float(line_tax or 0) > 0 else None,
+                        tax_rate=float(line_tax or 0),
                         total_amount=float(total_amount) if total_amount is not None else 0.0,
                         is_gift=bool(getattr(item, "is_gift", False)),
                         gift_ref_unit_price=(
                             float(item.gift_ref_unit_price)
                             if getattr(item, "gift_ref_unit_price", None) is not None
                             else None
+                        ),
+                        aux_quantity=float(aux_quantity) if aux_quantity is not None else None,
+                        aux_unit=aux_unit,
+                        unit_conversion_rate=(
+                            float(unit_conversion_rate) if unit_conversion_rate is not None else None
                         ),
                         notes=getattr(item, "notes", None),
                     )
@@ -1526,7 +1570,6 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
             user_id=notified_by,
         )
         updated = await ShipmentNotice.get(tenant_id=tenant_id, id=notice_id)
-        from apps.kuaizhizao.models.sales_order import SalesOrder
         from apps.kuaizhizao.services.kuaizhizao_business_notification import (
             ACTION_CONFIRMED,
             DOC_SHIPMENT_NOTICE,

@@ -1015,7 +1015,7 @@ class PurchaseInvoiceService(AppBaseService[PurchaseInvoice]):
             raise NotFoundError(f"采购发票不存在: {invoice_id}")
 
         status = str(invoice.status or "").strip()
-        if status in ("已审核", "已作废", "已红冲"):
+        if status in ("已审核", "已开票", "已作废", "已红冲"):
             raise BusinessLogicError("已审核、已作废或已红冲的发票不能删除（保留审计轨迹）")
         review = str(invoice.review_status or "").strip()
         if review not in {"", "草稿", "draft", "驳回", "rejected", "已驳回"}:
@@ -1145,7 +1145,7 @@ class PurchaseInvoiceService(AppBaseService[PurchaseInvoice]):
                     raise BusinessLogicError(f"发票审核状态不是待审核，当前: {invoice.review_status!r}")
                 approver_name = await self.get_user_name(approved_by)
                 review_status = "驳回" if rejection_reason else "已审核"
-                status = "已驳回" if rejection_reason else "已审核"
+                status = "已驳回" if rejection_reason else "已开票"
 
                 await PurchaseInvoice.filter(tenant_id=tenant_id, id=invoice_id).update(
                     reviewer_id=approved_by,
@@ -1219,7 +1219,7 @@ class PurchaseInvoiceService(AppBaseService[PurchaseInvoice]):
         status_text = str(invoice.status or "").strip()
         if status_text in ("已作废", "已红冲"):
             raise BusinessLogicError("已作废或已红冲的发票不可提交")
-        if status_text == "已审核":
+        if status_text in ("已审核", "已开票"):
             raise BusinessLogicError("已审核发票不可再提交")
         raw = str(invoice.review_status or "").strip()
         if raw == "SUBMITTED":

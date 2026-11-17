@@ -9,6 +9,56 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'funide-oa-rework-signoff-node-approval-r01',
+    date: '2026-11-18',
+    type: 'feature',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-node-approval-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-node-approval-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-workbench-selectors-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-selectors-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-selectors-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-workbench-scrollbar-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-scrollbar-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-scrollbar-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-signoff-whiteboard-labels-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-whiteboard-labels-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-whiteboard-labels-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-workbench-chain-v2-r01',
+    date: '2026-11-18',
+    type: 'major',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-chain-v2-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-chain-v2-r01.description',
+  },
+  {
     id: 'haoligo-finance-payment-invoice-exclusive-r01',
     date: '2026-11-14',
     type: 'fix',

@@ -273,6 +273,18 @@ async def release_rework_order(
 
     links = ctx["links"]
     if not links:
+        start_id = rework_order.start_work_order_operation_id
+        if start_id and rework_order.original_work_order_id:
+            await sync_route_on_create(
+                tenant_id,
+                int(rework_order.id),
+                routing_mode=str(rework_order.routing_mode or ROUTING_MODE_DYNAMIC),
+                start_work_order_operation_id=int(start_id),
+                predefined_operation_ids=None,
+                quantity=_dec(rework_order.quantity),
+            )
+            links = await load_operation_links(tenant_id, rework_order.id)
+    if not links:
         raise BusinessLogicError(CAPABILITY_REASON_MESSAGES["rework_order.release.no_route"])
 
     start_link = links[0]

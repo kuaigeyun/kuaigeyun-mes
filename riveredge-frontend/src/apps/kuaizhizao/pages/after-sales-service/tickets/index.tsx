@@ -23,7 +23,7 @@ import { useTranslation } from 'react-i18next';
 import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { DetailDrawerActions, ListPageTemplate } from '../../../../../components/layout-templates';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
-import { rowActionKind } from '../../../../../components/uni-action';
+import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
@@ -346,11 +346,6 @@ const AfterSalesTicketsPage: React.FC = () => {
     [permDeniedTitle, perms.canUpdate, salesReturnPerms.canCreate, t],
   );
 
-  const canPushSalesReturn = useCallback(
-    (record: AfterSalesTicket) => !pushSalesReturnDisabledReason(record),
-    [pushSalesReturnDisabledReason],
-  );
-
   const pushRepairDisabledReason = useCallback(
     (record: AfterSalesTicket | null | undefined): string | undefined => {
       if (!record) return undefined;
@@ -376,19 +371,19 @@ const AfterSalesTicketsPage: React.FC = () => {
 
   const executePushRepair = useCallback(async (record: AfterSalesTicket) => {
     try {
-            const res = await afterSalesTicketApi.pushToRepairOrder(record.id);
-            message.success(
-              res?.repair_order_code
-                ? `${t('app.kuaizhizao.afterSalesTicket.pushRepairSuccess')}：${res.repair_order_code}`
-                : t('app.kuaizhizao.afterSalesTicket.pushRepairSuccess'),
-            );
-            reloadTable();
-            refreshOpenDetail();
-          } catch (e: any) {
-            message.error(e?.message || t('app.kuaizhizao.afterSalesTicket.pushRepairFailed'));
-            throw e;
-          }
-  }, [message, pushRepairDisabledReason, refreshOpenDetail, t]);
+      const res = await afterSalesTicketApi.pushToRepairOrder(record.id);
+      message.success(
+        res?.repair_order_code
+          ? `${t('app.kuaizhizao.afterSalesTicket.pushRepairSuccess')}：${res.repair_order_code}`
+          : t('app.kuaizhizao.afterSalesTicket.pushRepairSuccess'),
+      );
+      reloadTable();
+      refreshOpenDetail();
+    } catch (e: any) {
+      message.error(e?.message || t('app.kuaizhizao.afterSalesTicket.pushRepairFailed'));
+      throw e;
+    }
+  }, [message, refreshOpenDetail, t]);
 
   const handlePushRepair = useCallback(
     (record: AfterSalesTicket) => {
@@ -1078,6 +1073,7 @@ const AfterSalesTicketsPage: React.FC = () => {
         key: 'action',
         fixed: 'right',
         hideInSearch: true,
+        valueType: 'option',
         render: (_, record) => {
           const parts: React.ReactNode[] = [
             <Button {...rowActionKind('read')} key="d" onClick={() => handleDetail(record.id)} />,
@@ -1085,6 +1081,78 @@ const AfterSalesTicketsPage: React.FC = () => {
           if (perms.canUpdate && record.status !== '已关闭') {
             parts.push(
               <Button {...rowActionKind('update')} key="e" onClick={() => void openEdit(record)} />,
+            );
+          }
+          const repairBlocked = pushRepairDisabledReason(record);
+          if (!repairBlocked) {
+            parts.push(
+              <ActionConfirmPopconfirm
+                key="push-repair"
+                title={t('app.kuaizhizao.afterSalesTicket.actionPushRepairOrder')}
+                description={t('app.kuaizhizao.afterSalesTicket.pushRepairConfirm', {
+                  code: record.ticket_code,
+                })}
+                onConfirm={() => executePushRepair(record)}
+              >
+                <Button
+                  {...rowActionKind('execute')}
+                  {...rowActionLabelKeep()}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {t('app.kuaizhizao.afterSalesTicket.actionPushRepairOrder')}
+                </Button>
+              </ActionConfirmPopconfirm>,
+            );
+          }
+          const returnBlocked = pushSalesReturnDisabledReason(record);
+          if (!returnBlocked) {
+            parts.push(
+              <Button
+                key="push-sales-return"
+                {...rowActionKind('execute')}
+                {...rowActionLabelKeep()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void openPushSalesReturn(record);
+                }}
+              >
+                {t('app.kuaizhizao.afterSalesTicket.actionPushSalesReturn')}
+              </Button>,
+            );
+          }
+          const visitBlocked = pushReturnVisitDisabledReason(record);
+          if (!visitBlocked) {
+            parts.push(
+              <ActionConfirmPopconfirm
+                key="push-return-visit"
+                title={t('app.kuaizhizao.afterSalesTicket.actionPushReturnVisit')}
+                description={t('app.kuaizhizao.afterSalesTicket.pushVisitConfirm', {
+                  code: record.ticket_code,
+                })}
+                onConfirm={async () => {
+                  try {
+                    const res = await afterSalesTicketApi.pushToReturnVisit(record.id);
+                    message.success(
+                      res?.visit_code
+                        ? `${t('app.kuaizhizao.afterSalesTicket.pushVisitSuccess')}：${res.visit_code}`
+                        : t('app.kuaizhizao.afterSalesTicket.pushVisitSuccess'),
+                    );
+                    reloadTable();
+                    refreshOpenDetail();
+                  } catch (e: any) {
+                    message.error(e?.message || t('app.kuaizhizao.afterSalesTicket.pushVisitFailed'));
+                    throw e;
+                  }
+                }}
+              >
+                <Button
+                  {...rowActionKind('execute')}
+                  {...rowActionLabelKeep()}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {t('app.kuaizhizao.afterSalesTicket.actionPushReturnVisit')}
+                </Button>
+              </ActionConfirmPopconfirm>,
             );
           }
           if (perms.canAction?.('close') && record.status !== '已关闭') {
@@ -1107,7 +1175,7 @@ const AfterSalesTicketsPage: React.FC = () => {
     <>
       <ListPageTemplate style={{ padding: 0 }}>
         <UniTable<AfterSalesTicket>
-          columnPersistenceId="apps.kuaizhizao.pages.after-sales-service.tickets.v8-cf"
+          columnPersistenceId="apps.kuaizhizao.pages.after-sales-service.tickets.v9-row-push"
           onTableDataChange={(rows) => {
             setTableTickets(rows);
           }}
@@ -1247,24 +1315,67 @@ const AfterSalesTicketsPage: React.FC = () => {
               },
               {
                 key: 'push-repair',
-                visible: Boolean(
-                  detailRecord &&
-                    detailRecord.request_type === '维修' &&
-                    detailRecord.status !== '已关闭',
-                ),
+                visible: Boolean(detailRecord && !pushRepairDisabledReason(detailRecord)),
                 render: () => (
-                  <ActionConfirmPopconfirm title={t('app.kuaizhizao.afterSalesTicket.actionPushRepairOrder')} description={t('app.kuaizhizao.afterSalesTicket.pushRepairConfirm', {
-          code: record.ticket_code,
-        })} onConfirm={() => executePushRepair(detailRecord!)}>
-              <Button
-                    icon={<ToolOutlined />}
-                    disabled={Boolean(pushRepairDisabledReason(detailRecord))}
-                    title={pushRepairDisabledReason(detailRecord)}
-                    onClick={(e) => e.stopPropagation()}
+                  <ActionConfirmPopconfirm
+                    title={t('app.kuaizhizao.afterSalesTicket.actionPushRepairOrder')}
+                    description={t('app.kuaizhizao.afterSalesTicket.pushRepairConfirm', {
+                      code: detailRecord?.ticket_code,
+                    })}
+                    onConfirm={() => executePushRepair(detailRecord!)}
                   >
-                    {t('app.kuaizhizao.afterSalesTicket.actionPushRepairOrder')}
+                    <Button
+                      icon={<ToolOutlined />}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {t('app.kuaizhizao.afterSalesTicket.actionPushRepairOrder')}
+                    </Button>
+                  </ActionConfirmPopconfirm>
+                ),
+              },
+              {
+                key: 'push-sales-return',
+                visible: Boolean(detailRecord && !pushSalesReturnDisabledReason(detailRecord)),
+                render: () => (
+                  <Button
+                    icon={<ExportOutlined />}
+                    onClick={() => void openPushSalesReturn(detailRecord!)}
+                  >
+                    {t('app.kuaizhizao.afterSalesTicket.actionPushSalesReturn')}
                   </Button>
-            </ActionConfirmPopconfirm>
+                ),
+              },
+              {
+                key: 'push-return-visit',
+                visible: Boolean(detailRecord && !pushReturnVisitDisabledReason(detailRecord)),
+                render: () => (
+                  <ActionConfirmPopconfirm
+                    title={t('app.kuaizhizao.afterSalesTicket.actionPushReturnVisit')}
+                    description={t('app.kuaizhizao.afterSalesTicket.pushVisitConfirm', {
+                      code: detailRecord?.ticket_code,
+                    })}
+                    onConfirm={async () => {
+                      try {
+                        const res = await afterSalesTicketApi.pushToReturnVisit(detailRecord!.id);
+                        message.success(
+                          res?.visit_code
+                            ? `${t('app.kuaizhizao.afterSalesTicket.pushVisitSuccess')}：${res.visit_code}`
+                            : t('app.kuaizhizao.afterSalesTicket.pushVisitSuccess'),
+                        );
+                        reloadTable();
+                        refreshOpenDetail();
+                      } catch (e: any) {
+                        message.error(
+                          e?.message || t('app.kuaizhizao.afterSalesTicket.pushVisitFailed'),
+                        );
+                        throw e;
+                      }
+                    }}
+                  >
+                    <Button onClick={(e) => e.stopPropagation()}>
+                      {t('app.kuaizhizao.afterSalesTicket.actionPushReturnVisit')}
+                    </Button>
+                  </ActionConfirmPopconfirm>
                 ),
               },
               {
@@ -1300,17 +1411,6 @@ const AfterSalesTicketsPage: React.FC = () => {
               },
             ]}
           />
-        }
-        footer={
-          detailRecord && canPushSalesReturn(detailRecord) ? (
-            <Button
-              type="primary"
-              icon={<ExportOutlined />}
-              onClick={() => void openPushSalesReturn(detailRecord)}
-            >
-              {t('app.kuaizhizao.afterSalesTicket.actionPushSalesReturn')}
-            </Button>
-          ) : undefined
         }
       />
 

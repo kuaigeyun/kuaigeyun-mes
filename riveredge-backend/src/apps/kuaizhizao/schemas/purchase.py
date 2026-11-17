@@ -303,10 +303,10 @@ class PurchaseOrderItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     )
     total_price: Decimal = Field(..., ge=0, description="总价")
     tax_rate: Decimal = Field(
-        default=Decimal(0),
+        ...,
         ge=0,
         le=100,
-        description="税率（%，行级；与销售订单行一致）",
+        description="税率（%，行级必填；与销售订单行一致）",
     )
     price_settlement_status: Optional[str] = Field(None, max_length=20, description="定价状态")
     provisional_unit_price: Optional[Decimal] = Field(None, ge=0, description="暂估参考单价")

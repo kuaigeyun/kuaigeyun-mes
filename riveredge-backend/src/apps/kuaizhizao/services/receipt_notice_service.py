@@ -1053,6 +1053,7 @@ class ReceiptNoticeService(AppBaseService[ReceiptNotice]):
                 material_unit=str(ni.material_unit or "件"),
                 receipt_quantity=float(qty),
                 unit_price=float(unit_p),
+                tax_rate=float(getattr(po_item, "tax_rate", 0) or 0),
                 total_amount=float(total_amt),
                 qualified_quantity=float(qty),
                 unqualified_quantity=0.0,

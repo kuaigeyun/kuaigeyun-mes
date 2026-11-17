@@ -1233,6 +1233,7 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                         material_unit=material_unit or inspection.material_unit,
                         receipt_quantity=qty,
                         unit_price=0,
+                        tax_rate=0,
                         total_amount=0,
                         qualified_quantity=qty,
                         unqualified_quantity=0,

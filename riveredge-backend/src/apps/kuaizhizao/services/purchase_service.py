@@ -3776,6 +3776,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 material_unit=snapshot["material_unit"],
                 receipt_quantity=receipt_quantity,
                 unit_price=item.unit_price,
+                tax_rate=float(getattr(item, "tax_rate", 0) or 0),
                 total_amount=line_total_qty_unit_price(receipt_quantity, item.unit_price),
                 qualified_quantity=receipt_quantity,  # 默认全部合格，后续可通过检验调整
                 unqualified_quantity=Decimal('0'),  # 默认无不合格数量

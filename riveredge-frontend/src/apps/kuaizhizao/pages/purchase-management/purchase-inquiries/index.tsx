@@ -2304,6 +2304,12 @@ const PurchaseInquiriesPage: React.FC = () => {
             name="tax_rate_percent"
             label={t('app.kuaizhizao.purchaseInquiry.taxRate')}
             options={taxRatePercentOptions}
+            rules={[
+              {
+                required: true,
+                message: t('app.kuaizhizao.warehouseInbound.field.taxRateRequired'),
+              },
+            ]}
           />
         </Col>
       </Row>

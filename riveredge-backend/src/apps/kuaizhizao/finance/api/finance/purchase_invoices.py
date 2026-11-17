@@ -596,7 +596,7 @@ async def update_purchase_invoice(
         raise _http_exception_with_trace(
             400, "已作废或已红冲的发票不能修改", "/purchase-invoices/{id}", tenant_id
         )
-    if status_text == "已审核":
+    if status_text in ("已审核", "已开票"):
         extra = set(provided) - {"invoice_number", "attachments"}
         if extra:
             raise _http_exception_with_trace(

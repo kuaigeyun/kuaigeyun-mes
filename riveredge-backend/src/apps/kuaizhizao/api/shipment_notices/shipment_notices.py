@@ -77,11 +77,13 @@ async def create_shipment_notice(
         )
     except BusinessLogicError as e:
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except ValidationError as e:
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
-        logger.error("创建发货通知单失败: %s", e)
+        logger.exception("创建发货通知单失败: {}", e)
         raise HTTPException(
             status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="创建发货通知单失败",
+            detail=f"创建发货通知单失败: {e}",
         )
 
 

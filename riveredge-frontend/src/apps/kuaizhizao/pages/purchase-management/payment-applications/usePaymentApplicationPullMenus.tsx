@@ -553,15 +553,9 @@ export function usePaymentApplicationPullMenus({ onCreated, onOpenPayablePull }:
           actionKey: 'payment_application.pull_from_partner_statement',
           onClick: pullFromStatementQuery.openModal,
         },
-        {
-          key: 'pull-from-other-expense',
-          actionKey: 'payment_application.pull_from_other_expense',
-          onClick: pullFromExpenseQuery.openModal,
-        },
       ]),
     [
       onOpenPayablePull,
-      pullFromExpenseQuery.openModal,
       pullFromPoQuery.openModal,
       pullFromReceiptQuery.openModal,
       pullFromStatementQuery.openModal,

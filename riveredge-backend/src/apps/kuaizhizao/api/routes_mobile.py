@@ -11,6 +11,7 @@ from apps.kuaizhizao.models.equipment_fault import EquipmentFault
 from apps.kuaizhizao.models.maintenance_reminder import MaintenanceReminder
 from apps.kuaizhizao.services.mobile_home_service import (
     fetch_mobile_home_bootstrap,
+    list_mobile_completed_kuaizhizao_approvals,
     list_mobile_pending_kuaizhizao_approvals,
 )
 from core.schemas.approval_instance import ApprovalInstanceResponse
@@ -103,6 +104,26 @@ async def get_mobile_pending_approvals(
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[ApprovalInstanceResponse]:
     rows = await list_mobile_pending_kuaizhizao_approvals(
+        tenant_id=tenant_id,
+        user_id=user.id,
+        skip=skip,
+        limit=limit,
+    )
+    return [ApprovalInstanceResponse.model_validate(row) for row in rows]
+
+
+@router.get(
+    "/completed-approvals",
+    response_model=list[ApprovalInstanceResponse],
+    summary="手机我已审批（快制造）",
+)
+async def get_mobile_completed_approvals(
+    tenant_id: Annotated[int, Depends(get_current_tenant)],
+    user: Annotated[User, Depends(get_current_user)],
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> list[ApprovalInstanceResponse]:
+    rows = await list_mobile_completed_kuaizhizao_approvals(
         tenant_id=tenant_id,
         user_id=user.id,
         skip=skip,

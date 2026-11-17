@@ -532,6 +532,7 @@ class InstallExecutionService:
         limit: int = 50,
         customer_id: Optional[int] = None,
         status: Optional[str] = None,
+        exclude_closed: bool = False,
         keyword: Optional[str] = None,
         sales_order_code: Optional[str] = None,
         order_by: Optional[str] = None,
@@ -543,6 +544,8 @@ class InstallExecutionService:
             qs = qs.filter(customer_id=customer_id)
         if status:
             qs = qs.filter(status=status.strip())
+        elif exclude_closed:
+            qs = qs.exclude(status="已关闭")
         if sales_order_code:
             qs = qs.filter(sales_order_code__icontains=sales_order_code.strip())
         if keyword:

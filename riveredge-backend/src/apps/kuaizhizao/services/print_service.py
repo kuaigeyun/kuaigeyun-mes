@@ -1300,7 +1300,9 @@ class DocumentPrintService:
         """获取单据数据"""
         loc = i18n or await PrintLocalization.for_tenant(tenant_id)
         if document_type == "work_order":
-            document = await WorkOrder.get_or_none(tenant_id=tenant_id, id=document_id)
+            document = await WorkOrder.get_or_none(
+                tenant_id=tenant_id, id=document_id, deleted_at__isnull=True
+            )
             if not document:
                 raise NotFoundError(f"工单不存在: {document_id}")
             return self._finalize_print_context(
@@ -1705,11 +1707,31 @@ class DocumentPrintService:
             "created_at": i18n.format_datetime(order.created_at),
         }
 
-    async def _format_work_order_data(self, work_order: WorkOrder, i18n: PrintLocalization) -> Dict[str, Any]:
-        """格式化工单数据，包含工序列表"""
-        operations = await WorkOrderOperation.filter(
+    async def _work_order_print_operations(self, work_order: WorkOrder) -> list:
+        """工单打印工序：主单无工序时汇总拆分子工单工序（主单 status=split 时主单工序已归档）。"""
+        ops_rows = await WorkOrderOperation.filter(
             work_order_id=work_order.id, deleted_at__isnull=True
         ).order_by("sequence")
+        if ops_rows:
+            return list(ops_rows)
+        if (work_order.status or "") != "split" or work_order.id is None:
+            return []
+        children = await WorkOrder.filter(
+            tenant_id=work_order.tenant_id,
+            parent_work_order_id=int(work_order.id),
+            deleted_at__isnull=True,
+        ).order_by("code")
+        merged: list = []
+        for child in children:
+            child_ops = await WorkOrderOperation.filter(
+                work_order_id=child.id, deleted_at__isnull=True
+            ).order_by("sequence")
+            merged.extend(child_ops)
+        return merged
+
+    async def _format_work_order_data(self, work_order: WorkOrder, i18n: PrintLocalization) -> Dict[str, Any]:
+        """格式化工单数据，包含工序列表"""
+        operations = await self._work_order_print_operations(work_order)
 
         data: Dict[str, Any] = {
             "document_type": "work_order",
@@ -1739,9 +1761,14 @@ class DocumentPrintService:
 
         ops_list = []
         for op in operations:
+            op_name = op.operation_name
+            if (work_order.status or "") == "split" and op.work_order_id != work_order.id:
+                wo_code = getattr(op, "work_order_code", None) or ""
+                if wo_code:
+                    op_name = f"[{wo_code}] {op_name}"
             ops_list.append({
                 "operation_code": op.operation_code,
-                "operation_name": op.operation_name,
+                "operation_name": op_name,
                 "sequence": op.sequence,
                 "status": i18n.operation_status(op.status),
                 "status_code": op.status,

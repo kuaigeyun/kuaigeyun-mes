@@ -32,6 +32,7 @@ export type PartnerSupplierPayeeFormFieldsProps = {
   labelBankAccount?: string;
   /** 宿主 resource，用于按 id 解析供应商 uuid 并拉收款账户 */
   hostResource?: string;
+  required?: boolean;
 };
 
 const DEFAULT_ALLOWED_COUNTERPARTY_KINDS: readonly string[] = ['supplier'];
@@ -52,6 +53,7 @@ export function PartnerSupplierPayeeFormFields({
   labelAccountNeedSupplier,
   labelAccountDefaultMark,
   hostResource = DEFAULT_PAYEE_HOST_RESOURCE,
+  required = false,
 }: PartnerSupplierPayeeFormFieldsProps) {
   const form = Form.useFormInstance();
   const allowedKindsKey = useMemo(
@@ -176,8 +178,24 @@ export function PartnerSupplierPayeeFormFields({
     <>
       <ProFormText name={accountNameField} hidden />
       <ProFormText name={bankNameField} hidden />
-      <ProFormText name={bankAccountField} hidden />
-      <Form.Item label={labelAccountPick}>
+      <Form.Item
+        name={bankAccountField}
+        label={labelAccountPick}
+        required={required}
+        getValueProps={() => ({ value: matchedIndex >= 0 ? matchedIndex : undefined })}
+        getValueFromEvent={(value) =>
+          value == null ? undefined : accounts[Number(value)]?.bankAccount || undefined
+        }
+        rules={required ? [{
+          validator: async () => {
+            if (![accountNameField, bankNameField, bankAccountField].every(
+              (field) => String(form.getFieldValue(field) ?? '').trim(),
+            )) {
+              throw new Error(labelAccountPickPlaceholder);
+            }
+          },
+        }] : undefined}
+      >
         <UniDropdown
           allowClear
           showSearch

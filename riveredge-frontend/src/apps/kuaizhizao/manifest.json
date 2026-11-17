@@ -4685,6 +4685,126 @@
       "business_type": "multi_signoff"
     },
     {
+      "node_key": "rework_signoff_rd",
+      "entity_type": "rework_order",
+      "resource": "kuaizhizao:rework-order",
+      "name": "返工会签-研发差异",
+      "template": "simple",
+      "config_category": "production",
+      "config_section": "返工会签节点",
+      "business_type": "signoff_node_rd"
+    },
+    {
+      "node_key": "rework_signoff_quality",
+      "entity_type": "rework_order",
+      "resource": "kuaizhizao:rework-order",
+      "name": "返工会签-返工需求提出",
+      "template": "simple",
+      "config_category": "production",
+      "config_section": "返工会签节点",
+      "business_type": "signoff_node_quality"
+    },
+    {
+      "node_key": "rework_signoff_ie_engineering",
+      "entity_type": "rework_order",
+      "resource": "kuaizhizao:rework-order",
+      "name": "返工会签-返工排位策划",
+      "template": "simple",
+      "config_category": "production",
+      "config_section": "返工会签节点",
+      "business_type": "signoff_node_ie_engineering"
+    },
+    {
+      "node_key": "rework_signoff_position_review",
+      "entity_type": "rework_order",
+      "resource": "kuaizhizao:rework-order",
+      "name": "返工会签-返工排位审核",
+      "template": "sme",
+      "config_category": "production",
+      "config_section": "返工会签节点",
+      "business_type": "signoff_node_position_review"
+    },
+    {
+      "node_key": "rework_signoff_purchasing",
+      "entity_type": "rework_order",
+      "resource": "kuaizhizao:rework-order",
+      "name": "返工会签-材料采购",
+      "template": "simple",
+      "config_category": "production",
+      "config_section": "返工会签节点",
+      "business_type": "signoff_node_purchasing"
+    },
+    {
+      "node_key": "rework_signoff_leader",
+      "entity_type": "rework_order",
+      "resource": "kuaizhizao:rework-order",
+      "name": "返工会签-审核批准",
+      "template": "simple",
+      "config_category": "production",
+      "config_section": "返工会签节点",
+      "business_type": "signoff_node_leader"
+    },
+    {
+      "node_key": "rework_signoff_planning",
+      "entity_type": "rework_order",
+      "resource": "kuaizhizao:rework-order",
+      "name": "返工会签-计划排产",
+      "template": "simple",
+      "config_category": "production",
+      "config_section": "返工会签节点",
+      "business_type": "signoff_node_planning"
+    },
+    {
+      "node_key": "rework_signoff_rework_exec",
+      "entity_type": "rework_order",
+      "resource": "kuaizhizao:rework-order",
+      "name": "返工会签-返工执行",
+      "template": "sme",
+      "config_category": "production",
+      "config_section": "返工会签节点",
+      "business_type": "signoff_node_rework_exec"
+    },
+    {
+      "node_key": "rework_signoff_manufacturing_exec",
+      "entity_type": "rework_order",
+      "resource": "kuaizhizao:rework-order",
+      "name": "返工会签-完工入库",
+      "template": "simple",
+      "config_category": "production",
+      "config_section": "返工会签节点",
+      "business_type": "signoff_node_manufacturing_exec"
+    },
+    {
+      "node_key": "rework_signoff_finance",
+      "entity_type": "rework_order",
+      "resource": "kuaizhizao:rework-order",
+      "name": "返工会签-财务关闭",
+      "template": "simple",
+      "config_category": "production",
+      "config_section": "返工会签节点",
+      "business_type": "signoff_node_finance"
+    },
+    {
+      "node_key": "rework_signoff_manufacturing",
+      "entity_type": "rework_order",
+      "resource": "kuaizhizao:rework-order",
+      "name": "返工会签-生产工序",
+      "template": "simple",
+      "config_category": "production",
+      "config_section": "返工会签节点",
+      "business_type": "signoff_node_manufacturing"
+    },
+    {
+      "node_key": "rework_signoff_warehouse",
+      "entity_type": "rework_order",
+      "resource": "kuaizhizao:rework-order",
+      "name": "返工会签-仓库确认",
+      "template": "simple",
+      "config_category": "production",
+      "config_section": "返工会签节点",
+      "business_type": "signoff_node_warehouse"
+    },
+    {
       "node_key": "work_order",
       "entity_type": "work_order",
       "resource": "kuaizhizao:work-order",
@@ -6967,7 +7087,6 @@
                 "icon": "calendar",
                 "route": "/equipment/today-tasks",
                 "permission": "kuaizhizao:equipment-fault:read",
-                "solo_row": true,
                 "badge_key": "equipment_today_task"
               },
               {

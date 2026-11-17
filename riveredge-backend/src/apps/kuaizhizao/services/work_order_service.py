@@ -2715,7 +2715,6 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             tenant_id=tenant_id,
             id__in=ids,
             deleted_at__isnull=True,
-            parent_work_order_id__isnull=True,
         ).exclude(status__in=["completed", "cancelled"]).order_by("-created_at", "-id").limit(limit).all()
         # 进行中 / 已下达优先
         priority = {"in_progress": 0, "released": 1, "confirmed": 2, "paused": 3}
@@ -3080,14 +3079,29 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         from tortoise.expressions import Q
         from datetime import datetime
 
-        query = WorkOrder.filter(
-            tenant_id=tenant_id,
-            deleted_at__isnull=True,  # 只查询未删除的工单
-            parent_work_order_id__isnull=True,  # 列表仅展示原工单；拆分工单挂在 children
-        ).filter(
-            Q(group_role__isnull=True)
-            | Q(group_role__in=["root", "component", "outsource_component"]),
-        )
+        wo_group_q = Q(group_role__isnull=True) | Q(group_role__in=["root", "component", "outsource_component"])
+        assigned_scope_ids: Optional[set[int]] = None
+        if assigned_worker_id:
+            assigned_scope_ids = await work_order_ids_assigned_to_worker(
+                tenant_id=tenant_id,
+                worker_id=assigned_worker_id,
+            )
+            if not assigned_scope_ids:
+                return [], 0
+
+        if assigned_scope_ids is not None:
+            # 派工在拆分子工单工序上；「我的工单」/ assigned_worker 须直接命中子单 id
+            query = WorkOrder.filter(
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+                id__in=list(assigned_scope_ids),
+            ).filter(wo_group_q)
+        else:
+            query = WorkOrder.filter(
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+                parent_work_order_id__isnull=True,  # 列表仅展示原工单；拆分工单挂在 children
+            ).filter(wo_group_q)
         from apps.kuaizhizao.services.kuaizhizao_data_scope import apply_kuaizhizao_list_scope
 
         query = await apply_kuaizhizao_list_scope(
@@ -3150,15 +3164,6 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             query = query.filter(workshop_id=workshop_id)
         if work_center_id:
             query = query.filter(work_center_id=work_center_id)
-        if assigned_worker_id:
-            wo_id_set = await work_order_ids_assigned_to_worker(
-                tenant_id=tenant_id,
-                worker_id=assigned_worker_id,
-            )
-            if wo_id_set:
-                query = query.filter(id__in=wo_id_set)
-            else:
-                query = query.filter(id__in=[])  # 无匹配
         if sales_order_code and str(sales_order_code).strip():
             query = query.filter(sales_order_code__icontains=str(sales_order_code).strip())
         if customer_name and str(customer_name).strip():
@@ -3569,11 +3574,30 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         Returns:
             int: 工单总数
         """
-        query = WorkOrder.filter(
-            tenant_id=tenant_id,
-            deleted_at__isnull=True,  # 只查询未删除的工单
-            parent_work_order_id__isnull=True,  # 与 list_work_orders 一致：仅计根工单
-        )
+        from tortoise.expressions import Q
+
+        wo_group_q = Q(group_role__isnull=True) | Q(group_role__in=["root", "component", "outsource_component"])
+        assigned_scope_ids: Optional[set[int]] = None
+        if assigned_worker_id:
+            assigned_scope_ids = await work_order_ids_assigned_to_worker(
+                tenant_id=tenant_id,
+                worker_id=assigned_worker_id,
+            )
+            if not assigned_scope_ids:
+                return 0
+
+        if assigned_scope_ids is not None:
+            query = WorkOrder.filter(
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+                id__in=list(assigned_scope_ids),
+            ).filter(wo_group_q)
+        else:
+            query = WorkOrder.filter(
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+                parent_work_order_id__isnull=True,
+            ).filter(wo_group_q)
 
         # 添加筛选条件（与 list_work_orders 保持一致）
         if code:
@@ -3590,16 +3614,6 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             query = query.filter(workshop_id=workshop_id)
         if work_center_id:
             query = query.filter(work_center_id=work_center_id)
-        if assigned_worker_id:
-            wo_id_set = await work_order_ids_assigned_to_worker(
-                tenant_id=tenant_id,
-                worker_id=assigned_worker_id,
-            )
-            if wo_id_set:
-                query = query.filter(id__in=wo_id_set)
-            else:
-                query = query.filter(id__in=[])
-
         return await query.count()
 
     async def update_work_order(

@@ -297,6 +297,14 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
             advance_payee_id=data.advance_payee_id,
             advance_payee_name=data.advance_payee_name,
         )
+        from apps.kuaizhizao.finance.constants.payment_method import assert_supplier_payee_account
+
+        assert_supplier_payee_account(
+            payment_method=data.payment_method,
+            account_name=data.supplier_account_name,
+            bank_name=data.supplier_bank_name,
+            bank_account=data.supplier_bank_account,
+        )
         expanded_items = await self._expand_items_with_source_materials(tenant_id, list(data.items))
         data = data.model_copy(update={"items": expanded_items})
         total = await self._validate_lines(tenant_id, data.supplier_id, data.items)
@@ -474,11 +482,21 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
         assert_payment_application_capability(app, "update")
 
         dump = data.model_dump(exclude_unset=True, by_alias=False)
+        if not str(dump.get("payment_reason", app.payment_reason) or "").strip():
+            raise ValidationError("请填写付款事由")
         from apps.kuaizhizao.finance.constants.payment_method import (
             assert_payment_application_payee_fields,
         )
 
         merged_method = dump.get("payment_method", app.payment_method)
+        from apps.kuaizhizao.finance.constants.payment_method import assert_supplier_payee_account
+
+        assert_supplier_payee_account(
+            payment_method=merged_method,
+            account_name=dump.get("supplier_account_name", app.supplier_account_name),
+            bank_name=dump.get("supplier_bank_name", app.supplier_bank_name),
+            bank_account=dump.get("supplier_bank_account", app.supplier_bank_account),
+        )
         merged_payee_id = dump.get("advance_payee_id", app.advance_payee_id)
         merged_payee_name = dump.get("advance_payee_name", app.advance_payee_name)
         assert_payment_application_payee_fields(
@@ -568,6 +586,8 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
         if is_submitted_status(app.status or ""):
             return await self.get_by_id(tenant_id, application_id)
         assert_payment_application_capability(app, "submit")
+        if not str(app.payment_reason or "").strip():
+            raise ValidationError("请填写付款事由")
         self._assert_application_invoice_status(app)
         user = await self.get_user_info(submitted_by)
         app.status = DocumentStatus.SUBMITTED.value
@@ -636,6 +656,8 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
         selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
     ) -> PaymentApplicationResponse:
         application_id = int(app.id)
+        if not str(app.payment_reason or "").strip():
+            raise ValidationError("请填写付款事由")
         audit_required = await self.business_config_service.check_audit_required(
             tenant_id, "payment_application"
         )

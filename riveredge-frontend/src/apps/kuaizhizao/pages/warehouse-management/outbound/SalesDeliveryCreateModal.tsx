@@ -207,6 +207,16 @@ export type SalesDeliveryCreateModalProps = {
   onSuccess?: () => void;
   /** 有值则为编辑，表单布局与新建一致 */
   editingId?: number | null;
+  initialDraft?: SalesDeliveryCreateDraft | null;
+};
+
+export type SalesDeliveryCreateDraft = {
+  salesOrderId?: number | null;
+  salesOrderCode?: string;
+  customerId?: number;
+  customerName?: string;
+  priceType?: string;
+  items: Array<Record<string, unknown>>;
 };
 
 /** 库位：订阅物料+仓库，展示库位库存并有货优先；出入库库位必填 */
@@ -415,6 +425,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
   onClose,
   onSuccess,
   editingId = null,
+  initialDraft = null,
 }) => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
@@ -662,6 +673,46 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     const hydrateEdit = async () => {
       if (!isEdit || editingId == null) {
         resetForm();
+        if (!initialDraft) return;
+        const items: Array<Record<string, unknown>> = initialDraft.items.length
+          ? initialDraft.items.map((item) => ({ ...defaultLineItem, ...item }))
+          : [{ ...defaultLineItem }];
+        formRef.current?.setFieldsValue({
+          customer_id: initialDraft.customerId,
+          customer_name: initialDraft.customerName ?? '',
+          price_type: initialDraft.priceType ?? DEFAULT_SALES_PRICE_TYPE,
+          items,
+        });
+        await prefetchMaterialsForUnitSelect(
+          items.map((item) => Number(item.material_id) || 0),
+        );
+        await Promise.all(
+          items.map(async (row, index) => {
+            const materialId = Number(row.material_id);
+            const warehouseId = Number(row.warehouse_id);
+            if (!(materialId > 0)) return;
+            const material = await fetchMaterialForUnitSelectCache(materialId);
+            if (cancelled || !material) return;
+            formRef.current?.setFieldValue(
+              ['items', index, 'batch_managed'],
+              !!material.batchManaged,
+            );
+            formRef.current?.setFieldValue(
+              ['items', index, 'serial_managed'],
+              !!material.serialManaged,
+            );
+            const uuid = String(material.uuid ?? '').trim();
+            if (uuid) {
+              formRef.current?.setFieldValue(['items', index, 'material_uuid'], uuid);
+            }
+            if (
+              warehouseId > 0 &&
+              salesDeliveryCreateBatchLineEnabled(trackingFlags, !!material.batchManaged)
+            ) {
+              await ensureBatchOptions(materialId, warehouseId, index);
+            }
+          }),
+        );
         return;
       }
       setFormLoading(true);
@@ -827,7 +878,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     };
     // 仅开窗 / 切换编辑单时灌数；勿把 defaultPerson/resetForm 放进依赖，否则会冲掉已选出库人
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional open-bound hydrate
-  }, [open, isEdit, editingId]);
+  }, [open, isEdit, editingId, initialDraft]);
 
   const buildFormItemColumns = useCallback((showTaxColumns: boolean) => {
     const cols = [
@@ -1583,8 +1634,8 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         messageApi.success(t('common.updateSuccess'));
       } else {
         await warehouseApi.salesDelivery.create({
-          sales_order_id: null,
-          sales_order_code: '',
+          sales_order_id: initialDraft?.salesOrderId ?? null,
+          sales_order_code: initialDraft?.salesOrderCode ?? '',
           customer_id: customerId,
           customer_name: String(values.customer_name ?? '').trim(),
           customer_contact: String(values.customer_contact ?? '').trim() || undefined,

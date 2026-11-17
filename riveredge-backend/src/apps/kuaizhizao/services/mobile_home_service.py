@@ -120,6 +120,46 @@ async def list_mobile_pending_kuaizhizao_approvals(
     return page
 
 
+async def list_mobile_completed_kuaizhizao_approvals(
+    *,
+    tenant_id: int,
+    user_id: int,
+    skip: int = 0,
+    limit: int = 100,
+) -> list:
+    """手机「已审批」：本人 ApprovalTask 已同意或驳回的快制造实例（按操作时间倒序）。"""
+    from apps.kuaizhizao.services.kuaizhizao_approval_scope import is_kuaizhizao_approval_instance
+    from core.models.approval_task import ApprovalTask
+
+    uid = int(user_id)
+    completed_tasks = (
+        await ApprovalTask.filter(
+            tenant_id=tenant_id,
+            approver_id=uid,
+            status__in=["approved", "rejected"],
+        )
+        .prefetch_related("approval_instance__process")
+        .order_by("-action_at", "-updated_at")
+    )
+    seen: set[int] = set()
+    ordered: list[ApprovalInstance] = []
+    for task in completed_tasks:
+        inst = task.approval_instance
+        if not inst or inst.deleted_at:
+            continue
+        if inst.id in seen:
+            continue
+        if not is_kuaizhizao_approval_instance(inst):
+            continue
+        seen.add(inst.id)
+        ordered.append(inst)
+
+    page = ordered[skip : skip + limit]
+    for inst in page:
+        await _persist_instance_audit_snapshot(inst)
+    return page
+
+
 async def _count_pending_kuaizhizao_approvals(tenant_id: int, user_id: int) -> int:
     rows = await list_mobile_pending_kuaizhizao_approvals(
         tenant_id=tenant_id,

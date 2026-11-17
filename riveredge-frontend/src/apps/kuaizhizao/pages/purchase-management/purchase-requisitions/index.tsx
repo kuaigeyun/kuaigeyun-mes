@@ -2790,6 +2790,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
                     getForm: () => createFormRef.current,
                     fieldName: 'required_date',
                     baseFieldName: 'requisition_date',
+                    allowPastDates: true,
                     t,
                     onApply: (date) => {
                       createFormRef.current?.setFieldValue?.('required_date', date);
@@ -3043,6 +3044,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
                           placeholder={t('app.kuaizhizao.purchaseRequisition.form.lineDelivery')}
                           getForm={() => createFormRef.current}
                           baseFieldName="requisition_date"
+                          allowPastDates
                           t={t}
                           onApply={(date) =>
                             createFormRef.current?.setFieldValue?.(['items', index, 'required_date'], date)

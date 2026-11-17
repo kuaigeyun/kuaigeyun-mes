@@ -211,7 +211,13 @@ async def _section_work_orders(ctx: BadgeScopeCtx, now: datetime) -> BadgeFragme
         tenant_id=tid, deleted_at__isnull=True, status__in=_REWORK_IN_PROGRESS
     ).exclude(planned_end_date__lt=now)
     if mine_ids:
-        wo_mine = wo_base.filter(id__in=mine_ids)
+        wo_mine = WorkOrder.filter(
+            tenant_id=tid,
+            deleted_at__isnull=True,
+            id__in=list(mine_ids),
+        ).filter(
+            Q(group_role__isnull=True) | Q(group_role__in=_WORK_ORDER_LIST_GROUP_ROLES)
+        )
         (
             wo_overdue,
             wo_in_progress,

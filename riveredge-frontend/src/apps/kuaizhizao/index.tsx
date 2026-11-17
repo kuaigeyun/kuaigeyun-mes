@@ -70,6 +70,9 @@ const SOPViewerKioskPage = lazy(() => import('./pages/production-execution/sop-v
 const DrawingViewerKioskPage = lazy(() => import('./pages/production-execution/drawing-viewer/kiosk'));
 const ProgramViewerKioskPage = lazy(() => import('./pages/production-execution/program-viewer/kiosk'));
 const ReworkOrdersPage = lazy(() => import('./pages/production-execution/rework-orders'));
+const ReworkOrderWorkbenchPage = lazy(
+  () => import('./pages/production-execution/rework-orders/workbench'),
+);
 const ReworkPositionPlanTemplatesPage = lazy(
   () => import('./pages/production-execution/rework-position-plan-templates'),
 );
@@ -499,6 +502,10 @@ const KuaizhizaoApp: React.FC = () => {
       <Route path="production-execution/drawing-viewer/kiosk" element={withPageSuspense(DrawingViewerKioskPage)} />
       <Route path="production-execution/program-viewer/kiosk" element={withPageSuspense(ProgramViewerKioskPage)} />
       <Route path="production-execution/rework-orders" element={withPageSuspense(ReworkOrdersPage)} />
+      <Route
+        path="production-execution/rework-orders/:id/workbench"
+        element={withPageSuspense(ReworkOrderWorkbenchPage)}
+      />
       <Route
         path="production-execution/rework-position-plan-templates"
         element={withPageSuspense(ReworkPositionPlanTemplatesPage)}

@@ -11551,6 +11551,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     material_unit=item.material_unit,
                     delivery_quantity=float(delivery_qty),
                     unit_price=float(unit_price),
+                    tax_rate=0.0,
                     total_amount=float(item_total_amount),
                     demand_id=None,  # 可以后续关联到统一需求表
                     demand_item_id=None,  # 可以后续关联到需求明细
@@ -12671,7 +12672,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                             material_unit=item.material_unit,
                             delivery_quantity=remain_qty,
                             unit_price=item.unit_price,
-                            tax_rate=line_tax if float(line_tax or 0) > 0 else None,
+                            tax_rate=float(line_tax or 0),
                             total_amount=stored_sales_line_amount(
                                 remain_qty,
                                 item.unit_price,
@@ -13539,7 +13540,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                         receipt_quantity=qty,
                         unit_price=unit_price,
                         total_amount=line_total_qty_unit_price(qty, unit_price),
-                        tax_rate=line_tax_pct if line_tax_pct > 0 else None,
+                        tax_rate=line_tax_pct,
                         qualified_quantity=qty,
                         unqualified_quantity=0,
                         warehouse_id=line_wh_id,
@@ -13758,6 +13759,19 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         items = await ReceiptNoticeItem.filter(tenant_id=tenant_id, id__in=selected_ids).all()
         if not items:
             raise BusinessLogicError("没有可入库的收货通知行")
+        from apps.kuaizhizao.models.purchase_order import PurchaseOrderItem
+
+        po_item_ids = {
+            int(item.purchase_order_item_id)
+            for item in items
+            if getattr(item, "purchase_order_item_id", None)
+        }
+        po_items = (
+            await PurchaseOrderItem.filter(tenant_id=tenant_id, id__in=list(po_item_ids)).all()
+            if po_item_ids
+            else []
+        )
+        po_item_by_id = {int(item.id): item for item in po_items}
         notice_ids = sorted({int(i.notice_id) for i in items})
         notices = await ReceiptNotice.filter(
             tenant_id=tenant_id, id__in=notice_ids, deleted_at__isnull=True
@@ -13846,6 +13860,14 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                         material_unit=item.material_unit or "件",
                         receipt_quantity=qty,
                         unit_price=unit_price,
+                        tax_rate=float(
+                            getattr(
+                                po_item_by_id.get(int(item.purchase_order_item_id or 0)),
+                                "tax_rate",
+                                0,
+                            )
+                            or 0
+                        ),
                         total_amount=line_total_qty_unit_price(qty, unit_price),
                         qualified_quantity=qty,
                         unqualified_quantity=0,
@@ -15838,6 +15860,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                             material_unit=item.unit,
                             receipt_quantity=item.outstanding_quantity,
                             unit_price=item.unit_price,
+                            tax_rate=float(getattr(item, "tax_rate", 0) or 0),
                             total_amount=line_total_qty_unit_price(
                                 item.outstanding_quantity, item.unit_price
                             )

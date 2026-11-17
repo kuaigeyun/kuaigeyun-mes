@@ -19,7 +19,7 @@ import {
   ProFormText,
 } from '@ant-design/pro-components';
 import { App, Button, Tag, Space, Table, Form as AntForm, Select, InputNumber, Input, DatePicker, Dropdown, Row, Col, Typography } from 'antd';
-import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, SendOutlined, MoreOutlined, ShoppingOutlined, DownOutlined } from '@ant-design/icons';
+import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, SendOutlined, CheckOutlined, MoreOutlined, ShoppingOutlined, DownOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { LinkedDocumentCode } from '../../../../../components/linked-document-code';
@@ -437,6 +437,9 @@ const DeliveryNotesPage: React.FC = () => {
           ...(record.status === '待发送'
             ? [{ key: 'send', label: t('app.kuaizhizao.deliveryNote.action.send'), icon: <SendOutlined />, onClick: () => handleSend(record) }]
             : []),
+          ...(record.status === '已发送'
+            ? [{ key: 'sign', label: t('app.kuaizhizao.deliveryNote.action.sign'), icon: <CheckOutlined />, onClick: () => handleSign(record) }]
+            : []),
         ];
         return (
           <Space>
@@ -532,6 +535,27 @@ const DeliveryNotesPage: React.FC = () => {
       title: t('app.kuaizhizao.deliveryNote.msg.sendTitle'),
       content: t('app.kuaizhizao.deliveryNote.msg.sendContent', { code: record.notice_code }),
       onOk: () => executeSend(record),
+    });
+  };
+
+  const executeSign = async (record: DeliveryNotice) => {
+    try {
+      await deliveryNoticeApi.sign(record.id!.toString(), {
+        notes: t('app.kuaizhizao.deliveryNote.msg.signDefaultNote'),
+      });
+      messageApi.success(t('app.kuaizhizao.deliveryNote.msg.signSuccess'));
+      invalidateMenuBadgeCounts();
+      actionRef.current?.reload();
+    } catch (error: any) {
+      messageApi.error(error.message || t('app.kuaizhizao.deliveryNote.msg.signFailed'));
+    }
+  };
+
+  const handleSign = (record: DeliveryNotice) => {
+    getAntdModal().confirm({
+      title: t('app.kuaizhizao.deliveryNote.msg.signTitle'),
+      content: t('app.kuaizhizao.deliveryNote.msg.signContent', { code: record.notice_code }),
+      onOk: () => executeSign(record),
     });
   };
 

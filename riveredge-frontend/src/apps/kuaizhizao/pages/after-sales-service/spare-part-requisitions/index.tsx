@@ -3,7 +3,8 @@ import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { App, Button, Input, Modal } from 'antd';
 import { CheckOutlined, CloseOutlined, SendOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { rowActionKind } from '../../../../../components/uni-action';
+import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
+import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { DetailDrawerActions, ListPageTemplate } from '../../../../../components/layout-templates';
 import {
   CustomFieldsDetailSection,
@@ -39,6 +40,10 @@ const CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_after_sales_spare_part_requisitions'
 
 type DetailActionKey = 'submit' | 'audit' | 'reject';
 
+const canEditStatus = (status?: string) => status === '草稿' || status === '已驳回';
+const canSubmitStatus = (status?: string) => status === '草稿' || status === '已驳回';
+const canReviewStatus = (status?: string) => status === '待审核';
+
 const AfterSalesSparePartRequisitionsPage: React.FC = () => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
@@ -54,6 +59,7 @@ const AfterSalesSparePartRequisitionsPage: React.FC = () => {
   const [detailError, setDetailError] = useState<string | null>(null);
   const detailRetryIdRef = useRef<number | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectTargetId, setRejectTargetId] = useState<number | null>(null);
   const [rejectRemarks, setRejectRemarks] = useState('');
   const [detailActionLoading, setDetailActionLoading] = useState<DetailActionKey | null>(null);
   const {
@@ -112,6 +118,7 @@ const AfterSalesSparePartRequisitionsPage: React.FC = () => {
         messageApi.error(
           getApiErrorMessage(error, t('app.kuaizhizao.afterSalesService.sparePartRequisition.submitFailed')),
         );
+        throw error;
       } finally {
         setDetailActionLoading(null);
       }
@@ -130,6 +137,7 @@ const AfterSalesSparePartRequisitionsPage: React.FC = () => {
         messageApi.error(
           getApiErrorMessage(error, t('app.kuaizhizao.afterSalesService.sparePartRequisition.auditFailed')),
         );
+        throw error;
       } finally {
         setDetailActionLoading(null);
       }
@@ -148,6 +156,7 @@ const AfterSalesSparePartRequisitionsPage: React.FC = () => {
       try {
         await afterSalesSparePartRequisitionApi.reject(id, { review_remarks: remarks });
         setRejectOpen(false);
+        setRejectTargetId(null);
         setRejectRemarks('');
         await refreshDetail(id);
         messageApi.success(t('app.kuaizhizao.afterSalesService.sparePartRequisition.rejectSuccess'));
@@ -171,7 +180,11 @@ const AfterSalesSparePartRequisitionsPage: React.FC = () => {
     setModalOpen(true);
   };
 
-  const canEditRow = (status?: string) => status === '草稿' || status === '已驳回';
+  const openReject = useCallback((id: number) => {
+    setRejectTargetId(id);
+    setRejectRemarks('');
+    setRejectOpen(true);
+  }, []);
 
   const columns: ProColumns<AfterSalesSparePartRequisition>[] = useMemo(
     () =>
@@ -232,28 +245,79 @@ const AfterSalesSparePartRequisitionsPage: React.FC = () => {
             key: 'action',
             fixed: 'right',
             hideInSearch: true,
-            render: (_, row) => [
-              <Button {...rowActionKind('read')} key="read" onClick={() => openDetail(row)} />,
-              perms.canUpdate && canEditRow(row.status) ? (
-                <Button
-                  {...rowActionKind('update')}
-                  key="edit"
-                  onClick={() => void openEdit(row)}
-                />
-              ) : null,
-              perms.canAction?.('submit') && row.status === '草稿' ? (
-                <Button
-                  key="submit"
-                  {...rowActionKind('submit')}
-                  onClick={() => void executeSubmit(row.id)}
-                />
-              ) : null,
-            ],
+            render: (_, row) => {
+              const parts: React.ReactNode[] = [
+                <Button {...rowActionKind('read')} key="read" onClick={() => openDetail(row)} />,
+              ];
+              if (perms.canUpdate && canEditStatus(row.status)) {
+                parts.push(
+                  <Button
+                    {...rowActionKind('update')}
+                    key="edit"
+                    onClick={() => void openEdit(row)}
+                  />,
+                );
+              }
+              if (perms.canAction?.('submit') && canSubmitStatus(row.status)) {
+                parts.push(
+                  <ActionConfirmPopconfirm
+                    key="submit"
+                    title={t('components.uniAction.submit')}
+                    description={t(
+                      'app.kuaizhizao.afterSalesService.sparePartRequisition.submitConfirm',
+                      { code: row.requisition_code },
+                    )}
+                    onConfirm={() => executeSubmit(row.id)}
+                  >
+                    <Button
+                      {...rowActionKind('submit')}
+                      {...rowActionLabelKeep()}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {t('components.uniAction.submit')}
+                    </Button>
+                  </ActionConfirmPopconfirm>,
+                );
+              }
+              if (canReview && canReviewStatus(row.status)) {
+                parts.push(
+                  <ActionConfirmPopconfirm
+                    key="audit"
+                    title={t('components.uniAction.audit')}
+                    description={t(
+                      'app.kuaizhizao.afterSalesService.sparePartRequisition.auditConfirm',
+                      { code: row.requisition_code },
+                    )}
+                    onConfirm={() => executeAudit(row.id)}
+                  >
+                    <Button
+                      {...rowActionKind('audit')}
+                      {...rowActionLabelKeep()}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {t('components.uniAction.audit')}
+                    </Button>
+                  </ActionConfirmPopconfirm>,
+                  <Button
+                    key="reject"
+                    {...rowActionKind('reject')}
+                    {...rowActionLabelKeep()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openReject(row.id);
+                    }}
+                  >
+                    {t('components.uniAction.reject')}
+                  </Button>,
+                );
+              }
+              return parts;
+            },
           },
         ],
         SALES_DOC_LIST_FIELD_RANK,
       ),
-    [customFieldColumns, executeSubmit, perms, t],
+    [canReview, customFieldColumns, executeAudit, executeSubmit, openReject, perms, t],
   );
 
   return (
@@ -263,7 +327,7 @@ const AfterSalesSparePartRequisitionsPage: React.FC = () => {
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.afterSalesSpareRequisition)}
         actionRef={actionRef}
         columns={columns}
-        columnPersistenceId="apps.kuaizhizao.pages.after-sales-service.spare-part-requisitions.v8-cf"
+        columnPersistenceId="apps.kuaizhizao.pages.after-sales-service.spare-part-requisitions.v9-row-review"
         showAdvancedSearch
         skipFuzzyPinyinClientFilter
         rowKey="id"
@@ -345,7 +409,7 @@ const AfterSalesSparePartRequisitionsPage: React.FC = () => {
             items={[
               {
                 key: 'edit',
-                visible: Boolean(detail && perms.canUpdate && canEditRow(detail.status)),
+                visible: Boolean(detail && perms.canUpdate && canEditStatus(detail.status)),
                 render: (
                   <Button
                     onClick={() => {
@@ -359,50 +423,64 @@ const AfterSalesSparePartRequisitionsPage: React.FC = () => {
               },
               {
                 key: 'submit',
-                visible: Boolean(detail && perms.canAction?.('submit') && detail.status === '草稿'),
+                visible: Boolean(
+                  detail && perms.canAction?.('submit') && canSubmitStatus(detail.status),
+                ),
                 render: (
-                  <Button
-                    icon={<SendOutlined />}
-                    loading={detailActionLoading === 'submit'}
-                    disabled={detailActionLoading != null}
-                    onClick={() => {
-                      if (!detail) return;
-                      void executeSubmit(detail.id);
-                    }}
+                  <ActionConfirmPopconfirm
+                    title={t('components.uniAction.submit')}
+                    description={t(
+                      'app.kuaizhizao.afterSalesService.sparePartRequisition.submitConfirm',
+                      { code: detail?.requisition_code },
+                    )}
+                    onConfirm={() => executeSubmit(detail!.id)}
                   >
-                    {t('components.uniAction.submit')}
-                  </Button>
+                    <Button
+                      icon={<SendOutlined />}
+                      loading={detailActionLoading === 'submit'}
+                      disabled={detailActionLoading != null}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {t('components.uniAction.submit')}
+                    </Button>
+                  </ActionConfirmPopconfirm>
                 ),
               },
               {
                 key: 'audit',
-                visible: Boolean(detail && detail.status === '待审核' && canReview),
+                visible: Boolean(detail && canReviewStatus(detail.status) && canReview),
                 render: (
-                  <Button
-                    type="primary"
-                    icon={<CheckOutlined />}
-                    loading={detailActionLoading === 'audit'}
-                    disabled={detailActionLoading != null}
-                    onClick={() => {
-                      if (!detail) return;
-                      void executeAudit(detail.id);
-                    }}
+                  <ActionConfirmPopconfirm
+                    title={t('components.uniAction.audit')}
+                    description={t(
+                      'app.kuaizhizao.afterSalesService.sparePartRequisition.auditConfirm',
+                      { code: detail?.requisition_code },
+                    )}
+                    onConfirm={() => executeAudit(detail!.id)}
                   >
-                    {t('components.uniAction.audit')}
-                  </Button>
+                    <Button
+                      type="primary"
+                      icon={<CheckOutlined />}
+                      loading={detailActionLoading === 'audit'}
+                      disabled={detailActionLoading != null}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {t('components.uniAction.audit')}
+                    </Button>
+                  </ActionConfirmPopconfirm>
                 ),
               },
               {
                 key: 'reject',
-                visible: Boolean(detail && detail.status === '待审核' && canReview),
+                visible: Boolean(detail && canReviewStatus(detail.status) && canReview),
                 render: (
                   <Button
                     danger
                     icon={<CloseOutlined />}
                     disabled={detailActionLoading != null}
                     onClick={() => {
-                      setRejectRemarks('');
-                      setRejectOpen(true);
+                      if (!detail) return;
+                      openReject(detail.id);
                     }}
                   >
                     {t('components.uniAction.reject')}
@@ -417,12 +495,15 @@ const AfterSalesSparePartRequisitionsPage: React.FC = () => {
       <Modal
         open={rejectOpen}
         title={t('app.kuaizhizao.afterSalesService.sparePartRequisition.rejectTitle')}
-        onCancel={() => setRejectOpen(false)}
+        onCancel={() => {
+          setRejectOpen(false);
+          setRejectTargetId(null);
+        }}
         destroyOnHidden
         confirmLoading={detailActionLoading === 'reject'}
         onOk={async () => {
-          if (!detail) return;
-          await executeReject(detail.id, rejectRemarks);
+          if (rejectTargetId == null) return;
+          await executeReject(rejectTargetId, rejectRemarks);
         }}
       >
         <Input.TextArea

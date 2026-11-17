@@ -3,7 +3,13 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { App, Button, Form, InputNumber, Modal, Space } from 'antd';
+import { App, Button, Col, Form, InputNumber, Modal, Row, Space, Typography } from 'antd';
+import { useNumericPrecisionPlaces } from '../../../hooks/useNumericPrecision';
+import { formatQuantity } from '../../../utils/format';
+import {
+  applyOutsourceRegisterReceiptQuantityChange,
+  isOutsourceRegisterReceiptQuantityBalanced,
+} from '../utils/outsourceOrderRegisterReceiptQuantities';
 import type { NavigateFunction } from 'react-router-dom';
 import type { TFunction } from 'i18next';
 import { SendOutlined, PlayCircleOutlined, InboxOutlined, CheckOutlined, RollbackOutlined } from '@ant-design/icons';
@@ -299,8 +305,26 @@ export function OutsourceOrderRegisterReceiptModal(props: {
   const outQty = Number(record?.outsource_quantity ?? 0);
   const accumulated = Number(record?.received_quantity ?? 0);
   const remainingQty = Math.max(0, outQty - accumulated);
-  const batchReceived = Form.useWatch('received_quantity', form);
-  const batchQualified = Form.useWatch('qualified_quantity', form);
+  const quantityDecimals = useNumericPrecisionPlaces('quantity');
+
+  const applyQtyChange = useCallback(
+    (field: 'received_quantity' | 'qualified_quantity' | 'unqualified_quantity', raw: number | null) => {
+      const current = form.getFieldsValue();
+      const next = applyOutsourceRegisterReceiptQuantityChange(
+        remainingQty,
+        {
+          received_quantity: Number(current.received_quantity ?? 0),
+          qualified_quantity: Number(current.qualified_quantity ?? 0),
+          unqualified_quantity: Number(current.unqualified_quantity ?? 0),
+        },
+        field,
+        Number(raw ?? 0),
+        quantityDecimals,
+      );
+      form.setFieldsValue(next);
+    },
+    [form, remainingQty, quantityDecimals],
+  );
 
   useEffect(() => {
     if (!open || !record) return;
@@ -316,9 +340,10 @@ export function OutsourceOrderRegisterReceiptModal(props: {
     if (record?.id == null) return;
     try {
       const values = await form.validateFields();
-      const recv = Number(values.received_quantity ?? 0);
-      const qual = Number(values.qualified_quantity ?? 0);
-      values.unqualified_quantity = Math.max(0, recv - qual);
+      if (!isOutsourceRegisterReceiptQuantityBalanced(values)) {
+        message.error(t('app.kuaizhizao.outsourceOrder.registerReceiptQtyImbalance'));
+        return;
+      }
       setSubmitting(true);
       const updated = await outsourceOrderApi.registerReceipt(String(record.id), values);
       message.success(t('app.kuaizhizao.outsourceOrder.registerReceiptSuccess'));
@@ -350,41 +375,66 @@ export function OutsourceOrderRegisterReceiptModal(props: {
           <InputNumber
             min={0}
             max={remainingQty > 0 ? remainingQty : undefined}
-            precision={2}
+            precision={quantityDecimals}
             style={{ width: '100%' }}
-            onChange={(val) => {
-              const n = Number(val ?? 0);
-              form.setFieldValue('qualified_quantity', n);
-            }}
+            onChange={(val) => applyQtyChange('received_quantity', val)}
           />
         </Form.Item>
-        <Form.Item
-          name="qualified_quantity"
-          label={t('app.kuaizhizao.outsourceOrder.fieldQualifiedQty')}
-          rules={[{ required: true, message: t('app.kuaizhizao.outsourceOrder.placeholderQualifiedQty') }]}
-        >
-          <InputNumber
-            min={0}
-            max={batchReceived != null ? Number(batchReceived) : undefined}
-            precision={2}
-            style={{ width: '100%' }}
-          />
-        </Form.Item>
-        <Form.Item
-          name="unqualified_quantity"
-          label={t('app.kuaizhizao.outsourceOrder.fieldUnqualifiedQty')}
-        >
-          <InputNumber
-            value={
-              batchReceived != null && batchQualified != null
-                ? Math.max(0, Number(batchReceived) - Number(batchQualified))
-                : undefined
-            }
-            readOnly
-            disabled
-            precision={2}
-            style={{ width: '100%' }}
-          />
+        <Row gutter={16}>
+          <Col span={12}>
+            <Form.Item
+              name="qualified_quantity"
+              label={t('app.kuaizhizao.outsourceOrder.fieldQualifiedQty')}
+              rules={[{ required: true, message: t('app.kuaizhizao.outsourceOrder.placeholderQualifiedQty') }]}
+            >
+              <InputNumber
+                min={0}
+                precision={quantityDecimals}
+                style={{ width: '100%' }}
+                onChange={(val) => applyQtyChange('qualified_quantity', val)}
+              />
+            </Form.Item>
+          </Col>
+          <Col span={12}>
+            <Form.Item
+              name="unqualified_quantity"
+              label={t('app.kuaizhizao.outsourceOrder.fieldUnqualifiedQty')}
+              rules={[
+                { required: true, message: t('app.kuaizhizao.outsourceOrder.placeholderUnqualifiedQty') },
+              ]}
+            >
+              <InputNumber
+                min={0}
+                precision={quantityDecimals}
+                style={{ width: '100%' }}
+                onChange={(val) => applyQtyChange('unqualified_quantity', val)}
+              />
+            </Form.Item>
+          </Col>
+        </Row>
+        <Form.Item noStyle shouldUpdate>
+          {() => {
+            const recv = Number(form.getFieldValue('received_quantity') ?? 0);
+            const qq = Number(form.getFieldValue('qualified_quantity') ?? 0);
+            const uq = Number(form.getFieldValue('unqualified_quantity') ?? 0);
+            const sum = qq + uq;
+            const balanced = Math.abs(sum - recv) <= 1e-9;
+            return (
+              <div style={{ marginBottom: 8 }}>
+                <span style={{ color: 'var(--ant-color-text-secondary)' }}>
+                  {t('app.kuaizhizao.outsourceOrder.registerReceiptQtySum')}
+                </span>
+                <span style={{ fontWeight: 600, marginLeft: 4 }}>{formatQuantity(sum)}</span>
+                {!balanced && recv > 0 ? (
+                  <Typography.Text type="danger" style={{ display: 'block', marginTop: 8 }}>
+                    {t('app.kuaizhizao.outsourceOrder.registerReceiptQtyImbalanceHint', {
+                      batch: formatQuantity(recv),
+                    })}
+                  </Typography.Text>
+                ) : null}
+              </div>
+            );
+          }}
         </Form.Item>
       </Form>
     </Modal>

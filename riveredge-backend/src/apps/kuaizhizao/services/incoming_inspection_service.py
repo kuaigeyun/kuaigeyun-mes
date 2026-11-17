@@ -1039,6 +1039,7 @@ class IncomingInspectionService(AppBaseService[IncomingInspection]):
                     material_spec=getattr(inspection, "material_spec", None),
                     receipt_quantity=qty_f,
                     unit_price=unit_price,
+                    tax_rate=float(getattr(item, "tax_rate", 0) or 0),
                     total_amount=line_total_qty_unit_price(qty_f, unit_price),
                     qualified_quantity=qty_f,
                     unqualified_quantity=0,

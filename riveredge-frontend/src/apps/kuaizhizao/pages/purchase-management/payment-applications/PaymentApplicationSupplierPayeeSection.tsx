@@ -18,6 +18,7 @@ export function PaymentApplicationSupplierPayeeSection() {
         }
         return (
           <PartnerSupplierPayeeFormFields
+            required
             supplierFieldName="supplierId"
             accountNameField="supplierAccountName"
             bankNameField="supplierBankName"

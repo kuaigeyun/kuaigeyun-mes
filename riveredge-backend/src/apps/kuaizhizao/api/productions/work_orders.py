@@ -1996,6 +1996,8 @@ class ReworkSignoffActBody(BaseModel):
     notes: Optional[str] = None
     dept_code: Optional[str] = None
     user_id: Optional[int] = None
+    node_key: Optional[str] = None
+    sub_section_key: Optional[str] = None
 
 
 @router.post(
@@ -2048,6 +2050,29 @@ async def assign_rework_signoff_node(
         raise ValidationError("须指定节点与办理人")
     return await ReworkOrderService().assign_signoff_node(
         tenant_id, rework_order_id, body.dept_code, body.user_id, current_user.id
+    )
+
+
+@router.post(
+    "/rework-orders/{rework_order_id}/signoff/save-section",
+    response_model=ReworkOrderResponse,
+    summary="Mark signoff subsection saved",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:rework-order:update"))],
+)
+async def save_rework_signoff_section(
+    rework_order_id: int,
+    body: ReworkSignoffActBody,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> ReworkOrderResponse:
+    if not body.node_key or not body.sub_section_key:
+        raise ValidationError("须指定节点与分区")
+    return await ReworkOrderService().save_signoff_section(
+        tenant_id,
+        rework_order_id,
+        body.node_key,
+        body.sub_section_key,
+        current_user.id,
     )
 
 

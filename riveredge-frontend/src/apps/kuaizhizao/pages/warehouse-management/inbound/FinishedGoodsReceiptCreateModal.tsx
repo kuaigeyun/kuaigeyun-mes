@@ -67,6 +67,7 @@ import {
 } from '../../../../../utils/formListItems';
 import {
   applyMaterialTrackingToFormRow,
+  enrichInboundFormItemsTracking,
   readMaterialTrackingFromPicker,
 } from './inboundItemTracking';
 import {
@@ -113,6 +114,10 @@ const defaultLineItem = {
   batch_managed: false,
   serial_managed: false,
   serial_numbers: undefined as string[] | undefined,
+  material_uuid: undefined as string | undefined,
+  batch_rule_id: undefined as number | undefined,
+  default_batch_rule_id: undefined as number | undefined,
+  default_serial_rule_id: undefined as number | undefined,
   aux_quantity: undefined,
   aux_unit: undefined,
   unit_conversion_rate: undefined,
@@ -405,6 +410,23 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
           fromPicker,
         );
         batchManaged = fromPicker.batchManaged;
+      } else {
+        const id = Number(material.id);
+        if (id > 0) {
+          const resolved = await fetchMaterialForUnitSelectCache(id);
+          const meta = resolved
+            ? readMaterialTrackingFromPicker(resolved as unknown as Record<string, unknown>)
+            : null;
+          if (meta) {
+            applyMaterialTrackingToFormRow(
+              (name, value) => formRef.current!.setFieldValue(name, value),
+              'items',
+              index,
+              meta,
+            );
+            batchManaged = meta.batchManaged;
+          }
+        }
       }
       if (material.uuid) {
         try {
@@ -633,7 +655,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
         messageApi.warning(t('app.kuaizhizao.warehouseInbound.msg.workOrderLinesLoadEmpty'));
         return;
       }
-      const newLines = await Promise.all(
+      let newLines = await Promise.all(
         previewItems.map(async (row) => {
           const materialId = Number(row.material_id);
           const material =
@@ -668,6 +690,9 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
           return line;
         }),
       );
+      newLines = (await enrichInboundFormItemsTracking(
+        newLines as Record<string, unknown>[],
+      )) as typeof newLines;
       const current = normalizeFormListItems<Record<string, unknown>>(
         formRef.current?.getFieldValue('items'),
       );
@@ -683,9 +708,65 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
         ),
       ];
       formRef.current?.setFieldsValue({ items: merged.length ? merged : newLines });
+      const rows = normalizeFormListItems<Record<string, unknown>>(
+        formRef.current?.getFieldValue('items'),
+      );
+      await Promise.all(
+        rows.map(async (_row, index) => {
+          const materialId = Number(rows[index]?.material_id);
+          if (!(materialId > 0)) return;
+          const material = await fetchMaterialForUnitSelectCache(materialId);
+          if (material) await syncLineMaterialTracking(index, material);
+        }),
+      );
       messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.workOrderLinesLoaded'));
     },
-    [messageApi, t, trackingFlags],
+    [messageApi, syncLineMaterialTracking, t, trackingFlags],
+  );
+
+  const handleGenerateBatch = useCallback(
+    async (index: number) => {
+      if (!trackingFlags.batchManagement) return;
+      const materialId = Number(formRef.current?.getFieldValue(['items', index, 'material_id']));
+      const batchManaged = !!formRef.current?.getFieldValue(['items', index, 'batch_managed']);
+      let uuid = String(formRef.current?.getFieldValue(['items', index, 'material_uuid']) ?? '').trim();
+      if (!uuid && materialId > 0) {
+        const m = await fetchMaterialForUnitSelectCache(materialId);
+        if (m?.uuid) {
+          uuid = String(m.uuid).trim();
+          formRef.current?.setFieldValue(['items', index, 'material_uuid'], uuid);
+          const meta = readMaterialTrackingFromPicker(m as unknown as Record<string, unknown>);
+          if (meta) {
+            applyMaterialTrackingToFormRow(
+              (name, value) => formRef.current!.setFieldValue(name, value),
+              'items',
+              index,
+              meta,
+            );
+          }
+        }
+      }
+      if (!uuid || !batchManaged) {
+        messageApi.warning(t('app.kuaizhizao.warehouseOtherInbound.msg.selectMaterialFirst'));
+        return;
+      }
+      const batchRuleId = formRef.current?.getFieldValue(['items', index, 'batch_rule_id']);
+      const defaultBatchRuleId = formRef.current?.getFieldValue(['items', index, 'default_batch_rule_id']);
+      setGeneratingBatchIdx(index);
+      try {
+        const res = await materialBatchApi.generate(uuid, {
+          ruleId: batchRuleId ?? defaultBatchRuleId,
+        });
+        formRef.current?.setFieldValue(['items', index, 'batch_number'], res.batch_no);
+        messageApi.success(t('app.kuaizhizao.warehouseOtherInbound.msg.batchGenerated'));
+      } catch (error: unknown) {
+        const err = error as { message?: string };
+        messageApi.error(err?.message || t('app.kuaizhizao.warehouseOtherInbound.msg.batchGenerateFailed'));
+      } finally {
+        setGeneratingBatchIdx(null);
+      }
+    },
+    [messageApi, t, trackingFlags.batchManagement],
   );
 
   const pullFromWorkOrderQuery = useUniPullQuery<PullWorkOrderCandidate>({
@@ -821,6 +902,15 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
             <AntForm.Item name={[index, 'material_uuid']} hidden>
               <Input />
             </AntForm.Item>
+            <AntForm.Item name={[index, 'batch_rule_id']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name={[index, 'default_batch_rule_id']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name={[index, 'default_serial_rule_id']} hidden>
+              <Input />
+            </AntForm.Item>
             <UniMaterialSelect
               name={[index, 'material_id']}
               label=""
@@ -921,23 +1011,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
                     size="small"
                     icon={<ThunderboltOutlined />}
                     loading={generatingBatchIdx === index}
-                    onClick={() => {
-                      const uuid = getFieldValue(['items', index, 'material_uuid']);
-                      if (!uuid) return;
-                      setGeneratingBatchIdx(index);
-                      void materialBatchApi
-                        .generate(String(uuid), {})
-                        .then((res) => {
-                          formRef.current?.setFieldValue(['items', index, 'batch_number'], res.batch_no);
-                          messageApi.success(t('app.kuaizhizao.warehouseOtherInbound.msg.batchGenerated'));
-                        })
-                        .catch((e: Error) => {
-                          messageApi.error(
-                            e?.message || t('app.kuaizhizao.warehouseOtherInbound.msg.batchGenerateFailed'),
-                          );
-                        })
-                        .finally(() => setGeneratingBatchIdx(null));
-                    }}
+                    onClick={() => void handleGenerateBatch(index)}
                   />
                 </Space>
               );
@@ -987,12 +1061,41 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
                       formRef.current?.setFieldValue(['items', index, 'serial_numbers'], next)
                     }
                     onGenerate={async () => {
-                      const uuid = getFieldValue(['items', index, 'material_uuid']);
-                      if (!uuid || !(expected > 0)) return [];
+                      let uuid = String(getFieldValue(['items', index, 'material_uuid']) ?? '').trim();
+                      const materialId = Number(getFieldValue(['items', index, 'material_id']));
+                      if (!uuid && materialId > 0) {
+                        const m = await fetchMaterialForUnitSelectCache(materialId);
+                        if (m?.uuid) {
+                          uuid = String(m.uuid).trim();
+                          formRef.current?.setFieldValue(['items', index, 'material_uuid'], uuid);
+                          const meta = readMaterialTrackingFromPicker(m as unknown as Record<string, unknown>);
+                          if (meta) {
+                            applyMaterialTrackingToFormRow(
+                              (name, value) => formRef.current!.setFieldValue(name, value),
+                              'items',
+                              index,
+                              meta,
+                            );
+                          }
+                        }
+                      }
+                      if (!uuid) {
+                        messageApi.warning(t('app.kuaizhizao.warehouseOtherInbound.msg.selectMaterialFirst'));
+                        return [];
+                      }
+                      if (!(expected > 0)) return [];
+                      const serialRuleId =
+                        getFieldValue(['items', index, 'default_serial_rule_id']) ??
+                        getFieldValue(['items', index, 'serial_rule_id']);
                       const count = Math.min(expected, MATERIAL_SERIAL_GENERATE_MAX_COUNT);
                       setGeneratingSerialIdx(index);
                       try {
-                        const res = await materialSerialApi.generate(String(uuid), count, {});
+                        const res = await materialSerialApi.generate(uuid, count, {
+                          ruleId:
+                            serialRuleId != null && Number(serialRuleId) > 0
+                              ? Number(serialRuleId)
+                              : undefined,
+                        });
                         formRef.current?.setFieldValue(
                           ['items', index, 'serial_numbers'],
                           res.serial_nos,
@@ -1026,6 +1129,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
     clearLineWarehouseDependents,
     generatingBatchIdx,
     generatingSerialIdx,
+    handleGenerateBatch,
     messageApi,
     quantityDecimals,
     syncLineMaterialTracking,

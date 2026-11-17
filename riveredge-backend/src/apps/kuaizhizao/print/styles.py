@@ -44,13 +44,13 @@ PRINT_STYLE_A4 = """
   }
   table.data-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
   table.data-table th {
-    background: #0f4c81; color: #fff; font-weight: 600;
-    padding: 7px 8px; text-align: left; border: 1px solid #0f4c81;
+    background: #fff; color: #1e293b; font-weight: 700;
+    padding: 7px 8px; text-align: left; border: 1px solid #cbd5e1;
   }
   table.data-table td {
     padding: 6px 8px; border: 1px solid #e2e8f0; vertical-align: top;
   }
-  table.data-table tbody tr:nth-child(even) td { background: #f8fafc; }
+  table.data-table tbody td { background: #fff; }
   .totals { margin-top: 8px; text-align: right; font-size: 10.5pt; }
   .totals strong { color: #0f4c81; }
   .sign-row {

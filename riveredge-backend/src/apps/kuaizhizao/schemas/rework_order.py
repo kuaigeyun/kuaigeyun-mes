@@ -288,6 +288,9 @@ class ReworkOrderResponse(ReworkOrderBase):
     current_node_name: Optional[str] = Field(None, description="会签当前节点名称")
     signoff_overdue: bool = Field(False, description="当前节点已跨日未办")
     rework_path_type: Optional[str] = Field(None, description="返工路径 aa/ab")
+    signoff_approval_audit_node_key: Optional[str] = Field(
+        None, description="当前节点审批配置 node_key（待审时前端审批条使用）"
+    )
 
 
 class ReworkOrderListResponse(BaseModel):

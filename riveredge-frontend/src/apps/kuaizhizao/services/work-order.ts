@@ -697,6 +697,26 @@ export const reworkOrderApi = {
     apiRequest(`/apps/kuaizhizao/rework-orders/${id}/hold`, { method: 'POST', data: data ?? {} }),
   resume: async (id: string) =>
     apiRequest(`/apps/kuaizhizao/rework-orders/${id}/resume`, { method: 'POST' }),
+  completeSignoff: async (id: number, notes?: string) =>
+    apiRequest(`/apps/kuaizhizao/rework-orders/${id}/signoff/complete`, {
+      method: 'POST',
+      data: { notes },
+    }),
+  returnSignoff: async (id: number, notes: string) =>
+    apiRequest(`/apps/kuaizhizao/rework-orders/${id}/signoff/return`, {
+      method: 'POST',
+      data: { notes },
+    }),
+  assignSignoff: async (id: number, deptCode: string, userId: number) =>
+    apiRequest(`/apps/kuaizhizao/rework-orders/${id}/signoff/assign`, {
+      method: 'POST',
+      data: { dept_code: deptCode, user_id: userId },
+    }),
+  saveSignoffSection: async (id: number, nodeKey: string, subSectionKey: string) =>
+    apiRequest(`/apps/kuaizhizao/rework-orders/${id}/signoff/save-section`, {
+      method: 'POST',
+      data: { node_key: nodeKey, sub_section_key: subSectionKey },
+    }),
 };
 
 export type WorkOrderSyncSourceType = 'api' | 'dataset';

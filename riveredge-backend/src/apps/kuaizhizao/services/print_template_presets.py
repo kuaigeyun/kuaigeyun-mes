@@ -52,6 +52,73 @@ async def _upgrade_non_visual_builtin_preset(tenant_id: int, item: dict) -> bool
     return True
 
 
+def patch_detail_tables_plain_background(schema: dict) -> bool:
+    """预置单据明细统一白底；保留边框与深色表头文字。"""
+    changed = False
+
+    def walk(blocks: object) -> None:
+        nonlocal changed
+        if not isinstance(blocks, list):
+            return
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "detail_table":
+                current = block.get("tableStyle")
+                style = dict(current) if isinstance(current, dict) else {}
+                next_style = {
+                    **style,
+                    "headerBgColor": "#ffffff",
+                    "headerTextColor": "#1e293b",
+                    "headerFontWeight": "700",
+                    "zebraStripe": False,
+                    "zebraBgColor": "#ffffff",
+                }
+                if next_style != style:
+                    block["tableStyle"] = next_style
+                    changed = True
+            walk(block.get("blocks"))
+            cols = block.get("cols")
+            if isinstance(cols, list):
+                for col in cols:
+                    if isinstance(col, dict):
+                        walk(col.get("blocks"))
+
+    walk(schema.get("blocks"))
+    return changed
+
+
+async def upgrade_builtin_detail_table_backgrounds(tenant_id: int) -> int:
+    """升级 exact-code 快制造预置模板；用户自建后缀模板不改。"""
+    preset_codes = {
+        str(item.get("code") or "").strip().upper()
+        for item in KUAIZHIZAO_PRESET_PRINT_TEMPLATES
+        if str(item.get("code") or "").strip()
+    }
+    templates = await PrintTemplate.filter(
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+        code__in=list(preset_codes),
+    ).all()
+    upgraded = 0
+    for tpl in templates:
+        config_raw = tpl.config
+        if not isinstance(config_raw, dict):
+            continue
+        schema = config_raw.get("designer_schema")
+        if not isinstance(schema, dict):
+            continue
+        schema_copy = copy.deepcopy(schema)
+        if not patch_detail_tables_plain_background(schema_copy):
+            continue
+        tpl.content = recompile_designer_schema(schema_copy)
+        tpl.config = {**config_raw, "designer_schema": schema_copy}
+        await tpl.save()
+        upgraded += 1
+        logger.info("打印明细已改白底 tenant={} code={}", tenant_id, tpl.code)
+    return upgraded
+
+
 async def upgrade_purchase_receipt_red_voucher_templates(tenant_id: int) -> int:
     """红框凭证：采购入库库位列/标题简称等 HTML 修补（幂等）。"""
     return await upgrade_kuaizhizao_red_voucher_print_templates(tenant_id)
@@ -1130,6 +1197,36 @@ def patch_payment_application_print_po_detail(schema: dict) -> bool:
     return True if to_insert else changed
 
 
+def remove_payment_application_print_details(schema: dict) -> bool:
+    """付款申请打印仅保留表头、金额、事由、备注和签字。"""
+    changed = False
+
+    def walk(blocks: object) -> None:
+        nonlocal changed
+        if not isinstance(blocks, list):
+            return
+        retained = []
+        for block in blocks:
+            if not isinstance(block, dict):
+                retained.append(block)
+                continue
+            if block.get("type") == "detail_table" or (
+                block.get("type") == "text"
+                and str(block.get("content") or "").strip() in {"明细", "申请明细", "采购订单明细"}
+            ):
+                changed = True
+                continue
+            walk(block.get("blocks"))
+            for col in block.get("cols") or []:
+                if isinstance(col, dict):
+                    walk(col.get("blocks"))
+            retained.append(block)
+        blocks[:] = retained
+
+    walk(schema.get("blocks"))
+    return changed
+
+
 def _payment_application_template_needs_visual_preset(
     config_raw: dict,
     content: str,
@@ -1201,7 +1298,7 @@ async def upgrade_payment_application_print_template(tenant_id: int) -> int:
             continue
         schema_copy = copy.deepcopy(schema)
         layout_changed = patch_document_header_site_name_layout(schema_copy)
-        detail_changed = patch_payment_application_print_po_detail(schema_copy)
+        detail_changed = remove_payment_application_print_details(schema_copy)
         dept_changed = patch_payment_application_print_department_field(schema_copy)
         if not layout_changed and not detail_changed and not dept_changed:
             continue
@@ -1436,6 +1533,10 @@ async def load_kuaizhizao_print_template_presets(tenant_id: int) -> int:
         created += await upgrade_purchase_receipt_red_voucher_templates(tenant_id)
     except Exception as e:
         logger.warning("升级采购入库红框打印模板失败 tenant={}: {}", tenant_id, e)
+    try:
+        created += await upgrade_builtin_detail_table_backgrounds(tenant_id)
+    except Exception as e:
+        logger.warning("升级预置打印明细白底失败 tenant={}: {}", tenant_id, e)
     try:
         created += await upgrade_purchase_requisition_print_line_no(tenant_id)
     except Exception as e:

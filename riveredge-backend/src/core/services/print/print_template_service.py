@@ -1360,7 +1360,7 @@ class PrintTemplateService:
                     font_size = str(ts.get("fontSize") or "13px").strip()
                     header_font_size = str(ts.get("headerFontSize") or font_size).strip()
                     header_font_weight = str(ts.get("headerFontWeight") or "600").strip()
-                    header_bg = str(ts.get("headerBgColor") or "#f8fafc").strip()
+                    header_bg = str(ts.get("headerBgColor") or "#ffffff").strip()
                     header_tc = str(ts.get("headerTextColor") or "#475569").strip()
                     body_tc = str(ts.get("bodyTextColor") or "#334155").strip()
                     header_ta = str(ts.get("headerTextAlign") or "left").strip().lower()

@@ -44,6 +44,249 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'customer-return-visit-complete-r01',
+    date: '2026-11-18',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.customer-return-visit-complete-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.customer-return-visit-complete-r01.description',
+  },
+  {
+    id: 'service-settlement-row-review-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.service-settlement-row-review-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.service-settlement-row-review-r01.description',
+  },
+  {
+    id: 'spare-part-requisition-audit-outbound-warehouse-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.spare-part-requisition-audit-outbound-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.spare-part-requisition-audit-outbound-warehouse-r01.description',
+  },
+  {
+    id: 'spare-part-requisition-row-review-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.spare-part-requisition-row-review-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.spare-part-requisition-row-review-r01.description',
+  },
+  {
+    id: 'service-dispatch-row-flow-actions-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.service-dispatch-row-flow-actions-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.service-dispatch-row-flow-actions-r01.description',
+  },
+  {
+    id: 'repair-order-row-push-actions-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.repair-order-row-push-actions-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.repair-order-row-push-actions-r01.description',
+  },
+  {
+    id: 'install-execution-workbench-r01',
+    date: '2026-11-18',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.install-execution-workbench-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.install-execution-workbench-r01.description',
+  },
+  {
+    id: 'install-execution-row-push-actions-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.install-execution-row-push-actions-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.install-execution-row-push-actions-r01.description',
+  },
+  {
+    id: 'after-sales-ticket-row-push-actions-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.after-sales-ticket-row-push-actions-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.after-sales-ticket-row-push-actions-r01.description',
+  },
+  {
+    id: 'after-sales-ticket-detail-record-undef-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.after-sales-ticket-detail-record-undef-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.after-sales-ticket-detail-record-undef-r01.description',
+  },
+  {
+    id: 'shipment-notice-notify-floating-unit-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.shipment-notice-notify-floating-unit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.shipment-notice-notify-floating-unit-r01.description',
+  },
+  {
+    id: 'shipment-notice-create-material-spec-dup-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.shipment-notice-create-material-spec-dup-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.shipment-notice-create-material-spec-dup-r01.description',
+  },
+  {
+    id: 'after-sales-spare-req-audit-warehouse-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.after-sales-spare-req-audit-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.after-sales-spare-req-audit-warehouse-r01.description',
+  },
+  {
+    id: 'mobile-surface-card-shadow-unify-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-surface-card-shadow-unify-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-surface-card-shadow-unify-r01.description',
+  },
+  {
+    id: 'delivery-notice-sign-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.delivery-notice-sign-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.delivery-notice-sign-r01.description',
+  },
+  {
+    id: 'mobile-approval-pending-completed-tabs-r01',
+    date: '2026-11-18',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-approval-pending-completed-tabs-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-approval-pending-completed-tabs-r01.description',
+  },
+  {
+    id: 'mobile-tab-subpage-banner-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-tab-subpage-banner-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-tab-subpage-banner-r01.description',
+  },
+  {
+    id: 'mobile-workbench-equipment-today-icon-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-workbench-equipment-today-icon-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-workbench-equipment-today-icon-r01.description',
+  },
+  {
+    id: 'mobile-workbench-scan-camera-icon-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-workbench-scan-camera-icon-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-workbench-scan-camera-icon-r01.description',
+  },
+  {
+    id: 'mobile-workbench-scan-layout-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-workbench-scan-layout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-workbench-scan-layout-r01.description',
+  },
+  {
+    id: 'project-workbench-shell-hide-scrollbar-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.project-workbench-shell-hide-scrollbar-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.project-workbench-shell-hide-scrollbar-r01.description',
+  },
+  {
+    id: 'mobile-workbench-unified-pda-scan-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-workbench-unified-pda-scan-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-workbench-unified-pda-scan-r01.description',
+  },
+  {
+    id: 'mobile-wms-hub-scan-first-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-wms-hub-scan-first-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-wms-hub-scan-first-r01.description',
+  },
+  {
+    id: 'work-order-split-mobile-print-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-split-mobile-print-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-split-mobile-print-r01.description',
+  },
+  {
+    id: 'mobile-wms-pda-fg-sales-scan-r01',
+    date: '2026-11-17',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-wms-pda-fg-sales-scan-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-wms-pda-fg-sales-scan-r01.description',
+  },
+  {
+    id: 'outsource-settlement-supplier-statement-source-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-settlement-supplier-statement-source-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-settlement-supplier-statement-source-r01.description',
+  },
+  {
+    id: 'finished-goods-inbound-batch-generate-wo-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finished-goods-inbound-batch-generate-wo-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finished-goods-inbound-batch-generate-wo-r01.description',
+  },
+  {
+    id: 'rework-order-simple-release-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.rework-order-simple-release-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.rework-order-simple-release-r01.description',
+  },
+  {
+    id: 'outsource-register-receipt-qty-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-register-receipt-qty-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-register-receipt-qty-r01.description',
+  },
+  {
     id: 'payment-offset-multi-prep-pool-r01',
     date: '2026-11-17',
     type: 'fix',

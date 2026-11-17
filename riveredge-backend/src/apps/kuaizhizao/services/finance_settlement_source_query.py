@@ -155,6 +155,8 @@ class FinanceSettlementSourceQuery:
         customer_id: int,
         start_date: date,
         end_date: date,
+        *,
+        require_statement_strategy: bool = True,
     ) -> List[Dict[str, Any]]:
         lines: List[Dict[str, Any]] = []
 
@@ -170,7 +172,10 @@ class FinanceSettlementSourceQuery:
             tenant_id, RECEIVABLE_SOURCE_SALES_DELIVERY, delivery_ids
         )
         for d in deliveries:
-            if revenue_recognition_from_doc(d) != "on_partner_statement":
+            if (
+                require_statement_strategy
+                and revenue_recognition_from_doc(d) != "on_partner_statement"
+            ):
                 continue
             biz = _business_date_from_row(d.delivery_time) or _business_date_from_row(d.review_time)
             if not _in_date_range(biz, start_date, end_date):
@@ -204,7 +209,10 @@ class FinanceSettlementSourceQuery:
             tenant_id, RECEIVABLE_SOURCE_SALES_RETURN, return_ids
         )
         for r in returns:
-            if revenue_recognition_from_doc(r) != "on_partner_statement":
+            if (
+                require_statement_strategy
+                and revenue_recognition_from_doc(r) != "on_partner_statement"
+            ):
                 continue
             biz = _business_date_from_row(r.return_time) or _business_date_from_row(r.review_time)
             if not _in_date_range(biz, start_date, end_date):
@@ -333,6 +341,21 @@ class FinanceSettlementSourceQuery:
                 )
             )
 
+        outsource_lines = await self.list_outsource_supplier_unposted_lines(
+            tenant_id, supplier_id, start_date, end_date
+        )
+        seen: Set[Tuple[Any, Any]] = {
+            (ln.get("doc_type"), ln.get("doc_id"))
+            for ln in lines
+            if ln.get("doc_id") is not None
+        }
+        for ln in outsource_lines:
+            key = (ln.get("doc_type"), ln.get("doc_id"))
+            if ln.get("doc_id") is not None and key in seen:
+                continue
+            lines.append(ln)
+            if ln.get("doc_id") is not None:
+                seen.add(key)
         lines.sort(key=lambda x: (x["sort_date"], x["doc_type"], x.get("doc_id", 0)))
         for ln in lines:
             ln.pop("sort_date", None)
@@ -362,12 +385,15 @@ class FinanceSettlementSourceQuery:
                 id__in=list(order_ids),
                 supplier_id=supplier_id,
                 deleted_at__isnull=True,
-                payable_recognition="on_partner_statement",
             ).all()
             order_by_id = {int(o.id): o for o in orders}
             for b in batch_rows:
                 oo = order_by_id.get(int(b.outsource_order_id))
                 if not oo:
+                    continue
+                if payable_recognition_from_doc(b) != "on_partner_statement" and payable_recognition_from_doc(
+                    oo
+                ) != "on_partner_statement":
                     continue
                 biz = _business_date_from_row(b.created_at)
                 if not _in_date_range(biz, start_date, end_date):
@@ -397,10 +423,16 @@ class FinanceSettlementSourceQuery:
         receipts = await OutsourceMaterialReceipt.filter(
             tenant_id=tenant_id,
             deleted_at__isnull=True,
-            status="completed",
+            status__in=["completed", "draft"],
         ).exclude(review_status__in=_EXCLUDED_REVIEW).order_by("received_at", "id").all()
         if receipts:
             from apps.kuaizhizao.models.outsource_work_order import OutsourceWorkOrder
+            from apps.kuaizhizao.services.outsource_material_receipt_service import (
+                OutsourceMaterialReceiptService,
+            )
+
+            await OutsourceMaterialReceiptService()._normalize_legacy_draft_receipts(receipts)
+            receipts = [r for r in receipts if str(r.status or "").strip() == "completed"]
 
             owo_ids = {int(r.outsource_work_order_id) for r in receipts}
             orders = await OutsourceWorkOrder.filter(
@@ -408,16 +440,23 @@ class FinanceSettlementSourceQuery:
                 id__in=list(owo_ids),
                 supplier_id=supplier_id,
                 deleted_at__isnull=True,
-                payable_recognition="on_partner_statement",
             ).all()
             owo_by_id = {int(o.id): o for o in orders}
-            receipt_ids = [int(r.id) for r in receipts if int(r.outsource_work_order_id) in owo_by_id]
+            statement_receipts: List[Any] = []
+            for r in receipts:
+                wo = owo_by_id.get(int(r.outsource_work_order_id))
+                if not wo:
+                    continue
+                if payable_recognition_from_doc(r) != "on_partner_statement" and payable_recognition_from_doc(
+                    wo
+                ) != "on_partner_statement":
+                    continue
+                statement_receipts.append(r)
+            receipt_ids = [int(r.id) for r in statement_receipts]
             posted = await _posted_payable_source_ids(
                 tenant_id, PAYABLE_SOURCE_OUTSOURCE_RECEIPT, receipt_ids
             )
-            for r in receipts:
-                if int(r.outsource_work_order_id) not in owo_by_id:
-                    continue
+            for r in statement_receipts:
                 if int(r.id) in posted:
                     continue
                 biz = _business_date_from_row(r.received_at) or _business_date_from_row(r.created_at)
@@ -449,13 +488,24 @@ class FinanceSettlementSourceQuery:
         return lines
 
     async def sum_customer_unposted_debits_before(
-        self, tenant_id: int, customer_id: int, before_date: date
+        self,
+        tenant_id: int,
+        customer_id: int,
+        before_date: date,
+        *,
+        require_statement_strategy: bool = True,
     ) -> Decimal:
         start = date(1970, 1, 1)
         end = before_date.fromordinal(before_date.toordinal() - 1) if before_date.toordinal() > 1 else before_date
         if end < start:
             return Decimal("0")
-        lines = await self.list_customer_unposted_lines(tenant_id, customer_id, start, end)
+        lines = await self.list_customer_unposted_lines(
+            tenant_id,
+            customer_id,
+            start,
+            end,
+            require_statement_strategy=require_statement_strategy,
+        )
         total = Decimal("0")
         for ln in lines:
             total += _q_money(ln.get("debit", 0)) - _q_money(ln.get("credit", 0))

@@ -790,3 +790,42 @@ class DeliveryNoticeService(AppBaseService[DeliveryNotice]):
         return DeliveryNoticeResponse.model_validate(
             await DeliveryNotice.get(tenant_id=tenant_id, id=notice_id)
         )
+
+    async def sign_notice(
+        self,
+        tenant_id: int,
+        notice_id: int,
+        signed_by: int,
+        *,
+        signed_at=None,
+        notes: str | None = None,
+    ) -> DeliveryNoticeResponse:
+        """客户签收：已发送 → 已签收，写入签收时间。"""
+        notice = await DeliveryNotice.get_or_none(
+            tenant_id=tenant_id, id=notice_id, deleted_at__isnull=True
+        )
+        if not notice:
+            raise NotFoundError(f"送货单不存在: {notice_id}")
+        if notice.status != "已发送":
+            raise BusinessLogicError("只有已发送状态的送货单才能签收")
+
+        stamp = signed_at or resolve_business_datetime()
+        if getattr(stamp, "tzinfo", None) is None:
+            from core.utils.timezone_utils import coerce_business_datetime_to_utc
+
+            stamp = coerce_business_datetime_to_utc(stamp)
+
+        patch: dict = {
+            "status": "已签收",
+            "signed_at": stamp,
+            "updated_by": signed_by,
+            "updated_by_name": (await self.get_user_info(signed_by))["name"],
+        }
+        if notes is not None:
+            existing = (notice.notes or "").strip()
+            patch["notes"] = f"{existing}\n{notes}".strip() if existing else notes
+
+        await DeliveryNotice.filter(tenant_id=tenant_id, id=notice_id).update(**patch)
+        return DeliveryNoticeResponse.model_validate(
+            await DeliveryNotice.get(tenant_id=tenant_id, id=notice_id)
+        )

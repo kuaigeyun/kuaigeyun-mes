@@ -920,6 +920,7 @@ class PurchaseInquiryService(AppBaseService[PurchaseInquiry]):
         primary = req_by_id[requisition_ids[0]]
         return PurchaseInquiryCreate(
             inquiry_name=inquiry_name or f"询价-{primary.requisition_code}",
+            tax_rate=Decimal("0"),
             quote_deadline=quote_deadline,
             source_type="PurchaseRequisition",
             source_id=primary.id,

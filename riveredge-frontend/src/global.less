@@ -440,6 +440,18 @@
   flex: 1 0 auto;
 }
 
+/* 项目/8D/返工等工作台：仍由 uni-tabs-content 滚动，但不显示滚动条 */
+.uni-tabs-content:has(.project-workbench-shell) {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+
+  &::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+}
+
 .multi-tab-list-page-container {
   min-height: 0;
 }

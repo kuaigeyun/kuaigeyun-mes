@@ -503,11 +503,18 @@ class OutsourceSettlementService:
         supplier_id: int,
         exclude_settlement_id: Optional[int] = None,
     ) -> List[OutsourceSettleableReceiptResponse]:
+        from apps.kuaizhizao.services.outsource_material_receipt_service import (
+            OutsourceMaterialReceiptService,
+        )
+
         receipts = await OutsourceMaterialReceipt.filter(
             tenant_id=tenant_id,
-            status="completed",
+            status__in=["completed", "draft"],
             deleted_at__isnull=True,
         ).order_by("-received_at", "-id").all()
+        if receipts:
+            await OutsourceMaterialReceiptService()._normalize_legacy_draft_receipts(receipts)
+            receipts = [r for r in receipts if str(r.status or "").strip() == "completed"]
         if not receipts:
             return []
         owo_ids = {int(r.outsource_work_order_id) for r in receipts}

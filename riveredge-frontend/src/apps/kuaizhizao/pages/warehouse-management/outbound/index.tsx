@@ -88,7 +88,9 @@ import OutboundHubEditModal from './OutboundHubEditModal';
 import { runOutboundHubConfirmFromRecord, formatOutboundConfirmError } from './outboundHubRunConfirm';
 import { buildOutboundHubDetailLineColumns } from '../shared/warehouseLineDetailColumns';
 import { useWarehouseTrackingFlags } from '../shared/warehouseTrackingFlags';
-import SalesDeliveryCreateModal from './SalesDeliveryCreateModal';
+import SalesDeliveryCreateModal, {
+  type SalesDeliveryCreateDraft,
+} from './SalesDeliveryCreateModal';
 import ProductionPickingCreateModal from './ProductionPickingCreateModal';
 import { formatBusinessDateOnly, formatQuantity, todaySiteDateString } from '../../../../../utils/format';
 import {
@@ -544,6 +546,11 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
 
   const handleQuickPullSuccess = useCallback(
     (detail?: OutboundQuickPullSuccessDetail) => {
+      if (detail?.pullKey === 'sales_order' && detail.salesDeliveryDraft) {
+        setSalesDeliveryCreateDraft(detail.salesDeliveryDraft);
+        setSalesDeliveryCreateOpen(true);
+        return;
+      }
       invalidateMenuBadgeCounts();
       if (detail?.pullKey === 'work_order') {
         handleOutboundTypeFilterChange('production_picking');
@@ -614,6 +621,8 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     [hubScopedOutboundTypes, requireShipmentNoticeBeforeDelivery, t],
   );
   const [salesDeliveryCreateOpen, setSalesDeliveryCreateOpen] = useState(false);
+  const [salesDeliveryCreateDraft, setSalesDeliveryCreateDraft] =
+    useState<SalesDeliveryCreateDraft | null>(null);
   const [productionPickingCreateOpen, setProductionPickingCreateOpen] = useState(false);
   const enableSalesDeliveryBlankCreate =
     fixedOutboundType === 'sales_delivery' && outboundPerms.canCreate;
@@ -626,6 +635,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
 
   const handleCreate = useCallback(() => {
     if (enableSalesDeliveryBlankCreate) {
+      setSalesDeliveryCreateDraft(null);
       setSalesDeliveryCreateOpen(true);
       return;
     }
@@ -2661,11 +2671,14 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       <SalesDeliveryCreateModal
         open={salesDeliveryCreateOpen || salesDeliveryEditId != null}
         editingId={salesDeliveryEditId}
+        initialDraft={salesDeliveryCreateDraft}
         onClose={() => {
           setSalesDeliveryCreateOpen(false);
+          setSalesDeliveryCreateDraft(null);
           setSalesDeliveryEditId(null);
         }}
         onSuccess={() => {
+          setSalesDeliveryCreateDraft(null);
           invalidateMenuBadgeCounts();
           actionRef.current?.reload();
           if (

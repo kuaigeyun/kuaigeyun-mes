@@ -78,6 +78,15 @@ from apps.kuaizhizao.services.document_action_policy.rework_order import (
     capability_kwargs_from_context,
     derive_rework_order_capabilities,
 )
+from apps.kuaizhizao.constants.rework_signoff_audit import (
+    SIGNOFF_AUDIT_SKIP_DEPT_CODES,
+    signoff_audit_node_key,
+)
+from apps.kuaizhizao.constants.rework_signoff_chain import (
+    SIGNOFF_FLOW_KEY,
+    chain_version_from_flow,
+    node_label,
+)
 from apps.kuaizhizao.services.rework_order_workflow import (
     activate_operation_link,
     advance_next_operation,
@@ -192,6 +201,24 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             tenant_id, REWORK_PROFILE_KEY
         )
         profile = await self._profile(tenant_id)
+        if enabled:
+            sections = profile.get("form_sections") or []
+            has_node_binding = any(
+                isinstance(s, dict) and s.get("bind_node_key") for s in sections
+            )
+            if not has_node_binding:
+                from core.config.rework_order_funide_profile import FUNIDE_REWORK_ORDER_PROFILE
+
+                profile = {
+                    **FUNIDE_REWORK_ORDER_PROFILE,
+                    **profile,
+                    "form_sections": FUNIDE_REWORK_ORDER_PROFILE["form_sections"],
+                    "signoff_depts": FUNIDE_REWORK_ORDER_PROFILE["signoff_depts"],
+                    "field_labels": {
+                        **FUNIDE_REWORK_ORDER_PROFILE["field_labels"],
+                        **(profile.get("field_labels") or {}),
+                    },
+                }
         return ReworkOrderFormProfile(
             industry_profile_enabled=enabled,
             field_labels=dict(profile.get("field_labels") or {}),
@@ -632,12 +659,29 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         if isinstance(resp, ReworkOrderListResponse):
             resp.need_warehouse_in = getattr(rework_order, "need_warehouse_in", None)
         flow = payload.get("signoff_flow")
+        path_type = resp.rework_path_type
+        chain_ver = (
+            chain_version_from_flow(flow)
+            if isinstance(flow, dict)
+            else None
+        )
         if isinstance(flow, dict):
             resp.current_node_key = flow.get("current_node_key")
             resp.current_node_name = flow.get("current_node_name")
+            node_key = str(flow.get("current_node_key") or "").strip()
+            if node_key and node_key != "closed":
+                resp.current_node_name = node_label(
+                    path_type,
+                    node_key,
+                    chain_version=chain_ver,
+                )
             entered = str(flow.get("node_entered_at") or "")[:10]
             today = today_site_str()[:10] if entered else ""
             resp.signoff_overdue = bool(entered and today and entered < today and flow.get("current_node_key") not in {"", "closed"})
+            pending_node = str(flow.get("approval_pending_node") or "").strip()
+            review_raw = str(getattr(rework_order, "review_status", None) or "").strip()
+            if pending_node and review_raw in {"待审核", "pending", "PENDING_REVIEW", "pending_approval"}:
+                resp.signoff_approval_audit_node_key = signoff_audit_node_key(pending_node)
         if isinstance(resp, ReworkOrderResponse):
             items = await build_operation_items(tenant_id, rework_order)
             resp.rework_operations = [ReworkOrderOperationItem.model_validate(i) for i in items]
@@ -649,13 +693,22 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
                 )
             # heal 可能改写 verification_inspection_id，回填最新值
             resp.verification_inspection_id = rework_order.verification_inspection_id
-            await self._attach_signoff_children(tenant_id, resp, rework_order.id)
+            await self._attach_signoff_children(
+                tenant_id,
+                resp,
+                rework_order.id,
+                rework_path_type=path_type,
+                chain_version=chain_ver,
+            )
 
     async def _attach_signoff_children(
         self,
         tenant_id: int,
         resp: ReworkOrderResponse,
         rework_order_id: int,
+        *,
+        rework_path_type: Optional[str] = None,
+        chain_version: Optional[int] = None,
     ) -> None:
         mats = await ReworkOrderMaterialReq.filter(
             tenant_id=tenant_id, rework_order_id=rework_order_id, deleted_at__isnull=True
@@ -672,7 +725,18 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         resp.material_reqs = [ReworkOrderMaterialReqItem.model_validate(r) for r in mats]
         resp.scrap_lines = [ReworkOrderScrapLineItem.model_validate(r) for r in scraps]
         resp.position_plans = [ReworkOrderPositionPlanItem.model_validate(r) for r in plans]
-        resp.signoffs = [ReworkOrderSignoffItem.model_validate(r) for r in signs]
+        signoff_items: List[ReworkOrderSignoffItem] = []
+        for row in signs:
+            item = ReworkOrderSignoffItem.model_validate(row)
+            code = str(item.dept_code or "").strip()
+            if code:
+                item.dept_name = node_label(
+                    rework_path_type,
+                    code,
+                    chain_version=chain_version,
+                )
+            signoff_items.append(item)
+        resp.signoffs = signoff_items
 
     async def _seed_default_signoffs(
         self,
@@ -1557,10 +1621,29 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         if not str(getattr(rework_order, "rework_reason", None) or "").strip():
             raise ValidationError("提交前须填写返工原因")
 
+    async def validate_ie_position_scrap_readiness(
+        self, tenant_id: int, rework_order_id: int, rework_order: Any
+    ) -> None:
+        """IE 节点办结：返工排位策划与报废确认。"""
+        plan_count = await ReworkOrderPositionPlan.filter(
+            tenant_id=tenant_id,
+            rework_order_id=rework_order_id,
+            deleted_at__isnull=True,
+        ).count()
+        if plan_count < 1:
+            raise ValidationError("须至少填写一行返工排位策划")
+        scrap_count = await ReworkOrderScrapLine.filter(
+            tenant_id=tenant_id,
+            rework_order_id=rework_order_id,
+            deleted_at__isnull=True,
+        ).count()
+        if not bool(getattr(rework_order, "no_scrap_confirmed", False)) and scrap_count < 1:
+            raise ValidationError("须勾选「无报废确认」或至少填写一行报废明细")
+
     async def validate_signoff_submit_readiness(
         self, tenant_id: int, rework_order_id: int, rework_order: Any
     ) -> None:
-        """会签型「提交审核」前：A-B 研发差异、制造排位策划、报废确认。"""
+        """会签型「提交审核」前：A-B 研发差异、排位策划、报废确认。"""
         bt = str(getattr(rework_order, "business_type", None) or "").strip().lower()
         if not is_signoff_rework_business(bt):
             return
@@ -1575,20 +1658,7 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             blank = [k for k in required_rd_keys if not str(payload.get(k) or "").strip()]
             if blank:
                 raise ValidationError("A-B 返工须填写目标型号与研发料号差异说明")
-        plan_count = await ReworkOrderPositionPlan.filter(
-            tenant_id=tenant_id,
-            rework_order_id=rework_order_id,
-            deleted_at__isnull=True,
-        ).count()
-        if plan_count < 1:
-            raise ValidationError("会签型返工须至少填写一行返工排位策划")
-        scrap_count = await ReworkOrderScrapLine.filter(
-            tenant_id=tenant_id,
-            rework_order_id=rework_order_id,
-            deleted_at__isnull=True,
-        ).count()
-        if not bool(getattr(rework_order, "no_scrap_confirmed", False)) and scrap_count < 1:
-            raise ValidationError("会签型返工须勾选「无报废确认」或至少填写一行报废明细")
+        await self.validate_ie_position_scrap_readiness(tenant_id, rework_order_id, rework_order)
 
     async def update_rework_order(
         self,
@@ -2117,12 +2187,7 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         return ReportingRecordResponse.model_validate(reporting_record)
 
     async def release_rework_order(self, tenant_id: int, rework_order_id: int, released_by: int) -> ReworkOrderResponse:
-        from apps.kuaizhizao.services.document_action_policy.rework_order import (
-            assert_rework_order_capability,
-        )
-
         rework_order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
-        assert_rework_order_capability(rework_order, "release")
         user_info = await self.get_user_info(released_by)
         await release_rework_order(
             tenant_id,
@@ -2172,6 +2237,122 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         await rework_order.save()
         return await self.get_rework_order_by_id(tenant_id, rework_order_id)
 
+    async def _pending_signoff_node_from_instance(self, tenant_id: int, order_id: int) -> Optional[str]:
+        from core.services.approval.approval_instance_service import ApprovalInstanceService
+
+        inst = await ApprovalInstanceService.get_instance_by_entity(
+            tenant_id=tenant_id,
+            entity_type="rework_order",
+            entity_id=order_id,
+        )
+        if not inst:
+            return None
+        data = inst.data if isinstance(inst.data, dict) else {}
+        key = str(data.get("signoff_node_key") or "").strip()
+        return key or None
+
+    async def try_gate_signoff_node_approval(
+        self,
+        tenant_id: int,
+        order: Any,
+        node_key: str,
+        actor_id: int,
+        *,
+        notes: Optional[str] = None,
+    ) -> bool:
+        """
+        节点办结前审批门禁。返回 True 表示已挂起（待审或刚发起），不得继续推进。
+        """
+        from apps.kuaizhizao.constants.rework_business_types import is_signoff_rework_business
+        from core.services.approval.audit_binding_service import AuditBindingService
+        from core.services.approval.audit_flow_guard import get_approval_gate_status
+
+        code = str(node_key or "").strip()
+        if not code or code in SIGNOFF_AUDIT_SKIP_DEPT_CODES:
+            return False
+        if not is_signoff_rework_business(getattr(order, "business_type", None)):
+            return False
+
+        audit_key = signoff_audit_node_key(code)
+        if not await AuditBindingService.is_audit_enabled(tenant_id, audit_key):
+            return False
+
+        gate = await get_approval_gate_status(
+            tenant_id=tenant_id,
+            entity_type="rework_order",
+            entity_id=int(order.id),
+        )
+        inst_node = await self._pending_signoff_node_from_instance(tenant_id, int(order.id))
+        if gate.get("has_pending_flow") and inst_node == code:
+            raise BusinessLogicError("本节点审批进行中，请待审批人在待办或本页审批通过后再办结")
+        if gate.get("flow_completed_approved") and inst_node == code:
+            return False
+
+        await self._start_signoff_node_approval(
+            tenant_id,
+            order,
+            code,
+            actor_id,
+            notes=notes,
+            audit_node_key=audit_key,
+        )
+        return True
+
+    async def _start_signoff_node_approval(
+        self,
+        tenant_id: int,
+        order: Any,
+        node_key: str,
+        actor_id: int,
+        *,
+        notes: Optional[str],
+        audit_node_key: str,
+    ) -> None:
+        from apps.kuaizhizao.constants.rework_signoff_chain import node_label
+        from apps.kuaizhizao.services.rework_signoff_orchestrator import ReworkSignoffOrchestrator
+        from core.services.approval.approval_instance_service import ApprovalInstanceService
+        from core.services.approval.audit_flow_guard import approval_instance_finished_on_submit
+
+        path = ReworkSignoffOrchestrator(self)._path(order)
+        ver = ReworkSignoffOrchestrator(self)._chain_version(order)
+        node_name = node_label(path, node_key, chain_version=ver)
+        user_info = await self.get_user_info(actor_id)
+        payload = getattr(order, "extension_payload", None) or {}
+        if not isinstance(payload, dict):
+            payload = {}
+        flow = dict(payload.get(SIGNOFF_FLOW_KEY) or {})
+        flow["approval_pending_node"] = node_key
+        if notes:
+            flow["approval_submit_notes"] = notes
+        payload[SIGNOFF_FLOW_KEY] = flow
+        order.extension_payload = payload
+
+        title = f"返工单 {order.code} · {node_name}"
+        content = notes or str(getattr(order, "rework_reason", None) or order.code)
+        instance = await ApprovalInstanceService.start_approval_for_node(
+            tenant_id=tenant_id,
+            user_id=actor_id,
+            node_key=audit_node_key,
+            entity_type="rework_order",
+            entity_id=int(order.id),
+            entity_uuid=str(order.uuid),
+            title=title,
+            content=content,
+            send_notification=True,
+            extra_data={"signoff_node_key": node_key, "signoff_node_name": node_name},
+        )
+        if instance is None:
+            raise ValidationError(
+                f"节点「{node_name}」审核已开启但未绑定审批流程，"
+                f"请在配置中心为 {audit_node_key} 配置并启用流程"
+            )
+        order.review_status = "待审核"
+        order.updated_by = actor_id
+        order.updated_by_name = user_info["name"]
+        await order.save()
+        if approval_instance_finished_on_submit(instance):
+            await self.approve_rework_order(tenant_id, int(order.id), actor_id)
+
     async def complete_signoff_node(
         self, tenant_id: int, rework_order_id: int, actor_id: int, notes: Optional[str] = None
     ) -> ReworkOrderResponse:
@@ -2197,6 +2378,22 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
 
         order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
         await ReworkSignoffOrchestrator(self).assign(tenant_id, order, dept_code, user_id, actor_id)
+        return await self.get_rework_order_by_id(tenant_id, rework_order_id)
+
+    async def save_signoff_section(
+        self,
+        tenant_id: int,
+        rework_order_id: int,
+        node_key: str,
+        sub_section_key: str,
+        actor_id: int,
+    ) -> ReworkOrderResponse:
+        from apps.kuaizhizao.services.rework_signoff_orchestrator import ReworkSignoffOrchestrator
+
+        order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
+        await ReworkSignoffOrchestrator(self).mark_section_done(
+            tenant_id, order, node_key, sub_section_key, actor_id
+        )
         return await self.get_rework_order_by_id(tenant_id, rework_order_id)
 
     async def submit_rework_order_for_review(
@@ -2318,6 +2515,13 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         )
         if not cancelled:
             raise BusinessLogicError("撤回失败：无法取消审批流程，请重试")
+        payload = getattr(rework_order, "extension_payload", None) or {}
+        if isinstance(payload, dict):
+            flow = dict(payload.get(SIGNOFF_FLOW_KEY) or {})
+            flow.pop("approval_pending_node", None)
+            flow.pop("approval_submit_notes", None)
+            payload[SIGNOFF_FLOW_KEY] = flow
+            rework_order.extension_payload = payload
         rework_order.review_status = DocumentStatus.SUBMITTED
         rework_order.updated_by = operator_id
         rework_order.updated_by_name = user_info["name"]
@@ -2335,7 +2539,40 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
 
         rework_order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
         assert_rework_order_capability(rework_order, "approve")
-        audit_node = rework_audit_node_key(str(getattr(rework_order, "business_type", None) or ""))
+        bt = str(getattr(rework_order, "business_type", None) or "").strip().lower()
+        signoff_node = await self._pending_signoff_node_from_instance(tenant_id, rework_order_id)
+        if is_signoff_rework_business(bt) and signoff_node:
+            from core.services.approval.audit_flow_guard import (
+                assert_manual_approval_action_allowed,
+                get_approval_gate_status,
+            )
+            from apps.kuaizhizao.services.rework_signoff_orchestrator import ReworkSignoffOrchestrator
+
+            gate = await get_approval_gate_status(
+                tenant_id=tenant_id,
+                entity_type="rework_order",
+                entity_id=rework_order_id,
+            )
+            assert_manual_approval_action_allowed(
+                gate,
+                doc_label="返工单会签节点",
+                verb="审核",
+            )
+            user_info = await self.get_user_info(actor_id)
+            flow = (getattr(rework_order, "extension_payload", None) or {}).get(SIGNOFF_FLOW_KEY) or {}
+            notes = str(flow.get("approval_submit_notes") or "") if isinstance(flow, dict) else None
+            orch = ReworkSignoffOrchestrator(self)
+            await orch.advance_after_signoff_approval(
+                tenant_id, rework_order, signoff_node, actor_id, notes=notes or None
+            )
+            rework_order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
+            rework_order.review_status = DocumentStatus.SUBMITTED.value
+            rework_order.updated_by = actor_id
+            rework_order.updated_by_name = user_info["name"]
+            await rework_order.save()
+            return await self.get_rework_order_by_id(tenant_id, rework_order_id)
+
+        audit_node = rework_audit_node_key(bt)
         if await AuditBindingService.is_audit_enabled(tenant_id, audit_node):
             from core.services.approval.audit_flow_guard import (
                 assert_manual_approval_action_allowed,
@@ -2352,7 +2589,6 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
                 doc_label="返工单",
                 verb="审核",
             )
-        bt = str(getattr(rework_order, "business_type", None) or "").strip().lower()
         if is_signoff_rework_business(bt):
             await self.validate_material_req_required_at(tenant_id, rework_order_id)
         user_info = await self.get_user_info(actor_id)
@@ -2374,7 +2610,41 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
 
         rework_order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
         assert_rework_order_capability(rework_order, "reject")
-        audit_node = rework_audit_node_key(str(getattr(rework_order, "business_type", None) or ""))
+        bt = str(getattr(rework_order, "business_type", None) or "").strip().lower()
+        signoff_node = await self._pending_signoff_node_from_instance(tenant_id, rework_order_id)
+        if is_signoff_rework_business(bt) and signoff_node:
+            from core.services.approval.audit_flow_guard import (
+                assert_manual_approval_action_allowed,
+                get_approval_gate_status,
+            )
+
+            gate = await get_approval_gate_status(
+                tenant_id=tenant_id,
+                entity_type="rework_order",
+                entity_id=rework_order_id,
+            )
+            assert_manual_approval_action_allowed(
+                gate,
+                doc_label="返工单会签节点",
+                verb="驳回",
+            )
+            user_info = await self.get_user_info(actor_id)
+            payload = getattr(rework_order, "extension_payload", None) or {}
+            if not isinstance(payload, dict):
+                payload = {}
+            flow = dict(payload.get(SIGNOFF_FLOW_KEY) or {})
+            flow.pop("approval_pending_node", None)
+            flow.pop("approval_submit_notes", None)
+            payload[SIGNOFF_FLOW_KEY] = flow
+            rework_order.extension_payload = payload
+            rework_order.status = "draft"
+            rework_order.review_status = "已驳回"
+            rework_order.updated_by = actor_id
+            rework_order.updated_by_name = user_info["name"]
+            await rework_order.save()
+            return await self.get_rework_order_by_id(tenant_id, rework_order_id)
+
+        audit_node = rework_audit_node_key(bt)
         if await AuditBindingService.is_audit_enabled(tenant_id, audit_node):
             from core.services.approval.audit_flow_guard import (
                 assert_manual_approval_action_allowed,

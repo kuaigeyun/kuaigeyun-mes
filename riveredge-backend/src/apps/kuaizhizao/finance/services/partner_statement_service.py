@@ -448,10 +448,16 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         )
 
         q = FinanceSettlementSourceQuery()
+        partner_uses_statement_ledger = await self._partner_uses_statement_ledger(
+            tenant_id, partner_id, partner_type
+        )
         # 单据头为按月结的未立账源单：无论客商默认是否按月结，都并入期初（单据字段为真源）
         if partner_type == "Customer":
             opening += await q.sum_customer_unposted_debits_before(
-                tenant_id, partner_id, start_date
+                tenant_id,
+                partner_id,
+                start_date,
+                require_statement_strategy=not partner_uses_statement_ledger,
             )
         else:
             opening += await q.sum_supplier_unposted_debits_before(
@@ -460,7 +466,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 start_date,
                 tax_inclusive=amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE,
             )
-        if not await self._partner_uses_statement_ledger(tenant_id, partner_id, partner_type):
+        if not partner_uses_statement_ledger:
             opening += await self._purchase_receipt_payable_basis_delta(
                 tenant_id, partner_id, partner_type, start_date, amount_basis
             )
@@ -542,7 +548,11 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         if partner_type == "Customer":
             lines.extend(
                 await q.list_customer_unposted_lines(
-                    tenant_id, partner_id, start_date, end_date
+                    tenant_id,
+                    partner_id,
+                    start_date,
+                    end_date,
+                    require_statement_strategy=False,
                 )
             )
             receipts = await Receipt.filter(
@@ -1825,12 +1835,6 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                             tenant_id=tenant_id, id=source_id, deleted_at__isnull=True
                         )
                         if not delivery:
-                            continue
-                        from apps.kuaizhizao.services.document_recognition import (
-                            revenue_recognition_from_doc,
-                        )
-
-                        if revenue_recognition_from_doc(delivery) != "on_partner_statement":
                             continue
                         biz_date = to_site_date(delivery.delivery_time or resolve_business_datetime())
                         due = await resolve_partner_due_date(

@@ -7,7 +7,7 @@ import { hidesSupplierPayeeAccount } from '../../../utils/financeSharedOptions';
 const PAYMENT_I18N = 'app.kuaicaiwu.payment';
 
 /** 其他费用支出/申请：供应商或职员往来时带出收款账户（报销打款） */
-export function MiscVoucherCounterpartyPayeeSection() {
+export function MiscVoucherCounterpartyPayeeSection({ required = false }: { required?: boolean }) {
   const { t } = useTranslation();
   return (
     <ProFormDependency name={['counterparty_kind', 'payment_method', 'employee_advance_enabled']}>
@@ -25,6 +25,7 @@ export function MiscVoucherCounterpartyPayeeSection() {
             : t(`${PAYMENT_I18N}.counterpartyAccountNeedSupplier`);
         return (
           <PartnerSupplierPayeeFormFields
+            required={required}
             supplierFieldName="counterparty_id"
             counterpartyKindFieldName="counterparty_kind"
             allowedCounterpartyKinds={['supplier', 'employee']}

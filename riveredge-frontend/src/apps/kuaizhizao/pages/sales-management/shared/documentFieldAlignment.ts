@@ -537,6 +537,8 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   supply_source: 20.4,
   visit_method: 20.4,
   current_stage_key: 23,
+  /** 安装执行工作台：阶段进度条列（与 current_stage_key 同段） */
+  stage_progress: 23.1,
   engineer_name: 76.3,
   satisfaction_score: 35,
   planned_start_at: 71,

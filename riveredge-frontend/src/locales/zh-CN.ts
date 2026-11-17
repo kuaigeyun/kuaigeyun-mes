@@ -2628,6 +2628,61 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.customer-return-visit-complete-r01.title':
+    '客户回访补齐完成回访操作',
+  'pages.dashboard.updateLog.entries.customer-return-visit-complete-r01.description':
+    '下推生成的客户回访原先只有详情编辑，缺少闭环动作。现增加待登记/已完成状态，行内与详情可登记满意度并完成回访，便于售后闭环收口。',
+  'pages.dashboard.updateLog.entries.service-settlement-row-review-r01.title':
+    '服务结算操作列补齐审核驳回',
+  'pages.dashboard.updateLog.entries.service-settlement-row-review-r01.description':
+    '服务结算进入待审核后，列表原先几乎只剩详情。现按权限在行内与详情直出审核通过、驳回，便于继续完成结算审核闭环。',
+  'pages.dashboard.updateLog.entries.spare-part-requisition-audit-outbound-warehouse-r01.title':
+    '备件申领审核生成出库补齐行仓库',
+  'pages.dashboard.updateLog.entries.spare-part-requisition-audit-outbound-warehouse-r01.description':
+    '售后备件申领审核通过时会生成其他出库，但明细未写入行出库仓库，校验报 warehouse_id 必填失败。现按申领头出库仓写入明细行仓库，审核可正常生成出库单。',
+  'pages.dashboard.updateLog.entries.spare-part-requisition-row-review-r01.title':
+    '备件申领操作列补齐审核驳回',
+  'pages.dashboard.updateLog.entries.spare-part-requisition-row-review-r01.description':
+    '备件申领进入待审核后，列表原先几乎只剩详情。现按权限在行内与详情直出审核通过、驳回，并支持已驳回后再次提交，便于继续走完出库审核闭环。',
+  'pages.dashboard.updateLog.entries.service-dispatch-row-flow-actions-r01.title':
+    '服务派工操作列补齐流程动作',
+  'pages.dashboard.updateLog.entries.service-dispatch-row-flow-actions-r01.description':
+    '服务派工列表原先几乎只有详情、编辑。现按状态在行内与详情直出派工/接单、到场签到、完工与取消，并对齐后端接单到场完工取消接口，便于现场执行推进。',
+  'pages.dashboard.updateLog.entries.repair-order-row-push-actions-r01.title':
+    '维修单操作列补齐下推与关闭',
+  'pages.dashboard.updateLog.entries.repair-order-row-push-actions-r01.description':
+    '维修单列表原先几乎只有详情、编辑，下推只在工具栏。现按业务能力在行内与详情抽屉直出下推服务派工、下推服务结算、下推客户回访，并补齐关闭确认，便于继续处理待派工与维修中单据。',
+  'pages.dashboard.updateLog.entries.install-execution-workbench-r01.title':
+    '安装执行增加轻量执行工作台',
+  'pages.dashboard.updateLog.entries.install-execution-workbench-r01.description':
+    '安装执行页可在「单据列表」与「执行工作台」间切换。工作台默认只看未关闭单据，并按待派工/进行中/待验收筛选，表内展示阶段进度条，行内直出阶段推进、任务登记、费用登记与下推，便于按阶段日清。',
+  'pages.dashboard.updateLog.entries.install-execution-row-push-actions-r01.title':
+    '安装执行操作列补齐下推动作',
+  'pages.dashboard.updateLog.entries.install-execution-row-push-actions-r01.description':
+    '安装执行列表原先下推服务派工、下推服务结算只在工具栏。现按业务能力在行内与详情抽屉直出，未关闭且状态允许时可直接下推，关闭按钮同步按关闭权限门控。',
+  'pages.dashboard.updateLog.entries.after-sales-ticket-row-push-actions-r01.title':
+    '售后服务工单操作列补齐下推动作',
+  'pages.dashboard.updateLog.entries.after-sales-ticket-row-push-actions-r01.description':
+    '列表操作列原先几乎只有详情、编辑、关闭。现按业务能力在行内直出下推维修单、下推销售退货单、下推客户回访，详情抽屉同步提供相同入口，便于继续处理待处理与处理中工单。',
+  'pages.dashboard.updateLog.entries.after-sales-ticket-detail-record-undef-r01.title':
+    '售后工单详情打开报错已修复',
+  'pages.dashboard.updateLog.entries.after-sales-ticket-detail-record-undef-r01.description':
+    '打开维修类售后工单详情时，下推维修确认文案引用了未定义变量，页面报「record is not defined」。现已改为使用当前详情单据编码，详情可正常打开并下推维修。',
+  'pages.dashboard.updateLog.entries.shipment-notice-notify-floating-unit-r01.title':
+    '发货通知下推出库不再因无固定换算单位卡住',
+  'pages.dashboard.updateLog.entries.shipment-notice-notify-floating-unit-r01.description':
+    '通知仓库生成销售出库时，若行单位是无固定换算副单位且未填写副数量或换算率，会回落物料主单位并带出副数量字段，避免后续确认出库被拦截。',
+  'pages.dashboard.updateLog.entries.shipment-notice-create-material-spec-dup-r01.title':
+    '发货通知单创建失败已修复',
+  'pages.dashboard.updateLog.entries.shipment-notice-create-material-spec-dup-r01.description':
+    '新建发货通知单时明细同时展开物料规格等字段并再次显式写入，触发关键字冲突导致创建失败。现已排除重复字段，可正常保存发货通知并继续通知仓库。',
+  'pages.dashboard.updateLog.entries.after-sales-spare-req-audit-warehouse-r01.title':
+    '售后备件申领审核可正常生成出库单',
+  'pages.dashboard.updateLog.entries.after-sales-spare-req-audit-warehouse-r01.description':
+    '备件申领审核生成其他出库时，行项目未带出仓库导致校验失败。现已按申领单表头仓库写入出库明细，审核可通过并落到出库单。',
+  'pages.dashboard.updateLog.entries.delivery-notice-sign-r01.title': '送货单支持确认签收',
+  'pages.dashboard.updateLog.entries.delivery-notice-sign-r01.description':
+    '送货单生命周期原先有「已签收」状态但缺少签收动作。现已补齐签收接口与列表「确认签收」操作，发送后可登记客户签收时间，便于物流闭环演示与追踪。',
   'pages.dashboard.updateLog.entries.process-outsource-issue-batch-modal-r01.title':
     '工序委外发料支持指定批号',
   'pages.dashboard.updateLog.entries.process-outsource-issue-batch-modal-r01.description':
@@ -5836,6 +5891,30 @@ export default {
     'BOM协同编辑改走分区工作台',
   'pages.dashboard.updateLog.entries.funide-oa-bom-collab-workbench-edit-r01.description':
     '已建 BOM 协同不再用同一弹窗揉编辑电子与结构明细；列表工作台入口与新建完成后进入左右分区工作台填报。',
+  'pages.dashboard.updateLog.entries.project-workbench-shell-hide-scrollbar-r01.title':
+    '项目类工作台隐藏滚动条保留滚动',
+  'pages.dashboard.updateLog.entries.project-workbench-shell-hide-scrollbar-r01.description':
+    '交付项目、8D 与返工办理台等使用 project-workbench-shell 的页面，右侧标签内容区仍可滚轮/触控滑动，不再露出竖向滚动条。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-node-approval-r01.title':
+    '返工会签各节点接入审批流',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-node-approval-r01.description':
+    '会签办理台点「交给下一部门」时，若配置中心为对应节点启用审批，将按 rework_signoff_* 流程送审；通过后自动办结并推进链，工作台支持审核与驳回。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-selectors-r01.title':
+    '返工办理台改用人/物料/工位选择',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-selectors-r01.description':
+    '会签工作台指定办理人改用人事档案下拉；研发目标型号、IE 报废与采购行改从物料主数据选择；工位从工作中心选择；到位时间用日期时间控件，不再手填编码或用户 ID。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-scrollbar-r01.title':
+    '返工办理台侧栏滚动无滚动条',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-scrollbar-r01.description':
+    '福尼特返工办理台「关联与协同」侧栏内容过长时可滚动查看，滚动条不再占位显示。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-whiteboard-labels-r01.title':
+    '返工单会签步进与白板节点命名对齐',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-whiteboard-labels-r01.description':
+    'v2 链展示名改为返工需求提出、返工排位策划、材料采购、计划排产等白板用语；读取单据时按链定义刷新步进标题，排位审核第三区显示 PMC 主管。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-chain-v2-r01.title':
+    '返工单工作台对齐白板会签链 v2',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-chain-v2-r01.description':
+    '会签链拆为 IE 排位策划、三方排位审核与返工执行三分区；办理台按交付项目工作台布局分区保存，列表用工作台入口办理，在途 v1 单仍走旧链。',
   'pages.dashboard.updateLog.entries.funide-oa-rework-dept-workbench-restore-r01.title':
     '返工单恢复按部门拆分工作台',
   'pages.dashboard.updateLog.entries.funide-oa-rework-dept-workbench-restore-r01.description':
@@ -8700,6 +8779,17 @@ export default {
   'app.kuaizhizao.reworkOrder.workbench.noSectionFields': '本节点暂无扩展字段',
   'app.kuaizhizao.reworkOrder.workbench.openAction': '工作台',
   'app.kuaizhizao.reworkOrder.workbench.backToList': '全部返工单',
+  'app.kuaizhizao.reworkOrder.workbenchTargetProduct': '目标型号',
+  'app.kuaizhizao.reworkOrder.workbenchWorkCenter': '工位（工作中心）',
+  'app.kuaizhizao.reworkOrder.signoffAssignee': '本节点办理人',
+  'app.kuaizhizao.reworkOrder.signoffAssigneePlaceholder': '请选择办理人',
+  'app.kuaizhizao.reworkOrder.signoffAssignAction': '指定并提醒',
+  'app.kuaizhizao.reworkOrder.workbench.signoffApprovalStarted':
+    '已提交本节点审批，通过后将自动进入下一部门',
+  'app.kuaizhizao.reworkOrder.workbench.signoffNodeCompleted': '已办结本节点并进入下一部门',
+  'app.kuaizhizao.reworkOrder.workbench.signoffApprovalPendingTitle': '本节点审批进行中',
+  'app.kuaizhizao.reworkOrder.workbench.signoffApprovalPendingHint':
+    '配置中心已为本节点启用审批时，点「交给下一部门」会先走审批流；审批人可在右上角按钮或「事项审批」处理，通过后链自动前进。',
   'app.kuaizhizao.reworkOrder.workbench.multiSignoffOnly': '仅多部门会签类型返工单可使用本工作台',
   'app.kuaizhizao.reworkOrder.workbench.editOnList': '返回列表编辑子表',
   'app.kuaizhizao.reworkOrder.workbench.approvalHint':
@@ -12214,6 +12304,8 @@ export default {
   'app.kuaizhizao.afterSalesService.repairOrder.createTitle': '新建维修单',
   'app.kuaizhizao.afterSalesService.repairOrder.editTitle': '编辑维修单',
   'app.kuaizhizao.afterSalesService.repairOrder.closeSuccess': '维修单已关闭',
+  'app.kuaizhizao.afterSalesService.repairOrder.closeConfirmTitle': '关闭维修单',
+  'app.kuaizhizao.afterSalesService.repairOrder.closeConfirmContent': '确认关闭维修单 {{code}}？',
   'app.kuaizhizao.afterSalesService.repairOrder.actionPushDispatch': '下推服务派工',
   'app.kuaizhizao.afterSalesService.repairOrder.actionPushSettlement': '下推服务结算',
   'app.kuaizhizao.afterSalesService.repairOrder.actionPushReturnVisit': '下推客户回访',
@@ -12221,6 +12313,12 @@ export default {
   'app.kuaizhizao.afterSalesService.repairOrder.pushDispatchSuccess': '已生成服务派工 {{code}}',
   'app.kuaizhizao.afterSalesService.repairOrder.pushSettlementSuccess': '已生成服务结算 {{code}}',
   'app.kuaizhizao.afterSalesService.repairOrder.pushVisitSuccess': '已生成客户回访 {{code}}',
+  'app.kuaizhizao.afterSalesService.repairOrder.pushDispatchConfirm':
+    '确认为维修单 {{code}} 下推服务派工？',
+  'app.kuaizhizao.afterSalesService.repairOrder.pushSettlementConfirm':
+    '确认为维修单 {{code}} 下推服务结算？',
+  'app.kuaizhizao.afterSalesService.repairOrder.pushVisitConfirm':
+    '确认为维修单 {{code}} 下推客户回访？',
   'app.kuaizhizao.afterSalesService.repairOrder.push.dispatchNoPermission': '无服务派工创建权限',
   'app.kuaizhizao.afterSalesService.repairOrder.push.settlementNoPermission': '无服务结算创建权限',
   'app.kuaizhizao.afterSalesService.repairOrder.push.visitNoPermission': '无客户回访创建权限',
@@ -12256,8 +12354,24 @@ export default {
   'app.kuaizhizao.afterSalesService.dispatchOrder.createTitle': '新建服务派工',
   'app.kuaizhizao.afterSalesService.dispatchOrder.editTitle': '编辑服务派工',
   'app.kuaizhizao.afterSalesService.dispatchOrder.actionAssign': '派工',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.actionAccept': '接单',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.actionCheckin': '到场签到',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.actionComplete': '完工',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.actionCancel': '取消派工',
   'app.kuaizhizao.afterSalesService.dispatchOrder.assignSuccess': '派工成功',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.acceptSuccess': '已接单',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.checkinSuccess': '已到场签到',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.completeSuccess': '已完工',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.cancelSuccess': '派工单已取消',
   'app.kuaizhizao.afterSalesService.dispatchOrder.closeSuccess': '派工单已关闭',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.actionFailed': '操作失败',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.assignNeedEngineer': '请先编辑单据并指定工程师后再派工',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.assignConfirm':
+    '确认为派工单 {{code}} 指派工程师 {{engineer}}？',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.acceptConfirm': '确认为派工单 {{code}} 接单？',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.checkinConfirm': '确认派工单 {{code}} 已到场？',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.completeConfirm': '确认派工单 {{code}} 完工？',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.cancelConfirm': '确认取消派工单 {{code}}？',
   'app.kuaizhizao.afterSalesService.dispatchOrder.field.dispatchCode': '派工单号',
   'app.kuaizhizao.afterSalesService.dispatchOrder.field.customerName': '客户名称',
   'app.kuaizhizao.afterSalesService.dispatchOrder.field.sourceType': '来源类型',
@@ -12293,8 +12407,12 @@ export default {
   'app.kuaizhizao.afterSalesService.sparePartRequisition.linesRequired': '请至少添加一行申领明细',
   'app.kuaizhizao.afterSalesService.sparePartRequisition.submitSuccess': '提交成功',
   'app.kuaizhizao.afterSalesService.sparePartRequisition.submitFailed': '提交失败',
+  'app.kuaizhizao.afterSalesService.sparePartRequisition.submitConfirm':
+    '确认提交备件申领 {{code}} 进入待审核？',
   'app.kuaizhizao.afterSalesService.sparePartRequisition.auditSuccess': '审核通过',
   'app.kuaizhizao.afterSalesService.sparePartRequisition.auditFailed': '审核失败',
+  'app.kuaizhizao.afterSalesService.sparePartRequisition.auditConfirm':
+    '确认审核通过备件申领 {{code}}？通过后将生成其他出库。',
   'app.kuaizhizao.afterSalesService.sparePartRequisition.rejectSuccess': '已驳回',
   'app.kuaizhizao.afterSalesService.sparePartRequisition.rejectFailed': '驳回失败',
   'app.kuaizhizao.afterSalesService.sparePartRequisition.rejectTitle': '驳回备件申领',
@@ -12309,6 +12427,12 @@ export default {
   'app.kuaizhizao.afterSalesService.serviceSettlement.warranty.inside': '保内',
   'app.kuaizhizao.afterSalesService.serviceSettlement.warranty.outside': '保外',
   'app.kuaizhizao.afterSalesService.serviceSettlement.submitSuccess': '提交成功',
+  'app.kuaizhizao.afterSalesService.serviceSettlement.submitConfirm':
+    '确认提交服务结算 {{code}} 进入待审核？',
+  'app.kuaizhizao.afterSalesService.serviceSettlement.auditConfirm':
+    '确认审核通过服务结算 {{code}}？',
+  'app.kuaizhizao.afterSalesService.serviceSettlement.actionFailed': '操作失败',
+  'app.kuaizhizao.afterSalesService.serviceSettlement.rejectRemarksRequired': '请输入驳回原因',
   'app.kuaizhizao.afterSalesService.serviceSettlement.field.settlementCode': '结算单号',
   'app.kuaizhizao.afterSalesService.serviceSettlement.field.customerName': '客户名称',
   'app.kuaizhizao.afterSalesService.serviceSettlement.field.warrantyFreeAmount': '保内免收',
@@ -12327,6 +12451,11 @@ export default {
   'app.kuaizhizao.afterSalesService.returnVisit.detailTitle': '客户回访',
   'app.kuaizhizao.afterSalesService.returnVisit.createTitle': '新建客户回访',
   'app.kuaizhizao.afterSalesService.returnVisit.editTitle': '编辑客户回访',
+  'app.kuaizhizao.afterSalesService.returnVisit.completeTitle': '完成回访',
+  'app.kuaizhizao.afterSalesService.returnVisit.actionComplete': '完成回访',
+  'app.kuaizhizao.afterSalesService.returnVisit.completeSuccess': '回访已完成',
+  'app.kuaizhizao.afterSalesService.returnVisit.actionFailed': '操作失败',
+  'app.kuaizhizao.afterSalesService.returnVisit.scoreRequired': '请选择满意度评分',
   'app.kuaizhizao.afterSalesService.returnVisit.field.visitCode': '回访单号',
   'app.kuaizhizao.afterSalesService.returnVisit.field.customerName': '客户名称',
   'app.kuaizhizao.afterSalesService.returnVisit.field.sourceType': '来源类型',
@@ -12363,11 +12492,18 @@ export default {
   'app.kuaizhizao.installExecution.deleteSuccess': '已删除',
   'app.kuaizhizao.installExecution.create': '新建安装执行单',
   'app.kuaizhizao.installExecution.createTitle': '新建安装执行单',
+  'app.kuaizhizao.installExecution.pageModeList': '单据列表',
+  'app.kuaizhizao.installExecution.pageModeWorkbench': '执行工作台',
+  'app.kuaizhizao.installExecution.workbenchTitle': '安装执行工作台',
+  'app.kuaizhizao.installExecution.workbenchScopeOpen': '未关闭',
+  'app.kuaizhizao.installExecution.colStageProgress': '阶段进度',
   'app.kuaizhizao.installExecution.actionPushDispatch': '下推服务派工',
   'app.kuaizhizao.installExecution.actionPushSettlement': '下推服务结算',
   'app.kuaizhizao.installExecution.pushFailed': '下推失败',
   'app.kuaizhizao.installExecution.pushDispatchSuccess': '已生成服务派工 {{code}}',
   'app.kuaizhizao.installExecution.pushSettlementSuccess': '已生成服务结算 {{code}}',
+  'app.kuaizhizao.installExecution.pushDispatchConfirm': '确认为安装执行单 {{code}} 下推服务派工？',
+  'app.kuaizhizao.installExecution.pushSettlementConfirm': '确认为安装执行单 {{code}} 下推服务结算？',
   'app.kuaizhizao.installExecution.push.dispatchNoPermission': '无服务派工创建权限',
   'app.kuaizhizao.installExecution.push.settlementNoPermission': '无服务结算创建权限',
   'app.kuaizhizao.installExecution.push.dispatchBlocked': '当前安装执行单不可下推服务派工',
@@ -16985,6 +17121,11 @@ export default {
   'app.kuaizhizao.outsourceOrder.placeholderReceivedQty': '请输入已接收数量',
   'app.kuaizhizao.outsourceOrder.placeholderQualifiedQty': '请输入合格数量',
   'app.kuaizhizao.outsourceOrder.placeholderUnqualifiedQty': '请输入不合格数量',
+  'app.kuaizhizao.outsourceOrder.registerReceiptQtySum': '本批合格与不合格合计：',
+  'app.kuaizhizao.outsourceOrder.registerReceiptQtyImbalance':
+    '合格数量与不合格数量之和须等于本批完成数量',
+  'app.kuaizhizao.outsourceOrder.registerReceiptQtyImbalanceHint':
+    '当前合计与本批完成数量 {{batch}} 不一致，请调整合格或不合格数量',
   'app.kuaizhizao.outsourceOrder.placeholderRemarks': '请输入备注',
   'app.kuaizhizao.outsourceOrder.ruleSelectSupplier': '请选择供应商',
   'app.kuaizhizao.outsourceOrder.ruleEnterOutsourceQty': '请输入工序委外数量',
@@ -22876,6 +23017,12 @@ export default {
   'app.kuaizhizao.deliveryNote.section.lineDetails': '明细信息',
   'app.kuaizhizao.deliveryNote.section.operationLog': '操作记录',
   'app.kuaizhizao.deliveryNote.action.send': '发送',
+  'app.kuaizhizao.deliveryNote.action.sign': '确认签收',
+  'app.kuaizhizao.deliveryNote.msg.signTitle': '确认签收',
+  'app.kuaizhizao.deliveryNote.msg.signContent': '确认客户已签收送货单「{{code}}」吗？',
+  'app.kuaizhizao.deliveryNote.msg.signSuccess': '签收成功',
+  'app.kuaizhizao.deliveryNote.msg.signFailed': '签收失败',
+  'app.kuaizhizao.deliveryNote.msg.signDefaultNote': '客户仓库已签收',
   'app.kuaizhizao.deliveryNote.action.pushFreightOrder': '下推发货管理单',
   'app.kuaizhizao.deliveryNote.capability.delivery_notice.push_freight_order.not_sent':
     '送货单未发送，不可下推发货管理单',
@@ -25468,6 +25615,7 @@ export default {
   'app.kuaicaiwu.financeStatus.unifiedInvoice.verified': '已认证',
   'app.kuaicaiwu.financeStatus.unifiedInvoice.cancelled': '已作废',
   'app.kuaicaiwu.financeUi.paymentMethod.bankTransfer': '银行转账',
+  'app.kuaicaiwu.financeUi.paymentMethod.bankAcceptance': '银行承兑',
   'app.kuaicaiwu.financeUi.paymentMethod.cash': '现金',
   'app.kuaicaiwu.financeUi.paymentMethod.note': '票据',
   'app.kuaicaiwu.financeUi.paymentMethod.online': '在线支付',
@@ -30465,6 +30613,7 @@ export default {
   'field.partner.settlementMethodPlaceholder': '请选择',
   'field.partner.settlementMethod.cash': '现金',
   'field.partner.settlementMethod.bankTransfer': '银行转账',
+  'field.partner.settlementMethod.bankTransferAndAcceptance': '银行转账+银行承兑',
   'field.partner.settlementMethod.bankAcceptance': '银行承兑',
   'field.partner.settlementMethod.commercialAcceptance': '商业承兑',
   'field.partner.settlementMethod.prepaid': '预付款',
@@ -37742,6 +37891,58 @@ export default {
     '从采购入库创建采购发票支持同供应商多选',
   'pages.dashboard.updateLog.entries.purchase-invoice-receipt-multi-select-r01.description':
     '取单改为多选勾选，选中一家供应商后其它供应商行不可再选；可一次合并多张同供应商入库单开票。',
+  'pages.dashboard.updateLog.entries.mobile-surface-card-shadow-unify-r01.title':
+    '手机端卡片阴影与描边统一',
+  'pages.dashboard.updateLog.entries.mobile-surface-card-shadow-unify-r01.description':
+    '工作台搜索条、功能宫格、焦点入口与个人中心资料/菜单/退出等白底容器统一使用 surfaceCardChrome（浅描边 + sm 阴影），与列表 DocCard 视觉一致。',
+  'pages.dashboard.updateLog.entries.mobile-approval-pending-completed-tabs-r01.title':
+    '手机审批页支持待审批与已审批分类',
+  'pages.dashboard.updateLog.entries.mobile-approval-pending-completed-tabs-r01.description':
+    '审批 Tab 与消息中心同样增加顶部分段：待审批展示待我处理单，已审批展示本人已同意或驳回的快制造审批记录，支持列表内搜索。',
+  'pages.dashboard.updateLog.entries.mobile-tab-subpage-banner-r01.title':
+    '手机消息审批我的页统一顶栏',
+  'pages.dashboard.updateLog.entries.mobile-tab-subpage-banner-r01.description':
+    '消息、审批、我的三个底部 Tab 页增加与工作台同风格的蓝色顶栏 Banner，高度统一且低于工作台首屏，可展示未读或待审摘要。',
+  'pages.dashboard.updateLog.entries.mobile-workbench-equipment-today-icon-r01.title':
+    '手机设备作业今日待完成改为宫格入口',
+  'pages.dashboard.updateLog.entries.mobile-workbench-equipment-today-icon-r01.description':
+    '工作台「设备作业」区「今日待完成」取消整行焦点大卡，与点检、报修等入口同样以普通图标排在三列宫格中，徽章数量仍展示。',
+  'pages.dashboard.updateLog.entries.mobile-workbench-scan-camera-icon-r01.title':
+    '手机工作台搜索栏支持扫一扫',
+  'pages.dashboard.updateLog.entries.mobile-workbench-scan-camera-icon-r01.description':
+    '工作台扫码输入框右侧增加扫一扫图标，普通安卓手机可调后置摄像头识别单据码、工单码或条码，识别后仍走统一开单逻辑。',
+  'pages.dashboard.updateLog.entries.mobile-workbench-scan-layout-r01.title':
+    '手机工作台扫码条与指标卡布局修正',
+  'pages.dashboard.updateLog.entries.mobile-workbench-scan-layout-r01.description':
+    '工作台首屏扫码搜索与进行中/完工等指标卡改为上下分层卡片，取消负边距叠压，避免遮挡数字与标签。',
+  'pages.dashboard.updateLog.entries.mobile-workbench-unified-pda-scan-r01.title':
+    '手机工作台支持扫码头按类型开单',
+  'pages.dashboard.updateLog.entries.mobile-workbench-unified-pda-scan-r01.description':
+    '工作台首屏增加 PDA 扫码条：单据码与物料码按类型打开仓储确认单，工单码进入报工域；纯单号先查待办仓储，无命中再按设备人员工位解析工单。',
+  'pages.dashboard.updateLog.entries.mobile-wms-hub-scan-first-r01.title':
+    '手机仓储作业支持入口先扫直达确认',
+  'pages.dashboard.updateLog.entries.mobile-wms-hub-scan-first-r01.description':
+    '仓储作业首页增加 PDA 扫码条，可按单号、物料编码或单据二维码在权限范围内检索待办入出库单并直达确认页；各仓储确认列表统一服务端关键字检索与路由深链。',
+  'pages.dashboard.updateLog.entries.mobile-wms-pda-fg-sales-scan-r01.title':
+    '手机成品入库与销售出库 PDA 扫码',
+  'pages.dashboard.updateLog.entries.mobile-wms-pda-fg-sales-scan-r01.description':
+    '成品入库与销售出库列表支持扫单号检索并直达确认页；确认页扫码框默认聚焦，扫码头回车可定位物料、批次或库位。取单页筛选框同步适配 PDA。需更新移动 H5 或工位包后生效。',
+  'pages.dashboard.updateLog.entries.outsource-settlement-supplier-statement-source-r01.title':
+    '委外结算取单与供应商对账纳入委外收货',
+  'pages.dashboard.updateLog.entries.outsource-settlement-supplier-statement-source-r01.description':
+    '委外结算可结算收货单会补转正历史仍为 draft 但已入库的记录；供应商对账单（按月结立账）并入工单委外收货与工序委外分批收货，并按单据头立账策略识别。工序委外仍请用「外协对账单」或直接立应付。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.finished-goods-inbound-batch-generate-wo-r01.title':
+    '成品入库批号与序列号一键生成修复',
+  'pages.dashboard.updateLog.entries.finished-goods-inbound-batch-generate-wo-r01.description':
+    '新建成品/半成品入库单从工单取单或手选物料后，明细行会补齐物料 UUID 与默认批号/序列号规则；批号闪电与序列号批量生成不再因缺 UUID 静默失败。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.rework-order-simple-release-r01.title':
+    '简化执行返工单下达修复',
+  'pages.dashboard.updateLog.entries.rework-order-simple-release-r01.description':
+    '修复已关联原工单并配置返工起始工序后仍提示须配置工序路线：下达按工序关联表校验；缺工序行时按起始工序自动补建路线。',
+  'pages.dashboard.updateLog.entries.outsource-register-receipt-qty-r01.title':
+    '登记委外收货可编辑不合格数量',
+  'pages.dashboard.updateLog.entries.outsource-register-receipt-qty-r01.description':
+    '登记委外收货弹窗对齐报工数量录入：合格与不合格均可填写并联动，展示本批合计校验；不再使用置灰只读的不合格框。',
   'pages.dashboard.updateLog.entries.payment-offset-multi-prep-pool-r01.title':
     '预付抵扣支持多张预付款合计抵扣',
   'pages.dashboard.updateLog.entries.payment-offset-multi-prep-pool-r01.description':
@@ -52691,7 +52892,7 @@ export default {
   'app.kuaizhizao.afterSalesTicket.colSalesDelivery': '销售发货',
   'app.kuaizhizao.afterSalesTicket.existingTickets': '已有售后工单',
   'app.kuaizhizao.afterSalesTicket.pushRepairAlreadyExists': '已存在维修单，无法再次下推',
-  'app.kuaizhizao.afterSalesTicket.pushRepairConfirm': '下推维修确认',
+  'app.kuaizhizao.afterSalesTicket.pushRepairConfirm': '确认为工单 {{code}} 下推维修单？',
   'app.kuaizhizao.afterSalesTicket.pushRepairFailed': '下推维修失败',
   'app.kuaizhizao.afterSalesTicket.pushRepairSuccess': '下推维修成功',
   'app.kuaizhizao.demandComputation.actionMrpPlanDetail': '计划明细',

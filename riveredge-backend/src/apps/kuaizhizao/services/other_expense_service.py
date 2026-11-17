@@ -341,6 +341,15 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
     async def _create_expense_record(
         self, tenant_id: int, data: OtherExpenseCreate, created_by: int
     ) -> OtherExpenseResponse:
+        from apps.kuaizhizao.finance.constants.payment_method import assert_supplier_payee_account
+
+        if str(data.counterparty_kind or "").strip() in ("supplier", "employee"):
+            assert_supplier_payee_account(
+                payment_method=data.payment_method,
+                account_name=data.counterparty_account_name,
+                bank_name=data.counterparty_bank_name,
+                bank_account=data.counterparty_bank_account,
+            )
         total, line_rows = await self._sum_and_validate_lines(
             tenant_id, data.lines, payment_method=str(data.payment_method or "")
         )
@@ -521,6 +530,15 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         assert_other_expense_capability(head, "update")
         assert_other_expense_review_editable(head)
         dump = data.model_dump(exclude_unset=True)
+        from apps.kuaizhizao.finance.constants.payment_method import assert_supplier_payee_account
+
+        if str(dump.get("counterparty_kind", head.counterparty_kind) or "").strip() in ("supplier", "employee"):
+            assert_supplier_payee_account(
+                payment_method=dump.get("payment_method", head.payment_method),
+                account_name=dump.get("counterparty_account_name", head.counterparty_account_name),
+                bank_name=dump.get("counterparty_bank_name", head.counterparty_bank_name),
+                bank_account=dump.get("counterparty_bank_account", head.counterparty_bank_account),
+            )
         # 明细须用 schema 实例校验；model_dump 后的 dict 无 .amount
         lines_provided = "lines" in dump
         dump.pop("lines", None)

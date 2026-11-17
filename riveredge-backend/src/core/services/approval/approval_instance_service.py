@@ -945,6 +945,7 @@ class ApprovalInstanceService:
                 and (
                     "空审批人自动通过" in (h.comment or "")
                     or "与前序节点审批人相同，自动跳过" in (h.comment or "")
+                    or "审批人为单据制单人，自动跳过本人审批" in (h.comment or "")
                     or "emptyApproverPolicy=auto_pass" in (h.comment or "").lower()
                 )
                 for h in node_history
@@ -3300,6 +3301,29 @@ class ApprovalInstanceService:
                     f"审批节点 {node_id or ''} 无可用审批人，无法提交审核"
                 )
 
+        owner_id = await ApprovalInstanceService._document_creator_for_self_skip(instance)
+        if owner_id is not None and owner_id in approvers:
+            approvers = [uid for uid in approvers if int(uid) != owner_id]
+            if not approvers:
+                return await ApprovalInstanceService._auto_pass_empty_approval_node(
+                    tenant_id,
+                    instance,
+                    node,
+                    on_missing_branch=on_missing_branch,
+                    notify_pending_approvers=notify_pending_approvers,
+                    comment="审批人为单据制单人，自动跳过本人审批",
+                    action_by=owner_id,
+                )
+            await ApprovalInstanceService._create_approval_history(
+                tenant_id=tenant_id,
+                approval_instance_id=instance.id,
+                action="approve",
+                action_by=owner_id,
+                from_node=str(node_id),
+                to_node=None,
+                comment="制单人免本人审批，等待其他审批人",
+            )
+
         # 本节点解析出的审批人若均已在前序审批节点通过，自动跳过（避免同人连审两级）
         if await ApprovalInstanceService._node_would_auto_pass_same_prior_approver(
             tenant_id,
@@ -3408,6 +3432,10 @@ class ApprovalInstanceService:
                 return False
         if not approvers:
             return False
+        owner_id = await ApprovalInstanceService._document_creator_for_self_skip(instance)
+        approvers = [uid for uid in approvers if int(uid) != owner_id]
+        if not approvers:
+            return True
         prior = await ApprovalInstanceService._prior_approved_approver_ids(
             tenant_id,
             instance,
@@ -3427,6 +3455,7 @@ class ApprovalInstanceService:
         on_missing_branch: str = "raise",
         notify_pending_approvers: bool = False,
         comment: str = "空审批人自动通过",
+        action_by: Optional[int] = None,
     ) -> List[ApprovalTask]:
         """空审批人 / 与前序同人：记历史并推进到下一节点（或直接通过）。"""
         node_id = node.get("id")
@@ -3460,7 +3489,7 @@ class ApprovalInstanceService:
             tenant_id=tenant_id,
             approval_instance_id=instance.id,
             action="approve",
-            action_by=instance.submitter_id,
+            action_by=action_by if action_by is not None else instance.submitter_id,
             from_node=str(node_id) if node_id else None,
             to_node=None,
             comment=comment or "空审批人自动通过",
@@ -3514,6 +3543,8 @@ class ApprovalInstanceService:
         expected = approvers
         if expected is None:
             expected = await ApprovalInstanceService._resolve_node_approvers(node, instance)
+        owner_id = await ApprovalInstanceService._document_creator_for_self_skip(instance)
+        expected = [uid for uid in (expected or []) if int(uid) != owner_id]
         if not expected:
             return []
 
@@ -3669,6 +3700,23 @@ class ApprovalInstanceService:
                 continue
             if uid > 0:
                 return uid
+        return None
+
+    @staticmethod
+    async def _document_creator_for_self_skip(instance: ApprovalInstance) -> Optional[int]:
+        """仅凭单据制单人免本人审批，不把代提交人当成制单人。"""
+        data = getattr(instance, "data", None)
+        data = data if isinstance(data, dict) else {}
+        for key in ("document_owner_id", "created_by"):
+            raw = data.get(key)
+            if raw is not None and str(raw).isdigit() and int(raw) > 0:
+                return int(raw)
+        entity_type = str(data.get("entity_type") or "").strip()
+        entity_id = data.get("entity_id")
+        if entity_type and entity_id is not None and str(entity_id).isdigit():
+            return await ApprovalInstanceService._lookup_document_created_by(
+                int(instance.tenant_id), entity_type, int(entity_id)
+            )
         return None
 
     @staticmethod

@@ -403,11 +403,21 @@ const PurchaseInvoiceList: React.FC = () => {
     if (!editingRecord?.id) return false;
     setEditSubmitting(true);
     try {
-      await purchaseInvoiceService.update(Number(editingRecord.id), {
+      const updateData: {
+        invoice_number: string;
+        invoice_date?: string;
+        attachments: ReturnType<typeof normalizeDocumentAttachments>;
+      } = {
         invoice_number: String(values.invoice_number ?? '').trim(),
-        invoice_date: formatDateTime(values.invoice_date || editingRecord.invoice_date || dayjs(), 'YYYY-MM-DD'),
         attachments: normalizeDocumentAttachments(values.attachments),
-      });
+      };
+      if (!['已审核', '已开票'].includes(String(editingRecord.status ?? '').trim())) {
+        updateData.invoice_date = formatDateTime(
+          values.invoice_date || editingRecord.invoice_date || dayjs(),
+          'YYYY-MM-DD',
+        );
+      }
+      await purchaseInvoiceService.update(Number(editingRecord.id), updateData);
       messageApi.success(t(`${P}.editNumberSuccess`));
       setEditVisible(false);
       setEditingRecord(null);
@@ -1205,6 +1215,12 @@ const PurchaseInvoiceList: React.FC = () => {
         dataIndex: 'status',
         hideInTable: true,
         order: 21,
+        valueEnum: {
+          未审核: { text: t('app.kuaicaiwu.financeLifecycle.voucherDraft') },
+          已开票: { text: t('app.kuaicaiwu.receivable.invoiceStatus.issuedFull') },
+          已驳回: { text: t('app.kuaicaiwu.financeStatus.review.rejected') },
+          已作废: { text: t('app.kuaicaiwu.financeStatus.voucher.cancelled') },
+        },
       },
       {
         title: t('app.kuaicaiwu.common.reviewStatus'),

@@ -25,14 +25,14 @@ DOC_TITLE_TEXT_STYLE: dict[str, Any] = {
 PRINT_FOOTER_FONT_SIZE = "10px"
 
 TABLE_STYLE = {
-    "headerBgColor": "#0f4c81",
-    "headerTextColor": "#ffffff",
-    "headerFontWeight": "600",
+    "headerBgColor": "#ffffff",
+    "headerTextColor": "#1e293b",
+    "headerFontWeight": "700",
     "borderStyle": "solid",
     "borderWidth": 1,
     "borderColor": "#e2e8f0",
-    "zebraStripe": True,
-    "zebraBgColor": "#f8fafc",
+    "zebraStripe": False,
+    "zebraBgColor": "#ffffff",
     "fontSize": PRINT_BODY_FONT_SIZE,
     "cellPadding": 7,
 }
@@ -1020,7 +1020,10 @@ def build_sales_contract_general_schema() -> dict[str, Any]:
 
 
 def build_designer_schema(layout: DocumentLayout) -> dict[str, Any]:
-    columns = layout.table_columns or _TABLE_COLUMNS.get(layout.document_type, [])
+    columns = (
+        [] if layout.document_type == "payment_application"
+        else layout.table_columns or _TABLE_COLUMNS.get(layout.document_type, [])
+    )
     qrcode_key = (
         qrcode_field_for_document_type(layout.document_type)
         if layout.document_type in MOBILE_INTERACTIVE_DOCUMENT_TYPES
@@ -1051,7 +1054,11 @@ def build_designer_schema(layout: DocumentLayout) -> dict[str, Any]:
                 },
             )
         )
-    if layout.secondary_table_collection and layout.secondary_table_columns:
+    if (
+        layout.document_type != "payment_application"
+        and layout.secondary_table_collection
+        and layout.secondary_table_columns
+    ):
         blocks.extend(
             [
                 _section_title(layout.secondary_table_title or "明细"),

@@ -25,6 +25,31 @@ def _load_kuaizhizao_menu_config() -> dict:
     return menu_config
 
 
+def _collect_leaf_permissions(menu: dict) -> dict[str, str]:
+    permissions: dict[str, str] = {}
+
+    def walk(node: dict) -> None:
+        path = node.get("path")
+        permission = node.get("permission")
+        if isinstance(path, str) and isinstance(permission, str):
+            permissions[path] = permission
+        for child in node.get("children") or []:
+            if isinstance(child, dict):
+                walk(child)
+
+    walk(menu)
+    return permissions
+
+
+def test_purchase_receipt_and_inbound_menus_share_permissions():
+    permissions = _collect_leaf_permissions(_load_kuaizhizao_menu_config())
+    purchase_path = "/apps/kuaizhizao/purchase-management/inbound"
+    warehouse_path = "/apps/kuaizhizao/warehouse-management/inbound"
+
+    assert permissions[purchase_path] == "kuaizhizao:inbound:read"
+    assert permissions[warehouse_path] == permissions[purchase_path]
+
+
 def test_kuaizhizao_manifest_finance_receivables_parent_is_receipts_group():
     menu_config = _load_kuaizhizao_menu_config()
     parents = ApplicationService.collect_manifest_leaf_immediate_parent_titles(menu_config)

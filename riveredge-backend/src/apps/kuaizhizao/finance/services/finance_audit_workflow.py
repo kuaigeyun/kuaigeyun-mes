@@ -71,7 +71,7 @@ async def _auto_approve_finance(
         "updated_by_name": approver_name,
     }
     if node_key == "purchase_invoice":
-        patch["status"] = "已审核"
+        patch["status"] = "已开票"
     if node_key == "partner_statement":
         # 审核通过即内部确认（业务 status=Confirmed），与「审核立账」分离
         patch["status"] = "Confirmed"

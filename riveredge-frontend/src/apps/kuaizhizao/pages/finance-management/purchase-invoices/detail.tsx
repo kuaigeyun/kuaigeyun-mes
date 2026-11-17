@@ -105,7 +105,7 @@ const PurchaseInvoiceDetail: React.FC = () => {
         reviewStatusField="review_status"
         draftStatuses={['草稿', 'draft']}
         pendingStatuses={['待审核']}
-        approvedStatuses={['已审核']}
+        approvedStatuses={['已审核', '已开票']}
         rejectedStatuses={['已驳回', '驳回']}
         theme="default"
         onSuccess={loadData}

@@ -9,7 +9,7 @@
  */
 
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
-import { rowActionKind } from '../../../../../components/uni-action';
+import { rowActionKind, rowActionOpenWorkbench } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import { useNavigate } from 'react-router-dom';
@@ -931,6 +931,19 @@ const ReworkOrdersPage: React.FC = () => {
         <Button key="view" {...rowActionKind('read')} onClick={() => handleDetail(record)}>
           {t('common.detail')}
         </Button>,
+        ['multi_signoff', 'inventory_verify'].includes(String(record.business_type || '')) &&
+        !['draft', '草稿', 'DRAFT'].includes(String(record.status || '')) ? (
+          <Button
+            key="workbench"
+            {...rowActionOpenWorkbench()}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (record.id != null) {
+                navigate(`/apps/kuaizhizao/production-execution/rework-orders/${record.id}/workbench`);
+              }
+            }}
+          />
+        ) : null,
         reworkCapabilityAllowed(record, 'release') ? (
           <Button
             key="release"

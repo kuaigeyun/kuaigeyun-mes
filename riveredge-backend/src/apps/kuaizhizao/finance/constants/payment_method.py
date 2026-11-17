@@ -7,6 +7,7 @@ from typing import Any, Optional, Sequence
 from infra.exceptions.exceptions import ValidationError
 
 BANK_TRANSFER_PAYMENT_METHOD = "银行转账"
+BANK_ACCEPTANCE_PAYMENT_METHOD = "银行承兑"
 CASH_PAYMENT_METHOD = "现金"
 NOTE_PAYMENT_METHOD = "票据"
 PREPAYMENT_OFFSET_PAYMENT_METHOD = "预付抵扣"
@@ -28,6 +29,19 @@ def hides_supplier_payee_account(method: Optional[str]) -> bool:
 
 def normalize_payment_method(method: Optional[str]) -> str:
     return str(method or "").strip()
+
+
+def assert_supplier_payee_account(
+    *,
+    payment_method: Optional[str],
+    account_name: Optional[str],
+    bank_name: Optional[str],
+    bank_account: Optional[str],
+) -> None:
+    if hides_supplier_payee_account(payment_method):
+        return
+    if not all(str(value or "").strip() for value in (account_name, bank_name, bank_account)):
+        raise ValidationError("请选择完整的收款账户（户名、开户行、账号）")
 
 
 def assert_payment_voucher_payee_fields(

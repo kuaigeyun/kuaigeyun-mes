@@ -841,6 +841,7 @@ const PaymentApplicationsPage: React.FC = () => {
           supplierBankName: full.supplierBankName,
           supplierBankAccount: full.supplierBankAccount,
           notes: full.notes,
+          paymentReason: full.paymentReason,
           requirePaymentVoucher: Boolean(full.requirePaymentVoucher),
           attachments: mapAttachmentsToUploadList(
             full.attachments as Parameters<typeof mapAttachmentsToUploadList>[0],
@@ -1205,6 +1206,7 @@ const PaymentApplicationsPage: React.FC = () => {
       supplierBankName: hidePayeeAccount ? undefined : values.supplierBankName,
       supplierBankAccount: hidePayeeAccount ? undefined : values.supplierBankAccount,
       notes: values.notes,
+      paymentReason: String(values.paymentReason ?? '').trim(),
       requirePaymentVoucher: Boolean(values.requirePaymentVoucher),
       attachments: normalizeDocumentAttachments(values.attachments),
       items: items.map((line) => ({
@@ -1326,6 +1328,7 @@ const PaymentApplicationsPage: React.FC = () => {
         supplierBankName: full.supplierBankName,
         supplierBankAccount: full.supplierBankAccount,
         notes: full.notes,
+        paymentReason: full.paymentReason,
         requirePaymentVoucher: Boolean(full.requirePaymentVoucher),
         attachments: mapAttachmentsToUploadList(
           full.attachments as Parameters<typeof mapAttachmentsToUploadList>[0],
@@ -1571,6 +1574,13 @@ const PaymentApplicationsPage: React.FC = () => {
               />
             </ProFormItem>
           </Col>
+          <Col span={8}>
+            <ProFormSwitch
+              name="requirePaymentVoucher"
+              label={t('app.kuaizhizao.paymentApplication.requirePaymentVoucher')}
+              extra={t('app.kuaizhizao.paymentApplication.requirePaymentVoucherHint')}
+            />
+          </Col>
           <ProFormDependency name={['paymentMethod']}>
             {({ paymentMethod: method }) =>
               method === EMPLOYEE_ADVANCE_PAYMENT_METHOD ? (
@@ -1584,6 +1594,16 @@ const PaymentApplicationsPage: React.FC = () => {
               ) : null
             }
           </ProFormDependency>
+        </Row>
+        <Row gutter={16}>
+          <Col span={24}>
+            <ProFormTextArea
+              name="paymentReason"
+              label={t('app.kuaizhizao.paymentApplication.paymentReason')}
+              rules={[{ required: true, whitespace: true, message: t('common.required') }]}
+              fieldProps={{ rows: 2 }}
+            />
+          </Col>
         </Row>
         <UniTableDetail
           name="items"
@@ -1833,13 +1853,6 @@ const PaymentApplicationsPage: React.FC = () => {
             <DocumentAttachmentsField
               category="payment_application_attachments"
               label={t('app.kuaizhizao.paymentApplication.attachments')}
-            />
-          </Col>
-          <Col span={24}>
-            <ProFormSwitch
-              name="requirePaymentVoucher"
-              label={t('app.kuaizhizao.paymentApplication.requirePaymentVoucher')}
-              extra={t('app.kuaizhizao.paymentApplication.requirePaymentVoucherHint')}
             />
           </Col>
         </Row>
@@ -2095,6 +2108,9 @@ const PaymentApplicationsPage: React.FC = () => {
               ) : null}
               <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.notes')} span={2}>
                 {detail.notes?.trim() || '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.paymentReason')} span={2}>
+                {detail.paymentReason}
               </Descriptions.Item>
               <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.requirePaymentVoucher')}>
                 {detail.requirePaymentVoucher ? t('common.yes') : t('common.no')}

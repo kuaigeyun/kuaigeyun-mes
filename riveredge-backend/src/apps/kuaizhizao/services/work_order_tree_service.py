@@ -338,6 +338,14 @@ class WorkOrderTreeService:
             if pid is None:
                 result.append(root.model_copy(update={"row_kind": "work_order"}))
                 continue
+            # 「我的工单」等列表只返回拆分子行时：保留 row_kind=split 与 parent_work_order_id
+            if root.parent_work_order_id is not None:
+                child_update: dict = {"row_kind": "split"}
+                nested = splits_by_parent.get(pid, [])
+                if nested:
+                    child_update["children"] = nested
+                result.append(root.model_copy(update=child_update))
+                continue
             result.append(
                 _nest_children(
                     pid,
