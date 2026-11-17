@@ -35,13 +35,17 @@ function contactPickValue(contact: string, phone?: string): string {
 }
 
 /** 选供应商后默认带出：联系人明细第一条。 */
+function contactPersonOf(row: Record<string, unknown>): string | undefined {
+  return textOf(row, 'contactPerson') ?? textOf(row, 'contact_person');
+}
+
 export function resolveSupplierContactFieldsFromPartner(
   supplier: SupplierLike,
 ): { supplier_contact?: string; supplier_phone?: string } {
   const row = contactRows(supplier)[0];
   if (!row) return {};
   const r = asRecord(row);
-  const contact = textOf(r, 'contactPerson');
+  const contact = contactPersonOf(r);
   const phone = textOf(r, 'phone');
   return {
     ...(contact != null ? { supplier_contact: contact } : {}),
@@ -62,7 +66,7 @@ export function buildSupplierContactPickOptions(supplier: SupplierLike): Supplie
   const out: SupplierContactPickOption[] = [];
   for (const row of contactRows(supplier)) {
     const r = asRecord(row);
-    const contact = textOf(r, 'contactPerson');
+    const contact = contactPersonOf(r);
     if (!contact) continue;
     const phone = textOf(r, 'phone');
     out.push({

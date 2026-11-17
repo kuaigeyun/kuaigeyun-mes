@@ -79,6 +79,8 @@ import { readPurchaseReceiptFormUnitPrice } from '../shared/purchaseReceiptWareh
 import { getPurchaseOrder } from '../../../services/purchase';
 import {
   enrichPurchaseOrderItemsMaterial,
+  resolveDocumentLineMaterialModel,
+  resolveDocumentLineMaterialSpec,
   getOutstandingPoItems,
   normalizePurchaseOrderDetail,
   resolvePurchaseReceiptLineWarehouse,
@@ -190,8 +192,8 @@ function mapPurchaseReceiptDetailLineToForm(
     material_id: positiveId(line.material_id) ?? undefined,
     material_code: String(line.material_code ?? ''),
     material_name: String(line.material_name ?? ''),
-    material_spec: line.material_spec != null ? String(line.material_spec) : undefined,
-    material_model: line.material_model != null ? String(line.material_model) : undefined,
+    material_spec: resolveDocumentLineMaterialSpec(line),
+    material_model: resolveDocumentLineMaterialModel(line),
     material_unit: String(line.material_unit ?? line.unit ?? ''),
     receipt_quantity: receiptQty,
     tax_rate: lineTaxPct,
@@ -791,6 +793,16 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
         ['items', index, 'serial_managed'],
         isMaterialSerialEntryEnabled(trackingFlags, serialManaged),
       );
+      const lineSpec = String(formRef.current.getFieldValue(['items', index, 'material_spec']) ?? '').trim();
+      if (!lineSpec) {
+        const spec = String(material.specification ?? '').trim();
+        if (spec) formRef.current.setFieldValue(['items', index, 'material_spec'], spec);
+      }
+      const lineModel = String(formRef.current.getFieldValue(['items', index, 'material_model']) ?? '').trim();
+      if (!lineModel) {
+        const model = String(material.model ?? '').trim();
+        if (model) formRef.current.setFieldValue(['items', index, 'material_model'], model);
+      }
       const existingWh = Number(formRef.current.getFieldValue(['items', index, 'warehouse_id']));
       if (!(existingWh > 0)) {
         let matForWh: Material | undefined = material;
@@ -937,7 +949,14 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
               material_id: it.material_id,
               material_code: String(it.material_code ?? ''),
               material_name: String(it.material_name ?? ''),
-              material_spec: it.material_spec != null ? String(it.material_spec) : undefined,
+              material_spec: resolveDocumentLineMaterialSpec(
+                it as unknown as Record<string, unknown>,
+                material,
+              ),
+              material_model: resolveDocumentLineMaterialModel(
+                it as unknown as Record<string, unknown>,
+                material,
+              ),
               material_unit: String(it.material_unit ?? ''),
               receipt_quantity: pushQty,
               tax_rate: lineTaxPct,
@@ -1859,6 +1878,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
             material_code: String(it.material_code ?? ''),
             material_name: String(it.material_name ?? ''),
             material_spec: it.material_spec != null ? String(it.material_spec) : undefined,
+            material_model: it.material_model != null ? String(it.material_model).trim() || undefined : undefined,
             material_unit: String(it.material_unit ?? ''),
             aux_quantity: it.aux_quantity != null ? Number(it.aux_quantity) : undefined,
             aux_unit: it.aux_unit != null ? String(it.aux_unit) : undefined,

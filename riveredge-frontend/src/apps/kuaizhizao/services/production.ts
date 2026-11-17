@@ -462,6 +462,10 @@ export const outsourceOrderApi = {
     return apiRequest(`/apps/kuaizhizao/outsource-orders/${id}/process-issue`, { method: 'POST' });
   },
 
+  issueBatch: async (id: string | number, data: Record<string, unknown>) => {
+    return apiRequest(`/apps/kuaizhizao/outsource-orders/${id}/issue-batch`, { method: 'POST', data });
+  },
+
   registerReceipt: async (
     id: string,
     data: { received_quantity: number; qualified_quantity: number; unqualified_quantity: number },

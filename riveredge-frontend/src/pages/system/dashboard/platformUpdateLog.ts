@@ -44,6 +44,54 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'payment-offset-multi-prep-pool-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-offset-multi-prep-pool-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-offset-multi-prep-pool-r01.description',
+  },
+  {
+    id: 'partner-statement-preview-sort-date-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-preview-sort-date-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-preview-sort-date-r01.description',
+  },
+  {
+    id: 'purchase-receipt-form-material-model-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-form-material-model-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-form-material-model-r01.description',
+  },
+  {
+    id: 'payment-supplier-payee-account-load-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-supplier-payee-account-load-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-supplier-payee-account-load-r01.description',
+  },
+  {
+    id: 'purchase-requisition-to-po-line-snapshot-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-to-po-line-snapshot-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-to-po-line-snapshot-r01.description',
+  },
+  {
+    id: 'process-outsource-issue-batch-modal-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.process-outsource-issue-batch-modal-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.process-outsource-issue-batch-modal-r01.description',
+  },
+  {
     id: 'production-picking-wo-pull-query-r01',
     date: '2026-11-17',
     type: 'improvement',

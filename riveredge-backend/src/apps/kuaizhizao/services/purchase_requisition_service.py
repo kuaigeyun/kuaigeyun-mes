@@ -45,6 +45,7 @@ from apps.kuaizhizao.utils.material_dual_quantity_utils import (
 )
 from apps.kuaizhizao.utils.document_line_material_snapshot import (
     overwrite_line_spec_model_from_material,
+    partner_snapshot_fields_from_source_line,
 )
 from apps.kuaizhizao.utils.material_source_helper import (
     SOURCE_TYPE_BUY,
@@ -65,6 +66,26 @@ from apps.kuaizhizao.services.document_action_policy.purchase_requisition import
 def _default_requisition_name(requisition_code: str) -> str:
     code = (requisition_code or "").strip()
     return f"采购申请-{code}" if code else "采购申请"
+
+
+def _supplier_header_contact_fields(sup: Optional[Supplier]) -> Dict[str, str]:
+    """转采购订单草稿头：供应商联系人/电话（contacts 明细首条）。"""
+    if not sup:
+        return {}
+    from apps.master_data.services.supply_chain_service import _partner_contacts_for_response
+
+    rows = _partner_contacts_for_response(sup)
+    if not rows:
+        return {}
+    first = rows[0]
+    out: Dict[str, str] = {}
+    contact = str(first.get("contact_person") or "").strip()
+    phone = str(first.get("phone") or "").strip()
+    if contact:
+        out["supplier_contact"] = contact[:100]
+    if phone:
+        out["supplier_phone"] = phone[:20]
+    return out
 
 
 _DEFAULT_PURCHASE_TAX_RATE_PERCENT = Decimal("13")
@@ -2037,6 +2058,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         supplier_id=item.supplier_id,
                         notes=item.notes,
                         **dual_remaining,
+                        **partner_snapshot_fields_from_source_line(item),
                     )
                     await item.update_from_dict(
                         {"quantity": qty, **dual_for_push}
@@ -2072,6 +2094,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         work_order_code=item.work_order_code,
                         notes=item.notes,
                         **dual_for_push,
+                        **partner_snapshot_fields_from_source_line(item),
                     )
                 )
                 line_price_types.append(line_pricing.price_type)
@@ -2105,6 +2128,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     department_name=getattr(req, "department_name", None),
                     notes=f"由采购申请{req.requisition_code}转单生成",
                     items=po_items,
+                    **_supplier_header_contact_fields(sup),
                 )
 
                 po = await self.purchase_service.create_purchase_order(
@@ -2670,6 +2694,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         work_order_code=item.work_order_code,
                         notes=item.notes,
                         **dual_for_push,
+                        **partner_snapshot_fields_from_source_line(item),
                     )
                 )
                 line_price_types.append(line_pricing.price_type)
@@ -2698,6 +2723,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     department_name=getattr(primary, "department_name", None),
                     notes=f"由采购申请{source_codes}转单生成",
                     items=grouped_items,
+                    **_supplier_header_contact_fields(sup),
                 )
                 plans.append(
                     self._RequisitionPoPlan(
@@ -2799,6 +2825,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             supplier_id=item.supplier_id,
             notes=item.notes,
             **dual_remaining,
+            **partner_snapshot_fields_from_source_line(item),
         )
         await item.update_from_dict({"quantity": qty, **dual_for_push}).save()
         return item

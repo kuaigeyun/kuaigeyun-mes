@@ -104,6 +104,7 @@ import {
   useOutsourceOrderProgressHandlers,
   type OutsourceOrderProgressRecord,
 } from '../../../components/OutsourceOrderProgressKit';
+import { OutsourceOrderProcessIssueModal } from '../../../components/OutsourceOrderProcessIssueModal';
 const OUTSOURCE_ORDER_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_outsource_orders';
 const OUTSOURCE_ORDER_HOST_RESOURCE = 'kuaizhizao:outsource-order';
 
@@ -233,6 +234,7 @@ export const OutsourceOrdersTable: React.FC = () => {
 
   const [ooTrackingRefreshKey, setOoTrackingRefreshKey] = useState(0);
   const [registerReceiptTarget, setRegisterReceiptTarget] = useState<OutsourceOrderProgressRecord | null>(null);
+  const [processIssueTarget, setProcessIssueTarget] = useState<OutsourceOrderProgressRecord | null>(null);
 
   const refreshAfterOutsourceProgress = useCallback(
     (updated: OutsourceOrderProgressRecord) => {
@@ -739,6 +741,7 @@ export const OutsourceOrdersTable: React.FC = () => {
       linkedDetail: linkedDetail ?? null,
       handlers: outsourceProgressHandlers,
       onOpenRegisterReceipt: (r) => setRegisterReceiptTarget(r),
+      onOpenProcessIssue: (r) => setProcessIssueTarget(r),
     });
     nodes.push(
       <Button {...rowActionKind('read')}
@@ -1437,6 +1440,7 @@ export const OutsourceOrdersTable: React.FC = () => {
                 linkedDetail={linkedDetail ?? null}
                 handlers={outsourceProgressHandlers}
                 onOpenRegisterReceipt={(r) => setRegisterReceiptTarget(r)}
+                onOpenProcessIssue={(r) => setProcessIssueTarget(r)}
                 closeDrawer={() => {
                   setDetailDrawerVisible(false);
                   setOutsourceOrderDetail(null);
@@ -1558,6 +1562,16 @@ export const OutsourceOrdersTable: React.FC = () => {
         record={registerReceiptTarget}
         onClose={() => setRegisterReceiptTarget(null)}
         onSaved={refreshAfterOutsourceProgress}
+        t={t}
+      />
+      <OutsourceOrderProcessIssueModal
+        open={processIssueTarget != null}
+        record={processIssueTarget}
+        onClose={() => setProcessIssueTarget(null)}
+        onSaved={(updated) => {
+          messageApi.success(t('app.kuaizhizao.outsourceOrder.processIssueSuccess'));
+          refreshAfterOutsourceProgress(updated);
+        }}
         t={t}
       />
       {PrintModal}

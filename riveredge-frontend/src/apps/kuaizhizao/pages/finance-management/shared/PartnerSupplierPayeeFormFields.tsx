@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Form } from 'antd';
 import { ProFormText } from '@ant-design/pro-components';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
@@ -30,13 +30,19 @@ export type PartnerSupplierPayeeFormFieldsProps = {
   labelAccountName?: string;
   labelBankName?: string;
   labelBankAccount?: string;
+  /** 宿主 resource，用于按 id 解析供应商 uuid 并拉收款账户 */
+  hostResource?: string;
 };
+
+const DEFAULT_ALLOWED_COUNTERPARTY_KINDS: readonly string[] = ['supplier'];
+
+const DEFAULT_PAYEE_HOST_RESOURCE = 'kuaicaiwu:payment';
 
 export function PartnerSupplierPayeeFormFields({
   supplierFieldName,
   partnerSide = 'supplier',
   counterpartyKindFieldName,
-  allowedCounterpartyKinds = ['supplier'],
+  allowedCounterpartyKinds = DEFAULT_ALLOWED_COUNTERPARTY_KINDS,
   accountNameField,
   bankNameField,
   bankAccountField,
@@ -45,8 +51,13 @@ export function PartnerSupplierPayeeFormFields({
   labelAccountEmpty,
   labelAccountNeedSupplier,
   labelAccountDefaultMark,
+  hostResource = DEFAULT_PAYEE_HOST_RESOURCE,
 }: PartnerSupplierPayeeFormFieldsProps) {
   const form = Form.useFormInstance();
+  const allowedKindsKey = useMemo(
+    () => allowedCounterpartyKinds.join('\0'),
+    [allowedCounterpartyKinds],
+  );
   const counterpartyId = Form.useWatch(supplierFieldName, form);
   const counterpartyKind = counterpartyKindFieldName
     ? Form.useWatch(counterpartyKindFieldName, form)
@@ -80,7 +91,7 @@ export function PartnerSupplierPayeeFormFields({
         ? () => loadEmployeePayeeAccountsById(id)
         : partnerSide === 'customer'
           ? () => loadCustomerPayeeAccountsById(id)
-          : () => loadSupplierPayeeAccountsById(id);
+          : () => loadSupplierPayeeAccountsById(id, hostResource);
     loadAccounts()
       .then(({ found, accounts: rows }) => {
         if (cancelled) return;
@@ -128,11 +139,11 @@ export function PartnerSupplierPayeeFormFields({
     accountNameField,
     bankAccountField,
     bankNameField,
-    form,
-    allowedCounterpartyKinds,
+    allowedKindsKey,
     counterpartyId,
     counterpartyKind,
     counterpartyKindFieldName,
+    hostResource,
     partnerSide,
     supplierFieldName,
   ]);

@@ -135,6 +135,7 @@ from apps.kuaizhizao.schemas.outsource_order import (
     OutsourceOrderListResponse,
     OutsourceOptionResponse,
 )
+from apps.kuaizhizao.schemas.outsource_work_order import OutsourceMaterialIssueBatchCreate
 
 router = APIRouter(
     tags=["App - Kuaige Zhizao - Production Execution"],
@@ -2599,6 +2600,48 @@ async def process_issue_outsource_order(
     return await OutsourceOrderIssueBridge().auto_issue_pending(
         tenant_id, outsource_order_id, current_user.id
     )
+
+
+@router.post(
+    "/outsource-orders/{outsource_order_id}/issue-batch",
+    summary="Issue materials for process outsource with warehouse and batch",
+)
+async def create_outsource_order_issue_batch(
+    outsource_order_id: int,
+    data: OutsourceMaterialIssueBatchCreate,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    from apps.kuaizhizao.models.outsource_order import OutsourceOrder
+    from apps.kuaizhizao.services.outsource_order_issue_bridge import OutsourceOrderIssueBridge
+    if data.outsource_order_id is not None and int(data.outsource_order_id) != int(outsource_order_id):
+        raise HTTPException(status_code=400, detail="工序委外单ID不一致")
+    oo = await OutsourceOrder.filter(
+        tenant_id=tenant_id,
+        id=int(outsource_order_id),
+        deleted_at__isnull=True,
+    ).first()
+    if not oo:
+        raise NotFoundError(f"工序委外单不存在: {outsource_order_id}")
+    batch = data.model_copy(
+        update={
+            "outsource_order_id": int(outsource_order_id),
+            "outsource_order_code": str(oo.code or data.outsource_order_code or ""),
+        }
+    )
+    try:
+        return await OutsourceOrderIssueBridge().create_issues_batch(
+            tenant_id,
+            int(outsource_order_id),
+            batch,
+            current_user.id,
+        )
+    except ValidationError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except BusinessLogicError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except NotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 @router.post("/outsource-orders/{outsource_order_id}/start", response_model=OutsourceOrderResponse, summary="Start outsourced operation")
