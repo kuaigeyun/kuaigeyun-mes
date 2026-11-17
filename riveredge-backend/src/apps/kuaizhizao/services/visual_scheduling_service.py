@@ -386,8 +386,31 @@ class VisualSchedulingService(BaseService):
         if use_line:
             # 行业包产线模式：只查产线指派与节拍/日产能，不要求工位/工序工时
             from apps.kuaizhizao.services.line_capacity_lookup import load_line_capacity_map
+            from apps.kuaizhizao.services.line_product_lookup import (
+                eligible_line_ids_for_product,
+                line_accepts_product,
+                load_line_allowed_product_ids,
+            )
 
             line_capacity_map = await load_line_capacity_map(tenant_id)
+            line_allow_map = await load_line_allowed_product_ids(tenant_id)
+            configured_line_ids = {
+                int(lid)
+                for lid, cap in line_capacity_map.items()
+                if float(cap.takt_seconds or 0) > 0 and float(cap.daily_capacity_qty or 0) > 0
+            }
+            # 同工单已有工序指派产线时，整单推荐该线（仅写入仍兼容本工单自制件的线）
+            wo_assigned_line: Dict[int, int] = {}
+            for op in all_ops:
+                lid = int(op.assigned_production_line_id or 0)
+                wid = int(op.work_order_id or 0)
+                if lid <= 0 or wid <= 0:
+                    continue
+                wo_row = wo_map.get(wid)
+                pid = int(wo_row.product_id or 0) if wo_row else 0
+                if line_accepts_product(lid, pid, line_allow_map):
+                    wo_assigned_line[wid] = lid
+
             for op in all_ops:
                 if op.status in {"completed", "cancelled"}:
                     continue
@@ -396,8 +419,22 @@ class VisualSchedulingService(BaseService):
                     continue
                 wo_code = wo.code or str(wo.id)
                 op_name = op.operation_name or op.operation_code or str(op.id)
+                product_id = int(wo.product_id or 0)
+                eligible = eligible_line_ids_for_product(
+                    product_id,
+                    configured_line_ids=configured_line_ids,
+                    allow_map=line_allow_map,
+                )
+                default_line_suggested = next(iter(sorted(eligible)), None) if len(eligible) == 1 else None
                 line_id = int(op.assigned_production_line_id or 0)
-                if line_id <= 0:
+                # product_id<=0 或未绑定均视为不可承接（line_accepts_product 已统一判据）
+                if line_id <= 0 or not line_accepts_product(line_id, product_id, line_allow_map):
+                    sibling = wo_assigned_line.get(int(wo.id))
+                    suggested_line = None
+                    if sibling and sibling in eligible:
+                        suggested_line = sibling
+                    elif default_line_suggested:
+                        suggested_line = default_line_suggested
                     gaps.append(
                         {
                             "work_order_id": int(wo.id),
@@ -406,14 +443,17 @@ class VisualSchedulingService(BaseService):
                             "operation_name": op_name,
                             "field": "assigned_production_line_id",
                             "label": "产线",
-                            "current": None,
-                            "suggested": None,
+                            "current": line_id if line_id > 0 else None,
+                            "suggested": int(suggested_line) if suggested_line else None,
                             "work_center_id": int(op.work_center_id) if op.work_center_id else None,
+                            "product_id": product_id if product_id > 0 else None,
                         }
                     )
-                    continue
-                cap = line_capacity_map.get(line_id)
-                if cap is None or float(cap.takt_seconds or 0) <= 0:
+                    if line_id <= 0:
+                        continue
+                    # 已指派但不兼容：仍继续检查节拍，便于用户一并看到配置缺口
+                cap = line_capacity_map.get(line_id) if line_id > 0 else None
+                if line_id > 0 and (cap is None or float(cap.takt_seconds or 0) <= 0):
                     gaps.append(
                         {
                             "work_order_id": int(wo.id),
@@ -425,9 +465,10 @@ class VisualSchedulingService(BaseService):
                             "current": float(cap.takt_seconds) if cap else None,
                             "suggested": None,
                             "work_center_id": int(op.work_center_id) if op.work_center_id else None,
+                            "product_id": product_id if product_id > 0 else None,
                         }
                     )
-                if cap is None or float(cap.daily_capacity_qty or 0) <= 0:
+                if line_id > 0 and (cap is None or float(cap.daily_capacity_qty or 0) <= 0):
                     gaps.append(
                         {
                             "work_order_id": int(wo.id),
@@ -439,6 +480,7 @@ class VisualSchedulingService(BaseService):
                             "current": float(cap.daily_capacity_qty) if cap else None,
                             "suggested": None,
                             "work_center_id": int(op.work_center_id) if op.work_center_id else None,
+                            "product_id": product_id if product_id > 0 else None,
                         }
                     )
             return gaps
@@ -858,13 +900,18 @@ class VisualSchedulingService(BaseService):
         op_updates: List[Dict[str, Any]],
         pending_line_by_id: Dict[int, int],
     ) -> List[Dict[str, Any]]:
-        """产线模式：校验节拍时长与按日产能件数闸门。"""
+        """产线模式：校验自制件绑定、节拍时长与按日产能件数闸门。"""
         from apps.kuaizhizao.services.line_capacity_lookup import (
             duration_hours_from_takt,
             load_line_capacity_map,
         )
+        from apps.kuaizhizao.services.line_product_lookup import (
+            line_accepts_product,
+            load_line_allowed_product_ids,
+        )
 
         capacity_map = await load_line_capacity_map(tenant_id)
+        line_allow_map = await load_line_allowed_product_ids(tenant_id)
         if not op_updates and not pending_line_by_id:
             return []
 
@@ -956,6 +1003,27 @@ class VisualSchedulingService(BaseService):
                         work_order_code=wo_code,
                         operation_id=op_id,
                         message="产线排程模式须指派产线，请先选择产线",
+                    )
+                )
+                continue
+
+            product_id = int(wo.product_id or 0) if wo else 0
+            if not line_accepts_product(line_id, product_id, line_allow_map):
+                conflicts.append(
+                    _conflict_item(
+                        conflict_type="line_product_not_allowed",
+                        work_order_id=int(op.work_order_id) if op.work_order_id else None,
+                        work_order_code=wo_code,
+                        operation_id=op_id,
+                        message=(
+                            "工单未指定自制件或产线未绑定该自制件，请在行业包「产线节拍」"
+                            "绑定可生产自制件后再排入"
+                            if product_id <= 0
+                            else (
+                                f"产线 {line_id} 未绑定本工单自制件，请在行业包「产线节拍」"
+                                "绑定可生产自制件后再排入"
+                            )
+                        ),
                     )
                 )
                 continue
