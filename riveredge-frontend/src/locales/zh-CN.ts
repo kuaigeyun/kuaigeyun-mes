@@ -2626,6 +2626,32 @@ export default {
   'components.syncFromSource.stepModeIncremental': '增量',
   'components.syncFromSource.stepFetched': '拉取 {{count}} 条',
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
+  'components.syncFromSource.stepSourceEmptyContinue':
+    '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.production-picking-wo-pull-query-r01.title':
+    '新建生产领料可从工单取单加载明细',
+  'pages.dashboard.updateLog.entries.production-picking-wo-pull-query-r01.description':
+    '新建生产领料单「从工单加载明细」改为 UniPullQuery 取单弹窗：可按工单筛选、搜物料，查看应领已领与待领并多选加载，不再只有工单号下拉。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.payment-list-prepayment-deduction-col-r01.title':
+    '付款单列表区分付款总额与预付抵扣金额',
+  'pages.dashboard.updateLog.entries.payment-list-prepayment-deduction-col-r01.description':
+    '已核销后新增「预付抵扣金额」列：预付款行把原已核销改显为预付抵扣；预付抵扣类普通付款不再占用付款总额；银行/现金普通付款仍显示付款总额与已核销。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-doc-recognition-preview-r01.title':
+    '按月结入库单可进入供应商对账预览',
+  'pages.dashboard.updateLog.entries.partner-statement-doc-recognition-preview-r01.description':
+    '采购入库立账策略已选「以按月结对账单为准」时，新建供应商对账单仍可能扫不到单据：预览此前只认客商默认策略，客商仍是入库立账时只查应付单。现已按单据头立账策略纳入未立账入库/出库，并兼容已完成等确认状态。需重启后端后重新预览。',
+  'pages.dashboard.updateLog.entries.sales-unit-price-tax-roundtrip-r01.title':
+    '销售含税单价不再被改数量冲成 799.99',
+  'pages.dashboard.updateLog.entries.sales-unit-price-tax-roundtrip-r01.description':
+    '生产环境偶发：录入含税 800 后改数量，异步按价本重取价并把单价剥税再乘回，落成 799.99。现已三层收口——改数量仅阶梯价才重取（与采购对齐）、手工改价锁死禁止再冲、单价换算不再按分中间舍入；行金额只按数量×录入单价。需更新 Web 端；已错行请改回单价后保存。',
+  'pages.dashboard.updateLog.entries.sales-order-update-revenue-recognition-r01.title':
+    '销售订单保存立账策略会落库',
+  'pages.dashboard.updateLog.entries.sales-order-update-revenue-recognition-r01.description':
+    '编辑销售订单保存立账策略不生效：更新接口 schema 漏字段导致未写库，详情响应组装也未带回该字段，抽屉一直显示空。现已同时修好写入与详情回显。需重启后端；已丢策略的订单请重新保存一次立账策略。',
+  'pages.dashboard.updateLog.entries.material-group-sync-empty-soft-r01.title':
+    '物料分组空拉不再显示为阻断失败',
+  'pages.dashboard.updateLog.entries.material-group-sync-empty-soft-r01.description':
+    '物料同步前置「物料分组」在源端成功返回 0 行时改为软完成（不再红叉长文案），整体进度可继续；真实接口错误仍会失败。需重启后端并更新 Web 端后生效。',
   'components.syncFromSource.completeEmpty':
     '同步结束但未写入数据（拉取 {{fetched}} 条，跳过 {{skipped}}）。请检查同步来源接口、字段映射与接口调用参数。',
   'components.syncFromSource.completeEmptySource':
@@ -4319,6 +4345,14 @@ export default {
     '物料图片预览改为仅用系统图片预览',
   'pages.dashboard.updateLog.entries.material-image-antd-preview-only-r01.description':
     '物料管理列表与详情附件中的图片，点击后只打开 antd 图片预览，不再叠开文件预览窗；PDF/DWG 等非图片附件仍用文件预览。',
+  'pages.dashboard.updateLog.entries.purchase-order-supplier-contact-source-r01.title':
+    '采购单据供应商联系人改为只读联系人明细',
+  'pages.dashboard.updateLog.entries.purchase-order-supplier-contact-source-r01.description':
+    '采购订单、收货通知、询价等供应商联系人下拉与选商回填只读取供应商 contacts 明细；供应商引用回显补齐 contacts/addresses，去掉头字段叠选项与列表详情拼合。需重启后端并更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.sales-order-partner-contact-address-source-r01.title':
+    '销售订单联系人与收货地址改为只读客户明细',
+  'pages.dashboard.updateLog.entries.sales-order-partner-contact-address-source-r01.description':
+    '销售订单客户联系人、收货地址下拉只读取客户资料的联系人明细与地址明细；去掉用收货联系人覆盖主档联系人、列表与详情明细拼合、以及旧头字段再拼选项等赘余逻辑，避免多出陌生联系人或重复地址。需重启后端并更新 Web 端后生效。',
   'pages.dashboard.updateLog.entries.equipment-board-production-output-r01.title':
     '设备看板负荷区改为产量排行',
   'pages.dashboard.updateLog.entries.equipment-board-production-output-r01.description':
@@ -19791,6 +19825,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.pull.outsource.loadSourceFailed': '加载委外工单失败',
   'app.kuaizhizao.warehouseOutbound.pull.loadSourceFailed': '加载来源单据失败',
   'app.kuaizhizao.warehouseOutbound.pull.wo.ok': '创建生产领料单',
+  'app.kuaizhizao.warehouseOutbound.pull.wo.loadLinesOk': '加载到明细',
   'app.kuaizhizao.warehouseOutbound.pull.wo.searchPlaceholder': '按物料编码/名称搜索',
   'app.kuaizhizao.warehouseOutbound.pull.wo.selectLinesFirst': '请至少选择一条可领料明细',
   'app.kuaizhizao.warehouseOutbound.pull.wo.sourceDocPlaceholder': '按工单筛选',
@@ -20085,6 +20120,11 @@ export default {
   'app.kuaizhizao.warehouseInbound.selectSupplier': '请选择供应商',
   'app.kuaizhizao.warehouseInbound.selectSupplierOptional': '可选，请选择供应商',
   'app.kuaizhizao.warehouseInbound.selectSupplierRequired': '请选择供应商',
+  'app.kuaizhizao.warehouseInbound.confirmZeroTaxRateTitle': '确认使用 0% 税率',
+  'app.kuaizhizao.warehouseInbound.confirmZeroTaxRateContent':
+    '有 {{count}} 行明细税率为 0%。请确认这不是忘记填写；继续后将按 0% 保存并推送。',
+  'app.kuaizhizao.warehouseInbound.confirmZeroTaxRateOk': '确认按 0% 保存',
+  'app.kuaizhizao.warehouseInbound.confirmZeroTaxRateCancel': '返回检查',
   'app.kuaizhizao.warehouseInbound.field.buyer': '采购员',
   'app.kuaizhizao.warehouseInbound.field.buyerPlaceholder': '请选择采购员',
   'app.kuaizhizao.warehouseInbound.field.buyerOperatorNumber': '采购员工号',
@@ -25965,6 +26005,7 @@ export default {
   'app.kuaicaiwu.payment.col.linkedPayableTotal': '关联应付总额',
   'app.kuaicaiwu.payment.col.linkedPayableRemainingLine': '应付剩余 {{amount}}',
   'app.kuaicaiwu.payment.col.settledAmount': '已核销金额',
+  'app.kuaicaiwu.payment.col.prepaymentDeductionAmount': '预付抵扣金额',
   'app.kuaicaiwu.payment.col.unsettledAmount': '待核销金额',
   'app.kuaicaiwu.payment.col.paymentDate': '付款日期',
   'app.kuaicaiwu.payment.col.paymentMethod': '付款方式',

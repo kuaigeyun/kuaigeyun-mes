@@ -95,6 +95,8 @@ import {
   BANK_TRANSFER_PAYMENT_METHOD,
   isNotePaymentMethod,
   isPrepaymentOffsetPaymentMethod,
+  resolvePaymentListDisplayAmounts,
+  sumPaymentListDisplayAmountFields,
 } from '../../../utils/financeSharedOptions';
 import { resolveFinanceVoucherReferenceNote } from '../../../components/LedgerAccountFormFields';
 import { linkAcceptanceNoteAfterVoucherCreate } from '../../../components/AcceptanceBillLinkFields';
@@ -113,7 +115,6 @@ import {
   financeDocCreatedUpdatedColumns,
   PAYMENT_LIST_AMOUNT_SUMMARY_FIELDS,
   resolvePaymentListParams,
-  sumNumericFieldsFromRows,
 } from '../../../utils/financeListCore';
 import { buildUniReportSummaryFooter } from '../../../../../components/uni-report/UniReportSummaryFooter';
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
@@ -1411,8 +1412,8 @@ const PaymentsPage: React.FC = () => {
     },
     {
       title: t(`${P}.col.totalAmount`),
+      key: 'total_amount',
       dataIndex: 'total_amount',
-      valueType: 'money',
       align: 'right',
       width: 130,
       minWidth: 130,
@@ -1420,11 +1421,15 @@ const PaymentsPage: React.FC = () => {
       resizable: false,
       hideInSearch: true,
       sorter: true,
+      render: (_, record) => {
+        const amount = resolvePaymentListDisplayAmounts(record).total_amount;
+        return amount == null ? '—' : formatCurrencyAmount(amount);
+      },
     },
     {
       title: t(`${P}.col.settledAmount`),
+      key: 'settled_amount',
       dataIndex: 'settled_amount',
-      valueType: 'money',
       align: 'right',
       width: 120,
       minWidth: 120,
@@ -1432,9 +1437,29 @@ const PaymentsPage: React.FC = () => {
       resizable: false,
       hideInSearch: true,
       sorter: true,
+      render: (_, record) => {
+        const amount = resolvePaymentListDisplayAmounts(record).settled_amount;
+        return amount == null ? '—' : formatCurrencyAmount(amount);
+      },
+    },
+    {
+      title: t(`${P}.col.prepaymentDeductionAmount`),
+      key: 'prepayment_deduction_amount',
+      dataIndex: 'prepayment_deduction_amount',
+      align: 'right',
+      width: 130,
+      minWidth: 130,
+      uniTableKeepWidth: true,
+      resizable: false,
+      hideInSearch: true,
+      render: (_, record) => {
+        const amount = resolvePaymentListDisplayAmounts(record).prepayment_deduction_amount;
+        return amount == null ? '—' : formatCurrencyAmount(amount);
+      },
     },
     {
       title: t(`${P}.col.unsettledAmount`),
+      key: 'unsettled_amount',
       dataIndex: 'unsettled_amount',
       align: 'right',
       width: 120,
@@ -1443,11 +1468,15 @@ const PaymentsPage: React.FC = () => {
       resizable: false,
       hideInSearch: true,
       sorter: true,
-      render: (_, record) => (
-        <span style={{ color: record.unsettled_amount > 0 ? '#1677ff' : 'inherit', fontWeight: 'bold' }}>
-          {formatCurrencyAmount(record.unsettled_amount)}
-        </span>
-      ),
+      render: (_, record) => {
+        const amount = resolvePaymentListDisplayAmounts(record).unsettled_amount;
+        const value = amount == null ? 0 : amount;
+        return (
+          <span style={{ color: value > 0 ? '#1677ff' : 'inherit', fontWeight: 'bold' }}>
+            {formatCurrencyAmount(value)}
+          </span>
+        );
+      },
     },
     {
       title: t('app.kuaicaiwu.financeUi.refundExecution.label'),
@@ -1636,9 +1665,7 @@ const PaymentsPage: React.FC = () => {
     async (listParams: Record<string, string | number | boolean | undefined>, total: number) => {
       const requestId = ++paymentAmountTotalsRequestRef.current;
       if (total <= 0) {
-        setPaymentFilterAmountTotals(
-          sumNumericFieldsFromRows([], [...PAYMENT_LIST_AMOUNT_SUMMARY_FIELDS]),
-        );
+        setPaymentFilterAmountTotals(sumPaymentListDisplayAmountFields([]));
         return;
       }
       try {
@@ -1650,12 +1677,7 @@ const PaymentsPage: React.FC = () => {
           }),
         );
         if (requestId !== paymentAmountTotalsRequestRef.current) return;
-        setPaymentFilterAmountTotals(
-          sumNumericFieldsFromRows(
-            items as Record<string, unknown>[],
-            [...PAYMENT_LIST_AMOUNT_SUMMARY_FIELDS],
-          ),
-        );
+        setPaymentFilterAmountTotals(sumPaymentListDisplayAmountFields(items));
       } catch {
         if (requestId !== paymentAmountTotalsRequestRef.current) return;
         setPaymentFilterAmountTotals(undefined);
@@ -1664,16 +1686,24 @@ const PaymentsPage: React.FC = () => {
     [],
   );
 
-  const paymentTableSummary = useMemo(
-    () =>
-      buildUniReportSummaryFooter({
-        columns: alignedPaymentColumns,
-        summaryFields: [...PAYMENT_LIST_AMOUNT_SUMMARY_FIELDS],
-        pageData: paymentTableRows as Record<string, unknown>[],
-        globalSummary: paymentFilterAmountTotals,
-      }),
-    [alignedPaymentColumns, paymentTableRows, paymentFilterAmountTotals],
-  );
+  const paymentTableSummary = useMemo(() => {
+    const pageData = paymentTableRows.map((row) => {
+      const display = resolvePaymentListDisplayAmounts(row);
+      return {
+        ...row,
+        total_amount: display.total_amount ?? 0,
+        settled_amount: display.settled_amount ?? 0,
+        prepayment_deduction_amount: display.prepayment_deduction_amount ?? 0,
+        unsettled_amount: display.unsettled_amount ?? 0,
+      };
+    });
+    return buildUniReportSummaryFooter({
+      columns: alignedPaymentColumns,
+      summaryFields: [...PAYMENT_LIST_AMOUNT_SUMMARY_FIELDS],
+      pageData: pageData as Record<string, unknown>[],
+      globalSummary: paymentFilterAmountTotals,
+    });
+  }, [alignedPaymentColumns, paymentTableRows, paymentFilterAmountTotals]);
 
   return (
     <>
@@ -1691,7 +1721,7 @@ const PaymentsPage: React.FC = () => {
           setPaymentTableRows(rows);
         }}
         rowKey="id"
-        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.payments.list-v11"
+        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.payments.list-v12"
         showAdvancedSearch
         showCreateButton={false}
         createButtonText={t(`${P}.createTitle`)}

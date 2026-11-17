@@ -1,58 +1,76 @@
 /**
- * 供应商主数据 → 采购单据头联系人/电话（联系人明细真源）
+ * 供应商主数据 → 采购单据头联系人 / 电话。
+ * 真源仅：`contacts` 明细。禁止读头字段 / 地址行联系人 / legacy 拼装。
  */
 import type { PartnerContact } from '../../../../master-data/types/supply-chain';
 import type { SupplierLike } from './applySupplierFormFields';
 
-function pickText(row: Record<string, unknown>, ...keys: string[]): string | undefined {
-  for (const key of keys) {
-    const raw = row[key];
-    if (raw == null) continue;
-    const text = String(raw).trim();
-    if (text) return text;
-  }
-  return undefined;
+function asRecord(row: object): Record<string, unknown> {
+  return row as Record<string, unknown>;
 }
 
-function normalizeContactRows(supplier: SupplierLike): PartnerContact[] {
+function textOf(row: Record<string, unknown>, key: string): string | undefined {
+  const raw = row[key];
+  if (raw == null) return undefined;
+  const text = String(raw).trim();
+  return text || undefined;
+}
+
+function contactRows(supplier: SupplierLike): PartnerContact[] {
   const raw = supplier.contacts;
   if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((row) => row && typeof row === 'object')
-    .map((row) => row as PartnerContact);
+  return raw.filter((row): row is PartnerContact => row != null && typeof row === 'object');
+}
+
+/** 引用详情优先；未返回前用列表缓存。禁止把两边明细拼成第三套。 */
+export function preferPartnerSupplierDetail(
+  listSupplier: SupplierLike | null,
+  fetched: SupplierLike | null,
+): SupplierLike | null {
+  return fetched ?? listSupplier;
+}
+
+function contactPickValue(contact: string, phone?: string): string {
+  return `${contact}\u0000${String(phone ?? '').trim()}`;
+}
+
+/** 选供应商后默认带出：联系人明细第一条。 */
+export function resolveSupplierContactFieldsFromPartner(
+  supplier: SupplierLike,
+): { supplier_contact?: string; supplier_phone?: string } {
+  const row = contactRows(supplier)[0];
+  if (!row) return {};
+  const r = asRecord(row);
+  const contact = textOf(r, 'contactPerson');
+  const phone = textOf(r, 'phone');
+  return {
+    ...(contact != null ? { supplier_contact: contact } : {}),
+    ...(phone != null ? { supplier_phone: phone } : {}),
+  };
 }
 
 export type SupplierContactPickOption = {
+  /** 表单内唯一键（姓名与电话组合；写入单据时仍用 contact 姓名） */
   value: string;
+  contact: string;
   label: string;
   phone?: string;
 };
 
+/** 下拉选项 = contacts 明细原样。 */
 export function buildSupplierContactPickOptions(supplier: SupplierLike): SupplierContactPickOption[] {
-  const seen = new Set<string>();
   const out: SupplierContactPickOption[] = [];
-  const push = (name?: string, phone?: string) => {
-    const contact = name?.trim();
-    if (!contact) return;
-    const key = `${contact}\u0000${phone ?? ''}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    const phoneText = phone?.trim();
-    const label = phoneText ? `${contact} ${phoneText}` : contact;
-    out.push({ value: contact, label, phone: phoneText });
-  };
-
-  for (const row of normalizeContactRows(supplier)) {
-    const r = row as Record<string, unknown>;
-    push(
-      pickText(r, 'contactPerson', 'contact_person'),
-      pickText(r, 'phone'),
-    );
+  for (const row of contactRows(supplier)) {
+    const r = asRecord(row);
+    const contact = textOf(r, 'contactPerson');
+    if (!contact) continue;
+    const phone = textOf(r, 'phone');
+    out.push({
+      value: contactPickValue(contact, phone),
+      contact,
+      label: phone ? `${contact} ${phone}` : contact,
+      phone,
+    });
   }
-  // 单据「供应商联系人」只认联系人明细 / 主档联系人，不取地址行联系人
-  push(
-    pickText(supplier, 'contactPerson', 'contact_person', 'contact', 'supplier_contact'),
-    pickText(supplier, 'phone', 'supplier_phone'),
-  );
   return out;
 }

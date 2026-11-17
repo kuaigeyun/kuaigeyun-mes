@@ -175,6 +175,23 @@ def _other_outbound_item_response(item: OtherOutboundItem) -> OtherOutboundItemR
     return resp.model_copy(update={"serial_numbers": serials})
 
 
+async def _delete_omitted_other_outbound_items(
+    tenant_id: int,
+    outbound_id: int,
+    existing_item_ids: set[int],
+    submitted_item_ids: set[int],
+) -> list[int]:
+    """编辑保存时删除 payload 中已移除的原明细行。"""
+    removed_ids = sorted(existing_item_ids - submitted_item_ids)
+    if removed_ids:
+        await OtherOutboundItem.filter(
+            tenant_id=tenant_id,
+            outbound_id=outbound_id,
+            id__in=removed_ids,
+        ).delete()
+    return removed_ids
+
+
 def _other_inbound_item_response(item: OtherInboundItem) -> OtherInboundItemResponse:
     resp = OtherInboundItemResponse.model_validate(item)
     serials = _parse_serial_numbers(getattr(item, "serial_numbers", None)) or None
@@ -262,6 +279,17 @@ def _purchase_receipt_display_unit_price_from_item(item_data: Any) -> Decimal | 
         return None
     val = Decimal(str(raw))
     return val if val > 0 else None
+
+
+def _purchase_receipt_persisted_line_tax_rate(raw: Any) -> float | None:
+    """显式 0% 是有效税率，仅缺失值才允许下游回退。"""
+    if raw is None:
+        return None
+    from apps.kuaizhizao.finance.services.purchase_settlement import (
+        normalize_po_tax_rate_to_percent,
+    )
+
+    return float(normalize_po_tax_rate_to_percent(raw))
 
 
 def _document_line_dual_quantity_write_kwargs(item_data: Any) -> Dict[str, Any]:
@@ -12968,7 +12996,6 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             pending_po_received: Dict[int, Decimal] = {}
             from apps.kuaizhizao.finance.services.purchase_settlement import (
                 compute_purchase_receipt_line_settlement_amounts,
-                normalize_po_tax_rate_to_percent as _norm_line_tax_pct,
             )
             from apps.kuaizhizao.models.purchase_order import PurchaseOrderItem
 
@@ -13102,7 +13129,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                         line_tax_raw = getattr(poi, "tax_rate", None)
                 if line_tax_raw is None:
                     line_tax_raw = receipt.tax_rate
-                line_tax_pct = float(_norm_line_tax_pct(line_tax_raw)) if line_tax_raw is not None else 0.0
+                line_tax_pct = _purchase_receipt_persisted_line_tax_rate(line_tax_raw)
                 display_unit = _purchase_receipt_display_unit_price_from_item(item_data)
                 item_dict.update({
                     'tenant_id': tenant_id,
@@ -13110,7 +13137,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     'receipt_quantity': receipt_quantity,
                     'unit_price': unit_price,
                     'total_amount': line_excl,
-                    'tax_rate': line_tax_pct if line_tax_pct > 0 else None,
+                    'tax_rate': line_tax_pct,
                 })
                 if display_unit is not None:
                     item_dict["display_unit_price"] = display_unit
@@ -14182,7 +14209,6 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 pending_po_received: Dict[int, Decimal] = {}
                 from apps.kuaizhizao.finance.services.purchase_settlement import (
                     compute_purchase_receipt_line_settlement_amounts,
-                    normalize_po_tax_rate_to_percent as _norm_upd_line_tax,
                 )
                 from apps.kuaizhizao.models.purchase_order import PurchaseOrderItem
 
@@ -14313,9 +14339,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                             line_tax_raw = getattr(poi, "tax_rate", None)
                     if line_tax_raw is None:
                         line_tax_raw = getattr(receipt, "tax_rate", None)
-                    line_tax_pct = (
-                        float(_norm_upd_line_tax(line_tax_raw)) if line_tax_raw is not None else 0.0
-                    )
+                    line_tax_pct = _purchase_receipt_persisted_line_tax_rate(line_tax_raw)
                     display_unit = _purchase_receipt_display_unit_price_from_item(item_data)
                     item_dict.update({
                         "tenant_id": tenant_id,
@@ -14323,7 +14347,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                         "receipt_quantity": qty,
                         "unit_price": unit_price,
                         "total_amount": line_amount,
-                        "tax_rate": line_tax_pct if line_tax_pct > 0 else None,
+                        "tax_rate": line_tax_pct,
                     })
                     if display_unit is not None:
                         item_dict["display_unit_price"] = display_unit
@@ -22485,8 +22509,19 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 }
                 if not outbound_data.items:
                     raise ValidationError("出库明细不能为空")
+                submitted_item_ids = {int(line.id) for line in outbound_data.items}
+                unknown_item_ids = submitted_item_ids - set(existing)
+                if unknown_item_ids:
+                    unknown_id = min(unknown_item_ids)
+                    raise ValidationError(f"出库明细不存在或不属于本单: {unknown_id}")
+                await _delete_omitted_other_outbound_items(
+                    tenant_id,
+                    outbound_id,
+                    set(existing),
+                    submitted_item_ids,
+                )
                 material_ids = list(
-                    {int(existing[int(line.id)].material_id) for line in outbound_data.items if int(line.id) in existing}
+                    {int(existing[int(line.id)].material_id) for line in outbound_data.items}
                 )
                 materials = (
                     await Material.filter(
@@ -22500,9 +22535,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 material_by_id = {m.id: m for m in materials}
 
                 for line in outbound_data.items:
-                    item = existing.get(int(line.id))
-                    if not item:
-                        raise ValidationError(f"出库明细不存在或不属于本单: {line.id}")
+                    item = existing[int(line.id)]
                     item_updates: dict = {}
                     qty = Decimal(str(item.outbound_quantity or 0))
                     if line.outbound_quantity is not None:
@@ -24426,4 +24459,3 @@ class MaterialReturnService(AppBaseService[MaterialReturn]):
             return MaterialReturnResponse.model_validate(
                 await MaterialReturn.get(tenant_id=tenant_id, id=return_id)
             )
-

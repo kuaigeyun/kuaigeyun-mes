@@ -326,6 +326,7 @@ import { WorkCenterSelectDropdown } from '../../../../master-data/components/Wor
 import type { Customer } from '../../../../master-data/types/supply-chain';
 import {
   applySalesDocumentLineMaterialPricing,
+  convertUnitPriceByPriceType,
   getMaterialDefaultTaxRate,
   repriceUnlockedSalesDocumentLineIfNeeded,
   resolveMaterialForPricing,
@@ -333,6 +334,7 @@ import {
   resolveSalesDocumentMaterialLinesPricing,
   toFormUnitPriceFromExclusive,
 } from '../../../../master-data/utils/resolve-partner-material-price';
+import { markDocumentLineUnitPriceLocked } from '../../../utils/documentLinePriceLock';
 import { OrderLineVariantAttributesCell } from '../../../../master-data/components/OrderLineVariantAttributesCell';
 import { parseVariantAttributesValue } from '../../../../master-data/components/VariantAttributeFields';
 import dayjs from 'dayjs';
@@ -528,14 +530,6 @@ const isPullSalesContractSelectable = (record: PullSalesContractCandidate): bool
 const isPullSalesReviewSelectable = (record: PullSalesReviewCandidate): boolean =>
   record.status === 'passed' && !record.sales_order_code;
 
-const toSafeNumber = (value: unknown): number => {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-};
-
-const toCents = (value: unknown): number => Math.round(toSafeNumber(value) * 100);
-const fromCents = (cents: number): number => cents / 100;
-
 const resolveSaleUnitConversionFactor = (material: Material | undefined, materialUnit: unknown): number => {
   if (!material) return 1;
   const selectedUnit = String(materialUnit ?? '').trim();
@@ -555,28 +549,6 @@ const resolveSaleUnitConversionFactor = (material: Material | undefined, materia
     return 1;
   }
   return numerator / denominator;
-};
-
-const convertUnitPriceByPriceType = (
-  unitPriceInput: unknown,
-  taxRateInput: unknown,
-  fromPriceType: string,
-  toPriceType: string,
-): number => {
-  const unitPriceCents = toCents(unitPriceInput);
-  if (fromPriceType === toPriceType) return fromCents(unitPriceCents);
-
-  const taxRate = toSafeNumber(taxRateInput);
-  const factor = 1 + taxRate / 100;
-  if (factor <= 0) return fromCents(unitPriceCents);
-
-  if (fromPriceType === 'tax_exclusive' && toPriceType === 'tax_inclusive') {
-    return fromCents(Math.round(unitPriceCents * factor));
-  }
-  if (fromPriceType === 'tax_inclusive' && toPriceType === 'tax_exclusive') {
-    return fromCents(Math.round(unitPriceCents / factor));
-  }
-  return fromCents(unitPriceCents);
 };
 
 /** 数据字典未配置时的发货方式下拉兜底 */
@@ -1237,7 +1209,10 @@ const SalesOrdersPage: React.FC = () => {
               (applied[EXCLUSIVE_UNIT_ANCHOR_KEY] != null) !== (row[EXCLUSIVE_UNIT_ANCHOR_KEY] != null)
             ) {
               dirty = true;
-              return applied;
+              // 税率变更若反算了单价，同样锁价，避免随后改数量异步取价再冲掉
+              return Number(applied.unit_price) !== Number(row.unit_price)
+                ? markDocumentLineUnitPriceLocked(applied)
+                : applied;
             }
             return row;
           }
@@ -1245,6 +1220,11 @@ const SalesOrdersPage: React.FC = () => {
           let nextRow = row;
           if (drivers.includes('unit_price') && row[EXCLUSIVE_UNIT_ANCHOR_KEY] != null) {
             nextRow = stripExclusiveUnitAnchor(row);
+            dirty = true;
+          }
+          // 用户改过单价：锁价，禁止后续改数量/换客户异步取价冲掉（生产价本路径偶发 800→799.99）
+          if (drivers.includes('unit_price')) {
+            nextRow = markDocumentLineUnitPriceLocked(nextRow);
             dirty = true;
           }
           const item_amount = recalcDocumentStoredLineAmount(
@@ -1256,7 +1236,9 @@ const SalesOrdersPage: React.FC = () => {
             },
             priceType,
           );
-          if (Number(nextRow.item_amount) === item_amount) return nextRow;
+          if (Number(nextRow.item_amount) === item_amount && !drivers.includes('unit_price')) {
+            return nextRow;
+          }
           dirty = true;
           return { ...nextRow, item_amount };
         });
@@ -5715,6 +5697,7 @@ const SalesOrdersPage: React.FC = () => {
                       onAfterQuantityChange: (index) => {
                         void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, index, {
                           asOfField: 'order_date',
+                          trigger: 'quantity',
                         });
                       },
                     }),
@@ -6009,11 +5992,13 @@ const SalesOrdersPage: React.FC = () => {
                                       priceDecimals,
                                     });
                                     const next = [...items];
-                                    next[index] = stripExclusiveUnitAnchor({
-                                      ...row,
-                                      unit_price: applied.unit_price,
-                                      item_amount: applied.item_amount,
-                                    });
+                                    next[index] = markDocumentLineUnitPriceLocked(
+                                      stripExclusiveUnitAnchor({
+                                        ...row,
+                                        unit_price: applied.unit_price,
+                                        item_amount: applied.item_amount,
+                                      }),
+                                    );
                                     skipLineAmountResyncRef.current = true;
                                     formRef.current?.setFieldsValue({ items: next });
                                     queueMicrotask(() => {

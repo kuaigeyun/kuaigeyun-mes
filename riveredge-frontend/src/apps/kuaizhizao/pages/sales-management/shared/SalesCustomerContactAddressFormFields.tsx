@@ -12,7 +12,7 @@ import {
 import {
   buildCustomerContactPickOptions,
   buildCustomerShippingAddressPickOptions,
-  mergePartnerCustomerDetail,
+  preferPartnerCustomerDetail,
 } from './partnerCustomerFormSnapshot';
 import { resolveFullCustomerFromList, type CustomerLike } from './applyCustomerFormFields';
 
@@ -56,7 +56,7 @@ function useCustomerPartnerDetail(
   }, [customerId, hostResource]);
 
   return useMemo(
-    () => mergePartnerCustomerDetail(listCustomer, fetched),
+    () => preferPartnerCustomerDetail(listCustomer, fetched),
     [fetched, listCustomer],
   );
 }

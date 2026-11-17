@@ -754,8 +754,10 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   paid_amount: 34.06,
   invoiced_amount: 34.15,
   remaining_invoice_amount: 34.2,
-  /** 轻财务收/付款：已核销 / 未核销 */
+  /** 轻财务收/付款：已核销 / 预付抵扣 / 未核销 */
   settled_amount: 34.25,
+  /** 付款单列表：预付抵扣金额（紧接已核销） */
+  prepayment_deduction_amount: 34.27,
   unsettled_amount: 34.3,
   /** 轻财务往来核销历史金额 */
   finance_settlement_amount: 34.08,

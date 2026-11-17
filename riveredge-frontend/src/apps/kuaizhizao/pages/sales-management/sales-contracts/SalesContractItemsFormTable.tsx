@@ -148,6 +148,7 @@ export const SalesContractItemsFormTable: React.FC<ContractItemsFormTableProps> 
                       onAfterQuantityChange: (rowIndex) => {
                         void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, rowIndex, {
                           asOfField: 'contract_date',
+                          trigger: 'quantity',
                         });
                       },
                     }),

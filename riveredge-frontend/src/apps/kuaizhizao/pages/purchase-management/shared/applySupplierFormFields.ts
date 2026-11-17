@@ -12,6 +12,7 @@ import {
   resolvePaymentTermsDaysFromCustomer,
   resolveSettlementTermsFromCustomer,
 } from '../../sales-management/shared/applyCustomerFormFields';
+import { resolveSupplierContactFieldsFromPartner } from './partnerSupplierFormSnapshot';
 
 export type SupplierLike = Record<string, unknown>;
 
@@ -67,24 +68,11 @@ export function resolveSupplierFormFieldValues(
   const rateNum = rateRaw != null && rateRaw !== '' ? Number(rateRaw) : undefined;
   const exchangeRate =
     rateNum != null && Number.isFinite(rateNum) && rateNum > 0 ? rateNum : 1;
-  const contactFromList =
-    Array.isArray(supplier.contacts) && (supplier.contacts as Array<Record<string, unknown>>)[0]
-      ? ((supplier.contacts as Array<Record<string, unknown>>)[0].contactPerson ??
-        (supplier.contacts as Array<Record<string, unknown>>)[0].contact_person)
-      : undefined;
-  const phoneFromList =
-    Array.isArray(supplier.contacts) && (supplier.contacts as Array<Record<string, unknown>>)[0]
-      ? (supplier.contacts as Array<Record<string, unknown>>)[0].phone
-      : undefined;
+  const { supplier_contact, supplier_phone } = resolveSupplierContactFieldsFromPartner(supplier);
   return {
     supplier_name: supplier.name ?? supplier.supplier_name,
-    supplier_contact:
-      supplier.contactPerson ??
-      supplier.contact_person ??
-      supplier.contact ??
-      supplier.supplier_contact ??
-      contactFromList,
-    supplier_phone: supplier.phone ?? supplier.supplier_phone ?? phoneFromList,
+    supplier_contact,
+    supplier_phone,
     ...(bId != null ? { buyer_id: bId, buyer_name: bName } : {}),
     ...(paymentMethod != null
       ? { payment_method_code: paymentMethod }

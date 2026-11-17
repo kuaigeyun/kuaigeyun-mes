@@ -1,6 +1,9 @@
 """
 只读：按对账单立账策略下，尚未生成应收/应付的业务源单查询。
 供 kuaicaiwu 往来对账单预览与期初调节使用，禁止在此模块写入 kuaizhizao 表。
+
+纳入条件以**单据头** revenue_recognition / payable_recognition == on_partner_statement 为真源，
+禁止只认客商/组织默认策略而漏掉单据已选「按月结对账单」的入库/出库。
 """
 
 from __future__ import annotations
@@ -25,9 +28,17 @@ from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
 from apps.kuaizhizao.models.purchase_return import PurchaseReturn
 from apps.kuaizhizao.models.sales_delivery import SalesDelivery
 from apps.kuaizhizao.models.sales_return import SalesReturn
+from apps.kuaizhizao.services.document_recognition import (
+    payable_recognition_from_doc,
+    revenue_recognition_from_doc,
+)
+from core.utils.timezone_utils import to_site_date
 
 _EXCLUDED_REVIEW = ("待审核", "驳回", "已驳回", "rejected", "审核驳回", "草稿", "PENDING", "DRAFT")
 _MONEY = Decimal("0.01")
+# 与仓储确认态对齐：禁止只认「已入库/已出库」漏掉「已完成」等同义状态
+_PURCHASE_RECEIPT_POSTED_STATUSES = ("已入库", "已完成", "completed", "COMPLETED", "processed", "POSTED")
+_SALES_DELIVERY_POSTED_STATUSES = ("已出库", "已完成", "completed", "COMPLETED", "processed", "POSTED", "done", "DONE")
 
 
 def _q_money(value: Decimal | float | int | str) -> Decimal:
@@ -39,7 +50,7 @@ def _business_date_from_row(dt: Optional[datetime]) -> Optional[date]:
         return None
     if isinstance(dt, date) and not isinstance(dt, datetime):
         return dt
-    return dt.date()
+    return to_site_date(dt)
 
 
 def _in_date_range(biz: Optional[date], start: date, end: date) -> bool:
@@ -150,7 +161,7 @@ class FinanceSettlementSourceQuery:
         deliveries = await SalesDelivery.filter(
             tenant_id=tenant_id,
             customer_id=customer_id,
-            status="已出库",
+            status__in=list(_SALES_DELIVERY_POSTED_STATUSES),
             deleted_at__isnull=True,
         ).exclude(review_status__in=_EXCLUDED_REVIEW).order_by("delivery_time", "id").all()
 
@@ -159,6 +170,8 @@ class FinanceSettlementSourceQuery:
             tenant_id, RECEIVABLE_SOURCE_SALES_DELIVERY, delivery_ids
         )
         for d in deliveries:
+            if revenue_recognition_from_doc(d) != "on_partner_statement":
+                continue
             biz = _business_date_from_row(d.delivery_time) or _business_date_from_row(d.review_time)
             if not _in_date_range(biz, start_date, end_date):
                 continue
@@ -191,6 +204,8 @@ class FinanceSettlementSourceQuery:
             tenant_id, RECEIVABLE_SOURCE_SALES_RETURN, return_ids
         )
         for r in returns:
+            if revenue_recognition_from_doc(r) != "on_partner_statement":
+                continue
             biz = _business_date_from_row(r.return_time) or _business_date_from_row(r.review_time)
             if not _in_date_range(biz, start_date, end_date):
                 continue
@@ -235,7 +250,7 @@ class FinanceSettlementSourceQuery:
         receipts = await PurchaseReceipt.filter(
             tenant_id=tenant_id,
             supplier_id=supplier_id,
-            status="已入库",
+            status__in=list(_PURCHASE_RECEIPT_POSTED_STATUSES),
             deleted_at__isnull=True,
         ).exclude(review_status__in=_EXCLUDED_REVIEW).order_by("receipt_time", "id").all()
 
@@ -244,6 +259,8 @@ class FinanceSettlementSourceQuery:
             tenant_id, PAYABLE_SOURCE_PURCHASE_RECEIPT, receipt_ids
         )
         for p in receipts:
+            if payable_recognition_from_doc(p) != "on_partner_statement":
+                continue
             biz = _business_date_from_row(p.receipt_time) or _business_date_from_row(p.review_time)
             if not _in_date_range(biz, start_date, end_date):
                 continue
@@ -289,6 +306,8 @@ class FinanceSettlementSourceQuery:
             tenant_id, PAYABLE_SOURCE_PURCHASE_RETURN, return_ids
         )
         for r in returns:
+            if payable_recognition_from_doc(r) != "on_partner_statement":
+                continue
             biz = _business_date_from_row(r.return_time) or _business_date_from_row(r.review_time)
             if not _in_date_range(biz, start_date, end_date):
                 continue

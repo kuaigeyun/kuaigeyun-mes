@@ -2391,6 +2391,7 @@ const SalesReturnsPage: React.FC = () => {
                       onAfterQuantityChange: (rowIndex) => {
                         void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, rowIndex, {
                           asOfField: 'return_time',
+                          trigger: 'quantity',
                         });
                       },
                     }),

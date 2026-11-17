@@ -9,11 +9,15 @@ import { customerPriceBookApi, supplierPriceBookApi } from '../services/partner-
 import type { PartnerPriceResolveResult } from '../types/partner-price-book';
 import { parseVariantAttributesValue } from '../components/VariantAttributeFields';
 import { normalizeFormListItems } from '../../../utils/formListItems';
-import { isDocumentLineUnitPriceLocked } from '../../kuaizhizao/utils/documentLinePriceLock';
+import {
+  clearDocumentLineUnitPriceLock,
+  isDocumentLineUnitPriceLocked,
+} from '../../kuaizhizao/utils/documentLinePriceLock';
 import {
   readDocumentLineQuantityForStoredAmount,
   recalcDocumentStoredLineAmount,
 } from '../../kuaizhizao/utils/documentLineAmounts';
+import { getCachedNumericPrecisionPlaces } from '../../../hooks/useNumericPrecision';
 
 type FormWithLineItems = {
   getFieldValue: (name: string | (string | number)[]) => unknown;
@@ -167,12 +171,31 @@ function readMaterialPurchaseTierPrices(material: Material | Record<string, unkn
   return Array.isArray(tierRaw) ? tierRaw : [];
 }
 
+function readMaterialSaleTierPrices(material: Material | Record<string, unknown>): unknown[] {
+  const defaults = (material as any).defaults ?? {};
+  const sales = defaults.sales ?? defaults.Sales ?? {};
+  const tierRaw =
+    sales.tier_prices ??
+    sales.tierPrices ??
+    defaults.saleTierPrices ??
+    defaults.sale_tier_prices;
+  return Array.isArray(tierRaw) ? tierRaw : [];
+}
+
 /** 物料主数据已启用「阶梯采购价」且维护了至少一档阶梯 */
 export function materialHasPurchaseQuantityTierPricing(
   material: Material | Record<string, unknown>,
 ): boolean {
   if (getMaterialPurchasePriceMethod(material) !== 'tier') return false;
   return readMaterialPurchaseTierPrices(material).length > 0;
+}
+
+/** 物料主数据已启用「阶梯销售价」且维护了至少一档阶梯 */
+export function materialHasSaleQuantityTierPricing(
+  material: Material | Record<string, unknown>,
+): boolean {
+  if (getMaterialSalePriceMethod(material) !== 'tier') return false;
+  return readMaterialSaleTierPrices(material).length > 0;
 }
 
 async function supplierPriceBookHasQuantityTierPricing(
@@ -183,6 +206,29 @@ async function supplierPriceBookHasQuantityTierPricing(
   try {
     const res = await supplierPriceBookApi.list({
       partnerId: supplierId,
+      materialId,
+      activeOnly: true,
+      effectiveOn: asOf,
+      limit: 50,
+    });
+    for (const row of res.data ?? []) {
+      const tiers = row.tierPrices ?? (row as Record<string, unknown>).tier_prices;
+      if (Array.isArray(tiers) && tiers.length > 0) return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+async function customerPriceBookHasQuantityTierPricing(
+  customerId: number,
+  materialId: number,
+  asOf?: string,
+): Promise<boolean> {
+  try {
+    const res = await customerPriceBookApi.list({
+      partnerId: customerId,
       materialId,
       activeOnly: true,
       effectiveOn: asOf,
@@ -210,6 +256,27 @@ export async function purchaseLineQuantityChangeShouldReprice(
     return supplierPriceBookHasQuantityTierPricing(supplierId, materialId, options?.asOf);
   }
   return false;
+}
+
+/** 改数量时是否应按数量重算销售单价（仅阶梯价场景；固定价/标准价禁止冲掉录入单价） */
+export async function salesLineQuantityChangeShouldReprice(
+  material: Material | Record<string, unknown>,
+  options?: { customerId?: number; asOf?: string },
+): Promise<boolean> {
+  if (materialHasSaleQuantityTierPricing(material)) return true;
+  const customerId = options?.customerId;
+  const materialId = Number((material as any).id);
+  if (customerId != null && customerId > 0 && Number.isFinite(materialId) && materialId > 0) {
+    return customerPriceBookHasQuantityTierPricing(customerId, materialId, options?.asOf);
+  }
+  return false;
+}
+
+/** 表单展示精度下单价是否相同（禁止剥税乘回把 800 写成 799.99 / 800.000001） */
+function unitPricesDisplayEqual(a: number, b: number): boolean {
+  const places = Math.max(0, getCachedNumericPrecisionPlaces('price'));
+  const factor = 10 ** places;
+  return Math.round(a * factor) === Math.round(b * factor);
 }
 
 export async function resolveMaterialMarketSalePrice(
@@ -641,30 +708,39 @@ const toSafeNumber = (value: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-const toCents = (value: unknown): number => Math.round(toSafeNumber(value) * 100);
-const fromCents = (cents: number): number => cents / 100;
+/**
+ * 与后端 convert_unit_price / normalize_stored_unit_price_to_exclusive 对齐：
+ * 中间过程保留最多 6 位小数，禁止先压成「分」再乘税率（含税 800@13% 会变成 799.99）。
+ */
+const UNIT_PRICE_CONVERT_PLACES = 6;
 
-/** 切换含税/不含税时换算行单价（不含税价为真源） */
+function roundUnitPriceConvert(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const factor = 10 ** UNIT_PRICE_CONVERT_PLACES;
+  return Math.round(value * factor) / factor;
+}
+
+/** 切换含税/不含税时换算行单价（询价出口未税；表单含税时再乘回） */
 export function convertUnitPriceByPriceType(
   unitPriceInput: unknown,
   taxRateInput: unknown,
   fromPriceType: string,
   toPriceType: string,
 ): number {
-  const unitPriceCents = toCents(unitPriceInput);
-  if (fromPriceType === toPriceType) return fromCents(unitPriceCents);
+  const unitPrice = toSafeNumber(unitPriceInput);
+  if (fromPriceType === toPriceType) return roundUnitPriceConvert(unitPrice);
 
   const taxRate = toSafeNumber(taxRateInput);
   const factor = 1 + taxRate / 100;
-  if (factor <= 0) return fromCents(unitPriceCents);
+  if (factor <= 0) return roundUnitPriceConvert(unitPrice);
 
   if (fromPriceType === 'tax_exclusive' && toPriceType === 'tax_inclusive') {
-    return fromCents(Math.round(unitPriceCents * factor));
+    return roundUnitPriceConvert(unitPrice * factor);
   }
   if (fromPriceType === 'tax_inclusive' && toPriceType === 'tax_exclusive') {
-    return fromCents(Math.round(unitPriceCents / factor));
+    return roundUnitPriceConvert(unitPrice / factor);
   }
-  return fromCents(unitPriceCents);
+  return roundUnitPriceConvert(unitPrice);
 }
 
 /**
@@ -770,9 +846,9 @@ export async function applySalesDocumentLineMaterialPricing(
   const priceOnly = options?.priceOnly === true;
   const items = [...normalizeFormListItems<Record<string, unknown>>(form.getFieldValue('items'))];
   if (!items[index]) return;
+  const existingPrice = Number(items[index]?.unit_price);
   // 改数量重算：价本未命中时保留行上已有单价/税率，避免下推打开页把来源价冲成 0
   if (priceOnly && !(up > 0)) {
-    const existingPrice = Number(items[index]?.unit_price);
     if (Number.isFinite(existingPrice) && existingPrice > 0) {
       up = existingPrice;
       const existingTax = Number(items[index]?.tax_rate);
@@ -781,18 +857,32 @@ export async function applySalesDocumentLineMaterialPricing(
       }
     }
   }
+  // 取价结果与行上单价在展示精度下相同则保留原值，禁止剥税乘回改写末位（800→799.99）
+  if (
+    priceOnly &&
+    up > 0 &&
+    Number.isFinite(existingPrice) &&
+    existingPrice > 0 &&
+    unitPricesDisplayEqual(existingPrice, up)
+  ) {
+    up = existingPrice;
+  }
   const customerIdNum = customerId != null && customerId !== '' ? Number(customerId) : NaN;
   const refreshPartnerSnapshot =
     !priceOnly || (Number.isFinite(customerIdNum) && customerIdNum > 0);
-  const nextRow: Record<string, unknown> = {
+  let nextRow: Record<string, unknown> = {
     ...items[index],
     unit_price: up,
     tax_rate: taxRate,
     pricing_snapshot: snapshot ?? null,
   };
   if (!priceOnly) {
-    nextRow.material_spec = materialSpec;
-    nextRow.material_model = materialModel;
+    // 选料重新取价：清除手工改价锁
+    nextRow = clearDocumentLineUnitPriceLock({
+      ...nextRow,
+      material_spec: materialSpec,
+      material_model: materialModel,
+    });
   }
   if (refreshPartnerSnapshot) {
     nextRow.partner_material_code = partnerSnapshot.partner_material_code;
@@ -818,6 +908,7 @@ export async function applySalesDocumentLineMaterialPricing(
   if (!priceOnly) {
     form.setFieldValue?.(['items', index, 'material_spec'], materialSpec);
     form.setFieldValue?.(['items', index, 'material_model'], materialModel);
+    form.setFieldValue?.(['items', index, 'unit_price_locked'], undefined);
   }
   if (refreshPartnerSnapshot) {
     form.setFieldValue?.(['items', index, 'partner_material_code'], partnerSnapshot.partner_material_code);
@@ -1190,7 +1281,12 @@ export async function repriceUnlockedPurchaseDocumentLineIfNeeded(
   });
 }
 
-/** 未锁定来源行：按数量重算销售单价（只动价税，不覆盖行规格快照） */
+export type SalesLineRepriceTrigger = 'material' | 'quantity' | 'partner' | 'asOf';
+
+/**
+ * 未锁定来源行：按数量/客户/日期重算销售单价（只动价税，不覆盖行规格快照）。
+ * trigger=quantity 时仅阶梯价才重取；固定价禁止冲掉已录入单价。
+ */
 export async function repriceUnlockedSalesDocumentLineIfNeeded(
   form: FormWithLineItems | null | undefined,
   index: number,
@@ -1199,6 +1295,7 @@ export async function repriceUnlockedSalesDocumentLineIfNeeded(
     asOfField?: string;
     customerId?: number;
     material?: Material | Record<string, unknown>;
+    trigger?: SalesLineRepriceTrigger;
   },
 ): Promise<void> {
   if (!form) return;
@@ -1215,6 +1312,23 @@ export async function repriceUnlockedSalesDocumentLineIfNeeded(
     uuid: readLineMaterialUuid(line),
   };
   const material = await resolveMaterialForPricing(stub, options?.materialList);
+
+  if (options?.trigger === 'quantity') {
+    const asOfField = options?.asOfField ?? 'order_date';
+    const asOfRaw = form.getFieldValue(asOfField);
+    const headerCustomer = Number(form.getFieldValue('customer_id'));
+    const customerId =
+      options?.customerId != null && Number.isFinite(options.customerId)
+        ? Number(options.customerId)
+        : Number.isFinite(headerCustomer) && headerCustomer > 0
+          ? headerCustomer
+          : undefined;
+    const shouldReprice = await salesLineQuantityChangeShouldReprice(material, {
+      customerId,
+      asOf: formatAsOf(asOfRaw as string | dayjs.Dayjs),
+    });
+    if (!shouldReprice) return;
+  }
 
   await applySalesDocumentLineMaterialPricing(form, index, material, {
     materialList: options?.materialList,

@@ -96,6 +96,7 @@ import type { Material } from '../../../../master-data/types/material';
 import { CustomerSelectDropdown } from '../../../../master-data/components/CustomerSelectDropdown';
 import {
   applySalesDocumentLineMaterialPricing,
+  convertUnitPriceByPriceType,
   getMaterialDefaultTaxRate,
   repriceUnlockedSalesDocumentLineIfNeeded,
   resolveMaterialForPricing,
@@ -435,14 +436,6 @@ function renderQuotationRowActions(nodes: React.ReactNode[], keyPrefix: string):
   return nodes;
 }
 
-const toSafeNumber = (value: unknown): number => {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-};
-
-const toCents = (value: unknown): number => Math.round(toSafeNumber(value) * 100);
-const fromCents = (cents: number): number => cents / 100;
-
 /** 与销售订单明细价税列一致；数量字段为 quote_quantity。有 item_amount 时以其为金额真源。 */
 const calcQuotationLineAmounts = (
   qtyInput: unknown,
@@ -462,28 +455,6 @@ const calcQuotationLineAmounts = (
     },
     salesFormPriceType(priceTypeInput),
   );
-
-const convertUnitPriceByPriceType = (
-  unitPriceInput: unknown,
-  taxRateInput: unknown,
-  fromPriceType: string,
-  toPriceType: string,
-): number => {
-  const unitPriceCents = toCents(unitPriceInput);
-  if (fromPriceType === toPriceType) return fromCents(unitPriceCents);
-
-  const taxRate = toSafeNumber(taxRateInput);
-  const factor = 1 + taxRate / 100;
-  if (factor <= 0) return fromCents(unitPriceCents);
-
-  if (fromPriceType === 'tax_exclusive' && toPriceType === 'tax_inclusive') {
-    return fromCents(Math.round(unitPriceCents * factor));
-  }
-  if (fromPriceType === 'tax_inclusive' && toPriceType === 'tax_exclusive') {
-    return fromCents(Math.round(unitPriceCents / factor));
-  }
-  return fromCents(unitPriceCents);
-};
 
 /** 报价明细表：表头左对齐，表身文字左 / 数字右 */
 const QUOTATION_DETAIL_TEXT_COL = { align: 'left' as const };
@@ -3791,6 +3762,7 @@ const QuotationsPage: React.FC = () => {
                         columnSpread: QUOTATION_DETAIL_NUM_COL,
                         onAfterQuantityChange: (index) => {
                           void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, index, {
+                            trigger: 'quantity',
                             asOfField: 'quotation_date',
                           });
                         },

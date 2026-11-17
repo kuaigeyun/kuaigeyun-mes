@@ -397,10 +397,13 @@ function resolveReceiptLineTaxPercent(
   headerTax: unknown,
   fallback = 13,
 ): number {
-  const fromLine = purchaseOrderTaxRateToPercent(lineTax);
-  if (fromLine > 0) return fromLine;
-  const fromHeader = purchaseOrderTaxRateToPercent(headerTax);
-  return fromHeader > 0 ? fromHeader : fallback;
+  if (lineTax != null && lineTax !== '' && Number.isFinite(Number(lineTax))) {
+    return purchaseOrderTaxRateToPercent(lineTax);
+  }
+  if (headerTax != null && headerTax !== '' && Number.isFinite(Number(headerTax))) {
+    return purchaseOrderTaxRateToPercent(headerTax);
+  }
+  return fallback;
 }
 
 function parseSerialNumbers(raw: unknown): string[] | undefined {
@@ -504,7 +507,7 @@ function UserPickField({
 
 export const PurchaseReceiptCreateModal: React.FC = () => {
   const { t } = useTranslation();
-  const { message: messageApi } = App.useApp();
+  const { message: messageApi, modal: modalApi } = App.useApp();
   const location = useLocation();
   const navigate = useNavigate();
   const params = useParams<{ id?: string }>();
@@ -887,12 +890,10 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
             const lineId = it.id!;
             const serialList = poCompose.lineSerials[lineId] ?? [];
             const orderHeaderTax = purchaseOrderTaxRateToPercent(orderWithMaterials.tax_rate ?? 13);
-            const lineTaxPct = (() => {
-              const fromLine = purchaseOrderTaxRateToPercent(
-                (it as { tax_rate?: number }).tax_rate,
-              );
-              return fromLine > 0 ? fromLine : orderHeaderTax;
-            })();
+            const lineTaxPct = resolveReceiptLineTaxPercent(
+              (it as { tax_rate?: number }).tax_rate,
+              orderHeaderTax,
+            );
             const pushQty = Number(poCompose.quantities[lineId]) || 0;
             const poPriceType = (() => {
               const raw = String(
@@ -1658,6 +1659,25 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
       messageApi.error(msg);
       throw new Error(msg);
     }
+    const zeroTaxLines = validItems.filter((item) => {
+      const raw = item.tax_rate;
+      return raw != null && raw !== '' && Number(raw) === 0;
+    });
+    if (zeroTaxLines.length > 0) {
+      const confirmed = await new Promise<boolean>((resolve) => {
+        modalApi.confirm({
+          title: t('app.kuaizhizao.warehouseInbound.confirmZeroTaxRateTitle'),
+          content: t('app.kuaizhizao.warehouseInbound.confirmZeroTaxRateContent', {
+            count: zeroTaxLines.length,
+          }),
+          okText: t('app.kuaizhizao.warehouseInbound.confirmZeroTaxRateOk'),
+          cancelText: t('app.kuaizhizao.warehouseInbound.confirmZeroTaxRateCancel'),
+          onOk: () => resolve(true),
+          onCancel: () => resolve(false),
+        });
+      });
+      if (!confirmed) return;
+    }
 
     const supplierId = Number(values.supplier_id) || 0;
     if (supplierId <= 0) {
@@ -1781,7 +1801,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
         tax_rate: (() => {
           const first = validItems[0];
           const pct = purchaseOrderTaxRateToPercent(first?.tax_rate ?? 13);
-          return pct > 0 ? pct : 13;
+          return pct;
         })(),
         currency: String(values.currency ?? 'CNY').trim() || 'CNY',
         receiver_id: values.receiver_id != null ? Number(values.receiver_id) : undefined,

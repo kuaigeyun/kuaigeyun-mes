@@ -61,7 +61,11 @@ def _partner_primary_contact_fields(entity: Any) -> dict[str, Any]:
 
 
 def _customer_display_row(entity: Any) -> dict[str, Any]:
-    """客户下拉回填：首条联系人 + 业务员/地址/结算/币种（供销售订单等表单自动带出）。"""
+    """客户下拉回填：contacts / addresses 明细真源 + 业务员/结算/币种。
+
+    联系人、收货地址分别只读 contacts、addresses；禁止用地址行联系人覆盖主档联系人，
+    禁止再用 legacy 头字段拼第二套明细。
+    """
     from apps.master_data.services.supply_chain_service import (
         _first_partner_address_row,
         _partner_addresses_for_response,
@@ -72,11 +76,6 @@ def _customer_display_row(entity: Any) -> dict[str, Any]:
     address_rows = _partner_addresses_for_response(entity)
     contact_rows = _partner_contacts_for_response(entity)
     delivery = _first_partner_address_row(address_rows, "delivery")
-    if delivery:
-        if delivery.get("contact_name"):
-            contact = {**contact, "contact_person": delivery.get("contact_name")}
-        if delivery.get("contact_phone"):
-            contact = {**contact, "phone": delivery.get("contact_phone")}
     shipping_address = None
     if delivery and delivery.get("address"):
         shipping_address = delivery.get("address")
@@ -93,7 +92,7 @@ def _customer_display_row(entity: Any) -> dict[str, Any]:
         contact_person=contact.get("contact_person"),
         phone=contact.get("phone"),
         address=getattr(entity, "address", None),
-        delivery_address=shipping_address or getattr(entity, "delivery_address", None),
+        delivery_address=shipping_address,
         salesman_id=getattr(entity, "salesman_id", None),
         salesman_name=getattr(entity, "salesman_name", None),
         payment_terms_days=getattr(entity, "payment_terms_days", None),
@@ -108,8 +107,18 @@ def _customer_display_row(entity: Any) -> dict[str, Any]:
 
 
 def _supplier_display_row(entity: Any) -> dict[str, Any]:
-    """供应商下拉回填：首条联系人 + 采购员/结算/立账/币种（供采购订单等表单自动带出）。"""
+    """供应商下拉回填：contacts / addresses 明细真源 + 采购员/结算/立账/币种。
+
+    联系人只读 contacts；禁止用头字段冒充第二套明细。
+    """
+    from apps.master_data.services.supply_chain_service import (
+        _partner_addresses_for_response,
+        _partner_contacts_for_response,
+    )
+
     contact = _partner_primary_contact_fields(entity)
+    contact_rows = _partner_contacts_for_response(entity)
+    address_rows = _partner_addresses_for_response(entity)
     return _row(
         id=int(entity.id),
         uuid=_partner_uuid(entity),
@@ -125,6 +134,8 @@ def _supplier_display_row(entity: Any) -> dict[str, Any]:
         default_currency_code=getattr(entity, "default_currency_code", None),
         default_exchange_rate=getattr(entity, "default_exchange_rate", None),
         payable_recognition_override=getattr(entity, "payable_recognition_override", None),
+        contacts=contact_rows or None,
+        addresses=address_rows or None,
     )
 
 

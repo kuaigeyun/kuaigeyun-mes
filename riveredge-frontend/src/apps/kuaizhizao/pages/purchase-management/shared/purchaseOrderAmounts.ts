@@ -58,8 +58,9 @@ export function resolvePurchaseReceiptLineTaxPercent(
   lineTax: unknown,
   headerTax: unknown,
 ): number {
-  const fromLine = purchaseOrderTaxRateToPercent(lineTax);
-  if (fromLine > 0) return fromLine;
+  if (lineTax != null && lineTax !== '' && Number.isFinite(Number(lineTax))) {
+    return purchaseOrderTaxRateToPercent(lineTax);
+  }
   return purchaseOrderTaxRateToPercent(headerTax);
 }
 
@@ -69,7 +70,7 @@ export function resolvePurchaseOrderLineTaxPercent(
   headerTaxRate?: unknown,
 ): number {
   const lineRaw = Number(item.tax_rate);
-  if (Number.isFinite(lineRaw) && lineRaw > 0) {
+  if (item.tax_rate != null && Number.isFinite(lineRaw)) {
     return purchaseOrderTaxRateToPercent(lineRaw);
   }
   return purchaseOrderTaxRateToPercent(headerTaxRate);

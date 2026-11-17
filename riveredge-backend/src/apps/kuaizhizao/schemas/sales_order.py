@@ -293,6 +293,11 @@ class SalesOrderUpdate(BaseSchema):
     payment_terms: Optional[str] = Field(None, max_length=100)
     currency_code: Optional[str] = Field(None, max_length=20)
     exchange_rate: Optional[Decimal] = Field(None, gt=0)
+    revenue_recognition: Optional[str] = Field(
+        None,
+        max_length=32,
+        description="立账策略（应收确认时点）",
+    )
     notes: Optional[str] = None
     attachments: Optional[List[dict]] = None
     fee_details: Optional[List[dict]] = None

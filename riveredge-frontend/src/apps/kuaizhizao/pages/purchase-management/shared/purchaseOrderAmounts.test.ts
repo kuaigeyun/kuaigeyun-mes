@@ -7,6 +7,8 @@ import {
   purchaseStoredExclAsFormItemAmount,
   readPurchaseOrderEnteredUnitPrice,
   resolvePurchaseOrderDisplayAmount,
+  resolvePurchaseOrderLineTaxPercent,
+  resolvePurchaseReceiptLineTaxPercent,
   resolvePurchaseOrderLineAmounts,
 } from './purchaseOrderAmounts';
 
@@ -34,6 +36,12 @@ describe('purchaseOrderTaxRateToPercent', () => {
     expect(line.excl).toBe(100);
     expect(line.tax).toBe(1);
     expect(line.incl).toBe(101);
+  });
+
+  it('keeps an explicit 0% line instead of falling back to the header rate', () => {
+    expect(resolvePurchaseOrderLineTaxPercent({ tax_rate: 0 }, 0.13)).toBe(0);
+    expect(resolvePurchaseReceiptLineTaxPercent(0, 13)).toBe(0);
+    expect(resolvePurchaseReceiptLineTaxPercent(undefined, 13)).toBe(13);
   });
 });
 

@@ -55,6 +55,50 @@ _SALES_ORDER_DOWNSTREAM_FK_SPECS: List[Tuple[Any, str]] = [
     (_lazy_sales_return_model, "sales_order_id"),
 ]
 
+_SALES_ORDER_DOWNSTREAM_RELATION_TYPES = (
+    "purchase_order",
+    "purchase_requisition",
+    "work_order",
+    "demand_computation",
+    "shipment_notice",
+    "sales_delivery",
+)
+
+
+async def _active_sales_order_downstream_relation_rows(
+    tenant_id: int,
+    sales_order_ids: List[int],
+) -> List[Dict[str, Any]]:
+    """返回目标单据仍存在且未软删的销售订单下游关系。"""
+    if not sales_order_ids:
+        return []
+
+    rows = await DocumentRelation.filter(
+        tenant_id=tenant_id,
+        source_type="sales_order",
+        source_id__in=sales_order_ids,
+        target_type__in=_SALES_ORDER_DOWNSTREAM_RELATION_TYPES,
+    ).values(
+        "source_id",
+        "target_type",
+        "target_id",
+        "target_code",
+        "target_name",
+    )
+    if not rows:
+        return []
+
+    from apps.kuaizhizao.services.document_relation_new_service import (
+        DocumentRelationNewService,
+    )
+
+    peers = [(str(row["target_type"]), int(row["target_id"])) for row in rows]
+    deleted_map = await DocumentRelationNewService().batch_peer_deleted_flags(
+        tenant_id,
+        peers,
+    )
+    return [row for row, peer in zip(rows, peers) if not deleted_map.get(peer, True)]
+
 
 async def sales_order_downstream_by_ids(
     tenant_id: int, sales_order_ids: List[int]
@@ -83,21 +127,13 @@ async def sales_order_downstream_by_ids(
             if oid is not None:
                 _mark(int(oid))
 
-    # 直连下推采购订单/采购申请等无 sales_order_id FK，靠 DocumentRelation
-    rel_source_ids = await DocumentRelation.filter(
-        tenant_id=tenant_id,
-        source_type="sales_order",
-        source_id__in=sales_order_ids,
-        target_type__in=(
-            "purchase_order",
-            "purchase_requisition",
-            "work_order",
-            "demand_computation",
-            "shipment_notice",
-            "sales_delivery",
-        ),
-    ).values_list("source_id", flat=True)
-    for oid in rel_source_ids:
+    # 无 sales_order_id FK 的下推单据依赖关系表，残留关系不应算有效下游。
+    relation_rows = await _active_sales_order_downstream_relation_rows(
+        tenant_id,
+        sales_order_ids,
+    )
+    for row in relation_rows:
+        oid = row.get("source_id")
         if oid is not None:
             _mark(int(oid))
     return result
@@ -207,24 +243,22 @@ async def list_sales_order_active_downstream_documents(
                 }
             )
 
-    rels = await DocumentRelation.filter(
-        tenant_id=tenant_id,
-        source_type="sales_order",
-        source_id=sales_order_id,
-        target_type__in=("purchase_order", "purchase_requisition", "work_order"),
-    ).limit(40)
+    relation_rows = await _active_sales_order_downstream_relation_rows(
+        tenant_id,
+        [sales_order_id],
+    )
     seen = {(d["document_type"], int(d["document_id"])) for d in docs}
-    for rel in rels:
-        key = (str(rel.target_type), int(rel.target_id))
+    for row in relation_rows[:40]:
+        key = (str(row["target_type"]), int(row["target_id"]))
         if key in seen:
             continue
         seen.add(key)
         docs.append(
             {
-                "document_type": str(rel.target_type),
-                "document_id": int(rel.target_id),
-                "document_code": None,
-                "document_name": None,
+                "document_type": str(row["target_type"]),
+                "document_id": int(row["target_id"]),
+                "document_code": row.get("target_code"),
+                "document_name": row.get("target_name"),
             }
         )
     return docs

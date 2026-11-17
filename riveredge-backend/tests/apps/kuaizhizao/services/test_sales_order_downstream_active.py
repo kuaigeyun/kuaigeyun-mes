@@ -1,10 +1,16 @@
 """销售订单下游检测：忽略已软删节点，避免误拦删除。"""
 
+import asyncio
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
+from apps.kuaizhizao.services import sales_order_code_sync
+from apps.kuaizhizao.services.document_relation_new_service import DocumentRelationNewService
 from apps.kuaizhizao.services.sales_order_code_sync import (
     _flatten_active_downstream_nodes,
     format_sales_order_downstream_labels,
+    list_sales_order_active_downstream_documents,
+    sales_order_downstream_by_ids,
 )
 
 
@@ -88,3 +94,77 @@ def test_format_downstream_labels():
         ]
     )
     assert labels == "生产工单WO-1、发货通知SN-2"
+
+
+def _relation_query(rows):
+    query = MagicMock()
+    query.values = AsyncMock(return_value=rows)
+    return query
+
+
+def test_downstream_map_ignores_relation_to_soft_deleted_document():
+    rows = [
+        {
+            "source_id": 11,
+            "target_type": "purchase_order",
+            "target_id": 101,
+            "target_code": "PO-DEL",
+            "target_name": None,
+        }
+    ]
+    with patch.object(
+        sales_order_code_sync,
+        "_SALES_ORDER_DOWNSTREAM_FK_SPECS",
+        [],
+    ), patch.object(
+        sales_order_code_sync.DocumentRelation,
+        "filter",
+        return_value=_relation_query(rows),
+    ), patch.object(
+        DocumentRelationNewService,
+        "batch_peer_deleted_flags",
+        new=AsyncMock(return_value={("purchase_order", 101): True}),
+    ):
+        result = asyncio.run(sales_order_downstream_by_ids(1, [11]))
+
+    assert result == {11: False}
+
+
+def test_active_downstream_fallback_keeps_live_relation_details():
+    rows = [
+        {
+            "source_id": 11,
+            "target_type": "purchase_order",
+            "target_id": 102,
+            "target_code": "PO-LIVE",
+            "target_name": "采购订单",
+        }
+    ]
+    trace = SimpleNamespace(downstream_chain=[])
+    with patch.object(
+        sales_order_code_sync,
+        "_SALES_ORDER_DOWNSTREAM_FK_SPECS",
+        [],
+    ), patch.object(
+        sales_order_code_sync.DocumentRelation,
+        "filter",
+        return_value=_relation_query(rows),
+    ), patch.object(
+        DocumentRelationNewService,
+        "trace_document_chain",
+        new=AsyncMock(return_value=trace),
+    ), patch.object(
+        DocumentRelationNewService,
+        "batch_peer_deleted_flags",
+        new=AsyncMock(return_value={("purchase_order", 102): False}),
+    ):
+        result = asyncio.run(list_sales_order_active_downstream_documents(1, 11))
+
+    assert result == [
+        {
+            "document_type": "purchase_order",
+            "document_id": 102,
+            "document_code": "PO-LIVE",
+            "document_name": "采购订单",
+        }
+    ]

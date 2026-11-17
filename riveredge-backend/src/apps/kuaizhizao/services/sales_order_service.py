@@ -1137,6 +1137,9 @@ class SalesOrderService:
             "contract_terms": getattr(order, "contract_terms", None),
             "currency_code": getattr(order, "currency_code", None) or "CNY",
             "exchange_rate": getattr(order, "exchange_rate", None) or Decimal("1"),
+            "revenue_recognition": getattr(order, "revenue_recognition", None),
+            "prepayment_amount": getattr(order, "prepayment_amount", None),
+            "prepayment_bank_account_id": getattr(order, "prepayment_bank_account_id", None),
             "notes": order.notes,
             "attachments": getattr(order, "attachments", None),
             "fee_details": getattr(order, "fee_details", None),
@@ -3446,17 +3449,22 @@ class SalesOrderService:
             upd.pop("status", None)
             upd.pop("review_status", None)
 
-            if "customer_id" in upd and int(upd.get("customer_id") or 0) != int(order.customer_id or 0):
-                if "revenue_recognition" not in sales_order_data.model_fields_set:
-                    from apps.kuaizhizao.services.document_recognition import (
-                        ensure_revenue_recognition_on_create,
-                    )
+            from apps.kuaizhizao.services.document_recognition import (
+                ensure_revenue_recognition_on_create,
+            )
 
-                    upd["revenue_recognition"] = await ensure_revenue_recognition_on_create(
-                        tenant_id,
-                        upd.get("customer_id"),
-                        None,
-                    )
+            if "revenue_recognition" in sales_order_data.model_fields_set:
+                upd["revenue_recognition"] = await ensure_revenue_recognition_on_create(
+                    tenant_id,
+                    upd.get("customer_id") if "customer_id" in upd else order.customer_id,
+                    upd.get("revenue_recognition"),
+                )
+            elif "customer_id" in upd and int(upd.get("customer_id") or 0) != int(order.customer_id or 0):
+                upd["revenue_recognition"] = await ensure_revenue_recognition_on_create(
+                    tenant_id,
+                    upd.get("customer_id"),
+                    None,
+                )
 
             old_code = (order.order_code or "").strip()
             code_changed = False

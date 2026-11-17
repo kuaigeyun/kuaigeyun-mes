@@ -800,9 +800,14 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
               });
             },
           );
+          const emptyContinue =
+            String(stepResult.empty_reason || '').trim() === 'source_empty' &&
+            stepResult.failed === 0;
           patchProgress(step.id, {
             status: stepResult.failed > 0 ? 'error' : 'finish',
-            description: formatStepResult(stepResult),
+            description: emptyContinue
+              ? t('components.syncFromSource.stepSourceEmptyContinue')
+              : formatStepResult(stepResult),
           });
         } catch (error: unknown) {
           const detail = formatSyncErrorMessage(error, t(config.failedKey));

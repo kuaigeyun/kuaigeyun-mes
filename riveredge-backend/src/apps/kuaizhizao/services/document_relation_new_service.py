@@ -366,7 +366,7 @@ class DocumentRelationNewService:
             downstream=downstream_responses,
         )
 
-    async def _batch_peer_deleted_flags(
+    async def batch_peer_deleted_flags(
         self,
         tenant_id: int,
         peers: List[Tuple[str, int]],
@@ -446,7 +446,7 @@ class DocumentRelationNewService:
                 peers.append((r.source_type, int(r.source_id)))
             else:
                 peers.append((r.target_type, int(r.target_id)))
-        deleted_map = await self._batch_peer_deleted_flags(tenant_id, peers)
+        deleted_map = await self.batch_peer_deleted_flags(tenant_id, peers)
         return [
             r.model_copy(
                 update={

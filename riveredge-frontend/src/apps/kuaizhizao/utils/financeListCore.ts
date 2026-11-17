@@ -870,5 +870,6 @@ export const RECEIVABLE_LIST_AMOUNT_SUMMARY_FIELDS = [
 export const PAYMENT_LIST_AMOUNT_SUMMARY_FIELDS = [
   'total_amount',
   'settled_amount',
+  'prepayment_deduction_amount',
   'unsettled_amount',
 ] as const;

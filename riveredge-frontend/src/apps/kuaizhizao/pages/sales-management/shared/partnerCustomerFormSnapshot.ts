@@ -1,122 +1,63 @@
 /**
- * 客户主数据 → 销售单据头联系人/收货地址（联系人明细 + 地址明细真源）
+ * 客户主数据 → 销售单据头联系人 / 收货地址。
+ * 真源仅：`contacts` 明细、`addresses` 明细。禁止读头字段 / 地址行联系人 / legacy 拼装。
  */
 
 import type { PartnerAddress, PartnerContact } from '../../../../master-data/types/supply-chain';
 import type { CustomerLike } from './applyCustomerFormFields';
 
-function pickText(row: Record<string, unknown>, ...keys: string[]): string | undefined {
-  for (const key of keys) {
-    const raw = row[key];
-    if (raw == null) continue;
-    const text = String(raw).trim();
-    if (text) return text;
-  }
-  return undefined;
+function asRecord(row: object): Record<string, unknown> {
+  return row as Record<string, unknown>;
 }
 
-function normalizeContactRows(customer: CustomerLike): PartnerContact[] {
+function textOf(row: Record<string, unknown>, key: string): string | undefined {
+  const raw = row[key];
+  if (raw == null) return undefined;
+  const text = String(raw).trim();
+  return text || undefined;
+}
+
+function contactRows(customer: CustomerLike): PartnerContact[] {
   const raw = customer.contacts;
   if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((row) => row && typeof row === 'object')
-    .map((row) => row as PartnerContact);
+  return raw.filter((row): row is PartnerContact => row != null && typeof row === 'object');
 }
 
-function normalizeAddressRows(customer: CustomerLike): PartnerAddress[] {
+function addressRows(customer: CustomerLike): PartnerAddress[] {
   const raw = customer.addresses;
   if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((row) => row && typeof row === 'object')
-    .map((row) => row as PartnerAddress);
+  return raw.filter((row): row is PartnerAddress => row != null && typeof row === 'object');
 }
 
-function pickAddressRow(
-  rows: PartnerAddress[],
-  type: string,
-): PartnerAddress | undefined {
-  return rows.find((row) => {
-    const code = pickText(row as Record<string, unknown>, 'addressType', 'address_type');
-    return code === type;
-  });
+function addressTypeOf(row: PartnerAddress): string {
+  return textOf(asRecord(row), 'addressType') || 'other';
 }
 
-function addressRowIdentityKey(row: Record<string, unknown>): string {
-  return [
-    pickText(row, 'addressType', 'address_type') ?? '',
-    pickText(row, 'address') ?? '',
-    pickText(row, 'contactName', 'contact_name') ?? '',
-    pickText(row, 'contactPhone', 'contact_phone') ?? '',
-  ].join('\u0000');
+function addressLineOf(row: PartnerAddress): string | undefined {
+  return textOf(asRecord(row), 'address');
 }
 
-/** 合并列表缓存与引用详情，避免地址/联系人明细缺行 */
-export function mergePartnerCustomerDetail(
+/** 引用详情优先；未返回前用列表缓存。禁止把两边明细拼成第三套。 */
+export function preferPartnerCustomerDetail(
   listCustomer: CustomerLike | null,
   fetched: CustomerLike | null,
 ): CustomerLike | null {
-  if (!listCustomer && !fetched) return null;
-  if (!listCustomer) return fetched;
-  if (!fetched) return listCustomer;
-
-  const contactMap = new Map<string, PartnerContact>();
-  for (const row of [...normalizeContactRows(listCustomer), ...normalizeContactRows(fetched)]) {
-    const r = row as Record<string, unknown>;
-    const key = [
-      pickText(r, 'contactPerson', 'contact_person') ?? '',
-      pickText(r, 'phone') ?? '',
-    ].join('\u0000');
-    if (key === '\u0000') continue;
-    contactMap.set(key, row);
-  }
-
-  const addressMap = new Map<string, PartnerAddress>();
-  for (const row of [...normalizeAddressRows(listCustomer), ...normalizeAddressRows(fetched)]) {
-    const r = row as Record<string, unknown>;
-    if (!pickText(r, 'address')) continue;
-    addressMap.set(addressRowIdentityKey(r), row);
-  }
-
-  return {
-    ...listCustomer,
-    ...fetched,
-    ...(contactMap.size > 0 ? { contacts: Array.from(contactMap.values()) } : {}),
-    ...(addressMap.size > 0 ? { addresses: Array.from(addressMap.values()) } : {}),
-  };
-}
-
-function pickPrimaryContactRow(contacts: PartnerContact[]): PartnerContact | undefined {
-  if (!contacts.length) return undefined;
-  const defaultRow = contacts.find(
-    (row) => Boolean(row.isDefault ?? (row as Record<string, unknown>).is_default),
-  );
-  return defaultRow ?? contacts[0];
+  return fetched ?? listCustomer;
 }
 
 function contactPickValue(contact: string, phone?: string): string {
   return `${contact}\u0000${String(phone ?? '').trim()}`;
 }
 
+/** 选客户后默认带出：联系人明细第一条。 */
 export function resolveCustomerContactFieldsFromPartner(
   customer: CustomerLike,
 ): { customer_contact?: string; customer_phone?: string } {
-  const contacts = normalizeContactRows(customer);
-
-  const primary = pickPrimaryContactRow(contacts);
-  if (primary) {
-    const row = primary as Record<string, unknown>;
-    const contact = pickText(row, 'contactPerson', 'contact_person');
-    const phone = pickText(row, 'phone');
-    return {
-      ...(contact != null ? { customer_contact: contact } : {}),
-      ...(phone != null ? { customer_phone: phone } : {}),
-    };
-  }
-
-  // 单据「客户联系人」只认联系人明细 / 主档联系人，不取地址行上的收货/开票联系人
-  const contact = pickText(customer, 'contactPerson', 'contact_person', 'contact', 'customer_contact');
-  const phone = pickText(customer, 'phone', 'customer_phone');
-
+  const row = contactRows(customer)[0];
+  if (!row) return {};
+  const r = asRecord(row);
+  const contact = textOf(r, 'contactPerson');
+  const phone = textOf(r, 'phone');
   return {
     ...(contact != null ? { customer_contact: contact } : {}),
     ...(phone != null ? { customer_phone: phone } : {}),
@@ -124,7 +65,6 @@ export function resolveCustomerContactFieldsFromPartner(
 }
 
 export type CustomerContactPickOption = {
-  /** 表单内唯一键（姓名与电话组合，不写入单据） */
   value: string;
   contact: string;
   label: string;
@@ -137,31 +77,21 @@ export type CustomerAddressPickOption = {
   addressType?: string;
 };
 
+/** 下拉选项 = contacts 明细原样。 */
 export function buildCustomerContactPickOptions(customer: CustomerLike): CustomerContactPickOption[] {
-  const seen = new Set<string>();
   const out: CustomerContactPickOption[] = [];
-  const push = (name?: string, phone?: string) => {
-    const contact = name?.trim();
-    if (!contact) return;
-    const phoneText = phone?.trim() || undefined;
-    const value = contactPickValue(contact, phoneText);
-    if (seen.has(value)) return;
-    seen.add(value);
-    const label = phoneText ? `${contact} ${phoneText}` : contact;
-    out.push({ value, contact, label, phone: phoneText });
-  };
-
-  for (const row of normalizeContactRows(customer)) {
-    const r = row as Record<string, unknown>;
-    push(
-      pickText(r, 'contactPerson', 'contact_person'),
-      pickText(r, 'phone'),
-    );
+  for (const row of contactRows(customer)) {
+    const r = asRecord(row);
+    const contact = textOf(r, 'contactPerson');
+    if (!contact) continue;
+    const phone = textOf(r, 'phone');
+    out.push({
+      value: contactPickValue(contact, phone),
+      contact,
+      label: phone ? `${contact} ${phone}` : contact,
+      phone,
+    });
   }
-  push(
-    pickText(customer, 'contactPerson', 'contact_person', 'contact', 'customer_contact'),
-    pickText(customer, 'phone', 'customer_phone'),
-  );
   return out;
 }
 
@@ -172,77 +102,47 @@ const ADDRESS_TYPE_RANK: Record<string, number> = {
   other: 3,
 };
 
+/** 下拉选项 = addresses 明细原样。 */
 export function buildCustomerShippingAddressPickOptions(
   customer: CustomerLike,
   formatTypeLabel?: (type: string) => string,
 ): CustomerAddressPickOption[] {
-  const seen = new Set<string>();
-  const out: CustomerAddressPickOption[] = [];
-  const addresses = normalizeAddressRows(customer);
+  const addresses = addressRows(customer).filter((row) => Boolean(addressLineOf(row)));
   const typeCounts = new Map<string, number>();
   for (const row of addresses) {
-    const t = pickText(row as Record<string, unknown>, 'addressType', 'address_type') || 'other';
+    const t = addressTypeOf(row);
     typeCounts.set(t, (typeCounts.get(t) ?? 0) + 1);
   }
-  const ranked = [...addresses].sort((a, b) => {
-    const ta = pickText(a as Record<string, unknown>, 'addressType', 'address_type') || 'other';
-    const tb = pickText(b as Record<string, unknown>, 'addressType', 'address_type') || 'other';
-    return (ADDRESS_TYPE_RANK[ta] ?? 9) - (ADDRESS_TYPE_RANK[tb] ?? 9);
-  });
-  for (const row of ranked) {
-    const r = row as Record<string, unknown>;
-    const line = pickText(r, 'address');
-    if (!line) continue;
-    const identity = addressRowIdentityKey(r);
-    if (seen.has(identity)) continue;
-    seen.add(identity);
-    const addressType = pickText(r, 'addressType', 'address_type') || 'other';
+  const ranked = [...addresses].sort(
+    (a, b) => (ADDRESS_TYPE_RANK[addressTypeOf(a)] ?? 9) - (ADDRESS_TYPE_RANK[addressTypeOf(b)] ?? 9),
+  );
+  return ranked.map((row) => {
+    const line = addressLineOf(row)!;
+    const addressType = addressTypeOf(row);
     const typeLabel = formatTypeLabel?.(addressType);
-    const contactHint = pickText(r, 'contactName', 'contact_name');
+    const contactHint = textOf(asRecord(row), 'contactName');
     const multiSameType = (typeCounts.get(addressType) ?? 0) > 1;
     const label = typeLabel
       ? multiSameType && contactHint
         ? `${typeLabel}（${contactHint}）：${line}`
         : `${typeLabel}：${line}`
       : line;
-    out.push({
-      value: line,
-      label,
-      addressType,
-    });
-  }
-  const legacy = resolveCustomerShippingAddressFromPartner(customer);
-  if (legacy && !seen.has(legacy)) {
-    out.push({ value: legacy, label: legacy });
-  }
-  return out;
+    return { value: line, label, addressType };
+  });
 }
 
+/** 选客户后默认收货地址：默认收货行 → 首条收货 → 默认行 → 首条地址。 */
 export function resolveCustomerShippingAddressFromPartner(customer: CustomerLike): string | undefined {
-  const addresses = normalizeAddressRows(customer);
-  if (addresses.length > 0) {
-    const deliveries = addresses.filter((row) => {
-      const code = pickText(row as Record<string, unknown>, 'addressType', 'address_type');
-      return code === 'delivery';
-    });
-    if (deliveries.length > 0) {
-      const defaultDelivery = deliveries.find((row) =>
-        Boolean(row.isDefault ?? (row as Record<string, unknown>).is_default),
-      );
-      const line = pickText((defaultDelivery ?? deliveries[0]) as Record<string, unknown>, 'address');
-      if (line) return line;
-    }
-    const defaultRow = addresses.find((row) =>
-      Boolean(row.isDefault ?? (row as Record<string, unknown>).is_default),
-    );
-    const registered = pickAddressRow(addresses, 'registered');
-    const picked = defaultRow ?? registered ?? addresses[0];
-    const line = pickText(picked as Record<string, unknown>, 'address');
+  const addresses = addressRows(customer);
+  if (!addresses.length) return undefined;
+
+  const deliveries = addresses.filter((row) => addressTypeOf(row) === 'delivery');
+  if (deliveries.length > 0) {
+    const defaultDelivery = deliveries.find((row) => Boolean(row.isDefault));
+    const line = addressLineOf(defaultDelivery ?? deliveries[0]);
     if (line) return line;
   }
 
-  return (
-    pickText(customer, 'deliveryAddress', 'delivery_address', 'address', 'shipping_address') ??
-    undefined
-  );
+  const defaultRow = addresses.find((row) => Boolean(row.isDefault));
+  return addressLineOf(defaultRow ?? addresses[0]);
 }

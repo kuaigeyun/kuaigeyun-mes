@@ -434,24 +434,24 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         debits = await self._sum_debits_before(tenant_id, partner_id, partner_type, start_date)
         credits = await self._sum_credits_before(tenant_id, partner_id, partner_type, start_date)
         opening = _q_money(debits - credits)
-        if await self._partner_uses_statement_ledger(tenant_id, partner_id, partner_type):
-            from apps.kuaizhizao.services.finance_settlement_source_query import (
-                FinanceSettlementSourceQuery,
-            )
+        from apps.kuaizhizao.services.finance_settlement_source_query import (
+            FinanceSettlementSourceQuery,
+        )
 
-            q = FinanceSettlementSourceQuery()
-            if partner_type == "Customer":
-                opening += await q.sum_customer_unposted_debits_before(
-                    tenant_id, partner_id, start_date
-                )
-            else:
-                opening += await q.sum_supplier_unposted_debits_before(
-                    tenant_id,
-                    partner_id,
-                    start_date,
-                    tax_inclusive=amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE,
-                )
+        q = FinanceSettlementSourceQuery()
+        # 单据头为按月结的未立账源单：无论客商默认是否按月结，都并入期初（单据字段为真源）
+        if partner_type == "Customer":
+            opening += await q.sum_customer_unposted_debits_before(
+                tenant_id, partner_id, start_date
+            )
         else:
+            opening += await q.sum_supplier_unposted_debits_before(
+                tenant_id,
+                partner_id,
+                start_date,
+                tax_inclusive=amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE,
+            )
+        if not await self._partner_uses_statement_ledger(tenant_id, partner_id, partner_type):
             opening += await self._purchase_receipt_payable_basis_delta(
                 tenant_id, partner_id, partner_type, start_date, amount_basis
             )
@@ -626,6 +626,50 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             _rewrite_line_stored_amount_basis(ln, amount_basis)
         return lines
 
+    async def _merge_document_statement_unposted_lines(
+        self,
+        tenant_id: int,
+        partner_id: int,
+        partner_type: str,
+        start_date: date,
+        end_date: date,
+        amount_basis: str,
+        lines: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        """客商默认非按月结时，仍并入单据头为 on_partner_statement 的未立账源单。"""
+        if partner_type == "Outsource":
+            return lines
+        from apps.kuaizhizao.services.finance_settlement_source_query import (
+            FinanceSettlementSourceQuery,
+        )
+
+        q = FinanceSettlementSourceQuery()
+        if partner_type == "Customer":
+            extra = await q.list_customer_unposted_lines(
+                tenant_id, partner_id, start_date, end_date
+            )
+        else:
+            extra = await q.list_supplier_unposted_lines(
+                tenant_id,
+                partner_id,
+                start_date,
+                end_date,
+                tax_inclusive=amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE,
+            )
+        if not extra:
+            return lines
+        seen: set[tuple[Any, Any]] = {
+            (ln.get("doc_type"), ln.get("doc_id")) for ln in lines if ln.get("doc_id") is not None
+        }
+        for ln in extra:
+            key = (ln.get("doc_type"), ln.get("doc_id"))
+            if ln.get("doc_id") is not None and key in seen:
+                continue
+            lines.append(ln)
+            if ln.get("doc_id") is not None:
+                seen.add(key)
+        return lines
+
     async def _collect_period_raw_lines(
         self,
         tenant_id: int,
@@ -760,6 +804,9 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                     "doc_id": p.id,
                     "doc_amount": float(amt),
                 })
+        lines = await self._merge_document_statement_unposted_lines(
+            tenant_id, partner_id, partner_type, start_date, end_date, amount_basis, lines
+        )
         lines.sort(key=_statement_line_sort_key)
         lines = await self._order_lines_by_settlement_hierarchy(
             tenant_id, partner_type, lines

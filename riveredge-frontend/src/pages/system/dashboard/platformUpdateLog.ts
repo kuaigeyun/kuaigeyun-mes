@@ -44,6 +44,70 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'production-picking-wo-pull-query-r01',
+    date: '2026-11-17',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.production-picking-wo-pull-query-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-picking-wo-pull-query-r01.description',
+  },
+  {
+    id: 'payment-list-prepayment-deduction-col-r01',
+    date: '2026-11-17',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-list-prepayment-deduction-col-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-list-prepayment-deduction-col-r01.description',
+  },
+  {
+    id: 'partner-statement-doc-recognition-preview-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-doc-recognition-preview-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-doc-recognition-preview-r01.description',
+  },
+  {
+    id: 'sales-unit-price-tax-roundtrip-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-unit-price-tax-roundtrip-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-unit-price-tax-roundtrip-r01.description',
+  },
+  {
+    id: 'sales-order-update-revenue-recognition-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-update-revenue-recognition-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-update-revenue-recognition-r01.description',
+  },
+  {
+    id: 'material-group-sync-empty-soft-r01',
+    date: '2026-11-17',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-group-sync-empty-soft-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-group-sync-empty-soft-r01.description',
+  },
+  {
+    id: 'purchase-order-supplier-contact-source-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-supplier-contact-source-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-supplier-contact-source-r01.description',
+  },
+  {
+    id: 'sales-order-partner-contact-address-source-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-partner-contact-address-source-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-partner-contact-address-source-r01.description',
+  },
+  {
     id: 'equipment-board-production-output-r01',
     date: '2026-11-17',
     type: 'improvement',

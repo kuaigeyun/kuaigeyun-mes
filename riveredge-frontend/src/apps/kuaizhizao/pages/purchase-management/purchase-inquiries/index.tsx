@@ -1534,7 +1534,7 @@ const PurchaseInquiriesPage: React.FC = () => {
         return {
           supplier_id: s.id,
           supplier_name: s.name,
-          contact_name: firstContact?.value,
+          contact_name: firstContact?.contact,
           contact_phone: firstContact?.phone,
           contact_email: undefined,
           email_notify: false,

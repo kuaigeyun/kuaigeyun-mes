@@ -76,6 +76,10 @@ export interface SalesOrder {
   currency_code?: string;
   /** 汇率（1 外币 = N 本位币） */
   exchange_rate?: number;
+  /** 立账策略（应收确认时点） */
+  revenue_recognition?: string;
+  prepayment_amount?: number | null;
+  prepayment_bank_account_id?: number | null;
   pushed_to_computation?: boolean;
   computation_id?: number;
   computation_code?: string;
