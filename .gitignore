@@ -71,6 +71,7 @@ aoci.code.txt
 AGENTS.md
 .gitattributes
 .cursor/
+.agents/
 .idea/
 .trae/
 .vscode/
