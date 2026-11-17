@@ -83,6 +83,7 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     descriptionKey:
       'pages.dashboard.updateLog.entries.aps-strategy-wizard-alerts-r01.description',
   },
+  {
     id: 'production-picking-wo-pull-query-r01',
     date: '2026-11-17',
     type: 'improvement',
