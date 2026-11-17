@@ -27,7 +27,7 @@ export interface SchedulingActionConfirm {
   okText?: string;
 }
 
-export type SchedulingBoardMainView = 'gantt' | 'loadTable' | 'cardView';
+export type SchedulingBoardMainView = 'gantt' | 'loadTable' | 'cardView' | 'alerts';
 
 interface SchedulingGanttToolbarProps {
   t: TFunction;
@@ -75,6 +75,7 @@ interface SchedulingGanttToolbarProps {
   localRescheduleConfirm?: SchedulingActionConfirm;
   onEditOperation?: () => void;
   canEditOperation?: boolean;
+  onOpenDueEstimate?: () => void;
 }
 
 export interface SchedulingGanttToolbarNodes {
@@ -165,6 +166,7 @@ function buildSchedulingGanttToolbar({
   onAutoReschedule,
   autoRescheduleConfirm,
   autoRescheduleLoading = false,
+  onOpenDueEstimate,
   onLocalReschedule,
   localRescheduleConfirm,
   onEditOperation,
@@ -245,6 +247,11 @@ function buildSchedulingGanttToolbar({
               {t('app.kuaizhizao.scheduling.ganttToolbar.autoReschedule')}
             </Button>
           )}
+          {onOpenDueEstimate ? (
+            <Button size="small" disabled={selectedWorkOrderCount === 0} onClick={onOpenDueEstimate}>
+              {t('app.kuaizhizao.scheduling.ganttToolbar.dueEstimate')}
+            </Button>
+          ) : null}
           {localRescheduleConfirm ? (
             <ActionConfirmPopconfirm
               title={localRescheduleConfirm.title}
@@ -385,6 +392,7 @@ function buildSchedulingGanttToolbar({
           { label: t('app.kuaizhizao.scheduling.ganttToolbar.boardViewGantt'), value: 'gantt' },
           { label: t('app.kuaizhizao.scheduling.ganttToolbar.boardViewCard'), value: 'cardView' },
           { label: t('app.kuaizhizao.scheduling.ganttToolbar.boardViewLoadTable'), value: 'loadTable' },
+          { label: t('app.kuaizhizao.scheduling.ganttToolbar.boardViewAlerts'), value: 'alerts' },
         ]}
         onChange={(value) => onBoardMainViewChange(value as SchedulingBoardMainView)}
       />
@@ -453,6 +461,10 @@ function buildSchedulingGanttToolbar({
       ) : boardMainView === 'loadTable' ? (
         <Tooltip title={t('app.kuaizhizao.scheduling.ganttToolbar.loadTableHint')}>
           <QuestionCircleOutlined className="scheduling-gantt-toolbar__help-icon" aria-label={t('app.kuaizhizao.scheduling.ganttToolbar.loadTableHint')} />
+        </Tooltip>
+      ) : boardMainView === 'alerts' ? (
+        <Tooltip title={t('app.kuaizhizao.scheduling.ganttToolbar.alertsHint')}>
+          <QuestionCircleOutlined className="scheduling-gantt-toolbar__help-icon" aria-label={t('app.kuaizhizao.scheduling.ganttToolbar.alertsHint')} />
         </Tooltip>
       ) : null}
       {canUpdate ? (

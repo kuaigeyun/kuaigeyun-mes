@@ -78,6 +78,7 @@ import { UniPullCreateToolbar } from '../../../../../components/uni-pull'
 import {
   UniPullQueryModal,
   UNI_PULL_QUERY_MAX_FETCH_LIMIT,
+  buildPullQueryMaterialIdentityColumn,
   isPullableScope,
   renderPullCapabilityTag,
   renderPullQueryDocStatus,

@@ -287,6 +287,46 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.outsource-register-receipt-qty-r01.description',
   },
   {
+    id: 'inventory-sync-galaxy-stk-r01',
+    date: '2026-11-17',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-sync-galaxy-stk-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-sync-galaxy-stk-r01.description',
+  },
+  {
+    id: 'aps-strategy-due-ocr-harden-r01',
+    date: '2026-11-16',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.aps-strategy-due-ocr-harden-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.aps-strategy-due-ocr-harden-r01.description',
+  },
+  {
+    id: 'aps-line-product-bind-gate-r01',
+    date: '2026-11-16',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.aps-line-product-bind-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.aps-line-product-bind-gate-r01.description',
+  },
+  {
+    id: 'aps-line-missing-settings-suggest-r01',
+    date: '2026-11-16',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.aps-line-missing-settings-suggest-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.aps-line-missing-settings-suggest-r01.description',
+  },
+  {
+    id: 'aps-strategy-wizard-alerts-r01',
+    date: '2026-11-16',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.aps-strategy-wizard-alerts-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.aps-strategy-wizard-alerts-r01.description',
+  },
+  {
     id: 'payment-offset-multi-prep-pool-r01',
     date: '2026-11-17',
     type: 'fix',

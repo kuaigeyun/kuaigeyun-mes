@@ -500,15 +500,35 @@ export const SyncSourceSettingModal: React.FC<SyncSourceSettingModalProps> = ({
     [mergeAddedKeysFromMapping, messageApi, sourceColumns, t, targetFieldValues],
   );
 
-  const validateAndSave = () => {
+  const validateAndSave = async () => {
     const mapping = config.sanitizeMapping
       ? config.sanitizeMapping({ ...targetToSource })
       : targetToSource;
     if (mapping !== targetToSource) {
       setTargetToSource(mapping);
     }
+    let validateCtx:
+      | { connectionType?: string | null; apiPath?: string | null; apiCode?: string | null }
+      | undefined;
+    if (kind === 'api' && apiUuid && config.validateMapping) {
+      try {
+        const apiDetail = await getAPIByUuid(apiUuid);
+        validateCtx = {
+          connectionType: apiDetail.connection_type,
+          apiPath: apiDetail.path,
+          apiCode: apiDetail.code,
+        };
+      } catch (e: unknown) {
+        const detail =
+          e && typeof e === 'object' && 'message' in e
+            ? String((e as { message?: unknown }).message || '')
+            : '';
+        messageApi.error(detail || t('components.syncFromSource.loadApiMetaFailed'));
+        return;
+      }
+    }
     const mappingError = config.validateMapping
-      ? config.validateMapping(mapping, t)
+      ? config.validateMapping(mapping, t, validateCtx)
       : (() => {
           for (const required of config.requiredTargets) {
             if (!mapping[required]) {

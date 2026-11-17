@@ -222,6 +222,9 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
   const { message: messageApi } = App.useApp();
 
   const [apiOptions, setApiOptions] = useState<{ label: string; value: string }[]>([]);
+  const [apiMetaByUuid, setApiMetaByUuid] = useState<
+    Record<string, { code: string; path: string; connection_type: string }>
+  >({});
   const [datasetOptions, setDatasetOptions] = useState<{ label: string; value: string }[]>([]);
   /** 本页 preferredApiCodeSuffixes 命中的首个接口 uuid；添加来源时默认选中 */
   const [defaultPreferredApiUuid, setDefaultPreferredApiUuid] = useState<string | undefined>();
@@ -470,6 +473,18 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
       }
       setDefaultPreferredApiUuid(preferredUuid);
       setApiOptions(apiOpts.map(({ label, value }) => ({ label, value })));
+      setApiMetaByUuid(
+        Object.fromEntries(
+          apiOpts.map((item) => [
+            item.value,
+            {
+              code: item.code,
+              path: item.path,
+              connection_type: item.connection_type,
+            },
+          ]),
+        ),
+      );
       // 选项尚未就绪时已点「添加来源」：补上默认接口，仍可重选
       if (preferredUuid) {
         setPendingNewSourceDraft((prev) => {
@@ -609,8 +624,14 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
       if (mappingForValidate !== draft.targetToSource) {
         draft.targetToSource = mappingForValidate;
       }
+      const apiMeta =
+        draft.kind === 'api' && draft.api_uuid ? apiMetaByUuid[draft.api_uuid] : undefined;
       const mappingError = config.validateMapping
-        ? config.validateMapping(mappingForValidate, t)
+        ? config.validateMapping(mappingForValidate, t, {
+            connectionType: apiMeta?.connection_type,
+            apiPath: apiMeta?.path,
+            apiCode: apiMeta?.code,
+          })
         : (() => {
             for (const required of config.requiredTargets) {
               if (!mappingForValidate[required]) {
@@ -708,8 +729,14 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
       if (mappingForValidate !== draft.targetToSource) {
         draft.targetToSource = mappingForValidate;
       }
+      const apiMeta =
+        draft.kind === 'api' && draft.api_uuid ? apiMetaByUuid[draft.api_uuid] : undefined;
       const mappingError = config.validateMapping
-        ? config.validateMapping(mappingForValidate, t)
+        ? config.validateMapping(mappingForValidate, t, {
+            connectionType: apiMeta?.connection_type,
+            apiPath: apiMeta?.path,
+            apiCode: apiMeta?.code,
+          })
         : (() => {
             for (const required of config.requiredTargets) {
               if (!mappingForValidate[required]) {

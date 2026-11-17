@@ -4191,6 +4191,13 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         }
         if not updates:
             return result
+        from apps.kuaizhizao.services.line_product_lookup import (
+            line_accepts_product,
+            load_line_allowed_product_ids,
+        )
+        from apps.kuaizhizao.utils.outsource_operation import occupies_factory_capacity
+
+        allow_map = await load_line_allowed_product_ids(tenant_id)
         async with in_transaction():
             for item in updates[:50]:
                 op_id = item.operation_id if hasattr(item, "operation_id") else item.get("operation_id")
@@ -4217,7 +4224,6 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                     if int(wo.id) not in result["skipped_frozen"]:
                         result["skipped_frozen"].append(int(wo.id))
                     continue
-                from apps.kuaizhizao.utils.outsource_operation import occupies_factory_capacity
 
                 if not occupies_factory_capacity(op):
                     result["failed"].append(
@@ -4229,6 +4235,19 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 )
                 if not line:
                     result["failed"].append({"id": int(op_id), "reason": f"产线不存在: {line_id}"})
+                    continue
+                product_id = int(wo.product_id or 0)
+                if not line_accepts_product(int(line.id), product_id, allow_map):
+                    result["failed"].append(
+                        {
+                            "id": int(op_id),
+                            "reason": (
+                                "工单未指定自制件，不可指派产线"
+                                if product_id <= 0
+                                else f"产线 {line.id} 未绑定本工单自制件"
+                            ),
+                        }
+                    )
                     continue
                 await WorkOrderOperation.filter(tenant_id=tenant_id, id=op_id).update(
                     assigned_production_line_id=int(line.id),

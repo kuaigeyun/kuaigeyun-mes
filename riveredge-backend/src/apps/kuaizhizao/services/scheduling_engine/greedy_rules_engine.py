@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -12,6 +13,12 @@ from apps.kuaizhizao.models.work_order import WorkOrder
 from apps.kuaizhizao.models.work_order_operation import WorkOrderOperation
 from apps.kuaizhizao.services.rolling_schedule_service import RollingScheduleService
 from apps.kuaizhizao.services.scheduling_engine.base import SchedulingPlanRequest
+from apps.kuaizhizao.services.scheduling_engine.strategies import (
+    STRATEGY_CHANGEOVER_MIN,
+    STRATEGY_LOAD_BALANCE,
+    normalize_strategy,
+    strategy_label,
+)
 from apps.kuaizhizao.services.scheduling_freeze import freeze_anchor_datetime
 from apps.kuaizhizao.services.visual_scheduling_service import VisualSchedulingService
 from apps.kuaizhizao.services.work_order_score_service import WorkOrderScoreService
@@ -139,10 +146,38 @@ def _neighbor_changeover_hours(
     return 0.0, False, "none"
 
 
+def _timeline_occupied_hours(
+    timeline: List[Tuple[datetime, datetime, int, int]],
+) -> float:
+    total = 0.0
+    for iv in timeline:
+        start, end = iv[0], iv[1]
+        delta = (end - start).total_seconds() / 3600.0
+        if delta > 0:
+            total += delta
+    return total
+
+
 class GreedyRulesSchedulingEngine:
     async def plan(self, request: SchedulingPlanRequest) -> Dict[str, Any]:
         tenant_id = request.tenant_id
         now = tz_now()
+        t0 = time.perf_counter()
+        execution_log: List[Dict[str, Any]] = []
+        strategy = normalize_strategy(getattr(request, "strategy", None))
+
+        def _log(step: str, message: str, mark: Optional[float] = None) -> float:
+            stamp = time.perf_counter()
+            elapsed = None if mark is None else round((stamp - mark) * 1000, 1)
+            execution_log.append(
+                {"step": step, "message": message, "elapsed_ms": elapsed}
+            )
+            return stamp
+
+        mark = _log(
+            "start",
+            f"开始排产策略「{strategy_label(strategy)}」（{strategy}）",
+        )
         vs = VisualSchedulingService()
         constraints = await vs._load_constraints(tenant_id)
         freeze_days = int(constraints.get("freeze_horizon_days", 0))
@@ -173,21 +208,33 @@ class GreedyRulesSchedulingEngine:
             int(r["id"]): max(1, int(r.get("max_parallel") or 1)) for r in station_rows
         }
         line_capacity_map = {}
+        line_allow_map: Dict[int, Set[int]] = {}
         duration_hours_from_takt = None
         default_line_id = 0
+        configured_line_ids: List[int] = []
         if use_line_resource:
             from apps.kuaizhizao.services.line_capacity_lookup import (
                 duration_hours_from_takt as _duration_hours_from_takt,
                 load_line_capacity_map,
             )
+            from apps.kuaizhizao.services.line_product_lookup import (
+                eligible_line_ids_for_product,
+                line_accepts_product,
+                load_line_allowed_product_ids,
+            )
 
             line_capacity_map = await load_line_capacity_map(tenant_id)
+            line_allow_map = await load_line_allowed_product_ids(tenant_id)
             duration_hours_from_takt = _duration_hours_from_takt
             if not line_capacity_map:
+                _log("abort", "产线节拍未配置", mark)
                 return {
                     "summary": "产线节拍未配置",
+                    "strategy": strategy,
+                    "strategy_name": strategy_label(strategy),
                     "warnings": ["请先在行业包「产线节拍」维护节拍与日产能后再自动重排"],
                     "reasons": [],
+                    "execution_log": execution_log,
                     "unfreezed": [],
                     "work_order_adjustments": [],
                     "operation_adjustments": [],
@@ -211,11 +258,16 @@ class GreedyRulesSchedulingEngine:
         candidate_ids = await self._resolve_candidate_ids(
             tenant_id, request, now, use_line_resource=use_line_resource
         )
+        mark = _log("load_candidates", f"待排工单 {len(candidate_ids)} 张", mark)
         if not candidate_ids:
+            _log("abort", "无可重排工单", mark)
             return {
                 "summary": "无可重排工单",
+                "strategy": strategy,
+                "strategy_name": strategy_label(strategy),
                 "warnings": ["未找到符合范围的工单"],
                 "reasons": [],
+                "execution_log": execution_log,
                 "unfreezed": [],
                 "work_order_adjustments": [],
                 "operation_adjustments": [],
@@ -232,17 +284,30 @@ class GreedyRulesSchedulingEngine:
             tenant_id, [w.id for w in wos], "scheduling"
         )
 
-        def sort_key(wo: WorkOrder) -> Tuple[int, int, float, int]:
+        def sort_key(wo: WorkOrder) -> Tuple:
             delay = 0
             planned_end = _scheduling_dt(wo.planned_end_date) if wo.planned_end_date else None
             if planned_end and planned_end < now:
                 delay = (now - planned_end).days
+            due_key = planned_end.timestamp() if planned_end else float("inf")
+            req = _scheduling_dt(wo.required_date) if wo.required_date else None
+            expected_key = req.timestamp() if req else due_key
             pri = PRIORITY_WEIGHT.get(str(wo.priority or "normal"), 2)
             cached = score_map.get(wo.id)
             score = float(cached.composite_score) if cached and cached.composite_score is not None else 0.0
-            return (-delay, pri, -score, wo.id)
+            product_id = int(wo.product_id or 0)
+            if strategy == STRATEGY_CHANGEOVER_MIN:
+                # 同产品簇优先，簇内仍按逾期/期望交期
+                return (product_id if product_id > 0 else 10**9, -delay, expected_key, pri, wo.id)
+            # due_date / load_balance：交期与逾期优先；负荷在资源指派时处理
+            return (-delay, expected_key, pri, -score, wo.id)
 
         wos.sort(key=sort_key)
+        mark = _log(
+            "sort",
+            f"已按策略「{strategy_label(strategy)}」排序 {len(wos)} 张工单",
+            mark,
+        )
 
         if use_line_resource:
             existing_ops = await WorkOrderOperation.filter(
@@ -353,19 +418,22 @@ class GreedyRulesSchedulingEngine:
         changeover_ctx = None
         try:
             from apps.ind_relay.services.changeover_lookup import load_changeover_context
-
+        except ImportError:
+            load_changeover_context = None  # type: ignore[assignment]
+        if load_changeover_context is not None:
             changeover_ctx = await load_changeover_context(
                 tenant_id,
                 fallback_hours=changeover_hours,
                 product_ids=product_ids,
             )
-        except Exception:
-            changeover_ctx = None
 
         proposals: Dict[str, Any] = {
             "summary": None,
+            "strategy": strategy,
+            "strategy_name": strategy_label(strategy),
             "warnings": [],
             "reasons": [],
+            "execution_log": execution_log,
             "unfreezed": [],
             "work_order_adjustments": [],
             "operation_adjustments": [],
@@ -373,6 +441,31 @@ class GreedyRulesSchedulingEngine:
             "operation_production_line_adjustments": [],
         }
         scheduled_wo = 0
+        mark = _log(
+            "build_timeline",
+            f"已装载资源占用时间线（资源模式={'产线' if use_line_resource else '工位'}）",
+            mark,
+        )
+
+        def _pick_least_loaded_line(preferred: int = 0, product_id: int = 0) -> int:
+            eligible = eligible_line_ids_for_product(
+                int(product_id or 0),
+                configured_line_ids=set(configured_line_ids),
+                allow_map=line_allow_map,
+            )
+            if preferred > 0 and preferred in eligible:
+                return preferred
+            best_id = 0
+            best_load = float("inf")
+            for lid in sorted(eligible):
+                load = _timeline_occupied_hours(resource_timeline.get(lid, []))
+                if load < best_load:
+                    best_load = load
+                    best_id = lid
+            if best_id > 0:
+                return best_id
+            # 无兼容线时不回落默认线（默认线可能不接受该产品）
+            return preferred if preferred in eligible else 0
 
         for wo in wos:
             if not _is_schedulable_status(wo):
@@ -400,10 +493,16 @@ class GreedyRulesSchedulingEngine:
 
             if material_hard:
                 readiness = getattr(wo, "readiness_rate", None)
-                try:
-                    rate = float(readiness) if readiness is not None else 100.0
-                except (TypeError, ValueError):
+                if readiness is None:
                     rate = 100.0
+                else:
+                    try:
+                        rate = float(readiness)
+                    except (TypeError, ValueError):
+                        proposals["warnings"].append(
+                            f"工单 {wo.code} 齐套率无法解析（{readiness!r}），硬约束跳过"
+                        )
+                        continue
                 if rate < 100.0:
                     proposals["warnings"].append(
                         f"工单 {wo.code} 物料未齐套（{rate}%），硬约束跳过"
@@ -443,17 +542,37 @@ class GreedyRulesSchedulingEngine:
                     line_id = int(op.assigned_production_line_id or 0)
                     if line_id > 0:
                         break
-                if line_id <= 0 and default_line_id > 0:
-                    line_id = default_line_id
+                # 已指派但不兼容（含无自制件）→ 清空后按 eligible 重选
+                if line_id > 0 and not line_accepts_product(
+                    line_id, product_id, line_allow_map
+                ):
+                    line_id = 0
+                eligible_for_wo = eligible_line_ids_for_product(
+                    product_id,
+                    configured_line_ids=set(configured_line_ids),
+                    allow_map=line_allow_map,
+                )
+                if strategy == STRATEGY_LOAD_BALANCE:
+                    line_id = _pick_least_loaded_line(line_id, product_id=product_id)
+                elif line_id <= 0:
+                    if len(eligible_for_wo) == 1:
+                        line_id = next(iter(eligible_for_wo))
+                    elif default_line_id > 0 and default_line_id in eligible_for_wo:
+                        line_id = default_line_id
                 if not factory_ops:
                     # 仅委外：按交期/锚点摆 lead days
                     pass
                 elif line_id <= 0:
                     proposals["warnings"].append(
-                        f"工单 {wo.code} 未指派产线，产线排程模式下跳过"
+                        f"工单 {wo.code} 无兼容产线（须在产线节拍绑定本自制件），跳过"
                     )
                     continue
                 else:
+                    if not line_accepts_product(line_id, product_id, line_allow_map):
+                        proposals["warnings"].append(
+                            f"工单 {wo.code} 产线 {line_id} 未绑定本自制件，跳过"
+                        )
+                        continue
                     cap = line_capacity_map.get(line_id)
                     if cap is None or float(cap.takt_seconds or 0) <= 0:
                         proposals["warnings"].append(
@@ -732,8 +851,14 @@ class GreedyRulesSchedulingEngine:
                         op.setup_time, op.standard_time, wo.quantity
                     )
                     station_id = int(op.assigned_station_id or 0)
-                    if station_id <= 0:
-                        station_id = await self._resolve_default_station_id(tenant_id, op)
+                    if station_id <= 0 or strategy == STRATEGY_LOAD_BALANCE:
+                        station_id = await self._resolve_default_station_id(
+                            tenant_id,
+                            op,
+                            prefer_least_loaded=strategy == STRATEGY_LOAD_BALANCE,
+                            resource_timeline=resource_timeline,
+                            current_station_id=station_id,
+                        )
                     if station_id <= 0:
                         proposals["warnings"].append(
                             f"工单 {wo.code} 工序 {op.operation_name} 无可用工位，跳过"
@@ -972,10 +1097,19 @@ class GreedyRulesSchedulingEngine:
             )
             scheduled_wo += 1
 
-        proposals["summary"] = (
-            f"规则引擎已为 {scheduled_wo} 张工单生成排产提案（锚点 {anchor_day}"
-            f"{'，含换型矩阵' if changeover_ctx and changeover_ctx.available else ''}）"
+        total_ms = round((time.perf_counter() - t0) * 1000, 1)
+        _log(
+            "done",
+            f"完成：{scheduled_wo} 张工单提案，总耗时 {total_ms}ms",
+            mark,
         )
+        proposals["summary"] = (
+            f"策略「{strategy_label(strategy)}」已为 {scheduled_wo} 张工单生成排产提案"
+            f"（锚点 {anchor_day}"
+            f"{'，含换型矩阵' if changeover_ctx and changeover_ctx.available else ''}，"
+            f"{total_ms}ms）"
+        )
+        proposals["execution_log"] = execution_log
         return proposals
 
     async def _resolve_candidate_ids(
@@ -1129,20 +1263,39 @@ class GreedyRulesSchedulingEngine:
         return list(ids)[:50]
 
     @staticmethod
-    async def _resolve_default_station_id(tenant_id: int, op: WorkOrderOperation) -> int:
+    async def _resolve_default_station_id(
+        tenant_id: int,
+        op: WorkOrderOperation,
+        *,
+        prefer_least_loaded: bool = False,
+        resource_timeline: Optional[Dict[int, List[Tuple[datetime, datetime, int, int]]]] = None,
+        current_station_id: int = 0,
+    ) -> int:
         wc_id = int(op.work_center_id or 0)
-        if wc_id > 0:
-            station = await Workstation.filter(
-                tenant_id=tenant_id,
-                work_center_id=wc_id,
-                deleted_at__isnull=True,
-                is_active=True,
-            ).order_by("id").first()
-            if station:
-                return int(station.id)
-        station = await Workstation.filter(
+        q = Workstation.filter(
             tenant_id=tenant_id,
             deleted_at__isnull=True,
             is_active=True,
-        ).order_by("id").first()
-        return int(station.id) if station else 0
+        )
+        if wc_id > 0:
+            q = q.filter(work_center_id=wc_id)
+        stations = await q.order_by("id").all()
+        if not stations:
+            return int(current_station_id or 0)
+        if not prefer_least_loaded or not resource_timeline:
+            if current_station_id > 0:
+                return int(current_station_id)
+            return int(stations[0].id)
+        best_id = int(current_station_id or 0)
+        best_load = (
+            _timeline_occupied_hours(resource_timeline.get(best_id, []))
+            if best_id > 0
+            else float("inf")
+        )
+        for st in stations:
+            sid = int(st.id)
+            load = _timeline_occupied_hours(resource_timeline.get(sid, []))
+            if load < best_load:
+                best_load = load
+                best_id = sid
+        return best_id

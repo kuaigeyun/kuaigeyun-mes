@@ -2596,6 +2596,7 @@ export default {
   'components.syncFromSource.loadOptionsFailed': '加载数据接口或数据集列表失败',
   'app.kuaizhizao.documentPush.batch.triggerActions': '绑定审核动作',
   'components.syncFromSource.selectApiFirst': '请先选择数据接口',
+  'components.syncFromSource.loadApiMetaFailed': '数据接口元数据加载失败，无法完成映射校验',
   'components.syncFromSource.selectDatasetFirst': '请先选择数据集',
   'components.syncFromSource.queryFailed': '拉取预览数据失败',
   'components.syncFromSource.previewOk': '已获取 {{count}} 条预览数据',
@@ -4020,7 +4021,13 @@ export default {
   'app.ind-relay.home.hintsTitle': '联调检查清单',
   'app.ind-relay.home.statusTitle': '当前生效状态',
   'app.ind-relay.home.outputBasis': '实现产能口径',
+  'app.ind-relay.home.outputBasisValue.all_operations': '全部工序报工合格',
+  'app.ind-relay.home.outputBasisValue.last_operation_qualified': '仅末道报工合格',
+  'app.ind-relay.home.outputBasisValue.last_operation_effective_qualified':
+    '仅末道有效合格（质检放行）',
   'app.ind-relay.home.resourceMode': '排程资源维度',
+  'app.ind-relay.home.resourceModeValue.workstation': '按工位',
+  'app.ind-relay.home.resourceModeValue.production_line': '按产线',
   'app.ind-relay.home.lineExclusive': '产线互斥',
   'app.ind-relay.home.hostDefaults': '已写入行业默认',
   'app.ind-relay.home.lineCapacityCount': '已维护产线节拍数',
@@ -4038,6 +4045,14 @@ export default {
   'app.ind-relay.lineCapacity.taktSeconds': '节拍（秒/件）',
   'app.ind-relay.lineCapacity.dailyCapacity': '日产能（件）',
   'app.ind-relay.lineCapacity.changeoverMinutes': '默认换型（分钟）',
+  'app.ind-relay.lineCapacity.products': '可生产自制件',
+  'app.ind-relay.lineCapacity.productsHint':
+    '仅绑定的自制件工单可排入该产线；未绑定任何自制件时该线不可承接排产。',
+  'app.ind-relay.lineCapacity.productsRequired': '请至少绑定一个可生产自制件',
+  'app.ind-relay.lineCapacity.productsPlaceholder': '选择自制件物料',
+  'app.ind-relay.lineCapacity.productsEmpty': '未绑定',
+  'app.ind-relay.lineCapacity.productsSummary': '{{count}} 项：{{names}}',
+  'app.ind-relay.lineCapacity.productsSummaryMore': '{{count}} 项：{{names}}等',
   'app.ind-relay.lineCapacity.createButton': '新建节拍产能',
   'app.ind-relay.lineCapacity.createTitle': '新建产线节拍产能',
   'app.ind-relay.lineCapacity.editTitle': '编辑产线节拍产能',
@@ -4705,6 +4720,22 @@ export default {
     '修复物料管理关闭新建后仍可新建',
   'pages.dashboard.updateLog.entries.material-create-permission-gate-r01.description':
     '物料管理列表「新建物料」、新建分组与 Alt+N，以及单据物料下拉「快速新增」此前未按物料新建权限隐藏，关闭角色矩阵「新建」后仍可进新建页。现已与 master-data:material:create 对齐；无权限时按钮不显示，直链新建页提示无权限。',
+  'pages.dashboard.updateLog.entries.aps-strategy-due-ocr-harden-r01.title':
+    '修复排产向导与交期预估：失败可见、禁止冒充',
+  'pages.dashboard.updateLog.entries.aps-strategy-due-ocr-harden-r01.description':
+    '策略列表与交期预估加载失败不再静默空结果；未知策略码返回 422；预估交期不再用期望日冒充；换型软依赖与负荷统计去掉吞异常。工位排产路径不变。',
+  'pages.dashboard.updateLog.entries.aps-line-product-bind-gate-r01.title':
+    '产线排产：按绑定自制件硬门禁',
+  'pages.dashboard.updateLog.entries.aps-line-product-bind-gate-r01.description':
+    '继电器行业包「产线节拍」可绑定可生产自制件；拖入、补齐与自动重排仅允许已配节拍且绑定含本工单产品的产线，未绑定则不可承接。换型矩阵仍只管换型时间。',
+  'pages.dashboard.updateLog.entries.aps-line-missing-settings-suggest-r01.title':
+    '产线排产：补齐设置预填推荐产线',
+  'pages.dashboard.updateLog.entries.aps-line-missing-settings-suggest-r01.description':
+    '「补齐排产设置」在产线模式下会预填推荐产线：仅一条已配节拍的产线时整单默认该线；同工单已有指派时沿用该线；改一行同步同工单其它工序。多条产线且无同单线索时仍需手选。',
+  'pages.dashboard.updateLog.entries.aps-strategy-wizard-alerts-r01.title':
+    '可视排产：策略包向导、交期预估与告警视图',
+  'pages.dashboard.updateLog.entries.aps-strategy-wizard-alerts-r01.description':
+    '自动重排改为策略向导（交期优先/换线最少/均衡负荷）并展示执行日志后再载入暂存；支持选中工单只读交期三态；看板新增告警视图汇总冲突缺料未排与超载。',
   'pages.dashboard.updateLog.entries.aps-line-validate-pending-capacity-r01.title':
     '修复产线排产校验：待指派产线纳入冲突与节拍失败可见',
   'pages.dashboard.updateLog.entries.aps-line-validate-pending-capacity-r01.description':
@@ -4745,6 +4776,10 @@ export default {
     '修复采购入库确认时自动生成应付失败',
   'pages.dashboard.updateLog.entries.purchase-receipt-auto-payable-quantize-r01.description':
     '确认入库后按「入库立账」自动开应付时，金额量化少传了小数位参数，会报「自动生成应付或核销预付失败」。现已按组织金额小数位正确舍入，并在失败提示中带出具体原因。',
+  'pages.dashboard.updateLog.entries.inventory-sync-galaxy-stk-r01.title':
+    '即时库存同步：恢复云星空 STK_Inventory 对接',
+  'pages.dashboard.updateLog.entries.inventory-sync-galaxy-stk-r01.description':
+    '从来源同步库存重新优先「金蝶查询即时库存」ExecuteBillQuery，并补齐 FMaterialId / FStockId / FBaseQty / FLot 等星空列别名；与云苍穹即时库存明细/余额预设并存。库位映射按接口连接器上下文：苍穹仍强制库位拆键，星空默认不强制。',
   'pages.dashboard.updateLog.entries.purchase-order-detail-excl-unit-price-r01.title':
     '采购订单详情：明细增加不含税单价',
   'pages.dashboard.updateLog.entries.purchase-order-detail-excl-unit-price-r01.description':
@@ -19075,7 +19110,55 @@ export default {
   'app.kuaizhizao.scheduling.ganttToolbar.batchUnfreeze': '批量解冻',
   'app.kuaizhizao.scheduling.ganttToolbar.shiftSelected': '平移选中',
   'app.kuaizhizao.scheduling.ganttToolbar.autoReschedule': '自动重排',
+  'app.kuaizhizao.scheduling.ganttToolbar.dueEstimate': '交期预估',
+  'app.kuaizhizao.scheduling.ganttToolbar.boardViewAlerts': '告警',
+  'app.kuaizhizao.scheduling.ganttToolbar.alertsHint': '汇总冲突、缺料、未排与超载等主动告警',
   'app.kuaizhizao.scheduling.ganttToolbar.localReschedule': '局部重排',
+  'app.kuaizhizao.scheduling.wizard.title': '自动重排向导',
+  'app.kuaizhizao.scheduling.wizard.stepStrategy': '选择策略',
+  'app.kuaizhizao.scheduling.wizard.stepPreview': '预览确认',
+  'app.kuaizhizao.scheduling.wizard.selectedCount': '将为选中的 {{count}} 张工单生成重排提案（先预览再载入暂存）。',
+  'app.kuaizhizao.scheduling.wizard.generate': '生成建议',
+  'app.kuaizhizao.scheduling.wizard.generating': '正在生成排产建议…',
+  'app.kuaizhizao.scheduling.wizard.back': '上一步',
+  'app.kuaizhizao.scheduling.wizard.applyDraft': '载入暂存',
+  'app.kuaizhizao.scheduling.wizard.warningsTitle': '警告',
+  'app.kuaizhizao.scheduling.wizard.adjustmentCount': '可调整工单 {{count}} 张',
+  'app.kuaizhizao.scheduling.wizard.emptyLog': '暂无执行日志',
+  'app.kuaizhizao.scheduling.wizard.strategiesLoadFailed':
+    '排产策略列表加载失败，请检查权限或网络后重试',
+  'app.kuaizhizao.scheduling.dueEstimate.title': '交期预估',
+  'app.kuaizhizao.scheduling.dueEstimate.hint':
+    '只读三态：期望交期（需求日）、承诺交期（计划完工）、预估交期（仅已排计划完工，无计划则空）。',
+  'app.kuaizhizao.scheduling.dueEstimate.loadFailed': '交期预估加载失败，请稍后重试',
+  'app.kuaizhizao.scheduling.dueEstimate.generatedAt': '生成于 {{time}}',
+  'app.kuaizhizao.scheduling.dueEstimate.empty': '请先勾选工单后再查看交期预估',
+  'app.kuaizhizao.scheduling.dueEstimate.colCode': '工单号',
+  'app.kuaizhizao.scheduling.dueEstimate.colExpected': '期望交期',
+  'app.kuaizhizao.scheduling.dueEstimate.colCommitted': '承诺交期',
+  'app.kuaizhizao.scheduling.dueEstimate.colEstimated': '预估交期',
+  'app.kuaizhizao.scheduling.dueEstimate.colVariance': '差异',
+  'app.kuaizhizao.scheduling.dueEstimate.lateDays': '延后 {{days}} 天',
+  'app.kuaizhizao.scheduling.dueEstimate.earlyDays': '提前 {{days}} 天',
+  'app.kuaizhizao.scheduling.dueEstimate.onTime': '对齐',
+  'app.kuaizhizao.scheduling.alerts.hint': '共 {{count}} 条告警（来自看板诊断）',
+  'app.kuaizhizao.scheduling.alerts.empty': '当前无告警',
+  'app.kuaizhizao.scheduling.alerts.emptyScan': '看板诊断尚未加载',
+  'app.kuaizhizao.scheduling.alerts.categoryConflict': '冲突',
+  'app.kuaizhizao.scheduling.alerts.categoryMaterial': '缺料',
+  'app.kuaizhizao.scheduling.alerts.categoryUnscheduled': '未排',
+  'app.kuaizhizao.scheduling.alerts.categoryMissing': '缺设置',
+  'app.kuaizhizao.scheduling.alerts.categoryOverload': '超载',
+  'app.kuaizhizao.scheduling.alerts.unscheduledDefault': '工单尚未排程',
+  'app.kuaizhizao.scheduling.alerts.overloadStation': '工位 {{name}} 负载 {{rate}}%',
+  'app.kuaizhizao.scheduling.alerts.overloadWorkCenter': '工作中心 {{name}} 负载 {{rate}}%',
+  'app.kuaizhizao.scheduling.alerts.colSeverity': '级别',
+  'app.kuaizhizao.scheduling.alerts.colCategory': '类别',
+  'app.kuaizhizao.scheduling.alerts.colWorkOrder': '工单',
+  'app.kuaizhizao.scheduling.alerts.colMessage': '说明',
+  'app.kuaizhizao.scheduling.alerts.severity.high': '高',
+  'app.kuaizhizao.scheduling.alerts.severity.medium': '中',
+  'app.kuaizhizao.scheduling.alerts.severity.low': '低',
   'app.kuaizhizao.scheduling.ganttToolbar.editOperation': '整单派工',
   'app.kuaizhizao.scheduling.ganttToolbar.today': '今天',
   'app.kuaizhizao.scheduling.ganttToolbar.resourceViewLabel': '资源',
@@ -19295,6 +19378,8 @@ export default {
   'app.kuaizhizao.scheduling.msg.stationsSavedScheduledPart': '已排入 {{count}} 道工序，',
   'app.kuaizhizao.scheduling.msg.savedToGantt': '已保存并排入甘特图 {{count}} 道工序',
   'app.kuaizhizao.scheduling.msg.savedWorkOrderToGantt': '已按整单节拍排入产线甘特',
+  'app.kuaizhizao.scheduling.msg.ganttRefreshFailedKeepLocal':
+    '甘特刷新失败，已保留本次本地排产结果，请稍后手动刷新核对',
   'app.kuaizhizao.scheduling.msg.dailyCapacityExceeded': '该产线当日已排件数加上本单将超出日产能，请改日或改线',
   'app.kuaizhizao.scheduling.msg.clearSchedulingTitle': '确认撤排',
   'app.kuaizhizao.scheduling.msg.clearSchedulingConfirm':
@@ -19431,8 +19516,16 @@ export default {
   'app.kuaizhizao.scheduling.prep.noProductionLinesAvailable': '暂无可用产线',
   'app.kuaizhizao.scheduling.prep.colProductionLine': '产线',
   'app.kuaizhizao.scheduling.prep.missingTaktCapacity': '所选产线未维护有效节拍或日产能，请先到行业包「产线节拍」配置',
+  'app.kuaizhizao.scheduling.prep.rateCoverageLoadFailed':
+    '工价覆盖检查失败，请稍后重试或确认计价配置',
+  'app.kuaizhizao.scheduling.msg.lineProductNotAllowed':
+    '该产线未绑定本工单自制件，请先到行业包「产线节拍」绑定可生产自制件',
+  'app.kuaizhizao.scheduling.msg.lineProductNoEligible': '无兼容产线，请先绑定自制件',
   'app.kuaizhizao.scheduling.msg.lineCapacityLoadFailed':
     '产线节拍/日产能加载失败，产线排产已暂停，请检查行业包权限或网络后刷新重试',
+  'app.kuaizhizao.scheduling.msg.lineProductIdsMissing':
+    '产线自制件绑定字段未返回，请先部署行业包产线节拍接口与迁移后再排产',
+  'app.kuaizhizao.scheduling.wizard.applyFailed': '载入暂存失败，请重试或检查权限',
   'app.kuaizhizao.scheduling.prep.gotoLineCapacity': '前往产线节拍',
   'app.kuaizhizao.scheduling.loadTable.missingTakt': '缺节拍',
   'app.kuaizhizao.scheduling.prep.placeholderAfterPrevOp': '默认接上道工序',
@@ -21510,8 +21603,10 @@ export default {
   'app.kuaizhizao.warehouseInventory.syncBtn': '同步物料数据',
   'app.kuaizhizao.warehouseInventory.syncFromSource': '从来源同步库存',
   'app.kuaizhizao.warehouseInventory.syncHint':
-    '配置数据源，将外部库存同步到本地（物料+仓库+库位+批次号；无批号写成空串）。仓库编码映射 warehouse.number，仓库名称映射 warehouse.name；库位编码映射 location.number，库位名称映射 location.name（必填其一，否则同仓多行会压成默认库位）。苍穹的 warehouse 是对方内码，不是本系统仓库ID。库存数量映射 avbqty（没有再用 qty）。批号映射 lotnum。金蝶即时库存汇总默认分组不含批号，要按批入库请在分组参数里带上 lotnum。',
-  'app.kuaizhizao.warehouseInventory.syncApiHint': '实时接口数据，适合与业务系统对接。',
+    '配置数据源，将外部库存同步到本地（物料+仓库+批次；无批号写成空串）。云星空优先选「金蝶查询即时库存」ExecuteBillQuery（STK_Inventory：FMaterialId.FNumber / FStockId.FNumber / FBaseQty / FLot.FNumber）。云苍穹选即时库存明细或余额（material.number / warehouse.number / avbqty / lotnum）。苍穹有仓位拆行时建议映射 location.number 或 location.name；星空默认可不映库位。苍穹的 warehouse 内码不要映到本系统仓库ID。',
+  'app.kuaizhizao.warehouseInventory.syncApiHint':
+    '实时接口：云星空用 STK_Inventory 查询；云苍穹用 getInventoryDetail / getInventoryAvbQty。',
+
   'app.kuaizhizao.warehouseInventory.syncDatasetHint': '数据集批量数据，适合定时导入。',
   'app.kuaizhizao.warehouseInventory.syncStep.inventory': '同步即时库存',
   'app.kuaizhizao.warehouseInventory.syncComplete':

@@ -63,6 +63,11 @@ import SchedulingLoadTable from './components/SchedulingLoadTable';
 import SchedulingCardBoard from './components/SchedulingCardBoard';
 import SchedulingPoolCardGrid from './components/SchedulingPoolCardGrid';
 import SchedulingPinManagerModal from './components/SchedulingPinManagerModal';
+import SchedulingRescheduleWizardModal, {
+  type SchedulingEngineProposalPayload,
+} from './components/SchedulingRescheduleWizardModal';
+import SchedulingAlertsPanel from './components/SchedulingAlertsPanel';
+import SchedulingDueEstimateDrawer from './components/SchedulingDueEstimateDrawer';
 import { buildSchedulingPoolCardItems, type SchedulingCardResourceMove } from './schedulingCardViewUtils';
 import {
   filterSchedulingEquipments,
@@ -314,7 +319,14 @@ const SchedulingPage: React.FC = () => {
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
   const [aiSuggestedPoolOrderIds, setAiSuggestedPoolOrderIds] = useState<number[]>([]);
   const [autoRescheduleLoading, setAutoRescheduleLoading] = useState(false);
+  const [rescheduleWizardOpen, setRescheduleWizardOpen] = useState(false);
+  const [rescheduleWizardIds, setRescheduleWizardIds] = useState<number[]>([]);
+  const [dueEstimateOpen, setDueEstimateOpen] = useState(false);
   const [missingSettingsModalOpen, setMissingSettingsModalOpen] = useState(false);
+  /** 补齐弹窗：来自 boardScan gaps 的 product_id（甘特未加载工单时兜底） */
+  const [missingSettingsProductByWo, setMissingSettingsProductByWo] = useState<Map<number, number>>(
+    () => new Map()
+  );
   const [missingSettingsRows, setMissingSettingsRows] = useState<
     Array<{
       operation_id: number;
@@ -723,6 +735,7 @@ const SchedulingPage: React.FC = () => {
     production_line_id: number;
     takt_seconds: number;
     daily_capacity_qty: number;
+    product_ids: number[];
   };
 
   const {
@@ -732,10 +745,21 @@ const SchedulingPage: React.FC = () => {
     const rows = await apiRequest<RelayLineCapacityRow[]>('/apps/ind-relay/line-capacities', {
       method: 'GET',
     });
-    return (Array.isArray(rows) ? rows : []).map((row) => ({
+    const list = Array.isArray(rows) ? rows : [];
+    // 旧 API / 未部署行业包字段时禁止把「缺字段」伪装成「空绑定」
+    if (
+      list.length > 0 &&
+      list.every((row) => !Object.prototype.hasOwnProperty.call(row, 'product_ids'))
+    ) {
+      throw new Error('LINE_PRODUCT_IDS_MISSING');
+    }
+    return list.map((row) => ({
       production_line_id: Number(row.production_line_id || 0),
       takt_seconds: Number(row.takt_seconds || 0),
       daily_capacity_qty: Number(row.daily_capacity_qty || 0),
+      product_ids: Array.isArray(row.product_ids)
+        ? row.product_ids.map((x) => Number(x)).filter((x) => x > 0)
+        : [],
     }));
   });
 
@@ -769,6 +793,39 @@ const SchedulingPage: React.FC = () => {
         })
         .map((line) => line.id),
     [dailyCapacityByLineId, productionLineCatalog, taktSecondsByLineId]
+  );
+
+  /** 产线 → 可生产自制件；空绑定 = 不可承接 */
+  const lineAllowedProductIds = useMemo(() => {
+    const m = new Map<number, Set<number>>();
+    lineCapacities.forEach((row) => {
+      if (row.production_line_id > 0) {
+        m.set(row.production_line_id, new Set(row.product_ids));
+      }
+    });
+    return m;
+  }, [lineCapacities]);
+
+  const lineAcceptsProduct = useCallback(
+    (lineId: number, productId: number) => {
+      if (!(lineId > 0) || !(productId > 0)) return false;
+      const allowed = lineAllowedProductIds.get(lineId);
+      return !!allowed && allowed.has(productId);
+    },
+    [lineAllowedProductIds]
+  );
+
+  const eligibleConfiguredLineIdsForProduct = useCallback(
+    (productId: number) => {
+      if (!(productId > 0)) return [] as number[];
+      return productionLineCatalog
+        .filter((line) => {
+          if (linesMissingTakt.includes(line.id)) return false;
+          return lineAcceptsProduct(line.id, productId);
+        })
+        .map((line) => line.id);
+    },
+    [lineAcceptsProduct, linesMissingTakt, productionLineCatalog]
   );
 
   const workstationResources = useMemo(() => {
@@ -955,6 +1012,11 @@ const SchedulingPage: React.FC = () => {
         }
         if (gap.field === 'assigned_station_id' || gap.field === 'assigned_production_line_id') {
           existing.needStation = true;
+          const suggestedId =
+            gap.suggested != null && gap.suggested !== '' ? Number(gap.suggested) : 0;
+          if (suggestedId > 0 && !(existing.assigned_station_id != null && existing.assigned_station_id > 0)) {
+            existing.assigned_station_id = suggestedId;
+          }
         }
         if (gap.field === 'takt_seconds' || gap.field === 'daily_capacity_qty') {
           existing.needCapacity = true;
@@ -966,13 +1028,81 @@ const SchedulingPage: React.FC = () => {
     [],
   );
 
+  const productIdByWorkOrderId = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const wo of ganttWorkOrders) {
+      const pid = Number(wo.product_id || 0);
+      if (pid > 0) m.set(wo.id, pid);
+    }
+    return m;
+  }, [ganttWorkOrders]);
+
   const openMissingSettingsModal = useCallback(
     (gaps: VisualSchedulingMissingSetting[], continueAutoRescheduleIds?: number[]) => {
-      setMissingSettingsRows(buildMissingSettingsRows(gaps));
+      // gap 上的 product_id 补齐甘特未加载工单的自制件映射
+      const productFromGaps = new Map<number, number>();
+      for (const gap of gaps) {
+        const pid = Number(gap.product_id || 0);
+        if (pid > 0 && gap.work_order_id > 0) {
+          productFromGaps.set(gap.work_order_id, pid);
+        }
+      }
+      const resolveProductId = (workOrderId: number) =>
+        productIdByWorkOrderId.get(workOrderId) || productFromGaps.get(workOrderId) || 0;
+
+      let rows = buildMissingSettingsRows(gaps);
+      // 产线模式：预填推荐产线 = 已配节拍 ∩ 绑定含本工单自制件
+      if (schedulingConstraints.resource_mode === 'production_line') {
+        rows = rows.map((row) => {
+          if (!row.needStation) return row;
+          const productId = resolveProductId(row.work_order_id);
+          const eligible = new Set(eligibleConfiguredLineIdsForProduct(productId));
+          if (
+            row.assigned_station_id != null &&
+            row.assigned_station_id > 0 &&
+            !eligible.has(row.assigned_station_id)
+          ) {
+            return { ...row, assigned_station_id: null };
+          }
+          if (row.assigned_station_id != null && row.assigned_station_id > 0) {
+            return row;
+          }
+          if (eligible.size === 1) {
+            return { ...row, assigned_station_id: [...eligible][0] };
+          }
+          return row;
+        });
+        // 同工单已有推荐产线的行，把空行补齐为同一条（整单产线，且须在 eligible）
+        const byWo = new Map<number, number>();
+        for (const row of rows) {
+          if (row.assigned_station_id != null && row.assigned_station_id > 0) {
+            byWo.set(row.work_order_id, row.assigned_station_id);
+          }
+        }
+        if (byWo.size > 0) {
+          rows = rows.map((row) => {
+            if (!row.needStation || (row.assigned_station_id != null && row.assigned_station_id > 0)) {
+              return row;
+            }
+            const shared = byWo.get(row.work_order_id);
+            if (shared == null) return row;
+            const productId = resolveProductId(row.work_order_id);
+            const eligible = new Set(eligibleConfiguredLineIdsForProduct(productId));
+            return eligible.has(shared) ? { ...row, assigned_station_id: shared } : row;
+          });
+        }
+      }
+      setMissingSettingsProductByWo(productFromGaps);
+      setMissingSettingsRows(rows);
       setPendingAutoRescheduleIds(continueAutoRescheduleIds ?? null);
       setMissingSettingsModalOpen(true);
     },
-    [buildMissingSettingsRows],
+    [
+      buildMissingSettingsRows,
+      eligibleConfiguredLineIdsForProduct,
+      productIdByWorkOrderId,
+      schedulingConstraints.resource_mode,
+    ],
   );
 
   const filteredSchedulingEquipments = useMemo(
@@ -1618,11 +1748,53 @@ const SchedulingPage: React.FC = () => {
     );
   }, [handleSchedulingQuickAction, t]);
 
+  const applyEngineProposalPayloadToDraft = useCallback(
+    async (engineProposal: SchedulingEngineProposalPayload) => {
+      if (!canScheduleUpdate) return false;
+      const proposal = convertEngineProposalToAiProposal(engineProposal);
+      if ((engineProposal.unfreezed?.length ?? 0) > 0) {
+        refreshGantt();
+      }
+      if (proposal.warnings.length > 0) {
+        messageApi.info(proposal.warnings.slice(0, 3).join('；'));
+      }
+      if (proposal.confidenceNotes) {
+        messageApi.info(proposal.confidenceNotes.slice(0, 200));
+      }
+      return applySchedulingAiProposal({
+        proposal,
+        draftWoUpdatesRef,
+        draftOpUpdatesRef,
+        draftStationUpdatesRef,
+        mutateGanttWorkOrders,
+        pushUndoSnapshot,
+        syncDraftPendingCount,
+        setDraftMode,
+        resourceMode: schedulingConstraints.resource_mode,
+        message: messageApi,
+        t,
+      });
+    },
+    [
+      canScheduleUpdate,
+      draftOpUpdatesRef,
+      draftStationUpdatesRef,
+      draftWoUpdatesRef,
+      messageApi,
+      mutateGanttWorkOrders,
+      pushUndoSnapshot,
+      refreshGantt,
+      schedulingConstraints.resource_mode,
+      syncDraftPendingCount,
+      t,
+    ]
+  );
+
   const applyEngineProposalToDraft = useCallback(
     async (
       scope: 'selected' | 'overdue' | 'unscheduled' | 'local',
       workOrderIds: number[],
-      opts?: { local_window_hours?: number }
+      opts?: { local_window_hours?: number; strategy?: string }
     ) => {
       if (!canScheduleUpdate || workOrderIds.length === 0) return false;
       setAutoRescheduleLoading(true);
@@ -1632,30 +1804,9 @@ const SchedulingPage: React.FC = () => {
           scope,
           plan_date: filterPlanDate,
           local_window_hours: opts?.local_window_hours,
+          strategy: opts?.strategy,
         });
-        const proposal = convertEngineProposalToAiProposal(res.proposal);
-        if ((res.proposal.unfreezed?.length ?? 0) > 0) {
-          refreshGantt();
-        }
-        if (proposal.warnings.length > 0) {
-          messageApi.info(proposal.warnings.slice(0, 3).join('；'));
-        }
-        if (proposal.confidenceNotes) {
-          messageApi.info(proposal.confidenceNotes.slice(0, 200));
-        }
-        return applySchedulingAiProposal({
-          proposal,
-          draftWoUpdatesRef,
-          draftOpUpdatesRef,
-          draftStationUpdatesRef,
-          mutateGanttWorkOrders,
-          pushUndoSnapshot,
-          syncDraftPendingCount,
-          setDraftMode,
-          resourceMode: schedulingConstraints.resource_mode,
-          message: messageApi,
-          t,
-        });
+        return applyEngineProposalPayloadToDraft(res.proposal);
       } catch (e: any) {
         messageApi.error(e?.message || t('app.kuaizhizao.scheduling.msg.autoRescheduleFailed'));
         return false;
@@ -1664,17 +1815,10 @@ const SchedulingPage: React.FC = () => {
       }
     },
     [
+      applyEngineProposalPayloadToDraft,
       canScheduleUpdate,
-      draftOpUpdatesRef,
-      draftStationUpdatesRef,
-      draftWoUpdatesRef,
       filterPlanDate,
       messageApi,
-      mutateGanttWorkOrders,
-      pushUndoSnapshot,
-      refreshGantt,
-      schedulingConstraints.resource_mode,
-      syncDraftPendingCount,
       t,
     ]
   );
@@ -1735,6 +1879,11 @@ const SchedulingPage: React.FC = () => {
     const targetIds = [...allowedIds, ...warnIds];
     if (targetIds.length === 0) return;
 
+    const openWizard = () => {
+      setRescheduleWizardIds(targetIds);
+      setRescheduleWizardOpen(true);
+    };
+
     const materialDescription = buildMaterialGateConfirmDescription(
       warnIds.length,
       blockedIds.length,
@@ -1746,16 +1895,15 @@ const SchedulingPage: React.FC = () => {
         content: materialDescription,
         okText: t('app.kuaizhizao.scheduling.common.confirm'),
         cancelText: t('common.cancel'),
-        onOk: async () => {
-          await applyEngineProposalToDraft('selected', targetIds);
+        onOk: () => {
+          openWizard();
         },
       });
       return;
     }
 
-    await applyEngineProposalToDraft('selected', targetIds);
+    openWizard();
   }, [
-    applyEngineProposalToDraft,
     boardScan,
     guardEngineRescheduleGaps,
     messageApi,
@@ -1818,7 +1966,25 @@ const SchedulingPage: React.FC = () => {
             assigned_production_line_id: Number(row.assigned_station_id),
           }));
         if (lineUpdates.length > 0) {
-          await workOrderApi.batchUpdateOperationProductionLines(lineUpdates);
+          const lineResult = await workOrderApi.batchUpdateOperationProductionLines(lineUpdates);
+          const lineLabel = t('app.kuaizhizao.scheduling.batch.label.operationProductionLines');
+          ensureBatchUpdatesPersisted(
+            {
+              updated: lineResult.updated,
+              skipped_frozen: lineResult.skipped_frozen,
+              skipped_freeze_window: [],
+              failed: lineResult.failed,
+            },
+            lineUpdates.length,
+            lineLabel,
+            t
+          );
+          reportBatchUpdateResult(messageApi, lineLabel, {
+            updated: lineResult.updated,
+            skipped_frozen: lineResult.skipped_frozen,
+            skipped_freeze_window: [],
+            failed: lineResult.failed,
+          }, t);
         }
       } else {
         const items = missingSettingsRows.map((row) => {
@@ -1841,6 +2007,7 @@ const SchedulingPage: React.FC = () => {
       }
       messageApi.success(t('app.kuaizhizao.scheduling.msg.missingBackfillSuccess'));
       setMissingSettingsModalOpen(false);
+      setMissingSettingsProductByWo(new Map());
       refreshGantt();
       refreshBoardScan();
       const continueIds = pendingAutoRescheduleIds;
@@ -1999,11 +2166,18 @@ const SchedulingPage: React.FC = () => {
           item.id === scheduledWo.id ? mergeApiWorkOrderWithScheduled(item, scheduledWo) : item
         );
         mutateGanttWorkOrders(merged);
-      } catch {
-        // 保留本地已合并的排产结果
+      } catch (e: unknown) {
+        // 本地已合并结果仍保留；刷新失败须可见，禁止静默丢错
+        const detail =
+          e && typeof e === 'object' && 'message' in e
+            ? String((e as { message?: unknown }).message || '')
+            : '';
+        messageApi.warning(
+          detail || t('app.kuaizhizao.scheduling.msg.ganttRefreshFailedKeepLocal')
+        );
       }
     },
-    [buildWorkOrderParams, filterWorkOrderIds, mutateGanttWorkOrders]
+    [buildWorkOrderParams, filterWorkOrderIds, messageApi, mutateGanttWorkOrders, t]
   );
 
   const completeDropWorkOrderToBoard = useCallback(
@@ -2017,6 +2191,10 @@ const SchedulingPage: React.FC = () => {
         const lineId = Number(options.productionLineId);
         if (linesMissingTakt.includes(lineId)) {
           throw new Error(t('app.kuaizhizao.scheduling.prep.missingTaktCapacity'));
+        }
+        const productId = Number(wo.product_id || 0);
+        if (!lineAcceptsProduct(lineId, productId)) {
+          throw new Error(t('app.kuaizhizao.scheduling.msg.lineProductNotAllowed'));
         }
         const lineName = workstationResources.find((r) => r.id === lineId)?.name;
         workingWo = stampProductionLineOnWorkOrder(wo, lineId, lineName);
@@ -2115,6 +2293,7 @@ const SchedulingPage: React.FC = () => {
     [
       dailyCapacityByLineId,
       ganttWorkOrders,
+      lineAcceptsProduct,
       lineCapacitiesError,
       linesMissingTakt,
       messageApi,
@@ -2187,15 +2366,25 @@ const SchedulingPage: React.FC = () => {
         messageApi.error(t('app.kuaizhizao.scheduling.prep.missingTaktCapacity'));
         return;
       }
-      // 行业包产线模式：拖到某条产线泳道则直接盖产线；仅一条已配节拍的产线时也可默认该线
-      const configuredLineIds = workstationResources
-        .map((l) => l.id)
-        .filter((id) => !linesMissingTakt.includes(id));
+      const woProductId = Number(wo.product_id || 0);
+      if (
+        isLineMode &&
+        dropLineId != null &&
+        dropLineId > 0 &&
+        !lineAcceptsProduct(dropLineId, woProductId)
+      ) {
+        messageApi.error(t('app.kuaizhizao.scheduling.msg.lineProductNotAllowed'));
+        return;
+      }
+      // 行业包产线模式：拖到某条产线泳道则直接盖产线；仅一条兼容且已配节拍的产线时可默认
+      const eligibleLineIds = isLineMode
+        ? eligibleConfiguredLineIdsForProduct(woProductId)
+        : workstationResources.map((l) => l.id).filter((id) => !linesMissingTakt.includes(id));
       const autoLineId =
         dropLineId && dropLineId > 0
           ? dropLineId
-          : isLineMode && configuredLineIds.length === 1
-            ? configuredLineIds[0]
+          : isLineMode && eligibleLineIds.length === 1
+            ? eligibleLineIds[0]
             : null;
 
       const alreadyOnBoard = isWorkOrderScheduledOnBoard(wo);
@@ -2247,8 +2436,10 @@ const SchedulingPage: React.FC = () => {
       boardScan,
       canScheduleUpdate,
       completeDropWorkOrderToBoard,
+      eligibleConfiguredLineIdsForProduct,
       ganttTaskLevel,
       ganttWorkOrders,
+      lineAcceptsProduct,
       lineCapacitiesError,
       linesMissingTakt,
       messageApi,
@@ -2806,11 +2997,7 @@ const SchedulingPage: React.FC = () => {
     },
     onScrollToToday: () => setScrollToTodayToken((n) => n + 1),
     onAutoReschedule: handleAutoReschedule,
-    autoRescheduleConfirm: {
-      title: t('app.kuaizhizao.scheduling.msg.autoRescheduleTitle'),
-      description: t('app.kuaizhizao.scheduling.msg.autoRescheduleConfirm', { count: schedulingActionCount }),
-      okText: schedulingConfirmOkText,
-    },
+    onOpenDueEstimate: () => setDueEstimateOpen(true),
     onLocalReschedule: handleLocalReschedule,
     localRescheduleConfirm: {
       title: t('app.kuaizhizao.scheduling.msg.localRescheduleTitle'),
@@ -2872,7 +3059,10 @@ const SchedulingPage: React.FC = () => {
           style={{ marginBottom: 12 }}
           title={
             <span>
-              {t('app.kuaizhizao.scheduling.msg.lineCapacityLoadFailed')}{' '}
+              {String((lineCapacitiesError as { message?: string })?.message || '') ===
+              'LINE_PRODUCT_IDS_MISSING'
+                ? t('app.kuaizhizao.scheduling.msg.lineProductIdsMissing')
+                : t('app.kuaizhizao.scheduling.msg.lineCapacityLoadFailed')}{' '}
               <Link to="/apps/ind-relay/line-capacity">
                 {t('app.kuaizhizao.scheduling.prep.gotoLineCapacity')}
               </Link>
@@ -2944,6 +3134,14 @@ const SchedulingPage: React.FC = () => {
                         }
                       : null
                   }
+                />
+              ) : boardMainView === 'alerts' ? (
+                <SchedulingAlertsPanel
+                  boardScan={boardScan}
+                  onOpenWorkOrder={(workOrderId) => {
+                    setSelectedWorkOrderIds([workOrderId]);
+                    setBoardMainView('gantt');
+                  }}
                 />
               ) : boardMainView === 'cardView' ? (
                 <SchedulingCardBoard
@@ -3139,6 +3337,11 @@ const SchedulingPage: React.FC = () => {
         molds={schedulingMolds}
         resourceMode={schedulingConstraints.resource_mode}
         linesMissingTakt={linesMissingTakt}
+        eligibleProductionLineIds={
+          schedulingConstraints.resource_mode === 'production_line'
+            ? eligibleConfiguredLineIdsForProduct(Number(prepModalWorkOrder?.product_id || 0))
+            : undefined
+        }
         taktSecondsByLineId={taktSecondsByLineId}
         loading={prepModalSaving || prepModalLoading}
         onCancel={() => {
@@ -3157,6 +3360,7 @@ const SchedulingPage: React.FC = () => {
         width={960}
         onCancel={() => {
           setMissingSettingsModalOpen(false);
+          setMissingSettingsProductByWo(new Map());
           setPendingAutoRescheduleIds(null);
         }}
         footer={[
@@ -3164,6 +3368,7 @@ const SchedulingPage: React.FC = () => {
             key="cancel"
             onClick={() => {
               setMissingSettingsModalOpen(false);
+              setMissingSettingsProductByWo(new Map());
               setPendingAutoRescheduleIds(null);
             }}
           >
@@ -3236,28 +3441,39 @@ const SchedulingPage: React.FC = () => {
                         return t('app.kuaizhizao.scheduling.msg.missingCapacityGoConfig');
                       }
                       if (!row.needStation) return '—';
-                      // 产线模式：候选即主数据产线（workstationResources 已切换），禁止按工位工作中心过滤
-                      const candidates = workstationResources.filter(
-                        (s) => !linesMissingTakt.includes(s.id)
-                      );
+                      // 产线模式：候选 = 已配节拍 ∩ 绑定含本工单自制件
+                      const productId =
+                        productIdByWorkOrderId.get(row.work_order_id) ||
+                        missingSettingsProductByWo.get(row.work_order_id) ||
+                        0;
+                      const eligibleIds = new Set(eligibleConfiguredLineIdsForProduct(productId));
+                      const candidates = workstationResources.filter((s) => eligibleIds.has(s.id));
                       return (
                         <Select
                           style={{ width: '100%' }}
                           allowClear
+                          placeholder={
+                            candidates.length === 0
+                              ? t('app.kuaizhizao.scheduling.msg.lineProductNoEligible')
+                              : undefined
+                          }
                           options={candidates.map((s) => ({
                             value: s.id,
                             label: s.code ? `${s.code} ${s.name}` : s.name,
                           }))}
                           value={row.assigned_station_id ?? undefined}
-                          onChange={(v) =>
+                          onChange={(v) => {
+                            const nextId = v == null ? null : Number(v);
                             setMissingSettingsRows((prev) =>
-                              prev.map((r) =>
-                                r.operation_id === row.operation_id
-                                  ? { ...r, assigned_station_id: v == null ? null : Number(v) }
-                                  : r
-                              )
-                            )
-                          }
+                              prev.map((r) => {
+                                // 产线模式整单共用产线：改一行同步同工单需补齐的其它工序
+                                if (r.work_order_id === row.work_order_id && r.needStation) {
+                                  return { ...r, assigned_station_id: nextId };
+                                }
+                                return r;
+                              })
+                            );
+                          }}
                         />
                       );
                     },
@@ -3570,6 +3786,28 @@ const SchedulingPage: React.FC = () => {
           </Space>
         </div>
       </Modal>
+
+      <SchedulingRescheduleWizardModal
+        open={rescheduleWizardOpen}
+        workOrderIds={rescheduleWizardIds}
+        planDate={filterPlanDate}
+        scope="selected"
+        onCancel={() => setRescheduleWizardOpen(false)}
+        onApply={async (proposal) => {
+          setAutoRescheduleLoading(true);
+          try {
+            return await applyEngineProposalPayloadToDraft(proposal);
+          } finally {
+            setAutoRescheduleLoading(false);
+          }
+        }}
+      />
+
+      <SchedulingDueEstimateDrawer
+        open={dueEstimateOpen}
+        workOrderIds={selectedWorkOrderIds.slice(0, 100)}
+        onClose={() => setDueEstimateOpen(false)}
+      />
 
       <SchedulingPinManagerModal
         open={pinManagerOpen}

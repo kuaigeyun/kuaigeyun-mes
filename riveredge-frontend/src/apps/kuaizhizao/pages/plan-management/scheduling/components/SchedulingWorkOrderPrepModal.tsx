@@ -57,6 +57,8 @@ interface SchedulingWorkOrderPrepModalProps {
   resourceMode?: 'workstation' | 'production_line';
   /** 产线模式：缺少节拍/日产能配置的产线 ID */
   linesMissingTakt?: number[];
+  /** 产线模式：已配节拍 ∩ 绑定含本工单自制件的产线 ID */
+  eligibleProductionLineIds?: number[];
   /** 产线模式：节拍秒，用于自动推算工序时长 */
   taktSecondsByLineId?: Map<number, number>;
   lineCapacityPath?: string;
@@ -124,6 +126,7 @@ const SchedulingWorkOrderPrepModal: React.FC<SchedulingWorkOrderPrepModalProps> 
   molds = [],
   resourceMode = 'workstation',
   linesMissingTakt = [],
+  eligibleProductionLineIds,
   taktSecondsByLineId,
   lineCapacityPath = '/apps/ind-relay/line-capacity',
   loading = false,
@@ -131,6 +134,21 @@ const SchedulingWorkOrderPrepModal: React.FC<SchedulingWorkOrderPrepModalProps> 
   onSubmit,
 }) => {
   const isProductionLineMode = resourceMode === 'production_line';
+  const eligibleLineIdSet = useMemo(() => {
+    if (!isProductionLineMode) return null;
+    // 未传入时仍按节拍缺口过滤，避免误显无节拍产线
+    if (eligibleProductionLineIds != null) {
+      return new Set(eligibleProductionLineIds.filter((id) => id > 0));
+    }
+    return new Set(
+      workstations.map((line) => line.id).filter((id) => id > 0 && !linesMissingTakt.includes(id))
+    );
+  }, [
+    eligibleProductionLineIds,
+    isProductionLineMode,
+    linesMissingTakt,
+    workstations,
+  ]);
   const workOrderQty = Number(workOrder?.quantity ?? 0);
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
@@ -192,11 +210,18 @@ const SchedulingWorkOrderPrepModal: React.FC<SchedulingWorkOrderPrepModalProps> 
             : t('app.kuaizhizao.scheduling.prep.missingHourlyRate')
         );
         setRateWarnings(labels);
-      } catch {
+      } catch (e: unknown) {
         setRateWarnings([]);
+        const detail =
+          e && typeof e === 'object' && 'message' in e
+            ? String((e as { message?: unknown }).message || '')
+            : '';
+        messageApi.warning(
+          detail || t('app.kuaizhizao.scheduling.prep.rateCoverageLoadFailed')
+        );
       }
     },
-    [t, workOrder]
+    [messageApi, t, workOrder]
   );
 
   const initialValues = useMemo(() => {
@@ -417,6 +442,14 @@ const SchedulingWorkOrderPrepModal: React.FC<SchedulingWorkOrderPrepModalProps> 
         messageApi.error(t('app.kuaizhizao.scheduling.prep.missingTaktCapacity'));
         return;
       }
+      if (
+        isProductionLineMode &&
+        eligibleLineIdSet != null &&
+        !eligibleLineIdSet.has(stationId)
+      ) {
+        messageApi.error(t('app.kuaizhizao.scheduling.msg.lineProductNotAllowed'));
+        return;
+      }
       operationStations.push({
         operation_id: op.operationId,
         assigned_station_id: stationId,
@@ -593,10 +626,12 @@ const SchedulingWorkOrderPrepModal: React.FC<SchedulingWorkOrderPrepModalProps> 
             </div>
             {sortedOperations.map((op, index) => {
               const stationOptions = isProductionLineMode
-                ? workstations.map((line) => ({
-                    value: line.id,
-                    label: line.code ? `${line.code} ${line.name}` : line.name,
-                  }))
+                ? workstations
+                    .filter((line) => eligibleLineIdSet == null || eligibleLineIdSet.has(line.id))
+                    .map((line) => ({
+                      value: line.id,
+                      label: line.code ? `${line.code} ${line.name}` : line.name,
+                    }))
                 : stationOptionsForOperation(op, workstations, workCenters);
               return (
                 <div key={op.operationId} className="scheduling-prep-station-grid__row">
@@ -630,7 +665,7 @@ const SchedulingWorkOrderPrepModal: React.FC<SchedulingWorkOrderPrepModalProps> 
                             )
                           : t(
                               isProductionLineMode
-                                ? 'app.kuaizhizao.scheduling.prep.noProductionLinesAvailable'
+                                ? 'app.kuaizhizao.scheduling.msg.lineProductNoEligible'
                                 : 'app.kuaizhizao.scheduling.prep.noStationsAvailable'
                             ),
                       disabled: stationOptions.length === 0 || loading,

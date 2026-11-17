@@ -484,6 +484,42 @@ export default defineConfig({
         });
       },
     },
+    /**
+     * SPA 文档请求 vs 源码模块冲突：
+     * root=src 时，浏览器 F5 `/apps/ind-relay` 会命中真实文件 `apps/ind-relay/index.tsx`，
+     * Vite 返回 JS 正文而非 index.html（用户看到 createHotContext 源码）。
+     * 仅对 document / text/html 导航改写到 /，模块 import（Sec-Fetch-Dest=script）不动。
+     */
+    {
+      name: 'spa-apps-html-fallback',
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          const url = req.url || '';
+          const pathname = url.split('?')[0] || '';
+          if (!pathname.startsWith('/apps/')) {
+            next();
+            return;
+          }
+          // 带扩展名的是模块/静态资源，留给 Vite
+          if (/\.[a-zA-Z0-9]+$/.test(pathname)) {
+            next();
+            return;
+          }
+          const dest = String(req.headers['sec-fetch-dest'] || '');
+          const accept = String(req.headers.accept || '');
+          const isDocument =
+            dest === 'document' ||
+            (dest !== 'script' && dest !== 'empty' && accept.includes('text/html'));
+          if (!isDocument) {
+            next();
+            return;
+          }
+          const qs = url.includes('?') ? url.slice(url.indexOf('?')) : '';
+          req.url = `/${qs}`;
+          next();
+        });
+      },
+    },
     // React 插件 - 优化 Fast Refresh 和 HMR
     react({
       // 包含所有 React 文件进行 HMR

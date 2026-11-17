@@ -135,7 +135,16 @@ export interface SyncFromSourceConfig {
   requiredTargets: string[];
   /** 匹配键目标字段；BOM 等可为派生键（如 line_key），不必出现在 requiredTargets */
   matchKeyField?: string;
-  validateMapping?: (targetToSource: Record<string, string>, t: TFunction) => string | null;
+  /** 可选第三参：当前 API 连接器/path/code，供业务页按产品族做差异校验（如苍穹库位） */
+  validateMapping?: (
+    targetToSource: Record<string, string>,
+    t: TFunction,
+    ctx?: {
+      connectionType?: string | null;
+      apiPath?: string | null;
+      apiCode?: string | null;
+    },
+  ) => string | null;
   /** 保存/回填前清理错误映射（如把苍穹 warehouse 内码当成本地仓库ID） */
   sanitizeMapping?: (targetToSource: Record<string, string>) => Record<string, string>;
   getBinding: () => Promise<SyncBinding>;
