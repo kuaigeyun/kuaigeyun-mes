@@ -715,28 +715,16 @@ async def _material_tree_root_queryset(query):
     )
 
 
-def _material_orm_matches_keyword(material, keyword: str) -> bool:
+def _material_orm_matches_keyword(
+    material,
+    keyword: str,
+    *,
+    search_mode: str = "fuzzy",
+) -> bool:
     """判断物料行是否匹配列表关键词（含 SKU 子编码 code）。"""
-    kw = keyword.strip().lower()
-    if not kw:
-        return True
-    for val in (
-        material.main_code,
-        material.name,
-        material.specification,
-        getattr(material, "code", None),
-    ):
-        if val and kw in str(val).lower():
-            return True
-    attrs = getattr(material, "variant_attributes", None)
-    if attrs:
-        try:
-            attrs_text = json.dumps(attrs, ensure_ascii=False).lower()
-            if kw in attrs_text:
-                return True
-        except (TypeError, ValueError):
-            pass
-    return False
+    from apps.master_data.services.material_code_search_mode import material_row_matches_keyword
+
+    return material_row_matches_keyword(material, keyword, search_mode)  # type: ignore[arg-type]
 
 
 def _partner_id_from_code_mapping_payload(payload: Dict[str, Any], *keys: str) -> Optional[int]:
@@ -2431,6 +2419,7 @@ class MaterialService:
         limit: int,
         db_sort: str,
         desc: bool,
+        search_mode: str = "fuzzy",
     ) -> MaterialListResponse:
         """
         树形列表：分页主行（variant_attributes 为空），属性 SKU 挂到 children。
@@ -2489,7 +2478,9 @@ class MaterialService:
             )
             for child in children:
                 if keyword_norm and child.main_code not in root_matched_codes:
-                    if not _material_orm_matches_keyword(child, keyword_norm):
+                    if not _material_orm_matches_keyword(
+                        child, keyword_norm, search_mode=search_mode
+                    ):
                         continue
                 children_by_main[child.main_code].append(child)
 
@@ -2628,27 +2619,20 @@ class MaterialService:
         if base_unit is not None:
             query = query.filter(base_unit=base_unit)
 
+        from infra.services.business_config_service import BusinessConfigService
+
+        search_mode = await BusinessConfigService().get_material_code_search_mode(tenant_id)
+
         # 添加搜索条件（支持主编码和部门编码搜索）
         if keyword:
-            # 主编码、名称、规格；部门编码见下方别名表
-            main_code_query = (
-                Q(main_code__icontains=keyword)
-                | Q(name__icontains=keyword)
-                | Q(specification__icontains=keyword)
-                | Q(code__icontains=keyword)
-            )
-            # 如果有关键词，也尝试通过部门编码搜索
-            code_aliases = await MaterialCodeAlias.filter(
+            from apps.master_data.services.material_code_search_mode import apply_material_keyword_filter
+
+            query = await apply_material_keyword_filter(
+                query,
                 tenant_id=tenant_id,
-                code__icontains=keyword,
-                deleted_at__isnull=True
-            ).values_list("material_id", flat=True)
-            
-            if code_aliases:
-                # 如果找到部门编码匹配，添加到查询条件
-                query = query.filter(main_code_query | Q(id__in=code_aliases))
-            else:
-                query = query.filter(main_code_query)
+                keyword=keyword,
+                mode=search_mode,  # type: ignore[arg-type]
+            )
 
         if code:
             # 首先尝试通过主编码匹配
@@ -2659,8 +2643,9 @@ class MaterialService:
             if material_by_code:
                 # 如果找到物料，只返回该物料
                 query = query.filter(id=material_by_code.id)
+            elif search_mode == "prefix":
+                query = query.filter(main_code__istartswith=code)
             else:
-                # 如果未找到，尝试模糊匹配主编码
                 query = query.filter(main_code__icontains=code)
 
         if name:
@@ -2733,6 +2718,7 @@ class MaterialService:
                 limit=limit,
                 db_sort=db_sort,
                 desc=desc,
+                search_mode=search_mode,
             )
 
         # 获取总数

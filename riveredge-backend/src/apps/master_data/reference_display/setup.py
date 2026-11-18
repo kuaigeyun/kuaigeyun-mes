@@ -296,6 +296,8 @@ async def _material_ids_matching_partner_alias_keyword(
     tenant_id: int,
     keyword: str | None,
     extra: dict[str, Any] | None,
+    *,
+    search_mode: str = "fuzzy",
 ) -> list[int]:
     """客户/供应商编号映射：按伙伴料号、品名反查物料 id。"""
     text = (keyword or "").strip()
@@ -333,7 +335,10 @@ async def _material_ids_matching_partner_alias_keyword(
             return []
     else:
         alias_q = alias_q.filter(code_type__in=["CUSTOMER", "SUPPLIER"])
-    alias_q = apply_keyword_icontains(alias_q, text, ("code", "name"))
+    if search_mode == "prefix":
+        alias_q = alias_q.filter(code__istartswith=text)
+    else:
+        alias_q = apply_keyword_icontains(alias_q, text, ("code", "name"))
     raw_ids = await alias_q.values_list("material_id", flat=True)
     return sorted({int(i) for i in raw_ids if i is not None and int(i) > 0})
 
@@ -369,16 +374,21 @@ class _MaterialDisplayProvider:
             source_type = extra.get("source_type") or extra.get("sourceType")
             if source_type:
                 query = query.filter(source_type=str(source_type))
-        rows, total = await page_queryset_by_keyword(
+        from apps.master_data.services.material_code_search_mode import page_materials_by_keyword
+        from infra.services.business_config_service import BusinessConfigService
+
+        search_mode = await BusinessConfigService().get_material_code_search_mode(tenant_id)
+        rows, total = await page_materials_by_keyword(
             query,
+            tenant_id=tenant_id,
             keyword=keyword,
-            fields=("code", "main_code", "name", "specification", "model"),
+            mode=search_mode,  # type: ignore[arg-type]
             page=page,
             page_size=page_size,
             order_by=("main_code", "code"),
         )
         alias_material_ids = await _material_ids_matching_partner_alias_keyword(
-            tenant_id, keyword, extra
+            tenant_id, keyword, extra, search_mode=search_mode
         )
         if alias_material_ids:
             seen = {int(r.id) for r in rows}

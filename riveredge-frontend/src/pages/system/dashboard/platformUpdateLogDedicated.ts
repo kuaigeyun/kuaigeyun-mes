@@ -102,6 +102,27 @@ export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.haoligo-finance-payment-invoice-exclusive-r01.description',
   },
   {
+    id: 'haoligo-payroll-money-cell-blur-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-payroll-money-cell-blur-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-money-cell-blur-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-line-save-no-full-reload-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-line-save-no-full-reload-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-line-save-no-full-reload-r01.description',
+  },
+  {
     id: 'haoligo-payroll-ot-hourly-div8-r01',
     date: '2026-11-14',
     type: 'fix',
@@ -110,6 +131,16 @@ export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.haoligo-payroll-ot-hourly-div8-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.haoligo-payroll-ot-hourly-div8-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-frontline-subtotal-edit-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-payroll-frontline-subtotal-edit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-frontline-subtotal-edit-r01.description',
   },
   {
     id: 'haoligo-payroll-frontline-import-subtotal-guard-r01',

@@ -2631,6 +2631,10 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.master-data-material-code-search-mode-r01.title':
+    '物料编码搜索支持前缀模式',
+  'pages.dashboard.updateLog.entries.master-data-material-code-search-mode-r01.description':
+    '配置中心主数据可切换「模糊/前缀」。前缀模式下列表与物料下拉的关键词只按编码从头匹配，不再用名称或规格命中。',
   'pages.dashboard.updateLog.entries.kingdee-production-picking-picker-operator-r01.title':
     '生产领料推送金蝶领用人跟单据领用人',
   'pages.dashboard.updateLog.entries.kingdee-production-picking-picker-operator-r01.description':
@@ -10076,6 +10080,18 @@ export default {
   'app.haoligo.payroll.createLabor': '新建劳务工工资结算',
   'app.haoligo.payroll.createTemp': '新建临时工工资结算',
   'app.haoligo.reward.createButton': '新建奖励绩效登记',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-money-cell-blur-r01.title':
+    '工资明细失焦不再闪数字',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-money-cell-blur-r01.description':
+    '结算明细金额格改为本地草稿后失焦提交，保存时不再用父级受控值连刷，避免输入完成后数字像又被重输一遍。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-line-save-no-full-reload-r01.title':
+    '工资明细保存不再整表重载',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-line-save-no-full-reload-r01.description':
+    '单元格失焦保存后仅用行更新接口结果合并当前行并重算头表合计与低于最低工资提示，不再整单拉取导致大表 loading 闪烁。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-frontline-subtotal-edit-r01.title':
+    '一线工资结算小计可手输保存',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-frontline-subtotal-edit-r01.description':
+    '修复一线分单行内改应发小计后被自动加总覆盖的问题，保存后按小计反推加班工资。',
   'pages.dashboard.updateLog.entries.haoligo-payroll-frontline-import-subtotal-guard-r01.title':
     '一线工资结算导入小计误用模板有明确提示',
   'pages.dashboard.updateLog.entries.haoligo-payroll-frontline-import-subtotal-guard-r01.description':
@@ -32592,6 +32608,12 @@ export default {
     '允许单据内快速新增物料',
   'pages.system.configCenter.param.master_data_allow_material_quick_create_desc':
     '开启后，销售订单等单据的物料下拉底部显示「快速新增物料」。关闭后仅能在物料管理中建档，避免业务人员随意建料。默认开启。',
+  'pages.system.configCenter.param.master_data_material_code_search_mode': '物料编码搜索模式',
+  'pages.system.configCenter.param.master_data_material_code_search_mode_desc':
+    '物料管理列表与物料下拉的关键词搜索方式。前缀模式仅按物料编码从头匹配，名称与规格不参与关键词命中。',
+  'pages.system.configCenter.param.master_data_material_code_search_mode_opt_fuzzy': '模糊（包含）',
+  'pages.system.configCenter.param.master_data_material_code_search_mode_opt_prefix':
+    '前缀（从头）',
   'pages.system.configCenter.param.master_data_drawing_max_upload_size_mb': '图纸主文件上传大小',
   'pages.system.configCenter.param.master_data_drawing_max_upload_size_mb_desc':
     '新建、编辑与批量上传图纸时，主文件与附加页单文件大小上限（MB）；默认 200 MB，不超过平台文件服务硬上限 200 MB。',

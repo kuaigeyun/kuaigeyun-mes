@@ -3116,11 +3116,20 @@ class ReportService:
         cls,
         rows: List[Dict[str, Any]],
         keyword: Optional[str],
+        *,
+        material_code_search_mode: str = "fuzzy",
     ) -> List[Dict[str, Any]]:
         raw = str(keyword or "").strip()
         if not raw:
             return rows
         k = raw.lower()
+        if material_code_search_mode == "prefix":
+            return [
+                row
+                for row in rows
+                if str(row.get("material_code") or "").lower().startswith(k)
+            ]
+
         pinyin = is_pinyin_keyword(raw)
         fields = (
             "material_code",
@@ -3152,6 +3161,7 @@ class ReportService:
         status_filter: Optional[str] = None,
         aging_bucket: Optional[str] = None,
         keyword: Optional[str] = None,
+        material_code_search_mode: str = "fuzzy",
     ) -> List[Dict[str, Any]]:
         out = rows
         if not include_zero_stock:
@@ -3188,7 +3198,11 @@ class ReportService:
                     filtered.append(r)
             out = filtered
         if keyword:
-            out = ReportService._filter_inventory_rows_by_keyword(out, keyword)
+            out = ReportService._filter_inventory_rows_by_keyword(
+                out,
+                keyword,
+                material_code_search_mode=material_code_search_mode,
+            )
         return out
 
     @staticmethod
@@ -3228,12 +3242,18 @@ class ReportService:
             include_expired=include_expired,
         )
         await self._enrich_inventory_balance_material_fields(tenant_id, rows)
+        from infra.services.business_config_service import BusinessConfigService
+
+        material_code_search_mode = await BusinessConfigService().get_material_code_search_mode(
+            tenant_id
+        )
         rows = self._apply_inventory_filters(
             rows,
             include_zero_stock=include_zero_stock,
             status_filter=status_filter,
             aging_bucket=aging_bucket,
             keyword=keyword,
+            material_code_search_mode=material_code_search_mode,
         )
         # 先 finalize 再排序：对外仅有 primary_quantity，无 legacy quantity
         rows = await self._finalize_inventory_api_rows(tenant_id, rows)
@@ -3270,12 +3290,18 @@ class ReportService:
             include_expired=include_expired,
         )
         await self._enrich_inventory_balance_material_fields(tenant_id, rows)
+        from infra.services.business_config_service import BusinessConfigService
+
+        material_code_search_mode = await BusinessConfigService().get_material_code_search_mode(
+            tenant_id
+        )
         rows = self._apply_inventory_filters(
             rows,
             include_zero_stock=include_zero_stock,
             status_filter=status_filter,
             aging_bucket=aging_bucket,
             keyword=keyword,
+            material_code_search_mode=material_code_search_mode,
         )
         return {
             "summary": self._build_inventory_items_summary(rows),
@@ -3302,7 +3328,14 @@ class ReportService:
             include_zero_stock=include_zero_stock,
         )
         await self._enrich_inventory_balance_material_fields(tenant_id, rows)
-        rows = self._filter_inventory_rows_by_keyword(rows, keyword)
+        from infra.services.business_config_service import BusinessConfigService
+
+        material_code_search_mode = await BusinessConfigService().get_material_code_search_mode(
+            tenant_id
+        )
+        rows = self._filter_inventory_rows_by_keyword(
+            rows, keyword, material_code_search_mode=material_code_search_mode
+        )
         grouped: Dict[tuple, Dict[str, Any]] = {}
         for it in rows:
             warehouse_name = self._normalize_warehouse_display_name(it.get("warehouse_name"))

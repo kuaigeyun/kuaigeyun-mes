@@ -23,6 +23,7 @@ import {
   formatMaterialSelectLabel,
 } from './materialSelectOption';
 import { useMaterialQuickCreateAllowed } from '../../hooks/useMaterialQuickCreateAllowed';
+import { useMaterialCodeSearchMode } from '../../hooks/useMaterialCodeSearchMode';
 import { useResourcePermissions } from '../../hooks/useResourcePermissions';
 
 const MATERIAL_REFERENCE_RESOURCE = 'master-data:material';
@@ -225,7 +226,16 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
   const form = Form.useFormInstance();
   const [materialModalVisible, setMaterialModalVisible] = useState(false);
   const allowMaterialQuickCreate = useMaterialQuickCreateAllowed(true);
+  const materialCodeSearchMode = useMaterialCodeSearchMode();
   const { canCreate: canCreateMaterial } = useResourcePermissions(MATERIAL_REFERENCE_RESOURCE);
+
+  const defaultPlaceholder =
+    materialCodeSearchMode === 'prefix'
+      ? '请选择物料（按物料编码从头匹配）'
+      : '请选择物料（支持编号、名称、客户/供应商料号、拼音首字母）';
+  const effectivePlaceholder = placeholder === '请选择物料（支持编号、名称、客户/供应商料号、拼音首字母）'
+    ? defaultPlaceholder
+    : placeholder ?? defaultPlaceholder;
 
   const effectiveQuickCreate =
     allowMaterialQuickCreate && canCreateMaterial
@@ -747,7 +757,7 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
    */
   const dropdown = (
     <UniDropdown
-      placeholder={placeholder}
+      placeholder={effectivePlaceholder}
       allowClear
       showSearch
       loading={loading}

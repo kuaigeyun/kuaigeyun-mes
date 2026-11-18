@@ -88,6 +88,17 @@ export function isTrialRunModeEnabled(config: BusinessConfig | null | undefined)
  * 单据物料下拉是否允许「快速新增物料」。
  * 读取 parameters.master_data.allow_material_quick_create；缺省 true（保持历史行为）。
  */
+export type MaterialCodeSearchMode = 'fuzzy' | 'prefix';
+
+export function resolveMaterialCodeSearchMode(
+  config: BusinessConfig | null | undefined,
+): MaterialCodeSearchMode {
+  const raw = config?.parameters?.master_data?.material_code_search_mode;
+  if (raw === 'prefix' || raw === 'fuzzy') return raw;
+  const text = String(raw ?? '').trim().toLowerCase();
+  return text === 'prefix' ? 'prefix' : 'fuzzy';
+}
+
 export function isMaterialQuickCreateAllowed(
   config: BusinessConfig | null | undefined,
 ): boolean {

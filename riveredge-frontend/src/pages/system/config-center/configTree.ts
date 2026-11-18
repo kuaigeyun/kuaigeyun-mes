@@ -109,6 +109,27 @@ const MASTER_DATA_PARAMETER_CATEGORY: ConfigCategory = {
       sourcePath: 'parameters.master_data.allow_material_quick_create',
       type: 'boolean',
     },
+    {
+      key: 'master_data.material_code_search_mode',
+      nameKey: 'pages.system.configCenter.param.master_data_material_code_search_mode',
+      descriptionKey:
+        'pages.system.configCenter.param.master_data_material_code_search_mode_desc',
+      source: 'business_config',
+      sourcePath: 'parameters.master_data.material_code_search_mode',
+      type: 'select',
+      selectOptions: [
+        {
+          value: 'fuzzy',
+          labelKey:
+            'pages.system.configCenter.param.master_data_material_code_search_mode_opt_fuzzy',
+        },
+        {
+          value: 'prefix',
+          labelKey:
+            'pages.system.configCenter.param.master_data_material_code_search_mode_opt_prefix',
+        },
+      ],
+    },
   ],
 };
 
