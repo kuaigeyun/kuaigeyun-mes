@@ -2631,6 +2631,10 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.uni-material-select-search-highlight-r01.title':
+    '物料下拉候选项高亮搜索词',
+  'pages.dashboard.updateLog.entries.uni-material-select-search-highlight-r01.description':
+    '物料选择下拉在输入关键词后，候选项的编码、品名、规格与型号中匹配片段会高亮显示，不区分大小写。',
   'pages.dashboard.updateLog.entries.master-data-material-code-search-mode-r01.title':
     '物料编码搜索支持前缀模式',
   'pages.dashboard.updateLog.entries.master-data-material-code-search-mode-r01.description':
@@ -10080,6 +10084,10 @@ export default {
   'app.haoligo.payroll.createLabor': '新建劳务工工资结算',
   'app.haoligo.payroll.createTemp': '新建临时工工资结算',
   'app.haoligo.reward.createButton': '新建奖励绩效登记',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-line-save-dedicated-api-r01.title':
+    '工资结算行保存走定制接口',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-line-save-dedicated-api-r01.description':
+    '好力 GO 明细保存改为 PUT /apps/haoligo/payroll 行接口与 finalize 真源，不再依赖专业包 kuaioa update_line 补丁；前端 client 进定制 services/hr。',
   'pages.dashboard.updateLog.entries.haoligo-payroll-money-cell-blur-r01.title':
     '工资明细失焦不再闪数字',
   'pages.dashboard.updateLog.entries.haoligo-payroll-money-cell-blur-r01.description':

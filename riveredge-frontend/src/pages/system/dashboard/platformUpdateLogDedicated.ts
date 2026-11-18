@@ -102,6 +102,17 @@ export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.haoligo-finance-payment-invoice-exclusive-r01.description',
   },
   {
+    id: 'haoligo-payroll-line-save-dedicated-api-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-line-save-dedicated-api-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-line-save-dedicated-api-r01.description',
+  },
+  {
     id: 'haoligo-payroll-money-cell-blur-r01',
     date: '2026-11-19',
     type: 'fix',
