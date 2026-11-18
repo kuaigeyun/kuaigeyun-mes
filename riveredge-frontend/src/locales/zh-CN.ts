@@ -2629,6 +2629,10 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.freight-bill-item-order-id-form-r01.title':
+    '新建运费单明细保留货运单关联',
+  'pages.dashboard.updateLog.entries.freight-bill-item-order-id-form-r01.description':
+    '新建运费单取货运单后保存时报 freight_order_id 必填。根因是明细表未登记该隐藏字段，提交时被表单丢掉。现补齐 Form.Item 登记并校验明细必须带货运单后再提交。',
   'pages.dashboard.updateLog.entries.customer-return-visit-complete-r01.title':
     '客户回访补齐完成回访操作',
   'pages.dashboard.updateLog.entries.customer-return-visit-complete-r01.description':

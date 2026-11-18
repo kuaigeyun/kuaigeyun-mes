@@ -225,7 +225,7 @@ const FreightBillsPage: React.FC = () => {
   }) => {
     const { customData, standardValues } = extractCustomFormValues(values, formRef.current);
     const items = ((standardValues.items ?? values.items) as FreightBillFormItem[] | undefined ?? []).filter(
-      (item) => Number(item.amount) > 0,
+      (item) => Number(item.freight_order_id) > 0 && Number(item.amount) > 0,
     );
     if (!items.length) {
       messageApi.warning(t('app.kuaizhizao.logistics.message.billItemRequired'));
@@ -235,7 +235,7 @@ const FreightBillsPage: React.FC = () => {
       carrier_id: standardValues.carrier_id ?? values.carrier_id,
       remark: standardValues.remark ?? values.remark,
       items: items.map((item) => ({
-        freight_order_id: item.freight_order_id,
+        freight_order_id: Number(item.freight_order_id),
         fee_type: 'base',
         amount: item.amount,
       })),
@@ -430,9 +430,15 @@ const FreightBillsPage: React.FC = () => {
         width: 168,
         ellipsis: true,
         render: (_: unknown, __: unknown, index: number) => (
-          <Form.Item name={[index, 'freight_order_code']} noStyle>
-            <BillItemReadonlyText />
-          </Form.Item>
+          <>
+            {/* Form.List 只保留有 Form.Item 的字段；缺登记会导致提交丢掉 freight_order_id */}
+            <Form.Item name={[index, 'freight_order_id']} hidden>
+              <Input />
+            </Form.Item>
+            <Form.Item name={[index, 'freight_order_code']} noStyle>
+              <BillItemReadonlyText />
+            </Form.Item>
+          </>
         ),
       },
       {

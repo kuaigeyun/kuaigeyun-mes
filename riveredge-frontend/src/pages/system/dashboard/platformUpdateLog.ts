@@ -44,6 +44,15 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'freight-bill-item-order-id-form-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.freight-bill-item-order-id-form-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.freight-bill-item-order-id-form-r01.description',
+  },
+  {
     id: 'customer-return-visit-complete-r01',
     date: '2026-11-18',
     type: 'feature',
