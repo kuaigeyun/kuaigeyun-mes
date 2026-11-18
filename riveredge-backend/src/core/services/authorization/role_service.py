@@ -761,25 +761,10 @@ class RoleService:
             ).all()
             changed_permission_codes.extend([p.code for p in removed_permissions])
         
-        # 更新关联菜单可见性
+        # 权限删除时仅禁用已无对应权限的菜单；菜单启停真源是菜单管理，
+        # 不得因角色仍持有 permission_code 而批量把 is_active 改回 True。
         import asyncio
         from core.services.system.menu_service import MenuService
-
-        if permission_ids:
-            assigned_codes = [
-                p.code
-                for p in await Permission.filter(
-                    id__in=list(permission_ids),
-                    tenant_id=tenant_id,
-                    deleted_at__isnull=True,
-                ).all()
-                if p.code
-            ]
-            if assigned_codes:
-                await MenuService.activate_menus_for_permission_codes(
-                    tenant_id=tenant_id,
-                    permission_codes=assigned_codes,
-                )
 
         if changed_permission_codes:
             for permission_code in changed_permission_codes:

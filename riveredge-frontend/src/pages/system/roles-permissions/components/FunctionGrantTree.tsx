@@ -29,7 +29,10 @@ export function isActionBaseline(action: FunctionGrantAction): boolean {
 
 export function isActionGranted(action: FunctionGrantAction, granted: Set<string>): boolean {
   const codes = codesFromAction(action);
-  return codes.length > 0 && codes.every((c) => granted.has(c));
+  return (
+    codes.length > 0 &&
+    codes.every((c) => granted.has(String(c ?? '').trim().toLowerCase()))
+  );
 }
 
 export function collectCodesFromGrantTree(nodes: FunctionGrantMenuNode[]): string[] {

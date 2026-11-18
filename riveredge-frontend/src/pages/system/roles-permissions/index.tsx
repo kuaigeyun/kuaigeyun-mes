@@ -601,7 +601,13 @@ const RolesPermissionsPage: React.FC = () => {
   const [fieldFilterTarget, setFieldFilterTarget] = useState<string>('');
   const [fieldSearchKeyword, setFieldSearchKeyword] = useState('');
   const initializedExpandRef = useRef(false);
-  const grantedCodeSet = useMemo(() => new Set(grantedCodes), [grantedCodes]);
+  const grantedCodeSet = useMemo(
+    () =>
+      new Set(
+        grantedCodes.map((c) => String(c ?? '').trim().toLowerCase()).filter(Boolean),
+      ),
+    [grantedCodes],
+  );
   // 角色编辑 Modal 相关状态
   const [roleModalVisible, setRoleModalVisible] = useState(false);
   const [currentEditRole, setCurrentEditRole] = useState<Role | null>(null);
@@ -867,8 +873,12 @@ const RolesPermissionsPage: React.FC = () => {
    */
   const toggleGrantedCodes = useCallback((codes: string[], checked: boolean) => {
     setGrantedCodes((prev) => {
-      const next = new Set(prev);
-      codes.forEach((c) => {
+      const next = new Set(
+        [...prev].map((c) => String(c ?? '').trim().toLowerCase()).filter(Boolean),
+      );
+      codes.forEach((raw) => {
+        const c = String(raw ?? '').trim().toLowerCase();
+        if (!c) return;
         if (checked) next.add(c);
         else if (!isBaselinePermissionCode(c)) next.delete(c);
       });
@@ -2232,6 +2242,19 @@ const RolesPermissionsPage: React.FC = () => {
               )}
               {permissionLayer === 'field' && (
                 <Space orientation="vertical" style={{ width: '100%' }} size={12}>
+                  {hasUnsavedFunctionGrants ? (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      title={t('pages.system.roles.dataGrantUnsavedFunctionTitle', {
+                        defaultValue: '功能权限尚未保存',
+                      })}
+                      description={t('pages.system.roles.fieldGrantUnsavedFunctionDesc', {
+                        defaultValue:
+                          '字段显示方式仅按已保存的功能权限生效。请先在「功能权限」页签点击「保存权限」，再配置并保存字段权限。',
+                      })}
+                    />
+                  ) : null}
                   <div style={{ color: token.colorTextSecondary, fontSize: 12 }}>
                     {t('pages.system.roles.fieldGrantHint', {
                       defaultValue:

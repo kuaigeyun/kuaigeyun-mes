@@ -9154,8 +9154,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 try:
                     from apps.kuaizhizao.services.document_relation_new_service import DocumentRelationNewService
                     from apps.kuaizhizao.schemas.document_relation import DocumentRelationCreate
-                    from apps.kuaizhizao.models.sales_order import SalesOrder
 
+                    # SalesOrder 已在本函数前文 import；此处禁止再 import，否则整函数变局部变量触发 UnboundLocalError
                     so = await SalesOrder.get_or_none(tenant_id=tenant_id, id=sales_order_id, deleted_at__isnull=True)
                     if so:
                         rel_svc = DocumentRelationNewService()

@@ -2629,6 +2629,30 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.notify-warehouse-salesorder-unbound-r01.title':
+    '发货通知通知仓库不再报 SalesOrder 未绑定',
+  'pages.dashboard.updateLog.entries.notify-warehouse-salesorder-unbound-r01.description':
+    '通知仓库生成销售出库时报 cannot access local variable SalesOrder。根因是创建出库函数内对 SalesOrder 重复局部 import，触发 Python UnboundLocalError。现去掉后段重复 import，通知仓库可正常生成出库单。',
+  'pages.dashboard.updateLog.entries.quotation-gift-switch-giftable-r01.title':
+    '报价单赠品开关认物料可赠送',
+  'pages.dashboard.updateLog.entries.quotation-gift-switch-giftable-r01.description':
+    '物料已勾选可赠送时，报价明细赠品开关仍灰显。根因是选料引用回显未带出可赠送标记，编辑页也未把物料灌入行缓存。现引用回显带上该标记，编辑报价会加载行物料，已开启可赠送的物料可正常勾选赠品。',
+  'pages.dashboard.updateLog.entries.shipment-notice-notify-line-warehouse-r01.title':
+    '发货通知「通知仓库」改为明细行选仓选库位',
+  'pages.dashboard.updateLog.entries.shipment-notice-notify-line-warehouse-r01.description':
+    '通知仓库原先只在弹窗选单头出库仓，无法按物料分仓分库位。现对齐销售出库：明细行用统一仓库/库位下拉（可看库存），支持批量设仓，生成出库单时写入行仓与行库位。',
+  'pages.dashboard.updateLog.entries.role-field-scope-function-tree-r01.title':
+    '角色字段权限与功能权限矩阵同一套范围',
+  'pages.dashboard.updateLog.entries.role-field-scope-function-tree-r01.description':
+    '字段/数据权限可配置资源改为只认功能权限菜单树上已勾选的操作，与前端矩阵一致；不再把树上未出现的孤立权限码算进可配范围。字段页也提示须先保存功能权限。',
+  'pages.dashboard.updateLog.entries.menu-tenant-disabled-preserve-r01.title':
+    '菜单管理停用后不再被自动重新启用',
+  'pages.dashboard.updateLog.entries.menu-tenant-disabled-preserve-r01.description':
+    '此前在菜单管理停用采购入库等菜单后，保存角色权限或重新启用应用会整批把菜单打开。现菜单启停只认菜单管理；角色赋权不再强制启用，应用启用也保留租户已停用的菜单。',
+  'pages.dashboard.updateLog.entries.freight-bill-row-review-r01.title':
+    '运费单审核生效并补齐行内审核驳回',
+  'pages.dashboard.updateLog.entries.freight-bill-row-review-r01.description':
+    '运费单详情虽有审核按钮，但推应付误走轻财务专业包门禁导致审核失败；列表也缺审核/驳回。现改为宿主财务管理推应付，并在待审核行内与详情直出审核、驳回。',
   'pages.dashboard.updateLog.entries.freight-bill-item-order-id-form-r01.title':
     '新建运费单明细保留货运单关联',
   'pages.dashboard.updateLog.entries.freight-bill-item-order-id-form-r01.description':
@@ -15281,8 +15305,13 @@ export default {
   'app.kuaizhizao.logistics.message.billItemRequired': '请填写至少一条运费明细',
   'app.kuaizhizao.logistics.message.loadBillDetailFailed': '加载运费单详情失败',
   'app.kuaizhizao.logistics.message.submitBillSuccess': '提交成功',
+  'app.kuaizhizao.logistics.message.submitBillFailed': '提交失败',
+  'app.kuaizhizao.logistics.message.submitBillConfirm': '确认提交运费单 {{code}}？',
   'app.kuaizhizao.logistics.message.auditBillSuccess': '审核通过',
+  'app.kuaizhizao.logistics.message.auditBillFailed': '审核失败',
+  'app.kuaizhizao.logistics.message.auditBillConfirm': '确认审核通过运费单 {{code}}？审核通过后将生成应付单。',
   'app.kuaizhizao.logistics.message.rejectBillSuccess': '已驳回',
+  'app.kuaizhizao.logistics.message.rejectBillFailed': '驳回失败',
   'app.kuaizhizao.logistics.message.rejectBillPlaceholder': '请输入驳回原因',
   'app.kuaizhizao.logistics.message.trackingNotFound': '未找到匹配的货运单或轨迹',
   'app.kuaizhizao.logistics.tracking.externalNode': '外部轨迹节点',
@@ -25458,6 +25487,11 @@ export default {
   'app.kuaizhizao.shipmentNotice.lifecycleNextExecuteOutbound': '执行出库',
   'app.kuaizhizao.shipmentNotice.notifyWarehouse': '通知仓库',
   'app.kuaizhizao.shipmentNotice.withdrawNotify': '撤回通知',
+  'app.kuaizhizao.shipmentNotice.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.shipmentNotice.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.shipmentNotice.toolbar.submitReviewNotAllowed': '所选发货通知单不能提交审核',
+  'app.kuaizhizao.shipmentNotice.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.shipmentNotice.toolbar.revoke': '反审核',
   'app.kuaizhizao.shipmentNotice.batchNotifyWarehouse': '批量通知仓库',
   'app.kuaizhizao.shipmentNotice.batchWithdrawNotify': '批量撤回通知',
   'app.kuaizhizao.shipmentNotice.deleteModalTitle': '删除发货通知单',
@@ -25467,6 +25501,7 @@ export default {
   'app.kuaizhizao.shipmentNotice.notifyConfirmContent': '确定要通知仓库发货 "{{code}}" 吗？',
   'app.kuaizhizao.shipmentNotice.notifyWarehouseSelectTitle': '选择出库仓库',
   'app.kuaizhizao.shipmentNotice.notifyWarehouseSelectContent': '发货通知单「{{code}}」尚未指定出库仓库，请选择后再通知仓库。',
+  'app.kuaizhizao.shipmentNotice.notifyLineWarehouseHint': '请为每行选择出库仓库与库位；也可右侧批量设仓。',
   'app.kuaizhizao.shipmentNotice.batchNotifyMissingWarehouse': '所选单据中存在未指定仓库的记录，请逐条通知并选择仓库，或先编辑补全仓库。',
   'app.kuaizhizao.shipmentNotice.notifySuccess': '已通知仓库',
   'app.kuaizhizao.shipmentNotice.notifySuccessWithDelivery': '已通知仓库，已生成销售出库单：{{deliveryCode}}',
@@ -37318,6 +37353,8 @@ export default {
   'pages.system.roles.dataGrantUnsavedFunctionTitle': '功能权限尚未保存',
   'pages.system.roles.dataGrantUnsavedFunctionDesc':
     '数据范围仅按已保存的功能权限生效。请先在「功能权限」页签点击「保存权限」，再配置并保存数据权限。',
+  'pages.system.roles.fieldGrantUnsavedFunctionDesc':
+    '字段显示方式仅按已保存的功能权限生效。请先在「功能权限」页签点击「保存权限」，再配置并保存字段权限。',
   'pages.system.roles.dataGrantFunctionNotGranted':
     '资源 {{resource}} 未授予功能权限。请切换到「功能权限」勾选对应模块（如快财务成本核算）并保存后，再配置数据范围。',
   'pages.system.roles.dataGrantNeedFunction':

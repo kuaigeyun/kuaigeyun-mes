@@ -210,48 +210,21 @@ class PermissionPolicyService:
         cls, tenant_id: int, role_uuid: str
     ) -> set[str]:
         """
-        角色已授予功能权限对应的 app:resource（与数据/字段权限页范围一致）。
+        角色已授予功能权限对应的 app:resource（数据/字段权限页唯一范围）。
 
-        由已授功能码直接映射资源键，避免为每次字段脱敏重建整棵功能权限菜单树。
+        与功能权限矩阵树同一套推导（``RolePermissionMatrixService.collect_granted_resource_keys_for_role``），
+        对齐前端 ``collectGrantedResourceOptionsFromGrantTree``；禁止再扁平扫 RolePermission 旁路树上未勾选的码。
         """
-        from core.services.authorization.menu_resource_resolver import (
-            normalize_permission_code,
+        from core.services.authorization.role_permission_matrix_service import (
+            RolePermissionMatrixService,
         )
-        from core.services.authorization.role_service import RoleService
-
-        role = await Role.filter(
-            uuid=role_uuid,
-            tenant_id=tenant_id,
-            deleted_at__isnull=True,
-        ).first()
-        if not role:
-            return set()
 
         defs = await PermissionRegistryService.collect_definitions(tenant_id=tenant_id)
         allowed = cls._resource_keys_from_permission_codes(defs.keys())
-        if RoleService._is_admin_system_role(role):
-            return allowed
-
-        role_permissions = await RolePermission.filter(role_id=role.id).all()
-        permission_ids = [rp.permission_id for rp in role_permissions]
-        if not permission_ids:
-            return set()
-
-        perms = await Permission.filter(
-            id__in=permission_ids,
-            tenant_id=tenant_id,
-            deleted_at__isnull=True,
-            deprecated_at__isnull=True,
-            permission_type=PermissionType.FUNCTION,
-        ).only("code")
-        # 与功能矩阵一致：仅保留 manifest 真源池内的功能码
-        pool_codes = set(defs.keys())
-        granted_codes = {
-            normalize_permission_code(p.code or "")
-            for p in perms
-            if p.code and normalize_permission_code(p.code) in pool_codes
-        }
-        return cls._resource_keys_from_permission_codes(granted_codes) & allowed
+        tree_keys = await RolePermissionMatrixService.collect_granted_resource_keys_for_role(
+            tenant_id, role_uuid
+        )
+        return {cls._normalize_resource(k) for k in tree_keys if k} & allowed
 
     @classmethod
     async def filter_roles_granting_resource(
@@ -604,7 +577,7 @@ class PermissionPolicyService:
 
     @classmethod
     async def _role_field_policy_resource_keys(cls, tenant_id: int, role_uuid: str) -> set[str]:
-        """功能权限已授权且 manifest 真源存在的 app:resource（数据/字段权限共用范围）。"""
+        """功能权限矩阵树上已勾选且 manifest 真源存在的 app:resource（数据/字段权限共用范围）。"""
         allowed = await cls._collect_allowed_function_resources(tenant_id)
         role_resources = await cls._collect_role_granted_function_resources(tenant_id, role_uuid)
         return role_resources & allowed

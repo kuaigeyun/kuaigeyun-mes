@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime, date
 from decimal import Decimal
-from typing import Optional, List
+from typing import Optional, List, Dict
 
 from pydantic import Field
 from core.schemas.base import BaseSchema
@@ -72,12 +72,41 @@ class ShipmentNoticeUpdate(BaseSchema):
 
 
 class ShipmentNoticeNotify(BaseSchema):
-    """通知仓库请求体（单据未指定仓库时须传入 warehouse_id）。"""
-    warehouse_id: Optional[int] = Field(None, description="出库仓库ID")
+    """通知仓库请求体。
+
+    真源为明细行仓/库位：优先 ``line_warehouses`` / ``line_location_ids``；
+    ``warehouse_id`` 仅作整单默认（兼容旧调用），灌入尚未指定行仓的明细。
+    """
+    warehouse_id: Optional[int] = Field(None, description="出库仓库ID（整单默认，兼容旧调用）")
     warehouse_name: Optional[str] = Field(None, max_length=100, description="出库仓库名称")
+    line_warehouses: Optional[Dict[str, int]] = Field(
+        None,
+        description="明细行出库仓库 {shipment_notice_item_id: warehouse_id}",
+    )
+    line_warehouse_names: Optional[Dict[str, str]] = Field(
+        None,
+        description="明细行出库仓库名称 {shipment_notice_item_id: warehouse_name}",
+    )
+    line_location_ids: Optional[Dict[str, int]] = Field(
+        None,
+        description="明细行库位 {shipment_notice_item_id: location_id}",
+    )
+    line_location_codes: Optional[Dict[str, str]] = Field(
+        None,
+        description="明细行库位编码 {shipment_notice_item_id: location_code}",
+    )
     push_mode: Optional[str] = Field(
         "draft",
         description="生成销售出库：draft=保存为草稿；confirm=提交审核（免审则已通过）",
+    )
+
+
+class ShipmentNoticeNotifyPreviewRequest(BaseSchema):
+    """通知仓库预览请求：可带行仓覆盖，便于按所选仓刷新库存预占校验。"""
+    warehouse_id: Optional[int] = Field(None, description="整单默认出库仓库（兼容）")
+    line_warehouses: Optional[Dict[str, int]] = Field(
+        None,
+        description="明细行出库仓库 {shipment_notice_item_id: warehouse_id}",
     )
 
 

@@ -19,6 +19,7 @@ from core.config.menu_takeover import (
     MENU_TAKEOVER_RULES,
     MenuTakeoverRule,
     merge_menu_meta_for_sync,
+    meta_blocks_menu_activation,
     path_matches_takeover_prefix,
 )
 from core.models.application import Application
@@ -159,7 +160,7 @@ class MenuTakeoverService:
                 or meta.get(META_SUPPRESSED_BY_DEDICATED_SHELL)
             )
             menu.meta = meta or None
-            if not still_suppressed:
+            if not still_suppressed and not meta_blocks_menu_activation(menu.meta):
                 menu.is_active = True
             await menu.save(update_fields=["meta", "is_active", "updated_at"])
             restored += 1
@@ -267,7 +268,7 @@ class MenuTakeoverService:
                 meta.pop(META_SUPPRESSED_BY_DEDICATED_SHELL, None)
                 menu.meta = meta or None
                 changed = True
-            if not menu.is_active:
+            if not menu.is_active and not meta_blocks_menu_activation(menu.meta):
                 menu.is_active = True
                 changed = True
             if changed:
@@ -323,7 +324,7 @@ class MenuTakeoverService:
                 or meta.get(META_SUPPRESSED_BY_INDUSTRY_PACK)
             )
             menu.meta = meta or None
-            if not still_suppressed:
+            if not still_suppressed and not meta_blocks_menu_activation(menu.meta):
                 menu.is_active = True
             await menu.save(update_fields=["meta", "is_active", "updated_at"])
             restored += 1
@@ -456,7 +457,7 @@ class MenuTakeoverService:
                         or meta.get(META_SUPPRESSED_BY_DEDICATED_SHELL)
                     )
                     menu.meta = meta or None
-                    if not still_suppressed:
+                    if not still_suppressed and not meta_blocks_menu_activation(menu.meta):
                         menu.is_active = True
                     await menu.save(update_fields=["meta", "is_active", "updated_at"])
                     restored += 1
@@ -503,7 +504,7 @@ class MenuTakeoverService:
                     or meta.get(META_SUPPRESSED_BY_DEDICATED_SHELL)
                 )
                 menu.meta = meta or None
-                if not still_suppressed:
+                if not still_suppressed and not meta_blocks_menu_activation(menu.meta):
                     menu.is_active = True
                 await menu.save(update_fields=["meta", "is_active", "updated_at"])
                 restored += 1

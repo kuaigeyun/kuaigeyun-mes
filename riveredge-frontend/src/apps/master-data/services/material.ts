@@ -115,6 +115,12 @@ function normalizeMaterialRow(item: Material): Material {
   if (row.baseUnit === undefined && row.base_unit !== undefined) {
     row.baseUnit = row.base_unit
   }
+  if (row.isGiftable === undefined && row.is_giftable !== undefined) {
+    row.isGiftable = !!row.is_giftable
+  }
+  if (row.is_giftable === undefined && row.isGiftable !== undefined) {
+    row.is_giftable = !!row.isGiftable
+  }
   return row as Material
 }
 

@@ -31,6 +31,7 @@ from core.services.system.site_setting_service import SiteSettingService
 from core.config.menu_takeover import (
     MENU_DISPLAY_NAME_MAX_LEN,
     META_DISPLAY_NAME,
+    META_TENANT_DISABLED,
     META_TENANT_PARENT_OVERRIDE,
     merge_menu_meta_for_sync,
 )
@@ -540,7 +541,7 @@ class MenuService:
                 existing_menu.is_external = is_external
                 existing_menu.external_url = external_url
                 existing_menu.meta = merge_menu_meta_for_sync(existing_menu.meta, meta)
-                existing_menu.is_active = True
+                # 系统菜单启停只认菜单管理；同步不得冲掉租户停用
                 await existing_menu.save()
                 menu_obj = existing_menu
             else:
@@ -1095,6 +1096,12 @@ class MenuService:
             if not permission:
                 raise ValidationError(f"权限代码 {data.permission_code} 不存在或不属于当前组织")
         
+        create_meta = dict(data.meta or {}) if data.meta else {}
+        if data.is_active is False:
+            create_meta[META_TENANT_DISABLED] = True
+        elif META_TENANT_DISABLED in create_meta:
+            create_meta.pop(META_TENANT_DISABLED, None)
+
         # 创建菜单
         menu = await Menu.create(
             tenant_id=tenant_id,
@@ -1109,7 +1116,7 @@ class MenuService:
             is_active=data.is_active,
             is_external=data.is_external,
             external_url=data.external_url,
-            meta=data.meta,
+            meta=create_meta or None,
         )
         
         # 清除菜单缓存
@@ -1676,6 +1683,15 @@ class MenuService:
             if hasattr(menu, key):
                 setattr(menu, key, value)
 
+        # 菜单启停真源：菜单管理。写入/清除 tenant_disabled，供应用启用与接管恢复识别。
+        if "is_active" in update_data:
+            meta = dict(menu.meta or {})
+            if bool(menu.is_active):
+                meta.pop(META_TENANT_DISABLED, None)
+            else:
+                meta[META_TENANT_DISABLED] = True
+            menu.meta = meta or None
+
         if display_name_provided:
             MenuService._apply_menu_display_name(menu, display_name_value)
 
@@ -1890,24 +1906,33 @@ class MenuService:
         return 0
 
     @staticmethod
-    async def activate_menus_for_permission_codes(
+    async def activate_application_menus_preserving_tenant_disabled(
         tenant_id: int,
-        permission_codes: list[str],
-    ) -> int:
+        application_uuid: str,
+    ) -> None:
         """
-        角色被授予权限后，启用仍绑定这些 permission_code 的菜单（仅 is_active 置 True，不改 permission_code）。
+        应用启用时打开该应用菜单树，保留菜单管理中租户手工停用的项。
+
+        判定：``meta.tenant_disabled``（见 ``META_TENANT_DISABLED``）。
         """
-        codes = [c.strip() for c in permission_codes if isinstance(c, str) and c.strip()]
-        if not codes:
-            return 0
-        updated = await Menu.filter(
-            tenant_id=tenant_id,
-            permission_code__in=codes,
-            deleted_at__isnull=True,
-        ).update(is_active=True)
-        if updated:
-            await MenuService._clear_menu_cache(tenant_id)
-        return updated
+        from infra.infrastructure.database.database import get_db_connection
+
+        conn = await get_db_connection()
+        try:
+            await conn.execute(
+                """
+                UPDATE core_menus
+                SET is_active = TRUE, updated_at = NOW()
+                WHERE tenant_id = $1
+                  AND application_uuid = $2
+                  AND deleted_at IS NULL
+                  AND COALESCE(meta->>'tenant_disabled', 'false') <> 'true'
+                """,
+                tenant_id,
+                str(application_uuid),
+            )
+        finally:
+            await conn.close()
 
     @staticmethod
     async def _sync_peer_consumer_menus_from_manifest(

@@ -2882,7 +2882,13 @@ const QuotationsPage: React.FC = () => {
   async function initQuotationEditForm(quotationId: number) {
     try {
       const detail = await getQuotation(quotationId, true);
-      void prefetchMaterialsForUnitSelect((detail.items ?? []).map((it) => it.material_id));
+      const lineMaterialIds = (detail.items ?? [])
+        .map((it) => (it.material_id != null ? Number(it.material_id) : NaN))
+        .filter((id) => Number.isFinite(id) && id > 0);
+      const loadedMaterials = await prefetchMaterialsForUnitSelect(lineMaterialIds);
+      if (loadedMaterials.size) {
+        mergeMaterialsCache([...loadedMaterials.values()]);
+      }
       setEditingId(quotationId);
       setEditingStatus(detail.status ?? null);
       commitAfterSaveRef.current = false;

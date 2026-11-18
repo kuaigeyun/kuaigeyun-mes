@@ -407,6 +407,7 @@ class _MaterialDisplayProvider:
                     "images": r.images,
                     "variant_managed": r.variant_managed,
                     "variant_attributes": r.variant_attributes,
+                    "is_giftable": bool(getattr(r, "is_giftable", False)),
                 }
                 for r in rows
             ],
@@ -449,6 +450,7 @@ class _MaterialDisplayProvider:
                 "images": r.images,
                 "variant_managed": r.variant_managed,
                 "variant_attributes": r.variant_attributes,
+                "is_giftable": bool(getattr(r, "is_giftable", False)),
             }
             for r in rows
         ]

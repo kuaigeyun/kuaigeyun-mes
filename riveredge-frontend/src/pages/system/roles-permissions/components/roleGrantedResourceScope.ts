@@ -1,6 +1,7 @@
 /**
- * 角色「功能权限树 → 数据/字段权限」资源范围（唯一推导入口）。
+ * 角色「功能权限树 → 数据/字段权限」资源范围（前后端唯一推导入口）。
  * 仅功能权限 TAB 中已勾选操作的菜单页进入数据/字段 TAB；禁止从 grantedCodes 扁平推导或菜单全量兜底。
+ * 后端对齐：RolePermissionMatrixService.collect_granted_resource_keys_for_role。
  */
 
 import type { FunctionGrantMenuNode } from '../../../../services/role';

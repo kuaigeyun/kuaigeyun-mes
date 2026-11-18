@@ -85,7 +85,6 @@ import {
   renderPullQueryReviewStatus,
   useUniPullQuery,
   toUniPullQueryHttpParams,
-  buildPullQueryMaterialIdentityColumn,
 } from '../../../../../components/uni-pull-query'
 import { buildUniPushMenuItems, buildUniPushToolbarDisabledReason, UniPushToolbarButton } from '../../../../../components/uni-push'
 import { WarehouseTraceBriefPrimaryActions } from '../../warehouse-management/WarehouseTraceBriefFooter'

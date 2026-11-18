@@ -261,6 +261,8 @@ export function referenceDisplayItemsToMaterials(items: ReferenceDisplayItem[]):
           | Material['variantAttributes']
           | undefined,
         variant_attributes: extra.variant_attributes as Material['variantAttributes'] | undefined,
+        isGiftable: !!(extra.is_giftable ?? extra.isGiftable),
+        is_giftable: !!(extra.is_giftable ?? extra.isGiftable),
       } as Material;
     });
 }

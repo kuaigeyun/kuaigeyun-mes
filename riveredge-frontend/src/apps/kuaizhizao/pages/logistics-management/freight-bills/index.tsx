@@ -1,10 +1,11 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import type { ActionType, ProColumns, ProFormInstance } from '@ant-design/pro-components';
 import { ProFormTextArea } from '@ant-design/pro-components';
-import { App, Button, Col, Form, Input, InputNumber, Modal, Popconfirm, Row, theme } from 'antd';
+import { App, Button, Col, Form, Input, InputNumber, Modal, Row, theme } from 'antd';
 import { CheckOutlined, CloseOutlined, SendOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import {
   DetailDrawerActions,
   FormModalTemplate,
@@ -12,7 +13,7 @@ import {
   MultiTabListPageTemplate,
 } from '../../../../../components/layout-templates';
 import { MODAL_NESTED_ABOVE_PARENT_OFFSET } from '../../../../../components/layout-templates/constants';
-import { rowActionKind } from '../../../../../components/uni-action';
+import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
 import { CustomFieldsFormSection } from '../../../../../components/custom-fields';
 import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
@@ -64,6 +65,10 @@ function canEditFreightBill(reviewStatus?: string | null) {
   return reviewStatus === 'draft' || reviewStatus === 'rejected';
 }
 
+function canReviewFreightBill(reviewStatus?: string | null) {
+  return reviewStatus === 'pending';
+}
+
 const FreightBillsPage: React.FC = () => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
@@ -83,7 +88,11 @@ const FreightBillsPage: React.FC = () => {
   const [detailError, setDetailError] = useState<string | null>(null);
   const detailRetryIdRef = useRef<number | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectTargetId, setRejectTargetId] = useState<number | null>(null);
   const [rejectRemarks, setRejectRemarks] = useState('');
+  const [detailActionLoading, setDetailActionLoading] = useState<'submit' | 'audit' | 'reject' | null>(
+    null,
+  );
   const pullModalZIndex = token.zIndexPopupBase + MODAL_NESTED_ABOVE_PARENT_OFFSET;
   const {
     customFields: formCustomFields,
@@ -179,11 +188,74 @@ const FreightBillsPage: React.FC = () => {
     void loadDetail(row.id);
   };
 
-  const refreshDetail = async (id: number) => {
-    setDetail(await getFreightBill(id));
-    await loadFieldValuesForDetail(id);
-    billsActionRef.current?.reload();
-  };
+  const refreshDetail = useCallback(
+    async (id: number) => {
+      setDetail(await getFreightBill(id));
+      await loadFieldValuesForDetail(id);
+      billsActionRef.current?.reload();
+    },
+    [loadFieldValuesForDetail],
+  );
+
+  const openReject = useCallback((id: number) => {
+    setRejectTargetId(id);
+    setRejectRemarks('');
+    setRejectOpen(true);
+  }, []);
+
+  const executeSubmit = useCallback(
+    async (id: number) => {
+      setDetailActionLoading('submit');
+      try {
+        await submitFreightBill(id);
+        await refreshDetail(id);
+        messageApi.success(t('app.kuaizhizao.logistics.message.submitBillSuccess'));
+      } catch (error) {
+        messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.logistics.message.submitBillFailed')));
+        throw error;
+      } finally {
+        setDetailActionLoading(null);
+      }
+    },
+    [messageApi, refreshDetail, t],
+  );
+
+  const executeAudit = useCallback(
+    async (id: number) => {
+      setDetailActionLoading('audit');
+      try {
+        await auditFreightBill(id);
+        await refreshDetail(id);
+        messageApi.success(t('app.kuaizhizao.logistics.message.auditBillSuccess'));
+      } catch (error) {
+        messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.logistics.message.auditBillFailed')));
+        throw error;
+      } finally {
+        setDetailActionLoading(null);
+      }
+    },
+    [messageApi, refreshDetail, t],
+  );
+
+  const executeReject = useCallback(
+    async (id: number, reason: string) => {
+      setDetailActionLoading('reject');
+      try {
+        await rejectFreightBill(id, reason.trim() || undefined);
+        setRejectOpen(false);
+        setRejectTargetId(null);
+        setRejectRemarks('');
+        await refreshDetail(id);
+        messageApi.success(t('app.kuaizhizao.logistics.message.rejectBillSuccess'));
+      } catch (error) {
+        messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.logistics.message.rejectBillFailed')));
+        throw error;
+      } finally {
+        setDetailActionLoading(null);
+      }
+    },
+    [messageApi, refreshDetail, t],
+  );
 
   const openCreate = () => {
     setEditing(null);
@@ -331,26 +403,60 @@ const FreightBillsPage: React.FC = () => {
             }
             if (perms.canAction?.('submit') && canEditFreightBill(row.review_status)) {
               nodes.push(
-                <Button
+                <ActionConfirmPopconfirm
                   key="submit"
-                  {...rowActionKind('submit')}
-                  onClick={async () => {
-                    try {
-                      await submitFreightBill(row.id);
-                      messageApi.success(t('app.kuaizhizao.logistics.message.submitBillSuccess'));
-                      billsActionRef.current?.reload();
-                    } catch (error) {
-                      messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
-                    }
+                  title={t('components.uniAction.submit')}
+                  description={t('app.kuaizhizao.logistics.message.submitBillConfirm', {
+                    code: row.bill_code,
+                  })}
+                  onConfirm={() => executeSubmit(row.id)}
+                >
+                  <Button
+                    {...rowActionKind('submit')}
+                    {...rowActionLabelKeep()}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {t('components.uniAction.submit')}
+                  </Button>
+                </ActionConfirmPopconfirm>,
+              );
+            }
+            if (canReview && canReviewFreightBill(row.review_status)) {
+              nodes.push(
+                <ActionConfirmPopconfirm
+                  key="audit"
+                  title={t('components.uniAction.audit')}
+                  description={t('app.kuaizhizao.logistics.message.auditBillConfirm', {
+                    code: row.bill_code,
+                  })}
+                  onConfirm={() => executeAudit(row.id)}
+                >
+                  <Button
+                    {...rowActionKind('audit')}
+                    {...rowActionLabelKeep()}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {t('components.uniAction.audit')}
+                  </Button>
+                </ActionConfirmPopconfirm>,
+                <Button
+                  key="reject"
+                  {...rowActionKind('reject')}
+                  {...rowActionLabelKeep()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openReject(row.id);
                   }}
-                />,
+                >
+                  {t('components.uniAction.reject')}
+                </Button>,
               );
             }
             return nodes;
           },
         },
       ]),
-    [customFieldColumns, messageApi, perms, t],
+    [canReview, customFieldColumns, executeAudit, executeSubmit, openReject, perms, t],
   );
 
   const pendingColumns: ProColumns<FreightOrder>[] = useMemo(
@@ -493,7 +599,7 @@ const FreightBillsPage: React.FC = () => {
               <UniTable<FreightBill>
                 actionRef={billsActionRef}
                 columns={billColumns}
-                columnPersistenceId="apps.kuaizhizao.pages.logistics-management.freight-bills.v7-cf"
+                columnPersistenceId="apps.kuaizhizao.pages.logistics-management.freight-bills.v8-row-review"
                 showAdvancedSearch
                 skipFuzzyPinyinClientFilter
                 rowKey="id"
@@ -630,6 +736,7 @@ const FreightBillsPage: React.FC = () => {
                 visible: Boolean(detail && perms.canUpdate && canEditFreightBill(detail.review_status)),
                 render: (
                   <Button
+                    disabled={detailActionLoading != null}
                     onClick={() => {
                       if (!detail) return;
                       void openEdit(detail);
@@ -641,49 +748,62 @@ const FreightBillsPage: React.FC = () => {
               },
               {
                 key: 'submit',
-                visible: Boolean(detail && perms.canAction?.('submit') && canEditFreightBill(detail.review_status)),
+                visible: Boolean(
+                  detail && perms.canAction?.('submit') && canEditFreightBill(detail.review_status),
+                ),
                 render: (
-                  <Button
-                    icon={<SendOutlined />}
-                    onClick={async () => {
-                      if (!detail) return;
-                      await submitFreightBill(detail.id);
-                      await refreshDetail(detail.id);
-                      messageApi.success(t('app.kuaizhizao.logistics.message.submitBillSuccess'));
-                    }}
+                  <ActionConfirmPopconfirm
+                    title={t('components.uniAction.submit')}
+                    description={t('app.kuaizhizao.logistics.message.submitBillConfirm', {
+                      code: detail?.bill_code,
+                    })}
+                    onConfirm={() => executeSubmit(detail!.id)}
                   >
-                    {t('components.uniAction.submit')}
-                  </Button>
+                    <Button
+                      icon={<SendOutlined />}
+                      loading={detailActionLoading === 'submit'}
+                      disabled={detailActionLoading != null}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {t('components.uniAction.submit')}
+                    </Button>
+                  </ActionConfirmPopconfirm>
                 ),
               },
               {
                 key: 'audit',
-                visible: Boolean(detail && detail.review_status === 'pending' && canReview),
+                visible: Boolean(detail && canReviewFreightBill(detail.review_status) && canReview),
                 render: (
-                  <Button
-                    type="primary"
-                    icon={<CheckOutlined />}
-                    onClick={async () => {
-                      if (!detail) return;
-                      await auditFreightBill(detail.id);
-                      await refreshDetail(detail.id);
-                      messageApi.success(t('app.kuaizhizao.logistics.message.auditBillSuccess'));
-                    }}
+                  <ActionConfirmPopconfirm
+                    title={t('components.uniAction.audit')}
+                    description={t('app.kuaizhizao.logistics.message.auditBillConfirm', {
+                      code: detail?.bill_code,
+                    })}
+                    onConfirm={() => executeAudit(detail!.id)}
                   >
-                    {t('components.uniAction.audit')}
-                  </Button>
+                    <Button
+                      type="primary"
+                      icon={<CheckOutlined />}
+                      loading={detailActionLoading === 'audit'}
+                      disabled={detailActionLoading != null}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {t('components.uniAction.audit')}
+                    </Button>
+                  </ActionConfirmPopconfirm>
                 ),
               },
               {
                 key: 'reject',
-                visible: Boolean(detail && detail.review_status === 'pending' && canReview),
+                visible: Boolean(detail && canReviewFreightBill(detail.review_status) && canReview),
                 render: (
                   <Button
                     danger
                     icon={<CloseOutlined />}
+                    disabled={detailActionLoading != null}
                     onClick={() => {
-                      setRejectRemarks('');
-                      setRejectOpen(true);
+                      if (!detail) return;
+                      openReject(detail.id);
                     }}
                   >
                     {t('components.uniAction.reject')}
@@ -698,13 +818,15 @@ const FreightBillsPage: React.FC = () => {
       <Modal
         open={rejectOpen}
         title={t('app.kuaizhizao.logistics.action.rejectFreightBill')}
-        onCancel={() => setRejectOpen(false)}
-        onOk={async () => {
-          if (!detail) return;
-          await rejectFreightBill(detail.id, rejectRemarks);
+        confirmLoading={detailActionLoading === 'reject'}
+        onCancel={() => {
+          if (detailActionLoading === 'reject') return;
           setRejectOpen(false);
-          await refreshDetail(detail.id);
-          messageApi.success(t('app.kuaizhizao.logistics.message.rejectBillSuccess'));
+          setRejectTargetId(null);
+        }}
+        onOk={async () => {
+          if (rejectTargetId == null) return;
+          await executeReject(rejectTargetId, rejectRemarks);
         }}
         destroyOnHidden
       >

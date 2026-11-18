@@ -44,6 +44,54 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'notify-warehouse-salesorder-unbound-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.notify-warehouse-salesorder-unbound-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.notify-warehouse-salesorder-unbound-r01.description',
+  },
+  {
+    id: 'quotation-gift-switch-giftable-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.quotation-gift-switch-giftable-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quotation-gift-switch-giftable-r01.description',
+  },
+  {
+    id: 'role-field-scope-function-tree-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.role-field-scope-function-tree-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.role-field-scope-function-tree-r01.description',
+  },
+  {
+    id: 'shipment-notice-notify-line-warehouse-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notice-notify-line-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.shipment-notice-notify-line-warehouse-r01.description',
+  },
+  {
+    id: 'menu-tenant-disabled-preserve-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.menu-tenant-disabled-preserve-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.menu-tenant-disabled-preserve-r01.description',
+  },
+  {
+    id: 'freight-bill-row-review-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.freight-bill-row-review-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.freight-bill-row-review-r01.description',
+  },
+  {
     id: 'freight-bill-item-order-id-form-r01',
     date: '2026-11-18',
     type: 'fix',
