@@ -249,6 +249,7 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
       : undefined;
   const { message } = App.useApp();
   const [data, setData] = useState<Material[]>([]);
+  const [optionSearchKeyword, setOptionSearchKeyword] = useState('');
   const [loading, setLoading] = useState(false);
   const dataIdsRef = useRef<Set<number>>(new Set());
   const resolvingIdsRef = useRef<Set<number>>(new Set());
@@ -340,6 +341,7 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
   };
 
   const fetchMaterials = async (searchText: string = '') => {
+    setOptionSearchKeyword(searchText.trim());
     listAbortRef.current?.abort();
     const ac = new AbortController();
     listAbortRef.current = ac;
@@ -739,10 +741,11 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
         <MaterialSelectOptionContent
           material={material as Record<string, unknown> | undefined}
           fallbackLabel={option.label}
+          searchKeyword={optionSearchKeyword}
         />
       );
     },
-    [materialById],
+    [materialById, optionSearchKeyword],
   );
 
   const embedValueProps = embedInProFormField
@@ -796,6 +799,7 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
                   .filter(Boolean)
                   .join(' ')
                   .trim();
+                setOptionSearchKeyword(kw);
                 let items: Material[] = [];
                 if (resolvedWarehouseId) {
                   const balanceRes: any = await apiRequest('/apps/kuaizhizao/reports/inventory/material-balances', {

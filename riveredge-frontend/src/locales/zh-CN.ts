@@ -42426,7 +42426,11 @@ export default {
   'pages.dashboard.updateLog.entries.haoligo-hr-menu-isolation-r01.title':
     '人事考勤工资菜单收回好力 GO 定制页',
   'pages.dashboard.updateLog.entries.haoligo-hr-menu-isolation-r01.description':
-    '员工档案、异动、请假、考勤与填报、岗位补贴、最低工资、生活费预支、奖惩、工资结算、福利批次、生活费发放、个人工资与年度统计等整页复制到好力 GO，菜单统一改挂 /apps/haoligo/hr；不再直链轻办公通用页。',
+    '员工档案、异动、请假、考勤与填报、岗位补贴、最低工资、生活费预支、奖惩、工资结算、福利批次、生活费发放、个人工资与年度统计等整页抄到好力 GO，菜单统一改挂 /apps/haoligo/hr；不再直链轻办公通用页。',
+  'pages.dashboard.updateLog.entries.haoligo-hr-fe-be-haoligo-api-r02.title':
+    '好力 GO 人事前后端去掉对轻办公模块的依赖',
+  'pages.dashboard.updateLog.entries.haoligo-hr-fe-be-haoligo-api-r02.description':
+    '人事列表与工具链改为定制仓自有副本，HTTP 统一走 /apps/haoligo；工资结算行保存与导入仍走 finalize，不经过轻办公 update_line。',
   'pages.dashboard.updateLog.entries.haoligo-attendance-day-register-copy-r01.title':
     '休息与夜班登记收回好力 GO 定制页',
   'pages.dashboard.updateLog.entries.haoligo-attendance-day-register-copy-r01.description':

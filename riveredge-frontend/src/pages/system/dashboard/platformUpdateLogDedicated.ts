@@ -9,6 +9,16 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-hr-fe-be-haoligo-api-r02',
+    date: '2026-11-19',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-hr-fe-be-haoligo-api-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-hr-fe-be-haoligo-api-r02.description',
+  },
+  {
     id: 'funide-oa-supplier-eval-template-op-clip-r01',
     date: '2026-11-19',
     type: 'fix',

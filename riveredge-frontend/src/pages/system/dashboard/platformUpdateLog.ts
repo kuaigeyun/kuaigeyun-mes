@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'uni-material-select-search-highlight-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-material-select-search-highlight-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-material-select-search-highlight-r01.description',
+  },
+  {
     id: 'master-data-material-code-search-mode-r01',
     date: '2026-11-19',
     type: 'feature',
