@@ -787,9 +787,9 @@ const DeliveryProjectsPage: React.FC = () => {
         colProps={{ span: 12 }}
       />
       <CustomFieldsFormSection
-        fields={formCustomFields}
-        values={formCustomFieldValues}
-        colProps={{ span: 12 }}
+        customFields={formCustomFields}
+        customFieldValues={formCustomFieldValues}
+        gridColumns={2}
       />
 
       <ProFormTextArea

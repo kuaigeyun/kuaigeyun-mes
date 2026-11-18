@@ -48,6 +48,7 @@ export const ROUTES = {
   INCOMING_INSPECTION: `${APP_BASE}/quality-management/incoming-inspection`,
   PROCESS_INSPECTION: `${APP_BASE}/quality-management/process-inspection`,
   FINISHED_GOODS_INSPECTION: `${APP_BASE}/quality-management/finished-goods-inspection`,
+  OQC_INSPECTION: `${APP_BASE}/quality-management/oqc-inspection`,
   EQUIPMENT: `${APP_BASE}/equipment-management/equipment`,
   EQUIPMENT_FAULTS: `${APP_BASE}/equipment-management/equipment-faults`,
   EQUIPMENT_SPOT_CHECKS: `${APP_BASE}/equipment-management/spot-checks`,

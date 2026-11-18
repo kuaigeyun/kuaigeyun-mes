@@ -44,6 +44,47 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sales-delivery-oqc-review-modal-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-oqc-review-modal-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-oqc-review-modal-r01.description',
+  },
+  {
+    id: 'service-dispatch-custom-fields-props-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.service-dispatch-custom-fields-props-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.service-dispatch-custom-fields-props-r01.description',
+  },
+  {
+    id: 'delivery-project-create-custom-fields-props-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.delivery-project-create-custom-fields-props-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.delivery-project-create-custom-fields-props-r01.description',
+  },
+  {
+    id: 'shipment-notice-copy-i18n-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notice-copy-i18n-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.shipment-notice-copy-i18n-r01.description',
+  },
+  {
+    id: 'shipment-notice-pull-no-warehouse-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notice-pull-no-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.shipment-notice-pull-no-warehouse-r01.description',
+  },
+  {
     id: 'notify-warehouse-salesorder-unbound-r01',
     date: '2026-11-18',
     type: 'fix',

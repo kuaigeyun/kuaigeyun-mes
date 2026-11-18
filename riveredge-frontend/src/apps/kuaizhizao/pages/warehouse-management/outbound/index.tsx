@@ -86,6 +86,13 @@ import OutboundQuickPullModals, {
 } from './OutboundQuickPullModals';
 import OutboundHubEditModal from './OutboundHubEditModal';
 import { runOutboundHubConfirmFromRecord, formatOutboundConfirmError } from './outboundHubRunConfirm';
+import { SalesDeliveryOqcReviewModal } from './SalesDeliveryOqcReviewModal';
+import {
+  fetchSalesDeliveryOqcEnsure,
+  isSalesDeliveryOqcReviewDismissed,
+  SalesDeliveryOqcReviewDismissedError,
+} from './outboundSalesDeliveryOqcGate';
+import type { EnsureOqcForSalesDeliveryResult } from '../../../services/warehouse-execution';
 import { buildOutboundHubDetailLineColumns } from '../shared/warehouseLineDetailColumns';
 import { useWarehouseTrackingFlags } from '../shared/warehouseTrackingFlags';
 import SalesDeliveryCreateModal, {
@@ -326,6 +333,16 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   const [editModalRecord, setEditModalRecord] = useState<OutboundOrder | null>(null);
   const [salesDeliveryEditId, setSalesDeliveryEditId] = useState<number | null>(null);
   const [productionPickingEditId, setProductionPickingEditId] = useState<number | null>(null);
+  const [oqcReviewOpen, setOqcReviewOpen] = useState(false);
+  const [oqcReviewLoading, setOqcReviewLoading] = useState(false);
+  const [oqcReviewEnsure, setOqcReviewEnsure] = useState<EnsureOqcForSalesDeliveryResult | null>(null);
+  const [oqcReviewSalesDeliveryId, setOqcReviewSalesDeliveryId] = useState<number | string | undefined>();
+  const oqcPendingRef = useRef<{
+    record: OutboundOrder;
+    silentSuccess?: boolean;
+    resolve: () => void;
+    reject: (error: unknown) => void;
+  } | null>(null);
 
   const [executionConfig, setExecutionConfig] = useState<any>(null);
   const outboundPerms = useResourcePermissions(permissionResource);
@@ -465,10 +482,20 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   }, [currentOrder, invalidateMenuBadgeCounts]);
 
   const executeStoredOutboundConfirm = useCallback(
-    async (record: OutboundOrder) => {
+    async (
+      record: OutboundOrder,
+      options?: { skipOqcEnsure?: boolean; silentSuccess?: boolean },
+    ) => {
       try {
-        const confirmed = await runOutboundHubConfirmFromRecord({ t, record, trackingFlags });
-        messageApi.success(t('app.kuaizhizao.warehouseOutbound.confirm.success'));
+        const confirmed = await runOutboundHubConfirmFromRecord({
+          t,
+          record,
+          trackingFlags,
+          skipOqcEnsure: options?.skipOqcEnsure,
+        });
+        if (!options?.silentSuccess) {
+          messageApi.success(t('app.kuaizhizao.warehouseOutbound.confirm.success'));
+        }
         if (confirmed.externalPushMessage) {
           messageApi.warning(confirmed.externalPushMessage);
         }
@@ -486,6 +513,74 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     },
     [currentOrder?.id, currentOrder?.outbound_type, invalidateMenuBadgeCounts, messageApi, t, trackingFlags],
   );
+
+  const openOutboundConfirmFlow = useCallback(
+    async (record: OutboundOrder, options?: { silentSuccess?: boolean }) => {
+      if (record.outbound_type === 'sales_delivery' && record.id != null) {
+        setOqcReviewLoading(true);
+        let ensure: EnsureOqcForSalesDeliveryResult;
+        try {
+          ensure = await fetchSalesDeliveryOqcEnsure(record.id);
+        } catch (error: unknown) {
+          messageApi.error(
+            formatOutboundConfirmError(error, t) ||
+              t('app.kuaizhizao.warehouseOutbound.oqcReview.ensureFailed'),
+          );
+          throw error;
+        } finally {
+          setOqcReviewLoading(false);
+        }
+        if (!ensure.requires_oqc) {
+          await executeStoredOutboundConfirm(record, {
+            skipOqcEnsure: true,
+            silentSuccess: options?.silentSuccess,
+          });
+          return;
+        }
+        await new Promise<void>((resolve, reject) => {
+          oqcPendingRef.current = {
+            record,
+            silentSuccess: options?.silentSuccess,
+            resolve,
+            reject,
+          };
+          setOqcReviewSalesDeliveryId(record.id);
+          setOqcReviewEnsure(ensure);
+          setOqcReviewOpen(true);
+        });
+        return;
+      }
+      await executeStoredOutboundConfirm(record, { silentSuccess: options?.silentSuccess });
+    },
+    [executeStoredOutboundConfirm, messageApi, t],
+  );
+
+  const handleOqcReviewContinue = useCallback(async () => {
+    const pending = oqcPendingRef.current;
+    setOqcReviewOpen(false);
+    setOqcReviewEnsure(null);
+    setOqcReviewSalesDeliveryId(undefined);
+    oqcPendingRef.current = null;
+    if (!pending?.record?.id) return;
+    try {
+      await executeStoredOutboundConfirm(pending.record, {
+        skipOqcEnsure: true,
+        silentSuccess: pending.silentSuccess,
+      });
+      pending.resolve();
+    } catch (error) {
+      pending.reject(error);
+    }
+  }, [executeStoredOutboundConfirm]);
+
+  const handleOqcReviewCancel = useCallback(() => {
+    const pending = oqcPendingRef.current;
+    setOqcReviewOpen(false);
+    setOqcReviewEnsure(null);
+    setOqcReviewSalesDeliveryId(undefined);
+    oqcPendingRef.current = null;
+    pending?.reject(new SalesDeliveryOqcReviewDismissedError());
+  }, []);
 
   const outboundDocTrackingType = currentOrder ? outboundDocumentTrackingType(currentOrder) : undefined;
 
@@ -516,8 +611,12 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     if (handledDirectConfirmKeyRef.current === key) return;
     handledDirectConfirmKeyRef.current = key;
     navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
-    void executeStoredOutboundConfirm({ id: dc.id, outbound_type: dc.outbound_type });
-  }, [location.pathname, location.search, location.state, navigate, executeStoredOutboundConfirm]);
+    void openOutboundConfirmFlow({ id: dc.id, outbound_type: dc.outbound_type }).catch((error) => {
+      if (!isSalesDeliveryOqcReviewDismissed(error)) {
+        /* toast already in openOutboundConfirmFlow / executeStoredOutboundConfirm */
+      }
+    });
+  }, [location.pathname, location.search, location.state, navigate, openOutboundConfirmFlow]);
 
   useEffect(() => {
     const entry = (location.state as OutboundPullEntryNavigationState | null)?.outboundHubEntry;
@@ -1606,6 +1705,16 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       );
       return;
     }
+    if (record.outbound_type === 'sales_delivery') {
+      try {
+        await openOutboundConfirmFlow(record);
+      } catch (error) {
+        if (!isSalesDeliveryOqcReviewDismissed(error)) {
+          /* toast already handled */
+        }
+      }
+      return;
+    }
     getAntdModal().confirm({
       title:
         record.outbound_type === 'purchase_return'
@@ -2433,12 +2542,52 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
             capabilityKey="confirm"
             permAllowed={outboundToolbarConfirmPerm}
             resolveId={resolveOutboundCapabilityRowId}
-            onRun={async (id) => {
-              const row = selectedOutboundForBatch.find((r) => Number(r.id) === id);
-              if (!row) {
-                throw new Error(t('app.kuaizhizao.warehouseOutbound.msg.noneConfirmable'));
+            onRunSelected={async (eligibleIds) => {
+              let success = 0;
+              let failed = 0;
+              let lastError: unknown = null;
+              let dismissed = 0;
+              const multi = eligibleIds.length > 1;
+              for (const id of eligibleIds) {
+                const row = selectedOutboundForBatch.find((r) => Number(r.id) === id);
+                if (!row) {
+                  failed += 1;
+                  lastError = new Error(t('app.kuaizhizao.warehouseOutbound.msg.noneConfirmable'));
+                  continue;
+                }
+                try {
+                  await openOutboundConfirmFlow(row, { silentSuccess: multi });
+                  success += 1;
+                } catch (error) {
+                  if (isSalesDeliveryOqcReviewDismissed(error)) {
+                    dismissed += 1;
+                    continue;
+                  }
+                  failed += 1;
+                  lastError = error;
+                }
               }
-              await runOutboundHubConfirmFromRecord({ t, record: row, trackingFlags });
+              if (success === 0 && failed === 0 && dismissed > 0) {
+                return;
+              }
+              if (multi) {
+                if (failed === 0 && success > 0) {
+                  messageApi.success(
+                    t('components.uniBatch.capability.success', { count: success }),
+                  );
+                } else if (failed > 0) {
+                  const reason = getApiErrorMessage(lastError, '');
+                  messageApi.warning(
+                    reason
+                      ? t('components.uniBatch.capability.partialWithReason', {
+                          success,
+                          failed,
+                          reason,
+                        })
+                      : t('components.uniBatch.capability.partial', { success, failed }),
+                  );
+                }
+              }
             }}
             onSuccess={reloadOutboundListAfterCapability}
             requireConfirm
@@ -2707,6 +2856,18 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
           ) {
             void handleDetail(currentOrder);
           }
+        }}
+      />
+      <SalesDeliveryOqcReviewModal
+        open={oqcReviewOpen}
+        loading={oqcReviewLoading}
+        salesDeliveryId={oqcReviewSalesDeliveryId}
+        ensure={oqcReviewEnsure}
+        t={t}
+        navigate={navigate}
+        onCancel={handleOqcReviewCancel}
+        onContinue={() => {
+          void handleOqcReviewContinue();
         }}
       />
       {PrintModal}

@@ -7284,7 +7284,11 @@ class SalesOrderService:
         item_ids: List[int],
         created_by: int,
     ) -> Dict[str, Any]:
-        """按销售订单行 id 建发货通知，可跨多张订单；同客户合并一张。"""
+        """按销售订单行 id 建发货通知，可跨多张订单；同客户合并一张。
+
+        取单创建只落「待发货」通知单；出库仓库在后续「通知仓库」时再选，此处不强制、不自动通知。
+        若物料主数据有默认仓，仅作行/头预填，缺省仓不拦截创建。
+        """
         from apps.kuaizhizao.utils.sales_order_push_qty import batch_pushable_qty_by_order_item
         from apps.kuaizhizao.services.shipment_notice_service import (
             ShipmentNoticeService,
@@ -7359,18 +7363,18 @@ class SalesOrderService:
                     qty = max(Decimal("0"), Decimal(str(remaining_qty)))
                     if qty <= Decimal("0"):
                         continue
-                    material_wh = await resolve_primary_default_warehouse_from_material(
-                        tenant_id, material_id=int(it.material_id)
-                    ) if it.material_id else None
-                    if not material_wh or not material_wh[0]:
-                        raise ValidationError(
-                            f"请为物料 {it.material_code or it.material_name or item_id} 指定出库仓库"
+                    line_wh_id: Optional[int] = None
+                    line_wh_name: Optional[str] = None
+                    if it.material_id:
+                        material_wh = await resolve_primary_default_warehouse_from_material(
+                            tenant_id, material_id=int(it.material_id)
                         )
-                    line_wh_id = int(material_wh[0])
-                    line_wh_name = material_wh[1] or await _resolve_warehouse_name_by_id(
-                        tenant_id=tenant_id, warehouse_id=line_wh_id
-                    )
-                    if header_wh_id is None:
+                        if material_wh and material_wh[0]:
+                            line_wh_id = int(material_wh[0])
+                            line_wh_name = material_wh[1] or await _resolve_warehouse_name_by_id(
+                                tenant_id=tenant_id, warehouse_id=line_wh_id
+                            )
+                    if line_wh_id is not None and header_wh_id is None:
                         header_wh_id = line_wh_id
                         header_wh_name = line_wh_name
                     order = order_by_id[int(it.sales_order_id)]
@@ -7409,21 +7413,16 @@ class SalesOrderService:
                     warehouse_id=header_wh_id,
                     warehouse_name=header_wh_name,
                 )
-            notified = await notice_service.notify_warehouse(
-                tenant_id=tenant_id,
-                notice_id=notice.id,
-                notified_by=created_by,
-            )
             notices_out.append({
                 "notice_id": notice.id,
                 "notice_code": code,
-                "status": notified.status,
+                "status": "待发货",
             })
         first = notices_out[0]
         msg = (
             f"转单成功，共生成 {len(notices_out)} 张发货通知单"
             if len(notices_out) > 1
-            else "已生成发货通知单并已通知仓库"
+            else "已生成发货通知单"
         )
         return {
             "success": True,

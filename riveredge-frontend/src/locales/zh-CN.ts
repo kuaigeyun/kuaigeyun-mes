@@ -2629,6 +2629,18 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.sales-delivery-oqc-review-modal-r01.title':
+    '销售出库确认出库弹出货检待检窗',
+  'pages.dashboard.updateLog.entries.sales-delivery-oqc-review-modal-r01.description':
+    '出货检未过时原先只在批量结果里提示失败。现与入库来料检对齐：确认出库前先检测 OQC，需检则弹出待检确认窗（可前往出货检验），合格放行后再继续确认出库。',
+  'pages.dashboard.updateLog.entries.shipment-notice-copy-i18n-r01.title':
+    '发货通知「复制选中单据新建」文案已补齐',
+  'pages.dashboard.updateLog.entries.shipment-notice-copy-i18n-r01.description':
+    '新建下拉里「复制选中单据新建」原先显示 i18n key。现已补中文，未勾选或勾选多条时的提示一并补齐。',
+  'pages.dashboard.updateLog.entries.shipment-notice-pull-no-warehouse-r01.title':
+    '从销售订单创建发货通知不再强制出库仓',
+  'pages.dashboard.updateLog.entries.shipment-notice-pull-no-warehouse-r01.description':
+    '取单创建发货通知时，物料无默认仓会报「请指定出库仓库」，并自动通知仓库。现只生成待发货通知单；有默认仓则预填，缺省不拦截；出库仓在「通知仓库」时再选。需重启后端后生效。',
   'pages.dashboard.updateLog.entries.notify-warehouse-salesorder-unbound-r01.title':
     '发货通知通知仓库不再报 SalesOrder 未绑定',
   'pages.dashboard.updateLog.entries.notify-warehouse-salesorder-unbound-r01.description':
@@ -2641,6 +2653,14 @@ export default {
     '发货通知「通知仓库」改为明细行选仓选库位',
   'pages.dashboard.updateLog.entries.shipment-notice-notify-line-warehouse-r01.description':
     '通知仓库原先只在弹窗选单头出库仓，无法按物料分仓分库位。现对齐销售出库：明细行用统一仓库/库位下拉（可看库存），支持批量设仓，生成出库单时写入行仓与行库位。',
+  'pages.dashboard.updateLog.entries.service-dispatch-custom-fields-props-r01.title':
+    '服务派工单表单自定义字段 props 已纠正',
+  'pages.dashboard.updateLog.entries.service-dispatch-custom-fields-props-r01.description':
+    '派工单新建/编辑把自定义字段写成了错误的 props 名，可能导致表单异常。现改为与其它单据一致的 customFields / customFieldValues。',
+  'pages.dashboard.updateLog.entries.delivery-project-create-custom-fields-props-r01.title':
+    '新建交付项目不再因自定义字段报错',
+  'pages.dashboard.updateLog.entries.delivery-project-create-custom-fields-props-r01.description':
+    '打开新建交付项目时提示 Cannot read properties of undefined (reading length)。根因是表单把自定义字段写成了错误的 props 名。现改为与其它单据一致的 customFields / customFieldValues。',
   'pages.dashboard.updateLog.entries.role-field-scope-function-tree-r01.title':
     '角色字段权限与功能权限矩阵同一套范围',
   'pages.dashboard.updateLog.entries.role-field-scope-function-tree-r01.description':
@@ -22725,13 +22745,27 @@ export default {
   'app.kuaizhizao.warehouseOutbound.action.batchConfirm': '批量确认出库',
   'app.kuaizhizao.warehouseOutbound.action.confirming': '确认中…',
   'app.kuaizhizao.warehouseOutbound.action.confirmAndPost': '确认出库并过账',
+  'app.kuaizhizao.warehouseOutbound.oqcReview.title': '出货检验确认',
+  'app.kuaizhizao.warehouseOutbound.oqcReview.hint':
+    '按明细物料展示出货检验策略与当前状态；检验合格并放行后方可继续确认出库。',
+  'app.kuaizhizao.warehouseOutbound.oqcReview.oqcStage': '出货检验环节',
+  'app.kuaizhizao.warehouseOutbound.oqcReview.gate': '出库前检验门禁',
+  'app.kuaizhizao.warehouseOutbound.oqcReview.enabled': '已开启',
+  'app.kuaizhizao.warehouseOutbound.oqcReview.disabled': '未开启',
+  'app.kuaizhizao.warehouseOutbound.oqcReview.gateOn': '已启用',
+  'app.kuaizhizao.warehouseOutbound.oqcReview.gateOff': '未启用',
+  'app.kuaizhizao.warehouseOutbound.oqcReview.colRequired': '是否需检验',
+  'app.kuaizhizao.warehouseOutbound.oqcReview.colPlan': '检验方案',
+  'app.kuaizhizao.warehouseOutbound.oqcReview.colInspection': '检验单号',
   'app.kuaizhizao.warehouseOutbound.oqcReview.colStatus': '出货检',
+  'app.kuaizhizao.warehouseOutbound.oqcReview.colCanOutbound': '可否出库',
   'app.kuaizhizao.warehouseOutbound.oqcReview.notRequired': '无需检验',
   'app.kuaizhizao.warehouseOutbound.oqcReview.canOutbound': '可出库',
   'app.kuaizhizao.warehouseOutbound.oqcReview.pendingOutbound': '待检验',
   'app.kuaizhizao.warehouseOutbound.oqcReview.statusNotCreated': '未建单',
   'app.kuaizhizao.warehouseOutbound.oqcReview.loading': '检验状态加载中…',
   'app.kuaizhizao.warehouseOutbound.oqcReview.goInspect': '前往出货检验',
+  'app.kuaizhizao.warehouseOutbound.oqcReview.continueConfirm': '继续确认出库',
   'app.kuaizhizao.warehouseOutbound.oqcReview.blockedHint': '请先完成出货检验并合格放行后再确认出库',
   'app.kuaizhizao.warehouseOutbound.oqcReview.ensureFailed': '出货检验门禁检测失败',
   'app.kuaizhizao.warehouseOutbound.oqcReview.autoCreated': '已自动创建 {{count}} 张出货检验单',
@@ -25462,6 +25496,8 @@ export default {
   'app.kuaizhizao.shipmentNotice.title': '发货通知单',
   'app.kuaizhizao.shipmentNotice.entityName': '发货通知单',
   'app.kuaizhizao.shipmentNotice.create': '新建发货通知单',
+  'app.kuaizhizao.shipmentNotice.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.shipmentNotice.selectToCopy': '请选择一条发货通知单',
   'app.kuaizhizao.shipmentNotice.edit': '编辑发货通知单',
   'app.kuaizhizao.shipmentNotice.detailTitle': '发货通知单详情',
   'app.kuaizhizao.shipmentNotice.colCustomerNotice': '客户 / 通知单号',
