@@ -137,7 +137,10 @@ import {
   isGenericPolicyResourceCode,
   normalizeResourceKey,
 } from './components/roleGrantedResourceScope';
-import { resolveFieldPermissionLabel } from '../../../utils/fieldPermissionI18n';
+import {
+  FIELD_PERMISSION_KIND_OPTIONS,
+  resolveFieldPermissionLabel,
+} from '../../../utils/fieldPermissionI18n';
 import {
   isBaselinePermissionCode,
   mergeBaselinePermissionCodes,
@@ -200,33 +203,25 @@ function permissionLeafDisplayLabel(
   return resolvePermissionLabel(code, actionSeg, permission.name, t);
 }
 
-const FieldNameInput: React.FC<{
+const FieldKindSelect: React.FC<{
   item: FieldPermissionPolicy;
-  displayLabel: string;
   onChange: (val: string) => void;
   t: (key: string, opts?: { defaultValue?: string }) => string;
-}> = ({ item, displayLabel, onChange, t }) => {
-  const [focused, setFocused] = useState(false);
-  const showLabel = !focused && displayLabel;
-
+}> = ({ item, onChange, t }) => {
+  const options = FIELD_PERMISSION_KIND_OPTIONS.map((opt) => ({
+    value: opt.value,
+    label: t(opt.labelKey, { defaultValue: opt.defaultLabel }),
+  }));
   return (
-    <Tooltip
-      title={t('pages.system.roles.enFieldName', {
-        name: item.field_name || '-',
-        defaultValue: `英文字段: ${item.field_name || '-'}`,
+    <Select
+      style={{ width: 240 }}
+      value={item.field_name || undefined}
+      placeholder={t('pages.system.roles.fieldKindPlaceholder', {
+        defaultValue: '选择字段类别',
       })}
-    >
-      <Input
-        style={{ width: 240 }}
-        placeholder={t('pages.system.roles.enFieldNamePlaceholder', { defaultValue: '英文字段名' })}
-        value={showLabel ? displayLabel : item.field_name}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        onChange={(e) => {
-          onChange(e.target.value);
-        }}
-      />
-    </Tooltip>
+      options={options}
+      onChange={(val) => onChange(String(val))}
+    />
   );
 };
 const normCache = new Map<string, string>();
@@ -2366,9 +2361,8 @@ const RolesPermissionsPage: React.FC = () => {
                                 )
                               }
                             />
-                            <FieldNameInput
+                            <FieldKindSelect
                               item={item}
-                              displayLabel={fieldNameDisplayLabel(item)}
                               t={t}
                               onChange={(val) =>
                                 setFieldPolicies((prev) =>
@@ -2434,7 +2428,7 @@ const RolesPermissionsPage: React.FC = () => {
                           uuid: `tmp-field-${Date.now()}`,
                           role_uuid: selectedRole.uuid,
                           resource: functionScopedResourceOptions[0]?.value || '',
-                          field_name: '',
+                          field_name: 'amount',
                           mask_level: 'full',
                         },
                       ])

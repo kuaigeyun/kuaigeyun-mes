@@ -428,6 +428,7 @@ class EightDReportCapabilities(BaseModel):
 
 class NonconformingLedgerCapabilities(BaseModel):
     update_disposition: ActionCapability
+    revoke_disposition: ActionCapability
     start_8d: ActionCapability
     print: ActionCapability
 
@@ -1041,6 +1042,8 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "eight_d_report.transition.stage_not_approved": "推进前需牵头人确认当前阶段",
     "eight_d_report.transition.actions_not_verified": "推进前需验证当前阶段全部行动项",
     "nonconforming_ledger.update.closed": "已处理或已取消的台账不可更新处置",
+    "nonconforming_ledger.revoke_disposition.not_processed": "仅已处理的台账可撤回处置",
+    "nonconforming_ledger.revoke_disposition.has_downstream": "该台账已有退货/返工/报废/入库等下游单据，请先处理后撤回处置",
     "nonconforming_ledger.start_8d.closed": "已处理或已取消的台账不可发起 8D",
     "nonconforming_ledger.start_8d.already_linked": "该台账已关联 8D 报告",
     "after_sales_ticket.update.closed": "已关闭的售后服务工单不可编辑",

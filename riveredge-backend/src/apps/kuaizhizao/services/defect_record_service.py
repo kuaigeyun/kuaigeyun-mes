@@ -635,6 +635,106 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         )
         return DefectRecordResponse.model_validate(defect_record)
 
+    async def revoke_disposition(
+        self,
+        tenant_id: int,
+        defect_id: int,
+        updated_by: int,
+    ) -> DefectRecordResponse:
+        """撤回已处理处置：冲销隔离库存（若有），回退为草稿以便重新处置。"""
+        from decimal import Decimal
+        from apps.kuaizhizao.models.quality_8d_report import Quality8DReport
+        from apps.kuaizhizao.models.material_stock_movement import MaterialStockMovement
+        from apps.kuaizhizao.services.document_action_policy.nonconforming_ledger import (
+            assert_nonconforming_ledger_capability,
+        )
+        from apps.kuaizhizao.services.inventory_service import InventoryService
+        from apps.master_data.constants.batch_quality_status import QUARANTINE
+
+        defect_record = await DefectRecord.get_or_none(
+            id=defect_id,
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+        )
+        if not defect_record:
+            raise NotFoundError(f"不良品记录不存在: {defect_id}")
+
+        has_8d = await Quality8DReport.filter(
+            tenant_id=tenant_id,
+            defect_record_id=defect_id,
+            deleted_at__isnull=True,
+        ).exists()
+        assert_nonconforming_ledger_capability(
+            defect_record,
+            "revoke_disposition",
+            has_linked_8d_report=has_8d,
+        )
+
+        disposition = (defect_record.disposition or "").strip()
+        if disposition == "quarantine":
+            inbound_move = (
+                await MaterialStockMovement.filter(
+                    tenant_id=tenant_id,
+                    source_doc_type="defect_disposition",
+                    source_doc_id=int(defect_record.id),
+                    movement_type="defect_quarantine",
+                )
+                .order_by("-id")
+                .first()
+            )
+            if inbound_move is not None:
+                qty = abs(Decimal(str(inbound_move.quantity or 0)))
+                wh_id = inbound_move.to_warehouse_id or inbound_move.balance_warehouse_id
+                if qty > 0 and wh_id:
+                    await InventoryService.decrease_stock(
+                        tenant_id=tenant_id,
+                        material_id=int(defect_record.product_id),
+                        quantity=qty,
+                        warehouse_id=int(wh_id),
+                        source_type="defect_disposition",
+                        source_doc_id=int(defect_record.id),
+                        source_doc_code=defect_record.code,
+                        work_order_id=defect_record.work_order_id,
+                        work_order_code=defect_record.work_order_code,
+                        movement_type="defect_quarantine_revoke",
+                        from_warehouse_id=int(wh_id),
+                        operator_id=updated_by,
+                        remark=f"撤回不合格品隔离 {defect_record.code}",
+                        idempotency_key=(
+                            f"defect:{defect_record.id}:revoke_quarantine:{inbound_move.id}"
+                        ),
+                        stock_quality_status=QUARANTINE,
+                    )
+
+        user_info = await self.get_user_info(updated_by)
+        note = (
+            f"[撤回处置 {to_api_isoformat(resolve_business_datetime())}] "
+            f"由 {user_info['name']} 撤回，台账回退为草稿"
+        )
+        defect_record.status = "draft"
+        defect_record.processed_at = None
+        defect_record.processed_by = None
+        defect_record.processed_by_name = None
+        defect_record.updated_by = updated_by
+        defect_record.updated_by_name = user_info["name"]
+        defect_record.remarks = (
+            f"{defect_record.remarks}\n{note}".strip() if defect_record.remarks else note
+        )
+        await defect_record.save()
+        logger.info(f"不合格品 {defect_record.code} 已撤回处置，回退为草稿")
+
+        from apps.kuaizhizao.services.document_action_policy.enricher import (
+            enrich_nonconforming_ledger_list_capabilities,
+        )
+
+        response = DefectRecordResponse.model_validate(defect_record)
+        enriched = await enrich_nonconforming_ledger_list_capabilities(
+            tenant_id,
+            [defect_record],
+            [response],
+        )
+        return enriched[0]
+
     def _validate_disposition_choice(self, defect_record: DefectRecord, disposition: str) -> None:
         allowed = {"return", "accept", "quarantine", "rework", "scrap", "downgrade", "other"}
         if disposition not in allowed:
@@ -1914,7 +2014,14 @@ class DefectRecordService(AppBaseService[DefectRecord]):
             defect_record.quarantine_location = location
             await defect_record.save()
             from apps.master_data.constants.batch_quality_status import QUARANTINE
+            from apps.kuaizhizao.models.material_stock_movement import MaterialStockMovement
 
+            prior_quarantine_revokes = await MaterialStockMovement.filter(
+                tenant_id=tenant_id,
+                source_doc_type="defect_disposition",
+                source_doc_id=int(defect_record.id),
+                movement_type="defect_quarantine_revoke",
+            ).count()
             await self._inbound_defect_quantity_as(
                 tenant_id=tenant_id,
                 defect_record=defect_record,
@@ -1923,7 +2030,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                 prefer_quarantine=True,
                 warehouse_id_override=wh_override,
                 movement_type="defect_quarantine",
-                idempotency_suffix="quarantine",
+                # 撤回后再隔离须换幂等键，否则第二次入库会被首次 quarantine 键吞掉
+                idempotency_suffix=f"quarantine:{prior_quarantine_revokes}",
                 location_id=loc_id,
                 location_code=loc_code,
             )

@@ -209,8 +209,9 @@ async def enrich_pick_header_config(
     if picker:
         out["pickeroperator_operatornumber"] = picker
         out["pickeroperator_number"] = picker
-        if not _config_text(out, "picker_number"):
-            out["picker_number"] = picker
+        out["picker_number"] = picker
+        # add3 保存链优先读 bizuser_number，须与领用人真源同步覆盖连接默认
+        out["bizuser_number"] = picker
     customer = str(doc_customer_number or "").strip()
     if customer:
         out["customer_number"] = customer

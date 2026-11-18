@@ -9,6 +9,39 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'funide-oa-supplier-eval-template-op-clip-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey:
+      'pages.dashboard.updateLog.entries.funide-oa-supplier-eval-template-op-clip-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-supplier-eval-template-op-clip-r01.description',
+  },
+  {
+    id: 'funide-oa-supplier-eval-template-layout-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey:
+      'pages.dashboard.updateLog.entries.funide-oa-supplier-eval-template-layout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-supplier-eval-template-layout-r01.description',
+  },
+  {
+    id: 'funide-oa-supplier-eval-template-actions-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey:
+      'pages.dashboard.updateLog.entries.funide-oa-supplier-eval-template-actions-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-supplier-eval-template-actions-r01.description',
+  },
+  {
     id: 'funide-oa-rework-signoff-node-approval-r01',
     date: '2026-11-18',
     type: 'feature',
@@ -77,6 +110,17 @@ export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.haoligo-payroll-ot-hourly-div8-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.haoligo-payroll-ot-hourly-div8-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-frontline-import-subtotal-guard-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-frontline-import-subtotal-guard-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-frontline-import-subtotal-guard-r01.description',
   },
   {
     id: 'haoligo-payroll-settlements-menu-group-r01',

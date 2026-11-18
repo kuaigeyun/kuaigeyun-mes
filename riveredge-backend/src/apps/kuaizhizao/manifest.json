@@ -3712,6 +3712,7 @@
     "kuaizhizao:quality-management-nonconforming-ledger:export",
     "kuaizhizao:quality-management-nonconforming-ledger:approve",
     "kuaizhizao:quality-management-nonconforming-ledger:close",
+    "kuaizhizao:quality-management-nonconforming-ledger:revoke",
     "kuaizhizao:quality-management-oqc-inspection:read",
     "kuaizhizao:quality-management-oqc-inspection:create",
     "kuaizhizao:quality-management-oqc-inspection:delete",

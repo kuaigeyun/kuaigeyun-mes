@@ -155,6 +155,7 @@ import {
 import {
   filterDeletableQualityInspectionRecords,
   filterRevokeConductQualityInspectionRecords,
+  resolveRevokeConductBatchBlockedMessage,
 } from '../components/qualityRevokeConduct';
 import { downloadRecordsAsXlsx } from '../../../../../utils/exportRecordsXlsx';
 import {
@@ -1478,7 +1479,9 @@ const IncomingInspectionPage: React.FC = () => {
   const executeBatchRevokeConduct = useCallback(async () => {
     const targets = filterRevokeConductQualityInspectionRecords(selectedRecordsForBatch);
     if (!targets.length) {
-      messageApi.warning(t('app.kuaizhizao.quality.common.messages.revokeConductBatchEmpty'));
+      messageApi.warning(
+        resolveRevokeConductBatchBlockedMessage(selectedRecordsForBatch, t),
+      );
       return;
     }
     try {
@@ -1841,11 +1844,38 @@ const IncomingInspectionPage: React.FC = () => {
           }
         }}
         toolBarActionsAfterDelete={[
-          <ActionConfirmPopconfirm title={t('app.kuaizhizao.quality.common.actions.revokeConductConfirmTitle')} description={t('app.kuaizhizao.quality.common.messages.revokeConductBatchConfirm', { count: filterRevokeConductQualityInspectionRecords(selectedRecordsForBatch).length })} onConfirm={() => executeBatchRevokeConduct()}>
-              <Button key="revoke-conduct-batch" icon={<RollbackOutlined />} onClick={(e) => e.stopPropagation()}>
-            {t('app.kuaizhizao.quality.common.actions.revokeConduct')}
-          </Button>
-            </ActionConfirmPopconfirm>,
+          (() => {
+            const revokeTargets = filterRevokeConductQualityInspectionRecords(selectedRecordsForBatch);
+            const revokeBtn = (
+              <Button
+                key="revoke-conduct-batch"
+                icon={<RollbackOutlined />}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (revokeTargets.length === 0) {
+                    messageApi.warning(
+                      resolveRevokeConductBatchBlockedMessage(selectedRecordsForBatch, t),
+                    );
+                  }
+                }}
+              >
+                {t('app.kuaizhizao.quality.common.actions.revokeConduct')}
+              </Button>
+            );
+            if (revokeTargets.length === 0) return revokeBtn;
+            return (
+              <ActionConfirmPopconfirm
+                key="revoke-conduct-batch-confirm"
+                title={t('app.kuaizhizao.quality.common.actions.revokeConductConfirmTitle')}
+                description={t('app.kuaizhizao.quality.common.messages.revokeConductBatchConfirm', {
+                  count: revokeTargets.length,
+                })}
+                onConfirm={() => executeBatchRevokeConduct()}
+              >
+                {revokeBtn}
+              </ActionConfirmPopconfirm>
+            );
+          })(),
           <UniAuditBatchMenuButton
             key="incoming-inspection-batch-menu"
             selectedRowKeys={selectedRowKeys}

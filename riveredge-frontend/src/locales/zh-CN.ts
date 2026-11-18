@@ -1680,6 +1680,7 @@ export default {
   'permission.field.hidden': '隐藏',
 
   'permission.fieldName.amount': '金额',
+  'permission.fieldName.party_name': '客户/供应商名称',
   'permission.fieldName.total_amount': '总金额',
   'permission.fieldName.tax_amount': '税额',
   'permission.fieldName.untaxed_amount': '未税金额',
@@ -1688,6 +1689,7 @@ export default {
   'permission.fieldName.unit_price': '单价',
   'permission.fieldName.price': '价格',
   'permission.fieldName.customer_name': '客户名称',
+  'permission.fieldName.supplier_name': '供应商名称',
   'permission.fieldName.default_supplier_id': '默认供应商',
   'permission.fieldName.default_supplier_name': '默认供应商名称',
 
@@ -2629,6 +2631,33 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.kingdee-production-picking-picker-operator-r01.title':
+    '生产领料推送金蝶领用人跟单据领用人',
+  'pages.dashboard.updateLog.entries.kingdee-production-picking-picker-operator-r01.description':
+    '生产领料外推金蝶时按领料单领用人解析员工工号写入领用人，不再沿用连接默认工号；与其它出库领用人逻辑一致。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-item-response-tax-rate-r01.title':
+    '采购入库单详情打开报税率校验失败',
+  'pages.dashboard.updateLog.entries.purchase-receipt-item-response-tax-rate-r01.description':
+    '明细响应组装漏传 tax_rate，导致打开入库单详情触发 PurchaseReceiptItemResponse 必填校验；已补齐行税率字段。',
+  'pages.dashboard.updateLog.entries.nc-revoke-disposition-r01.title': '不良处理支持撤回处置',
+  'pages.dashboard.updateLog.entries.nc-revoke-disposition-r01.description':
+    '已处理的不合格品台账可撤回处置：无下游退货/返工/报废/入库时，冲销隔离库存并回退为草稿，便于重新处置或清理来料检验。',
+  'pages.dashboard.updateLog.entries.iqc-revoke-conduct-downstream-reason-r01.title':
+    '来料检验撤回失败时提示真实原因',
+  'pages.dashboard.updateLog.entries.iqc-revoke-conduct-downstream-reason-r01.description':
+    '已下推采购入库等下游单据时，撤回检验不再只提示「所选记录均不可撤回」，改为展示「请先处理下游单据」等具体原因。',
+  'pages.dashboard.updateLog.entries.field-permission-two-kinds-r01.title':
+    '字段权限收窄为金额与客户供应商名称两大类',
+  'pages.dashboard.updateLog.entries.field-permission-two-kinds-r01.description':
+    '角色字段权限每个单据最多配置「金额」（含单价）与「客户/供应商名称」两类；历史细字段策略已收敛为对应大类并取最严级别，出库/入库/退货等资源可配。',
+  'pages.dashboard.updateLog.entries.mobile-pda-scan-last-digit-clear-r01.title':
+    '手机仓储扫码不再少一位并自动清空搜索',
+  'pages.dashboard.updateLog.entries.mobile-pda-scan-last-digit-clear-r01.description':
+    'PDA 扫入库单号时末位易丢失（如 CPRK…0001 变成 …000），根因是受控输入在 Enter 时读到旧 state。现提交改用原生文本/同步缓冲；扫中单条进详情后搜索栏自动清空。需更新手机端后生效。',
+  'pages.dashboard.updateLog.entries.print-warehouse-inspector-name-r01.title':
+    '成品入库与销售出库打印可回填质检员',
+  'pages.dashboard.updateLog.entries.print-warehouse-inspector-name-r01.description':
+    '成品/半成品入库与销售出库打印变量新增质检员；有关联 FQC/OQC 检验人则回填姓名，没有则为空。签核栏「质检」也可带出姓名。需重启后端；自定义模板可在设计器选用该字段。',
   'pages.dashboard.updateLog.entries.sales-delivery-oqc-review-modal-r01.title':
     '销售出库确认出库弹出货检待检窗',
   'pages.dashboard.updateLog.entries.sales-delivery-oqc-review-modal-r01.description':
@@ -5970,6 +5999,18 @@ export default {
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.title': '体系文件受控副本分 Tab 登记',
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.description':
     '发放、回收与宣贯改为独立页签，弹窗标题改为受控副本，未回收份数仅在发放与回收页展示。',
+  'pages.dashboard.updateLog.entries.funide-oa-supplier-eval-template-op-clip-r01.title':
+    '供方评价模板操作列不再被裁切',
+  'pages.dashboard.updateLog.entries.funide-oa-supplier-eval-template-op-clip-r01.description':
+    '长模板编码改为余量列，避免单元格撑破横向滚动区导致右固定操作列被裁且无法拖动。',
+  'pages.dashboard.updateLog.entries.funide-oa-supplier-eval-template-layout-r01.title':
+    '供方评价模板列表对齐三桶布局',
+  'pages.dashboard.updateLog.entries.funide-oa-supplier-eval-template-layout-r01.description':
+    '评价模板改为稀疏不叠：名称与版本等定宽，长编码吃余量，启用与审计操作分属徽章与 SystemFixed。',
+  'pages.dashboard.updateLog.entries.funide-oa-supplier-eval-template-actions-r01.title':
+    '供方评价模板支持详情与编辑',
+  'pages.dashboard.updateLog.entries.funide-oa-supplier-eval-template-actions-r01.description':
+    '福尼特 OA 供方评价「评价模板」操作列增加详情与编辑：详情抽屉展示模板基本信息与条款，编辑仍走原有模板弹窗。',
   'pages.dashboard.updateLog.entries.funide-oa-bom-collab-workbench-edit-r01.title':
     'BOM协同编辑改走分区工作台',
   'pages.dashboard.updateLog.entries.funide-oa-bom-collab-workbench-edit-r01.description':
@@ -10035,6 +10076,10 @@ export default {
   'app.haoligo.payroll.createLabor': '新建劳务工工资结算',
   'app.haoligo.payroll.createTemp': '新建临时工工资结算',
   'app.haoligo.reward.createButton': '新建奖励绩效登记',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-frontline-import-subtotal-guard-r01.title':
+    '一线工资结算导入小计误用模板有明确提示',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-frontline-import-subtotal-guard-r01.description':
+    '一线员工工资结算若用「金额」模板导入，会提示须下载「应发小计」模板（姓名+应发小计），避免小计列不变。',
   'pages.dashboard.updateLog.entries.haoligo-payroll-settlements-menu-group-r01.title':
     '工资结算收拢为菜单组',
   'pages.dashboard.updateLog.entries.haoligo-payroll-settlements-menu-group-r01.description':
@@ -33329,10 +33374,19 @@ export default {
   'app.kuaizhizao.quality.nc.columns.quarantineLocation': '隔离仓',
   'app.kuaizhizao.quality.nc.status.processed': '已处理',
   'app.kuaizhizao.quality.nc.actions.updateDisposition': '更新处置',
+  'app.kuaizhizao.quality.nc.actions.revokeDisposition': '撤回处置',
   'app.kuaizhizao.quality.nc.actions.start8d': '发起 8D',
   'app.kuaizhizao.quality.nc.modal.updateDispositionTitle': '更新处置 - {{code}}',
+  'app.kuaizhizao.quality.nc.modal.revokeDispositionTitle': '撤回处置',
+  'app.kuaizhizao.quality.nc.modal.revokeDispositionContent':
+    '确认撤回台账 {{code}} 的处置？隔离库存将冲销，状态回退为草稿后可重新处置。',
   'app.kuaizhizao.quality.nc.modal.start8dTitle': '发起 8D 报告',
   'app.kuaizhizao.quality.nc.modal.start8dContent': '从不合格品台账 {{code}} 创建 8D 报告？',
+  'app.kuaizhizao.quality.nc.messages.revokeDispositionSuccess': '已撤回处置：{{code}}',
+  'app.kuaizhizao.quality.nc.capability.nonconforming_ledger.revoke_disposition.not_processed':
+    '仅已处理的台账可撤回处置',
+  'app.kuaizhizao.quality.nc.capability.nonconforming_ledger.revoke_disposition.has_downstream':
+    '该台账已有退货/返工/报废/入库等下游单据，请先处理后撤回处置',
   'app.kuaizhizao.quality.nc.form.ledgerStatus': '台账状态',
   'app.kuaizhizao.quality.nc.messages.start8dSuccess': '8D 报告已创建：{{code}}',
   'app.kuaizhizao.quality.nc.messages.updateDispositionSuccess': '台账处置已更新',
@@ -37451,6 +37505,7 @@ export default {
   'pages.system.roles.externalRoleTypeRequired': '外部角色必须选择绑定类型（客户、供应商或设备制造商）',
   'pages.system.roles.enFieldName': '英文字段: {{name}}',
   'pages.system.roles.enFieldNamePlaceholder': '英文字段名',
+  'pages.system.roles.fieldKindPlaceholder': '选择字段类别',
   'pages.system.roles.functionGrantSuccess': '功能权限保存成功：{{count}} 项',
   'pages.system.roles.dataGrantSuccess': '数据权限保存成功：{{count}} 条',
   'pages.system.roles.fieldGrantSuccess': '字段权限保存成功：{{count}} 条（已自动去重）',

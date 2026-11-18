@@ -16,7 +16,7 @@ import sys
 import tempfile
 from io import BytesIO
 from pathlib import Path
-from typing import Optional, Dict, Any, Tuple
+from typing import Optional, Dict, Any, Tuple, List
 from datetime import datetime
 from decimal import Decimal
 from loguru import logger
@@ -1882,11 +1882,85 @@ class DocumentPrintService:
             "items": items_data,
         }
 
+    @staticmethod
+    def _join_distinct_person_names(names: List[Optional[str]]) -> str:
+        seen: set[str] = set()
+        ordered: List[str] = []
+        for raw in names:
+            name = str(raw or "").strip()
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            ordered.append(name)
+        return "、".join(ordered)
+
+    async def _resolve_fqc_inspector_name_for_receipt(
+        self,
+        *,
+        tenant_id: int,
+        work_order_id: Optional[int],
+        material_ids: List[int],
+    ) -> str:
+        """成品/半成品入库打印：从关联 FQC 回填质检员；无则空串。"""
+        if not work_order_id:
+            return ""
+        from apps.kuaizhizao.models.finished_goods_inspection import FinishedGoodsInspection
+
+        query = FinishedGoodsInspection.filter(
+            tenant_id=tenant_id,
+            work_order_id=int(work_order_id),
+            deleted_at__isnull=True,
+        )
+        if material_ids:
+            query = query.filter(material_id__in=material_ids)
+        rows = await query.order_by("-id").all()
+        return self._join_distinct_person_names(
+            [getattr(row, "inspector_name", None) for row in rows]
+        )
+
+    async def _resolve_oqc_inspector_name_for_sales_delivery(
+        self,
+        delivery: SalesDelivery,
+    ) -> str:
+        """销售出库打印：从关联 OQC（出库单/发货通知）回填质检员；无则空串。"""
+        from tortoise.expressions import Q
+
+        from apps.kuaizhizao.models.oqc_inspection import OQCInspection
+        from apps.kuaizhizao.services.inspection_policy_service import (
+            _shipment_notice_ids_for_sales_delivery,
+        )
+
+        notice_ids = await _shipment_notice_ids_for_sales_delivery(
+            int(delivery.tenant_id), int(delivery.id)
+        )
+        q = Q(source_type="sales_delivery", source_id=int(delivery.id))
+        if notice_ids:
+            q |= Q(shipment_notice_id__in=notice_ids)
+        rows = await OQCInspection.filter(
+            tenant_id=delivery.tenant_id,
+            deleted_at__isnull=True,
+        ).filter(q).order_by("-id").all()
+        return self._join_distinct_person_names(
+            [getattr(row, "inspector_name", None) for row in rows]
+        )
+
     async def _format_finished_goods_receipt_data(self, receipt: FinishedGoodsReceipt) -> Dict[str, Any]:
         """格式化成品入库单数据"""
         items = await FinishedGoodsReceiptItem.filter(
             tenant_id=receipt.tenant_id, receipt_id=receipt.id
         ).all()
+        material_ids = sorted(
+            {
+                int(i.material_id)
+                for i in items
+                if getattr(i, "material_id", None)
+            }
+        )
+        inspector_name = await self._resolve_fqc_inspector_name_for_receipt(
+            tenant_id=int(receipt.tenant_id),
+            work_order_id=getattr(receipt, "work_order_id", None),
+            material_ids=material_ids,
+        )
         items_data = [
             {
                 "material_code": i.material_code,
@@ -1912,6 +1986,7 @@ class DocumentPrintService:
             "total_quantity": str(receipt.total_quantity),
             "status": receipt.status,
             "receiver_name": receipt.receiver_name,
+            "inspector_name": inspector_name,
             "receipt_time": to_api_isoformat(receipt.receipt_time) if receipt.receipt_time else None,
             "created_at": to_api_isoformat(receipt.created_at) if receipt.created_at else None,
             "items": items_data,
@@ -1922,6 +1997,18 @@ class DocumentPrintService:
         items = await SemiFinishedGoodsReceiptItem.filter(
             tenant_id=receipt.tenant_id, receipt_id=receipt.id
         ).all()
+        material_ids = sorted(
+            {
+                int(i.material_id)
+                for i in items
+                if getattr(i, "material_id", None)
+            }
+        )
+        inspector_name = await self._resolve_fqc_inspector_name_for_receipt(
+            tenant_id=int(receipt.tenant_id),
+            work_order_id=getattr(receipt, "work_order_id", None),
+            material_ids=material_ids,
+        )
         items_data = [
             {
                 "material_code": i.material_code,
@@ -1947,6 +2034,7 @@ class DocumentPrintService:
             "total_quantity": str(receipt.total_quantity),
             "status": receipt.status,
             "receiver_name": receipt.receiver_name,
+            "inspector_name": inspector_name,
             "receipt_time": to_api_isoformat(receipt.receipt_time) if receipt.receipt_time else None,
             "created_at": to_api_isoformat(receipt.created_at) if receipt.created_at else None,
             "items": items_data,
@@ -2021,6 +2109,7 @@ class DocumentPrintService:
             "currency_code": getattr(delivery, "currency_code", None) or "CNY",
             "status": delivery.status,
             "deliverer_name": getattr(delivery, "deliverer_name", None) or "",
+            "inspector_name": await self._resolve_oqc_inspector_name_for_sales_delivery(delivery),
             "reviewer_name": await self._resolve_print_reviewer_name(
                 tenant_id=delivery.tenant_id,
                 entity_type="sales_delivery",

@@ -44,6 +44,62 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kingdee-production-picking-picker-operator-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kingdee-production-picking-picker-operator-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-production-picking-picker-operator-r01.description',
+  },
+  {
+    id: 'purchase-receipt-item-response-tax-rate-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-item-response-tax-rate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-item-response-tax-rate-r01.description',
+  },
+  {
+    id: 'nc-revoke-disposition-r01',
+    date: '2026-11-18',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.nc-revoke-disposition-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.nc-revoke-disposition-r01.description',
+  },
+  {
+    id: 'iqc-revoke-conduct-downstream-reason-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.iqc-revoke-conduct-downstream-reason-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.iqc-revoke-conduct-downstream-reason-r01.description',
+  },
+  {
+    id: 'mobile-pda-scan-last-digit-clear-r01',
+    date: '2026-11-18',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-pda-scan-last-digit-clear-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-pda-scan-last-digit-clear-r01.description',
+  },
+  {
+    id: 'print-warehouse-inspector-name-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.print-warehouse-inspector-name-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.print-warehouse-inspector-name-r01.description',
+  },
+  {
+    id: 'field-permission-two-kinds-r01',
+    date: '2026-11-18',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.field-permission-two-kinds-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.field-permission-two-kinds-r01.description',
+  },
+  {
     id: 'sales-delivery-oqc-review-modal-r01',
     date: '2026-11-18',
     type: 'fix',

@@ -349,6 +349,7 @@ def _build_purchase_receipt_item_response(
         "net_amount": (
             float(item.net_amount) if getattr(item, "net_amount", None) is not None else None
         ),
+        "tax_rate": float(getattr(item, "tax_rate", 0) or 0),
         "qualified_quantity": float(getattr(item, "qualified_quantity", 0) or 0),
         "unqualified_quantity": float(getattr(item, "unqualified_quantity", 0) or 0),
         "quality_status": str(getattr(item, "quality_status", "合格") or "合格"),

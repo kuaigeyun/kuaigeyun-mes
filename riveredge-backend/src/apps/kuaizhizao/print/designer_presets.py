@@ -221,6 +221,9 @@ SIGN_LABEL_FIELD_KEYS: dict[str, str] = {
     "经办人": "operator_name",
     "付款人": "payer_name",
     "出纳": "payer_name",
+    "质检": "inspector_name",
+    "质检员": "inspector_name",
+    "检验员": "inspector_name",
 }
 
 SIGN_BLANK_LINE = "________________"
@@ -639,9 +642,10 @@ DOCUMENT_LAYOUTS: dict[str, DocumentLayout] = {
             ("出库仓库", "warehouse_name"),
             ("出库日期", "delivery_date"),
             ("经办人", "deliverer_name"),
+            ("质检员", "inspector_name"),
             ("状态", "status"),
         ],
-        sign_labels=("制单", "仓管", "领货人"),
+        sign_labels=("制单", "仓管", "质检", "领货人"),
     ),
     "purchase_order": DocumentLayout(
         "purchase_order",
@@ -824,6 +828,7 @@ DOCUMENT_LAYOUTS: dict[str, DocumentLayout] = {
             ("工单编号", "work_order_code"),
             ("入库仓库", "warehouse_name"),
             ("入库人", "receiver_name"),
+            ("质检员", "inspector_name"),
             ("入库时间", "receipt_time"),
             ("状态", "status"),
         ],
@@ -836,6 +841,7 @@ DOCUMENT_LAYOUTS: dict[str, DocumentLayout] = {
             ("工单编号", "work_order_code"),
             ("入库仓库", "warehouse_name"),
             ("入库人", "receiver_name"),
+            ("质检员", "inspector_name"),
             ("入库时间", "receipt_time"),
             ("状态", "status"),
         ],

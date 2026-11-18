@@ -96,6 +96,7 @@ _8D_SUBMIT = Depends(require_permission_codes("kuaizhizao:quality-management-eig
 _8D_APPROVE = Depends(require_permission_codes("kuaizhizao:quality-management-eight-d-reports:approve"))
 _NC_READ = Depends(require_permission_codes("kuaizhizao:quality-management-nonconforming-ledger:read"))
 _NC_UPDATE = Depends(require_permission_codes("kuaizhizao:quality-management-nonconforming-ledger:update"))
+_NC_REVOKE = Depends(require_permission_codes("kuaizhizao:quality-management-nonconforming-ledger:revoke"))
 _OQC_READ = Depends(require_permission_codes("kuaizhizao:quality-management-oqc-inspection:read"))
 _OQC_CREATE = Depends(require_permission_codes("kuaizhizao:quality-management-oqc-inspection:create"))
 _OQC_UPDATE = Depends(require_permission_codes("kuaizhizao:quality-management-oqc-inspection:update"))
@@ -664,6 +665,25 @@ async def update_nonconforming_disposition(
         location_code=payload.location_code,
         remarks=payload.remarks,
         attachments=payload.attachments,
+    )
+
+
+@router.post(
+    "/nonconforming-ledger/{defect_id}/revoke-disposition",
+    response_model=DefectRecordResponse,
+    summary="Revoke NC disposition",
+)
+async def revoke_nonconforming_disposition(
+    defect_id: int = Path(..., description="不合格品台账ID"),
+    _auth=_NC_REVOKE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> DefectRecordResponse:
+    _ = _auth
+    return await defect_record_service.revoke_disposition(
+        tenant_id=tenant_id,
+        defect_id=defect_id,
+        updated_by=current_user.id,
     )
 
 

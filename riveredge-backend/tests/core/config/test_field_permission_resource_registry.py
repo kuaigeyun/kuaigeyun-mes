@@ -1,8 +1,12 @@
 """field_permission_resource_registry 单元测试。"""
 
 from core.config.field_permission_resource_registry import (
+    FIELD_KIND_AMOUNT,
+    FIELD_KIND_PARTY_NAME,
+    columns_for_kind,
     field_names_for_resource,
     is_valid_field_policy,
+    resolve_policy_kind,
 )
 
 
@@ -11,25 +15,48 @@ def test_unregistered_resource_has_no_fields():
     assert not is_valid_field_policy("system:user-preference", "amount")
 
 
-def test_sales_order_has_amount_and_customer():
-    fields = field_names_for_resource("kuaizhizao:sales-order")
-    assert "total_amount" in fields
-    assert "customer_name" in fields
+def test_sales_order_has_amount_and_party():
+    kinds = field_names_for_resource("kuaizhizao:sales-order")
+    assert kinds == frozenset({FIELD_KIND_AMOUNT, FIELD_KIND_PARTY_NAME})
+    assert is_valid_field_policy("kuaizhizao:sales-order", "unit_price")
+    assert is_valid_field_policy("kuaizhizao:sales-order", "customer_name")
 
 
-def test_purchase_order_has_no_customer():
-    fields = field_names_for_resource("kuaizhizao:purchase-order")
-    assert "total_amount" in fields
-    assert "customer_name" not in fields
+def test_purchase_order_has_amount_and_party():
+    kinds = field_names_for_resource("kuaizhizao:purchase-order")
+    assert FIELD_KIND_AMOUNT in kinds
+    assert FIELD_KIND_PARTY_NAME in kinds
+    assert is_valid_field_policy("kuaizhizao:purchase-order", "supplier_name")
 
 
-def test_outsource_order_subset():
-    fields = field_names_for_resource("kuaizhizao:outsource-order")
-    assert fields == frozenset({"unit_price", "total_amount", "amount"})
+def test_outsource_order_amount_only():
+    kinds = field_names_for_resource("kuaizhizao:outsource-order")
+    assert kinds == frozenset({FIELD_KIND_AMOUNT})
+    assert not is_valid_field_policy("kuaizhizao:outsource-order", "customer_name")
 
 
-def test_master_data_material_default_supplier():
-    fields = field_names_for_resource("master-data:material")
-    assert "default_supplier_id" in fields
+def test_outsource_work_order_registered():
+    kinds = field_names_for_resource("kuaizhizao:outsource-work-order")
+    assert kinds == frozenset({FIELD_KIND_AMOUNT})
+
+
+def test_outbound_inbound_return_resources():
+    assert FIELD_KIND_AMOUNT in field_names_for_resource("kuaizhizao:outbound")
+    assert FIELD_KIND_PARTY_NAME in field_names_for_resource("kuaizhizao:sales-return")
+    assert FIELD_KIND_AMOUNT in field_names_for_resource("kuaizhizao:inbound")
+    assert FIELD_KIND_PARTY_NAME in field_names_for_resource("kuaizhizao:purchase-return")
+
+
+def test_master_data_material_party_only():
+    kinds = field_names_for_resource("master-data:material")
+    assert kinds == frozenset({FIELD_KIND_PARTY_NAME})
     assert is_valid_field_policy("master-data:material", "default_supplier_id")
-    assert not is_valid_field_policy("master-data:material", "customer_name")
+    assert not is_valid_field_policy("master-data:material", "amount")
+
+
+def test_amount_kind_includes_unit_price():
+    cols = columns_for_kind(FIELD_KIND_AMOUNT)
+    assert "unit_price" in cols
+    assert "total_amount" in cols
+    assert resolve_policy_kind("unit_price") == FIELD_KIND_AMOUNT
+    assert resolve_policy_kind("party_name") == FIELD_KIND_PARTY_NAME

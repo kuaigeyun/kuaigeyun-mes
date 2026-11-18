@@ -135,11 +135,24 @@ async def enrich_production_picking_header_config(
     acting_user_id: int,
     config: Dict[str, Any],
 ) -> Dict[str, Any]:
+    from apps.kuaizhizao.utils.kingdee_warehouse_operator_utils import (
+        resolve_document_operator_number,
+    )
+
+    picker_id = int(getattr(picking, "picker_id", None) or 0) or None
+    doc_picker = await resolve_document_operator_number(
+        tenant_id,
+        picker_id,
+        explicit=None,
+    )
     return await enrich_pick_header_config(
         tenant_id,
         acting_user_id=acting_user_id,
-        picker_user_id=int(getattr(picking, "picker_id", None) or 0) or None,
+        picker_user_id=picker_id,
         config=config,
+        doc_picker_operator=doc_picker,
+        doc_pickdept=str(getattr(picking, "pick_department_code", None) or "").strip()
+        or None,
     )
 
 
