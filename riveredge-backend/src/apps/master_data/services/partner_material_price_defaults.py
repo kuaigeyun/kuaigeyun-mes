@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Dict, Literal, Optional
 
 from apps.master_data.services.partner_price_tier_utils import match_tier_unit_price
 
 Side = Literal["purchase", "sales"]
+
+# 与 material_market_price_service.convert_unit_price / 前端 UNIT_PRICE_CONVERT_PLACES 对齐。
+# 禁止压成 4 位：含税 800@13% → 707.9646 → 乘回 799.999998。
+_UNIT_PRICE_CONVERT_QUANT = Decimal("0.000001")
 
 
 def material_default_tax_rate(defaults: Dict[str, Any]) -> Decimal:
@@ -28,19 +32,19 @@ def normalize_stored_unit_price_to_exclusive(
     tax_rate: Decimal,
     price_type: Optional[str],
 ) -> Decimal:
-    """价本/物料默认/成交价统一：询价出口为未税单价。"""
+    """价本/物料默认/成交价统一：询价出口为未税单价（中间精度 6 位，可与含税录入往返）。"""
     pt = str(price_type or "tax_inclusive").strip() or "tax_inclusive"
+    price = Decimal(str(unit_price or 0))
     if pt == "tax_exclusive":
-        return unit_price
+        return price
     if tax_rate <= 0:
         # 含税但无税率时无法剥离；原样返回，调用方不得再用另一税率乘回
-        return unit_price
+        return price
     rate = tax_rate / Decimal("100") if tax_rate > Decimal("1") else tax_rate
     factor = Decimal("1") + rate
     if factor <= 0:
-        return unit_price
-    return (unit_price / factor).quantize(Decimal("0.0001"))
-
+        return price
+    return (price / factor).quantize(_UNIT_PRICE_CONVERT_QUANT, rounding=ROUND_HALF_UP)
 
 def convert_purchase_default_to_exclusive(
     price: Decimal,

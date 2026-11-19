@@ -566,6 +566,11 @@ const SalesContractsPage: React.FC = () => {
       entityType: 'sales_contract',
       entityLabel: t('app.kuaizhizao.salesContract.entityName'),
       commit: (id) => salesContractApi.submit(id),
+      submitReview: (id) => salesContractApi.submitForReview(id),
+      onSuccess: () => {
+        leaveSalesContractFormPage();
+        actionRef.current?.reload();
+      },
     });
 
   const contractTracking = useDocumentTracking(
@@ -1257,7 +1262,7 @@ const SalesContractsPage: React.FC = () => {
     const commit = options?.commit === true;
     try {
       let submitValues = values;
-      if (isCreatePage) {
+      if (isCreatePage && editingId == null) {
         const submitRuleCode = effectiveRuleCode || getPageRuleCode('kuaizhizao-sales-contract');
         const submitAutoEnabled = effectiveAutoGen ?? isAutoGenerateEnabled('kuaizhizao-sales-contract');
         const contractCode = submitValues.contract_code;
@@ -1293,10 +1298,20 @@ const SalesContractsPage: React.FC = () => {
       } else {
         const created = await salesContractApi.create(payload, false);
         savedId = created.id ?? null;
+        if (savedId != null) {
+          setEditingId(savedId);
+        }
       }
       if (commit && savedId) {
-        const { completed } = await runSalesContractSaveAndAudit(savedId);
-        if (!completed) {
+        try {
+          const { completed } = await runSalesContractSaveAndAudit(savedId);
+          if (!completed) {
+            return;
+          }
+        } catch {
+          if (isCreatePage) {
+            navigate(salesContractEditPath(savedId), { replace: true });
+          }
           return;
         }
       } else {

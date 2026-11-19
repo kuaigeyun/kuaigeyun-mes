@@ -489,16 +489,14 @@ class PaymentPullService(AppBaseService[Payment]):
             lines_from_purchase_order_items,
         )
         from apps.kuaizhizao.services.payment_application_pull_service import (
-            prepayment_application_base_amount,
+            PaymentApplicationPullService,
+            compute_prepayment_application_remaining,
         )
         from infra.services.business_config_service import BusinessConfigService
 
         order = await PurchaseOrder.get_or_none(tenant_id=tenant_id, id=purchase_order_id)
         if not order:
             raise NotFoundError(f"采购订单不存在: {purchase_order_id}")
-        from apps.kuaizhizao.services.payment_application_pull_service import (
-            PaymentApplicationPullService,
-        )
 
         prepay_map = await _order_prepayment_linked_by_ids(
             tenant_id, [purchase_order_id], source_type="purchase_order", target_type="payment"
@@ -510,12 +508,26 @@ class PaymentPullService(AppBaseService[Payment]):
         require_app = await BusinessConfigService().get_finance_require_payment_application(
             tenant_id
         )
-        max_push = prepayment_application_base_amount(order)
+
+        reserved = (
+            await pull_svc.prepayment_reserved_by_order_ids(
+                tenant_id, [purchase_order_id]
+            )
+        ).get(purchase_order_id, Decimal("0"))
+        payment_occ = (
+            await pull_svc.prepayment_payment_occupied_by_order_ids(
+                tenant_id, [purchase_order_id]
+            )
+        ).get(purchase_order_id, Decimal("0"))
+        max_push = compute_prepayment_application_remaining(
+            order, reserved + payment_occ
+        )
         caps = derive_purchase_order_capabilities(
             order,
             has_prepayment_payment=prepay_map.get(purchase_order_id, False),
             has_prepayment_application=prepay_app_map.get(purchase_order_id, False),
             require_payment_application=require_app,
+            prepayment_application_remaining=max_push,
         )
         prepay_cap = caps.push_prepayment
         allowed = bool(prepay_cap.allowed) and max_push > 0

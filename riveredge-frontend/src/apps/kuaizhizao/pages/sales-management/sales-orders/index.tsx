@@ -694,6 +694,8 @@ const SalesOrdersPage: React.FC = () => {
   const isFormPage = isCreatePage || isEditPage;
   const formPageInitializedRef = useRef(false);
   const commitAfterSaveRef = useRef(false);
+  /** 新建已 create 但未离页时钉住 id，避免保存并审核中途失败后再点又走 create */
+  const createdSalesOrderIdRef = useRef<number | null>(null);
   const salesOrderCreateDraftKeyRef = useRef<string | null>(null);
   const documentFlowSubmitExtrasRef = useRef<Record<string, unknown> | null>(null);
   const queryClient = useQueryClient();
@@ -799,13 +801,6 @@ const SalesOrdersPage: React.FC = () => {
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const leaveSalesOrderFormPage = useLeaveFormTab(SALES_ORDER_LIST_PATH);
 
-  const { runAfterPersist: runSalesOrderSaveAndAudit, initiatorModal: salesOrderInitiatorModal } =
-    useDocumentFormCommitAndSubmitReview({
-      entityType: 'sales_order',
-      entityLabel: t('app.kuaizhizao.salesOrder.entityName'),
-      commit: submitSalesOrder,
-    });
-
   /** 订单视图表格当前页数据（唯一源：UniTable onTableDataChange，与表格展示一致） */
   const [tableOrders, setTableOrders] = useState<SalesOrder[]>([]);
 
@@ -838,6 +833,21 @@ const SalesOrdersPage: React.FC = () => {
   const invalidateStatistics = () => {
     queryClient.invalidateQueries({ queryKey: ['salesOrderStatistics'] });
   };
+
+  const { runAfterPersist: runSalesOrderSaveAndAudit, initiatorModal: salesOrderInitiatorModal } =
+    useDocumentFormCommitAndSubmitReview({
+      entityType: 'sales_order',
+      entityLabel: t('app.kuaizhizao.salesOrder.entityName'),
+      commit: submitSalesOrder,
+      submitReview: submitSalesOrderForReview,
+      onSuccess: () => {
+        createdSalesOrderIdRef.current = null;
+        leaveSalesOrderFormPage();
+        invalidateMenuBadge();
+        invalidateStatistics();
+        actionRef.current?.reload();
+      },
+    });
 
   const listRefreshVersion = useListPageRefreshStore(
     (s) => s.versions[LIST_PAGE_REFRESH_KEYS.salesOrders] ?? 0,
@@ -1436,6 +1446,9 @@ const SalesOrdersPage: React.FC = () => {
       if (!isCreatePage) {
         documentFlowSubmitExtrasRef.current = null;
         salesOrderCreateDraftKeyRef.current = null;
+        if (!isEditPage) {
+          createdSalesOrderIdRef.current = null;
+        }
       }
       return;
     }
@@ -1551,12 +1564,13 @@ const SalesOrdersPage: React.FC = () => {
           : null;
         const matched = matchedById ?? matchedByCodeOrName;
         const materialCode = item.material_code || (matched ? ((matched as any).mainCode || (matched as any).main_code || (matched as any).code) : undefined);
+        const unitPrice = item.unit_price != null ? Number(item.unit_price) : undefined;
         const base = {
           ...item,
           material_id: mid ?? (matched ? matched.id : undefined),
           material_code: materialCode ?? item.material_code ?? '',
           required_quantity: Number(item.required_quantity) || 0,
-          unit_price: item.unit_price != null ? Number(item.unit_price) : undefined,
+          unit_price: unitPrice,
           tax_rate: item.tax_rate != null ? Number(item.tax_rate) : 0,
           item_amount: item.item_amount != null ? Number(item.item_amount) : undefined,
           is_gift: Boolean((item as any).is_gift),
@@ -1571,7 +1585,10 @@ const SalesOrdersPage: React.FC = () => {
           })(),
           attachments: mapAttachmentsToUploadList((item as any).attachments),
         };
-        return base;
+        // 已落库单价为真源：禁止换客户/改日期/改数量异步取价剥税乘回冲成 799.999998
+        return unitPrice != null && Number.isFinite(unitPrice) && unitPrice > 0
+          ? markDocumentLineUnitPriceLocked(base)
+          : base;
       });
       const customerId = data.customer_id ?? customers.find(c => c.name === data.customer_name)?.id;
       const salesmanId = data.salesman_id;
@@ -2220,6 +2237,8 @@ const SalesOrdersPage: React.FC = () => {
       const ruleCodeToUse = effectiveRuleCode || getPageRuleCode('kuaizhizao-sales-order');
       const shouldAutoGenerateCode =
         isCreatePage &&
+        createdSalesOrderIdRef.current == null &&
+        !(isEditPage && editRouteId) &&
         ruleCodeToUse &&
         (isAutoGenerateEnabled('kuaizhizao-sales-order') || effectiveRuleCode) &&
         (values.order_code === previewCode || !values.order_code);
@@ -2236,13 +2255,17 @@ const SalesOrdersPage: React.FC = () => {
         }
       }
 
-      let orderId = isEditPage ? editRouteId : null;
+      const editingId =
+        (isEditPage && editRouteId) ||
+        createdSalesOrderIdRef.current ||
+        null;
+      let orderId: number | null = editingId;
       let hadFlowHandoff = false;
 
       // 1. 创建或更新订单
-      if (isEditPage && editRouteId) {
-        await updateSalesOrder(editRouteId, values);
-        orderId = editRouteId;
+      if (editingId) {
+        await updateSalesOrder(editingId, values);
+        orderId = editingId;
       } else {
         const flowExtras = documentFlowSubmitExtrasRef.current;
         hadFlowHandoff = Boolean(flowExtras);
@@ -2255,6 +2278,9 @@ const SalesOrdersPage: React.FC = () => {
           : values;
         const res = await createSalesOrder(payload);
         orderId = (res as any)?.id;
+        if (orderId != null) {
+          createdSalesOrderIdRef.current = orderId;
+        }
         if (flowExtras && orderId != null) {
           documentFlowSubmitExtrasRef.current = null;
           if (salesOrderCreateDraftKeyRef.current) {
@@ -2282,20 +2308,24 @@ const SalesOrdersPage: React.FC = () => {
               message: submitError.message || t('app.kuaizhizao.salesOrder.unknownError'),
             }),
           );
+          if (isCreatePage && orderId) {
+            navigate(salesOrderEditPath(orderId), { replace: true });
+          }
           return;
         }
       } else {
         messageApi.success(
-          isEditPage ? t('app.kuaizhizao.salesOrder.updated') : t('app.kuaizhizao.salesOrder.savedDraft'),
+          editingId ? t('app.kuaizhizao.salesOrder.updated') : t('app.kuaizhizao.salesOrder.savedDraft'),
         );
       }
 
+      createdSalesOrderIdRef.current = null;
       setPreviewCode(null);
       setEffectiveRuleCode(null);
       invalidateMenuBadge();
       invalidateStatistics();
 
-      if (!isEditPage && hadFlowHandoff && continuePoHandoffQueueIfAny(navigate)) {
+      if (!editingId && hadFlowHandoff && continuePoHandoffQueueIfAny(navigate)) {
         return;
       }
 

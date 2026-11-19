@@ -1808,12 +1808,17 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                         PurchaseRequisitionService,
                     )
 
+                    pr_svc = PurchaseRequisitionService()
+                    # 订购量改小后按占用拆出未转申请行，避免「全部转单」挡住再次取单
+                    for src_id in sorted({int(i) for i in remount_req_item_ids if i}):
+                        await pr_svc.sync_requisition_item_to_po_occupation(
+                            tenant_id, src_id
+                        )
                     req_ids = await PurchaseRequisitionItem.filter(
                         tenant_id=tenant_id, id__in=remount_req_item_ids
                     ).values_list("requisition_id", flat=True)
                     unique_req_ids = sorted({int(rid) for rid in req_ids if rid})
                     if unique_req_ids:
-                        pr_svc = PurchaseRequisitionService()
                         for rid in unique_req_ids:
                             req = await PurchaseRequisition.get_or_none(
                                 tenant_id=tenant_id, id=rid, deleted_at__isnull=True

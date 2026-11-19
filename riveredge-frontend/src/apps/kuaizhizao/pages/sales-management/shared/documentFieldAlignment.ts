@@ -584,6 +584,7 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   supplier_eval_template_version: 20.6,
   supplier_eval_grade_version: 20.7,
   supplier_eval_clause_count: 30.08,
+  supplier_eval_template_reminder_lead: 30.085,
   /** 供应商评审计划进度：与全局进度段一致，紧挨更新时间之前 */
   supplier_eval_plan_progress: 91.69,
   supplier_eval_score: 34.1,

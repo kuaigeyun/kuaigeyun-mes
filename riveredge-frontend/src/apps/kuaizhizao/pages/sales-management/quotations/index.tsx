@@ -914,6 +914,8 @@ const QuotationsPage: React.FC = () => {
   const [importModalVisible, setImportModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingStatus, setEditingStatus] = useState<string | null>(null);
+  /** 新建已 create 但未离页时钉住 id，避免保存并审核中途失败后再点又走 create */
+  const createdQuotationIdRef = useRef<number | null>(null);
   const commitAfterSaveRef = useRef(false);
   const [previewCode, setPreviewCode] = useState<string | null>(null);
   const [pendingCreateCustomerId, setPendingCreateCustomerId] = useState<number | null>(null);
@@ -1044,6 +1046,13 @@ const QuotationsPage: React.FC = () => {
       entityType: 'quotation',
       entityLabel: t('app.kuaizhizao.quotation.entityName'),
       commit: submitQuotation,
+      submitReview: submitQuotationForReview,
+      onSuccess: () => {
+        createdQuotationIdRef.current = null;
+        scheduleQuotationListReload();
+        leaveQuotationFormPage();
+        invalidateMenuBadgeCounts();
+      },
     });
 
   const currentUser = useCurrentUser();
@@ -2776,6 +2785,7 @@ const QuotationsPage: React.FC = () => {
   async function initQuotationCreateForm(options?: { customerId?: number }) {
     setEditingStatus(null);
     commitAfterSaveRef.current = false;
+    createdQuotationIdRef.current = null;
     const prefillCustomerId = options?.customerId;
     lastHeaderDeliveryRef.current = null;
     resetQuotationFormFieldValues();
@@ -3075,16 +3085,24 @@ const QuotationsPage: React.FC = () => {
       { autoSubmit: false },
     );
     if (created?.id != null) {
+      createdQuotationIdRef.current = created.id;
+      setEditingId(created.id);
       await saveQuotationCustomFieldValues(created.id, customData);
       if (commit) {
-        const { completed } = await runQuotationSaveAndAudit(created.id);
-        if (!completed) {
+        try {
+          const { completed } = await runQuotationSaveAndAudit(created.id);
+          if (!completed) {
+            return;
+          }
+        } catch {
+          navigate(quotationEditPath(created.id), { replace: true });
           return;
         }
       } else {
         messageApi.success(t('app.kuaizhizao.quotation.savedDraft'));
       }
     }
+    createdQuotationIdRef.current = null;
     setEffectiveRuleCode(null);
     setEffectiveAutoGen(null);
     invalidateMenuBadgeCounts();
@@ -3100,9 +3118,10 @@ const QuotationsPage: React.FC = () => {
   const submitEdit = async (values: any, options?: { commit?: boolean }) => {
     const commit = options?.commit === true;
     // 编辑页标签 keep-alive：保存成功后若清空 editingId，回到未关的编辑标签再保存会静默失败。
-    // 与销售订单一致，以路由 id 为真源。
+    // 与销售订单一致，以路由 id 为真源；新建钉住 id 亦走 update。
     const quotationId =
       editingId ??
+      createdQuotationIdRef.current ??
       (editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0 ? editRouteId : null);
     if (quotationId == null) {
       messageApi.error(t('app.kuaizhizao.quotation.updateFailed'));
@@ -3174,8 +3193,12 @@ const QuotationsPage: React.FC = () => {
 
   const handleFormSubmit = async (values: any, options?: { commit?: boolean }) => {
     const commit = options?.commit === true;
+    const pinnedId =
+      editingId ??
+      createdQuotationIdRef.current ??
+      (isEditPage && editRouteId != null && editRouteId > 0 ? editRouteId : null);
     try {
-      if (isCreatePage) {
+      if (isCreatePage && pinnedId == null) {
         await submitCreate(values, { commit });
       } else {
         await submitEdit(values, { commit });
@@ -3193,7 +3216,7 @@ const QuotationsPage: React.FC = () => {
           err,
           commit
             ? t('app.kuaizhizao.quotation.commitFailed')
-            : isCreatePage
+            : isCreatePage && pinnedId == null
               ? t('app.kuaizhizao.quotation.createFailed')
               : t('app.kuaizhizao.quotation.updateFailed'),
         ),

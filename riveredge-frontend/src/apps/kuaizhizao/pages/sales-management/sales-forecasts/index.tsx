@@ -281,6 +281,12 @@ export default function SalesForecastsPage() {
       entityType: 'sales_forecast',
       entityLabel: t('app.kuaizhizao.salesForecast.title'),
       commit: submitSalesForecast,
+      submitReview: submitSalesForecastForReview,
+      onSuccess: () => {
+        leaveSalesForecastFormPage();
+        invalidateMenuBadge();
+        actionRef.current?.reload();
+      },
     });
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false)
   const [productScope, setProductScope] = useState<'make' | 'all'>('make')
@@ -1039,6 +1045,10 @@ export default function SalesForecastsPage() {
           items: items as any[],
         } as SalesForecast)
         recordId = created?.id
+        if (recordId != null) {
+          setIsEdit(true)
+          setCurrentId(recordId)
+        }
       }
       if (recordId != null) {
         try {
@@ -1047,8 +1057,15 @@ export default function SalesForecastsPage() {
           messageApi.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'))
         }
         if (commit) {
-          const { completed } = await runSalesForecastSaveAndAudit(recordId)
-          if (!completed) {
+          try {
+            const { completed } = await runSalesForecastSaveAndAudit(recordId)
+            if (!completed) {
+              return
+            }
+          } catch {
+            if (isCreatePage) {
+              navigate(salesForecastEditPath(recordId), { replace: true })
+            }
             return
           }
         } else {

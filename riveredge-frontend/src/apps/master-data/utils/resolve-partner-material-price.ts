@@ -857,9 +857,9 @@ export async function applySalesDocumentLineMaterialPricing(
       }
     }
   }
-  // 取价结果与行上单价在展示精度下相同则保留原值，禁止剥税乘回改写末位（800→799.99）
+  // 取价结果与行上单价在展示精度下相同则保留原值，禁止剥税乘回改写末位（800→799.99 / 799.999998）
+  // 选料与改数量共用：价本含税标准价剥未税再乘回不得改写已录入/已回填的干净单价
   if (
-    priceOnly &&
     up > 0 &&
     Number.isFinite(existingPrice) &&
     existingPrice > 0 &&
