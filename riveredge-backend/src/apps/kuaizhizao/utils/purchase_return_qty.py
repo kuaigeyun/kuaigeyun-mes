@@ -134,6 +134,20 @@ async def confirmed_returned_qty_by_purchase_order_item_ids(
     )
 
 
+async def confirmed_returned_aux_qty_by_purchase_order_item_ids(
+    tenant_id: int,
+    purchase_order_item_ids: List[int],
+) -> Dict[int, float]:
+    """按采购订单行统计已确认退货副数量（与 confirmed_returned_qty_by_purchase_order_item_ids 同口径）。"""
+    qty_map = await _purchase_return_aux_qty_by_po_item_ids(
+        tenant_id,
+        purchase_order_item_ids,
+        confirmed_only=True,
+        replenish_filter="exclude_replenish",
+    )
+    return {item_id: float(qty) for item_id, qty in qty_map.items()}
+
+
 async def replenish_return_qty_by_purchase_order_item_ids(
     tenant_id: int,
     purchase_order_item_ids: List[int],

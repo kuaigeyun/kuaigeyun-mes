@@ -1864,7 +1864,12 @@ async def occupied_purchase_receipt_aux_qty_by_po_item_ids(
     tenant_id: int,
     order_ids: List[int],
 ) -> dict[int, Decimal]:
-    """采购订单行被未完成入库单占用的副数量（规则与 occupied_purchase_receipt_qty_by_po_item_ids 一致）。"""
+    """采购订单行被未完成入库单占用的副数量（规则与 occupied_purchase_receipt_qty_by_po_item_ids 一致）。
+
+    仅草稿/待入库；已入库那批的副数量不在此处。开口取单的「已转副数量」必须再叠加
+    received_aux_qty_by_purchase_order_item_ids（见 list_purchase_order_receipt_pull_lines），
+    否则分批入库第二次取单会漏掉已入库批次。
+    """
     from apps.kuaizhizao.models.purchase_order import PurchaseOrderItem
     from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
     from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
@@ -13357,7 +13362,24 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         occupied_aux_by_item = await occupied_purchase_receipt_aux_qty_by_po_item_ids(
             tenant_id, list(order_by_id.keys())
         )
-        from apps.kuaizhizao.utils.pull_open_line_quantity import enrich_pull_line_from_source_item
+        # 已转副数量须与已转主数量同口径：主数量已把已入库批次算进 received_quantity，
+        # 副数量就得把已确认入库、已确认退货的副数量一起算进来。
+        po_item_ids = [int(item.id) for item in items]
+        from apps.kuaizhizao.utils.purchase_return_qty import (
+            confirmed_returned_aux_qty_by_purchase_order_item_ids,
+            received_aux_qty_by_purchase_order_item_ids,
+        )
+
+        received_aux_by_item = await received_aux_qty_by_purchase_order_item_ids(
+            tenant_id, po_item_ids
+        )
+        returned_aux_by_item = await confirmed_returned_aux_qty_by_purchase_order_item_ids(
+            tenant_id, po_item_ids
+        )
+        from apps.kuaizhizao.utils.pull_open_line_quantity import (
+            compose_pushed_aux_qty,
+            enrich_pull_line_from_source_item,
+        )
         from apps.master_data.services.material_service import (
             resolve_primary_default_warehouse_from_material,
         )
@@ -13449,7 +13471,11 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 suggested_primary=qty,
                 pushed_primary=pushed_primary,
                 remaining_primary=remaining,
-                occupied_aux_pushed=float(occupied_aux_by_item.get(int(item.id), 0)),
+                occupied_aux_pushed=compose_pushed_aux_qty(
+                    confirmed_receipt_aux=received_aux_by_item.get(int(item.id), 0),
+                    pending_receipt_aux=occupied_aux_by_item.get(int(item.id), 0),
+                    confirmed_returned_aux=returned_aux_by_item.get(int(item.id), 0),
+                ),
             )
             lines.append(line)
         # 单据日期优先倒序，同日再按单号倒序（新单在前）
@@ -13512,6 +13538,21 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         await sync_purchase_order_receipt_quantities_batch(tenant_id, order_ids)
         items = await PurchaseOrderItem.filter(tenant_id=tenant_id, id__in=selected_ids).all()
         occupied_by_item = await occupied_purchase_receipt_qty_by_po_item_ids(tenant_id, order_ids)
+        po_item_ids = [int(item.id) for item in items]
+        from apps.kuaizhizao.utils.purchase_return_qty import (
+            confirmed_returned_aux_qty_by_purchase_order_item_ids,
+            received_aux_qty_by_purchase_order_item_ids,
+        )
+
+        received_aux_by_item = await received_aux_qty_by_purchase_order_item_ids(
+            tenant_id, po_item_ids
+        )
+        returned_aux_by_item = await confirmed_returned_aux_qty_by_purchase_order_item_ids(
+            tenant_id, po_item_ids
+        )
+        occupied_aux_by_item = await occupied_purchase_receipt_aux_qty_by_po_item_ids(
+            tenant_id, order_ids
+        )
 
         def _max_receipt_qty(po_item: PurchaseOrderItem) -> float:
             outstanding = float(effective_po_item_outstanding(po_item))
@@ -13601,6 +13642,26 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     source_primary_qty=getattr(item, "ordered_quantity", None),
                     push_primary_qty=qty,
                 )
+                source_aux = getattr(item, "aux_quantity", None)
+                if source_aux is not None:
+                    remaining_aux = max(
+                        Decimal("0"),
+                        Decimal(str(source_aux or 0))
+                        - received_aux_by_item.get(int(item.id), Decimal("0"))
+                        - occupied_aux_by_item.get(int(item.id), Decimal("0"))
+                        + returned_aux_by_item.get(int(item.id), Decimal("0")),
+                    )
+                    outstanding_primary = max(
+                        Decimal("0"),
+                        Decimal(str(effective_po_item_outstanding(item)))
+                        - Decimal(str(occupied_by_item.get(int(item.id), 0))),
+                    )
+                    push_primary = Decimal(str(qty))
+                    if outstanding_primary > 0 and push_primary < outstanding_primary:
+                        remaining_aux = (
+                            remaining_aux * push_primary / outstanding_primary
+                        )
+                    dual_for_push["aux_quantity"] = remaining_aux
                 receipt_items.append(
                     PurchaseReceiptItemCreate(
                         purchase_order_item_id=int(item.id),

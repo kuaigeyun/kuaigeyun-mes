@@ -1073,7 +1073,10 @@ async def scan_and_register_plugins(
     except Exception as e:
         logger.exception("扫描插件失败")
         plugins_dir = ApplicationService._get_plugins_directory()
-        detail = f"扫描插件失败: {str(e)}（manifest 目录: {plugins_dir}）"
+        detail = (
+            f"扫描插件失败: {type(e).__name__}: {e}"
+            f"（manifest 目录: {plugins_dir}）"
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=detail

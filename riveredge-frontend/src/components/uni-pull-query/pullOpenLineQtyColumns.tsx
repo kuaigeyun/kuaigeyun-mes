@@ -202,45 +202,34 @@ export function buildPullOpenLineQtyColumns(
   };
 
   const includeRemaining = options?.includeRemaining !== false && Boolean(keys.remaining);
-  const primaryCols: ProColumns<PullOpenLineQtyRecord>[] = [
-    buildPullOpenLinePrimaryQtyColumn({
-      part: 'suggested',
-      title: t(keys.suggested),
-      width: options?.widths?.suggested ?? 112,
-    }),
-    buildPullOpenLinePrimaryQtyColumn({
-      part: 'pushed',
-      title: t(keys.pushed),
-      width: options?.widths?.pushed ?? 112,
-    }),
-  ];
-  const auxCols: ProColumns<PullOpenLineQtyRecord>[] = [
-    buildPullOpenLineAuxQtyColumn({
-      part: 'suggested',
-      title: t(auxKeys.suggested),
-      width: options?.auxWidths?.suggested ?? 104,
-    }),
-    buildPullOpenLineAuxQtyColumn({
-      part: 'pushed',
-      title: t(auxKeys.pushed),
-      width: options?.auxWidths?.pushed ?? 104,
-    }),
-  ];
+  const parts: PullOpenLineQtyPart[] = ['suggested', 'pushed'];
   if (includeRemaining && keys.remaining) {
-    primaryCols.push(
+    parts.push('remaining');
+  }
+  const titleByPart: Record<PullOpenLineQtyPart, { primary: string; aux: string }> = {
+    suggested: { primary: t(keys.suggested), aux: t(auxKeys.suggested) },
+    pushed: { primary: t(keys.pushed), aux: t(auxKeys.pushed) },
+    remaining: {
+      primary: keys.remaining ? t(keys.remaining) : '',
+      aux: t(auxKeys.remaining),
+    },
+  };
+  const cols: ProColumns<PullOpenLineQtyRecord>[] = [];
+  for (const part of parts) {
+    cols.push(
       buildPullOpenLinePrimaryQtyColumn({
-        part: 'remaining',
-        title: t(keys.remaining),
-        width: options?.widths?.remaining ?? 112,
+        part,
+        title: titleByPart[part].primary,
+        width: options?.widths?.[part] ?? 112,
       }),
     );
-    auxCols.push(
+    cols.push(
       buildPullOpenLineAuxQtyColumn({
-        part: 'remaining',
-        title: t(auxKeys.remaining),
-        width: options?.auxWidths?.remaining ?? 104,
+        part,
+        title: titleByPart[part].aux,
+        width: options?.auxWidths?.[part] ?? 104,
       }),
     );
   }
-  return [...primaryCols, ...auxCols];
+  return cols;
 }

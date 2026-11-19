@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 平台更新日志（工作台版本卡展示）
  *
  * 通用条目写入 `PLATFORM_UPDATE_LOG_GENERAL` 头部；定制应用专属写入
@@ -43,6 +43,104 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  * titleKey / descriptionKey 对应 pages.dashboard.updateLog.entries.{id}.*
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
+  {
+    id: 'purchase-receipt-po-pull-aux-after-confirm-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-aux-after-confirm-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-aux-after-confirm-r01.description',
+  },
+  {
+    id: 'purchase-invoice-discount-amount-r01',
+    date: '2026-11-19',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-discount-amount-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-discount-amount-r01.description',
+  },
+  {
+    id: 'purchase-invoice-auto-payable-on-approve-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-auto-payable-on-approve-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-auto-payable-on-approve-r01.description',
+  },
+  {
+    id: 'partner-statement-outsource-receipt-filter-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-outsource-receipt-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-outsource-receipt-filter-r01.description',
+  },
+  {
+    id: 'payment-form-save-draft-and-audit-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payment-form-save-draft-and-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-form-save-draft-and-audit-r01.description',
+  },
+  {
+    id: 'material-unit-conversion-preview-main-aux-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.material-unit-conversion-preview-main-aux-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-unit-conversion-preview-main-aux-r01.description',
+  },
+  {
+    id: 'purchase-requisition-po-pull-qty-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-po-pull-qty-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-po-pull-qty-r01.description',
+  },
+  {
+    id: 'user-reset-password-policy-default-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.user-reset-password-policy-default-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.user-reset-password-policy-default-r01.description',
+  },
+  {
+    id: 'config-center-hide-scrollbar-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.config-center-hide-scrollbar-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.config-center-hide-scrollbar-r01.description',
+  },
+  {
+    id: 'menu-sync-prompt-dismiss-after-sync-r02',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.menu-sync-prompt-dismiss-after-sync-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.menu-sync-prompt-dismiss-after-sync-r02.description',
+  },
+  {
+    id: 'app-scan-windows-stderr-errno22-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.app-scan-windows-stderr-errno22-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.app-scan-windows-stderr-errno22-r01.description',
+  },
   {
     id: 'doc-flow-create-tab-query-remount-r01',
     date: '2026-11-19',
@@ -174,6 +272,14 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.master-data-material-code-search-mode-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.master-data-material-code-search-mode-r01.description',
+  },
+  {
+    id: 'material-form-group-first-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-form-group-first-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-form-group-first-r01.description',
   },
   {
     id: 'sales-delivery-so-pull-draft-blank-r01',

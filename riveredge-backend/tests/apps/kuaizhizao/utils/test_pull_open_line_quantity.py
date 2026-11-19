@@ -8,6 +8,7 @@ from apps.kuaizhizao.utils.pull_open_line_quantity import (
     build_partial_push_qty_triplet,
     build_whole_line_gate_aux_triplet,
     build_whole_line_gate_primary_triplet,
+    compose_pushed_aux_qty,
     enrich_pull_line_from_source_item,
     merge_pull_open_line_qty_fields,
     remaining_qty,
@@ -64,17 +65,21 @@ def test_enrich_pull_line_from_source_item_writes_aux():
     assert row["aux_unit"] == "箱"
 
 
-def test_split_requisition_material_group_aux_after_partial_po():
-    """拆行后第二次取单：主2副10 已下推副6，开口行副三元组须为 10 / 6 / 4。"""
-    pushed_row = SimpleNamespace(id=101, aux_quantity=5, aux_unit="箱")
-    remainder_row = SimpleNamespace(id=102, aux_quantity=5, aux_unit="箱")
-    # 与 BE 开口行一致：同申请同物料分组汇总，PO source_id 指向已转行 101
-    sug, pushed, rem, unit = resolve_requisition_material_aux_triplet(
+def test_split_requisition_material_group_qty_after_partial_po():
+    """拆行后开口展示：主副三元组按同物料组汇总（申请量不变、已转累加）。"""
+    pushed_row = SimpleNamespace(id=101, quantity=2, aux_quantity=5, aux_unit="箱")
+    remainder_row = SimpleNamespace(id=102, quantity=2, aux_quantity=5, aux_unit="箱")
+    group_suggested = float(pushed_row.quantity + remainder_row.quantity)
+    group_occupied = 2.0
+    sug, pushed, rem = build_partial_push_qty_triplet(group_suggested, group_occupied)
+    assert (sug, pushed, rem) == (4.0, 2.0, 2.0)
+
+    aux_sug, aux_pushed, aux_rem, unit = resolve_requisition_material_aux_triplet(
         group_items=[pushed_row, remainder_row],
         occupied_aux_by_item_id={101: Decimal("6"), 102: Decimal("0")},
     )
     assert unit == "箱"
-    assert (sug, pushed, rem) == (10.0, 6.0, 4.0)
+    assert (aux_sug, aux_pushed, aux_rem) == (10.0, 6.0, 4.0)
 
 
 def test_merge_without_aux_unit_omits_aux_fields():
@@ -87,3 +92,46 @@ def test_merge_without_aux_unit_omits_aux_fields():
     )
     assert "aux_unit" not in row
     assert "suggested_aux_quantity" not in row
+
+
+def test_compose_pushed_aux_counts_confirmed_receipt():
+    """分批入库第二次取单：已入库那批的副数量必须计入，副已转不能退回 0。"""
+    assert compose_pushed_aux_qty(confirmed_receipt_aux=0.5, pending_receipt_aux=0) == 0.5
+
+
+def test_compose_pushed_aux_adds_pending_occupancy():
+    """同批既有已入库又有待入库占用时，副已转 = 两批之和。"""
+    assert compose_pushed_aux_qty(confirmed_receipt_aux=0.5, pending_receipt_aux=0.3) == 0.8
+
+
+def test_compose_pushed_aux_subtracts_confirmed_return():
+    """已确认退货释放已转副数量，与已转主数量减已确认退货同口径。"""
+    assert (
+        compose_pushed_aux_qty(
+            confirmed_receipt_aux=1,
+            pending_receipt_aux=0,
+            confirmed_returned_aux=0.25,
+        )
+        == 0.75
+    )
+
+
+def test_compose_pushed_aux_never_negative():
+    assert (
+        compose_pushed_aux_qty(
+            confirmed_receipt_aux=0,
+            pending_receipt_aux=0,
+            confirmed_returned_aux=1,
+        )
+        == 0.0
+    )
+
+
+def test_second_batch_aux_triplet_after_first_receipt_confirmed():
+    """2 KG = 1 件：首批入库 1 KG 已确认，第二次取单副三元组须为 1 / 0.5 / 0.5。"""
+    pushed_aux = compose_pushed_aux_qty(
+        confirmed_receipt_aux=0.5,
+        pending_receipt_aux=0,
+    )
+    sug, pushed, rem = build_partial_push_aux_triplet(1, pushed_aux)
+    assert (sug, pushed, rem) == (1.0, 0.5, 0.5)

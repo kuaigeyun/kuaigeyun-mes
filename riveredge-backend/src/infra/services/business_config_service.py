@@ -108,7 +108,10 @@ def coerce_finance_parameter_dict(finance: Dict[str, Any]) -> Dict[str, Any]:
     if pay not in PAYABLE_RECOGNITION_VALUES:
         pay = "on_receipt"
     fin["payable_recognition"] = pay
-    if pay in ("on_receipt", "manual", "on_partner_statement"):
+    if pay == "on_purchase_invoice":
+        # 组织选「以采购发票立账」即表示收票后自动立应付；勿再依赖默认为关的次开关静默跳过
+        fin["auto_generate_payable_from_purchase_invoice"] = True
+    elif pay in ("on_receipt", "manual", "on_partner_statement"):
         fin["auto_generate_payable_from_purchase_invoice"] = False
     return fin
 
@@ -2044,10 +2047,25 @@ class BusinessConfigService:
         return resolved not in ("manual", "on_partner_statement")
 
     async def should_auto_generate_payable_from_purchase_invoice_effective(
-        self, tenant_id: int, supplier_id: Optional[int] = None
+        self,
+        tenant_id: int,
+        supplier_id: Optional[int] = None,
+        *,
+        resolved_strategy: Optional[str] = None,
     ) -> bool:
-        """对称于应收：组织按进项发票时看总开关；组织按入库时仅供应商显式覆盖 on_purchase_invoice 可走发票路径。"""
-        resolved = await self.resolve_payable_recognition(tenant_id, supplier_id)
+        """
+        进项发票是否尝试自动生成应付（对称于销项发票→应收）。
+        - 解析策略须为 on_purchase_invoice（优先传单据解析结果 resolved_strategy）。
+        - 组织默认为「按票」时：auto 开关经 coerce 恒为 True。
+        - 组织默认为「按入库」时：仅当供应商覆盖或单据策略为 on_purchase_invoice 时放行。
+        """
+        from apps.kuaizhizao.services.document_recognition import coerce_payable_recognition
+
+        resolved = (
+            coerce_payable_recognition(resolved_strategy)
+            if resolved_strategy is not None
+            else await self.resolve_payable_recognition(tenant_id, supplier_id)
+        )
         if resolved != "on_purchase_invoice":
             return False
         config = await self.get_business_config(tenant_id)
@@ -2056,6 +2074,9 @@ class BusinessConfigService:
         org_pay = fin.get("payable_recognition")
         if org_pay == "on_purchase_invoice":
             return auto
+        # 组织非按票：单据/供应商覆盖为按票时放行（参数互斥会把组织级 auto coerce 为 False）
+        if resolved_strategy is not None and resolved == "on_purchase_invoice":
+            return True
         if not supplier_id:
             return False
         sup = await Supplier.get_or_none(

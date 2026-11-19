@@ -159,6 +159,8 @@ const PurchaseInvoiceList: React.FC = () => {
   const [pullForm] = Form.useForm();
   const pullAmountModeRef = useRef<InvoiceAmountInputMode>('tax_inclusive');
   const pullTaxRateRef = useRef<number>(13);
+  /** 拉单带入含税金额 A（优惠前），用于 I=A-D */
+  const pullBroughtAmountRef = useRef<number>(0);
   const pullFromPurchaseOrderCloseRef = useRef<(() => void) | null>(null);
   const pullFromPurchaseOrderOpenRef = useRef<(() => void) | null>(null);
   const pullFromPurchaseReceiptCloseRef = useRef<(() => void) | null>(null);
@@ -481,6 +483,7 @@ const PurchaseInvoiceList: React.FC = () => {
         invoice_type: values.invoice_type || '增值税专用发票',
         tax_rate: taxRate,
         invoice_amount: invoiceAmount,
+        discount_amount: Number(values.discount_amount) || 0,
         notes: values.notes,
         status: '未审核',
         review_status: '草稿',
@@ -513,7 +516,9 @@ const PurchaseInvoiceList: React.FC = () => {
       if (sumIncl <= 0) return;
       const taxRate = Number(pullForm.getFieldValue('tax_rate') ?? pullTaxRateRef.current ?? 13);
       const mode = (pullForm.getFieldValue('amount_input_mode') || pullAmountModeRef.current) as InvoiceAmountInputMode;
-      if (mode === 'tax_inclusive') {
+      const discount = Number(pullForm.getFieldValue('discount_amount')) || 0;
+      pullBroughtAmountRef.current = sumIncl + discount;
+    if (mode === 'tax_inclusive') {
         pullForm.setFieldsValue({ invoice_amount: sumIncl });
       } else {
         pullForm.setFieldsValue({ invoice_amount: invoiceExclFromIncl(sumIncl, taxRate) });
@@ -962,7 +967,9 @@ const PurchaseInvoiceList: React.FC = () => {
       amountMode,
       { maxTotalIncl: maxPush },
     );
-    if (moneyExceedsMax(estimatedTotal, maxPush)) {
+    const discountAmount = Number(values.discount_amount) || 0;
+    const occupancyTotal = estimatedTotal + discountAmount;
+    if (moneyExceedsMax(occupancyTotal, maxPush)) {
       messageApi.warning(t(`${P}.pullExceedMax`, { max: formatCurrencyAmount(maxPush) }));
       return false;
     }
@@ -1062,6 +1069,11 @@ const PurchaseInvoiceList: React.FC = () => {
         invoice_amount: invoiceAmount,
         // 始终传价税合计，与后端含税真源一致；不含税录入在分位钳制后也须走合计反算
         total_amount: estimatedTotal,
+        discount_amount: discountAmount,
+        adjust_payable:
+          pullPreviewKind === 'payable'
+          && discountAmount !== 0
+          && Boolean(values.adjust_payable),
         notes:
           String(values.notes ?? '').trim() ||
           t('app.kuaicaiwu.common.createdFromSourceNote', {
@@ -1174,6 +1186,18 @@ const PurchaseInvoiceList: React.FC = () => {
         align: 'right',
         width: 130,
         minWidth: 130,
+        uniTableKeepWidth: true,
+        resizable: false,
+        hideInSearch: true,
+        sorter: true,
+      },
+      {
+        title: t(`${P}.col.discountAmount`),
+        dataIndex: 'discount_amount',
+        valueType: 'money',
+        align: 'right',
+        width: 110,
+        minWidth: 110,
         uniTableKeepWidth: true,
         resizable: false,
         hideInSearch: true,
@@ -1506,6 +1530,8 @@ const PurchaseInvoiceList: React.FC = () => {
         source: sourceLabel,
         code: pullPreviewData.source_code,
       }),
+      discount_amount: 0,
+      adjust_payable: false,
       concurrent_payment_enabled: false,
       settle_amount: remainingSettle > 0 ? remainingSettle : undefined,
       settle_date: dayjs(),
@@ -1534,6 +1560,7 @@ const PurchaseInvoiceList: React.FC = () => {
     if (!pullPreviewOpen || pullPreviewLoading || !pullFormInitialValues) return;
     pullAmountModeRef.current = 'tax_inclusive';
     pullTaxRateRef.current = Number(pullFormInitialValues.tax_rate) || 13;
+    pullBroughtAmountRef.current = Number(pullFormInitialValues.invoice_amount) || 0;
     pullForm.setFieldsValue(pullFormInitialValues);
   }, [pullPreviewOpen, pullPreviewLoading, pullFormInitialValues, pullForm]);
 
@@ -1556,6 +1583,21 @@ const PurchaseInvoiceList: React.FC = () => {
   const pullAmountInputMode = Form.useWatch('amount_input_mode', pullForm) as InvoiceAmountInputMode | undefined;
   const pullTaxRateWatch = Form.useWatch('tax_rate', pullForm);
   const pullInvoiceAmountWatch = Form.useWatch('invoice_amount', pullForm);
+  const pullDiscountWatch = Form.useWatch('discount_amount', pullForm);
+
+  useEffect(() => {
+    if (!pullPreviewOpen) return;
+    const mode = (pullForm.getFieldValue('amount_input_mode') || 'tax_inclusive') as InvoiceAmountInputMode;
+    if (mode !== 'tax_inclusive') return;
+    const brought = pullBroughtAmountRef.current;
+    if (!(brought > 0)) return;
+    const discount = Number(pullDiscountWatch) || 0;
+    const faceIncl = brought - discount;
+    if (faceIncl <= 0) return;
+    const current = Number(pullForm.getFieldValue('invoice_amount')) || 0;
+    if (Math.abs(current - faceIncl) <= 0.009) return;
+    pullForm.setFieldValue('invoice_amount', faceIncl);
+  }, [pullDiscountWatch, pullPreviewOpen, pullForm]);
 
   useEffect(() => {
     if (!pullPreviewOpen || !pullReceiptLineSelectEnabled || !pullPreviewData) return;
@@ -1646,7 +1688,7 @@ const PurchaseInvoiceList: React.FC = () => {
         onRowSelectionChange={setSelectedRowKeys}
         onTableDataChange={setTableRows}
         columns={alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK)}
-        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.purchase-invoices.list-v5"
+        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.purchase-invoices.list-v6-discount"
         showAdvancedSearch
         request={async (params, sort, _filter, searchFormValues) => {
           const listParams = resolvePurchaseInvoiceListParams(searchFormValues, sort);
@@ -1988,6 +2030,25 @@ const PurchaseInvoiceList: React.FC = () => {
               </Col>
             </Row>
             <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+              <Col span={12}>
+                <ProFormDigit
+                  name="discount_amount"
+                  label={t(`${P}.form.discountAmount`)}
+                  tooltip={t(`${P}.form.discountAmountTip`)}
+                  fieldProps={{ precision: 2, style: { width: '100%' } }}
+                />
+              </Col>
+              {pullPreviewKind === 'payable' && Math.abs(Number(pullDiscountWatch) || 0) > 0.0009 ? (
+                <Col span={12}>
+                  <ProFormSwitch
+                    name="adjust_payable"
+                    label={t(`${P}.form.adjustPayable`)}
+                    tooltip={t(`${P}.form.adjustPayableTip`)}
+                  />
+                </Col>
+              ) : null}
+            </Row>
+            <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
               <Col span={24}>
                 <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 2 }} />
               </Col>
@@ -2164,6 +2225,14 @@ const PurchaseInvoiceList: React.FC = () => {
           label={t(`${P}.col.exclTax`)}
           min={0}
           rules={[{ required: true, message: t(`${P}.form.exTaxAmountRequired`) }]}
+          fieldProps={{ precision: 2, style: { width: '100%' } }}
+          colProps={financeColHalf}
+        />
+        <ProFormDigit
+          name="discount_amount"
+          label={t(`${P}.form.discountAmount`)}
+          tooltip={t(`${P}.form.discountAmountTip`)}
+          initialValue={0}
           fieldProps={{ precision: 2, style: { width: '100%' } }}
           colProps={financeColHalf}
         />

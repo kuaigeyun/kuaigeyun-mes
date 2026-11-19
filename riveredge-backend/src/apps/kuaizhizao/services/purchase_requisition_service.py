@@ -1805,7 +1805,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         open_items = [
             item
             for item in (detail.items or [])
-            if item.id is not None and not item.purchase_order_id and float(item.quantity or 0) > 0
+            if item.id is not None and float(item.quantity or 0) > 0
         ]
         occupied_po, _occupied_po_aux = await self._occupied_purchase_order_qty_by_requisition_item_ids(
             tenant_id, [int(item.id) for item in open_items]
@@ -1970,12 +1970,31 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             tenant_id=tenant_id,
             requisition_id=requisition_id,
             id__in=selected_ids,
-            purchase_order_id__isnull=True,
         ).values_list("id", flat=True)
         owned_set = {int(v) for v in owned}
-        ordered_ids = [iid for iid in selected_ids if iid in owned_set]
+        candidate_ids = [iid for iid in selected_ids if iid in owned_set]
+        if not candidate_ids:
+            raise BusinessLogicError("所选申请行不属于本单或不存在")
+
+        occupied_po, _occupied_po_aux = (
+            await self._occupied_purchase_order_qty_by_requisition_item_ids(tenant_id, candidate_ids)
+        )
+        owned_items = await PurchaseRequisitionItem.filter(
+            tenant_id=tenant_id,
+            id__in=candidate_ids,
+        ).all()
+        by_id = {int(i.id): i for i in owned_items if i.id is not None}
+        ordered_ids: List[int] = []
+        for iid in candidate_ids:
+            item = by_id.get(iid)
+            if not item:
+                continue
+            line_qty = Decimal(str(item.quantity or 0))
+            remaining = line_qty - occupied_po.get(iid, Decimal("0"))
+            if remaining > 0:
+                ordered_ids.append(iid)
         if not ordered_ids:
-            raise BusinessLogicError("没有可转单的申请行或所选行已转单")
+            raise BusinessLogicError("没有可转单的申请行或所选行已无可下推数量")
 
         convert_data = ConvertToPurchaseOrderRequest(
             item_ids=ordered_ids,
@@ -2177,10 +2196,14 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         stock_by_material = await aggregate_on_hand_qty_by_material(tenant_id)
 
         from apps.kuaizhizao.utils.pull_open_line_quantity import (
+            build_partial_push_qty_triplet,
+            enrich_pull_line_from_source_item,
             requisition_material_group_key,
             resolve_requisition_material_aux_triplet,
         )
 
+        # 分批转单会拆行：占用挂在已转行、剩余在新行。展示三元组按同申请同物料汇总，
+        # 申请数量保持原总量、已转/可取才随占用变化；勾选仍只认「本行仍有剩余」的承运行。
         items_by_material_group: Dict[Tuple[int, int], List] = {}
         for it in items:
             gkey = requisition_material_group_key(
@@ -2189,6 +2212,11 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 fallback_item_id=int(it.id or 0) or None,
             )
             items_by_material_group.setdefault(gkey, []).append(it)
+
+        occupied_primary_map = occupied_po if target == "purchase_order" else occupied_inquiry
+        occupied_aux_map = (
+            occupied_po_aux if target == "purchase_order" else occupied_inquiry_aux
+        )
 
         kw = (keyword or "").strip().lower()
         lines: List[Dict[str, Any]] = []
@@ -2201,13 +2229,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             if qty <= 0:
                 continue
             item_id = int(item.id) if item.id is not None else 0
-            from apps.kuaizhizao.utils.pull_open_line_quantity import (
-                build_partial_push_qty_triplet,
-                enrich_pull_line_from_source_item,
-            )
 
-            # 转采购订单：可取量只认下游 PO 占用，禁止用 purchase_order_id 冒充整行已转满
-            # （全量转入后反审核改小数量时，行仍挂链但占用已减少，须露出剩余）。
             line_fully = False
             group_key = requisition_material_group_key(
                 item.requisition_id,
@@ -2215,16 +2237,24 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 fallback_item_id=item_id or None,
             )
             group_items = items_by_material_group.get(group_key, [item])
-            occupied_aux_map = (
-                occupied_po_aux if target == "purchase_order" else occupied_inquiry_aux
-            )
+            group_occ_by_item = {
+                int(i.id): occupied_primary_map.get(int(i.id), Decimal("0"))
+                for i in group_items
+                if i.id is not None
+            }
             group_occ_aux_by_item = {
                 int(i.id): occupied_aux_map.get(int(i.id), Decimal("0"))
                 for i in group_items
                 if i.id is not None
             }
-            group_occ_aux_sum = float(
-                sum(Decimal(str(v or 0)) for v in group_occ_aux_by_item.values())
+            group_suggested = float(
+                sum(Decimal(str(i.quantity or 0)) for i in group_items)
+            )
+            group_occupied = float(
+                sum(Decimal(str(v or 0)) for v in group_occ_by_item.values())
+            )
+            qty_s, pushed, remaining = build_partial_push_qty_triplet(
+                group_suggested, group_occupied, line_fully_pushed=line_fully
             )
             (
                 group_aux_sug,
@@ -2236,15 +2266,26 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 occupied_aux_by_item_id=group_occ_aux_by_item,
                 line_fully_pushed=line_fully,
             )
-            if target == "purchase_order":
-                occ = float(occupied_po.get(item_id, Decimal("0")))
-                qty_s, pushed, remaining = build_partial_push_qty_triplet(qty, occ)
-            else:
-                occ = float(occupied_inquiry.get(item_id, Decimal("0")))
-                qty_s, pushed, remaining = build_partial_push_qty_triplet(qty, occ)
-            selectable = can_push and remaining > 0
-            if pullable_only and not selectable:
+            group_occ_aux_sum = float(
+                sum(Decimal(str(v or 0)) for v in group_occ_aux_by_item.values())
+            )
+
+            line_occ = float(occupied_primary_map.get(item_id, Decimal("0")))
+            line_remaining = max(0.0, qty - line_occ)
+            is_open_carrier = line_remaining > 0
+            group_ids = [int(i.id) for i in group_items if i.id is not None]
+            is_closed_group_rep = (
+                (not is_open_carrier)
+                and remaining <= 0
+                and bool(group_ids)
+                and item_id == max(group_ids)
+            )
+            if pullable_only and not is_open_carrier:
                 continue
+            if not pullable_only and not is_open_carrier and not is_closed_group_rep:
+                # 同组已有未转承运行时，不重复展示已占满拆分行
+                continue
+            selectable = can_push and is_open_carrier
             material_code = str(item.material_code or "").strip()
             material_name = str(item.material_name or "").strip()
             material_spec = str(item.material_spec or "").strip()
@@ -2363,15 +2404,19 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         items = await PurchaseRequisitionItem.filter(
             tenant_id=tenant_id,
             id__in=selected_ids,
-            purchase_order_id__isnull=True,
         ).all()
         if not items:
-            raise BusinessLogicError("没有可转单的申请行或所选行已转单")
+            raise BusinessLogicError("没有可转单的申请行或所选行不存在")
 
         item_by_id = {int(i.id): i for i in items if i.id is not None}
         ordered_items = [item_by_id[iid] for iid in selected_ids if iid in item_by_id]
         if not ordered_items:
-            raise BusinessLogicError("没有可转单的申请行或所选行已转单")
+            raise BusinessLogicError("没有可转单的申请行或所选行不存在")
+
+        push_item_ids = [int(i.id) for i in ordered_items if i.id is not None]
+        occupied_po, _occupied_po_aux = (
+            await self._occupied_purchase_order_qty_by_requisition_item_ids(tenant_id, push_item_ids)
+        )
 
         requisition_ids = sorted({int(i.requisition_id) for i in ordered_items})
         requisitions = await PurchaseRequisition.filter(
@@ -2437,9 +2482,21 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         po_line_required_dates: List[date] = []
 
         for item in ordered_items:
+            item_id = int(item.id) if item.id is not None else 0
+            line_qty = Decimal(str(item.quantity or 0))
+            occupied = occupied_po.get(item_id, Decimal("0"))
+            remaining = line_qty - occupied
+            if remaining <= 0:
+                raise BusinessLogicError(
+                    f"物料 {item.material_code or item_id} 已无可下推数量"
+                )
             qty = self._resolve_convert_quantity(item, data)
             if qty <= 0:
                 continue
+            if qty > remaining:
+                raise BusinessLogicError(
+                    f"物料 {item.material_code or item_id} 下推数量 {qty} 超过可取数量 {remaining}"
+                )
             header_required = req_header_required_by_id.get(int(item.requisition_id))
             line_required = self._resolve_requisition_item_required_date(
                 item, header_required, today

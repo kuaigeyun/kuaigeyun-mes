@@ -2631,6 +2631,30 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-aux-after-confirm-r01.title':
+    '分批采购入库第二次取单副已转数量修复',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-aux-after-confirm-r01.description':
+    '从采购订单创建采购入库单时，已入库批次的副数量此前未计入已转，第二次取单副已转会退回 0、副可取退回全量。现按已入库批次与待入库占用汇总，并扣已确认退货，与已转主数量同口径。需重启后端后生效。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-discount-amount-r01.title':
+    '采购收票支持优惠金额与应付调整',
+  'pages.dashboard.updateLog.entries.purchase-invoice-discount-amount-r01.description':
+    '拉单收票可填含税优惠金额，票面按带入金额减优惠计算，源单已开票仍按票面加优惠回写；应付收票可勾选调整应付，审核后生成优惠调整应付。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-auto-payable-on-approve-r01.title':
+    '按采购发票立账时收票审核后自动出现应付',
+  'pages.dashboard.updateLog.entries.purchase-invoice-auto-payable-on-approve-r01.description':
+    '组织应付确认选「以采购发票立账」后，采购发票审核通过才会自动生成应付并送审；此前可能因次开关默认关闭或仅落草稿应付导致台账看不到。',
+  'pages.dashboard.updateLog.entries.partner-statement-outsource-receipt-filter-r01.title':
+    '供应商对账单预览不再因委外收货过滤报错',
+  'pages.dashboard.updateLog.entries.partner-statement-outsource-receipt-filter-r01.description':
+    '新建供应商对账单预览时，未立账委外收货误按审核状态过滤会报未知参数。已改为按收货完成状态筛选。',
+  'pages.dashboard.updateLog.entries.payment-form-save-draft-and-audit-r01.title':
+    '付款单新建改为保存草稿与保存并审核',
+  'pages.dashboard.updateLog.entries.payment-form-save-draft-and-audit-r01.description':
+    '付款单新建/编辑底栏「提交」「保存」改为「保存草稿」「保存并审核」；快捷键 Ctrl+S 仅保存草稿，保存并审核会提交并送审。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-po-pull-qty-r01.title':
+    '采购申请转采购订单取单数量对齐',
+  'pages.dashboard.updateLog.entries.purchase-requisition-po-pull-qty-r01.description':
+    '分批转单拆行后取单仍按同物料汇总：申请数量保持原总量，已转/可取随下游占用变化；申请列表下推与采购订单取单统一走草稿新建。',
   'pages.dashboard.updateLog.entries.material-multi-supplier-code-mapping-r01.title':
     '物料编号映射可保存多条供应商编码',
   'pages.dashboard.updateLog.entries.material-multi-supplier-code-mapping-r01.description':
@@ -2651,6 +2675,22 @@ export default {
     '报价单保存并审核不再误报编码已存在',
   'pages.dashboard.updateLog.entries.quotation-save-and-audit-create-pin-r01.description':
     '新建报价单点保存并审核，创建成功但送审未完成时再点会重复创建。现创建后钉住编辑身份，失败切编辑页，选人完成后离表单。',
+  'pages.dashboard.updateLog.entries.user-reset-password-policy-default-r01.title':
+    '账户管理重置密码不再因默认口令过短失败',
+  'pages.dashboard.updateLog.entries.user-reset-password-policy-default-r01.description':
+    '管理员重置用户密码时，简易模式不再固定写入 6 位 123456，改为按租户最短长度生成合规默认口令并在成功提示中回显；加强模式生成临时密码时会避开个人弱口令规则并返回须改密标记。',
+  'pages.dashboard.updateLog.entries.config-center-hide-scrollbar-r01.title':
+    '配置中心右侧内容区不再显示滚动条',
+  'pages.dashboard.updateLog.entries.config-center-hide-scrollbar-r01.description':
+    '参数设置等页签右侧配置区仍可滚轮或触控板滚动，只隐藏右侧滚动条，避免与页面观感抢视线。',
+  'pages.dashboard.updateLog.entries.menu-sync-prompt-dismiss-after-sync-r02.title':
+    '点立即同步后菜单提醒会关掉',
+  'pages.dashboard.updateLog.entries.menu-sync-prompt-dismiss-after-sync-r02.description':
+    '右下角「应用菜单结构已更新」点「立即同步」成功后会立刻关闭并记住本发版指纹。即便个别应用仍判定待同步，也不会继续挂着；失败时仍可重试。',
+  'pages.dashboard.updateLog.entries.app-scan-windows-stderr-errno22-r01.title':
+    '应用中心扫描插件不再误报 Invalid argument',
+  'pages.dashboard.updateLog.entries.app-scan-windows-stderr-errno22-r01.description':
+    'Windows 下后端若脱离控制台运行，单个应用注册失败时向已失效的标准错误输出打印堆栈，会抛出 Errno 22 并中断整次扫描。现改为写入应用日志继续处理其余应用；目录枚举遇不可访问项也会跳过而不整批失败。',
   'pages.dashboard.updateLog.entries.doc-flow-create-tab-query-remount-r01.title':
     '转单新建页多选明细不再只剩一行',
   'pages.dashboard.updateLog.entries.doc-flow-create-tab-query-remount-r01.description':
@@ -2683,6 +2723,10 @@ export default {
     '生产领料推送金蝶领用人跟单据领用人',
   'pages.dashboard.updateLog.entries.kingdee-production-picking-picker-operator-r01.description':
     '生产领料外推金蝶时按领料单领用人解析员工工号写入领用人，不再沿用连接默认工号；与其它出库领用人逻辑一致。',
+  'pages.dashboard.updateLog.entries.material-form-group-first-r01.title':
+    '新建编辑物料时物料分组移到首位',
+  'pages.dashboard.updateLog.entries.material-form-group-first-r01.description':
+    '基本信息首行字段顺序调整为物料分组、物料主编号、物料名称、基础单位，便于先选分组再生成编号。',
   'pages.dashboard.updateLog.entries.sales-delivery-so-pull-draft-blank-r01.title':
     '从销售订单取单创建销售出库变成空白单',
   'pages.dashboard.updateLog.entries.sales-delivery-so-pull-draft-blank-r01.description':
@@ -12804,7 +12848,9 @@ export default {
   'app.kuaizhizao.paymentApplication.supplierName': '供应商',
   'app.kuaizhizao.paymentApplication.totalRequestAmount': '申请金额',
   'app.kuaizhizao.paymentApplication.linesGrandTotal': '订单金额合计',
+  'app.kuaizhizao.paymentApplication.requestAmountTotal': '申请金额合计',
   'app.kuaizhizao.paymentApplication.orderOriginalAmount': '订单金额',
+  'app.kuaizhizao.paymentApplication.orderTotalAmount': '订单总金额',
   'app.kuaizhizao.paymentApplication.remainingAmount': '待付金额',
   'app.kuaizhizao.paymentApplication.status': '状态',
   'app.kuaizhizao.paymentApplication.col.approvalStatus': '审批状态',
@@ -30346,7 +30392,7 @@ export default {
   'app.master-data.materialForm.numerator': '分子',
   'app.master-data.materialForm.denominator': '分母',
   'app.master-data.materialForm.auxUnitShort': '副单位',
-  'app.master-data.materialForm.conversionPreview': '1{{aux}} = {{rate}} {{base}}',
+  'app.master-data.materialForm.conversionPreview': '1{{base}} = {{rate}} {{aux}}',
   'app.master-data.materialForm.useScenario': '使用场景',
   'app.master-data.materialForm.useScenarioPlaceholder': '选择使用场景',
   'app.master-data.materialForm.purchase': '采购',
@@ -32997,7 +33043,7 @@ export default {
     '仅在「收入确认=销售发票」时生效：创建销售发票时自动生成应收；关闭则需手工建应收。若选「以出库为准」或「手工立账」，本开关不可用（出库路径/手工路径另有规则）。',
   'pages.system.configCenter.param.finance_auto_generate_payable_from_purchase_invoice': '采购开票自动生成应付',
   'pages.system.configCenter.param.finance_auto_generate_payable_from_purchase_invoice_desc':
-    '仅在「应付确认=采购发票」时生效：创建采购发票时自动生成应付；关闭则需手工建应付或从入库/订单加载采购发票。若选「以入库为准」或「手工立账」，本开关不可用。选采购发票立账时建议开启，否则确认入库后应付台账不会出现该笔。',
+    '仅在「应付确认=采购发票」时生效：组织选按票立账后本开关由系统保持开启；采购发票审核通过后自动生成应付并送审。若选「以入库为准」「对账单」或「手工立账」，本开关不可用。',
   'pages.system.configCenter.param.finance_credit_limit_enabled': '启用客户信用额度管控',
   'pages.system.configCenter.param.finance_credit_limit_enabled_desc': '开启后，销售订单审核与出库确认将校验客户信用额度（主数据维护额度）。',
   'pages.system.configCenter.param.finance_allow_negative_balance': '允许账户负余额',
@@ -50269,8 +50315,8 @@ export default {
   'field.user.qrcodeGenerateSuccess': '成功生成 {{count}} 个人员二维码',
   'field.user.qrcodeGenerateFailed': '批量生成二维码失败',
   'field.user.passwordRequired': '新建用户必须设置密码',
-  'field.user.resetPasswordSuccess': '密码重置成功，默认密码为：123456',
-  'field.user.resetPasswordSuccessSimple': '密码已重置为默认密码 123456',
+  'field.user.resetPasswordSuccess': '密码重置成功',
+  'field.user.resetPasswordSuccessSimple': '密码已重置为默认密码：{{password}}',
   'field.user.resetPasswordSuccessTemporary': '密码已重置，请将临时密码告知用户：{{password}}（下次登录须修改）',
   'field.user.resetPasswordFailed': '密码重置失败',
   'field.user.errorUsernameExists': '用户名已被使用，请更换其他用户名',

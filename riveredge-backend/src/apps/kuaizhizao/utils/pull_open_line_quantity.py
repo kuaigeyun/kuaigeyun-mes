@@ -87,7 +87,8 @@ def resolve_requisition_material_aux_triplet(
     line_fully_pushed: bool = False,
 ) -> Tuple[Optional[float], Optional[float], Optional[float], Optional[str]]:
     """
-    拆行后开口取单：副建议量按同物料各行相加，已转副量按各行 source 占用相加。
+    拆行后开口取单展示：副建议量按同物料各行相加，已转副量按各行 source 占用相加。
+    与主数量同组汇总口径一致（申请量不因拆行变小）。
     例：主2副10 拆为 5+5，PO 占副6 → 建议10 / 已转6 / 可取4。
     """
     suggested, aux_unit = sum_suggested_aux_for_requisition_material_items(group_items)
@@ -167,6 +168,22 @@ def build_partial_push_aux_triplet(
     pushed = min(sug, occ)
     rem = max(0.0, sug - pushed)
     return sug, pushed, rem
+
+
+def compose_pushed_aux_qty(
+    *,
+    confirmed_receipt_aux: Any,
+    pending_receipt_aux: Any,
+    confirmed_returned_aux: Any = 0,
+) -> float:
+    """已转副数量：已入库副数量 + 待入库占用副数量 − 已确认退货副数量。
+
+    口径与已转主数量（已确认入库 − 已确认退货 + 待入库占用）一一对应。
+    分批入库第二次取单时，已入库那批的副数量必须计入，否则副已转退回 0、
+    副可取退回全量，第二次转入的副数量就错了。
+    """
+    total = _f(confirmed_receipt_aux) + _f(pending_receipt_aux) - _f(confirmed_returned_aux)
+    return max(0.0, total)
 
 
 def build_whole_line_gate_primary_triplet(

@@ -248,15 +248,18 @@ export async function deleteUser(userUuid: string): Promise<void> {
 /**
  * 重置用户密码
  *
- * 重置指定用户的密码为默认密码。
+ * 重置指定用户密码；未传新密码时由后端按租户密码策略生成默认或临时口令。
  *
  * @param userUuid - 用户 UUID
- * @param newPassword - 新密码（可选，不提供则使用默认密码）
- * @returns 更新后的用户信息
+ * @param newPassword - 新密码（可选）
+ * @returns 用户信息及自动生成的明文口令（若有）
  */
 export interface UserResetPasswordResult {
   user: User;
+  /** 未指定新密码时后端返回的明文（简易默认 / 加强临时） */
   temporary_password?: string | null;
+  /** 加强模式自动生成时为 true，须提示下次登录修改 */
+  must_change_password?: boolean;
 }
 
 export async function resetUserPassword(

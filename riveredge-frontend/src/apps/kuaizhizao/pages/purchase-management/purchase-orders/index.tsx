@@ -139,11 +139,13 @@ import {
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
-  buildDefaultPullOpenLineQtyColumns,
+  buildPullOpenLineQtyColumns,
   buildPullQueryMaterialIdentityColumn,
   isPullOpenLineSelectable,
   isPullRequisitionOpenLineSelectable,
   isPullableScope,
+  loadPullSourceReferenceOptions,
+  PULL_SOURCE_REFERENCE,
   renderPullCapabilityTag,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
@@ -3249,6 +3251,19 @@ const PurchaseOrdersPage: React.FC = () => {
     }
   }, [isFormPage, isCreatePage, editRouteId, location.pathname, location.search]);
 
+  const pullRequisitionQtyColumns = useMemo(
+    () =>
+      buildPullOpenLineQtyColumns(t, {
+        suggested: 'app.kuaizhizao.purchaseOrder.pull.col.requestQty',
+        pushed: 'app.kuaizhizao.purchaseOrder.pull.col.convertedQty',
+        remaining: 'components.uniPullQuery.openLineQty.remaining',
+      }, {
+        includeRemaining: true,
+        widths: { suggested: 100, pushed: 112, remaining: 100 },
+      }),
+    [t],
+  );
+
   const pullRequisitionColumns = useMemo(
     () => [
       {
@@ -3272,15 +3287,7 @@ const PurchaseOrdersPage: React.FC = () => {
         ellipsis: true,
       },
       buildPullQueryMaterialIdentityColumn<PullPurchaseRequisitionCandidate>(t),
-      ...buildDefaultPullOpenLineQtyColumns(t, {
-        keys: {
-          suggested: 'app.kuaizhizao.purchaseOrder.pull.col.requestQty',
-          pushed: 'app.kuaizhizao.purchaseOrder.pull.col.convertedQty',
-          remaining: 'components.uniPullQuery.openLineQty.remaining',
-        },
-        includeRemaining: true,
-        widths: { suggested: 100, pushed: 112, remaining: 100 },
-      }),
+      ...pullRequisitionQtyColumns.slice(0, 2),
       {
         title: t('app.kuaizhizao.purchaseOrder.pull.col.currentStock'),
         dataIndex: 'current_stock',
@@ -3288,6 +3295,7 @@ const PurchaseOrdersPage: React.FC = () => {
         align: 'right' as const,
         render: (v: number | undefined) => formatQuantity(Number(v ?? 0)),
       },
+      ...pullRequisitionQtyColumns.slice(2),
       {
         title: t('app.kuaizhizao.purchaseOrder.pull.col.lineDueDate'),
         dataIndex: 'required_date',
@@ -3316,7 +3324,7 @@ const PurchaseOrdersPage: React.FC = () => {
         render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
       },
     ],
-    [t],
+    [pullRequisitionQtyColumns, t],
   );
 
   const pullInquiryColumns = useMemo(
@@ -3466,19 +3474,12 @@ const PurchaseOrdersPage: React.FC = () => {
     onOpen: () => {
       pullSourceRequisitionIdRef.current = undefined;
       setPullSourceRequisitionId(undefined);
-      void listPurchaseRequisitions({ skip: 0, limit: 100 })
-        .then((res) => {
-          setPullSourceRequisitionOptions(
-            (res?.data ?? [])
-              .filter(
-                (row) =>
-                  row.id != null &&
-                  row.requisition_code &&
-                  row.capabilities?.push_purchase_order?.allowed === true,
-              )
-              .map((row) => ({ value: row.id!, label: String(row.requisition_code) })),
-          );
-        })
+      void loadPullSourceReferenceOptions({
+        resource: PULL_SOURCE_REFERENCE.purchaseRequisition,
+        hostResource: PURCHASE_ORDER_RESOURCE,
+        maxItems: 500,
+      })
+        .then(setPullSourceRequisitionOptions)
         .catch((error: unknown) => {
           messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.purchaseOrder.pull.loadSourceFailed')));
           setPullSourceRequisitionOptions([]);

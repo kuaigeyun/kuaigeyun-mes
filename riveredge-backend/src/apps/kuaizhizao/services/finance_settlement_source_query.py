@@ -420,11 +420,12 @@ class FinanceSettlementSourceQuery:
                     )
                 )
 
+        # OutsourceMaterialReceipt 无 review_status；门禁用 status=completed（见下方归一）
         receipts = await OutsourceMaterialReceipt.filter(
             tenant_id=tenant_id,
             deleted_at__isnull=True,
             status__in=["completed", "draft"],
-        ).exclude(review_status__in=_EXCLUDED_REVIEW).order_by("received_at", "id").all()
+        ).order_by("received_at", "id").all()
         if receipts:
             from apps.kuaizhizao.models.outsource_work_order import OutsourceWorkOrder
             from apps.kuaizhizao.services.outsource_material_receipt_service import (

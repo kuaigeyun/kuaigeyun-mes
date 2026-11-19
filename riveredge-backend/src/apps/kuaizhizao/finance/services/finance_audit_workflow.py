@@ -78,6 +78,16 @@ async def _auto_approve_finance(
         patch["confirmed_at"] = now
         patch["confirmed_by"] = updated_by
     await model.filter(tenant_id=tenant_id, id=doc_id).update(**patch)
+    if node_key == "purchase_invoice":
+        from apps.kuaizhizao.finance.services.purchase_invoice_payable_auto import (
+            ensure_payable_after_purchase_invoice_approved,
+        )
+
+        await ensure_payable_after_purchase_invoice_approved(
+            tenant_id=tenant_id,
+            invoice_id=doc_id,
+            user_id=updated_by,
+        )
 
 
 async def submit_finance_review(

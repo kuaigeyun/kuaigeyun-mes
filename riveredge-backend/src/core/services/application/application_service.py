@@ -1556,19 +1556,27 @@ class ApplicationService:
         if not plugins_dir.exists():
             return plugins
         
-        # 遍历 src/apps 目录下的所有子目录
-        for plugin_dir in plugins_dir.iterdir():
-            if not plugin_dir.is_dir():
-                continue
-            
-            # 查找 manifest.json 文件
-            manifest_file = plugin_dir / "manifest.json"
-            if not manifest_file.exists():
-                continue
-            
+        # 遍历 src/apps 目录下的所有子目录（含 pro/custom junction）
+        try:
+            plugin_dirs = list(plugins_dir.iterdir())
+        except OSError as e:
+            logger.error("无法枚举应用 manifest 目录 {}: {}", plugins_dir, e)
+            raise
+
+        for plugin_dir in plugin_dirs:
             try:
-                # 读取 manifest.json
-                with open(manifest_file, 'r', encoding='utf-8') as f:
+                if not plugin_dir.is_dir():
+                    continue
+                manifest_file = plugin_dir / "manifest.json"
+                if not manifest_file.exists():
+                    continue
+            except OSError as e:
+                # Windows junction/重分析点偶发 Invalid argument：跳过该条目，不打断整次扫描
+                logger.warning("跳过不可访问的应用目录 {}: {}", plugin_dir, e)
+                continue
+
+            try:
+                with open(manifest_file, "r", encoding="utf-8") as f:
                     manifest_data = json.load(f)
 
                 code = str(manifest_data.get("code") or "").strip()
@@ -1577,17 +1585,15 @@ class ApplicationService:
                     manifest_data = ApplicationService._materialize_takeover_manifest(
                         code, manifest_data
                     )
-                # 添加插件目录路径信息
-                manifest_data['_plugin_dir'] = str(plugin_dir)
+                manifest_data["_plugin_dir"] = str(plugin_dir)
                 plugins.append(manifest_data)
             except ValidationError as e:
                 logger.warning(f"警告: 插件 {plugin_dir.name} 菜单接管派生失败: {e}")
                 continue
-            except (json.JSONDecodeError, IOError) as e:
-                # 忽略无法读取的 manifest.json
+            except (json.JSONDecodeError, OSError) as e:
                 logger.warning(f"警告: 无法读取插件 {plugin_dir.name} 的 manifest.json: {e}")
                 continue
-        
+
         return plugins
     
     @staticmethod
@@ -2517,10 +2523,14 @@ class ApplicationService:
                 registered_apps.append(application)
                 
             except Exception as e:
-                logger.error(f"错误: 注册插件 {manifest.get('name', 'unknown')} 失败: {e}")
-                import traceback
-                traceback.print_exc()
-                # 暂时不跳过，继续处理下一个插件
+                # 用 logger.exception，禁止 traceback.print_exc()：
+                # Windows 上父进程关掉控制台后 stderr 失效，print_exc 会抛 Errno 22，
+                # 反而把整次扫描打断（表现成「扫描插件失败: Invalid argument」）。
+                logger.exception(
+                    "错误: 注册插件 {} 失败: {}",
+                    manifest.get("name", "unknown"),
+                    e,
+                )
                 continue
         
         # 已安装行业模块时对齐 industry-pack 容器与侧栏菜单

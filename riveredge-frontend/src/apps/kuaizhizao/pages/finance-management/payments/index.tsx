@@ -126,6 +126,9 @@ import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uni
 import { renderRefundExecutionMarker } from '../../../utils/financeUiLabels';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
+import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
+import { postSubmitReview } from '../../../../../services/uniAudit';
+import { SUBMIT_SHORTCUT_HINT } from '../../../../../utils/globalSubmitShortcut';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import {
   buildFinanceVoucherLinkHandlers,
@@ -258,6 +261,18 @@ const PaymentsPage: React.FC = () => {
     auditEntity: {
       entityType: PAYMENT_ENTITY,
       entityName: t(`${P}.entityName`),
+    },
+  });
+  const {
+    runAfterPersist: runPaymentSaveAndAudit,
+    initiatorModal: paymentSaveAndAuditInitiatorModal,
+  } = useDocumentFormCommitAndSubmitReview({
+    entityType: PAYMENT_ENTITY,
+    entityLabel: t(`${P}.entityName`),
+    commit: (id) => paymentService.commitPayment(id),
+    submitReview: (id, payload) => postSubmitReview(PAYMENT_ENTITY, id, payload),
+    onSuccess: () => {
+      actionRef.current?.reload();
     },
   });
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
@@ -499,20 +514,18 @@ const PaymentsPage: React.FC = () => {
         messageApi.warning(getApiErrorMessage(linkError, t('app.kuaicaiwu.notes.linkFailed')));
       }
       if (commitAfterSaveRef.current) {
+        setCreateModalVisible(false);
+        actionRef.current?.reload();
         try {
-          await paymentService.commitPayment(created.id);
-          messageApi.success(t(`${P}.toolbar.submitted`));
-        } catch (commitError) {
-          messageApi.error(getApiErrorMessage(commitError, t('common.operationFailed')));
-          setCreateModalVisible(false);
-          actionRef.current?.reload();
+          await runPaymentSaveAndAudit(created.id);
+        } catch {
           return false;
         }
       } else {
         messageApi.success(t(`${P}.createSuccess`));
+        setCreateModalVisible(false);
+        actionRef.current?.reload();
       }
-      setCreateModalVisible(false);
-      actionRef.current?.reload();
     } catch (error) {
       messageApi.error(getApiErrorMessage(error, t('common.createFailed')));
       return false;
@@ -522,7 +535,7 @@ const PaymentsPage: React.FC = () => {
     return true;
   };
 
-  const submitCreateAndCommit = async () => {
+  const submitCreateAndAudit = async () => {
     const inst = createPaymentFormRef.current;
     if (!inst) return;
     setCreateCommitLoading(true);
@@ -1038,22 +1051,20 @@ const PaymentsPage: React.FC = () => {
         ...advancePayeeFieldsFromForm(values),
       });
       if (commitAfterSaveRef.current) {
+        setEditingRecord(null);
+        actionRef.current?.reload();
+        refreshOpenDetail();
         try {
-          await paymentService.commitPayment(editingRecord.id);
-          messageApi.success(t(`${P}.toolbar.submitted`));
-        } catch (commitError) {
-          messageApi.error(getApiErrorMessage(commitError, t('common.operationFailed')));
-          setEditingRecord(null);
-          actionRef.current?.reload();
-          refreshOpenDetail();
+          await runPaymentSaveAndAudit(editingRecord.id);
+        } catch {
           return false;
         }
       } else {
         messageApi.success(t('common.updateSuccess'));
+        setEditingRecord(null);
+        actionRef.current?.reload();
+        refreshOpenDetail();
       }
-      setEditingRecord(null);
-      actionRef.current?.reload();
-      refreshOpenDetail();
       return true;
     } catch (e: any) {
       messageApi.error(getApiErrorMessage(e, t('common.updateFailed')));
@@ -1063,7 +1074,7 @@ const PaymentsPage: React.FC = () => {
     }
   };
 
-  const submitEditAndCommit = async () => {
+  const submitEditAndAudit = async () => {
     const inst = editPaymentFormRef.current;
     if (!inst || !editingRecord) return;
     setEditCommitLoading(true);
@@ -1109,6 +1120,10 @@ const PaymentsPage: React.FC = () => {
   };
 
   const pullTableColumns = useMemo(() => buildPaymentPayablePullQueryColumns(t), [t]);
+  const paymentApplicationPullTableColumns = useMemo(
+    () => buildPaymentPayablePullQueryColumns(t, { includeExpectedPaymentDate: true }),
+    [t],
+  );
 
   const pullPreviewMaxPush =
     Number(
@@ -1986,7 +2001,7 @@ const PaymentsPage: React.FC = () => {
           void pullFromPaymentApplicationQuery.handleConfirm();
         }}
         rowKey="id"
-        columns={pullTableColumns}
+        columns={paymentApplicationPullTableColumns}
         dataSource={pullFromPaymentApplicationQuery.dataSource}
         loading={pullFromPaymentApplicationQuery.loading}
         confirmLoading={pullFromPaymentApplicationQuery.confirmLoading}
@@ -2076,10 +2091,17 @@ const PaymentsPage: React.FC = () => {
             ...(createSeed || {}),
           });
         }}
+        submitHidden
         extraFooter={
-          <Button loading={createCommitLoading} onClick={() => void submitCreateAndCommit()}>
-            {t('common.submit')}
-          </Button>
+          <>
+            <Button onClick={() => createPaymentFormRef.current?.submit()}>
+              {t('components.layoutTemplates.documentFormPage.saveDraft')}
+              {SUBMIT_SHORTCUT_HINT}
+            </Button>
+            <Button type="primary" loading={createCommitLoading} onClick={() => void submitCreateAndAudit()}>
+              {t('components.layoutTemplates.documentFormPage.saveAndAudit')}
+            </Button>
+          </>
         }
         onValuesChange={(changedValues, allValues) => {
           handlePaymentVoucherFormValuesChange(
@@ -2150,12 +2172,24 @@ const PaymentsPage: React.FC = () => {
               }
             : undefined
         }
+        submitHidden
         extraFooter={
           editingRecord?.status === 'Draft' && paymentReviewEditable(editingRecord) ? (
-            <Button loading={editCommitLoading} onClick={() => void submitEditAndCommit()}>
-              {t('common.submit')}
+            <>
+              <Button onClick={() => editPaymentFormRef.current?.submit()}>
+                {t('components.layoutTemplates.documentFormPage.saveDraft')}
+                {SUBMIT_SHORTCUT_HINT}
+              </Button>
+              <Button type="primary" loading={editCommitLoading} onClick={() => void submitEditAndAudit()}>
+                {t('components.layoutTemplates.documentFormPage.saveAndAudit')}
+              </Button>
+            </>
+          ) : (
+            <Button type="primary" onClick={() => editPaymentFormRef.current?.submit()}>
+              {t('common.save')}
+              {SUBMIT_SHORTCUT_HINT}
             </Button>
-          ) : null
+          )
         }
         onFinish={handleUpdate}
         width={MODAL_CONFIG.LARGE_WIDTH}
@@ -2382,6 +2416,7 @@ const PaymentsPage: React.FC = () => {
       />
     </ListPageTemplate>
     {paymentAuditModal}
+    {paymentSaveAndAuditInitiatorModal}
     </>
   );
 };

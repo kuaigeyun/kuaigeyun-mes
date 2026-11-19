@@ -33,6 +33,10 @@ function buildSessionShownKey(tenantId: number, manifestFingerprint: string): st
   return `${SESSION_SHOWN_KEY_PREFIX}:${tenantId}:${manifestFingerprint}`;
 }
 
+function buildNotificationKey(tenantId: number, manifestFingerprint: string): string {
+  return `${NOTIFICATION_KEY_PREFIX}-${tenantId}-${manifestFingerprint}`;
+}
+
 const MenuSyncPrompt: React.FC = () => {
   const { t } = useTranslation();
   const { message: messageApi, notification } = App.useApp();
@@ -42,6 +46,8 @@ const MenuSyncPrompt: React.FC = () => {
   const shownFingerprintRef = useRef<string | null>(null);
   const openKeyRef = useRef<string | null>(null);
   const busyRef = useRef(false);
+  /** 同步进行中：effect 不得因 refetch 把通知又拉回 idle */
+  const syncingRef = useRef(false);
 
   const { data: bootstrapStatus } = useQuery({
     queryKey: ['tenantBootstrapStatus'],
@@ -59,57 +65,70 @@ const MenuSyncPrompt: React.FC = () => {
   });
 
   useEffect(() => {
-    const closeOpen = () => {
-      if (!openKeyRef.current) {
+    const destroyKey = (key: string | null | undefined) => {
+      if (!key) {
         return;
       }
-      notification.destroy(openKeyRef.current);
-      openKeyRef.current = null;
+      notification.destroy(key);
+      if (openKeyRef.current === key) {
+        openKeyRef.current = null;
+      }
     };
 
-    if (
-      tenantId == null
-      || bootstrapStatus?.pending
-      || !syncStatus?.needs_sync
-      || !syncStatus.manifest_fingerprint
-    ) {
-      if (tenantId != null && syncStatus?.manifest_fingerprint) {
-        notification.destroy(`${NOTIFICATION_KEY_PREFIX}-${tenantId}-${syncStatus.manifest_fingerprint}`);
-      }
-      closeOpen();
+    if (tenantId == null || bootstrapStatus?.pending) {
+      destroyKey(openKeyRef.current);
       return;
     }
 
-    const fingerprint = syncStatus.manifest_fingerprint;
-    if (shownFingerprintRef.current === fingerprint) {
+    const fingerprint = syncStatus?.manifest_fingerprint;
+    if (!fingerprint) {
+      destroyKey(openKeyRef.current);
       return;
     }
 
+    const notificationKey = buildNotificationKey(tenantId, fingerprint);
     const dismissKey = buildDismissStorageKey(tenantId, fingerprint);
-    // 用 localStorage：同一指纹下「稍后」跨刷新不再烦扰；指纹随发版 manifest 变才会再提示
-    if (localStorage.getItem(dismissKey) === '1') {
+    const dismissed = localStorage.getItem(dismissKey) === '1';
+
+    // 已对齐、或本指纹已「稍后 / 同步成功」：必须关掉（不可被 shownFingerprint 提前 return 跳过）
+    if (!syncStatus?.needs_sync || dismissed) {
+      destroyKey(notificationKey);
+      destroyKey(openKeyRef.current);
       shownFingerprintRef.current = fingerprint;
+      return;
+    }
+
+    // 正在同步：只保持 busy 通知，禁止 effect 重入再 openIdle
+    if (syncingRef.current) {
+      return;
+    }
+
+    if (shownFingerprintRef.current === fingerprint && openKeyRef.current === notificationKey) {
       return;
     }
 
     const sessionShownKey = buildSessionShownKey(tenantId, fingerprint);
     if (sessionStorage.getItem(sessionShownKey) === '1') {
+      // 本会话已自动弹出过：不再二次打扰；若仍挂着旧实例则保持，由用户点同步/稍后处理
       shownFingerprintRef.current = fingerprint;
       return;
     }
 
     shownFingerprintRef.current = fingerprint;
     sessionStorage.setItem(sessionShownKey, '1');
-    const notificationKey = `${NOTIFICATION_KEY_PREFIX}-${tenantId}-${fingerprint}`;
     const staleCount = syncStatus.stale_app_count;
 
-    const dismiss = () => {
+    const markDismissedAndClose = () => {
       localStorage.setItem(dismissKey, '1');
-      notification.destroy(notificationKey);
-      openKeyRef.current = null;
+      destroyKey(notificationKey);
+      destroyKey(openKeyRef.current);
     };
 
     const openIdle = () => {
+      if (localStorage.getItem(dismissKey) === '1') {
+        destroyKey(notificationKey);
+        return;
+      }
       openKeyRef.current = notificationKey;
       notification.open({
         key: notificationKey,
@@ -121,15 +140,28 @@ const MenuSyncPrompt: React.FC = () => {
         icon: <SyncOutlined style={{ color: 'var(--ant-color-primary)' }} />,
         actions: (
           <Space>
-            <Button size="small" onClick={dismiss}>
+            <Button
+              size="small"
+              onClick={(e) => {
+                e.stopPropagation();
+                markDismissedAndClose();
+              }}
+            >
               {t('components.menuSyncPrompt.later')}
             </Button>
-            <Button type="primary" size="small" onClick={() => void runSync()}>
+            <Button
+              type="primary"
+              size="small"
+              onClick={(e) => {
+                e.stopPropagation();
+                void runSync();
+              }}
+            >
               {t('components.menuSyncPrompt.action')}
             </Button>
           </Space>
         ),
-        onClose: dismiss,
+        onClose: markDismissedAndClose,
       });
     };
 
@@ -152,16 +184,17 @@ const MenuSyncPrompt: React.FC = () => {
     };
 
     const runSync = async () => {
-      if (busyRef.current) {
+      if (busyRef.current || syncingRef.current) {
         return;
       }
       busyRef.current = true;
+      syncingRef.current = true;
       openBusy();
       try {
         await scanApplications();
         const result = await syncAllManifestsAndMenus();
-        busyRef.current = false;
-        dismiss();
+        // 先落关闭标记再 destroy：即使后端仍报 needs_sync，本指纹也不再弹
+        markDismissedAndClose();
         messageApi.success(
           result.message
           || t('components.menuSyncPrompt.syncSuccess', {
@@ -172,10 +205,13 @@ const MenuSyncPrompt: React.FC = () => {
         queryClient.invalidateQueries({ queryKey: [NAVIGATION_MENU_TREE_QUERY_KEY] });
         queryClient.invalidateQueries({ queryKey: [...MENU_SYNC_STATUS_QUERY_KEY] });
       } catch (error: unknown) {
-        busyRef.current = false;
         const msg = error instanceof Error ? error.message : String(error || '');
         messageApi.error(msg || t('components.menuSyncPrompt.syncFailed'));
+        // 失败允许重试：未写 dismiss；重新展示 idle
         openIdle();
+      } finally {
+        busyRef.current = false;
+        syncingRef.current = false;
       }
     };
 
