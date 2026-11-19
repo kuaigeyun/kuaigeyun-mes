@@ -926,6 +926,34 @@ class DocumentPrintService:
             )
         return None
 
+    _PURCHASE_RECEIPT_ASSET_TEMPLATE_CODES = (
+        "PURCHASE_RECEIPT_PRINT_003",
+        "PURCHASE_RECEIPT_ASSET_PRINT_001",
+    )
+    _PURCHASE_RECEIPT_STANDARD_TEMPLATE_CODES = (
+        "PURCHASE_RECEIPT_PRINT_001",
+    )
+
+    @classmethod
+    async def _resolve_purchase_receipt_print_template_code(
+        cls,
+        tenant_id: int,
+        document_data: Dict[str, Any],
+    ) -> Optional[str]:
+        """资产/标准采购入库：按订单类型优先专用模板；未选手动模板时才生效。"""
+        order_type = str(document_data.get("order_type") or "").strip()
+        if order_type in {"资产采购", "asset", "ASSET"}:
+            codes = cls._PURCHASE_RECEIPT_ASSET_TEMPLATE_CODES
+        elif order_type in {"标准采购", "standard", "STANDARD"}:
+            codes = cls._PURCHASE_RECEIPT_STANDARD_TEMPLATE_CODES
+        else:
+            return None
+        for code in codes:
+            tpl = await cls._find_print_template(tenant_id, template_code=code)
+            if tpl:
+                return str(tpl.code)
+        return None
+
     async def _finalize_print_payload(
         self,
         *,
@@ -1071,6 +1099,17 @@ class DocumentPrintService:
                 await upgrade_quotation_print_valid_until(tenant_id)
             except Exception as e:
                 logger.warning("报价单打印补有效期失败 tenant={}: {}", tenant_id, e)
+        if (
+            document_type == "purchase_receipt"
+            and not template_uuid
+            and not template_code
+        ):
+            resolved = await self._resolve_purchase_receipt_print_template_code(
+                tenant_id,
+                document_data,
+            )
+            if resolved:
+                template_code = resolved
         return await self._render_prepared_document(
             tenant_id=tenant_id,
             document_type=document_type,
@@ -2813,6 +2852,7 @@ class DocumentPrintService:
             bill_type_label = "标准采购入库单"
         return {
             "document_type": "purchase_receipt",
+            "order_type": order_type,
             "code": receipt.receipt_code,
             "bill_type_label": bill_type_label,
             "purchase_order_code": receipt.purchase_order_code,

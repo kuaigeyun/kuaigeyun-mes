@@ -2659,6 +2659,10 @@ export default {
     '销售订单转工单取单按行展示已转数量',
   'pages.dashboard.updateLog.entries.wo-pull-from-so-line-occupancy-r01.description':
     '从销售订单创建工单时，已转单数量按销售订单明细行汇总工单占用，不再把采购占用摊到工单列；未取满的行分批取单时仍能看见且余量按行扣减。需重启后端生效。',
+  'pages.dashboard.updateLog.entries.payment-prepay-offset-statement-payable-r01.title':
+    '预付抵扣支持对账应付',
+  'pages.dashboard.updateLog.entries.payment-prepay-offset-statement-payable-r01.description':
+    '来源为往来对账单的应付不再误绑采购订单，可用同厂商其它订单预付款部分抵扣。需重启后端。',
   'pages.dashboard.updateLog.entries.purchase-invoice-statement-ledger-complete-r01.title':
     '进项发票审核后补对账立账',
   'pages.dashboard.updateLog.entries.purchase-invoice-statement-ledger-complete-r01.description':
