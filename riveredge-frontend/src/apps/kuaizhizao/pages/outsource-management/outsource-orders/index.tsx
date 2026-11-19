@@ -105,6 +105,7 @@ import {
   type OutsourceOrderProgressRecord,
 } from '../../../components/OutsourceOrderProgressKit';
 import { OutsourceOrderProcessIssueModal } from '../../../components/OutsourceOrderProcessIssueModal';
+import { OutsourceOrderReceiptBatchesSection } from '../../../components/OutsourceOrderReceiptBatchesSection';
 const OUTSOURCE_ORDER_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_outsource_orders';
 const OUTSOURCE_ORDER_HOST_RESOURCE = 'kuaizhizao:outsource-order';
 
@@ -139,6 +140,7 @@ interface OutsourceOrder {
   attachments?: Array<{ uid?: string; name?: string; url?: string }>;
   created_at?: string;
   updated_at?: string;
+  receipt_batches?: OutsourceOrderProgressRecord['receipt_batches'];
 }
 
 interface PullOutsourceOperationCandidate {
@@ -1521,7 +1523,7 @@ export const OutsourceOrdersTable: React.FC = () => {
         }
         lines={
           outsourceOrderDetail ? (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('app.kuaizhizao.outsourceOrder.noLineItems')} />
+            <OutsourceOrderReceiptBatchesSection batches={outsourceOrderDetail.receipt_batches} t={t} />
           ) : undefined
         }
         timeline={

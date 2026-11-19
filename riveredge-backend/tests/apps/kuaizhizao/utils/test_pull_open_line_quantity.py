@@ -9,6 +9,7 @@ from apps.kuaizhizao.utils.pull_open_line_quantity import (
     build_whole_line_gate_aux_triplet,
     build_whole_line_gate_primary_triplet,
     compose_pushed_aux_qty,
+    dual_quantity_for_open_requisition_push,
     enrich_pull_line_from_source_item,
     merge_pull_open_line_qty_fields,
     remaining_qty,
@@ -63,6 +64,35 @@ def test_enrich_pull_line_from_source_item_writes_aux():
     assert row["pushed_aux_quantity"] == 3
     assert row["remaining_aux_quantity"] == 7
     assert row["aux_unit"] == "箱"
+
+
+def test_dual_quantity_for_open_requisition_push_matches_group_remaining_aux():
+    """拆行后行内 aux=30、主=3，但组级副可取仍为 110-88=22。"""
+    pushed_row = SimpleNamespace(
+        id=101,
+        quantity=8,
+        aux_quantity=80,
+        aux_unit="KG",
+        unit_conversion_rate=None,
+    )
+    open_row = SimpleNamespace(
+        id=102,
+        quantity=3,
+        aux_quantity=30,
+        aux_unit="KG",
+        unit_conversion_rate=None,
+    )
+    group = [pushed_row, open_row]
+    occ_aux = {101: Decimal("88"), 102: Decimal("0")}
+    dual = dual_quantity_for_open_requisition_push(
+        open_row,
+        group_items=group,
+        occupied_aux_by_item_id=occ_aux,
+        push_primary_qty=3,
+        line_remaining_primary=3,
+    )
+    assert float(dual["aux_quantity"]) == 22.0
+    assert dual["aux_unit"] == "KG"
 
 
 def test_split_requisition_material_group_qty_after_partial_po():

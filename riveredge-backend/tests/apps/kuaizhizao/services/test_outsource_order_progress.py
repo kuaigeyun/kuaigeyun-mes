@@ -45,6 +45,13 @@ def test_can_revoke_outsource_order_release():
     assert svc.can_revoke_outsource_order_release(blocked) is False
 
 
+@pytest.mark.asyncio
+async def test_start_outsource_order_requires_process_issue():
+    svc = OutsourceService()
+    with pytest.raises(BusinessLogicError, match="工序发料"):
+        await svc.start_outsource_order(tenant_id=1, outsource_order_id=1, updated_by=1)
+
+
 def test_validate_outsource_receipt_quantities_sum():
     svc = OutsourceService()
     with pytest.raises(BusinessLogicError):

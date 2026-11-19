@@ -34,7 +34,6 @@ import {
 import {
   buildPartnerStatementStatusEnum,
   formatSentChannel,
-  isPartnerStatementReviewApproved,
   shouldShowPartnerStatementReviewApprovedBadge,
 } from '../../../utils/financeSharedOptions';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
@@ -125,7 +124,6 @@ const PartnerStatementDetailPage: React.FC = () => {
   linesDirtyRef.current = linesDirty;
   const [savingLines, setSavingLines] = useState(false);
   const [exporting, setExporting] = useState<'xlsx' | 'pdf' | null>(null);
-  const [postingLedger, setPostingLedger] = useState(false);
   const [headerBusy, setHeaderBusy] = useState(false);
   const { cache: lineDetailCache, loadLineDetail, clearCache: clearLineDetailCache } = usePartnerStatementInboundDetail();
 
@@ -351,35 +349,6 @@ const PartnerStatementDetailPage: React.FC = () => {
     }
   };
 
-  const handlePostLedger = () => {
-    if (!data) return;
-    if (linesDirty) {
-      message.warning(t(`${PS}.detail.saveLinesBeforeConfirm`));
-      return;
-    }
-    const modeLabel =
-      data.ledger_posting_mode === 'by_invoice'
-        ? t(`${PS}.ledgerPostingMode.byInvoice`)
-        : t(`${PS}.ledgerPostingMode.immediate`);
-    getAntdModal().confirm({
-      title: t(`${PS}.detail.postLedgerTitle`),
-      content: t(`${PS}.detail.postLedgerContent`, { mode: modeLabel }),
-      onOk: async () => {
-        setPostingLedger(true);
-        try {
-          await partnerStatementService.postLedger(data.id);
-          message.success(t(`${PS}.detail.postLedgerSuccess`));
-          await load();
-        } catch (e: unknown) {
-          const err = e as { message?: string };
-          message.error(err.message || t(`${PS}.detail.postLedgerFailed`));
-        } finally {
-          setPostingLedger(false);
-        }
-      },
-    });
-  };
-
   const handleDispute = () => {
     if (!data) return;
     let reason = '';
@@ -422,17 +391,6 @@ const PartnerStatementDetailPage: React.FC = () => {
   const handlePrint = () => {
     window.print();
   };
-
-  const reviewApproved = !!data && isPartnerStatementReviewApproved(data.review_status);
-
-  const ledgerPostingMode = resolveStatementLedgerMode(data);
-  const canPostLedger =
-    !!data &&
-    ledgerPostingMode === 'by_invoice' &&
-    reviewApproved &&
-    !data.ledger_posted_at &&
-    (data.status === 'Confirmed' || data.status === 'Sent') &&
-    statementPerms.canAction('audit');
 
   if (!id) return null;
 
@@ -500,11 +458,6 @@ const PartnerStatementDetailPage: React.FC = () => {
         }}
         onSuccess={() => void load()}
       />
-      {canPostLedger ? (
-        <Button type="primary" loading={postingLedger} onClick={handlePostLedger}>
-          {t(`${PS}.detail.postLedger`)}
-        </Button>
-      ) : null}
       {(data.status === 'Sent' || data.status === 'Confirmed') && statementPerms.canUpdate ? (
         <Button danger onClick={handleDispute}>{t(`${PS}.detail.recordDispute`)}</Button>
       ) : null}

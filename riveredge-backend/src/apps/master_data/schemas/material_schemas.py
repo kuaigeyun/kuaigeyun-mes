@@ -448,6 +448,10 @@ class MaterialUpdate(BaseModel):
             raise ValueError("基础单位不能为空")
         return v.strip() if v else None
 
+    @validator("inventory_category")
+    def normalize_inventory_category_optional_update(cls, v):
+        return require_canonical_material_inventory_category_optional(v)
+
     @field_validator("over_report_mode")
     @classmethod
     def validate_material_over_report_mode_update(cls, v: Optional[str]) -> Optional[str]:

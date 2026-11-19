@@ -4979,31 +4979,45 @@ class SalesOrderService:
             items = [it for it in items if int(getattr(it, "id", 0)) in selected]
             if not items:
                 raise BusinessLogicError("所选明细为空，无法直推工单")
-        material_ids = [int(getattr(it, "material_id", 0) or 0) for it in items]
-        pushed_by_material = await self._pushed_work_order_qty_by_material(
-            tenant_id=tenant_id,
-            sales_order_id=sales_order_id,
-            material_ids=material_ids,
-        )
         from apps.kuaizhizao.services.sales_order_purchase_push import (
+            batch_pushed_purchase_qty_by_sales_order_item,
+            batch_pushed_work_order_qty_by_sales_order_item,
             batch_remaining_fulfillable_qty_by_material,
         )
 
-        fulfill_map = await batch_remaining_fulfillable_qty_by_material(
-            tenant_id, {sales_order_id: items}
+        fulfill_map, purchase_by_item, wo_by_item = await asyncio.gather(
+            batch_remaining_fulfillable_qty_by_material(
+                tenant_id, {sales_order_id: items}
+            ),
+            batch_pushed_purchase_qty_by_sales_order_item(
+                tenant_id, {sales_order_id: items}
+            ),
+            batch_pushed_work_order_qty_by_sales_order_item(
+                tenant_id, {sales_order_id: items}
+            ),
         )
         remaining_by_material = fulfill_map.get(sales_order_id) or {}
         remaining_cursor = dict(remaining_by_material)
         max_by_item: Dict[int, Decimal] = {}
-        for it in items:
+        for it in sorted(items, key=lambda row: int(getattr(row, "id", 0) or 0)):
             item_id = int(getattr(it, "id", 0) or 0)
             mid = int(getattr(it, "material_id", 0) or 0)
             order_qty = Decimal(str(it.order_quantity or 0))
-            remain = remaining_cursor.get(mid, Decimal("0"))
-            allowed = min(order_qty, remain) if remain > 0 else Decimal("0")
-            max_by_item[item_id] = allowed if allowed > 0 else Decimal("0")
+            if order_qty <= 0 or item_id <= 0:
+                continue
+            item_fulfilled = purchase_by_item.get(
+                item_id, Decimal("0")
+            ) + wo_by_item.get(item_id, Decimal("0"))
+            line_rem = max(Decimal("0"), order_qty - item_fulfilled)
+            material_rem = remaining_cursor.get(mid, Decimal("0"))
+            allowed = (
+                min(line_rem, material_rem)
+                if line_rem > 0 and material_rem > 0
+                else Decimal("0")
+            )
+            max_by_item[item_id] = allowed
             if mid > 0 and allowed > 0:
-                remaining_cursor[mid] = remain - allowed
+                remaining_cursor[mid] = material_rem - allowed
         qty_override: Dict[int, Decimal] = {}
         if selected_quantities:
             for k, v in selected_quantities.items():
@@ -5711,31 +5725,45 @@ class SalesOrderService:
         bom_map = await MaterialService.batch_check_has_bom(
             tenant_id, [mid for mid in material_ids if mid > 0]
         )
-        pushed_by_material = await self._pushed_work_order_qty_by_material(
-            tenant_id=tenant_id,
-            sales_order_id=sales_order_id,
-            material_ids=material_ids,
-        )
         from apps.kuaizhizao.services.sales_order_purchase_push import (
+            batch_pushed_purchase_qty_by_sales_order_item,
+            batch_pushed_work_order_qty_by_sales_order_item,
             batch_remaining_fulfillable_qty_by_material,
         )
 
-        fulfill_map = await batch_remaining_fulfillable_qty_by_material(
-            tenant_id, {sales_order_id: items}
+        fulfill_map, purchase_by_item, wo_by_item = await asyncio.gather(
+            batch_remaining_fulfillable_qty_by_material(
+                tenant_id, {sales_order_id: items}
+            ),
+            batch_pushed_purchase_qty_by_sales_order_item(
+                tenant_id, {sales_order_id: items}
+            ),
+            batch_pushed_work_order_qty_by_sales_order_item(
+                tenant_id, {sales_order_id: items}
+            ),
         )
         remaining_cursor: Dict[int, Decimal] = dict(
             fulfill_map.get(sales_order_id) or {}
         )
-        for it in items:
+        for it in sorted(items, key=lambda row: int(getattr(row, "id", 0) or 0)):
             qty = Decimal(str(it.order_quantity or 0))
             if qty <= 0:
                 continue
             item_id = int(getattr(it, "id", 0) or 0)
             mid = int(getattr(it, "material_id", 0) or 0)
-            remain = remaining_cursor.get(mid, Decimal("0"))
-            max_qty = min(qty, remain) if remain > 0 else Decimal("0")
+            item_fulfilled = purchase_by_item.get(
+                item_id, Decimal("0")
+            ) + wo_by_item.get(item_id, Decimal("0"))
+            line_rem = max(Decimal("0"), qty - item_fulfilled)
+            material_rem = remaining_cursor.get(mid, Decimal("0"))
+            max_qty = (
+                min(line_rem, material_rem)
+                if line_rem > 0 and material_rem > 0
+                else Decimal("0")
+            )
             if mid > 0 and max_qty > 0:
-                remaining_cursor[mid] = remain - max_qty
+                remaining_cursor[mid] = material_rem - max_qty
+            pushed_line = wo_by_item.get(item_id, Decimal("0"))
             source_type = await get_material_source_type(tenant_id, it.material_id)
             _, source_errors = await validate_material_source_config(
                 tenant_id=tenant_id,
@@ -5760,7 +5788,7 @@ class SalesOrderService:
                     "material_code": material_code,
                     "material_name": material_name,
                     "quantity": float(qty),
-                    "pushed_quantity": float(pushed_by_material.get(mid, Decimal("0"))),
+                    "pushed_quantity": float(pushed_line),
                     "max_push_quantity": float(max_qty),
                     "on_hand_quantity": on_hand_qty,
                     "available_quantity": available_qty,

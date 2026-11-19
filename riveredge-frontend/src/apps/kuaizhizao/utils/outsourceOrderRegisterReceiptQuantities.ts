@@ -33,7 +33,11 @@ const FIELD_TO_LINE: Record<
   unqualified_quantity: 'unqualifiedQuantity',
 };
 
-/** 登记委外收货弹窗：与本批收货明细同一套合格/不合格联动（与报工双数量可编辑一致）。 */
+function roundQty(value: number, decimals: number): number {
+  return Number(value.toFixed(decimals));
+}
+
+/** 登记委外收货弹窗：不合格 = 本批完成数量 − 合格数量（不可手改）。 */
 export function applyOutsourceRegisterReceiptQuantityChange(
   pendingQuantity: number,
   current: OutsourceRegisterReceiptFormQty,
@@ -41,16 +45,27 @@ export function applyOutsourceRegisterReceiptQuantityChange(
   rawValue: number,
   quantityDecimals: number,
 ): OutsourceRegisterReceiptFormQty {
+  if (field === 'unqualified_quantity') {
+    const recv = Number(current.received_quantity ?? 0);
+    const qual = Number(current.qualified_quantity ?? 0);
+    return {
+      received_quantity: recv,
+      qualified_quantity: qual,
+      unqualified_quantity: roundQty(Math.max(0, recv - qual), quantityDecimals),
+    };
+  }
   const line = applyOutsourceReceiptQuantityChange(
     emptyReceiptLine(pendingQuantity, current),
     FIELD_TO_LINE[field],
     rawValue,
     quantityDecimals,
   );
+  const recv = line.receiptQuantity;
+  const qual = Math.min(line.qualifiedQuantity, recv);
   return {
-    received_quantity: line.receiptQuantity,
-    qualified_quantity: line.qualifiedQuantity,
-    unqualified_quantity: line.unqualifiedQuantity,
+    received_quantity: recv,
+    qualified_quantity: qual,
+    unqualified_quantity: roundQty(Math.max(0, recv - qual), quantityDecimals),
   };
 }
 

@@ -44,6 +44,135 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-invoice-statement-ledger-complete-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-statement-ledger-complete-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-statement-ledger-complete-r01.description',
+  },
+  {
+    id: 'purchase-invoice-auto-payable-receipt-strategy-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-auto-payable-receipt-strategy-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-auto-payable-receipt-strategy-r01.description',
+  },
+  {
+    id: 'partner-statement-post-on-approve-unified-r01',
+    date: '2026-11-20',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-post-on-approve-unified-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-post-on-approve-unified-r01.description',
+  },
+  {
+    id: 'purchase-invoice-discount-pull-lines-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-discount-pull-lines-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-discount-pull-lines-r01.description',
+  },
+  {
+    id: 'sales-delivery-pull-so-header-fields-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-pull-so-header-fields-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-pull-so-header-fields-r01.description',
+  },
+  {
+    id: 'payment-form-pull-app-columns-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-form-pull-app-columns-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-form-pull-app-columns-r01.description',
+  },
+  {
+    id: 'requisition-po-push-remaining-aux-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.requisition-po-push-remaining-aux-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.requisition-po-push-remaining-aux-r01.description',
+  },
+  {
+    id: 'process-outsource-wo-release-receipt-r02',
+    date: '2026-11-20',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.process-outsource-wo-release-receipt-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.process-outsource-wo-release-receipt-r02.description',
+  },
+  {
+    id: 'sales-delivery-batch-dash-non-managed-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-batch-dash-non-managed-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-batch-dash-non-managed-r01.description',
+  },
+  {
+    id: 'wo-finished-goods-pull-released-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.wo-finished-goods-pull-released-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wo-finished-goods-pull-released-r01.description',
+  },
+  {
+    id: 'wo-pull-from-so-line-occupancy-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.wo-pull-from-so-line-occupancy-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wo-pull-from-so-line-occupancy-r01.description',
+  },
+  {
+    id: 'material-inventory-category-clearable-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-inventory-category-clearable-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-inventory-category-clearable-r01.description',
+  },
+  {
+    id: 'purchase-type-mismatch-message-r01',
+    date: '2026-11-20',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-type-mismatch-message-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-type-mismatch-message-r01.description',
+  },
+  {
+    id: 'purchase-requisition-create-code-allocate-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-create-code-allocate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-create-code-allocate-r01.description',
+  },
+  {
+    id: 'code-rule-date-site-timezone-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.code-rule-date-site-timezone-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.code-rule-date-site-timezone-r01.description',
+  },
+  {
+    id: 'po-pull-from-so-partial-remaining-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.po-pull-from-so-partial-remaining-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.po-pull-from-so-partial-remaining-r01.description',
+  },
+  {
     id: 'partner-statement-invoice-cap-resolver-r02',
     date: '2026-11-19',
     type: 'fix',

@@ -24,6 +24,15 @@ import { rowActionKind } from '../../../components/uni-action';
 
 type LinkedDocumentDetailCtx = ReturnType<typeof useOptionalLinkedDocumentDetail>;
 
+export type OutsourceOrderReceiptBatch = {
+  id?: number;
+  received_quantity?: number;
+  qualified_quantity?: number;
+  unqualified_quantity?: number;
+  created_at?: string;
+  created_by_name?: string;
+};
+
 export type OutsourceOrderProgressRecord = {
   id?: number;
   code?: string;
@@ -33,6 +42,7 @@ export type OutsourceOrderProgressRecord = {
   qualified_quantity?: number;
   unqualified_quantity?: number;
   purchase_receipt_id?: number;
+  receipt_batches?: OutsourceOrderReceiptBatch[];
 };
 
 type RefreshFn = (updated: OutsourceOrderProgressRecord) => void;
@@ -407,7 +417,7 @@ export function OutsourceOrderRegisterReceiptModal(props: {
                 min={0}
                 precision={quantityDecimals}
                 style={{ width: '100%' }}
-                onChange={(val) => applyQtyChange('unqualified_quantity', val)}
+                disabled
               />
             </Form.Item>
           </Col>

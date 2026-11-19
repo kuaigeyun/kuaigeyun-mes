@@ -7,6 +7,7 @@ from apps.kuaizhizao.constants.purchase_order_type import (
     PURCHASE_ORDER_TYPE_SERVICE,
     PURCHASE_ORDER_TYPE_STANDARD,
     assert_purchase_order_type_matches_material_categories,
+    assert_purchase_order_type_matches_material_rows,
     is_service_purchase_order_type,
     normalize_purchase_order_type,
 )
@@ -40,6 +41,24 @@ def test_standard_type_rejects_asset_line():
             PURCHASE_ORDER_TYPE_STANDARD,
             {INVENTORY_CATEGORY_ASSET},
         )
+
+
+def test_standard_type_rejects_asset_line_lists_material():
+    with pytest.raises(BusinessLogicError, match="FA-001") as exc:
+        assert_purchase_order_type_matches_material_rows(
+            PURCHASE_ORDER_TYPE_STANDARD,
+            [
+                {
+                    "main_code": "FA-001",
+                    "name": "数控机床",
+                    "inventory_category": INVENTORY_CATEGORY_ASSET,
+                    "source_type": None,
+                }
+            ],
+            document_label="采购申请",
+        )
+    assert "资产采购" in str(exc.value)
+    assert "存货类别：资产" in str(exc.value)
 
 
 def test_service_type_requires_service_materials():

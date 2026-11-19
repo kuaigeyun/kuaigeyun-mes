@@ -8607,9 +8607,14 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
             is_semi_finished_product_by_bom_role,
         )
 
+        from apps.kuaizhizao.services.document_action_policy.work_order import (
+            assert_work_order_capability,
+        )
+
         work_order = await WorkOrder.get_or_none(tenant_id=tenant_id, id=work_order_id)
         if not work_order:
             raise NotFoundError(f"工单不存在: {work_order_id}")
+        assert_work_order_capability(work_order, "push_finished_goods_receipt")
         if await is_semi_finished_product_by_bom_role(tenant_id, work_order.product_id):
             from apps.kuaizhizao.services.semi_finished_goods_receipt_service import (
                 SemiFinishedGoodsReceiptService,
@@ -8629,13 +8634,7 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
             return FinishedGoodsReceiptResponse.model_validate(payload)
 
         async with in_transaction():
-            # 1. 获取工单信息（成品入库路径）
-            
-            # 检查工单状态（库内工单状态为英文枚举，兼容历史中文）
-            if work_order.status not in ("in_progress", "completed", "进行中", "已完成"):
-                raise BusinessLogicError(f"工单状态为 {work_order.status}，无法创建入库单")
-            
-            # 2. 获取入库数量（优先从成品检验单获取合格数量）
+            # 1. 获取入库数量（优先从成品检验单获取合格数量）
             receipt_quantity = await self._resolve_work_order_suggested_receipt_quantity(
                 tenant_id=tenant_id,
                 work_order_id=work_order_id,
@@ -10716,7 +10715,14 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             "status",
             "customer_id",
             "customer_name",
+            "customer_contact",
+            "customer_phone",
             "price_type",
+            "currency_code",
+            "exchange_rate",
+            "revenue_recognition",
+            "shipping_address",
+            "shipping_method",
         )
         order_by_id = {int(o.id): o for o in orders}
         if not order_by_id:
@@ -10769,6 +10775,13 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 "order_code": order.order_code,
                 "customer_id": order.customer_id,
                 "customer_name": order.customer_name,
+                "customer_contact": getattr(order, "customer_contact", None),
+                "customer_phone": getattr(order, "customer_phone", None),
+                "revenue_recognition": getattr(order, "revenue_recognition", None),
+                "currency_code": getattr(order, "currency_code", None) or "CNY",
+                "exchange_rate": float(getattr(order, "exchange_rate", None) or 1),
+                "shipping_address": getattr(order, "shipping_address", None),
+                "shipping_method": getattr(order, "shipping_method", None),
                 "material_id": item.material_id,
                 "material_code": material_code,
                 "material_name": material_name,

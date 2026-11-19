@@ -107,6 +107,7 @@ import {
   type OutsourceOrderProgressRecord,
 } from '../../../components/OutsourceOrderProgressKit';
 import { OutsourceOrderProcessIssueModal } from '../../../components/OutsourceOrderProcessIssueModal';
+import { OutsourceOrderReceiptBatchesSection } from '../../../components/OutsourceOrderReceiptBatchesSection';
 const OUTSOURCE_ORDER_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_outsource_orders';
 const OUTSOURCE_ORDER_HOST_RESOURCE = 'kuaizhizao:outsource-order';
 
@@ -141,6 +142,7 @@ interface OutsourceOrder {
   attachments?: Array<{ uid?: string; name?: string; url?: string }>;
   created_at?: string;
   updated_at?: string;
+  receipt_batches?: OutsourceOrderProgressRecord['receipt_batches'];
 }
 
 interface PullOutsourceOperationCandidate {
@@ -149,6 +151,11 @@ interface PullOutsourceOperationCandidate {
   work_order_code?: string;
   work_order_name?: string;
   product_name?: string;
+  material_code?: string;
+  material_name?: string;
+  specification?: string;
+  quantity: number;
+  prev_operation_reported_quantity: number;
   work_order_operation_id: number;
   operation_code?: string;
   operation_name?: string;
@@ -301,6 +308,11 @@ export const OutsourceOrdersTable: React.FC = () => {
           work_order_code: workOrder.code,
           work_order_name: workOrder.name,
           product_name: workOrder.product_name,
+          material_code: matched.material_code,
+          material_name: matched.material_name,
+          specification: matched.specification,
+          quantity: Number(matched.quantity ?? workOrder.quantity ?? 0),
+          prev_operation_reported_quantity: Number(matched.prev_operation_reported_quantity ?? 0),
           work_order_operation_id: Number(matched.work_order_operation_id),
           operation_code: matched.operation_code,
           operation_name: matched.operation_name,
@@ -366,9 +378,14 @@ export const OutsourceOrdersTable: React.FC = () => {
             return options.map((opt: any) => ({
               pull_row_key: `${workOrder.id}-${opt.work_order_operation_id}`,
               work_order_id: Number(workOrder.id),
-              work_order_code: workOrder.code,
+              work_order_code: workOrder.code ?? opt.work_order_code,
               work_order_name: workOrder.name,
               product_name: workOrder.product_name,
+              material_code: opt.material_code ?? workOrder.product_code,
+              material_name: opt.material_name ?? workOrder.product_name,
+              specification: opt.specification,
+              quantity: Number(opt.quantity ?? workOrder.quantity ?? 0),
+              prev_operation_reported_quantity: Number(opt.prev_operation_reported_quantity ?? 0),
               work_order_operation_id: Number(opt.work_order_operation_id),
               operation_code: opt.operation_code,
               operation_name: opt.operation_name,
@@ -1135,18 +1152,23 @@ export const OutsourceOrdersTable: React.FC = () => {
         rowKey="pull_row_key"
         isRowDisabled={pullFromWorkOrderQuery.isRowDisabled}
         columns={[
-          { title: t('app.kuaizhizao.outsourceOrder.colWorkOrderCode'), dataIndex: 'work_order_code', width: 160, ellipsis: true },
-          { title: t('app.kuaizhizao.workReporting.colWorkOrderName'), dataIndex: 'work_order_name', width: 180, ellipsis: true },
+          { title: t('app.kuaizhizao.outsourceOrder.colWorkOrderCode'), dataIndex: 'work_order_code', width: 140, ellipsis: true },
+          { title: t('app.kuaizhizao.outsourceOrder.pullColMaterialCode'), dataIndex: 'material_code', width: 120, ellipsis: true },
+          { title: t('app.kuaizhizao.outsourceOrder.pullColMaterialName'), dataIndex: 'material_name', width: 140, ellipsis: true },
+          { title: t('app.kuaizhizao.outsourceOrder.pullColSpecification'), dataIndex: 'specification', width: 120, ellipsis: true },
+          { title: t('common.quantity'), dataIndex: 'quantity', width: 88, align: 'right' },
           {
-            title: t('app.kuaizhizao.outsourceOrder.colOperationName'),
-            key: 'operation_display',
-            width: 200,
-            ellipsis: true,
-            render: (_, row) => `${row.operation_name || '-'} (${row.operation_code || '-'})`,
+            title: t('app.kuaizhizao.outsourceOrder.pullColPrevOpReportedQty'),
+            dataIndex: 'prev_operation_reported_quantity',
+            width: 128,
+            align: 'right',
           },
-          { title: t('common.quantity'), dataIndex: 'max_quantity', width: 90, align: 'right' },
-          { title: t('app.kuaizhizao.salesOrder.colPushedQty'), dataIndex: 'occupied_quantity', width: 90, align: 'right' },
-          { title: t('app.kuaizhizao.salesOrder.colPushableQty'), dataIndex: 'outsourceable_quantity', width: 90, align: 'right' },
+          {
+            title: t('app.kuaizhizao.outsourceOrder.pullColAlreadyOutsourcedQty'),
+            dataIndex: 'already_outsourced_quantity',
+            width: 100,
+            align: 'right',
+          },
         ]}
         dataSource={pullFromWorkOrderQuery.dataSource}
         loading={pullFromWorkOrderQuery.loading}
@@ -1468,7 +1490,7 @@ export const OutsourceOrdersTable: React.FC = () => {
         }
         lines={
           outsourceOrderDetail ? (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('app.kuaizhizao.outsourceOrder.noLineItems')} />
+            <OutsourceOrderReceiptBatchesSection batches={outsourceOrderDetail.receipt_batches} t={t} />
           ) : undefined
         }
         timeline={

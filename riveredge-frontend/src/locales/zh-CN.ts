@@ -2643,6 +2643,70 @@ export default {
     '对账单立账合并为一张应收应付',
   'pages.dashboard.updateLog.entries.partner-statement-ledger-single-voucher-r01.description':
     '审核立账或立即立账时，按本期对账明细净额生成一张来源为「往来对账单」的应收/应付，不再按每条入库出库拆多单；反审核撤销整单立账。已按旧逻辑拆出的应付需反审核或手工处理后重立。需重启后端。',
+  'pages.dashboard.updateLog.entries.wo-finished-goods-pull-released-r01.title':
+    '已下达工单可从生产入库取单',
+  'pages.dashboard.updateLog.entries.wo-finished-goods-pull-released-r01.description':
+    '生产入库从工单加载明细时，已下达且未冻结、仍有可入库余量的工单与执行中工单同等可取单建单，修复领完料仍在下达态时列表不可见的问题。需重启后端生效。',
+  'pages.dashboard.updateLog.entries.sales-delivery-batch-dash-non-managed-r01.title':
+    '销售出库未开批号物料显示横杠',
+  'pages.dashboard.updateLog.entries.sales-delivery-batch-dash-non-managed-r01.description':
+    '编辑销售出库单时，物料未启用批号管理的明细行批次号列固定显示横杠，不再出现 DEFAULT 与选择批号入口。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.process-outsource-wo-release-receipt-r02.title':
+    '工序委外：工单下达与登记收货体验对齐',
+  'pages.dashboard.updateLog.entries.process-outsource-wo-release-receipt-r02.description':
+    '工单下达不再要求计划委外默认供应商、也不再自动建工序委外草稿，改为在工序委外模块手工转入；登记收货不合格数量只读且等于本批完成减合格，详情展示分批收货明细；工单转入列与委外管理一致。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.wo-pull-from-so-line-occupancy-r01.title':
+    '销售订单转工单取单按行展示已转数量',
+  'pages.dashboard.updateLog.entries.wo-pull-from-so-line-occupancy-r01.description':
+    '从销售订单创建工单时，已转单数量按销售订单明细行汇总工单占用，不再把采购占用摊到工单列；未取满的行分批取单时仍能看见且余量按行扣减。需重启后端生效。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-statement-ledger-complete-r01.title':
+    '进项发票审核后补对账立账',
+  'pages.dashboard.updateLog.entries.purchase-invoice-statement-ledger-complete-r01.description':
+    '对账单先审、发票后审时，进项发票审核通过会补跑对账立账；入库与发票关联除占用表外也认单据关联。按票立账未出应付的发票请撤销审核后再审。需重启后端。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-auto-payable-receipt-strategy-r01.title':
+    '按票立账收票后补应付策略解析',
+  'pages.dashboard.updateLog.entries.purchase-invoice-auto-payable-receipt-strategy-r01.description':
+    '采购入库为按发票立账、订单头仍为入库立账时，进项发票审核后会正确按入库策略生成应付，不再误判跳过。已审核未出应付的发票可撤销审核后再审通过。需重启后端。',
+  'pages.dashboard.updateLog.entries.partner-statement-post-on-approve-unified-r01.title':
+    '往来对账单审核通过即立账',
+  'pages.dashboard.updateLog.entries.partner-statement-post-on-approve-unified-r01.description':
+    '立即立账与根据发票立账均在审核通过后自动立账，详情页移除单独的「审核立账」按钮。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-discount-pull-lines-r01.title':
+    '采购发票优惠与入库行占用对齐',
+  'pages.dashboard.updateLog.entries.purchase-invoice-discount-pull-lines-r01.description':
+    '从往来对账单等取单开采购发票时，填写优惠金额后入库行占用按「票面价税合计加优惠」分摊，与后端源单占用一致，避免 4650 与 4680 校验失败。',
+  'pages.dashboard.updateLog.entries.sales-delivery-pull-so-header-fields-r01.title':
+    '销售出库取单带入订单头字段',
+  'pages.dashboard.updateLog.entries.sales-delivery-pull-so-header-fields-r01.description':
+    '从销售订单创建销售出库单时，新建页自动带入原单立账策略、客户联系人电话、币种汇率及收货信息，不再仅用组织默认立账策略。',
+  'pages.dashboard.updateLog.entries.payment-form-pull-app-columns-r01.title':
+    '付款单新建页付款申请取单列对齐列表',
+  'pages.dashboard.updateLog.entries.payment-form-pull-app-columns-r01.description':
+    '新建付款单明细区「选择付款申请」取单表与列表页「从付款申请单创建付款单」共用列定义，含期望付款日、单据状态、到期日及剩余应付等。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.requisition-po-push-remaining-aux-r01.title':
+    '采购申请二次转单副数量对齐副可取',
+  'pages.dashboard.updateLog.entries.requisition-po-push-remaining-aux-r01.description':
+    '从采购申请创建采购订单时，新建页副数量按同物料组副可取量带入（如 110 减 88 得 22），与取单窗口一致，不再误用拆行后行内副量比例算出 30。需重启后端。',
+  'pages.dashboard.updateLog.entries.material-inventory-category-clearable-r01.title':
+    '物料存货类别可清空保存',
+  'pages.dashboard.updateLog.entries.material-inventory-category-clearable-r01.description':
+    '物料档案清空存货类别后保存将显式置空并落库，不再因未传字段而保留原类别。需更新 Web 端；后端同步支持校验。',
+  'pages.dashboard.updateLog.entries.purchase-type-mismatch-message-r01.title':
+    '采购类型与物料不符提示更明确',
+  'pages.dashboard.updateLog.entries.purchase-type-mismatch-message-r01.description':
+    '采购申请/订单保存时若采购类型与明细存货类别不一致，错误信息会列出具体物料编码、名称与类别，并说明应改表头类型或换料；页面 Toast 同步展示接口返回文案。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-create-code-allocate-r01.title':
+    '采购申请保存正式占号',
+  'pages.dashboard.updateLog.entries.purchase-requisition-create-code-allocate-r01.description':
+    '新建采购申请保存时将按申请日期正式占号并避免误用预览号提交；编号规则日期段支持申请日期上下文。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.code-rule-date-site-timezone-r01.title':
+    '编码规则日期段按站点日历日',
+  'pages.dashboard.updateLog.entries.code-rule-date-site-timezone-r01.description':
+    '采购申请、采购订单等按编码规则自动取号时，日期段改为按站点时区日历日生成，避免北京时间 0 点前后仍出现前一日日期。需重启后端生效。',
+  'pages.dashboard.updateLog.entries.po-pull-from-so-partial-remaining-r01.title':
+    '销售订单转采购订单分批取单仍可见',
+  'pages.dashboard.updateLog.entries.po-pull-from-so-partial-remaining-r01.description':
+    '从销售订单创建采购订单时，首次未取满数量的明细行第二次取单会从该行已下推占用扣减后再展示可转数量，采购订单行回写销售订单明细 id 作为来源。需重启后端生效。',
   'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-note-r01.title':
     '对账单开票默认备注以对账单为准',
   'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-note-r01.description':
@@ -17498,6 +17562,8 @@ export default {
   'app.kuaizhizao.outsourceOrder.processIssueSuccess': '工序发料成功，工序委外与工单工序已进入执行',
   'app.kuaizhizao.outsourceOrder.processIssueFailed': '工序发料失败',
   'app.kuaizhizao.outsourceOrder.fieldBatchCompletedQty': '本批完成数量',
+  'app.kuaizhizao.outsourceOrder.receiptBatchesTitle': '登记收货明细',
+  'app.kuaizhizao.outsourceOrder.receiptBatchesEmpty': '暂无登记收货记录',
   'app.kuaizhizao.outsourceOrder.payableOnReceiptOrReport': '以报工或收货',
   'app.kuaizhizao.outsourceOrder.payableOnInvoice': '以收票记账',
   'app.kuaizhizao.outsourceOrder.payableOnMonthlyStatement': '以月结',

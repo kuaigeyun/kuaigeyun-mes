@@ -135,6 +135,13 @@ export type SalesDeliveryOrderPullLine = {
   order_code?: string;
   customer_id?: number;
   customer_name?: string;
+  customer_contact?: string | null;
+  customer_phone?: string | null;
+  revenue_recognition?: string | null;
+  currency_code?: string | null;
+  exchange_rate?: number | null;
+  shipping_address?: string | null;
+  shipping_method?: string | null;
   material_id?: number;
   material_code?: string;
   material_name?: string;

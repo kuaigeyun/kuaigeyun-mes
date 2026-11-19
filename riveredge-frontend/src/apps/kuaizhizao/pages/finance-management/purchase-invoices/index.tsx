@@ -1024,14 +1024,14 @@ const PurchaseInvoiceList: React.FC = () => {
       const reconciled = reconcilePullReceiptLinesForHeaderAmount(
         pullReceiptSelectedIds,
         detailLines,
-        estimatedTotal,
+        occupancyTotal,
         pullReceiptLineAmounts,
       );
       if (reconciled.selectedItemIds.length === 0) {
         messageApi.warning(t(`${P}.pull.selectAtLeastOneLine`));
         return false;
       }
-      if (Math.abs(reconciled.lineSum - estimatedTotal) > 0.009) {
+      if (Math.abs(reconciled.lineSum - occupancyTotal) > 0.009) {
         messageApi.warning(t(`${P}.pull.lineAmountMismatch`));
         return false;
       }
@@ -1743,13 +1743,15 @@ const PurchaseInvoiceList: React.FC = () => {
     const { totalIncl } = resolveInvoiceAmountsForSubmit(entered, taxRate, mode, {
       maxTotalIncl: pullPreviewMaxPush,
     });
+    const discount = Number(pullDiscountWatch) || 0;
+    const occupancyIncl = totalIncl + discount;
     const detailLines = (pullPreviewData.detail_lines ?? []) as PullReceiptFinanceDetailLine[];
     const currentSum = sumPullReceiptLineAmounts(pullReceiptSelectedIds, pullReceiptLineAmounts);
-    if (Math.abs(currentSum - totalIncl) <= 0.009) return;
+    if (Math.abs(currentSum - occupancyIncl) <= 0.009) return;
     const reconciled = reconcilePullReceiptLinesForHeaderAmount(
       pullReceiptSelectedIds,
       detailLines,
-      totalIncl,
+      occupancyIncl,
     );
     setPullReceiptLineAmounts(reconciled.amounts);
     if (reconciled.selectedItemIds.join(',') !== pullReceiptSelectedIds.join(',')) {
@@ -1764,6 +1766,7 @@ const PurchaseInvoiceList: React.FC = () => {
     pullInvoiceAmountWatch,
     pullAmountInputMode,
     pullTaxRateWatch,
+    pullDiscountWatch,
     pullPreviewMaxPush,
   ]);
 

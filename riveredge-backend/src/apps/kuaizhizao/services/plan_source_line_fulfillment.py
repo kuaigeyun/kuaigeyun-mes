@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections import defaultdict
 from decimal import Decimal
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from apps.kuaizhizao.services.sales_order_purchase_push import (
-    batch_pushed_purchase_qty_by_material,
-    batch_pushed_work_order_qty_by_material,
+    batch_pushed_purchase_qty_by_sales_order_item,
+    batch_pushed_work_order_qty_by_sales_order_item,
 )
 
 PullTarget = Literal["mrp", "work_order"]
@@ -203,10 +204,10 @@ async def sales_order_item_fulfillment_rows(
     if not items_by_order:
         return {}
 
-    pushed_purchase = await batch_pushed_purchase_qty_by_material(
-        tenant_id, list(items_by_order.keys())
+    purchase_by_item, wo_by_item = await asyncio.gather(
+        batch_pushed_purchase_qty_by_sales_order_item(tenant_id, items_by_order),
+        batch_pushed_work_order_qty_by_sales_order_item(tenant_id, items_by_order),
     )
-    pushed_wo_map = await batch_pushed_work_order_qty_by_material(tenant_id, items_by_order)
     mrp_by_so_item: Dict[int, Decimal] = {}
     if target == "mrp":
         mrp_by_so_item = {
@@ -220,35 +221,27 @@ async def sales_order_item_fulfillment_rows(
 
     out: Dict[int, Dict[str, float]] = {}
 
-    for order_id, order_items in items_by_order.items():
-        oid = int(order_id)
-        pr_for = pushed_purchase.get(oid) or {}
-        wo_for = pushed_wo_map.get(oid) or {}
-        purchase_pool = dict(pr_for)
-        wo_pool = dict(wo_for)
-
-        purchase_alloc = _allocate_material_pool_across_lines(order_items, purchase_pool, "order_quantity")
-        wo_alloc = _allocate_material_pool_across_lines(order_items, wo_pool, "order_quantity")
-
+    for order_items in items_by_order.values():
         for it in order_items:
             lid = int(getattr(it, "id", 0) or 0)
             qty = _dec(getattr(it, "order_quantity", 0))
             if lid <= 0 or qty <= 0:
                 continue
-            purchase = purchase_alloc.get(lid, Decimal("0"))
-            wo = wo_alloc.get(lid, Decimal("0"))
+            purchase = purchase_by_item.get(lid, Decimal("0"))
+            wo = wo_by_item.get(lid, Decimal("0"))
             mrp_line = mrp_by_so_item.get(lid, Decimal("0"))
 
-            transferred = purchase + wo
+            fulfilled = purchase + wo
             analyzed = purchase + wo + mrp_line
 
             if target == "work_order":
-                remaining = qty - transferred
+                remaining = qty - fulfilled
                 if remaining < 0:
                     remaining = Decimal("0")
                 out[lid] = {
                     "quantity": float(qty),
-                    "transferred_quantity": float(transferred),
+                    "pushed_quantity": float(wo),
+                    "transferred_quantity": float(wo),
                     "analyzed_quantity": float(analyzed),
                     "remaining_quantity": float(remaining),
                 }
@@ -259,7 +252,7 @@ async def sales_order_item_fulfillment_rows(
                 out[lid] = {
                     "quantity": float(qty),
                     "analyzed_quantity": float(analyzed),
-                    "transferred_quantity": float(transferred),
+                    "transferred_quantity": float(fulfilled),
                     "remaining_quantity": float(remaining),
                 }
     return out

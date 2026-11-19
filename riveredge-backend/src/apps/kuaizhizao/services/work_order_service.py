@@ -5422,12 +5422,6 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 # 节点时间记录失败不影响主流程，记录日志
                 logger.warning(f"记录工单下达节点时间失败: {e}")
 
-            await self._ensure_planned_outsource_drafts(
-                tenant_id=tenant_id,
-                work_order_id=work_order_id,
-                created_by=released_by,
-            )
-
             from apps.kuaizhizao.services.kuaizhizao_business_notification import (
                 ACTION_RELEASED,
                 DOC_WORK_ORDER,
@@ -5458,91 +5452,6 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 )
 
             return await self.get_work_order_by_id(tenant_id, work_order_id)
-
-    async def _ensure_planned_outsource_drafts(
-        self,
-        tenant_id: int,
-        work_order_id: int,
-        created_by: int,
-    ) -> None:
-        """下达时：计划委外工序若尚无有效委外单则自动建草稿。"""
-        from apps.kuaizhizao.models.outsource_order import OutsourceOrder
-        from apps.kuaizhizao.services.outsource_service import OutsourceService
-        from apps.kuaizhizao.utils.outsource_operation import OUTSOURCE_KIND_PLANNED
-        from apps.master_data.models.supplier import Supplier
-
-        ops = await WorkOrderOperation.filter(
-            tenant_id=tenant_id,
-            work_order_id=work_order_id,
-            deleted_at__isnull=True,
-            outsource_kind=OUTSOURCE_KIND_PLANNED,
-        ).order_by("sequence").all()
-        if not ops:
-            return
-
-        existing_op_ids = set(
-            await OutsourceOrder.filter(
-                tenant_id=tenant_id,
-                work_order_id=work_order_id,
-                work_order_operation_id__in=[op.id for op in ops],
-                deleted_at__isnull=True,
-            )
-            .exclude(status="cancelled")
-            .values_list("work_order_operation_id", flat=True)
-        )
-
-        work_order = await self.get_by_id(tenant_id, work_order_id, raise_if_not_found=True)
-        outsource_svc = OutsourceService()
-        pending_ops = [op for op in ops if op.id not in existing_op_ids]
-        missing_supplier: List[str] = []
-        ready: List[tuple] = []
-        for op in pending_ops:
-            supplier_id = op.default_outsource_supplier_id
-            if not supplier_id:
-                missing_supplier.append(op.operation_name or str(op.id))
-                continue
-            supplier = await Supplier.filter(
-                tenant_id=tenant_id,
-                id=int(supplier_id),
-                deleted_at__isnull=True,
-                is_active=True,
-            ).first()
-            if not supplier:
-                missing_supplier.append(op.operation_name or str(op.id))
-                continue
-            # 下达时仅按计划量预建草稿（提前期）；真正占用上道转入在委外下达/收货时硬卡
-            qty = Decimal(str(work_order.quantity or 0)) - Decimal(str(op.completed_quantity or 0))
-            if qty <= 0:
-                continue
-            ready.append((op, supplier, qty))
-        if missing_supplier:
-            raise ValidationError(
-                "计划委外工序缺少有效默认供应商，无法下达："
-                + "、".join(missing_supplier[:5])
-                + ("等" if len(missing_supplier) > 5 else "")
-            )
-        for op, supplier, qty in ready:
-            if not op.default_outsource_supplier_name:
-                op.default_outsource_supplier_name = supplier.name
-                await op.save(update_fields=["default_outsource_supplier_name", "updated_at"])
-            lead = int(op.outsource_lead_time_days or 1)
-            start = op.planned_start_date
-            end = op.planned_end_date
-            if start and not end:
-                from datetime import timedelta
-
-                end = start + timedelta(days=max(lead, 0))
-            await outsource_svc.create_outsource_order_from_work_order(
-                tenant_id=tenant_id,
-                work_order_id=work_order_id,
-                work_order_operation_id=int(op.id),
-                supplier_id=int(supplier.id),
-                outsource_quantity=qty,
-                created_by=created_by,
-                planned_start_date=start,
-                planned_end_date=end,
-                remarks="计划工序委外（下达自动创建）",
-            )
 
     async def update_work_order_status(
         self,

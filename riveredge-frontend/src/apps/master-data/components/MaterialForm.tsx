@@ -1395,7 +1395,11 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
         brand: restValues.brand,
         model: restValues.model,
         texture: restValues.texture,
-        inventory_category: restValues.inventoryCategory || undefined,
+        inventory_category:
+          restValues.inventoryCategory == null ||
+          String(restValues.inventoryCategory ?? '').trim() === ''
+            ? null
+            : String(restValues.inventoryCategory).trim(),
         weight: restValues.weight ?? 0,
         volume: restValues.volume ?? 0,
         barcode: restValues.barcode?.trim() || undefined,

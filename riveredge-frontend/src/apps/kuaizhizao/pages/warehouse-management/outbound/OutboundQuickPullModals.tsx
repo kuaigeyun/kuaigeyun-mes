@@ -289,15 +289,32 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
         }
         const orderIds = [...new Set(selected.map((row) => Number(row.sales_order_id)).filter((id) => id > 0))];
         const orderCodes = [...new Set(selected.map((row) => String(row.order_code ?? '').trim()).filter(Boolean))];
+        const headerRow = selected[0];
         pullFromSalesOrderQuery.closeModal();
         onSuccess?.({
           pullKey: 'sales_order',
           salesDeliveryDraft: {
             salesOrderId: orderIds.length === 1 ? orderIds[0] : null,
             salesOrderCode: orderCodes.length === 1 ? orderCodes[0] : '',
-            customerId: selected[0]?.customer_id,
-            customerName: selected[0]?.customer_name,
-            priceType: selected[0]?.price_type,
+            customerId: headerRow?.customer_id,
+            customerName: headerRow?.customer_name,
+            customerContact:
+              headerRow?.customer_contact != null ? String(headerRow.customer_contact) : undefined,
+            customerPhone:
+              headerRow?.customer_phone != null ? String(headerRow.customer_phone) : undefined,
+            revenueRecognition:
+              headerRow?.revenue_recognition != null
+                ? String(headerRow.revenue_recognition)
+                : undefined,
+            currencyCode:
+              headerRow?.currency_code != null ? String(headerRow.currency_code) : undefined,
+            exchangeRate:
+              headerRow?.exchange_rate != null ? Number(headerRow.exchange_rate) : undefined,
+            shippingAddress:
+              headerRow?.shipping_address != null ? String(headerRow.shipping_address) : undefined,
+            shippingMethod:
+              headerRow?.shipping_method != null ? String(headerRow.shipping_method) : undefined,
+            priceType: headerRow?.price_type,
             items: draftItems,
           },
         });

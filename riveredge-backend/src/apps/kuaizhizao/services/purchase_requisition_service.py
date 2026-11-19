@@ -270,7 +270,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
     ) -> int:
         """写事务内只做插入（发号在事务外，避免 generate_code 嵌套挂起）。"""
         async with in_transaction():
-            req_date = data.requisition_date or date.today()
+            req_date = data.requisition_date or to_site_date(resolve_business_datetime())
             user_info = await self.get_user_info(created_by)
             applicant_id = int(data.applicant_id) if data.applicant_id else created_by
             if data.applicant_name and str(data.applicant_name).strip():
@@ -2413,12 +2413,30 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         if not ordered_items:
             raise BusinessLogicError("没有可转单的申请行或所选行不存在")
 
-        push_item_ids = [int(i.id) for i in ordered_items if i.id is not None]
-        occupied_po, _occupied_po_aux = (
-            await self._occupied_purchase_order_qty_by_requisition_item_ids(tenant_id, push_item_ids)
+        requisition_ids = sorted({int(i.requisition_id) for i in ordered_items})
+        all_req_items = await PurchaseRequisitionItem.filter(
+            tenant_id=tenant_id,
+            requisition_id__in=requisition_ids,
+        ).all()
+        from apps.kuaizhizao.utils.pull_open_line_quantity import (
+            dual_quantity_for_open_requisition_push,
+            requisition_material_group_key,
         )
 
-        requisition_ids = sorted({int(i.requisition_id) for i in ordered_items})
+        items_by_group: Dict[Tuple[int, int], List[PurchaseRequisitionItem]] = {}
+        for it in all_req_items:
+            gkey = requisition_material_group_key(
+                it.requisition_id,
+                it.material_id,
+                fallback_item_id=int(it.id or 0) or None,
+            )
+            items_by_group.setdefault(gkey, []).append(it)
+        all_group_item_ids = [int(i.id) for i in all_req_items if i.id is not None]
+        occupied_po, occupied_po_aux = (
+            await self._occupied_purchase_order_qty_by_requisition_item_ids(
+                tenant_id, all_group_item_ids
+            )
+        )
         requisitions = await PurchaseRequisition.filter(
             tenant_id=tenant_id,
             id__in=requisition_ids,
@@ -2519,10 +2537,23 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 price_override=price_override,
             )
             conversions.append((item, qty))
-            dual_for_push = document_line_dual_quantity_for_push(
+            group_key = requisition_material_group_key(
+                item.requisition_id,
+                item.material_id,
+                fallback_item_id=item_id or None,
+            )
+            group_items = items_by_group.get(group_key, [item])
+            occ_aux_map = {
+                int(i.id): occupied_po_aux.get(int(i.id), Decimal("0"))
+                for i in group_items
+                if i.id is not None
+            }
+            dual_for_push = dual_quantity_for_open_requisition_push(
                 item,
-                source_primary_qty=item.quantity,
+                group_items=group_items,
+                occupied_aux_by_item_id=occ_aux_map,
                 push_primary_qty=qty,
+                line_remaining_primary=remaining,
             )
             po_items.append(
                 PurchaseOrderItemCreate(

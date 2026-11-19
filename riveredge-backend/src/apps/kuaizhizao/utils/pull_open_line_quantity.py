@@ -153,6 +153,52 @@ def build_partial_push_qty_triplet(
     return sug, pushed, rem
 
 
+def dual_quantity_for_open_requisition_push(
+    source_item: Any,
+    *,
+    group_items: List[Any],
+    occupied_aux_by_item_id: Dict[int, Any],
+    push_primary_qty: Any,
+    line_remaining_primary: Any,
+) -> Dict[str, Any]:
+    """
+    采购申请开口行 → 采购订单 create 载荷的副数量。
+
+    取单列表的副可取按同申请同物料组汇总（含拆行）；禁止仅用当前拆行 aux×(本次主/行主) 比例缩放，
+    否则第二次转单会出现 30 而非 110−88=22。
+    """
+    from apps.kuaizhizao.utils.material_dual_quantity_utils import (
+        document_line_dual_quantity_for_push,
+    )
+
+    rate = getattr(source_item, "unit_conversion_rate", None)
+    _, _, group_aux_rem, aux_unit_triplet = resolve_requisition_material_aux_triplet(
+        group_items=group_items,
+        occupied_aux_by_item_id=occupied_aux_by_item_id,
+    )
+    aux_unit_raw = getattr(source_item, "aux_unit", None) or aux_unit_triplet
+    aux_unit = str(aux_unit_raw).strip() if aux_unit_raw is not None else ""
+    if group_aux_rem is None:
+        return document_line_dual_quantity_for_push(
+            source_item,
+            source_primary_qty=line_remaining_primary,
+            push_primary_qty=push_primary_qty,
+        )
+    push = _d(push_primary_qty)
+    rem = _d(line_remaining_primary)
+    if push <= 0:
+        aux = Decimal("0")
+    elif rem > 0:
+        aux = _d(group_aux_rem) * push / rem
+    else:
+        aux = _d(group_aux_rem)
+    return {
+        "aux_quantity": aux,
+        "aux_unit": aux_unit or None,
+        "unit_conversion_rate": rate,
+    }
+
+
 def build_partial_push_aux_triplet(
     suggested_aux: Optional[float],
     occupied_aux_pushed: Any,

@@ -1341,9 +1341,6 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 return stmt
             if str(stmt.review_status or "").strip() not in ("已审核", "approved"):
                 return stmt
-            mode = str(stmt.ledger_posting_mode or "immediate").strip()
-            if mode != "immediate":
-                return stmt
             landing = prior_review_status if prior_review_status in _PENDING_REVIEW else "草稿"
             try:
                 return await self._auto_post_ledger_if_immediate_after_review_approve(
@@ -1559,24 +1556,108 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         from apps.kuaizhizao.finance.models.purchase_receipt_line_finance_occupancy import (
             PurchaseReceiptLineFinanceOccupancy,
         )
+        from apps.kuaizhizao.models.document_relation import DocumentRelation
 
-        occ = await PurchaseReceiptLineFinanceOccupancy.filter(
+        async def _invoice_approved(inv_id: int) -> bool:
+            inv = await PurchaseInvoice.get_or_none(
+                tenant_id=tenant_id,
+                id=int(inv_id),
+                deleted_at__isnull=True,
+            )
+            if not inv:
+                return False
+            rs = str(inv.review_status or "").strip()
+            return rs in ("已审核", "approved")
+
+        occ_rows = await PurchaseReceiptLineFinanceOccupancy.filter(
             tenant_id=tenant_id,
             purchase_receipt_id=receipt_id,
             occupancy_kind="invoice",
             deleted_at__isnull=True,
-        ).first()
-        if not occ:
-            return False
-        inv = await PurchaseInvoice.get_or_none(
+        ).all()
+        for occ in occ_rows:
+            tid = int(getattr(occ, "target_doc_id", 0) or 0)
+            if tid > 0 and await _invoice_approved(tid):
+                return True
+
+        rels = await DocumentRelation.filter(
             tenant_id=tenant_id,
-            id=int(occ.target_doc_id),
+            source_type="purchase_receipt",
+            source_id=int(receipt_id),
+            target_type="purchase_invoice",
+        ).all()
+        for rel in rels:
+            tid = int(getattr(rel, "target_id", 0) or 0)
+            if tid > 0 and await _invoice_approved(tid):
+                return True
+        return False
+
+    async def try_complete_ledger_after_purchase_invoice_approved(
+        self,
+        tenant_id: int,
+        invoice_id: int,
+        operator_id: int,
+    ) -> None:
+        """
+        对账单「根据发票立账」：对账单先审时可能尚无已审发票而无法立账；
+        关联入库的进项发票审核通过后补跑立账。
+        """
+        from apps.kuaizhizao.finance.models.purchase_invoice import PurchaseInvoice
+        from apps.kuaizhizao.models.document_relation import DocumentRelation
+
+        invoice = await PurchaseInvoice.get_or_none(
+            tenant_id=tenant_id,
+            id=int(invoice_id),
             deleted_at__isnull=True,
         )
-        if not inv:
-            return False
-        rs = str(inv.review_status or "").strip()
-        return rs in _APPROVED_REVIEW
+        if not invoice:
+            return
+        rels = await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type="purchase_receipt",
+            target_type="purchase_invoice",
+            target_id=int(invoice_id),
+        ).all()
+        receipt_ids = {
+            int(r.source_id)
+            for r in rels
+            if getattr(r, "source_id", None) is not None and int(r.source_id) > 0
+        }
+        if not receipt_ids:
+            return
+
+        statements = await PartnerStatement.filter(
+            tenant_id=tenant_id,
+            partner_id=int(invoice.supplier_id),
+            partner_type="Supplier",
+            deleted_at__isnull=True,
+        ).all()
+        for stmt in statements:
+            rs = str(getattr(stmt, "review_status", None) or "").strip()
+            if rs not in ("已审核", "approved"):
+                continue
+            if str(stmt.status or "").strip() not in ("Confirmed", "Sent", "LedgerPosted"):
+                continue
+            if stmt.ledger_posted_at is not None and str(stmt.status or "").strip() == "LedgerPosted":
+                continue
+            details = dict(stmt.transaction_details or {})
+            lines = list(details.get("lines") or [])
+            if not any(
+                str(ln.get("doc_type") or "").strip() == "采购入库"
+                and int(ln.get("doc_id") or 0) in receipt_ids
+                for ln in lines
+                if isinstance(ln, dict)
+            ):
+                continue
+            try:
+                await self.post_ledger(tenant_id, int(stmt.id), operator_id)
+            except BusinessLogicError as exc:
+                logger.info(
+                    "进项发票 {} 审核后补立账跳过对账单 {}: {}",
+                    invoice_id,
+                    stmt.id,
+                    exc,
+                )
 
     async def _sales_delivery_has_approved_invoice(
         self, tenant_id: int, delivery_id: int
@@ -1611,27 +1692,24 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
     async def _auto_post_ledger_if_immediate_after_review_approve(
         self, tenant_id: int, statement_id: int, operator_id: int
     ) -> PartnerStatement:
-        """立即立账：内控审核通过后自动生成应收/应付（按发票立账仍须手工审核立账）。"""
+        """审核通过后自动立账（立即立账 / 根据发票立账）。"""
         obj = await self.get_statement(tenant_id, statement_id)
-        mode = str(obj.ledger_posting_mode or "immediate").strip()
-        if mode != "immediate":
-            return obj
         if obj.ledger_posted_at is not None:
             return obj
         if str(obj.review_status or "").strip() not in ("已审核", "approved"):
-            raise BusinessLogicError("立账方式为立即立账时，须在审核通过后生成应收或应付")
+            raise BusinessLogicError("须在审核通过后自动立账")
         if obj.status not in ("Confirmed", "Sent", "LedgerPosted"):
             raise BusinessLogicError(
-                f"立账方式为立即立账时须先确认对账后再审核，当前业务状态: {obj.status!r}"
+                f"须先确认对账后再审核立账，当前业务状态: {obj.status!r}"
             )
         if not await self._statement_supports_ledger_modes(obj):
-            raise BusinessLogicError("当前对账单明细不支持立账，无法完成立即立账")
+            raise BusinessLogicError("当前对账单明细不支持立账，无法完成审核立账")
         return await self.post_ledger(tenant_id, statement_id, operator_id)
 
     async def _rollback_review_after_immediate_post_failure(
         self, tenant_id: int, statement_id: int, *, landing_review_status: str
     ) -> None:
-        """立即立账失败时撤销本次审核通过，避免「已审核但未立账」。"""
+        """审核通过自动立账失败时撤销本次审核通过，避免「已审核但未立账」。"""
         await PartnerStatement.filter(tenant_id=tenant_id, id=statement_id).update(
             review_status=landing_review_status,
             reviewer_id=None,
