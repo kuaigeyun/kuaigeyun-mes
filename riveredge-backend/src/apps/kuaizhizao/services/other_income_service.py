@@ -150,13 +150,25 @@ class OtherIncomeService(AppBaseService[OtherIncome]):
         )
         return await self.get_by_id(tenant_id, head_id)
 
-    async def get_by_id(self, tenant_id: int, income_id: int) -> OtherIncomeResponse:
+    async def get_by_id(
+        self,
+        tenant_id: int,
+        income_id: int,
+        *,
+        viewer_id: Optional[int] = None,
+    ) -> OtherIncomeResponse:
         head = await OtherIncome.get_or_none(
             tenant_id=tenant_id, id=income_id, deleted_at__isnull=True
         )
         if not head:
             raise NotFoundError(f"其他费用收入单不存在: {income_id}")
-        return await self._to_response(head)
+        item = await self._to_response(head)
+        from core.services.approval.audit_record_enricher import enrich_items
+
+        enriched = await enrich_items(
+            tenant_id, "other_income", [item], viewer_id=viewer_id
+        )
+        return enriched[0]
 
     async def list_incomes(
         self,

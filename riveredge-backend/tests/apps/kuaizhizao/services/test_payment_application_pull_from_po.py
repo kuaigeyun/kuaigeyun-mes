@@ -11,6 +11,8 @@ from apps.kuaizhizao.services.document_action_policy.purchase_order import (
 )
 from apps.kuaizhizao.services.payment_application_pull_service import (
     PaymentApplicationPullService,
+    _payment_reason_for_purchase_orders,
+    _payment_reason_for_purchase_receipts,
     compute_prepayment_application_remaining,
     prepayment_application_base_amount,
 )
@@ -83,6 +85,19 @@ def test_push_prepayment_allowed_without_prepayment_amount():
         require_payment_application=False,
     )
     assert caps.push_prepayment.allowed is True
+
+
+def test_payment_reason_for_purchase_orders_single_and_multi():
+    assert _payment_reason_for_purchase_orders(["CGDD202611190001"]) == (
+        "采购订单 CGDD202611190001 预付请款"
+    )
+    assert _payment_reason_for_purchase_orders(["A", "B"]) == "采购订单 A、B 预付请款"
+
+
+def test_payment_reason_for_purchase_receipts_single():
+    assert _payment_reason_for_purchase_receipts(["CGSD202611120001"]) == (
+        "采购入库单 CGSD202611120001 货款请款"
+    )
 
 
 def test_push_payment_application_denied_when_remaining_zero():

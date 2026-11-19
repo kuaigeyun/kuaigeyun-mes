@@ -53,10 +53,39 @@ def _business_date_from_row(dt: Optional[datetime]) -> Optional[date]:
     return to_site_date(dt)
 
 
-def _in_date_range(biz: Optional[date], start: date, end: date) -> bool:
+def _coerce_sort_date(value: Any) -> date:
+    """排序/区间比较统一为 date，避免 str 与 date 混比。"""
+    if value is None:
+        return date.min
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = str(value).strip()
+    if not text:
+        return date.min
+    return date.fromisoformat(text[:10])
+
+
+def _line_sort_key(ln: Dict[str, Any]) -> Tuple[date, str, int]:
+    raw = ln.get("sort_date")
+    if raw is None:
+        raw = ln.get("date")
+    try:
+        doc_id = int(ln.get("doc_id") or 0)
+    except (TypeError, ValueError):
+        doc_id = 0
+    return (_coerce_sort_date(raw), str(ln.get("doc_type") or ""), doc_id)
+
+
+def _in_date_range(
+    biz: Optional[date | datetime | str],
+    start: date | datetime | str,
+    end: date | datetime | str,
+) -> bool:
     if biz is None:
         return False
-    return start <= biz <= end
+    return _coerce_sort_date(start) <= _coerce_sort_date(biz) <= _coerce_sort_date(end)
 
 
 async def _posted_source_ids(
@@ -115,6 +144,38 @@ async def _posted_payable_source_ids(
     return {int(p.source_id) for p in rows if p.source_id is not None}
 
 
+async def partner_statement_ledger_posted_doc_ids(
+    tenant_id: int,
+    partner_id: int,
+    partner_type: str,
+) -> Set[Tuple[str, int]]:
+    """已对账立账的 (doc_type, doc_id)，含按行旧应付与整单对账立账。"""
+    from apps.kuaizhizao.finance.models.partner_statement import PartnerStatement
+
+    out: Set[Tuple[str, int]] = set()
+    rows = await PartnerStatement.filter(
+        tenant_id=tenant_id,
+        partner_id=partner_id,
+        partner_type=partner_type,
+        ledger_posted_at__not_isnull=True,
+        deleted_at__isnull=True,
+    ).only("transaction_details").all()
+    for stmt in rows:
+        details = stmt.transaction_details if isinstance(stmt.transaction_details, dict) else {}
+        for ln in details.get("lines") or []:
+            if int(ln.get("tree_level") or 0) > 0:
+                continue
+            dt = str(ln.get("doc_type") or "").strip()
+            did = ln.get("doc_id")
+            if not dt or did is None:
+                continue
+            try:
+                out.add((dt, int(did)))
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
 def _settlement_line(
     *,
     biz_date: date,
@@ -171,6 +232,9 @@ class FinanceSettlementSourceQuery:
         posted_del = await _posted_receivable_source_ids(
             tenant_id, RECEIVABLE_SOURCE_SALES_DELIVERY, delivery_ids
         )
+        stmt_covered = await partner_statement_ledger_posted_doc_ids(
+            tenant_id, customer_id, "Customer"
+        )
         for d in deliveries:
             if (
                 require_statement_strategy
@@ -179,6 +243,8 @@ class FinanceSettlementSourceQuery:
                 continue
             biz = _business_date_from_row(d.delivery_time) or _business_date_from_row(d.review_time)
             if not _in_date_range(biz, start_date, end_date):
+                continue
+            if ("销售出库", int(d.id)) in stmt_covered:
                 continue
             if int(d.id) in posted_del:
                 continue
@@ -217,6 +283,8 @@ class FinanceSettlementSourceQuery:
             biz = _business_date_from_row(r.return_time) or _business_date_from_row(r.review_time)
             if not _in_date_range(biz, start_date, end_date):
                 continue
+            if ("销售退货", int(r.id)) in stmt_covered:
+                continue
             if int(r.id) in posted_ret:
                 continue
             amt = _q_money(r.total_amount)
@@ -239,7 +307,7 @@ class FinanceSettlementSourceQuery:
                 )
             )
 
-        lines.sort(key=lambda x: (x["sort_date"], x["doc_type"], x.get("doc_id", 0)))
+        lines.sort(key=_line_sort_key)
         for ln in lines:
             ln.pop("sort_date", None)
         return lines
@@ -266,11 +334,16 @@ class FinanceSettlementSourceQuery:
         posted_rc = await _posted_payable_source_ids(
             tenant_id, PAYABLE_SOURCE_PURCHASE_RECEIPT, receipt_ids
         )
+        stmt_covered = await partner_statement_ledger_posted_doc_ids(
+            tenant_id, supplier_id, "Supplier"
+        )
         for p in receipts:
             if payable_recognition_from_doc(p) != "on_partner_statement":
                 continue
             biz = _business_date_from_row(p.receipt_time) or _business_date_from_row(p.review_time)
             if not _in_date_range(biz, start_date, end_date):
+                continue
+            if ("采购入库", int(p.id)) in stmt_covered:
                 continue
             if int(p.id) in posted_rc:
                 continue
@@ -319,6 +392,8 @@ class FinanceSettlementSourceQuery:
             biz = _business_date_from_row(r.return_time) or _business_date_from_row(r.review_time)
             if not _in_date_range(biz, start_date, end_date):
                 continue
+            if ("采购退货", int(r.id)) in stmt_covered:
+                continue
             if int(r.id) in posted_ret:
                 continue
             amt = _q_money(r.total_amount)
@@ -353,10 +428,13 @@ class FinanceSettlementSourceQuery:
             key = (ln.get("doc_type"), ln.get("doc_id"))
             if ln.get("doc_id") is not None and key in seen:
                 continue
+            # 委外列表已 pop sort_date，合并前用 date 字符串回填，避免与入库行 date/str 混排
+            if ln.get("sort_date") is None and ln.get("date") is not None:
+                ln["sort_date"] = _coerce_sort_date(ln.get("date"))
             lines.append(ln)
             if ln.get("doc_id") is not None:
                 seen.add(key)
-        lines.sort(key=lambda x: (x["sort_date"], x["doc_type"], x.get("doc_id", 0)))
+        lines.sort(key=_line_sort_key)
         for ln in lines:
             ln.pop("sort_date", None)
         return lines
@@ -483,7 +561,7 @@ class FinanceSettlementSourceQuery:
                     )
                 )
 
-        lines.sort(key=lambda x: (x["sort_date"], x["doc_type"], x.get("doc_id", 0)))
+        lines.sort(key=_line_sort_key)
         for ln in lines:
             ln.pop("sort_date", None)
         return lines

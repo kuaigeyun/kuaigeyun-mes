@@ -28,6 +28,9 @@ from apps.kuaizhizao.finance.models.payable import Payable
 from apps.kuaizhizao.finance.models.purchase_invoice import PurchaseInvoice
 from core.api.deps.access import AuthContext, ensure_permission_codes, require_permission_codes
 from core.api.deps.deps import get_current_tenant
+from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
+    parse_partner_statement_id_csv,
+)
 from core.utils.timezone_utils import today_site_str
 from infra.api.deps.deps import get_current_user
 from infra.models.user import User
@@ -120,6 +123,7 @@ async def create_purchase_invoice(
                 total_amount=occupancy_for_gate,
                 pull_receipt_lines=data.pull_receipt_lines,
                 source_ids=pull_source_ids,
+                partner_statement_ids=data.partner_statement_ids,
             )
             if pull_preview:
                 po_id = pull_preview.get("purchase_order_id")
@@ -420,12 +424,16 @@ async def preview_pull_purchase_invoice_from_purchase_orders(
 )
 async def preview_pull_purchase_invoice_from_purchase_receipt(
     receipt_id: int = Path(..., description="采购入库单ID"),
+    partner_statement_ids: Optional[str] = Query(
+        None, description="往来对账单ID（逗号分隔），从对账单按发票立账开票时传入"
+    ),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:purchase-invoice:read")),
     tenant_id: int = Depends(get_current_tenant),
 ) -> Dict[str, Any]:
     return await purchase_invoice_pull_service.preview_pull_from_purchase_receipt(
         tenant_id=tenant_id,
         receipt_id=receipt_id,
+        partner_statement_ids=parse_partner_statement_id_csv(partner_statement_ids),
     )
 
 
@@ -435,6 +443,9 @@ async def preview_pull_purchase_invoice_from_purchase_receipt(
 )
 async def preview_pull_purchase_invoice_from_purchase_receipts(
     receipt_ids: str = Query(..., description="采购入库单ID，逗号分隔"),
+    partner_statement_ids: Optional[str] = Query(
+        None, description="往来对账单ID（逗号分隔），从对账单按发票立账开票时传入"
+    ),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:purchase-invoice:read")),
     tenant_id: int = Depends(get_current_tenant),
 ) -> Dict[str, Any]:
@@ -458,6 +469,7 @@ async def preview_pull_purchase_invoice_from_purchase_receipts(
         return await purchase_invoice_pull_service.preview_pull_from_purchase_receipts(
             tenant_id=tenant_id,
             receipt_ids=parsed,
+            partner_statement_ids=parse_partner_statement_id_csv(partner_statement_ids),
         )
     except (NotFoundError, BusinessLogicError) as exc:
         raise _http_exception_with_trace(

@@ -50,8 +50,7 @@ export function isPrepaymentOffsetPaymentMethod(method: string | null | undefine
 /**
  * 付款单列表金额列三态口径（与主流应付一致；不改库存字段，仅展示）：
  * - 预付款：付款总额=实付；已核销空；预付抵扣金额=原 settled；待核销=预付余额
- * - 普通付款（银行/现金等）：付款总额/已核销/待核销照旧；预付抵扣金额空
- * - 普通付款（预付抵扣）：付款总额空；预付抵扣金额=原 total；已核销空（避免与抵扣列重复）
+ * - 普通付款（银行/现金/预付抵扣等）：付款总额=实付（预付抵扣无出账时为空）；已核销/待核销照旧；预付抵扣金额空
  */
 export function resolvePaymentListDisplayAmounts(record: {
   settlement_type?: string | null;
@@ -73,12 +72,8 @@ export function resolvePaymentListDisplayAmounts(record: {
   const finiteOrZero = (n: number) => (Number.isFinite(n) ? n : 0);
   return {
     total_amount: isOffset ? null : finiteOrZero(total),
-    settled_amount: isPrepay || isOffset ? null : finiteOrZero(settled),
-    prepayment_deduction_amount: isPrepay
-      ? finiteOrZero(settled)
-      : isOffset
-        ? finiteOrZero(total)
-        : null,
+    settled_amount: isPrepay ? null : finiteOrZero(settled),
+    prepayment_deduction_amount: isPrepay ? finiteOrZero(settled) : null,
     unsettled_amount: finiteOrZero(unsettled),
   };
 }
@@ -317,6 +312,21 @@ export function getUnifiedInvoiceTypeOptions(t: TFunction) {
     { label: t('app.kuaicaiwu.invoice.invoiceType.vatNormal'), value: 'VAT_NORMAL' },
     { label: t('app.kuaicaiwu.invoice.invoiceType.electronic'), value: 'ELECTRONIC' },
   ];
+}
+
+export function isPartnerStatementReviewApproved(reviewStatus: unknown): boolean {
+  const raw = String(reviewStatus ?? '').trim();
+  return raw === '已审核' || raw.toLowerCase() === 'approved';
+}
+
+/** 详情头徽标：审核通过优先展示「已审核」，否则展示业务状态（如对账定稿）。 */
+export function shouldShowPartnerStatementReviewApprovedBadge(data: {
+  status?: string | null;
+  review_status?: string | null;
+}): boolean {
+  if (!isPartnerStatementReviewApproved(data.review_status)) return false;
+  const status = String(data.status ?? '').trim();
+  return status === 'Confirmed' || status === 'Sent' || status === 'LedgerPosted';
 }
 
 export function buildPartnerStatementStatusEnum(t: TFunction) {

@@ -95,6 +95,10 @@ export type PurchaseReceiptOrderPullLine = {
   suggested_quantity?: number;
   pushed_quantity?: number;
   remaining_quantity?: number;
+  suggested_aux_quantity?: number | null;
+  pushed_aux_quantity?: number | null;
+  remaining_aux_quantity?: number | null;
+  aux_unit?: string | null;
   /** 来源单据日期（采购订单日） */
   document_date?: string | null;
   order_date?: string | null;

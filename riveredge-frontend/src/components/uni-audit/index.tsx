@@ -158,6 +158,9 @@ function inferResourceByNodeKey(nodeKey?: string): string {
     purchase_invoice: 'kuaicaiwu:purchase-invoice',
     partner_statement: 'kuaicaiwu:partner-statement',
     fund_transfer: 'kuaicaiwu:fund-transfer',
+    other_income: 'kuaicaiwu:other-income',
+    other_expense: 'kuaicaiwu:other-expense',
+    other_expense_application: 'kuaicaiwu:other-expense-application',
     payment_application: 'kuaizhizao:payment-application',
     bom_change: 'kuaiplm:change',
     process_route_change: 'kuaiplm:change',
@@ -436,9 +439,17 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
   })();
 
   const purchaseOrderPhase = auditState?.phase;
-  const withdrawActionTitle = migratedSaveSubmitCopy
-    ? (purchaseOrderPhase === 'pending' ? '撤回审核' : '撤销提交')
-    : '撤回提交';
+  const withdrawActionTitle = (() => {
+    if (migratedSaveSubmitCopy) {
+      if (purchaseOrderPhase === 'pending') return '撤回审核';
+      if (resolvedEntityType === 'partner_statement') {
+        const biz = String(record?.[statusField] ?? '').trim();
+        if (biz === 'Confirmed') return '撤销确认';
+      }
+      return '撤销提交';
+    }
+    return '撤回提交';
+  })();
   const revokeActionTitle = migratedSaveSubmitCopy ? '反审核' : rowActionLabel('revoke');
   const recallActionTitle = migratedSaveSubmitCopy ? '撤回审核' : '撤销审核';
 
@@ -862,6 +873,19 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
         loading: loadingAction === 'submit' || initiatorLoading,
         disabled: (isBusy && loadingAction !== 'submit') || initiatorLoading,
         onClick: () => void beginSubmit(),
+      }),
+    );
+  }
+
+  if (showWithdraw && channelByAction.withdraw) {
+    inlineButtons.push(
+      renderActionButton('revoke', {
+        key: 'audit-withdraw',
+        label: withdrawActionTitle,
+        labelKeep: migratedSaveSubmitCopy,
+        loading: loadingAction === 'withdraw',
+        disabled: isBusy && loadingAction !== 'withdraw',
+        onClick: () => openActionModal('withdraw'),
       }),
     );
   }

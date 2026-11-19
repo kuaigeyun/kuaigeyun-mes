@@ -165,6 +165,10 @@ export interface PurchaseOrder {
   review_remarks?: string;
   buyer_id?: number;
   buyer_name?: string;
+  department_id?: number | null;
+  department_name?: string | null;
+  created_by?: number;
+  created_by_name?: string | null;
   notes?: string;
   items_count?: number;
   downstream_push_progress?: number;

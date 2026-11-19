@@ -596,15 +596,25 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
     [t],
   );
 
-  const miscWorkflowStatuses = useMemo(
-    () => ({
+  const miscWorkflowStatuses = useMemo(() => {
+    // 收支拆开审核后：业务 status 仍是 Draft/Confirmed；审核态在 review_status。
+    // UniWorkflowActions 须以 review_status 为 statusField，禁止把业务 Draft 当草稿。
+    if (incomeSaveSubmitSplit) {
+      return {
+        draftStatuses: ['草稿'],
+        pendingStatuses: ['待审核'],
+        approvedStatuses: ['已审核', '审核通过', '已通过', '通过'],
+        rejectedStatuses: ['已驳回', '驳回'],
+      };
+    }
+    return {
       draftStatuses: ['Draft', '草稿'],
       pendingStatuses: ['PendingReview', '待审核'],
       approvedStatuses: ['Approved', 'Confirmed', '已审核', '已确认'],
       rejectedStatuses: ['Rejected', '已驳回'],
-    }),
-    [],
-  );
+    };
+  }, [incomeSaveSubmitSplit]);
+  const miscWorkflowStatusField = incomeSaveSubmitSplit ? 'review_status' : 'status';
 
   const reloadAfterWorkflow = useCallback(
     (rowId?: number) => {
@@ -1535,9 +1545,10 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                       record={row}
                       entityType={auditEntityType}
                       auditNodeKey={auditEntityType}
+                      resourcePrefix={resource}
                       workflowAuditEnabled={auditEnabled}
                       entityName={t(menuTitleKey)}
-                      statusField="status"
+                      statusField={miscWorkflowStatusField}
                       {...miscWorkflowStatuses}
                       onSuccess={() => reloadAfterWorkflow(row.id)}
                     />
@@ -1608,6 +1619,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       menuTitleKey,
       miscAuditColumn,
       miscStatusEnum,
+      miscWorkflowStatusField,
       miscWorkflowStatuses,
       openDetail,
       openEdit,
@@ -1616,6 +1628,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       reloadAfterWorkflow,
       renderMiscStatusTag,
       renderMiscDocumentStatus,
+      resource,
       runAction,
       service,
       t,
@@ -2265,9 +2278,10 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                 record={detailRow}
                 entityType={auditEntityType}
                 auditNodeKey={auditEntityType}
+                resourcePrefix={resource}
                 workflowAuditEnabled={auditEnabled}
                 entityName={t(menuTitleKey)}
-                statusField="status"
+                statusField={miscWorkflowStatusField}
                 {...miscWorkflowStatuses}
                 theme="default"
                 size="middle"

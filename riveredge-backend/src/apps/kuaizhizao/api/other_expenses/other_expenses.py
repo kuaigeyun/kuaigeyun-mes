@@ -123,10 +123,13 @@ async def list_other_expense_purchase_receipt_link_candidates(
 async def get_other_expense(
     expense_id: int,
     _auth: object = Depends(require_permission_codes("kuaicaiwu:other-expense:read")),
+    current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
     try:
-        return await service.get_by_id(tenant_id, expense_id)
+        return await service.get_by_id(
+            tenant_id, expense_id, viewer_id=current_user.id
+        )
     except NotFoundError as exc:
         raise _http(404, str(exc)) from exc
 

@@ -152,7 +152,35 @@ def derive_audit_phase(
     elif entity_type in _RETURN_REVIEW_ENTITY_TYPES | _FINANCE_REVIEW_ENTITY_TYPES:
         raw_review = str(review_status or "").strip()
         pending_review = r in _REVIEW_PENDING or raw_review in _REVIEW_PENDING
-        if (
+        if entity_type == "partner_statement":
+            biz_n = _norm(status)
+            if biz_n in ("draft", "disputed"):
+                if pending_review:
+                    phase = "pending"
+                elif r in _REVIEW_APPROVED or raw_review in _REVIEW_APPROVED:
+                    phase = "approved"
+                elif r in _REVIEW_REJECTED:
+                    phase = "rejected"
+                else:
+                    phase = "draft"
+            elif biz_n == "confirmed":
+                if pending_review:
+                    phase = "pending"
+                elif r in _REVIEW_APPROVED or raw_review in _REVIEW_APPROVED:
+                    phase = "approved"
+                elif r in _REVIEW_REJECTED:
+                    phase = "rejected"
+                elif r in _REVIEW_DRAFT or raw_review in ("草稿", "draft", ""):
+                    phase = "submitted"
+                else:
+                    phase = "none"
+            elif biz_n in ("sent", "ledgerposted") and (
+                r in _REVIEW_APPROVED or raw_review in _REVIEW_APPROVED
+            ):
+                phase = "approved"
+            else:
+                phase = "none"
+        elif (
             entity_type in (
                 "purchase_return",
                 "sales_return",
@@ -255,6 +283,13 @@ def derive_audit_phase(
             allowed = [a for a in allowed if a == "revoke"]
         else:
             allowed = []
+
+    if entity_type == "partner_statement":
+        biz_n = _norm(status)
+        if phase in ("draft", "rejected") and biz_n in ("draft", "disputed", ""):
+            allowed = ["submit_review"]
+        elif phase == "rejected" and biz_n == "confirmed":
+            allowed = ["submit_review"]
 
     return {
         "entity_type": entity_type,

@@ -38,6 +38,9 @@ export type PurchaseInvoicePullPreview = DocumentPushPreview & {
   /** 同时付款上限（应付剩余可付） */
   remaining_settle_amount?: number;
   max_push_total?: number;
+  /** 对账单→发票唯一可开票价税合计上限 */
+  partner_statement_invoice_budget?: number;
+  statement_period_amount?: number;
   /** 源单物料明细，便于确认本次开票对应内容 */
   detail_lines?: PurchaseInvoicePullDetailLine[];
   /** 应付来源为采购入库时关联的入库单 ID */
@@ -153,15 +156,29 @@ export const purchaseInvoiceService = {
       { method: 'GET', notifyOnGatewayError: true },
     ),
 
-  previewPullFromPurchaseReceipt: async (receiptId: number) =>
+  previewPullFromPurchaseReceipt: async (
+    receiptId: number,
+    partnerStatementIds?: number[],
+  ) =>
     apiRequest<PurchaseInvoicePullPreview>(
       `${PURCHASE_INVOICE_API}/from-purchase-receipt/${receiptId}/pull-preview`,
-      { method: 'GET', notifyOnGatewayError: true },
+      {
+        method: 'GET',
+        params: partnerStatementIds?.length
+          ? { partner_statement_ids: partnerStatementIds.join(',') }
+          : undefined,
+        notifyOnGatewayError: true,
+      },
     ),
 
-  previewPullFromPurchaseReceipts: async (receiptIds: number[]) =>
+  previewPullFromPurchaseReceipts: async (
+    receiptIds: number[],
+    partnerStatementIds?: number[],
+  ) =>
     apiRequest<PurchaseInvoicePullPreview>(
-      `${PURCHASE_INVOICE_API}/from-purchase-receipts/pull-preview?receipt_ids=${receiptIds.join(',')}`,
+      `${PURCHASE_INVOICE_API}/from-purchase-receipts/pull-preview?receipt_ids=${receiptIds.join(',')}${
+        partnerStatementIds?.length ? `&partner_statement_ids=${partnerStatementIds.join(',')}` : ''
+      }`,
       { method: 'GET', notifyOnGatewayError: true },
     ),
 

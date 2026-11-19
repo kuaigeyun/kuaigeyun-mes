@@ -2631,6 +2631,190 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.partner-statement-withdraw-before-submit-review-r01.title':
+    '往来对账单撤回按钮顺序与图标',
+  'pages.dashboard.updateLog.entries.partner-statement-withdraw-before-submit-review-r01.description':
+    '工具栏先展示撤销确认或撤回提交，再展示提交审核；撤回类按钮改用回退图标，不再与提交审核共用纸飞机。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-hide-post-ledger-when-immediate-r01.title':
+    '立即立账对账单不再显示审核立账',
+  'pages.dashboard.updateLog.entries.partner-statement-hide-post-ledger-when-immediate-r01.description':
+    '立账方式为立即立账时，内控审核通过即自动立账，详情不再展示多余的「审核立账」按钮；根据发票立账仍保留该按钮。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-ledger-single-voucher-r01.title':
+    '对账单立账合并为一张应收应付',
+  'pages.dashboard.updateLog.entries.partner-statement-ledger-single-voucher-r01.description':
+    '审核立账或立即立账时，按本期对账明细净额生成一张来源为「往来对账单」的应收/应付，不再按每条入库出库拆多单；反审核撤销整单立账。已按旧逻辑拆出的应付需反审核或手工处理后重立。需重启后端。',
+  'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-note-r01.title':
+    '对账单开票默认备注以对账单为准',
+  'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-note-r01.description':
+    '从往来对账单创建采购/销售发票时，填写弹窗默认备注为「从往来对账单 单号 创建」，不再写成入库/出库单号。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-invoice-budget-unified-r01.title':
+    '对账单开票金额单一预算真源',
+  'pages.dashboard.updateLog.entries.partner-statement-invoice-budget-unified-r01.description':
+    '往来对账单创建购销发票时，可开票额由后端唯一公式 min(本期对账−已占用, 源单结算还可开票) 计算；列表、拉单预览默认含税金额与保存校验共用同一预算，前端不再二次封顶。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-bypass-r01.title':
+    '对账单按发票立账可走采购销项发票加载',
+  'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-bypass-r01.description':
+    '立账方式为按发票立账且内控已审核的往来对账单，从对账单创建采购/销售发票时不再误报「须先完成对账单」；月结策略下仍禁止从入库/出库直开发票。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-immediate-post-auto-approve-r01.title':
+    '对账单免审提交也触发立即立账',
+  'pages.dashboard.updateLog.entries.partner-statement-immediate-post-auto-approve-r01.description':
+    '往来对账单在关闭人工审核、提交即已审核，或审批流程提交即结束时，立即立账方式也会在审核通过瞬间自动生成应收或应付，与手工点审核通过一致；立账失败则审核不会保留为已通过。需重启后端。',
+  'pages.dashboard.updateLog.entries.partner-statement-immediate-post-on-approve-r01.title':
+    '对账单立即立账审核通过即生应收应付',
+  'pages.dashboard.updateLog.entries.partner-statement-immediate-post-on-approve-r01.description':
+    '立账方式为立即立账时，内控审核通过后按对账金额自动生成应收或应付，无需再点审核立账；根据发票立账仍须手工审核立账。需重启后端。',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-remove-mark-sent-r01.title':
+    '往来对账单详情去掉标记已发送',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-remove-mark-sent-r01.description':
+    '审核通过后导出或打印即可与对方确认，不再提供「标记已发送」按钮；若历史上已登记发送渠道，详情顶栏仍只读展示。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-settings-inline-r01.title':
+    '往来对账单立账与口径单行展示',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-settings-inline-r01.description':
+    '草稿详情中「立账方式」「金额口径」同一行展示为分段选择器，标签旁问号提示承载原说明。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-amount-r11.title':
+    '对账单加载采购发票默认金额对齐',
+  'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-amount-r11.description':
+    '从往来对账单加载采购/销售发票时，可开票与默认票面金额以对账单本期对账金额为准，不再用源单余量压低；预览行上限与表头预算一致。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-create-settings-after-preview-r10.title':
+    '新建对账单立账口径迁入预览区',
+  'pages.dashboard.updateLog.entries.partner-statement-create-settings-after-preview-r10.description':
+    '立账方式与金额口径仅在点击预览后出现，与详情页同款横条分段选择；不再在选供应商期间前占大块竖排单选。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-save-as-confirm-r08.title':
+    '对账单保存金额即业务确认',
+  'pages.dashboard.updateLog.entries.partner-statement-save-as-confirm-r08.description':
+    '保存对账金额后自动进入已对账态，无需再点单独确认；草稿仅保留提交审核。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-push-payment-invoice-r07.title':
+    '对账单下推付款申请与采购收票可用',
+  'pages.dashboard.updateLog.entries.partner-statement-push-payment-invoice-r07.description':
+    '付款申请对账下推原先落库前被硬拦截；采购收票详情逐行预览易误判无可开票。现完成真实下推，收票改批量预览并以本期对账金额封顶。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-withdraw-not-fake-confirm-r06.title':
+    '对账单详情不再误显示确认按钮',
+  'pages.dashboard.updateLog.entries.partner-statement-withdraw-not-fake-confirm-r06.description':
+    '已对账未送审时仅可撤回提交，原先误用审核枢纽露出「确认」。撤回改为独立按钮，需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-drop-redundant-confirm-r05.title':
+    '往来对账单去掉多余确认按钮',
+  'pages.dashboard.updateLog.entries.partner-statement-drop-redundant-confirm-r05.description':
+    '详情与列表原先「确认对账」与「提交审核」重复。草稿可直接提交审核，系统内部完成业务确认再进入审批；须重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-amount-over-remaining-r04.title':
+    '对账单本次对账金额允许超过未对金额',
+  'pages.dashboard.updateLog.entries.partner-statement-amount-over-remaining-r04.description':
+    '本次对账金额此前前端失焦裁切、后端保存均不得高于未对金额，改大或部分对账会被静默打回原值。现仅要求大于 0，可对超过单据未对余额的金额。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-amount-single-source-r03.title':
+    '对账单本次对账金额取消双源竞争',
+  'pages.dashboard.updateLog.entries.partner-statement-amount-single-source-r03.description':
+    '本次对账金额根因是表格行、输入框草稿、详情回包三条写入路径互相覆盖。现统一以 localLines 为唯一工作副本，失焦后 patch 并重算；详情加载不再无条件用 data effect 冲掉未保存改数。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-header-badge-dedupe-r01.title':
+    '往来对账单详情状态徽标去重',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-header-badge-dedupe-r01.description':
+    '详情顶栏仅保留一枚业务或审核状态徽标，与返回、确认对账等按钮同一行展示，不再在标题下重复出现第二个草稿徽章。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-amount-input-r01.title':
+    '对账单本次对账金额可正常输入',
+  'pages.dashboard.updateLog.entries.partner-statement-amount-input-r01.description':
+    '对账单明细「本次对账金额」此前每次按键都触发整表重算并强制小数位，导致无法正常改数。现改为失焦后提交，并关闭步进箭头。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-sort-date-coerce-r01.title':
+    '对账单明细日期排序混用类型报错修复',
+  'pages.dashboard.updateLog.entries.partner-statement-sort-date-coerce-r01.description':
+    '新建或刷新对账单时，若明细日期既有字符串又有日期对象，排序会报类型不可比较。现已统一按日期比较。需重启后端后重试。',
+  'pages.dashboard.updateLog.entries.partner-statement-source-monthly-only-r01.title':
+    '对账单预览只取月结立账业务单据',
+  'pages.dashboard.updateLog.entries.partner-statement-source-monthly-only-r01.description':
+    '新建往来对账单时，本期勾选明细只纳入单据头立账方式为「按月结对账单」的入库/出库等业务源单；不再把应付单、付款单、应收单、收款单作为对账来源。需重启后端后重新预览。',
+  'pages.dashboard.updateLog.entries.partner-statement-confirmed-draft-edit-amount-r01.title':
+    '对账单反审核后可再改本次对账金额',
+  'pages.dashboard.updateLog.entries.partner-statement-confirmed-draft-edit-amount-r01.description':
+    '业务确认后或反审核回到草稿审核态时，明细「本次对账金额」此前后端仍锁定无法保存。现已与前端一致，未送审/已驳回时可编辑并保存；已审核须先反审核。需重启后端。',
+  'pages.dashboard.updateLog.entries.partner-statement-preview-summary-layout-r01.title':
+    '新建对账单预览汇总改为三行两列',
+  'pages.dashboard.updateLog.entries.partner-statement-preview-summary-layout-r01.description':
+    '新建客户/供应商对账单时，预览汇总由一行四列改为两列三行：往来单位与期间、期初与期末余额、本期借方与贷方各占一行，便于阅读。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-list-billing-amount-r01.title':
+    '采购发票列表展示开票金额并聚合金额列',
+  'pages.dashboard.updateLog.entries.purchase-invoice-list-billing-amount-r01.description':
+    '采购发票列表补充税率、不含税金额、税额与开票金额，并将优惠金额与金额列排在一起，避免优惠列落到备注之后。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-register-amount-mode-r01.title':
+    '手动登记采购发票含税录入与开票金额自动计算',
+  'pages.dashboard.updateLog.entries.purchase-invoice-register-amount-mode-r01.description':
+    '手动登记采购发票保留不含税/含税金额录入，并增加只读开票金额：按「录入金额（折合含税）− 优惠金额」自动计算，提交以开票金额落票面。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-register-tax-rate-grid-r01.title':
+    '登记采购发票税率字段栅格对齐',
+  'pages.dashboard.updateLog.entries.purchase-invoice-register-tax-rate-grid-r01.description':
+    '手动登记采购发票时，税率控件未进入表单栅格，与不含税金额挤在同一侧。现改为 ProFormField 参与半宽列布局。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-discount-amount-i18n-r01.title':
+    '登记采购发票优惠金额文案补齐',
+  'pages.dashboard.updateLog.entries.purchase-invoice-discount-amount-i18n-r01.description':
+    '手动登记采购发票时，「优惠金额」等字段曾直接显示 i18n 键名。现已补齐中文标签与说明。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-handoff-aux-r01.title':
+    '分批采购入库第二次取单副数量带入新建修复',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-handoff-aux-r01.description':
+    '从采购订单创建采购入库单时，取单弹窗副可取已正确，但带入新建页仍按整单采购数量比例重算副数量，第二次部分取单会错。现将取单副可取一并带入新建页预填。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-ledger-exclude-payments-r01.title':
+    '按月结对账预览不再出现付款单',
+  'pages.dashboard.updateLog.entries.partner-statement-ledger-exclude-payments-r01.description':
+    '供应商或客户为按月结对账单立账时，新建或刷新对账单预览不再将本期付款单、收款单列为可选明细，仅保留入库出库等业务源单。需重启后端后生效。',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-status-reviewed-r01.title':
+    '往来对账单详情审核通过后显示已审核',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-status-reviewed-r01.description':
+    '业务状态「已对账」与审核「已审核」分开展示：审核通过后详情头徽标为已审核；下推付款开票、立账与标记发送须已审核。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-list-action-column-r01.title':
+    '往来对账单列表操作列显示修复',
+  'pages.dashboard.updateLog.entries.partner-statement-list-action-column-r01.description':
+    '业务状态与审核列右固定并排，操作列按行内动作条重新预算宽度，避免「操作」只露一个字。需更新 Web 端；若仍异常可在表头重置列宽。',
+  'pages.dashboard.updateLog.entries.partner-statement-create-period-quick-r01.title':
+    '新建往来对账单支持期间快捷选择',
+  'pages.dashboard.updateLog.entries.partner-statement-create-period-quick-r01.description':
+    '新建客户或供应商对账单时，日期旁增加上月、本月、上季度、本季度、本年快捷项，一键填入对账起止日并仍支持手工改范围。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-confirm-before-audit-r01.title':
+    '往来对账单先确认对账再提交审核',
+  'pages.dashboard.updateLog.entries.partner-statement-confirm-before-audit-r01.description':
+    '确认对账与内控审核分步进行：列表与详情先「确认对账」定稿，再提交审核；「已确认」表示业务已定稿而非审核通过。驳回后可改行并再次提交审核。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-header-on-detail-r01.title':
+    '对账单立账与金额口径改在单据内设置',
+  'pages.dashboard.updateLog.entries.partner-statement-header-on-detail-r01.description':
+    '新建往来对账单弹窗不再选择立账方式与金额口径；生成后于对账单详情草稿中设置，切换口径将按含税或不含税重新汇总明细。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.payment-application-form-payable-line-materials-r01.title':
+    '付款申请应付明细列对齐列表明细',
+  'pages.dashboard.updateLog.entries.payment-application-form-payable-line-materials-r01.description':
+    '新建或编辑付款申请时，来源为应付的行不再分列品名规格，改为与详情一致的「明细」列展示；按应付关联入库或采购订单自动加载物料预览。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.payment-application-payable-pull-columns-r02.title':
+    '付款申请应付取单补齐部门与单据金额',
+  'pages.dashboard.updateLog.entries.payment-application-payable-pull-columns-r02.description':
+    '从应付取单弹窗列与采购订单取单对齐：申请部门、申请人、应付单据金额与可申请金额分列展示；后端按采购订单/入库来源回填部门与采购员。需更新 Web 端并重启后端。',
+  'pages.dashboard.updateLog.entries.payment-application-header-amount-sync-r01.title':
+    '付款申请表头申请金额随明细合计',
+  'pages.dashboard.updateLog.entries.payment-application-header-amount-sync-r01.description':
+    '新建或编辑付款申请时，从应付等来源加入明细后表头「申请金额」会随明细申请金额合计自动更新，不必再改明细行才带出。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.payment-application-lines-summary-col-r01.title':
+    '付款申请明细合计列对齐',
+  'pages.dashboard.updateLog.entries.payment-application-lines-summary-col-r01.description':
+    '新建或编辑付款申请时，明细表「申请金额合计」与金额对齐到「申请金额」列，不再错位到「订单总金额」列。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.payment-list-offset-settled-col-r01.title':
+    '付款单预付抵扣类显示已核销',
+  'pages.dashboard.updateLog.entries.payment-list-offset-settled-col-r01.description':
+    '结算类型为普通付款、付款方式为预付抵扣的单据，列表将已冲应付金额显示在「已核销金额」列，不再误放在「预付抵扣金额」列；预付款结算行仍仅在预付抵扣列展示待核销转结。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.payment-application-pull-open-edit-r01.title':
+    '付款申请取单成功后直达编辑页',
+  'pages.dashboard.updateLog.entries.payment-application-pull-open-edit-r01.description':
+    '从采购订单、入库单等来源取单生成付款申请后，自动打开对应单据编辑 Tab，便于补收款账户与提交，不再只刷新列表。更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.payment-application-pull-skip-payee-draft-r01.title':
+    '采购订单下推付款申请不再卡收款账户',
+  'pages.dashboard.updateLog.entries.payment-application-pull-skip-payee-draft-r01.description':
+    '从采购订单等来源取单生成付款申请草稿时，未选付款方式不再要求先填收款户名/开户行/账号；提交或提交审核前再校验。需重启后端后生效。',
+  'pages.dashboard.updateLog.entries.payment-application-pull-payment-reason-r01.title':
+    '采购订单下推付款申请缺付款事由修复',
+  'pages.dashboard.updateLog.entries.payment-application-pull-payment-reason-r01.description':
+    '从采购订单或采购入库单创建付款申请时自动按源单号生成付款事由草稿，避免校验缺字段无法建单。采购入库单下推一并修复。需重启后端后生效。',
+  'pages.dashboard.updateLog.entries.payment-application-po-pull-dept-applicant-amount-r01.title':
+    '付款申请从采购订单取单补列',
+  'pages.dashboard.updateLog.entries.payment-application-po-pull-dept-applicant-amount-r01.description':
+    '从采购订单创建付款申请时，选单列表展示申请部门、申请人、单据金额与可申请金额，便于核对后再勾选。更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.purchase-order-pull-sales-order-code-desc-r01.title':
+    '采购订单从销售订单取单默认按单号降序',
+  'pages.dashboard.updateLog.entries.purchase-order-pull-sales-order-code-desc-r01.description':
+    '从销售订单创建采购订单时，选单明细与来源销售订单下拉列表按销售订单单号从新到旧排列，便于优先处理最新订单。需重启后端后生效。',
+  'pages.dashboard.updateLog.entries.other-expense-detail-review-status-revoke-r01.title':
+    '其他费用支出详情误显草稿导致无法反审核',
+  'pages.dashboard.updateLog.entries.other-expense-detail-review-status-revoke-r01.description':
+    '审核通过后业务状态仍为草稿、审核状态为已审核。详情未挂审核相位且工作流误读业务草稿，列表已审核、详情像草稿、反审核按钮异常。详情改为按审核状态与审核相位展示操作；收入单同修。需重启后端并刷新前端后生效。',
   'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-aux-after-confirm-r01.title':
     '分批采购入库第二次取单副已转数量修复',
   'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-aux-after-confirm-r01.description':
@@ -26919,6 +27103,11 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.form.amountModeIncl': '含税金额',
   'app.kuaicaiwu.purchaseInvoice.form.amountHintExcl': '折合不含税 ¥{{amount}}',
   'app.kuaicaiwu.purchaseInvoice.form.amountHintIncl': '折合含税 ¥{{amount}}',
+  'app.kuaicaiwu.purchaseInvoice.form.billingAmount': '开票金额',
+  'app.kuaicaiwu.purchaseInvoice.form.billingAmountTip':
+    '开票金额始终为含税票面：录入金额折合含税后减去优惠金额',
+  'app.kuaicaiwu.purchaseInvoice.form.billingAmountInvalid':
+    '开票金额须大于 0，请调高录入金额或降低优惠金额',
   'app.kuaicaiwu.purchaseInvoice.pullPreviewLoading': '正在加载发票信息…',
   'app.kuaicaiwu.purchaseInvoice.pullPreviewIncomplete': '发票数据未就绪，请关闭弹窗后重试',
   'app.kuaicaiwu.purchaseInvoice.pullPreviewBlocked': '当前源单不可创建采购发票',
@@ -26963,6 +27152,7 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.col.exclTax': '不含税金额',
   'app.kuaicaiwu.purchaseInvoice.col.taxAmount': '税额',
   'app.kuaicaiwu.purchaseInvoice.col.amount': '金额',
+  'app.kuaicaiwu.purchaseInvoice.col.discountAmount': '优惠金额',
   'app.kuaicaiwu.purchaseInvoice.pull.col.sourceCode': '源单号',
   'app.kuaicaiwu.purchaseInvoice.pull.col.receiptDate': '入库日期',
   'app.kuaicaiwu.purchaseInvoice.pull.col.receiptCode': '采购入库单号',
@@ -26994,6 +27184,12 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.form.invoiceDateRequired': '请选择开票日期',
   'app.kuaicaiwu.purchaseInvoice.form.taxRateRequired': '请选择税率',
   'app.kuaicaiwu.purchaseInvoice.form.exTaxAmountRequired': '请输入不含税金额',
+  'app.kuaicaiwu.purchaseInvoice.form.discountAmount': '优惠金额',
+  'app.kuaicaiwu.purchaseInvoice.form.discountAmountTip':
+    '收票优惠金额（含税，可正可负）。与票面价税合计一并占用可开票额度',
+  'app.kuaicaiwu.purchaseInvoice.form.adjustPayable': '调整应付',
+  'app.kuaicaiwu.purchaseInvoice.form.adjustPayableTip':
+    '从应付单收票且填写优惠时，审核通过后生成金额为负的优惠调整应付',
   'app.kuaicaiwu.purchaseInvoice.detailTitle': '采购发票',
   'app.kuaicaiwu.purchaseInvoice.detailTitleWithNumber': '采购发票 {{number}}',
   'app.kuaicaiwu.settlement.tabReceivable': '应收核销',
@@ -27136,9 +27332,10 @@ export default {
   'app.kuaicaiwu.partnerStatement.entityName': '往来对账单',
   'app.kuaicaiwu.partnerStatement.pageTitle': '往来对账单',
   'app.kuaicaiwu.partnerStatement.createButton': '新建对账单',
-  'app.kuaicaiwu.partnerStatement.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaicaiwu.partnerStatement.toolbar.confirmBusiness': '确认对账',
+  'app.kuaicaiwu.partnerStatement.toolbar.withdrawSubmit': '撤销确认',
   'app.kuaicaiwu.partnerStatement.toolbar.submitReview': '提交审核',
-  'app.kuaicaiwu.partnerStatement.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
+  'app.kuaicaiwu.partnerStatement.toolbar.submitReviewNotAllowed': '所选记录不可提交审核',
   'app.kuaicaiwu.partnerStatement.toolbar.withdrawReview': '撤回审核',
   'app.kuaicaiwu.partnerStatement.toolbar.revoke': '反审核',
   'app.kuaicaiwu.partnerStatement.col.customerName': '客户名称',
@@ -27161,6 +27358,12 @@ export default {
   'app.kuaicaiwu.partnerStatement.periodFullyStated': '该往来单位在 {{period}} 的单据已全部纳入对账单 {{code}}，没有可再生成的明细',
   'app.kuaicaiwu.partnerStatement.startDate': '起始日期',
   'app.kuaicaiwu.partnerStatement.endDate': '结束日期',
+  'app.kuaicaiwu.partnerStatement.periodPreset.last_month': '上月',
+  'app.kuaicaiwu.partnerStatement.periodPreset.this_month': '本月',
+  'app.kuaicaiwu.partnerStatement.periodPreset.last_quarter': '上季度',
+  'app.kuaicaiwu.partnerStatement.periodPreset.this_quarter': '本季度',
+  'app.kuaicaiwu.partnerStatement.periodPreset.this_year': '本年',
+  'app.kuaicaiwu.partnerStatement.periodPreset.custom': '自定义',
   'app.kuaicaiwu.partnerStatement.col.date': '日期',
   'app.kuaicaiwu.partnerStatement.col.docType': '单据类型',
   'app.kuaicaiwu.partnerStatement.col.docCode': '单号',
@@ -27183,9 +27386,14 @@ export default {
   'app.kuaicaiwu.partnerStatement.selectSupplier': '选择供应商',
   'app.kuaicaiwu.partnerStatement.detail.confirmTitle': '确认对账单',
   'app.kuaicaiwu.partnerStatement.detail.saveLines': '保存对账金额',
-  'app.kuaicaiwu.partnerStatement.detail.linesSaved': '对账金额已保存',
-  'app.kuaicaiwu.partnerStatement.detail.saveLinesBeforeConfirm': '请先保存对账金额后再确认',
-  'app.kuaicaiwu.partnerStatement.detail.unsavedLinesHint': '对账金额已修改，请点击「保存对账金额」后再确认或导出',
+  'app.kuaicaiwu.partnerStatement.detail.linesSaved': '对账金额已保存，对账单已进入已对账状态',
+  'app.kuaicaiwu.partnerStatement.detail.saveLinesBeforeConfirm': '请先保存对账金额后再提交审核',
+  'app.kuaicaiwu.partnerStatement.detail.saveLinesBeforeAmountBasis':
+    '请先保存对账金额后再切换金额口径',
+  'app.kuaicaiwu.partnerStatement.detail.refreshPreviewTitle': '按新金额口径刷新明细',
+  'app.kuaicaiwu.partnerStatement.detail.refreshPreviewContent':
+    '将按所选含税或不含税口径重新汇总本期明细与合计，已保存的对账金额会尽量保留。',
+  'app.kuaicaiwu.partnerStatement.detail.unsavedLinesHint': '对账金额已修改，请先保存后再提交审核或导出',
   'app.kuaicaiwu.partnerStatement.detail.confirmContent': '确认对账单 {{code}} 数据无误？',
   'app.kuaicaiwu.partnerStatement.detail.confirmed': '已确认',
   'app.kuaicaiwu.partnerStatement.detail.internalConfirm': '内部确认',
@@ -27202,7 +27410,8 @@ export default {
   'app.kuaicaiwu.partnerStatement.detail.pushPaymentApplication': '生成付款申请单',
   'app.kuaicaiwu.partnerStatement.detail.pushPurchaseInvoice': '生成采购收票',
   'app.kuaicaiwu.partnerStatement.detail.pushSupplierOnly': '仅供应商对账单可下推付款申请与采购收票',
-  'app.kuaicaiwu.partnerStatement.detail.pushNeedConfirmed': '请先确认对账单后再下推',
+  'app.kuaicaiwu.partnerStatement.detail.pushNeedConfirmed': '请先完成对账确认后再下推',
+  'app.kuaicaiwu.partnerStatement.detail.pushNeedReviewApproved': '须先审核通过对账单后再下推付款或开票',
   'app.kuaicaiwu.partnerStatement.detail.pushSelectPayable': '对账单中无可用的应付单行',
   'app.kuaicaiwu.partnerStatement.detail.pushSelectPurchaseReceipt': '对账单中无可用的采购入库行',
   'app.kuaicaiwu.partnerStatement.detail.pushSelectReceivable': '对账单中无可用的应收单行',
@@ -27226,7 +27435,7 @@ export default {
   'app.kuaicaiwu.partnerStatement.col.partner': '往来单位',
   'app.kuaicaiwu.partnerStatement.col.amount': '金额',
   'app.kuaicaiwu.partnerStatement.status.draft': '草稿',
-  'app.kuaicaiwu.partnerStatement.status.confirmed': '已确认',
+  'app.kuaicaiwu.partnerStatement.status.confirmed': '已对账',
   'app.kuaicaiwu.partnerStatement.status.sent': '已发送',
   'app.kuaicaiwu.partnerStatement.status.disputed': '有异议',
   'app.kuaicaiwu.partnerStatement.status.ledgerPosted': '已立账',
@@ -27234,7 +27443,7 @@ export default {
   'app.kuaicaiwu.partnerStatement.ledgerPostingMode.immediate': '立即立账',
   'app.kuaicaiwu.partnerStatement.ledgerPostingMode.byInvoice': '根据发票立账',
   'app.kuaicaiwu.partnerStatement.ledgerPostingModeHint':
-    '按对账单立账客商必选：立即立账在审核立账时按对账金额生成应收应付；根据发票立账仅对已审核发票对应行入账，其余行待开票后可再次审核立账。',
+    '按对账单立账客商必选：立即立账在内控审核通过后自动生成一张应收应付；根据发票立账须在审核通过后点「审核立账」，仅对已审核发票对应行汇总入账。',
   'app.kuaicaiwu.partnerStatement.amountBasis': '金额口径',
   'app.kuaicaiwu.partnerStatement.amountBasis.taxInclusive': '含税',
   'app.kuaicaiwu.partnerStatement.amountBasis.taxExclusive': '不含税',

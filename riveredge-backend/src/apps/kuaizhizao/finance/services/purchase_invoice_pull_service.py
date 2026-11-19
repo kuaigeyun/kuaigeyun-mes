@@ -723,6 +723,8 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         self,
         tenant_id: int,
         receipt_id: int,
+        *,
+        partner_statement_ids: Optional[Sequence[int]] = None,
     ) -> Dict[str, Any]:
         from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
 
@@ -743,6 +745,15 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         )
 
         ledger_block = purchase_receipt_direct_invoice_pull_block_reason(receipt)
+        if ledger_block and partner_statement_ids:
+            from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
+                receipts_covered_by_audited_partner_statements,
+            )
+
+            if await receipts_covered_by_audited_partner_statements(
+                tenant_id, partner_statement_ids, [receipt_id]
+            ):
+                ledger_block = None
         source_allowed = (
             status in self._PR_ELIGIBLE_STATUSES and settlement_total > 0 and ledger_block is None
         )
@@ -766,7 +777,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         detail_lines = await build_purchase_receipt_finance_detail_lines(
             tenant_id, receipt_id, "invoice"
         )
-        return {
+        preview = {
             "target_type": "purchase_invoice",
             "source_type": "purchase_receipt",
             "source_id": receipt_id,
@@ -787,6 +798,28 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             "purchase_order_code": receipt.purchase_order_code,
             "max_push_total": pushable,
         }
+        if partner_statement_ids:
+            from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
+                apply_invoice_budget_to_pull_preview,
+                resolve_budget_for_statements,
+            )
+
+            budget = await resolve_budget_for_statements(
+                tenant_id,
+                partner_statement_ids,
+                side="purchase",
+                restrict_source_ids=[receipt_id],
+            )
+            apply_invoice_budget_to_pull_preview(preview, budget)
+            cap_f = float(budget.invoiceable)
+            if preview_items and allowed and not ledger_block and cap_f > 0:
+                preview["has_blocking_issues"] = False
+                preview["summary"] = (
+                    f"将从对账单关联入库 {code} 创建采购发票（可开票 ¥{cap_f:,.2f}）"
+                )
+            elif cap_f <= 0:
+                preview["has_blocking_issues"] = True
+        return preview
 
     @staticmethod
     def _normalize_source_ids(source_ids: Sequence[int]) -> List[int]:
@@ -806,10 +839,16 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         self,
         tenant_id: int,
         receipt_ids: Sequence[int],
+        *,
+        partner_statement_ids: Optional[Sequence[int]] = None,
     ) -> Dict[str, Any]:
         ids = self._normalize_source_ids(receipt_ids)
         if len(ids) == 1:
-            return await self.preview_pull_from_purchase_receipt(tenant_id, ids[0])
+            return await self.preview_pull_from_purchase_receipt(
+                tenant_id,
+                ids[0],
+                partner_statement_ids=partner_statement_ids,
+            )
 
         merged_items: List[Dict[str, Any]] = []
         merged_detail_lines: List[Dict[str, Any]] = []
@@ -821,7 +860,11 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         purchase_order_code: Optional[str] = None
 
         for rid in ids:
-            fragment = await self.preview_pull_from_purchase_receipt(tenant_id, rid)
+            fragment = await self.preview_pull_from_purchase_receipt(
+                tenant_id,
+                rid,
+                partner_statement_ids=partner_statement_ids,
+            )
             if supplier_id is None:
                 supplier_id = int(fragment.get("supplier_id") or 0)
                 supplier_name = str(fragment.get("supplier_name") or "")
@@ -854,7 +897,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         )
         allowed = not blocking_reasons and max_push_total > 0
         joined_codes = "、".join(codes)
-        return {
+        preview = {
             "target_type": "purchase_invoice",
             "source_type": "purchase_receipt",
             "source_id": ids[0],
@@ -876,6 +919,28 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             "purchase_order_code": purchase_order_code,
             "max_push_total": float(max_push_total),
         }
+        if partner_statement_ids:
+            from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
+                apply_invoice_budget_to_pull_preview,
+                resolve_budget_for_statements,
+            )
+
+            budget = await resolve_budget_for_statements(
+                tenant_id,
+                partner_statement_ids,
+                side="purchase",
+                restrict_source_ids=ids,
+            )
+            apply_invoice_budget_to_pull_preview(preview, budget)
+            cap_f = float(budget.invoiceable)
+            if allowed and cap_f > 0:
+                preview["has_blocking_issues"] = False
+                preview["summary"] = (
+                    f"将从对账单关联 {len(ids)} 张入库创建采购发票（可开票合计 ¥{cap_f:,.2f}）"
+                )
+            elif cap_f <= 0:
+                preview["has_blocking_issues"] = True
+        return preview
 
     async def _validate_pull_receipt_lines_for_receipts(
         self,
@@ -883,6 +948,8 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         receipt_ids: Sequence[int],
         pull_receipt_lines: Sequence[Any],
         total_amount: Decimal,
+        *,
+        partner_statement_ids: Optional[Sequence[int]] = None,
     ) -> None:
         from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
             build_slices_from_pull_receipt_line_selections,
@@ -929,12 +996,22 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 for s in selections
             )
             subtotal += part
+            max_by = None
+            if partner_statement_ids:
+                from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
+                    statement_scaled_receipt_line_caps,
+                )
+
+                max_by = await statement_scaled_receipt_line_caps(
+                    tenant_id, int(rid), header_amount=part
+                )
             await build_slices_from_pull_receipt_line_selections(
                 tenant_id,
                 int(rid),
                 "invoice",
                 selections,
                 header_amount=part,
+                max_push_by_item=max_by,
             )
         if abs(subtotal - Decimal(total_amount)) > Decimal("0.01"):
             raise BusinessLogicError(
@@ -1520,7 +1597,8 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             tenant_id=tenant_id,
             deleted_at__isnull=True,
             partner_type="Supplier",
-            status__in=["Confirmed", "Sent"],
+            status__in=["Confirmed", "Sent", "LedgerPosted"],
+            review_status__in=["已审核", "approved", "APPROVED"],
         )
         kw = str(keyword or "").strip()
         if kw:
@@ -1593,6 +1671,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         total_amount: Decimal,
         pull_receipt_lines: Optional[List[Any]] = None,
         source_ids: Optional[Sequence[int]] = None,
+        partner_statement_ids: Optional[Sequence[int]] = None,
     ) -> Dict[str, Any]:
         if source_type == "purchase_order":
             ids = self._normalize_source_ids(source_ids or [source_id])
@@ -1604,9 +1683,17 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         elif source_type == "purchase_receipt":
             ids = self._normalize_source_ids(source_ids or [source_id])
             preview = (
-                await self.preview_pull_from_purchase_receipts(tenant_id, ids)
+                await self.preview_pull_from_purchase_receipts(
+                    tenant_id,
+                    ids,
+                    partner_statement_ids=partner_statement_ids,
+                )
                 if len(ids) > 1
-                else await self.preview_pull_from_purchase_receipt(tenant_id, ids[0])
+                else await self.preview_pull_from_purchase_receipt(
+                    tenant_id,
+                    ids[0],
+                    partner_statement_ids=partner_statement_ids,
+                )
             )
         elif source_type == "payable":
             ids = self._normalize_source_ids(source_ids or [source_id])
@@ -1623,13 +1710,27 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         items = preview.get("items") or []
         if not items:
             raise BusinessLogicError("无可开票金额")
-        max_push = Decimal(str(preview.get("max_push_total") or 0))
-        if max_push <= 0:
-            max_push = sum(
-                Decimal(str(item.get("max_push_quantity") or 0)) for item in items
+        from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
+            enforce_partner_statement_invoice_total,
+            resolve_pull_preview_invoice_cap,
+            statement_scaled_receipt_line_caps,
+        )
+
+        ids_for_budget = (
+            self._normalize_source_ids(source_ids or [source_id]) if partner_statement_ids else []
+        )
+        if partner_statement_ids and source_type in ("purchase_receipt", "payable"):
+            await enforce_partner_statement_invoice_total(
+                tenant_id,
+                partner_statement_ids,
+                side="purchase",
+                restrict_source_ids=ids_for_budget,
+                total_amount=total_amount,
             )
-        if money_exceeds_max(total_amount, max_push):
-            raise BusinessLogicError(f"价税合计 {total_amount} 超过可开票金额 {max_push}")
+        else:
+            max_push = resolve_pull_preview_invoice_cap(preview)
+            if money_exceeds_max(total_amount, max_push):
+                raise BusinessLogicError(f"价税合计 {total_amount} 超过可开票金额 {max_push}")
         if pull_receipt_lines:
             from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
                 build_invoice_detail_lines_from_payable,
@@ -1642,15 +1743,27 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 receipt_ids = self._normalize_source_ids(source_ids or [source_id])
                 if len(receipt_ids) > 1:
                     await self._validate_pull_receipt_lines_for_receipts(
-                        tenant_id, receipt_ids, pull_receipt_lines, total_amount
+                        tenant_id,
+                        receipt_ids,
+                        pull_receipt_lines,
+                        total_amount,
+                        partner_statement_ids=partner_statement_ids,
                     )
                 else:
+                    max_by = None
+                    if partner_statement_ids:
+                        max_by = await statement_scaled_receipt_line_caps(
+                            tenant_id,
+                            int(receipt_ids[0]),
+                            header_amount=total_amount,
+                        )
                     await build_slices_from_pull_receipt_line_selections(
                         tenant_id,
                         receipt_ids[0],
                         "invoice",
                         pull_receipt_lines,
                         header_amount=total_amount,
+                        max_push_by_item=max_by,
                     )
             elif source_type == "payable":
                 payable = await Payable.get_or_none(
@@ -1669,6 +1782,12 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                     int(d["purchase_receipt_item_id"]): Decimal(str(d["max_push_amount"]))
                     for d in detail
                 }
+                if partner_statement_ids:
+                    max_by = await statement_scaled_receipt_line_caps(
+                        tenant_id,
+                        int(receipt_id),
+                        header_amount=total_amount,
+                    )
                 allowed_ids = set(max_by.keys())
                 for raw in pull_receipt_lines:
                     item_id = int(

@@ -66,10 +66,13 @@ async def create_other_income(
 async def get_other_income(
     income_id: int,
     _auth: object = Depends(require_permission_codes("kuaicaiwu:other-income:read")),
+    current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
     try:
-        return await service.get_by_id(tenant_id, income_id)
+        return await service.get_by_id(
+            tenant_id, income_id, viewer_id=current_user.id
+        )
     except NotFoundError as exc:
         raise _http(404, str(exc)) from exc
 

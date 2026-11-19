@@ -32,6 +32,11 @@ export type PurchaseReceiptPoComposePayload = {
   /** 同供应商合并入库时可含多张采购订单 */
   purchaseOrderIds?: number[];
   quantities: Record<number, number>;
+  /**
+   * 开口行副可取数量（与取单 remaining_aux_quantity 对齐）。
+   * 分批第二次取单必须带此字段，禁止新建页仅按整单主数量比例重算副数量。
+   */
+  auxQuantities?: Record<number, number>;
   batchNumbers: Record<number, string>;
   lineWh: Record<number, number>;
   lineLoc: Record<number, number | undefined>;

@@ -742,10 +742,12 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   variantPrices: 33.1,
   standard_value: 33.2,
   unit: 33.3,
-  /** 轻财务发票：税率 / 不含税 / 税额（总额 34） */
+  /** 轻财务发票：税率 / 不含税 / 税额 / 优惠 / 开票（总额 34） */
   tax_rate: 33.4,
   invoice_amount: 33.5,
   tax_amount: 33.6,
+  /** 采购发票：优惠金额紧挨税额与开票金额 */
+  discount_amount: 33.7,
   /** 付款单列表：结算类型在付款总额之前 */
   finance_payment_settlement_type: 33.88,
   linked_payable_total_amount: 33.89,

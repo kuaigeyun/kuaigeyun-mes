@@ -588,6 +588,14 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
         assert_payment_application_capability(app, "submit")
         if not str(app.payment_reason or "").strip():
             raise ValidationError("请填写付款事由")
+        from apps.kuaizhizao.finance.constants.payment_method import assert_supplier_payee_account
+
+        assert_supplier_payee_account(
+            payment_method=app.payment_method,
+            account_name=app.supplier_account_name,
+            bank_name=app.supplier_bank_name,
+            bank_account=app.supplier_bank_account,
+        )
         self._assert_application_invoice_status(app)
         user = await self.get_user_info(submitted_by)
         app.status = DocumentStatus.SUBMITTED.value
@@ -658,6 +666,14 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
         application_id = int(app.id)
         if not str(app.payment_reason or "").strip():
             raise ValidationError("请填写付款事由")
+        from apps.kuaizhizao.finance.constants.payment_method import assert_supplier_payee_account
+
+        assert_supplier_payee_account(
+            payment_method=app.payment_method,
+            account_name=app.supplier_account_name,
+            bank_name=app.supplier_bank_name,
+            bank_account=app.supplier_bank_account,
+        )
         audit_required = await self.business_config_service.check_audit_required(
             tenant_id, "payment_application"
         )

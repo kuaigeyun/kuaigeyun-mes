@@ -44,6 +44,426 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'partner-statement-invoice-cap-resolver-r02',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-invoice-cap-resolver-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-invoice-cap-resolver-r02.description',
+  },
+  {
+    id: 'partner-statement-invoice-pull-note-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-note-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-note-r01.description',
+  },
+  {
+    id: 'partner-statement-invoice-budget-unified-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-invoice-budget-unified-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-invoice-budget-unified-r01.description',
+  },
+  {
+    id: 'partner-statement-invoice-budget-unified-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-invoice-budget-unified-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-invoice-budget-unified-r01.description',
+  },
+  {
+    id: 'partner-statement-invoice-pull-bypass-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-bypass-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-bypass-r01.description',
+  },
+  {
+    id: 'partner-statement-immediate-post-auto-approve-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-immediate-post-auto-approve-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-immediate-post-auto-approve-r01.description',
+  },
+  {
+    id: 'partner-statement-withdraw-before-submit-review-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-withdraw-before-submit-review-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-withdraw-before-submit-review-r01.description',
+  },
+  {
+    id: 'partner-statement-hide-post-ledger-when-immediate-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-hide-post-ledger-when-immediate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-hide-post-ledger-when-immediate-r01.description',
+  },
+  {
+    id: 'partner-statement-ledger-single-voucher-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-ledger-single-voucher-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-ledger-single-voucher-r01.description',
+  },
+  {
+    id: 'partner-statement-immediate-post-on-approve-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-immediate-post-on-approve-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-immediate-post-on-approve-r01.description',
+  },
+  {
+    id: 'partner-statement-detail-remove-mark-sent-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-detail-remove-mark-sent-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-detail-remove-mark-sent-r01.description',
+  },
+  {
+    id: 'partner-statement-detail-settings-inline-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-detail-settings-inline-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-detail-settings-inline-r01.description',
+  },
+  {
+    id: 'partner-statement-invoice-pull-amount-r11',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-amount-r11.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-invoice-pull-amount-r11.description',
+  },
+  {
+    id: 'partner-statement-create-settings-after-preview-r10',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-create-settings-after-preview-r10.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-create-settings-after-preview-r10.description',
+  },
+  {
+    id: 'partner-statement-remove-push-r09',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-remove-push-r09.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-remove-push-r09.description',
+  },
+  {
+    id: 'partner-statement-save-as-confirm-r08',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-save-as-confirm-r08.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-save-as-confirm-r08.description',
+  },
+  {
+    id: 'partner-statement-push-payment-invoice-r07',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-push-payment-invoice-r07.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-push-payment-invoice-r07.description',
+  },
+  {
+    id: 'partner-statement-withdraw-not-fake-confirm-r06',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-withdraw-not-fake-confirm-r06.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-withdraw-not-fake-confirm-r06.description',
+  },
+  {
+    id: 'partner-statement-drop-redundant-confirm-r05',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-drop-redundant-confirm-r05.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-drop-redundant-confirm-r05.description',
+  },
+  {
+    id: 'partner-statement-amount-over-remaining-r04',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-amount-over-remaining-r04.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-amount-over-remaining-r04.description',
+  },
+  {
+    id: 'partner-statement-amount-single-source-r03',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-amount-single-source-r03.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-amount-single-source-r03.description',
+  },
+  {
+    id: 'partner-statement-detail-header-badge-dedupe-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-detail-header-badge-dedupe-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-detail-header-badge-dedupe-r01.description',
+  },
+  {
+    id: 'partner-statement-ledger-mode-visible-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-ledger-mode-visible-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-ledger-mode-visible-r01.description',
+  },
+  {
+    id: 'partner-statement-amount-input-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-amount-input-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-amount-input-r01.description',
+  },
+  {
+    id: 'partner-statement-sort-date-coerce-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-sort-date-coerce-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-sort-date-coerce-r01.description',
+  },
+  {
+    id: 'partner-statement-source-monthly-only-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-source-monthly-only-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-source-monthly-only-r01.description',
+  },
+  {
+    id: 'partner-statement-confirmed-draft-edit-amount-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-confirmed-draft-edit-amount-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-confirmed-draft-edit-amount-r01.description',
+  },
+  {
+    id: 'partner-statement-preview-summary-layout-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-preview-summary-layout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-preview-summary-layout-r01.description',
+  },
+  {
+    id: 'purchase-invoice-list-billing-amount-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-list-billing-amount-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-list-billing-amount-r01.description',
+  },
+  {
+    id: 'purchase-invoice-register-amount-mode-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-register-amount-mode-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-register-amount-mode-r01.description',
+  },
+  {
+    id: 'purchase-invoice-register-tax-rate-grid-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-register-tax-rate-grid-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-register-tax-rate-grid-r01.description',
+  },
+  {
+    id: 'purchase-invoice-discount-amount-i18n-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-discount-amount-i18n-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-discount-amount-i18n-r01.description',
+  },
+  {
+    id: 'partner-statement-detail-status-reviewed-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-detail-status-reviewed-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-detail-status-reviewed-r01.description',
+  },
+  {
+    id: 'partner-statement-list-action-column-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-list-action-column-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-list-action-column-r01.description',
+  },
+  {
+    id: 'partner-statement-create-period-quick-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-create-period-quick-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-create-period-quick-r01.description',
+  },
+  {
+    id: 'partner-statement-confirm-before-audit-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-confirm-before-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-confirm-before-audit-r01.description',
+  },
+  {
+    id: 'purchase-receipt-po-pull-handoff-aux-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-handoff-aux-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-handoff-aux-r01.description',
+  },
+  {
+    id: 'partner-statement-ledger-exclude-payments-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-ledger-exclude-payments-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-ledger-exclude-payments-r01.description',
+  },
+  {
+    id: 'partner-statement-header-on-detail-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-header-on-detail-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-header-on-detail-r01.description',
+  },
+  {
+    id: 'payment-application-form-payable-line-materials-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payment-application-form-payable-line-materials-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-form-payable-line-materials-r01.description',
+  },
+  {
+    id: 'payment-application-payable-pull-columns-r02',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payment-application-payable-pull-columns-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-payable-pull-columns-r02.description',
+  },
+  {
+    id: 'payment-application-header-amount-sync-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-header-amount-sync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-header-amount-sync-r01.description',
+  },
+  {
+    id: 'payment-application-lines-summary-col-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-lines-summary-col-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-lines-summary-col-r01.description',
+  },
+  {
+    id: 'payment-list-offset-settled-col-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-list-offset-settled-col-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-list-offset-settled-col-r01.description',
+  },
+  {
+    id: 'payment-application-pull-open-edit-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-pull-open-edit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-pull-open-edit-r01.description',
+  },
+  {
+    id: 'payment-application-pull-skip-payee-draft-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payment-application-pull-skip-payee-draft-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-pull-skip-payee-draft-r01.description',
+  },
+  {
+    id: 'payment-application-pull-payment-reason-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payment-application-pull-payment-reason-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-pull-payment-reason-r01.description',
+  },
+  {
+    id: 'payment-application-po-pull-dept-applicant-amount-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payment-application-po-pull-dept-applicant-amount-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-po-pull-dept-applicant-amount-r01.description',
+  },
+  {
+    id: 'purchase-order-pull-sales-order-code-desc-r01',
+    date: '2026-11-19',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-order-pull-sales-order-code-desc-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-pull-sales-order-code-desc-r01.description',
+  },
+  {
+    id: 'other-expense-detail-review-status-revoke-r01',
+    date: '2026-11-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.other-expense-detail-review-status-revoke-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-detail-review-status-revoke-r01.description',
+  },
+  {
     id: 'purchase-receipt-po-pull-aux-after-confirm-r01',
     date: '2026-11-19',
     type: 'fix',

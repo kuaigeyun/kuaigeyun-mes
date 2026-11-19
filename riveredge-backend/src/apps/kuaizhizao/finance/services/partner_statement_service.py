@@ -20,8 +20,10 @@ from apps.common.audit_actor import apply_update_audit
 from apps.common.base_service import AppBaseService
 from apps.kuaizhizao.finance.constants.finance_source_types import (
     PAYABLE_SOURCE_OUTSOURCE_RECEIPT,
+    PAYABLE_SOURCE_PARTNER_STATEMENT,
     PAYABLE_SOURCE_PURCHASE_RECEIPT,
     PAYABLE_SOURCE_PURCHASE_RETURN,
+    RECEIVABLE_SOURCE_PARTNER_STATEMENT,
     RECEIVABLE_SOURCE_SALES_DELIVERY,
     RECEIVABLE_SOURCE_SALES_RETURN,
 )
@@ -86,6 +88,22 @@ def _line_doc_key(doc_type: Any, doc_id: Any) -> Optional[Tuple[str, int]]:
 
 def _abs_money(value: Decimal | float | int | str) -> Decimal:
     return abs(_q_money(value))
+
+
+def _net_statement_ledger_amount(lines: List[Dict[str, Any]]) -> Decimal:
+    """对账立账整单金额：借贷方向合并本次对账金额。"""
+    net = Decimal("0")
+    for ln in lines:
+        stmt_amt = _q_money(ln.get("statement_amount") or ln.get("doc_amount") or 0)
+        if stmt_amt <= 0:
+            continue
+        debit = _q_money(ln.get("debit", 0))
+        credit = _q_money(ln.get("credit", 0))
+        if credit > debit:
+            net -= stmt_amt
+        else:
+            net += stmt_amt
+    return _q_money(net)
 
 
 def _coerce_statement_sort_date(value: Any) -> date:
@@ -284,6 +302,18 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             }
         raise ValidationError("partner_type 必须为 Customer、Supplier 或 Outsource")
 
+    # 对账明细中属「按月结对账单立账」业务源单的类型（与预览真源一致）
+    _STATEMENT_LEDGER_LINE_DOC_TYPES = frozenset(
+        {
+            "采购入库",
+            "采购退货",
+            "销售出库",
+            "销售退货",
+            "委外收货",
+            "工序委外收货",
+        }
+    )
+
     async def _partner_uses_statement_ledger(
         self, tenant_id: int, partner_id: int, partner_type: str
     ) -> bool:
@@ -297,6 +327,30 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             return True
         resolved = await cfg.resolve_payable_recognition(tenant_id, partner_id)
         return resolved == "on_partner_statement"
+
+    @classmethod
+    def _lines_support_statement_ledger(cls, lines: Any) -> bool:
+        if not isinstance(lines, list):
+            return False
+        for ln in lines:
+            if not isinstance(ln, dict):
+                continue
+            if int(ln.get("tree_level") or 0) > 0:
+                continue
+            if str(ln.get("doc_type") or "").strip() in cls._STATEMENT_LEDGER_LINE_DOC_TYPES:
+                return True
+        return False
+
+    async def _statement_supports_ledger_modes(self, obj: PartnerStatement) -> bool:
+        """客商默认按月结，或本单明细已是月结业务源单时，允许选立即/按发票立账。"""
+        if await self._partner_uses_statement_ledger(
+            int(obj.tenant_id), int(obj.partner_id), str(obj.partner_type)
+        ):
+            return True
+        details = obj.transaction_details or {}
+        return self._lines_support_statement_ledger(
+            details.get("lines") if isinstance(details, dict) else None
+        )
 
     def _approved_doc_filter(self) -> Q:
         return Q(review_status__in=_APPROVED_REVIEW) | Q(review_status__isnull=True)
@@ -538,7 +592,10 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         end_date: date,
         amount_basis: str = AMOUNT_BASIS_TAX_INCLUSIVE,
     ) -> List[Dict[str, Any]]:
-        """按对账单立账：借方=未立账出库/入库/退货，贷方=已确认收付款。"""
+        """对账本期明细唯一来源：单据头为按月结对账单的未立账业务源单。
+
+        不含应付单/付款单/应收单/收款单；期初余额仍可由历史收付反映。
+        """
         from apps.kuaizhizao.services.finance_settlement_source_query import (
             FinanceSettlementSourceQuery,
         )
@@ -552,59 +609,15 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                     partner_id,
                     start_date,
                     end_date,
-                    require_statement_strategy=False,
+                    require_statement_strategy=True,
                 )
             )
-            receipts = await Receipt.filter(
-                tenant_id=tenant_id,
-                customer_id=partner_id,
-                receipt_date__gte=start_date,
-                receipt_date__lte=end_date,
-                status="Confirmed",
-                deleted_at__isnull=True,
-            ).order_by("receipt_date", "id").all()
-            for r in receipts:
-                amt = _abs_money(r.total_amount)
-                is_refund = _is_refund_voucher(getattr(r, "settlement_type", None), r.total_amount)
-                lines.append({
-                    "date": to_api_isoformat(r.receipt_date),
-                    "sort_date": r.receipt_date,
-                    "doc_type": "收款退款" if is_refund else "收款单",
-                    "doc_code": r.receipt_code,
-                    "summary": r.notes or ("收款退款" if is_refund else "收款"),
-                    "debit": float(amt) if is_refund else 0.0,
-                    "credit": 0.0 if is_refund else float(amt),
-                    "doc_id": r.id,
-                    "doc_amount": float(amt),
-                })
         elif partner_type == "Outsource":
             lines.extend(
                 await q.list_outsource_supplier_unposted_lines(
                     tenant_id, partner_id, start_date, end_date
                 )
             )
-            payments = await Payment.filter(
-                tenant_id=tenant_id,
-                supplier_id=partner_id,
-                payment_date__gte=start_date,
-                payment_date__lte=end_date,
-                status="Confirmed",
-                deleted_at__isnull=True,
-            ).order_by("payment_date", "id").all()
-            for p in payments:
-                amt = _abs_money(p.total_amount)
-                is_refund = _is_refund_voucher(getattr(p, "settlement_type", None), p.total_amount)
-                lines.append({
-                    "date": to_api_isoformat(p.payment_date),
-                    "sort_date": p.payment_date,
-                    "doc_type": "付款退款" if is_refund else "付款单",
-                    "doc_code": p.payment_code,
-                    "summary": p.notes or ("付款退款" if is_refund else "付款"),
-                    "debit": float(amt) if is_refund else 0.0,
-                    "credit": 0.0 if is_refund else float(amt),
-                    "doc_id": p.id,
-                    "doc_amount": float(amt),
-                })
         else:
             lines.extend(
                 await q.list_supplier_unposted_lines(
@@ -615,78 +628,12 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                     tax_inclusive=amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE,
                 )
             )
-            payments = await Payment.filter(
-                tenant_id=tenant_id,
-                supplier_id=partner_id,
-                payment_date__gte=start_date,
-                payment_date__lte=end_date,
-                status="Confirmed",
-                deleted_at__isnull=True,
-            ).order_by("payment_date", "id").all()
-            for p in payments:
-                amt = _abs_money(p.total_amount)
-                is_refund = _is_refund_voucher(getattr(p, "settlement_type", None), p.total_amount)
-                lines.append({
-                    "date": to_api_isoformat(p.payment_date),
-                    "sort_date": p.payment_date,
-                    "doc_type": "付款退款" if is_refund else "付款单",
-                    "doc_code": p.payment_code,
-                    "summary": p.notes or ("付款退款" if is_refund else "付款"),
-                    "debit": float(amt) if is_refund else 0.0,
-                    "credit": 0.0 if is_refund else float(amt),
-                    "doc_id": p.id,
-                    "doc_amount": float(amt),
-                })
         lines.sort(key=_statement_line_sort_key)
         for ln in lines:
             ln.pop("sort_date", None)
         await self._attach_purchase_receipt_amount_parts(tenant_id, lines)
         for ln in lines:
             _rewrite_line_stored_amount_basis(ln, amount_basis)
-        return lines
-
-    async def _merge_document_statement_unposted_lines(
-        self,
-        tenant_id: int,
-        partner_id: int,
-        partner_type: str,
-        start_date: date,
-        end_date: date,
-        amount_basis: str,
-        lines: List[Dict[str, Any]],
-    ) -> List[Dict[str, Any]]:
-        """客商默认非按月结时，仍并入单据头为 on_partner_statement 的未立账源单。"""
-        if partner_type == "Outsource":
-            return lines
-        from apps.kuaizhizao.services.finance_settlement_source_query import (
-            FinanceSettlementSourceQuery,
-        )
-
-        q = FinanceSettlementSourceQuery()
-        if partner_type == "Customer":
-            extra = await q.list_customer_unposted_lines(
-                tenant_id, partner_id, start_date, end_date
-            )
-        else:
-            extra = await q.list_supplier_unposted_lines(
-                tenant_id,
-                partner_id,
-                start_date,
-                end_date,
-                tax_inclusive=amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE,
-            )
-        if not extra:
-            return lines
-        seen: set[tuple[Any, Any]] = {
-            (ln.get("doc_type"), ln.get("doc_id")) for ln in lines if ln.get("doc_id") is not None
-        }
-        for ln in extra:
-            key = (ln.get("doc_type"), ln.get("doc_id"))
-            if ln.get("doc_id") is not None and key in seen:
-                continue
-            lines.append(ln)
-            if ln.get("doc_id") is not None:
-                seen.add(key)
         return lines
 
     async def _collect_period_raw_lines(
@@ -698,144 +645,10 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         end_date: date,
         amount_basis: str = AMOUNT_BASIS_TAX_INCLUSIVE,
     ) -> List[Dict[str, Any]]:
-        if await self._partner_uses_statement_ledger(tenant_id, partner_id, partner_type):
-            return await self._collect_statement_ledger_period_lines(
-                tenant_id, partner_id, partner_type, start_date, end_date, amount_basis
-            )
-        lines: List[Dict[str, Any]] = []
-        if partner_type == "Customer":
-            receivables = await Receivable.filter(
-                tenant_id=tenant_id,
-                customer_id=partner_id,
-                business_date__gte=start_date,
-                business_date__lte=end_date,
-                deleted_at__isnull=True,
-            ).exclude(review_status__in=_EXCLUDED_REVIEW).order_by("business_date", "id").all()
-            receipts = await Receipt.filter(
-                tenant_id=tenant_id,
-                customer_id=partner_id,
-                receipt_date__gte=start_date,
-                receipt_date__lte=end_date,
-                status="Confirmed",
-                deleted_at__isnull=True,
-            ).order_by("receipt_date", "id").all()
-            for r in receivables:
-                amt = _abs_money(r.total_amount)
-                is_return = r.source_type == RECEIVABLE_SOURCE_SALES_RETURN
-                lines.append({
-                    "date": to_api_isoformat(r.business_date),
-                    "sort_date": r.business_date,
-                    "doc_type": "销售退货" if is_return else "应收单",
-                    "doc_code": r.receivable_code,
-                    "summary": r.notes or (
-                        f"销售退货 {r.source_code or ''}".strip()
-                        if is_return
-                        else f"应收 {r.source_code or ''}".strip()
-                    ),
-                    "debit": 0.0 if is_return else float(amt),
-                    "credit": float(amt) if is_return else 0.0,
-                    "doc_id": r.id,
-                    "doc_amount": float(amt),
-                    **(
-                        {"offset_source_id": int(r.source_id)}
-                        if is_return and r.source_id
-                        else {}
-                    ),
-                })
-            for r in receipts:
-                amt = _abs_money(r.total_amount)
-                is_refund = _is_refund_voucher(getattr(r, "settlement_type", None), r.total_amount)
-                lines.append({
-                    "date": to_api_isoformat(r.receipt_date),
-                    "sort_date": r.receipt_date,
-                    "doc_type": "收款退款" if is_refund else "收款单",
-                    "doc_code": r.receipt_code,
-                    "summary": r.notes or ("收款退款" if is_refund else "收款"),
-                    "debit": float(amt) if is_refund else 0.0,
-                    "credit": 0.0 if is_refund else float(amt),
-                    "doc_id": r.id,
-                    "doc_amount": float(amt),
-                })
-        else:
-            payables = await Payable.filter(
-                tenant_id=tenant_id,
-                supplier_id=partner_id,
-                business_date__gte=start_date,
-                business_date__lte=end_date,
-                deleted_at__isnull=True,
-            ).exclude(review_status__in=_EXCLUDED_REVIEW).order_by("business_date", "id").all()
-            payments = await Payment.filter(
-                tenant_id=tenant_id,
-                supplier_id=partner_id,
-                payment_date__gte=start_date,
-                payment_date__lte=end_date,
-                status="Confirmed",
-                deleted_at__isnull=True,
-            ).order_by("payment_date", "id").all()
-            for p in payables:
-                amt = _abs_money(p.total_amount)
-                is_return = p.source_type == PAYABLE_SOURCE_PURCHASE_RETURN
-                line: Dict[str, Any] = {
-                    "date": to_api_isoformat(p.business_date),
-                    "sort_date": p.business_date,
-                    "doc_type": "采购退货" if is_return else "应付单",
-                    "doc_code": p.payable_code,
-                    "summary": p.notes or (
-                        f"采购退货 {p.source_code or ''}".strip()
-                        if is_return
-                        else f"应付 {p.source_code or ''}".strip()
-                    ),
-                    "debit": 0.0 if is_return else float(amt),
-                    "credit": float(amt) if is_return else 0.0,
-                    "doc_id": p.id,
-                    "doc_amount": float(amt),
-                }
-                if is_return and p.source_id:
-                    line["offset_source_id"] = int(p.source_id)
-                # 应付 source_type：库内可能是中文常量，也可能是加载 API 的英文码
-                src = str(p.source_type or "").strip()
-                if p.source_id and src in (
-                    PAYABLE_SOURCE_PURCHASE_RECEIPT,
-                    "purchase_receipt",
-                    "PurchaseReceipt",
-                ):
-                    line["inbound_detail_doc_type"] = "purchase_receipt"
-                    line["inbound_detail_doc_id"] = int(p.source_id)
-                elif p.source_id and src in (
-                    PAYABLE_SOURCE_OUTSOURCE_RECEIPT,
-                    "outsource_material_receipt",
-                    "outsource_receipt",
-                ):
-                    line["inbound_detail_doc_type"] = "outsource_material_receipt"
-                    line["inbound_detail_doc_id"] = int(p.source_id)
-                lines.append(line)
-            for p in payments:
-                amt = _abs_money(p.total_amount)
-                is_refund = _is_refund_voucher(getattr(p, "settlement_type", None), p.total_amount)
-                lines.append({
-                    "date": to_api_isoformat(p.payment_date),
-                    "sort_date": p.payment_date,
-                    "doc_type": "付款退款" if is_refund else "付款单",
-                    "doc_code": p.payment_code,
-                    "summary": p.notes or ("付款退款" if is_refund else "付款"),
-                    "debit": float(amt) if is_refund else 0.0,
-                    "credit": 0.0 if is_refund else float(amt),
-                    "doc_id": p.id,
-                    "doc_amount": float(amt),
-                })
-        lines = await self._merge_document_statement_unposted_lines(
-            tenant_id, partner_id, partner_type, start_date, end_date, amount_basis, lines
+        # 对账来源只认月结业务源单，与客商默认立账策略无关；禁止再扫应付/付款等凭证
+        return await self._collect_statement_ledger_period_lines(
+            tenant_id, partner_id, partner_type, start_date, end_date, amount_basis
         )
-        lines.sort(key=_statement_line_sort_key)
-        lines = await self._order_lines_by_settlement_hierarchy(
-            tenant_id, partner_type, lines
-        )
-        for ln in lines:
-            ln.pop("sort_date", None)
-        await self._attach_purchase_receipt_amount_parts(tenant_id, lines)
-        for ln in lines:
-            _rewrite_line_stored_amount_basis(ln, amount_basis)
-        return lines
 
     async def _order_lines_by_settlement_hierarchy(
         self,
@@ -1019,7 +832,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         amount_overrides: Optional[Dict[Tuple[str, int], Decimal]] = None,
     ) -> Tuple[List[Dict[str, Any]], int, Decimal]:
         """
-        按累计已对金额计算未对余额；默认本次对账金额=未对金额。
+        按累计已对金额计算未对余额；默认本次对账金额=未对金额（用户可改大，不封顶未对金额）。
         已全部对账的行剔除，并将其借贷净额并入期初调节。
         """
         if not lines:
@@ -1043,11 +856,9 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 statement_amount = _q_money(overrides[key])
             elif row.get("statement_amount") is not None:
                 statement_amount = _q_money(row["statement_amount"])
-            if statement_amount <= 0 or statement_amount > remaining:
+            if statement_amount <= 0:
                 code = row.get("doc_code") or row.get("doc_id")
-                raise ValidationError(
-                    f"单据 {code} 本次对账金额须在 0 与未对金额 {remaining} 之间"
-                )
+                raise ValidationError(f"单据 {code} 本次对账金额须大于 0")
             result.append(
                 _apply_statement_amount_to_line(row, statement_amount, doc_amount, prior, remaining)
             )
@@ -1086,11 +897,9 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             if remaining <= 0:
                 continue
             statement_amount = _q_money(overrides[key])
-            if statement_amount <= 0 or statement_amount > remaining:
+            if statement_amount <= 0:
                 code = row.get("doc_code") or row.get("doc_id")
-                raise ValidationError(
-                    f"单据 {code} 本次对账金额须在 0 与未对金额 {remaining} 之间"
-                )
+                raise ValidationError(f"单据 {code} 本次对账金额须大于 0")
             rebuilt.append(
                 _apply_statement_amount_to_line(row, statement_amount, doc_amount, prior, remaining)
             )
@@ -1130,6 +939,12 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         existing = await self._get_active_period_statement(
             tenant_id, partner_id, partner_type, stmt_period
         )
+        partner_default_statement = await self._partner_uses_statement_ledger(
+            tenant_id, partner_id, partner_type
+        )
+        supports_ledger_modes = partner_default_statement or self._lines_support_statement_ledger(
+            lines
+        )
         return {
             "partner_id": partner_id,
             "partner_name": partner["name"],
@@ -1152,6 +967,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             "existing_period_statement_code": existing.statement_code if existing else None,
             "existing_period": stmt_period if existing else None,
             "amount_basis": basis,
+            "partner_uses_statement_ledger": supports_ledger_modes,
         }
 
     async def _get_active_period_statement(
@@ -1262,10 +1078,11 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         mode = str(ledger_posting_mode or "immediate").strip()
         if mode not in PARTNER_STATEMENT_LEDGER_MODES:
             raise ValidationError("ledger_posting_mode 须为 immediate 或 by_invoice")
-        if await self._partner_uses_statement_ledger(tenant_id, partner_id, partner_type):
-            if mode not in PARTNER_STATEMENT_LEDGER_MODES:
-                raise ValidationError("按对账单立账客商须选择立账方式")
-        else:
+        # 明细已是月结业务源单，或客商默认按月结：允许立即/按发票；否则强制立即立账
+        allows_ledger_modes = await self._partner_uses_statement_ledger(
+            tenant_id, partner_id, partner_type
+        ) or self._lines_support_statement_ledger(lines)
+        if not allows_ledger_modes:
             mode = "immediate"
 
         user_info = await self.get_user_info(created_by)
@@ -1350,37 +1167,91 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             raise NotFoundError(f"对账单不存在: {statement_id}")
         return obj
 
-    async def commit_statement(
-        self, tenant_id: int, statement_id: int, submitted_by: int
+    _BIZ_CONFIRM_REVIEWS = frozenset(
+        {"", "草稿", "draft", "驳回", "已驳回", "rejected", "SUBMITTED"}
+    )
+
+    def _statement_content_editable(self, obj: PartnerStatement) -> bool:
+        """草稿/异议，或已业务确认但未送审/已驳回时可改本次对账金额；待审与已审锁定。"""
+        rs = str(obj.review_status or "").strip()
+        if rs in (
+            "待审核",
+            "已审核",
+            "pending_review",
+            "PENDING_REVIEW",
+            "approved",
+            "已提交",
+            "pending",
+        ):
+            return False
+        if obj.status in ("Draft", "Disputed"):
+            return rs in self._BIZ_CONFIRM_REVIEWS or rs in ("草稿", "draft", "驳回", "已驳回", "rejected")
+        # 业务确认后、提交审核前（及反审核回草稿）仍可调整本次对账金额
+        if obj.status == "Confirmed" and rs in (
+            "",
+            "草稿",
+            "draft",
+            "驳回",
+            "已驳回",
+            "rejected",
+        ):
+            return True
+        return False
+
+    async def confirm_business_statement(
+        self, tenant_id: int, statement_id: int, user_id: int
     ) -> PartnerStatement:
-        """提交：仅写入 review_status=SUBMITTED，不进入待审。"""
+        """业务确认对账：status=Confirmed，review 归草稿；与提交审核分离。"""
         from apps.kuaizhizao.finance.services.finance_audit_workflow import _updated_audit_kwargs
+        from core.utils.timezone_utils import resolve_business_datetime
 
         obj = await self.get_statement(tenant_id, statement_id)
         if obj.status not in ("Draft", "Disputed"):
-            raise BusinessLogicError("仅草稿或异议状态的对账单可提交")
-        raw = str(obj.review_status or "").strip()
-        if raw == "SUBMITTED":
-            return obj
-        if raw not in {"", "草稿", "draft", "驳回", "rejected", "已驳回"}:
-            raise BusinessLogicError("仅草稿或已驳回可提交")
+            raise BusinessLogicError("仅草稿或有异议的对账单可确认对账")
+        if not self._statement_content_editable(obj):
+            raise BusinessLogicError("当前状态不可确认对账，请先撤回审核或处理在途审批")
+        from apps.common.audit_actor import operator_name_from_user
+
+        operator = await User.filter(id=user_id).first()
+        operator_name = operator_name_from_user(operator) if operator else ""
+        now = resolve_business_datetime()
         await PartnerStatement.filter(tenant_id=tenant_id, id=statement_id).update(
-            review_status="SUBMITTED",
-            **(await _updated_audit_kwargs(submitted_by)),
+            status="Confirmed",
+            review_status="草稿",
+            reviewer_id=None,
+            reviewer_name=None,
+            review_time=None,
+            review_remarks=None,
+            confirmed_at=now,
+            confirmed_by=user_id,
+            updated_by=user_id,
+            updated_by_name=operator_name,
         )
         return await self.get_statement(tenant_id, statement_id)
+
+    async def commit_statement(
+        self, tenant_id: int, statement_id: int, submitted_by: int
+    ) -> PartnerStatement:
+        """UniAudit「提交」：业务确认对账（不再写 SUBMITTED）。"""
+        return await self.confirm_business_statement(tenant_id, statement_id, submitted_by)
 
     async def submit_statement_for_review(
         self, tenant_id: int, statement_id: int, submitted_by: int
     ) -> PartnerStatement:
-        """提交审核：须先已提交；关闭人工审核时即自动通过并 Confirmed。"""
+        """提交审核：草稿/异议态在送审前内部落业务确认（与保存对账金额等效，无需单独确认按钮）。"""
         from apps.kuaizhizao.finance.services.finance_audit_workflow import submit_finance_review
 
         obj = await self.get_statement(tenant_id, statement_id)
-        if obj.status not in ("Draft", "Disputed"):
-            raise BusinessLogicError("仅草稿或异议状态的对账单可提交审核")
-        if str(obj.review_status or "").strip() != "SUBMITTED":
-            raise BusinessLogicError("请先提交对账单，再提交审核")
+        if obj.status in ("Draft", "Disputed"):
+            await self.confirm_business_statement(tenant_id, statement_id, submitted_by)
+            obj = await self.get_statement(tenant_id, statement_id)
+        if obj.status != "Confirmed":
+            raise BusinessLogicError("当前状态不可提交审核")
+        rs = str(obj.review_status or "").strip()
+        if rs in ("待审核", "已审核", "pending_review", "PENDING_REVIEW", "approved"):
+            raise BusinessLogicError("当前审核状态不可再次提交审核")
+        if rs not in ("", "草稿", "draft", "驳回", "已驳回", "rejected"):
+            raise BusinessLogicError("请先保存对账金额后再提交审核")
         await submit_finance_review(
             model=PartnerStatement,
             tenant_id=tenant_id,
@@ -1388,28 +1259,17 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             updated_by=submitted_by,
             doc_label="往来对账单",
             node_key="partner_statement",
-            allow_committed=True,
         )
         return await self.get_statement(tenant_id, statement_id)
 
     async def submit_statement(
         self, tenant_id: int, statement_id: int, submitted_by: int
     ) -> PartnerStatement:
-        """兼容旧一次性入口（如 /confirm）：直接提交审核，草稿也可进入待审/免审通过。"""
-        from apps.kuaizhizao.finance.services.finance_audit_workflow import submit_finance_review
-
+        """兼容：业务确认后立即提交审核。"""
         obj = await self.get_statement(tenant_id, statement_id)
-        if obj.status not in ("Draft", "Disputed"):
-            raise BusinessLogicError("仅草稿或异议状态的对账单可提交审核")
-        await submit_finance_review(
-            model=PartnerStatement,
-            tenant_id=tenant_id,
-            doc_id=statement_id,
-            updated_by=submitted_by,
-            doc_label="往来对账单",
-            node_key="partner_statement",
-        )
-        return await self.get_statement(tenant_id, statement_id)
+        if obj.status in ("Draft", "Disputed"):
+            await self.confirm_business_statement(tenant_id, statement_id, submitted_by)
+        return await self.submit_statement_for_review(tenant_id, statement_id, submitted_by)
 
     async def approve_statement(
         self,
@@ -1420,7 +1280,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         *,
         is_auto_approve: bool = False,
     ) -> PartnerStatement:
-        """审核往来对账单；通过时同步业务状态 Confirmed。"""
+        """审核往来对账单；通过时仅更新 review，业务确认须已在前序步骤完成。"""
         from apps.kuaizhizao.finance.services.finance_audit_workflow import (
             assert_finance_pending_approval_flow,
             _PENDING_REVIEW,
@@ -1439,8 +1299,8 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                     raise BusinessLogicError(
                         f"往来对账单审核状态不是待审核，当前: {obj.review_status!r}"
                     )
-                if obj.status not in ("Draft", "Disputed"):
-                    raise BusinessLogicError("仅草稿或异议状态的对账单可审核")
+                if obj.status not in ("Draft", "Disputed", "Confirmed"):
+                    raise BusinessLogicError("当前状态不可审核")
                 user = await User.filter(id=approved_by).first()
                 approver_name = operator_name_from_user(user) if user else ""
                 now = resolve_business_datetime()
@@ -1455,22 +1315,55 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                         updated_by_name=approver_name,
                     )
                 else:
-                    await PartnerStatement.filter(tenant_id=tenant_id, id=statement_id).update(
-                        reviewer_id=approved_by,
-                        reviewer_name=approver_name,
-                        review_time=now,
-                        review_status="已审核",
-                        review_remarks=None,
-                        status="Confirmed",
-                        confirmed_at=now,
-                        confirmed_by=approved_by,
-                        updated_by=approved_by,
-                        updated_by_name=approver_name,
-                    )
+                    approve_patch: Dict[str, Any] = {
+                        "reviewer_id": approved_by,
+                        "reviewer_name": approver_name,
+                        "review_time": now,
+                        "review_status": "已审核",
+                        "review_remarks": None,
+                        "updated_by": approved_by,
+                        "updated_by_name": approver_name,
+                    }
+                    if obj.status in ("Draft", "Disputed"):
+                        approve_patch["status"] = "Confirmed"
+                        if obj.confirmed_at is None:
+                            approve_patch["confirmed_at"] = now
+                            approve_patch["confirmed_by"] = approved_by
+                    await PartnerStatement.filter(
+                        tenant_id=tenant_id, id=statement_id
+                    ).update(**approve_patch)
                 return await self.get_statement(tenant_id, statement_id)
 
+        async def _after_review_approve(
+            stmt: PartnerStatement, *, prior_review_status: str
+        ) -> PartnerStatement:
+            if rejection_reason:
+                return stmt
+            if str(stmt.review_status or "").strip() not in ("已审核", "approved"):
+                return stmt
+            mode = str(stmt.ledger_posting_mode or "immediate").strip()
+            if mode != "immediate":
+                return stmt
+            landing = prior_review_status if prior_review_status in _PENDING_REVIEW else "草稿"
+            try:
+                return await self._auto_post_ledger_if_immediate_after_review_approve(
+                    tenant_id, statement_id, approved_by
+                )
+            except Exception:
+                await self._rollback_review_after_immediate_post_failure(
+                    tenant_id, statement_id, landing_review_status=landing
+                )
+                raise
+
+        async def _approve_then_immediate_post(
+            prior_review_status: str,
+        ) -> PartnerStatement:
+            stmt = await _do_approve()
+            return await _after_review_approve(stmt, prior_review_status=prior_review_status)
+
         if is_auto_approve:
-            return await _do_approve()
+            obj0 = await self.get_statement(tenant_id, statement_id)
+            return await _approve_then_immediate_post(str(obj0.review_status or "").strip())
 
         await assert_finance_pending_approval_flow(
             tenant_id=tenant_id,
@@ -1489,15 +1382,22 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 reason=rejection_reason,
                 flow_reject=lambda _reason=None: _do_approve(),
             )
-        else:
-            result = await UniAuditService.approve_with_flow_fallback(
-                tenant_id=tenant_id,
-                entity_type="partner_statement",
-                entity_id=statement_id,
-                approver_id=approved_by,
-                flow_approve=_do_approve,
-            )
-        return result if result is not None else await self.get_statement(tenant_id, statement_id)
+            return result if result is not None else await self.get_statement(tenant_id, statement_id)
+        obj_before = await self.get_statement(tenant_id, statement_id)
+        prior_review = str(obj_before.review_status or "").strip()
+
+        async def _flow_approve() -> PartnerStatement:
+            return await _do_approve()
+
+        result = await UniAuditService.approve_with_flow_fallback(
+            tenant_id=tenant_id,
+            entity_type="partner_statement",
+            entity_id=statement_id,
+            approver_id=approved_by,
+            flow_approve=_flow_approve,
+        )
+        stmt = result if result is not None else await self.get_statement(tenant_id, statement_id)
+        return await _after_review_approve(stmt, prior_review_status=prior_review)
 
     async def withdraw_statement(
         self, tenant_id: int, statement_id: int, withdrawn_by: int
@@ -1513,10 +1413,27 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
 
         obj = await self.get_statement(tenant_id, statement_id)
         raw = str(obj.review_status or "").strip()
-        if raw == "SUBMITTED":
+        if (
+            obj.status == "Draft"
+            and raw == "SUBMITTED"
+        ):
             await PartnerStatement.filter(tenant_id=tenant_id, id=statement_id).update(
                 review_status="草稿",
                 **(await _updated_audit_kwargs(withdrawn_by)),
+            )
+            return await self.get_statement(tenant_id, statement_id)
+        if obj.status == "Confirmed" and raw in ("", "草稿", "draft", "SUBMITTED"):
+            from apps.common.audit_actor import operator_name_from_user
+
+            operator = await User.filter(id=withdrawn_by).first()
+            operator_name = operator_name_from_user(operator) if operator else ""
+            await PartnerStatement.filter(tenant_id=tenant_id, id=statement_id).update(
+                status="Draft",
+                review_status="草稿",
+                confirmed_at=None,
+                confirmed_by=None,
+                updated_by=withdrawn_by,
+                updated_by_name=operator_name,
             )
             return await self.get_statement(tenant_id, statement_id)
         if _norm_review(raw) in _PENDING_REVIEW:
@@ -1530,7 +1447,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 if cancelled is False:
                     raise BusinessLogicError("撤回失败：无法取消审批流程，请重试")
                 await PartnerStatement.filter(tenant_id=tenant_id, id=statement_id).update(
-                    review_status="SUBMITTED",
+                    review_status="草稿",
                     reviewer_id=None,
                     reviewer_name=None,
                     review_time=None,
@@ -1538,7 +1455,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                     **(await _updated_audit_kwargs(withdrawn_by)),
                 )
             return await self.get_statement(tenant_id, statement_id)
-        raise BusinessLogicError("仅已提交或待审核可撤回")
+        raise BusinessLogicError("当前状态不可撤回")
 
     async def _unpost_statement_ledger(
         self, tenant_id: int, obj: PartnerStatement, operator_id: int
@@ -1554,12 +1471,21 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             raise BusinessLogicError("对账单号缺失，无法撤销立账")
         marker = f"对账单 {stmt_code} 审核立账"
         now = resolve_business_datetime()
+        stmt_id = int(obj.id)
 
         payables = await Payable.filter(
-            tenant_id=tenant_id, deleted_at__isnull=True, notes__contains=marker
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+        ).filter(
+            Q(notes__contains=marker)
+            | Q(source_type=PAYABLE_SOURCE_PARTNER_STATEMENT, source_id=stmt_id)
         ).all()
         receivables = await Receivable.filter(
-            tenant_id=tenant_id, deleted_at__isnull=True, notes__contains=marker
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+        ).filter(
+            Q(notes__contains=marker)
+            | Q(source_type=RECEIVABLE_SOURCE_PARTNER_STATEMENT, source_id=stmt_id)
         ).all()
 
         for p in payables:
@@ -1623,8 +1549,8 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
     async def confirm_statement(
         self, tenant_id: int, statement_id: int, user_id: int
     ) -> PartnerStatement:
-        """兼容旧入口：等价于提交审核（关闭人工审核时即自动通过并确认）。"""
-        return await self.submit_statement(tenant_id, statement_id, user_id)
+        """业务确认对账。"""
+        return await self.confirm_business_statement(tenant_id, statement_id, user_id)
 
     async def _purchase_receipt_has_approved_invoice(
         self, tenant_id: int, receipt_id: int
@@ -1682,10 +1608,42 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         ).exclude(status__in=("DRAFT", "VOID", "void", "作废", "草稿")).first()
         return inv is not None
 
+    async def _auto_post_ledger_if_immediate_after_review_approve(
+        self, tenant_id: int, statement_id: int, operator_id: int
+    ) -> PartnerStatement:
+        """立即立账：内控审核通过后自动生成应收/应付（按发票立账仍须手工审核立账）。"""
+        obj = await self.get_statement(tenant_id, statement_id)
+        mode = str(obj.ledger_posting_mode or "immediate").strip()
+        if mode != "immediate":
+            return obj
+        if obj.ledger_posted_at is not None:
+            return obj
+        if str(obj.review_status or "").strip() not in ("已审核", "approved"):
+            raise BusinessLogicError("立账方式为立即立账时，须在审核通过后生成应收或应付")
+        if obj.status not in ("Confirmed", "Sent", "LedgerPosted"):
+            raise BusinessLogicError(
+                f"立账方式为立即立账时须先确认对账后再审核，当前业务状态: {obj.status!r}"
+            )
+        if not await self._statement_supports_ledger_modes(obj):
+            raise BusinessLogicError("当前对账单明细不支持立账，无法完成立即立账")
+        return await self.post_ledger(tenant_id, statement_id, operator_id)
+
+    async def _rollback_review_after_immediate_post_failure(
+        self, tenant_id: int, statement_id: int, *, landing_review_status: str
+    ) -> None:
+        """立即立账失败时撤销本次审核通过，避免「已审核但未立账」。"""
+        await PartnerStatement.filter(tenant_id=tenant_id, id=statement_id).update(
+            review_status=landing_review_status,
+            reviewer_id=None,
+            reviewer_name=None,
+            review_time=None,
+            review_remarks=None,
+        )
+
     async def post_ledger(
         self, tenant_id: int, statement_id: int, operator_id: int
     ) -> PartnerStatement:
-        """审核立账：按对账金额从未立账源单生成应收/应付。"""
+        """审核立账：按对账明细净额生成一张应收/应付（来源：往来对账单）。"""
         from apps.kuaizhizao.finance.schemas.finance import PayableCreate, ReceivableCreate
         from apps.kuaizhizao.finance.services.finance_due_date import resolve_partner_due_date
         from apps.kuaizhizao.finance.services.finance_service import PayableService, ReceivableService
@@ -1696,6 +1654,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         from apps.kuaizhizao.services.finance_settlement_source_query import (
             _posted_payable_source_ids,
             _posted_receivable_source_ids,
+            partner_statement_ledger_posted_doc_ids,
         )
         from core.utils.timezone_utils import resolve_business_datetime, to_site_date
         from tortoise.transactions import in_transaction
@@ -1708,10 +1667,8 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             raise BusinessLogicError("请先审核确认对账单后再审核立账")
         if str(obj.review_status or "").strip() not in ("已审核", "approved"):
             raise BusinessLogicError("对账单须已审核通过后才能立账")
-        if not await self._partner_uses_statement_ledger(
-            tenant_id, obj.partner_id, obj.partner_type
-        ):
-            raise BusinessLogicError("当前往来单位未启用按对账单立账策略")
+        if not await self._statement_supports_ledger_modes(obj):
+            raise BusinessLogicError("当前对账单无可按月结立账的业务源单，无法审核立账")
 
         details = dict(obj.transaction_details or {})
         lines = list(details.get("lines") or [])
@@ -1720,186 +1677,162 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
 
         payable_svc = PayableService()
         receivable_svc = ReceivableService()
-        posted_count = 0
         skipped_by_invoice = 0
         stmt_code = str(obj.statement_code or "")
+        stmt_covered = await partner_statement_ledger_posted_doc_ids(
+            tenant_id, int(obj.partner_id), str(obj.partner_type)
+        )
+        eligible: List[Dict[str, Any]] = []
+
+        for ln in lines:
+            if int(ln.get("tree_level") or 0) > 0:
+                continue
+            doc_type = str(ln.get("doc_type") or "").strip()
+            if doc_type not in self._STATEMENT_LEDGER_LINE_DOC_TYPES:
+                continue
+            doc_id = ln.get("doc_id")
+            if doc_id is None:
+                continue
+            try:
+                source_id = int(doc_id)
+            except (TypeError, ValueError):
+                continue
+            amount = _q_money(ln.get("statement_amount") or ln.get("doc_amount") or 0)
+            if amount <= 0:
+                continue
+            if (doc_type, source_id) in stmt_covered:
+                continue
+
+            if obj.partner_type == "Supplier":
+                if doc_type == "采购入库":
+                    if mode == "by_invoice":
+                        receipt_id = int(
+                            ln.get("inbound_detail_doc_id")
+                            or ln.get("settlement_source_id")
+                            or source_id
+                        )
+                        if not await self._purchase_receipt_has_approved_invoice(
+                            tenant_id, receipt_id
+                        ):
+                            skipped_by_invoice += 1
+                            continue
+                    posted = await _posted_payable_source_ids(
+                        tenant_id, PAYABLE_SOURCE_PURCHASE_RECEIPT, [source_id]
+                    )
+                    if source_id in posted:
+                        continue
+                    receipt = await PurchaseReceipt.get_or_none(
+                        tenant_id=tenant_id, id=source_id, deleted_at__isnull=True
+                    )
+                    if not receipt:
+                        continue
+                    eligible.append(ln)
+                elif doc_type == "采购退货":
+                    posted = await _posted_payable_source_ids(
+                        tenant_id, PAYABLE_SOURCE_PURCHASE_RETURN, [source_id]
+                    )
+                    if source_id in posted:
+                        continue
+                    ret = await PurchaseReturn.get_or_none(
+                        tenant_id=tenant_id, id=source_id, deleted_at__isnull=True
+                    )
+                    if not ret:
+                        continue
+                    eligible.append(ln)
+            elif obj.partner_type == "Customer":
+                if doc_type == "销售出库":
+                    if mode == "by_invoice":
+                        if not await self._sales_delivery_has_approved_invoice(
+                            tenant_id, source_id
+                        ):
+                            skipped_by_invoice += 1
+                            continue
+                    posted = await _posted_receivable_source_ids(
+                        tenant_id, RECEIVABLE_SOURCE_SALES_DELIVERY, [source_id]
+                    )
+                    if source_id in posted:
+                        continue
+                    delivery = await SalesDelivery.get_or_none(
+                        tenant_id=tenant_id, id=source_id, deleted_at__isnull=True
+                    )
+                    if not delivery:
+                        continue
+                    eligible.append(ln)
+                elif doc_type == "销售退货":
+                    posted = await _posted_receivable_source_ids(
+                        tenant_id, RECEIVABLE_SOURCE_SALES_RETURN, [source_id]
+                    )
+                    if source_id in posted:
+                        continue
+                    ret = await SalesReturn.get_or_none(
+                        tenant_id=tenant_id, id=source_id, deleted_at__isnull=True
+                    )
+                    if not ret:
+                        continue
+                    eligible.append(ln)
+
+        if not eligible:
+            if mode == "by_invoice" and skipped_by_invoice > 0:
+                raise BusinessLogicError(
+                    "根据发票立账模式下，所选行尚无已审核发票，未生成应收/应付"
+                )
+            raise BusinessLogicError("没有可立账的未立账源单行")
+
+        voucher_amount = _net_statement_ledger_amount(eligible)
+        biz_date = obj.end_date
+        due = await resolve_partner_due_date(
+            tenant_id,
+            "supplier" if obj.partner_type == "Supplier" else "customer",
+            int(obj.partner_id),
+            biz_date,
+        )
+        ledger_notes = f"对账单 {stmt_code} 审核立账"
 
         async with in_transaction():
-            for ln in lines:
-                if int(ln.get("tree_level") or 0) > 0:
-                    continue
-                doc_type = str(ln.get("doc_type") or "").strip()
-                doc_id = ln.get("doc_id")
-                if doc_id is None:
-                    continue
-                try:
-                    source_id = int(doc_id)
-                except (TypeError, ValueError):
-                    continue
-                amount = _q_money(ln.get("statement_amount") or ln.get("doc_amount") or 0)
-                if amount <= 0:
-                    continue
-
-                if obj.partner_type == "Supplier":
-                    if doc_type == "采购入库":
-                        if mode == "by_invoice":
-                            receipt_id = int(
-                                ln.get("inbound_detail_doc_id") or ln.get("settlement_source_id") or source_id
-                            )
-                            if not await self._purchase_receipt_has_approved_invoice(
-                                tenant_id, receipt_id
-                            ):
-                                skipped_by_invoice += 1
-                                continue
-                        posted = await _posted_payable_source_ids(
-                            tenant_id, PAYABLE_SOURCE_PURCHASE_RECEIPT, [source_id]
-                        )
-                        if source_id in posted:
-                            continue
-                        receipt = await PurchaseReceipt.get_or_none(
-                            tenant_id=tenant_id, id=source_id, deleted_at__isnull=True
-                        )
-                        if not receipt:
-                            continue
-                        biz_date = to_site_date(receipt.receipt_time or resolve_business_datetime())
-                        due = await resolve_partner_due_date(
-                            tenant_id, "supplier", int(receipt.supplier_id), biz_date
-                        )
-                        await payable_svc.create_payable(
-                            tenant_id=tenant_id,
-                            payable_data=PayableCreate(
-                                source_type=PAYABLE_SOURCE_PURCHASE_RECEIPT,
-                                source_id=source_id,
-                                source_code=receipt.receipt_code,
-                                supplier_id=receipt.supplier_id,
-                                supplier_name=receipt.supplier_name,
-                                total_amount=amount,
-                                paid_amount=Decimal("0"),
-                                remaining_amount=amount,
-                                due_date=due,
-                                business_date=biz_date,
-                                status="未付款",
-                                notes=f"对账单 {stmt_code} 审核立账",
-                            ),
-                            created_by=operator_id,
-                        )
-                        posted_count += 1
-                    elif doc_type == "采购退货":
-                        posted = await _posted_payable_source_ids(
-                            tenant_id, PAYABLE_SOURCE_PURCHASE_RETURN, [source_id]
-                        )
-                        if source_id in posted:
-                            continue
-                        ret = await PurchaseReturn.get_or_none(
-                            tenant_id=tenant_id, id=source_id, deleted_at__isnull=True
-                        )
-                        if not ret:
-                            continue
-                        biz_date = to_site_date(ret.return_time or resolve_business_datetime())
-                        due = await resolve_partner_due_date(
-                            tenant_id, "supplier", int(ret.supplier_id), biz_date
-                        )
-                        await payable_svc.create_payable(
-                            tenant_id=tenant_id,
-                            payable_data=PayableCreate(
-                                source_type=PAYABLE_SOURCE_PURCHASE_RETURN,
-                                source_id=source_id,
-                                source_code=ret.return_code,
-                                supplier_id=ret.supplier_id,
-                                supplier_name=ret.supplier_name,
-                                total_amount=amount,
-                                paid_amount=Decimal("0"),
-                                remaining_amount=amount,
-                                due_date=due,
-                                business_date=biz_date,
-                                status="未付款",
-                                notes=f"对账单 {stmt_code} 审核立账",
-                            ),
-                            created_by=operator_id,
-                        )
-                        posted_count += 1
-                elif obj.partner_type == "Customer":
-                    if doc_type == "销售出库":
-                        if mode == "by_invoice":
-                            if not await self._sales_delivery_has_approved_invoice(
-                                tenant_id, source_id
-                            ):
-                                skipped_by_invoice += 1
-                                continue
-                        posted = await _posted_receivable_source_ids(
-                            tenant_id, RECEIVABLE_SOURCE_SALES_DELIVERY, [source_id]
-                        )
-                        if source_id in posted:
-                            continue
-                        delivery = await SalesDelivery.get_or_none(
-                            tenant_id=tenant_id, id=source_id, deleted_at__isnull=True
-                        )
-                        if not delivery:
-                            continue
-                        biz_date = to_site_date(delivery.delivery_time or resolve_business_datetime())
-                        due = await resolve_partner_due_date(
-                            tenant_id, "customer", int(delivery.customer_id), biz_date
-                        )
-                        await receivable_svc.create_receivable(
-                            tenant_id=tenant_id,
-                            receivable_data=ReceivableCreate(
-                                source_type=RECEIVABLE_SOURCE_SALES_DELIVERY,
-                                source_id=source_id,
-                                source_code=delivery.delivery_code,
-                                customer_id=delivery.customer_id,
-                                customer_name=delivery.customer_name,
-                                total_amount=amount,
-                                received_amount=Decimal("0"),
-                                remaining_amount=amount,
-                                due_date=due,
-                                business_date=biz_date,
-                                status="未收款",
-                                notes=f"对账单 {stmt_code} 审核立账",
-                            ),
-                            created_by=operator_id,
-                        )
-                        posted_count += 1
-                    elif doc_type == "销售退货":
-                        posted = await _posted_receivable_source_ids(
-                            tenant_id, RECEIVABLE_SOURCE_SALES_RETURN, [source_id]
-                        )
-                        if source_id in posted:
-                            continue
-                        ret = await SalesReturn.get_or_none(
-                            tenant_id=tenant_id, id=source_id, deleted_at__isnull=True
-                        )
-                        if not ret:
-                            continue
-                        biz_date = to_site_date(ret.return_time or resolve_business_datetime())
-                        due = await resolve_partner_due_date(
-                            tenant_id, "customer", int(ret.customer_id), biz_date
-                        )
-                        await receivable_svc.create_receivable(
-                            tenant_id=tenant_id,
-                            receivable_data=ReceivableCreate(
-                                source_type=RECEIVABLE_SOURCE_SALES_RETURN,
-                                source_id=source_id,
-                                source_code=ret.return_code,
-                                customer_id=ret.customer_id,
-                                customer_name=ret.customer_name,
-                                total_amount=amount,
-                                received_amount=Decimal("0"),
-                                remaining_amount=amount,
-                                due_date=due,
-                                business_date=biz_date,
-                                status="未收款",
-                                notes=f"对账单 {stmt_code} 审核立账",
-                            ),
-                            created_by=operator_id,
-                        )
-                        posted_count += 1
-
-            if posted_count == 0:
-                if mode == "by_invoice" and skipped_by_invoice > 0:
-                    raise BusinessLogicError(
-                        "根据发票立账模式下，所选行尚无已审核发票，未生成应收/应付"
-                    )
-                raise BusinessLogicError("没有可立账的未立账源单行")
+            if obj.partner_type == "Supplier":
+                if voucher_amount <= 0:
+                    raise BusinessLogicError("本期对账净额不需生成应付单")
+                await payable_svc.create_payable(
+                    tenant_id=tenant_id,
+                    payable_data=PayableCreate(
+                        source_type=PAYABLE_SOURCE_PARTNER_STATEMENT,
+                        source_id=statement_id,
+                        source_code=stmt_code,
+                        supplier_id=int(obj.partner_id),
+                        supplier_name=str(obj.partner_name or ""),
+                        total_amount=voucher_amount,
+                        paid_amount=Decimal("0"),
+                        remaining_amount=voucher_amount,
+                        due_date=due,
+                        business_date=biz_date,
+                        status="未付款",
+                        notes=ledger_notes,
+                    ),
+                    created_by=operator_id,
+                )
+            elif obj.partner_type == "Customer":
+                if voucher_amount <= 0:
+                    raise BusinessLogicError("本期对账净额不需生成应收单")
+                await receivable_svc.create_receivable(
+                    tenant_id=tenant_id,
+                    receivable_data=ReceivableCreate(
+                        source_type=RECEIVABLE_SOURCE_PARTNER_STATEMENT,
+                        source_id=statement_id,
+                        source_code=stmt_code,
+                        customer_id=int(obj.partner_id),
+                        customer_name=str(obj.partner_name or ""),
+                        total_amount=voucher_amount,
+                        received_amount=Decimal("0"),
+                        remaining_amount=voucher_amount,
+                        due_date=due,
+                        business_date=biz_date,
+                        status="未收款",
+                        notes=ledger_notes,
+                    ),
+                    created_by=operator_id,
+                )
+            else:
+                raise BusinessLogicError("当前往来类型不支持审核立账")
 
             now = resolve_business_datetime()
             user = await User.filter(id=operator_id).first()
@@ -1931,7 +1864,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
     ) -> PartnerStatement:
         obj = await self.get_statement(tenant_id, statement_id)
         if obj.status != "Confirmed":
-            raise BusinessLogicError("请先审核确认对账单后再标记发送")
+            raise BusinessLogicError("请先确认对账单后再标记发送")
         if str(obj.review_status or "").strip() not in ("已审核", "approved"):
             raise BusinessLogicError("请先审核通过对账单后再标记发送")
         allowed = ("export", "print", "wechat_manual", "email_manual", "other")
@@ -1970,6 +1903,154 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         await obj.save()
         return obj
 
+    def _ensure_statement_content_editable(self, obj: PartnerStatement) -> None:
+        if not self._statement_content_editable(obj):
+            raise BusinessLogicError("当前状态不可修改对账内容，请先撤回审核或撤销确认")
+
+    @staticmethod
+    def _line_amount_inputs_from_stored_lines(
+        lines: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        inputs: List[Dict[str, Any]] = []
+        for ln in lines:
+            if int(ln.get("tree_level") or 0) > 0:
+                continue
+            doc_id = ln.get("doc_id")
+            doc_type = ln.get("doc_type")
+            if doc_id is None or not doc_type:
+                continue
+            raw = ln.get("statement_amount")
+            if raw is None:
+                raw = ln.get("remaining_amount")
+            if raw is None:
+                raw = ln.get("doc_amount")
+            if raw is None:
+                debit = float(ln.get("debit") or 0)
+                credit = float(ln.get("credit") or 0)
+                raw = debit if debit > 0 else credit
+            amount = _q_money(raw)
+            if amount <= 0:
+                continue
+            inputs.append(
+                {
+                    "doc_type": doc_type,
+                    "doc_id": int(doc_id),
+                    "statement_amount": float(amount),
+                }
+            )
+        return inputs
+
+    async def update_statement_header(
+        self,
+        tenant_id: int,
+        statement_id: int,
+        *,
+        ledger_posting_mode: Optional[str] = None,
+        user_id: int,
+    ) -> PartnerStatement:
+        obj = await self.get_statement(tenant_id, statement_id)
+        self._ensure_statement_content_editable(obj)
+        if ledger_posting_mode is None:
+            raise ValidationError("请提供立账方式")
+        mode = str(ledger_posting_mode).strip()
+        if mode not in PARTNER_STATEMENT_LEDGER_MODES:
+            raise ValidationError("ledger_posting_mode 须为 immediate 或 by_invoice")
+        if not await self._statement_supports_ledger_modes(obj):
+            if mode != "immediate":
+                raise ValidationError("当前对账单无可按月结立账的业务源单，立账方式须为立即立账")
+            mode = "immediate"
+        obj.ledger_posting_mode = mode
+        operator = await User.filter(id=user_id).first()
+        apply_update_audit(obj, operator)
+        await obj.save()
+        return obj
+
+    async def refresh_statement_preview(
+        self,
+        tenant_id: int,
+        statement_id: int,
+        amount_basis: str,
+        user_id: int,
+    ) -> Tuple[PartnerStatement, List[str]]:
+        obj = await self.get_statement(tenant_id, statement_id)
+        self._ensure_statement_content_editable(obj)
+        basis = parse_statement_amount_basis(amount_basis)
+        details = dict(obj.transaction_details or {})
+        current_lines = list(details.get("lines") or [])
+        if not current_lines:
+            raise BusinessLogicError("对账单无明细行")
+        line_amounts = self._line_amount_inputs_from_stored_lines(current_lines)
+        if not line_amounts:
+            raise BusinessLogicError("对账单无对账明细，无法刷新")
+
+        prior_keys: set[Tuple[str, int]] = set()
+        doc_code_by_key: Dict[Tuple[str, int], str] = {}
+        for ln in current_lines:
+            if int(ln.get("tree_level") or 0) > 0:
+                continue
+            key = _line_doc_key(ln.get("doc_type"), ln.get("doc_id"))
+            if not key:
+                continue
+            prior_keys.add(key)
+            doc_code_by_key[key] = str(ln.get("doc_code") or ln.get("doc_id") or "")
+
+        preview = await self.preview_statement(
+            tenant_id,
+            obj.partner_id,
+            obj.partner_type,
+            obj.start_date,
+            obj.end_date,
+            basis,
+        )
+        preview_lines = list(preview.get("lines") or [])
+        prior_map = await self._load_prior_stated_amounts(
+            tenant_id,
+            obj.partner_id,
+            obj.partner_type,
+            exclude_statement_id=statement_id,
+        )
+        overrides = self._build_line_amount_override_map(line_amounts)
+        rebuilt = self._apply_line_amount_overrides_to_preview_lines(
+            preview_lines, prior_map, overrides
+        )
+        if not rebuilt:
+            raise BusinessLogicError("刷新后无有效对账明细，请检查期间与勾选")
+
+        new_keys = {
+            k
+            for ln in rebuilt
+            if (k := _line_doc_key(ln.get("doc_type"), ln.get("doc_id")))
+        }
+        warnings: List[str] = []
+        for key in prior_keys:
+            if key not in new_keys:
+                code = doc_code_by_key.get(key) or str(key[1])
+                warnings.append(f"单据 {code} 在新预览中不可再纳入")
+
+        opening = _q_money(preview["summary"]["opening_balance"])
+        rebuilt = await self._order_lines_by_settlement_hierarchy(
+            tenant_id, obj.partner_type, rebuilt
+        )
+        debit_total, credit_total, closing, lines = self._apply_running_balance(opening, rebuilt)
+        summary = {
+            "opening_balance": float(opening),
+            "debit_total": float(debit_total),
+            "credit_total": float(credit_total),
+            "closing_balance": float(closing),
+        }
+        details["lines"] = lines
+        details["summary"] = summary
+        details["amount_basis"] = basis
+        obj.transaction_details = details
+        obj.opening_balance = opening
+        obj.debit_total = debit_total
+        obj.credit_total = credit_total
+        obj.closing_balance = closing
+        operator = await User.filter(id=user_id).first()
+        apply_update_audit(obj, operator)
+        await obj.save()
+        return obj, warnings
+
     async def update_statement_lines(
         self,
         tenant_id: int,
@@ -1978,11 +2059,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         user_id: int,
     ) -> PartnerStatement:
         obj = await self.get_statement(tenant_id, statement_id)
-        if obj.status not in ("Draft", "Disputed"):
-            raise BusinessLogicError("仅草稿或有异议的对账单可修改对账金额")
-        rs = str(obj.review_status or "").strip()
-        if rs in ("待审核", "已审核", "pending_review", "PENDING_REVIEW", "approved"):
-            raise BusinessLogicError("待审核或已审核的对账单不可修改对账金额，请先撤回或撤销审核")
+        self._ensure_statement_content_editable(obj)
         details = dict(obj.transaction_details or {})
         current_lines = list(details.get("lines") or [])
         if not current_lines:
@@ -2021,7 +2098,9 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         operator = await User.filter(id=user_id).first()
         apply_update_audit(obj, operator)
         await obj.save()
-        return obj
+        if obj.status in ("Draft", "Disputed"):
+            return await self.confirm_business_statement(tenant_id, statement_id, user_id)
+        return await self.get_statement(tenant_id, statement_id)
 
     async def delete_statement(self, tenant_id: int, statement_id: int) -> None:
         obj = await self.get_statement(tenant_id, statement_id)

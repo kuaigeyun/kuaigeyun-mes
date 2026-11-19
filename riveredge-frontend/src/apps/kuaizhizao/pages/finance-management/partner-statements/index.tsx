@@ -15,21 +15,19 @@ import {
   Table,
   DatePicker,
   Select,
-  Radio,
   Descriptions,
   Divider,
 } from 'antd';
 import { ProForm } from '@ant-design/pro-components';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import dayjs, { Dayjs } from 'dayjs';
+import type { Dayjs } from 'dayjs';
 import { UniTable } from '../../../../../components/uni-table';
 import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
   useAuditBatchRunner,
-  withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
 import { MultiTabListPageTemplate } from '../../../../../components/layout-templates';
@@ -39,9 +37,9 @@ import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import {
   partnerStatementService,
   PartnerStatement,
-  PartnerStatementAmountBasis,
   PartnerStatementLine,
   PartnerStatementPreview,
+  type PartnerStatementAmountBasis,
 } from '../../../services/finance/partnerStatement';
 import {
   priceSettlementService,
@@ -77,10 +75,15 @@ import {
 import type { PartnerStatementListParams } from '../../../services/finance/partnerStatement';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { MarkerTag } from '../../../../../constants/statusBadges';
-import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import { buildReportHelpViewConfig } from '../../../../../components/page-help-wiki';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
-import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
+import {
+  createListAuditPhaseColumn,
+  insertAuditPhaseColumnBeforeLifecycle,
+} from '../../sales-management/shared/listAuditPhaseColumn';
+import { PartnerStatementPeriodQuickSelect } from './PartnerStatementPeriodQuickSelect';
+import { defaultPartnerStatementPeriodRange } from '../../../utils/partnerStatementPeriodQuick';
+import { PartnerStatementSettingsBar } from './PartnerStatementSettingsBar';
 const money = (v: number | string | undefined) =>
   formatCurrencyAmount(v ?? 0);
 
@@ -110,14 +113,12 @@ const PartnerStatementsPage: React.FC = () => {
   const { cache: previewLineDetailCache, loadLineDetail: loadPreviewLineDetail, clearCache: clearPreviewLineDetailCache } =
     usePartnerStatementInboundDetail();
   const [partnerId, setPartnerId] = useState<number | null>(null);
-  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs]>(() => {
-    const month = dayjs().subtract(1, 'month');
-    return [month.startOf('month'), month.endOf('month')];
-  });
+  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs]>(() => defaultPartnerStatementPeriodRange());
+  const [createAmountBasis, setCreateAmountBasis] =
+    useState<PartnerStatementAmountBasis>('tax_inclusive');
+  const [createLedgerMode, setCreateLedgerMode] = useState<'immediate' | 'by_invoice'>('immediate');
   const [partnerOptions, setPartnerOptions] = useState<{ label: string; value: number }[]>([]);
   const [createForm] = ProForm.useForm();
-  const [ledgerPostingMode, setLedgerPostingMode] = useState<'immediate' | 'by_invoice'>('immediate');
-  const [amountBasis, setAmountBasis] = useState<PartnerStatementAmountBasis>('tax_inclusive');
   const { message: messageApi } = App.useApp();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -188,10 +189,14 @@ const PartnerStatementsPage: React.FC = () => {
           message: messageApi,
           t,
         });
-      const submitRows = selectedRecords.filter((row) => allowed(row, 'submit'));
-      const committedRows = selectedRecords.filter(
-        (row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit'),
-      );
+      const committedRows = selectedRecords.filter((row) => {
+        const st = String(row.status || '').trim();
+        const review = reviewOf(row);
+        if (allowed(row, 'withdraw_submit') && st === 'Confirmed' && (review === '草稿' || review === 'draft' || !review)) {
+          return true;
+        }
+        return review === 'SUBMITTED' && st === 'Draft' && allowed(row, 'withdraw_submit');
+      });
       const pendingRows = selectedRecords.filter((row) => {
         const review = reviewOf(row);
         return (
@@ -212,52 +217,30 @@ const PartnerStatementsPage: React.FC = () => {
       const canApprove = statementPerms.canAction?.('approve') ?? false;
       const canRevoke = statementPerms.canAction?.('revoke') ?? false;
       const hasSelection = selectedRecords.length > 0;
-      const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
-      const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
-        [
-          {
-            key: 'submit',
-            label: t('common.submit'),
-            disabled: submitDisabled,
-            onClick: () =>
-              run(submitRows, 'submit', canSubmit, (id) =>
-                partnerStatementService.commitStatement(id),
-              ),
-          },
-          {
-            key: 'withdraw-submit',
-            label: t(`${PS}.toolbar.withdrawSubmit`),
-            disabled: hasSelection && committedRows.length === 0,
-            onClick: () =>
-              run(committedRows, 'withdraw_submit', canSubmit, (id) =>
-                partnerStatementService.withdrawStatement(id),
-              ),
-          },
-          {
-            key: 'submit-review',
-            label: t(`${PS}.toolbar.submitReview`),
-            disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
-            onClick: () =>
-              run(
-                reviewRows,
-                'submit_review',
-                canSubmit,
-                (id) => partnerStatementService.submitStatementForReview(id),
-                t(`${PS}.toolbar.submitReviewNotAllowed`),
-              ),
-          },
-        ],
+      const submitItems: UniBatchMenuItem[] = [
         {
-          t,
-          message: messageApi,
-          disabled: submitDisabled,
-          commitRecords: submitRows,
-          permAllowed: canSubmit,
-          commit: (id) => partnerStatementService.commitStatement(id),
-          submitReview: (id) => partnerStatementService.submitStatementForReview(id),
-          onSuccess,
+          key: 'submit-review',
+          label: t(`${PS}.toolbar.submitReview`),
+          disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+          onClick: () =>
+            run(
+              reviewRows,
+              'submit_review',
+              canSubmit,
+              (id) => partnerStatementService.submitStatementForReview(id),
+              t(`${PS}.toolbar.submitReviewNotAllowed`),
+            ),
         },
-      );
+        {
+          key: 'withdraw-submit',
+          label: t(`${PS}.toolbar.withdrawSubmit`),
+          disabled: hasSelection && committedRows.length === 0,
+          onClick: () =>
+            run(committedRows, 'withdraw_submit', canSubmit, (id) =>
+              partnerStatementService.withdrawStatement(id),
+            ),
+        },
+      ];
       const auditItems: UniBatchMenuItem[] = [
         {
           key: 'approve',
@@ -356,14 +339,13 @@ const PartnerStatementsPage: React.FC = () => {
     setPreviewSelectedRowKeys([]);
     setProvisionalSummary(null);
     setPartnerId(null);
-    const month = dayjs().subtract(1, 'month');
-    setDateRange([month.startOf('month'), month.endOf('month')]);
+    setDateRange(defaultPartnerStatementPeriodRange());
+    setCreateAmountBasis('tax_inclusive');
+    setCreateLedgerMode('immediate');
     createForm.resetFields();
-    setLedgerPostingMode('immediate');
-    setAmountBasis('tax_inclusive');
   };
 
-  const handlePreview = async (basis: PartnerStatementAmountBasis = amountBasis) => {
+  const handlePreview = async (basis: PartnerStatementAmountBasis = createAmountBasis) => {
     if (!partnerId) {
       messageApi.warning(t(`${PS}.selectPartner`));
       return;
@@ -378,6 +360,7 @@ const PartnerStatementsPage: React.FC = () => {
         end_date: periodRange.end.format('YYYY-MM-DD'),
         amount_basis: basis,
       });
+      setCreateAmountBasis(basis);
       setPreview(data);
       const recalc = recalcPartnerStatementLines(data.summary.opening_balance, data.lines || []);
       setPreviewEditableLines(recalc.lines);
@@ -419,8 +402,8 @@ const PartnerStatementsPage: React.FC = () => {
         end_date: periodRange.end.format('YYYY-MM-DD'),
         attachments: normalizeDocumentAttachments(createForm.getFieldValue('attachments')),
         line_amounts: buildLineAmountPayload(selectedLines),
-        ledger_posting_mode: ledgerPostingMode,
-        amount_basis: amountBasis,
+        ledger_posting_mode: createLedgerMode,
+        amount_basis: createAmountBasis,
       });
       messageApi.success(t(`${PS}.generateSuccess`));
       setCreateOpen(false);
@@ -463,7 +446,8 @@ const PartnerStatementsPage: React.FC = () => {
   const statusEnum = useMemo(() => buildPartnerStatementStatusEnum(t), [t]);
 
   const buildColumns = useMemo(
-    () => (type: 'Customer' | 'Supplier'): ProColumns<PartnerStatement>[] => [
+    () => (type: 'Customer' | 'Supplier'): ProColumns<PartnerStatement>[] => {
+      const cols: ProColumns<PartnerStatement>[] = [
       ...partnerStatementSearchColumns({
         statementCodeLabel: t(`${PS}.col.code`),
         partnerLabel: type === 'Customer' ? t(`${PS}.col.customerName`) : t(`${PS}.col.supplierName`),
@@ -552,9 +536,23 @@ const PartnerStatementsPage: React.FC = () => {
         valueEnum: statusEnum,
       },
       {
+        // 备注长短不一：唯一 RemainderFlex
+        title: t('common.remark'),
+        dataIndex: 'notes',
+        minWidth: 160,
+        uniTableRemainderFlex: true,
+        uniTablePrimaryFlex: true,
+        resizable: false,
+        hideInSearch: true,
+        ellipsis: true,
+        render: (_, r) => r.notes || '—',
+      },
+      ...financeDocCreatedUpdatedColumns<PartnerStatement>(t),
+      {
         title: t('common.status'),
+        key: 'lifecycle',
         dataIndex: 'status',
-        ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+        fixed: 'right',
         hideInSearch: true,
         sorter: true,
         valueEnum: statusEnum,
@@ -570,24 +568,11 @@ const PartnerStatementsPage: React.FC = () => {
         },
       },
       {
-        // 备注长短不一：唯一 RemainderFlex
-        title: t('common.remark'),
-        dataIndex: 'notes',
-        minWidth: 160,
-        uniTableRemainderFlex: true,
-        uniTablePrimaryFlex: true,
-        resizable: false,
-        hideInSearch: true,
-        ellipsis: true,
-        render: (_, r) => r.notes || '—',
-      },
-      ...financeDocCreatedUpdatedColumns<PartnerStatement>(t),
-      ...(partnerStatementAuditColumn ? [partnerStatementAuditColumn] : []),
-      {
         title: t('common.actions'),
         key: 'action',
         fixed: 'right',
         hideInSearch: true,
+        uniActionRenderOptions: { directMax: 2, minPrimaryVisible: 1 },
         render: (_, record) => {
           const acts: React.ReactNode[] = [
             <Button
@@ -623,7 +608,9 @@ const PartnerStatementsPage: React.FC = () => {
           return acts;
         },
       },
-    ],
+    ];
+      return insertAuditPhaseColumnBeforeLifecycle(cols, partnerStatementAuditColumn);
+    },
     [
       t,
       navigate,
@@ -651,17 +638,22 @@ const PartnerStatementsPage: React.FC = () => {
     };
   }, [preview, selectedPreviewLines]);
 
-  const handlePreviewStatementAmountChange = (lineKey: string, amount: number) => {
-    setPreviewEditableLines((prev) => {
-      const next = prev.map((ln, idx) => {
-        const key = previewLineKey(ln, idx);
-        if (key !== lineKey) return ln;
-        return patchLineStatementAmount(ln, amount);
+  const handlePreviewStatementAmountChange = useCallback(
+    (lineKey: string, amount: number) => {
+      setPreviewEditableLines((prev) => {
+        let hit = false;
+        const patched = prev.map((ln, idx) => {
+          if (previewLineKey(ln, idx) !== lineKey) return ln;
+          hit = true;
+          return patchLineStatementAmount(ln, amount);
+        });
+        if (!hit) return prev;
+        const opening = Number(preview?.summary.opening_balance ?? 0);
+        return recalcPartnerStatementLines(opening, patched).lines;
       });
-      const opening = Number(preview?.summary.opening_balance ?? 0);
-      return recalcPartnerStatementLines(opening, next).lines;
-    });
-  };
+    },
+    [preview?.summary.opening_balance],
+  );
 
   const previewLineColumns = usePartnerStatementLineColumns({
     t,
@@ -711,7 +703,7 @@ const PartnerStatementsPage: React.FC = () => {
       selectedRowKeys={customerSelectedRowKeys}
       onRowSelectionChange={setCustomerSelectedRowKeys}
       rowKey="id"
-      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Customer.list-v6"
+      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Customer.list-v7"
       showAdvancedSearch
       viewTypes={['table', 'help']}
       helpViewConfig={buildReportHelpViewConfig()}
@@ -760,7 +752,7 @@ const PartnerStatementsPage: React.FC = () => {
       selectedRowKeys={supplierSelectedRowKeys}
       onRowSelectionChange={setSupplierSelectedRowKeys}
       rowKey="id"
-      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Supplier.list-v6"
+      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Supplier.list-v8"
       showAdvancedSearch
       viewTypes={['table', 'help']}
       helpViewConfig={buildReportHelpViewConfig()}
@@ -812,7 +804,6 @@ const PartnerStatementsPage: React.FC = () => {
       <MultiTabListPageTemplate
         activeTabKey={activeTab}
         onTabChange={(k) => setActiveTab(k as 'Customer' | 'Supplier' | 'Outsource')}
-        preserveMounted
         tabs={[
           { key: 'Customer', label: t(`${PS}.tabCustomer`), children: customerTable },
           { key: 'Supplier', label: t(`${PS}.tabSupplier`), children: supplierTable },
@@ -824,7 +815,7 @@ const PartnerStatementsPage: React.FC = () => {
                 headerTitle={t(`${PS}.tabOutsource`)}
                 actionRef={supplierActionRef}
                 rowKey="id"
-                columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Outsource.list-v1"
+                columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Outsource.list-v2"
                 request={tableRequest('Outsource')}
                 columns={alignProColumns(buildColumns('Supplier'), SALES_DOC_LIST_FIELD_RANK)}
                 skipFuzzyPinyinClientFilter
@@ -886,60 +877,32 @@ const PartnerStatementsPage: React.FC = () => {
                 String(opt?.label ?? '').toLowerCase().includes(input.toLowerCase())
               }
             />
-            <DatePicker.RangePicker
-              allowClear={false}
+            <PartnerStatementPeriodQuickSelect
               value={dateRange}
-              onChange={(v) => {
-                if (v?.[0] && v?.[1]) {
-                  setDateRange([v[0].startOf('day'), v[1].endOf('day')]);
-                }
+              startPlaceholder={t(`${PS}.startDate`)}
+              endPlaceholder={t(`${PS}.endDate`)}
+              onPeriodCleared={() => {
                 clearPreviewLineDetailCache();
                 setPreview(null);
                 setPreviewEditableLines([]);
                 setPreviewSelectedRowKeys([]);
               }}
-              placeholder={[t(`${PS}.startDate`), t(`${PS}.endDate`)]}
+              onChange={setDateRange}
             />
           </Space>
-          <div>
-            <Typography.Text>{t(`${PS}.ledgerPostingMode`)}</Typography.Text>
-            <Radio.Group
-              style={{ marginTop: 8 }}
-              value={ledgerPostingMode}
-              onChange={(e) => setLedgerPostingMode(e.target.value)}
-              options={[
-                { label: t(`${PS}.ledgerPostingMode.immediate`), value: 'immediate' },
-                { label: t(`${PS}.ledgerPostingMode.byInvoice`), value: 'by_invoice' },
-              ]}
-            />
-            <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0, fontSize: 12 }}>
-              {t(`${PS}.ledgerPostingModeHint`)}
-            </Typography.Paragraph>
-          </div>
-          <div>
-            <Typography.Text>{t(`${PS}.amountBasis`)}</Typography.Text>
-            <Radio.Group
-              style={{ marginTop: 8 }}
-              value={amountBasis}
-              onChange={(e) => {
-                const next = e.target.value as PartnerStatementAmountBasis;
-                setAmountBasis(next);
-                if (partnerId && preview) {
-                  void handlePreview(next);
-                }
-              }}
-              options={[
-                { label: t(`${PS}.amountBasis.taxInclusive`), value: 'tax_inclusive' },
-                { label: t(`${PS}.amountBasis.taxExclusive`), value: 'tax_exclusive' },
-              ]}
-            />
-            <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0, fontSize: 12 }}>
-              {t(`${PS}.amountBasisHint`)}
-            </Typography.Paragraph>
-          </div>
-
           {preview ? (
             <>
+              <PartnerStatementSettingsBar
+                showLedger={preview.partner_uses_statement_ledger === true}
+                ledgerMode={createLedgerMode}
+                amountBasis={createAmountBasis}
+                headerBusy={previewLoading}
+                onLedgerChange={setCreateLedgerMode}
+                onAmountBasisChange={(next) => {
+                  setCreateAmountBasis(next);
+                  void handlePreview(next);
+                }}
+              />
               {provisionalSummary && provisionalSummary.provisional_line_count > 0 ? (
                 <Alert
                   type="warning"
@@ -1000,7 +963,7 @@ const PartnerStatementsPage: React.FC = () => {
                 })}
                 style={{ marginBottom: 8 }}
               />
-              <Descriptions size="small" bordered column={4}>
+              <Descriptions size="small" bordered column={2}>
                 <Descriptions.Item label={t(`${PS}.col.partner`)}>{preview.partner_name}</Descriptions.Item>
                 <Descriptions.Item label={t(`${PS}.col.periodRange`)}>
                   {preview.start_date} ~ {preview.end_date}

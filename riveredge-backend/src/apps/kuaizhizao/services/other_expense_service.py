@@ -474,13 +474,25 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
             )
         return await self._create_expense_record(tenant_id, data, created_by)
 
-    async def get_by_id(self, tenant_id: int, expense_id: int) -> OtherExpenseResponse:
+    async def get_by_id(
+        self,
+        tenant_id: int,
+        expense_id: int,
+        *,
+        viewer_id: Optional[int] = None,
+    ) -> OtherExpenseResponse:
         head = await OtherExpense.get_or_none(
             tenant_id=tenant_id, id=expense_id, deleted_at__isnull=True
         )
         if not head:
             raise NotFoundError(f"其他费用支出单不存在: {expense_id}")
-        return await self._to_response(head)
+        item = await self._to_response(head)
+        from core.services.approval.audit_record_enricher import enrich_items
+
+        enriched = await enrich_items(
+            tenant_id, "other_expense", [item], viewer_id=viewer_id
+        )
+        return enriched[0]
 
     async def list_expenses(
         self,

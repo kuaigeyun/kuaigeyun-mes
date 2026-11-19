@@ -1126,7 +1126,8 @@ async def list_purchase_order_sales_order_pull_lines(
             str(r.get("order_code") or ""),
             str(r.get("material_code") or ""),
             int(r.get("id") or 0),
-        )
+        ),
+        reverse=True,
     )
     from apps.kuaizhizao.utils.inventory_helper import paginate_pull_lines_with_stock
 
@@ -1189,6 +1190,7 @@ async def list_sales_orders_for_purchase_order_pull(
                 "total_quantity": float(order.total_quantity or 0),
             }
         )
+    rows.sort(key=lambda r: str(r.get("order_code") or ""), reverse=True)
     total = len(rows)
     page_rows = rows[skip : skip + limit] if skip < len(rows) else []
     return {"data": page_rows, "total": total, "success": True}

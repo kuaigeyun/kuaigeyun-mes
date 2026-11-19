@@ -117,10 +117,9 @@ export function resolveAuditActionVisibility(
       showReject: includesAuditAction(allowedActions, 'reject'),
       showRevoke: flowRevoke,
       showRecallOwn: flowRecallOwn,
-      // 已通过反审走行内「撤销审核」，不进审核 hub（避免与「撤回提交」混在同一入口）
+      // 已通过反审、撤回提交走行内按钮；hub 仅在人审/驳回待办时打开（禁止仅 withdraw 时出现「确认」假入口）
       showAuditHub:
-        flowWithdraw
-        || flowRecallOwn
+        flowRecallOwn
         || includesAuditAction(allowedActions, 'approve')
         || includesAuditAction(allowedActions, 'reject'),
     };
