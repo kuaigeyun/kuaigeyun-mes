@@ -1692,8 +1692,11 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
     async def _auto_post_ledger_if_immediate_after_review_approve(
         self, tenant_id: int, statement_id: int, operator_id: int
     ) -> PartnerStatement:
-        """审核通过后自动立账（立即立账 / 根据发票立账）。"""
+        """审核通过后自动立账：仅「立即立账」；「根据发票立账」先完成对账审核，待发票审核后补跑。"""
         obj = await self.get_statement(tenant_id, statement_id)
+        mode = str(obj.ledger_posting_mode or "immediate").strip()
+        if mode == "by_invoice":
+            return obj
         if obj.ledger_posted_at is not None:
             return obj
         if str(obj.review_status or "").strip() not in ("已审核", "approved"):

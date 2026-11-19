@@ -2659,6 +2659,10 @@ export default {
     '销售订单转工单取单按行展示已转数量',
   'pages.dashboard.updateLog.entries.wo-pull-from-so-line-occupancy-r01.description':
     '从销售订单创建工单时，已转单数量按销售订单明细行汇总工单占用，不再把采购占用摊到工单列；未取满的行分批取单时仍能看见且余量按行扣减。需重启后端生效。',
+  'pages.dashboard.updateLog.entries.partner-statement-by-invoice-review-first-r01.title':
+    '根据发票立账先完成对账审核',
+  'pages.dashboard.updateLog.entries.partner-statement-by-invoice-review-first-r01.description':
+    '往来对账单选「根据发票立账」时，提交/审核通过不再要求各行已有审核发票；对账审核完成后，在购销发票审核通过时自动补立账（与先对账、后按票立账一致）。需重启后端。',
   'pages.dashboard.updateLog.entries.payment-prepay-offset-statement-payable-r01.title':
     '预付抵扣支持对账应付',
   'pages.dashboard.updateLog.entries.payment-prepay-offset-statement-payable-r01.description':
@@ -27513,7 +27517,7 @@ export default {
   'app.kuaicaiwu.partnerStatement.ledgerPostingMode.immediate': '立即立账',
   'app.kuaicaiwu.partnerStatement.ledgerPostingMode.byInvoice': '根据发票立账',
   'app.kuaicaiwu.partnerStatement.ledgerPostingModeHint':
-    '按对账单立账客商必选：立即立账在内控审核通过后自动生成一张应收应付；根据发票立账须在审核通过后点「审核立账」，仅对已审核发票对应行汇总入账。',
+    '按对账单立账客商必选：立即立账在内控审核通过后自动生成一张应收应付；根据发票立账先完成对账审核，购销发票审核通过后再汇总立账，未开票时也可正常提交审核。',
   'app.kuaicaiwu.partnerStatement.amountBasis': '金额口径',
   'app.kuaicaiwu.partnerStatement.amountBasis.taxInclusive': '含税',
   'app.kuaicaiwu.partnerStatement.amountBasis.taxExclusive': '不含税',

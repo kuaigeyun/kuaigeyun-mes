@@ -149,28 +149,21 @@ async def test_finance_auto_approve_triggers_partner_statement_immediate_post(mo
 
 
 @pytest.mark.asyncio
-async def test_by_invoice_auto_posts_after_review_approve(monkeypatch):
+async def test_by_invoice_skips_auto_post_until_invoice(monkeypatch):
     svc = PartnerStatementService()
     posted: list[int] = []
 
     async def fake_get(_tenant_id: int, _statement_id: int):
         return _StmtLedger(ledger_posting_mode="by_invoice")
 
-    async def fake_supports(_obj):
-        return True
-
     async def fake_post_ledger(tenant_id: int, statement_id: int, operator_id: int):
         posted.append(operator_id)
-        return _StmtLedger(
-            ledger_posting_mode="by_invoice",
-            ledger_posted_at="2026-11-19T12:00:00+00:00",
-            status="LedgerPosted",
-        )
+        raise AssertionError("by_invoice 不得在审核通过时自动立账")
 
     monkeypatch.setattr(svc, "get_statement", fake_get)
-    monkeypatch.setattr(svc, "_statement_supports_ledger_modes", fake_supports)
     monkeypatch.setattr(svc, "post_ledger", fake_post_ledger)
 
     out = await svc._auto_post_ledger_if_immediate_after_review_approve(1, 9, 77)
-    assert posted == [77]
-    assert out.status == "LedgerPosted"
+    assert posted == []
+    assert out.status == "Confirmed"
+    assert out.ledger_posting_mode == "by_invoice"
