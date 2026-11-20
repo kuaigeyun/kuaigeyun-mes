@@ -132,6 +132,7 @@ import {
   defaultCustomPayloadForResource,
 } from './components/dataPolicySave';
 import {
+  collectGrantedResourceKeysExcludingDisplayOnly,
   collectGrantedResourceKeysFromGrantTree,
   collectGrantedResourceOptionsFromGrantTree,
   isGenericPolicyResourceCode,
@@ -960,6 +961,12 @@ const RolesPermissionsPage: React.FC = () => {
     [functionGrantBaseTree, persistedGrantedCodes]
   );
 
+  const grantedFieldResourceKeys = useMemo(
+    () =>
+      collectGrantedResourceKeysExcludingDisplayOnly(functionGrantBaseTree, persistedGrantedCodes),
+    [functionGrantBaseTree, persistedGrantedCodes]
+  );
+
   useEffect(() => {
     setSelectedDataResources((prev) =>
       prev.filter((r) => grantedDataResourceKeys.has(normalizeResourceKey(r)))
@@ -1044,7 +1051,7 @@ const RolesPermissionsPage: React.FC = () => {
     () =>
       filterVisibleFieldPolicyIndexes(
         fieldPolicies,
-        grantedDataResourceKeys,
+        grantedFieldResourceKeys,
         fieldResourceLabelByKey,
         menuTree,
         fieldFilterMode,
@@ -1054,7 +1061,7 @@ const RolesPermissionsPage: React.FC = () => {
       ),
     [
       fieldPolicies,
-      grantedDataResourceKeys,
+      grantedFieldResourceKeys,
       fieldResourceLabelByKey,
       menuTree,
       fieldFilterMode,
@@ -1476,7 +1483,7 @@ const RolesPermissionsPage: React.FC = () => {
           const resource = (x.resource || '').trim();
           const fieldName = (x.field_name || '').trim();
           if (!resource || !fieldName) return;
-          if (!grantedDataResourceKeys.has(normalizeResourceKey(resource))) return;
+          if (!grantedFieldResourceKeys.has(normalizeResourceKey(resource))) return;
           if (x.mask_level === 'full') return;
           const key = `${normalizeResourceKey(resource)}::${fieldName}`;
           dedupMap.set(key, {
@@ -2405,7 +2412,7 @@ const RolesPermissionsPage: React.FC = () => {
                   ) : (
                     <Empty
                       description={
-                        grantedDataResourceKeys.size === 0
+                        grantedFieldResourceKeys.size === 0
                           ? t('pages.system.roles.fieldGrantNeedFunction', {
                               defaultValue: '请先在「功能权限」中勾选至少一项，再配置字段显示方式',
                             })

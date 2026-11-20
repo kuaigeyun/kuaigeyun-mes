@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'field-permission-full-registry-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.field-permission-full-registry-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.field-permission-full-registry-r01.description',
+  },
+  {
     id: 'field-permission-display-only-exclude-r01',
     date: '2026-11-20',
     type: 'fix',

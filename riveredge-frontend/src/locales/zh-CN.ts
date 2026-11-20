@@ -5661,6 +5661,10 @@ export default {
     '打印单据表头展示站点名',
   'pages.dashboard.updateLog.entries.print-header-site-name-r01.description':
     '各业务单据打印预览在标题上方居中显示当前站点名称（取自站点设置）；已有可视化模板在下次打印时自动补齐版式。',
+  'pages.dashboard.updateLog.entries.field-permission-full-registry-r01.title':
+    '角色字段权限补全财务仓储物流单据',
+  'pages.dashboard.updateLog.entries.field-permission-full-registry-r01.description':
+    '补全其他费用、运费单、调拨盘点、往来对账等资源的字段策略注册；扫描覆盖 reference 与 audit 清单。角色页搜索支持生产入库等与采购入库共用的 inbound 别名，仅回显资源不再出现在字段权限。需重启后端并更新 Web。',
   'pages.dashboard.updateLog.entries.field-permission-display-only-exclude-r01.title':
     '仅回显授权不再出现在字段权限',
   'pages.dashboard.updateLog.entries.field-permission-display-only-exclude-r01.description':

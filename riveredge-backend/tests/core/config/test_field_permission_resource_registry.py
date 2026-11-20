@@ -61,6 +61,19 @@ def test_delivery_notice_registered_amount_and_party():
     assert is_valid_field_policy("kuaizhizao:delivery-notice", "customer_name")
 
 
+def test_other_expense_and_freight_bill_registered():
+    assert FIELD_KIND_AMOUNT in field_names_for_resource("kuaicaiwu:other-expense")
+    assert FIELD_KIND_PARTY_NAME in field_names_for_resource("kuaicaiwu:other-expense")
+    assert is_valid_field_policy("kuaizhizao:freight-bill", "amount")
+    assert is_valid_field_policy("kuaizhizao:warehouse-management-stocktaking", "total_amount")
+
+
+def test_production_inbound_resource_key_is_inbound():
+    kinds = field_names_for_resource("kuaizhizao:inbound")
+    assert FIELD_KIND_AMOUNT in kinds
+    assert FIELD_KIND_PARTY_NAME in kinds
+
+
 def test_amount_kind_includes_unit_price():
     cols = columns_for_kind(FIELD_KIND_AMOUNT)
     assert "unit_price" in cols
