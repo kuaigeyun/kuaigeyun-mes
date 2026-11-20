@@ -368,6 +368,9 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   const productionPickingAuditEnabled = useAuditRequired('production_picking', false);
   const salesDeliveryAuditEnabled = useAuditRequired('sales_delivery', false);
   const purchaseReturnAuditEnabled = useAuditRequired('purchase_return', false);
+  /** 固定「生产领料」页与销出固定页一致：始终挂审核功能区；混合出库 Hub 仍按配置开关 */
+  const showProductionPickingAuditActions =
+    fixedOutboundType === 'production_picking' || productionPickingAuditEnabled;
   const trackingFlags = useWarehouseTrackingFlags();
 
   const outboundAuditColumn = useMemo(
@@ -1357,6 +1360,107 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     t,
   ]);
 
+  const productionPickingToolbarAuditMenus = useMemo(() => {
+    if (fixedOutboundType !== 'production_picking') {
+      return { submitItems: [] as UniBatchMenuItem[], auditItems: [] as UniBatchMenuItem[] };
+    }
+    const rows = selectedOutboundForBatch.filter((row) => row.outbound_type === 'production_picking');
+    const reload = () => {
+      setSelectedRowKeys([]);
+      invalidateMenuBadgeCounts();
+      actionRef.current?.reload();
+    };
+    const allowed = (row: OutboundOrder, key: string) => pickCapability(row, key)?.allowed === true;
+    const run = (
+      keys: React.Key[],
+      records: OutboundOrder[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys,
+        records,
+        capabilityKey,
+        permAllowed,
+        resolveId: resolveOutboundCapabilityRowId,
+        notAllowedMessage,
+        onRun,
+        onSuccess: reload,
+        message: messageApi,
+        t,
+      });
+    const submitRows = rows.filter((row) => allowed(row, 'submit'));
+    const pendingRows = rows.filter((row) => allowed(row, 'withdraw_submit'));
+    const approveRows = rows.filter((row) => allowed(row, 'approve'));
+    const revokeRows = rows.filter((row) => allowed(row, 'revoke_approval'));
+    const canSubmit = outboundPerms.canAction?.('submit') ?? false;
+    const canApprove = outboundPerms.canAction?.('approve') ?? false;
+    const canRevoke = outboundPerms.canAction?.('revoke') ?? false;
+    const hasSelection = rows.length > 0;
+    const submitItems: UniBatchMenuItem[] = [
+      {
+        key: 'submit-review',
+        label: t('app.kuaizhizao.warehouseOutbound.toolbar.submitReview'),
+        disabled: hasSelection && !(canSubmit && submitRows.length > 0),
+        onClick: (keys) =>
+          run(
+            keys,
+            submitRows,
+            'submit',
+            canSubmit,
+            (id) => warehouseApi.productionPicking.submitForReview(id),
+            t('app.kuaizhizao.warehouseOutbound.picking.toolbar.submitReviewNotAllowed'),
+          ),
+      },
+    ];
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('components.uniAction.audit'),
+        disabled: hasSelection && !(canApprove && approveRows.length > 0),
+        onClick: (keys) =>
+          run(keys, approveRows, 'approve', canApprove, (id) => warehouseApi.productionPicking.approve(id)),
+      },
+      {
+        key: 'withdraw-review',
+        label: t('app.kuaizhizao.warehouseOutbound.toolbar.withdrawReview'),
+        disabled: hasSelection && pendingRows.length === 0,
+        onClick: (keys) =>
+          run(
+            keys,
+            pendingRows,
+            'withdraw_submit',
+            canSubmit,
+            (id) => warehouseApi.productionPicking.withdrawSubmit(id),
+          ),
+      },
+      {
+        key: 'revoke',
+        label: t('app.kuaizhizao.warehouseOutbound.toolbar.revoke'),
+        disabled: hasSelection && !(canRevoke && revokeRows.length > 0),
+        onClick: (keys) =>
+          run(
+            keys,
+            revokeRows,
+            'revoke_approval',
+            canRevoke,
+            (id) => warehouseApi.productionPicking.revokeApproval(id),
+          ),
+      },
+    ];
+    return { submitItems, auditItems };
+  }, [
+    fixedOutboundType,
+    invalidateMenuBadgeCounts,
+    messageApi,
+    outboundPerms,
+    resolveOutboundCapabilityRowId,
+    selectedOutboundForBatch,
+    t,
+  ]);
+
   /** 出入库统一：操作列只留详情、编辑（及装箱绑定）；确认/撤回进功能区 */
   const hideRowExecutionActions = true;
 
@@ -2036,7 +2140,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
               {t('app.kuaizhizao.packingBinding.title')}
             </Button>
           )}
-          {record.outbound_type === 'production_picking' && productionPickingAuditEnabled ? (
+          {record.outbound_type === 'production_picking' && showProductionPickingAuditActions ? (
             <UniWorkflowActions
               {...rowActionKind('skip')}
               key="pp-workflow"
@@ -2162,7 +2266,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       currentUser,
       outboundHubCustomFieldColumns,
       outboundAuditColumn,
-      productionPickingAuditEnabled,
+      showProductionPickingAuditActions,
       salesDeliveryAuditEnabled,
       handleProductionPickingAuditSuccess,
       handleSalesDeliveryAuditSuccess,
@@ -2580,6 +2684,22 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
               />,
             );
           }
+          if (fixedOutboundType === 'production_picking') {
+            items.push(
+              <UniBatchMenuButton
+                key="production-picking-submit"
+                selectedRowKeys={selectedRowKeys}
+                menuItems={productionPickingToolbarAuditMenus.submitItems}
+                buttonText={t('common.submit')}
+              />,
+              <UniBatchMenuButton
+                key="production-picking-audit"
+                selectedRowKeys={selectedRowKeys}
+                menuItems={productionPickingToolbarAuditMenus.auditItems}
+                buttonText={t('components.uniAction.audit')}
+              />,
+            );
+          }
           return items;
         }}
         toolBarActionsAfterBatch={[
@@ -2743,7 +2863,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
                     }}
                   />
                 ) : null}
-                {currentOrder.outbound_type === 'production_picking' && productionPickingAuditEnabled ? (
+                {currentOrder.outbound_type === 'production_picking' && showProductionPickingAuditActions ? (
                   <UniWorkflowActions
                     record={currentOrder}
                     entityName={t('app.kuaizhizao.warehouseOutbound.picking.entityName')}

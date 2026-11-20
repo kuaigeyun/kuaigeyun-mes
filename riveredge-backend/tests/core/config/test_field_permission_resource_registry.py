@@ -54,6 +54,13 @@ def test_master_data_material_party_only():
     assert not is_valid_field_policy("master-data:material", "amount")
 
 
+def test_delivery_notice_registered_amount_and_party():
+    kinds = field_names_for_resource("kuaizhizao:delivery-notice")
+    assert FIELD_KIND_AMOUNT in kinds
+    assert FIELD_KIND_PARTY_NAME in kinds
+    assert is_valid_field_policy("kuaizhizao:delivery-notice", "customer_name")
+
+
 def test_amount_kind_includes_unit_price():
     cols = columns_for_kind(FIELD_KIND_AMOUNT)
     assert "unit_price" in cols

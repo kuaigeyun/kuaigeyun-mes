@@ -40,7 +40,7 @@ _EDITABLE_PRE_POST_BY_TYPE = {
     }),
 }
 _REVIEW_APPROVED = frozenset({
-    "已通过", "审核通过", "approved", "APPROVED", "通过",
+    "已通过", "审核通过", "approved", "APPROVED", "通过", "已审核",
 })
 _REVIEW_REJECTED = frozenset({
     "已驳回", "审核驳回", "rejected", "REJECTED", "驳回",
@@ -234,6 +234,36 @@ def derive_outbound_hub_capabilities(
         revoke_cap = _cap(
             revoke_allowed,
             None if revoke_allowed else "sales_delivery.revoke_approval.not_allowed",
+        )
+    elif ot == "production_picking" and audit_required:
+        draft_business = status in {"草稿", "draft"}
+        pending_audit = status == "待审核"
+        pending_pick = status == "待领料"
+        approved = _is_review_approved(record)
+        rejected = _is_review_rejected(review)
+        draft_review = _is_review_editable(review) and not rejected
+        submit_allowed = draft_business and has_items and draft_review
+        submit_cap = _cap(
+            submit_allowed,
+            None if submit_allowed else (
+                "production_picking.submit.no_items"
+                if not has_items
+                else "production_picking.submit.not_draft"
+            ),
+        )
+        withdraw_submit_allowed = pending_audit
+        withdraw_submit_cap = _cap(
+            withdraw_submit_allowed,
+            None if withdraw_submit_allowed else "production_picking.withdraw_submit.not_pending",
+        )
+        approve_cap = _cap(
+            pending_audit,
+            None if pending_audit else "production_picking.approve.not_pending",
+        )
+        revoke_allowed = pending_pick and approved
+        revoke_cap = _cap(
+            revoke_allowed,
+            None if revoke_allowed else "production_picking.revoke_approval.not_allowed",
         )
 
     return OutboundHubCapabilities(

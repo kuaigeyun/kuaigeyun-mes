@@ -28,6 +28,15 @@ export type OtherExpensePurchaseReceiptLinkCandidate = {
   source_status?: string;
   source_date?: string;
   amount?: number;
+  items?: Array<{
+    material_name?: string;
+    material_code?: string;
+    material_spec?: string;
+    material_model?: string;
+  }>;
+  item_count?: number;
+  purchase_order_code?: string | null;
+  total_quantity?: number;
 };
 
 export type OtherExpenseApplicationPullCandidate = {

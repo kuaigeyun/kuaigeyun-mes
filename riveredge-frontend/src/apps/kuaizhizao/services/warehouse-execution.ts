@@ -328,6 +328,14 @@ export const warehouseApi = {
       apiRequest(`/apps/kuaizhizao/production-pickings/${id}/confirm`, { method: 'POST', data: data ?? {} }),
     withdraw: async (id: string) =>
       apiRequest(`/apps/kuaizhizao/production-pickings/${id}/withdraw`, { method: 'POST' }),
+    submitForReview: async (id: number) =>
+      apiRequest(`/core/uni-audit/production_picking/${id}/submit`, { method: 'POST' }),
+    withdrawSubmit: async (id: number) =>
+      apiRequest(`/core/uni-audit/production_picking/${id}/withdraw`, { method: 'POST' }),
+    approve: async (id: number) =>
+      apiRequest(`/core/uni-audit/production_picking/${id}/approve`, { method: 'POST' }),
+    revokeApproval: async (id: number) =>
+      apiRequest(`/core/uni-audit/production_picking/${id}/revoke`, { method: 'POST' }),
     getPushBinding: async () =>
       apiRequest<{
         targets?: Array<{

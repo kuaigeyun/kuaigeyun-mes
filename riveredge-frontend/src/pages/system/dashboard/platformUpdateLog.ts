@@ -44,6 +44,47 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'field-permission-display-only-exclude-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.field-permission-display-only-exclude-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.field-permission-display-only-exclude-r01.description',
+  },
+  {
+    id: 'field-permission-registry-expand-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.field-permission-registry-expand-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.field-permission-registry-expand-r01.description',
+  },
+  {
+    id: 'production-picking-toolbar-audit-r01',
+    date: '2026-11-20',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.production-picking-toolbar-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-picking-toolbar-audit-r01.description',
+  },
+  {
+    id: 'other-expense-purchase-receipt-pull-detail-r01',
+    date: '2026-11-20',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-purchase-receipt-pull-detail-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-purchase-receipt-pull-detail-r01.description',
+  },
+  {
+    id: 'other-expense-purchase-receipt-excl-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-purchase-receipt-excl-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-purchase-receipt-excl-r01.description',
+  },
+  {
     id: 'outsource-process-issue-batch-serial-r01',
     date: '2026-11-20',
     type: 'improvement',

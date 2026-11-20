@@ -25,7 +25,12 @@ from core.models.role import Role
 from core.models.role_permission import RolePermission
 from core.models.user_role import UserRole
 from core.services.authorization.data_scope_resource_registry import get_resource_profile
-from core.services.authorization.menu_resource_resolver import is_generic_menu_permission_code
+from core.config.permission_action_spec import canonical_action
+from core.services.authorization.menu_resource_resolver import (
+    is_generic_menu_permission_code,
+    normalize_permission_code,
+    parse_permission_code,
+)
 from core.services.authorization.permission_registry_service import PermissionRegistryService
 from core.schemas.permission_policy import (
     DataPermissionPolicyResponse,
@@ -56,6 +61,9 @@ async def _create_policy_row(model, **values):
 
 
 class PermissionPolicyService:
+    # 角色仅授「回显」时不配置字段权限（宿主引用回显，无完整单据页）。
+    _FIELD_POLICY_SOLE_DISPLAY_ACTIONS = frozenset({"display"})
+
     DATA_SCOPE_TYPES = {
         DataScopeType.ALL,
         DataScopeType.DEPARTMENT,
@@ -213,6 +221,57 @@ class PermissionPolicyService:
             if key:
                 keys.add(cls._normalize_resource(key))
         return keys
+
+    @classmethod
+    def _granted_actions_by_resource_from_codes(
+        cls, codes: Iterable[str]
+    ) -> dict[str, set[str]]:
+        """功能权限码 → 各 app:resource 已授动作集合。"""
+        by_resource: dict[str, set[str]] = {}
+        for raw in codes:
+            code = normalize_permission_code(raw)
+            if not code or is_generic_menu_permission_code(code):
+                continue
+            parsed = parse_permission_code(code)
+            if not parsed:
+                continue
+            app, resource, action = parsed
+            if not app or not resource or not action:
+                continue
+            key = cls._normalize_resource(f"{app}:{resource}")
+            by_resource.setdefault(key, set()).add(canonical_action(action))
+        return by_resource
+
+    @classmethod
+    def _resource_keys_with_only_display_action(cls, codes: Iterable[str]) -> set[str]:
+        """已授动作仅为 display 的资源（排除字段权限配置与掩码默认范围）。"""
+        by_resource = cls._granted_actions_by_resource_from_codes(codes)
+        return {
+            key
+            for key, actions in by_resource.items()
+            if actions and actions <= cls._FIELD_POLICY_SOLE_DISPLAY_ACTIONS
+        }
+
+    @classmethod
+    async def _collect_role_display_only_field_policy_resources(
+        cls, tenant_id: int, role_uuid: str
+    ) -> set[str]:
+        from core.services.authorization.role_permission_matrix_service import (
+            RolePermissionMatrixService,
+        )
+
+        role = await Role.filter(
+            uuid=role_uuid,
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+        ).first()
+        if not role:
+            return set()
+        pool = await RolePermissionMatrixService._load_function_permission_pool(tenant_id)
+        granted_codes = await RolePermissionMatrixService._granted_function_codes_for_role(
+            tenant_id, role, pool
+        )
+        return cls._resource_keys_with_only_display_action(granted_codes)
 
     @classmethod
     async def _collect_role_granted_function_resources(
@@ -533,14 +592,13 @@ class PermissionPolicyService:
             role_uuid=role_uuid,
             deleted_at__isnull=True,
         ).order_by("resource", "field_name")
-        allowed = await cls._collect_allowed_function_resources(tenant_id=tenant_id)
-        role_resources = await cls._collect_role_granted_function_resources(
+        field_policy_resources = await cls._role_field_policy_resource_keys(
             tenant_id, role_uuid
         )
         visible_rows = [
             r
             for r in rows
-            if cls._normalize_resource(r.resource) in role_resources
+            if cls._normalize_resource(r.resource) in field_policy_resources
             and cls._is_valid_field_policy_pair(r.resource, r.field_name)
         ]
         priority = {
@@ -579,7 +637,7 @@ class PermissionPolicyService:
         }
 
         # 与「数据权限」页一致：按功能权限已授权资源生成内置字段策略，而非仅已保存的数据策略。
-        normalized_resources = sorted(await cls._role_field_policy_resource_keys(tenant_id, role_uuid))
+        normalized_resources = sorted(field_policy_resources)
 
         synthetic = cls._build_synthetic_field_policy_responses(
             role_uuid=role_uuid,
@@ -608,10 +666,17 @@ class PermissionPolicyService:
 
     @classmethod
     async def _role_field_policy_resource_keys(cls, tenant_id: int, role_uuid: str) -> set[str]:
-        """功能权限已勾选 ∩ 字段权限注册表资源（仅有敏感策略类的单据）。"""
+        """功能权限已勾选 ∩ 字段权限注册表；排除仅授回显的资源。"""
         allowed = await cls._collect_allowed_function_resources(tenant_id)
         role_resources = await cls._collect_role_granted_function_resources(tenant_id, role_uuid)
-        return role_resources & allowed & set(resources_with_field_policies())
+        display_only = await cls._collect_role_display_only_field_policy_resources(
+            tenant_id, role_uuid
+        )
+        return (
+            role_resources
+            & allowed
+            & set(resources_with_field_policies())
+        ) - display_only
 
     @classmethod
     def _build_synthetic_field_policy_responses(
@@ -743,7 +808,7 @@ class PermissionPolicyService:
         items: Iterable[FieldPermissionPolicyUpsert],
     ) -> list[FieldPermissionPolicyResponse]:
         allowed = await cls._collect_allowed_function_resources(tenant_id=tenant_id)
-        role_resources = await cls._collect_role_granted_function_resources(
+        field_policy_resources = await cls._role_field_policy_resource_keys(
             tenant_id, role_uuid
         )
         alias_map = await cls._load_tenant_field_alias_map(tenant_id=tenant_id)
@@ -756,7 +821,7 @@ class PermissionPolicyService:
             resource = cls._normalize_resource(item.resource)
             if resource not in allowed:
                 raise ValidationError(f"无效字段权限资源（非真源资源）: {item.resource}")
-            if resource not in role_resources:
+            if resource not in field_policy_resources:
                 raise ValidationError(
                     f"字段权限资源未在功能权限中勾选: {item.resource}"
                 )
@@ -1009,7 +1074,10 @@ class PermissionPolicyService:
         granted = access.granted_resource_keys()
         if ALL_RESOURCES_MARKER in granted or access.is_admin_bypass:
             return set(allowed)
-        return set(granted) & allowed
+        display_only = cls._resource_keys_with_only_display_action(
+            access.permission_codes
+        )
+        return (set(granted) & allowed) - display_only
 
     @classmethod
     def _merge_field_mask_levels(

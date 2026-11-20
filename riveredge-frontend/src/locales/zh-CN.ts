@@ -5661,6 +5661,26 @@ export default {
     '打印单据表头展示站点名',
   'pages.dashboard.updateLog.entries.print-header-site-name-r01.description':
     '各业务单据打印预览在标题上方居中显示当前站点名称（取自站点设置）；已有可视化模板在下次打印时自动补齐版式。',
+  'pages.dashboard.updateLog.entries.field-permission-display-only-exclude-r01.title':
+    '仅回显授权不再出现在字段权限',
+  'pages.dashboard.updateLog.entries.field-permission-display-only-exclude-r01.description':
+    '功能权限仅勾选「回显」的资源（如计划中心引用需求）不再生成字段策略，避免与宿主页回显用途混淆。需重启后端。',
+  'pages.dashboard.updateLog.entries.field-permission-registry-expand-r01.title':
+    '角色字段权限补全送货单等资源',
+  'pages.dashboard.updateLog.entries.field-permission-registry-expand-r01.description':
+    '字段权限仅在注册表声明的资源下生成策略。已补全送货单、发货通知、收货通知、其它出入库及常见单据资源；角色已勾选功能权限后可在字段权限配置金额与客户供应商名称。需重启后端。',
+  'pages.dashboard.updateLog.entries.production-picking-toolbar-audit-r01.title':
+    '生产领料列表补全审核功能区',
+  'pages.dashboard.updateLog.entries.production-picking-toolbar-audit-r01.description':
+    '生产领料固定列表与销售出库对齐，工具栏增加提交与审核批量菜单（提交审核、审核、撤回审核、反审核），并按单据 capabilities 门禁。需更新 Web 端并重启后端。',
+  'pages.dashboard.updateLog.entries.other-expense-purchase-receipt-pull-detail-r01.title':
+    '其他费用选入库单展示明细',
+  'pages.dashboard.updateLog.entries.other-expense-purchase-receipt-pull-detail-r01.description':
+    '新建其他费用支出关联采购入库单时，取单列表增加产品明细、采购订单与入库数量列，并支持按物料关键字搜索，便于同供应商多张入库单区分。需更新 Web 端并重启后端。',
+  'pages.dashboard.updateLog.entries.other-expense-purchase-receipt-excl-r01.title':
+    '其他费用选入库单未税金额对齐',
+  'pages.dashboard.updateLog.entries.other-expense-purchase-receipt-excl-r01.description':
+    '新建其他费用支出关联采购入库单时，列表未税金额按入库明细与采购结算同源公式汇总，避免头表未及时同步时出现 0.01 级尾差；列名改为未税金额。需重启后端。',
   'pages.dashboard.updateLog.entries.outsource-process-issue-batch-serial-r01.title':
     '工序发料支持批号与序列号',
   'pages.dashboard.updateLog.entries.outsource-process-issue-batch-serial-r01.description':
@@ -8081,13 +8101,15 @@ export default {
   'app.kuaicaiwu.otherExpense.selectSupplierFirst': '请先选择供应商',
   'app.kuaicaiwu.otherExpense.selectPurchaseReceiptRequired': '请至少选择一张采购入库单',
   'app.kuaicaiwu.otherExpense.loadPurchaseReceiptFailed': '加载采购入库单失败',
-  'app.kuaicaiwu.otherExpense.pull.searchPlaceholder': '搜索入库单号/供应商',
+  'app.kuaicaiwu.otherExpense.pull.searchPlaceholder': '搜索入库单号/采购订单/物料',
   'app.kuaicaiwu.otherExpense.pullApplication.searchPlaceholder': '搜索申请单号或往来对象',
   'app.kuaicaiwu.otherExpense.pull.col.receiptCode': '入库单号',
   'app.kuaicaiwu.otherExpense.pull.col.supplier': '供应商',
+  'app.kuaicaiwu.otherExpense.pull.col.purchaseOrderCode': '采购订单',
+  'app.kuaicaiwu.otherExpense.pull.col.totalQuantity': '入库数量',
   'app.kuaicaiwu.otherExpense.pull.col.status': '状态',
   'app.kuaicaiwu.otherExpense.pull.col.date': '业务日期',
-  'app.kuaicaiwu.otherExpense.pull.col.amount': '金额',
+  'app.kuaicaiwu.otherExpense.pull.col.amount': '未税金额',
   'app.kuaicaiwu.otherExpense.counterparty.none': '无',
   'app.kuaicaiwu.otherExpense.counterparty.customer': '客户',
   'app.kuaicaiwu.otherExpense.counterparty.supplier': '供应商',
@@ -20934,6 +20956,8 @@ export default {
   'app.kuaizhizao.warehouseOutbound.toolbar.submitReviewNotAllowed': '所选销售出库单不能提交审核',
   'app.kuaizhizao.warehouseOutbound.toolbar.withdrawReview': '撤回审核',
   'app.kuaizhizao.warehouseOutbound.toolbar.revoke': '反审核',
+  'app.kuaizhizao.warehouseOutbound.picking.toolbar.submitReviewNotAllowed':
+    '所选生产领料单不能提交审核',
   'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.confirm.not_audited': '采购入库单须审核通过后才能确认入库',
   'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.submit.not_draft': '仅草稿或已驳回可提交',
   'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.submit.no_items': '采购入库单无明细，无法提交',
