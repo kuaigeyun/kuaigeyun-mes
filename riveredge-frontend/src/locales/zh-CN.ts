@@ -2631,6 +2631,14 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.sales-invoice-pull-partner-statement-selectedids-r01.title':
+    '修复从往来对账单创建销售发票报错',
+  'pages.dashboard.updateLog.entries.sales-invoice-pull-partner-statement-selectedids-r01.description':
+    '销售发票从往来对账单取单确认时误用未定义变量，导致操作失败；已改为传入已选对账单编号。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-outsource-process-invoice-pull-r01.title':
+    '往来对账单支持工序委外收货开采购发票',
+  'pages.dashboard.updateLog.entries.partner-statement-outsource-process-invoice-pull-r01.description':
+    '从往来对账单创建采购发票时，按发票立账的对账单可识别工序委外收货批次，与采购入库一样支持取单与可开票余量校验。需重启后端并更新 Web 端。',
   'pages.dashboard.updateLog.entries.partner-statement-withdraw-before-submit-review-r01.title':
     '往来对账单撤回按钮顺序与图标',
   'pages.dashboard.updateLog.entries.partner-statement-withdraw-before-submit-review-r01.description':
@@ -2659,6 +2667,10 @@ export default {
     '销售订单转工单取单按行展示已转数量',
   'pages.dashboard.updateLog.entries.wo-pull-from-so-line-occupancy-r01.description':
     '从销售订单创建工单时，已转单数量按销售订单明细行汇总工单占用，不再把采购占用摊到工单列；未取满的行分批取单时仍能看见且余量按行扣减。需重启后端生效。',
+  'pages.dashboard.updateLog.entries.purchase-order-receipt-progress-sync-r01.title':
+    '采购订单收货进度与已入库对齐',
+  'pages.dashboard.updateLog.entries.purchase-order-receipt-progress-sync-r01.description':
+    '采购入库已确认但订单收货进度仍显示 0 时，按已入库单及明细链回写；入库明细未带订单行时按订单与物料归集。列表收货进度与已入库数量对齐展示。需重启后端。',
   'pages.dashboard.updateLog.entries.partner-statement-by-invoice-review-first-r01.title':
     '根据发票立账先完成对账审核',
   'pages.dashboard.updateLog.entries.partner-statement-by-invoice-review-first-r01.description':
@@ -27488,6 +27500,8 @@ export default {
   'app.kuaicaiwu.partnerStatement.detail.pushNeedReviewApproved': '须先审核通过对账单后再下推付款或开票',
   'app.kuaicaiwu.partnerStatement.detail.pushSelectPayable': '对账单中无可用的应付单行',
   'app.kuaicaiwu.partnerStatement.detail.pushSelectPurchaseReceipt': '对账单中无可用的采购入库行',
+  'app.kuaicaiwu.partnerStatement.detail.pushSelectInvoiceSource':
+    '对账单中无可用于开票的采购入库或工序委外收货行',
   'app.kuaicaiwu.partnerStatement.detail.pushSelectReceivable': '对账单中无可用的应收单行',
   'app.kuaicaiwu.partnerStatement.detail.paymentApplicationCreated': '已生成付款申请 {{code}}',
   'app.kuaicaiwu.partnerStatement.detail.paymentApplicationFailed': '生成付款申请失败',

@@ -11284,11 +11284,19 @@ const WorkOrdersPage: React.FC = () => {
             render: (v: number | undefined) => formatQuantity(Number(v ?? 0)),
           },
           {
-            title: t('app.kuaizhizao.purchaseOrder.pull.col.convertedQty'),
-            dataIndex: 'pushed_quantity',
+            title: t('app.kuaizhizao.workOrder.pull.colPushedWorkOrderQty'),
+            dataIndex: 'pushed_work_order_quantity',
             width: 112,
             align: 'right' as const,
-            render: formatQuantity,
+            render: (v: number | undefined, record: PullSalesOrderCandidate) =>
+              formatQuantity(Number(v ?? record.pushed_quantity ?? 0)),
+          },
+          {
+            title: t('app.kuaizhizao.workOrder.pull.colPushedPurchaseQty'),
+            dataIndex: 'pushed_purchase_quantity',
+            width: 112,
+            align: 'right' as const,
+            render: (v: number | undefined) => formatQuantity(Number(v ?? 0)),
           },
           {
             title: t('app.kuaizhizao.salesOrder.deliveryDate'),

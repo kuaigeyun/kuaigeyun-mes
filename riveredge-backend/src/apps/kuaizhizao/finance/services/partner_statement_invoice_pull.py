@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Dict, List, Literal, Optional, Sequence, Set, Tuple
 
@@ -27,6 +27,13 @@ _PARTNER_STMT_INVOICE_PULL_STATUSES = frozenset({"Confirmed", "Sent", "LedgerPos
 
 InvoicePullSide = Literal["sales", "purchase"]
 
+SUPPLIER_BY_INVOICE_STATEMENT_DOC_TYPES = ("采购入库", "工序委外收货")
+
+STATEMENT_DOC_TYPE_TO_PULL_SOURCE_TYPE: Dict[str, str] = {
+    "采购入库": "purchase_receipt",
+    "工序委外收货": "outsource_order_receipt",
+}
+
 
 @dataclass(frozen=True)
 class PartnerStatementInvoicePullSnapshot:
@@ -34,6 +41,8 @@ class PartnerStatementInvoicePullSnapshot:
     doc_type: str
     source_type: str
     source_ids: List[int]
+    purchase_receipt_ids: List[int] = field(default_factory=list)
+    outsource_order_receipt_ids: List[int] = field(default_factory=list)
 
 
 def normalize_ledger_posting_mode(mode: Optional[str]) -> str:
@@ -140,6 +149,13 @@ def resolve_statement_amount_basis(transaction_details: Any) -> str:
     return basis if basis in ("tax_inclusive", "tax_exclusive") else "tax_inclusive"
 
 
+def sum_supplier_by_invoice_statement_period(transaction_details: Any) -> Decimal:
+    total = Decimal("0")
+    for doc_type in SUPPLIER_BY_INVOICE_STATEMENT_DOC_TYPES:
+        total += sum_statement_invoice_period_amount(transaction_details, doc_type)
+    return total
+
+
 def resolve_statement_invoice_source_ids(
     *,
     partner_type: str,
@@ -147,15 +163,53 @@ def resolve_statement_invoice_source_ids(
     transaction_details: Any,
 ) -> PartnerStatementInvoicePullSnapshot:
     mode = normalize_ledger_posting_mode(ledger_posting_mode)
-    doc_type = invoice_source_doc_type_for_mode(partner_type, mode)
-    source_type = invoice_source_type_for_mode(partner_type, mode)
-    source_ids = extract_statement_source_doc_ids(transaction_details, doc_type)
+    pt = str(partner_type or "").strip()
+    purchase_receipt_ids: List[int] = []
+    outsource_order_receipt_ids: List[int] = []
+    if pt == "Supplier" and mode == "by_invoice":
+        purchase_receipt_ids = extract_statement_source_doc_ids(
+            transaction_details, "采购入库"
+        )
+        outsource_order_receipt_ids = extract_statement_source_doc_ids(
+            transaction_details, "工序委外收货"
+        )
+        if purchase_receipt_ids:
+            doc_type = "采购入库"
+            source_type = "purchase_receipt"
+            source_ids = list(purchase_receipt_ids)
+        elif outsource_order_receipt_ids:
+            doc_type = "工序委外收货"
+            source_type = "outsource_order_receipt"
+            source_ids = list(outsource_order_receipt_ids)
+        else:
+            doc_type = invoice_source_doc_type_for_mode(pt, mode)
+            source_type = invoice_source_type_for_mode(pt, mode)
+            source_ids = []
+    else:
+        doc_type = invoice_source_doc_type_for_mode(pt, mode)
+        source_type = invoice_source_type_for_mode(pt, mode)
+        source_ids = extract_statement_source_doc_ids(transaction_details, doc_type)
     return PartnerStatementInvoicePullSnapshot(
         ledger_posting_mode=mode,
         doc_type=doc_type,
         source_type=source_type,
         source_ids=source_ids,
+        purchase_receipt_ids=purchase_receipt_ids,
+        outsource_order_receipt_ids=outsource_order_receipt_ids,
     )
+
+
+def statement_purchase_invoice_source_groups(
+    snapshot: PartnerStatementInvoicePullSnapshot,
+) -> List[Tuple[str, List[int]]]:
+    groups: List[Tuple[str, List[int]]] = []
+    if snapshot.purchase_receipt_ids:
+        groups.append(("purchase_receipt", list(snapshot.purchase_receipt_ids)))
+    if snapshot.outsource_order_receipt_ids:
+        groups.append(("outsource_order_receipt", list(snapshot.outsource_order_receipt_ids)))
+    if not groups and snapshot.source_ids:
+        groups.append((snapshot.source_type, list(snapshot.source_ids)))
+    return groups
 
 
 def _capability_reason_codes(side: InvoicePullSide) -> Tuple[str, str]:
@@ -229,6 +283,15 @@ async def load_source_total_amounts(
         )
         for p in rows:
             out[int(p.id)] = Decimal(str(p.total_amount or 0))
+    elif source_type == "outsource_order_receipt":
+        from apps.kuaizhizao.finance.services.purchase_invoice_pull_service import (
+            PurchaseInvoicePullService,
+        )
+
+        svc = PurchaseInvoicePullService()
+        for sid in source_ids:
+            gross = await svc.outsource_order_receipt_settlement_gross(tenant_id, int(sid))
+            out[int(sid)] = gross
     return out
 
 
@@ -262,6 +325,15 @@ async def sum_pushed_by_source_type(
         svc = PurchaseInvoicePullService()
         return await svc._sum_pushed_totals_by_source(
             tenant_id, "purchase_receipt", source_ids, code_by_id
+        )
+    if source_type == "outsource_order_receipt":
+        from apps.kuaizhizao.finance.services.purchase_invoice_pull_service import (
+            PurchaseInvoicePullService,
+        )
+
+        svc = PurchaseInvoicePullService()
+        return await svc._sum_pushed_totals_by_source(
+            tenant_id, "outsource_order_receipt", source_ids, code_by_id
         )
     if source_type == "payable":
         from apps.kuaizhizao.finance.services.purchase_invoice_pull_service import (
@@ -303,6 +375,17 @@ async def sum_source_invoice_pushable_remaining(
             gross = await purchase_receipt_settlement_gross_async(tenant_id, receipt)
             pushed = pushed_map.get(sid, Decimal("0"))
             total += max(Decimal("0"), Decimal(str(gross or 0)) - pushed)
+        return total
+    if source_type == "outsource_order_receipt":
+        from apps.kuaizhizao.finance.services.purchase_invoice_pull_service import (
+            PurchaseInvoicePullService,
+        )
+
+        svc = PurchaseInvoicePullService()
+        for sid in ids:
+            gross = await svc.outsource_order_receipt_settlement_gross(tenant_id, int(sid))
+            pushed = pushed_map.get(sid, Decimal("0"))
+            total += max(Decimal("0"), gross - pushed)
         return total
     if source_type == "sales_delivery":
         from apps.kuaizhizao.models.sales_delivery import SalesDelivery
@@ -387,6 +470,8 @@ async def resolve_budget_for_statements(
     source_ids_ordered: List[int] = []
     seen: Set[int] = set()
     source_type: Optional[str] = None
+    source_groups: List[Tuple[str, List[int]]] = []
+    group_seen: Dict[str, Set[int]] = {}
     for stmt in rows:
         if str(stmt.partner_type or "").strip() != want_side:
             continue
@@ -395,12 +480,46 @@ async def resolve_budget_for_statements(
             ledger_posting_mode=stmt.ledger_posting_mode,
             transaction_details=stmt.transaction_details,
         )
-        source_type = snapshot.source_type
+        if not source_type:
+            source_type = snapshot.source_type
+        details = stmt.transaction_details
+        if (
+            side == "purchase"
+            and snapshot.ledger_posting_mode == "by_invoice"
+            and (snapshot.purchase_receipt_ids or snapshot.outsource_order_receipt_ids)
+        ):
+            for doc_type, sid_list in (
+                ("采购入库", snapshot.purchase_receipt_ids),
+                ("工序委外收货", snapshot.outsource_order_receipt_ids),
+            ):
+                allowed_ids: Optional[Set[int]] = None
+                if restrict is not None:
+                    allowed_ids = {int(x) for x in sid_list if int(x) in restrict}
+                period += sum_statement_invoice_period_for_sources(
+                    details, doc_type, allowed_ids
+                )
+                pull_st = STATEMENT_DOC_TYPE_TO_PULL_SOURCE_TYPE.get(doc_type)
+                if not pull_st:
+                    continue
+                bucket = group_seen.setdefault(pull_st, set())
+                for sid in sid_list:
+                    sid = int(sid)
+                    if sid <= 0:
+                        continue
+                    if restrict is not None and sid not in restrict:
+                        continue
+                    if sid in seen:
+                        continue
+                    seen.add(sid)
+                    source_ids_ordered.append(sid)
+                    if sid not in bucket:
+                        bucket.add(sid)
+            continue
         allowed = {int(x) for x in snapshot.source_ids if int(x) > 0}
         if restrict is not None:
             allowed &= restrict
         period += sum_statement_invoice_period_for_sources(
-            stmt.transaction_details, snapshot.doc_type, allowed
+            details, snapshot.doc_type, allowed
         )
         for sid in snapshot.source_ids:
             sid = int(sid)
@@ -412,8 +531,29 @@ async def resolve_budget_for_statements(
                 continue
             seen.add(sid)
             source_ids_ordered.append(sid)
+            bucket = group_seen.setdefault(snapshot.source_type, set())
+            bucket.add(sid)
+    for st, id_set in group_seen.items():
+        if id_set:
+            source_groups.append((st, sorted(id_set)))
     if not source_type or not source_ids_ordered:
         raise BusinessLogicError("对账单无可用于开票的源单")
+    if len(source_groups) > 1:
+        invoiced = Decimal("0")
+        source_pushable = Decimal("0")
+        for st, ids in source_groups:
+            pushed_map = await sum_pushed_by_source_type(tenant_id, st, ids)
+            invoiced += sum((pushed_map.get(i, Decimal("0")) for i in ids), Decimal("0"))
+            source_pushable += await sum_source_invoice_pushable_remaining(
+                tenant_id, st, ids
+            )
+        invoiceable = max(Decimal("0"), period - invoiced)
+        return PartnerStatementInvoiceBudget(
+            period_amount=period,
+            source_pushable=source_pushable,
+            invoiced=invoiced,
+            invoiceable=invoiceable,
+        )
     return await resolve_partner_statement_invoice_budget(
         tenant_id,
         side=side,
@@ -567,7 +707,11 @@ async def compute_statement_invoice_pull_metrics(
     source_ids: List[int],
     source_type: str,
     statement_period_amount: Optional[Decimal] = None,
+    snapshot: Optional[PartnerStatementInvoicePullSnapshot] = None,
 ) -> Tuple[float, float, bool, Optional[str]]:
+    groups = statement_purchase_invoice_source_groups(snapshot) if snapshot else []
+    if not groups:
+        groups = [(source_type, source_ids)] if source_ids else []
     period = statement_period_amount
     if period is None:
         amount_map = await load_source_total_amounts(tenant_id, source_type, source_ids)
@@ -575,12 +719,30 @@ async def compute_statement_invoice_pull_metrics(
             (amount_map.get(sid, Decimal("0")) for sid in source_ids),
             Decimal("0"),
         )
+    if len(groups) > 1 or (
+        groups
+        and snapshot
+        and side == "purchase"
+        and snapshot.ledger_posting_mode == "by_invoice"
+        and (snapshot.purchase_receipt_ids and snapshot.outsource_order_receipt_ids)
+    ):
+        invoiced = Decimal("0")
+        for st, ids in groups:
+            pushed_map = await sum_pushed_by_source_type(tenant_id, st, ids)
+            invoiced += sum((pushed_map.get(i, Decimal("0")) for i in ids), Decimal("0"))
+        invoiceable = max(Decimal("0"), Decimal(str(period or 0)) - invoiced)
+        all_ids = [i for _, id_list in groups for i in id_list]
+        remaining = float(invoiceable)
+        allowed, reason = derive_pull_capability(
+            side=side, source_ids=all_ids, remaining=remaining
+        )
+        return float(invoiced), remaining, allowed, reason
     budget = await resolve_partner_statement_invoice_budget(
         tenant_id,
         side=side,
         source_type=source_type,
         source_ids=source_ids,
-        statement_period_amount=period,
+        statement_period_amount=Decimal(str(period or 0)),
     )
     remaining = float(budget.invoiceable)
     allowed, reason = derive_pull_capability(
@@ -600,9 +762,6 @@ async def _covered_source_ids_from_statements(
         return set()
     from apps.kuaizhizao.finance.models.partner_statement import PartnerStatement
 
-    expected_source_type = (
-        "purchase_receipt" if side == "purchase" else "sales_delivery"
-    )
     covered: Set[int] = set()
     rows = await PartnerStatement.filter(
         tenant_id=tenant_id,
@@ -623,6 +782,16 @@ async def _covered_source_ids_from_statements(
             ledger_posting_mode=mode,
             transaction_details=stmt.transaction_details,
         )
+        if side == "purchase":
+            covered.update(int(x) for x in snapshot.purchase_receipt_ids if int(x) > 0)
+            covered.update(
+                int(x) for x in snapshot.outsource_order_receipt_ids if int(x) > 0
+            )
+            if not snapshot.purchase_receipt_ids and not snapshot.outsource_order_receipt_ids:
+                if snapshot.source_type in ("purchase_receipt", "outsource_order_receipt"):
+                    covered.update(int(x) for x in snapshot.source_ids if int(x) > 0)
+            continue
+        expected_source_type = "sales_delivery"
         if snapshot.source_type != expected_source_type:
             continue
         covered.update(int(x) for x in snapshot.source_ids if int(x) > 0)
@@ -664,8 +833,9 @@ def snapshot_ids_for_api(
     payload: Dict[str, List[int]] = {
         "delivery_ids": [],
         "receivable_ids": [],
-        "receipt_ids": [],
+        "receipt_ids": list(snapshot.purchase_receipt_ids or []),
         "payable_ids": [],
+        "outsource_order_receipt_ids": list(snapshot.outsource_order_receipt_ids or []),
     }
     st = snapshot.source_type
     ids = list(snapshot.source_ids)
@@ -674,7 +844,11 @@ def snapshot_ids_for_api(
     elif st == "receivable":
         payload["receivable_ids"] = ids
     elif st == "purchase_receipt":
-        payload["receipt_ids"] = ids
+        if not payload["receipt_ids"]:
+            payload["receipt_ids"] = ids
+    elif st == "outsource_order_receipt":
+        if not payload["outsource_order_receipt_ids"]:
+            payload["outsource_order_receipt_ids"] = ids
     elif st == "payable":
         payload["payable_ids"] = ids
     return payload

@@ -200,7 +200,11 @@ async def sales_order_item_fulfillment_rows(
     *,
     target: PullTarget,
 ) -> Dict[int, Dict[str, float]]:
-    """sales_order_item.id -> {quantity, analyzed_quantity, transferred_quantity, remaining_quantity}."""
+    """sales_order_item.id -> 占用行。
+
+    工单/采购互相扣减共享余量；``pushed_work_order_quantity`` /
+    ``pushed_purchase_quantity`` 分开展示，``transferred_quantity`` 为二者合计。
+    """
     if not items_by_order:
         return {}
 
@@ -240,8 +244,10 @@ async def sales_order_item_fulfillment_rows(
                     remaining = Decimal("0")
                 out[lid] = {
                     "quantity": float(qty),
-                    "pushed_quantity": float(wo),
-                    "transferred_quantity": float(wo),
+                    "pushed_work_order_quantity": float(wo),
+                    "pushed_purchase_quantity": float(purchase),
+                    "pushed_quantity": float(fulfilled),
+                    "transferred_quantity": float(fulfilled),
                     "analyzed_quantity": float(analyzed),
                     "remaining_quantity": float(remaining),
                 }
@@ -251,6 +257,8 @@ async def sales_order_item_fulfillment_rows(
                     remaining = Decimal("0")
                 out[lid] = {
                     "quantity": float(qty),
+                    "pushed_work_order_quantity": float(wo),
+                    "pushed_purchase_quantity": float(purchase),
                     "analyzed_quantity": float(analyzed),
                     "transferred_quantity": float(fulfilled),
                     "remaining_quantity": float(remaining),

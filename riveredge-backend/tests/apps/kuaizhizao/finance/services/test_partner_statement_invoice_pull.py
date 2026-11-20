@@ -52,6 +52,23 @@ def test_extract_statement_lines_filters():
     assert extract_statement_source_doc_ids(details, "应付单") == [12]
 
 
+def test_resolve_and_snapshot_ids_supplier_by_invoice_outsource_only():
+    snap = resolve_statement_invoice_source_ids(
+        partner_type="Supplier",
+        ledger_posting_mode="by_invoice",
+        transaction_details={
+            "lines": [
+                {"doc_type": "工序委外收货", "doc_id": 88, "tree_level": 0, "statement_amount": 1200},
+            ]
+        },
+    )
+    assert snap.source_type == "outsource_order_receipt"
+    assert snap.outsource_order_receipt_ids == [88]
+    api = snapshot_ids_for_api(snap)
+    assert api["outsource_order_receipt_ids"] == [88]
+    assert api["receipt_ids"] == []
+
+
 def test_resolve_and_snapshot_ids_supplier_by_invoice():
     snap = resolve_statement_invoice_source_ids(
         partner_type="Supplier",

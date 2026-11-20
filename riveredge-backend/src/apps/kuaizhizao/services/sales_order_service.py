@@ -7051,6 +7051,8 @@ class SalesOrderService:
                 order_date = getattr(order, "order_date", None)
                 document_date = str(order_date)[:10] if order_date else None
                 transferred = float(frow.get("transferred_quantity") or 0)
+                pushed_wo = float(frow.get("pushed_work_order_quantity") or 0)
+                pushed_purchase = float(frow.get("pushed_purchase_quantity") or 0)
                 lines.append(
                     {
                         "id": lid,
@@ -7069,6 +7071,8 @@ class SalesOrderService:
                         "suggested_quantity": float(qty),
                         "transferred_quantity": transferred,
                         "pushed_quantity": transferred,
+                        "pushed_work_order_quantity": pushed_wo,
+                        "pushed_purchase_quantity": pushed_purchase,
                         "remaining_quantity": remain,
                         "document_date": document_date,
                         "order_date": document_date,

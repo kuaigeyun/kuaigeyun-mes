@@ -142,7 +142,7 @@ const TAX_RATE_OPTIONS = [
   { label: '0%', value: 0 },
 ];
 
-type PullPreviewKind = 'purchase_order' | 'purchase_receipt' | 'payable';
+type PullPreviewKind = 'purchase_order' | 'purchase_receipt' | 'payable' | 'outsource_order_receipt';
 
 function resolvePullPreviewInvoiceCap(data: PurchaseInvoicePullPreview | null | undefined): number {
   if (!data) return 0;
@@ -596,7 +596,7 @@ const PurchaseInvoiceList: React.FC = () => {
       const sourceLabel =
         kind === 'purchase_order'
           ? pullFromPurchaseOrderAction.sourceLabel
-          : kind === 'purchase_receipt'
+          : kind === 'purchase_receipt' || kind === 'outsource_order_receipt'
             ? pullFromPurchaseReceiptAction.sourceLabel
             : pullFromPayableAction.sourceLabel;
       showPullFlowNotice('warning', t(`${P}.selectSource`, { label: sourceLabel }));
@@ -625,9 +625,19 @@ const PurchaseInvoiceList: React.FC = () => {
                   sourceIds,
                   pullPartnerStatementIdsRef.current,
                 )
-            : sourceIds.length === 1
-              ? await purchaseInvoiceService.previewPullFromPayable(sourceIds[0])
-              : await purchaseInvoiceService.previewPullFromPayables(sourceIds);
+            : kind === 'outsource_order_receipt'
+              ? sourceIds.length === 1
+                ? await purchaseInvoiceService.previewPullFromOutsourceOrderReceipt(
+                    sourceIds[0],
+                    pullPartnerStatementIdsRef.current,
+                  )
+                : await purchaseInvoiceService.previewPullFromOutsourceOrderReceipts(
+                    sourceIds,
+                    pullPartnerStatementIdsRef.current,
+                  )
+              : sourceIds.length === 1
+                ? await purchaseInvoiceService.previewPullFromPayable(sourceIds[0])
+                : await purchaseInvoiceService.previewPullFromPayables(sourceIds);
       if (data.has_blocking_issues) {
         const blockedText =
           purchaseInvoiceCapabilityReasonMessage(data.blocking_reason, t)
@@ -944,18 +954,76 @@ const PurchaseInvoiceList: React.FC = () => {
             ),
           ),
         );
-        if (!receiptIds.length) {
-          messageApi.warning(t('app.kuaicaiwu.partnerStatement.detail.pushSelectPurchaseReceipt'));
+        const outsourceReceiptIds = Array.from(
+          new Set(
+            selected.flatMap((row) =>
+              (row.outsource_order_receipt_ids || [])
+                .map((id) => Number(id))
+                .filter((id) => id > 0),
+            ),
+          ),
+        );
+        if (!receiptIds.length && !outsourceReceiptIds.length) {
+          messageApi.warning(t('app.kuaicaiwu.partnerStatement.detail.pushSelectInvoiceSource'));
           return;
         }
-        await openPullPreview('purchase_receipt', receiptIds, {
+        const partnerStatementCodes = selected
+          .map((row) => String(row.statement_code || row.doc_code || '').trim())
+          .filter(Boolean);
+        const openOpts = {
           closeSourceModal: () => pullFromPartnerStatementCloseRef.current?.(),
           reopenSourceModal: () => pullFromPartnerStatementOpenRef.current?.(),
           partnerStatementIds: selectedIds,
-          partnerStatementCodes: selected.map((row) =>
-            String(row.statement_code || row.doc_code || '').trim(),
-          ).filter(Boolean),
-        });
+          partnerStatementCodes,
+        };
+        if (receiptIds.length && outsourceReceiptIds.length) {
+          setPullPreviewKind('purchase_receipt');
+          setPullPreviewOpen(false);
+          setPullPreviewLoading(true);
+          setPullPreviewData(null);
+          const allIds = [...receiptIds, ...outsourceReceiptIds];
+          setPullPreviewSourceIds(allIds);
+          pullPartnerStatementIdsRef.current = [...selectedIds];
+          pullPartnerStatementCodesRef.current = partnerStatementCodes;
+          const hideLoading = messageApi.loading(t(`${P}.pullPreviewLoading`), 0);
+          try {
+            const data = await purchaseInvoiceService.previewPullFromPartnerStatementSupplierSources({
+              receiptIds,
+              outsourceOrderReceiptIds: outsourceReceiptIds,
+              partnerStatementIds: selectedIds,
+            });
+            if (data.has_blocking_issues) {
+              const blockedText =
+                purchaseInvoiceCapabilityReasonMessage(data.blocking_reason, t)
+                || (data.summary ? String(data.summary) : '')
+                || t(`${P}.pullPreviewBlocked`);
+              showPullFlowNotice('warning', blockedText, t(`${P}.pullPreviewBlocked`));
+              resetPullPreview();
+              return;
+            }
+            const maxPush = resolvePullPreviewInvoiceCap(data);
+            if (maxPush <= 0) {
+              showPullFlowNotice('warning', t(`${P}.pullNoInvoiceableAmount`));
+              resetPullPreview();
+              return;
+            }
+            openOpts.closeSourceModal?.();
+            setPullPreviewData(data);
+            setPullPreviewOpen(true);
+          } catch (e: unknown) {
+            showPullFlowNotice('error', resolveApiErrorMessage(e, t(`${P}.loadSourceFailed`)));
+            resetPullPreview();
+          } finally {
+            hideLoading();
+            setPullPreviewLoading(false);
+          }
+          return;
+        }
+        if (outsourceReceiptIds.length) {
+          await openPullPreview('outsource_order_receipt', outsourceReceiptIds, openOpts);
+          return;
+        }
+        await openPullPreview('purchase_receipt', receiptIds, openOpts);
         return;
       }
       const payableIds = Array.from(
@@ -1051,13 +1119,13 @@ const PurchaseInvoiceList: React.FC = () => {
     const sourceLabel =
       pullPreviewKind === 'purchase_order'
         ? pullFromPurchaseOrderAction.sourceLabel
-        : pullPreviewKind === 'purchase_receipt'
+        : pullPreviewKind === 'purchase_receipt' || pullPreviewKind === 'outsource_order_receipt'
           ? pullFromPurchaseReceiptAction.sourceLabel
           : pullFromPayableAction.sourceLabel;
     const targetLabel =
       pullPreviewKind === 'purchase_order'
         ? pullFromPurchaseOrderAction.targetLabel
-        : pullPreviewKind === 'purchase_receipt'
+        : pullPreviewKind === 'purchase_receipt' || pullPreviewKind === 'outsource_order_receipt'
           ? pullFromPurchaseReceiptAction.targetLabel
           : pullFromPayableAction.targetLabel;
     const wantPayment =
@@ -1101,7 +1169,8 @@ const PurchaseInvoiceList: React.FC = () => {
         source_ids:
           (pullPreviewKind === 'payable'
             || pullPreviewKind === 'purchase_receipt'
-            || pullPreviewKind === 'purchase_order')
+            || pullPreviewKind === 'purchase_order'
+            || pullPreviewKind === 'outsource_order_receipt')
           && pullPreviewSourceIds.length > 1
             ? pullPreviewSourceIds
             : undefined,

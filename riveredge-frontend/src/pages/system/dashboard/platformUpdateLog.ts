@@ -44,6 +44,33 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sales-invoice-pull-partner-statement-selectedids-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.sales-invoice-pull-partner-statement-selectedids-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-invoice-pull-partner-statement-selectedids-r01.description',
+  },
+  {
+    id: 'partner-statement-outsource-process-invoice-pull-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-outsource-process-invoice-pull-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-outsource-process-invoice-pull-r01.description',
+  },
+  {
+    id: 'purchase-order-receipt-progress-sync-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-order-receipt-progress-sync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-receipt-progress-sync-r01.description',
+  },
+  {
     id: 'partner-statement-by-invoice-review-first-r01',
     date: '2026-11-20',
     type: 'fix',

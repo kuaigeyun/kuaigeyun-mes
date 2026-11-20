@@ -713,7 +713,7 @@ const SalesInvoicesPage: React.FC = () => {
         await openPullPreview('sales_delivery', deliveryIds, {
           closeSourceModal: () => pullFromPartnerStatementCloseRef.current?.(),
           reopenSourceModal: () => pullFromPartnerStatementOpenRef.current?.(),
-          partnerStatementIds: selectedIds,
+          partnerStatementIds: sourceIds,
           partnerStatementCodes: selected.map((row) =>
             String(row.statement_code || row.doc_code || '').trim(),
           ).filter(Boolean),
@@ -734,7 +734,7 @@ const SalesInvoicesPage: React.FC = () => {
       await openPullPreview('receivable', receivableIds, {
         closeSourceModal: () => pullFromPartnerStatementCloseRef.current?.(),
         reopenSourceModal: () => pullFromPartnerStatementOpenRef.current?.(),
-        partnerStatementIds: selectedIds,
+        partnerStatementIds: sourceIds,
         partnerStatementCodes: selected.map((row) =>
           String(row.statement_code || row.doc_code || '').trim(),
         ).filter(Boolean),

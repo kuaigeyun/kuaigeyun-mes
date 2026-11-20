@@ -668,6 +668,8 @@ export type PurchaseOrderSalesOrderPullLine = {
   unit?: string;
   suggested_quantity?: number;
   pushed_quantity?: number;
+  pushed_work_order_quantity?: number;
+  pushed_purchase_quantity?: number;
   remaining_quantity?: number;
   supplier_id?: number | null;
   supplier_name?: string | null;

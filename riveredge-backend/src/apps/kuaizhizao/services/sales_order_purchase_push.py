@@ -191,11 +191,56 @@ async def batch_pushed_purchase_qty_by_material(
     return result
 
 
+def merge_exact_and_material_purchase_occupancy(
+    items_by_order: Dict[int, List[Any]],
+    exact_occupied: Dict[int, Decimal],
+    material_by_order: Dict[int, Dict[int, Decimal]],
+) -> Dict[int, Decimal]:
+    """行精确占用 + 物料池余量 FIFO 摊到销售明细（不超行订单量）。"""
+    occupied: Dict[int, Decimal] = {
+        int(lid): Decimal(str(qty or 0)) for lid, qty in (exact_occupied or {}).items()
+    }
+    for oid, order_items in items_by_order.items():
+        order_id = int(oid)
+        pool = dict(material_by_order.get(order_id) or {})
+        for it in order_items or []:
+            lid = int(getattr(it, "id", 0) or 0)
+            mid = int(getattr(it, "material_id", 0) or 0)
+            already = occupied.get(lid, Decimal("0"))
+            if lid <= 0 or mid <= 0 or already <= 0:
+                continue
+            pool[mid] = max(Decimal("0"), pool.get(mid, Decimal("0")) - already)
+        for it in sorted(order_items or [], key=lambda row: int(getattr(row, "id", 0) or 0)):
+            lid = int(getattr(it, "id", 0) or 0)
+            mid = int(getattr(it, "material_id", 0) or 0)
+            line_qty = Decimal(str(getattr(it, "order_quantity", 0) or 0))
+            if lid <= 0 or mid <= 0 or line_qty <= 0:
+                continue
+            already = occupied.get(lid, Decimal("0"))
+            room = line_qty - already
+            if room <= 0:
+                continue
+            avail = pool.get(mid, Decimal("0"))
+            if avail <= 0:
+                continue
+            take = min(room, avail)
+            occupied[lid] = already + take
+            pool[mid] = avail - take
+    return occupied
+
+
 async def batch_pushed_purchase_qty_by_sales_order_item(
     tenant_id: int,
     items_by_order: Dict[int, List[Any]],
 ) -> Dict[int, Decimal]:
-    """sales_order_item.id → 已下推采购占用（主数量，含草稿；删除的采购订单不计）。"""
+    """sales_order_item.id → 已下推采购占用（主数量，含草稿；删除的采购订单不计）。
+
+    优先认采购订单行 ``source_id=销售明细 id``；其余按物料池（PR+PO 头/关联/行）
+    与工单相同的行序 FIFO 摊到明细，避免只挂钩单头的采购漏计到行。
+    """
+    if not items_by_order:
+        return {}
+
     item_ids: List[int] = []
     for items in items_by_order.values():
         for it in items or []:
@@ -207,34 +252,40 @@ async def batch_pushed_purchase_qty_by_sales_order_item(
 
     from apps.kuaizhizao.models.purchase_order import PurchaseOrder, PurchaseOrderItem
 
+    exact_occupied: Dict[int, Decimal] = {}
     pois = await PurchaseOrderItem.filter(
         tenant_id=tenant_id,
         source_id__in=item_ids,
         deleted_at__isnull=True,
     ).all()
-    if not pois:
-        return {}
-    order_ids = {int(pi.order_id) for pi in pois if pi.order_id}
-    live_order_ids = set(
-        await PurchaseOrder.filter(
-            tenant_id=tenant_id,
-            id__in=list(order_ids),
-            deleted_at__isnull=True,
-        ).values_list("id", flat=True)
-    )
-    occupied: Dict[int, Decimal] = {}
-    for pi in pois:
-        if int(pi.order_id or 0) not in live_order_ids:
-            continue
-        if not _is_sales_order_source(pi.source_type):
-            continue
-        sid = int(pi.source_id or 0)
-        if sid <= 0:
-            continue
-        occupied[sid] = occupied.get(sid, Decimal("0")) + Decimal(
-            str(pi.ordered_quantity or 0)
+    if pois:
+        order_ids = {int(pi.order_id) for pi in pois if pi.order_id}
+        live_order_ids = set(
+            await PurchaseOrder.filter(
+                tenant_id=tenant_id,
+                id__in=list(order_ids),
+                deleted_at__isnull=True,
+            ).values_list("id", flat=True)
         )
-    return occupied
+        for pi in pois:
+            if int(pi.order_id or 0) not in live_order_ids:
+                continue
+            if not _is_sales_order_source(pi.source_type):
+                continue
+            sid = int(pi.source_id or 0)
+            if sid <= 0 or sid not in set(item_ids):
+                continue
+            qty = Decimal(str(pi.ordered_quantity or 0))
+            if qty <= 0:
+                continue
+            exact_occupied[sid] = exact_occupied.get(sid, Decimal("0")) + qty
+
+    material_by_order = await batch_pushed_purchase_qty_by_material(
+        tenant_id, list(items_by_order.keys())
+    )
+    return merge_exact_and_material_purchase_occupancy(
+        items_by_order, exact_occupied, material_by_order
+    )
 
 
 def material_is_buy_eligible(material: Any) -> bool:
@@ -475,8 +526,10 @@ async def collect_sales_order_buy_push_lines(
     fulfill_by_material = fulfill_map.get(sales_order_id) or {}
     pushed_map = await batch_pushed_purchase_qty_by_material(tenant_id, [sales_order_id])
     pushed_by_material = pushed_map.get(sales_order_id) or {}
-    pushed_by_item = await batch_pushed_purchase_qty_by_sales_order_item(
-        tenant_id, {sales_order_id: items}
+    items_map = {sales_order_id: items}
+    pushed_by_item, wo_by_item = await asyncio.gather(
+        batch_pushed_purchase_qty_by_sales_order_item(tenant_id, items_map),
+        batch_pushed_work_order_qty_by_sales_order_item(tenant_id, items_map),
     )
 
     remaining_cursor: Dict[int, Decimal] = {
@@ -494,8 +547,10 @@ async def collect_sales_order_buy_push_lines(
         qty = Decimal(str(getattr(it, "order_quantity", 0) or 0))
         if qty <= 0:
             continue
-        item_pushed = pushed_by_item.get(item_id, Decimal("0"))
-        line_rem = max(Decimal("0"), qty - item_pushed)
+        item_purchase = pushed_by_item.get(item_id, Decimal("0"))
+        item_wo = wo_by_item.get(item_id, Decimal("0"))
+        item_fulfilled = item_purchase + item_wo
+        line_rem = max(Decimal("0"), qty - item_fulfilled)
         material_rem = remaining_cursor.get(mid, Decimal("0"))
         max_qty = min(line_rem, material_rem) if line_rem > 0 and material_rem > 0 else Decimal("0")
         if selected_quantities and item_id in selected_quantities:
@@ -561,7 +616,9 @@ async def collect_sales_order_buy_push_lines(
                     default="件",
                 ),
                 "quantity": qty,
-                "pushed_quantity": item_pushed,
+                "pushed_quantity": item_fulfilled,
+                "pushed_work_order_quantity": item_wo,
+                "pushed_purchase_quantity": item_purchase,
                 "max_push_quantity": max_qty,
                 "required_date": getattr(it, "delivery_date", None),
                 "supplier_id": int(supplier_id) if supplier_id else None,
@@ -1144,10 +1201,13 @@ async def list_purchase_order_sales_order_pull_lines(
     for it in items:
         items_by_order.setdefault(int(it.sales_order_id), []).append(it)
 
-    material_by_id, fulfill_by_order, pushed_by_item = await asyncio.gather(
-        _load_materials_for_items(tenant_id, items_by_order),
-        batch_remaining_fulfillable_qty_by_material(tenant_id, items_by_order),
-        batch_pushed_purchase_qty_by_sales_order_item(tenant_id, items_by_order),
+    material_by_id, fulfill_by_order, pushed_purchase_by_item, pushed_wo_by_item = (
+        await asyncio.gather(
+            _load_materials_for_items(tenant_id, items_by_order),
+            batch_remaining_fulfillable_qty_by_material(tenant_id, items_by_order),
+            batch_pushed_purchase_qty_by_sales_order_item(tenant_id, items_by_order),
+            batch_pushed_work_order_qty_by_sales_order_item(tenant_id, items_by_order),
+        )
     )
     buy_ids = {
         mid for mid, m in material_by_id.items() if material_is_buy_eligible(m)
@@ -1175,8 +1235,10 @@ async def list_purchase_order_sales_order_pull_lines(
             qty_dec = Decimal(str(it.order_quantity or 0))
             if qty_dec <= 0:
                 continue
-            item_pushed = pushed_by_item.get(item_id, Decimal("0"))
-            line_rem = max(Decimal("0"), qty_dec - item_pushed)
+            item_purchase = pushed_purchase_by_item.get(item_id, Decimal("0"))
+            item_wo = pushed_wo_by_item.get(item_id, Decimal("0"))
+            item_fulfilled = item_purchase + item_wo
+            line_rem = max(Decimal("0"), qty_dec - item_fulfilled)
             if pullable_only and line_rem <= 0:
                 continue
             material_rem = remaining_cursor.get(mid, Decimal("0"))
@@ -1201,7 +1263,7 @@ async def list_purchase_order_sales_order_pull_lines(
                     continue
             qty = float(qty_dec)
             remaining = float(max_qty)
-            _, pushed, _ = build_partial_push_qty_triplet(qty_dec, item_pushed)
+            _, pushed, _ = build_partial_push_qty_triplet(qty_dec, item_fulfilled)
             material = material_by_id.get(mid)
             supplier_id = resolve_default_supplier_id_from_material(material)
             supplier_name = resolve_default_supplier_name_from_material(material) or ""
@@ -1224,6 +1286,8 @@ async def list_purchase_order_sales_order_pull_lines(
                 "unit": it.material_unit or "件",
                 "supplier_id": int(supplier_id) if supplier_id else None,
                 "supplier_name": str(supplier_name or "") or None,
+                "pushed_work_order_quantity": float(item_wo),
+                "pushed_purchase_quantity": float(item_purchase),
             }
             enrich_pull_line_from_source_item(
                 line,

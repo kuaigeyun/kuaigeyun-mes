@@ -904,7 +904,11 @@ export type SalesOrderWorkOrderPullLine = {
   unit?: string;
   suggested_quantity?: number;
   current_stock?: number;
+  /** 工单+采购合计占用 */
   pushed_quantity?: number;
+  transferred_quantity?: number;
+  pushed_work_order_quantity?: number;
+  pushed_purchase_quantity?: number;
   remaining_quantity?: number;
   document_date?: string | null;
   order_date?: string | null;
