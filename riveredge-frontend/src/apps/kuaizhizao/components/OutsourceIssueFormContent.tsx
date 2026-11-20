@@ -5,9 +5,11 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
+  Col,
   Divider,
   Form,
   InputNumber,
+  Row,
   Select,
   Space,
   Spin,
@@ -25,12 +27,16 @@ import type { ConfirmPreviewMaterialMeta } from '../pages/warehouse-management/i
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
+import { PAGE_SPACING } from '../../../components/layout-templates/constants';
 import { UniMaterialSelect } from '../../../components/uni-material-select';
 import { useNumericPrecisionPlaces } from '../../../hooks/useNumericPrecision';
 import { formatQuantity } from '../../../utils/format';
+import { formatDateTimeBySiteSetting } from '../../../utils/format';
 import { resolveMaterialScenarioUnit } from '../../../utils/materialScenarioUnit';
 import type { Material } from '../../master-data/types/material';
+import { resolvePrimaryDefaultWarehouseFromMaterial } from '../../master-data/utils/materialDefaultWarehouse';
 import OutboundBatchAllocationField from '../pages/warehouse-management/outbound/OutboundBatchAllocationField';
+import OutboundSerialPickerField from '../pages/warehouse-management/outbound/OutboundSerialPickerField';
 import {
   lineBatchAllocationsFromRow,
   type OutboundBatchAllocation,
@@ -53,6 +59,7 @@ export type OutsourceIssueLine = {
   locationCode?: string;
   batchNumber?: string;
   batchAllocations?: OutboundBatchAllocation[];
+  serialNumbers?: string[];
   isManual?: boolean;
 };
 
@@ -62,7 +69,134 @@ export type OutsourceIssueWorkOrderBrief = {
   productName?: string;
   product_name?: string;
   quantity?: number;
+  supplier_code?: string;
+  supplierCode?: string;
+  supplier_name?: string;
+  supplierName?: string;
+  planned_start_date?: string | null;
+  planned_end_date?: string | null;
+  plannedStartDate?: string | null;
+  plannedEndDate?: string | null;
 };
+
+function formatSupplierBrief(workOrder: OutsourceIssueWorkOrderBrief): string {
+  const code = (workOrder.supplier_code ?? workOrder.supplierCode ?? '').trim();
+  const name = (workOrder.supplier_name ?? workOrder.supplierName ?? '').trim();
+  if (code && name) return `${code} - ${name}`;
+  return name || code || '-';
+}
+
+function formatPlannedDate(value: string | null | undefined): string {
+  if (!value) return '-';
+  return formatDateTimeBySiteSetting(value);
+}
+
+type OutsourceIssueInfoCell = { key: string; label: string; value: React.ReactNode };
+
+function chunkInfoCellsTriple(cells: OutsourceIssueInfoCell[]): OutsourceIssueInfoCell[][] {
+  const rows: OutsourceIssueInfoCell[][] = [];
+  for (let i = 0; i < cells.length; i += 3) {
+    rows.push(cells.slice(i, i + 3));
+  }
+  return rows;
+}
+
+function OutsourceIssueInfoGrid({ cells }: { cells: OutsourceIssueInfoCell[] }) {
+  const rows = chunkInfoCellsTriple(cells);
+  return (
+    <>
+      {rows.map((row, rowIndex) => (
+        <Row key={row.map((c) => c.key).join('|')} gutter={16} style={rowIndex > 0 ? { marginTop: 0 } : undefined}>
+          {row.map((cell) => (
+            <Col key={cell.key} xs={24} sm={8}>
+              <Form.Item
+                label={cell.label}
+                style={{ marginBottom: rowIndex === rows.length - 1 ? 0 : 8 }}
+              >
+                <Typography.Text ellipsis={{ tooltip: true }}>{cell.value}</Typography.Text>
+              </Form.Item>
+            </Col>
+          ))}
+        </Row>
+      ))}
+    </>
+  );
+}
+
+export type OutsourceIssueWorkOrderInfoPanelProps = {
+  workOrder: OutsourceIssueWorkOrderBrief;
+  /** i18n key for section title */
+  titleKey?: string;
+  showSupplierAndPlanned?: boolean;
+};
+
+export function OutsourceIssueWorkOrderInfoPanel({
+  workOrder,
+  titleKey = 'app.kuaizhizao.outsourceWorkOrder.issueWorkOrderInfo',
+  showSupplierAndPlanned = false,
+}: OutsourceIssueWorkOrderInfoPanelProps) {
+  const { t } = useTranslation();
+  const plannedStart =
+    workOrder.planned_start_date ?? workOrder.plannedStartDate ?? null;
+  const plannedEnd = workOrder.planned_end_date ?? workOrder.plannedEndDate ?? null;
+
+  const cells: OutsourceIssueInfoCell[] = [
+    {
+      key: 'code',
+      label: t('app.kuaizhizao.warehouseOutbound.entry.outsourceCode'),
+      value: workOrder.code ?? '-',
+    },
+    ...(showSupplierAndPlanned
+      ? [
+          {
+            key: 'supplier',
+            label: t('app.kuaizhizao.outsourceOrder.fieldSupplier'),
+            value: formatSupplierBrief(workOrder),
+          } as OutsourceIssueInfoCell,
+        ]
+      : []),
+    {
+      key: 'product',
+      label: t('app.kuaizhizao.warehouseOutbound.entry.product'),
+      value: workOrder.productName || workOrder.product_name || '-',
+    },
+    {
+      key: 'quantity',
+      label: t('app.kuaizhizao.outsourceWorkOrder.outsourceQty'),
+      value: workOrder.quantity != null ? formatQuantity(workOrder.quantity) : '-',
+    },
+    ...(showSupplierAndPlanned
+      ? [
+          {
+            key: 'planned_start',
+            label: t('app.kuaizhizao.outsourceOrder.fieldPlannedStart'),
+            value: formatPlannedDate(plannedStart),
+          },
+          {
+            key: 'planned_end',
+            label: t('app.kuaizhizao.outsourceOrder.fieldPlannedEnd'),
+            value: formatPlannedDate(plannedEnd),
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <>
+      <Divider style={{ margin: `${PAGE_SPACING.BLOCK_GAP}px 0` }}>{t(titleKey)}</Divider>
+      <div
+        style={{
+          marginBottom: PAGE_SPACING.BLOCK_GAP,
+          padding: PAGE_SPACING.PADDING,
+          background: '#f5f5f5',
+          borderRadius: 4,
+        }}
+      >
+        <OutsourceIssueInfoGrid cells={cells} />
+      </div>
+    </>
+  );
+}
 
 export type OutsourceIssueWarehouseOption = {
   label: string;
@@ -88,6 +222,12 @@ interface OutsourceIssueFormContentProps {
   batchOptionsByMaterialId?: Record<number, InventoryPickOption[]>;
   batchLoadingMaterialId?: number | null;
   onEnsureBatchOptions?: (materialId: number, warehouseId: number) => void;
+  serialOptionsByMaterialId?: Record<number, InventoryPickOption[]>;
+  serialLoadingMaterialId?: number | null;
+  onEnsureSerialOptions?: (materialId: number) => void;
+  hideWorkOrderInfo?: boolean;
+  /** 工序委外发料：只录本次发料数量，不选仓库/库存/库位/批号 */
+  issueLineDetailMode?: 'warehouse' | 'quantity_only';
 }
 
 const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
@@ -106,13 +246,21 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
   batchOptionsByMaterialId,
   batchLoadingMaterialId,
   onEnsureBatchOptions,
+  serialOptionsByMaterialId,
+  serialLoadingMaterialId,
+  onEnsureSerialOptions,
+  hideWorkOrderInfo = false,
+  issueLineDetailMode = 'warehouse',
 }) => {
   const { t } = useTranslation();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerForm] = Form.useForm();
   const [batchWhId, setBatchWhId] = useState<number | undefined>();
-  const lineWarehouseEnabled = warehouseOptions !== undefined;
+  const quantityOnlyLines = issueLineDetailMode === 'quantity_only';
+  const lineWarehouseEnabled = !quantityOnlyLines && warehouseOptions !== undefined;
+  const trackingEnabled = trackingFlags != null;
+  const lineTrackingEnabled = trackingEnabled && (lineWarehouseEnabled || quantityOnlyLines);
 
   const updateLineQty = (materialId: number, issueQuantity: number) => {
     onLinesChange(
@@ -163,6 +311,12 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
     );
   };
 
+  const updateLineSerialNumbers = (materialId: number, serialNumbers: string[]) => {
+    onLinesChange(
+      lines.map((l) => (l.materialId === materialId ? { ...l, serialNumbers } : l)),
+    );
+  };
+
   const removeManualLine = (materialId: number) => {
     onLinesChange(lines.filter((l) => l.materialId !== materialId));
   };
@@ -173,6 +327,7 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
     if (lines.some((l) => l.materialId === materialId)) {
       return;
     }
+    const primaryWh = resolvePrimaryDefaultWarehouseFromMaterial(material);
     onLinesChange([
       ...lines,
       {
@@ -186,9 +341,14 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
         pendingQuantity: 0,
         availableQuantity: 0,
         issueQuantity: 0,
+        warehouseId: primaryWh?.id,
+        serialNumbers: [],
         isManual: true,
       },
     ]);
+    if (primaryWh?.id && onEnsureBatchOptions) {
+      void onEnsureBatchOptions(materialId, primaryWh.id);
+    }
     pickerForm.resetFields();
     setPickerOpen(false);
   };
@@ -229,8 +389,6 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
     }
     return Number(r.availableQuantity ?? 0);
   };
-
-  const trackingEnabled = trackingFlags != null;
 
   const columns: ColumnsType<OutsourceIssueLine> = useMemo(
     () =>
@@ -311,10 +469,12 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
             } as ColumnsType<OutsourceIssueLine>[number],
           ]
         : []),
-      ...(trackingEnabled && lineWarehouseEnabled
+      ...(lineTrackingEnabled
         ? [
-            {
-              title: t('app.kuaizhizao.warehouseOutbound.col.location'),
+            ...(lineWarehouseEnabled
+              ? [
+                  {
+                    title: t('app.kuaizhizao.warehouseOutbound.col.location'),
               key: 'location',
               width: 150,
               render: (_: unknown, r: OutsourceIssueLine) => {
@@ -338,6 +498,8 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
                 );
               },
             } as ColumnsType<OutsourceIssueLine>[number],
+                ]
+              : []),
             {
               title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
               key: 'batch',
@@ -382,34 +544,56 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
             {
               title: t('app.kuaizhizao.warehouseOutbound.col.serialNo'),
               key: 'serial',
-              width: 100,
+              width: 168,
               render: (_: unknown, r: OutsourceIssueLine) => {
                 const meta = lineMaterialMeta?.[r.materialId];
                 if (!trackingFlags || !isMaterialSerialEntryEnabled(trackingFlags, meta?.serialManaged)) {
                   return '—';
                 }
-                return '—';
+                const qty = Number(r.issueQuantity || 0);
+                const opts = serialOptionsByMaterialId?.[r.materialId] ?? [];
+                const materialLabel = [r.materialCode, r.materialName].filter(Boolean).join(' - ');
+                return (
+                  <OutboundSerialPickerField
+                    value={r.serialNumbers ?? []}
+                    onChange={(next) => updateLineSerialNumbers(r.materialId, next)}
+                    options={opts}
+                    maxCount={qty > 0 ? qty : undefined}
+                    loading={serialLoadingMaterialId === r.materialId}
+                    disabled={!(qty > 0) || !meta?.materialUuid}
+                    materialLabel={materialLabel}
+                    onOpenPicker={() => {
+                      if (meta?.materialUuid && onEnsureSerialOptions) {
+                        void onEnsureSerialOptions(r.materialId);
+                      }
+                    }}
+                  />
+                );
               },
             } as ColumnsType<OutsourceIssueLine>[number],
           ]
         : []),
-      {
-        title: t('app.kuaizhizao.outsourceWorkOrder.issueAvailableStock'),
-        dataIndex: 'availableQuantity',
-        width: 96,
-        align: 'right',
-        render: (_, r) => {
-          const qty = resolveAvailableQty(r);
-          if (qty == null) {
-            return (
-              <Typography.Text type="secondary">
-                {t('app.kuaizhizao.outsourceWorkOrder.issueAvailableStockNeedWarehouse')}
-              </Typography.Text>
-            );
-          }
-          return formatQuantity(qty);
-        },
-      },
+      ...(quantityOnlyLines
+        ? []
+        : [
+            {
+              title: t('app.kuaizhizao.outsourceWorkOrder.issueAvailableStock'),
+              dataIndex: 'availableQuantity',
+              width: 96,
+              align: 'right',
+              render: (_: unknown, r: OutsourceIssueLine) => {
+                const qty = resolveAvailableQty(r);
+                if (qty == null) {
+                  return (
+                    <Typography.Text type="secondary">
+                      {t('app.kuaizhizao.outsourceWorkOrder.issueAvailableStockNeedWarehouse')}
+                    </Typography.Text>
+                  );
+                }
+                return formatQuantity(qty);
+              },
+            } as ColumnsType<OutsourceIssueLine>[number],
+          ]),
       {
         title: t('app.kuaizhizao.warehouseOutbound.entry.thisIssue'),
         dataIndex: 'issueQuantity',
@@ -454,7 +638,9 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
     [
       allowManualLines,
       lineWarehouseEnabled,
+      lineTrackingEnabled,
       quantityDecimals,
+      quantityOnlyLines,
       lines,
       onLinesChange,
       stockByMaterialWh,
@@ -467,6 +653,9 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
       batchOptionsByMaterialId,
       batchLoadingMaterialId,
       onEnsureBatchOptions,
+      serialOptionsByMaterialId,
+      serialLoadingMaterialId,
+      onEnsureSerialOptions,
     ],
   );
 
@@ -474,23 +663,11 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
 
   return (
     <>
-      <Divider style={{ margin: '12px 0' }}>{t('app.kuaizhizao.outsourceWorkOrder.issueWorkOrderInfo')}</Divider>
-      <div style={{ marginBottom: 12, padding: 12, background: '#f5f5f5', borderRadius: 4 }}>
-        <div>
-          <strong>{t('app.kuaizhizao.warehouseOutbound.entry.outsourceCode')}：</strong>
-          {workOrder.code ?? '-'}
-        </div>
-        <div>
-          <strong>{t('app.kuaizhizao.warehouseOutbound.entry.product')}：</strong>
-          {workOrder.productName || workOrder.product_name || '-'}
-        </div>
-        <div>
-          <strong>{t('app.kuaizhizao.outsourceWorkOrder.outsourceQty')}：</strong>
-          {workOrder.quantity != null ? formatQuantity(workOrder.quantity) : '-'}
-        </div>
-      </div>
+      {hideWorkOrderInfo ? null : <OutsourceIssueWorkOrderInfoPanel workOrder={workOrder} />}
 
-      <Divider style={{ margin: '12px 0' }}>{t('app.kuaizhizao.outsourceWorkOrder.issueLineSection')}</Divider>
+      <Divider style={{ margin: `${PAGE_SPACING.BLOCK_GAP}px 0` }}>
+        {t('app.kuaizhizao.outsourceWorkOrder.issueLineSection')}
+      </Divider>
       {previewMessage ? (
         <Alert type={alertType} showIcon title={previewMessage} style={{ marginBottom: 12 }} />
       ) : null}
@@ -546,7 +723,16 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
           columns={columns}
           dataSource={lines}
           pagination={false}
-          scroll={{ x: lineWarehouseEnabled ? 1180 : 980, y: 280 }}
+          scroll={{
+            x: quantityOnlyLines
+              ? lineTrackingEnabled
+                ? 980
+                : 760
+              : lineWarehouseEnabled
+                ? 1180
+                : 980,
+            y: 280,
+          }}
           locale={{
             emptyText: loading
               ? t('common.loading')

@@ -20,7 +20,12 @@ import { alignDescriptionColumns } from '../../../sales-management/shared/docume
 import { formatDateTimeBySiteSetting } from '../../../../../../utils/format';
 import { useWarehouseTrackingFlags } from '../../shared/warehouseTrackingFlags';
 import { buildOutboundHubDetailLineColumns } from '../../shared/warehouseLineDetailColumns';
-import { useWarehouseShowAmount } from '../../shared/warehouseAmountDisplay';
+import {
+  KUAIZHIZAO_OUTBOUND_FIELD_RESOURCE,
+  renderWarehouseAmountDisplay,
+  renderWarehousePartyNameDisplay,
+  useWarehouseShowAmount,
+} from '../../shared/warehouseAmountDisplay';
 import { getOutboundLifecycle } from '../../../../utils/outboundLifecycle';
 import { renderOutboundIssueTypeMarkerTag } from '../../shared/warehouseMarkerTags';
 import {
@@ -127,6 +132,26 @@ export const OutboundDetailDrawer: React.FC<OutboundDetailDrawerProps> = ({
               {
                 title: t('app.kuaizhizao.warehouseOutbound.col.customer'),
                 dataIndex: 'customer_name' as const,
+                render: (_: unknown, record: OutboundDetailRecord) =>
+                  renderWarehousePartyNameDisplay(
+                    record.customer_name,
+                    KUAIZHIZAO_OUTBOUND_FIELD_RESOURCE,
+                    'customer_name',
+                  ),
+              },
+            ]
+          : []),
+        ...(effective.supplier_name
+          ? [
+              {
+                title: t('app.kuaizhizao.warehouseInbound.field.supplier'),
+                dataIndex: 'supplier_name' as const,
+                render: (_: unknown, record: OutboundDetailRecord) =>
+                  renderWarehousePartyNameDisplay(
+                    record.supplier_name,
+                    KUAIZHIZAO_OUTBOUND_FIELD_RESOURCE,
+                    'supplier_name',
+                  ),
               },
             ]
           : []),
@@ -183,7 +208,12 @@ export const OutboundDetailDrawer: React.FC<OutboundDetailDrawerProps> = ({
                 title: t('app.kuaizhizao.warehouseCommon.colAmount'),
                 dataIndex: 'total_amount' as const,
                 render: (_: unknown, record: OutboundDetailRecord) =>
-                  record.total_amount != null ? String(record.total_amount) : '-',
+                  renderWarehouseAmountDisplay(
+                    record.total_amount,
+                    'amount',
+                    KUAIZHIZAO_OUTBOUND_FIELD_RESOURCE,
+                    'total_amount',
+                  ),
               },
             ]
           : []),
@@ -213,7 +243,16 @@ export const OutboundDetailDrawer: React.FC<OutboundDetailDrawerProps> = ({
             ]
           : []),
       ] as ProDescriptionsItemProps<OutboundDetailRecord>[]),
-    [effective.customer_name, effective.outbound_type, effective.work_order_code, notesEditor, showAmount, showNotes, t],
+    [
+      effective.customer_name,
+      effective.supplier_name,
+      effective.outbound_type,
+      effective.work_order_code,
+      notesEditor,
+      showAmount,
+      showNotes,
+      t,
+    ],
   );
 
   const items = (Array.isArray(effective.items) ? effective.items : []) as Array<Record<string, unknown>>;

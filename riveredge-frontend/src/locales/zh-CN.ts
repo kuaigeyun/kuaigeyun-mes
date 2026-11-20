@@ -2631,6 +2631,10 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.warehouse-outbound-field-mask-amount-r01.title':
+    '出库入库列表字段脱敏生效',
+  'pages.dashboard.updateLog.entries.warehouse-outbound-field-mask-amount-r01.description':
+    '仓储出库、入库 Hub 列表与明细金额与客户名称改为走角色字段权限（AmountDisplay / PartyNameDisplay），配置脱敏后不再明文显示。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.sales-invoice-pull-partner-statement-selectedids-r01.title':
     '修复从往来对账单创建销售发票报错',
   'pages.dashboard.updateLog.entries.sales-invoice-pull-partner-statement-selectedids-r01.description':
@@ -4942,6 +4946,22 @@ export default {
   'pages.dashboard.updateLog.entries.uni-tabs-more-dropdown-flex-host-r01.title': '页签栏更多下拉恢复显示',
   'pages.dashboard.updateLog.entries.uni-tabs-more-dropdown-flex-host-r01.description':
     '修复页签宿主未参与弹性收缩导致标签撑满栏宽、溢出「更多」下拉不出现的问题。',
+  'pages.dashboard.updateLog.entries.sales-order-revoke-orphan-mrp-r01.title':
+    '销售订单工单删净后仍可反审核',
+  'pages.dashboard.updateLog.entries.sales-order-revoke-orphan-mrp-r01.description':
+    '工单/采购单等下游已删但需求计算头单仍在时，下推进度可为 0% 却误拦反审核；门控改为不将孤立需求计算头算作有效下游，反审核会先撤回计算。需重启后端。',
+  'pages.dashboard.updateLog.entries.warehouse-detail-party-mask-r01.title':
+    '仓储出入库详情客户供应商脱敏对齐列表',
+  'pages.dashboard.updateLog.entries.warehouse-detail-party-mask-r01.description':
+    '出库、入库详情抽屉基本信息中的客户、供应商名称改为 PartyNameDisplay，与列表字段权限（脱敏/隐藏）一致，配置脱敏后详情不再明文展示。',
+  'pages.dashboard.updateLog.entries.mrp-push-pr-handoff-blank-form-r01.title':
+    '需求计算下推采购申请录入页空白修复',
+  'pages.dashboard.updateLog.entries.mrp-push-pr-handoff-blank-form-r01.description':
+    '从 MRP 打开「新建采购申请」时，若该页标签曾常驻打开或 URL 去掉 flow 参数后会误再跑空表单初始化，导致整页空白；已先灌入下推草稿再清 URL，并在带 flow 的下推时强制重新加载。',
+  'pages.dashboard.updateLog.entries.mrp-push-purchase-order-preview-material-r01.title':
+    'MRP 创建下游单据采购单预览报错修复',
+  'pages.dashboard.updateLog.entries.mrp-push-purchase-order-preview-material-r01.description':
+    '需求计算下推采购单路径预览时，读取默认供应商前未先解析物料对象会触发 Python 未赋值变量错误；已调整赋值顺序，创建下游单据弹窗可正常打开预览。',
   'pages.dashboard.updateLog.entries.demand-computation-pull-material-column-import-r01.title': '需求计算取单页报错修复',
   'pages.dashboard.updateLog.entries.demand-computation-pull-material-column-import-r01.description':
     '修复需求计算页取单时因物料叠列构建函数未导入导致的页面报错。',
@@ -5641,6 +5661,58 @@ export default {
     '打印单据表头展示站点名',
   'pages.dashboard.updateLog.entries.print-header-site-name-r01.description':
     '各业务单据打印预览在标题上方居中显示当前站点名称（取自站点设置）；已有可视化模板在下次打印时自动补齐版式。',
+  'pages.dashboard.updateLog.entries.outsource-process-issue-batch-serial-r01.title':
+    '工序发料支持批号与序列号',
+  'pages.dashboard.updateLog.entries.outsource-process-issue-batch-serial-r01.description':
+    '工序委外发料明细展示批号分摊与在库序列号选择；仍按物料默认仓库扣库，提交时校验批号合计与序列号条数。需更新 Web 端并重启后端。',
+  'pages.dashboard.updateLog.entries.outsource-process-issue-form-layout-r01.title':
+    '工序发料弹窗表单布局规范',
+  'pages.dashboard.updateLog.entries.outsource-process-issue-form-layout-r01.description':
+    '工序发料弹窗改为纵向表单布局，委外信息与出库人/日期等字段标题与内容分行展示；发料明细与出库备注之间按标准区块间距排列。',
+  'pages.dashboard.updateLog.entries.outsource-process-issue-qty-only-r01.title':
+    '工序发料简化为只录数量',
+  'pages.dashboard.updateLog.entries.outsource-process-issue-qty-only-r01.description':
+    '工序委外「工序发料」发料明细不再展示库存、仓库、库位与批号；确认发料时后端按物料默认仓库扣库。需更新 Web 端并重启后端。',
+  'pages.dashboard.updateLog.entries.outsource-process-issue-info-top-r01.title':
+    '工序发料置顶展示委外信息',
+  'pages.dashboard.updateLog.entries.outsource-process-issue-info-top-r01.description':
+    '工序委外「工序发料」弹窗将工序委外信息移至最上方，并展示供应商、计划开始与计划结束时间（由发料预览接口带入）。需更新 Web 端并重启后端。',
+  'pages.dashboard.updateLog.entries.outsource-order-edit-planned-date-width-r01.title':
+    '工序委外编辑计划时间对齐',
+  'pages.dashboard.updateLog.entries.outsource-order-edit-planned-date-width-r01.description':
+    '编辑工序委外单时计划开始时间与计划结束时间选择框同宽铺满半栏，避免开始时间偏窄。',
+  'pages.dashboard.updateLog.entries.outsource-order-create-open-edit-r01.title':
+    '工序委外保存后进入编辑',
+  'pages.dashboard.updateLog.entries.outsource-order-create-open-edit-r01.description':
+    '新建工序委外单保存成功后自动打开编辑弹窗，便于补充附件、自定义字段等信息，不再只回到列表。',
+  'pages.dashboard.updateLog.entries.outsource-order-create-prefill-op-r01.title':
+    '工序委外新建带入工序信息',
+  'pages.dashboard.updateLog.entries.outsource-order-create-prefill-op-r01.description':
+    '从工单工序加载源后，若工序已维护默认供应商、计划起止与可委外量，新建弹窗自动预填。',
+  'pages.dashboard.updateLog.entries.outsource-order-create-form-grid-r01.title':
+    '工序委外新建弹窗双栏排版',
+  'pages.dashboard.updateLog.entries.outsource-order-create-form-grid-r01.description':
+    '新建工序委外单三列栅格对齐：UniDropdown 供应商走 FormModalGridBlock 进 Col，可下推量改标签说明避免 extra 撑歪同行控件。',
+  'pages.dashboard.updateLog.entries.warehouse-outbound-stacked-primary-r01.title':
+    '出库管理列表恢复加载',
+  'pages.dashboard.updateLog.entries.warehouse-outbound-stacked-primary-r01.description':
+    '出库列表客商名叠列误将组件传入主文案字段导致 primary.trim 报错；改为字符串主文案并走客商脱敏展示槽位。',
+  'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r05.title':
+    '工序委外取单去掉 N+1 查询',
+  'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r05.description':
+    '取单可委外量改为批量预载工单工序、委外单、过程检验与报废后再算量，避免按工单×工序反复查库导致超时。',
+  'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r04.title':
+    '工序委外取单计算并行加速',
+  'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r04.description':
+    '服务端对执行中工单可委外量并行计算，缩短首屏加载时间；有数据时不再因全量串行算量被前端超时误判为空。',
+  'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r03.title':
+    '工序委外取单接口路径修正',
+  'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r03.description':
+    '取单改为工单路径，避免被委外单详情路由把路径段当成 outsource_order_id 而报错无法加载。',
+  'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r01.title':
+    '工序委外取单加载加速',
+  'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r01.description':
+    '选择加载源（工单工序）改为服务端分页取单，避免对每张执行中工单逐条请求可委外量接口导致弹窗长时间无响应。',
   'pages.dashboard.updateLog.entries.payment-application-detail-line-preview-ref-r01.title':
     '付款申请详情打开不再报错',
   'pages.dashboard.updateLog.entries.payment-application-detail-line-preview-ref-r01.description':
@@ -17586,8 +17658,9 @@ export default {
   'app.kuaizhizao.outsourceOrder.actionProcessIssue': '工序发料',
   'app.kuaizhizao.outsourceOrder.actionProcessIssueContinue': '继续工序发料',
   'app.kuaizhizao.outsourceOrder.processIssueModalTitle': '工序发料 — {{code}}',
+  'app.kuaizhizao.outsourceOrder.processIssueOrderInfo': '工序委外信息',
   'app.kuaizhizao.outsourceOrder.processIssueBatchHint':
-    '批号管理物料须选择出库仓库并在批号列指定批号（可多批分摊）；确认后扣库存并进入执行。',
+    '填写本次发料数量；启用批号或序列号管理的物料须在明细中指定批号分摊或在库序列号（数量须一致）。出库仓按物料默认仓库扣库并进入执行。',
   'app.kuaizhizao.outsourceOrder.processIssueSuccess': '工序发料成功，工序委外与工单工序已进入执行',
   'app.kuaizhizao.outsourceOrder.processIssueFailed': '工序发料失败',
   'app.kuaizhizao.outsourceOrder.fieldBatchCompletedQty': '本批完成数量',

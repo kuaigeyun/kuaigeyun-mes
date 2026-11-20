@@ -1,37 +1,39 @@
 /**
- * 工序委外「工序发料」：仓库 / 库位 / 批号确认后发料并开工（对齐委外工单取单发料）
+ * 工序委外「工序发料」：确认发料数量后按物料默认仓库扣库并开工
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, DatePicker, Modal, Spin, Typography } from 'antd';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Col, DatePicker, Form, Modal, Row, Spin, Typography } from 'antd';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
-import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { MODAL_CONFIG } from '../../../components/layout-templates';
-import { warehouseApi as masterWarehouseApi } from '../../master-data/services/warehouse';
+import { PAGE_SPACING } from '../../../components/layout-templates/constants';
+import { materialApi } from '../../master-data/services/material';
+import type { Material } from '../../master-data/types/material';
+import { resolvePrimaryDefaultWarehouseFromMaterial } from '../../master-data/utils/materialDefaultWarehouse';
 import { outsourceOrderApi } from '../services/production';
 import { getApiErrorMessage } from '../../../utils/errorHandler';
 import { toApiBusinessDocumentDateTime } from '../../../utils/formDate';
 import OutsourceIssueFormContent, {
+  OutsourceIssueWorkOrderInfoPanel,
   type OutsourceIssueLine,
   type OutsourceIssueWorkOrderBrief,
 } from './OutsourceIssueFormContent';
 import {
   OutboundEntryOperatorField,
   OutboundEntryRemarksSection,
-  mapWarehouseSelectOptions,
   useOutboundOperatorSelect,
 } from '../pages/warehouse-management/outbound/outboundEntryShared';
 import {
-  loadAvailableQtyByMaterialWarehouse,
   loadBatchOptionsByMaterialId,
+  loadInStockSerialOptions,
   type InventoryPickOption,
 } from '../pages/warehouse-management/outbound/outboundConfirmInventoryOptions';
 import { isValidOutboundBatchAllocations } from '../pages/warehouse-management/outbound/outboundBatchAllocation';
-import { lineLocationSelectionRequired } from '../../../components/uni-wh-dropdown';
 import {
   isMaterialBatchEntryEnabled,
+  isMaterialSerialEntryEnabled,
   useWarehouseTrackingFlags,
 } from '../pages/warehouse-management/shared/warehouseTrackingFlags';
 import {
@@ -63,7 +65,24 @@ function mapPreviewLines(raw: Record<string, unknown>[]): OutsourceIssueLine[] {
       pendingQuantity: pending,
       availableQuantity: 0,
       issueQuantity: pending > 0 ? pending : 0,
+      serialNumbers: [],
     };
+  });
+}
+
+async function attachDefaultWarehousesToLines(lines: OutsourceIssueLine[]): Promise<OutsourceIssueLine[]> {
+  const ids = [...new Set(lines.map((line) => line.materialId).filter((id) => Number.isFinite(id) && id > 0))];
+  if (!ids.length) return lines;
+  const res = await materialApi.list({ ids, limit: ids.length });
+  const byId = new Map<number, Material>();
+  for (const m of res.items ?? []) {
+    if (m.id != null) byId.set(Number(m.id), m);
+  }
+  return lines.map((line) => {
+    const material = byId.get(line.materialId);
+    const wh = material ? resolvePrimaryDefaultWarehouseFromMaterial(material) : null;
+    if (!wh) return line;
+    return { ...line, warehouseId: wh.id };
   });
 }
 
@@ -72,36 +91,21 @@ export function OutsourceOrderProcessIssueModal({ open, record, onClose, onSaved
   const operatorHook = useOutboundOperatorSelect();
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [warehouseOptions, setWarehouseOptions] = useState<
-    { label: string; value: number; name: string }[]
-  >([]);
   const [issueLines, setIssueLines] = useState<OutsourceIssueLine[]>([]);
   const [previewMessage, setPreviewMessage] = useState<string | null>(null);
   const [allowManualLines, setAllowManualLines] = useState(true);
   const [workOrderBrief, setWorkOrderBrief] = useState<OutsourceIssueWorkOrderBrief>({});
   const [notes, setNotes] = useState('');
   const [issueTime, setIssueTime] = useState<Dayjs | null>(null);
-  const [stockByMaterialWh, setStockByMaterialWh] = useState<Record<number, Record<number, number>>>({});
-  const [stockByWhStatus, setStockByWhStatus] = useState<'idle' | 'loading' | 'ready'>('idle');
   const [lineMaterialMeta, setLineMaterialMeta] = useState<Record<number, ConfirmPreviewMaterialMeta>>({});
   const [batchOptionsByMaterialId, setBatchOptionsByMaterialId] = useState<
     Record<number, InventoryPickOption[]>
   >({});
   const [batchLoadingMaterialId, setBatchLoadingMaterialId] = useState<number | null>(null);
-
-  const pickMaterialIdsKey = useMemo(
-    () =>
-      [
-        ...new Set(
-          issueLines
-            .map((line) => line.materialId)
-            .filter((id) => Number.isFinite(id) && id > 0),
-        ),
-      ]
-        .sort((a, b) => a - b)
-        .join(','),
-    [issueLines],
-  );
+  const [serialOptionsByMaterialId, setSerialOptionsByMaterialId] = useState<
+    Record<number, InventoryPickOption[]>
+  >({});
+  const [serialLoadingMaterialId, setSerialLoadingMaterialId] = useState<number | null>(null);
 
   const resetState = useCallback(() => {
     setIssueLines([]);
@@ -109,11 +113,35 @@ export function OutsourceOrderProcessIssueModal({ open, record, onClose, onSaved
     setNotes('');
     setIssueTime(null);
     setWorkOrderBrief({});
-    setStockByMaterialWh({});
-    setStockByWhStatus('idle');
     setLineMaterialMeta({});
     setBatchOptionsByMaterialId({});
+    setSerialOptionsByMaterialId({});
   }, []);
+
+  const ensureBatchOptionsForLine = useCallback(async (materialId: number, warehouseId: number) => {
+    setBatchLoadingMaterialId(materialId);
+    try {
+      const map = await loadBatchOptionsByMaterialId([materialId], warehouseId);
+      setBatchOptionsByMaterialId((prev) => ({ ...prev, ...map }));
+    } finally {
+      setBatchLoadingMaterialId(null);
+    }
+  }, []);
+
+  const ensureSerialOptionsForLine = useCallback(
+    async (materialId: number) => {
+      const meta = lineMaterialMeta[materialId];
+      if (!meta?.materialUuid) return;
+      setSerialLoadingMaterialId(materialId);
+      try {
+        const opts = await loadInStockSerialOptions(meta.materialUuid);
+        setSerialOptionsByMaterialId((prev) => ({ ...prev, [materialId]: opts }));
+      } finally {
+        setSerialLoadingMaterialId(null);
+      }
+    },
+    [lineMaterialMeta],
+  );
 
   useEffect(() => {
     if (!open || record?.id == null) {
@@ -124,31 +152,40 @@ export function OutsourceOrderProcessIssueModal({ open, record, onClose, onSaved
     setLoading(true);
     void (async () => {
       try {
-        const [whRes, preview] = await Promise.all([
-          masterWarehouseApi.list({ is_active: true, limit: 500 }),
-          outsourceOrderApi.issuePreview(String(record.id)),
-        ]);
+        const preview = await outsourceOrderApi.issuePreview(String(record.id));
         if (cancelled) return;
-        setWarehouseOptions(mapWarehouseSelectOptions(whRes));
         setPreviewMessage(preview?.message ?? null);
         setAllowManualLines(preview?.allow_manual_lines !== false);
+        const previewRec = preview as Record<string, unknown> | null | undefined;
         setWorkOrderBrief({
           code: String(preview?.outsource_order_code ?? record.code ?? ''),
           product_name: String(preview?.product_name ?? ''),
           quantity: Number(preview?.quantity ?? record.outsource_quantity ?? 0),
+          supplier_code: String(previewRec?.supplier_code ?? ''),
+          supplier_name: String(previewRec?.supplier_name ?? ''),
+          planned_start_date: (previewRec?.planned_start_date as string | null | undefined) ?? undefined,
+          planned_end_date: (previewRec?.planned_end_date as string | null | undefined) ?? undefined,
         });
         const mapped = mapPreviewLines((preview?.lines ?? []) as Record<string, unknown>[]);
-        setIssueLines(mapped);
-        setLineMaterialMeta(
-          await loadConfirmPreviewMaterialMeta(
-            mapped.map((line) => ({
-              id: line.materialId,
-              material_id: line.materialId,
-              material_code: line.materialCode,
-            })),
-          ),
+        const withWarehouse = await attachDefaultWarehousesToLines(mapped);
+        const meta = await loadConfirmPreviewMaterialMeta(
+          withWarehouse.map((line) => ({
+            id: line.materialId,
+            material_id: line.materialId,
+            material_code: line.materialCode,
+          })),
         );
+        if (cancelled) return;
+        setLineMaterialMeta(meta);
+        setIssueLines(withWarehouse);
         setIssueTime(dayjs().startOf('day'));
+        for (const line of withWarehouse) {
+          const whId = Number(line.warehouseId ?? 0);
+          const materialMeta = meta[line.materialId];
+          if (whId > 0 && materialMeta && isMaterialBatchEntryEnabled(trackingFlags, materialMeta.batchManaged)) {
+            void ensureBatchOptionsForLine(line.materialId, whId);
+          }
+        }
       } catch (error: unknown) {
         if (!cancelled) {
           Modal.error({
@@ -164,76 +201,33 @@ export function OutsourceOrderProcessIssueModal({ open, record, onClose, onSaved
     return () => {
       cancelled = true;
     };
-  }, [open, onClose, record?.code, record?.id, record?.outsource_quantity, resetState, t]);
+  }, [ensureBatchOptionsForLine, onClose, open, record?.code, record?.id, record?.outsource_quantity, resetState, t, trackingFlags]);
 
   useEffect(() => {
-    const mids = pickMaterialIdsKey
-      .split(',')
-      .map((s) => Number(s))
-      .filter((id) => Number.isFinite(id) && id > 0);
-    if (!open || !mids.length) {
-      setStockByMaterialWh({});
-      setStockByWhStatus('idle');
-      return;
-    }
+    if (!open) return;
+    const missing = issueLines
+      .map((line) => line.materialId)
+      .filter((id) => Number.isFinite(id) && id > 0 && !lineMaterialMeta[id]);
+    if (!missing.length) return;
     let cancelled = false;
-    setStockByWhStatus('loading');
-    void loadAvailableQtyByMaterialWarehouse(mids)
-      .then((map) => {
-        if (!cancelled) {
-          setStockByMaterialWh(map);
-          setStockByWhStatus('ready');
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setStockByMaterialWh({});
-          setStockByWhStatus('idle');
-        }
-      });
+    void loadConfirmPreviewMaterialMeta(
+      missing.map((materialId) => {
+        const line = issueLines.find((l) => l.materialId === materialId);
+        return {
+          id: materialId,
+          material_id: materialId,
+          material_code: line?.materialCode ?? '',
+        };
+      }),
+    ).then((meta) => {
+      if (!cancelled) {
+        setLineMaterialMeta((prev) => ({ ...prev, ...meta }));
+      }
+    });
     return () => {
       cancelled = true;
     };
-  }, [open, pickMaterialIdsKey]);
-
-  useEffect(() => {
-    if (stockByWhStatus !== 'ready') return;
-    setIssueLines((prev) =>
-      prev.map((line) => {
-        const whId = Number(line.warehouseId ?? 0);
-        if (!(whId > 0)) return line;
-        const available = Number(stockByMaterialWh[line.materialId]?.[whId] ?? 0);
-        if (available === line.availableQuantity) return line;
-        return { ...line, availableQuantity: available };
-      }),
-    );
-  }, [stockByMaterialWh, stockByWhStatus]);
-
-  const ensureBatchOptionsForLine = useCallback(async (materialId: number, warehouseId: number) => {
-    setBatchLoadingMaterialId(materialId);
-    try {
-      const map = await loadBatchOptionsByMaterialId([materialId], warehouseId);
-      setBatchOptionsByMaterialId((prev) => ({ ...prev, ...map }));
-    } finally {
-      setBatchLoadingMaterialId(null);
-    }
-  }, []);
-
-  const handleBatchSetWarehouse = useCallback(
-    (warehouseId: number) => {
-      if (!(warehouseId > 0) || !issueLines.length) return;
-      setIssueLines((prev) =>
-        prev.map((line) => {
-          const available =
-            stockByWhStatus === 'ready'
-              ? Number(stockByMaterialWh[line.materialId]?.[warehouseId] ?? 0)
-              : line.availableQuantity;
-          return { ...line, warehouseId, availableQuantity: available };
-        }),
-      );
-    },
-    [issueLines.length, stockByMaterialWh, stockByWhStatus],
-  );
+  }, [issueLines, lineMaterialMeta, open]);
 
   const handleOk = async () => {
     if (record?.id == null) return;
@@ -244,30 +238,17 @@ export function OutsourceOrderProcessIssueModal({ open, record, onClose, onSaved
     }
 
     for (const line of activeLines) {
-      const whId = Number(line.warehouseId ?? 0);
       const materialLabel = line.materialName || line.materialCode || String(line.materialId);
-      if (!(whId > 0)) {
-        Modal.error({
-          content: t('app.kuaizhizao.warehouseOutbound.msg.selectLineWarehouse', { material: materialLabel }),
-        });
-        return;
-      }
-      const whOpt = warehouseOptions.find((o) => o.value === whId);
-      if (!whOpt) {
-        Modal.error({
-          content: t('app.kuaizhizao.warehouseOutbound.msg.selectLineWarehouse', { material: materialLabel }),
-        });
-        return;
-      }
-      const needLoc = await lineLocationSelectionRequired(whId, line.locationId, line.locationCode);
-      if (needLoc) {
-        Modal.error({
-          content: t('app.kuaizhizao.warehouseOutbound.msg.selectLocationForMaterial', { material: materialLabel }),
-        });
-        return;
-      }
+      const whId = Number(line.warehouseId ?? 0);
       const meta = lineMaterialMeta[line.materialId];
+
       if (isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) {
+        if (!(whId > 0)) {
+          Modal.error({
+            content: t('app.kuaizhizao.warehouseOutbound.msg.selectLineWarehouse', { material: materialLabel }),
+          });
+          return;
+        }
         const opts = batchOptionsByMaterialId[line.materialId] ?? [];
         const allocs = (line.batchAllocations ?? []).filter(
           (a) => String(a.batchNo).trim() && Number(a.quantity) > 0,
@@ -287,6 +268,20 @@ export function OutsourceOrderProcessIssueModal({ open, record, onClose, onSaved
           return;
         }
       }
+
+      if (isMaterialSerialEntryEnabled(trackingFlags, meta?.serialManaged)) {
+        const sns = (line.serialNumbers ?? []).map((s) => String(s).trim()).filter(Boolean);
+        const qty = Number(line.issueQuantity);
+        if (qty > 0 && sns.length !== qty) {
+          Modal.error({
+            content: t('app.kuaizhizao.workOrder.msgSerialManualCountMismatch', {
+              count: sns.length,
+              qty,
+            }),
+          });
+          return;
+        }
+      }
     }
 
     setSubmitting(true);
@@ -299,26 +294,23 @@ export function OutsourceOrderProcessIssueModal({ open, record, onClose, onSaved
         issued_by_name: operatorHook.receiverName.trim() || undefined,
         remarks: notes.trim() || undefined,
         lines: activeLines.flatMap((line) => {
-          const whId = Number(line.warehouseId);
-          const whOpt = warehouseOptions.find((o) => o.value === whId)!;
           const base = {
             material_id: line.materialId,
             material_code: line.materialCode,
             material_name: line.materialName,
             unit: line.unit,
-            warehouse_id: whId,
-            warehouse_name: whOpt.name,
-            location_id: line.locationId,
-            location_name: line.locationCode?.trim() || undefined,
           };
+          const serials = (line.serialNumbers ?? []).map((s) => String(s).trim()).filter(Boolean);
           const allocs = (line.batchAllocations ?? []).filter(
             (a) => String(a.batchNo).trim() && Number(a.quantity) > 0,
           );
           if (allocs.length > 1) {
-            return allocs.map((a) => ({
+            return allocs.map((a, index) => ({
               ...base,
               quantity: a.quantity,
               batch_number: a.batchNo,
+              serial_numbers:
+                serials.length > index ? [serials[index]] : serials.length === 1 ? serials : undefined,
             }));
           }
           return [
@@ -326,6 +318,7 @@ export function OutsourceOrderProcessIssueModal({ open, record, onClose, onSaved
               ...base,
               quantity: line.issueQuantity,
               batch_number: allocs[0]?.batchNo || line.batchNumber?.trim() || undefined,
+              serial_numbers: serials.length ? serials : undefined,
             },
           ];
         }),
@@ -360,37 +353,55 @@ export function OutsourceOrderProcessIssueModal({ open, record, onClose, onSaved
           <Spin />
         </div>
       ) : (
-        <>
-          {previewMessage ? (
-            <Alert type="info" title={previewMessage} style={{ marginBottom: 12 }} />
-          ) : null}
-          <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-            {t('app.kuaizhizao.outsourceOrder.processIssueBatchHint')}
-          </Typography.Text>
-          <OutboundEntryOperatorField hook={operatorHook} />
-          <DatePicker
-            value={issueTime}
-            onChange={(v) => setIssueTime(v)}
-            style={{ width: '100%', marginBottom: 12 }}
-            placeholder={t('app.kuaizhizao.warehouseOutbound.field.documentDate')}
+        <Form layout="vertical" requiredMark={false}>
+          <OutsourceIssueWorkOrderInfoPanel
+            workOrder={workOrderBrief}
+            titleKey="app.kuaizhizao.outsourceOrder.processIssueOrderInfo"
+            showSupplierAndPlanned
           />
+          <Row gutter={16}>
+            <Col span={24}>
+              <Typography.Text type="secondary" style={{ display: 'block', marginBottom: PAGE_SPACING.BLOCK_GAP }}>
+                {t('app.kuaizhizao.outsourceOrder.processIssueBatchHint')}
+              </Typography.Text>
+            </Col>
+            <Col xs={24} sm={12}>
+              <OutboundEntryOperatorField hook={operatorHook} />
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item label={t('app.kuaizhizao.warehouseOutbound.field.documentDate')}>
+                <DatePicker
+                  value={issueTime}
+                  onChange={(v) => setIssueTime(v)}
+                  style={{ width: '100%' }}
+                  placeholder={t('app.kuaizhizao.warehouseOutbound.field.documentDate')}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
           <OutsourceIssueFormContent
             workOrder={workOrderBrief}
+            hideWorkOrderInfo
+            issueLineDetailMode="quantity_only"
             lines={issueLines}
             onLinesChange={setIssueLines}
             allowManualLines={allowManualLines}
-            warehouseOptions={warehouseOptions}
-            stockByMaterialWh={stockByMaterialWh}
-            stockByWhStatus={stockByWhStatus}
-            onBatchSetWarehouse={handleBatchSetWarehouse}
+            previewMessage={previewMessage}
             trackingFlags={trackingFlags}
             lineMaterialMeta={lineMaterialMeta}
             batchOptionsByMaterialId={batchOptionsByMaterialId}
             batchLoadingMaterialId={batchLoadingMaterialId}
             onEnsureBatchOptions={ensureBatchOptionsForLine}
+            serialOptionsByMaterialId={serialOptionsByMaterialId}
+            serialLoadingMaterialId={serialLoadingMaterialId}
+            onEnsureSerialOptions={ensureSerialOptionsForLine}
           />
-          <OutboundEntryRemarksSection value={notes} onChange={setNotes} />
-        </>
+          <Row gutter={16} style={{ marginTop: PAGE_SPACING.BLOCK_GAP }}>
+            <Col span={24}>
+              <OutboundEntryRemarksSection value={notes} onChange={setNotes} />
+            </Col>
+          </Row>
+        </Form>
       )}
     </Modal>
   );

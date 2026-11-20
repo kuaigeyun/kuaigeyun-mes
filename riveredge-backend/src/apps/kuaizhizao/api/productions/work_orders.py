@@ -20,6 +20,7 @@ from core.api.deps.access import (
     ensure_permission_codes,
     get_auth_context,
     require_permission_codes,
+    require_read_or_display,
 )
 from infra.models.user import User
 from infra.exceptions.exceptions import NotFoundError, BusinessLogicError, ValidationError
@@ -2331,6 +2332,29 @@ async def list_work_order_outsource_options(
     )
 
 
+@router.get(
+    "/work-orders/outsource-operation-pull-lines",
+    summary="Open work order operation lines for outsource order pull",
+    dependencies=[Depends(require_read_or_display("kuaizhizao:outsource-order"))],
+)
+async def list_work_order_outsource_pull_lines(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    keyword: Optional[str] = Query(None, description="工单/工序/物料关键字"),
+    outsourceable_only: bool = Query(True, description="仅可委外行"),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> Dict[str, Any]:
+    return await OutsourceService().list_work_order_outsource_pull_lines(
+        tenant_id=tenant_id,
+        current_user=current_user,
+        skip=skip,
+        limit=limit,
+        keyword=keyword,
+        outsourceable_only=outsourceable_only,
+    )
+
+
 @router.post("/work-orders/{work_order_id}/outsource", response_model=OutsourceOrderResponse, summary="Create outsourced operation from work order")
 async def create_outsource_order_from_work_order(
     work_order_id: int,
@@ -2433,7 +2457,7 @@ async def list_outsource_orders(
 
 
 @router.get(
-    "/outsource-orders/{outsource_order_id}/print",
+    "/outsource-orders/{outsource_order_id:int}/print",
     summary="Print outsource order",
     dependencies=[Depends(require_permission_codes("kuaizhizao:outsource-order:print"))],
 )
@@ -2464,7 +2488,7 @@ async def print_outsource_order(
 
 
 @router.get(
-    "/outsource-orders/{outsource_order_id}/print-variables",
+    "/outsource-orders/{outsource_order_id:int}/print-variables",
     summary="Outsource order print variables",
     dependencies=[Depends(require_permission_codes("kuaizhizao:outsource-order:print"))],
 )
@@ -2485,7 +2509,7 @@ async def get_outsource_order_print_variables(
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
-@router.get("/outsource-orders/{outsource_order_id}", response_model=OutsourceOrderResponse, summary="Get outsourced operation")
+@router.get("/outsource-orders/{outsource_order_id:int}", response_model=OutsourceOrderResponse, summary="Get outsourced operation")
 async def get_outsource_order(
     outsource_order_id: int,
     current_user: User = Depends(get_current_user),
@@ -2502,7 +2526,7 @@ async def get_outsource_order(
     )
 
 
-@router.put("/outsource-orders/{outsource_order_id}", response_model=OutsourceOrderResponse, summary="Update outsourced operation")
+@router.put("/outsource-orders/{outsource_order_id:int}", response_model=OutsourceOrderResponse, summary="Update outsourced operation")
 async def update_outsource_order(
     outsource_order_id: int,
     outsource_order: OutsourceOrderUpdate,
@@ -2523,7 +2547,7 @@ async def update_outsource_order(
     )
 
 
-@router.delete("/outsource-orders/{outsource_order_id}", summary="Delete outsourced operation")
+@router.delete("/outsource-orders/{outsource_order_id:int}", summary="Delete outsourced operation")
 async def delete_outsource_order(
     outsource_order_id: int,
     current_user: User = Depends(get_current_user),
@@ -2546,7 +2570,7 @@ async def delete_outsource_order(
     )
 
 
-@router.post("/outsource-orders/{outsource_order_id}/link-purchase-receipt", response_model=OutsourceOrderResponse, summary="Link purchase receipt")
+@router.post("/outsource-orders/{outsource_order_id:int}/link-purchase-receipt", response_model=OutsourceOrderResponse, summary="Link purchase receipt")
 async def link_purchase_receipt_to_outsource_order(
     outsource_order_id: int,
     purchase_receipt_id: int = Query(..., description="采购入库单ID"),
@@ -2567,7 +2591,7 @@ async def link_purchase_receipt_to_outsource_order(
     )
 
 
-@router.post("/outsource-orders/{outsource_order_id}/release", response_model=OutsourceOrderResponse, summary="Release outsourced operation")
+@router.post("/outsource-orders/{outsource_order_id:int}/release", response_model=OutsourceOrderResponse, summary="Release outsourced operation")
 async def release_outsource_order(
     outsource_order_id: int,
     current_user: User = Depends(get_current_user),
@@ -2581,7 +2605,7 @@ async def release_outsource_order(
 
 
 @router.post(
-    "/outsource-orders/{outsource_order_id}/revoke-release",
+    "/outsource-orders/{outsource_order_id:int}/revoke-release",
     response_model=OutsourceOrderResponse,
     summary="Revoke outsourced operation release",
 )
@@ -2598,7 +2622,7 @@ async def revoke_outsource_order_release(
 
 
 @router.get(
-    "/outsource-orders/{outsource_order_id}/issue-preview",
+    "/outsource-orders/{outsource_order_id:int}/issue-preview",
     summary="Preview materials for process outsource issue",
 )
 async def preview_outsource_order_issue(
@@ -2612,7 +2636,7 @@ async def preview_outsource_order_issue(
 
 
 @router.post(
-    "/outsource-orders/{outsource_order_id}/process-issue",
+    "/outsource-orders/{outsource_order_id:int}/process-issue",
     summary="Auto issue BOM pending and start process outsource",
 )
 async def process_issue_outsource_order(
@@ -2628,7 +2652,7 @@ async def process_issue_outsource_order(
 
 
 @router.post(
-    "/outsource-orders/{outsource_order_id}/issue-batch",
+    "/outsource-orders/{outsource_order_id:int}/issue-batch",
     summary="Issue materials for process outsource with warehouse and batch",
 )
 async def create_outsource_order_issue_batch(
@@ -2669,7 +2693,7 @@ async def create_outsource_order_issue_batch(
         raise HTTPException(status_code=404, detail=str(e))
 
 
-@router.post("/outsource-orders/{outsource_order_id}/start", response_model=OutsourceOrderResponse, summary="Start outsourced operation")
+@router.post("/outsource-orders/{outsource_order_id:int}/start", response_model=OutsourceOrderResponse, summary="Start outsourced operation")
 async def start_outsource_order(
     outsource_order_id: int,
     current_user: User = Depends(get_current_user),
@@ -2683,7 +2707,7 @@ async def start_outsource_order(
 
 
 @router.post(
-    "/outsource-orders/{outsource_order_id}/register-receipt",
+    "/outsource-orders/{outsource_order_id:int}/register-receipt",
     response_model=OutsourceOrderResponse,
     summary="Register outsourced operation receipt quantities",
 )
@@ -2701,7 +2725,7 @@ async def register_outsource_order_receipt(
     )
 
 
-@router.post("/outsource-orders/{outsource_order_id}/complete", response_model=OutsourceOrderResponse, summary="Complete outsourced operation")
+@router.post("/outsource-orders/{outsource_order_id:int}/complete", response_model=OutsourceOrderResponse, summary="Complete outsourced operation")
 async def complete_outsource_order(
     outsource_order_id: int,
     current_user: User = Depends(get_current_user),

@@ -133,6 +133,8 @@ import {
   WarehouseShowAmountSwitch,
   appendWarehouseLineAmountColumns,
   buildWarehouseTotalAmountListColumn,
+  KUAIZHIZAO_INBOUND_FIELD_RESOURCE,
+  renderWarehouseAmountDisplay,
   renderWarehouseAmountCell,
   useWarehouseShowAmount,
 } from '../shared/warehouseAmountDisplay';
@@ -2027,18 +2029,24 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       sorter: true,
       render: (_, record) => renderWarehouseHeaderQuantity(record, t),
     },
-    ...buildWarehouseTotalAmountListColumn<InboundOrder>(t, showAmount).map((col) => ({
+    ...buildWarehouseTotalAmountListColumn<InboundOrder>(
+      t,
+      showAmount,
+      KUAIZHIZAO_INBOUND_FIELD_RESOURCE,
+    ).map((col) => ({
       ...col,
       width: 110,
       minWidth: 110,
       uniTableKeepWidth: true,
       resizable: false,
       render: (_dom: unknown, record: InboundOrder) =>
-        renderWarehouseAmountCell(
+        renderWarehouseAmountDisplay(
           record.receipt_type === 'purchase'
             ? readPurchaseReceiptHeaderInclAmount(record)
             : record.total_amount,
           'amount',
+          KUAIZHIZAO_INBOUND_FIELD_RESOURCE,
+          'total_amount',
         ),
     })),
     {

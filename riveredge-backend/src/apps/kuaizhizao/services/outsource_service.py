@@ -7,9 +7,12 @@ Author: Luigi Lu
 Date: 2025-01-04
 """
 
+import asyncio
 import uuid
+from collections import defaultdict
+from dataclasses import dataclass, field
 from datetime import date, datetime, time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from decimal import Decimal
 from tortoise.queryset import Q
 from apps.kuaizhizao.utils.document_amount_write import (
@@ -39,10 +42,63 @@ from apps.kuaizhizao.schemas.outsource_order import (
 )
 from apps.master_data.models.supplier import Supplier
 from apps.kuaizhizao.services.over_report_rules import (
+    OVER_REPORT_NONE,
+    effective_over_report_for_reporting,
     max_completed_quantity_for_plan,
+    remaining_completed_headroom,
+    tuple_from_model,
 )
 from loguru import logger
 from core.utils.timezone_utils import resolve_business_datetime, today_site_str
+
+_OUTSOURCE_PULL_WO_STATUSES = frozenset(
+    {
+        "released",
+        "in_progress",
+        "已下达",
+        "执行中",
+        "进行中",
+    }
+)
+
+
+def _outsource_pull_line_matches_keyword(
+    keyword: Optional[str],
+    *,
+    work_order: WorkOrder,
+    option: OutsourceOptionResponse,
+) -> bool:
+    kw = str(keyword or "").strip().lower()
+    if not kw:
+        return True
+    parts = (
+        work_order.code,
+        work_order.name,
+        work_order.product_code,
+        work_order.product_name,
+        option.work_order_code,
+        option.operation_code,
+        option.operation_name,
+        option.material_code,
+        option.material_name,
+    )
+    return any(kw in str(part or "").strip().lower() for part in parts)
+
+
+@dataclass
+class OutsourceOptionsBatchContext:
+    """工序委外可委外量批量计算上下文（固定规模查询，不随工单×工序 N+1）。"""
+
+    operations_by_work_order_id: Dict[int, List[WorkOrderOperation]] = field(default_factory=dict)
+    product_specification_by_product_id: Dict[int, Optional[str]] = field(default_factory=dict)
+    outsource_orders_by_work_order_id: Dict[int, List[OutsourceOrder]] = field(default_factory=dict)
+    inspections_by_work_order_id: Dict[int, Dict[int, List[Any]]] = field(default_factory=dict)
+    scrap_qty_by_work_order_id: Dict[int, Dict[int, Decimal]] = field(default_factory=dict)
+    policy_cache: Dict[int, Tuple[str, Optional[int], str]] = field(default_factory=dict)
+    quality_cfg: Any = None
+    process_inspection_audit_required: bool = False
+    master_operation_by_id: Dict[int, Any] = field(default_factory=dict)
+
 
 OUTSOURCE_ORDER_SORTABLE_FIELDS = frozenset({
     "code",
@@ -72,6 +128,157 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
     def __init__(self):
         super().__init__(OutsourceOrder)
 
+    @staticmethod
+    def _resolve_effective_over_report_cached(
+        work_order: WorkOrder,
+        work_order_operation: WorkOrderOperation,
+        master_operation_by_id: Dict[int, Any],
+    ) -> Tuple[str, Decimal]:
+        om, ov = effective_over_report_for_reporting(work_order, work_order_operation)
+        if om != OVER_REPORT_NONE:
+            return om, ov
+        mid = getattr(work_order_operation, "operation_id", None)
+        if not mid:
+            return om, ov
+        master = master_operation_by_id.get(int(mid))
+        if master is not None:
+            return tuple_from_model(master)
+        return om, ov
+
+    async def _load_outsource_options_batch_context(
+        self,
+        tenant_id: int,
+        work_orders: List[WorkOrder],
+    ) -> OutsourceOptionsBatchContext:
+        ctx = OutsourceOptionsBatchContext()
+        wo_ids = [int(wo.id) for wo in work_orders if wo.id is not None]
+        if not wo_ids:
+            return ctx
+
+        from apps.master_data.models.material import Material
+        from apps.master_data.models.process import Operation
+        from apps.kuaizhizao.models.process_inspection import ProcessInspection
+        from apps.kuaizhizao.models.scrap_record import ScrapRecord
+        from apps.kuaizhizao.services.inspection_policy_service import get_quality_effective_config
+        from apps.kuaizhizao.services.operation_transfer_service import build_operation_policy_cache
+        from infra.services.business_config_service import BusinessConfigService
+
+        operations_task = WorkOrderOperation.filter(
+            tenant_id=tenant_id,
+            work_order_id__in=wo_ids,
+            deleted_at__isnull=True,
+        ).order_by("sequence", "id").all()
+        outsource_task = OutsourceOrder.filter(
+            tenant_id=tenant_id,
+            work_order_id__in=wo_ids,
+            deleted_at__isnull=True,
+        ).exclude(status="cancelled").all()
+        inspections_task = ProcessInspection.filter(
+            tenant_id=tenant_id,
+            work_order_id__in=wo_ids,
+            deleted_at__isnull=True,
+        ).all()
+        scrap_task = ScrapRecord.filter(
+            tenant_id=tenant_id,
+            work_order_id__in=wo_ids,
+            status__in=["draft", "confirmed"],
+            deleted_at__isnull=True,
+        ).all()
+
+        operations, outsource_rows, inspection_rows, scrap_rows = await asyncio.gather(
+            operations_task,
+            outsource_task,
+            inspections_task,
+            scrap_task,
+        )
+
+        master_op_ids: List[int] = []
+        master_op_seen: set[int] = set()
+        master_ops_needing_fallback: set[int] = set()
+        wo_by_id = {int(wo.id): wo for wo in work_orders if wo.id is not None}
+
+        for op in operations:
+            wo_id = int(op.work_order_id)
+            ctx.operations_by_work_order_id.setdefault(wo_id, []).append(op)
+            if op.operation_id is not None:
+                oid = int(op.operation_id)
+                if oid not in master_op_seen:
+                    master_op_seen.add(oid)
+                    master_op_ids.append(oid)
+                wo = wo_by_id.get(wo_id)
+                if wo is not None:
+                    om, _ = effective_over_report_for_reporting(wo, op)
+                    if om == OVER_REPORT_NONE:
+                        master_ops_needing_fallback.add(oid)
+
+        for row in outsource_rows:
+            wo_id = int(row.work_order_id or 0)
+            if wo_id > 0:
+                ctx.outsource_orders_by_work_order_id.setdefault(wo_id, []).append(row)
+
+        for row in inspection_rows:
+            wo_id = int(row.work_order_id or 0)
+            op_id = int(row.operation_id or 0)
+            if wo_id > 0 and op_id > 0:
+                ctx.inspections_by_work_order_id.setdefault(wo_id, defaultdict(list))[op_id].append(row)
+
+        for row in scrap_rows:
+            wo_id = int(row.work_order_id or 0)
+            op_id = row.operation_id
+            if wo_id <= 0 or op_id is None:
+                continue
+            kid = int(op_id)
+            bucket = ctx.scrap_qty_by_work_order_id.setdefault(wo_id, {})
+            bucket[kid] = bucket.get(kid, Decimal("0")) + Decimal(str(row.scrap_quantity or 0))
+
+        product_ids = sorted({int(wo.product_id) for wo in work_orders if wo.product_id})
+        materials_task = (
+            Material.filter(
+                tenant_id=tenant_id,
+                id__in=product_ids,
+                deleted_at__isnull=True,
+            )
+            .only("id", "specification")
+            .all()
+            if product_ids
+            else None
+        )
+        master_task = (
+            Operation.filter(
+                tenant_id=tenant_id,
+                id__in=sorted(master_ops_needing_fallback),
+                deleted_at__isnull=True,
+            ).all()
+            if master_ops_needing_fallback
+            else None
+        )
+
+        policy_task = build_operation_policy_cache(tenant_id, master_op_ids)
+        quality_task = get_quality_effective_config(tenant_id)
+        audit_task = BusinessConfigService().check_audit_required(tenant_id, "process_inspection")
+
+        gather_parts: List[Any] = [policy_task, quality_task, audit_task]
+        if materials_task is not None:
+            gather_parts.append(materials_task)
+        if master_task is not None:
+            gather_parts.append(master_task)
+
+        gathered = await asyncio.gather(*gather_parts)
+        ctx.policy_cache = gathered[0]
+        ctx.quality_cfg = gathered[1]
+        ctx.process_inspection_audit_required = bool(gathered[2])
+        idx = 3
+        if materials_task is not None:
+            for material in gathered[idx]:
+                spec = (getattr(material, "specification", None) or "").strip() or None
+                ctx.product_specification_by_product_id[int(material.id)] = spec
+            idx += 1
+        if master_task is not None:
+            for master in gathered[idx]:
+                ctx.master_operation_by_id[int(master.id)] = master
+
+        return ctx
+
     async def _resolve_operation_flow_caps(
         self,
         tenant_id: int,
@@ -79,6 +286,12 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
         work_order_operation: WorkOrderOperation,
         *,
         ordered_operations: Optional[List[WorkOrderOperation]] = None,
+        policy_cache: Optional[Dict[int, Tuple[str, Optional[int], str]]] = None,
+        quality_cfg: Optional[Any] = None,
+        inspections_by_op: Optional[Dict[int, List[Any]]] = None,
+        scrap_qty_by_master_operation_id: Optional[Dict[int, Decimal]] = None,
+        process_inspection_audit_required: Optional[bool] = None,
+        master_operation_by_id: Optional[Dict[int, Any]] = None,
     ) -> Dict[str, Decimal]:
         """
         与厂内报工同一套工艺流转上限：
@@ -93,15 +306,17 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             resolve_operation_transfer_qualified,
             sum_process_inspection_quality_quantities,
         )
-        from apps.kuaizhizao.services.over_report_rules import (
-            remaining_completed_headroom,
-            resolve_effective_over_report_async,
-        )
+        from apps.kuaizhizao.services.over_report_rules import resolve_effective_over_report_async
 
         plan_qty = Decimal(str(work_order.quantity or 0))
-        om, ov = await resolve_effective_over_report_async(
-            tenant_id, work_order, work_order_operation
-        )
+        if master_operation_by_id is not None:
+            om, ov = self._resolve_effective_over_report_cached(
+                work_order, work_order_operation, master_operation_by_id
+            )
+        else:
+            om, ov = await resolve_effective_over_report_async(
+                tenant_id, work_order, work_order_operation
+            )
         max_quantity = max_completed_quantity_for_plan(plan_qty, om, ov)
         completed = Decimal(str(work_order_operation.completed_quantity or 0))
         plan_remaining = remaining_completed_headroom(plan_qty, completed, om, ov)
@@ -124,7 +339,12 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             adjacent_prev = max_quantity
         else:
             adjacent_prev = await resolve_operation_transfer_qualified(
-                tenant_id, int(work_order.id), ops[op_index - 1]
+                tenant_id,
+                int(work_order.id),
+                ops[op_index - 1],
+                policy_cache=policy_cache,
+                inspections_by_op=inspections_by_op,
+                audit_required=process_inspection_audit_required,
             )
         incoming = await resolve_material_incoming_qty(
             tenant_id,
@@ -133,44 +353,56 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             plan_qty=plan_qty,
             adjacent_prev_transfer=adjacent_prev,
             ordered_operations=ops,
+            policy_cache=policy_cache,
+            inspections_by_op=inspections_by_op,
         )
 
         master_id = int(work_order_operation.operation_id) if work_order_operation.operation_id else 0
         mode = "none"
         insp_q, insp_u = Decimal("0"), Decimal("0")
         if master_id > 0:
-            policy_cache = await build_operation_policy_cache(tenant_id, [master_id])
-            quality_cfg = await get_quality_effective_config(tenant_id)
+            local_policy = policy_cache
+            if local_policy is None:
+                local_policy = await build_operation_policy_cache(tenant_id, [master_id])
+            local_quality = quality_cfg
+            if local_quality is None:
+                local_quality = await get_quality_effective_config(tenant_id)
             mode, _, _ = resolve_ipqc_for_work_order_operation(
-                quality_cfg,
+                local_quality,
                 work_order_operation,
-                policy_cache.get(master_id, ("none", None, "default_none")),
+                local_policy.get(master_id, ("none", None, "default_none")),
             )
             if mode == "plan":
-                from apps.kuaizhizao.models.process_inspection import ProcessInspection
+                if inspections_by_op is not None:
+                    inspections = inspections_by_op.get(master_id, [])
+                else:
+                    from apps.kuaizhizao.models.process_inspection import ProcessInspection
 
-                inspections = await ProcessInspection.filter(
-                    tenant_id=tenant_id,
-                    work_order_id=int(work_order.id),
-                    operation_id=master_id,
-                    deleted_at__isnull=True,
-                ).all()
+                    inspections = await ProcessInspection.filter(
+                        tenant_id=tenant_id,
+                        work_order_id=int(work_order.id),
+                        operation_id=master_id,
+                        deleted_at__isnull=True,
+                    ).all()
                 insp_q, insp_u = sum_process_inspection_quality_quantities(inspections)
 
         qualified = Decimal(str(work_order_operation.qualified_quantity or 0))
         scrap_qty = Decimal("0")
         if master_id > 0:
-            from apps.kuaizhizao.models.scrap_record import ScrapRecord
+            if scrap_qty_by_master_operation_id is not None:
+                scrap_qty = Decimal(str(scrap_qty_by_master_operation_id.get(master_id, 0) or 0))
+            else:
+                from apps.kuaizhizao.models.scrap_record import ScrapRecord
 
-            scrap_rows = await ScrapRecord.filter(
-                tenant_id=tenant_id,
-                work_order_id=int(work_order.id),
-                operation_id=master_id,
-                status__in=["draft", "confirmed"],
-                deleted_at__isnull=True,
-            ).all()
-            for sr in scrap_rows:
-                scrap_qty += Decimal(str(sr.scrap_quantity or 0))
+                scrap_rows = await ScrapRecord.filter(
+                    tenant_id=tenant_id,
+                    work_order_id=int(work_order.id),
+                    operation_id=master_id,
+                    status__in=["draft", "confirmed"],
+                    deleted_at__isnull=True,
+                ).all()
+                for sr in scrap_rows:
+                    scrap_qty += Decimal(str(sr.scrap_quantity or 0))
 
         consumed = material_consumed_against_incoming(
             is_first_operation=op_index == 0,
@@ -214,6 +446,13 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
         exclude_outsource_order_id: Optional[int] = None,
         ordered_operations: Optional[List[WorkOrderOperation]] = None,
         apply_incoming_gate: bool = True,
+        preloaded_outsource_orders: Optional[List[OutsourceOrder]] = None,
+        flow_policy_cache: Optional[Dict[int, Tuple[str, Optional[int], str]]] = None,
+        flow_quality_cfg: Optional[Any] = None,
+        flow_inspections_by_op: Optional[Dict[int, List[Any]]] = None,
+        flow_scrap_qty_by_master_operation_id: Optional[Dict[int, Decimal]] = None,
+        flow_process_inspection_audit_required: Optional[bool] = None,
+        flow_master_operation_by_id: Optional[Dict[int, Any]] = None,
     ) -> Dict[str, Decimal]:
         """
         apply_incoming_gate=True：可执行量（计划剩余 ∩ 上道转入剩余），用于列表/下达/收货。
@@ -224,15 +463,34 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             work_order,
             work_order_operation,
             ordered_operations=ordered_operations,
+            policy_cache=flow_policy_cache,
+            quality_cfg=flow_quality_cfg,
+            inspections_by_op=flow_inspections_by_op,
+            scrap_qty_by_master_operation_id=flow_scrap_qty_by_master_operation_id,
+            process_inspection_audit_required=flow_process_inspection_audit_required,
+            master_operation_by_id=flow_master_operation_by_id,
         )
-        q = OutsourceOrder.filter(
-            tenant_id=tenant_id,
-            work_order_operation_id=int(work_order_operation.id),
-            deleted_at__isnull=True,
-        ).exclude(status="cancelled")
-        if exclude_outsource_order_id:
-            q = q.exclude(id=int(exclude_outsource_order_id))
-        orders = await q.all()
+        if preloaded_outsource_orders is not None:
+            orders = [
+                row
+                for row in preloaded_outsource_orders
+                if int(row.work_order_operation_id or 0) == int(work_order_operation.id)
+                and row.deleted_at is None
+                and str(row.status or "") != "cancelled"
+                and (
+                    exclude_outsource_order_id is None
+                    or int(row.id) != int(exclude_outsource_order_id)
+                )
+            ]
+        else:
+            q = OutsourceOrder.filter(
+                tenant_id=tenant_id,
+                work_order_operation_id=int(work_order_operation.id),
+                deleted_at__isnull=True,
+            ).exclude(status="cancelled")
+            if exclude_outsource_order_id:
+                q = q.exclude(id=int(exclude_outsource_order_id))
+            orders = await q.all()
         already_outsourced = sum(
             (Decimal(str(r.outsource_quantity or 0)) for r in orders),
             Decimal("0"),
@@ -253,37 +511,23 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             "outsourceable_quantity": outsourceable_quantity,
         }
 
-    async def list_outsource_options(
+    async def _list_outsource_options_for_work_order(
         self,
         tenant_id: int,
-        work_order_id: int,
+        work_order: WorkOrder,
+        batch_ctx: OutsourceOptionsBatchContext,
     ) -> List[OutsourceOptionResponse]:
-        work_order = await WorkOrder.filter(
-            tenant_id=tenant_id,
-            id=work_order_id,
-            deleted_at__isnull=True,
-        ).first()
-        if not work_order:
-            raise NotFoundError(f"工单不存在: {work_order_id}")
+        wo_id = int(work_order.id)
+        operations = batch_ctx.operations_by_work_order_id.get(wo_id, [])
+        preloaded_orders = batch_ctx.outsource_orders_by_work_order_id.get(wo_id, [])
 
         product_specification: Optional[str] = None
         if work_order.product_id:
-            from apps.master_data.models.material import Material
+            product_specification = batch_ctx.product_specification_by_product_id.get(int(work_order.product_id))
 
-            material = await Material.filter(
-                tenant_id=tenant_id,
-                id=int(work_order.product_id),
-                deleted_at__isnull=True,
-            ).only("specification").first()
-            if material:
-                product_specification = (getattr(material, "specification", None) or "").strip() or None
-
+        flow_inspections = batch_ctx.inspections_by_work_order_id.get(wo_id, {})
+        flow_scrap = batch_ctx.scrap_qty_by_work_order_id.get(wo_id, {})
         plan_quantity = Decimal(str(work_order.quantity or 0))
-        operations = await WorkOrderOperation.filter(
-            tenant_id=tenant_id,
-            work_order_id=work_order_id,
-            deleted_at__isnull=True,
-        ).order_by("sequence").all()
 
         options: List[OutsourceOptionResponse] = []
         for operation in operations:
@@ -292,6 +536,13 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
                 work_order,
                 operation,
                 ordered_operations=operations,
+                preloaded_outsource_orders=preloaded_orders,
+                flow_policy_cache=batch_ctx.policy_cache,
+                flow_quality_cfg=batch_ctx.quality_cfg,
+                flow_inspections_by_op=flow_inspections,
+                flow_scrap_qty_by_master_operation_id=flow_scrap,
+                flow_process_inspection_audit_required=batch_ctx.process_inspection_audit_required,
+                flow_master_operation_by_id=batch_ctx.master_operation_by_id,
             )
             options.append(
                 OutsourceOptionResponse(
@@ -310,9 +561,129 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
                     completed_quantity=breakdown["completed_quantity"],
                     already_outsourced_quantity=breakdown["already_outsourced_quantity"],
                     outsourceable_quantity=breakdown["outsourceable_quantity"],
+                    default_outsource_supplier_id=(
+                        int(operation.default_outsource_supplier_id)
+                        if operation.default_outsource_supplier_id
+                        else None
+                    ),
+                    planned_start_date=operation.planned_start_date,
+                    planned_end_date=operation.planned_end_date,
                 )
             )
         return options
+
+    async def list_outsource_options(
+        self,
+        tenant_id: int,
+        work_order_id: int,
+    ) -> List[OutsourceOptionResponse]:
+        work_order = await WorkOrder.filter(
+            tenant_id=tenant_id,
+            id=work_order_id,
+            deleted_at__isnull=True,
+        ).first()
+        if not work_order:
+            raise NotFoundError(f"工单不存在: {work_order_id}")
+
+        batch_ctx = await self._load_outsource_options_batch_context(tenant_id, [work_order])
+        return await self._list_outsource_options_for_work_order(tenant_id, work_order, batch_ctx)
+
+    @staticmethod
+    def _outsource_option_to_pull_line(
+        work_order: WorkOrder,
+        option: OutsourceOptionResponse,
+    ) -> Dict[str, Any]:
+        completed = float(option.completed_quantity or 0)
+        already = float(option.already_outsourced_quantity or 0)
+        return {
+            "pull_row_key": f"{int(work_order.id)}-{int(option.work_order_operation_id)}",
+            "work_order_id": int(work_order.id),
+            "work_order_code": option.work_order_code or work_order.code,
+            "work_order_name": work_order.name,
+            "product_name": work_order.product_name,
+            "material_code": option.material_code,
+            "material_name": option.material_name,
+            "specification": option.specification,
+            "quantity": float(option.quantity or 0),
+            "prev_operation_reported_quantity": float(option.prev_operation_reported_quantity or 0),
+            "work_order_operation_id": int(option.work_order_operation_id),
+            "operation_code": option.operation_code,
+            "operation_name": option.operation_name,
+            "sequence": int(option.sequence or 0),
+            "max_quantity": float(option.max_quantity or 0),
+            "completed_quantity": completed,
+            "already_outsourced_quantity": already,
+            "outsourceable_quantity": float(option.outsourceable_quantity or 0),
+            "occupied_quantity": completed + already,
+            "default_outsource_supplier_id": option.default_outsource_supplier_id,
+            "planned_start_date": option.planned_start_date,
+            "planned_end_date": option.planned_end_date,
+        }
+
+    async def list_work_order_outsource_pull_lines(
+        self,
+        tenant_id: int,
+        *,
+        current_user: Optional[User] = None,
+        skip: int = 0,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+        outsourceable_only: bool = True,
+    ) -> Dict[str, Any]:
+        """
+        工序委外取单：执行中/已下达工单 × 工序开口行，服务端分页。
+        与工单列表同一套范围与数据范围，避免前端 N+1 请求 outsource-options。
+        """
+        wo_group_q = Q(group_role__isnull=True) | Q(
+            group_role__in=["root", "component", "outsource_component"]
+        )
+        query = (
+            WorkOrder.filter(
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+                parent_work_order_id__isnull=True,
+                status__in=list(_OUTSOURCE_PULL_WO_STATUSES),
+            )
+            .filter(wo_group_q)
+            .order_by("-created_at", "-id")
+        )
+        from apps.kuaizhizao.services.kuaizhizao_data_scope import apply_kuaizhizao_list_scope
+
+        query = await apply_kuaizhizao_list_scope(
+            query,
+            tenant_id=tenant_id,
+            current_user=current_user,
+            resource="kuaizhizao:work-order",
+        )
+        work_orders = await query.all()
+
+        batch_ctx = await self._load_outsource_options_batch_context(tenant_id, work_orders)
+
+        lines: List[Dict[str, Any]] = []
+        for work_order in work_orders:
+            try:
+                options = await self._list_outsource_options_for_work_order(
+                    tenant_id, work_order, batch_ctx
+                )
+            except NotFoundError:
+                continue
+            for option in options:
+                if outsourceable_only and float(option.outsourceable_quantity or 0) <= 0:
+                    continue
+                if not _outsource_pull_line_matches_keyword(keyword, work_order=work_order, option=option):
+                    continue
+                lines.append(self._outsource_option_to_pull_line(work_order, option))
+
+        lines.sort(
+            key=lambda row: (
+                str(row.get("work_order_code") or ""),
+                int(row.get("sequence") or 0),
+                int(row.get("work_order_operation_id") or 0),
+            )
+        )
+        total = len(lines)
+        page = lines[skip : skip + limit]
+        return {"data": page, "total": total, "success": True}
 
     @serialize_stock_create("outsource_order")
     async def create_outsource_order(

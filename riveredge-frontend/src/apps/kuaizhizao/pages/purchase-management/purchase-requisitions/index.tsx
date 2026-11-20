@@ -1118,7 +1118,10 @@ const PurchaseRequisitionsPage: React.FC = () => {
         documentFlowSalesOrderId,
         ...formValues
       } = draft;
-      if (documentFlowSourceType) {
+      const sp = new URLSearchParams(location.search || '');
+      const flow = sp.get('flow');
+      const isDocumentFlowHandoff = Boolean(documentFlowSourceType);
+      if (isDocumentFlowHandoff) {
         documentFlowSubmitExtrasRef.current = {
           documentFlowSourceType,
           documentFlowDemandComputationItemIds,
@@ -1126,16 +1129,6 @@ const PurchaseRequisitionsPage: React.FC = () => {
           documentFlowReplenishmentSuggestionIds,
           documentFlowSalesOrderId,
         };
-        clearDocumentFormDraft(prFormDraftKey!);
-        const sp = new URLSearchParams(location.search || '');
-        const flow = sp.get('flow');
-        if (
-          flow === 'demand_computation' ||
-          flow === 'replenishment_suggestion' ||
-          flow === 'sales_order'
-        ) {
-          navigate(location.pathname, { replace: true });
-        }
       }
       const healed = healPurchaseRequisitionDraft(formValues);
       if (healed.requisition_date == null || healed.requisition_date === '') {
@@ -1146,6 +1139,18 @@ const PurchaseRequisitionsPage: React.FC = () => {
       applyHeaderDeliveryToItemLines(healed.required_date);
       if (!String(healed.requisition_code ?? '').trim()) {
         await fillBlankPurchaseRequisitionCode();
+      }
+      if (isDocumentFlowHandoff) {
+        clearDocumentFormDraft(prFormDraftKey!);
+        // 下推 URL 去掉 flow 后 initKey 会回到 create；须先标记已初始化，避免再次走空表单 init
+        formPageInitKeyRef.current = 'create';
+        if (
+          flow === 'demand_computation' ||
+          flow === 'replenishment_suggestion' ||
+          flow === 'sales_order'
+        ) {
+          navigate(location.pathname, { replace: true });
+        }
       }
       return;
     }
@@ -1272,7 +1277,12 @@ const PurchaseRequisitionsPage: React.FC = () => {
 
   useEffect(() => {
     if (!isFormPage) return;
-    const initKey = isCreatePage ? 'create' : `edit-${editRouteId}`;
+    const flow = new URLSearchParams(location.search || '').get('flow');
+    const initKey = isCreatePage
+      ? flow
+        ? `create:flow:${flow}`
+        : 'create'
+      : `edit-${editRouteId}`;
     if (formPageInitKeyRef.current === initKey) {
       if (isCreatePage) {
         const form = createFormRef.current;
@@ -1302,7 +1312,15 @@ const PurchaseRequisitionsPage: React.FC = () => {
     } else if (editRouteId != null) {
       void loadPurchaseRequisitionEditForm(editRouteId);
     }
-  }, [isFormPage, isCreatePage, editRouteId, initPurchaseRequisitionCreateForm, loadPurchaseRequisitionEditForm, fillBlankPurchaseRequisitionCode]);
+  }, [
+    isFormPage,
+    isCreatePage,
+    editRouteId,
+    location.search,
+    initPurchaseRequisitionCreateForm,
+    loadPurchaseRequisitionEditForm,
+    fillBlankPurchaseRequisitionCode,
+  ]);
 
   useEffect(() => {
     if (!isFormPage || !prFormDraftKey) return;

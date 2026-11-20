@@ -114,10 +114,12 @@ import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { alignProColumns } from '../../sales-management/shared/documentFieldAlignment';
 import { WAREHOUSE_DOC_LIST_FIELD_RANK } from '../shared/warehouseDocListFieldRank';
 import {
+  KUAIZHIZAO_OUTBOUND_FIELD_RESOURCE,
   WarehouseShowAmountSwitch,
   buildWarehouseTotalAmountListColumn,
   useWarehouseShowAmount,
 } from '../shared/warehouseAmountDisplay';
+import { PartyNameDisplay } from '../../../../../components/permission';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import {
   DocumentPushProgressBar,
@@ -1733,16 +1735,54 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   /**
    * 表格列定义
    */
-  const getOutboundStackedPrimary = (record: OutboundOrder): string => {
-    if (record.outbound_type === 'sales_delivery' && record.customer_name) {
-      return String(record.customer_name);
-    }
+  const resolveOutboundStackedPrimary = (record: OutboundOrder): {
+    primary: string;
+    primaryContent?: React.ReactNode;
+  } => {
+    const fallback = t('app.kuaizhizao.warehouseOutbound.fallbackDoc');
     if (record.outbound_type === 'purchase_return' && record.supplier_name) {
-      return String(record.supplier_name);
+      const value = String(record.supplier_name);
+      return {
+        primary: value,
+        primaryContent: (
+          <PartyNameDisplay
+            resource={KUAIZHIZAO_OUTBOUND_FIELD_RESOURCE}
+            fieldName="supplier_name"
+            value={value}
+          />
+        ),
+      };
     }
-    if (record.work_order_code) return String(record.work_order_code);
-    if (record.customer_name) return String(record.customer_name);
-    return t('app.kuaizhizao.warehouseOutbound.fallbackDoc');
+    if (record.outbound_type === 'sales_delivery' && record.customer_name) {
+      const value = String(record.customer_name);
+      return {
+        primary: value,
+        primaryContent: (
+          <PartyNameDisplay
+            resource={KUAIZHIZAO_OUTBOUND_FIELD_RESOURCE}
+            fieldName="customer_name"
+            value={value}
+          />
+        ),
+      };
+    }
+    if (record.work_order_code) {
+      return { primary: String(record.work_order_code) };
+    }
+    if (record.customer_name) {
+      const value = String(record.customer_name);
+      return {
+        primary: value,
+        primaryContent: (
+          <PartyNameDisplay
+            resource={KUAIZHIZAO_OUTBOUND_FIELD_RESOURCE}
+            fieldName="customer_name"
+            value={value}
+          />
+        ),
+      };
+    }
+    return { primary: fallback };
   };
 
   const resolveOutboundDetailLineColumns = useCallback(
@@ -1769,12 +1809,16 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       ellipsis: false,
       fixed: 'left',
       hideInSearch: true,
-      render: (_, record) => (
-        <UniTableStackedPrimaryCell
-          primary={getOutboundStackedPrimary(record)}
-          secondary={String(record.delivery_code || record.picking_code || '')}
-        />
-      ),
+      render: (_, record) => {
+        const stacked = resolveOutboundStackedPrimary(record);
+        return (
+          <UniTableStackedPrimaryCell
+            primary={stacked.primary}
+            primaryContent={stacked.primaryContent}
+            secondary={String(record.delivery_code || record.picking_code || '')}
+          />
+        );
+      },
     },
     {
       title: t('app.kuaizhizao.warehouseOutbound.col.subjectDocNo'),
@@ -1856,7 +1900,11 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       sorter: true,
       render: (_, record) => renderWarehouseHeaderQuantity(record, t),
     },
-    ...buildWarehouseTotalAmountListColumn<OutboundOrder>(t, showAmount).map((col) => ({
+    ...buildWarehouseTotalAmountListColumn<OutboundOrder>(
+      t,
+      showAmount,
+      KUAIZHIZAO_OUTBOUND_FIELD_RESOURCE,
+    ).map((col) => ({
       ...col,
       width: 110,
       minWidth: 110,

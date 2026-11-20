@@ -44,6 +44,136 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'outsource-process-issue-batch-serial-r01',
+    date: '2026-11-20',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-process-issue-batch-serial-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.outsource-process-issue-batch-serial-r01.description',
+  },
+  {
+    id: 'outsource-process-issue-form-layout-r01',
+    date: '2026-11-20',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-process-issue-form-layout-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.outsource-process-issue-form-layout-r01.description',
+  },
+  {
+    id: 'outsource-process-issue-qty-only-r01',
+    date: '2026-11-20',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-process-issue-qty-only-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.outsource-process-issue-qty-only-r01.description',
+  },
+  {
+    id: 'outsource-process-issue-info-top-r01',
+    date: '2026-11-20',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-process-issue-info-top-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.outsource-process-issue-info-top-r01.description',
+  },
+  {
+    id: 'outsource-order-edit-planned-date-width-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-edit-planned-date-width-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-edit-planned-date-width-r01.description',
+  },
+  {
+    id: 'sales-order-revoke-orphan-mrp-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-revoke-orphan-mrp-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-order-revoke-orphan-mrp-r01.description',
+  },
+  {
+    id: 'warehouse-detail-party-mask-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-detail-party-mask-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.warehouse-detail-party-mask-r01.description',
+  },
+  {
+    id: 'mrp-push-pr-handoff-blank-form-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mrp-push-pr-handoff-blank-form-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.mrp-push-pr-handoff-blank-form-r01.description',
+  },
+  {
+    id: 'mrp-push-purchase-order-preview-material-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.mrp-push-purchase-order-preview-material-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mrp-push-purchase-order-preview-material-r01.description',
+  },
+  {
+    id: 'outsource-order-create-open-edit-r01',
+    date: '2026-11-20',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-create-open-edit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-create-open-edit-r01.description',
+  },
+  {
+    id: 'outsource-order-create-prefill-op-r01',
+    date: '2026-11-20',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-create-prefill-op-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-create-prefill-op-r01.description',
+  },
+  {
+    id: 'outsource-order-create-form-grid-r01',
+    date: '2026-11-20',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-create-form-grid-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-create-form-grid-r01.description',
+  },
+  {
+    id: 'warehouse-outbound-stacked-primary-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-outbound-stacked-primary-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-outbound-stacked-primary-r01.description',
+  },
+  {
+    id: 'outsource-order-wo-pull-lines-r05',
+    date: '2026-11-20',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r05.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r05.description',
+  },
+  {
+    id: 'outsource-order-wo-pull-lines-r04',
+    date: '2026-11-20',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r04.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r04.description',
+  },
+  {
+    id: 'outsource-order-wo-pull-lines-r03',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r03.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r03.description',
+  },
+  {
+    id: 'outsource-order-wo-pull-lines-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-wo-pull-lines-r01.description',
+  },
+  {
     id: 'payment-application-detail-line-preview-ref-r01',
     date: '2026-11-20',
     type: 'fix',
@@ -60,6 +190,22 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.outsource-order-process-issue-continue-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.outsource-order-process-issue-continue-r01.description',
+  },
+  {
+    id: 'warehouse-outbound-field-mask-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-outbound-field-mask-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.warehouse-outbound-field-mask-r01.description',
+  },
+  {
+    id: 'warehouse-outbound-field-mask-amount-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.warehouse-outbound-field-mask-amount-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-outbound-field-mask-amount-r01.description',
   },
   {
     id: 'sales-invoice-pull-partner-statement-selectedids-r01',

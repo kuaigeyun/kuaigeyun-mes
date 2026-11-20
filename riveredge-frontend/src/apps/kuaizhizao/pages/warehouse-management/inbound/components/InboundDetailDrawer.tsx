@@ -26,6 +26,10 @@ import {
 } from '../../../../../../utils/format';
 import { useWarehouseTrackingFlags } from '../../shared/warehouseTrackingFlags';
 import {
+  KUAIZHIZAO_INBOUND_FIELD_RESOURCE,
+  renderWarehousePartyNameDisplay,
+} from '../../shared/warehouseAmountDisplay';
+import {
   buildInboundHubDetailLineColumns,
   INBOUND_DETAIL_ITEMS_MIN_WIDTH,
 } from '../../shared/warehouseLineDetailColumns';
@@ -151,6 +155,12 @@ export const InboundDetailDrawer: React.FC<InboundDetailDrawerProps> = ({
               {
                 title: t('app.kuaizhizao.warehouseInbound.col.customer'),
                 dataIndex: 'customer_name' as const,
+                render: (_: unknown, record: InboundDetailRecord) =>
+                  renderWarehousePartyNameDisplay(
+                    record.customer_name,
+                    KUAIZHIZAO_INBOUND_FIELD_RESOURCE,
+                    'customer_name',
+                  ),
               },
             ]
           : []),
@@ -162,6 +172,12 @@ export const InboundDetailDrawer: React.FC<InboundDetailDrawerProps> = ({
                     ? t('app.kuaizhizao.warehouseInbound.field.outsourceSupplier')
                     : t('app.kuaizhizao.warehouseInbound.field.supplier'),
                 dataIndex: 'supplier_name' as const,
+                render: (_: unknown, record: InboundDetailRecord) =>
+                  renderWarehousePartyNameDisplay(
+                    record.supplier_name,
+                    KUAIZHIZAO_INBOUND_FIELD_RESOURCE,
+                    'supplier_name',
+                  ),
               },
             ]
           : []),

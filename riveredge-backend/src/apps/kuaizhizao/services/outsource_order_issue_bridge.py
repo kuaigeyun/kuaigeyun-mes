@@ -107,6 +107,10 @@ class OutsourceOrderIssueBridge:
             outsource_order_id=int(oo.id),
             outsource_order_code=str(oo.code or ""),
             product_name=str(work_order.product_name or ""),
+            supplier_code=str(oo.supplier_code or "") or None,
+            supplier_name=str(oo.supplier_name or "") or None,
+            planned_start_date=oo.planned_start_date,
+            planned_end_date=oo.planned_end_date,
             quantity=Decimal(str(scale_qty)),
             lines=lines,
             message=message,
@@ -129,11 +133,23 @@ class OutsourceOrderIssueBridge:
             raise NotFoundError(f"工序委外单不存在: {outsource_order_id}")
         assert_outsource_order_push_issue(oo)
 
+        from apps.kuaizhizao.services.warehouse_wo_outsource_pull_service import (
+            _resolve_material_warehouse,
+        )
+
         issue_svc = OutsourceMaterialIssueService()
         created: List = []
         async with in_transaction():
             for line in batch.lines:
                 from apps.kuaizhizao.schemas.outsource_work_order import OutsourceMaterialIssueCreate
+
+                wh_id = line.warehouse_id or batch.warehouse_id
+                wh_name = line.warehouse_name or batch.warehouse_name
+                if not wh_id or int(wh_id) <= 0:
+                    label = str(line.material_code or line.material_name or line.material_id)
+                    wh_id, wh_name = await _resolve_material_warehouse(
+                        tenant_id, int(line.material_id), label
+                    )
 
                 issue_data = OutsourceMaterialIssueCreate(
                     outsource_work_order_id=None,
@@ -145,11 +161,12 @@ class OutsourceOrderIssueBridge:
                     material_name=line.material_name,
                     quantity=line.quantity,
                     unit=line.unit,
-                    warehouse_id=line.warehouse_id or batch.warehouse_id,
-                    warehouse_name=line.warehouse_name or batch.warehouse_name,
+                    warehouse_id=int(wh_id),
+                    warehouse_name=wh_name,
                     location_id=line.location_id,
                     location_name=line.location_name,
                     batch_number=line.batch_number,
+                    serial_numbers=line.serial_numbers,
                     issued_at=batch.issued_at,
                     issued_by=batch.issued_by,
                     issued_by_name=batch.issued_by_name,

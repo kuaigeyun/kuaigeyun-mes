@@ -1,23 +1,62 @@
 /**
  * 仓储 hub 列表/明细「显示金额」开关（默认关闭，偏好写入 localStorage）
+ * 金额列须走 AmountDisplay，与角色「字段权限」一致。
  */
 import React, { useCallback, useState } from 'react';
 import type { ProColumns } from '@ant-design/pro-components';
 import type { ColumnsType } from 'antd/es/table';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { AmountDisplay, PartyNameDisplay } from '../../../../../components/permission';
 import { UniTableToolbarSwitch } from '../../../../../components/uni-table/UniTableToolbarSwitch';
 import { formatAmount, formatCurrencyAmount, formatCurrencyPrice, formatPrice } from '../../../../../utils/format';
 
 const STORAGE_KEY = 'kuaizhizao.warehouse-hub.showAmount';
 
+export const KUAIZHIZAO_OUTBOUND_FIELD_RESOURCE = 'kuaizhizao:outbound';
+export const KUAIZHIZAO_INBOUND_FIELD_RESOURCE = 'kuaizhizao:inbound';
+
 export function formatWarehouseAmount(val: unknown, kind: 'price' | 'amount' = 'amount'): string {
   return kind === 'price' ? formatPrice(val) : formatAmount(val);
 }
 
+/** 只读场景无 resource 时仍按原样格式化（非权限字段展示） */
 export function renderWarehouseAmountCell(val: unknown, kind: 'price' | 'amount' = 'amount'): string {
   const formatted = kind === 'price' ? formatCurrencyPrice(val) : formatCurrencyAmount(val);
   return formatted === '—' ? '-' : formatted;
+}
+
+export function renderWarehousePartyNameDisplay(
+  val: unknown,
+  fieldResource: string,
+  fieldName: 'customer_name' | 'supplier_name',
+): React.ReactNode {
+  return (
+    <PartyNameDisplay
+      resource={fieldResource}
+      fieldName={fieldName}
+      value={val == null ? '' : String(val)}
+    />
+  );
+}
+
+export function renderWarehouseAmountDisplay(
+  val: unknown,
+  kind: 'price' | 'amount',
+  fieldResource: string,
+  fieldName: 'unit_price' | 'total_amount' | 'amount' = kind === 'price' ? 'unit_price' : 'total_amount',
+): React.ReactNode {
+  const num = val == null || val === '' ? null : Number(val);
+  if (num == null || !Number.isFinite(num)) {
+    return '-';
+  }
+  return (
+    <AmountDisplay
+      resource={fieldResource}
+      fieldName={fieldName}
+      value={num}
+    />
+  );
 }
 
 export function useWarehouseShowAmount(): [boolean, (next: boolean) => void] {
@@ -61,6 +100,7 @@ export function WarehouseShowAmountSwitch({
 export function buildWarehouseTotalAmountListColumn<T extends Record<string, unknown>>(
   t: TFunction,
   showAmount: boolean,
+  fieldResource: string,
 ): ProColumns<T>[] {
   if (!showAmount) return [];
   return [
@@ -70,14 +110,19 @@ export function buildWarehouseTotalAmountListColumn<T extends Record<string, unk
       width: 110,
       align: 'right',
       sorter: true,
-      render: (_dom, record) => renderWarehouseAmountCell(record.total_amount, 'amount'),
+      render: (_dom, record) =>
+        renderWarehouseAmountDisplay(record.total_amount, 'amount', fieldResource, 'total_amount'),
     },
   ];
 }
 
 type LineAmountCol = ColumnsType[number];
 
-export function buildWarehouseLineUnitPriceColumn(t: TFunction, showAmount: boolean): LineAmountCol[] {
+export function buildWarehouseLineUnitPriceColumn(
+  t: TFunction,
+  showAmount: boolean,
+  fieldResource: string,
+): LineAmountCol[] {
   if (!showAmount) return [];
   return [
     {
@@ -85,12 +130,16 @@ export function buildWarehouseLineUnitPriceColumn(t: TFunction, showAmount: bool
       dataIndex: 'unit_price',
       width: 90,
       align: 'right' as const,
-      render: (val: unknown) => renderWarehouseAmountCell(val, 'price'),
+      render: (val: unknown) => renderWarehouseAmountDisplay(val, 'price', fieldResource, 'unit_price'),
     },
   ];
 }
 
-export function buildWarehouseLineAmountColumn(t: TFunction, showAmount: boolean): LineAmountCol[] {
+export function buildWarehouseLineAmountColumn(
+  t: TFunction,
+  showAmount: boolean,
+  fieldResource: string,
+): LineAmountCol[] {
   if (!showAmount) return [];
   return [
     {
@@ -98,7 +147,7 @@ export function buildWarehouseLineAmountColumn(t: TFunction, showAmount: boolean
       dataIndex: 'total_amount',
       width: 100,
       align: 'right' as const,
-      render: (val: unknown) => renderWarehouseAmountCell(val, 'amount'),
+      render: (val: unknown) => renderWarehouseAmountDisplay(val, 'amount', fieldResource, 'total_amount'),
     },
   ];
 }
@@ -107,12 +156,13 @@ export function appendWarehouseLineAmountColumns<T extends LineAmountCol>(
   columns: T[],
   t: TFunction,
   showAmount: boolean,
+  fieldResource: string,
   insertBeforeIndex?: number,
 ): T[] {
   if (!showAmount) return columns;
   const amountCols = [
-    ...buildWarehouseLineUnitPriceColumn(t, true),
-    ...buildWarehouseLineAmountColumn(t, true),
+    ...buildWarehouseLineUnitPriceColumn(t, true, fieldResource),
+    ...buildWarehouseLineAmountColumn(t, true, fieldResource),
   ] as T[];
   if (insertBeforeIndex == null || insertBeforeIndex < 0 || insertBeforeIndex >= columns.length) {
     return [...columns, ...amountCols];
