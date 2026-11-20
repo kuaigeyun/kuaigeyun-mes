@@ -44,6 +44,24 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'payment-application-detail-line-preview-ref-r01',
+    date: '2026-11-20',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payment-application-detail-line-preview-ref-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-detail-line-preview-ref-r01.description',
+  },
+  {
+    id: 'outsource-order-process-issue-continue-r01',
+    date: '2026-11-20',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.outsource-order-process-issue-continue-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-process-issue-continue-r01.description',
+  },
+  {
     id: 'sales-invoice-pull-partner-statement-selectedids-r01',
     date: '2026-11-20',
     type: 'fix',

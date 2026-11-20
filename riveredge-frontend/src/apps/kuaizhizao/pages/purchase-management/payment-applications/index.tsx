@@ -2358,8 +2358,8 @@ const PaymentApplicationsPage: React.FC = () => {
                     render: (_, row) => {
                       const preview = resolvePaymentApplicationLineMaterialPreview(row, {
                         purchaseOrderSources: detail.purchaseOrderSources,
-                        poPreviewByOrderId,
-                        payablePreviewByPayableId,
+                        poPreviewByOrderId: poLinePreviewByOrderId,
+                        payablePreviewByPayableId: payableLinePreviewByPayableId,
                       });
                       const node = renderDocumentLineMaterialsPreview(preview, t);
                       return preview.length > 0 ? node : '—';

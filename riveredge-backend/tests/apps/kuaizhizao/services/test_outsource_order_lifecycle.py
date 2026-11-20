@@ -18,6 +18,18 @@ def test_outsource_order_released_suggests_inbound():
     assert lc.get("sub_stages") is None
 
 
+def test_outsource_order_in_progress_suggests_process_issue():
+    row = SimpleNamespace(
+        status="in_progress",
+        outsource_quantity=10,
+        received_quantity=0,
+        purchase_receipt_id=None,
+    )
+    lc = get_outsource_order_lifecycle(row)
+    assert lc["current_stage_key"] == "in_progress"
+    assert "工序发料" in lc["next_step_suggestions"]
+
+
 def test_outsource_order_completed_suggests_settlement():
     row = SimpleNamespace(
         status="completed",

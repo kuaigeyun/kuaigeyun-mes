@@ -2635,6 +2635,10 @@ export default {
     '修复从往来对账单创建销售发票报错',
   'pages.dashboard.updateLog.entries.sales-invoice-pull-partner-statement-selectedids-r01.description':
     '销售发票从往来对账单取单确认时误用未定义变量，导致操作失败；已改为传入已选对账单编号。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.outsource-order-process-issue-continue-r01.title':
+    '工序委外执行中可继续工序发料',
+  'pages.dashboard.updateLog.entries.outsource-order-process-issue-continue-r01.description':
+    '工序委外单进入执行中后列表与详情仍可出现「继续工序发料」，按 BOM 待发余量分批扣库；列表下发料能力与后端门禁一致。需更新 Web 端并重启后端。',
   'pages.dashboard.updateLog.entries.partner-statement-outsource-process-invoice-pull-r01.title':
     '往来对账单支持工序委外收货开采购发票',
   'pages.dashboard.updateLog.entries.partner-statement-outsource-process-invoice-pull-r01.description':
@@ -5637,6 +5641,10 @@ export default {
     '打印单据表头展示站点名',
   'pages.dashboard.updateLog.entries.print-header-site-name-r01.description':
     '各业务单据打印预览在标题上方居中显示当前站点名称（取自站点设置）；已有可视化模板在下次打印时自动补齐版式。',
+  'pages.dashboard.updateLog.entries.payment-application-detail-line-preview-ref-r01.title':
+    '付款申请详情打开不再报错',
+  'pages.dashboard.updateLog.entries.payment-application-detail-line-preview-ref-r01.description':
+    '修复付款申请点击详情时明细物料预览变量未绑定导致的应用加载错误，详情可正常展示明细与来源采购订单物料。',
   'pages.dashboard.updateLog.entries.payment-application-detail-line-materials-r01.title':
     '付款申请详情明细列对齐列表物料预览',
   'pages.dashboard.updateLog.entries.payment-application-detail-line-materials-r01.description':
@@ -17576,6 +17584,7 @@ export default {
   'app.kuaizhizao.outsourceOrder.pullColPrevOpReportedQty': '上道工序报工数量',
   'app.kuaizhizao.outsourceOrder.pullColAlreadyOutsourcedQty': '已外协数量',
   'app.kuaizhizao.outsourceOrder.actionProcessIssue': '工序发料',
+  'app.kuaizhizao.outsourceOrder.actionProcessIssueContinue': '继续工序发料',
   'app.kuaizhizao.outsourceOrder.processIssueModalTitle': '工序发料 — {{code}}',
   'app.kuaizhizao.outsourceOrder.processIssueBatchHint':
     '批号管理物料须选择出库仓库并在批号列指定批号（可多批分摊）；确认后扣库存并进入执行。',

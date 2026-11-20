@@ -68,6 +68,7 @@ function buildFallbackLifecycle(record: Record<string, unknown>): BackendLifecyc
   } else if (stageName === '执行中') {
     next_step_suggestions = [];
     if (receiptOpen) next_step_suggestions.push('委外入库');
+    next_step_suggestions.push('工序发料');
     if (outQty > 0 && recvQty < outQty) next_step_suggestions.push('登记收货');
     next_step_suggestions.push('完成');
   } else if (stageName === '已完成') {
@@ -99,6 +100,28 @@ export function isOutsourceOrderDraftEditable(status: string | undefined): boole
   return s === 'draft' || s === '草稿';
 }
 
+type OutsourceOrderIssueCapability = {
+  push_outsource_issue?: { allowed?: boolean; reason?: string };
+};
+
+function resolveProcessIssueAllowed(record: Record<string, unknown>): boolean {
+  const caps = record?.capabilities as OutsourceOrderIssueCapability | undefined;
+  const fromApi = caps?.push_outsource_issue;
+  if (fromApi && typeof fromApi.allowed === 'boolean') {
+    return fromApi.allowed;
+  }
+  const status = norm(record?.status as string);
+  if (status === 'completed' || status === 'cancelled' || status === '已完成' || status === '已取消') {
+    return false;
+  }
+  return (
+    status === 'released'
+    || status === '已下达'
+    || status === 'in_progress'
+    || status === '执行中'
+  );
+}
+
 export function getOutsourceOrderProgressFlags(
   record: Record<string, unknown> | null | undefined,
 ): OutsourceOrderProgressFlags {
@@ -110,10 +133,11 @@ export function getOutsourceOrderProgressFlags(
   const isReleased = status === 'released' || status === '已下达';
   const canRevokeRelease =
     isReleased && !hasReceipt && recvQty <= 0 && !record?.actual_start_date;
+  const base = record ?? {};
   return {
     canRelease: status === 'draft' || status === '草稿',
     canRevokeRelease,
-    canStart: status === 'released' || status === '已下达',
+    canStart: !terminal && resolveProcessIssueAllowed(base),
     canGoInbound: !terminal && !hasReceipt && status !== 'draft' && status !== '草稿',
     canOpenInboundDoc: !terminal && hasReceipt,
     canRegisterReceipt:

@@ -3084,6 +3084,7 @@ def _outsource_order_next_step_suggestions(record: Any, stage_key: str) -> List[
         steps = []
         if receipt_open:
             steps.append("委外入库")
+        steps.append("工序发料")
         if out_qty > 0 and recv_qty < out_qty:
             steps.append("登记收货")
         steps.append("完成")

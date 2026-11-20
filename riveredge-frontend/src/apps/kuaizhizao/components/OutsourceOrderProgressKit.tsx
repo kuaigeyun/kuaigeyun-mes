@@ -43,6 +43,9 @@ export type OutsourceOrderProgressRecord = {
   unqualified_quantity?: number;
   purchase_receipt_id?: number;
   receipt_batches?: OutsourceOrderReceiptBatch[];
+  capabilities?: {
+    push_outsource_issue?: { allowed?: boolean; reason?: string };
+  };
 };
 
 type RefreshFn = (updated: OutsourceOrderProgressRecord) => void;
@@ -205,7 +208,12 @@ export function buildOutsourceOrderProgressActionNodes(args: BuildProgressAction
           onOpenProcessIssue(record);
         }}
       >
-        {t('app.kuaizhizao.outsourceOrder.actionProcessIssue')}
+        {(() => {
+          const st = String(record.status ?? '').trim();
+          return st === 'in_progress' || st === '执行中'
+            ? t('app.kuaizhizao.outsourceOrder.actionProcessIssueContinue')
+            : t('app.kuaizhizao.outsourceOrder.actionProcessIssue');
+        })()}
       </Button>,
     );
   }

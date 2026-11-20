@@ -814,10 +814,17 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
 
         from apps.kuaizhizao.services.document_lifecycle_service import get_outsource_order_lifecycle
 
+        from apps.kuaizhizao.services.document_action_policy.outsource_order import (
+            derive_outsource_order_push_issue_cap,
+        )
+
         rows: list[dict] = []
         for row in outsource_orders:
             item = OutsourceOrderListResponse.model_validate(row).model_dump()
             item["lifecycle"] = get_outsource_order_lifecycle(row)
+            item["capabilities"] = {
+                "push_outsource_issue": derive_outsource_order_push_issue_cap(row).model_dump(),
+            }
             rows.append(item)
         return {
             "data": rows,
