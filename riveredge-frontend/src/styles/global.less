@@ -371,6 +371,16 @@
  * 独立录入页备注 showCount：计数条默认在边框外，会撑高可滚动区（与 customer-follow-up-modal 同源）。
  */
 .document-form-page-layout {
+  .haier-iot-batch-detail-body-spin.ant-spin-nested-loading,
+  .haier-iot-batch-detail-body-spin.ant-spin-nested-loading > .ant-spin-container {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    width: 100%;
+  }
+
   .order-change-items-table-frame {
     border: 1px solid var(--ant-color-border);
     border-radius: var(--ant-border-radius, 6px);

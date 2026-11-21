@@ -12,7 +12,7 @@ from core.config.associated_table_registry import TABLE_REFERENCE_RESOURCE
 
 # 同一张业务表在定制应用中另有宿主模块（如好力 GO 工厂日历）
 _TABLE_ALTERNATE_HOST_RESOURCES: dict[str, tuple[str, ...]] = {
-    "master_data_holidays": ("haoligo:haier-iot-config",),
+    "master_data_holidays": ("haoligo:haier-iot-factory-calendar", "haoligo:haier-iot-config"),
 }
 from core.services.authorization.access_control_service import AccessControlService
 from core.services.authorization.user_permission_service import UserPermissionService

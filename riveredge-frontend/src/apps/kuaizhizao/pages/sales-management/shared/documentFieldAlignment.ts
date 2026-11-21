@@ -698,6 +698,15 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   partner_tax_no: 24.4,
   invoice_number: 24.6,
   batch_no: 25,
+  /** 海尔物联：产品系列 / 生产批次 / 环境 */
+  haier_iot_series: 15.1,
+  haier_iot_prod_batch: 20.1,
+  haier_iot_environment: 22.1,
+  haier_iot_log_http: 26.1,
+  haier_iot_log_response_code: 27.1,
+  haier_iot_detection_time_window: 45.1,
+  haier_iot_last_situation: 79.25,
+  haier_iot_log_reply: 79.3,
 
   // —— 30 品种数 / 数量 / 金额 ——
   items_count: 30,
@@ -1030,6 +1039,11 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   /** 需求变更：审核态（右固定，紧挨 lifecycle 之前） */
   approval_status: 90,
   lifecycle_stage: 90.5,
+  /** 海尔物联：上传进度列（在编制 lifecycle 右侧、操作列左侧） */
+  /** 海尔物联：上传日志调用结果（MarkerTag，右固定） */
+  haier_iot_log_success: 91.02,
+  /** 海尔物联：批次上传进度（StatusTag，右固定） */
+  haier_iot_upload_state: 91.05,
   status: 91,
   is_active: 91.6,
   isActive: 91.6,

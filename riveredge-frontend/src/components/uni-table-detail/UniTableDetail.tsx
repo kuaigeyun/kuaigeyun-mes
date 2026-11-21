@@ -90,7 +90,7 @@ export interface UniTableDetailHeaderProps {
 }
 
 /** 仅在实际横向溢出时启用 scroll.x，避免未超高/未超宽时出现多余滚动条 */
-const AdaptiveScrollDetailTable: React.FC<
+export const AdaptiveScrollDetailTable: React.FC<
   TableProps<any> & { totalWidth: number; rowCount: number }
 > = ({ totalWidth, rowCount, scroll: userScroll, ...tableProps }) => {
   const wrapRef = useRef<HTMLDivElement>(null);

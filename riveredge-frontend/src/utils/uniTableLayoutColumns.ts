@@ -224,6 +224,8 @@ const LIFECYCLE_COLUMN_KEYS = new Set([
   LEGACY_LIST_LIFECYCLE_FIELD,
   /** 库存预警（批次/即时库存）：按状态列 SystemFixed，勿用 MarkerTag 浅底 */
   'alert_label',
+  /** 海尔物联：批次上传进度 StatusTag（与 lifecycle 同 80px 居中，勿页面写宽） */
+  'haier_iot_upload_state',
 ]);
 
 function parseUniTableColumnWidth(width: unknown): number | undefined {

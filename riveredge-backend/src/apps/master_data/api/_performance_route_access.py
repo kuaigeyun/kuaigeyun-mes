@@ -12,9 +12,10 @@ _HAIER_IOT_FACTORY_CALENDAR_MODULES = frozenset({"performance-holidays", "perfor
 
 
 def build_performance_permission_codes(module: str, action: str) -> list[str]:
-    """快制造绩效模块；好力 GO 工厂日历复用假期/班次主数据时认可 haier-iot-config。"""
+    """快制造绩效模块；好力 GO 工厂日历复用假期/班次主数据时认可海尔工厂日历或接口配置。"""
     codes = [build_permission_code("kuaizhizao", module, action)]
     if module in _HAIER_IOT_FACTORY_CALENDAR_MODULES:
+        codes.append(build_permission_code("haoligo", "haier-iot-factory-calendar", action))
         codes.append(build_permission_code("haoligo", "haier-iot-config", action))
     return codes
 

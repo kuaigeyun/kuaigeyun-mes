@@ -49,7 +49,7 @@ function getDatetimeFormatFromSiteSetting(): string {
  * - 对不带时区的日期/时间字符串，按站点时区解释（避免被浏览器本机时区二次偏移）
  * - 对带时区/UTC 的值，转换到站点时区展示
  */
-function parseBySiteTimezone(
+export function parseBySiteTimezone(
   value: string | Date | number | Dayjs,
   timezone: string
 ): Dayjs {

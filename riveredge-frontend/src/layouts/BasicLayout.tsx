@@ -1215,8 +1215,11 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
         ? menu.children.map(child => convertMenuTreeToMenuDataItem(child, isAppMenu, depth + 1))
         : undefined,
     };
-    if (menu.permission_code) {
-      (menuItem as any).permissionCodes = [menu.permission_code];
+    const metaAnyOf = meta?.menu_permission_any_of;
+    if (Array.isArray(metaAnyOf) && metaAnyOf.length > 0) {
+      (menuItem as PermissionMenuDataItem).permissionCodes = metaAnyOf.map((code) => String(code));
+    } else if (menu.permission_code) {
+      (menuItem as PermissionMenuDataItem).permissionCodes = [menu.permission_code];
     }
 
     // 如果菜单没有 path，说明是分组标题，需要特殊处理

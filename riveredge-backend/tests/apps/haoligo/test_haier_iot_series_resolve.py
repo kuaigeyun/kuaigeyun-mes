@@ -3,10 +3,16 @@
 from types import SimpleNamespace
 
 from apps.haoligo.services.haier_iot.oid_parser import infer_compose_date_from_oid_rows, ParsedOidRow
+from apps.haoligo.services.haier_iot.constants import build_haier_prod_no
 from apps.haoligo.services.haier_iot.series_resolve_service import (
     _series_matches_prod_name,
     extract_series_code_from_prod_name,
 )
+
+
+def test_build_haier_prod_no_idi_format():
+    assert build_haier_prod_no("6022UG") == "0020806022UG"
+    assert build_haier_prod_no("6022UK") == "0020806022UK"
 
 
 def test_extract_series_code_from_prod_name_tail():
