@@ -8,6 +8,17 @@ from core.api.deps.access import AuthContext, ensure_permission_codes, get_auth_
 from core.api.deps.deps import get_current_tenant
 from core.config.permission_contract import build_permission_code
 
+_HAIER_IOT_FACTORY_CALENDAR_MODULES = frozenset({"performance-holidays", "performance-shifts"})
+
+
+def build_performance_permission_codes(module: str, action: str) -> list[str]:
+    """快制造绩效模块；好力 GO 工厂日历复用假期/班次主数据时认可 haier-iot-config。"""
+    codes = [build_permission_code("kuaizhizao", module, action)]
+    if module in _HAIER_IOT_FACTORY_CALENDAR_MODULES:
+        codes.append(build_permission_code("haoligo", "haier-iot-config", action))
+    return codes
+
+
 _PATH_MODULE_RULES: tuple[tuple[str, str], ...] = (
     ("/holidays", "performance-holidays"),
     ("/skills", "performance-skills"),
@@ -71,7 +82,7 @@ def require_performance_module_access(*, check_abac: bool = False):
     ) -> AuthContext:
         module = resolve_performance_module(request.url.path)
         action = resolve_performance_module_action(request.method, request.url.path)
-        required = [build_permission_code("kuaizhizao", module, action)]
+        required = build_performance_permission_codes(module, action)
         await ensure_permission_codes(
             auth,
             tenant_id,

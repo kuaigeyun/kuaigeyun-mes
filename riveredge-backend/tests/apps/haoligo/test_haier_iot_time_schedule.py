@@ -7,6 +7,7 @@ import pytest
 
 from apps.haoligo.services.haier_iot import time_schedule_service as svc
 from apps.haoligo.services.haier_iot.factory_calendar_service import TenantDefaultShift
+from apps.haoligo.services.haier_iot.shift_windows import ShiftWindow, window_from_tenant_default
 
 
 class _Awaitable:
@@ -36,17 +37,14 @@ async def test_regenerate_uses_bulk_update_not_per_row_save():
 
     with (
         patch.object(svc.HaierIotFactoryCalendarDay, "filter", MagicMock(return_value=_Awaitable([]))),
-        patch.object(svc, "get_tenant_default_shift", new_callable=AsyncMock) as default_shift,
+        patch.object(svc, "resolve_batch_shift_windows", new_callable=AsyncMock) as shift_windows,
         patch.object(svc.HaierIotUploadLine, "filter", MagicMock(return_value=line_qs)),
         patch.object(svc.HaierIotUploadLine, "bulk_update", line_bulk),
         patch.object(svc.HaierIotUploadLineTest, "filter", MagicMock(return_value=exists_qs)),
         patch.object(svc.HaierIotUploadLineTest, "bulk_update", AsyncMock()) as test_bulk,
     ):
-        default_shift.return_value = TenantDefaultShift(
-            shift_start="08:00",
-            shift_end="20:00",
-            break_start=None,
-            break_end=None,
+        shift_windows.return_value = (
+            ShiftWindow(shift_start="08:00", shift_end="20:00", break_start=None, break_end=None),
         )
 
         start = datetime(2026, 11, 6, 8, 0, 0)
@@ -70,11 +68,13 @@ def test_schedule_last_item_time_follows_interval():
         break_start=None,
         break_end=None,
     )
+    windows = (window_from_tenant_default(defaults),)
     start = datetime(2026, 11, 6, 8, 0, 0)
     kwargs = dict(
         planned_start_at=start,
         interval_seconds=5,
         cal_by_date={},
+        windows=windows,
         defaults=defaults,
     )
     last_one = svc._schedule_last_item_time(line_count=1, **kwargs)
