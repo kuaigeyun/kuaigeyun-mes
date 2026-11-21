@@ -27,7 +27,7 @@ export const APP_SOLAR_ICONS: Record<string, string> = {
   kuailtms: 'solar:test-tube-bold-duotone',
   kuaiip: 'solar:shield-check-bold-duotone',
   haoligo: 'solar:smartphone-bold-duotone',
-  'spoke-wheel': 'solar:wheel-bold-duotone',
+  'ind-spoke-wheel': 'solar:wheel-bold-duotone',
   'industry-pack': 'solar:layers-bold-duotone',
   bi: 'solar:pie-chart-bold-duotone',
   crm: 'solar:hand-shake-bold-duotone',

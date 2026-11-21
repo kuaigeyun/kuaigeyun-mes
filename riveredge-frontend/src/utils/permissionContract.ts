@@ -1,7 +1,7 @@
 /**
  * 系统权限契约（前端）
  *
- * 与 docs/core/permission-contract.md、后端 permission_contract.py 对齐。
+ * 与 docs/notes/core-permission-contract.md、后端 permission_contract.py 对齐。
  * 页面与组件应优先使用本模块 + useResourcePermissions，禁止旁路拼权限。
  *
  * 基线权限与后端 PermissionRegistryService.BASELINE_PERMISSION_CODES 保持一致：

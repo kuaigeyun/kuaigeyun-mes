@@ -1,4 +1,4 @@
-# <img src="docs/screenshots/logo/kuaige.png" alt="Logo" height="36" align="absmiddle" /> 快格云制造
+# <img src="docs/media/kuaige.png" alt="Logo" height="36" align="absmiddle" /> 快格云制造
 
 
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react)
@@ -46,7 +46,7 @@
 
 - **在线演示**：[https://kuaigeyun.com](https://kuaigeyun.com)（数据可能定期重置，仅供预览评估）
 - **部署入口**：[fast-deploy/deploy.sh](fast-deploy/README.md)（Windows / Linux）
-- **完整文档**：[docs/部署指南.md](docs/部署指南.md)
+- **完整文档**：[fast-deploy/README.md](fast-deploy/README.md)
 
 **演示站登录方式**
 
@@ -59,7 +59,7 @@
 
 ### 微信沟通反馈群
 
-<img src="docs/screenshots/wechat/wechat.png" alt="快格云 MES 交流群" width="280" />
+<img src="docs/media/wechat.png" alt="快格云 MES 交流群" width="280" />
 
 扫码加入 **快格云 MES 交流群**，反馈问题与建议。
 
@@ -97,11 +97,7 @@
 
 ### 系统架构
 
-<p align="center">
-  <img src="docs/screenshots/system/architecture.png" alt="快格云制造系统架构图（主仓 / 私仓）" width="1000" />
-</p>
-
-主仓开源核心与私仓（专业版 / 终端 / 定制）以色标区分；私仓经工作区组装或部署向导链入后一体运行。
+主仓开源核心与私仓（专业版 / 终端 / 定制）以色标区分；私仓经工作区组装或部署向导链入后一体运行。架构示意图与导出脚本见本地 `docs/media/`（不入库；`architecture.html` / `render_architecture.*`）。
 
 | 业务域     | 能力要点                                                  |
 | ------- | ----------------------------------------------------- |
@@ -161,7 +157,7 @@
 
 **选型建议**：办公室计划/物控 → PC；仓库 PDA / 无微信现场 → App；已用企微钉钉飞书 → 办公 H5；产线固定工序 → 触屏工位；班组巡视 → TV 看板。
 
-部署默认 Caddy 反向代理（Web `/`、H5 `/mobile`、API `/api`）。H5 / 企微配置见 [docs/部署指南.md](docs/部署指南.md)；第三方许可见 [NOTICE](NOTICE)。
+部署默认 Caddy 反向代理（Web `/`、H5 `/mobile`、API `/api`）。H5 / 企微配置见 [fast-deploy/README.md](fast-deploy/README.md)；第三方许可见 [NOTICE](NOTICE)。
 
 ---
 
@@ -187,7 +183,7 @@ cd kuaigeyun   # 或 kuaigeyun-mes，取决于 clone 目录名
 | 开发  | `http://<服务器IP>:8100` | `http://<服务器IP>:8200` |
 
 
-- 部署文档：[docs/部署指南.md](docs/部署指南.md)（含**开发预览**与**备份**警告）
+- 部署文档：[fast-deploy/README.md](fast-deploy/README.md)（含**开发预览**与**备份**警告）
 - 脚本速查：[fast-deploy/README.md](fast-deploy/README.md)
 
 ### 专业应用（可选）
@@ -208,7 +204,7 @@ cd kuaigeyun   # 或 kuaigeyun-mes，取决于 clone 目录名
 
 ### 推荐配置
 
-单机部署（PostgreSQL 与后端、Taskiq、Caddy 同机）时的硬件参考；详细说明见 [docs/部署指南.md](docs/部署指南.md#硬件建议)。
+单机部署（PostgreSQL 与后端、Taskiq、Caddy 同机）时的硬件参考；详细说明见 [fast-deploy/README.md](fast-deploy/README.md)。
 
 
 | 档位       | 适用场景                 | CPU  | 内存    | 磁盘                       |
@@ -226,7 +222,7 @@ cd kuaigeyun   # 或 kuaigeyun-mes，取决于 clone 目录名
 ## 📚 文档导航
 
 - [README](README.md)：产品定位、核心能力、插件与终端、快速启动、推荐配置
-- [docs/部署指南.md](docs/部署指南.md)：环境准备、发布流程、运维排查
+- [fast-deploy/README.md](fast-deploy/README.md)：环境准备、发布流程、运维排查
 - [fast-deploy/README.md](fast-deploy/README.md)：部署脚本参数与速查
 - [fast-deploy/tools/workspace/README.md](fast-deploy/tools/workspace/README.md)：专业版/定制应用组装
 

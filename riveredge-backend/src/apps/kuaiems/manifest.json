@@ -7,7 +7,7 @@
   "author": "RiverEdge Team",
   "market_category": "base",
   "is_pro": false,
-  "entry_point": "../apps/kuaiems/index.tsx",
+  "entry_point": "../apps/menu-entry-shell/index.tsx",
   "route_path": "/apps/kuaiems",
   "sort_order": 134,
   "dependencies": {

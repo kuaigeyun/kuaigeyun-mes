@@ -19,7 +19,7 @@ plugins:
       - kuaiiot
       - kuaiai
       - kuaiconnect
-      - spoke-wheel
+      - ind-spoke-wheel
       - ind-electronics
       - ind-mold
       - ind-relay

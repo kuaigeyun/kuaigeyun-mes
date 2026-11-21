@@ -1,6 +1,6 @@
 # fast-deploy 快速部署
 
-统一部署入口，支持 **Linux** 与 **Windows（Git Bash）**。完整部署说明见 [docs/部署指南.md](../docs/部署指南.md)。
+统一部署入口，支持 **Linux** 与 **Windows（Git Bash）**。完整部署说明见本文各节。
 
 <div style="padding:12px 16px;margin:12px 0;background-color:#fffbe6;border:1px solid #ffe58f;border-left:4px solid #faad14;border-radius:4px;color:#614700;">
 <strong style="color:#d48806;">⚠️ 预览说明</strong><br/>
@@ -98,7 +98,7 @@ Node.js 22+ · Python 3.12+（系统）/ 3.11（uv 虚拟环境）· uv · npm �
 
 `./fast-deploy/deploy.sh status` 在启用后会显示 active 槽位与健康状态。`launch.dev.sh` 不经过蓝绿逻辑；需蓝绿时请用 `./fast-deploy/deploy.sh dev`。
 
-详细说明与回滚边界见 [部署指南](../docs/部署指南.md#蓝绿部署可选)。
+详细说明与回滚边界见上文 [蓝绿部署（可选）](#蓝绿部署可选update-零停机)。
 
 ## Windows 要点
 
@@ -107,4 +107,4 @@ Node.js 22+ · Python 3.12+（系统）/ 3.11（uv 虚拟环境）· uv · npm �
 - 本地 PostgreSQL 迁移前自动安装 pgvector（`windows/install-pgvector.ps1`）；**须管理员权限**写入 `Program Files\PostgreSQL`
 - Caddyfile 使用 `C:/...` 原生路径，避免静态资源 404
 
-详细故障排查与运维命令见 [部署指南](../docs/部署指南.md)。
+详细故障排查与运维命令见 `./fast-deploy/deploy.sh` 各子命令说明（`status` / `doctor` 等）。

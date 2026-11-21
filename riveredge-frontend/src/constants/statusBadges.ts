@@ -1,5 +1,5 @@
 /**
- * 全局业务状态徽章约定（与 `src/global.less` 中 `--re-badge-draft-*`、`.re-status-badge-draft`、`.re-marker-tag` 一致）
+ * 全局业务状态徽章约定（与 `src/styles/global.less` 中 `--re-badge-draft-*`、`.re-status-badge-draft`、`.re-marker-tag` 一致）
  *
  * 约定（唯一路径，禁止逐页补丁）：
  * - `app.tsx` ConfigProvider：`tag={{ variant: 'solid' }}` —— 状态类默认实心

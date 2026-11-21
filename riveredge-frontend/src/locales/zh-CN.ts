@@ -3891,7 +3891,7 @@ export default {
   'app.kuaiiot.dashboard.enabledConnections': '启用连接',
   'app.kuaiiot.dashboard.totalTags': '点位总数',
   'app.kuaiiot.dashboard.recentDevices': '最近上报设备',
-  'app.kuaiiot.dashboard.ingestHint': 'HTTP 上报：POST /api/v1/apps/kuaiiot/ingest/{device_token}，body 见 docs/apps/kuaiiot/ROADMAP.md',
+  'app.kuaiiot.dashboard.ingestHint': 'HTTP 上报：POST /api/v1/apps/kuaiiot/ingest/{device_token}，body 见 docs/notes/app-kuaiiot-ROADMAP.md',
   'app.kuaiiot.field.type': '类型',
   'app.kuaiiot.field.health': '健康状态',
   'app.kuaiiot.field.externalId': '外部设备 ID',
@@ -4226,7 +4226,7 @@ export default {
   'app.uniDetail.sectionFullChain': '全链路跟踪',
   'app.kuaicaiwu.name': '轻财务',
   'app.kuaioa.name': '轻办公',
-  'app.spoke-wheel.name': '辐条轮毂',
+  'app.ind-spoke-wheel.name': '辐条轮毂',
   'app.ind-electronics.name': '电子制造',
   'app.ind-electronics.short': '电子',
   'app.ind-electronics.menu.home': '概览',
@@ -4607,8 +4607,8 @@ export default {
   'app.ind-relay.autoReport.eventName.auto_clear': '自动清零',
   'app.ind-relay.autoReport.eventName.auto_clear_skip': '清零跳过',
   'app.ind-relay.autoReport.eventName.auto_clear_error': '清零失败',
-  'app.spoke-wheel.desc': '铝合金辐条轮毂 5 部件 + 总装调试业务模块(同心度 ≤ 0.8mm)',
-  'app.spoke-wheel.menu.assembly-debug': '总装调试',
+  'app.ind-spoke-wheel.desc': '铝合金辐条轮毂 5 部件 + 总装调试业务模块(同心度 ≤ 0.8mm)',
+  'app.ind-spoke-wheel.menu.assembly-debug': '总装调试',
   'app.kuaioa.menu.group.approval': '审批协同',
   'app.kuaicaiwu.menu.gl-management.settings': '总账设置',
   'app.kuaicaiwu.menu.gl-management.exchange-rates': '汇率设置',
@@ -5661,6 +5661,10 @@ export default {
     '打印单据表头展示站点名',
   'pages.dashboard.updateLog.entries.print-header-site-name-r01.description':
     '各业务单据打印预览在标题上方居中显示当前站点名称（取自站点设置）；已有可视化模板在下次打印时自动补齐版式。',
+  'pages.dashboard.updateLog.entries.ind-spoke-wheel-code-rename.title':
+    '辐条轮毂行业应用编码改为 ind-spoke-wheel',
+  'pages.dashboard.updateLog.entries.ind-spoke-wheel-code-rename.description':
+    '行业包辐条轮毂应用 code、菜单与权限前缀由 spoke-wheel 统一为 ind-spoke-wheel，与 ind-electronics 等命名一致；已安装租户升级迁移后请重新扫描应用并同步权限。',
   'pages.dashboard.updateLog.entries.field-permission-full-registry-r01.title':
     '角色字段权限补全财务仓储物流单据',
   'pages.dashboard.updateLog.entries.field-permission-full-registry-r01.description':
@@ -13476,6 +13480,8 @@ export default {
   'app.kuaizhizao.salesOrderChange.colCustomerChangeCode': '客户 / 变更单号',
   'app.kuaizhizao.salesOrderChange.colChangeCode': '变更单号',
   'app.kuaizhizao.salesOrderChange.colSourceOrder': '原销售订单',
+  'app.kuaizhizao.salesOrderChange.sourceOrderHeaderTitle': '原销售订单',
+  'app.kuaizhizao.salesOrderChange.sourceOrderMissing': '未加载到原销售订单',
   'app.kuaizhizao.salesOrderChange.colVersion': '版本',
   'app.kuaizhizao.salesOrderChange.colCategory': '变更类别',
   'app.kuaizhizao.salesOrderChange.colDeltaAmount': '差额',
@@ -18769,7 +18775,10 @@ export default {
   'app.kuaizhizao.workOrder.opWorkshopPlaceholder': '请选择车间',
   'app.kuaizhizao.workOrder.opColEquipment': '设备',
   'app.kuaizhizao.workOrder.opColWorkers': '作业人员',
-  'app.kuaizhizao.workOrder.opColStandardTime': '标准工时',
+  'app.kuaizhizao.workOrder.opColStandardTime': '标准工时(h/件)',
+  'app.kuaizhizao.workOrder.opColSetupTime': '准备工时(h)',
+  'app.kuaizhizao.workOrder.opColOverReport': '工序超报',
+  'app.kuaizhizao.workOrder.opOutsourcedTag': '委外',
   'app.kuaizhizao.workOrder.opColPieceRate': '工价',
   'app.kuaizhizao.workOrder.opColWorkRequirement': '作业要求',
   'app.kuaizhizao.workOrder.formWarehouse': '仓库',
@@ -47517,6 +47526,70 @@ export default {
     '侧栏菜单图标 PascalCase 键可解析',
   'pages.dashboard.updateLog.entries.menu-icon-pascal-lucide-resolve.description':
     'manifest/库表若存 Lucide 风格键名（如 LayoutDashboard），侧栏与快捷入口会归一为 ManufacturingIcons 预置键后再渲染，避免整组菜单图标空白。',
+  'pages.dashboard.updateLog.entries.price-book-material-default-tax-r01.title':
+    '价格本选料带出物料默认税率',
+  'pages.dashboard.updateLog.entries.price-book-material-default-tax-r01.description':
+    '新建或编辑客户/供应商价格本时，选内部物料后自动填入该物料主数据默认税率（%），仍可手工修改。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.sales-order-change-form-header-body-r01.title':
+    '销售变更单展示原销售订单表头',
+  'pages.dashboard.updateLog.entries.sales-order-change-form-header-body-r01.description':
+    '新建与编辑页只读展示原销售订单表头（单号、客户、日期、金额等），下方为变更明细表；明细表限高滚动且列头固定。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.sales-order-change-create-tab-flash-r01.title':
+    '修复销售变更单新建页 Tab 一闪关闭',
+  'pages.dashboard.updateLog.entries.sales-order-change-create-tab-flash-r01.description':
+    '从订单带出明细后不再清空地址栏 source_order_id 触发二次初始化；已加载源单时不再误判无来源并关闭新建 Tab。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.sales-order-change-pull-confirm-ids-r01.title':
+    '修复销售变更单取单确认无法跳转新建',
+  'pages.dashboard.updateLog.entries.sales-order-change-pull-confirm-ids-r01.description':
+    '取单弹窗点新建时按选中键解析销售订单 ID，避免跨页仅 keys 有值、rows 为空时无法跳转新建变更单。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.sales-order-change-pull-create-nav-r01.title':
+    '修复销售变更单从订单创建无法进入新建页',
+  'pages.dashboard.updateLog.entries.sales-order-change-pull-create-nav-r01.description':
+    '修正列表下拉取单与销售订单下推的跳转路径为销售变更单新建页，并修复 antd6 下拉菜单点击无效。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.over-report-material-picking-r01.title':
+    '超报与在制分离须补领抬高',
+  'pages.dashboard.updateLog.entries.over-report-material-picking-r01.description':
+    '工序卡片剩余物料默认按工单计划数，超报仅抬高报工上限；超产段在正式领料/补料可支撑产量增加后才扩展在制。需重启 API 并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.work-order-create-ops-columns-r01.title':
+    '新建工单工序明细补全工艺字段',
+  'pages.dashboard.updateLog.entries.work-order-create-ops-columns-r01.description':
+    '选产品与工艺路线后，工序明细自动带出标准工时、准备工时、工价、报工类型、工序超报及车间设备人员；列与产品工艺维护口径一致。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.reporting-quantity-panel-split-r01.title':
+    '报工弹窗区分可报与可超报数量',
+  'pages.dashboard.updateLog.entries.reporting-quantity-panel-split-r01.description':
+    '快捷报工与报工管理弹窗数量区首行展示可报数量、可超报数量与本次可报，辅助对照超报配置与录入上限。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.work-order-over-report-first-op-seq-r01.title':
+    '修复首道工序超报本次可报被卡死',
+  'pages.dashboard.updateLog.entries.work-order-over-report-first-op-seq-r01.description':
+    '报工弹窗首道判定改为路线排序第一道工序，不再用序号≤1；首道与允许跳转工单的物料剩余与计划+超报对齐，避免「剩余可报 1500、本次可报 1000」无法录入。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.warehouse-hub-detail-lifecycle-order-r01.title':
+    '出入库详情生命周期置于明细后',
+  'pages.dashboard.updateLog.entries.warehouse-hub-detail-lifecycle-order-r01.description':
+    '出库 Hub 与入库 Hub 详情抽屉区块顺序改为：基本信息、出库入库明细、生命周期、操作记录；与先看物料行再看流程状态的阅读习惯一致。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.detail-drawer-title-truncate-r01.title':
+    '详情抽屉标题不再过早截断',
+  'pages.dashboard.updateLog.entries.detail-drawer-title-truncate-r01.description':
+    'DetailDrawerTemplate 去掉标题区 42% 硬上限，标题占满剩余宽度；右侧操作区按内容定宽，仅在与标题真实抢位时才显示省略号。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.outbound-detail-edit-button-r01.title':
+    '出库详情抽屉编辑按钮显示修复',
+  'pages.dashboard.updateLog.entries.outbound-detail-edit-button-r01.description':
+    '生产领料等出库单详情右上角「编辑」误用裸 rowActionKind，只出现空方框；已改为 prepareRowActionButton，与入库详情一致显示图标与文案。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.production-picking-detail-spec-model-r01.title':
+    '生产领料详情明细显示规格型号',
+  'pages.dashboard.updateLog.entries.production-picking-detail-spec-model-r01.description':
+    '出库单详情中生产领料明细在物料名称后增加规格、型号列；详情接口按行快照与主数据补全型号展示。需更新 Web 端并重启后端。',
+  'pages.dashboard.updateLog.entries.work-order-split-print-r02.title':
+    '拆分子工单列表打印门控补齐',
+  'pages.dashboard.updateLog.entries.work-order-split-print-r02.description':
+    '工单树形列表中的拆分子行现会随列表一并返回打印 capabilities，勾选子工单后工具栏打印不再因缺字段常亮禁用；请重新构建前端并重启后端后验证。',
+  'pages.dashboard.updateLog.entries.work-order-split-print-r01.title':
+    '拆分工单支持打印',
+  'pages.dashboard.updateLog.entries.work-order-split-print-r01.description':
+    '工单列表勾选拆分子工单时，工具栏打印与条码能力与主工单一致；后端 capabilities 对拆分子行开放打印，打印仍走工单单据 ID。',
+  'pages.dashboard.updateLog.entries.navigation-tree-disabled-app-filter-r01.title':
+    '停用应用后侧栏不再展示其菜单',
+  'pages.dashboard.updateLog.entries.navigation-tree-disabled-app-filter-r01.description':
+    '侧栏 navigation-tree 仅纳入已安装且已启用的应用；应用在应用中心停用后会同步关闭该应用菜单（含路径挂在快报表下但未绑 application_uuid 的历史行），清单同步也不得因 preserve 策略把已停用应用菜单重新打开。',
   'pages.dashboard.updateLog.entries.menu-sync-preserve-app-active-fix.title':
     '菜单同步不再误开已关闭应用',
   'pages.dashboard.updateLog.entries.menu-sync-preserve-app-active-fix.description':
@@ -52249,12 +52322,16 @@ export default {
   'apps.kuaizhizao.workOrder.quickReport.replenishmentQty': '补料',
   'apps.kuaizhizao.workOrder.quickReport.reportedQualifiedQty': '已报合格数',
   'apps.kuaizhizao.workOrder.quickReport.planRemainingTitle': '剩余可报',
+  'apps.kuaizhizao.workOrder.quickReport.standardReportableQty': '可报数量',
+  'apps.kuaizhizao.workOrder.quickReport.overReportableQty': '可超报数量',
   'apps.kuaizhizao.workOrder.quickReport.materialRemainingTitle': '物料剩余',
   'apps.kuaizhizao.workOrder.quickReport.effectiveReportableTitle': '本次可报',
   'apps.kuaizhizao.workOrder.quickReport.exceedEffective':
     '已超出本次可报（{{max}}），请调整合格数或不合格数。',
   'apps.kuaizhizao.workOrder.quickReport.exceedEffectiveSubmit':
     '报工数量不能超过本次可报（{{max}}）',
+  'apps.kuaizhizao.workOrder.quickReport.effectiveCappedByMaterialHint':
+    '超报只放开报工累计上限；剩余物料默认按工单计划数，超报段须先补领/追加正式发料后才会抬高。本次可报取计划可报与物料剩余较小值。',
   'app.kuaizhizao.customerFollowUp.activityTypePlaceholder': '请选择活动类型',
   'app.kuaizhizao.customerFollowUp.quickAddCustomer': '快速新增客户',
   'app.kuaizhizao.salesForecast.importTitle': '导入销售预测',

@@ -168,7 +168,7 @@ def compose(cfg: dict) -> None:
         else:
             print(f"{display} 应用组装失败（源仓无 backend/apps/{be_name} 或 frontend/apps/{fe_name}）")
             failed.append(display)
-    industry_ok = [name for name in ok if name.startswith("ind-") or name == "spoke-wheel"]
+    industry_ok = [name for name in ok if name.startswith("ind-")]
     print(
         f"组装完成: 成功 {len(ok)}，失败 {len(failed)}"
         + (f"（其中行业包 {len(industry_ok)} 个）" if industry_ok else "")

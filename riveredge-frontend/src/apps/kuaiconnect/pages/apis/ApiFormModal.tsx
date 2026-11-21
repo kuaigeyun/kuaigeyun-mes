@@ -32,7 +32,7 @@ import {
   type ApiFormRawValues,
   type ApiFormSubmitValues,
 } from './apiFormUtils';
-import { API_INTERFACE_TYPE_OPTIONS } from '../../../../configs/apiLibraryContract';
+import { API_INTERFACE_TYPE_OPTIONS } from '../../../../config/apiLibraryContract';
 import { getAPIRelatedDocumentOptions } from '../../../../services/apiManagement';
 import './apiFormModal.css';
 

@@ -67,6 +67,7 @@ import {
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import { outboundTypeToPrintDocumentType } from '../../../utils/kuaizhizaoPrintConfig';
 import {
+  prepareRowActionButton,
   rowActionKind,
   rowActionLabelKeep,
   rowActionPackingBinding,
@@ -2853,16 +2854,15 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
           extra={
             currentOrder ? (
               <Space>
-                {isEditableHubOutboundRecord(currentOrder) ? (
-                  <Button
-                    {...rowActionKind('update')}
-                    onClick={() => {
-                      const order = currentOrder;
-                      setDetailDrawerVisible(false);
-                      handleOutboundEdit(order);
-                    }}
-                  />
-                ) : null}
+                {isEditableHubOutboundRecord(currentOrder)
+                  ? prepareRowActionButton('update', {
+                      onClick: () => {
+                        const order = currentOrder;
+                        setDetailDrawerVisible(false);
+                        handleOutboundEdit(order);
+                      },
+                    })
+                  : null}
                 {currentOrder.outbound_type === 'production_picking' && showProductionPickingAuditActions ? (
                   <UniWorkflowActions
                     record={currentOrder}

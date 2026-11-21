@@ -21,7 +21,7 @@ _PRO_APPS = frozenset(
         "kuaiconnect",
     }
 )
-_PRO_APP_PREFIXES = ("ind_", "spoke_")
+_PRO_APP_PREFIXES = ("ind_",)
 _HOST_FINANCE_MODULE_PREFIX = "apps.kuaizhizao.finance."
 
 

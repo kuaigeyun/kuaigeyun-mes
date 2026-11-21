@@ -24,7 +24,7 @@ FREE_INDUSTRY_AUTHOR_GITHUB: dict[str, str] = {}
 
 PRO_INDUSTRY_APP_CODES: FrozenSet[str] = frozenset(
     {
-        "spoke-wheel",
+        "ind-spoke-wheel",
         "ind-electronics",
         "ind-mold",
         "ind-relay",

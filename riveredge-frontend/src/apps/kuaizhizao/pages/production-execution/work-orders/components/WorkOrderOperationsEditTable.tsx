@@ -13,6 +13,8 @@ import {
   buildUniTableDetailDragIndexColumn,
   uniTableDetailSortableComponents,
 } from '../../../../../../components/uni-table-detail/sortableFormListTable'
+import { UniTableStackedPrimaryCell } from '../../../../../../components/uni-table/stackedPrimaryColumn'
+import { MarkerTag } from '../../../../../../constants/statusBadges'
 
 export type WorkOrderOperationFormRow = {
   key: string
@@ -21,6 +23,9 @@ export type WorkOrderOperationFormRow = {
   operation_code?: string
   operation_name?: string
   sequence?: number
+  reporting_type?: string
+  over_report_mode?: string
+  over_report_value?: number
   workshop_id?: number
   workshop_name?: string
   assigned_equipment_id?: number
@@ -32,8 +37,11 @@ export type WorkOrderOperationFormRow = {
   assigned_team_id?: number
   assigned_team_name?: string
   standard_time?: number
+  setup_time?: number
   piece_rate?: number
   work_requirement?: string
+  is_outsourced?: boolean
+  outsource_supplier_name?: string
   has_reporting?: boolean
 }
 
@@ -178,6 +186,14 @@ export const WorkOrderOperationsEditTable: React.FC<WorkOrderOperationsEditTable
   const { t } = useTranslation()
   const { token } = theme.useToken()
   const dragActive = !disabled && rows.length > 0
+
+  const formatOverReportDisplay = (mode?: string, value?: number) => {
+    const m = String(mode ?? 'none').trim().toLowerCase()
+    if (m === 'none') return '—'
+    const v = Number(value ?? 0) || 0
+    if (m === 'percent') return `${v}%`
+    return String(v)
+  }
   const fields = useMemo(
     () =>
       rows.map((row, name) => ({
@@ -195,11 +211,38 @@ export const WorkOrderOperationsEditTable: React.FC<WorkOrderOperationsEditTable
     }]),
     {
       title: t('app.kuaizhizao.workOrder.opColOperation'),
-      width: 180,
-      render: (_: unknown, row: WorkOrderOperationFormRow) =>
-        row.operation_name
-          ? `${row.operation_name}${row.operation_code ? ` (${row.operation_code})` : ''}`
-          : '—',
+      width: 156,
+      render: (_: unknown, row: WorkOrderOperationFormRow) => (
+        <UniTableStackedPrimaryCell
+          primary={row.operation_name?.trim() || row.operation_code?.trim() || '—'}
+          secondary={[
+            row.operation_code?.trim(),
+            row.is_outsourced
+              ? row.outsource_supplier_name?.trim()
+                ? `${t('app.kuaizhizao.workOrder.opOutsourcedTag')} ${row.outsource_supplier_name.trim()}`
+                : t('app.kuaizhizao.workOrder.opOutsourcedTag')
+              : undefined,
+          ]
+            .filter(Boolean)
+            .join(' / ')}
+          secondaryCopyable={Boolean(row.operation_code?.trim())}
+        />
+      ),
+    },
+    {
+      title: t('field.operation.reportingType'),
+      dataIndex: 'reporting_type',
+      width: 100,
+      render: (v: string) => {
+        const isStatus = String(v ?? '') === 'status'
+        return (
+          <MarkerTag variant="filled" color={isStatus ? 'geekblue' : 'default'}>
+            {isStatus
+              ? t('field.operation.reportingTypeStatus')
+              : t('field.operation.reportingTypeQuantity')}
+          </MarkerTag>
+        )
+      },
     },
     {
       title: t('app.kuaizhizao.workOrder.opColWorkshop'),
@@ -328,6 +371,23 @@ export const WorkOrderOperationsEditTable: React.FC<WorkOrderOperationsEditTable
       ),
     },
     {
+      title: t('app.kuaizhizao.workOrder.opColOverReport'),
+      dataIndex: 'over_report_value',
+      width: 88,
+      render: (_: unknown, row: WorkOrderOperationFormRow) => {
+        const mode = String(row.over_report_mode ?? 'none')
+        if (mode === 'none') return '—'
+        const text = formatOverReportDisplay(mode, row.over_report_value)
+        return (
+          <MarkerTag variant="filled" color="gold">
+            {mode === 'percent'
+              ? `${t('field.operation.overReportModePercent')} ${text}`
+              : `${t('field.operation.overReportModeFixed')} ${text}`}
+          </MarkerTag>
+        )
+      },
+    },
+    {
       title: t('app.kuaizhizao.workOrder.opColStandardTime'),
       dataIndex: 'standard_time',
       width: 110,
@@ -341,6 +401,23 @@ export const WorkOrderOperationsEditTable: React.FC<WorkOrderOperationsEditTable
             min={0}
             value={v}
             onChange={(n) => onChange(patchRows(rows, row.key, { standard_time: Number(n) || 0 }))}
+          />
+        ),
+    },
+    {
+      title: t('app.kuaizhizao.workOrder.opColSetupTime'),
+      dataIndex: 'setup_time',
+      width: 100,
+      render: (v: number, row: WorkOrderOperationFormRow) =>
+        disabled ? (
+          v ?? '—'
+        ) : (
+          <InputNumber
+            size={DOCUMENT_DETAIL_CONTROL_SIZE}
+            style={{ width: '100%' }}
+            min={0}
+            value={v}
+            onChange={(n) => onChange(patchRows(rows, row.key, { setup_time: Number(n) || 0 }))}
           />
         ),
     },

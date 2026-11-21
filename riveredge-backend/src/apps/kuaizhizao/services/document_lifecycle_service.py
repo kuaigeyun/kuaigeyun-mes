@@ -4,7 +4,7 @@
 每个单据类型（销售订单、需求等）在此单独配置其阶段列表；
 根据单据当前数据计算当前阶段及各节点状态（done/active/pending），供前端 UniLifecycleStepper 展示。
 
-审核可视化模式（与 docs/core/document-action-contract.md 一致）：
+审核可视化模式（与 docs/notes/core-document-action-contract.md 一致）：
   A — 串行门禁：lifecycle 主轴仅业务态，审核由 record.audit + 列表「审核状态」列展示
   B — 正交叠加：lifecycle 主轴仅业务态，审核由 record.audit + AuditPhaseBadge 展示
   N — 无审核：纯执行/仓储流，lifecycle 不含审核节点

@@ -61,6 +61,10 @@ def _is_list_work_order_row(wo: Any) -> bool:
     return row_kind == "work_order" or row_kind == ""
 
 
+def _is_split_child_work_order_row(wo: Any) -> bool:
+    return _norm(getattr(wo, "row_kind", "work_order")) == "split"
+
+
 def _revoke_status_allowed(wo: Any, *, status: str) -> bool:
     is_released = status in _RELEASED
     is_in_progress = status in _IN_PROGRESS
@@ -108,6 +112,7 @@ def derive_work_order_capabilities(
 ) -> WorkOrderCapabilities:
     if not _is_list_work_order_row(wo):
         deny = _cap(False, "work_order.not_applicable")
+        print_cap = _cap(True) if _is_split_child_work_order_row(wo) else deny
         return WorkOrderCapabilities(
             update=deny,
             delete=deny,
@@ -123,7 +128,7 @@ def derive_work_order_capabilities(
             unfreeze=deny,
             cancel=deny,
             set_priority=deny,
-            print=deny,
+            print=print_cap,
             push_production_picking=deny,
             push_finished_goods_receipt=deny,
             push_production_return=deny,

@@ -11,6 +11,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 # 与 .gitignore 对齐：不得出现在主仓索引（显式清单，避免误扫 core/api/scripts）
+DOCS_TRACKED_EXACT = frozenset(
+    {
+        "docs/media/kuaige.png",
+        "docs/media/wechat.png",
+    }
+)
+
 FORBIDDEN_PREFIXES = (
     "aoci.txt",
     "aoci.meta.txt",
@@ -25,11 +32,15 @@ FORBIDDEN_PREFIXES = (
     "riveredge-backend/src/core/scripts/",
     "riveredge-backend/src/apps/kuaizhizao/scripts/",
     "riveredge-backend/src/apps/master_data/scripts/",
-    "docs/optimize/",
-    "docs/feedback/",
     ".custom/",
     ".gen/",
 )
+
+
+def _docs_track_forbidden(path: str) -> bool:
+    if not path.startswith("docs/"):
+        return False
+    return path not in DOCS_TRACKED_EXACT
 
 FORBIDDEN_EXACT = frozenset(
     {
@@ -59,6 +70,9 @@ def main() -> int:
     for path in tracked:
         norm = path.replace("\\", "/")
         if norm in FORBIDDEN_EXACT:
+            hits.append(norm)
+            continue
+        if _docs_track_forbidden(norm):
             hits.append(norm)
             continue
         for prefix in FORBIDDEN_PREFIXES:

@@ -4564,10 +4564,10 @@
     "ja": "最近レポートした設備",
     "vi": "Thiết bị báo dữ liệu gần đây"
   },
-  "HTTP 上报：POST /api/v1/apps/kuaiiot/ingest/{device_token}，body 见 docs/apps/kuaiiot/ROADMAP.md": {
-    "en": "HTTP reporting: POST /api/v1/apps/kuaiiot/ingest/{device_token}, see docs/apps/kuaiiot/ROADMAP.md for the body",
-    "ja": "HTTP レポート：POST /api/v1/apps/kuaiiot/ingest/{device_token}、body は docs/apps/kuaiiot/ROADMAP.md を参照",
-    "vi": "Gửi dữ liệu qua HTTP: POST /api/v1/apps/kuaiiot/ingest/{device_token}, xem body tại docs/apps/kuaiiot/ROADMAP.md"
+  "HTTP 上报：POST /api/v1/apps/kuaiiot/ingest/{device_token}，body 见 docs/notes/app-kuaiiot-ROADMAP.md": {
+    "en": "HTTP reporting: POST /api/v1/apps/kuaiiot/ingest/{device_token}, see docs/notes/app-kuaiiot-ROADMAP.md for the body",
+    "ja": "HTTP レポート：POST /api/v1/apps/kuaiiot/ingest/{device_token}、body は docs/notes/app-kuaiiot-ROADMAP.md を参照",
+    "vi": "Gửi dữ liệu qua HTTP: POST /api/v1/apps/kuaiiot/ingest/{device_token}, xem body tại docs/notes/app-kuaiiot-ROADMAP.md"
   },
   "健康状态": {
     "en": "Health Status",

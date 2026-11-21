@@ -13,6 +13,7 @@ APPLICATION_CODE_RENAMES: Dict[str, str] = {
     "kuaielectronics": "ind-electronics",
     "industry-mold": "ind-mold",
     "pro-data-center": "kuaiconnect",
+    "spoke-wheel": "ind-spoke-wheel",
 }
 
 LEGACY_INDUSTRY_RENAME_SOURCE_CODES: FrozenSet[str] = frozenset(APPLICATION_CODE_RENAMES.keys())

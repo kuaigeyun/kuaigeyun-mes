@@ -33,7 +33,7 @@ import {
   type ApiFormSubmitValues,
 } from './apiFormUtils';
 import { OutboundFieldMappingEditor } from './OutboundFieldMappingEditor';
-import { API_INTERFACE_TYPE_OPTIONS } from '../../../configs/apiLibraryContract';
+import { API_INTERFACE_TYPE_OPTIONS } from '../../../config/apiLibraryContract';
 import { getAPIRelatedDocumentOptions } from '../../../services/apiManagement';
 import './apiFormModal.css';
 

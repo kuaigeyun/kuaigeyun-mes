@@ -81,9 +81,8 @@ function getPluginSourcePath(pluginCode: string): string {
  */
 const OPEN_SOURCE_APP_LOADERS: Record<string, () => Promise<unknown>> = {
   kuaizhizao: () => import('../apps/kuaizhizao/index'),
-  kuaiqms: () => import('../apps/kuaiqms/index'),
-  kuaiems: () => import('../apps/kuaiems/index'),
   'master-data': () => import('../apps/master-data/index'),
+  'menu-entry-shell': () => import('../apps/menu-entry-shell/index'),
 };
 
 const GLOB_APP_MODULES = import.meta.glob('../apps/*/index.{ts,tsx}');

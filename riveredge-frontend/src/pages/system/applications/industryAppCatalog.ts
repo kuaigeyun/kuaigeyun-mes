@@ -16,7 +16,7 @@ export type FreeIndustryAppCode = never;
 
 /** 付费行业应用 code（私仓实装后入库；用于分类与 License 判定） */
 export const PRO_INDUSTRY_APP_CODES = [
-  'spoke-wheel',
+  'ind-spoke-wheel',
   'ind-electronics',
   'ind-mold',
   'ind-relay',

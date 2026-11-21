@@ -1424,7 +1424,10 @@ class MenuService:
         # 过滤孤儿菜单：只认库内已安装且启用的应用。节点磁盘不得再决定侧栏可见范围。
         # 平台/系统菜单（application_uuid 为 NULL）照常保留。
         all_menus = list(all_menus_raw)
-        visible_apps = await ApplicationService.get_installed_applications(tenant_id=tenant_id)
+        visible_apps = await ApplicationService.get_installed_applications(
+            tenant_id=tenant_id,
+            is_active=True,
+        )
         visible_app_uuids = {str(a["uuid"]) for a in visible_apps}
         all_menus = [
             m for m in all_menus

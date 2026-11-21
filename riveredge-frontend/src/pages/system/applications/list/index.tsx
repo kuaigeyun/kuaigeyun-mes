@@ -225,7 +225,7 @@ function normalizeAppResetScopes(config: AppResetConfig, scopes: readonly string
 
 /**
  * 应用中心分类顺序与真源：.cursor/skills/application-layer/SKILL.md
- * （docs/core/application-layer-contract.md）
+ * （docs/notes/core-application-layer-contract.md）
  *
  * 展示顺序：基础 → 专业 → 行业 → 定制
  * - 基础 / 专业：官方通用 APP，差异仅为免费 vs License 收费（kuaigeyun-pro）

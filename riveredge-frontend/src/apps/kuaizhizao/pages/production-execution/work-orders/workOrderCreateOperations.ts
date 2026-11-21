@@ -193,6 +193,7 @@ export function buildOperationsForCreatePayload(
         ...(op.workshop_id != null ? { workshop_id: op.workshop_id } : {}),
         ...(op.workshop_name != null ? { workshop_name: op.workshop_name } : {}),
         ...(op.standard_time != null ? { standard_time: op.standard_time } : {}),
+        ...(op.setup_time != null ? { setup_time: op.setup_time } : {}),
         ...(op.piece_rate != null ? { piece_rate: op.piece_rate } : {}),
         ...(op.work_requirement != null ? { work_requirement: op.work_requirement } : {}),
         ...(op.assigned_equipment_name != null
