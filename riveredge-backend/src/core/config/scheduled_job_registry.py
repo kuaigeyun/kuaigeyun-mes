@@ -96,6 +96,15 @@ SCHEDULED_JOB_PRESETS: List[ScheduledJobPreset] = [
         required_app="kuaizhizao",
         default_cron="*/5 * * * *",
     ),
+    ScheduledJobPreset(
+        code="haoligo.haier_supplier_check_upload",
+        name="海尔检测数据上传",
+        description="按上传时间点窗口选取已确认批次调用 saveSupplierCheckData，并按策略重传失败批次",
+        module="common",
+        required_app="haoligo",
+        default_cron="0 14 * * *",
+        default_active=False,
+    ),
 ]
 
 PRESET_BY_CODE: Dict[str, ScheduledJobPreset] = {p.code: p for p in SCHEDULED_JOB_PRESETS}

@@ -1,0 +1,70 @@
+/**
+ * MultiTabListPageTemplate 布局契约：
+ * - 纵向：Card 表体内部滚动，外层 uni-tabs 不抢滚动
+ * - 横向：UniTable 滚动口承担 scroll.x；祖先须 min-width:0，禁止 overflow-x:hidden 裁切右固定操作列
+ */
+
+.multi-tab-list-page-container {
+  min-height: 0;
+  min-width: 0;
+}
+
+.multi-tab-list-page-template {
+  min-width: 0;
+}
+
+.multi-tab-list-page-card.ant-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+
+  > .ant-card-head {
+    flex-shrink: 0;
+    margin-bottom: 0;
+    border-bottom: none;
+  }
+
+  > .ant-card-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  > .ant-card-body.multi-tab-list-page-card-body {
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  > .ant-card-body:has(.multi-tab-list-page-tab-pane) {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.multi-tab-list-page-tab-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.multi-tab-list-page-tab-host {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+
+  > .uni-table-container {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+  }
+}

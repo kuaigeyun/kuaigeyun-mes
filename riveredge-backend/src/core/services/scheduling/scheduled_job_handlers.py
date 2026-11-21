@@ -106,6 +106,12 @@ async def _warehouse_kingdee_alignment(tenant_id: int, _cfg: Dict[str, Any]) -> 
     return {"success": True, "blocker_count": len(blockers), "blockers": blockers[:20]}
 
 
+async def _haoligo_haier_supplier_check_upload(tenant_id: int, _cfg: Dict[str, Any]) -> Dict[str, Any]:
+    from apps.haoligo.services.haier_iot.haier_upload_scheduler import run_haier_supplier_upload_job
+
+    return await run_haier_supplier_upload_job(tenant_id)
+
+
 async def _external_master_data_sync(tenant_id: int, _cfg: Dict[str, Any]) -> Dict[str, Any]:
     from apps.common.optional_pro import pro_orm_ready
 
@@ -129,6 +135,7 @@ BUILTIN_JOB_HANDLERS: Dict[str, Handler] = {
     "kuaizhizao.customer_pool_recycle": _customer_pool_recycle,
     "kuaizhizao.warehouse_kingdee_alignment": _warehouse_kingdee_alignment,
     "kuaizhizao.external_master_data_sync": _external_master_data_sync,
+    "haoligo.haier_supplier_check_upload": _haoligo_haier_supplier_check_upload,
 }
 
 
