@@ -51,6 +51,7 @@ MATERIAL_QUERY_FIELD_KEYS = (
     "FMaterialGroup.FNumber,FMaterialGroup.FName,"
     "FErpClsID,"
     "FIsSNManage,"
+    "FTaxRateId.FNumber,"
     "FDocumentStatus,FForbidStatus"
 )
 # 批号改走苍穹库存信息同步；星空主档仅保留序列号列作升级检测

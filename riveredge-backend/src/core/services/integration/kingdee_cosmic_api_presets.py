@@ -222,7 +222,7 @@ MULTIMEASUREUNIT_SYNC_SELECT = (
 # 物料同步：编码/名称/规格/基础单位/分组/启用状态/序列号开关（批号改走库存信息同步）
 MATERIAL_SYNC_SELECT = (
     "number,name,modelnum,baseunit.number,baseunit.name,group.number,group.name,"
-    "status,enable,enableserial"
+    "status,enable,enableserial,taxrate.taxrate,taxrate.number"
 )
 def build_warehouse_get_list_preset_body() -> Dict[str, Any]:
     """仓库列表 getList：组织编码由连接器 org_number 在出站时写入，预设不硬编码。"""
@@ -911,7 +911,7 @@ def build_material_batch_query_preset() -> KingdeeCosmicApiPreset:
             f"请求 select={MATERIAL_SYNC_SELECT}，便于同步自动映射："
             "主编码←number，名称←name，规格←modelnum，"
             "基础单位←baseunit.number/name，分组←group.number/name，"
-            "主档序列号←enableserial。"
+            "主档序列号←enableserial，默认税率(%)←taxrate.taxrate（或税率编码 taxrate.number 如 V13）。"
             "启用批号管理请用「其他同步 → 批号管理同步」拉取 "
             "sbd/bd_materialinventoryinfo/batchQuery 的 enablelot，主物料同步不再写入批号开关。"
             "集团创建、子公司管理时，勿写 createorg_number（创建组织）；"
