@@ -206,6 +206,12 @@ async def enrich_pick_header_config(
         if not _config_text(out, "bizdept_number"):
             out["bizdept_number"] = pickdept
     picker = str(doc_picker_operator or "").strip()
+    if not picker and int(picker_user_id or 0) > 0:
+        from apps.kuaizhizao.utils.kingdee_warehouse_operator_utils import (
+            resolve_document_operator_number,
+        )
+
+        picker = await resolve_document_operator_number(tenant_id, int(picker_user_id)) or ""
     if picker:
         out["pickeroperator_operatornumber"] = picker
         out["pickeroperator_number"] = picker

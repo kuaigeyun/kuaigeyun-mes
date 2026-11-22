@@ -1,0 +1,43 @@
+"""NAS WebDAV 存储路径与配置校验。"""
+
+import pytest
+
+from core.services.file.storage.nas_webdav_storage import (
+    NasWebDavStorage,
+    build_nas_webdav_relative_key,
+)
+from infra.exceptions.exceptions import ValidationError
+
+
+def test_build_nas_webdav_relative_key_root_and_key():
+    assert build_nas_webdav_relative_key("/riveredge", "1/2026/11/uuid.bin") == (
+        "riveredge/1/2026/11/uuid.bin"
+    )
+    assert build_nas_webdav_relative_key("", "1/2026/11/uuid.bin") == "1/2026/11/uuid.bin"
+    assert build_nas_webdav_relative_key("riveredge", "") == "riveredge"
+
+
+def test_nas_webdav_object_href_encodes_segments():
+    storage = NasWebDavStorage(
+        {
+            "base_url": "https://nas.example:5006/dav",
+            "username": "erp",
+            "password": "secret",
+            "root_path": "/files",
+        }
+    )
+    href = storage.object_href("10/2026/11/测试.pdf")
+    assert href.startswith("https://nas.example:5006/dav/")
+    assert "%E6%B5%8B%E8%AF%95" in href
+
+
+def test_nas_webdav_requires_credentials():
+    with pytest.raises(ValidationError):
+        NasWebDavStorage(
+            {
+                "base_url": "https://nas.example:5006/",
+                "username": "",
+                "password": "x",
+                "root_path": "/",
+            }
+        )

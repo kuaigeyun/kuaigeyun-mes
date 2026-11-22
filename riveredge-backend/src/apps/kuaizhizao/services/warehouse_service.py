@@ -5020,16 +5020,25 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
             if int(getattr(item, "material_id", 0) or 0) > 0
         ]
         unit_by_material: Dict[int, str] = {}
+        material_by_id: Dict[int, Material] = {}
         if material_ids:
             mats = await Material.filter(
                 tenant_id=tenant_id,
                 id__in=list(set(material_ids)),
                 deleted_at__isnull=True,
             ).all()
+            material_by_id = {int(m.id): m for m in mats}
             unit_by_material = {
                 int(m.id): str(getattr(m, "base_unit", "") or "个").strip() or "个"
                 for m in mats
             }
+        from apps.kuaizhizao.utils.document_line_material_snapshot import snapshot_from_material
+        from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
+            ledger_aux_quantity_from_base,
+            material_ledger_is_dual_unit,
+            resolve_material_display_auxiliary_unit,
+        )
+        from apps.kuaizhizao.utils.material_dual_quantity_utils import compute_line_unit_conversion_rate
 
         tolerance_resolver = OverQtyToleranceResolver(tenant_id)
         await tolerance_resolver.preload_materials(material_ids)
@@ -5058,17 +5067,40 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 material_unit = unit_by_material[material_id]
             if not material_unit:
                 material_unit = "个"
+            mat = material_by_id.get(material_id)
+            snap = snapshot_from_material(mat)
+            aux_unit: Optional[str] = None
+            aux_quantity: Optional[float] = None
+            unit_conversion_rate: Optional[float] = None
+            if mat is not None:
+                aux_unit_raw = resolve_material_display_auxiliary_unit(mat)
+                aux_unit = str(aux_unit_raw).strip() if aux_unit_raw else None
+                if aux_unit and material_ledger_is_dual_unit(mat):
+                    aux_dec = ledger_aux_quantity_from_base(mat, required_qty)
+                    if aux_dec > 0:
+                        aux_quantity = float(aux_dec)
+                        rate = compute_line_unit_conversion_rate(
+                            primary_quantity=required_qty,
+                            aux_quantity=aux_dec,
+                        )
+                        if rate is not None and rate > 0:
+                            unit_conversion_rate = float(rate)
             preview_items.append(
                 {
                     "item_id": material_id,
                     "material_code": str(getattr(item, "material_code", "") or ""),
                     "material_name": str(getattr(item, "material_name", "") or ""),
+                    "material_spec": snap.material_spec,
+                    "material_model": snap.material_model,
                     "material_unit": material_unit,
                     "quantity": float(required_qty),
                     "pushed_quantity": float(picked_qty),
                     "max_push_quantity": float(max_push_qty),
                     "base_quantity": float(required_qty),
                     "over_issue_tolerance_pct": float(issue_pct),
+                    "aux_unit": aux_unit,
+                    "aux_quantity": aux_quantity,
+                    "unit_conversion_rate": unit_conversion_rate,
                 }
             )
 
@@ -23392,14 +23424,31 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 if confirmation_data and confirmation_data.delivery_time
                 else getattr(outbound, "delivery_time", None)
             )
-            await OtherOutbound.filter(tenant_id=tenant_id, id=outbound_id).update(
-                status="已出库",
-                deliverer_id=confirmed_by,
-                deliverer_name=deliverer_name,
-                delivery_time=delivery_time,
-                updated_by=confirmed_by,
-                updated_by_name=deliverer_name,
+            from apps.kuaizhizao.utils.kingdee_warehouse_operator_utils import (
+                sync_other_outbound_picker_operator_fields,
             )
+
+            picker_operator_patch: Dict[str, Any] = {
+                "picker_id": int(outbound.picker_id or 0) or confirmed_by,
+                "deliverer_id": confirmed_by,
+            }
+            await sync_other_outbound_picker_operator_fields(tenant_id, picker_operator_patch)
+            header_update: Dict[str, Any] = {
+                "status": "已出库",
+                "deliverer_id": confirmed_by,
+                "deliverer_name": deliverer_name,
+                "delivery_time": delivery_time,
+                "updated_by": confirmed_by,
+                "updated_by_name": deliverer_name,
+            }
+            if picker_operator_patch.get("picker_operator_number"):
+                header_update["picker_operator_number"] = picker_operator_patch[
+                    "picker_operator_number"
+                ]
+            if int(outbound.picker_id or 0) <= 0:
+                header_update["picker_id"] = confirmed_by
+                header_update["picker_name"] = deliverer_name
+            await OtherOutbound.filter(tenant_id=tenant_id, id=outbound_id).update(**header_update)
             fresh_items_for_status = await OtherOutboundItem.filter(
                 tenant_id=tenant_id, outbound_id=outbound_id
             ).all()

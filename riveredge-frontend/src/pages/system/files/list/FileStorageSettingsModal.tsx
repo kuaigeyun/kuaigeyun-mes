@@ -1,5 +1,5 @@
 /**
- * 文件存储位置设置：本地 / 对象存储连接（腾讯 COS、MinIO），以及本环境历史文件迁移。
+ * 文件存储位置设置：本地 / 远程连接（COS、MinIO、RustFS、NAS WebDAV），以及本环境历史文件迁移。
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -23,7 +23,7 @@ export interface FileStorageSettingsModalProps {
 }
 
 /** 本轮前端可选的对象存储连接类型（与后端 SUPPORTED_OBJECT_STORAGE_TYPES 对齐） */
-const SUPPORTED_STORAGE_CONNECTION_TYPES = ['tencent_cos', 'minio', 'rustfs'] as const;
+const SUPPORTED_STORAGE_CONNECTION_TYPES = ['tencent_cos', 'minio', 'rustfs', 'nas_webdav'] as const;
 
 const LOCAL_LOCATION_VALUE = '__local__';
 
@@ -71,6 +71,7 @@ const FileStorageSettingsModal: React.FC<FileStorageSettingsModalProps> = ({
       if (type === 'tencent_cos') return t('pages.system.files.storageTypeTencentCos');
       if (type === 'minio') return t('pages.system.files.storageTypeMinio');
       if (type === 'rustfs') return t('pages.system.files.storageTypeRustfs');
+      if (type === 'nas_webdav') return t('pages.system.files.storageTypeNasWebdav');
       return type;
     },
     [t],
@@ -79,13 +80,14 @@ const FileStorageSettingsModal: React.FC<FileStorageSettingsModalProps> = ({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [settings, cosList, minioList, rustfsList] = await Promise.all([
+      const [settings, cosList, minioList, rustfsList, nasWebdavList] = await Promise.all([
         getFileStorageSettings(),
         getApplicationConnectionListAll({ type: 'tencent_cos', is_active: true }),
         getApplicationConnectionListAll({ type: 'minio', is_active: true }),
         getApplicationConnectionListAll({ type: 'rustfs', is_active: true }),
+        getApplicationConnectionListAll({ type: 'nas_webdav', is_active: true }),
       ]);
-      const connections = [...cosList, ...minioList, ...rustfsList].filter((c) =>
+      const connections = [...cosList, ...minioList, ...rustfsList, ...nasWebdavList].filter((c) =>
         SUPPORTED_STORAGE_CONNECTION_TYPES.includes(
           c.type as (typeof SUPPORTED_STORAGE_CONNECTION_TYPES)[number],
         ),

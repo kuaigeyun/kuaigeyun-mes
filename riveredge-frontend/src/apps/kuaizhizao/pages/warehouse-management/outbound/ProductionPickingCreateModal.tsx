@@ -56,7 +56,11 @@ import {
 } from '../../sales-management/shared/materialLineFormDetail';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
 import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
-import { validateDualQuantityBeforeSave } from '../../../../../utils/materialDualQuantity';
+import {
+  resolveAuxUnitForScenario,
+  syncDualQuantitiesFixed,
+  validateDualQuantityBeforeSave,
+} from '../../../../../utils/materialDualQuantity';
 import {
   fetchMaterialForUnitSelectCache,
   prefetchMaterialsForUnitSelect,
@@ -760,6 +764,7 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
             material_code: String(line.material_code ?? ''),
             material_name: String(line.material_name ?? ''),
             material_spec: line.material_spec != null ? String(line.material_spec) : undefined,
+            material_model: line.material_model != null ? String(line.material_model) : undefined,
             material_unit: String(line.material_unit ?? ''),
             required_quantity: Number(line.required_quantity) || 1,
             warehouse_id: Number(line.warehouse_id) > 0 ? Number(line.warehouse_id) : undefined,
@@ -1411,6 +1416,7 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
               material_code: String(it.material_code ?? ''),
               material_name: String(it.material_name ?? ''),
               material_spec: it.material_spec != null ? String(it.material_spec) : undefined,
+              material_model: it.material_model != null ? String(it.material_model) : undefined,
               material_unit: String(it.material_unit ?? ''),
               aux_quantity: it.aux_quantity != null ? Number(it.aux_quantity) : undefined,
               aux_unit: it.aux_unit != null ? String(it.aux_unit) : undefined,
@@ -1514,18 +1520,57 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
             (material ? resolveMaterialScenarioUnit(material, 'production') : '个');
           const woId = Number(row.work_order_id);
           const woCode = String(row.work_order_code ?? '').trim();
+          const specFromRow =
+            row.material_spec != null ? String(row.material_spec).trim() : '';
+          const modelFromRow =
+            row.material_model != null ? String(row.material_model).trim() : '';
+          const specFromMat =
+            material?.specification != null ? String(material.specification).trim() : '';
+          const modelFromMat = material?.model != null ? String(material.model).trim() : '';
+          let auxQuantity =
+            row.remaining_aux_quantity != null ? Number(row.remaining_aux_quantity) : undefined;
+          let auxUnit =
+            row.aux_unit != null && String(row.aux_unit).trim()
+              ? String(row.aux_unit).trim()
+              : undefined;
+          let unitConversionRate =
+            row.unit_conversion_rate != null ? Number(row.unit_conversion_rate) : undefined;
+          if ((auxQuantity == null || !(auxQuantity > 0)) && material && qty > 0) {
+            const dual = syncDualQuantitiesFixed({
+              material,
+              scenario: 'production',
+              changed: 'primary',
+              value: {
+                quantity: qty,
+                material_unit: unit,
+                aux_unit: auxUnit ?? resolveAuxUnitForScenario(material, 'production'),
+                unit_conversion_rate: unitConversionRate,
+              },
+            });
+            if (dual.aux_quantity != null && Number(dual.aux_quantity) > 0) {
+              auxQuantity = Number(dual.aux_quantity);
+            }
+            if (dual.aux_unit) auxUnit = dual.aux_unit;
+            if (dual.unit_conversion_rate != null) {
+              unitConversionRate = Number(dual.unit_conversion_rate);
+            }
+          }
           const line: Record<string, unknown> = {
             ...defaultLineItem,
             material_id: materialId,
             material_code: String(row.material_code ?? ''),
             material_name: String(row.material_name ?? ''),
-            material_spec: row.material_spec != null ? String(row.material_spec) : undefined,
+            material_spec: specFromRow || specFromMat || undefined,
+            material_model: modelFromRow || modelFromMat || undefined,
             material_unit: unit,
             work_order_id: woId > 0 ? woId : undefined,
             work_order_code: woCode || undefined,
             wo_bom_required: Number(row.suggested_quantity ?? 0),
             wo_bom_picked: Number(row.pushed_quantity ?? 0),
             required_quantity: qty > 0 ? qty : 0,
+            aux_quantity: auxQuantity,
+            aux_unit: auxUnit,
+            unit_conversion_rate: unitConversionRate,
             batch_managed: material
               ? isMaterialBatchEntryEnabled(trackingFlags, material.batchManaged)
               : false,

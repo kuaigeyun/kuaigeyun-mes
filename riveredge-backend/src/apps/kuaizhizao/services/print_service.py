@@ -1769,6 +1769,43 @@ class DocumentPrintService:
         """格式化工序委外单打印数据。"""
         fmt = await self._resolve_print_numeric_formatters(order.tenant_id)
         fmt_price, fmt_amount = fmt["fmt_price"], fmt["fmt_amount"]
+        fmt_qty = fmt["fmt_qty"]
+        product_name = ""
+        material_spec = ""
+        unit = "件"
+        from apps.kuaizhizao.models.work_order import WorkOrder
+
+        work_order = await WorkOrder.get_or_none(
+            tenant_id=order.tenant_id, id=int(order.work_order_id)
+        )
+        if work_order:
+            product_name = str(work_order.product_name or "").strip()
+            if work_order.product_id:
+                from apps.master_data.models.material import Material
+
+                material = await Material.get_or_none(
+                    tenant_id=order.tenant_id, id=int(work_order.product_id)
+                )
+                if material:
+                    material_spec = str(getattr(material, "specification", None) or "").strip()
+                    base_unit = str(getattr(material, "base_unit", None) or "").strip()
+                    if base_unit:
+                        unit = base_unit
+        qty_text = fmt_qty(order.outsource_quantity)
+        delivery_text = i18n.format_datetime(order.planned_end_date) if order.planned_end_date else ""
+        note_text = str(order.remarks or "").strip()
+        items = [
+            {
+                "line_no": 1,
+                "product_name": product_name,
+                "material_spec": material_spec,
+                "operation_name": order.operation_name,
+                "unit": unit,
+                "quantity": qty_text,
+                "delivery_date": delivery_text,
+                "notes": note_text,
+            }
+        ]
         return {
             "document_type": "outsource_order",
             "code": order.code,
@@ -1782,12 +1819,17 @@ class DocumentPrintService:
             "unit_price": fmt_price(order.unit_price),
             "total_amount": fmt_amount(order.total_amount),
             "planned_start_date": i18n.format_datetime(order.planned_start_date),
-            "planned_end_date": i18n.format_datetime(order.planned_end_date),
+            "planned_end_date": delivery_text,
             "status": i18n.document_status(order.status),
             "status_code": order.status,
             "remarks": order.remarks,
             "created_by_name": order.created_by_name,
             "created_at": i18n.format_datetime(order.created_at),
+            "product_name": product_name,
+            "material_spec": material_spec,
+            "unit": unit,
+            "total_quantity": qty_text,
+            "items": items,
         }
 
     async def _format_outsource_work_order_data(
@@ -1897,6 +1939,56 @@ class DocumentPrintService:
                 "remarks": op.remarks,
             })
         data["operations"] = ops_list
+
+        material_spec = ""
+        material_model = ""
+        product_id = getattr(work_order, "product_id", None)
+        if product_id:
+            from apps.master_data.models.material import Material
+
+            material = await Material.get_or_none(
+                tenant_id=work_order.tenant_id, id=int(product_id)
+            )
+            if material:
+                material_spec = str(getattr(material, "specification", None) or "").strip()
+                material_model = str(getattr(material, "model", None) or "").strip()
+        process_chunks: list[str] = []
+        for op in operations:
+            name = str(getattr(op, "operation_name", None) or "").strip()
+            if not name:
+                continue
+            remark = str(getattr(op, "remarks", None) or "").strip()
+            process_chunks.append(f"{name}{('：' + remark) if remark else ''}")
+        process_requirements = " / ".join(process_chunks)
+        delivery_dt = getattr(work_order, "required_date", None) or getattr(
+            work_order, "planned_end_date", None
+        )
+        delivery_text = (
+            i18n.format_datetime(delivery_dt)
+            if delivery_dt is not None
+            else ""
+        )
+        fmt = await self._resolve_print_numeric_formatters(work_order.tenant_id)
+        qty_text = fmt["fmt_qty"](work_order.quantity)
+        data["customer_name"] = str(getattr(work_order, "customer_name", None) or "").strip()
+        data["items"] = [
+            {
+                "line_no": 1,
+                "customer_name": data["customer_name"],
+                "drawing_name": work_order.product_name,
+                "product_name": work_order.product_name,
+                "product_code": work_order.product_code,
+                "material_grade": material_model,
+                "material_model": material_model,
+                "material_spec": material_spec,
+                "process_requirements": process_requirements,
+                "quantity": qty_text,
+                "required_date": delivery_text,
+                "delivery_date": delivery_text,
+                "notes": str(getattr(work_order, "remarks", None) or "").strip(),
+                "remarks": str(getattr(work_order, "remarks", None) or "").strip(),
+            }
+        ]
 
         return data
 

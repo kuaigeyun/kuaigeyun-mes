@@ -225,10 +225,16 @@ export type WorkOrderPickingPullLine = {
   material_code?: string;
   material_name?: string;
   material_spec?: string | null;
+  material_model?: string | null;
   unit?: string;
   suggested_quantity?: number;
   pushed_quantity?: number;
   remaining_quantity?: number;
+  suggested_aux_quantity?: number | null;
+  pushed_aux_quantity?: number | null;
+  remaining_aux_quantity?: number | null;
+  aux_unit?: string | null;
+  unit_conversion_rate?: number | null;
 };
 
 export type OutsourceIssuePullLine = {

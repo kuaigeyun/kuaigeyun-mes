@@ -44,6 +44,53 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'nas-webdav-file-backup-storage-r01',
+    date: '2026-11-23',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.nas-webdav-file-backup-storage-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nas-webdav-file-backup-storage-r01.description',
+  },
+  {
+    id: 'warehouse-outbound-detail-kingdee-module-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-outbound-detail-kingdee-module-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-outbound-detail-kingdee-module-r01.description',
+  },
+  {
+    id: 'other-outbound-kingdee-picker-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-kingdee-picker-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.other-outbound-kingdee-picker-r01.description',
+  },
+  {
+    id: 'outsource-order-grid-print-template-r01',
+    date: '2026-11-23',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-grid-print-template-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-grid-print-template-r01.description',
+  },
+  {
+    id: 'work-order-machining-print-template-r01',
+    date: '2026-11-23',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-machining-print-template-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-machining-print-template-r01.description',
+  },
+  {
+    id: 'production-picking-wo-pull-spec-aux-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.production-picking-wo-pull-spec-aux-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-picking-wo-pull-spec-aux-r01.description',
+  },
+  {
     id: 'purchase-requisition-pull-qty-group-restore-r01',
     date: '2026-11-23',
     type: 'fix',

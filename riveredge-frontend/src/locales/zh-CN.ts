@@ -2660,6 +2660,22 @@ export default {
     '采购申请转订单补全型号与供应商价本取价',
   'pages.dashboard.updateLog.entries.purchase-requisition-handoff-model-price-r02.description':
     '转单规划按表头供应商取价本并补全型号快照；新建页单价为 0 时按供应商重算；保存时带上型号与供应商品号。',
+  'pages.dashboard.updateLog.entries.warehouse-outbound-detail-kingdee-module-r01.title':
+    '修复出库单详情无法打开',
+  'pages.dashboard.updateLog.entries.warehouse-outbound-detail-kingdee-module-r01.description':
+    '补齐出库详情挂载金蝶单号所需后端模块，生产领料、销售出库、其他出库等详情接口恢复可用。',
+  'pages.dashboard.updateLog.entries.other-outbound-kingdee-picker-r01.title':
+    '修复其他出库推金蝶领料人错用默认',
+  'pages.dashboard.updateLog.entries.other-outbound-kingdee-picker-r01.description':
+    '外推时按单据领用人/确认人工号覆盖连接器默认领料人；确认出库时补齐工号快照。已推金蝶的单据需在金蝶改领料人或重推。',
+  'pages.dashboard.updateLog.entries.outsource-order-grid-print-template-r01.title':
+    '工序委外单新增格线表打印',
+  'pages.dashboard.updateLog.entries.outsource-order-grid-print-template-r01.description':
+    '新增「工序委外单（格线表）」模板，含产品、规格、工序、数量、交期与合计行；默认可视化委外单不变，打印时可切换。',
+  'pages.dashboard.updateLog.entries.work-order-machining-print-template-r01.title':
+    '工单新增机加工打印版式',
+  'pages.dashboard.updateLog.entries.work-order-machining-print-template-r01.description':
+    '新增格线表样「工单（机加工）」模板，含客户、图号、材料、工艺要求与签核栏；误挂在采购订单下的机加工模板已停用，工单打印时切换选用。',
   'pages.dashboard.updateLog.entries.payment-application-print-details-restore-r01.title':
     '修复付款申请打印丢失申请明细',
   'pages.dashboard.updateLog.entries.payment-application-print-details-restore-r01.description':
@@ -4997,6 +5013,14 @@ export default {
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.title': '工单从销售订单与需求计算取单',
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.description':
     '销售订单开口行放宽工单权限并修复取数；需求计算取单改专用接口并纳入委外可转工单判定。',
+  'pages.dashboard.updateLog.entries.nas-webdav-file-backup-storage-r01.title':
+    '铁威马等 NAS WebDAV 可作为文件与备份存储',
+  'pages.dashboard.updateLog.entries.nas-webdav-file-backup-storage-r01.description':
+    '应用连接器 NAS WebDAV 接入文件存储设置与数据备份落点；连接测试含读写探针。SMB 连接器仍仅用于连通配置，不可选为存储位置。',
+  'pages.dashboard.updateLog.entries.production-picking-wo-pull-spec-aux-r01.title':
+    '生产领料从工单加载规格型号与副数量',
+  'pages.dashboard.updateLog.entries.production-picking-wo-pull-spec-aux-r01.description':
+    '工单下推领料预览与取单开口行补齐物料规格、型号及双计量副数量；新建领料单从工单载入明细时同步写入表单行。',
   'pages.dashboard.updateLog.entries.work-order-pull-lines-enrich-r01.title': '工单开口行取单加载失败',
   'pages.dashboard.updateLog.entries.work-order-pull-lines-enrich-r01.description':
     '修正计划生产与销售订单工单开口行在补充 BOM 与默认仓时触发整单失败；需求计算取单放宽已完成状态识别。',
@@ -35700,11 +35724,13 @@ export default {
   'pages.system.files.storageTypeTencentCos': '腾讯云 COS',
   'pages.system.files.storageTypeMinio': 'MinIO',
   'pages.system.files.storageTypeRustfs': 'RustFS',
+  'pages.system.files.storageTypeNasWebdav': 'NAS WebDAV',
   'pages.system.files.storageLocationPlaceholder': '选择本地磁盘或已启用的对象存储连接',
   'pages.system.files.storageConnectionLabel': '对象存储连接',
   'pages.system.files.storageConnectionRequired': '请选择对象存储连接',
   'pages.system.files.storageConnectionPlaceholder': '选择已启用的对象存储连接',
-  'pages.system.files.storageConnectionHint': '可在应用连接器中新增或测试对象存储（腾讯云 COS、MinIO、RustFS）：',
+  'pages.system.files.storageConnectionHint':
+    '可在应用连接器中新增或测试远程存储（腾讯云 COS、MinIO、RustFS、铁威马等 NAS WebDAV）：',
   'pages.system.files.storageConnectionLink': '应用连接器',
   'pages.system.files.storageKeyPrefixLabel': '环境 Key 前缀',
   'pages.system.files.storageKeyPrefixHint': '可选。同桶时建议开发填 dev、生产填 prod，避免对象 Key 冲突。',

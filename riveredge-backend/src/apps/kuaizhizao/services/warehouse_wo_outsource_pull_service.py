@@ -597,18 +597,35 @@ class WarehouseWoOutsourcePullService:
                     "material_id": material_id,
                     "material_code": material_code,
                     "material_name": material_name,
-                    "material_spec": None,
+                    "material_spec": row.get("material_spec"),
+                    "material_model": row.get("material_model"),
                     "unit": str(row.get("material_unit") or "个"),
                 }
-                lines.append(
-                    _attach_pull_open_qty(
-                        line,
-                        row,
-                        suggested_primary=float(row.get("quantity") or 0),
-                        pushed_primary=float(row.get("pushed_quantity") or 0),
-                        remaining_primary=remaining,
-                    )
+                from types import SimpleNamespace
+
+                aux_source = SimpleNamespace(
+                    aux_unit=row.get("aux_unit"),
+                    aux_quantity=row.get("aux_quantity"),
+                    unit_conversion_rate=row.get("unit_conversion_rate"),
                 )
+                attached = _attach_pull_open_qty(
+                    line,
+                    aux_source,
+                    suggested_primary=float(row.get("quantity") or 0),
+                    pushed_primary=float(row.get("pushed_quantity") or 0),
+                    remaining_primary=remaining,
+                )
+                full_req = float(row.get("quantity") or 0)
+                full_aux = row.get("aux_quantity")
+                if (
+                    full_aux is not None
+                    and full_req > 0
+                    and remaining < full_req
+                    and attached.get("aux_unit")
+                ):
+                    scaled = float(full_aux) * remaining / full_req
+                    attached["remaining_aux_quantity"] = scaled
+                lines.append(attached)
         lines.sort(
             key=lambda r: (
                 str(r.get("work_order_code") or ""),

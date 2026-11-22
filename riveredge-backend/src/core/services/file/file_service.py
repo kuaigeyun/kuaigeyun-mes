@@ -776,6 +776,16 @@ class FileService:
             return False
 
     @staticmethod
+    def _remote_storage_target_label(remote, target_bucket: Optional[str]) -> str:
+        backend = str(getattr(remote, "backend_name", None) or "").strip().lower()
+        if backend == "nas_webdav":
+            base = str(getattr(remote, "base_url", None) or "").strip()
+            root = str(getattr(remote, "root_path", None) or "").strip()
+            parts = [p for p in (base, root) if p]
+            return "WebDAV " + (" / ".join(parts) if parts else "未知地址")
+        return f"bucket={target_bucket or '未知'}"
+
+    @staticmethod
     async def _put_local_file_to_object_storage(
         remote,
         dest_key: str,
@@ -785,15 +795,16 @@ class FileService:
     ) -> int:
         """不分格式、不分大小：从磁盘上传到对象存储，HEAD 校验字节数后才视为成功。"""
         local_size = os.path.getsize(abs_path)
+        target_label = FileService._remote_storage_target_label(remote, target_bucket)
         await remote.put_file(dest_key, abs_path, content_type=content_type)
         remote_size = await remote.head_content_length(dest_key)
         if remote_size is None:
             raise ValidationError(
-                f"上传后对象不存在（bucket={target_bucket or '未知'} key={dest_key}）"
+                f"上传后对象不存在（{target_label} key={dest_key}）"
             )
         if remote_size != local_size:
             raise ValidationError(
-                f"上传后对象大小不一致（bucket={target_bucket or '未知'} key={dest_key} "
+                f"上传后对象大小不一致（{target_label} key={dest_key} "
                 f"本地={local_size} 远端={remote_size}），未删除本地文件"
             )
         return local_size
@@ -956,9 +967,14 @@ class FileService:
             probe_body = b"riveredge-object-storage-migrate-probe"
             await remote.put(probe_key, probe_body, content_type="text/plain")
             if not await remote.exists(probe_key):
+                target_label = FileService._remote_storage_target_label(remote, target_bucket)
+                hint = (
+                    "请核对 WebDAV URL、Root Path 与账号写权限。"
+                    if storage_backend_name == "nas_webdav"
+                    else "请核对 Endpoint、Bucket、密钥与写权限。"
+                )
                 raise ValidationError(
-                    f"已写入对象存储但无法通过 HEAD 读回（桶={target_bucket or '未知'}）。"
-                    "请核对 Endpoint、Bucket、密钥与写权限。"
+                    f"已写入远程存储但无法通过 HEAD 读回（{target_label}）。{hint}"
                 )
             await remote.delete(probe_key)
 
