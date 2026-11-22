@@ -47,6 +47,10 @@ import { useNumericPrecision } from '../../../../../hooks/useNumericPrecision';
 import { useNavigate } from 'react-router-dom';
 import { FutureDatePicker } from '../../../../../utils/futureDatePickerShortcuts';
 import { warehouseApi } from '../../../services/production';
+import {
+  KUAIZHIZAO_DELIVERY_NOTICE_FIELD_RESOURCE,
+  resolveWarehouseHubStackedPartyPrimary,
+} from '../shared/warehouseAmountDisplay';
 import { listSalesOrders, getSalesOrder } from '../../../services/sales-order';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
 import {
@@ -303,12 +307,17 @@ const DeliveryNotesPage: React.FC = () => {
       fixed: 'left',
       sorter: true,
       search: { order: 50 } as ProColumns['search'],
-      render: (_, r) => (
-        <UniTableStackedPrimaryCell
-          primary={String(r.customer_name ?? '')}
-          secondary={String(r.notice_code ?? '')}
-        />
-      ),
+      render: (_, r) => {
+        const party = resolveWarehouseHubStackedPartyPrimary(KUAIZHIZAO_DELIVERY_NOTICE_FIELD_RESOURCE, r);
+        const primary = party?.primary ?? String(r.customer_name ?? '');
+        return (
+          <UniTableStackedPrimaryCell
+            primary={primary}
+            primaryContent={party?.primaryContent}
+            secondary={String(r.notice_code ?? '')}
+          />
+        );
+      },
     },
     { title: t('app.kuaizhizao.deliveryNote.col.noticeCode'), dataIndex: 'notice_code', hideInTable: true, hideInSearch: true },
     { title: t('app.kuaizhizao.deliveryNote.field.customer'), dataIndex: 'customer_name', hideInTable: true, hideInSearch: true },

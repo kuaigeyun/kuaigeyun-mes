@@ -243,6 +243,10 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           messageApi.warning(t('app.kuaizhizao.warehouseOutbound.pull.soSameCustomerPriceTypeRequired'));
           return;
         }
+        const headerCustomerOrderNo =
+          selected[0]?.customer_order_no != null
+            ? String(selected[0].customer_order_no).trim()
+            : '';
         const draftItems: Array<Record<string, unknown>> = [];
         for (const row of selected) {
           const id = Number(row.id);
@@ -281,6 +285,10 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
                 : undefined,
             warehouse_name: row.warehouse_name ?? undefined,
             notes: row.line_notes ?? undefined,
+            customer_order_no:
+              (row.customer_order_no != null && String(row.customer_order_no).trim()) ||
+              headerCustomerOrderNo ||
+              undefined,
           });
         }
         if (!draftItems.length) {
@@ -296,6 +304,7 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           salesDeliveryDraft: {
             salesOrderId: orderIds.length === 1 ? orderIds[0] : null,
             salesOrderCode: orderCodes.length === 1 ? orderCodes[0] : '',
+            customerOrderNo: headerCustomerOrderNo || undefined,
             customerId: headerRow?.customer_id,
             customerName: headerRow?.customer_name,
             customerContact:
@@ -314,6 +323,16 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
               headerRow?.shipping_address != null ? String(headerRow.shipping_address) : undefined,
             shippingMethod:
               headerRow?.shipping_method != null ? String(headerRow.shipping_method) : undefined,
+            paymentMethodCode:
+              headerRow?.payment_method_code != null ? String(headerRow.payment_method_code) : undefined,
+            paymentWirePercent:
+              headerRow?.payment_wire_percent != null
+                ? Number(headerRow.payment_wire_percent)
+                : undefined,
+            paymentAcceptancePercent:
+              headerRow?.payment_acceptance_percent != null
+                ? Number(headerRow.payment_acceptance_percent)
+                : undefined,
             priceType: headerRow?.price_type,
             items: draftItems,
           },

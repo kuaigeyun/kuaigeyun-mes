@@ -78,6 +78,13 @@ from infra.services.business_config_service import BusinessConfigService
 
 
 # 写入 ORM 时排除：明细单独处理；order_name/audit/submit_time 为 schema/响应虚拟字段（SalesOrder 表无对应列）
+def _normalize_customer_order_no(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
 _SALES_ORDER_PERSIST_EXCLUDE = frozenset({
     "items",
     "order_name",
@@ -2105,6 +2112,9 @@ class SalesOrderService:
                 prepayment_amount=getattr(sales_order_data, "prepayment_amount", None),
             )
             order_dict = sales_order_data.model_dump(exclude=_SALES_ORDER_PERSIST_EXCLUDE)
+            order_dict["customer_order_no"] = _normalize_customer_order_no(
+                order_dict.get("customer_order_no")
+            )
             from apps.kuaizhizao.services.sales_order_terms_service import SalesOrderTermsService
 
             terms_svc = SalesOrderTermsService()
@@ -2170,6 +2180,7 @@ class SalesOrderService:
             )
 
             order = await SalesOrder.create(tenant_id=tenant_id, **order_dict)
+            line_customer_order_no = getattr(order, "customer_order_no", None)
 
             total_qty = Decimal("0")
             subtotal = Decimal("0")
@@ -2239,6 +2250,7 @@ class SalesOrderService:
                         gift_ref_unit_price=row["gift_ref_unit_price"],
                         price_settlement_status=row["price_settlement_status"],
                         provisional_unit_price=row["provisional_unit_price"],
+                        customer_order_no=line_customer_order_no,
                     )
                     for idx, row in enumerate(item_rows)
                 ]
@@ -3325,6 +3337,7 @@ class SalesOrderService:
             "customer_name": order.customer_name,
             "customer_contact": order.customer_contact,
             "customer_phone": order.customer_phone,
+            "customer_order_no": getattr(order, "customer_order_no", None),
             "total_quantity": order.total_quantity,
             "total_amount": order.total_amount,
             "price_type": order.price_type,
@@ -3397,6 +3410,8 @@ class SalesOrderService:
             upd = sales_order_data.model_dump(
                 exclude_unset=True, exclude=_SALES_ORDER_PERSIST_EXCLUDE
             )
+            if "customer_order_no" in upd:
+                upd["customer_order_no"] = _normalize_customer_order_no(upd.get("customer_order_no"))
             effective_currency = (
                 upd["currency_code"]
                 if "currency_code" in upd
@@ -3497,6 +3512,10 @@ class SalesOrderService:
 
             if upd:
                 await SalesOrder.filter(id=sales_order_id).update(**upd)
+            if "customer_order_no" in upd and sales_order_data.items is None:
+                await SalesOrderItem.filter(
+                    tenant_id=tenant_id, sales_order_id=sales_order_id
+                ).update(customer_order_no=upd.get("customer_order_no"))
 
             if code_changed:
                 from apps.kuaizhizao.services.sales_order_code_sync import sync_sales_order_code_snapshots
@@ -3510,6 +3529,8 @@ class SalesOrderService:
                 order = await SalesOrder.get(tenant_id=tenant_id, id=sales_order_id)
 
             if sales_order_data.items is not None:
+                order_for_lines = await SalesOrder.get(tenant_id=tenant_id, id=sales_order_id)
+                line_customer_order_no = getattr(order_for_lines, "customer_order_no", None)
                 await SalesOrderItem.filter(
                     tenant_id=tenant_id, sales_order_id=sales_order_id
                 ).delete()
@@ -3582,6 +3603,7 @@ class SalesOrderService:
                             gift_ref_unit_price=row["gift_ref_unit_price"],
                             price_settlement_status=row.get("price_settlement_status"),
                             provisional_unit_price=row.get("provisional_unit_price"),
+                            customer_order_no=line_customer_order_no,
                         )
                         for idx, row in enumerate(item_rows)
                     ]
@@ -3613,6 +3635,7 @@ class SalesOrderService:
         field_labels = {
             "order_date": "订单日期", "delivery_date": "交货日期", "customer_name": "客户名称",
             "customer_contact": "客户联系人", "customer_phone": "客户电话",
+            "customer_order_no": "客户订单号",
             "total_quantity": "总数量", "total_amount": "总金额", "price_type": "价格类型",
             "discount_amount": "优惠金额", "salesman_name": "销售员", "shipping_address": "收货地址",
             "shipping_method": "发货方式",
@@ -5322,7 +5345,7 @@ class SalesOrderService:
                 sales_order_name=order.order_code,
                 customer_id=int(order.customer_id) if order.customer_id else None,
                 customer_name=(order.customer_name or None),
-                customer_order_no=order.order_code,
+                customer_order_no=getattr(order, "customer_order_no", None) or order.order_code,
                 work_center_id=info.get("work_center_id"),
                 work_center_name=info.get("work_center_name"),
                 planned_start_date=planned_start_date,

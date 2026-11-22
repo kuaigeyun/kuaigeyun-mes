@@ -102,11 +102,33 @@ function buildAppLoaders(): Record<string, () => Promise<unknown>> {
 
 const APP_LOADERS = buildAppLoaders();
 
+/** 从 manifest entry_point 解析实际前端入口应用 code（如 kuaiems → menu-entry-shell） */
+function resolveAppCodeFromEntryPoint(entryPoint: string): string | null {
+  const trimmed = entryPoint.trim();
+  const rel = trimmed.match(/(?:\.\.\/|\.\/)?apps\/([^/]+)\/index\.(?:tsx|ts|js)$/);
+  if (rel?.[1]) return rel[1];
+  const abs = trimmed.match(/\/apps\/([^/]+)\/index\.(?:tsx|ts|js)$/);
+  if (abs?.[1]) return abs[1];
+  return null;
+}
+
+function resolveAppLoader(
+  pluginCode: string,
+  entryPoint?: string | null,
+): (() => Promise<unknown>) | undefined {
+  const direct = APP_LOADERS[pluginCode];
+  if (direct) return direct;
+  if (!entryPoint) return undefined;
+  const entryAppCode = resolveAppCodeFromEntryPoint(entryPoint);
+  if (entryAppCode) return APP_LOADERS[entryAppCode];
+  return undefined;
+}
+
 /**
  * 预取插件 chunk（菜单 hover 时调用，缩短首次进入应用页时间）
  */
-export function prefetchPlugin(appCode: string): void {
-  const loader = APP_LOADERS[appCode];
+export function prefetchPlugin(appCode: string, entryPoint?: string | null): void {
+  const loader = resolveAppLoader(appCode, entryPoint);
   if (loader) {
     loader().catch(() => {});
   }
@@ -181,7 +203,7 @@ async function loadPluginInDevelopment(application: Application): Promise<Plugin
 
   // 优先走 import.meta.glob 静态映射（含 symlink 的 pro/custom 应用），
   // 避免 /* @vite-ignore */ 相对路径在依赖预构建失败时被误报为「文件不存在」。
-  const staticLoader = APP_LOADERS[pluginCode];
+  const staticLoader = resolveAppLoader(pluginCode, application.entry_point);
   if (staticLoader) {
     const pluginModule = await withRetry(
       async () => (await staticLoader()) as Record<string, unknown>,
@@ -246,8 +268,8 @@ async function loadPluginInProduction(application: Application): Promise<PluginR
     throw new Error(`插件 ${pluginCode} 的 entry_point 未配置`);
   }
 
-  // 优先使用静态导入映射（Vite 会打包为 app-xxx chunk）
-  const loader = APP_LOADERS[pluginCode];
+  // 优先使用静态导入映射（Vite 会打包为 app-xxx chunk）；入口可落在 menu-entry-shell 等共享壳
+  const loader = resolveAppLoader(pluginCode, application.entry_point);
   const pluginModule = await withRetry(
     async () => {
       if (loader) {

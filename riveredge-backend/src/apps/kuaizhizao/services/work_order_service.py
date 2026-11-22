@@ -545,7 +545,11 @@ async def _resolve_sales_order_snapshot_fields(
     )
     resolved_customer_id = customer_id or (int(so.customer_id) if so.customer_id else None)
     resolved_customer_name = (customer_name or "").strip() or (so.customer_name or None)
-    resolved_customer_order_no = (customer_order_no or "").strip() or (so.order_code or None)
+    resolved_customer_order_no = (
+        (customer_order_no or "").strip()
+        or (getattr(so, "customer_order_no", None) or "").strip()
+        or (so.order_code or None)
+    )
     return code, name, resolved_customer_id, resolved_customer_name, resolved_customer_order_no
 
 

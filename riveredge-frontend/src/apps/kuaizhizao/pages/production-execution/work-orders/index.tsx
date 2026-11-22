@@ -11256,7 +11256,7 @@ const WorkOrdersPage: React.FC = () => {
         scopeOptions={pullFromSalesOrderQuery.scopeOptions}
         scope={pullFromSalesOrderQuery.scope}
         onScopeChange={pullFromSalesOrderQuery.handleScopeChange}
-        okText="创建工单"
+        okText={t('app.kuaizhizao.workOrder.pull.okCreateWorkOrder')}
       />
 
       <UniPullQueryModal<PullDemandPlanWorkOrderLine>

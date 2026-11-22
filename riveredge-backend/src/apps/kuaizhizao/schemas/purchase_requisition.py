@@ -61,6 +61,7 @@ class PurchaseRequisitionItemResponse(PurchaseRequisitionItemBase):
     purchase_order_id: Optional[int] = None
     purchase_order_item_id: Optional[int] = None
     supplier_id: Optional[int] = None
+    supplier_name: Optional[str] = Field(None, description="建议供应商名称（展示）")
     converted_quantity_draft: Optional[Decimal] = Field(0, description="已下推数量（草稿）")
     converted_quantity_confirmed: Optional[Decimal] = Field(0, description="已下推数量（已确认）")
     created_at: datetime
@@ -197,6 +198,8 @@ class PurchaseRequisitionListResponse(PurchaseRequisitionResponse):
     items_count: Optional[int] = None
     total_quantity: Optional[Decimal] = None
     total_amount: Optional[Decimal] = None
+    attachments_count: Optional[int] = Field(None, description="附件数量（头表+明细行）")
+    header_attachments_count: Optional[int] = Field(None, description="头表附件数量（列表展示）")
 
 
 class ConvertToPurchaseOrderRequest(BaseModel):

@@ -50,6 +50,7 @@ import {
   DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY,
 } from '../../../components/documentLineAttachmentsColumns';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
+import { buildDocumentAttachmentsListColumn } from '../../../components/documentAttachmentsListColumn';
 import { LineUnitPriceWithTrendTrigger } from '../../../components/partner-material-price-trend';
 import { UniTable, readPersistedUniTableViewType, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import { UniTableToolbarSwitch } from '../../../../../components/uni-table/UniTableToolbarSwitch';
@@ -627,7 +628,12 @@ const PurchaseOrdersPage: React.FC = () => {
             aliases: ['物料', '物料编号'],
           },
           { field: 'quantity', required: true, labelKey: 'common.quantity', aliases: ['数量'] },
-          { field: 'unitPrice', labelKey: 'app.kuaizhizao.purchaseOrder.import.unitPrice', aliases: ['单价'] },
+          {
+            field: 'unitPrice',
+            required: true,
+            labelKey: 'app.kuaizhizao.purchaseOrder.import.unitPrice',
+            aliases: ['单价'],
+          },
           { field: 'delivery', labelKey: 'app.kuaizhizao.purchaseOrder.import.deliveryDate', aliases: ['交货日期'] },
           { field: 'supplierContact', labelKey: 'app.kuaizhizao.purchaseOrder.import.supplierContact', aliases: ['供应商联系人'] },
           { field: 'supplierPhone', labelKey: 'app.kuaizhizao.purchaseOrder.import.supplierPhone', aliases: ['供应商电话'] },
@@ -1120,17 +1126,27 @@ const PurchaseOrdersPage: React.FC = () => {
           (x) => Number(x.id) === Number(formRef.current?.getFieldValue('supplier_id')),
         ) as Record<string, unknown> | undefined) ?? null,
       );
+      const importRowErrors: Array<{ row: number; message: string }> = [];
       const newItems = rows
-        .map((row) => {
+        .map((row, rowIndex) => {
           const materialCode = normalizeImportMaterialCode(row[0]);
           const spec = String(row[1] || '').trim();
           const unitRaw = String(row[2] || '').trim();
           const unit = materialUnitImport.parse(unitRaw) || unitRaw;
           const quantity = parseFloat(row[3]) || 0;
-          const price = parseFloat(row[4]) || 0;
+          const priceRaw = row[4];
+          const price = Number(priceRaw);
           const requiredDate = row[5];
+          const rowNum = rowIndex + 3;
 
           if (!materialCode) return null;
+          if (priceRaw == null || String(priceRaw).trim() === '' || !Number.isFinite(price) || price <= 0) {
+            importRowErrors.push({
+              row: rowNum,
+              message: t('app.kuaizhizao.purchaseOrder.importRowUnitPriceRequired'),
+            });
+            return null;
+          }
           const mat = findMaterialByImportCode(materials, materialCode);
 
           return {
@@ -1150,6 +1166,33 @@ const PurchaseOrdersPage: React.FC = () => {
           };
         })
         .filter((it): it is NonNullable<typeof it> => it !== null);
+
+      if (importRowErrors.length > 0) {
+        getAntdModal().warning({
+          title: t('app.kuaizhizao.purchaseOrder.importValidationTitle'),
+          width: 600,
+          content: (
+            <div>
+              <p>{t('app.kuaizhizao.purchaseOrder.importValidationIntro')}</p>
+              <List
+                size="small"
+                dataSource={importRowErrors}
+                renderItem={(item) => (
+                  <List.Item>
+                    <Typography.Text type="danger">
+                      {t('app.kuaizhizao.purchaseOrder.importRowError', {
+                        row: item.row,
+                        message: item.message,
+                      })}
+                    </Typography.Text>
+                  </List.Item>
+                )}
+              />
+            </div>
+          ),
+        });
+        return;
+      }
 
       if (newItems.length === 0) {
         messageApi.warning(t('app.kuaizhizao.purchaseOrder.importNoValidData'));
@@ -1675,6 +1718,8 @@ const PurchaseOrdersPage: React.FC = () => {
 
   const pullSourceRequisitionIdRef = useRef<number | undefined>(undefined);
   const [pullSourceRequisitionId, setPullSourceRequisitionId] = useState<number | undefined>();
+  const pullSourceOrderTypeRef = useRef<string | undefined>(undefined);
+  const [pullSourceOrderType, setPullSourceOrderType] = useState<string | undefined>();
   const pullSourceSalesOrderIdRef = useRef<number | undefined>(undefined);
   const [pullSourceSalesOrderId, setPullSourceSalesOrderId] = useState<number | undefined>();
   const [pullSourceSalesOrderOptions, setPullSourceSalesOrderOptions] = useState<
@@ -2655,7 +2700,7 @@ const PurchaseOrdersPage: React.FC = () => {
       notes: headerIndexMap['notes'] ?? -1,
     };
 
-    if (idx.supplier < 0 || idx.date < 0 || idx.material < 0 || idx.qty < 0) {
+    if (idx.supplier < 0 || idx.date < 0 || idx.material < 0 || idx.qty < 0 || idx.price < 0) {
       messageApi.error(t('app.kuaizhizao.purchaseOrder.importMissingColumns'));
       return;
     }
@@ -2691,6 +2736,12 @@ const PurchaseOrdersPage: React.FC = () => {
         errors.push({ row: rowNum, message: t('app.kuaizhizao.purchaseOrder.importRowQtyRequired') });
         return;
       }
+      const priceVal = row[idx.price];
+      const price = Number(priceVal);
+      if (priceVal == null || String(priceVal).trim() === '' || !Number.isFinite(price) || price <= 0) {
+        errors.push({ row: rowNum, message: t('app.kuaizhizao.purchaseOrder.importRowUnitPriceRequired') });
+        return;
+      }
 
       const mat = findMaterialByImportCode(matList, materialCode);
       if (!mat) {
@@ -2699,7 +2750,6 @@ const PurchaseOrdersPage: React.FC = () => {
       }
 
       const code = idx.code >= 0 ? (row[idx.code] ?? '').toString().trim() : '';
-      const price = idx.price >= 0 ? (Number(row[idx.price]) || 0) : 0;
       const delivery = idx.delivery >= 0 ? (row[idx.delivery] ?? '').toString().trim() : undefined;
       const notes = idx.notes >= 0 ? (row[idx.notes] ?? '').toString().trim() : undefined;
 
@@ -3286,7 +3336,23 @@ const PurchaseOrdersPage: React.FC = () => {
         width: 160,
         ellipsis: true,
       },
+      {
+        title: t('app.kuaizhizao.purchaseOrder.col.orderType'),
+        dataIndex: 'order_type',
+        width: 96,
+        ellipsis: true,
+        render: (v: string | null | undefined) =>
+          v && String(v).trim() ? String(v) : '—',
+      },
       buildPullQueryMaterialIdentityColumn<PullPurchaseRequisitionCandidate>(t),
+      {
+        title: t('app.kuaizhizao.purchaseRequisition.form.suggestedSupplier'),
+        dataIndex: 'supplier_name',
+        width: 128,
+        ellipsis: true,
+        render: (v: string | null | undefined) => (v && String(v).trim() ? String(v).trim() : '—'),
+      },
+      buildDocumentAttachmentsListColumn<PullPurchaseRequisitionCandidate>(t),
       ...pullRequisitionQtyColumns.slice(0, 2),
       {
         title: t('app.kuaizhizao.purchaseOrder.pull.col.currentStock'),
@@ -3482,6 +3548,8 @@ const PurchaseOrdersPage: React.FC = () => {
     onOpen: () => {
       pullSourceRequisitionIdRef.current = undefined;
       setPullSourceRequisitionId(undefined);
+      pullSourceOrderTypeRef.current = undefined;
+      setPullSourceOrderType(undefined);
       void loadPullSourceReferenceOptions({
         resource: PULL_SOURCE_REFERENCE.purchaseRequisition,
         hostResource: PURCHASE_ORDER_RESOURCE,
@@ -3500,6 +3568,7 @@ const PurchaseOrdersPage: React.FC = () => {
           limit: pageSize,
           keyword: keyword.trim() || undefined,
           requisition_id: pullSourceRequisitionIdRef.current,
+          order_type: pullSourceOrderTypeRef.current,
           pullable_only: isPullableScope(scope),
         });
         return { data: listRes?.data ?? [], total: listRes?.total ?? 0 };
@@ -5674,24 +5743,45 @@ const PurchaseOrdersPage: React.FC = () => {
         appliedKeyword={pullFromRequisitionQuery.appliedKeyword}
         searchPlaceholder={t('app.kuaizhizao.purchaseOrder.pull.searchPlaceholder')}
         filterExtra={(
-          <Select
-            allowClear
-            showSearch
-            optionFilterProp="label"
-            placeholder={t('app.kuaizhizao.purchaseOrder.pull.sourceDocPlaceholder')}
-            style={{ width: 220, flexShrink: 0 }}
-            value={pullSourceRequisitionId}
-            options={pullSourceRequisitionOptions}
-            onChange={(value) => {
-              const nextId = Number(value);
-              const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
-              pullSourceRequisitionIdRef.current = next;
-              setPullSourceRequisitionId(next);
-              pullFromRequisitionQuery.handleSearchApply(
-                pullFromRequisitionQuery.appliedKeyword,
-              );
-            }}
-          />
+          <Space wrap size={8}>
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              placeholder={t('app.kuaizhizao.purchaseOrder.pull.orderTypePlaceholder')}
+              style={{ width: 160, flexShrink: 0 }}
+              value={pullSourceOrderType}
+              options={orderTypeOptions}
+              loading={orderTypeLoading}
+              onChange={(value) => {
+                const next =
+                  value != null && String(value).trim() ? String(value).trim() : undefined;
+                pullSourceOrderTypeRef.current = next;
+                setPullSourceOrderType(next);
+                pullFromRequisitionQuery.handleSearchApply(
+                  pullFromRequisitionQuery.appliedKeyword,
+                );
+              }}
+            />
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              placeholder={t('app.kuaizhizao.purchaseOrder.pull.sourceDocPlaceholder')}
+              style={{ width: 220, flexShrink: 0 }}
+              value={pullSourceRequisitionId}
+              options={pullSourceRequisitionOptions}
+              onChange={(value) => {
+                const nextId = Number(value);
+                const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
+                pullSourceRequisitionIdRef.current = next;
+                setPullSourceRequisitionId(next);
+                pullFromRequisitionQuery.handleSearchApply(
+                  pullFromRequisitionQuery.appliedKeyword,
+                );
+              }}
+            />
+          </Space>
         )}
         getRowLabel={(row) =>
           [row.requisition_code, row.material_code].filter(Boolean).join(' ')

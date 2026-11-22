@@ -10,7 +10,7 @@ Date: 2025-12-30
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional, List, Literal
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from core.schemas.base import BaseSchema
 
 from apps.kuaizhizao.services.document_action_policy.types import (
@@ -133,6 +133,7 @@ class ProductionPickingResponse(ProductionPickingBase):
     external_withdraw_message: Optional[str] = Field(
         None, description="撤回领料时苍穹同步失败原因（本地已撤回时仍可能返回）",
     )
+    kingdee_bill_no: Optional[str] = Field(None, description="外推金蝶单号（DocumentRelation）")
 
     class Config:
         from_attributes = True
@@ -578,6 +579,7 @@ class FinishedGoodsReceiptResponse(FinishedGoodsReceiptBase):
     external_withdraw_message: Optional[str] = Field(
         None, description="撤回入库时苍穹同步失败原因（本地已撤回时仍可能返回）",
     )
+    kingdee_bill_no: Optional[str] = Field(None, description="外推金蝶单号（DocumentRelation）")
 
     class Config:
         from_attributes = True
@@ -785,6 +787,7 @@ class SalesDeliveryBase(BaseSchema):
     customer_name: str = Field(..., max_length=200, description="客户名称")
     customer_contact: Optional[str] = Field(None, max_length=100, description="客户联系人")
     customer_phone: Optional[str] = Field(None, max_length=50, description="客户电话")
+    customer_order_no: Optional[str] = Field(None, max_length=100, description="客户订单号（来源销售订单）")
     revenue_recognition: Optional[str] = Field(
         None,
         max_length=32,
@@ -810,11 +813,40 @@ class SalesDeliveryBase(BaseSchema):
     )
     currency_code: Optional[str] = Field("CNY", max_length=20, description="币种代码")
     exchange_rate: Decimal = Field(default=Decimal("1"), gt=0, description="汇率（相对本位币）")
+    payment_method_code: Optional[str] = Field(None, max_length=50, description="付款方式")
+    payment_wire_percent: Optional[Decimal] = Field(None, ge=0, le=100, description="电汇比例（%）")
+    payment_acceptance_percent: Optional[Decimal] = Field(None, ge=0, le=100, description="承兑比例（%）")
     shipping_method: Optional[str] = Field(None, max_length=50, description="发货方式")
     tracking_number: Optional[str] = Field(None, max_length=100, description="物流单号")
     shipping_address: Optional[str] = Field(None, description="收货地址")
     notes: Optional[str] = Field(None, description="备注")
     attachments: Optional[List[dict]] = Field(None, description="附件列表")
+
+    @field_validator("payment_method_code", mode="before")
+    @classmethod
+    def validate_payment_method_code(cls, v):
+        from apps.master_data.config.partner_settlement_codes import coerce_partner_payment_method_code
+
+        if v is None or (isinstance(v, str) and not str(v).strip()):
+            return None
+        coerced = coerce_partner_payment_method_code(v)
+        if coerced is None:
+            raise ValueError("无效的付款方式")
+        return coerced
+
+    @model_validator(mode="after")
+    def validate_payment_method_mix_fields(self):
+        from apps.master_data.config.payment_method_mix import normalize_payment_method_mix
+
+        code, wire, acceptance = normalize_payment_method_mix(
+            self.payment_method_code,
+            self.payment_wire_percent,
+            self.payment_acceptance_percent,
+        )
+        self.payment_method_code = code
+        self.payment_wire_percent = wire
+        self.payment_acceptance_percent = acceptance
+        return self
 
 
 class SalesDeliveryCreate(SalesDeliveryBase):
@@ -856,10 +888,45 @@ class SalesDeliveryUpdate(BaseSchema):
     shipping_method: Optional[str] = Field(None, max_length=50, description="发货方式")
     tracking_number: Optional[str] = Field(None, max_length=100, description="物流单号")
     shipping_address: Optional[str] = Field(None, description="收货地址")
+    payment_method_code: Optional[str] = Field(None, max_length=50, description="付款方式")
+    payment_wire_percent: Optional[Decimal] = Field(None, ge=0, le=100, description="电汇比例（%）")
+    payment_acceptance_percent: Optional[Decimal] = Field(None, ge=0, le=100, description="承兑比例（%）")
     notes: Optional[str] = Field(None, description="备注")
     attachments: Optional[List[dict]] = Field(None, description="附件列表")
     price_type: Optional[str] = Field(None, max_length=20, description="价格类型")
     items: Optional[List[SalesDeliveryItemEditLine]] = Field(None, description="明细编辑行")
+
+    @field_validator("payment_method_code", mode="before")
+    @classmethod
+    def validate_payment_method_code(cls, v):
+        from apps.master_data.config.partner_settlement_codes import coerce_partner_payment_method_code
+
+        if v is None or (isinstance(v, str) and not str(v).strip()):
+            return None
+        coerced = coerce_partner_payment_method_code(v)
+        if coerced is None:
+            raise ValueError("无效的付款方式")
+        return coerced
+
+    @model_validator(mode="after")
+    def validate_payment_method_mix_fields(self):
+        from apps.master_data.config.payment_method_mix import normalize_payment_method_mix
+
+        if (
+            self.payment_method_code is None
+            and self.payment_wire_percent is None
+            and self.payment_acceptance_percent is None
+        ):
+            return self
+        code, wire, acceptance = normalize_payment_method_mix(
+            self.payment_method_code,
+            self.payment_wire_percent,
+            self.payment_acceptance_percent,
+        )
+        self.payment_method_code = code
+        self.payment_wire_percent = wire
+        self.payment_acceptance_percent = acceptance
+        return self
 
 
 class SalesDeliveryResponse(SalesDeliveryBase):
@@ -890,6 +957,7 @@ class SalesDeliveryResponse(SalesDeliveryBase):
     external_withdraw_message: Optional[str] = Field(
         None, description="撤回出库时苍穹同步失败原因（本地已撤回时仍可能返回）",
     )
+    kingdee_bill_no: Optional[str] = Field(None, description="外推金蝶单号（DocumentRelation）")
 
     class Config:
         from_attributes = True
@@ -906,6 +974,7 @@ class SalesDeliveryItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """销售出库单明细基础schema"""
     sales_order_item_id: Optional[int] = Field(None, description="销售订单明细ID")
     shipment_notice_item_id: Optional[int] = Field(None, description="发货通知明细ID")
+    customer_order_no: Optional[str] = Field(None, max_length=100, description="客户订单号（来源销售订单）")
     material_id: int = Field(..., description="物料ID")
     material_code: str = Field(..., max_length=50, description="物料编码")
     material_name: str = Field(..., max_length=200, description="物料名称")
@@ -1180,6 +1249,7 @@ class PurchaseReceiptResponse(PurchaseReceiptBase):
         None,
         description="价税合计（按明细与来源采购订单行 total_price 比例重算，列表/详情展示真源）",
     )
+    kingdee_bill_no: Optional[str] = Field(None, description="外推金蝶单号（DocumentRelation）")
 
     class Config:
         from_attributes = True
@@ -1609,6 +1679,7 @@ class OtherInboundResponse(OtherInboundBase):
     external_withdraw_message: Optional[str] = Field(
         None, description="撤回入库时苍穹同步失败原因（本地已撤回时仍可能返回）",
     )
+    kingdee_bill_no: Optional[str] = Field(None, description="外推金蝶单号（DocumentRelation）")
 
     class Config:
         from_attributes = True
@@ -1780,6 +1851,7 @@ class OtherOutboundResponse(OtherOutboundBase):
     external_withdraw_message: Optional[str] = Field(
         None, description="撤回出库时苍穹同步失败原因（本地已撤回时仍可能返回）",
     )
+    kingdee_bill_no: Optional[str] = Field(None, description="外推金蝶单号（DocumentRelation）")
 
     class Config:
         from_attributes = True

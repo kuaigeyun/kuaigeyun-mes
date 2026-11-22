@@ -68,6 +68,28 @@ _HTML_TOTAL_QTY_2 = (
 )
 
 
+_RED_VOUCHER_KINGDEE_BILL_SNIPPET = (
+    '    <div><span class="label">金蝶单号：</span>'
+    '<span class="value">{{ kingdee_bill_no or "—" }}</span></div>\n'
+)
+
+
+def patch_kuaizhizao_red_voucher_kingdee_bill_no_html(html: str) -> tuple[str, bool]:
+    """红框凭证表头补金蝶单号（幂等）。"""
+    text = str(html or "")
+    if "金蝶单号" in text:
+        return text, False
+    if not any(title in text for title in KUAIZHIZAO_RED_VOUCHER_TITLE_BASES):
+        return text, False
+    for marker in (
+        '  </div>\n  <table class="grid">',
+        '  </div>\r\n  <table class="grid">',
+    ):
+        if marker in text:
+            return text.replace(marker, _RED_VOUCHER_KINGDEE_BILL_SNIPPET + marker, 1), True
+    return text, False
+
+
 def _apply_literal_replacements(text: str, pairs: list[tuple[str, str]]) -> tuple[str, bool]:
     out = text
     changed = False

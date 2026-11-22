@@ -148,6 +148,26 @@ async def upgrade_kuaizhizao_red_voucher_print_templates(tenant_id: int) -> int:
 
         schema_changed = False
         content_html_changed = False
+        from apps.kuaizhizao.print.red_voucher_presets import (
+            patch_kuaizhizao_red_voucher_kingdee_bill_no_html,
+        )
+
+        kingdee_html, kingdee_html_changed = patch_kuaizhizao_red_voucher_kingdee_bill_no_html(
+            str(tpl.content or "")
+        )
+        if kingdee_html_changed:
+            tpl.content = kingdee_html
+            content_html_changed = True
+            for blk in schema_copy.get("blocks") or []:
+                if (
+                    isinstance(blk, dict)
+                    and blk.get("type") == "text"
+                    and isinstance(blk.get("content"), str)
+                ):
+                    blk["content"] = kingdee_html
+                    schema_changed = True
+                    break
+
         is_purchase_red = is_purchase_receipt_red_voucher_template(
             name=tpl.name,
             code=tpl.code,

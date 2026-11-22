@@ -12,7 +12,10 @@ from apps.kuaizhizao.constants.other_voucher_sources import (
 from apps.kuaizhizao.finance.models.payable import Payable
 from apps.kuaizhizao.finance.models.receivable import Receivable
 from apps.kuaizhizao.finance.schemas.finance import PayableCreate, ReceivableCreate
-from apps.kuaizhizao.finance.services.finance_audit_workflow import submit_finance_review
+from apps.kuaizhizao.finance.services.finance_audit_workflow import (
+    submit_finance_review,
+    withdraw_finance_review,
+)
 from apps.kuaizhizao.finance.services.finance_due_date import resolve_partner_due_date
 from apps.kuaizhizao.finance.services.finance_service import PayableService, ReceivableService
 from apps.kuaizhizao.models.other_voucher import OtherExpense, OtherIncome
@@ -21,8 +24,63 @@ from apps.kuaizhizao.schemas.document_relation import DocumentRelationCreate
 from apps.kuaizhizao.services.document_relation_new_service import DocumentRelationNewService
 from infra.exceptions.exceptions import BusinessLogicError, ValidationError
 
+_FINANCE_REVIEW_APPROVED = frozenset(
+    {"已审核", "approved", "审核通过", "已通过", "通过", "Approved"},
+)
+_FINANCE_REVIEW_PENDING = frozenset(
+    {
+        "待审核",
+        "pending_review",
+        "PENDING_REVIEW",
+        "pending_approval",
+        "pending",
+        "已提交",
+        "SUBMITTED",
+    },
+)
+
 
 class MiscVoucherFinanceBridge:
+    @staticmethod
+    async def _reset_payable_review_to_draft_for_misc_revoke(
+        tenant_id: int,
+        payable: Payable,
+        operator_id: int,
+    ) -> None:
+        review = str(getattr(payable, "review_status", None) or "").strip()
+        payable_id = int(payable.id)
+        if review in _FINANCE_REVIEW_APPROVED:
+            await PayableService().revoke_payable(tenant_id, payable_id, operator_id)
+            return
+        if review in _FINANCE_REVIEW_PENDING:
+            await withdraw_finance_review(
+                model=Payable,
+                tenant_id=tenant_id,
+                doc_id=payable_id,
+                updated_by=operator_id,
+                doc_label="应付单",
+            )
+
+    @staticmethod
+    async def _reset_receivable_review_to_draft_for_misc_revoke(
+        tenant_id: int,
+        receivable: Receivable,
+        operator_id: int,
+    ) -> None:
+        review = str(getattr(receivable, "review_status", None) or "").strip()
+        receivable_id = int(receivable.id)
+        if review in _FINANCE_REVIEW_APPROVED:
+            await ReceivableService().revoke_receivable(tenant_id, receivable_id, operator_id)
+            return
+        if review in _FINANCE_REVIEW_PENDING:
+            await withdraw_finance_review(
+                model=Receivable,
+                tenant_id=tenant_id,
+                doc_id=receivable_id,
+                updated_by=operator_id,
+                doc_label="应收单",
+            )
+
     @staticmethod
     def assert_income_ready_for_receivable_on_approve(head: OtherIncome) -> None:
         """审核/提交前预检：需要自动挂应收时须已选客户往来。"""
@@ -269,6 +327,15 @@ class MiscVoucherFinanceBridge:
         receivable = await self.get_receivable_for_income(tenant_id, income_id)
         if not receivable:
             return
+        source_type = str(getattr(receivable, "source_type", "") or "").strip()
+        if source_type != RECEIVABLE_SOURCE_OTHER_INCOME:
+            raise BusinessLogicError("关联应收不是由其他费用收入生成，无法随反审核删除")
+        await self._reset_receivable_review_to_draft_for_misc_revoke(
+            tenant_id, receivable, operator_id
+        )
+        receivable = await self.get_receivable_for_income(tenant_id, income_id)
+        if not receivable:
+            return
         await ReceivableService().delete_receivable(tenant_id, int(receivable.id))
         await DocumentRelation.filter(
             tenant_id=tenant_id,
@@ -281,6 +348,15 @@ class MiscVoucherFinanceBridge:
     async def void_payable_for_expense_revoke(
         self, tenant_id: int, expense_id: int, operator_id: int
     ) -> None:
+        payable = await self.get_payable_for_expense(tenant_id, expense_id)
+        if not payable:
+            return
+        source_type = str(getattr(payable, "source_type", "") or "").strip()
+        if source_type != PAYABLE_SOURCE_OTHER_EXPENSE:
+            raise BusinessLogicError("关联应付不是由其他费用支出生成，无法随反审核删除")
+        await self._reset_payable_review_to_draft_for_misc_revoke(
+            tenant_id, payable, operator_id
+        )
         payable = await self.get_payable_for_expense(tenant_id, expense_id)
         if not payable:
             return

@@ -39,6 +39,7 @@ import {
   UniPullQueryModal,
   PULL_SOURCE_REFERENCE,
   isPullOpenLineSelectable,
+  isPullWorkOrderFgLineSelectable,
   isPullableScope,
   loadPullSourceReferenceOptions,
   renderPullCapabilityTag,
@@ -635,7 +636,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
         align: 'center' as const,
         render: (_: unknown, record: PullWorkOrderCandidate) =>
           renderPullCapabilityTag(
-            Number(record.remaining_quantity ?? 0) > 0,
+            isPullWorkOrderFgLineSelectable(record),
             t('app.kuaizhizao.warehouseInbound.pull.canCreate'),
             t('app.kuaizhizao.purchaseRequisition.pull.cannotCreate'),
           ),
@@ -803,9 +804,9 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
         return { data: [], total: 0 };
       }
     },
-    isRowDisabled: (record) => !isPullOpenLineSelectable(record),
+    isRowDisabled: (record) => !isPullWorkOrderFgLineSelectable(record),
     onConfirm: async (_keys, rows) => {
-      const selectedRows = rows.filter((row) => isPullOpenLineSelectable(row));
+      const selectedRows = rows.filter((row) => isPullWorkOrderFgLineSelectable(row));
       if (!selectedRows.length) {
         messageApi.warning(t('app.kuaizhizao.warehouseInbound.pull.workOrder.selectLinesFirst'));
         return;

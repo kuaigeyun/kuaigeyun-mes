@@ -49,6 +49,7 @@ from apps.kuaizhizao.utils.document_line_material_snapshot import (
 )
 from apps.kuaizhizao.utils.material_source_helper import (
     SOURCE_TYPE_BUY,
+    resolve_default_supplier_id_from_material,
     resolve_material_purchase_line_unit_price,
 )
 from apps.kuaizhizao.services.document_action_policy.enricher import (
@@ -66,6 +67,16 @@ from apps.kuaizhizao.services.document_action_policy.purchase_requisition import
 def _default_requisition_name(requisition_code: str) -> str:
     code = (requisition_code or "").strip()
     return f"采购申请-{code}" if code else "采购申请"
+
+
+def _resolve_requisition_line_supplier_id(
+    explicit_supplier_id: Optional[int],
+    material: Optional[Material],
+) -> Optional[int]:
+    if explicit_supplier_id is not None and int(explicit_supplier_id) > 0:
+        return int(explicit_supplier_id)
+    resolved = resolve_default_supplier_id_from_material(material)
+    return int(resolved) if resolved else None
 
 
 def _supplier_header_contact_fields(sup: Optional[Supplier]) -> Dict[str, str]:
@@ -119,6 +130,44 @@ PURCHASE_REQUISITION_SORTABLE_FIELDS = frozenset({
 
 class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
     """采购申请服务"""
+
+    async def _batch_supplier_names(
+        self, tenant_id: int, supplier_ids: List[Optional[int]]
+    ) -> Dict[int, str]:
+        positive = sorted(
+            {int(sid) for sid in supplier_ids if sid is not None and int(sid) > 0}
+        )
+        if not positive:
+            return {}
+        rows = await Supplier.filter(
+            tenant_id=tenant_id, id__in=positive, deleted_at__isnull=True
+        ).only("id", "name")
+        out: Dict[int, str] = {}
+        for row in rows:
+            name = str(row.name or "").strip()
+            if name:
+                out[int(row.id)] = name
+        return out
+
+    def _attach_supplier_names_to_item_dicts(
+        self, item_dicts: List[Dict[str, Any]], name_by_id: Dict[int, str]
+    ) -> None:
+        for d in item_dicts:
+            sid = d.get("supplier_id")
+            if sid is None:
+                continue
+            sid_int = int(sid)
+            if sid_int in name_by_id:
+                d["supplier_name"] = name_by_id[sid_int]
+
+    async def _material_by_ids(
+        self, tenant_id: int, material_ids: List[int]
+    ) -> Dict[int, Material]:
+        ids = sorted({int(mid) for mid in material_ids if mid and int(mid) > 0})
+        if not ids:
+            return {}
+        rows = await Material.filter(tenant_id=tenant_id, id__in=ids).all()
+        return {int(m.id): m for m in rows}
 
     def __init__(self):
         super().__init__(PurchaseRequisition)
@@ -308,7 +357,14 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 tenant_id,
                 [item.model_dump() if hasattr(item, "model_dump") else dict(item) for item in data.items],
             )
+            material_by_id = await self._material_by_ids(
+                tenant_id, [int(it.material_id) for it in data.items]
+            )
             for item_data, row in zip(data.items, item_rows):
+                line_supplier_id = _resolve_requisition_line_supplier_id(
+                    item_data.supplier_id,
+                    material_by_id.get(int(item_data.material_id)),
+                )
                 await PurchaseRequisitionItem.create(
                     tenant_id=tenant_id,
                     requisition_id=req.id,
@@ -323,7 +379,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     demand_computation_item_id=item_data.demand_computation_item_id,
                     work_order_id=item_data.work_order_id,
                     work_order_code=item_data.work_order_code,
-                    supplier_id=item_data.supplier_id,
+                    supplier_id=line_supplier_id,
                     notes=item_data.notes,
                     attachments=item_data.attachments,
                     **document_line_dual_quantity_write_kwargs(item_data),
@@ -514,6 +570,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
 
         async def _build_item_resps(items_list, clear_orphan: bool = False):
             resps = []
+            pending_dicts: List[Dict[str, Any]] = []
             cleared = False
             for i in items_list:
                 d = {k: getattr(i, k) for k in i._meta.fields_map if hasattr(i, k)}
@@ -589,6 +646,12 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         d["purchase_order_item_id"] = None
                         d["supplier_id"] = None
                         cleared = True
+                pending_dicts.append(d)
+            name_by_id = await self._batch_supplier_names(
+                tenant_id, [pd.get("supplier_id") for pd in pending_dicts]
+            )
+            self._attach_supplier_names_to_item_dicts(pending_dicts, name_by_id)
+            for d in pending_dicts:
                 resps.append(PurchaseRequisitionItemResponse.model_validate(d))
             return resps, cleared
 
@@ -785,6 +848,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         order_by: Optional[str] = None,
         include_items: bool = False,
         viewer_id: Optional[int] = None,
+        current_user=None,
     ) -> Dict[str, Any]:
         """列表查询，返回 { data, total, success }"""
         from apps.kuaizhizao.utils.list_item_material_keyword import (
@@ -794,6 +858,15 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         query = PurchaseRequisition.filter(
             tenant_id=tenant_id, deleted_at__isnull=True
         )
+        if current_user is not None:
+            from apps.kuaizhizao.services.kuaizhizao_data_scope import apply_kuaizhizao_list_scope
+
+            query = await apply_kuaizhizao_list_scope(
+                query,
+                tenant_id=tenant_id,
+                current_user=current_user,
+                resource="kuaizhizao:purchase-requisition",
+            )
         lifecycle_filter = (lifecycle_stage or "").strip()
         if lifecycle_filter == "待我审核":
             from core.services.approval.pending_my_approval import (
@@ -889,10 +962,18 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 .order_by("requisition_id", "id")
                 .all()
             )
-            for it in all_items:
+            item_dicts = [
+                {k: getattr(it, k) for k in it._meta.fields_map if hasattr(it, k)}
+                for it in all_items
+            ]
+            name_by_id = await self._batch_supplier_names(
+                tenant_id, [d.get("supplier_id") for d in item_dicts]
+            )
+            self._attach_supplier_names_to_item_dicts(item_dicts, name_by_id)
+            for it, d in zip(all_items, item_dicts):
                 rid = int(it.requisition_id)
                 items_by_req.setdefault(rid, []).append(
-                    PurchaseRequisitionItemResponse.model_validate(it)
+                    PurchaseRequisitionItemResponse.model_validate(d)
                 )
 
         items_count_map = await self._batch_requisition_items_count(tenant_id, req_ids)
@@ -902,10 +983,15 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         )
 
         result = []
+        from apps.kuaizhizao.utils.document_attachment_count import count_document_attachments
+
         for req in reqs:
             req_dict = {k: getattr(req, k) for k in req._meta.fields_map if hasattr(req, k)}
             req_dict.pop("items", None)
             resp = PurchaseRequisitionListResponse.model_construct(**req_dict)
+            header_att_count = count_document_attachments(getattr(req, "attachments", None))
+            resp.header_attachments_count = header_att_count
+            resp.attachments_count = header_att_count
             resp.items_count = items_count_map.get(req.id, 0)
             totals = item_totals_map.get(req.id, None)
             if totals:
@@ -919,7 +1005,12 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 req, milestones=None, audit_required=audit_required
             )
             if include_items:
-                resp.items = items_by_req.get(int(req.id), [])
+                line_items = items_by_req.get(int(req.id), [])
+                resp.items = line_items
+                line_att_total = sum(
+                    count_document_attachments(getattr(it, "attachments", None)) for it in line_items
+                )
+                resp.attachments_count = header_att_count + line_att_total
             result.append(resp)
 
         enriched = await enrich_purchase_requisition_list_capabilities(tenant_id, reqs, result)
@@ -1212,7 +1303,14 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 tenant_id,
                 [item.model_dump() if hasattr(item, "model_dump") else dict(item) for item in data.items],
             )
+            material_by_id = await self._material_by_ids(
+                tenant_id, [int(it.material_id) for it in data.items]
+            )
             for item_data, row in zip(data.items, item_rows):
+                line_supplier_id = _resolve_requisition_line_supplier_id(
+                    item_data.supplier_id,
+                    material_by_id.get(int(item_data.material_id)),
+                )
                 await PurchaseRequisitionItem.create(
                     tenant_id=tenant_id,
                     requisition_id=requisition_id,
@@ -1227,7 +1325,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     demand_computation_item_id=item_data.demand_computation_item_id,
                     work_order_id=item_data.work_order_id,
                     work_order_code=item_data.work_order_code,
-                    supplier_id=item_data.supplier_id,
+                    supplier_id=line_supplier_id,
                     notes=item_data.notes,
                     attachments=item_data.attachments,
                     **document_line_dual_quantity_write_kwargs(item_data),
@@ -2111,6 +2209,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         limit: int = 20,
         keyword: Optional[str] = None,
         requisition_id: Optional[int] = None,
+        order_type: Optional[str] = None,
         pullable_only: bool = True,
     ) -> Dict[str, Any]:
         """开口申请行：可转采购订单的剩余明细。"""
@@ -2120,6 +2219,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             limit=limit,
             keyword=keyword,
             requisition_id=requisition_id,
+            order_type=order_type,
             pullable_only=pullable_only,
             target="purchase_order",
         )
@@ -2141,6 +2241,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             limit=limit,
             keyword=keyword,
             requisition_id=requisition_id,
+            order_type=None,
             pullable_only=pullable_only,
             target="inquiry",
         )
@@ -2153,12 +2254,19 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         limit: int,
         keyword: Optional[str],
         requisition_id: Optional[int],
+        order_type: Optional[str],
         pullable_only: bool,
         target: str,
     ) -> Dict[str, Any]:
+        from apps.kuaizhizao.constants.purchase_order_type import normalize_purchase_order_type
+
         req_query = PurchaseRequisition.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if requisition_id is not None:
             req_query = req_query.filter(id=int(requisition_id))
+        if order_type is not None and str(order_type).strip():
+            req_query = req_query.filter(
+                order_type=normalize_purchase_order_type(order_type)
+            )
         if pullable_only:
             req_query = req_query.filter(status__in=REQUISITION_DOWNSTREAM_PUSH_STATUS_VALUES)
         requisitions = await req_query.only(
@@ -2170,6 +2278,8 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             "applicant_name",
             "department_id",
             "department_name",
+            "order_type",
+            "attachments",
         )
         req_by_id = {int(r.id): r for r in requisitions}
         if not req_by_id:
@@ -2198,27 +2308,20 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         from apps.kuaizhizao.utils.pull_open_line_quantity import (
             build_partial_push_qty_triplet,
             enrich_pull_line_from_source_item,
-            requisition_material_group_key,
-            resolve_requisition_material_aux_triplet,
         )
 
-        # 分批转单会拆行：占用挂在已转行、剩余在新行。展示三元组按同申请同物料汇总，
-        # 申请数量保持原总量、已转/可取才随占用变化；勾选仍只认「本行仍有剩余」的承运行。
-        items_by_material_group: Dict[Tuple[int, int], List] = {}
-        for it in items:
-            gkey = requisition_material_group_key(
-                it.requisition_id,
-                it.material_id,
-                fallback_item_id=int(it.id or 0) or None,
-            )
-            items_by_material_group.setdefault(gkey, []).append(it)
-
+        # 取单列表与采购申请明细行一一对应；同物料多行各自独立展示数量与预交日。
         occupied_primary_map = occupied_po if target == "purchase_order" else occupied_inquiry
         occupied_aux_map = (
             occupied_po_aux if target == "purchase_order" else occupied_inquiry_aux
         )
 
         kw = (keyword or "").strip().lower()
+        supplier_name_by_id = await self._batch_supplier_names(
+            tenant_id, [i.supplier_id for i in items]
+        )
+        from apps.kuaizhizao.utils.document_attachment_count import count_document_attachments
+
         lines: List[Dict[str, Any]] = []
         for item in items:
             req = req_by_id.get(int(item.requisition_id))
@@ -2230,62 +2333,18 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 continue
             item_id = int(item.id) if item.id is not None else 0
 
-            line_fully = False
-            group_key = requisition_material_group_key(
-                item.requisition_id,
-                item.material_id,
-                fallback_item_id=item_id or None,
-            )
-            group_items = items_by_material_group.get(group_key, [item])
-            group_occ_by_item = {
-                int(i.id): occupied_primary_map.get(int(i.id), Decimal("0"))
-                for i in group_items
-                if i.id is not None
-            }
-            group_occ_aux_by_item = {
-                int(i.id): occupied_aux_map.get(int(i.id), Decimal("0"))
-                for i in group_items
-                if i.id is not None
-            }
-            group_suggested = float(
-                sum(Decimal(str(i.quantity or 0)) for i in group_items)
-            )
-            group_occupied = float(
-                sum(Decimal(str(v or 0)) for v in group_occ_by_item.values())
-            )
-            qty_s, pushed, remaining = build_partial_push_qty_triplet(
-                group_suggested, group_occupied, line_fully_pushed=line_fully
-            )
-            (
-                group_aux_sug,
-                _group_aux_pushed,
-                _group_aux_rem,
-                group_aux_unit,
-            ) = resolve_requisition_material_aux_triplet(
-                group_items=group_items,
-                occupied_aux_by_item_id=group_occ_aux_by_item,
-                line_fully_pushed=line_fully,
-            )
-            group_occ_aux_sum = float(
-                sum(Decimal(str(v or 0)) for v in group_occ_aux_by_item.values())
-            )
-
             line_occ = float(occupied_primary_map.get(item_id, Decimal("0")))
             line_remaining = max(0.0, qty - line_occ)
-            is_open_carrier = line_remaining > 0
-            group_ids = [int(i.id) for i in group_items if i.id is not None]
-            is_closed_group_rep = (
-                (not is_open_carrier)
-                and remaining <= 0
-                and bool(group_ids)
-                and item_id == max(group_ids)
+            line_fully = line_remaining <= 0
+            qty_s, pushed, remaining = build_partial_push_qty_triplet(
+                qty, line_occ, line_fully_pushed=line_fully
             )
-            if pullable_only and not is_open_carrier:
+            line_occ_aux = float(occupied_aux_map.get(item_id, Decimal("0")))
+
+            if pullable_only and line_remaining <= 0:
                 continue
-            if not pullable_only and not is_open_carrier and not is_closed_group_rep:
-                # 同组已有未转承运行时，不重复展示已占满拆分行
+            if not pullable_only and line_remaining <= 0 and pushed <= 0:
                 continue
-            selectable = can_push and is_open_carrier
             material_code = str(item.material_code or "").strip()
             material_name = str(item.material_name or "").strip()
             material_spec = str(item.material_spec or "").strip()
@@ -2293,6 +2352,9 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             applicant_name = str(req.applicant_name or "").strip()
             department_name = str(req.department_name or "").strip()
             line_notes = str(item.notes or "").strip()
+            supplier_name = ""
+            if item.supplier_id:
+                supplier_name = supplier_name_by_id.get(int(item.supplier_id), "")
             if kw:
                 haystack = " ".join(
                     [
@@ -2303,6 +2365,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         material_name,
                         material_spec,
                         line_notes,
+                        supplier_name,
                     ]
                 ).lower()
                 if kw not in haystack:
@@ -2318,10 +2381,13 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 if material_id > 0
                 else 0.0
             )
+            header_att_count = count_document_attachments(getattr(req, "attachments", None))
+            line_att_count = count_document_attachments(getattr(item, "attachments", None))
             row: Dict[str, Any] = {
                 "id": int(item.id),
                 "requisition_id": int(item.requisition_id),
                 "requisition_code": req.requisition_code,
+                "order_type": normalize_purchase_order_type(getattr(req, "order_type", None)),
                 "requisition_status": req.status,
                 "can_push": can_push,
                 "document_date": requisition_date,
@@ -2338,6 +2404,10 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 "required_date": str(item.required_date) if item.required_date else None,
                 "line_notes": line_notes or None,
                 "supplier_id": item.supplier_id,
+                "supplier_name": supplier_name or None,
+                "header_attachments_count": header_att_count,
+                "line_attachments_count": line_att_count,
+                "attachments_count": header_att_count + line_att_count,
             }
             enrich_pull_line_from_source_item(
                 row,
@@ -2345,10 +2415,8 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 suggested_primary=qty_s,
                 pushed_primary=pushed,
                 remaining_primary=remaining,
-                occupied_aux_pushed=group_occ_aux_sum,
+                occupied_aux_pushed=line_occ_aux,
                 line_fully_pushed=line_fully,
-                suggested_aux_override=group_aux_sug,
-                aux_unit_override=group_aux_unit,
             )
             lines.append(row)
 

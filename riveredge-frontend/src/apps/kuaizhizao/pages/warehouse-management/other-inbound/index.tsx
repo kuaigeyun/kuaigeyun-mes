@@ -1029,6 +1029,15 @@ const OtherInboundPage: React.FC = () => {
     () => alignDescriptionColumns([
       { title: t('app.kuaizhizao.warehouseOtherInbound.col.inboundCode'), dataIndex: 'inbound_code' },
       {
+        title: t('app.kuaizhizao.warehouse.field.kingdeeBillNo'),
+        key: 'kingdee_bill_no',
+        dataIndex: 'kingdee_bill_no',
+        render: (_, record) => {
+          const display = String(record.kingdee_bill_no || '').trim();
+          return display || '—';
+        },
+      },
+      {
         title: t('app.kuaizhizao.warehouseOtherInbound.col.reasonType'),
         dataIndex: 'reason_type',
         render: (_, record) =>

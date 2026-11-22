@@ -688,6 +688,33 @@ export async function listPurchaseOrderSalesOrderPullLines(params: {
   });
 }
 
+export type PurchaseRequisitionSalesOrderPullLine = PurchaseOrderSalesOrderPullLine;
+
+export async function listPurchaseRequisitionSalesOrderPullOrders(params: {
+  skip?: number;
+  limit?: number;
+  keyword?: string;
+  pullable_only?: boolean;
+}): Promise<{ data: PurchaseOrderSalesOrderPullCandidate[]; total: number; success?: boolean }> {
+  return apiRequest('/apps/kuaizhizao/sales-orders/purchase-requisition-pull-orders', {
+    method: 'GET',
+    params,
+  });
+}
+
+export async function listPurchaseRequisitionSalesOrderPullLines(params: {
+  skip?: number;
+  limit?: number;
+  keyword?: string;
+  sales_order_id?: number;
+  pullable_only?: boolean;
+}): Promise<{ data: PurchaseRequisitionSalesOrderPullLine[]; total: number }> {
+  return apiRequest('/apps/kuaizhizao/sales-orders/purchase-requisition-pull-lines', {
+    method: 'GET',
+    params,
+  });
+}
+
 export async function pullReceiptNoticesFromPurchaseOrderItems(
   selectedItemIds: number[],
 ): Promise<{

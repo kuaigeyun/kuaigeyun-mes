@@ -5,6 +5,7 @@ from apps.kuaizhizao.print.purchase_receipt_red_voucher_template import (
 )
 from apps.kuaizhizao.print.red_voucher_presets import (
     PURCHASE_RECEIPT_RED_VOUCHER_PRESET_VERSION,
+    patch_kuaizhizao_red_voucher_kingdee_bill_no_html,
     patch_purchase_receipt_red_voucher_html,
     patch_purchase_receipt_red_voucher_schema,
 )
@@ -109,7 +110,23 @@ def test_patch_applies_sample_layout_v4():
 
 def test_canonical_red_voucher_has_no_blank_fill_rows():
     assert "blank_n" not in PURCHASE_RECEIPT_RED_VOUCHER_HTML
-    assert PURCHASE_RECEIPT_RED_VOUCHER_LAYOUT_VERSION.endswith("_v6")
+    assert PURCHASE_RECEIPT_RED_VOUCHER_LAYOUT_VERSION.endswith("_v9")
+    assert "金蝶单号" in PURCHASE_RECEIPT_RED_VOUCHER_HTML
+    assert "kingdee_bill_no" in PURCHASE_RECEIPT_RED_VOUCHER_HTML
+
+
+def test_patch_kingdee_bill_no_meta_idempotent():
+    snippet = (
+        "<h1 class=\"title\">生产领料单</h1>"
+        '  <div class="meta">\n'
+        "    <div>编号</div>\n"
+        '  </div>\n'
+        '  <table class="grid">'
+    )
+    patched, changed = patch_kuaizhizao_red_voucher_kingdee_bill_no_html(snippet)
+    assert changed is True
+    assert "金蝶单号" in patched
+    assert patch_kuaizhizao_red_voucher_kingdee_bill_no_html(patched)[1] is False
 
 
 def test_v5_blank_rows_upgrade_preserves_tenant_title():

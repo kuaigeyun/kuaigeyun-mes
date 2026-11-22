@@ -16,12 +16,11 @@ import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
 import {
-  DetailDrawerTemplate,
-  DRAWER_CONFIG,
   FormModalTemplate,
   ListPageTemplate,
   MODAL_CONFIG,
 } from '../../../../../components/layout-templates';
+import { MiscVoucherDetailDrawer } from './MiscVoucherDetailDrawer';
 import { MODAL_NESTED_ABOVE_PARENT_OFFSET } from '../../../../../components/layout-templates/constants';
 import { UniDropdown, QuickCreateModal } from '../../../../../components/uni-dropdown';
 import { UniTable } from '../../../../../components/uni-table';
@@ -363,6 +362,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
   const [editing, setEditing] = useState<VoucherRow | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [detailRow, setDetailRow] = useState<(VoucherRow & { lines?: LineFormRow[]; notes?: string }) | null>(null);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const [categories, setCategories] = useState<MiscCategory[]>([]);
@@ -603,11 +603,9 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
   );
 
   const miscWorkflowStatuses = useMemo(() => {
-    // 收支拆开审核后：业务 status 仍是 Draft/Confirmed；审核态在 review_status。
-    // UniWorkflowActions 须以 review_status 为 statusField，禁止把业务 Draft 当草稿。
     if (incomeSaveSubmitSplit) {
       return {
-        draftStatuses: ['草稿'],
+        draftStatuses: ['草稿', 'Draft', 'SUBMITTED'],
         pendingStatuses: ['待审核'],
         approvedStatuses: ['已审核', '审核通过', '已通过', '通过'],
         rejectedStatuses: ['已驳回', '驳回'],
@@ -620,7 +618,6 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       rejectedStatuses: ['Rejected', '已驳回'],
     };
   }, [incomeSaveSubmitSplit]);
-  const miscWorkflowStatusField = incomeSaveSubmitSplit ? 'review_status' : 'status';
 
   const reloadAfterWorkflow = useCallback(
     (rowId?: number) => {
@@ -1133,18 +1130,33 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
     async (row: VoucherRow) => {
       setDetailOpen(true);
       setDetailLoading(true);
+      setDetailError(null);
       try {
         const full = await service.get(row.id);
-        setDetailRow(full);
+        setDetailRow({
+          ...full,
+          review_status: full.review_status ?? row.review_status,
+          audit: full.audit ?? row.audit,
+          capabilities: { ...(row.capabilities ?? {}), ...(full.capabilities ?? {}) },
+        });
       } catch (e) {
         setDetailRow(null);
-        messageApi.error(getApiErrorMessage(e, t(`${i18nPrefix}.loadFailed`)));
+        const msg = getApiErrorMessage(e, t(`${i18nPrefix}.loadFailed`));
+        setDetailError(msg);
+        messageApi.error(msg);
       } finally {
         setDetailLoading(false);
       }
     },
     [i18nPrefix, messageApi, service, t],
   );
+
+  const detailBankAccountLabel = useMemo(() => {
+    const bankId = (detailRow as { bank_account_id?: number } | null)?.bank_account_id;
+    if (!bankId) return '';
+    const acc = bankAccounts.find((a) => a.id === bankId);
+    return acc ? formatBankAccountOptionLabel(acc, t) : '';
+  }, [bankAccounts, detailRow, t]);
 
   const handleSave = async (values: Record<string, unknown>) => {
     let paymentMethodForSave: string;
@@ -1582,7 +1594,8 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                       resourcePrefix={resource}
                       workflowAuditEnabled={auditEnabled}
                       entityName={t(menuTitleKey)}
-                      statusField={miscWorkflowStatusField}
+                      statusField="status"
+                      reviewStatusField="review_status"
                       {...miscWorkflowStatuses}
                       onSuccess={() => reloadAfterWorkflow(row.id)}
                     />
@@ -1619,22 +1632,6 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                   </ActionConfirmPopconfirm>,
                 );
               }
-              if (
-                isOtherExpenseDoc &&
-                perms.canPrint &&
-                capAllowed(row, 'print')
-              ) {
-                nodes.push(
-                  <Button
-                    key="print"
-                    {...rowActionKind('print')}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openPrint({ documentType: 'other_expense', documentId: row.id });
-                    }}
-                  />,
-                );
-              }
               return nodes;
             },
           },
@@ -1648,16 +1645,13 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       i18nPrefix,
       incomeReviewStatusEnum,
       incomeSaveSubmitSplit,
-      isOtherExpenseDoc,
       kind,
       menuTitleKey,
       miscAuditColumn,
       miscStatusEnum,
-      miscWorkflowStatusField,
       miscWorkflowStatuses,
       openDetail,
       openEdit,
-      openPrint,
       perms,
       reloadAfterWorkflow,
       renderMiscStatusTag,
@@ -2299,12 +2293,41 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
         </Form.Item>
       </FormModalTemplate>
 
-      <DetailDrawerTemplate
+      <MiscVoucherDetailDrawer
         open={detailOpen}
-        onClose={() => setDetailOpen(false)}
-        width={DRAWER_CONFIG.STANDARD_WIDTH}
-        title={detailRow ? resolveDocCode(detailRow, codeField) : ''}
+        onClose={() => {
+          setDetailOpen(false);
+          setDetailError(null);
+        }}
         loading={detailLoading}
+        error={detailError}
+        onRetry={
+          detailRow?.id
+            ? () => {
+                const id = detailRow.id;
+                setDetailLoading(true);
+                setDetailError(null);
+                void service
+                  .get(id)
+                  .then((full) => setDetailRow(full))
+                  .catch((e) => {
+                    const msg = getApiErrorMessage(e, t(`${i18nPrefix}.loadFailed`));
+                    setDetailError(msg);
+                  })
+                  .finally(() => setDetailLoading(false));
+              }
+            : undefined
+        }
+        record={detailRow}
+        codeField={codeField}
+        i18nPrefix={i18nPrefix}
+        kind={kind}
+        isExpenseApplication={isExpenseApplication}
+        isOtherExpenseDoc={isOtherExpenseDoc}
+        bankAccountLabel={detailBankAccountLabel}
+        documentType={auditEntityType}
+        renderDocumentStatus={renderMiscDocumentStatus}
+        onOpenLinkedDocument={(type, id) => linkedDetail?.openLinkedDocumentDetail(type, id)}
         extra={
           detailRow ? (
             <Space>
@@ -2315,7 +2338,8 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                 resourcePrefix={resource}
                 workflowAuditEnabled={auditEnabled}
                 entityName={t(menuTitleKey)}
-                statusField={miscWorkflowStatusField}
+                statusField="status"
+                reviewStatusField="review_status"
                 {...miscWorkflowStatuses}
                 theme="default"
                 size="middle"
@@ -2343,192 +2367,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
             </Space>
           ) : null
         }
-      >
-        {detailRow && (
-          <>
-            <Descriptions column={2} size="small">
-              <Descriptions.Item label={t(`${i18nPrefix}.col.businessDate`)}>{detailRow.business_date}</Descriptions.Item>
-              <Descriptions.Item label={t('common.status')}>
-                {renderMiscDocumentStatus(detailRow)}
-              </Descriptions.Item>
-              <Descriptions.Item label={t(`${i18nPrefix}.col.amount`)}>
-                {formatCurrencyAmount(detailRow.total_amount)}
-              </Descriptions.Item>
-              <Descriptions.Item label={t(`${i18nPrefix}.col.counterparty`)}>
-                {detailRow.counterparty_name || '—'}
-              </Descriptions.Item>
-              {kind === 'expense' &&
-              !isEmployeeAdvancePaymentMethod(detailRow.payment_method) &&
-              ['supplier', 'employee'].includes(String(detailRow.counterparty_kind ?? '')) ? (
-                <Descriptions.Item label={t('app.kuaicaiwu.payment.counterpartyAccountPick')}>
-                  {formatPayeeAccountFields(
-                    (detailRow as { counterparty_account_name?: string }).counterparty_account_name,
-                    (detailRow as { counterparty_bank_name?: string }).counterparty_bank_name,
-                    (detailRow as { counterparty_bank_account?: string }).counterparty_bank_account,
-                  ) || '—'}
-                </Descriptions.Item>
-              ) : null}
-              <Descriptions.Item label={t(`${i18nPrefix}.field.department`)}>
-                {(detailRow as { department_name?: string }).department_name || '—'}
-              </Descriptions.Item>
-              {!isExpenseApplication ? (
-                <Descriptions.Item label={t(`${i18nPrefix}.field.paymentMethod`)}>
-                  {formatPaymentMethod(detailRow.payment_method, t)}
-                </Descriptions.Item>
-              ) : null}
-              {isOtherExpenseDoc ? (
-                <>
-                  <Descriptions.Item label={t('app.kuaicaiwu.otherExpense.field.employeeAdvance')}>
-                    {isEmployeeAdvancePaymentMethod(detailRow.payment_method)
-                      ? t('common.yes')
-                      : t('common.no')}
-                  </Descriptions.Item>
-                  {isEmployeeAdvancePaymentMethod(detailRow.payment_method) ? (
-                    <Descriptions.Item label={t('app.kuaicaiwu.payment.advancePayee')}>
-                      {(detailRow.lines ?? []).find((l) => (l as LineFormRow).payee_name)
-                        ?.payee_name || '—'}
-                    </Descriptions.Item>
-                  ) : null}
-                </>
-              ) : null}
-              {kind === 'expense' ? (
-                <Descriptions.Item label={t(`${i18nPrefix}.relatedPurchaseReceipts`)} span={2}>
-                  {Array.isArray(
-                    (detailRow as { related_purchase_receipts?: RelatedPurchaseReceiptRef[] })
-                      .related_purchase_receipts,
-                  ) &&
-                  ((detailRow as { related_purchase_receipts?: RelatedPurchaseReceiptRef[] })
-                    .related_purchase_receipts?.length ?? 0) > 0 ? (
-                    <Space wrap size={[8, 4]}>
-                      {(
-                        (detailRow as { related_purchase_receipts: RelatedPurchaseReceiptRef[] })
-                          .related_purchase_receipts
-                      ).map((item) => (
-                        <Button
-                          key={item.id}
-                          type="link"
-                          size="small"
-                          style={{ padding: 0, height: 'auto' }}
-                          onClick={() =>
-                            linkedDetail?.openLinkedDocumentDetail(
-                              'purchase_receipt',
-                              Number(item.id),
-                            )
-                          }
-                        >
-                          {item.code || item.id}
-                        </Button>
-                      ))}
-                    </Space>
-                  ) : (
-                    '—'
-                  )}
-                </Descriptions.Item>
-              ) : null}
-              <Descriptions.Item label={t(`${i18nPrefix}.field.attachments`)} span={2}>
-                {Array.isArray((detailRow as { attachments?: unknown[] }).attachments) &&
-                ((detailRow as { attachments?: unknown[] }).attachments?.length ?? 0) > 0 ? (
-                  <Space wrap size={[8, 4]}>
-                    {((detailRow as { attachments: Array<Record<string, unknown>> }).attachments).map(
-                      (file, idx) => {
-                        const name = String(
-                          file.name || file.original_name || file.uid || idx + 1,
-                        );
-                        return (
-                          <Button
-                            key={String(file.uid || idx)}
-                            type="link"
-                            size="small"
-                            style={{ padding: 0, height: 'auto' }}
-                            onClick={() =>
-                              void openDocumentAttachment(
-                                file as Parameters<typeof openDocumentAttachment>[0],
-                              )
-                            }
-                          >
-                            {name}
-                          </Button>
-                        );
-                      },
-                    )}
-                  </Space>
-                ) : (
-                  '—'
-                )}
-              </Descriptions.Item>
-              <Descriptions.Item label={t(`${i18nPrefix}.field.notes`)} span={2}>
-                {detailRow.notes || '—'}
-              </Descriptions.Item>
-              {kind === 'income' && detailRow.receivable_id ? (
-                <Descriptions.Item label={t('app.kuaicaiwu.otherIncome.finance.receivable')}>
-                  <Button
-                    type="link"
-                    size="small"
-                    style={{ padding: 0, height: 'auto' }}
-                    onClick={() => linkedDetail?.openLinkedDocumentDetail('receivable', Number(detailRow.receivable_id))}
-                  >
-                    {detailRow.receivable_code || detailRow.receivable_id}
-                  </Button>
-                </Descriptions.Item>
-              ) : null}
-              {kind === 'income' && detailRow.receipt_id ? (
-                <Descriptions.Item label={t('app.kuaicaiwu.otherIncome.finance.receipt')}>
-                  <Button
-                    type="link"
-                    size="small"
-                    style={{ padding: 0, height: 'auto' }}
-                    onClick={() => linkedDetail?.openLinkedDocumentDetail('receipt', Number(detailRow.receipt_id))}
-                  >
-                    {detailRow.receipt_code || detailRow.receipt_id}
-                  </Button>
-                </Descriptions.Item>
-              ) : null}
-              {kind === 'expense' && detailRow.payable_id ? (
-                <Descriptions.Item label={t('app.kuaicaiwu.otherExpense.finance.payable')}>
-                  <Button
-                    type="link"
-                    size="small"
-                    style={{ padding: 0, height: 'auto' }}
-                    onClick={() => linkedDetail?.openLinkedDocumentDetail('payable', Number(detailRow.payable_id))}
-                  >
-                    {detailRow.payable_code || detailRow.payable_id}
-                  </Button>
-                </Descriptions.Item>
-              ) : null}
-              {kind === 'expense' && detailRow.payment_id ? (
-                <Descriptions.Item label={t('app.kuaicaiwu.otherExpense.finance.payment')}>
-                  <Button
-                    type="link"
-                    size="small"
-                    style={{ padding: 0, height: 'auto' }}
-                    onClick={() => linkedDetail?.openLinkedDocumentDetail('payment', Number(detailRow.payment_id))}
-                  >
-                    {detailRow.payment_code || detailRow.payment_id}
-                  </Button>
-                </Descriptions.Item>
-              ) : null}
-            </Descriptions>
-            <Table
-              size="small"
-              style={{ marginTop: 16 }}
-              pagination={false}
-              rowKey={(_, i) => String(i)}
-              dataSource={detailRow.lines ?? []}
-              columns={[
-                { title: t(`${i18nPrefix}.line.category`), dataIndex: 'category_name' },
-                { title: t(`${i18nPrefix}.line.description`), dataIndex: 'description' },
-                {
-                  title: isExpenseApplication
-                    ? t('app.kuaicaiwu.otherExpenseApplication.line.estimatedAmount')
-                    : t(`${i18nPrefix}.line.amount`),
-                  dataIndex: 'amount',
-                  render: (v) => formatCurrencyAmount(v),
-                },
-              ]}
-            />
-          </>
-        )}
-      </DetailDrawerTemplate>
+      />
 
       {pullFromApplicationAction ? (
         <UniPullQueryModal<OtherExpenseApplicationPullCandidate>

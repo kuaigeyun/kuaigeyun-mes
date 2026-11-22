@@ -1414,10 +1414,16 @@ class ApprovalInstanceService:
             from core.services.authorization.user_permission_service import UserPermissionService
 
             admin_bypass = False
+            admin_revoke_bypass = False
             has_revoke = False
             user = await User.get_or_none(id=int(viewer_id))
             if user:
+                from core.services.approval.admin_revoke_policy import resolve_admin_revoke_bypass
+
                 admin_bypass = await UserPermissionService.is_admin_bypass(user, tenant_id)
+                admin_revoke_bypass = await resolve_admin_revoke_bypass(
+                    tenant_id=tenant_id, user=user
+                )
             entry = entry_by_entity_type(entity_type)
             if entry and user:
                 revoke_code = f"{entry.resource}:revoke"
@@ -1436,7 +1442,8 @@ class ApprovalInstanceService:
                 process_nodes=process.nodes if process else {},
                 history=withdraw_history,
                 admin_bypass=admin_bypass,
-                has_revoke_permission=has_revoke or admin_bypass,
+                admin_revoke_bypass=admin_revoke_bypass,
+                has_revoke_permission=has_revoke or admin_revoke_bypass,
             )
             viewer_can_revoke = bool(flow_flags["viewer_can_revoke"])
             viewer_can_withdraw_submit = bool(flow_flags["viewer_can_withdraw_submit"])
@@ -1725,9 +1732,13 @@ class ApprovalInstanceService:
 
         user = await User.get_or_none(id=int(viewer_id))
         admin_bypass = False
+        admin_revoke_bypass = False
         has_revoke = False
         if user:
+            from core.services.approval.admin_revoke_policy import resolve_admin_revoke_bypass
+
             admin_bypass = await UserPermissionService.is_admin_bypass(user, tenant_id)
+            admin_revoke_bypass = await resolve_admin_revoke_bypass(tenant_id=tenant_id, user=user)
         entry = entry_by_entity_type(entity_type)
         if entry and user:
             has_revoke = await UserPermissionService.has_permission(
@@ -1746,7 +1757,8 @@ class ApprovalInstanceService:
                 process_nodes=process.nodes if process else {},
                 history=history_by_inst.get(int(instance.id), []),
                 admin_bypass=admin_bypass,
-                has_revoke_permission=has_revoke or admin_bypass,
+                admin_revoke_bypass=admin_revoke_bypass,
+                has_revoke_permission=has_revoke or admin_revoke_bypass,
             )
             out[eid] = flags
         return out
@@ -2960,6 +2972,9 @@ class ApprovalInstanceService:
         node_completed, instance_status = await ApprovalInstanceService._check_node_completion(
             instance
         )
+        # 节点完成后推进/驳回到上级时，_create_node_tasks(notify_pending_approvers=True)
+        # 已异步发过待办通知；勿再在操作通知里重复 _notify_pending_approvers。
+        skip_pending_approver_notify = False
         if node_completed:
             if (
                 action_data.action == "reject"
@@ -2973,6 +2988,7 @@ class ApprovalInstanceService:
                     comment=action_data.comment,
                     previous_node_id=str((reject_options or {}).get("previous_node_id") or ""),
                 )
+                skip_pending_approver_notify = True
             else:
                 await ApprovalInstanceService._advance_instance_after_node_completion(
                     tenant_id,
@@ -2980,6 +2996,7 @@ class ApprovalInstanceService:
                     instance_status,
                     route_action_by=user_id if action_data.action == "approve" else None,
                 )
+                skip_pending_approver_notify = True
 
         from apps.kuaizhizao.services.menu_badge_counts_cache import (
             touch_kuaizhizao_menu_badges_for_tenant,
@@ -2994,6 +3011,7 @@ class ApprovalInstanceService:
             action=action_data,
             old_status=old_status,
             old_current_approver_id=old_current_approver_id,
+            skip_pending_approver_notify=skip_pending_approver_notify,
         )
         return instance
 
@@ -5000,6 +5018,7 @@ class ApprovalInstanceService:
         action: "ApprovalInstanceAction",
         old_status: str,
         old_current_approver_id: Optional[int],
+        skip_pending_approver_notify: bool = False,
     ) -> None:
         """任务式审批完成后：站内信副作用 + 企微可更新卡片同步（须脱离事务）。"""
 
@@ -5018,6 +5037,7 @@ class ApprovalInstanceService:
                 user_id=user_id,
                 old_status=old_status,
                 old_current_approver_id=old_current_approver_id,
+                skip_pending_approver_notify=skip_pending_approver_notify,
             )
 
         ApprovalInstanceService._spawn_background(_run())
@@ -5368,7 +5388,9 @@ class ApprovalInstanceService:
         action: ApprovalInstanceAction,
         user_id: int,
         old_status: str,
-        old_current_approver_id: Optional[int]
+        old_current_approver_id: Optional[int],
+        *,
+        skip_pending_approver_notify: bool = False,
     ) -> None:
         """
         审批操作通知（站内信，少打扰）：
@@ -5430,7 +5452,7 @@ class ApprovalInstanceService:
                     wecom_card_exc,
                 )
 
-            if (
+            if not skip_pending_approver_notify and (
                 approval_instance.status == "pending"
                 and approval_instance.current_approver_id
                 and approval_instance.current_approver_id != old_current_approver_id

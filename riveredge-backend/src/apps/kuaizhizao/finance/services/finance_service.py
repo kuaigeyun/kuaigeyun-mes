@@ -196,6 +196,25 @@ class PayableService(AppBaseService[Payable]):
             )
             if terms_text:
                 create_fields["payment_terms"] = terms_text
+        if not str(create_fields.get("payment_method_code") or "").strip():
+            from apps.kuaizhizao.finance.services.finance_payment_method import (
+                resolve_payable_payment_method_for_source,
+            )
+
+            pm_code, pm_wire, pm_accept, pm_summary = await resolve_payable_payment_method_for_source(
+                tenant_id,
+                supplier_id=int(payable_data.supplier_id),
+                source_type=payable_data.source_type,
+                source_id=payable_data.source_id,
+            )
+            if pm_code:
+                create_fields["payment_method_code"] = pm_code
+            if pm_wire is not None:
+                create_fields["payment_wire_percent"] = pm_wire
+            if pm_accept is not None:
+                create_fields["payment_acceptance_percent"] = pm_accept
+            if pm_summary and not str(create_fields.get("payment_terms") or "").strip():
+                create_fields["payment_terms"] = pm_summary
         last_error: Optional[Exception] = None
         for attempt in range(5):
             try:

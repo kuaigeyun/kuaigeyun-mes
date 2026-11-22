@@ -44,6 +44,245 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'document-list-attachments-indicator-r01',
+    date: '2026-11-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-list-attachments-indicator-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-list-attachments-indicator-r01.description',
+  },
+  {
+    id: 'purchase-order-unit-price-import-r01',
+    date: '2026-11-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-unit-price-import-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-unit-price-import-r01.description',
+  },
+  {
+    id: 'purchase-requisition-suggested-supplier-r01',
+    date: '2026-11-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-suggested-supplier-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-suggested-supplier-r01.description',
+  },
+  {
+    id: 'purchase-requisition-pull-so-lines-handoff-r01',
+    date: '2026-11-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-pull-so-lines-handoff-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-pull-so-lines-handoff-r01.description',
+  },
+  {
+    id: 'purchase-requisition-pull-from-sales-order-r01',
+    date: '2026-11-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-pull-from-sales-order-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-pull-from-sales-order-r01.description',
+  },
+  {
+    id: 'sales-customer-order-no-r01',
+    date: '2026-11-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-customer-order-no-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-customer-order-no-r01.description',
+  },
+  {
+    id: 'payment-method-mix-wire-acceptance-r01',
+    date: '2026-11-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-method-mix-wire-acceptance-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-method-mix-wire-acceptance-r01.description',
+  },
+  {
+    id: 'data-scope-department-closure-r01',
+    date: '2026-11-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.data-scope-department-closure-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.data-scope-department-closure-r01.description',
+  },
+  {
+    id: 'finished-goods-inbound-wo-pull-gate-r01',
+    date: '2026-11-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.finished-goods-inbound-wo-pull-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finished-goods-inbound-wo-pull-gate-r01.description',
+  },
+  {
+    id: 'role-home-filter-virtual-menu-r01',
+    date: '2026-11-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.role-home-filter-virtual-menu-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.role-home-filter-virtual-menu-r01.description',
+  },
+  {
+    id: 'menu-entry-shell-prod-loader-r01',
+    date: '2026-11-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.menu-entry-shell-prod-loader-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.menu-entry-shell-prod-loader-r01.description',
+  },
+  {
+    id: 'work-order-pull-so-i18n-cols-r01',
+    date: '2026-11-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-pull-so-i18n-cols-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-pull-so-i18n-cols-r01.description',
+  },
+  {
+    id: 'purchase-requisition-pull-line-no-merge-r01',
+    date: '2026-11-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-pull-line-no-merge-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-pull-line-no-merge-r01.description',
+  },
+  {
+    id: 'kingdee-push-bill-no-display-print-r01',
+    date: '2026-11-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-push-bill-no-display-print-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-push-bill-no-display-print-r01.description',
+  },
+  {
+    id: 'business-config-admin-revoke-all-r01',
+    date: '2026-11-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.business-config-admin-revoke-all-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.business-config-admin-revoke-all-r01.description',
+  },
+  {
+    id: 'other-expense-row-print-remove-r01',
+    date: '2026-11-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-row-print-remove-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-row-print-remove-r01.description',
+  },
+  {
+    id: 'other-expense-revoke-payable-teardown-r01',
+    date: '2026-11-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-revoke-payable-teardown-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-revoke-payable-teardown-r01.description',
+  },
+  {
+    id: 'other-expense-detail-drawer-audit-r01',
+    date: '2026-11-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-detail-drawer-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-detail-drawer-audit-r01.description',
+  },
+  {
+    id: 'purchase-inbound-search-line-material-r01',
+    date: '2026-11-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-inbound-search-line-material-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-inbound-search-line-material-r01.description',
+  },
+  {
+    id: 'purchase-inbound-advanced-search-export-r01',
+    date: '2026-11-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-inbound-advanced-search-export-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-inbound-advanced-search-export-r01.description',
+  },
+  {
+    id: 'approval-wecom-pending-notify-dedup-r01',
+    date: '2026-11-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-wecom-pending-notify-dedup-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-wecom-pending-notify-dedup-r01.description',
+  },
+  {
+    id: 'purchase-order-pull-requisition-order-type-r01',
+    date: '2026-11-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-order-type-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-order-type-r01.description',
+  },
+  {
+    id: 'inventory-realtime-export-qty-r01',
+    date: '2026-11-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-realtime-export-qty-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-realtime-export-qty-r01.description',
+  },
+  {
+    id: 'purchase-docs-form-header-five-cols-r01',
+    date: '2026-11-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-docs-form-header-five-cols-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-docs-form-header-five-cols-r01.description',
+  },
+  {
+    id: 'sales-delivery-form-unitab-five-cols-r01',
+    date: '2026-11-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-form-unitab-five-cols-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-form-unitab-five-cols-r01.description',
+  },
+  {
+    id: 'sales-return-form-header-five-cols-r01',
+    date: '2026-11-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-return-form-header-five-cols-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-return-form-header-five-cols-r01.description',
+  },
+  {
+    id: 'shipment-notice-form-header-five-cols-r01',
+    date: '2026-11-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notice-form-header-five-cols-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.shipment-notice-form-header-five-cols-r01.description',
+  },
+  {
+    id: 'sales-contract-form-header-five-cols-r01',
+    date: '2026-11-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-contract-form-header-five-cols-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-contract-form-header-five-cols-r01.description',
+  },
+  {
+    id: 'quotation-form-header-five-cols-r01',
+    date: '2026-11-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.quotation-form-header-five-cols-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quotation-form-header-five-cols-r01.description',
+  },
+  {
+    id: 'warehouse-inbound-party-field-mask-r01',
+    date: '2026-11-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-inbound-party-field-mask-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-inbound-party-field-mask-r01.description',
+  },
+  {
     id: 'material-sync-default-tax-rate-r01',
     date: '2026-11-21',
     type: 'improvement',

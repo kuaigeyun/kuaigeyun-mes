@@ -87,9 +87,10 @@ def resolve_requisition_material_aux_triplet(
     line_fully_pushed: bool = False,
 ) -> Tuple[Optional[float], Optional[float], Optional[float], Optional[str]]:
     """
-    拆行后开口取单展示：副建议量按同物料各行相加，已转副量按各行 source 占用相加。
-    与主数量同组汇总口径一致（申请量不因拆行变小）。
-    例：主2副10 拆为 5+5，PO 占副6 → 建议10 / 已转6 / 可取4。
+    同申请同物料拆分行组：副建议量相加、已转副量按各行 source 占用相加。
+
+    仅用于转单下推副量（dual_quantity_for_open_requisition_push）；取单列表按明细行展示，不调用本函数。
+    例：主2副10 拆为 5+5，PO 占副6 → 组内副剩余 4，用于本次下推按比例分摊。
     """
     suggested, aux_unit = sum_suggested_aux_for_requisition_material_items(group_items)
     if aux_unit is None or suggested is None:

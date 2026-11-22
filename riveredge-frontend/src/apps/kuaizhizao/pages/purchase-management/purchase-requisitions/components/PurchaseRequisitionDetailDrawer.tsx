@@ -330,6 +330,13 @@ export const PurchaseRequisitionDetailDrawer: React.FC<PurchaseRequisitionDetail
                     ellipsis: true,
                   }),
                 ),
+                {
+                  title: t('app.kuaizhizao.purchaseRequisition.form.suggestedSupplier'),
+                  dataIndex: 'supplier_name',
+                  width: 140,
+                  ellipsis: true,
+                  render: (v: string | undefined) => (v?.trim() ? v.trim() : '—'),
+                },
                 ...buildPartnerMaterialLineColumns(t, 'supplier', { readOnly: true, width: 110 }).map((col) => ({
                   title: col.title,
                   dataIndex: col.dataIndex as string,

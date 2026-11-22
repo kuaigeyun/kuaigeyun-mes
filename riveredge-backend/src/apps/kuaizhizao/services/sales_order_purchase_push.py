@@ -1156,7 +1156,7 @@ def _purchase_pull_audited_status_values() -> Tuple[str, ...]:
     )
 
 
-async def list_purchase_order_sales_order_pull_lines(
+async def _list_sales_order_buy_pull_lines(
     tenant_id: int,
     *,
     skip: int = 0,
@@ -1164,12 +1164,13 @@ async def list_purchase_order_sales_order_pull_lines(
     keyword: Optional[str] = None,
     sales_order_id: Optional[int] = None,
     pullable_only: bool = True,
+    block_when_require_pr: bool,
 ) -> Dict[str, Any]:
-    """开口销售订单外购行，供采购订单跨单取单。
+    """开口销售订单外购行（采购订单/采购申请取单共用）。
 
-    批量算共享余量与默认供应商；禁止对每张 SO 调 collect（含价目 N+1）。
+    block_when_require_pr=True 时组织强制先请购则返回空（采购订单直连取单）。
     """
-    if await require_purchase_requisition_for_tenant(tenant_id):
+    if block_when_require_pr and await require_purchase_requisition_for_tenant(tenant_id):
         return {"data": [], "total": 0}
 
     from apps.kuaizhizao.models.sales_order import SalesOrder
@@ -1311,20 +1312,60 @@ async def list_purchase_order_sales_order_pull_lines(
     return await paginate_pull_lines_with_stock(tenant_id, lines, skip, limit)
 
 
-async def list_sales_orders_for_purchase_order_pull(
+async def list_purchase_order_sales_order_pull_lines(
+    tenant_id: int,
+    *,
+    skip: int = 0,
+    limit: int = 20,
+    keyword: Optional[str] = None,
+    sales_order_id: Optional[int] = None,
+    pullable_only: bool = True,
+) -> Dict[str, Any]:
+    return await _list_sales_order_buy_pull_lines(
+        tenant_id,
+        skip=skip,
+        limit=limit,
+        keyword=keyword,
+        sales_order_id=sales_order_id,
+        pullable_only=pullable_only,
+        block_when_require_pr=True,
+    )
+
+
+async def list_purchase_requisition_sales_order_pull_lines(
+    tenant_id: int,
+    *,
+    skip: int = 0,
+    limit: int = 20,
+    keyword: Optional[str] = None,
+    sales_order_id: Optional[int] = None,
+    pullable_only: bool = True,
+) -> Dict[str, Any]:
+    return await _list_sales_order_buy_pull_lines(
+        tenant_id,
+        skip=skip,
+        limit=limit,
+        keyword=keyword,
+        sales_order_id=sales_order_id,
+        pullable_only=pullable_only,
+        block_when_require_pr=False,
+    )
+
+
+async def _list_sales_orders_for_buy_pull(
     tenant_id: int,
     *,
     skip: int = 0,
     limit: int = 20,
     keyword: Optional[str] = None,
     pullable_only: bool = True,
+    block_when_require_pr: bool,
 ) -> Dict[str, Any]:
-    """供采购订单「从销售订单创建」取单：已审核且仍有外购共享余量的销售订单头。"""
     from apps.kuaizhizao.models.sales_order import SalesOrder
     from apps.kuaizhizao.models.sales_order_item import SalesOrderItem
     from tortoise.expressions import Q
 
-    if await require_purchase_requisition_for_tenant(tenant_id):
+    if block_when_require_pr and await require_purchase_requisition_for_tenant(tenant_id):
         return {"data": [], "total": 0, "success": True}
 
     q = SalesOrder.filter(
@@ -1371,3 +1412,41 @@ async def list_sales_orders_for_purchase_order_pull(
     total = len(rows)
     page_rows = rows[skip : skip + limit] if skip < len(rows) else []
     return {"data": page_rows, "total": total, "success": True}
+
+
+async def list_sales_orders_for_purchase_order_pull(
+    tenant_id: int,
+    *,
+    skip: int = 0,
+    limit: int = 20,
+    keyword: Optional[str] = None,
+    pullable_only: bool = True,
+) -> Dict[str, Any]:
+    """供采购订单「从销售订单创建」取单：已审核且仍有外购共享余量的销售订单头。"""
+    return await _list_sales_orders_for_buy_pull(
+        tenant_id,
+        skip=skip,
+        limit=limit,
+        keyword=keyword,
+        pullable_only=pullable_only,
+        block_when_require_pr=True,
+    )
+
+
+async def list_sales_orders_for_purchase_requisition_pull(
+    tenant_id: int,
+    *,
+    skip: int = 0,
+    limit: int = 20,
+    keyword: Optional[str] = None,
+    pullable_only: bool = True,
+) -> Dict[str, Any]:
+    """供采购申请「从销售订单创建」取单：已审核且仍有外购共享余量的销售订单头。"""
+    return await _list_sales_orders_for_buy_pull(
+        tenant_id,
+        skip=skip,
+        limit=limit,
+        keyword=keyword,
+        pullable_only=pullable_only,
+        block_when_require_pr=False,
+    )

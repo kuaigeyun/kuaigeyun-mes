@@ -1316,17 +1316,40 @@ class DocumentPrintService:
         enrich_print_amount_uppercase_fields(document_data)
         return document_data
 
-    @staticmethod
-    def _finalize_print_context(
+    _KINGDEE_PRINT_SOURCE_TYPES = frozenset(
+        {
+            "purchase_receipt",
+            "sales_delivery",
+            "other_outbound",
+            "other_inbound",
+            "production_picking",
+            "finished_goods_receipt",
+        }
+    )
+
+    async def _finalize_print_context(
+        self,
+        tenant_id: int,
         document_type: str,
+        document_id: int,
         document: Any,
         data: Dict[str, Any],
     ) -> Dict[str, Any]:
-        return attach_document_qrcode_fields(
+        out = attach_document_qrcode_fields(
             document_type=document_type,
             document=document,
             data=data,
         )
+        if document_type in self._KINGDEE_PRINT_SOURCE_TYPES:
+            from apps.kuaiconnect.services.document_push.kingdee_push_bill_resolver import (
+                resolve_kingdee_push_bill_no,
+            )
+
+            bill_no = await resolve_kingdee_push_bill_no(
+                tenant_id, document_type, int(document_id)
+            )
+            out = {**out, "kingdee_bill_no": bill_no or ""}
+        return out
 
     async def _get_document_data(
         self,
@@ -1344,8 +1367,11 @@ class DocumentPrintService:
             )
             if not document:
                 raise NotFoundError(f"工单不存在: {document_id}")
-            return self._finalize_print_context(
-                document_type, document, await self._format_work_order_data(document, loc)
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
+                document, await self._format_work_order_data(document, loc)
             )
 
         elif document_type == "outsource_order":
@@ -1354,8 +1380,11 @@ class DocumentPrintService:
             )
             if not document:
                 raise NotFoundError(f"工序委外单不存在: {document_id}")
-            return self._finalize_print_context(
-                document_type, document, await self._format_outsource_order_data(document, loc)
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
+                document, await self._format_outsource_order_data(document, loc)
             )
 
         elif document_type == "outsource_work_order":
@@ -1364,8 +1393,10 @@ class DocumentPrintService:
             )
             if not document:
                 raise NotFoundError(f"工单委外单不存在: {document_id}")
-            return self._finalize_print_context(
-                document_type,
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
                 document,
                 await self._format_outsource_work_order_data(document, loc),
             )
@@ -1374,40 +1405,55 @@ class DocumentPrintService:
             document = await ProductionPicking.get_or_none(tenant_id=tenant_id, id=document_id)
             if not document:
                 raise NotFoundError(f"生产领料单不存在: {document_id}")
-            return self._finalize_print_context(
-                document_type, document, await self._format_production_picking_data(document)
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
+                document, await self._format_production_picking_data(document)
             )
         
         elif document_type == "production_return":
             document = await ProductionReturn.get_or_none(tenant_id=tenant_id, id=document_id)
             if not document:
                 raise NotFoundError(f"生产退料单不存在: {document_id}")
-            return self._finalize_print_context(
-                document_type, document, await self._format_production_return_data(document)
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
+                document, await self._format_production_return_data(document)
             )
         
         elif document_type == "finished_goods_receipt":
             document = await FinishedGoodsReceipt.get_or_none(tenant_id=tenant_id, id=document_id)
             if not document:
                 raise NotFoundError(f"成品入库单不存在: {document_id}")
-            return self._finalize_print_context(
-                document_type, document, await self._format_finished_goods_receipt_data(document)
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
+                document, await self._format_finished_goods_receipt_data(document)
             )
 
         elif document_type == "semi_finished_goods_receipt":
             document = await SemiFinishedGoodsReceipt.get_or_none(tenant_id=tenant_id, id=document_id)
             if not document:
                 raise NotFoundError(f"半成品入库单不存在: {document_id}")
-            return self._finalize_print_context(
-                document_type, document, await self._format_semi_finished_goods_receipt_data(document)
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
+                document, await self._format_semi_finished_goods_receipt_data(document)
             )
         
         elif document_type == "sales_delivery":
             document = await SalesDelivery.get_or_none(tenant_id=tenant_id, id=document_id)
             if not document:
                 raise NotFoundError(f"销售出库单不存在: {document_id}")
-            return self._finalize_print_context(
-                document_type, document, await self._format_sales_delivery_data(document)
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
+                document, await self._format_sales_delivery_data(document)
             )
         
         elif document_type == "purchase_order":
@@ -1435,8 +1481,10 @@ class DocumentPrintService:
             if not document:
                 raise NotFoundError(f"付款申请不存在: {document_id}")
             assert_payment_application_capability(document, "print")
-            return self._finalize_print_context(
-                document_type,
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
                 document,
                 await self._format_payment_application_data(document, loc),
             )
@@ -1450,8 +1498,10 @@ class DocumentPrintService:
             )
             if not document:
                 raise NotFoundError(f"付款单不存在: {document_id}")
-            return self._finalize_print_context(
-                document_type,
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
                 document,
                 await self._format_finance_payment_data(document, loc),
             )
@@ -1468,8 +1518,10 @@ class DocumentPrintService:
             if not document:
                 raise NotFoundError(f"其他费用支出不存在: {document_id}")
             assert_other_expense_capability(document, "print")
-            return self._finalize_print_context(
-                document_type,
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
                 document,
                 await self._format_other_expense_data(document, loc),
             )
@@ -1478,8 +1530,11 @@ class DocumentPrintService:
             document = await PurchaseReceipt.get_or_none(tenant_id=tenant_id, id=document_id)
             if not document:
                 raise NotFoundError(f"采购入库单不存在: {document_id}")
-            return self._finalize_print_context(
-                document_type, document, await self._format_purchase_receipt_data(document)
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
+                document, await self._format_purchase_receipt_data(document)
             )
         
         elif document_type == "sales_forecast":
@@ -1539,16 +1594,22 @@ class DocumentPrintService:
             document = await OtherInbound.get_or_none(tenant_id=tenant_id, id=document_id)
             if not document:
                 raise NotFoundError(f"其他入库单不存在: {document_id}")
-            return self._finalize_print_context(
-                document_type, document, await self._format_other_inbound_data(document)
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
+                document, await self._format_other_inbound_data(document)
             )
         
         elif document_type == "other_outbound":
             document = await OtherOutbound.get_or_none(tenant_id=tenant_id, id=document_id)
             if not document:
                 raise NotFoundError(f"其他出库单不存在: {document_id}")
-            return self._finalize_print_context(
-                document_type, document, await self._format_other_outbound_data(document)
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
+                document, await self._format_other_outbound_data(document)
             )
         
         elif document_type == "sales_review":
@@ -1612,16 +1673,22 @@ class DocumentPrintService:
             document = await MaterialBorrow.get_or_none(tenant_id=tenant_id, id=document_id, deleted_at__isnull=True)
             if not document:
                 raise NotFoundError(f"借料单不存在: {document_id}")
-            return self._finalize_print_context(
-                document_type, document, await self._format_material_borrow_data(document)
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
+                document, await self._format_material_borrow_data(document)
             )
         
         elif document_type == "material_return":
             document = await MaterialReturn.get_or_none(tenant_id=tenant_id, id=document_id, deleted_at__isnull=True)
             if not document:
                 raise NotFoundError(f"还料单不存在: {document_id}")
-            return self._finalize_print_context(
-                document_type, document, await self._format_material_return_data(document)
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
+                document, await self._format_material_return_data(document)
             )
         
         elif document_type == "delivery_notice":
@@ -1629,8 +1696,11 @@ class DocumentPrintService:
             document = await DeliveryNotice.get_or_none(tenant_id=tenant_id, id=document_id, deleted_at__isnull=True)
             if not document:
                 raise NotFoundError(f"送货单不存在: {document_id}")
-            return self._finalize_print_context(
-                document_type, document, await self._format_delivery_notice_data(document)
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
+                document, await self._format_delivery_notice_data(document)
             )
 
         elif document_type == "product_quality_certificate":
@@ -1682,8 +1752,10 @@ class DocumentPrintService:
             if not document:
                 raise NotFoundError(f"8D 报告不存在: {document_id}")
             assert_eight_d_report_capability(document, "print")
-            return self._finalize_print_context(
-                document_type,
+            return await self._finalize_print_context(
+            tenant_id,
+            document_type,
+            document_id,
                 document,
                 await self._format_eight_d_report_data_async(tenant_id, document, loc),
             )

@@ -11,7 +11,7 @@ from datetime import date, datetime
 from typing import Dict, List, Optional
 from decimal import Decimal
 
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 from apps.kuaizhizao.services.document_action_policy.types import PurchaseOrderCapabilities
 
 from apps.kuaizhizao.constants import DocumentStatus, ReviewStatus
@@ -88,6 +88,8 @@ class PurchaseOrderBase(BaseSchema):
     payment_method_code: Optional[str] = Field(
         None, max_length=50, description="付款方式（现金/转账/承兑等）"
     )
+    payment_wire_percent: Optional[Decimal] = Field(None, ge=0, le=100, description="电汇比例（%）")
+    payment_acceptance_percent: Optional[Decimal] = Field(None, ge=0, le=100, description="承兑比例（%）")
     settlement_terms_code: Optional[str] = Field(
         None, max_length=50, description="结算方式（预付/账期/货到付款等）"
     )
@@ -132,6 +134,20 @@ class PurchaseOrderBase(BaseSchema):
         if coerced is None:
             raise ValueError("无效的付款方式")
         return coerced
+
+    @model_validator(mode="after")
+    def validate_payment_method_mix_fields(self):
+        from apps.master_data.config.payment_method_mix import normalize_payment_method_mix
+
+        code, wire, acceptance = normalize_payment_method_mix(
+            self.payment_method_code,
+            self.payment_wire_percent,
+            self.payment_acceptance_percent,
+        )
+        self.payment_method_code = code
+        self.payment_wire_percent = wire
+        self.payment_acceptance_percent = acceptance
+        return self
 
     @field_validator("settlement_terms_code", mode="before")
     @classmethod
@@ -333,7 +349,13 @@ class PurchaseOrderItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
 
 class PurchaseOrderItemCreate(PurchaseOrderItemBase):
     """采购订单明细创建Schema"""
-    pass
+
+    @field_validator("unit_price")
+    @classmethod
+    def validate_create_unit_price_positive(cls, v: Decimal) -> Decimal:
+        if Decimal(str(v or 0)) <= 0:
+            raise ValueError("非赠品明细须填写大于0的采购单价")
+        return v
 
 
 class PurchaseOrderItemUpdate(PurchaseOrderItemBase):
@@ -343,6 +365,13 @@ class PurchaseOrderItemUpdate(PurchaseOrderItemBase):
     material_code: Optional[str] = Field(None, max_length=50, description="物料编码")
     material_name: Optional[str] = Field(None, max_length=200, description="物料名称")
     ordered_quantity: Optional[Decimal] = Field(None, gt=0, description="采购数量")
+
+    @field_validator("unit_price")
+    @classmethod
+    def validate_update_unit_price_positive(cls, v: Decimal) -> Decimal:
+        if Decimal(str(v or 0)) <= 0:
+            raise ValueError("非赠品明细须填写大于0的采购单价")
+        return v
 
 
 class PurchaseOrderItemResponse(PurchaseOrderItemBase):

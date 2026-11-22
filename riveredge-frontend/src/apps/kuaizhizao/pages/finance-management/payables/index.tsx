@@ -43,6 +43,7 @@ import {
     MODAL_NESTED_ABOVE_PARENT_OFFSET,
 } from '../../../../../components/layout-templates';
 import { financeColFull, financeColHalf, financeFormGridProps } from '../../../utils/financeFormLayout';
+import { renderDocumentPaymentMethodDisplay } from '../../../components/PaymentMethodWithMixFormItems';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
@@ -1087,6 +1088,18 @@ const PayableList: React.FC = () => {
                         : '-'}
                 </span>
             ),
+        },
+        {
+            title: t('app.kuaicaiwu.payable.col.paymentMethod'),
+            dataIndex: 'payment_method_code',
+            width: 160,
+            minWidth: 160,
+            uniTableKeepWidth: true,
+            resizable: false,
+            hideInSearch: true,
+            ellipsis: true,
+            render: (_, record) =>
+                renderDocumentPaymentMethodDisplay(t, record as Parameters<typeof renderDocumentPaymentMethodDisplay>[1]),
         },
         {
             title: t(`${P}.col.paymentTerms`),

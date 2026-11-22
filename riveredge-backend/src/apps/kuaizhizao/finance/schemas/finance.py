@@ -36,6 +36,9 @@ class PayableBase(BaseSchema):
     remaining_amount: Decimal = Field(..., description="剩余金额（红字应付可为负或零）")
     due_date: date = Field(..., description="到期日期")
     payment_terms: Optional[str] = Field(None, max_length=100, description="付款条件")
+    payment_method_code: Optional[str] = Field(None, max_length=50, description="付款方式")
+    payment_wire_percent: Optional[Decimal] = Field(None, ge=0, le=100, description="电汇比例（%）")
+    payment_acceptance_percent: Optional[Decimal] = Field(None, ge=0, le=100, description="承兑比例（%）")
     status: str = Field("未付款", max_length=20, description="付款状态")
     refunded_amount: Decimal = Field(Decimal("0"), ge=0, description="已确认退款冲回合计")
     refund_execution_status: str = Field("未退款", max_length=20, description="退款执行状态")
@@ -69,6 +72,20 @@ class PayableBase(BaseSchema):
             raise ValueError("剩余金额不能为负")
         if amt < 0 and remaining > 0:
             raise ValueError("红字应付剩余金额不能为正")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_payable_payment_method_mix(self) -> "PayableBase":
+        from apps.master_data.config.payment_method_mix import normalize_payment_method_mix
+
+        code, wire, acceptance = normalize_payment_method_mix(
+            self.payment_method_code,
+            self.payment_wire_percent,
+            self.payment_acceptance_percent,
+        )
+        self.payment_method_code = code
+        self.payment_wire_percent = wire
+        self.payment_acceptance_percent = acceptance
         return self
 
 
@@ -269,6 +286,9 @@ class ReceivableBase(BaseSchema):
     remaining_amount: Decimal = Field(..., ge=0, description="剩余金额")
     due_date: date = Field(..., description="到期日期")
     payment_terms: Optional[str] = Field(None, max_length=100, description="收款条件")
+    payment_method_code: Optional[str] = Field(None, max_length=50, description="付款方式")
+    payment_wire_percent: Optional[Decimal] = Field(None, ge=0, le=100, description="电汇比例（%）")
+    payment_acceptance_percent: Optional[Decimal] = Field(None, ge=0, le=100, description="承兑比例（%）")
     status: str = Field("未收款", max_length=20, description="收款状态")
     refunded_amount: Decimal = Field(Decimal("0"), ge=0, description="已确认退款冲回合计")
     refund_execution_status: str = Field("未退款", max_length=20, description="退款执行状态")
@@ -282,6 +302,20 @@ class ReceivableBase(BaseSchema):
     review_remarks: Optional[str] = Field(None, description="审核备注")
     notes: Optional[str] = Field(None, description="备注")
     attachments: Optional[List[dict]] = Field(None, description="附件列表")
+
+    @model_validator(mode="after")
+    def _validate_receivable_payment_method_mix(self) -> "ReceivableBase":
+        from apps.master_data.config.payment_method_mix import normalize_payment_method_mix
+
+        code, wire, acceptance = normalize_payment_method_mix(
+            self.payment_method_code,
+            self.payment_wire_percent,
+            self.payment_acceptance_percent,
+        )
+        self.payment_method_code = code
+        self.payment_wire_percent = wire
+        self.payment_acceptance_percent = acceptance
+        return self
 
 
 class ReceivableCreate(ReceivableBase):

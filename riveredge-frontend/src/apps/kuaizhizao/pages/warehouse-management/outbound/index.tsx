@@ -96,9 +96,11 @@ import {
 import type { EnsureOqcForSalesDeliveryResult } from '../../../services/warehouse-execution';
 import { buildOutboundHubDetailLineColumns } from '../shared/warehouseLineDetailColumns';
 import { useWarehouseTrackingFlags } from '../shared/warehouseTrackingFlags';
-import SalesDeliveryCreateModal, {
-  type SalesDeliveryCreateDraft,
-} from './SalesDeliveryCreateModal';
+import {
+  resolveOutboundListPath,
+  salesDeliveryCreatePath,
+  salesDeliveryEditPath,
+} from './outboundPaths';
 import ProductionPickingCreateModal from './ProductionPickingCreateModal';
 import { formatBusinessDateOnly, formatQuantity, todaySiteDateString } from '../../../../../utils/format';
 import {
@@ -334,8 +336,11 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   const [outboundTrackingRefreshKey, setOutboundTrackingRefreshKey] = useState(0);
   const detailRetryRecordRef = useRef<OutboundOrder | null>(null);
   const [editModalRecord, setEditModalRecord] = useState<OutboundOrder | null>(null);
-  const [salesDeliveryEditId, setSalesDeliveryEditId] = useState<number | null>(null);
   const [productionPickingEditId, setProductionPickingEditId] = useState<number | null>(null);
+  const outboundFormListPath = useMemo(
+    () => resolveOutboundListPath(location.pathname),
+    [location.pathname],
+  );
   const [oqcReviewOpen, setOqcReviewOpen] = useState(false);
   const [oqcReviewLoading, setOqcReviewLoading] = useState(false);
   const [oqcReviewEnsure, setOqcReviewEnsure] = useState<EnsureOqcForSalesDeliveryResult | null>(null);
@@ -405,7 +410,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
 
   const handleEdit = useCallback((record: OutboundOrder) => {
     if (record.outbound_type === 'sales_delivery' && record.id != null && Number(record.id) > 0) {
-      setSalesDeliveryEditId(Number(record.id));
+      navigate(salesDeliveryEditPath(Number(record.id), outboundFormListPath));
       return;
     }
     if (
@@ -417,7 +422,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       return;
     }
     setEditModalRecord(record);
-  }, []);
+  }, [navigate, outboundFormListPath]);
 
   const handleOutboundEdit = useCallback(
     (record: OutboundOrder) => {
@@ -652,8 +657,9 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   const handleQuickPullSuccess = useCallback(
     (detail?: OutboundQuickPullSuccessDetail) => {
       if (detail?.pullKey === 'sales_order' && detail.salesDeliveryDraft) {
-        setSalesDeliveryCreateDraft(detail.salesDeliveryDraft);
-        setSalesDeliveryCreateOpen(true);
+        navigate(salesDeliveryCreatePath(outboundFormListPath), {
+          state: { salesDeliveryCreateDraft: detail.salesDeliveryDraft },
+        });
         return;
       }
       invalidateMenuBadgeCounts();
@@ -681,6 +687,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       location.pathname,
       location.search,
       navigate,
+      outboundFormListPath,
     ],
   );
 
@@ -725,9 +732,6 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       ),
     [hubScopedOutboundTypes, requireShipmentNoticeBeforeDelivery, t],
   );
-  const [salesDeliveryCreateOpen, setSalesDeliveryCreateOpen] = useState(false);
-  const [salesDeliveryCreateDraft, setSalesDeliveryCreateDraft] =
-    useState<SalesDeliveryCreateDraft | null>(null);
   const [productionPickingCreateOpen, setProductionPickingCreateOpen] = useState(false);
   const enableSalesDeliveryBlankCreate =
     fixedOutboundType === 'sales_delivery' && outboundPerms.canCreate;
@@ -740,8 +744,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
 
   const handleCreate = useCallback(() => {
     if (enableSalesDeliveryBlankCreate) {
-      setSalesDeliveryCreateDraft(null);
-      setSalesDeliveryCreateOpen(true);
+      navigate(salesDeliveryCreatePath(outboundFormListPath));
       return;
     }
     if (enableProductionPickingBlankCreate) {
@@ -759,6 +762,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     enablePurchaseReturnCreate,
     enableSalesDeliveryBlankCreate,
     navigate,
+    outboundFormListPath,
     purchaseReturnsListPath,
   ]);
 
@@ -2362,7 +2366,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.salesDelivery)}
         columnPersistenceId={
-          columnPersistenceId ?? 'apps.kuaizhizao.pages.warehouse-management.outbound-width-v12'
+          columnPersistenceId ?? 'apps.kuaizhizao.pages.warehouse-management.outbound-width-v13'
         }
         actionRef={actionRef}
         formRef={searchFormRef}
@@ -2984,28 +2988,6 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         record={editModalRecord}
         onClose={handleEditModalClose}
         onSuccess={handleEditModalSuccess}
-      />
-      <SalesDeliveryCreateModal
-        open={salesDeliveryCreateOpen || salesDeliveryEditId != null}
-        editingId={salesDeliveryEditId}
-        initialDraft={salesDeliveryCreateDraft}
-        onClose={() => {
-          setSalesDeliveryCreateOpen(false);
-          setSalesDeliveryCreateDraft(null);
-          setSalesDeliveryEditId(null);
-        }}
-        onSuccess={() => {
-          setSalesDeliveryCreateDraft(null);
-          invalidateMenuBadgeCounts();
-          actionRef.current?.reload();
-          if (
-            salesDeliveryEditId != null &&
-            currentOrder?.id === salesDeliveryEditId &&
-            currentOrder.outbound_type === 'sales_delivery'
-          ) {
-            void handleDetail(currentOrder);
-          }
-        }}
       />
       <ProductionPickingCreateModal
         open={productionPickingCreateOpen || productionPickingEditId != null}

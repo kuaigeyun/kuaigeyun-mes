@@ -1,0 +1,30 @@
+from decimal import Decimal
+
+import pytest
+from pydantic import ValidationError
+
+from apps.kuaizhizao.schemas.purchase import PurchaseOrderItemCreate, PurchaseOrderItemUpdate
+
+
+def _base_item_kwargs() -> dict:
+    return {
+        "material_id": 1,
+        "material_code": "M001",
+        "material_name": "物料",
+        "ordered_quantity": Decimal("1"),
+        "unit": "件",
+        "unit_price": Decimal("1"),
+        "total_price": Decimal("1"),
+        "tax_rate": Decimal("13"),
+        "required_date": "2026-11-22",
+    }
+
+
+def test_purchase_order_item_create_rejects_zero_unit_price():
+    with pytest.raises(ValidationError):
+        PurchaseOrderItemCreate(**{**_base_item_kwargs(), "unit_price": Decimal("0")})
+
+
+def test_purchase_order_item_update_rejects_zero_unit_price():
+    with pytest.raises(ValidationError):
+        PurchaseOrderItemUpdate(**{**_base_item_kwargs(), "unit_price": Decimal("0")})

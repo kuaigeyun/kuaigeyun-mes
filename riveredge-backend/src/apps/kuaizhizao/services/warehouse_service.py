@@ -883,6 +883,20 @@ async def _validate_batch_serial_policy(
                 )
 
 
+def _normalize_customer_order_no_text(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _customer_order_no_from_so_item(so_item: Any, header_no: Optional[str]) -> Optional[str]:
+    line = _normalize_customer_order_no_text(getattr(so_item, "customer_order_no", None))
+    if line:
+        return line
+    return _normalize_customer_order_no_text(header_no)
+
+
 def _coerce_sales_delivery_item_serials(serial_numbers: Any) -> Any:
     """将明细表中的序列号字段解析为列表（供确认出库校验）。"""
     if serial_numbers is None:
@@ -909,6 +923,7 @@ def _build_sales_delivery_item_response(item: Any) -> SalesDeliveryItemResponse:
         "delivery_id": int(getattr(item, "delivery_id")),
         "sales_order_item_id": getattr(item, "sales_order_item_id", None),
         "shipment_notice_item_id": getattr(item, "shipment_notice_item_id", None),
+        "customer_order_no": getattr(item, "customer_order_no", None),
         "material_id": int(getattr(item, "material_id")),
         "material_code": str(getattr(item, "material_code", "") or ""),
         "material_name": str(getattr(item, "material_name", "") or ""),
@@ -3302,6 +3317,11 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
             resp,
             "production_picking",
             audit_required=audit_required,
+        )
+        from apps.kuaizhizao.services.kingdee_push_bill_detail import attach_kingdee_bill_no_detail
+
+        resp = await attach_kingdee_bill_no_detail(
+            resp, tenant_id=tenant_id, source_type="production_picking", source_id=picking_id
         )
         return await enrich_record(
             tenant_id, "production_picking", resp, audit_enabled=audit_required
@@ -6462,6 +6482,19 @@ class ProductionReturnService(AppBaseService[ProductionReturn]):
         )
 
         query = ProductionReturn.filter(tenant_id=tenant_id, deleted_at__isnull=True)
+        current_user = filters.get("current_user")
+        if current_user is not None:
+            from apps.kuaizhizao.services.kuaizhizao_data_scope import (
+                INBOUND_SCOPE_RESOURCE,
+                apply_kuaizhizao_list_scope,
+            )
+
+            query = await apply_kuaizhizao_list_scope(
+                query,
+                tenant_id=tenant_id,
+                current_user=current_user,
+                resource=INBOUND_SCOPE_RESOURCE,
+            )
         if filters.get("status"):
             query = query.filter(status=filters["status"])
         if filters.get("work_order_id"):
@@ -7339,7 +7372,12 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
 
         resp.lifecycle = get_other_inbound_lifecycle(receipt)
         caps = derive_inbound_hub_capabilities(receipt, receipt_type="finished_goods")
-        return resp.model_copy(update={"capabilities": caps})
+        resp = resp.model_copy(update={"capabilities": caps})
+        from apps.kuaizhizao.services.kingdee_push_bill_detail import attach_kingdee_bill_no_detail
+
+        return await attach_kingdee_bill_no_detail(
+            resp, tenant_id=tenant_id, source_type="finished_goods_receipt", source_id=receipt_id
+        )
 
     async def update_finished_goods_receipt(
         self,
@@ -7531,6 +7569,19 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         )
 
         query = FinishedGoodsReceipt.filter(tenant_id=tenant_id, deleted_at__isnull=True)
+        current_user = filters.get("current_user")
+        if current_user is not None:
+            from apps.kuaizhizao.services.kuaizhizao_data_scope import (
+                INBOUND_SCOPE_RESOURCE,
+                apply_kuaizhizao_list_scope,
+            )
+
+            query = await apply_kuaizhizao_list_scope(
+                query,
+                tenant_id=tenant_id,
+                current_user=current_user,
+                resource=INBOUND_SCOPE_RESOURCE,
+            )
 
         # 应用过滤条件
         if filters.get('status'):
@@ -8796,6 +8847,11 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         if not work_order:
             raise NotFoundError(f"工单不存在: {work_order_id}")
         assert_work_order_capability(work_order, "push_finished_goods_receipt")
+        from apps.kuaizhizao.utils.finished_goods_inbound_pull_eligibility import (
+            assert_fg_inbound_pull_readiness,
+        )
+
+        await assert_fg_inbound_pull_readiness(tenant_id, work_order)
         if await is_semi_finished_product_by_bom_role(tenant_id, work_order.product_id):
             from apps.kuaizhizao.services.semi_finished_goods_receipt_service import (
                 SemiFinishedGoodsReceiptService,
@@ -9144,6 +9200,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 upstream=upstream_so,
                 provided=provided_rev,
             )
+            header_customer_order_no = _normalize_customer_order_no_text(
+                getattr(upstream_so, "customer_order_no", None) if upstream_so is not None else None
+            )
             from apps.kuaizhizao.constants.price_type import normalize_price_type
             from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
 
@@ -9181,6 +9240,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 customer_name=delivery_data.customer_name,
                 customer_contact=getattr(delivery_data, "customer_contact", None),
                 customer_phone=getattr(delivery_data, "customer_phone", None),
+                customer_order_no=header_customer_order_no,
                 revenue_recognition=delivery_revenue_recognition,
                 warehouse_id=delivery_data.warehouse_id,
                 warehouse_name=delivery_data.warehouse_name,
@@ -9366,12 +9426,20 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         line_wh_name = wh_name_by_id.get(int(line_wh_id)) or ""
                         if not line_wh_name:
                             raise ValidationError(f"仓库不存在或未启用: {int(line_wh_id)}")
+                    line_customer_order_no = header_customer_order_no
+                    if so_line_id:
+                        so_it = so_by_id.get(int(so_line_id))
+                        if so_it is not None:
+                            line_customer_order_no = _customer_order_no_from_so_item(
+                                so_it, header_customer_order_no
+                            )
                     line_rows.append(
                         SalesDeliveryItem(
                             tenant_id=tenant_id,
                             delivery_id=delivery.id,
                             sales_order_item_id=int(so_line_id) if so_line_id else None,
                             shipment_notice_item_id=int(sn_line_id) if sn_line_id else None,
+                            customer_order_no=line_customer_order_no,
                             material_id=item_data.material_id,
                             material_code=material_code,
                             material_name=material_name,
@@ -9599,6 +9667,11 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             resp,
             "sales_delivery",
             audit_required=audit_required,
+        )
+        from apps.kuaizhizao.services.kingdee_push_bill_detail import attach_kingdee_bill_no_detail
+
+        resp = await attach_kingdee_bill_no_detail(
+            resp, tenant_id=tenant_id, source_type="sales_delivery", source_id=delivery_id
         )
         return await enrich_record(
             tenant_id, "sales_delivery", resp, audit_enabled=audit_required
@@ -10796,6 +10869,10 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         if getattr(item, "gift_ref_unit_price", None) is not None
                         else None
                     ),
+                    customer_order_no=_customer_order_no_from_so_item(
+                        item,
+                        getattr(sales_order, "customer_order_no", None),
+                    ),
                     warehouse_id=int(warehouse_id) if warehouse_id else None,
                     warehouse_name=warehouse_name,
                     demand_id=None,
@@ -10827,6 +10904,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             customer_name=sales_order.customer_name,
             customer_contact=getattr(sales_order, "customer_contact", None),
             customer_phone=getattr(sales_order, "customer_phone", None),
+            customer_order_no=_normalize_customer_order_no_text(
+                getattr(sales_order, "customer_order_no", None)
+            ),
             revenue_recognition=getattr(sales_order, "revenue_recognition", None),
             warehouse_id=warehouse_id,
             warehouse_name=warehouse_name,
@@ -10836,6 +10916,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             price_type=order_price_type,
             shipping_address=sales_order.shipping_address,
             shipping_method=sales_order.shipping_method,
+            payment_method_code=getattr(sales_order, "payment_method_code", None),
+            payment_wire_percent=getattr(sales_order, "payment_wire_percent", None),
+            payment_acceptance_percent=getattr(sales_order, "payment_acceptance_percent", None),
             notes=delivery_notes,
             items=delivery_items
         )
@@ -10892,6 +10975,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         orders = await so_query.only(
             "id",
             "order_code",
+            "customer_order_no",
             "order_date",
             "status",
             "customer_id",
@@ -10904,6 +10988,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             "revenue_recognition",
             "shipping_address",
             "shipping_method",
+            "payment_method_code",
+            "payment_wire_percent",
+            "payment_acceptance_percent",
         )
         order_by_id = {int(o.id): o for o in orders}
         if not order_by_id:
@@ -10954,6 +11041,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 "id": int(item.id),
                 "sales_order_id": int(item.sales_order_id),
                 "order_code": order.order_code,
+                "customer_order_no": _customer_order_no_from_so_item(
+                    item, getattr(order, "customer_order_no", None)
+                ),
                 "customer_id": order.customer_id,
                 "customer_name": order.customer_name,
                 "customer_contact": getattr(order, "customer_contact", None),
@@ -10963,6 +11053,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 "exchange_rate": float(getattr(order, "exchange_rate", None) or 1),
                 "shipping_address": getattr(order, "shipping_address", None),
                 "shipping_method": getattr(order, "shipping_method", None),
+                "payment_method_code": getattr(order, "payment_method_code", None),
+                "payment_wire_percent": getattr(order, "payment_wire_percent", None),
+                "payment_acceptance_percent": getattr(order, "payment_acceptance_percent", None),
                 "material_id": item.material_id,
                 "material_code": material_code,
                 "material_name": material_name,
@@ -11174,6 +11267,10 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         warehouse_name=line_wh_name,
                         location_id=loc_id,
                         location_code=loc_code,
+                        customer_order_no=_customer_order_no_from_so_item(
+                            item,
+                            getattr(order_by_id[int(item.sales_order_id)], "customer_order_no", None),
+                        ),
                         notes=(getattr(item, "notes", None) or None),
                     )
                 )
@@ -11191,6 +11288,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     customer_name=primary.customer_name,
                     customer_contact=getattr(primary, "customer_contact", None),
                     customer_phone=getattr(primary, "customer_phone", None),
+                    customer_order_no=_normalize_customer_order_no_text(
+                        getattr(primary, "customer_order_no", None)
+                    ),
                     revenue_recognition=getattr(primary, "revenue_recognition", None),
                     warehouse_id=header_wh_id,
                     warehouse_name=header_wh_name,
@@ -11549,6 +11649,13 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             source_codes = " ".join(notice_by_id[nid].notice_code for nid in source_notice_ids)
             header_wh_id = group_rows[0][2]
             header_wh_name = group_rows[0][3]
+            header_customer_order_no = None
+            if getattr(primary, "sales_order_id", None):
+                src_order_hdr = order_by_id.get(int(primary.sales_order_id))
+                if src_order_hdr is not None:
+                    header_customer_order_no = _normalize_customer_order_no_text(
+                        getattr(src_order_hdr, "customer_order_no", None)
+                    )
             delivery_items: List[SalesDeliveryItemCreate] = []
             total_quantity = Decimal("0")
             total_amount = Decimal("0")
@@ -11573,10 +11680,14 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 line_notes = getattr(item, "notes", None) or (
                     getattr(src_so_line, "notes", None) if src_so_line else None
                 )
+                line_customer_order_no = _customer_order_no_from_so_item(
+                    src_so_line, header_customer_order_no
+                )
                 delivery_items.append(
                     SalesDeliveryItemCreate(
                         sales_order_item_id=int(so_item_id) if so_item_id else None,
                         shipment_notice_item_id=int(item.id),
+                        customer_order_no=line_customer_order_no,
                         material_id=item.material_id,
                         material_code=item.material_code,
                         material_name=item.material_name,
@@ -11618,6 +11729,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     customer_name=primary.customer_name,
                     customer_contact=getattr(primary, "customer_contact", None),
                     customer_phone=getattr(primary, "customer_phone", None),
+                    customer_order_no=header_customer_order_no,
                     revenue_recognition=revenue_recognition,
                     warehouse_id=header_wh_id,
                     warehouse_name=header_wh_name,
@@ -12683,6 +12795,19 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             due_date = await resolve_partner_due_date(
                 tenant_id, "customer", int(delivery_row.customer_id), biz_date
             )
+            from apps.kuaizhizao.finance.services.finance_payment_method import payment_method_fields_from_source
+
+            pm_code, pm_wire, pm_accept, pm_summary = payment_method_fields_from_source(delivery_row)
+            if not pm_code and pull_plan.get("sales_order_id"):
+                from apps.kuaizhizao.models.sales_order import SalesOrder
+
+                order = await SalesOrder.get_or_none(
+                    tenant_id=tenant_id,
+                    id=int(pull_plan["sales_order_id"]),
+                    deleted_at__isnull=True,
+                )
+                if order:
+                    pm_code, pm_wire, pm_accept, pm_summary = payment_method_fields_from_source(order)
             receivable_data = ReceivableCreate(
                 source_type="销售出库",
                 source_id=delivery_id,
@@ -12695,6 +12820,10 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 due_date=due_date,
                 business_date=biz_date,
                 status="未收款",
+                payment_method_code=pm_code,
+                payment_wire_percent=pm_wire,
+                payment_acceptance_percent=pm_accept,
+                payment_terms=pm_summary,
                 notes=f"由销售出库单 {delivery_row.delivery_code} 自动生成",
             )
             sales_order_id_for_prepay = pull_plan.get("sales_order_id")
@@ -14405,6 +14534,11 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             }
         )
         audit_required = await audit_enabled_for(tenant_id, "purchase_receipt")
+        from apps.kuaizhizao.services.kingdee_push_bill_detail import attach_kingdee_bill_no_detail
+
+        resp = await attach_kingdee_bill_no_detail(
+            resp, tenant_id=tenant_id, source_type="purchase_receipt", source_id=receipt_id
+        )
         return await enrich_record(
             tenant_id,
             "purchase_receipt",
@@ -14786,6 +14920,19 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         )
 
         query = PurchaseReceipt.filter(tenant_id=tenant_id, deleted_at__isnull=True)
+        current_user = filters.get("current_user")
+        if current_user is not None:
+            from apps.kuaizhizao.services.kuaizhizao_data_scope import (
+                INBOUND_SCOPE_RESOURCE,
+                apply_kuaizhizao_list_scope,
+            )
+
+            query = await apply_kuaizhizao_list_scope(
+                query,
+                tenant_id=tenant_id,
+                current_user=current_user,
+                resource=INBOUND_SCOPE_RESOURCE,
+            )
 
         # 应用过滤条件
         if filters.get('status'):
@@ -14805,6 +14952,20 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             apply_query_header_or_line_material_keyword,
         )
         from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
+
+        material_id = filters.get("material_id")
+        if material_id is not None and int(material_id) > 0:
+            receipt_ids = (
+                await PurchaseReceiptItem.filter(
+                    tenant_id=tenant_id,
+                    material_id=int(material_id),
+                    deleted_at__isnull=True,
+                )
+                .distinct()
+                .values_list("receipt_id", flat=True)
+            )
+            receipt_id_list = [int(x) for x in receipt_ids if x is not None]
+            query = query.filter(id__in=receipt_id_list if receipt_id_list else [-1])
 
         kw = pick_search_keyword(filters.get("keyword"), filters.get("search"))
         query, order_clause = apply_warehouse_doc_list_filters(
@@ -14829,6 +14990,16 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 tenant_id=tenant_id,
                 kw=kw,
                 keyword_fields=PURCHASE_RECEIPT_KEYWORD_FIELDS,
+                item_model=PurchaseReceiptItem,
+                item_header_fk_field="receipt_id",
+            )
+        material_kw = (filters.get("material_keyword") or "").strip()
+        if material_kw:
+            query = await apply_query_header_or_line_material_keyword(
+                query,
+                tenant_id=tenant_id,
+                kw=material_kw,
+                keyword_fields=[],
                 item_model=PurchaseReceiptItem,
                 item_header_fk_field="receipt_id",
             )
@@ -21820,7 +21991,11 @@ class OtherInboundService(AppBaseService[OtherInbound]):
         await _enrich_other_doc_item_responses_ledger(
             tenant_id, response.items, quantity_attr="inbound_quantity"
         )
-        return response
+        from apps.kuaizhizao.services.kingdee_push_bill_detail import attach_kingdee_bill_no_detail
+
+        return await attach_kingdee_bill_no_detail(
+            response, tenant_id=tenant_id, source_type="other_inbound", source_id=inbound_id
+        )
 
     async def list_other_inbounds(
         self,
@@ -22704,7 +22879,11 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
             tenant_id, response.items, quantity_attr="outbound_quantity"
         )
         response.lifecycle = get_other_outbound_lifecycle(outbound)
-        return response
+        from apps.kuaizhizao.services.kingdee_push_bill_detail import attach_kingdee_bill_no_detail
+
+        return await attach_kingdee_bill_no_detail(
+            response, tenant_id=tenant_id, source_type="other_outbound", source_id=outbound_id
+        )
 
     async def list_other_outbounds(
         self,

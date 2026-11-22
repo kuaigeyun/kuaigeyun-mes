@@ -6,7 +6,7 @@
 
 from decimal import Decimal
 
-from pydantic import BaseModel, Field, validator, ConfigDict
+from pydantic import BaseModel, Field, model_validator, validator, ConfigDict
 from typing import Any, Dict, List, Optional
 from datetime import datetime
 
@@ -44,6 +44,20 @@ class PartnerInvoiceAndExtendedMixin(BaseModel):
         max_length=50,
         description="默认付款方式编码",
         alias="defaultPaymentMethodCode",
+    )
+    default_payment_wire_percent: Optional[Decimal] = Field(
+        None,
+        ge=0,
+        le=100,
+        description="默认电汇比例（%）",
+        alias="defaultPaymentWirePercent",
+    )
+    default_payment_acceptance_percent: Optional[Decimal] = Field(
+        None,
+        ge=0,
+        le=100,
+        description="默认承兑比例（%）",
+        alias="defaultPaymentAcceptancePercent",
     )
     settlement_terms_code: Optional[str] = Field(
         None,
@@ -92,6 +106,20 @@ class PartnerInvoiceAndExtendedMixin(BaseModel):
         if coerced is None:
             raise ValueError("无效的默认付款方式")
         return coerced
+
+    @model_validator(mode="after")
+    def validate_default_payment_method_mix(self) -> "PartnerInvoiceAndExtendedMixin":
+        from apps.master_data.config.payment_method_mix import normalize_payment_method_mix
+
+        code, wire, acceptance = normalize_payment_method_mix(
+            self.default_payment_method_code,
+            self.default_payment_wire_percent,
+            self.default_payment_acceptance_percent,
+        )
+        self.default_payment_method_code = code
+        self.default_payment_wire_percent = wire
+        self.default_payment_acceptance_percent = acceptance
+        return self
 
     @validator("settlement_terms_code", pre=True)
     def validate_settlement_terms_code(cls, v):

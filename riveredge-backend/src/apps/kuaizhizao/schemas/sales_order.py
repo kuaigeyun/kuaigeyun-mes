@@ -118,6 +118,7 @@ class SalesOrderItemResponse(SalesOrderItemBase):
     delivery_status: Optional[str] = Field(None, max_length=20, description="交货状态")
     work_order_id: Optional[int] = Field(None, description="工单ID")
     work_order_code: Optional[str] = Field(None, max_length=50, description="工单编码")
+    customer_order_no: Optional[str] = Field(None, max_length=100, description="客户订单号（表头同步，只读）")
     price_settled_at: Optional[datetime] = Field(None, description="定价时间")
     price_settled_by: Optional[int] = Field(None, description="定价人ID")
     created_at: datetime
@@ -141,6 +142,7 @@ class SalesOrderBase(BaseSchema):
     customer_name: str = Field(..., max_length=200, description="客户名称")
     customer_contact: Optional[str] = Field(None, max_length=100, description="客户联系人")
     customer_phone: Optional[str] = Field(None, max_length=20, description="客户电话")
+    customer_order_no: Optional[str] = Field(None, max_length=100, description="客户订单号")
     
     # 金额信息
     total_quantity: Decimal = Field(Decimal("0"), ge=0, description="总数量")
@@ -170,6 +172,12 @@ class SalesOrderBase(BaseSchema):
     shipping_method: Optional[str] = Field(None, max_length=50, description="发货方式")
     payment_method_code: Optional[str] = Field(
         None, max_length=50, description="付款方式（现金/转账/承兑等）"
+    )
+    payment_wire_percent: Optional[Decimal] = Field(
+        None, ge=0, le=100, description="电汇比例（%）"
+    )
+    payment_acceptance_percent: Optional[Decimal] = Field(
+        None, ge=0, le=100, description="承兑比例（%）"
     )
     settlement_terms_code: Optional[str] = Field(
         None, max_length=50, description="结算方式（预付/账期/货到付款等）"
@@ -224,6 +232,20 @@ class SalesOrderBase(BaseSchema):
         if coerced is None:
             raise ValueError("无效的结算方式")
         return coerced
+
+    @model_validator(mode="after")
+    def validate_payment_method_mix_fields(self):
+        from apps.master_data.config.payment_method_mix import normalize_payment_method_mix
+
+        code, wire, acceptance = normalize_payment_method_mix(
+            self.payment_method_code,
+            self.payment_wire_percent,
+            self.payment_acceptance_percent,
+        )
+        self.payment_method_code = code
+        self.payment_wire_percent = wire
+        self.payment_acceptance_percent = acceptance
+        return self
 
 
 class SalesOrderCreate(SalesOrderBase):
@@ -288,6 +310,8 @@ class SalesOrderUpdate(BaseSchema):
     shipping_address: Optional[str] = None
     shipping_method: Optional[str] = Field(None, max_length=50)
     payment_method_code: Optional[str] = Field(None, max_length=50)
+    payment_wire_percent: Optional[Decimal] = Field(None, ge=0, le=100)
+    payment_acceptance_percent: Optional[Decimal] = Field(None, ge=0, le=100)
     settlement_terms_code: Optional[str] = Field(None, max_length=50)
     payment_terms_days: Optional[int] = Field(None, ge=0)
     payment_terms: Optional[str] = Field(None, max_length=100)
@@ -330,6 +354,26 @@ class SalesOrderUpdate(BaseSchema):
         if coerced is None:
             raise ValueError("无效的结算方式")
         return coerced
+
+    @model_validator(mode="after")
+    def validate_payment_method_mix_fields(self):
+        from apps.master_data.config.payment_method_mix import normalize_payment_method_mix
+
+        if (
+            self.payment_method_code is None
+            and self.payment_wire_percent is None
+            and self.payment_acceptance_percent is None
+        ):
+            return self
+        code, wire, acceptance = normalize_payment_method_mix(
+            self.payment_method_code,
+            self.payment_wire_percent,
+            self.payment_acceptance_percent,
+        )
+        self.payment_method_code = code
+        self.payment_wire_percent = wire
+        self.payment_acceptance_percent = acceptance
+        return self
 
 
 class SalesOrderResponse(SalesOrderBase):

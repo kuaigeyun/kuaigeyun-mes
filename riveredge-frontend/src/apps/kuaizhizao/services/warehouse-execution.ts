@@ -197,6 +197,8 @@ export type WorkOrderFinishedGoodsPullLine = {
   suggested_quantity?: number;
   pushed_quantity?: number;
   remaining_quantity?: number;
+  can_push?: boolean;
+  push_block_reason?: string;
 };
 
 export type ProductionReturnPullLine = {

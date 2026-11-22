@@ -153,7 +153,12 @@ class WarehouseWoOutsourcePullService:
             return {"data": [], "total": 0}
         fg_svc = FinishedGoodsReceiptService()
         quota_by_id = await fg_svc.batch_inbound_pull_quotas_for_work_orders(tenant_id, orders)
+        from apps.kuaizhizao.utils.finished_goods_inbound_pull_eligibility import (
+            batch_evaluate_fg_pull_readiness,
+        )
         from infra.services.business_config_service import BusinessConfigService
+
+        readiness_by_id = await batch_evaluate_fg_pull_readiness(tenant_id, orders)
 
         audit_required = await BusinessConfigService().check_audit_required(
             tenant_id, "work_order"
@@ -171,7 +176,9 @@ class WarehouseWoOutsourcePullService:
             planned = float(quota.get("planned") or wo.quantity or 0)
             received = float(quota.get("received") or 0)
             remaining = float(quota.get("pending") or 0)
-            selectable = can_push and remaining > 0
+            readiness = readiness_by_id.get(int(wo.id))
+            readiness_ok = bool(readiness.eligible) if readiness else True
+            selectable = can_push and remaining > 0 and readiness_ok
             if pullable_only and not selectable:
                 continue
             material = mat_by_id.get(int(wo.product_id or 0))
@@ -195,7 +202,10 @@ class WarehouseWoOutsourcePullService:
                 "material_name": material_name,
                 "material_spec": material_spec or None,
                 "unit": (getattr(material, "base_unit", None) or "个") if material else "个",
+                "can_push": selectable,
             }
+            if readiness and readiness.reason_code:
+                line["push_block_reason"] = readiness.reason_code
             lines.append(
                 _attach_pull_open_qty(
                     line,
@@ -229,8 +239,13 @@ class WarehouseWoOutsourcePullService:
             raise NotFoundError("工单不存在")
         fg_svc = FinishedGoodsReceiptService()
         created: List[Dict[str, Any]] = []
+        from apps.kuaizhizao.utils.finished_goods_inbound_pull_eligibility import (
+            assert_fg_inbound_pull_readiness,
+        )
+
         for wo in orders:
             assert_work_order_capability(wo, "push_finished_goods_receipt")
+            await assert_fg_inbound_pull_readiness(tenant_id, wo)
             if not wo.product_id:
                 raise ValidationError(f"工单 {wo.code} 未维护产品，无法入库")
             wh_id, wh_name = await _resolve_material_warehouse(
