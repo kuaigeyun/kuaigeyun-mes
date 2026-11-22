@@ -27,8 +27,14 @@ async def test_regenerate_uses_bulk_update_not_per_row_save():
     batch.id = 1
     lines = [MagicMock(id=i, line_no=i, test_time=None) for i in range(1, 4)]
 
-    line_qs = MagicMock()
-    line_qs.order_by = MagicMock(return_value=_Awaitable(lines))
+    def _line_filter_side_effect(**kwargs):
+        qs = MagicMock()
+        qs.count = AsyncMock(return_value=len(lines))
+        chunk = lines if not kwargs.get("line_no__gt") else []
+        inner = MagicMock()
+        inner.limit = MagicMock(return_value=_Awaitable(chunk))
+        qs.order_by = MagicMock(return_value=inner)
+        return qs
 
     exists_qs = MagicMock()
     exists_qs.exists = AsyncMock(return_value=False)
@@ -38,7 +44,7 @@ async def test_regenerate_uses_bulk_update_not_per_row_save():
     with (
         patch.object(svc.HaierIotFactoryCalendarDay, "filter", MagicMock(return_value=_Awaitable([]))),
         patch.object(svc, "resolve_batch_shift_windows", new_callable=AsyncMock) as shift_windows,
-        patch.object(svc.HaierIotUploadLine, "filter", MagicMock(return_value=line_qs)),
+        patch.object(svc.HaierIotUploadLine, "filter", side_effect=_line_filter_side_effect),
         patch.object(svc.HaierIotUploadLine, "bulk_update", line_bulk),
         patch.object(svc.HaierIotUploadLineTest, "filter", MagicMock(return_value=exists_qs)),
         patch.object(svc.HaierIotUploadLineTest, "bulk_update", AsyncMock()) as test_bulk,
