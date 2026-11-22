@@ -24,7 +24,7 @@ def _minimal_record(i: int) -> dict:
         "prodNo": "0020806022UG",
         "prodName": "排水泵",
         "lineCode": "F线",
-        "uniqueCode": f"http://s.i-oid.org/q?m=MA.{i}",
+        "uniqueCode": f"{i:010d}",
         "qrCode": f"http://s.i-oid.org/q?m=MA.{i}",
         "oem": "1",
         "otherProject": [

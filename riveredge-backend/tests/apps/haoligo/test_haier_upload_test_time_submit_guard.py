@@ -79,3 +79,5 @@ def test_build_content_records_accepts_on_or_before_submit():
     )
     assert len(records) == 1
     assert records[0]["otherProject"][0]["testTime"]
+    assert records[0]["uniqueCode"] == "1"
+    assert records[0]["qrCode"].startswith("http://s.i-oid.org/q?m=MA.1")

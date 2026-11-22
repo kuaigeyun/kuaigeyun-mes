@@ -2,10 +2,14 @@
 
 import pytest
 
-from apps.haoligo.services.haier_iot.oid_parser import format_haier_oid_query_url
+from apps.haoligo.services.haier_iot.oid_parser import (
+    format_haier_oid_query_url,
+    resolve_haier_upload_unique_serial,
+)
 
 CODE = "MA.156.320206.1008.25.20.12015.999000000000008.0000.000001.20261108.0000007582"
 URL = f"http://s.i-oid.org/q?m={CODE}"
+SERIAL = "0000007582"
 
 
 def test_format_from_ma_code():
@@ -19,3 +23,18 @@ def test_prefers_export_query_url():
 def test_rejects_empty_code():
     with pytest.raises(Exception):
         format_haier_oid_query_url(unique_code="")
+
+
+def test_upload_unique_serial_prefers_oid_column():
+    assert (
+        resolve_haier_upload_unique_serial(
+            serial_no="00000080001",
+            unique_code=URL,
+            qr_code=URL,
+        )
+        == "00000080001"
+    )
+
+
+def test_upload_unique_serial_from_ma_tail():
+    assert resolve_haier_upload_unique_serial(serial_no=None, unique_code=URL, qr_code=URL) == SERIAL
