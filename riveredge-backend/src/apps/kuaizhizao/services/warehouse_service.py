@@ -22623,8 +22623,8 @@ class OtherInboundService(AppBaseService[OtherInbound]):
             acting_user_id=updated_by,
         )
         async with in_transaction():
-            inbound = await self.get_other_inbound_by_id(tenant_id, inbound_id)
-            if inbound.status != "已入库":
+            inbound_obj = await OtherInbound.get_or_none(tenant_id=tenant_id, id=inbound_id)
+            if not inbound_obj or inbound_obj.status != "已入库":
                 raise BusinessLogicError("只有已入库状态的其他入库单才能撤回确认")
 
             # 校验并反转库存
@@ -22632,7 +22632,6 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                 from apps.kuaizhizao.services.inventory_service import InventoryService
                 
                 # 手动获取明细（模型定义中没有外键关系，只能用 filter）
-                inbound_obj = await OtherInbound.get(tenant_id=tenant_id, id=inbound_id)
                 wh_id = inbound_obj.warehouse_id if inbound_obj.warehouse_id else None
                 items = await OtherInboundItem.filter(tenant_id=tenant_id, inbound_id=inbound_id)
                 material_ids = list({int(it.material_id) for it in items if getattr(it, "material_id", None)})

@@ -2120,6 +2120,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 quantity=work_order_data.quantity,
                 production_mode=work_order_data.production_mode,
                 sales_order_id=work_order_data.sales_order_id,
+                sales_order_item_id=getattr(work_order_data, "sales_order_item_id", None),
                 sales_order_code=resolved_so_code,
                 sales_order_name=resolved_so_name,
                 warehouse_id=getattr(work_order_data, "warehouse_id", None),

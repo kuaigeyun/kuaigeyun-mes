@@ -39,6 +39,9 @@ class WorkOrderBase(BaseSchema):
 
     # MTO模式可选字段
     sales_order_id: Optional[int] = Field(None, description="销售订单ID（MTO模式）")
+    sales_order_item_id: Optional[int] = Field(
+        None, description="来源销售订单明细ID（MTO直推按行占用）"
+    )
     sales_order_code: Optional[str] = Field(None, description="销售订单编码")
     sales_order_name: Optional[str] = Field(None, description="销售订单名称")
 

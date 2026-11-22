@@ -5128,8 +5128,8 @@ class SalesOrderService:
         )
         from apps.master_data.models.material import Material
 
-        # 汇总待生成工单的物料：material_id -> {qty, material_code, material_name, delivery_date}
-        wo_pool: Dict[tuple[int, Optional[int]], Dict[str, Any]] = {}
+        # 汇总待生成工单：按销售明细行分桶，避免同料多行合并后已转量错位
+        wo_pool: Dict[tuple[int, Optional[int], int], Dict[str, Any]] = {}
 
         def _add_to_pool(
             material_id: int,
@@ -5141,11 +5141,17 @@ class SalesOrderService:
             work_center_name: Optional[str] = None,
             line_remarks: Optional[str] = None,
             *,
+            sales_order_item_id: Optional[int] = None,
             populate_bom_lines: bool = False,
         ):
             if qty <= 0:
                 return
-            key = (int(material_id), int(work_center_id) if work_center_id else None)
+            line_id = int(sales_order_item_id or 0)
+            key = (
+                int(material_id),
+                int(work_center_id) if work_center_id else None,
+                line_id,
+            )
             if key not in wo_pool:
                 wo_pool[key] = {
                     "material_id": material_id,
@@ -5155,6 +5161,7 @@ class SalesOrderService:
                     "earliest_delivery": delivery_date,
                     "work_center_id": int(work_center_id) if work_center_id else None,
                     "work_center_name": work_center_name or None,
+                    "sales_order_item_id": line_id if line_id > 0 else None,
                     "remarks": None,
                     "populate_bom_lines": bool(populate_bom_lines),
                 }
@@ -5288,6 +5295,7 @@ class SalesOrderService:
                                 delivery_date,
                                 selected_work_center_id,
                                 selected_work_center_name,
+                                sales_order_item_id=item_id,
                                 populate_bom_lines=True,
                             )
             else:
@@ -5302,6 +5310,7 @@ class SalesOrderService:
                         selected_work_center_id,
                         selected_work_center_name,
                         line_remarks=line_remarks,
+                        sales_order_item_id=item_id,
                         populate_bom_lines=expand_from_bom and bool(bom and bom.bom_code),
                     )
 
@@ -5343,6 +5352,7 @@ class SalesOrderService:
                 quantity=qty_dec,
                 production_mode="MTO",
                 sales_order_id=order.id,
+                sales_order_item_id=info.get("sales_order_item_id"),
                 sales_order_code=order.order_code,
                 sales_order_name=order.order_code,
                 customer_id=int(order.customer_id) if order.customer_id else None,

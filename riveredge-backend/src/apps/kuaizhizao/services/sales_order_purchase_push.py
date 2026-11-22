@@ -316,7 +316,7 @@ async def batch_pushed_work_order_qty_by_sales_order_item(
     """
     sales_order_item.id → 已下推工单主数量（排除已取消工单）。
 
-    工单表仅存 sales_order_id + product_id，多行同料合并工单时按行 id 顺序 FIFO 分摊占用。
+    优先认工单 ``sales_order_item_id``；历史工单无行指针时按物料池 FIFO 分摊（行 id 升序）。
     """
     if not items_by_order:
         return {}
@@ -324,40 +324,48 @@ async def batch_pushed_work_order_qty_by_sales_order_item(
     from apps.kuaizhizao.models.work_order import WorkOrder
 
     order_ids = [int(oid) for oid in items_by_order.keys() if oid]
-    wo_by_order_material: Dict[int, Dict[int, Decimal]] = {oid: {} for oid in order_ids}
+    occupied: Dict[int, Decimal] = {}
+    legacy_wo_by_order_material: Dict[int, Dict[int, Decimal]] = {oid: {} for oid in order_ids}
     if order_ids:
         rows = await WorkOrder.filter(
             tenant_id=tenant_id,
             sales_order_id__in=order_ids,
             deleted_at__isnull=True,
         ).exclude(status__in=["cancelled", "CANCELLED", "已取消"]).values_list(
-            "sales_order_id", "product_id", "quantity"
+            "sales_order_id", "sales_order_item_id", "product_id", "quantity"
         )
-        for so_id, product_id, qty in rows:
+        for so_id, so_item_id, product_id, qty in rows:
             oid = int(so_id or 0)
+            lid = int(so_item_id or 0)
             mid = int(product_id or 0)
-            if oid not in wo_by_order_material or mid <= 0:
+            q = Decimal(str(qty or 0))
+            if q <= 0 or oid not in legacy_wo_by_order_material:
                 continue
-            bucket = wo_by_order_material.setdefault(oid, {})
-            bucket[mid] = bucket.get(mid, Decimal("0")) + Decimal(str(qty or 0))
+            if lid > 0:
+                occupied[lid] = occupied.get(lid, Decimal("0")) + q
+            elif mid > 0:
+                bucket = legacy_wo_by_order_material.setdefault(oid, {})
+                bucket[mid] = bucket.get(mid, Decimal("0")) + q
 
-    occupied: Dict[int, Decimal] = {}
     for oid, order_items in items_by_order.items():
         order_id = int(oid)
-        wo_pool = dict(wo_by_order_material.get(order_id) or {})
+        wo_pool = dict(legacy_wo_by_order_material.get(order_id) or {})
         for it in sorted(order_items, key=lambda row: int(getattr(row, "id", 0) or 0)):
             lid = int(getattr(it, "id", 0) or 0)
+            if lid <= 0:
+                continue
+            if lid in occupied:
+                continue
             mid = int(getattr(it, "material_id", 0) or 0)
             line_qty = Decimal(str(getattr(it, "order_quantity", 0) or 0))
-            if lid <= 0 or line_qty <= 0:
+            if line_qty <= 0:
+                occupied[lid] = Decimal("0")
                 continue
             pool = wo_pool.get(mid, Decimal("0"))
             take = min(line_qty, pool) if pool > 0 else Decimal("0")
-            if take > 0:
-                occupied[lid] = take
+            occupied[lid] = take
+            if mid > 0 and take > 0:
                 wo_pool[mid] = pool - take
-            else:
-                occupied[lid] = Decimal("0")
     return occupied
 
 

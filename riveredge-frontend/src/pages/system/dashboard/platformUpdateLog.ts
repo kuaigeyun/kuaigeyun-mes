@@ -44,6 +44,30 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'other-inbound-confirm-kingdee-resolver-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-inbound-confirm-kingdee-resolver-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-inbound-confirm-kingdee-resolver-r01.description',
+  },
+  {
+    id: 'purchase-receipt-kingdee-resolver-import-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-resolver-import-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-resolver-import-r01.description',
+  },
+  {
+    id: 'sales-order-work-order-line-push-qty-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-work-order-line-push-qty-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-work-order-line-push-qty-r01.description',
+  },
+  {
     id: 'purchase-order-payment-mix-display-r01',
     date: '2026-11-23',
     type: 'improvement',

@@ -1341,7 +1341,7 @@ class DocumentPrintService:
             data=data,
         )
         if document_type in self._KINGDEE_PRINT_SOURCE_TYPES:
-            from apps.kuaiconnect.services.document_push.kingdee_push_bill_resolver import (
+            from apps.kuaizhizao.services.kingdee_push_bill_resolver import (
                 resolve_kingdee_push_bill_no,
             )
 

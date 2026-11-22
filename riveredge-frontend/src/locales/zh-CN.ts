@@ -2647,6 +2647,18 @@ export default {
     '电汇+承兑混合付款方式与比例下推',
   'pages.dashboard.updateLog.entries.payment-method-mix-wire-acceptance-r01.description':
     '客户默认付款方式支持电汇+银行承兑并维护比例；销售订单与销售出库可选组合付款并录入电汇/承兑占比，确认出库生成应收单时带入付款方式及比例。应付单表结构同步支持。需执行数据库迁移、重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.other-inbound-confirm-kingdee-resolver-r01.title':
+    '修复其他入库确认入库报错',
+  'pages.dashboard.updateLog.entries.other-inbound-confirm-kingdee-resolver-r01.description':
+    '金蝶外推单号解析迁入快制造核心包；确认入库后外推失败回滚不再因连接器模块缺失导致 500。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-resolver-import-r01.title':
+    '修复新建采购入库单报错',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-resolver-import-r01.description':
+    '金蝶外推单号解析迁入快制造核心包，保存采购入库单后取详情不再依赖未部署的连接器模块路径。',
+  'pages.dashboard.updateLog.entries.sales-order-work-order-line-push-qty-r01.title':
+    '修复销售订单同料多行已转工单数量错位',
+  'pages.dashboard.updateLog.entries.sales-order-work-order-line-push-qty-r01.description':
+    '工单记录来源销售订单明细行；取单与再次下推时按行展示已转工单数量，不再因同物料多行 FIFO 摊到错误行。',
   'pages.dashboard.updateLog.entries.purchase-order-payment-mix-display-r01.title':
     '采购订单组合付款比例可录入并展示',
   'pages.dashboard.updateLog.entries.purchase-order-payment-mix-display-r01.description':
