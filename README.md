@@ -183,7 +183,7 @@ cd kuaigeyun   # 或 kuaigeyun-mes，取决于 clone 目录名
 | 开发  | `http://<服务器IP>:8100` | `http://<服务器IP>:8200` |
 
 
-- 部署文档：[fast-deploy/README.md](fast-deploy/README.md)（含**开发预览**与**备份**警告）
+- 部署文档：[docs/部署指南.md](docs/部署指南.md)（完整版，含**开发预览**与**备份**警告）
 - 脚本速查：[fast-deploy/README.md](fast-deploy/README.md)
 
 ### 专业应用（可选）
@@ -222,7 +222,7 @@ cd kuaigeyun   # 或 kuaigeyun-mes，取决于 clone 目录名
 ## 📚 文档导航
 
 - [README](README.md)：产品定位、核心能力、插件与终端、快速启动、推荐配置
-- [fast-deploy/README.md](fast-deploy/README.md)：环境准备、发布流程、运维排查
+- [docs/部署指南.md](docs/部署指南.md)：环境准备、向导流程、日常运维与故障排查
 - [fast-deploy/README.md](fast-deploy/README.md)：部署脚本参数与速查
 - [fast-deploy/tools/workspace/README.md](fast-deploy/tools/workspace/README.md)：专业版/定制应用组装
 

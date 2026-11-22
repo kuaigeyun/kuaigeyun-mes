@@ -175,8 +175,10 @@ riveredge-panel/
 htmlcov/
 .tox/
 
-# ===== docs（本地文档库；Git 仅跟踪 Logo + 微信群二维码） =====
+# ===== docs（本地文档库；Git 跟踪对外部署说明 + 素材） =====
 docs/*
+!docs/部署指南.md
+!docs/单公网IP双机Caddy反向代理.md
 !docs/media/
 docs/media/*
 !docs/media/kuaige.png

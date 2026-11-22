@@ -1,6 +1,8 @@
 # fast-deploy 快速部署
 
-统一部署入口，支持 **Linux** 与 **Windows（Git Bash）**。完整部署说明见本文各节。
+统一部署入口，支持 **Linux** 与 **Windows（Git Bash）**。
+
+**完整部署说明**（向导、运维、故障排查、Windows/Linux 分章）：[`docs/部署指南.md`](../docs/部署指南.md)。下文为速查摘要。
 
 <div style="padding:12px 16px;margin:12px 0;background-color:#fffbe6;border:1px solid #ffe58f;border-left:4px solid #faad14;border-radius:4px;color:#614700;">
 <strong style="color:#d48806;">⚠️ 预览说明</strong><br/>
