@@ -5413,9 +5413,12 @@ const SalesOrdersPage: React.FC = () => {
                 const items = normalizeFormListItems<Record<string, unknown>>(
                   formRef.current?.getFieldValue('items'),
                 );
+                const cid = Number((c as { id?: number })?.id);
                 items.forEach((_, idx) => {
                   void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, idx, {
                     asOfField: 'order_date',
+                    trigger: 'partner',
+                    customerId: Number.isFinite(cid) && cid > 0 ? cid : undefined,
                   });
                 });
               }}

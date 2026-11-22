@@ -3172,6 +3172,44 @@ const PurchaseOrdersPage: React.FC = () => {
     hostResource: KUAIZHIZAO_DOC_HOST.purchaseOrder,
   });
 
+  const handoffRepriceOnceRef = useRef(false);
+  useEffect(() => {
+    if (!isCreatePage || handoffRepriceOnceRef.current) return;
+    const flow = new URLSearchParams(location.search || '').get('flow');
+    if (flow !== 'purchase_requisition' && flow !== 'purchase_inquiry') return;
+    const form = formRef.current;
+    if (!form || !createFormSeed) return;
+    const supplierId = Number(form.getFieldValue('supplier_id') ?? createFormSeed.supplier_id);
+    if (!Number.isFinite(supplierId) || supplierId <= 0) return;
+    const items = normalizeFormListItems<Record<string, unknown>>(form.getFieldValue('items'));
+    const lineNeedsWork = (line: Record<string, unknown>) => {
+      const mid = Number(line.material_id ?? line.materialId);
+      if (!Number.isFinite(mid) || mid <= 0) return false;
+      const up = Number(line.unit_price ?? line.unitPrice);
+      const needPrice = !(Number.isFinite(up) && up > 0);
+      const code = String(line.partner_material_code ?? line.partnerMaterialCode ?? '').trim();
+      const name = String(line.partner_material_name ?? line.partnerMaterialName ?? '').trim();
+      const needPartner = !code || !name;
+      return needPrice || needPartner;
+    };
+    if (!items.some(lineNeedsWork)) return;
+    handoffRepriceOnceRef.current = true;
+    void (async () => {
+      const fallbackTaxRate = resolveSupplierDefaultTaxRatePercent(
+        (supplierList.find((x) => Number(x.id) === supplierId) as Record<string, unknown> | undefined) ?? null,
+      );
+      for (let index = 0; index < items.length; index += 1) {
+        if (!lineNeedsWork(items[index])) continue;
+        await repriceUnlockedPurchaseDocumentLineIfNeeded(form, index, {
+          asOfField: 'order_date',
+          trigger: 'partner',
+          supplierId,
+          fallbackTaxRate,
+        });
+      }
+    })();
+  }, [isCreatePage, createFormSeed, location.search, supplierList]);
+
   const handleEdit = (record: PurchaseOrder) => {
     if (!record.id) return;
     setDetailDrawerVisible(false);
@@ -4034,6 +4072,9 @@ const PurchaseOrdersPage: React.FC = () => {
           material_code: it.material_code || '',
           material_name: it.material_name || '',
           material_spec: it.material_spec || null,
+          material_model: it.material_model || null,
+          partner_material_code: it.partner_material_code || null,
+          partner_material_name: it.partner_material_name || null,
           ordered_quantity: qty,
           unit: it.unit || '件',
           ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
@@ -4479,6 +4520,7 @@ const PurchaseOrdersPage: React.FC = () => {
                 lineItems.forEach((_, idx) => {
                   void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, idx, {
                     asOfField: 'order_date',
+                    trigger: 'partner',
                     supplierId: Number.isFinite(sid) && sid > 0 ? sid : undefined,
                     fallbackTaxRate: taxRate,
                   });

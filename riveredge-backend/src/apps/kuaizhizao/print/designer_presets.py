@@ -1032,10 +1032,7 @@ def build_sales_contract_general_schema() -> dict[str, Any]:
 
 
 def build_designer_schema(layout: DocumentLayout) -> dict[str, Any]:
-    columns = (
-        [] if layout.document_type == "payment_application"
-        else layout.table_columns or _TABLE_COLUMNS.get(layout.document_type, [])
-    )
+    columns = layout.table_columns or _TABLE_COLUMNS.get(layout.document_type, [])
     qrcode_key = (
         qrcode_field_for_document_type(layout.document_type)
         if layout.document_type in MOBILE_INTERACTIVE_DOCUMENT_TYPES
@@ -1066,11 +1063,7 @@ def build_designer_schema(layout: DocumentLayout) -> dict[str, Any]:
                 },
             )
         )
-    if (
-        layout.document_type != "payment_application"
-        and layout.secondary_table_collection
-        and layout.secondary_table_columns
-    ):
+    if layout.secondary_table_collection and layout.secondary_table_columns:
         blocks.extend(
             [
                 _section_title(layout.secondary_table_title or "明细"),

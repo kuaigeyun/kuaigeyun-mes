@@ -1138,6 +1138,43 @@ def _payment_application_builtin_preset() -> dict | None:
     return None
 
 
+def patch_payment_application_print_line_items(schema: dict) -> bool:
+    """付款申请可视化模板补申请明细表（幂等）。"""
+    from apps.kuaizhizao.print.designer_presets import (
+        _TABLE_COLUMNS,
+        _detail_table,
+        _section_title,
+    )
+
+    blocks = schema.get("blocks")
+    if not isinstance(blocks, list):
+        return False
+    for block in blocks:
+        if (
+            isinstance(block, dict)
+            and block.get("type") == "detail_table"
+            and str(block.get("collection") or "") == "items"
+        ):
+            return False
+
+    insert_at: int | None = None
+    for i, block in enumerate(blocks):
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "columns" and i > 0:
+            insert_at = i + 1
+            break
+    if insert_at is None:
+        insert_at = min(3, len(blocks))
+
+    blocks.insert(insert_at, _section_title("申请明细"))
+    blocks.insert(
+        insert_at + 1,
+        _detail_table("items", _TABLE_COLUMNS["payment_application"]),
+    )
+    return True
+
+
 def patch_payment_application_print_po_detail(schema: dict) -> bool:
     """付款申请可视化模板补采购订单明细表与合计行（幂等）。"""
     from apps.kuaizhizao.print.designer_presets import (
@@ -1217,36 +1254,6 @@ def patch_payment_application_print_po_detail(schema: dict) -> bool:
     return True if to_insert else changed
 
 
-def remove_payment_application_print_details(schema: dict) -> bool:
-    """付款申请打印仅保留表头、金额、事由、备注和签字。"""
-    changed = False
-
-    def walk(blocks: object) -> None:
-        nonlocal changed
-        if not isinstance(blocks, list):
-            return
-        retained = []
-        for block in blocks:
-            if not isinstance(block, dict):
-                retained.append(block)
-                continue
-            if block.get("type") == "detail_table" or (
-                block.get("type") == "text"
-                and str(block.get("content") or "").strip() in {"明细", "申请明细", "采购订单明细"}
-            ):
-                changed = True
-                continue
-            walk(block.get("blocks"))
-            for col in block.get("cols") or []:
-                if isinstance(col, dict):
-                    walk(col.get("blocks"))
-            retained.append(block)
-        blocks[:] = retained
-
-    walk(schema.get("blocks"))
-    return changed
-
-
 def _payment_application_template_needs_visual_preset(
     config_raw: dict,
     content: str,
@@ -1318,9 +1325,10 @@ async def upgrade_payment_application_print_template(tenant_id: int) -> int:
             continue
         schema_copy = copy.deepcopy(schema)
         layout_changed = patch_document_header_site_name_layout(schema_copy)
-        detail_changed = remove_payment_application_print_details(schema_copy)
+        line_changed = patch_payment_application_print_line_items(schema_copy)
+        po_changed = patch_payment_application_print_po_detail(schema_copy)
         dept_changed = patch_payment_application_print_department_field(schema_copy)
-        if not layout_changed and not detail_changed and not dept_changed:
+        if not layout_changed and not line_changed and not po_changed and not dept_changed:
             continue
         try:
             tpl.content = recompile_designer_schema(schema_copy)

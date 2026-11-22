@@ -44,6 +44,38 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-requisition-pull-qty-group-restore-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-pull-qty-group-restore-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-pull-qty-group-restore-r01.description',
+  },
+  {
+    id: 'partner-material-line-snapshot-r03',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-material-line-snapshot-r03.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-material-line-snapshot-r03.description',
+  },
+  {
+    id: 'purchase-requisition-handoff-model-price-r02',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-handoff-model-price-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-handoff-model-price-r02.description',
+  },
+  {
+    id: 'payment-application-print-details-restore-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-print-details-restore-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-print-details-restore-r01.description',
+  },
+  {
     id: 'other-inbound-confirm-kingdee-resolver-r01',
     date: '2026-11-23',
     type: 'fix',

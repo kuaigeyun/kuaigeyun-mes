@@ -1919,14 +1919,22 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             entered = item.suggested_unit_price
             price_type = DEFAULT_PURCHASE_PRICE_TYPE
         else:
-            entered = await self._resolve_purchase_order_unit_price_async(
+            exclusive = await self._resolve_purchase_order_unit_price_async(
                 tenant_id,
                 item,
                 material_by_id,
                 supplier_id,
                 price_override=None,
             )
-            price_type = "tax_exclusive"
+            price_type = DEFAULT_PURCHASE_PRICE_TYPE
+            if (
+                price_type == DEFAULT_PURCHASE_PRICE_TYPE
+                and exclusive > 0
+            ):
+                entered = exclusive * (Decimal("1") + tax_pct / Decimal("100"))
+            else:
+                entered = exclusive
+                price_type = "tax_exclusive"
 
         if qty <= 0 or Decimal(str(entered or 0)) <= 0:
             return _RequisitionPushLinePricing(
@@ -2396,9 +2404,22 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         from apps.kuaizhizao.utils.pull_open_line_quantity import (
             build_partial_push_qty_triplet,
             enrich_pull_line_from_source_item,
+            requisition_pull_display_group_key,
+            resolve_requisition_material_aux_triplet,
         )
 
-        # 取单列表与采购申请明细行一一对应；同物料多行各自独立展示数量与预交日。
+        # 分批转单会拆行：占用挂在已转行、剩余在新行。展示三元组按同申请展示组汇总。
+        items_by_display_group: Dict[Tuple[int, int, str, str], List] = {}
+        for it in items:
+            gkey = requisition_pull_display_group_key(
+                it.requisition_id,
+                it.material_id,
+                required_date=it.required_date,
+                notes=it.notes,
+                fallback_item_id=int(it.id or 0) or None,
+            )
+            items_by_display_group.setdefault(gkey, []).append(it)
+
         occupied_primary_map = occupied_po if target == "purchase_order" else occupied_inquiry
         occupied_aux_map = (
             occupied_po_aux if target == "purchase_order" else occupied_inquiry_aux
@@ -2421,17 +2442,61 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 continue
             item_id = int(item.id) if item.id is not None else 0
 
+            line_fully = False
+            group_key = requisition_pull_display_group_key(
+                item.requisition_id,
+                item.material_id,
+                required_date=item.required_date,
+                notes=item.notes,
+                fallback_item_id=item_id or None,
+            )
+            group_items = items_by_display_group.get(group_key, [item])
+            group_occ_by_item = {
+                int(i.id): occupied_primary_map.get(int(i.id), Decimal("0"))
+                for i in group_items
+                if i.id is not None
+            }
+            group_occ_aux_by_item = {
+                int(i.id): occupied_aux_map.get(int(i.id), Decimal("0"))
+                for i in group_items
+                if i.id is not None
+            }
+            group_suggested = float(
+                sum(Decimal(str(i.quantity or 0)) for i in group_items)
+            )
+            group_occupied = float(
+                sum(Decimal(str(v or 0)) for v in group_occ_by_item.values())
+            )
+            qty_s, pushed, remaining = build_partial_push_qty_triplet(
+                group_suggested, group_occupied, line_fully_pushed=line_fully
+            )
+            (
+                group_aux_sug,
+                _group_aux_pushed,
+                _group_aux_rem,
+                group_aux_unit,
+            ) = resolve_requisition_material_aux_triplet(
+                group_items=group_items,
+                occupied_aux_by_item_id=group_occ_aux_by_item,
+                line_fully_pushed=line_fully,
+            )
+            group_occ_aux_sum = float(
+                sum(Decimal(str(v or 0)) for v in group_occ_aux_by_item.values())
+            )
+
             line_occ = float(occupied_primary_map.get(item_id, Decimal("0")))
             line_remaining = max(0.0, qty - line_occ)
-            line_fully = line_remaining <= 0
-            qty_s, pushed, remaining = build_partial_push_qty_triplet(
-                qty, line_occ, line_fully_pushed=line_fully
+            is_open_carrier = line_remaining > 0
+            group_ids = [int(i.id) for i in group_items if i.id is not None]
+            is_closed_group_rep = (
+                (not is_open_carrier)
+                and remaining <= 0
+                and bool(group_ids)
+                and item_id == max(group_ids)
             )
-            line_occ_aux = float(occupied_aux_map.get(item_id, Decimal("0")))
-
-            if pullable_only and line_remaining <= 0:
+            if pullable_only and not is_open_carrier:
                 continue
-            if not pullable_only and line_remaining <= 0 and pushed <= 0:
+            if not pullable_only and not is_open_carrier and not is_closed_group_rep:
                 continue
             material_code = str(item.material_code or "").strip()
             material_name = str(item.material_name or "").strip()
@@ -2503,9 +2568,12 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 suggested_primary=qty_s,
                 pushed_primary=pushed,
                 remaining_primary=remaining,
-                occupied_aux_pushed=line_occ_aux,
+                occupied_aux_pushed=group_occ_aux_sum,
                 line_fully_pushed=line_fully,
+                suggested_aux_override=group_aux_sug,
+                aux_unit_override=group_aux_unit,
             )
+            row["can_push"] = can_push and is_open_carrier
             lines.append(row)
 
         # 单据日期倒序（最新在前），同日按申请/行 id 倒序
@@ -2576,14 +2644,16 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         ).all()
         from apps.kuaizhizao.utils.pull_open_line_quantity import (
             dual_quantity_for_open_requisition_push,
-            requisition_material_group_key,
+            requisition_pull_display_group_key,
         )
 
-        items_by_group: Dict[Tuple[int, int], List[PurchaseRequisitionItem]] = {}
+        items_by_group: Dict[Tuple[int, int, str, str], List[PurchaseRequisitionItem]] = {}
         for it in all_req_items:
-            gkey = requisition_material_group_key(
+            gkey = requisition_pull_display_group_key(
                 it.requisition_id,
                 it.material_id,
+                required_date=it.required_date,
+                notes=it.notes,
                 fallback_item_id=int(it.id or 0) or None,
             )
             items_by_group.setdefault(gkey, []).append(it)
@@ -2684,18 +2754,23 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 if price_override is not None:
                     price_override = Decimal(str(price_override))
             line_supplier_id = self._resolve_line_supplier_id(item, data)
+            pricing_supplier_id = line_supplier_id
+            if not pricing_supplier_id and supplier_id > 0:
+                pricing_supplier_id = int(supplier_id)
             line_pricing = await self._build_requisition_push_line_pricing(
                 tenant_id,
                 item=item,
                 material_by_id=material_by_id,
-                supplier_id=line_supplier_id,
+                supplier_id=pricing_supplier_id,
                 quantity=qty,
                 price_override=price_override,
             )
             conversions.append((item, qty))
-            group_key = requisition_material_group_key(
+            group_key = requisition_pull_display_group_key(
                 item.requisition_id,
                 item.material_id,
+                required_date=item.required_date,
+                notes=item.notes,
                 fallback_item_id=item_id or None,
             )
             group_items = items_by_group.get(group_key, [item])
@@ -2739,6 +2814,19 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
 
         if not po_items:
             raise BusinessLogicError("所选明细的本次下推数量均为 0，无法生成采购订单")
+
+        if supplier_id > 0:
+            from apps.kuaizhizao.utils.document_line_material_snapshot import (
+                enrich_line_dicts_with_partner_snapshots,
+            )
+
+            enriched_rows = await enrich_line_dicts_with_partner_snapshots(
+                tenant_id,
+                partner_type="supplier",
+                partner_id=int(supplier_id),
+                lines=[row.model_dump() for row in po_items],
+            )
+            po_items = [PurchaseOrderItemCreate(**row) for row in enriched_rows]
 
         delivery_date = max(po_line_required_dates, default=today)
         po_create = PurchaseOrderCreate(

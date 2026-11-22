@@ -2647,6 +2647,23 @@ export default {
     '电汇+承兑混合付款方式与比例下推',
   'pages.dashboard.updateLog.entries.payment-method-mix-wire-acceptance-r01.description':
     '客户默认付款方式支持电汇+银行承兑并维护比例；销售订单与销售出库可选组合付款并录入电汇/承兑占比，确认出库生成应收单时带入付款方式及比例。应付单表结构同步支持。需执行数据库迁移、重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-pull-qty-group-restore-r01.title':
+    '恢复采购申请二次转单取单数量汇总',
+  'pages.dashboard.updateLog.entries.purchase-requisition-pull-qty-group-restore-r01.description':
+    '回滚开口行与物理拆分行 1:1 展示；按物料交期行备注汇总申请/已转/可取；详情合并拆行展示逻辑申请行。',
+  'app.kuaizhizao.purchaseRequisition.col.partialConverted': '部分',
+  'pages.dashboard.updateLog.entries.partner-material-line-snapshot-r03.title':
+    '单据明细按客商编号映射回填伙伴料号',
+  'pages.dashboard.updateLog.entries.partner-material-line-snapshot-r03.description':
+    '采购/销售来源行单价已锁定时仍可回补供应商或客户料号品名；转单打开页与切换客商时按物料编号映射写入明细。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-handoff-model-price-r02.title':
+    '采购申请转订单补全型号与供应商价本取价',
+  'pages.dashboard.updateLog.entries.purchase-requisition-handoff-model-price-r02.description':
+    '转单规划按表头供应商取价本并补全型号快照；新建页单价为 0 时按供应商重算；保存时带上型号与供应商品号。',
+  'pages.dashboard.updateLog.entries.payment-application-print-details-restore-r01.title':
+    '修复付款申请打印丢失申请明细',
+  'pages.dashboard.updateLog.entries.payment-application-print-details-restore-r01.description':
+    '纠正自动升级误删申请明细与采购订单明细的问题，预置模板重新补全两张明细表；存量租户可运行运维脚本恢复。',
   'pages.dashboard.updateLog.entries.other-inbound-confirm-kingdee-resolver-r01.title':
     '修复其他入库确认入库报错',
   'pages.dashboard.updateLog.entries.other-inbound-confirm-kingdee-resolver-r01.description':

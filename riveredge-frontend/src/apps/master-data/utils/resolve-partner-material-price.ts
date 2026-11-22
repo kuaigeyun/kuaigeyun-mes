@@ -1225,6 +1225,82 @@ export async function applyPurchaseDocumentLineMaterialPricing(
 
 export type PurchaseLineRepriceTrigger = 'material' | 'quantity' | 'partner' | 'asOf';
 
+/**
+ * 按客商编号映射回填行上客户/供应商料号、品名（不改动单价）。
+ */
+export async function refreshPartnerMaterialLineSnapshot(
+  form: FormWithLineItems | null | undefined,
+  index: number,
+  options: {
+    side: 'purchase' | 'sales';
+    partnerId?: number;
+    asOfField?: string;
+    materialList?: Array<Material | Record<string, unknown>>;
+    material?: Material | Record<string, unknown>;
+    /** true：换客商时强制按新客商重取映射 */
+    overwrite?: boolean;
+  },
+): Promise<void> {
+  if (!form) return;
+  const items = normalizeFormListItems<Record<string, unknown>>(form.getFieldValue('items'));
+  const line = items[index];
+  if (!line) return;
+  const materialId = Number(line.material_id ?? line.materialId);
+  if (!Number.isFinite(materialId) || materialId <= 0) return;
+
+  const existingCode = String(line.partner_material_code ?? line.partnerMaterialCode ?? '').trim();
+  const existingName = String(line.partner_material_name ?? line.partnerMaterialName ?? '').trim();
+  if (!options.overwrite && existingCode && existingName) return;
+
+  const headerPartnerId =
+    options.side === 'purchase'
+      ? Number(form.getFieldValue('supplier_id'))
+      : Number(form.getFieldValue('customer_id'));
+  const linePartnerId = Number(
+    options.side === 'purchase' ? line.supplier_id ?? line.supplierId : line.customer_id ?? line.customerId,
+  );
+  const partnerId =
+    options.partnerId != null && Number.isFinite(options.partnerId) && options.partnerId > 0
+      ? Number(options.partnerId)
+      : Number.isFinite(linePartnerId) && linePartnerId > 0
+        ? linePartnerId
+        : Number.isFinite(headerPartnerId) && headerPartnerId > 0
+          ? headerPartnerId
+          : undefined;
+  if (!partnerId) return;
+
+  const asOfField = options.asOfField ?? 'order_date';
+  const asOfRaw =
+    form.getFieldValue(asOfField) ??
+    form.getFieldValue('requisition_date') ??
+    form.getFieldValue('order_date');
+  const qtyRaw =
+    line.ordered_quantity ??
+    line.orderedQuantity ??
+    line.quantity ??
+    line.required_quantity ??
+    line.requiredQuantity;
+  const qty = Number(qtyRaw);
+
+  const { resolvePartnerMaterialLinePrice } = await import('../services/partner-price-book');
+  const unified = await resolvePartnerMaterialLinePrice({
+    side: options.side,
+    partnerId,
+    materialId,
+    quantity: Number.isFinite(qty) && qty > 0 ? qty : undefined,
+    asOf: formatAsOf(asOfRaw as string | dayjs.Dayjs),
+  });
+  const partner = pickPartnerMaterialSnapshotFields(unified);
+  if (!partner.partner_material_code && !partner.partner_material_name) return;
+
+  if (options.overwrite || !existingCode) {
+    form.setFieldValue?.(['items', index, 'partner_material_code'], partner.partner_material_code);
+  }
+  if (options.overwrite || !existingName) {
+    form.setFieldValue?.(['items', index, 'partner_material_name'], partner.partner_material_name);
+  }
+}
+
 /** 未锁定来源行：按当前数量重算采购单价 */
 export async function repriceUnlockedPurchaseDocumentLineIfNeeded(
   form: FormWithLineItems | null | undefined,
@@ -1244,7 +1320,21 @@ export async function repriceUnlockedPurchaseDocumentLineIfNeeded(
   if (!form) return;
   const items = normalizeFormListItems<Record<string, unknown>>(form.getFieldValue('items'));
   const line = items[index];
-  if (!line || isDocumentLineUnitPriceLocked(line)) return;
+  if (!line) return;
+  if (isDocumentLineUnitPriceLocked(line)) {
+    const lockedPrice = Number(line.unit_price ?? line.suggested_unit_price);
+    if (Number.isFinite(lockedPrice) && lockedPrice > 0) {
+      await refreshPartnerMaterialLineSnapshot(form, index, {
+        side: 'purchase',
+        partnerId: options?.supplierId,
+        asOfField: options?.asOfField,
+        materialList: options?.materialList,
+        material: options?.material,
+        overwrite: options?.trigger === 'partner',
+      });
+    }
+    return;
+  }
 
   const materialId = Number(line.material_id ?? line.materialId);
   if (!Number.isFinite(materialId) || materialId <= 0) return;
@@ -1306,8 +1396,21 @@ export async function repriceUnlockedSalesDocumentLineIfNeeded(
   if (!form) return;
   const items = normalizeFormListItems<Record<string, unknown>>(form.getFieldValue('items'));
   const line = items[index];
-  if (!line || isDocumentLineUnitPriceLocked(line)) return;
-  if (line.pricing_snapshot != null) return;
+  if (!line) return;
+  if (isDocumentLineUnitPriceLocked(line) || line.pricing_snapshot != null) {
+    const lockedPrice = Number(line.unit_price);
+    if (Number.isFinite(lockedPrice) && lockedPrice > 0) {
+      await refreshPartnerMaterialLineSnapshot(form, index, {
+        side: 'sales',
+        partnerId: options?.customerId,
+        asOfField: options?.asOfField,
+        materialList: options?.materialList,
+        material: options?.material,
+        overwrite: options?.trigger === 'partner',
+      });
+    }
+    return;
+  }
 
   const materialId = Number(line.material_id ?? line.materialId);
   if (!Number.isFinite(materialId) || materialId <= 0) return;
