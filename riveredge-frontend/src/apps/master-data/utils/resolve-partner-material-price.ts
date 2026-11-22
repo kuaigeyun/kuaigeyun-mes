@@ -25,6 +25,32 @@ type FormWithLineItems = {
   setFieldValue?: (name: string | (string | number)[], value: unknown) => void;
 };
 
+/** Form.List 行内快照字段：getFieldValue('items') 常缺嵌套 setFieldValue 写入项，禁止用 setFieldsValue({ items }) 冲掉 */
+const DOCUMENT_LINE_SNAPSHOT_FIELDS = [
+  'material_code',
+  'material_name',
+  'material_spec',
+  'material_model',
+  'partner_material_code',
+  'partner_material_name',
+] as const;
+
+function mergeFormListLineFromFieldStore(
+  form: FormWithLineItems,
+  listName: string,
+  index: number,
+  row: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged = { ...row };
+  for (const field of DOCUMENT_LINE_SNAPSHOT_FIELDS) {
+    const stored = form.getFieldValue([listName, index, field]);
+    if (stored !== undefined) {
+      merged[field] = stored;
+    }
+  }
+  return merged;
+}
+
 function readMaterialTextField(obj: Record<string, unknown>, key: string): string {
   const camel = obj[key];
   if (camel != null && String(camel).trim()) return String(camel).trim();
@@ -846,6 +872,7 @@ export async function applySalesDocumentLineMaterialPricing(
   const priceOnly = options?.priceOnly === true;
   const items = [...normalizeFormListItems<Record<string, unknown>>(form.getFieldValue('items'))];
   if (!items[index]) return;
+  items[index] = mergeFormListLineFromFieldStore(form, 'items', index, items[index] as Record<string, unknown>);
   const existingPrice = Number(items[index]?.unit_price);
   // 改数量重算：价本未命中时保留行上已有单价/税率，避免下推打开页把来源价冲成 0
   if (priceOnly && !(up > 0)) {
@@ -867,9 +894,7 @@ export async function applySalesDocumentLineMaterialPricing(
   ) {
     up = existingPrice;
   }
-  const customerIdNum = customerId != null && customerId !== '' ? Number(customerId) : NaN;
-  const refreshPartnerSnapshot =
-    !priceOnly || (Number.isFinite(customerIdNum) && customerIdNum > 0);
+  const refreshPartnerSnapshot = !priceOnly;
   let nextRow: Record<string, unknown> = {
     ...items[index],
     unit_price: up,
@@ -889,7 +914,7 @@ export async function applySalesDocumentLineMaterialPricing(
     nextRow.partner_material_name = partnerSnapshot.partner_material_name;
   }
   // setFieldsValue 不走 onValuesChange；销售行金额以 item_amount 为展示真源，须同步 qty×单价
-  nextRow.item_amount = recalcDocumentStoredLineAmount(
+  const itemAmount = recalcDocumentStoredLineAmount(
     {
       qty: readDocumentLineQuantityForStoredAmount(nextRow),
       unit_price: up,
@@ -898,13 +923,11 @@ export async function applySalesDocumentLineMaterialPricing(
     },
     pt,
   );
-  items[index] = nextRow;
-  form.setFieldsValue({ items });
-  // 嵌套字段显式写入，避免 Form.List 行内 InputNumber 与 store 不同步
+  // 禁止 setFieldsValue({ items })：会冲掉仅经 setFieldValue 写入的规格/型号等快照列
   form.setFieldValue?.(['items', index, 'unit_price'], up);
   form.setFieldValue?.(['items', index, 'tax_rate'], taxRate);
   form.setFieldValue?.(['items', index, 'pricing_snapshot'], snapshot ?? null);
-  form.setFieldValue?.(['items', index, 'item_amount'], nextRow.item_amount);
+  form.setFieldValue?.(['items', index, 'item_amount'], itemAmount);
   if (!priceOnly) {
     form.setFieldValue?.(['items', index, 'material_spec'], materialSpec);
     form.setFieldValue?.(['items', index, 'material_model'], materialModel);
@@ -1133,6 +1156,7 @@ export async function applyPurchaseDocumentLineMaterialPricing(
   const pt = String(form.getFieldValue('price_type') ?? 'tax_inclusive');
   const items = [...normalizeFormListItems<Record<string, unknown>>(form.getFieldValue('items'))];
   if (!items[index]) return;
+  items[index] = mergeFormListLineFromFieldStore(form, 'items', index, items[index] as Record<string, unknown>);
   const lineSupplier = Number(items[index]?.supplier_id);
   const headerSupplier = Number(form.getFieldValue('supplier_id'));
   const supplierId =
@@ -1184,26 +1208,7 @@ export async function applyPurchaseDocumentLineMaterialPricing(
   }
   /** 改数量重算与销售一致：只动价税，不冲行规格/型号/伙伴料号快照 */
   const priceOnly = options?.preserveUnitPriceWhenUnresolved === true;
-  const refreshPartnerSnapshot =
-    !priceOnly ||
-    (supplierId != null && supplierId > 0);
-  const nextRow: Record<string, unknown> = {
-    ...items[index],
-    [unitPriceField]: up,
-  };
-  if (!priceOnly) {
-    nextRow.material_spec = materialSpec;
-    nextRow.material_model = materialModel;
-  }
-  if (refreshPartnerSnapshot) {
-    nextRow.partner_material_code = partnerSnapshot.partner_material_code;
-    nextRow.partner_material_name = partnerSnapshot.partner_material_name;
-  }
-  if (includeTaxRate) {
-    nextRow.tax_rate = taxRate;
-  }
-  items[index] = nextRow;
-  form.setFieldsValue({ items });
+  const refreshPartnerSnapshot = !priceOnly;
   form.setFieldValue?.(['items', index, unitPriceField], up);
   if (!priceOnly) {
     form.setFieldValue?.(['items', index, 'material_spec'], materialSpec);

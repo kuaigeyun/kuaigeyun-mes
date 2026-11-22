@@ -783,11 +783,15 @@ const PurchaseRequisitionsPage: React.FC = () => {
           : dayjs();
       const priced = await resolvePurchaseDocumentMaterialLinesPricing(selected, { asOf });
       const defaultDate = resolveHeaderRequiredDateDefault();
-      const queue = priced.map(({ material: m, unitPrice }) => ({
+      const queue = priced.map(
+        ({ material: m, unitPrice, material_spec, material_model, partner_material_code, partner_material_name }) => ({
         material_id: (m as Material).id,
         material_code: (m as Material).mainCode ?? (m as Material).code ?? '',
         material_name: (m as Material).name ?? '',
-        material_spec: (m as Material).specification ?? '',
+        material_spec: material_spec ?? (m as Material).specification ?? '',
+        material_model: material_model ?? '',
+        partner_material_code: partner_material_code ?? '',
+        partner_material_name: partner_material_name ?? '',
         unit: resolveMaterialScenarioUnit(m as Material, 'purchase'),
         quantity: 1,
         suggested_unit_price: unitPrice,
@@ -795,7 +799,8 @@ const PurchaseRequisitionsPage: React.FC = () => {
         demand_computation_item_id: undefined,
         supplier_id: resolveDefaultSupplierIdFromMaterial(m as Material),
         notes: undefined,
-      }));
+      }),
+      );
       const items = [...normalizeFormListItems<any>(createFormRef.current?.getFieldValue('items'))].map(
         (row: any) => ({ ...row }),
       );
@@ -910,6 +915,9 @@ const PurchaseRequisitionsPage: React.FC = () => {
                   material_code: it.material_code ?? '',
                   material_name: it.material_name ?? '',
                   material_spec: it.material_spec ?? '',
+                  material_model: it.material_model ?? '',
+                  partner_material_code: it.partner_material_code ?? '',
+                  partner_material_name: it.partner_material_name ?? '',
                   unit: it.unit ?? '件',
                   quantity: Number(it.quantity ?? 1),
                   aux_quantity:
@@ -1708,6 +1716,9 @@ const PurchaseRequisitionsPage: React.FC = () => {
       material_code?: string;
       material_name?: string;
       material_spec?: string;
+      material_model?: string;
+      partner_material_code?: string;
+      partner_material_name?: string;
       unit?: string;
       quantity?: number;
       suggested_unit_price?: number;
@@ -1742,6 +1753,18 @@ const PurchaseRequisitionsPage: React.FC = () => {
         material_code: i.material_code || '',
         material_name: i.material_name || '',
         material_spec: i.material_spec,
+        material_model:
+          typeof i.material_model === 'string' && i.material_model.trim()
+            ? i.material_model.trim()
+            : undefined,
+        partner_material_code:
+          typeof i.partner_material_code === 'string' && i.partner_material_code.trim()
+            ? i.partner_material_code.trim()
+            : undefined,
+        partner_material_name:
+          typeof i.partner_material_name === 'string' && i.partner_material_name.trim()
+            ? i.partner_material_name.trim()
+            : undefined,
         unit: i.unit || '件',
         ...dualQty,
         quantity: Number(i.quantity) || 0,
@@ -3225,7 +3248,13 @@ const PurchaseRequisitionsPage: React.FC = () => {
                                   />
                                 </div>
                               </div>
-                              <AntForm.Item name={[index, 'demand_computation_item_id']} hidden>
+                              <AntForm.Item name={[index, 'demand_computation_item_id']} hidden preserve>
+                                <Input type="hidden" />
+                              </AntForm.Item>
+                              <AntForm.Item name={[index, 'material_code']} hidden preserve>
+                                <Input type="hidden" />
+                              </AntForm.Item>
+                              <AntForm.Item name={[index, 'material_name']} hidden preserve>
                                 <Input type="hidden" />
                               </AntForm.Item>
                             </>

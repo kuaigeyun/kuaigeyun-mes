@@ -44,8 +44,12 @@ from apps.kuaizhizao.utils.material_dual_quantity_utils import (
     document_line_dual_quantity_write_kwargs,
 )
 from apps.kuaizhizao.utils.document_line_material_snapshot import (
+    apply_snapshot_to_line_dict,
+    enrich_line_dicts_with_partner_snapshots,
     overwrite_line_spec_model_from_material,
     partner_snapshot_fields_from_source_line,
+    resolve_line_material_snapshots,
+    snapshot_kwargs_for_orm,
 )
 from apps.kuaizhizao.utils.material_source_helper import (
     SOURCE_TYPE_BUY,
@@ -77,6 +81,77 @@ def _resolve_requisition_line_supplier_id(
         return int(explicit_supplier_id)
     resolved = resolve_default_supplier_id_from_material(material)
     return int(resolved) if resolved else None
+
+
+async def _enrich_requisition_item_row_snapshots(
+    tenant_id: int,
+    row: Dict[str, Any],
+    supplier_id: Optional[int],
+) -> Dict[str, Any]:
+    """写路径：按行建议供应商补型号与供应商品号/品名快照（与采购订单写路径一致）。"""
+    enriched = await enrich_line_dicts_with_partner_snapshots(
+        tenant_id,
+        partner_type="supplier",
+        partner_id=int(supplier_id or 0) or None,
+        lines=[dict(row)],
+    )
+    line = enriched[0]
+    out = snapshot_kwargs_for_orm(line)
+    spec = line.get("material_spec")
+    if spec is not None and str(spec).strip():
+        out["material_spec"] = str(spec).strip()[:200]
+    return out
+
+
+def _requisition_line_needs_partner_snapshot_heal(item: PurchaseRequisitionItem) -> bool:
+    return (
+        not str(getattr(item, "material_model", None) or "").strip()
+        or not str(getattr(item, "partner_material_code", None) or "").strip()
+        or not str(getattr(item, "partner_material_name", None) or "").strip()
+    )
+
+
+async def _heal_requisition_item_partner_snapshots(
+    tenant_id: int,
+    items: List[PurchaseRequisitionItem],
+) -> None:
+    """详情读路径：历史行缺快照时按物料+建议供应商回填并落库。"""
+    candidates = [i for i in items if _requisition_line_needs_partner_snapshot_heal(i)]
+    if not candidates:
+        return
+    by_supplier: Dict[Optional[int], List[PurchaseRequisitionItem]] = {}
+    for row in candidates:
+        sid = int(row.supplier_id or 0) or None
+        by_supplier.setdefault(sid, []).append(row)
+    for supplier_id, group in by_supplier.items():
+        material_ids = [int(i.material_id) for i in group if i.material_id]
+        snaps = await resolve_line_material_snapshots(
+            tenant_id,
+            partner_type="supplier",
+            partner_id=supplier_id,
+            material_ids=material_ids,
+        )
+        for item in group:
+            snap = snaps.get(int(item.material_id))
+            if not snap:
+                continue
+            merged = apply_snapshot_to_line_dict(
+                {
+                    "material_model": getattr(item, "material_model", None),
+                    "partner_material_code": getattr(item, "partner_material_code", None),
+                    "partner_material_name": getattr(item, "partner_material_name", None),
+                },
+                snap,
+            )
+            repaired: Dict[str, str] = {}
+            for key in ("material_model", "partner_material_code", "partner_material_name"):
+                if str(getattr(item, key, None) or "").strip():
+                    continue
+                val = merged.get(key)
+                if val is not None and str(val).strip():
+                    repaired[key] = str(val).strip()
+            if repaired:
+                await item.update_from_dict(repaired).save()
 
 
 def _supplier_header_contact_fields(sup: Optional[Supplier]) -> Dict[str, str]:
@@ -365,13 +440,19 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     item_data.supplier_id,
                     material_by_id.get(int(item_data.material_id)),
                 )
+                snap = await _enrich_requisition_item_row_snapshots(
+                    tenant_id, row, line_supplier_id
+                )
                 await PurchaseRequisitionItem.create(
                     tenant_id=tenant_id,
                     requisition_id=req.id,
                     material_id=item_data.material_id,
                     material_code=item_data.material_code,
                     material_name=item_data.material_name,
-                    material_spec=row.get("material_spec"),
+                    material_spec=snap.get("material_spec") or row.get("material_spec"),
+                    material_model=snap.get("material_model"),
+                    partner_material_code=snap.get("partner_material_code"),
+                    partner_material_name=snap.get("partner_material_name"),
                     unit=item_data.unit or "件",
                     quantity=item_data.quantity,
                     suggested_unit_price=item_data.suggested_unit_price or Decimal(0),
@@ -551,6 +632,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         items = await PurchaseRequisitionItem.filter(
             tenant_id=tenant_id, requisition_id=requisition_id
         ).all()
+        await _heal_requisition_item_partner_snapshots(tenant_id, items)
 
         material_ids = sorted(
             {
@@ -1311,13 +1393,19 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     item_data.supplier_id,
                     material_by_id.get(int(item_data.material_id)),
                 )
+                snap = await _enrich_requisition_item_row_snapshots(
+                    tenant_id, row, line_supplier_id
+                )
                 await PurchaseRequisitionItem.create(
                     tenant_id=tenant_id,
                     requisition_id=requisition_id,
                     material_id=item_data.material_id,
                     material_code=item_data.material_code,
                     material_name=item_data.material_name,
-                    material_spec=row.get("material_spec"),
+                    material_spec=snap.get("material_spec") or row.get("material_spec"),
+                    material_model=snap.get("material_model"),
+                    partner_material_code=snap.get("partner_material_code"),
+                    partner_material_name=snap.get("partner_material_name"),
                     unit=item_data.unit or "件",
                     quantity=item_data.quantity,
                     suggested_unit_price=item_data.suggested_unit_price or Decimal(0),

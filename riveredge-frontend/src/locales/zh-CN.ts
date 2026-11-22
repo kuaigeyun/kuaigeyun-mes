@@ -2647,6 +2647,10 @@ export default {
     '电汇+承兑混合付款方式与比例下推',
   'pages.dashboard.updateLog.entries.payment-method-mix-wire-acceptance-r01.description':
     '客户默认付款方式支持电汇+银行承兑并维护比例；销售订单与销售出库可选组合付款并录入电汇/承兑占比，确认出库生成应收单时带入付款方式及比例。应付单表结构同步支持。需执行数据库迁移、重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-line-spec-persist-r01.title':
+    '修复采购申请明细规格型号与供货商品号丢失',
+  'pages.dashboard.updateLog.entries.purchase-requisition-line-spec-persist-r01.description':
+    '编辑回填与保存带上型号、供货商品号品名；取价仅更新单价，避免改数量或反审核后再编辑时冲掉规格、型号与伙伴料号快照。',
   'pages.dashboard.updateLog.entries.purchase-order-list-recursion-fix-r01.title':
     '修复采购与销售订单列表无法打开',
   'pages.dashboard.updateLog.entries.purchase-order-list-recursion-fix-r01.description':
@@ -2663,6 +2667,10 @@ export default {
     '采购申请建议供应商全链路展示',
   'pages.dashboard.updateLog.entries.purchase-requisition-suggested-supplier-r01.description':
     '新建申请选料时默认带入物料档案默认供应商并可修改；详情与明细列表展示建议供应商；采购订单从采购申请取单可看到建议供应商。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-detail-line-snapshot-r01.title':
+    '修复采购申请详情行型号与供应商料号缺显',
+  'pages.dashboard.updateLog.entries.purchase-requisition-detail-line-snapshot-r01.description':
+    '保存采购申请时写入行型号与供应商品号/品名快照；打开已有单据详情时自动回补缺失快照，与采购订单明细一致。',
   'pages.dashboard.updateLog.entries.purchase-requisition-pull-so-lines-handoff-r01.title':
     '修复从销售订单取单后采购申请明细未带出',
   'pages.dashboard.updateLog.entries.purchase-requisition-pull-so-lines-handoff-r01.description':
