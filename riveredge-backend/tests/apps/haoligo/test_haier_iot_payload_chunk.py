@@ -7,7 +7,10 @@ from apps.haoligo.services.haier_iot.constants import (
     HAIER_UPLOAD_MAX_RECORDS_PER_REQUEST,
     haier_upload_record_chunk_count,
 )
-from apps.haoligo.services.haier_iot.haier_payload_builder import split_content_for_upload
+from apps.haoligo.services.haier_iot.haier_payload_builder import (
+    split_content_for_upload,
+    split_records_for_upload,
+)
 
 
 def _minimal_record(i: int) -> dict:
@@ -52,6 +55,17 @@ def test_split_content_for_upload_empty():
 
 def test_max_records_constant_matches_haier_practice():
     assert HAIER_UPLOAD_MAX_RECORDS_PER_REQUEST == 1_000
+
+
+def test_split_records_for_upload_binds_line_ids():
+    records = [_minimal_record(i) for i in range(2500)]
+    line_ids = list(range(1, 2501))
+    plans = split_records_for_upload(records, line_ids=line_ids)
+    assert len(plans) == 3
+    assert [len(ids) for _, ids in plans] == [1000, 1000, 500]
+    assert [ids[0] for _, ids in plans] == [1, 1001, 2001]
+    for content, ids in plans:
+        assert len(json.loads(content)) == len(ids)
 
 
 def test_haier_upload_record_chunk_count():

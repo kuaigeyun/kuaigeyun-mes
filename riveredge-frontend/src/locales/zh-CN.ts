@@ -11799,6 +11799,18 @@ export default {
   'app.haoligo.haierIot.dataUpload.oidFileHint': '产线或检测机导出的 OID 文本（.txt）',
   'app.haoligo.haierIot.dataUpload.needOidFile': '请选择 OID 文件',
   'app.haoligo.haierIot.dataUpload.confirmImport': '解析并保存草稿',
+  'app.haoligo.haierIot.dataUpload.oidDuplicateTitle': '检测到重复的 OID 文件',
+  'app.haoligo.haierIot.dataUpload.oidDuplicateDesc':
+    '系统已按文件内容指纹比对：与此前成功导入的 OID 文本完全一致（与当前文件名无关）。',
+  'app.haoligo.haierIot.dataUpload.oidDuplicateExistingBatch': '已有批次：{{batchNo}}',
+  'app.haoligo.haierIot.dataUpload.oidDuplicateExistingFile': '当时文件名：{{name}}',
+  'app.haoligo.haierIot.dataUpload.oidDuplicateExistingMeta':
+    '环境 {{env}}，{{lines}} 行，导入时刻 {{time}}',
+  'app.haoligo.haierIot.dataUpload.oidDuplicateForceHint':
+    '重复导入可能产生两套并行批次并扰乱上传计划。仅在你确认必须再次导入时，使用下方强制导入；将新建独立草稿，不会覆盖原批次。',
+  'app.haoligo.haierIot.dataUpload.oidDuplicateForceOk': '仍要强制导入',
+  'app.haoligo.haierIot.dataUpload.importOkForced':
+    '已强制导入 {{count}} 行（系列 {{series}}），请核对新草稿批次',
   'app.haoligo.haierIot.dataUpload.importOk': '已匹配系列 {{series}}，保存草稿共 {{count}} 件',
   'app.haoligo.haierIot.dataUpload.importOkAutoSeries':
     '已自动创建产品系列 {{series}}，保存草稿共 {{count}} 件。请在产品系列中补全检测项后再确认计划',
@@ -11817,6 +11829,10 @@ export default {
   'app.haoligo.haierIot.dataUpload.uploadNowStepNext': '我已了解，下一步',
   'app.haoligo.haierIot.dataUpload.uploadNowStepPrev': '上一步',
   'app.haoligo.haierIot.dataUpload.uploadNowStepSubmit': '确认上传',
+  'app.haoligo.haierIot.dataUpload.uploadNowChunkProgress':
+    '正在上传第 {{current}} / {{total}} 片（本片 {{lines}} 行）…',
+  'app.haoligo.haierIot.dataUpload.uploadNowChunkAborted':
+    '分片上传未在预期步数内结束，已停止；请在列表查看已传行数后重试续传。',
   'app.haoligo.haierIot.dataUpload.uploadNowConfirmTitle': '立即上传',
   'app.haoligo.haierIot.dataUpload.uploadNowConfirmDesc':
     '将立即向海尔提交批次 {{batchNo}}，不等待定时时刻。确认继续？',
