@@ -1,9 +1,11 @@
 import React, { useCallback, useState } from 'react';
 import { App, Col, InputNumber, Modal, Row } from 'antd';
-import { ProFormDigit, ProFormItem, type ProFormInstance } from '@ant-design/pro-components';
+import { ProFormDependency, ProFormDigit, ProFormItem, type ProFormInstance } from '@ant-design/pro-components';
+import { theme } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { UniDropdown } from '../../../components/uni-dropdown';
 import {
+  formatPaymentMethodMixLabel,
   isMixedPaymentMethodCode,
   validatePaymentMethodMix,
 } from '../../master-data/utils/paymentMethodMix';
@@ -30,6 +32,7 @@ export const PaymentMethodWithMixFormItems: React.FC<Props> = ({
 }) => {
   const { t } = useTranslation();
   const { message } = App.useApp();
+  const { token } = theme.useToken();
   const [mixOpen, setMixOpen] = useState(false);
   const [draftWire, setDraftWire] = useState<number | null>(null);
   const [draftAcceptance, setDraftAcceptance] = useState<number | null>(null);
@@ -92,6 +95,36 @@ export const PaymentMethodWithMixFormItems: React.FC<Props> = ({
       </ProFormItem>
       <ProFormDigit name={wireField} hidden />
       <ProFormDigit name={acceptanceField} hidden />
+      <ProFormDependency name={[methodField, wireField, acceptanceField]}>
+        {(dep) => {
+          const code = dep?.[methodField] as string | undefined;
+          if (!isMixedPaymentMethodCode(code)) return null;
+          const mixLabel = formatPaymentMethodMixLabel(
+            dep?.[wireField] as number | string | null | undefined,
+            dep?.[acceptanceField] as number | string | null | undefined,
+          );
+          return (
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={openMixModal}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') openMixModal();
+              }}
+              style={{
+                marginTop: -12,
+                marginBottom: 4,
+                fontSize: 12,
+                lineHeight: '20px',
+                color: mixLabel ? token.colorText : token.colorTextSecondary,
+                cursor: 'pointer',
+              }}
+            >
+              {mixLabel ?? t('field.partner.paymentMix.configureHint')}
+            </div>
+          );
+        }}
+      </ProFormDependency>
       <Modal
         title={t('field.partner.paymentMix.modalTitle')}
         open={mixOpen}

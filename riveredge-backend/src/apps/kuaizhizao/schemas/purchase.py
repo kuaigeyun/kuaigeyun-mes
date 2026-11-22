@@ -341,14 +341,7 @@ class PurchaseOrderItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
 
 
 class PurchaseOrderItemCreate(PurchaseOrderItemBase):
-    """采购订单明细创建Schema"""
-
-    @field_validator("unit_price")
-    @classmethod
-    def validate_create_unit_price_positive(cls, v: Decimal) -> Decimal:
-        if Decimal(str(v or 0)) <= 0:
-            raise ValueError("非赠品明细须填写大于0的采购单价")
-        return v
+    """采购订单明细创建Schema（单价允许 0，待定价/申请下推等场景）"""
 
 
 class PurchaseOrderItemUpdate(PurchaseOrderItemBase):
@@ -359,17 +352,10 @@ class PurchaseOrderItemUpdate(PurchaseOrderItemBase):
     material_name: Optional[str] = Field(None, max_length=200, description="物料名称")
     ordered_quantity: Optional[Decimal] = Field(None, gt=0, description="采购数量")
 
-    @field_validator("unit_price")
-    @classmethod
-    def validate_update_unit_price_positive(cls, v: Decimal) -> Decimal:
-        if Decimal(str(v or 0)) <= 0:
-            raise ValueError("非赠品明细须填写大于0的采购单价")
-        return v
-
 
 class PurchaseOrderItemResponse(PurchaseOrderItemBase):
     """采购订单明细响应Schema"""
-    # 读侧允许 0：历史/变更残留行不得拖垮列表；写侧 Create/Update 仍用 gt=0
+    # 读侧允许 0：历史/变更残留行不得拖垮列表；写侧单价 ge=0 与 Create/Update 一致
     ordered_quantity: Decimal = Field(..., ge=0, description="采购数量")
     id: int = Field(..., description="明细ID")
     order_id: int = Field(..., description="订单ID")

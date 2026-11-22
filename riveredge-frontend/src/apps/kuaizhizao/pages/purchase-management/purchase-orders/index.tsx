@@ -167,6 +167,8 @@ import { DocumentAmountSummary } from '../../../components/document-amount-summa
 import { SimpleSparkline } from '../../../../../components';
 import CodeField from '../../../../../components/code-field';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
+import { PaymentMethodWithMixFormItems } from '../../../components/PaymentMethodWithMixFormItems';
+import { validatePaymentMethodMix } from '../../../../master-data/utils/paymentMethodMix';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-select';
@@ -2965,6 +2967,11 @@ const PurchaseOrdersPage: React.FC = () => {
             (detail as { payableRecognition?: string }).payableRecognition ??
             orgPayableRecognitionDefault,
           payment_method_code: (detail as { payment_method_code?: string | null }).payment_method_code ?? undefined,
+          payment_wire_percent:
+            (detail as { payment_wire_percent?: number | null }).payment_wire_percent ?? undefined,
+          payment_acceptance_percent:
+            (detail as { payment_acceptance_percent?: number | null }).payment_acceptance_percent ??
+            undefined,
           settlement_terms_code:
             (detail as { settlement_terms_code?: string | null }).settlement_terms_code ?? undefined,
           payment_terms_days:
@@ -3863,6 +3870,8 @@ const PurchaseOrdersPage: React.FC = () => {
             payable_recognition:
               detail.payable_recognition ?? orgPayableRecognitionDefault,
             payment_method_code: detail.payment_method_code ?? undefined,
+            payment_wire_percent: detail.payment_wire_percent ?? undefined,
+            payment_acceptance_percent: detail.payment_acceptance_percent ?? undefined,
             settlement_terms_code: detail.settlement_terms_code ?? undefined,
             payment_terms_days: detail.payment_terms_days ?? undefined,
             currency: detail.currency || 'CNY',
@@ -3918,16 +3927,14 @@ const PurchaseOrdersPage: React.FC = () => {
         messageApi.error(t('app.kuaizhizao.purchaseOrder.atLeastOneItem'));
         throw new Error(t('app.kuaizhizao.purchaseOrder.atLeastOneItem'));
       }
-      for (let i = 0; i < validItems.length; i += 1) {
-        const it = validItems[i];
-        if (Boolean(it?.is_gift)) continue;
-        if (!(Number(it?.unit_price) > 0)) {
-          const msg = t('app.kuaizhizao.purchaseOrder.lineNonGiftUnitPriceRequired', {
-            row: i + 1,
-          });
-          messageApi.error(msg);
-          throw new Error(msg);
-        }
+      const paymentMixErr = validatePaymentMethodMix(
+        values.payment_method_code as string | undefined,
+        values.payment_wire_percent as number | undefined,
+        values.payment_acceptance_percent as number | undefined,
+      );
+      if (paymentMixErr) {
+        messageApi.error(paymentMixErr);
+        throw new Error(paymentMixErr);
       }
 
       const data = { ...values };
@@ -4569,19 +4576,12 @@ const PurchaseOrdersPage: React.FC = () => {
           />
         </Col>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <ProForm.Item
-            name="payment_method_code"
-            label={t('app.kuaizhizao.purchaseOrder.paymentMethod')}
-          >
-            <UniDropdown
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              options={purchaseOrderPaymentMethodOptions}
-              placeholder={t('app.kuaizhizao.purchaseOrder.selectPaymentMethod')}
-              style={{ width: '100%' }}
-            />
-          </ProForm.Item>
+          <PaymentMethodWithMixFormItems
+            formRef={formRef}
+            options={purchaseOrderPaymentMethodOptions}
+            methodLabel={t('app.kuaizhizao.purchaseOrder.paymentMethod')}
+            methodPlaceholder={t('app.kuaizhizao.purchaseOrder.selectPaymentMethod')}
+          />
         </Col>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <Row gutter={8} wrap={false}>

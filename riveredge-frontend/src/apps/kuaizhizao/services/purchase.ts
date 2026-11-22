@@ -152,6 +152,8 @@ export interface PurchaseOrder {
   currency?: string;
   exchange_rate?: number;
   payment_method_code?: string | null;
+  payment_wire_percent?: number | null;
+  payment_acceptance_percent?: number | null;
   settlement_terms_code?: string | null;
   payment_terms_days?: number | null;
   payable_recognition?: string | null;

@@ -2647,6 +2647,14 @@ export default {
     '电汇+承兑混合付款方式与比例下推',
   'pages.dashboard.updateLog.entries.payment-method-mix-wire-acceptance-r01.description':
     '客户默认付款方式支持电汇+银行承兑并维护比例；销售订单与销售出库可选组合付款并录入电汇/承兑占比，确认出库生成应收单时带入付款方式及比例。应付单表结构同步支持。需执行数据库迁移、重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-order-payment-mix-display-r01.title':
+    '采购订单组合付款比例可录入并展示',
+  'pages.dashboard.updateLog.entries.purchase-order-payment-mix-display-r01.description':
+    '采购订单与销售订单一致：选电汇加银行承兑时弹出比例录入，保存后在付款方式下显示电汇与承兑占比；选供应商时带回默认比例。',
+  'pages.dashboard.updateLog.entries.purchase-order-zero-unit-price-r01.title':
+    '采购订单与申请下推允许单价为 0',
+  'pages.dashboard.updateLog.entries.purchase-order-zero-unit-price-r01.description':
+    '移除采购订单明细创建/更新时单价必须大于 0 的校验，建议单价为 0 的采购申请可正常下推生成采购订单。',
   'pages.dashboard.updateLog.entries.purchase-requisition-line-spec-persist-r01.title':
     '修复采购申请明细规格型号与供货商品号丢失',
   'pages.dashboard.updateLog.entries.purchase-requisition-line-spec-persist-r01.description':
@@ -31827,6 +31835,7 @@ export default {
   'field.partner.paymentMix.modalTitle': '填写电汇与承兑比例',
   'field.partner.paymentMix.wirePercent': '电汇比例',
   'field.partner.paymentMix.acceptancePercent': '承兑比例',
+  'field.partner.paymentMix.configureHint': '组合付款：点击此处填写电汇与承兑比例',
   'field.partner.paymentMix.wireRequired': '请填写电汇比例',
   'field.partner.paymentMix.acceptanceRequired': '请填写承兑比例',
   'app.kuaicaiwu.receivable.col.paymentMethod': '付款方式',

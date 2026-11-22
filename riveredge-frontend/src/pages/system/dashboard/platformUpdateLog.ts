@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-order-payment-mix-display-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-payment-mix-display-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-payment-mix-display-r01.description',
+  },
+  {
+    id: 'purchase-order-zero-unit-price-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-zero-unit-price-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-zero-unit-price-r01.description',
+  },
+  {
     id: 'purchase-requisition-line-spec-persist-r01',
     date: '2026-11-22',
     type: 'fix',

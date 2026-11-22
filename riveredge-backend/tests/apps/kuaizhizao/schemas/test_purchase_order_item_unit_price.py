@@ -1,8 +1,5 @@
 from decimal import Decimal
 
-import pytest
-from pydantic import ValidationError
-
 from apps.kuaizhizao.schemas.purchase import PurchaseOrderItemCreate, PurchaseOrderItemUpdate
 
 
@@ -20,11 +17,11 @@ def _base_item_kwargs() -> dict:
     }
 
 
-def test_purchase_order_item_create_rejects_zero_unit_price():
-    with pytest.raises(ValidationError):
-        PurchaseOrderItemCreate(**{**_base_item_kwargs(), "unit_price": Decimal("0")})
+def test_purchase_order_item_create_accepts_zero_unit_price():
+    row = PurchaseOrderItemCreate(**{**_base_item_kwargs(), "unit_price": Decimal("0"), "total_price": Decimal("0")})
+    assert row.unit_price == Decimal("0")
 
 
-def test_purchase_order_item_update_rejects_zero_unit_price():
-    with pytest.raises(ValidationError):
-        PurchaseOrderItemUpdate(**{**_base_item_kwargs(), "unit_price": Decimal("0")})
+def test_purchase_order_item_update_accepts_zero_unit_price():
+    row = PurchaseOrderItemUpdate(**{**_base_item_kwargs(), "unit_price": Decimal("0"), "total_price": Decimal("0")})
+    assert row.unit_price == Decimal("0")
