@@ -47,6 +47,14 @@ _EXCLUDED_PREFIXES: tuple[str, ...] = (
 # 否则计量单位等前置同步常在默认 25s 被掐成 504（物料同步弹「处理超过时限」）。
 _LONG_REQUEST_PATH_SUFFIXES: tuple[str, ...] = (
     "/sync-from-source",
+    "/haier-iot/batches/import",
+)
+
+# HaoliGO 海尔物联：批次详情「保存」= 确认时间计划 + 编排检测时间/检验项（万级 OID）
+_HAIER_IOT_BATCH_LONG_SUFFIXES: tuple[str, ...] = (
+    "/confirm",
+    "/planned-end-suggestion",
+    "/upload-now",
 )
 
 
@@ -61,6 +69,10 @@ def _is_long_request_path(path: str) -> bool:
     for suffix in _LONG_REQUEST_PATH_SUFFIXES:
         if path == suffix or path.endswith(suffix):
             return True
+    if "/haier-iot/batches/" in path:
+        for suffix in _HAIER_IOT_BATCH_LONG_SUFFIXES:
+            if path.endswith(suffix):
+                return True
     return False
 
 

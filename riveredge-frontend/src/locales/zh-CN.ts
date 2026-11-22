@@ -11587,7 +11587,7 @@ export default {
   'app.haoligo.haierIot.dataUpload.queueScheduledTitle': '时刻窗口待传批次',
   'app.haoligo.haierIot.dataUpload.queueShardedTitle': '分片队列',
   'app.haoligo.haierIot.dataUpload.queueShardedHint':
-    '超过 1000 件产品的批次将按海尔建议拆成多次 saveSupplierCheckData 请求（仍受单次 1M 限制）',
+    '超过 500 件产品的批次将拆成多次 saveSupplierCheckData 请求（单次最多 500 件，且受 1M 请求体限制）',
   'app.haoligo.haierIot.dataUpload.queueUploadChunkCount': '上传分片',
   'app.haoligo.haierIot.dataUpload.queueUploadChunks': '{{count}} 片',
   'app.haoligo.haierIot.dataUpload.queueRecentShardedSuffix': '分 {{count}} 片上传',
@@ -11815,7 +11815,9 @@ export default {
   'app.haoligo.haierIot.dataUpload.importOkAutoSeries':
     '已自动创建产品系列 {{series}}，保存草稿共 {{count}} 件。请在产品系列中补全检测项后再确认计划',
   'app.haoligo.haierIot.dataUpload.uploadNow': '立即上传',
+  'app.haoligo.haierIot.dataUpload.uploadNowContinue': '继续上传',
   'app.haoligo.haierIot.dataUpload.uploadNowTripleTitle': '立即上传确认',
+  'app.haoligo.haierIot.dataUpload.uploadNowContinueTitle': '继续上传确认',
   'app.haoligo.haierIot.dataUpload.uploadNowStep1Title': '须知',
   'app.haoligo.haierIot.dataUpload.uploadNowStep2Title': '核对批次',
   'app.haoligo.haierIot.dataUpload.uploadNowStep3Title': '最终确认',
@@ -11829,10 +11831,21 @@ export default {
   'app.haoligo.haierIot.dataUpload.uploadNowStepNext': '我已了解，下一步',
   'app.haoligo.haierIot.dataUpload.uploadNowStepPrev': '上一步',
   'app.haoligo.haierIot.dataUpload.uploadNowStepSubmit': '确认上传',
+  'app.haoligo.haierIot.dataUpload.uploadNowStepSubmitContinue': '确认继续上传',
   'app.haoligo.haierIot.dataUpload.uploadNowChunkProgress':
     '正在上传第 {{current}} / {{total}} 片（本片 {{lines}} 行）…',
   'app.haoligo.haierIot.dataUpload.uploadNowChunkAborted':
     '分片上传未在预期步数内结束，已停止；请在列表查看已传行数后重试续传。',
+  'app.haoligo.haierIot.dataUpload.uploadNowChunkSummary': '{{done}} / {{total}} 队列',
+  'app.haoligo.haierIot.dataUpload.uploadNowChunkItemLabel': '队列 {{index}}',
+  'app.haoligo.haierIot.dataUpload.uploadNowChunkStatusOk': '完成',
+  'app.haoligo.haierIot.dataUpload.uploadNowChunkStatusPending': '等待',
+  'app.haoligo.haierIot.dataUpload.uploadNowChunkStatusRunning': '上传中',
+  'app.haoligo.haierIot.dataUpload.uploadNowChunkStatusFailed': '失败',
+  'app.haoligo.haierIot.dataUpload.uploadNowSubmitting': '上传中，请勿关闭',
+  'app.haoligo.haierIot.dataUpload.uploadNowLinesSent': '已成功上传件数',
+  'app.haoligo.haierIot.dataUpload.uploadNowChunkResumeHint':
+    '此前已成功上传 {{sent}} 件，队列 1–{{done}} 视为已完成，本次从下一队列继续。',
   'app.haoligo.haierIot.dataUpload.uploadNowConfirmTitle': '立即上传',
   'app.haoligo.haierIot.dataUpload.uploadNowConfirmDesc':
     '将立即向海尔提交批次 {{batchNo}}，不等待定时时刻。确认继续？',
