@@ -11579,9 +11579,14 @@ export default {
   'app.haoligo.haierIot.dataUpload.queueRecentTitle': '最近 5 次上传成功',
   'app.haoligo.haierIot.dataUpload.queueNextTitle': '下一次定时上传',
   'app.haoligo.haierIot.dataUpload.queueNextSlot': '时刻 {{slot}}（{{time}}）',
-  'app.haoligo.haierIot.dataUpload.queueWindow': '{{start}} ~ {{end}}',
+  'app.haoligo.haierIot.dataUpload.queueWindow':
+    '本档上传截止 {{end}}（上一档 {{start}}，此前未传行一并纳入）',
   'app.haoligo.haierIot.dataUpload.queueLineCount': '{{count}} 行',
   'app.haoligo.haierIot.dataUpload.queueLinesInWindow': '本窗件数',
+  'app.haoligo.haierIot.dataUpload.queueLinesInWindowHint':
+    '本档定时上传将传：检测时刻已到、不超过本档上传截止时刻、仍为待传或失败的行；早于上一档上传时刻的未传行不丢弃。不含已传行；手工按「当前可传」。',
+  'app.haoligo.haierIot.dataUpload.queueLinesSent': '已传件数',
+  'app.haoligo.haierIot.dataUpload.queueUploadReadyCount': '当前可传',
   'app.haoligo.haierIot.dataUpload.queueUploadEnvironment': '上传环境',
   'app.haoligo.haierIot.dataUpload.queueNextEmpty': '下一时刻窗口内暂无待传批次',
   'app.haoligo.haierIot.dataUpload.queueScheduledTitle': '时刻窗口待传批次',
