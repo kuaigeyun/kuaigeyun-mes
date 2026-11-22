@@ -1133,6 +1133,8 @@ class SalesOrderService:
             "shipping_address": order.shipping_address,
             "shipping_method": order.shipping_method,
             "payment_method_code": getattr(order, "payment_method_code", None),
+            "payment_wire_percent": getattr(order, "payment_wire_percent", None),
+            "payment_acceptance_percent": getattr(order, "payment_acceptance_percent", None),
             "settlement_terms_code": getattr(order, "settlement_terms_code", None),
             "payment_terms_days": getattr(order, "payment_terms_days", None),
             "payment_terms": order.payment_terms,

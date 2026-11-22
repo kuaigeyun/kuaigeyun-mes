@@ -2647,6 +2647,10 @@ export default {
     '电汇+承兑混合付款方式与比例下推',
   'pages.dashboard.updateLog.entries.payment-method-mix-wire-acceptance-r01.description':
     '客户默认付款方式支持电汇+银行承兑并维护比例；销售订单与销售出库可选组合付款并录入电汇/承兑占比，确认出库生成应收单时带入付款方式及比例。应付单表结构同步支持。需执行数据库迁移、重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-order-list-recursion-fix-r01.title':
+    '修复采购与销售订单列表无法打开',
+  'pages.dashboard.updateLog.entries.purchase-order-list-recursion-fix-r01.description':
+    '付款方式组合校验改为写入前归一化，避免采购订单、销售订单等列表组装响应时触发递归错误导致 500。',
   'pages.dashboard.updateLog.entries.document-list-attachments-indicator-r01.title':
     '单据列表显示附件数量',
   'pages.dashboard.updateLog.entries.document-list-attachments-indicator-r01.description':

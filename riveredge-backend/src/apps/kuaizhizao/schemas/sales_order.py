@@ -10,7 +10,7 @@ Date: 2026-01-19
 from __future__ import annotations
 
 from datetime import datetime, date
-from typing import Optional, List
+from typing import Any, Optional, List
 from decimal import Decimal
 from pydantic import Field, field_validator, model_validator
 from core.schemas.base import BaseSchema
@@ -233,19 +233,12 @@ class SalesOrderBase(BaseSchema):
             raise ValueError("无效的结算方式")
         return coerced
 
-    @model_validator(mode="after")
-    def validate_payment_method_mix_fields(self):
-        from apps.master_data.config.payment_method_mix import normalize_payment_method_mix
+    @model_validator(mode="before")
+    @classmethod
+    def validate_payment_method_mix_fields(cls, data: Any) -> Any:
+        from apps.master_data.config.payment_method_mix import apply_payment_method_mix_to_mapping
 
-        code, wire, acceptance = normalize_payment_method_mix(
-            self.payment_method_code,
-            self.payment_wire_percent,
-            self.payment_acceptance_percent,
-        )
-        self.payment_method_code = code
-        self.payment_wire_percent = wire
-        self.payment_acceptance_percent = acceptance
-        return self
+        return apply_payment_method_mix_to_mapping(data)
 
 
 class SalesOrderCreate(SalesOrderBase):
@@ -355,25 +348,12 @@ class SalesOrderUpdate(BaseSchema):
             raise ValueError("无效的结算方式")
         return coerced
 
-    @model_validator(mode="after")
-    def validate_payment_method_mix_fields(self):
-        from apps.master_data.config.payment_method_mix import normalize_payment_method_mix
+    @model_validator(mode="before")
+    @classmethod
+    def validate_payment_method_mix_fields(cls, data: Any) -> Any:
+        from apps.master_data.config.payment_method_mix import apply_payment_method_mix_to_mapping
 
-        if (
-            self.payment_method_code is None
-            and self.payment_wire_percent is None
-            and self.payment_acceptance_percent is None
-        ):
-            return self
-        code, wire, acceptance = normalize_payment_method_mix(
-            self.payment_method_code,
-            self.payment_wire_percent,
-            self.payment_acceptance_percent,
-        )
-        self.payment_method_code = code
-        self.payment_wire_percent = wire
-        self.payment_acceptance_percent = acceptance
-        return self
+        return apply_payment_method_mix_to_mapping(data, skip_when_all_missing=True)
 
 
 class SalesOrderResponse(SalesOrderBase):

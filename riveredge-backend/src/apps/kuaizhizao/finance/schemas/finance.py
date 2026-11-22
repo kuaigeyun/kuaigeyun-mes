@@ -74,19 +74,12 @@ class PayableBase(BaseSchema):
             raise ValueError("红字应付剩余金额不能为正")
         return self
 
-    @model_validator(mode="after")
-    def _validate_payable_payment_method_mix(self) -> "PayableBase":
-        from apps.master_data.config.payment_method_mix import normalize_payment_method_mix
+    @model_validator(mode="before")
+    @classmethod
+    def _validate_payable_payment_method_mix(cls, data: Any) -> Any:
+        from apps.master_data.config.payment_method_mix import apply_payment_method_mix_to_mapping
 
-        code, wire, acceptance = normalize_payment_method_mix(
-            self.payment_method_code,
-            self.payment_wire_percent,
-            self.payment_acceptance_percent,
-        )
-        self.payment_method_code = code
-        self.payment_wire_percent = wire
-        self.payment_acceptance_percent = acceptance
-        return self
+        return apply_payment_method_mix_to_mapping(data, skip_when_all_missing=True)
 
 
 class PurchaseReceiptLinePullSelection(BaseSchema):
@@ -303,19 +296,12 @@ class ReceivableBase(BaseSchema):
     notes: Optional[str] = Field(None, description="备注")
     attachments: Optional[List[dict]] = Field(None, description="附件列表")
 
-    @model_validator(mode="after")
-    def _validate_receivable_payment_method_mix(self) -> "ReceivableBase":
-        from apps.master_data.config.payment_method_mix import normalize_payment_method_mix
+    @model_validator(mode="before")
+    @classmethod
+    def _validate_receivable_payment_method_mix(cls, data: Any) -> Any:
+        from apps.master_data.config.payment_method_mix import apply_payment_method_mix_to_mapping
 
-        code, wire, acceptance = normalize_payment_method_mix(
-            self.payment_method_code,
-            self.payment_wire_percent,
-            self.payment_acceptance_percent,
-        )
-        self.payment_method_code = code
-        self.payment_wire_percent = wire
-        self.payment_acceptance_percent = acceptance
-        return self
+        return apply_payment_method_mix_to_mapping(data, skip_when_all_missing=True)
 
 
 class ReceivableCreate(ReceivableBase):

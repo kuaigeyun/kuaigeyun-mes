@@ -8,7 +8,7 @@ Date: 2025-12-30
 """
 
 from datetime import date, datetime
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from decimal import Decimal
 
 from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
@@ -135,19 +135,12 @@ class PurchaseOrderBase(BaseSchema):
             raise ValueError("无效的付款方式")
         return coerced
 
-    @model_validator(mode="after")
-    def validate_payment_method_mix_fields(self):
-        from apps.master_data.config.payment_method_mix import normalize_payment_method_mix
+    @model_validator(mode="before")
+    @classmethod
+    def validate_payment_method_mix_fields(cls, data: Any) -> Any:
+        from apps.master_data.config.payment_method_mix import apply_payment_method_mix_to_mapping
 
-        code, wire, acceptance = normalize_payment_method_mix(
-            self.payment_method_code,
-            self.payment_wire_percent,
-            self.payment_acceptance_percent,
-        )
-        self.payment_method_code = code
-        self.payment_wire_percent = wire
-        self.payment_acceptance_percent = acceptance
-        return self
+        return apply_payment_method_mix_to_mapping(data)
 
     @field_validator("settlement_terms_code", mode="before")
     @classmethod

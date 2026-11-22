@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Optional, Tuple
+from typing import Any, Optional, Tuple
 
 from apps.master_data.config.partner_settlement_codes import coerce_partner_payment_method_code
 
@@ -51,6 +51,28 @@ def validate_payment_method_mix(
     acceptance_percent: Optional[object],
 ) -> None:
     normalize_payment_method_mix(payment_method_code, wire_percent, acceptance_percent)
+
+
+def apply_payment_method_mix_to_mapping(data: Any, *, skip_when_all_missing: bool = False) -> Any:
+    """Pydantic mode=before：归一化付款方式组合字段，避免 after 赋值 + validate_assignment 递归。"""
+    if not isinstance(data, dict):
+        return data
+    if skip_when_all_missing and (
+        data.get("payment_method_code") is None
+        and data.get("payment_wire_percent") is None
+        and data.get("payment_acceptance_percent") is None
+    ):
+        return data
+    code, wire, acceptance = normalize_payment_method_mix(
+        data.get("payment_method_code"),
+        data.get("payment_wire_percent"),
+        data.get("payment_acceptance_percent"),
+    )
+    patched = dict(data)
+    patched["payment_method_code"] = code
+    patched["payment_wire_percent"] = wire
+    patched["payment_acceptance_percent"] = acceptance
+    return patched
 
 
 def format_payment_method_mix_label_zh(

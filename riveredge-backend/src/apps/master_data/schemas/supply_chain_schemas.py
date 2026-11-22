@@ -107,19 +107,26 @@ class PartnerInvoiceAndExtendedMixin(BaseModel):
             raise ValueError("无效的默认付款方式")
         return coerced
 
-    @model_validator(mode="after")
-    def validate_default_payment_method_mix(self) -> "PartnerInvoiceAndExtendedMixin":
-        from apps.master_data.config.payment_method_mix import normalize_payment_method_mix
+    @model_validator(mode="before")
+    @classmethod
+    def validate_default_payment_method_mix(cls, data):
+        from apps.master_data.config.payment_method_mix import apply_payment_method_mix_to_mapping
 
-        code, wire, acceptance = normalize_payment_method_mix(
-            self.default_payment_method_code,
-            self.default_payment_wire_percent,
-            self.default_payment_acceptance_percent,
+        if not isinstance(data, dict):
+            return data
+        mapped = apply_payment_method_mix_to_mapping(
+            {
+                "payment_method_code": data.get("default_payment_method_code"),
+                "payment_wire_percent": data.get("default_payment_wire_percent"),
+                "payment_acceptance_percent": data.get("default_payment_acceptance_percent"),
+            },
+            skip_when_all_missing=True,
         )
-        self.default_payment_method_code = code
-        self.default_payment_wire_percent = wire
-        self.default_payment_acceptance_percent = acceptance
-        return self
+        patched = dict(data)
+        patched["default_payment_method_code"] = mapped.get("payment_method_code")
+        patched["default_payment_wire_percent"] = mapped.get("payment_wire_percent")
+        patched["default_payment_acceptance_percent"] = mapped.get("payment_acceptance_percent")
+        return patched
 
     @validator("settlement_terms_code", pre=True)
     def validate_settlement_terms_code(cls, v):
