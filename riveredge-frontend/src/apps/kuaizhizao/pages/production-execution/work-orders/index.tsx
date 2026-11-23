@@ -292,6 +292,7 @@ import {
   generateOrdersFromComputation,
   type PushPreview,
 } from '../../../services/demand-computation'
+import { demandPushPreviewRowKey } from '../../plan-management/demand-computation/demandPushPreviewFilter'
 import {
   DirectPushBomVersionFields,
   type DirectPushBomMaterialRow,
@@ -11477,13 +11478,22 @@ const WorkOrdersPage: React.FC = () => {
                   <Table
                     size="small"
                     dataSource={computationPullPreviewData.items}
-                    rowKey={(row) => `${row.item_id}-${row.target_document ?? 'work_order'}`}
+                    rowKey={demandPushPreviewRowKey}
                     pagination={false}
                     scroll={{ x: 1000 }}
                     rowSelection={{
-                      selectedRowKeys: computationPullSelectedItemIds.map(String),
-                      onChange: (keys) =>
-                        setComputationPullSelectedItemIds(keys.map((k) => Number(k))),
+                      selectedRowKeys: (computationPullPreviewData.items || [])
+                        .filter((row) =>
+                          computationPullSelectedItemIds.includes(Number(row.item_id)),
+                        )
+                        .map(demandPushPreviewRowKey),
+                      onChange: (_keys, selectedRows) => {
+                        setComputationPullSelectedItemIds(
+                          Array.from(
+                            new Set(selectedRows.map((row) => Number(row.item_id))),
+                          ),
+                        )
+                      },
                       getCheckboxProps: (row) => ({
                         disabled:
                           Number(row.max_push_quantity ?? 0) <= 0 ||

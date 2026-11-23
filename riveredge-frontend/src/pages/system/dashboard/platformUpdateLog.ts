@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'work-order-mrp-push-preview-selection-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-mrp-push-preview-selection-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-mrp-push-preview-selection-r01.description',
+  },
+  {
     id: 'approval-designer-publish-primary-r01',
     date: '2026-11-23',
     type: 'improvement',

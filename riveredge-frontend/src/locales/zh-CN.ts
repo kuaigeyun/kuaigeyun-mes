@@ -5017,6 +5017,10 @@ export default {
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.title': '工单从销售订单与需求计算取单',
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.description':
     '销售订单开口行放宽工单权限并修复取数；需求计算取单改专用接口并纳入委外可转工单判定。',
+  'pages.dashboard.updateLog.entries.work-order-mrp-push-preview-selection-r01.title':
+    '修复工单页从需求计算下推工单无法确认',
+  'pages.dashboard.updateLog.entries.work-order-mrp-push-preview-selection-r01.description':
+    '工单列表「从需求计算创建工单」预览中表格行键与勾选状态不一致，点选后选中行 ID 解析失败会导致「确认下推」长期禁用；已与需求计算页对齐共用行键与勾选逻辑。',
   'pages.dashboard.updateLog.entries.login-footer-features-opt-in-r01.title': '登录页底部能力改为显式开启才展示',
   'pages.dashboard.updateLog.entries.login-footer-features-opt-in-r01.description':
     '快捷登录、注册、工位/Android 安装包等须在平台公开设置 API 成功返回且对应开关为开启时才显示；后端不可用或失败时不再默认露出按钮。',
