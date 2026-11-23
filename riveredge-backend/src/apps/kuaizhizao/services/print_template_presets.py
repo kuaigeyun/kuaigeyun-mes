@@ -1530,6 +1530,146 @@ async def upgrade_quotation_print_valid_until(tenant_id: int) -> int:
     return upgraded
 
 
+_KINGDEE_PRINT_HEADER_FIELDS: tuple[tuple[str, str], ...] = (
+    ("kingdee_bill_no", "金蝶单号"),
+)
+
+
+def patch_kingdee_bill_no_print_schema(schema: dict) -> bool:
+    """可视化基本信息补金蝶单号。"""
+    return _patch_print_basic_info_fields(
+        schema,
+        _KINGDEE_PRINT_HEADER_FIELDS,
+        field_id_prefix="kd-bill",
+    )
+
+
+def _schema_has_field_key(schema: dict, key: str) -> bool:
+    found = False
+
+    def walk(blocks: object) -> None:
+        nonlocal found
+        if found or not isinstance(blocks, list):
+            return
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "field" and str(block.get("key") or "") == key:
+                found = True
+                return
+            walk(block.get("blocks"))
+            cols = block.get("cols")
+            if isinstance(cols, list):
+                for col in cols:
+                    if isinstance(col, dict):
+                        walk(col.get("blocks"))
+
+    walk(schema.get("blocks"))
+    return found
+
+
+def _schema_has_columns(schema: dict) -> bool:
+    found = False
+
+    def walk(blocks: object) -> None:
+        nonlocal found
+        if found or not isinstance(blocks, list):
+            return
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "columns":
+                found = True
+                return
+            walk(block.get("blocks"))
+
+    walk(schema.get("blocks"))
+    return found
+
+
+async def upgrade_kingdee_bill_no_print_fields(tenant_id: int) -> int:
+    """外推单据打印模板补金蝶单号：可视化基本信息重编译，整页 HTML 插在明细表前。"""
+    from apps.kuaizhizao.print.red_voucher_presets import patch_print_kingdee_bill_no_html
+    from apps.kuaizhizao.services.kingdee_push_bill_resolver import (
+        KINGDEE_PRINT_SOURCE_TYPES,
+    )
+
+    upgraded = 0
+    templates = await PrintTemplate.filter(
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+    ).all()
+    for tpl in templates:
+        config_raw = tpl.config
+        if not isinstance(config_raw, dict):
+            continue
+        doc_type = str(config_raw.get("document_type") or "").strip()
+        if doc_type not in KINGDEE_PRINT_SOURCE_TYPES:
+            continue
+        content = str(tpl.content or "")
+        schema = config_raw.get("designer_schema")
+        schema_copy = copy.deepcopy(schema) if isinstance(schema, dict) else None
+        columns_changed = False
+        if schema_copy is not None:
+            columns_changed = patch_kingdee_bill_no_print_schema(schema_copy)
+        needs_recompile = columns_changed or (
+            schema_copy is not None
+            and _schema_has_columns(schema_copy)
+            and _schema_has_field_key(schema_copy, "kingdee_bill_no")
+            and "kingdee_bill_no" not in content
+            and "金蝶单号" not in content
+        )
+        if needs_recompile and schema_copy is not None:
+            try:
+                compiled = recompile_designer_schema(schema_copy)
+            except Exception as e:
+                logger.warning(
+                    "编译金蝶单号打印模板失败 tenant={} code={}: {}",
+                    tenant_id,
+                    tpl.code,
+                    e,
+                )
+                continue
+            if not compiled:
+                continue
+            tpl.content = compiled
+            next_config = dict(config_raw)
+            next_config["designer_schema"] = schema_copy
+            tpl.config = next_config
+            await tpl.save()
+            upgraded += 1
+            logger.info("打印模板已补金蝶单号 tenant={} code={}", tenant_id, tpl.code)
+            continue
+
+        next_content, content_changed = patch_print_kingdee_bill_no_html(content)
+        schema_changed = False
+        if schema_copy is not None:
+            blocks = schema_copy.get("blocks")
+            if isinstance(blocks, list):
+                for blk in blocks:
+                    if (
+                        isinstance(blk, dict)
+                        and blk.get("type") == "text"
+                        and isinstance(blk.get("content"), str)
+                    ):
+                        patched, changed = patch_print_kingdee_bill_no_html(blk["content"])
+                        if changed:
+                            blk["content"] = patched
+                            schema_changed = True
+        if not content_changed and not schema_changed:
+            continue
+        if content_changed:
+            tpl.content = next_content
+        if schema_changed and schema_copy is not None:
+            next_config = dict(config_raw)
+            next_config["designer_schema"] = schema_copy
+            tpl.config = next_config
+        await tpl.save()
+        upgraded += 1
+        logger.info("打印 HTML 已补金蝶单号 tenant={} code={}", tenant_id, tpl.code)
+    return upgraded
+
+
 async def load_kuaizhizao_print_template_presets(tenant_id: int) -> int:
     """按 code 去重：创建缺失模板；非可视化预置可升级一次。"""
     created = 0
@@ -1557,6 +1697,10 @@ async def load_kuaizhizao_print_template_presets(tenant_id: int) -> int:
             created += 1
         except Exception as e:
             logger.warning("创建快制造打印模板 {} 失败: {}", item["code"], e)
+    try:
+        created += await upgrade_kingdee_bill_no_print_fields(tenant_id)
+    except Exception as e:
+        logger.warning("升级打印金蝶单号失败 tenant={}: {}", tenant_id, e)
     try:
         created += await upgrade_purchase_receipt_red_voucher_templates(tenant_id)
     except Exception as e:

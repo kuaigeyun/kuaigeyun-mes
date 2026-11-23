@@ -6,8 +6,12 @@ from apps.kuaizhizao.print.purchase_receipt_red_voucher_template import (
 from apps.kuaizhizao.print.red_voucher_presets import (
     PURCHASE_RECEIPT_RED_VOUCHER_PRESET_VERSION,
     patch_kuaizhizao_red_voucher_kingdee_bill_no_html,
+    patch_print_kingdee_bill_no_html,
     patch_purchase_receipt_red_voucher_html,
     patch_purchase_receipt_red_voucher_schema,
+)
+from apps.kuaizhizao.services.print_template_presets import (
+    patch_kingdee_bill_no_print_schema,
 )
 
 
@@ -146,4 +150,40 @@ def test_v5_blank_rows_upgrade_preserves_tenant_title():
     assert "blank_n" not in patched
     assert "采购入库单（启恒）" in patched
     assert PURCHASE_RECEIPT_RED_VOUCHER_LAYOUT_VERSION in patched
+
+
+def test_print_html_inserts_kingdee_bill_before_grid():
+    slip = (
+        '<div><span class="lab">备注：</span><span class="val">{{ notes or "" }}</span></div>\n'
+        "  </div>\n"
+        '  <table class="grid">'
+    )
+    patched, changed = patch_print_kingdee_bill_no_html(slip)
+    assert changed is True
+    assert 'class="lab">金蝶单号' in patched
+    assert patched.index("金蝶单号") < patched.index('<table class="grid">')
+    assert patch_print_kingdee_bill_no_html(patched)[1] is False
+
+
+def test_designer_schema_adds_kingdee_bill_field_once():
+    schema = {
+        "blocks": [
+            {"type": "text", "content": "基本信息"},
+            {
+                "type": "columns",
+                "cols": [
+                    {"blocks": [{"type": "field", "key": "code", "label": "单号"}]},
+                    {"blocks": []},
+                ],
+            },
+        ]
+    }
+    assert patch_kingdee_bill_no_print_schema(schema) is True
+    keys = [
+        blk.get("key")
+        for col in schema["blocks"][1]["cols"]
+        for blk in col["blocks"]
+    ]
+    assert "kingdee_bill_no" in keys
+    assert patch_kingdee_bill_no_print_schema(schema) is False
 

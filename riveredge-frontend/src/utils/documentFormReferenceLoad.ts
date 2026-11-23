@@ -263,6 +263,10 @@ export function referenceDisplayItemsToMaterials(items: ReferenceDisplayItem[]):
         variant_attributes: extra.variant_attributes as Material['variantAttributes'] | undefined,
         isGiftable: !!(extra.is_giftable ?? extra.isGiftable),
         is_giftable: !!(extra.is_giftable ?? extra.isGiftable),
+        batchManaged: !!(extra.batch_managed ?? extra.batchManaged),
+        batch_managed: extra.batch_managed as boolean | undefined,
+        serialManaged: !!(extra.serial_managed ?? extra.serialManaged),
+        serial_managed: extra.serial_managed as boolean | undefined,
       } as Material;
     });
 }

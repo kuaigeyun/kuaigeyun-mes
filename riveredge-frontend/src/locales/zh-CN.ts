@@ -5017,6 +5017,18 @@ export default {
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.title': '工单从销售订单与需求计算取单',
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.description':
     '销售订单开口行放宽工单权限并修复取数；需求计算取单改专用接口并纳入委外可转工单判定。',
+  'pages.dashboard.updateLog.entries.kingdee-bill-no-on-print-r01.title':
+    '打印模板显示金蝶单号',
+  'pages.dashboard.updateLog.entries.kingdee-bill-no-on-print-r01.description':
+    '销售订单、采购订单、工单以及销售出库、采购入库、其他出入库、生产领料、成品入库的打印基本信息展示外推后的金蝶单号，便于和金蝶核对。尚未推送时该项留空。',
+  'pages.dashboard.updateLog.entries.sales-delivery-batch-flag-from-material-r01.title':
+    '修复销售出库选料后无法选批次号',
+  'pages.dashboard.updateLog.entries.sales-delivery-batch-flag-from-material-r01.description':
+    '物料引用展示补全批号/序列号管理标记；销售出库明细按 material_id 自动同步档案批号标记，批次列改 useWatch 订阅，换仓时补拉批次选项，启用批号管理的物料不再整格为 —。',
+  'pages.dashboard.updateLog.entries.approval-revert-creator-self-skip-r01.title':
+    '撤回制单人免本人审批自动跳过',
+  'pages.dashboard.updateLog.entries.approval-revert-creator-self-skip-r01.description':
+    '恢复审批节点对单据制单人的正常待办与审核要求，不再因制单人在审批人名单中自动跳过本人节点，避免链式自动通过导致流程异常。',
   'pages.dashboard.updateLog.entries.nas-storage-migrate-batch-timeout-r01.title':
     'NAS 文件迁移分批优化避免网关超时',
   'pages.dashboard.updateLog.entries.nas-storage-migrate-batch-timeout-r01.description':

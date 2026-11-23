@@ -96,6 +96,11 @@ import {
   prefetchMaterialsForUnitSelect,
 } from '../../../../../components/material-unit-select';
 import type { Material } from '../../../../master-data/types/material';
+import { materialApi } from '../../../../master-data/services/material';
+import {
+  applyMaterialTrackingToFormRow,
+  readMaterialTrackingFromPicker,
+} from '../inbound/inboundItemTracking';
 import { applySalesDocumentLineMaterialPricing } from '../../../../master-data/utils/resolve-partner-material-price';
 import { normalizeFormListItems } from '../../../../../utils/formListItems';
 import { getBusinessConfig } from '../../../../../services/businessConfig';
@@ -303,6 +308,65 @@ function SalesDeliveryCreateLocationCell({
   );
 }
 
+function SalesDeliveryItemsTableSection({
+  buildFormItemColumns,
+  defaultLineItem,
+  formRef,
+  handleSalesDeliveryPriceTypeChange,
+  isEdit,
+  needValidLineKey,
+  t,
+}: {
+  buildFormItemColumns: (showTaxColumns: boolean) => Parameters<typeof UniTableDetail>[0]['columns'];
+  defaultLineItem: typeof defaultLineItem;
+  formRef: React.MutableRefObject<ProFormInstance | undefined>;
+  handleSalesDeliveryPriceTypeChange: (checked: boolean) => void;
+  isEdit: boolean;
+  needValidLineKey: string;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+}) {
+  const priceType = salesFormPriceType(AntForm.useWatch('price_type'));
+  const showTaxColumns = priceType === 'tax_inclusive';
+  return (
+    <>
+      <DocumentDetailTableStyles />
+      <UniTableDetail
+        name="items"
+        title={t('app.kuaizhizao.warehouseOutbound.createLinesTitle')}
+        required
+        requiredMessage={t(needValidLineKey)}
+        leftExtra={(
+          <PriceTypeSwitch
+            checked={priceType === 'tax_inclusive'}
+            onChange={handleSalesDeliveryPriceTypeChange}
+          />
+        )}
+        headerExtra={
+          isEdit ? undefined : (
+            <Space size={8}>
+              <Button
+                type="default"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  const next = [...(formRef.current?.getFieldValue('items') ?? []), { ...defaultLineItem }];
+                  formRef.current?.setFieldsValue({ items: next });
+                }}
+              >
+                {t('common.addDetail')}
+              </Button>
+            </Space>
+          )
+        }
+        columns={buildFormItemColumns(showTaxColumns)}
+        disabledAdd
+        disabledRemove={isEdit}
+        initialValue={{ ...defaultLineItem }}
+        tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
+      />
+    </>
+  );
+}
+
 /** 用 useWatch 订阅物料，确保选料后仓下拉能带 materialId 拉库存 */
 function SalesDeliveryCreateWarehouseCell({
   index,
@@ -323,9 +387,6 @@ function SalesDeliveryCreateWarehouseCell({
   return (
     <div>
       <AntForm.Item name={[index, 'warehouse_name']} hidden>
-        <Input />
-      </AntForm.Item>
-      <AntForm.Item name={[index, 'batch_managed']} hidden>
         <Input />
       </AntForm.Item>
       <AntForm.Item
@@ -352,14 +413,17 @@ function SalesDeliveryCreateWarehouseCell({
             formRef.current?.setFieldValue(['items', index, 'warehouse_name'], wh?.name ?? '');
             if (whId > 0) {
               const mid = Number(
-                formRef.current?.getFieldValue(['items', index, 'material_id']) ?? 0,
+                formRef.current?.getFieldValue(['items', index, 'material_id']) || 0,
               );
               const batchManaged = !!formRef.current?.getFieldValue([
                 'items',
                 index,
                 'batch_managed',
               ]);
-              if (mid > 0 && salesDeliveryCreateBatchLineEnabled(trackingFlags, batchManaged)) {
+              if (
+                mid > 0 &&
+                salesDeliveryCreateBatchLineEnabled(trackingFlags, batchManaged)
+              ) {
                 void ensureBatchOptions(mid, whId, index);
               }
             }
@@ -629,6 +693,92 @@ export const SalesDeliveryCreateModal: React.FC = () => {
     formRef.current?.setFieldValue(['items', index, 'serial_numbers'], undefined);
   }, []);
 
+  const syncLineMaterialTracking = useCallback(
+    async (index: number, material: Material | undefined) => {
+      if (!formRef.current) return;
+      if (!material) {
+        formRef.current.setFieldValue(['items', index, 'batch_managed'], false);
+        formRef.current.setFieldValue(['items', index, 'serial_managed'], false);
+        return;
+      }
+      let batchManaged = !!(
+        material.batchManaged ?? (material as { batch_managed?: boolean }).batch_managed
+      );
+      let serialManaged = !!(
+        material.serialManaged ?? (material as { serial_managed?: boolean }).serial_managed
+      );
+      let materialUuid = String(material.uuid ?? '').trim();
+      const fromPicker = readMaterialTrackingFromPicker(material as unknown as Record<string, unknown>);
+      if (fromPicker) {
+        applyMaterialTrackingToFormRow(
+          (name, value) => formRef.current!.setFieldValue(name, value),
+          'items',
+          index,
+          fromPicker,
+        );
+        batchManaged = fromPicker.batchManaged;
+        serialManaged = fromPicker.serialManaged;
+        materialUuid = fromPicker.uuid || materialUuid;
+      } else {
+        const id = Number(material.id);
+        if (id > 0) {
+          const resolved = await fetchMaterialForUnitSelectCache(id);
+          const meta = resolved
+            ? readMaterialTrackingFromPicker(resolved as unknown as Record<string, unknown>)
+            : null;
+          if (meta) {
+            applyMaterialTrackingToFormRow(
+              (name, value) => formRef.current!.setFieldValue(name, value),
+              'items',
+              index,
+              meta,
+            );
+            batchManaged = meta.batchManaged;
+            serialManaged = meta.serialManaged;
+            materialUuid = meta.uuid || materialUuid;
+          } else if (resolved) {
+            batchManaged = !!(
+              resolved.batchManaged ?? (resolved as { batch_managed?: boolean }).batch_managed
+            );
+            serialManaged = !!(
+              resolved.serialManaged ?? (resolved as { serial_managed?: boolean }).serial_managed
+            );
+            materialUuid = String(resolved.uuid ?? '').trim() || materialUuid;
+          }
+        }
+      }
+      if (materialUuid) {
+        try {
+          const full = await materialApi.get(materialUuid);
+          batchManaged = !!full.batchManaged;
+          serialManaged = !!full.serialManaged;
+          const meta = readMaterialTrackingFromPicker(full as unknown as Record<string, unknown>);
+          if (meta) {
+            applyMaterialTrackingToFormRow(
+              (name, value) => formRef.current!.setFieldValue(name, value),
+              'items',
+              index,
+              meta,
+            );
+            batchManaged = meta.batchManaged;
+            serialManaged = meta.serialManaged;
+          }
+        } catch {
+          /* use picker fields */
+        }
+      }
+      formRef.current.setFieldValue(
+        ['items', index, 'batch_managed'],
+        isMaterialBatchEntryEnabled(trackingFlags, batchManaged),
+      );
+      formRef.current.setFieldValue(
+        ['items', index, 'serial_managed'],
+        isMaterialSerialEntryEnabled(trackingFlags, serialManaged),
+      );
+    },
+    [trackingFlags],
+  );
+
   const ensureSerialOptions = useCallback(async (materialUuid: string, selected?: string[]) => {
     const uuid = String(materialUuid || '').trim();
     if (!uuid || serialOptionsLoadingRef.current[uuid]) return;
@@ -767,22 +917,13 @@ export const SalesDeliveryCreateModal: React.FC = () => {
             if (!(materialId > 0)) return;
             const material = await fetchMaterialForUnitSelectCache(materialId);
             if (cancelled || !material) return;
-            formRef.current?.setFieldValue(
-              ['items', index, 'batch_managed'],
-              !!material.batchManaged,
-            );
-            formRef.current?.setFieldValue(
-              ['items', index, 'serial_managed'],
-              !!material.serialManaged,
-            );
-            const uuid = String(material.uuid ?? '').trim();
-            if (uuid) {
-              formRef.current?.setFieldValue(['items', index, 'material_uuid'], uuid);
-            }
-            if (
-              warehouseId > 0 &&
-              salesDeliveryCreateBatchLineEnabled(trackingFlags, !!material.batchManaged)
-            ) {
+            await syncLineMaterialTracking(index, material);
+            const batchManaged = !!formRef.current?.getFieldValue([
+              'items',
+              index,
+              'batch_managed',
+            ]);
+            if (warehouseId > 0 && salesDeliveryCreateBatchLineEnabled(trackingFlags, batchManaged)) {
               await ensureBatchOptions(materialId, warehouseId, index);
             }
           }),
@@ -894,22 +1035,16 @@ export const SalesDeliveryCreateModal: React.FC = () => {
             const material = await fetchMaterialForUnitSelectCache(mid);
             if (cancelled) return;
             if (material) {
-              formRef.current?.setFieldValue(
-                ['items', index, 'batch_managed'],
-                !!material.batchManaged,
-              );
-              formRef.current?.setFieldValue(
-                ['items', index, 'serial_managed'],
-                !!material.serialManaged,
-              );
-              const uuid = String(material.uuid ?? '').trim();
-              if (uuid) {
-                formRef.current?.setFieldValue(['items', index, 'material_uuid'], uuid);
-              }
-              if (
-                isMaterialSerialEntryEnabled(trackingFlags, !!material.serialManaged) &&
-                uuid
-              ) {
+              await syncLineMaterialTracking(index, material);
+              const serialManaged = !!formRef.current?.getFieldValue([
+                'items',
+                index,
+                'serial_managed',
+              ]);
+              const uuid = String(
+                formRef.current?.getFieldValue(['items', index, 'material_uuid']) ?? '',
+              ).trim();
+              if (serialManaged && uuid) {
                 const loaded = await ensureSerialOptions(
                   uuid,
                   Array.isArray(row.serial_numbers) ? row.serial_numbers : undefined,
@@ -927,13 +1062,12 @@ export const SalesDeliveryCreateModal: React.FC = () => {
                 }
               }
             }
-            if (
-              whId > 0 &&
-              salesDeliveryCreateBatchLineEnabled(
-                trackingFlags,
-                material?.batchManaged ?? row.batch_managed,
-              )
-            ) {
+            const batchManaged = !!formRef.current?.getFieldValue([
+              'items',
+              index,
+              'batch_managed',
+            ]);
+            if (whId > 0 && salesDeliveryCreateBatchLineEnabled(trackingFlags, batchManaged)) {
               await ensureBatchOptions(mid, whId, index);
             }
           }),
@@ -988,6 +1122,9 @@ export const SalesDeliveryCreateModal: React.FC = () => {
             <AntForm.Item name={[index, 'material_uuid']} hidden>
               <Input />
             </AntForm.Item>
+            <AntForm.Item name={[index, 'batch_managed']} hidden>
+              <Input />
+            </AntForm.Item>
             <AntForm.Item name={[index, 'serial_managed']} hidden>
               <Input />
             </AntForm.Item>
@@ -1007,12 +1144,11 @@ export const SalesDeliveryCreateModal: React.FC = () => {
               skipFuzzyPinyinClientFilter
               onChange={(_v, material) => {
                 clearLineWarehouseDependents(index);
+                formRef.current?.setFieldValue(['items', index, 'serial_numbers'], undefined);
                 if (!material) {
+                  void syncLineMaterialTracking(index, undefined);
                   formRef.current?.setFieldValue(['items', index, 'warehouse_id'], undefined);
                   formRef.current?.setFieldValue(['items', index, 'warehouse_name'], '');
-                  formRef.current?.setFieldValue(['items', index, 'batch_managed'], false);
-                  formRef.current?.setFieldValue(['items', index, 'serial_managed'], false);
-                  formRef.current?.setFieldValue(['items', index, 'material_uuid'], undefined);
                   return;
                 }
                 const mat = material as Material;
@@ -1020,29 +1156,23 @@ export const SalesDeliveryCreateModal: React.FC = () => {
                   ['items', index, 'material_unit'],
                   resolveMaterialScenarioUnit(mat, 'sales'),
                 );
-                formRef.current?.setFieldValue(
-                  ['items', index, 'batch_managed'],
-                  !!mat.batchManaged,
-                );
-                formRef.current?.setFieldValue(
-                  ['items', index, 'serial_managed'],
-                  !!mat.serialManaged,
-                );
-                formRef.current?.setFieldValue(
-                  ['items', index, 'material_uuid'],
-                  String(mat.uuid ?? '').trim() || undefined,
-                );
-                formRef.current?.setFieldValue(['items', index, 'serial_numbers'], undefined);
+                void syncLineMaterialTracking(index, mat);
                 const primaryWh = resolvePrimaryDefaultWarehouse(mat);
                 if (primaryWh) {
                   formRef.current?.setFieldValue(['items', index, 'warehouse_id'], primaryWh.id);
                   formRef.current?.setFieldValue(['items', index, 'warehouse_name'], primaryWh.name);
-                  if (salesDeliveryCreateBatchLineEnabled(trackingFlags, !!mat.batchManaged)) {
+                  const batchManaged = !!(
+                    mat.batchManaged ?? (mat as { batch_managed?: boolean }).batch_managed
+                  );
+                  if (salesDeliveryCreateBatchLineEnabled(trackingFlags, batchManaged)) {
                     void ensureBatchOptions(Number(mat.id), primaryWh.id, index);
                   }
                 }
+                const serialManaged = !!(
+                  mat.serialManaged ?? (mat as { serial_managed?: boolean }).serial_managed
+                );
                 const uuid = String(mat.uuid ?? '').trim();
-                if (isMaterialSerialEntryEnabled(trackingFlags, !!mat.serialManaged) && uuid) {
+                if (isMaterialSerialEntryEnabled(trackingFlags, serialManaged) && uuid) {
                   void ensureSerialOptions(uuid);
                 }
                 void applySalesDocumentLineMaterialPricing(formRef.current, index, mat, {
@@ -1160,7 +1290,7 @@ export const SalesDeliveryCreateModal: React.FC = () => {
               const materialId = Number(getFieldValue(['items', index, 'material_id']) || 0);
               const whId = Number(getFieldValue(['items', index, 'warehouse_id']) || 0);
               const batchManaged = !!getFieldValue(['items', index, 'batch_managed']);
-              if (!salesDeliveryCreateBatchLineEnabled(trackingFlags, batchManaged)) {
+              if (!batchManaged) {
                 return <span>—</span>;
               }
               const key =
@@ -1235,7 +1365,7 @@ export const SalesDeliveryCreateModal: React.FC = () => {
           >
             {({ getFieldValue }) => {
               const row = getFieldValue('items')?.[index];
-              if (!isMaterialSerialEntryEnabled(trackingFlags, row?.serial_managed)) {
+              if (!row?.serial_managed) {
                 return <span>—</span>;
               }
               const qty = Number(row?.delivery_quantity ?? 0);
@@ -1496,6 +1626,7 @@ export const SalesDeliveryCreateModal: React.FC = () => {
     clearLineWarehouseDependents,
     ensureBatchOptions,
     ensureSerialOptions,
+    syncLineMaterialTracking,
     isEdit,
     quantityDecimals,
     serialOptionsByUuid,
@@ -2043,53 +2174,15 @@ export const SalesDeliveryCreateModal: React.FC = () => {
       </DetailDrawerSection>
 
       <ProFormText name="price_type" hidden initialValue={DEFAULT_SALES_PRICE_TYPE} />
-      <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.price_type !== curr?.price_type}>
-        {({ getFieldValue }) => {
-          const priceType = salesFormPriceType(getFieldValue('price_type'));
-          const showTaxColumns = priceType === 'tax_inclusive';
-          return (
-            <>
-              <DocumentDetailTableStyles />
-              <UniTableDetail
-                name="items"
-                title={t('app.kuaizhizao.warehouseOutbound.createLinesTitle')}
-                required
-                requiredMessage={t(needValidLineKey)}
-                leftExtra={(
-                  <PriceTypeSwitch
-                    checked={priceType === 'tax_inclusive'}
-                    onChange={handleSalesDeliveryPriceTypeChange}
-                  />
-                )}
-                headerExtra={
-                  isEdit ? undefined : (
-                    <Space size={8}>
-                      <Button
-                        type="default"
-                        icon={<PlusOutlined />}
-                        onClick={() => {
-                          const next = [
-                            ...(formRef.current?.getFieldValue('items') ?? []),
-                            { ...defaultLineItem },
-                          ];
-                          formRef.current?.setFieldsValue({ items: next });
-                        }}
-                      >
-                        {t('common.addDetail')}
-                      </Button>
-                    </Space>
-                  )
-                }
-                columns={buildFormItemColumns(showTaxColumns)}
-                disabledAdd
-                disabledRemove={isEdit}
-                initialValue={{ ...defaultLineItem }}
-                tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
-              />
-            </>
-          );
-        }}
-      </AntForm.Item>
+      <SalesDeliveryItemsTableSection
+        buildFormItemColumns={buildFormItemColumns}
+        defaultLineItem={defaultLineItem}
+        formRef={formRef}
+        handleSalesDeliveryPriceTypeChange={handleSalesDeliveryPriceTypeChange}
+        isEdit={isEdit}
+        needValidLineKey={needValidLineKey}
+        t={t}
+      />
       <Row gutter={16}>
         <Col span={24}>
           <ProFormTextArea

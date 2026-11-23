@@ -44,6 +44,30 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kingdee-bill-no-on-print-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-bill-no-on-print-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-bill-no-on-print-r01.description',
+  },
+  {
+    id: 'sales-delivery-batch-flag-from-material-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-batch-flag-from-material-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-batch-flag-from-material-r01.description',
+  },
+  {
+    id: 'approval-revert-creator-self-skip-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-revert-creator-self-skip-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-revert-creator-self-skip-r01.description',
+  },
+  {
     id: 'nas-storage-migrate-batch-timeout-r01',
     date: '2026-11-23',
     type: 'fix',

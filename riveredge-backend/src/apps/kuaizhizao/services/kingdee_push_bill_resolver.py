@@ -14,6 +14,21 @@ from apps.kuaizhizao.models.document_relation import DocumentRelation
 KINGDEE_SURPLUS_TARGET = "kingdee_im_surplusbill"
 KINGDEE_DEFICIT_TARGET = "kingdee_im_deficitbill"
 
+# 外推金蝶且有打印模板的单据。打印变量与模板升级共用这一份。
+KINGDEE_PRINT_SOURCE_TYPES = frozenset(
+    {
+        "purchase_receipt",
+        "sales_delivery",
+        "other_outbound",
+        "other_inbound",
+        "production_picking",
+        "finished_goods_receipt",
+        "sales_order",
+        "purchase_order",
+        "work_order",
+    }
+)
+
 
 async def resolve_kingdee_push_bill_no(
     tenant_id: int,

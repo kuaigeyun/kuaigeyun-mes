@@ -1052,6 +1052,14 @@ class DocumentPrintService:
             await upgrade_print_numeric_column_precision(tenant_id)
         except Exception as e:
             logger.warning("打印模板签核/数值小数位升级失败 tenant={}: {}", tenant_id, e)
+        try:
+            from apps.kuaizhizao.services.print_template_presets import (
+                upgrade_kingdee_bill_no_print_fields,
+            )
+
+            await upgrade_kingdee_bill_no_print_fields(tenant_id)
+        except Exception as e:
+            logger.warning("打印模板补金蝶单号失败 tenant={}: {}", tenant_id, e)
         if document_type == "purchase_requisition":
             try:
                 from apps.kuaizhizao.services.print_template_presets import (
@@ -1316,17 +1324,6 @@ class DocumentPrintService:
         enrich_print_amount_uppercase_fields(document_data)
         return document_data
 
-    _KINGDEE_PRINT_SOURCE_TYPES = frozenset(
-        {
-            "purchase_receipt",
-            "sales_delivery",
-            "other_outbound",
-            "other_inbound",
-            "production_picking",
-            "finished_goods_receipt",
-        }
-    )
-
     async def _finalize_print_context(
         self,
         tenant_id: int,
@@ -1340,10 +1337,12 @@ class DocumentPrintService:
             document=document,
             data=data,
         )
-        if document_type in self._KINGDEE_PRINT_SOURCE_TYPES:
-            from apps.kuaizhizao.services.kingdee_push_bill_resolver import (
-                resolve_kingdee_push_bill_no,
-            )
+        from apps.kuaizhizao.services.kingdee_push_bill_resolver import (
+            KINGDEE_PRINT_SOURCE_TYPES,
+            resolve_kingdee_push_bill_no,
+        )
+
+        if document_type in KINGDEE_PRINT_SOURCE_TYPES:
 
             bill_no = await resolve_kingdee_push_bill_no(
                 tenant_id, document_type, int(document_id)
