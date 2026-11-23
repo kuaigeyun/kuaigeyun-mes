@@ -419,6 +419,8 @@ export const warehouseApi = {
         issue_quantity: number;
         warehouse_id?: number;
         warehouse_name?: string;
+        location_id?: number;
+        location_code?: string;
         batch_number?: string;
         serial_numbers?: string[];
       }>;
@@ -497,6 +499,8 @@ export const warehouseApi = {
           issue_quantity: number;
           warehouse_id?: number;
           warehouse_name?: string;
+          location_id?: number;
+          location_code?: string;
           batch_number?: string;
           serial_numbers?: string[];
         }>;

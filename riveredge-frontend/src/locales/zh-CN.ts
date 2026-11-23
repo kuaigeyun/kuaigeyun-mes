@@ -2707,6 +2707,14 @@ export default {
     '采购订单与申请下推允许单价为 0',
   'pages.dashboard.updateLog.entries.purchase-order-zero-unit-price-r01.description':
     '移除采购订单明细创建/更新时单价必须大于 0 的校验，建议单价为 0 的采购申请可正常下推生成采购订单。',
+  'pages.dashboard.updateLog.entries.maintenance-plan-pick-equipment-r01.title':
+    '维护计划恢复设备台账勾选',
+  'pages.dashboard.updateLog.entries.maintenance-plan-pick-equipment-r01.description':
+    '新建或编辑维护保养计划时，选择保养方案后可在计划内直接勾选设备台账设备，不再仅显示已绑定方案的设备；保存时自动补写保养方案与设备绑定。',
+  'pages.dashboard.updateLog.entries.purchase-order-zero-unit-price-form-r01.title':
+    '采购订单表单允许录入 0 单价',
+  'pages.dashboard.updateLog.entries.purchase-order-zero-unit-price-form-r01.description':
+    '新建与编辑采购订单时，非赠品明细单价可为 0，保存与提交不再要求大于 0；手工改价会锁定行单价，避免自动取价覆盖 0。',
   'pages.dashboard.updateLog.entries.purchase-requisition-line-spec-persist-r01.title':
     '修复采购申请明细规格型号与供货商品号丢失',
   'pages.dashboard.updateLog.entries.purchase-requisition-line-spec-persist-r01.description':
@@ -6894,6 +6902,14 @@ export default {
     '其他费用支出详情展示申请部门与附件',
   'pages.dashboard.updateLog.entries.other-expense-detail-dept-attachments-r01.description':
     '详情基本信息展示申请部门；头表未写入时从来源支出申请继承。附件区支持在线预览，无附件时明确占位。',
+  'pages.dashboard.updateLog.entries.warehouse-outbound-picking-unit-readonly-r01.title':
+    '领料与出库明细单位只读',
+  'pages.dashboard.updateLog.entries.warehouse-outbound-picking-unit-readonly-r01.description':
+    '从工单取单发料等单位列改为只读，与物料档案单位一致；线边备料等单位列同步禁止修改。',
+  'pages.dashboard.updateLog.entries.work-order-picking-entry-warehouse-bom-extra-r01.title':
+    '工单取单领料发料明细支持库位与 BOM 外说明',
+  'pages.dashboard.updateLog.entries.work-order-picking-entry-warehouse-bom-extra-r01.description':
+    '从生产工单取单开领料时，发料明细可按行选择仓库与库位并带出物料默认仓；未开启 BOM 外参数时页面提示需在配置中心开启。',
   'pages.dashboard.updateLog.entries.purchase-requisition-push-po-line-attachments-r01.title':
     '采购申请下推采购订单带出行附件',
   'pages.dashboard.updateLog.entries.purchase-requisition-push-po-line-attachments-r01.description':
@@ -17438,9 +17454,9 @@ export default {
   'app.kuaizhizao.purchaseOrder.form.notesPlaceholder': '请输入备注信息',
   'app.kuaizhizao.purchaseOrder.form.gteZero': '≥0',
   'app.kuaizhizao.purchaseOrder.form.nonGiftUnitPriceRequired':
-    '非赠品明细须填写大于 0 的采购单价',
+    '请填写采购单价，允许为 0',
   'app.kuaizhizao.purchaseOrder.lineNonGiftUnitPriceRequired':
-    '第 {{row}} 行非赠品须填写大于 0 的采购单价',
+    '第 {{row}} 行请填写采购单价，允许为 0',
   'app.kuaizhizao.purchaseOrder.importItemsTitle': '导入采购明细',
   'app.kuaizhizao.purchaseOrder.importItems.materialCode': '物料编码',
   'app.kuaizhizao.purchaseOrder.importItems.spec': '规格',
@@ -24305,6 +24321,12 @@ export default {
   'app.kuaizhizao.warehouseOutbound.entry.addNonBomMaterial': '添加物料',
   'app.kuaizhizao.warehouseOutbound.entry.addNonBomMaterialTitle': '添加 BOM 外物料',
   'app.kuaizhizao.warehouseOutbound.entry.nonBomMaterialDuplicate': '该物料已在领料明细中',
+  'app.kuaizhizao.warehouseOutbound.entry.nonBomMaterialsAdded': '已添加 {{count}} 条 BOM 外物料，请在发料明细填写本次发料数量',
+  'app.kuaizhizao.warehouseOutbound.entry.nonBomMaterialPartialSkipped':
+    '有 {{count}} 个物料已在明细中，已跳过重复项',
+  'app.kuaizhizao.warehouseOutbound.entry.nonBomDisabledHintTitle': '未开启 BOM 外领料',
+  'app.kuaizhizao.warehouseOutbound.entry.nonBomDisabledHintDesc':
+    '需在系统设置 配置中心 开启「生产领料允许 BOM 外物料」后，才可在发料明细中添加 BOM 外物料。',
   'app.kuaizhizao.warehouseOutbound.entry.batchWarehouseApplied': '已将 {{count}} 行出库仓库设置为同一仓库',
   'app.kuaizhizao.warehouseOutbound.entry.serialCountMismatch': '物料 {{material}} 须选择 {{required}} 个序列号，当前 {{actual}} 个',
   'app.kuaizhizao.warehouseOutbound.entry.outsourceIssueCreated': '委外发料单已创建',
@@ -24766,12 +24788,12 @@ export default {
   'app.kuaizhizao.maintenancePlan.form.maintenanceScheme': '保养方案',
   'app.kuaizhizao.maintenancePlan.form.selectMaintenanceScheme': '请选择保养方案',
   'app.kuaizhizao.maintenancePlan.form.paramsFromScheme': '类型与周期取自方案：{{params}}',
-  'app.kuaizhizao.maintenancePlan.form.paramsFromSchemeHint': '维护类型与周期取自保养方案；设备从方案绑定预载，可在下方取消勾选',
+  'app.kuaizhizao.maintenancePlan.form.paramsFromSchemeHint': '维护类型与周期取自保养方案；下方可勾选本计划要保养的设备',
   'app.kuaizhizao.maintenancePlan.form.planEquipmentScope': '本计划设备范围',
   'app.kuaizhizao.maintenancePlan.form.planEquipmentScopeHint':
-    '选择保养方案后自动列出该方案在设备台账已绑定的设备，默认全选；也可先不选，需要时再绑。取消勾选仅影响本计划，不会解绑方案。',
-  'app.kuaizhizao.maintenancePlan.form.planEquipmentEmpty':
-    '该方案暂无绑定设备。可先保存计划；之后在设备台账绑定保养方案，再于本计划勾选设备。',
+    '先选保养方案后，从设备台账勾选要纳入本计划的设备；已绑定该方案的设备默认勾选。保存时会自动写入方案与设备的绑定关系。',
+  'app.kuaizhizao.maintenancePlan.form.selectSchemeForEquipment': '请先选择保养方案，再勾选本计划要保养的设备',
+  'app.kuaizhizao.maintenancePlan.form.planEquipmentEmpty': '设备台账暂无可用设备，请先在设备管理维护设备台账。',
   'app.kuaizhizao.maintenancePlan.form.reloadEquipmentFromScheme': '按方案重新载入',
   'app.kuaizhizao.maintenancePlan.form.planEquipmentSelectedCount': '已选 {{count}} 台',
   'app.kuaizhizao.maintenancePlan.form.equipmentRequired': '请至少选择一台设备',

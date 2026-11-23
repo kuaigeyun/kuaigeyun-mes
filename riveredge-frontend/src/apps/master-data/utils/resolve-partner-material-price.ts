@@ -1323,7 +1323,7 @@ export async function repriceUnlockedPurchaseDocumentLineIfNeeded(
   if (!line) return;
   if (isDocumentLineUnitPriceLocked(line)) {
     const lockedPrice = Number(line.unit_price ?? line.suggested_unit_price);
-    if (Number.isFinite(lockedPrice) && lockedPrice > 0) {
+    if (Number.isFinite(lockedPrice) && lockedPrice >= 0) {
       await refreshPartnerMaterialLineSnapshot(form, index, {
         side: 'purchase',
         partnerId: options?.supplierId,

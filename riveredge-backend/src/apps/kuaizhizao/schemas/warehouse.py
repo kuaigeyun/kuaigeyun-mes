@@ -183,6 +183,8 @@ class ProductionPickingPullLineCreate(BaseSchema):
     issue_quantity: float = Field(..., gt=0, description="本次领料数量")
     warehouse_id: Optional[int] = Field(None, description="出库仓库ID（明细行）")
     warehouse_name: Optional[str] = Field(None, max_length=100, description="出库仓库名称（明细行）")
+    location_id: Optional[int] = Field(None, description="库位ID（明细行）")
+    location_code: Optional[str] = Field(None, max_length=50, description="库位编码（明细行）")
     batch_number: Optional[str] = Field(None, max_length=50, description="批次号")
     serial_numbers: Optional[List[str]] = Field(None, description="序列号列表")
 

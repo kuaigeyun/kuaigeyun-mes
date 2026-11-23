@@ -122,6 +122,7 @@ import {
 } from './outboundBatchAllocation';
 import { isOutboundEditable, outboundDocumentCode } from './outboundHubTypes';
 import type { OutboundHubOrder } from './outboundHubTypes';
+import { resolvePrimaryDefaultWarehouse } from './outboundEntryShared';
 
 const OUTBOUND_HOST_RESOURCE = 'kuaizhizao:outbound';
 
@@ -429,14 +430,6 @@ function ProductionPickingCreateLocationCell({
       )}
     </>
   );
-}
-
-function resolvePrimaryDefaultWarehouse(material: Material): { id: number; name: string } | null {
-  const wh = material.defaultWarehouse ?? material.default_warehouse;
-  if (wh && typeof wh === 'object' && 'id' in wh && wh.id) {
-    return { id: Number(wh.id), name: String((wh as { name?: string }).name ?? '') };
-  }
-  return null;
 }
 
 export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModalProps> = ({

@@ -478,6 +478,7 @@ const BatchingCenterPage: React.FC = () => {
                           unitWidth: 88,
                           quantityWidth: 180,
                           controlSize: 'small',
+                          unitReadOnly: true,
                         }),
                         {
                           title: t('common.actions'),

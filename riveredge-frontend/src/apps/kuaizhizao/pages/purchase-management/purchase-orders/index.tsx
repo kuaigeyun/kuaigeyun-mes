@@ -246,6 +246,7 @@ import {
   repriceUnlockedPurchaseDocumentLineIfNeeded,
   resolvePurchaseDocumentMaterialLinesPricing,
 } from '../../../../master-data/utils/resolve-partner-material-price';
+import { markDocumentLineUnitPriceLocked } from '../../../utils/documentLinePriceLock';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { SupplierSelectDropdown } from '../../../../master-data/components/SupplierSelectDropdown';
 import { searchUserDisplay, type User } from '../../../../../services/user';
@@ -3186,8 +3187,9 @@ const PurchaseOrdersPage: React.FC = () => {
     const lineNeedsWork = (line: Record<string, unknown>) => {
       const mid = Number(line.material_id ?? line.materialId);
       if (!Number.isFinite(mid) || mid <= 0) return false;
-      const up = Number(line.unit_price ?? line.unitPrice);
-      const needPrice = !(Number.isFinite(up) && up > 0);
+      const priceRaw = line.unit_price ?? line.unitPrice;
+      const needPrice =
+        priceRaw == null || priceRaw === '' || !Number.isFinite(Number(priceRaw));
       const code = String(line.partner_material_code ?? line.partnerMaterialCode ?? '').trim();
       const name = String(line.partner_material_name ?? line.partnerMaterialName ?? '').trim();
       const needPartner = !code || !name;
@@ -4946,13 +4948,22 @@ const PurchaseOrdersPage: React.FC = () => {
                                         ),
                                       },
                                       {
+                                        type: 'number',
+                                        min: 0,
+                                        message: t('app.kuaizhizao.purchaseOrder.form.gteZero'),
+                                      },
+                                      {
                                         validator: async (_, value) => {
-                                          if (!(Number(value) > 0)) {
+                                          if (value === null || value === undefined || value === '') {
                                             throw new Error(
                                               t(
                                                 'app.kuaizhizao.purchaseOrder.form.nonGiftUnitPriceRequired',
                                               ),
                                             );
+                                          }
+                                          const n = Number(value);
+                                          if (!Number.isFinite(n) || n < 0) {
+                                            throw new Error(t('app.kuaizhizao.purchaseOrder.form.gteZero'));
                                           }
                                         },
                                       },
@@ -4974,6 +4985,19 @@ const PurchaseOrdersPage: React.FC = () => {
                                 prefix="¥"
                                 size={DOCUMENT_DETAIL_CONTROL_SIZE}
                                 disabled={isGift}
+                                onChange={(val) => {
+                                  if (isGift) return;
+                                  const items = normalizeFormListItems<any>(
+                                    formRef.current?.getFieldValue('items'),
+                                  );
+                                  const cur = items[index] ?? row;
+                                  const next = [...items];
+                                  next[index] = markDocumentLineUnitPriceLocked({
+                                    ...cur,
+                                    unit_price: val ?? 0,
+                                  });
+                                  formRef.current?.setFieldsValue({ items: next });
+                                }}
                               />
                             </AntForm.Item>
                           );

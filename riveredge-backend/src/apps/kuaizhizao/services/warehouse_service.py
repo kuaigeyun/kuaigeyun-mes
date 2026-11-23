@@ -5447,6 +5447,31 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 line_unit = getattr(line, "material_unit", None)
                 if line_unit is None and isinstance(line, dict):
                     line_unit = line.get("material_unit")
+                material_code = str(
+                    getattr(line, "material_code", "")
+                    or (line.get("material_code") if isinstance(line, dict) else "")
+                    or meta.get("material_code", "")
+                )
+                material_name = str(
+                    getattr(line, "material_name", "")
+                    or (line.get("material_name") if isinstance(line, dict) else "")
+                    or meta.get("material_name", "")
+                )
+                material_label = f"{material_code} {material_name}".strip() if material_name else material_code
+                line_loc_id = getattr(line, "location_id", None)
+                if line_loc_id is None and isinstance(line, dict):
+                    line_loc_id = line.get("location_id")
+                line_loc_code = getattr(line, "location_code", None)
+                if line_loc_code is None and isinstance(line, dict):
+                    line_loc_code = line.get("location_code")
+                loc_id, loc_code = await _resolve_line_location_pair(
+                    tenant_id,
+                    warehouse_id=resolved_wh_id,
+                    location_id=line_loc_id,
+                    location_code=line_loc_code,
+                    material_label=material_label,
+                    direction_label="出库",
+                )
                 pick_line_rows.append(
                     ProductionPickingItem(
                         tenant_id=tenant_id,
@@ -5454,8 +5479,8 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                         work_order_id=work_order_id,
                         work_order_code=work_order.code,
                         material_id=material_id,
-                        material_code=str(getattr(line, "material_code", "") or line.get("material_code", "") or meta.get("material_code", "")),
-                        material_name=str(getattr(line, "material_name", "") or line.get("material_name", "") or meta.get("material_name", "")),
+                        material_code=material_code,
+                        material_name=material_name,
                         material_unit=await _canonical_material_unit(
                             tenant_id,
                             unit=line_unit or meta.get("material_unit"),
@@ -5466,6 +5491,8 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                         remaining_quantity=issue_qty,
                         warehouse_id=resolved_wh_id,
                         warehouse_name=resolved_wh_name,
+                        location_id=loc_id,
+                        location_code=loc_code,
                         batch_number=batch_number,
                         serial_numbers=serial_numbers_json,
                         status="待领料",
@@ -5843,6 +5870,31 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 serial_numbers_json = json.dumps(serial_numbers) if serial_numbers else None
 
                 meta = meta_by_material.get(material_id, {})
+                material_code = str(
+                    getattr(line, "material_code", "")
+                    or (line.get("material_code") if isinstance(line, dict) else "")
+                    or meta.get("material_code", "")
+                )
+                material_name = str(
+                    getattr(line, "material_name", "")
+                    or (line.get("material_name") if isinstance(line, dict) else "")
+                    or meta.get("material_name", "")
+                )
+                material_label = f"{material_code} {material_name}".strip() if material_name else material_code
+                line_loc_id = getattr(line, "location_id", None)
+                if line_loc_id is None and isinstance(line, dict):
+                    line_loc_id = line.get("location_id")
+                line_loc_code = getattr(line, "location_code", None)
+                if line_loc_code is None and isinstance(line, dict):
+                    line_loc_code = line.get("location_code")
+                loc_id, loc_code = await _resolve_line_location_pair(
+                    tenant_id,
+                    warehouse_id=resolved_wh_id,
+                    location_id=line_loc_id,
+                    location_code=line_loc_code,
+                    material_label=material_label,
+                    direction_label="出库",
+                )
                 call_line_rows.append(
                     ProductionPickingItem(
                         tenant_id=tenant_id,
@@ -5850,19 +5902,11 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                         work_order_id=work_order_id,
                         work_order_code=work_order.code,
                         material_id=material_id,
-                        material_code=str(
-                            getattr(line, "material_code", "")
-                            or line.get("material_code", "")
-                            or meta.get("material_code", "")
-                        ),
-                        material_name=str(
-                            getattr(line, "material_name", "")
-                            or line.get("material_name", "")
-                            or meta.get("material_name", "")
-                        ),
+                        material_code=material_code,
+                        material_name=material_name,
                         material_unit=str(
                             getattr(line, "material_unit", "")
-                            or line.get("material_unit", "")
+                            or (line.get("material_unit") if isinstance(line, dict) else "")
                             or meta.get("material_unit", "个")
                         ),
                         required_quantity=issue_qty,
@@ -5870,6 +5914,8 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                         remaining_quantity=issue_qty,
                         warehouse_id=resolved_wh_id,
                         warehouse_name=resolved_wh_name,
+                        location_id=loc_id,
+                        location_code=loc_code,
                         batch_number=batch_number,
                         serial_numbers=serial_numbers_json,
                         status="待领料",

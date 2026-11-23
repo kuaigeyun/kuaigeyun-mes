@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'warehouse-outbound-picking-unit-readonly-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-outbound-picking-unit-readonly-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-outbound-picking-unit-readonly-r01.description',
+  },
+  {
+    id: 'work-order-picking-entry-warehouse-bom-extra-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-picking-entry-warehouse-bom-extra-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-picking-entry-warehouse-bom-extra-r01.description',
+  },
+  {
     id: 'purchase-requisition-push-po-line-attachments-r01',
     date: '2026-11-23',
     type: 'fix',
@@ -497,6 +513,22 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.purchase-order-payment-mix-display-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.purchase-order-payment-mix-display-r01.description',
+  },
+  {
+    id: 'maintenance-plan-pick-equipment-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.maintenance-plan-pick-equipment-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.maintenance-plan-pick-equipment-r01.description',
+  },
+  {
+    id: 'purchase-order-zero-unit-price-form-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-zero-unit-price-form-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-zero-unit-price-form-r01.description',
   },
   {
     id: 'purchase-order-zero-unit-price-r01',
