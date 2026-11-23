@@ -44,12 +44,26 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'nas-webdav-probe-head-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.nas-webdav-probe-head-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.nas-webdav-probe-head-r01.description',
+  },
+  {
     id: 'nas-webdav-file-backup-storage-r01',
     date: '2026-11-23',
     type: 'feature',
     titleKey: 'pages.dashboard.updateLog.entries.nas-webdav-file-backup-storage-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.nas-webdav-file-backup-storage-r01.description',
+  },
+  {
+    id: 'purchase-inbound-list-scope-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-inbound-list-scope-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-inbound-list-scope-r01.description',
   },
   {
     id: 'warehouse-outbound-detail-kingdee-module-r01',

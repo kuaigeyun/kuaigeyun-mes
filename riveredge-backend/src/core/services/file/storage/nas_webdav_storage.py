@@ -7,6 +7,7 @@ NAS WebDAV 文件存储适配器（铁威马 TOS 等）。
 from __future__ import annotations
 
 import os
+import re
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
@@ -27,6 +28,39 @@ def _normalize_root_path(root_path: Any) -> str:
 def _encode_path_segments(relative: str) -> str:
     parts = [p for p in relative.replace("\\", "/").split("/") if p]
     return "/".join(quote(p, safe="") for p in parts)
+
+
+_PROPFIND_BODY = (
+    '<?xml version="1.0" encoding="utf-8"?>'
+    '<d:propfind xmlns:d="DAV:"><d:prop><d:getcontentlength/></d:prop></d:propfind>'
+)
+_DAV_CONTENT_LENGTH_RE = re.compile(
+    r"<(?:[Dd]:)?getcontentlength[^>]*>\s*(\d+)\s*</(?:[Dd]:)?getcontentlength>",
+    re.IGNORECASE,
+)
+
+
+def _parse_content_range_total(content_range: str) -> Optional[int]:
+    text = (content_range or "").strip()
+    if not text or "/" not in text:
+        return None
+    total = text.rsplit("/", 1)[-1].strip()
+    if not total or total == "*":
+        return None
+    try:
+        return int(total)
+    except ValueError:
+        return None
+
+
+def _parse_dav_getcontentlength(xml_text: str) -> Optional[int]:
+    match = _DAV_CONTENT_LENGTH_RE.search(xml_text or "")
+    if not match:
+        return None
+    try:
+        return int(match.group(1))
+    except ValueError:
+        return None
 
 
 def build_nas_webdav_relative_key(root_path: str, object_key: str) -> str:
@@ -147,23 +181,68 @@ class NasWebDavStorage(FileStorageBackend):
             return True
         return False
 
+    async def _propfind_content_length(self, href: str) -> Optional[int]:
+        client = get_http_client()
+        resp = await client.request(
+            "PROPFIND",
+            href,
+            headers={"Depth": "0", "Content-Type": "application/xml; charset=utf-8"},
+            content=_PROPFIND_BODY,
+            **self._auth_kwargs(),
+        )
+        if resp.status_code == 404:
+            return None
+        if resp.status_code >= 400:
+            return None
+        return _parse_dav_getcontentlength(resp.text or "")
+
+    async def _length_via_range_get(self, href: str) -> Optional[int]:
+        client = get_http_client()
+        resp = await client.get(href, headers={"Range": "bytes=0-0"}, **self._auth_kwargs())
+        if resp.status_code == 404:
+            return None
+        if resp.status_code >= 400 and resp.status_code not in (200, 206):
+            raise ValidationError(
+                f"WebDAV 读取失败 HTTP {resp.status_code}（{href}）{(resp.text or '')[:200]}"
+            )
+        total = _parse_content_range_total(resp.headers.get("Content-Range") or "")
+        if total is not None:
+            return total
+        raw = resp.headers.get("Content-Length")
+        if raw is not None:
+            try:
+                return int(raw)
+            except ValueError:
+                pass
+        if resp.status_code == 200 and resp.content is not None:
+            return len(resp.content)
+        return None
+
     async def head_content_length(self, key: str) -> Optional[int]:
         href = self.object_href(key)
         client = get_http_client()
         resp = await client.head(href, **self._auth_kwargs())
         if resp.status_code == 404:
             return None
+        if resp.status_code in (405, 501):
+            dav_len = await self._propfind_content_length(href)
+            if dav_len is not None:
+                return dav_len
+            return await self._length_via_range_get(href)
         if resp.status_code >= 400:
             raise ValidationError(
                 f"WebDAV HEAD 失败 HTTP {resp.status_code}（{href}）{(resp.text or '')[:200]}"
             )
         raw = resp.headers.get("Content-Length")
-        if raw is None:
-            return None
-        try:
-            return int(raw)
-        except ValueError:
-            return None
+        if raw is not None:
+            try:
+                return int(raw)
+            except ValueError:
+                pass
+        dav_len = await self._propfind_content_length(href)
+        if dav_len is not None:
+            return dav_len
+        return await self._length_via_range_get(href)
 
     async def exists(self, key: str) -> bool:
         return (await self.head_content_length(key)) is not None
@@ -201,6 +280,10 @@ async def probe_nas_webdav_storage(
     body = b"riveredge-nas-webdav-probe"
     await storage.put(probe_key, body, content_type="text/plain")
     if not await storage.exists(probe_key):
-        raise ValueError("WebDAV 写探针失败：上传后无法 HEAD 读回")
+        probe_href = storage.object_href(probe_key)
+        raise ValueError(
+            "WebDAV 写探针失败：上传后无法 HEAD 读回"
+            f"（{probe_href}）。请核对 WebDAV URL、Root Path 与账号对该目录的读写权限。"
+        )
     await storage.delete(probe_key)
     return {"message": "WebDAV 连接成功（读写探针通过）"}

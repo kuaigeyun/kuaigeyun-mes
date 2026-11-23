@@ -4,6 +4,8 @@ import pytest
 
 from core.services.file.storage.nas_webdav_storage import (
     NasWebDavStorage,
+    _parse_content_range_total,
+    _parse_dav_getcontentlength,
     build_nas_webdav_relative_key,
 )
 from infra.exceptions.exceptions import ValidationError
@@ -29,6 +31,22 @@ def test_nas_webdav_object_href_encodes_segments():
     href = storage.object_href("10/2026/11/测试.pdf")
     assert href.startswith("https://nas.example:5006/dav/")
     assert "%E6%B5%8B%E8%AF%95" in href
+
+
+def test_parse_dav_getcontentlength_from_propfind():
+    xml = (
+        '<?xml version="1.0"?>'
+        '<d:multistatus xmlns:d="DAV:">'
+        '<d:response><d:propstat><d:prop>'
+        "<d:getcontentlength>27</d:getcontentlength>"
+        "</d:prop></d:propstat></d:response></d:multistatus>"
+    )
+    assert _parse_dav_getcontentlength(xml) == 27
+
+
+def test_parse_content_range_total():
+    assert _parse_content_range_total("bytes 0-0/1048576") == 1048576
+    assert _parse_content_range_total("bytes */*") is None
 
 
 def test_nas_webdav_requires_credentials():

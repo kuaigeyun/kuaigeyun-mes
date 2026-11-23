@@ -2660,6 +2660,10 @@ export default {
     '采购申请转订单补全型号与供应商价本取价',
   'pages.dashboard.updateLog.entries.purchase-requisition-handoff-model-price-r02.description':
     '转单规划按表头供应商取价本并补全型号快照；新建页单价为 0 时按供应商重算；保存时带上型号与供应商品号。',
+  'pages.dashboard.updateLog.entries.purchase-inbound-list-scope-r01.title':
+    '修复采购入库单列表加载失败',
+  'pages.dashboard.updateLog.entries.purchase-inbound-list-scope-r01.description':
+    '补齐入库列表数据权限常量，采购入库单与其他入库列表接口恢复可用。',
   'pages.dashboard.updateLog.entries.warehouse-outbound-detail-kingdee-module-r01.title':
     '修复出库单详情无法打开',
   'pages.dashboard.updateLog.entries.warehouse-outbound-detail-kingdee-module-r01.description':
@@ -5013,6 +5017,9 @@ export default {
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.title': '工单从销售订单与需求计算取单',
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.description':
     '销售订单开口行放宽工单权限并修复取数；需求计算取单改专用接口并纳入委外可转工单判定。',
+  'pages.dashboard.updateLog.entries.nas-webdav-probe-head-r01.title': '修复 NAS WebDAV 连接测试误报写探针失败',
+  'pages.dashboard.updateLog.entries.nas-webdav-probe-head-r01.description':
+    '铁威马等 NAS 在 HEAD 不写 Content-Length 或不支持 HEAD 时，读写探针改以 PROPFIND 与 Range 读回校验，避免上传成功仍提示无法 HEAD 读回。',
   'pages.dashboard.updateLog.entries.nas-webdav-file-backup-storage-r01.title':
     '铁威马等 NAS WebDAV 可作为文件与备份存储',
   'pages.dashboard.updateLog.entries.nas-webdav-file-backup-storage-r01.description':
