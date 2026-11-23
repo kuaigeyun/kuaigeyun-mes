@@ -5017,6 +5017,10 @@ export default {
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.title': '工单从销售订单与需求计算取单',
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.description':
     '销售订单开口行放宽工单权限并修复取数；需求计算取单改专用接口并纳入委外可转工单判定。',
+  'pages.dashboard.updateLog.entries.nas-storage-migrate-batch-timeout-r01.title':
+    'NAS 文件迁移分批优化避免网关超时',
+  'pages.dashboard.updateLog.entries.nas-storage-migrate-batch-timeout-r01.description':
+    '迁移到 NAS WebDAV 时单批改为少量文件并分页处理剩余图片档位；网关为 storage-migrate 放宽读超时，前端循环带更长超时，减少约 25 秒中断。',
   'pages.dashboard.updateLog.entries.nas-webdav-probe-head-r01.title': '修复 NAS WebDAV 连接测试误报写探针失败',
   'pages.dashboard.updateLog.entries.nas-webdav-probe-head-r01.description':
     '铁威马等 NAS 在 HEAD 不写 Content-Length 或不支持 HEAD 时，读写探针改以 PROPFIND 与 Range 读回校验，避免上传成功仍提示无法 HEAD 读回。',
@@ -35747,6 +35751,8 @@ export default {
   'pages.system.files.storageSettingsSaveFailed': '保存存储设置失败',
   'pages.system.files.storageSettingsLoadFailed': '加载存储设置失败',
   'pages.system.files.storageMigrateSection': '历史文件迁移',
+  'pages.system.files.storageMigrateNasHint':
+    '当前为 NAS WebDAV：迁移将自动小批上传并可能多轮请求，进度条会持续刷新直至完成。',
   'pages.system.files.storageMigrateButton': '迁移历史文件到对象存储',
   'pages.system.files.storageMigrateDryRun': '预估迁移（不改数据）',
   'pages.system.files.storageMigrateConfirmTitle': '确认迁移到对象存储',

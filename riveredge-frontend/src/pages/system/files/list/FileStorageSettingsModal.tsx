@@ -170,7 +170,15 @@ const FileStorageSettingsModal: React.FC<FileStorageSettingsModalProps> = ({
       }
       await saveFileStorageSettings(payload);
 
+      const connType =
+        connectionOptions.find((c) => c.value === payload.connection_uuid)?.type || '';
+      const isNasWebdav = connType === 'nas_webdav';
+      const batchLimit = isNasWebdav ? 4 : 50;
+      const requestTimeoutMs = isNasWebdav ? 180_000 : 90_000;
+
       let cursor = 0;
+      let phase: 'originals' | 'leftover_tiers' = 'originals';
+      let leftoverCursor = 0;
       let done = false;
       let totalMigrated = 0;
       let totalFailed = 0;
@@ -179,12 +187,17 @@ const FileStorageSettingsModal: React.FC<FileStorageSettingsModalProps> = ({
       const allFailures: Array<{ uuid: string; reason: string }> = [];
 
       while (!done) {
-        const result = await migrateFileStorageToCos({
-          dry_run: dryRun,
-          cursor,
-          limit: 50,
-          connection_uuid: payload.connection_uuid || undefined,
-        });
+        const result = await migrateFileStorageToCos(
+          {
+            dry_run: dryRun,
+            cursor,
+            limit: batchLimit,
+            phase,
+            leftover_cursor: leftoverCursor,
+            connection_uuid: payload.connection_uuid || undefined,
+          },
+          { timeoutMs: requestTimeoutMs },
+        );
         if (initialTotal === 0) initialTotal = result.total;
         if (!targetBucket && result.target_bucket) {
           targetBucket = result.target_bucket;
@@ -205,6 +218,13 @@ const FileStorageSettingsModal: React.FC<FileStorageSettingsModalProps> = ({
           failureSamples: allFailures.slice(0, 8),
         });
         cursor = result.next_cursor;
+        const nextPhase = result.phase;
+        if (nextPhase === 'leftover_tiers' || nextPhase === 'originals') {
+          phase = nextPhase;
+        }
+        if (typeof result.next_leftover_cursor === 'number') {
+          leftoverCursor = result.next_leftover_cursor;
+        }
         done = result.done;
       }
 
@@ -348,6 +368,11 @@ const FileStorageSettingsModal: React.FC<FileStorageSettingsModalProps> = ({
           </Form.Item>
           <Typography.Text>{t('pages.system.files.storageDeleteLocalLabel')}</Typography.Text>
         </div>
+        {connectionOptions.find((c) => c.value === storageLocation)?.type === 'nas_webdav' ? (
+          <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+            {t('pages.system.files.storageMigrateNasHint')}
+          </Typography.Paragraph>
+        ) : null}
         <Space wrap style={{ marginBottom: migrateProgress ? 12 : 0 }}>
           <Button
             disabled={!isObjectStorage || migrating || imageTierBackfillLoading}
