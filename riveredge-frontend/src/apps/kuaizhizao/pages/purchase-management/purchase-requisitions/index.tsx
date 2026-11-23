@@ -127,12 +127,7 @@ import {
   type DemandComputationPurchasePullLine,
 } from '../../../services/demand-computation';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
-import UniAuditInitiatorSubmitModal from '../../../../../components/uni-audit/UniAuditInitiatorSubmitModal';
-import {
-  fetchSubmitInitiatorRequirements,
-  type SubmitInitiatorBranchHint,
-  type SubmitInitiatorNodeHint,
-} from '../../../../../services/uniAudit';
+import { useListSubmitReviewWithInitiator } from '../../../../../hooks/useListSubmitReviewWithInitiator';
 import {
   buildPurchaseRequisitionLifecycleValueEnum,
   getPurchaseRequisitionLifecycle,
@@ -619,6 +614,16 @@ const PurchaseRequisitionsPage: React.FC = () => {
     },
   });
 
+  const {
+    runSubmitReviewWithInitiator: runPurchaseRequisitionSubmitReviewWithInitiator,
+    listInitiatorModal: purchaseRequisitionListInitiatorModal,
+  } = useListSubmitReviewWithInitiator({
+    entityType: 'purchase_request',
+    entityLabel: t('app.kuaizhizao.purchaseRequisition.entityName'),
+    submitTitle: t('app.kuaizhizao.purchaseRequisition.toolbar.submitReview'),
+    submitReview: (id, payload) => submitPurchaseRequisitionForReview(id, payload ?? {}),
+  });
+
   const purchaseRequisitionToolbarAuditMenus = useMemo(() => {
     const canPerm = (action: AuditBatchAction) => {
       const perm = action === 'approve' ? 'audit' : action === 'submit' ? 'submit' : 'revoke';
@@ -675,7 +680,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
               capabilityKey: 'submit_review',
               permAllowed: canSubmitReview,
               notAllowedMessage: t('app.kuaizhizao.purchaseRequisition.toolbar.submitReviewNotAllowed'),
-              onRun: (id) => submitPurchaseRequisitionForReview(id),
+              onRun: (id) => runPurchaseRequisitionSubmitReviewWithInitiator(id),
               message: messageApi,
               t,
               onSuccess: handlePurchaseRequisitionAuditBatchSuccess,
@@ -690,7 +695,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
           permAllowed: canSubmitReview,
           resolveId: (key) => resolveRequisitionIdFromSelectionKey(key),
           commit: (id) => submitPurchaseRequisition(id),
-          submitReview: (id) => submitPurchaseRequisitionForReview(id),
+          submitReview: (id) => runPurchaseRequisitionSubmitReviewWithInitiator(id),
           onSuccess: handlePurchaseRequisitionAuditBatchSuccess,
         },
       ),
@@ -707,6 +712,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
     purchaseRequisitionPerms,
     resolveRequisitionIdFromSelectionKey,
     runPurchaseRequisitionAuditBatch,
+    runPurchaseRequisitionSubmitReviewWithInitiator,
     selectedRequisitionsForBatch,
     t,
   ]);
@@ -719,6 +725,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
     entityType: 'purchase_request',
     entityLabel: t('app.kuaizhizao.purchaseRequisition.entityName'),
     commit: submitPurchaseRequisition,
+    submitReview: (id, payload) => submitPurchaseRequisitionForReview(id, payload ?? {}),
   });
   const [detailVisible, setDetailVisible] = useState(false);
   const [currentReq, setCurrentReq] = useState<PurchaseRequisition | null>(null);
@@ -728,13 +735,6 @@ const PurchaseRequisitionsPage: React.FC = () => {
   const submitAfterSaveRef = useRef(false);
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [editingStatus, setEditingStatus] = useState<string | null>(null);
-  const [postSaveInitiatorOpen, setPostSaveInitiatorOpen] = useState(false);
-  const [postSaveInitiatorLoading, setPostSaveInitiatorLoading] = useState(false);
-  const [postSaveInitiatorNodes, setPostSaveInitiatorNodes] = useState<SubmitInitiatorNodeHint[]>([]);
-  const [postSaveInitiatorBranches, setPostSaveInitiatorBranches] = useState<SubmitInitiatorBranchHint[]>(
-    [],
-  );
-  const postSaveSubmitContextRef = useRef<{ requisitionId: number; wasEdit: boolean } | null>(null);
   /** 上一次表头要求到货日，用于改表头时同步曾跟随表头的明细行（对齐采购订单/销售订单） */
   const lastHeaderDeliveryRef = useRef<ReturnType<typeof dayjs> | null>(null);
   /** 程序化回填（服务端/草稿）期间禁止 onValuesChange 写草稿，避免空价覆盖手填 */
@@ -1813,48 +1813,6 @@ const PurchaseRequisitionsPage: React.FC = () => {
     isFormPage,
     leavePurchaseRequisitionFormPage,
   ]);
-
-  const showPurchaseRequisitionSaveSubmitSuccess = useCallback(
-    (afterSubmit: PurchaseRequisition, wasEdit: boolean) => {
-      const st = afterSubmit.status;
-      if (isAuditedStatus(st)) {
-        messageApi.success(
-          wasEdit
-            ? t('app.kuaizhizao.purchaseRequisition.saveSubmitAutoApproved')
-            : t('app.kuaizhizao.purchaseRequisition.createSubmitAutoApproved'),
-        );
-      } else {
-        messageApi.success(
-          wasEdit
-            ? t('app.kuaizhizao.purchaseRequisition.saveSubmitPending')
-            : t('app.kuaizhizao.purchaseRequisition.createSubmitPending'),
-        );
-      }
-    },
-    [messageApi, t],
-  );
-
-  const runPurchaseRequisitionSubmitAfterSave = useCallback(
-    async (requisitionId: number, wasEdit: boolean) => {
-      const { nodes, branch_conditions: branchConditions } = await fetchSubmitInitiatorRequirements(
-        'purchase_request',
-      );
-      if (nodes.length > 0 || branchConditions.length > 0) {
-        postSaveSubmitContextRef.current = { requisitionId, wasEdit };
-        setPostSaveInitiatorNodes(nodes);
-        setPostSaveInitiatorBranches(branchConditions);
-        setPostSaveInitiatorOpen(true);
-        if (!wasEdit) {
-          navigate(purchaseRequisitionEditPath(requisitionId), { replace: true });
-        }
-        return;
-      }
-      const afterSubmit = (await uniAuditPurchaseRequisition(requisitionId, 'submit')) as PurchaseRequisition;
-      showPurchaseRequisitionSaveSubmitSuccess(afterSubmit, wasEdit);
-      finalizePurchaseRequisitionForm();
-    },
-    [finalizePurchaseRequisitionForm, navigate, showPurchaseRequisitionSaveSubmitSuccess],
-  );
 
   const handleModalSubmit = async (values: {
     requisition_code?: string;
@@ -3522,46 +3480,6 @@ const PurchaseRequisitionsPage: React.FC = () => {
             columnOptions={requisitionLineImportColumnOptions}
           />
         </Suspense>
-        {postSaveInitiatorOpen && (
-          <UniAuditInitiatorSubmitModal
-            open
-            entityName={t('app.kuaizhizao.purchaseRequisition.entityName')}
-            submitTitle={t('app.kuaizhizao.purchaseRequisition.submitTitle')}
-            nodes={postSaveInitiatorNodes}
-            branchConditions={postSaveInitiatorBranches}
-            loading={postSaveInitiatorLoading}
-            onCancel={() => {
-              setPostSaveInitiatorOpen(false);
-              postSaveSubmitContextRef.current = null;
-              messageApi.info(t('app.kuaizhizao.purchaseRequisition.savedDraftSubmitLater'));
-              invalidateMenuBadgeCounts();
-              actionRef.current?.reload();
-            }}
-            onConfirm={async (selectedByNode, branchByCondition) => {
-              const ctx = postSaveSubmitContextRef.current;
-              if (!ctx) return;
-              setPostSaveInitiatorLoading(true);
-              try {
-                const afterSubmit = (await uniAuditPurchaseRequisition(ctx.requisitionId, 'submit', {
-                  selected_approver_by_node: selectedByNode,
-                  initiator_branch_by_node: branchByCondition,
-                })) as PurchaseRequisition;
-                setPostSaveInitiatorOpen(false);
-                postSaveSubmitContextRef.current = null;
-                showPurchaseRequisitionSaveSubmitSuccess(afterSubmit, ctx.wasEdit);
-                finalizePurchaseRequisitionForm();
-              } catch (submitErr: unknown) {
-                const submitMessage =
-                  submitErr instanceof Error ? submitErr.message : t('common.operationFailed');
-                messageApi.error(
-                  t('app.kuaizhizao.purchaseRequisition.submitFailedWithReason', { message: submitMessage }),
-                );
-              } finally {
-                setPostSaveInitiatorLoading(false);
-              }
-            }}
-          />
-        )}
       </>
     );
   }
@@ -3569,6 +3487,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
   return (
     <>
       {purchaseRequisitionAuditModal}
+      {purchaseRequisitionListInitiatorModal}
       <ListPageTemplate>
         <UniTable
           headerTitle={t('app.kuaizhizao.menu.purchase-management.purchase-requisitions')}

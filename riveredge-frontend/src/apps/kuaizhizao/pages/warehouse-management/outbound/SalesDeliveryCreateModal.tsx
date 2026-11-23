@@ -2157,8 +2157,6 @@ export const SalesDeliveryCreateModal: React.FC = () => {
               ]}
             />
           </Col>
-        </Row>
-        <Row gutter={16} wrap={false}>
           <Col flex="1 1 0" style={{ minWidth: 0 }}>
             <PaymentMethodWithMixFormItems
               formRef={formRef}

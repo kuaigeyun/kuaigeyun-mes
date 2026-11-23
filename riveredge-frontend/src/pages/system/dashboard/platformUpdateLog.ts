@@ -44,6 +44,36 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'approval-designer-publish-primary-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-designer-publish-primary-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-designer-publish-primary-r01.description',
+  },
+  {
+    id: 'pr-list-submit-review-hierarchy-dept-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.pr-list-submit-review-hierarchy-dept-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.pr-list-submit-review-hierarchy-dept-r01.description',
+  },
+  {
+    id: 'login-footer-features-opt-in-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.login-footer-features-opt-in-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.login-footer-features-opt-in-r01.description',
+  },
+  {
+    id: 'sales-delivery-form-payment-col-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-form-payment-col-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-delivery-form-payment-col-r01.description',
+  },
+  {
     id: 'inbound-customer-material-list-r01',
     date: '2026-11-23',
     type: 'fix',

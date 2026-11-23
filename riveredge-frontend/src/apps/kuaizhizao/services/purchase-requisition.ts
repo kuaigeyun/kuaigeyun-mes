@@ -315,9 +315,13 @@ export async function submitPurchaseRequisition(id: number): Promise<PurchaseReq
   return uniAuditPurchaseRequisition(id, 'submit') as Promise<PurchaseRequisition>;
 }
 
-export async function submitPurchaseRequisitionForReview(id: number): Promise<PurchaseRequisition> {
+export async function submitPurchaseRequisitionForReview(
+  id: number,
+  data: Record<string, unknown> = {},
+): Promise<PurchaseRequisition> {
   return apiRequest(`/core/uni-audit/${PURCHASE_REQUEST_AUDIT_ENTITY}/${id}/submit_review`, {
     method: 'POST',
+    data,
   });
 }
 

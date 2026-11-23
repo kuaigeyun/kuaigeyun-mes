@@ -5017,6 +5017,12 @@ export default {
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.title': '工单从销售订单与需求计算取单',
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.description':
     '销售订单开口行放宽工单权限并修复取数；需求计算取单改专用接口并纳入委外可转工单判定。',
+  'pages.dashboard.updateLog.entries.login-footer-features-opt-in-r01.title': '登录页底部能力改为显式开启才展示',
+  'pages.dashboard.updateLog.entries.login-footer-features-opt-in-r01.description':
+    '快捷登录、注册、工位/Android 安装包等须在平台公开设置 API 成功返回且对应开关为开启时才显示；后端不可用或失败时不再默认露出按钮。',
+  'pages.dashboard.updateLog.entries.sales-delivery-form-payment-col-r01.title': '修复销售出库建单付款方式占满整行',
+  'pages.dashboard.updateLog.entries.sales-delivery-form-payment-col-r01.description':
+    '新建/编辑销售出库单将付款方式与收货地址、制单日期、币种同一行分栏展示，不再单独一行全宽。',
   'pages.dashboard.updateLog.entries.receipt-notice-reference-display-provider-r01.title':
     '修复采购入库从收货通知取单引用报错',
   'pages.dashboard.updateLog.entries.receipt-notice-reference-display-provider-r01.description':
@@ -5025,6 +5031,14 @@ export default {
     '入库列表能加载客供料登记',
   'pages.dashboard.updateLog.entries.inbound-customer-material-list-r01.description':
     '客供料登记列表不再因为多传的用户参数失败，入库汇总里这一来源可以正常显示。',
+  'pages.dashboard.updateLog.entries.approval-designer-publish-primary-r01.title':
+    '审批流设计器突出发布流程',
+  'pages.dashboard.updateLog.entries.approval-designer-publish-primary-r01.description':
+    '设计器将「发布流程」设为主按钮，「保存草稿」弱化；仅保存草稿时会提示尚未发布、新提交仍走已发布版本。',
+  'pages.dashboard.updateLog.entries.pr-list-submit-review-hierarchy-dept-r01.title':
+    '采购申请列表提交审核支持选择审批部门',
+  'pages.dashboard.updateLog.entries.pr-list-submit-review-hierarchy-dept-r01.description':
+    '制单人在多个部门任职时，列表工具栏「提交审核」「直接提交审核」会先弹出审批部门选择，与详情送审一致，不再报须选择审批部门。',
   'pages.dashboard.updateLog.entries.pr-from-demand-computation-lines-r01.title':
     '需求计算下推采购申请带出待采购明细',
   'pages.dashboard.updateLog.entries.pr-from-demand-computation-lines-r01.description':
@@ -52417,6 +52431,10 @@ export default {
   'pages.approval.designer.addConditionRule': '添加条件',
   'pages.approval.designer.branchName': '分支名称',
   'pages.approval.designer.branchTarget': '流向',
+  'pages.approval.designer.saveDraft': '保存草稿',
+  'pages.approval.designer.saveDraftSuccess': '流程草稿已保存',
+  'pages.approval.designer.saveDraftNotPublishedHint':
+    '尚未发布，新提交仍走已发布版本；要让改动生效请点击「发布流程」。有进行中的审批时草稿也不会立即替换线上图。',
   'pages.approval.designer.publishDraft': '发布流程',
   'pages.approval.designer.publishSuccess': '流程已保存并发布',
   'pages.approval.designer.publishFailed': '发布失败',
