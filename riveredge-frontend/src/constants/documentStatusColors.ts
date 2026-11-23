@@ -9,8 +9,8 @@
  * | 语义 | Token | 含义 |
  * |------|-------|------|
  * | draft | RE_STATUS_BADGE_DRAFT | 草稿 / 计划中 / 初始 |
- * | pending | warning | 待审核 / 已提交 / 待决（等人） |
- * | active | processing | 进行中 / 执行中 / 评审中 / 已生效 / **转单结案**（与审核「已通过」区分） |
+ * | pending | warning | 待审核 / 已提交 / 待决 / **已下达**（尚未开工） |
+ * | active | processing | 进行中 / **执行中** / 评审中 / 已生效 / **转单结案**（与审核「已通过」区分） |
  * | success | success | 审核通过 / 已完成 / 业务终态结案（非转单语义） |
  * | danger | error | 驳回 / 取消 / 失败 / 不合格 |
  * | muted | default | 关闭 / 无 / 停用 |
@@ -114,9 +114,9 @@ const STATUS_SEMANTIC_ALIASES: Record<string, DocumentStatusSemantic> = {
   commissioning: 'active',
   trial_recording: 'active',
   待下达: 'pending',
-  已下达: 'active',
-  RELEASED: 'active',
-  released: 'active',
+  已下达: 'pending',
+  RELEASED: 'pending',
+  released: 'pending',
   已发布: 'active',
   published: 'active',
   待入库: 'active',

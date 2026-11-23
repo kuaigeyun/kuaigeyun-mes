@@ -28,6 +28,7 @@ _KUAIZHIZAO_PURCHASE_DOC_PROFILE = DataScopeResourceProfile(
 _KUAIZHIZAO_PURCHASE_REQUISITION_PROFILE = DataScopeResourceProfile(
     applicant_user_id_field="applicant_id",
     created_by_user_id_field="created_by",
+    department_user_id_field="created_by",
     department_uuid_field=None,
 )
 

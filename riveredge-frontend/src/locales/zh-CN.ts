@@ -2450,6 +2450,9 @@ export default {
   'components.uniBatch.capability.success': '操作成功：{{count}} 条',
   'components.uniBatch.capability.partial': '操作完成：成功 {{success}} 条，失败 {{failed}} 条',
   'components.uniBatch.capability.partialWithReason': '操作完成：成功 {{success}} 条，失败 {{failed}} 条（{{reason}}）',
+  'components.uniBatch.submitReviewCancelled': '已取消提交审核',
+  'components.uniBatch.submitReviewCancelledPartial':
+    '成功 {{success}} 条，另有 {{cancelled}} 条已取消提交审核',
   'components.uniBatch.capability.failed': '批量操作失败',
   'components.uniPush.push': '下推',
   'components.uniPush.toolbarSelectOneFirst': '请先选择一条记录',
@@ -2792,6 +2795,70 @@ export default {
     '修复从往来对账单创建销售发票报错',
   'pages.dashboard.updateLog.entries.sales-invoice-pull-partner-statement-selectedids-r01.description':
     '销售发票从往来对账单取单确认时误用未定义变量，导致操作失败；已改为传入已选对账单编号。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.other-expense-multistep-review-status-r01.title':
+    '其他费用多级审批状态不再提前已审核',
+  'pages.dashboard.updateLog.entries.other-expense-multistep-review-status-r01.description':
+    '其他费用支出（及其他收入）配置多级审批时，首节点通过后列表与详情保持待审核，仅流程终审通过后写已审核；中间节点不再误触发业务写回。流程仍进行中但状态已错的单据可先撤销审核或联系管理员。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-dept-scope-created-by-r01.title':
+    '采购申请本部门按创建人过滤',
+  'pages.dashboard.updateLog.entries.purchase-requisition-dept-scope-created-by-r01.description':
+    '角色数据范围设为「本部门」时，采购申请列表、详情、取单与报表按单据创建人归属任职部门成员池过滤，不再按申请人字段漏显其它部门单据。待我审核的跨部门单据仍可见。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-sales-delivery-line-detail-r01.title':
+    '客户对账单销售出库可展开明细',
+  'pages.dashboard.updateLog.entries.partner-statement-sales-delivery-line-detail-r01.description':
+    '客户往来对账单中「销售出库」行补齐未税/税额/价税合计展示，并支持展开查看出库物料明细（与采购入库一致）。已保存的对账单刷新详情即可。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.sales-delivery-pull-so-snapshot-fields-r01.title':
+    '销售出库从订单取单补齐快照字段',
+  'pages.dashboard.updateLog.entries.sales-delivery-pull-so-snapshot-fields-r01.description':
+    '从销售订单取单新建销售出库时，表头与明细会带入客户订单号、型号、客户料号与客户品名；保存时也会写入出库单表头客户订单号。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.sales-order-customer-order-no-detail-r01.title':
+    '销售订单客户订单号详情回显',
+  'pages.dashboard.updateLog.entries.sales-order-customer-order-no-detail-r01.description':
+    '修复销售订单详情与列表接口未返回表头客户订单号、编辑保存时更新体未接收该字段的问题；已保存的单据打开详情即可看到客户订单号。需重启后端。',
+  'pages.dashboard.updateLog.entries.finished-goods-pull-pushed-qty-on-save-r01.title':
+    '成品入库取单已转数量按保存占用',
+  'pages.dashboard.updateLog.entries.finished-goods-pull-pushed-qty-on-save-r01.description':
+    '从工单创建成品入库取单列表的「已转数量」在入库单保存为待入库后即占用额度；空白建单按明细行工单汇总，不再只认单据头工单。无需确认入库才回写。需重启后端。',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-work-order-model-r01.title':
+    '成品入库从工单加载带入型号',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-work-order-model-r01.description':
+    '新建成品入库单从工单加载明细时，型号与规格一并从物料档案快照；保存时写入明细型号字段。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-ledger-outsource-receipt-r01.title':
+    '往来对账单工序委外收货可审核立账',
+  'pages.dashboard.updateLog.entries.partner-statement-ledger-outsource-receipt-r01.description':
+    '本期含「工序委外收货」或「委外收货」的往来对账单在提交审核、审核通过自动立账时，不再误报「没有可立账的未立账源单行」；按发票立账时工序委外收货可与已审进项票关联。需重启后端。',
+  'pages.dashboard.updateLog.entries.outsource-order-remove-inbound-shortcut-r01.title':
+    '工序委外列表去掉去仓储入库',
+  'pages.dashboard.updateLog.entries.outsource-order-remove-inbound-shortcut-r01.description':
+    '工序委外进度操作移除「去仓储入库」快捷入口，回货以登记收货与完成为主；已关联采购入库单时仍可打开关联入库单。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.process-outsource-issue-full-warehouse-r01.title':
+    '工序发料支持行级仓库位与批序号',
+  'pages.dashboard.updateLog.entries.process-outsource-issue-full-warehouse-r01.description':
+    '工序委外「工序发料」发料明细与委外取单发料对齐：行选出库仓库、库位、批号分摊与序列号，提交写库校验一致。需更新 Web 端并重启后端。',
+  'pages.dashboard.updateLog.entries.outsource-order-status-badge-colors-r01.title':
+    '工序委外执行状态徽章分色',
+  'pages.dashboard.updateLog.entries.outsource-order-status-badge-colors-r01.description':
+    '全局状态色板将「已下达」归为待办黄、「执行中」保持进行中蓝，列表执行状态与筛选分段可一眼区分。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.outsource-order-lifecycle-row-actions-r01.title':
+    '工序委外下达与完成回到操作列',
+  'pages.dashboard.updateLog.entries.outsource-order-lifecycle-row-actions-r01.description':
+    '工序委外列表将下达、撤回下达、完成放回每行操作列；功能区保留工序发料、去仓储入库、登记收货等需单选执行的操作。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.process-outsource-issue-preview-perf-r01.title':
+    '工序发料预览加载提速',
+  'pages.dashboard.updateLog.entries.process-outsource-issue-preview-perf-r01.description':
+    '工序发料预览去掉后端重复 BOM 展开；前端批号选项按出库仓批量查询，不再按明细行逐条请求库存。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.process-outsource-issue-modal-layout-r01.title':
+    '工序发料弹窗对齐标准表单壳',
+  'pages.dashboard.updateLog.entries.process-outsource-issue-modal-layout-r01.description':
+    '工序委外「工序发料」改为 FormModalTemplate 与仓储取单一致的只读表头；发料明细改用 UniTableDetail 标题栏与仓储明细表样式，去掉居中分隔条空白区。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.outsource-order-toolbar-progress-actions-r01.title':
+    '工序委外列表进度操作进功能区',
+  'pages.dashboard.updateLog.entries.outsource-order-toolbar-progress-actions-r01.description':
+    '工序委外列表勾选单条后，下达、工序发料、登记收货等进度操作移至表格左上角功能区；操作列仅保留详情、编辑与打印。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.outsource-order-default-qty-issued-col-r01.title':
+    '工序委外发料与登记收货默认取上道数量',
+  'pages.dashboard.updateLog.entries.outsource-order-default-qty-issued-col-r01.description':
+    '工单允许跳转时默认数量为工单计划数，不允许跳转时取紧邻上道工序合格转出；工序发料预览与登记收货弹窗采用该建议值；列表增加发料数量列展示累计发料套数。需重启后端并更新 Web 端。',
   'pages.dashboard.updateLog.entries.outsource-order-process-issue-continue-r01.title':
     '工序委外执行中可继续工序发料',
   'pages.dashboard.updateLog.entries.outsource-order-process-issue-continue-r01.description':
@@ -5017,6 +5084,18 @@ export default {
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.title': '工单从销售订单与需求计算取单',
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.description':
     '销售订单开口行放宽工单权限并修复取数；需求计算取单改专用接口并纳入委外可转工单判定。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-asset-push-quad-r02.title':
+    '资产采购入库外推拦截标准采购三元组',
+  'pages.dashboard.updateLog.entries.purchase-receipt-asset-push-quad-r02.description':
+    '资产采购入库外推在 Save 样例回填后再次剥离标准采购单据类型、业务类型(110)、库存事务(110)与物资行类型；行类型为资产时若仍为标准采购三元组或未配齐四元组，将在推送前明确报错，引导在 kingdee_purchase_receipt_push_asset 填写本账套编码。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-asset-push-linetype-r01.title':
+    '资产采购入库外推不再误用物资行类型',
+  'pages.dashboard.updateLog.entries.purchase-receipt-asset-push-linetype-r01.description':
+    '采购类型为资产采购且物料为固定资产时，若未在业务配置 kingdee_purchase_receipt_push_asset 中填写行类型，将不再继承物资行类型(010)误推金蝶；推送前会提示补齐本账套资产行类型编码。',
+  'pages.dashboard.updateLog.entries.submit-review-cancel-toast-r01.title':
+    '取消送审弹窗不再计为批量失败',
+  'pages.dashboard.updateLog.entries.submit-review-cancel-toast-r01.description':
+    '列表批量提交审核时关闭选人或审批部门弹窗，提示为「已取消提交审核」，不再出现成功 0 条失败 1 条。',
   'pages.dashboard.updateLog.entries.work-order-mrp-push-preview-selection-r01.title':
     '修复工单页从需求计算下推工单无法确认',
   'pages.dashboard.updateLog.entries.work-order-mrp-push-preview-selection-r01.description':
@@ -6803,6 +6882,38 @@ export default {
     '会签返工单提交后执行状态显示已提交',
   'pages.dashboard.updateLog.entries.funide-oa-rework-signoff-lifecycle-r01.description':
     '多部门会签型提交后业务态仍为草稿，列表执行状态改为按审核提交态展示已提交，并依 capabilities 隐藏重复提交按钮。',
+  'pages.dashboard.updateLog.entries.other-outbound-type-kingdee-asset-r01.title':
+    '其他出库支持出库类型与资产类外推',
+  'pages.dashboard.updateLog.entries.other-outbound-type-kingdee-asset-r01.description':
+    '表头可选物料出库或资产出库，与明细存货类别校验一致；资产出库单外推苍穹走其他出库（资产类）业务配置，历史单未填类型时仍按明细推断。',
+  'pages.dashboard.updateLog.entries.other-outbound-kingdee-inventory-unit-r01.title':
+    '其他出库推金蝶库存单位回落基础单位',
+  'pages.dashboard.updateLog.entries.other-outbound-kingdee-inventory-unit-r01.description':
+    '物料无主数据固定换算时，推送苍穹不再沿用残留的库存单位编码（如个），与界面基本单位一致，避免确认出库报换算关系错误。',
+  'pages.dashboard.updateLog.entries.other-expense-detail-dept-attachments-r01.title':
+    '其他费用支出详情展示申请部门与附件',
+  'pages.dashboard.updateLog.entries.other-expense-detail-dept-attachments-r01.description':
+    '详情基本信息展示申请部门；头表未写入时从来源支出申请继承。附件区支持在线预览，无附件时明确占位。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-push-po-line-attachments-r01.title':
+    '采购申请下推采购订单带出行附件',
+  'pages.dashboard.updateLog.entries.purchase-requisition-push-po-line-attachments-r01.description':
+    '采购申请明细行上的附件会在下推采购订单时写入对应采购订单行，新建页可直接预览与保存，文件仍引用原上传记录。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-push-po-material-spec-r01.title':
+    '采购申请下推采购订单带出规格',
+  'pages.dashboard.updateLog.entries.purchase-requisition-push-po-material-spec-r01.description':
+    '采购申请行未落库规格时，下推规划会从物料主数据补全规格与型号再生成采购订单草稿；取单开口行展示规格与下推结果一致。',
+  'pages.dashboard.updateLog.entries.purchase-order-change-line-material-spec-r01.title':
+    '采购变更单明细增加规格列',
+  'pages.dashboard.updateLog.entries.purchase-order-change-line-material-spec-r01.description':
+    '编辑与查看采购变更单时，明细表在物料后展示规格栏位，与采购订单行快照一致，便于区分同名物料。',
+  'pages.dashboard.updateLog.entries.purchase-order-change-pull-options-r01.title':
+    '采购变更取单加载提速',
+  'pages.dashboard.updateLog.entries.purchase-order-change-pull-options-r01.description':
+    '从采购订单创建采购变更单时，取单改走轻量列表并后台预筛可变更订单，不再拉全量收货进度与付款 capabilities，打开弹窗明显更快。',
+  'pages.dashboard.updateLog.entries.purchase-order-change-aux-quantity-r01.title':
+    '采购变更单支持修改副数量',
+  'pages.dashboard.updateLog.entries.purchase-order-change-aux-quantity-r01.description':
+    '采购变更单编辑页增加变更前与变更后副数量列，保存后生效会回写采购订单行副数量，撤销生效可恢复。',
   'pages.dashboard.updateLog.entries.purchase-order-change-unapply-r01.title':
     '采购变更单支持撤销生效后再反审核',
   'pages.dashboard.updateLog.entries.purchase-order-change-unapply-r01.description':
@@ -8320,6 +8431,7 @@ export default {
   'app.kuaicaiwu.otherExpense.field.counterpartyName': '往来对象',
   'app.kuaicaiwu.otherExpense.field.notes': '备注',
   'app.kuaicaiwu.otherExpense.field.department': '部门',
+  'app.kuaicaiwu.otherExpense.field.applicationDepartment': '申请部门',
   'app.kuaicaiwu.otherExpense.field.employeeAdvance': '员工垫付',
   'app.kuaicaiwu.otherExpense.field.attachments': '附件',
   'app.kuaicaiwu.otherExpense.amountTotal': '金额合计',
@@ -14383,9 +14495,13 @@ export default {
   'app.kuaizhizao.orderChange.colAmount': '金额',
   'app.kuaizhizao.orderChange.colLineNo': '行号',
   'app.kuaizhizao.orderChange.colMaterial': '物料',
+  'app.kuaizhizao.orderChange.colMaterialSpec': '规格',
   'app.kuaizhizao.orderChange.colChangeType': '变更类型',
   'app.kuaizhizao.orderChange.colBeforeQuantity': '变更前数量',
   'app.kuaizhizao.orderChange.colAfterQuantity': '变更后数量',
+  'app.kuaizhizao.orderChange.colBeforeAuxQuantity': '变更前副数量',
+  'app.kuaizhizao.orderChange.colAfterAuxQuantity': '变更后副数量',
+  'app.kuaizhizao.orderChange.typeAuxQuantity': '副数量',
   'app.kuaizhizao.orderChange.colBeforeUnitPrice': '变更前单价',
   'app.kuaizhizao.orderChange.colAfterUnitPrice': '变更后单价',
   'app.kuaizhizao.orderChange.colAfterDeliveryDate': '变更后交期',
@@ -18230,7 +18346,7 @@ export default {
   'app.kuaizhizao.outsourceOrder.processIssueModalTitle': '工序发料 — {{code}}',
   'app.kuaizhizao.outsourceOrder.processIssueOrderInfo': '工序委外信息',
   'app.kuaizhizao.outsourceOrder.processIssueBatchHint':
-    '填写本次发料数量；启用批号或序列号管理的物料须在明细中指定批号分摊或在库序列号（数量须一致）。出库仓按物料默认仓库扣库并进入执行。',
+    '填写本次发料数量；各行选择出库仓库与库位，批号或序列号管理物料须指定批号分摊或在库序列号（数量须一致），与委外工单取单发料一致。',
   'app.kuaizhizao.outsourceOrder.processIssueSuccess': '工序发料成功，工序委外与工单工序已进入执行',
   'app.kuaizhizao.outsourceOrder.processIssueFailed': '工序发料失败',
   'app.kuaizhizao.outsourceOrder.fieldBatchCompletedQty': '本批完成数量',
@@ -18244,6 +18360,7 @@ export default {
   'app.kuaizhizao.outsourceOrder.colOperationName': '工序名称',
   'app.kuaizhizao.outsourceOrder.colSupplierName': '供应商名称',
   'app.kuaizhizao.outsourceOrder.colOutsourceQty': '工序委外数量',
+  'app.kuaizhizao.outsourceOrder.colIssuedBatchQty': '发料数量',
   'app.kuaizhizao.outsourceOrder.colReceivedQty': '已接收数量',
   'app.kuaizhizao.outsourceOrder.colQualifiedQty': '合格数量',
   'app.kuaizhizao.outsourceOrder.colUnqualifiedQty': '不合格数量',
@@ -24200,7 +24317,14 @@ export default {
     '编辑时请勿新增明细行；需增行请新建其他出库单',
   'app.kuaizhizao.otherOutbound.detailTitle': '其他出库单详情',
   'app.kuaizhizao.otherOutbound.col.outboundCode': '出库单编号',
+  'app.kuaizhizao.otherOutbound.col.outboundType': '出库类型',
   'app.kuaizhizao.otherOutbound.col.reasonType': '原因类型',
+  'app.kuaizhizao.otherOutbound.field.outboundType': '出库类型',
+  'app.kuaizhizao.otherOutbound.field.outboundTypeRequired': '请选择出库类型',
+  'app.kuaizhizao.otherOutbound.field.outboundTypeLegacyHint':
+    '未填写时按明细存货类别外推（历史单据）',
+  'app.kuaizhizao.otherOutbound.outboundType.material': '物料出库',
+  'app.kuaizhizao.otherOutbound.outboundType.asset': '资产出库',
   'app.kuaizhizao.otherOutbound.col.deliverer': '出库人',
   'app.kuaizhizao.otherOutbound.col.deliveryTime': '出库时间',
   'app.kuaizhizao.otherOutbound.field.reasonType': '原因类型',
@@ -28239,6 +28363,10 @@ export default {
   'app.kuaicaiwu.partnerStatement.lineDetail.purchaseQuantity': '采购数量',
   'app.kuaicaiwu.partnerStatement.lineDetail.purchaseUnitPrice': '采购单价',
   'app.kuaicaiwu.partnerStatement.lineDetail.purchaseAmount': '采购金额',
+  'app.kuaicaiwu.partnerStatement.lineDetail.materialSpec': '规格',
+  'app.kuaicaiwu.partnerStatement.lineDetail.salesDeliveryQuantity': '出库数量',
+  'app.kuaicaiwu.partnerStatement.lineDetail.salesDeliveryUnitPrice': '出库单价',
+  'app.kuaicaiwu.partnerStatement.lineDetail.salesDeliveryAmount': '出库金额',
   'app.kuaicaiwu.partnerStatement.lineDetail.inspectionQty': '质检数量',
   'app.kuaicaiwu.partnerStatement.lineDetail.qualifiedQty': '质检合格数',
   'app.kuaicaiwu.partnerStatement.lineDetail.unqualifiedQty': '质检不合格数',
@@ -38579,7 +38707,7 @@ export default {
   'pages.system.roles.dataGrantHint':
     '仅展示已在「功能权限」中勾选的业务资源。数据范围在能访问该功能的前提下生效；可用全部、按 APP、按模块或搜索在当前列表内筛选，勾选后批量设置范围并保存。',
   'pages.system.roles.dataGrantDepartmentScopeNote':
-    '「本部门」按任职部门（含兼职）成员经办的单据过滤，例如销售看业务员、采购看采购员/申请人，仓储类多按创建人；不按单据表头申请部门。配置后须在本页保存；多角色时合并各角色已保存的数据策略，未配置数据策略的角色不会把范围放宽为全部。',
+    '「本部门」按任职部门（含兼职）成员经办的单据过滤，例如销售看业务员、采购订单看采购员；采购申请按单据创建人；仓储类多按创建人。不按单据表头申请部门。配置后须在本页保存；多角色时合并各角色已保存的数据策略，未配置数据策略的角色不会把范围放宽为全部。',
   'pages.system.roles.dataGrantUnsavedFunctionTitle': '功能权限尚未保存',
   'pages.system.roles.dataGrantUnsavedFunctionDesc':
     '数据范围仅按已保存的功能权限生效。请先在「功能权限」页签点击「保存权限」，再配置并保存数据权限。',

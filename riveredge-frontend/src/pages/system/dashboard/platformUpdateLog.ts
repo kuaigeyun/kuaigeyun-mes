@@ -44,6 +44,226 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-requisition-push-po-line-attachments-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-push-po-line-attachments-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-push-po-line-attachments-r01.description',
+  },
+  {
+    id: 'purchase-requisition-push-po-material-spec-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-push-po-material-spec-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-push-po-material-spec-r01.description',
+  },
+  {
+    id: 'other-expense-detail-dept-attachments-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-detail-dept-attachments-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-detail-dept-attachments-r01.description',
+  },
+  {
+    id: 'purchase-order-change-line-material-spec-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-change-line-material-spec-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-change-line-material-spec-r01.description',
+  },
+  {
+    id: 'purchase-order-change-pull-options-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-change-pull-options-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-change-pull-options-r01.description',
+  },
+  {
+    id: 'other-outbound-type-kingdee-asset-r01',
+    date: '2026-11-23',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-type-kingdee-asset-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-type-kingdee-asset-r01.description',
+  },
+  {
+    id: 'other-outbound-kingdee-inventory-unit-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.other-outbound-kingdee-inventory-unit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-kingdee-inventory-unit-r01.description',
+  },
+  {
+    id: 'purchase-order-change-aux-quantity-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-order-change-aux-quantity-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-change-aux-quantity-r01.description',
+  },
+  {
+    id: 'other-expense-multistep-review-status-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.other-expense-multistep-review-status-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-multistep-review-status-r01.description',
+  },
+  {
+    id: 'purchase-requisition-dept-scope-created-by-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-dept-scope-created-by-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-dept-scope-created-by-r01.description',
+  },
+  {
+    id: 'partner-statement-sales-delivery-line-detail-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-sales-delivery-line-detail-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-sales-delivery-line-detail-r01.description',
+  },
+  {
+    id: 'sales-delivery-pull-so-snapshot-fields-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-pull-so-snapshot-fields-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-pull-so-snapshot-fields-r01.description',
+  },
+  {
+    id: 'sales-order-customer-order-no-detail-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-customer-order-no-detail-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-customer-order-no-detail-r01.description',
+  },
+  {
+    id: 'finished-goods-pull-pushed-qty-on-save-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finished-goods-pull-pushed-qty-on-save-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finished-goods-pull-pushed-qty-on-save-r01.description',
+  },
+  {
+    id: 'finished-goods-receipt-work-order-model-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finished-goods-receipt-work-order-model-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finished-goods-receipt-work-order-model-r01.description',
+  },
+  {
+    id: 'partner-statement-ledger-outsource-receipt-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-ledger-outsource-receipt-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-ledger-outsource-receipt-r01.description',
+  },
+  {
+    id: 'outsource-order-remove-inbound-shortcut-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-remove-inbound-shortcut-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-remove-inbound-shortcut-r01.description',
+  },
+  {
+    id: 'process-outsource-issue-full-warehouse-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.process-outsource-issue-full-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.process-outsource-issue-full-warehouse-r01.description',
+  },
+  {
+    id: 'outsource-order-status-badge-colors-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-status-badge-colors-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-status-badge-colors-r01.description',
+  },
+  {
+    id: 'outsource-order-lifecycle-row-actions-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-lifecycle-row-actions-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-lifecycle-row-actions-r01.description',
+  },
+  {
+    id: 'process-outsource-issue-preview-perf-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.process-outsource-issue-preview-perf-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.process-outsource-issue-preview-perf-r01.description',
+  },
+  {
+    id: 'process-outsource-issue-modal-layout-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.process-outsource-issue-modal-layout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.process-outsource-issue-modal-layout-r01.description',
+  },
+  {
+    id: 'outsource-order-toolbar-progress-actions-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-toolbar-progress-actions-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-toolbar-progress-actions-r01.description',
+  },
+  {
+    id: 'outsource-order-default-qty-issued-col-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-default-qty-issued-col-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-default-qty-issued-col-r01.description',
+  },
+  {
+    id: 'purchase-receipt-asset-push-quad-r02',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-asset-push-quad-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-asset-push-quad-r02.description',
+  },
+  {
+    id: 'purchase-receipt-asset-push-linetype-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-asset-push-linetype-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-asset-push-linetype-r01.description',
+  },
+  {
+    id: 'submit-review-cancel-toast-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.submit-review-cancel-toast-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.submit-review-cancel-toast-r01.description',
+  },
+  {
     id: 'work-order-mrp-push-preview-selection-r01',
     date: '2026-11-23',
     type: 'fix',

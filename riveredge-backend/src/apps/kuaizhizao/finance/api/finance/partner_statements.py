@@ -100,7 +100,10 @@ async def preview_partner_statement(
 
 @router.get("/line-detail", response_model=PartnerStatementLineDetailResponse)
 async def get_partner_statement_line_detail(
-    doc_type: str = Query(..., description="purchase_receipt/采购入库 或 outsource_material_receipt/委外收货"),
+    doc_type: str = Query(
+        ...,
+        description="purchase_receipt/采购入库、sales_delivery/销售出库 或 outsource_material_receipt/委外收货",
+    ),
     doc_id: int = Query(..., ge=1),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:partner-statement:read")),
     tenant_id: int = Depends(get_current_tenant),

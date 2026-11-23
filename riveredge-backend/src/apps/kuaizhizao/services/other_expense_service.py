@@ -268,6 +268,34 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
                         out[key] = inherited
         return out
 
+    async def _resolve_expense_department_fields(
+        self, head: OtherExpense
+    ) -> dict[str, Any]:
+        """头表未写部门时，从来源支出申请继承（与附件、收款账户一致）。"""
+        dept_id = head.department_id
+        dept_name = str(head.department_name or "").strip() or None
+        if dept_id and dept_name:
+            return {"department_id": dept_id, "department_name": dept_name}
+        if (
+            str(head.source_type or "").strip() == "other_expense_application"
+            and head.source_id
+        ):
+            from apps.kuaizhizao.models.other_expense_application import (
+                OtherExpenseApplication,
+            )
+
+            app = await OtherExpenseApplication.get_or_none(
+                tenant_id=head.tenant_id,
+                id=int(head.source_id),
+                deleted_at__isnull=True,
+            )
+            if app:
+                return {
+                    "department_id": app.department_id,
+                    "department_name": app.department_name,
+                }
+        return {"department_id": dept_id, "department_name": dept_name}
+
     async def _resolve_expense_attachments(
         self, head: OtherExpense
     ) -> Optional[List[Any]]:
@@ -308,11 +336,13 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         base = OtherExpenseResponse.model_validate(head, from_attributes=True)
         attachments = await self._resolve_expense_attachments(head)
         payee = await self._resolve_expense_counterparty_payee(head)
+        department_fields = await self._resolve_expense_department_fields(head)
         return base.model_copy(
             update={
                 "lines": [OtherVoucherLineResponse.model_validate(r) for r in lines],
                 "capabilities": {k: v.model_dump() for k, v in caps.items()},
                 "attachments": attachments,
+                **department_fields,
                 **{k: v for k, v in payee.items() if v},
                 **finance_links,
             }

@@ -1013,6 +1013,7 @@ class SalesOrderService:
                     else Decimal("0")
                 ),
                 "delivery_status": getattr(it, "delivery_status", None),
+                "customer_order_no": getattr(it, "customer_order_no", None),
                 "created_at": it.created_at,
                 "updated_at": it.updated_at,
             }
@@ -1043,6 +1044,9 @@ class SalesOrderService:
             "customer_name": order.customer_name,
             "customer_contact": getattr(order, "customer_contact", None),
             "customer_phone": getattr(order, "customer_phone", None),
+            "customer_order_no": _normalize_customer_order_no(
+                getattr(order, "customer_order_no", None)
+            ),
             "total_quantity": order.total_quantity if order.total_quantity is not None else Decimal("0"),
             "total_amount": order.total_amount if order.total_amount is not None else Decimal("0"),
             "status": order.status,
@@ -1117,6 +1121,9 @@ class SalesOrderService:
             "customer_name": order.customer_name,
             "customer_contact": order.customer_contact,
             "customer_phone": order.customer_phone,
+            "customer_order_no": _normalize_customer_order_no(
+                getattr(order, "customer_order_no", None)
+            ),
             "total_quantity": order.total_quantity if order.total_quantity is not None else Decimal("0"),
             "total_amount": order.total_amount if order.total_amount is not None else Decimal("0"),
             "price_type": getattr(order, "price_type", None) or DEFAULT_SALES_PRICE_TYPE,
@@ -1271,6 +1278,9 @@ class SalesOrderService:
                     delivery_status=it.delivery_status,
                     work_order_id=getattr(it, "work_order_id", None),
                     work_order_code=getattr(it, "work_order_code", None),
+                    customer_order_no=_normalize_customer_order_no(
+                        getattr(it, "customer_order_no", None)
+                    ),
                     created_at=it.created_at if getattr(it, "created_at", None) else resolve_business_datetime(),
                     updated_at=it.updated_at if getattr(it, "updated_at", None) else resolve_business_datetime(),
                 )

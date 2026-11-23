@@ -38,6 +38,7 @@ from apps.kuaizhizao.constants.price_type import DEFAULT_PURCHASE_PRICE_TYPE
 from apps.kuaizhizao.schemas.purchase import PurchaseOrderCreate, PurchaseOrderItemCreate
 from apps.kuaizhizao.services.purchase_service import PurchaseService
 from apps.kuaizhizao.utils.document_source_types import is_purchase_requisition_source_type
+from apps.kuaizhizao.utils.document_attachment_count import normalize_document_attachments_for_carry
 from apps.kuaizhizao.utils.inventory_helper import aggregate_on_hand_qty_by_material
 from apps.kuaizhizao.utils.material_dual_quantity_utils import (
     document_line_dual_quantity_for_push,
@@ -49,6 +50,8 @@ from apps.kuaizhizao.utils.document_line_material_snapshot import (
     overwrite_line_spec_model_from_material,
     partner_snapshot_fields_from_source_line,
     resolve_line_material_snapshots,
+    resolved_line_material_model,
+    resolved_line_material_spec,
     snapshot_kwargs_for_orm,
 )
 from apps.kuaizhizao.utils.material_source_helper import (
@@ -621,6 +624,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         requisition_id: int,
         *,
         viewer_id: Optional[int] = None,
+        current_user: Optional[Any] = None,
     ) -> PurchaseRequisitionResponse:
         """获取采购申请详情"""
         req = await PurchaseRequisition.get_or_none(
@@ -628,6 +632,15 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         )
         if not req:
             raise NotFoundError(f"采购申请不存在: {requisition_id}")
+        if current_user is not None:
+            from apps.kuaizhizao.services.kuaizhizao_data_scope import assert_kuaizhizao_row_visible
+
+            await assert_kuaizhizao_row_visible(
+                req,
+                tenant_id=tenant_id,
+                user=current_user,
+                resource="kuaizhizao:purchase-requisition",
+            )
 
         items = await PurchaseRequisitionItem.filter(
             tenant_id=tenant_id, requisition_id=requisition_id
@@ -2307,6 +2320,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         requisition_id: Optional[int] = None,
         order_type: Optional[str] = None,
         pullable_only: bool = True,
+        current_user: Optional[Any] = None,
     ) -> Dict[str, Any]:
         """开口申请行：可转采购订单的剩余明细。"""
         return await self._list_requisition_open_lines(
@@ -2318,6 +2332,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             order_type=order_type,
             pullable_only=pullable_only,
             target="purchase_order",
+            current_user=current_user,
         )
 
     async def list_purchase_inquiry_pull_lines(
@@ -2329,6 +2344,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         keyword: Optional[str] = None,
         requisition_id: Optional[int] = None,
         pullable_only: bool = True,
+        current_user: Optional[Any] = None,
     ) -> Dict[str, Any]:
         """开口申请行：可转询价的剩余明细。"""
         return await self._list_requisition_open_lines(
@@ -2340,6 +2356,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             order_type=None,
             pullable_only=pullable_only,
             target="inquiry",
+            current_user=current_user,
         )
 
     async def _list_requisition_open_lines(
@@ -2353,6 +2370,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         order_type: Optional[str],
         pullable_only: bool,
         target: str,
+        current_user: Optional[Any] = None,
     ) -> Dict[str, Any]:
         from apps.kuaizhizao.constants.purchase_order_type import normalize_purchase_order_type
 
@@ -2365,6 +2383,15 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             )
         if pullable_only:
             req_query = req_query.filter(status__in=REQUISITION_DOWNSTREAM_PUSH_STATUS_VALUES)
+        if current_user is not None:
+            from apps.kuaizhizao.services.kuaizhizao_data_scope import apply_kuaizhizao_list_scope
+
+            req_query = await apply_kuaizhizao_list_scope(
+                req_query,
+                tenant_id=tenant_id,
+                current_user=current_user,
+                resource="kuaizhizao:purchase-requisition",
+            )
         requisitions = await req_query.only(
             "id",
             "requisition_code",
@@ -2385,6 +2412,16 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             tenant_id=tenant_id,
             requisition_id__in=list(req_by_id.keys()),
         ).all()
+
+        material_ids = sorted(
+            {int(i.material_id) for i in items if i.material_id is not None}
+        )
+        material_by_id: Dict[int, Material] = {}
+        if material_ids:
+            material_rows = await Material.filter(
+                tenant_id=tenant_id, id__in=material_ids
+            ).all()
+            material_by_id = {int(m.id): m for m in material_rows}
 
         item_ids = [int(i.id) for i in items if i.id is not None]
         occupied_po: Dict[int, Decimal] = {}
@@ -2500,7 +2537,12 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 continue
             material_code = str(item.material_code or "").strip()
             material_name = str(item.material_name or "").strip()
-            material_spec = str(item.material_spec or "").strip()
+            mat = (
+                material_by_id.get(int(item.material_id))
+                if item.material_id is not None
+                else None
+            )
+            material_spec = str(resolved_line_material_spec(item, mat) or "").strip()
             requisition_code = str(req.requisition_code or "").strip()
             applicant_name = str(req.applicant_name or "").strip()
             department_name = str(req.department_name or "").strip()
@@ -2786,12 +2828,28 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 push_primary_qty=qty,
                 line_remaining_primary=remaining,
             )
+            mat = (
+                material_by_id.get(int(item.material_id))
+                if item.material_id is not None
+                else None
+            )
+            line_spec = resolved_line_material_spec(item, mat)
+            line_model = resolved_line_material_model(item, mat)
+            partner_snap = partner_snapshot_fields_from_source_line(item)
+            partner_snap = {
+                **partner_snap,
+                "material_model": line_model or partner_snap.get("material_model"),
+            }
+            line_attachments = normalize_document_attachments_for_carry(
+                getattr(item, "attachments", None)
+            )
             po_items.append(
                 PurchaseOrderItemCreate(
                     material_id=item.material_id,
                     material_code=item.material_code,
                     material_name=item.material_name,
-                    material_spec=item.material_spec,
+                    material_spec=line_spec,
+                    attachments=line_attachments,
                     ordered_quantity=qty,
                     unit=item.unit or "件",
                     unit_price=line_pricing.stored_unit_price,
@@ -2808,7 +2866,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     work_order_code=item.work_order_code,
                     notes=item.notes,
                     **dual_for_push,
-                    **partner_snapshot_fields_from_source_line(item),
+                    **partner_snap,
                 )
             )
 

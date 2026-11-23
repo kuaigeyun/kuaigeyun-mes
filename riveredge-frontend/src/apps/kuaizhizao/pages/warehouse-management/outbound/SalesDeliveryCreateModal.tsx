@@ -157,6 +157,7 @@ const defaultLineItem = {
   delivery_quantity: 1,
   unit_price: 0,
   tax_rate: 0,
+  material_model: undefined as string | undefined,
   partner_material_code: '',
   partner_material_name: '',
   warehouse_id: undefined as number | undefined,
@@ -815,8 +816,16 @@ export const SalesDeliveryCreateModal: React.FC = () => {
   /** 取单草稿必须进 ProForm initialValues + remount key；禁止 open 后 setFieldsValue（formRef 未挂载会丢明细） */
   const createFormSeed = useMemo(() => {
     if (isEdit || !initialDraft) return blankCreateSeed;
+    const headerCustomerOrderNo = String(initialDraft.customerOrderNo ?? '').trim();
     const items: Array<Record<string, unknown>> = initialDraft.items.length
-      ? initialDraft.items.map((item) => ({ ...defaultLineItem, ...item }))
+      ? initialDraft.items.map((item) => {
+          const merged = { ...defaultLineItem, ...item };
+          const lineCo = String(merged.customer_order_no ?? '').trim();
+          if (!lineCo && headerCustomerOrderNo) {
+            merged.customer_order_no = headerCustomerOrderNo;
+          }
+          return merged;
+        })
       : [{ ...defaultLineItem }];
     return {
       ...blankCreateSeed,
@@ -969,6 +978,8 @@ export const SalesDeliveryCreateModal: React.FC = () => {
             material_code: String(line.material_code ?? ''),
             material_name: String(line.material_name ?? ''),
             material_spec: line.material_spec != null ? String(line.material_spec) : undefined,
+            material_model:
+              line.material_model != null ? String(line.material_model).trim() || undefined : undefined,
             partner_material_code:
               line.partner_material_code != null ? String(line.partner_material_code) : '',
             partner_material_name:
@@ -1874,6 +1885,7 @@ export const SalesDeliveryCreateModal: React.FC = () => {
           sales_order_code: initialDraft?.salesOrderCode ?? '',
           customer_id: customerId,
           customer_name: String(values.customer_name ?? '').trim(),
+          customer_order_no: String(values.customer_order_no ?? '').trim() || undefined,
           customer_contact: String(values.customer_contact ?? '').trim() || undefined,
           customer_phone: String(values.customer_phone ?? '').trim() || undefined,
           shipping_address: String(values.shipping_address ?? '').trim() || undefined,
@@ -1910,6 +1922,10 @@ export const SalesDeliveryCreateModal: React.FC = () => {
             const soItemId = Number(it.sales_order_item_id);
             const base = {
               sales_order_item_id: soItemId > 0 ? soItemId : null,
+              customer_order_no:
+                it.customer_order_no != null && String(it.customer_order_no).trim()
+                  ? String(it.customer_order_no).trim()
+                  : String(values.customer_order_no ?? '').trim() || undefined,
               material_id: Number(it.material_id),
               material_code: String(it.material_code ?? ''),
               material_name: String(it.material_name ?? ''),

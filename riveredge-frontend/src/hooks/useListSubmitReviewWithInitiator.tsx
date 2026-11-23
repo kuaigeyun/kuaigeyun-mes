@@ -13,13 +13,11 @@ import {
   type SubmitInitiatorNodeHint,
 } from '../services/uniAudit';
 import { getApiErrorMessage } from '../utils/errorHandler';
+import {
+  SubmitReviewUserCancelledError,
+} from '../utils/submitReviewUserCancelled';
 
-export class SubmitReviewUserCancelledError extends Error {
-  constructor() {
-    super('submit_review_cancelled');
-    this.name = 'SubmitReviewUserCancelledError';
-  }
-}
+export { SubmitReviewUserCancelledError } from '../utils/submitReviewUserCancelled';
 
 export type ListSubmitReviewWithInitiatorOptions = {
   entityType: string;

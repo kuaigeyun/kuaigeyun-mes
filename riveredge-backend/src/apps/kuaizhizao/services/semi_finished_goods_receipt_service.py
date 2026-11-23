@@ -929,6 +929,7 @@ class SemiFinishedGoodsReceiptService(AppBaseService[SemiFinishedGoodsReceipt]):
             material_code=(getattr(material, "main_code", None) or getattr(material, "code", None) or work_order.product_code or ""),
             material_name=(getattr(material, "name", None) or work_order.product_name or ""),
             material_spec=getattr(material, "specification", None) or getattr(work_order, "product_spec", None),
+            material_model=getattr(material, "model", None),
             material_unit=material_unit,
             source_doc_quantity=reference_qty,
             source_received_quantity=received,

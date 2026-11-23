@@ -72,6 +72,10 @@ import {
   readMaterialTrackingFromPicker,
 } from './inboundItemTracking';
 import {
+  resolveDocumentLineMaterialModel,
+  resolveDocumentLineMaterialSpec,
+} from './inboundPoReceiptEntryUtils';
+import {
   filterWarehouseTrackingColumns,
   isMaterialBatchEntryEnabled,
   isMaterialSerialEntryEnabled,
@@ -115,6 +119,8 @@ const defaultLineItem = {
   batch_managed: false,
   serial_managed: false,
   serial_numbers: undefined as string[] | undefined,
+  material_spec: undefined as string | undefined,
+  material_model: undefined as string | undefined,
   material_uuid: undefined as string | undefined,
   batch_rule_id: undefined as number | undefined,
   default_batch_rule_id: undefined as number | undefined,
@@ -534,6 +540,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
                 material_code: String(line.material_code ?? ''),
                 material_name: String(line.material_name ?? ''),
                 material_spec: line.material_spec != null ? String(line.material_spec) : undefined,
+                material_model: line.material_model != null ? String(line.material_model) : undefined,
                 material_unit: String(line.material_unit ?? ''),
                 receipt_quantity: Number(line.receipt_quantity) || 0,
                 warehouse_id: positiveId(line.warehouse_id) ?? headerWhId ?? undefined,
@@ -671,7 +678,14 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
             material_id: materialId,
             material_code: row.material_code,
             material_name: row.material_name,
-            material_spec: row.material_spec,
+            material_spec: resolveDocumentLineMaterialSpec(
+              row as unknown as Record<string, unknown>,
+              material ?? undefined,
+            ),
+            material_model: resolveDocumentLineMaterialModel(
+              row as unknown as Record<string, unknown>,
+              material ?? undefined,
+            ),
             material_unit:
               String(row.material_unit ?? '').trim() ||
               (material ? resolveMaterialScenarioUnit(material, 'production') : '个'),
@@ -892,6 +906,9 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
               <Input />
             </AntForm.Item>
             <AntForm.Item name={[index, 'material_spec']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name={[index, 'material_model']} hidden>
               <Input />
             </AntForm.Item>
             <AntForm.Item name={[index, 'batch_managed']} hidden>
@@ -1241,6 +1258,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
           material_code: String(it.material_code ?? ''),
           material_name: String(it.material_name ?? ''),
           material_spec: it.material_spec != null ? String(it.material_spec) : undefined,
+          material_model: it.material_model != null ? String(it.material_model) : undefined,
           material_unit: String(it.material_unit ?? ''),
           aux_quantity: it.aux_quantity != null ? Number(it.aux_quantity) : undefined,
           aux_unit: it.aux_unit != null ? String(it.aux_unit) : undefined,

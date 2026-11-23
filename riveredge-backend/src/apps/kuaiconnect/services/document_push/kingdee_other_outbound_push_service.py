@@ -620,6 +620,7 @@ class KingdeeOtherOutboundPushService:
             tenant_id,
             warehouse,
             material_ids=[int(it.material_id) for it in items if getattr(it, "material_id", None)],
+            outbound_type=getattr(outbound, "outbound_type", None),
         )
         code = str(connection_code or "").strip()
         api_uuid = str(save_api_uuid or "").strip()

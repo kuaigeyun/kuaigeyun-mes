@@ -8203,9 +8203,13 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         tenant_id: int,
         work_order_ids: List[int],
     ) -> Dict[int, float]:
-        """工单已占用入库数量（成品+半成品入库单），取单列表批量用。"""
+        """工单已占用入库数量（成品+半成品入库单），取单列表批量用。
+
+        含待入库/草稿（保存未确认入库即占用）；空白建单按行 work_order_id 汇总，头表工单按 total_quantity。
+        """
         from collections import defaultdict
 
+        from apps.kuaizhizao.models.finished_goods_receipt_item import FinishedGoodsReceiptItem
         from apps.kuaizhizao.models.semi_finished_goods_receipt import SemiFinishedGoodsReceipt
 
         ids = sorted({int(i) for i in work_order_ids if int(i) > 0})
@@ -8218,18 +8222,54 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
             work_order_id__in=ids,
             deleted_at__isnull=True,
             status__in=statuses,
-        ).values("work_order_id", "total_quantity")
+        ).values("id", "work_order_id", "total_quantity")
         sf_rows = await SemiFinishedGoodsReceipt.filter(
             tenant_id=tenant_id,
             work_order_id__in=ids,
             deleted_at__isnull=True,
             status__in=statuses,
         ).values("work_order_id", "total_quantity")
-        for row in fg_rows + sf_rows:
+        for row in fg_rows:
             wid = int(row.get("work_order_id") or 0)
             if wid <= 0:
                 continue
             out[wid] += float(row.get("total_quantity") or 0)
+        for row in sf_rows:
+            wid = int(row.get("work_order_id") or 0)
+            if wid <= 0:
+                continue
+            out[wid] += float(row.get("total_quantity") or 0)
+
+        line_rows = await FinishedGoodsReceiptItem.filter(
+            tenant_id=tenant_id,
+            work_order_id__in=ids,
+            deleted_at__isnull=True,
+        ).values("work_order_id", "receipt_id", "receipt_quantity")
+        if line_rows:
+            receipt_ids = sorted(
+                {int(r["receipt_id"]) for r in line_rows if int(r.get("receipt_id") or 0) > 0}
+            )
+            if receipt_ids:
+                header_meta = await FinishedGoodsReceipt.filter(
+                    tenant_id=tenant_id,
+                    id__in=receipt_ids,
+                    deleted_at__isnull=True,
+                    status__in=statuses,
+                ).values("id", "work_order_id")
+                header_wo_by_receipt = {
+                    int(h["id"]): int(h.get("work_order_id") or 0) for h in header_meta
+                }
+                valid_receipt_ids = set(header_wo_by_receipt.keys())
+                for row in line_rows:
+                    rid = int(row.get("receipt_id") or 0)
+                    if rid not in valid_receipt_ids:
+                        continue
+                    if header_wo_by_receipt.get(rid, 0) > 0:
+                        continue
+                    wid = int(row.get("work_order_id") or 0)
+                    if wid <= 0:
+                        continue
+                    out[wid] += float(row.get("receipt_quantity") or 0)
         return dict(out)
 
     async def batch_inbound_pull_quotas_for_work_orders(
@@ -8376,14 +8416,26 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         received = await self._sum_work_order_inbound_quantity(tenant_id, work_order_id)
 
         if exclude_finished_receipt_id:
+            from apps.kuaizhizao.models.finished_goods_receipt_item import FinishedGoodsReceiptItem
+
             excluded = await FinishedGoodsReceipt.get_or_none(
                 tenant_id=tenant_id,
                 id=exclude_finished_receipt_id,
-                work_order_id=work_order_id,
                 deleted_at__isnull=True,
             )
             if excluded and excluded.status in self._WO_INBOUND_RECEIPT_COUNT_STATUSES:
-                received -= float(excluded.total_quantity or 0)
+                ex_header_wo = int(excluded.work_order_id or 0)
+                if ex_header_wo == int(work_order_id):
+                    received -= float(excluded.total_quantity or 0)
+                elif ex_header_wo <= 0:
+                    line_rows = await FinishedGoodsReceiptItem.filter(
+                        tenant_id=tenant_id,
+                        receipt_id=int(excluded.id),
+                        work_order_id=int(work_order_id),
+                        deleted_at__isnull=True,
+                    ).all()
+                    for it in line_rows:
+                        received -= float(getattr(it, "receipt_quantity", 0) or 0)
 
         if exclude_semi_receipt_id:
             from apps.kuaizhizao.models.semi_finished_goods_receipt import SemiFinishedGoodsReceipt
@@ -8759,6 +8811,7 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
             material_code=(getattr(material, "main_code", None) or getattr(material, "code", None) or work_order.product_code or ""),
             material_name=(getattr(material, "name", None) or work_order.product_name or ""),
             material_spec=getattr(material, "specification", None) or getattr(work_order, "product_spec", None),
+            material_model=getattr(material, "model", None),
             material_unit=material_unit,
             source_doc_quantity=reference_qty,
             source_received_quantity=received,
@@ -8825,6 +8878,7 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                     material_code=str(line.material_code),
                     material_name=str(line.material_name),
                     material_spec=line.material_spec,
+                    material_model=line.material_model,
                     material_unit=str(line.material_unit),
                 )
             )
@@ -9232,9 +9286,16 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 upstream=upstream_so,
                 provided=provided_rev,
             )
-            header_customer_order_no = _normalize_customer_order_no_text(
-                getattr(upstream_so, "customer_order_no", None) if upstream_so is not None else None
-            )
+            if "customer_order_no" in rev_fields_set:
+                header_customer_order_no = _normalize_customer_order_no_text(
+                    getattr(delivery_data, "customer_order_no", None)
+                )
+            else:
+                header_customer_order_no = _normalize_customer_order_no_text(
+                    getattr(upstream_so, "customer_order_no", None)
+                    if upstream_so is not None
+                    else None
+                )
             from apps.kuaizhizao.constants.price_type import normalize_price_type
             from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
 
@@ -9458,13 +9519,19 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         line_wh_name = wh_name_by_id.get(int(line_wh_id)) or ""
                         if not line_wh_name:
                             raise ValidationError(f"仓库不存在或未启用: {int(line_wh_id)}")
-                    line_customer_order_no = header_customer_order_no
-                    if so_line_id:
-                        so_it = so_by_id.get(int(so_line_id))
-                        if so_it is not None:
-                            line_customer_order_no = _customer_order_no_from_so_item(
-                                so_it, header_customer_order_no
-                            )
+                    item_fields_set = getattr(item_data, "model_fields_set", set()) or set()
+                    if "customer_order_no" in item_fields_set:
+                        line_customer_order_no = _normalize_customer_order_no_text(
+                            getattr(item_data, "customer_order_no", None)
+                        )
+                    else:
+                        line_customer_order_no = header_customer_order_no
+                        if so_line_id:
+                            so_it = so_by_id.get(int(so_line_id))
+                            if so_it is not None:
+                                line_customer_order_no = _customer_order_no_from_so_item(
+                                    so_it, header_customer_order_no
+                                )
                     line_rows.append(
                         SalesDeliveryItem(
                             tenant_id=tenant_id,
@@ -11069,6 +11136,18 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             order_date = getattr(order, "order_date", None)
             document_date = str(order_date)[:10] if order_date else None
             aux_rem = pushable_aux.get(int(order.id), {}).get(int(item.id))
+            line_material_model = getattr(item, "material_model", None)
+            line_partner_code = getattr(item, "partner_material_code", None)
+            line_partner_name = getattr(item, "partner_material_name", None)
+            material_model = (
+                str(line_material_model).strip()[:200] if line_material_model is not None else None
+            ) or None
+            partner_material_code = (
+                str(line_partner_code).strip()[:100] if line_partner_code is not None else None
+            ) or None
+            partner_material_name = (
+                str(line_partner_name).strip()[:200] if line_partner_name is not None else None
+            ) or None
             row: Dict[str, Any] = {
                 "id": int(item.id),
                 "sales_order_id": int(item.sales_order_id),
@@ -11092,6 +11171,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 "material_code": material_code,
                 "material_name": material_name,
                 "material_spec": material_spec or None,
+                "material_model": material_model,
+                "partner_material_code": partner_material_code,
+                "partner_material_name": partner_material_name,
                 "unit": item.material_unit or "件",
                 "unit_price": float(item.unit_price or 0),
                 "tax_rate": float(getattr(item, "tax_rate", 0) or 0),
@@ -22757,6 +22839,22 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
 
             await sync_other_outbound_picker_operator_fields(tenant_id, dump)
 
+            from apps.kuaizhizao.constants.other_outbound_type import (
+                load_and_assert_other_outbound_type_materials,
+                normalize_other_outbound_type,
+            )
+
+            dump["outbound_type"] = normalize_other_outbound_type(
+                dump.get("outbound_type")
+            )
+            items = getattr(outbound_data, "items", None) or []
+            if items:
+                await load_and_assert_other_outbound_type_materials(
+                    tenant_id,
+                    dump["outbound_type"],
+                    [int(getattr(it, "material_id", 0) or 0) for it in items],
+                )
+
             outbound = await OtherOutbound.create(
                 tenant_id=tenant_id,
                 outbound_code=code,
@@ -23177,9 +23275,27 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     updated_by_name=user_info["name"],
                 )
 
-            result = OtherOutboundResponse.model_validate(
-                await OtherOutbound.get(tenant_id=tenant_id, id=outbound_id)
-            )
+            outbound_row = await OtherOutbound.get(tenant_id=tenant_id, id=outbound_id)
+            eff_outbound_type = str(getattr(outbound_row, "outbound_type", None) or "").strip()
+            if eff_outbound_type:
+                from apps.kuaizhizao.constants.other_outbound_type import (
+                    load_and_assert_other_outbound_type_materials,
+                    normalize_other_outbound_type,
+                )
+
+                line_mids = [
+                    int(it.material_id)
+                    for it in await OtherOutboundItem.filter(
+                        tenant_id=tenant_id, outbound_id=outbound_id
+                    ).all()
+                ]
+                await load_and_assert_other_outbound_type_materials(
+                    tenant_id,
+                    normalize_other_outbound_type(eff_outbound_type),
+                    line_mids,
+                )
+
+            result = OtherOutboundResponse.model_validate(outbound_row)
 
         from apps.kuaiconnect.services.document_push.kingdee_im_batch_update_sync import (
             sync_other_outbound_kingdee_after_update,

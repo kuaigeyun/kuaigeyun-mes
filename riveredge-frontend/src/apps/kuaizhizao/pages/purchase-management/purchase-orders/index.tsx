@@ -3095,6 +3095,7 @@ const PurchaseOrdersPage: React.FC = () => {
           work_order_id: item.work_order_id ?? item.workOrderId ?? null,
           work_order_code: item.work_order_code ?? item.workOrderCode ?? null,
           notes: item.notes ?? '',
+          attachments: mapAttachmentsToUploadList(item.attachments),
         };
       });
       const supplierIdRaw = hydrated.supplier_id ?? hydrated.supplierId;

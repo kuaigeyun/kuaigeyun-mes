@@ -294,6 +294,7 @@ class SalesOrderUpdate(BaseSchema):
     customer_name: Optional[str] = Field(None, max_length=200)
     customer_contact: Optional[str] = Field(None, max_length=100)
     customer_phone: Optional[str] = Field(None, max_length=20)
+    customer_order_no: Optional[str] = Field(None, max_length=100, description="客户订单号")
     total_quantity: Optional[Decimal] = Field(None, ge=0)
     total_amount: Optional[Decimal] = Field(None, ge=0)
     price_type: Optional[str] = Field(None, max_length=20)

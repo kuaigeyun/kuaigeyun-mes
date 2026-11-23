@@ -6133,6 +6133,64 @@ class ApprovalInstanceService:
                     f"其他费用支出申请 {entity_id} 审批回调完成: {approval_instance.status}"
                 )
 
+            async def _handle_other_expense() -> None:
+                from apps.kuaizhizao.services.other_expense_audit_service import (
+                    OtherExpenseAuditService,
+                )
+
+                if not entity_id:
+                    return
+                service = OtherExpenseAuditService()
+                if approval_instance.status == "approved":
+                    await service.approve_expense(
+                        tenant_id,
+                        int(entity_id),
+                        approver_id,
+                        approved=True,
+                        is_auto_approve=True,
+                    )
+                elif approval_instance.status == "rejected":
+                    await service.approve_expense(
+                        tenant_id,
+                        int(entity_id),
+                        approver_id,
+                        approved=False,
+                        review_remarks="审批驳回",
+                        is_auto_approve=True,
+                    )
+                logger.info(
+                    f"其他费用支出 {entity_id} 审批回调完成: {approval_instance.status}"
+                )
+
+            async def _handle_other_income() -> None:
+                from apps.kuaizhizao.services.other_income_audit_service import (
+                    OtherIncomeAuditService,
+                )
+
+                if not entity_id:
+                    return
+                service = OtherIncomeAuditService()
+                if approval_instance.status == "approved":
+                    await service.approve_income(
+                        tenant_id,
+                        int(entity_id),
+                        approver_id,
+                        approved=True,
+                        is_auto_approve=True,
+                    )
+                elif approval_instance.status == "rejected":
+                    await service.approve_income(
+                        tenant_id,
+                        int(entity_id),
+                        approver_id,
+                        approved=False,
+                        review_remarks="审批驳回",
+                        is_auto_approve=True,
+                    )
+                logger.info(
+                    f"其他费用收入 {entity_id} 审批回调完成: {approval_instance.status}"
+                )
+
             async def _handle_product_firmware() -> None:
                 from apps.common.optional_pro import require_pro_orm
                 require_pro_orm('kuaiplm')
@@ -6590,6 +6648,8 @@ class ApprovalInstanceService:
                 "fund_transfer": _handle_fund_transfer,
                 "purchase_invoice": _handle_purchase_invoice,
                 "payment_application": _handle_payment_application,
+                "other_expense": _handle_other_expense,
+                "other_income": _handle_other_income,
                 "other_expense_application": _handle_other_expense_application,
                 "product_firmware": _handle_product_firmware,
                 "lab_request": _handle_lab_request,

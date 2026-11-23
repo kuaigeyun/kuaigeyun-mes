@@ -10,6 +10,8 @@
 
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { rowActionKind } from '../../../../../components/uni-action';
+import { resolveDocumentStatusTagColor } from '../../../../../constants/documentStatusColors';
+import { StatusTag } from '../../../../../constants/statusBadges';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import { useNavigate } from 'react-router-dom';
@@ -97,6 +99,7 @@ import {
   OutsourceOrderProgressButtons,
   OutsourceOrderRegisterReceiptModal,
   appendOutsourceOrderProgressRowActions,
+  buildOutsourceOrderProgressToolbarActions,
   useOutsourceOrderProgressHandlers,
   type OutsourceOrderProgressRecord,
 } from '../../../components/OutsourceOrderProgressKit';
@@ -121,6 +124,8 @@ interface OutsourceOrder {
   supplier_code?: string;
   supplier_name?: string;
   outsource_quantity?: number;
+  issued_batch_quantity?: number;
+  suggested_receipt_quantity?: number;
   received_quantity?: number;
   qualified_quantity?: number;
   unqualified_quantity?: number;
@@ -185,6 +190,7 @@ export const OutsourceOrdersTable: React.FC = () => {
   const { token } = AntdTheme.useToken();
   const outsourceOrderDetailDrawerZIndex = token.zIndexPopupBase;
   const actionRef = useRef<ActionType>(null);
+  const tableRowsRef = useRef<OutsourceOrder[]>([]);
 
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
   const [statsVersion, setStatsVersion] = useState(0);
@@ -245,6 +251,36 @@ export const OutsourceOrdersTable: React.FC = () => {
   );
 
   const outsourceProgressHandlers = useOutsourceOrderProgressHandlers(t, refreshAfterOutsourceProgress);
+
+  const selectedOoForToolbar = useMemo(() => {
+    if (selectedRowKeys.length !== 1) return null;
+    const id = Number(selectedRowKeys[0]);
+    if (!Number.isFinite(id) || id <= 0) return null;
+    return tableRowsRef.current.find((row) => row.id === id) ?? null;
+  }, [selectedRowKeys]);
+
+  const outsourceToolbarSelectionActive =
+    selectedRowKeys.length === 1 && selectedOoForToolbar != null;
+
+  const outsourceProgressToolbarActions = useMemo(() => {
+    return buildOutsourceOrderProgressToolbarActions({
+      record: selectedOoForToolbar ?? {},
+      toolbarSelectionActive: outsourceToolbarSelectionActive,
+      t,
+      navigate,
+      linkedDetail: linkedDetail ?? null,
+      handlers: outsourceProgressHandlers,
+      onOpenRegisterReceipt: (r) => setRegisterReceiptTarget(r),
+      onOpenProcessIssue: (r) => setProcessIssueTarget(r),
+    });
+  }, [
+    linkedDetail,
+    navigate,
+    outsourceProgressHandlers,
+    outsourceToolbarSelectionActive,
+    selectedOoForToolbar,
+    t,
+  ]);
 
   const outsourceOrderTracking = useDocumentTracking(
     detailDrawerVisible && outsourceOrderDetail?.id ? 'outsource_order' : undefined,
@@ -524,15 +560,19 @@ export const OutsourceOrdersTable: React.FC = () => {
 
   const getOoStatusTag = useCallback(
     (status?: string) => {
-      const m: Record<string, { text: string; color: string }> = {
-        draft: { text: t('app.kuaizhizao.outsourceOrder.statusDraft'), color: 'default' },
-        released: { text: t('app.kuaizhizao.outsourceOrder.statusReleased'), color: 'processing' },
-        in_progress: { text: t('app.kuaizhizao.outsourceOrder.statusInProgress'), color: 'processing' },
-        completed: { text: t('app.kuaizhizao.outsourceOrder.statusCompleted'), color: 'success' },
-        cancelled: { text: t('app.kuaizhizao.outsourceOrder.statusCancelled'), color: 'error' },
+      const labels: Record<string, string> = {
+        draft: t('app.kuaizhizao.outsourceOrder.statusDraft'),
+        released: t('app.kuaizhizao.outsourceOrder.statusReleased'),
+        in_progress: t('app.kuaizhizao.outsourceOrder.statusInProgress'),
+        completed: t('app.kuaizhizao.outsourceOrder.statusCompleted'),
+        cancelled: t('app.kuaizhizao.outsourceOrder.statusCancelled'),
       };
-      const x = m[String(status)] || { text: String(status ?? '-'), color: 'default' };
-      return <Tag color={x.color}>{x.text}</Tag>;
+      const raw = String(status ?? '').trim();
+      if (!raw) return '—';
+      const text = labels[raw] ?? raw;
+      return (
+        <StatusTag color={resolveDocumentStatusTagColor(raw)}>{text}</StatusTag>
+      );
     },
     [t],
   );
@@ -557,6 +597,7 @@ export const OutsourceOrdersTable: React.FC = () => {
       { title: t('app.kuaizhizao.outsourceOrder.colSupplierName'), dataIndex: 'supplier_name' },
       { title: t('app.kuaizhizao.outsourceOrder.colUnitPrice'), dataIndex: 'unit_price', valueType: 'money' },
       { title: t('app.kuaizhizao.outsourceOrder.colOutsourceQty'), dataIndex: 'outsource_quantity', valueType: 'digit' },
+      { title: t('app.kuaizhizao.outsourceOrder.colIssuedBatchQty'), dataIndex: 'issued_batch_quantity', valueType: 'digit' },
       { title: t('app.kuaizhizao.outsourceOrder.colTotalAmount'), dataIndex: 'total_amount', valueType: 'money' },
       { title: t('app.kuaizhizao.outsourceOrder.colReceivedQty'), dataIndex: 'received_quantity', valueType: 'digit' },
       { title: t('app.kuaizhizao.outsourceOrder.colQualifiedQty'), dataIndex: 'qualified_quantity', valueType: 'digit' },
@@ -749,48 +790,61 @@ export const OutsourceOrdersTable: React.FC = () => {
     }
   };
 
-  const renderOoRowActionNodes = (record: OutsourceOrder): React.ReactNode[] => {
-    const nodes: React.ReactNode[] = [];
-    appendOutsourceOrderProgressRowActions(nodes, {
-      record,
-      t,
+  const renderOoRowActionNodes = useCallback(
+    (record: OutsourceOrder): React.ReactNode[] => {
+      const nodes: React.ReactNode[] = [];
+      nodes.push(
+        <Button
+          {...rowActionKind('read')}
+          key="detail"
+          type="link"
+          size="small"
+          icon={<EyeOutlined />}
+          onClick={(e) => {
+            e.stopPropagation();
+            void handleDetail(record);
+          }}
+        >
+          {t('common.detail')}
+        </Button>,
+      );
+      nodes.push(
+        <Button
+          {...rowActionKind('update')}
+          key="edit"
+          type="link"
+          size="small"
+          icon={<EditOutlined />}
+          disabled={!isOutsourceOrderDraftEditable(record.status)}
+          onClick={(e) => {
+            e.stopPropagation();
+            void handleEditFromRecord(record);
+          }}
+        >
+          {t('common.edit')}
+        </Button>,
+      );
+      appendOutsourceOrderProgressRowActions(nodes, {
+        record,
+        scope: 'lifecycle',
+        t,
+        navigate,
+        linkedDetail: linkedDetail ?? null,
+        handlers: outsourceProgressHandlers,
+        onOpenRegisterReceipt: (r) => setRegisterReceiptTarget(r),
+        onOpenProcessIssue: (r) => setProcessIssueTarget(r),
+      });
+      return nodes;
+    },
+    [
+      handleDetail,
+      handleEditFromRecord,
+      linkedDetail,
       navigate,
-      linkedDetail: linkedDetail ?? null,
-      handlers: outsourceProgressHandlers,
-      onOpenRegisterReceipt: (r) => setRegisterReceiptTarget(r),
-      onOpenProcessIssue: (r) => setProcessIssueTarget(r),
-    });
-    nodes.push(
-      <Button {...rowActionKind('read')}
-        key="detail"
-        type="link"
-        size="small"
-        icon={<EyeOutlined />}
-        onClick={(e) => {
-          e.stopPropagation();
-          void handleDetail(record);
-        }}
-      >
-        {t('common.detail')}
-      </Button>
-    );
-    nodes.push(
-      <Button {...rowActionKind('update')}
-        key="edit"
-        type="link"
-        size="small"
-        icon={<EditOutlined />}
-        disabled={!isOutsourceOrderDraftEditable(record.status)}
-        onClick={(e) => {
-          e.stopPropagation();
-          void handleEditFromRecord(record);
-        }}
-      >
-        {t('common.edit')}
-      </Button>
-    );
-    return nodes;
-  };
+      outsourceProgressHandlers,
+      t,
+    ],
+  );
 
   const outsourceOrderLifecycleValueEnum = useMemo(() => buildOutsourceOrderLifecycleValueEnum(t), [t]);
   const supplierSearchValueEnum = useMemo(
@@ -953,6 +1007,17 @@ export const OutsourceOrdersTable: React.FC = () => {
         hideInSearch: true,
       },
       {
+        title: t('app.kuaizhizao.outsourceOrder.colIssuedBatchQty'),
+        dataIndex: 'issued_batch_quantity',
+        width: 100,
+        minWidth: 100,
+        uniTableKeepWidth: true,
+        resizable: false,
+        valueType: 'digit',
+        sorter: true,
+        hideInSearch: true,
+      },
+      {
         title: t('app.kuaizhizao.outsourceOrder.colTotalAmount'),
         dataIndex: 'total_amount',
         width: 120,
@@ -1040,11 +1105,11 @@ export const OutsourceOrdersTable: React.FC = () => {
         key: 'option',
         fixed: 'right',
         hideInSearch: true,
-        uniActionRenderOptions: { directMax: 6, minPrimaryVisible: 4 },
+        uniActionRenderOptions: { directMax: 3, minPrimaryVisible: 2 },
         render: (_, record) => renderOoRowActionNodes(record),
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [outsourceCustomFieldColumns, outsourceOrderLifecycleValueEnum, outsourceProgressHandlers, supplierSearchValueEnum, linkedDetail, navigate, t],
+    [outsourceCustomFieldColumns, outsourceOrderLifecycleValueEnum, supplierSearchValueEnum, t],
   );
 
   /**
@@ -1123,7 +1188,7 @@ export const OutsourceOrdersTable: React.FC = () => {
         headerTitle={t('app.kuaizhizao.outsourceOrder.title')}
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.outsourceOrder)}
-        columnPersistenceId="apps.kuaizhizao.pages.production-execution.outsource-orders-width-v1"
+        columnPersistenceId="apps.kuaizhizao.pages.production-execution.outsource-orders-width-v5"
         actionRef={actionRef}
         columns={columns}
         request={handleRequest}
@@ -1131,6 +1196,10 @@ export const OutsourceOrdersTable: React.FC = () => {
         enableRowSelection={true}
         selectedRowKeys={selectedRowKeys}
         onRowSelectionChange={setSelectedRowKeys}
+        onTableDataChange={(rows) => {
+          tableRowsRef.current = rows;
+        }}
+        toolBarActionsAfterCreate={outsourceProgressToolbarActions}
         showCreateButton={true}
         createButtonText={createButtonLabel}
         onCreate={handleCreate}

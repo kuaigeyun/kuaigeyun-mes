@@ -391,6 +391,7 @@ class InboundCreatePreviewLine(BaseSchema):
     material_code: str = Field(..., max_length=50, description="物料编码")
     material_name: str = Field(..., max_length=200, description="物料名称")
     material_spec: Optional[str] = Field(None, max_length=200, description="物料规格")
+    material_model: Optional[str] = Field(None, max_length=200, description="物料型号")
     material_unit: str = Field(default="个", max_length=20, description="物料单位")
     source_doc_quantity: Optional[float] = Field(None, description="源单数量")
     source_received_quantity: Optional[float] = Field(None, description="已处理数量")
@@ -429,6 +430,7 @@ class FinishedGoodsBlankFromWorkOrdersLine(BaseSchema):
     material_code: str = Field(..., description="物料编码")
     material_name: str = Field(..., description="物料名称")
     material_spec: Optional[str] = Field(None, description="物料规格")
+    material_model: Optional[str] = Field(None, description="物料型号")
     material_unit: str = Field(..., description="单位")
 
 
@@ -1731,6 +1733,11 @@ class OtherInboundWithItemsResponse(OtherInboundResponse):
 class OtherOutboundBase(BaseSchema):
     """其他出库单基础schema"""
     outbound_code: Optional[str] = Field(None, max_length=50, description="出库单编码（可选，不提供则自动生成）")
+    outbound_type: Optional[str] = Field(
+        "物料出库",
+        max_length=20,
+        description="出库类型（物料出库/资产出库）",
+    )
     reason_type: str = Field(
         ...,
         min_length=1,
@@ -1767,6 +1774,16 @@ class OtherOutboundBase(BaseSchema):
     total_amount: float = Field(0, ge=0, description="总金额")
     notes: Optional[str] = Field(None, description="备注")
     attachments: Optional[List[dict]] = Field(None, description="附件列表")
+
+    @field_validator("outbound_type", mode="before")
+    @classmethod
+    def _normalize_outbound_type_field(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            text = value.strip()
+            return text or None
+        return value
 
     @field_validator("reason_type", mode="before")
     @classmethod

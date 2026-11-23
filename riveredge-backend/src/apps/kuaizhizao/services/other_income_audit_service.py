@@ -149,6 +149,7 @@ class OtherIncomeAuditService:
         *,
         approved: bool = True,
         review_remarks: str | None = None,
+        is_auto_approve: bool = False,
     ) -> dict[str, Any]:
         from apps.kuaizhizao.finance.services.finance_audit_workflow import (
             _PENDING_REVIEW as _FLOW_PENDING,
@@ -191,6 +192,9 @@ class OtherIncomeAuditService:
                 await svc._on_income_approved(tenant_id, current, user_id)
             return self._payload(await self._get(tenant_id, income_id))
 
+        if is_auto_approve:
+            return await _write()
+
         await assert_finance_pending_approval_flow(
             tenant_id=tenant_id,
             doc_id=income_id,
@@ -215,7 +219,9 @@ class OtherIncomeAuditService:
                 approver_id=user_id,
                 flow_approve=_write,
             )
-        return result if result is not None else await _write()
+        if result is not None:
+            return result
+        return self._payload(await self._get(tenant_id, income_id))
 
     async def revoke_income(
         self, tenant_id: int, income_id: int, user_id: int

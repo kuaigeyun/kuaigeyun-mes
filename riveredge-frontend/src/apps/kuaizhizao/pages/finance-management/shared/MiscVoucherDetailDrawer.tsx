@@ -23,7 +23,10 @@ import {
   isEmployeeAdvancePaymentMethod,
 } from '../../../utils/financeSharedOptions';
 import { formatCurrencyAmount } from '../../../../../utils/format';
-import { openDocumentAttachment } from '../../../utils/documentAttachments';
+import {
+  DocumentAttachmentsReadonly,
+  documentAttachmentsFromRecord,
+} from '../../../components/DocumentAttachmentsReadonly';
 import { formatPayeeAccountFields } from '../../../utils/partnerPayeeAccounts';
 import type { RelatedPurchaseReceiptRef } from '../../../services/finance/other-expense';
 
@@ -175,7 +178,9 @@ export const MiscVoucherDetailDrawer: React.FC<MiscVoucherDetailDrawerProps> = (
 
     cols.push({
       key: 'department_name',
-      title: t(`${i18nPrefix}.field.department`),
+      title: isOtherExpenseDoc
+        ? t('app.kuaicaiwu.otherExpense.field.applicationDepartment')
+        : t(`${i18nPrefix}.field.department`),
       dataIndex: 'department_name',
       render: (_, row) => row.department_name || '—',
     });
@@ -247,32 +252,13 @@ export const MiscVoucherDetailDrawer: React.FC<MiscVoucherDetailDrawerProps> = (
       key: 'attachments',
       title: t(`${i18nPrefix}.field.attachments`),
       span: 3,
-      render: () => {
-        const files = effective.attachments;
-        if (!Array.isArray(files) || files.length === 0) return '—';
-        return (
-          <>
-            {files.map((file, idx) => {
-              const name = String(file.name || file.original_name || file.uid || idx + 1);
-              return (
-                <Button
-                  key={String(file.uid || idx)}
-                  type="link"
-                  size="small"
-                  style={{ padding: 0, height: 'auto', marginRight: 8 }}
-                  onClick={() =>
-                    void openDocumentAttachment(
-                      file as Parameters<typeof openDocumentAttachment>[0],
-                    )
-                  }
-                >
-                  {name}
-                </Button>
-              );
-            })}
-          </>
-        );
-      },
+      render: () => (
+        <DocumentAttachmentsReadonly
+          attachments={documentAttachmentsFromRecord(effective)}
+          showEmpty
+          variant="list"
+        />
+      ),
     });
 
     if (kind === 'income' && effective.receivable_id) {

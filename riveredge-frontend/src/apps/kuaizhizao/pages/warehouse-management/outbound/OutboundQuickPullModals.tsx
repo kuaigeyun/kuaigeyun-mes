@@ -243,10 +243,12 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           messageApi.warning(t('app.kuaizhizao.warehouseOutbound.pull.soSameCustomerPriceTypeRequired'));
           return;
         }
-        const headerCustomerOrderNo =
-          selected[0]?.customer_order_no != null
-            ? String(selected[0].customer_order_no).trim()
-            : '';
+        const headerCustomerOrderNo = selected.reduce<string>((acc, row) => {
+          if (acc) return acc;
+          const lineNo =
+            row.customer_order_no != null ? String(row.customer_order_no).trim() : '';
+          return lineNo || acc;
+        }, '');
         const draftItems: Array<Record<string, unknown>> = [];
         for (const row of selected) {
           const id = Number(row.id);
@@ -275,6 +277,16 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
             material_code: row.material_code,
             material_name: row.material_name,
             material_spec: row.material_spec,
+            material_model:
+              row.material_model != null ? String(row.material_model).trim() || undefined : undefined,
+            partner_material_code:
+              row.partner_material_code != null
+                ? String(row.partner_material_code).trim() || ''
+                : '',
+            partner_material_name:
+              row.partner_material_name != null
+                ? String(row.partner_material_name).trim() || ''
+                : '',
             material_unit: row.unit,
             delivery_quantity: qty,
             unit_price: Number(row.unit_price ?? 0),

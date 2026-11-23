@@ -180,6 +180,40 @@ async def overwrite_line_spec_model_from_material(
     return out
 
 
+def resolved_line_material_spec(
+    source: Any,
+    material: Optional[Material] = None,
+) -> Optional[str]:
+    """行规格快照：优先源行，其次物料主数据 specification（下推/取单与详情对齐）。"""
+    line = _strip_or_none(getattr(source, "material_spec", None), 200)
+    if line:
+        return line
+    if isinstance(source, Mapping):
+        line = _strip_or_none(source.get("material_spec"), 200)
+        if line:
+            return line
+    if material:
+        return _strip_or_none(getattr(material, "specification", None), 200)
+    return None
+
+
+def resolved_line_material_model(
+    source: Any,
+    material: Optional[Material] = None,
+) -> Optional[str]:
+    """行型号快照：优先源行，其次物料主数据 model。"""
+    line = _strip_or_none(getattr(source, "material_model", None), 200)
+    if line:
+        return line
+    if isinstance(source, Mapping):
+        line = _strip_or_none(source.get("material_model"), 200)
+        if line:
+            return line
+    if material:
+        return _strip_or_none(getattr(material, "model", None), 200)
+    return None
+
+
 def snapshot_kwargs_for_orm(row: Mapping[str, Any]) -> Dict[str, Optional[str]]:
     return {
         "partner_material_code": _strip_or_none(row.get("partner_material_code"), 100),

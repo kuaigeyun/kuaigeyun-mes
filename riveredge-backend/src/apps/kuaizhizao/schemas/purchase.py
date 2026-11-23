@@ -479,6 +479,7 @@ class PurchaseOrderListParams(BaseModel):
     order_by: Optional[str] = None
     pullable_only: Optional[bool] = None
     pull_target: Optional[str] = None
+    view: Optional[str] = None
     include_items: bool = False
     column_filters: Optional[str] = None
     pending_my_review: Optional[bool] = None

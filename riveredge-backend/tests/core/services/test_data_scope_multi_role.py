@@ -463,3 +463,59 @@ async def test_apply_department_kept_when_second_internal_role_has_no_policy():
     filter_q = qs.filter.call_args[0][0]
     assert isinstance(filter_q, Q)
     assert filter_q.filters.get("salesman_id__in") == dept_user_ids
+
+
+@pytest.mark.asyncio
+async def test_apply_department_purchase_requisition_filters_by_created_by():
+    """采购申请本部门：按创建人落在任职部门成员池，不按申请人。"""
+    from tortoise.expressions import Q
+
+    from apps.kuaizhizao.authorization.data_scope_setup import register_kuaizhizao_data_scope_profiles
+
+    register_kuaizhizao_data_scope_profiles()
+
+    qs = MagicMock()
+    filtered = MagicMock()
+    qs.filter.return_value = filtered
+
+    role = SimpleNamespace(uuid="role-pr", role_type="internal", external_partner_type=None)
+    dept_policy = SimpleNamespace(
+        role_uuid="role-pr",
+        scope_type="scope_department",
+        scope_payload=None,
+    )
+    resource = "kuaizhizao:purchase-requisition"
+    dept_user_ids = [10, 11, 12]
+    access = _access(
+        roles=[role],
+        role_resource_keys={"role-pr": frozenset({resource})},
+    )
+
+    with patch(
+        "core.services.authorization.effective_access_service.EffectiveAccessService.get",
+        new=AsyncMock(return_value=access),
+    ), patch.object(
+        DataScopeService,
+        "_load_policies",
+        new=AsyncMock(return_value=[dept_policy]),
+    ), patch.object(
+        DataScopeService,
+        "_department_context",
+        new=AsyncMock(return_value=(["dept-uuid-a"], dept_user_ids)),
+    ), patch(
+        "core.services.authorization.data_scope_service.model_has_field",
+        return_value=False,
+    ):
+        result = await DataScopeService.apply(
+            qs,
+            tenant_id=1,
+            user=SimpleNamespace(id=10),
+            resource=resource,
+        )
+
+    assert result is filtered
+    qs.filter.assert_called_once()
+    filter_q = qs.filter.call_args[0][0]
+    assert isinstance(filter_q, Q)
+    assert filter_q.filters.get("created_by__in") == dept_user_ids
+    assert "applicant_id__in" not in filter_q.filters

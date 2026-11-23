@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Iterable, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 
 def count_document_attachments(value: Any) -> int:
@@ -16,6 +16,14 @@ def count_document_attachments(value: Any) -> int:
         if any(item.get(key) for key in ("uid", "uuid", "name", "url")):
             count += 1
     return count
+
+
+def normalize_document_attachments_for_carry(raw: Any) -> Optional[List[Dict[str, Any]]]:
+    """下推/复制：规范源单行 attachments JSON，无效条目剔除。"""
+    from apps.kuaizhizao.utils.sales_order_attachment_carry import merge_attachment_lists
+
+    merged = merge_attachment_lists(raw or [])
+    return merged if merged else None
 
 
 def sum_header_and_line_attachment_counts(

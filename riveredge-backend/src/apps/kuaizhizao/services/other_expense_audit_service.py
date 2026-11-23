@@ -149,6 +149,7 @@ class OtherExpenseAuditService:
         *,
         approved: bool = True,
         review_remarks: str | None = None,
+        is_auto_approve: bool = False,
     ) -> dict[str, Any]:
         from apps.kuaizhizao.finance.services.finance_audit_workflow import (
             _PENDING_REVIEW as _FLOW_PENDING,
@@ -191,6 +192,9 @@ class OtherExpenseAuditService:
                 await svc._on_expense_approved(tenant_id, current, user_id)
             return self._payload(await self._get(tenant_id, expense_id))
 
+        if is_auto_approve:
+            return await _write()
+
         await assert_finance_pending_approval_flow(
             tenant_id=tenant_id,
             doc_id=expense_id,
@@ -215,7 +219,10 @@ class OtherExpenseAuditService:
                 approver_id=user_id,
                 flow_approve=_write,
             )
-        return result if result is not None else await _write()
+        if result is not None:
+            return result
+        # 多级流程：中间节点仅推进 instance，终态由 completion_handlers 调 is_auto_approve 写回
+        return self._payload(await self._get(tenant_id, expense_id))
 
     async def revoke_expense(
         self, tenant_id: int, expense_id: int, user_id: int
