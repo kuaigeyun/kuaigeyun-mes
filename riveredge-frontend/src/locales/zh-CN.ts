@@ -43474,6 +43474,18 @@ export default {
     '人事考勤工资菜单收回好力 GO 定制页',
   'pages.dashboard.updateLog.entries.haoligo-hr-menu-isolation-r01.description':
     '员工档案、异动、请假、考勤与填报、岗位补贴、最低工资、生活费预支、奖惩、工资结算、福利批次、生活费发放、个人工资与年度统计等整页抄到好力 GO，菜单统一改挂 /apps/haoligo/hr；不再直链轻办公通用页。',
+  'pages.dashboard.updateLog.entries.haoligo-welfare-employment-formal-only-r01.title':
+    '节日福利发放用工类型仅保留正式工',
+  'pages.dashboard.updateLog.entries.haoligo-welfare-employment-formal-only-r01.description':
+    '新建或编辑福利发放批次时，用工类型下拉不再提供临时工与劳务工，仅可选正式工。',
+  'pages.dashboard.updateLog.entries.haoligo-hr-crud-oa-symbol-r01.title':
+    '好力 GO 请假出差等人事页恢复新建与编辑',
+  'pages.dashboard.updateLog.entries.haoligo-hr-crud-oa-symbol-r01.description':
+    '修复人事通用列表壳中未定义的轻办公旧符号引用，打开新建或编辑弹窗不再报 shouldSkipOaFormField。',
+  'pages.dashboard.updateLog.entries.haoligo-haier-oid-series-prefix-match-r01.title':
+    '海尔 OID 导入按末尾系列编码精确匹配',
+  'pages.dashboard.updateLog.entries.haoligo-haier-oid-series-prefix-match-r01.description':
+    '修复 743 与 743A 等近似系列因编码子串包含而同时命中；OID 产品名按尾部编码优先对应唯一系列后再导入。',
   'pages.dashboard.updateLog.entries.haoligo-hr-fe-be-haoligo-api-r02.title':
     '好力 GO 人事前后端去掉对轻办公模块的依赖',
   'pages.dashboard.updateLog.entries.haoligo-hr-fe-be-haoligo-api-r02.description':

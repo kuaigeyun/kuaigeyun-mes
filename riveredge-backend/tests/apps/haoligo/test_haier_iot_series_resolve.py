@@ -18,6 +18,8 @@ def test_build_haier_prod_no_idi_format():
 def test_extract_series_code_from_prod_name_tail():
     assert extract_series_code_from_prod_name("洗衣机排水泵6022UD") == "6022UD"
     assert extract_series_code_from_prod_name("洗衣机排水泵6022UK") == "6022UK"
+    assert extract_series_code_from_prod_name("洗衣机排水泵743A") == "743A"
+    assert extract_series_code_from_prod_name("洗衣机排水泵743") == "743"
 
 
 def test_series_matches_by_prod_name_template():
@@ -27,6 +29,22 @@ def test_series_matches_by_prod_name_template():
         prod_name_template="排水泵",
     )
     assert _series_matches_prod_name(series, "洗衣机排水泵6022UK")
+
+
+def test_series_matches_743a_not_prefix_743():
+    series_743 = SimpleNamespace(
+        series_code="743",
+        series_name="洗衣机排水泵743",
+        prod_name_template="",
+    )
+    series_743a = SimpleNamespace(
+        series_code="743A",
+        series_name="洗衣机排水泵743A",
+        prod_name_template="",
+    )
+    oid_prod = "洗衣机排水泵743A"
+    assert not _series_matches_prod_name(series_743, oid_prod)
+    assert _series_matches_prod_name(series_743a, oid_prod)
 
 
 def test_infer_compose_date_from_prod_batch():
