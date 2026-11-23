@@ -19,6 +19,7 @@ from apps.kuaizhizao.models.purchase_inquiry import PurchaseInquiry
 from apps.kuaizhizao.models.purchase_order import PurchaseOrder
 from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
 from apps.kuaizhizao.models.purchase_requisition import PurchaseRequisition
+from apps.kuaizhizao.models.receipt_notice import ReceiptNotice
 from apps.kuaizhizao.models.purchase_return import PurchaseReturn
 from apps.kuaizhizao.models.rework_order import ReworkOrder
 from apps.kuaizhizao.models.rolling_schedule_plan import RollingSchedulePlan
@@ -62,6 +63,14 @@ _EXTRA_PROVIDERS = [
         name_field="supplier_name",
         order_by="order_code",
         scope_resource="kuaizhizao:purchase-order",
+    ),
+    make_tenant_model_display_provider(
+        resource_key="kuaizhizao:receipt-notice",
+        model=ReceiptNotice,
+        code_field="notice_code",
+        name_field="supplier_name",
+        order_by="notice_code",
+        scope_resource="kuaizhizao:receipt-notice",
     ),
     make_tenant_model_display_provider(
         resource_key="kuaizhizao:purchase-requisition",

@@ -286,6 +286,62 @@ function healPurchaseRequisitionDraft(values: Record<string, unknown>): Record<s
   return next;
 }
 
+/** 下推/草稿灌入采购申请新建页。明细必须进 initialValues，禁止灌完再改掉 flow 查询。 */
+function buildPurchaseRequisitionHandoffFormValues(flowBody: Record<string, unknown>): {
+  formValues: Record<string, unknown>;
+  extras: Record<string, unknown> | null;
+} {
+  const {
+    _documentFlowMeta: _meta,
+    documentFlowSourceType,
+    documentFlowDemandComputationItemIds,
+    documentFlowDemandComputationIds,
+    documentFlowReplenishmentSuggestionIds,
+    documentFlowSalesOrderId,
+    ...formValues
+  } = flowBody;
+  const hydrated = hydrateDocumentFlowCreateFormValues(formValues);
+  const healed = healPurchaseRequisitionDraft(hydrated);
+  if (healed.requisition_date == null || healed.requisition_date === '') {
+    healed.requisition_date = dayjs();
+  }
+  const normalizedItems = normalizeFormListItems<Record<string, unknown>>(healed.items).map((item) => {
+    const midRaw = item.material_id ?? item.materialId;
+    const mid = midRaw != null ? Number(midRaw) : NaN;
+    const qtyRaw = item.quantity ?? item.ordered_quantity;
+    const qty = Number(qtyRaw);
+    return {
+      ...item,
+      material_id: Number.isFinite(mid) && mid > 0 ? mid : undefined,
+      material_code: item.material_code ?? item.materialCode ?? '',
+      material_name: item.material_name ?? item.materialName ?? '',
+      material_spec: item.material_spec ?? item.materialSpec ?? '',
+      material_model: item.material_model ?? item.materialModel ?? '',
+      unit: item.unit || '件',
+      quantity: Number.isFinite(qty) && qty > 0 ? qty : 1,
+      suggested_unit_price: Number(item.suggested_unit_price ?? item.suggestedUnitPrice ?? 0),
+      required_date: item.required_date != null ? coerceFormDate(item.required_date) : undefined,
+      demand_computation_item_id:
+        item.demand_computation_item_id ?? item.demandComputationItemId ?? undefined,
+    };
+  });
+  return {
+    formValues: {
+      ...healed,
+      items: normalizedItems.length > 0 ? normalizedItems : [{ ...INITIAL_PR_FORM_ITEM_ROW }],
+    },
+    extras: documentFlowSourceType
+      ? {
+          documentFlowSourceType,
+          documentFlowDemandComputationItemIds,
+          documentFlowDemandComputationIds,
+          documentFlowReplenishmentSuggestionIds,
+          documentFlowSalesOrderId,
+        }
+      : null,
+  };
+}
+
 const SuggestedPriceStoreRepair: React.FC<{
   form: {
     getFieldValue?: (name: any) => any;
@@ -440,6 +496,20 @@ const PurchaseRequisitionsPage: React.FC = () => {
     [isFormPage, location.pathname, location.search],
   );
   const formPageInitKeyRef = useRef<string | null>(null);
+  const purchaseRequisitionCreateSeed = useMemo(() => {
+    if (!isCreatePage) return null;
+    const flowBodyFromState =
+      location.state &&
+      typeof location.state === 'object' &&
+      (location.state as { documentFlowCreate?: unknown }).documentFlowCreate &&
+      typeof (location.state as { documentFlowCreate?: unknown }).documentFlowCreate === 'object'
+        ? (location.state as { documentFlowCreate: Record<string, unknown> }).documentFlowCreate
+        : null;
+    const draft = prFormDraftKey ? getDocumentFormDraft<Record<string, unknown>>(prFormDraftKey) : null;
+    const flowBody = flowBodyFromState ?? draft;
+    if (!flowBody || Object.keys(flowBody).length === 0) return null;
+    return buildPurchaseRequisitionHandoffFormValues(flowBody).formValues;
+  }, [isCreatePage, location.state, prFormDraftKey]);
   const { token } = theme.useToken();
   const prqDetailDrawerZIndex = token.zIndexPopupBase;
   const { message: messageApi, modal: modalApi } = App.useApp();
@@ -1143,67 +1213,16 @@ const PurchaseRequisitionsPage: React.FC = () => {
     const draft = prFormDraftKey ? getDocumentFormDraft<Record<string, unknown>>(prFormDraftKey) : null;
     const flowBody = flowBodyFromState ?? draft;
     if (flowBody && Object.keys(flowBody).length > 0) {
-      const {
-        _documentFlowMeta: _meta,
-        documentFlowSourceType,
-        documentFlowDemandComputationItemIds,
-        documentFlowDemandComputationIds,
-        documentFlowReplenishmentSuggestionIds,
-        documentFlowSalesOrderId,
-        ...formValues
-      } = flowBody;
-      const sp = new URLSearchParams(location.search || '');
-      const flow = sp.get('flow');
-      const isDocumentFlowHandoff = Boolean(documentFlowSourceType);
-      if (isDocumentFlowHandoff) {
-        documentFlowSubmitExtrasRef.current = {
-          documentFlowSourceType,
-          documentFlowDemandComputationItemIds,
-          documentFlowDemandComputationIds,
-          documentFlowReplenishmentSuggestionIds,
-          documentFlowSalesOrderId,
-        };
+      const handoff = buildPurchaseRequisitionHandoffFormValues(flowBody);
+      if (handoff.extras) {
+        documentFlowSubmitExtrasRef.current = handoff.extras;
       }
-      const hydrated = hydrateDocumentFlowCreateFormValues(formValues);
-      const healed = healPurchaseRequisitionDraft(hydrated);
-      if (healed.requisition_date == null || healed.requisition_date === '') {
-        healed.requisition_date = dayjs();
-      }
-      const normalizedItems = normalizeFormListItems<Record<string, unknown>>(healed.items).map((item) => {
-        const midRaw = item.material_id;
-        const mid = midRaw != null ? Number(midRaw) : NaN;
-        return {
-          ...item,
-          material_id: Number.isFinite(mid) && mid > 0 ? mid : undefined,
-          material_code: item.material_code ?? '',
-          material_name: item.material_name ?? '',
-          material_spec: item.material_spec ?? '',
-          unit: item.unit || '件',
-          quantity: Number(item.quantity) > 0 ? Number(item.quantity) : 1,
-          suggested_unit_price: Number(item.suggested_unit_price ?? 0),
-          required_date: item.required_date != null ? coerceFormDate(item.required_date) : undefined,
-        };
-      });
-      applyCreateFormDefaults({
-        ...healed,
-        items: normalizedItems.length > 0 ? normalizedItems : initialCreateItems,
-      });
+      const healed = handoff.formValues;
+      applyCreateFormDefaults(healed);
       lastHeaderDeliveryRef.current = null;
       applyHeaderDeliveryToItemLines(healed.required_date);
       if (!String(healed.requisition_code ?? '').trim()) {
         await fillBlankPurchaseRequisitionCode();
-      }
-      if (isDocumentFlowHandoff) {
-        clearDocumentFormDraft(prFormDraftKey!);
-        // 下推 URL 去掉 flow 后 initKey 会回到 create；须先标记已初始化，避免再次走空表单 init
-        formPageInitKeyRef.current = 'create';
-        if (
-          flow === 'demand_computation' ||
-          flow === 'replenishment_suggestion' ||
-          flow === 'sales_order'
-        ) {
-          navigate(location.pathname, { replace: true });
-        }
       }
       return;
     }
@@ -1292,9 +1311,6 @@ const PurchaseRequisitionsPage: React.FC = () => {
     fillBlankPurchaseRequisitionCode,
     initialCreateItems,
     location,
-    location.pathname,
-    location.search,
-    navigate,
     prFormDraftKey,
   ]);
 
@@ -1380,7 +1396,10 @@ const PurchaseRequisitionsPage: React.FC = () => {
     return () => {
       const values = createFormRef.current?.getFieldsValue?.(true);
       if (values && Object.keys(values).length > 0) {
-        setDocumentFormDraft(prFormDraftKey, values);
+        setDocumentFormDraft(prFormDraftKey, {
+          ...values,
+          ...(documentFlowSubmitExtrasRef.current ?? {}),
+        });
       }
     };
   }, [isFormPage, prFormDraftKey]);
@@ -3446,6 +3465,11 @@ const PurchaseRequisitionsPage: React.FC = () => {
         >
           <div className="form-modal-content-inner">
               <ProForm
+                key={
+                  isCreatePage
+                    ? `purchase-requisition-create:${location.search}`
+                    : `purchase-requisition-edit:${editRouteId ?? ''}`
+                }
                 formRef={createFormRef}
                 layout="vertical"
                 submitter={false}
@@ -3455,7 +3479,10 @@ const PurchaseRequisitionsPage: React.FC = () => {
                   if (prFormHydratingRef.current || !prFormDraftKey) return;
                   const values = createFormRef.current?.getFieldsValue?.(true);
                   if (values && Object.keys(values).length > 0) {
-                    setDocumentFormDraft(prFormDraftKey, values);
+                    setDocumentFormDraft(prFormDraftKey, {
+                      ...values,
+                      ...(documentFlowSubmitExtrasRef.current ?? {}),
+                    });
                   }
                 }}
                 onFinishFailed={({ errorFields }) => {
@@ -3463,7 +3490,15 @@ const PurchaseRequisitionsPage: React.FC = () => {
                   const errText = first?.errors?.filter(Boolean)[0];
                   messageApi.error(errText || t('components.layoutTemplates.formModal.checkFormHint'));
                 }}
-                initialValues={{ items: initialCreateItems }}
+                initialValues={
+                  isCreatePage
+                    ? {
+                        order_type: '标准采购',
+                        requisition_date: dayjs(),
+                        ...(purchaseRequisitionCreateSeed ?? { items: initialCreateItems }),
+                      }
+                    : undefined
+                }
               >
                 {renderPurchaseRequisitionForm()}
               </ProForm>

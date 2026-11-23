@@ -44,6 +44,46 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'inbound-customer-material-list-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inbound-customer-material-list-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inbound-customer-material-list-r01.description',
+  },
+  {
+    id: 'receipt-notice-reference-display-provider-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.receipt-notice-reference-display-provider-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.receipt-notice-reference-display-provider-r01.description',
+  },
+  {
+    id: 'pr-from-demand-computation-lines-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.pr-from-demand-computation-lines-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.pr-from-demand-computation-lines-r01.description',
+  },
+  {
+    id: 'unitable-column-setting-unlock-r01',
+    date: '2026-11-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-column-setting-unlock-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitable-column-setting-unlock-r01.description',
+  },
+  {
+    id: 'approval-manager-empty-skip-r01',
+    date: '2026-11-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-manager-empty-skip-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-manager-empty-skip-r01.description',
+  },
+  {
     id: 'kingdee-bill-no-on-print-r01',
     date: '2026-11-23',
     type: 'improvement',

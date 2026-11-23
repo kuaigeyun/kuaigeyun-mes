@@ -3228,9 +3228,9 @@ class ApprovalInstanceService:
             or (node_data or {}).get("empty_approver_policy")
             or "block"
         ).strip().lower()
-        # 多级上级：组织树不足 N 级时默认跳过（有第 N 级则正常审批）；
-        # 仍尊重显式「升级管理员 / 兜底审批人」。
-        if approver_type == "multi_level_manager" and empty_policy == "block":
+        # 直属上级没有负责人、多级上级层级不够：跳过本节点，流程继续。
+        # 节点上显式写了升级管理员或兜底审批人时仍走那一项。
+        if approver_type in ("manager", "multi_level_manager") and empty_policy == "block":
             empty_policy = "auto_pass"
 
         try:
@@ -3465,17 +3465,31 @@ class ApprovalInstanceService:
             )
             if route_mode == "previous_approver":
                 inst_data = instance.data if isinstance(instance.data, dict) else {}
+                cond_id = str(next_structural.get("id") or "")
+                edge_count = len(edges) or 2
                 if ApprovalInstanceService._read_branch_edge_index(
                     inst_data,
-                    str(next_structural.get("id") or ""),
-                    len(edges) or 2,
+                    cond_id,
+                    edge_count,
                 ) is None:
-                    node_label = ApprovalInstanceService._node_display_label(node) or str(node_id)
-                    cond_label = ApprovalInstanceService._node_display_label(next_structural) or "后续分支"
-                    raise ValidationError(
-                        f"节点「{node_label}」无法自动跳过："
-                        f"须由上一节点审批人在审核时选择「{cond_label}」，禁止默认跳转"
+                    spec = ApprovalInstanceService._infer_decision_spec_from_condition_node(
+                        nodes_config, next_structural
                     )
+                    default_index = spec.get("defaultValue") if isinstance(spec, dict) else None
+                    if default_index is None:
+                        node_label = ApprovalInstanceService._node_display_label(node) or str(node_id)
+                        cond_label = ApprovalInstanceService._node_display_label(next_structural) or "后续分支"
+                        raise ValidationError(
+                            f"节点「{node_label}」无法自动跳过："
+                            f"须由上一节点审批人在审核时选择「{cond_label}」，禁止默认跳转"
+                        )
+                    chosen = int(default_index)
+                    data = dict(inst_data)
+                    data[ApprovalInstanceService._condition_branch_index_key(cond_id)] = chosen
+                    if edge_count == 2:
+                        data[ApprovalInstanceService._condition_branch_route_key(cond_id)] = chosen == 0
+                    instance.data = data
+                    await instance.save(update_fields=["data", "updated_at"])
         await ApprovalInstanceService._create_approval_history(
             tenant_id=tenant_id,
             approval_instance_id=instance.id,
@@ -4274,7 +4288,7 @@ class ApprovalInstanceService:
             or (node_data or {}).get("empty_approver_policy")
             or "block"
         ).strip().lower()
-        if approver_type == "multi_level_manager" and empty_policy == "block":
+        if approver_type in ("manager", "multi_level_manager") and empty_policy == "block":
             empty_policy = "auto_pass"
         try:
             approvers = await ApprovalInstanceService._resolve_node_approvers(node, instance)
@@ -4474,7 +4488,9 @@ class ApprovalInstanceService:
         支持：user（指定用户）、role（角色）、department（部门负责人）、manager（直属上级）、
         multi_level_manager（沿部门树第 N 级负责人；不足 N 级返回空列表由创建任务侧跳过）、
         initiator_select / form / form_select / selected（发起时勾选快照）。
-        找不到有效审批人时抛 ValidationError（multi_level_manager 不足级数除外），禁止回落到提交人。
+        指定用户、角色、部门找不到人时抛 ValidationError，不回落提交人。
+        直属上级没有可用负责人时抛出无人可审，由创建任务侧按自动跳过继续流转。
+        multi_level_manager 不足级数返回空列表，由创建任务侧跳过。
         manager / multi_level_manager / department(submitter 范围) 以制单人（document_owner）为组织锚点，
         不以点击提交人 submitter_id 为准（代提/撤回重提场景）。
         """

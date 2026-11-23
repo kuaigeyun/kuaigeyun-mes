@@ -5017,6 +5017,22 @@ export default {
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.title': '工单从销售订单与需求计算取单',
   'pages.dashboard.updateLog.entries.work-order-pull-so-mrp-r01.description':
     '销售订单开口行放宽工单权限并修复取数；需求计算取单改专用接口并纳入委外可转工单判定。',
+  'pages.dashboard.updateLog.entries.receipt-notice-reference-display-provider-r01.title':
+    '修复采购入库从收货通知取单引用报错',
+  'pages.dashboard.updateLog.entries.receipt-notice-reference-display-provider-r01.description':
+    '为收货通知单注册引用展示 DisplayProvider，并在采购入库 module_references 声明关联；取单筛选来源通知单不再提示尚未注册。',
+  'pages.dashboard.updateLog.entries.inbound-customer-material-list-r01.title':
+    '入库列表能加载客供料登记',
+  'pages.dashboard.updateLog.entries.inbound-customer-material-list-r01.description':
+    '客供料登记列表不再因为多传的用户参数失败，入库汇总里这一来源可以正常显示。',
+  'pages.dashboard.updateLog.entries.pr-from-demand-computation-lines-r01.title':
+    '需求计算下推采购申请带出待采购明细',
+  'pages.dashboard.updateLog.entries.pr-from-demand-computation-lines-r01.description':
+    '从需求计算、补货建议或销售订单下推采购申请时，新建页保留待采购物料、数量和要求到货日，不再打开一张空明细。',
+  'pages.dashboard.updateLog.entries.approval-manager-empty-skip-r01.title':
+    '直属部门无负责人时跳过该审批节点',
+  'pages.dashboard.updateLog.entries.approval-manager-empty-skip-r01.description':
+    '直属上级或更上级没有可用负责人时，跳过该节点并继续后面的流程。后面若是人工选边，且流程已勾选默认分支，则按该默认分支继续；没有默认分支时仍不自动乱跳。',
   'pages.dashboard.updateLog.entries.kingdee-bill-no-on-print-r01.title':
     '打印模板显示金蝶单号',
   'pages.dashboard.updateLog.entries.kingdee-bill-no-on-print-r01.description':
@@ -5029,6 +5045,10 @@ export default {
     '撤回制单人免本人审批自动跳过',
   'pages.dashboard.updateLog.entries.approval-revert-creator-self-skip-r01.description':
     '恢复审批节点对单据制单人的正常待办与审核要求，不再因制单人在审批人名单中自动跳过本人节点，避免链式自动通过导致流程异常。',
+  'pages.dashboard.updateLog.entries.unitable-column-setting-unlock-r01.title':
+    '列表列展示可隐藏固定区状态列',
+  'pages.dashboard.updateLog.entries.unitable-column-setting-unlock-r01.description':
+    'UniTable 列设置面板中，除操作列外左/右固定列（主从叠列、审核/执行/付款状态等）可取消勾选隐藏；仍锁定固定在左/右侧与顺序，避免表头错位。',
   'pages.dashboard.updateLog.entries.nas-storage-migrate-batch-timeout-r01.title':
     'NAS 文件迁移分批优化避免网关超时',
   'pages.dashboard.updateLog.entries.nas-storage-migrate-batch-timeout-r01.description':
