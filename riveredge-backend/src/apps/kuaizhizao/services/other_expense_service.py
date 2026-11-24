@@ -589,10 +589,30 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
             q = q.filter(review_status=review_status)
         kw = (keyword or "").strip()
         if kw:
-            q = q.filter(
-                Q(expense_code__icontains=kw)
-                | Q(counterparty_name__icontains=kw)
-                | Q(notes__icontains=kw)
+            from apps.kuaizhizao.utils.list_item_material_keyword import (
+                apply_query_header_or_line_icontains_keyword,
+            )
+
+            q = await apply_query_header_or_line_icontains_keyword(
+                q,
+                tenant_id=tenant_id,
+                kw=kw,
+                keyword_fields=(
+                    "expense_code",
+                    "counterparty_name",
+                    "notes",
+                    "department_name",
+                    "source_code",
+                    "bank_account",
+                ),
+                item_model=OtherExpenseLine,
+                item_header_fk_field="other_expense_id",
+                line_fields=(
+                    "category_code",
+                    "category_name",
+                    "description",
+                    "payee_name",
+                ),
             )
         total = await q.count()
         rows = await q.offset(skip).limit(limit).order_by("-created_at")

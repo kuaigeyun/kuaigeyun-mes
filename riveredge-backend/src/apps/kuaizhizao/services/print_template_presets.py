@@ -1762,6 +1762,74 @@ async def upgrade_delivery_notice_chenao_print_templates(tenant_id: int) -> int:
     return upgraded
 
 
+SALES_DELIVERY_PRINT_002_PAPER_TENANT_IDS = frozenset({2, 3, 4, 5})
+
+
+async def upgrade_sales_delivery_print_002_paper_templates(tenant_id: int) -> int:
+    """租户 2～5：把销售出库单送货单 PRINT_002 同步为纸面版（批次号、无价格），并收回其它模板的默认。"""
+    from apps.kuaizhizao.print.sales_delivery_print_002_delivery import (
+        SALES_DELIVERY_PRINT_002_DELIVERY_CODE,
+        SALES_DELIVERY_PRINT_002_PAPER_LAYOUT_VERSION,
+        sales_delivery_print_002_paper_preset,
+    )
+
+    if int(tenant_id) not in SALES_DELIVERY_PRINT_002_PAPER_TENANT_IDS:
+        return 0
+
+    preset = sales_delivery_print_002_paper_preset()
+    want_version = SALES_DELIVERY_PRINT_002_PAPER_LAYOUT_VERSION
+    code = SALES_DELIVERY_PRINT_002_DELIVERY_CODE
+    row = await PrintTemplate.filter(
+        tenant_id=tenant_id,
+        code=code,
+        deleted_at__isnull=True,
+    ).first()
+    preset_cfg = dict(preset.get("config") or {})
+    upgraded = 0
+    if row is None:
+        await PrintTemplate.create(
+            tenant_id=tenant_id,
+            name=preset["name"],
+            code=code,
+            type=preset["type"],
+            description=preset.get("description"),
+            content=preset["content"],
+            config=preset_cfg,
+            is_active=True,
+            is_default=True,
+        )
+        upgraded = 1
+    else:
+        config_raw = row.config if isinstance(row.config, dict) else {}
+        content_matches = str(row.content or "") == str(preset.get("content") or "")
+        version_matches = str(config_raw.get("paper_layout_version") or "") == want_version
+        if not (content_matches and version_matches and row.is_default and row.is_active):
+            row.name = preset["name"]
+            row.description = preset.get("description")
+            row.content = preset["content"]
+            row.config = {**config_raw, **preset_cfg}
+            row.is_active = True
+            row.is_default = True
+            await row.save()
+            upgraded = 1
+
+    others = await PrintTemplate.filter(
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+        is_default=True,
+    ).exclude(code=code)
+    for tpl in others:
+        cfg = tpl.config if isinstance(tpl.config, dict) else {}
+        doc_type = str(cfg.get("document_type") or "")
+        if doc_type != "sales_delivery" and not str(tpl.code or "").startswith("SALES_DELIVERY"):
+            continue
+        tpl.is_default = False
+        if "default_for_document_types" in cfg:
+            tpl.config = {k: v for k, v in cfg.items() if k != "default_for_document_types"}
+        await tpl.save()
+    return upgraded
+
+
 async def load_kuaizhizao_print_template_presets(tenant_id: int) -> int:
     """按 code 去重：创建缺失模板；非可视化预置可升级一次。"""
     created = 0

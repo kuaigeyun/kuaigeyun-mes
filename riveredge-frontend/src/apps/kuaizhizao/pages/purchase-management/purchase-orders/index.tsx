@@ -168,7 +168,8 @@ import { SimpleSparkline } from '../../../../../components';
 import CodeField from '../../../../../components/code-field';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import { PaymentMethodWithMixFormItems } from '../../../components/PaymentMethodWithMixFormItems';
-import { validatePaymentMethodMix } from '../../../../master-data/utils/paymentMethodMix';
+import { validatePaymentMethodMix, isPartnerEmployeeAdvancePaymentMethod } from '../../../../master-data/utils/paymentMethodMix';
+import { resolvePartnerAdvancePayeeName } from '../../../components/PartnerPaymentAdvancePayeeField';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-select';
@@ -2973,6 +2974,10 @@ const PurchaseOrdersPage: React.FC = () => {
           payment_acceptance_percent:
             (detail as { payment_acceptance_percent?: number | null }).payment_acceptance_percent ??
             undefined,
+          advance_payee_id:
+            (detail as { advance_payee_id?: number | null }).advance_payee_id ?? undefined,
+          advance_payee_name:
+            (detail as { advance_payee_name?: string | null }).advance_payee_name ?? undefined,
           settlement_terms_code:
             (detail as { settlement_terms_code?: string | null }).settlement_terms_code ?? undefined,
           payment_terms_days:
@@ -3562,7 +3567,7 @@ const PurchaseOrdersPage: React.FC = () => {
         render: (v: number | undefined) => formatQuantity(Number(v ?? 0)),
       },
       {
-        title: t('app.kuaizhizao.workOrder.pull.colPushedPurchaseQty'),
+        title: t('app.kuaizhizao.pullOpenLine.colPushedPurchaseOrderQty'),
         dataIndex: 'pushed_purchase_quantity',
         width: 100,
         align: 'right' as const,
@@ -3570,7 +3575,7 @@ const PurchaseOrdersPage: React.FC = () => {
           formatQuantity(Number(v ?? record.pushed_quantity ?? 0)),
       },
       {
-        title: t('app.kuaizhizao.salesOrder.colShippableQty'),
+        title: t('app.kuaizhizao.pullOpenLine.colTransferableQty'),
         dataIndex: 'remaining_quantity',
         width: 100,
         align: 'right' as const,
@@ -3976,6 +3981,34 @@ const PurchaseOrdersPage: React.FC = () => {
       if (paymentMixErr) {
         messageApi.error(paymentMixErr);
         throw new Error(paymentMixErr);
+      }
+
+      const employeeAdvance = isPartnerEmployeeAdvancePaymentMethod(
+        values.payment_method_code as string | undefined,
+      );
+      if (employeeAdvance) {
+        const payeeId = Number(values.advance_payee_id);
+        if (!Number.isFinite(payeeId) || payeeId <= 0) {
+          messageApi.error(t('app.kuaicaiwu.payment.advancePayeeRequired'));
+          throw new Error(t('app.kuaicaiwu.payment.advancePayeeRequired'));
+        }
+        const payeeName =
+          resolvePartnerAdvancePayeeName(
+            payeeId,
+            users.map((u) => ({
+              label: normalizeUserDisplayName(u.full_name || u.username),
+              value: u.id,
+            })),
+          ) || normalizeUserDisplayName(values.advance_payee_name);
+        if (!payeeName) {
+          messageApi.error(t('app.kuaicaiwu.payment.advancePayeeRequired'));
+          throw new Error(t('app.kuaicaiwu.payment.advancePayeeRequired'));
+        }
+        values.advance_payee_id = payeeId;
+        values.advance_payee_name = payeeName;
+      } else {
+        values.advance_payee_id = undefined;
+        values.advance_payee_name = undefined;
       }
 
       const data = { ...values };
@@ -4458,7 +4491,7 @@ const PurchaseOrdersPage: React.FC = () => {
       <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionBasic')}>
         <div className="document-form-untitled-groups">
           <div className="document-form-untitled-group">
-      {/* 一行 5 格：对齐销售订单；币种/汇率合占 1 格 */}
+      {/* 基本信息每行 5 格：单据归属 / 供应商交期 / 结算付款 */}
       <Row gutter={16} wrap={false}>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <CodeField
@@ -4480,60 +4513,6 @@ const PurchaseOrdersPage: React.FC = () => {
               loading={orderTypeLoading}
             />
           </ProForm.Item>
-        </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <ProForm.Item
-            name="supplier_id"
-            label={t('app.kuaizhizao.purchaseOrder.form.supplier')}
-            rules={[{ required: true, message: t('app.kuaizhizao.purchaseOrder.form.supplierRequired') }]}
-          >
-            <SupplierSelectDropdown
-              hostResource={KUAIZHIZAO_DOC_HOST.purchaseOrder}
-              placeholder={t('app.kuaizhizao.purchaseOrder.form.supplierRequired')}
-              style={{ width: '100%' }}
-              onSuppliersChange={setSupplierList}
-              onSupplierPick={(s) => {
-                if (!s) {
-                  markSupplierHydrated(null);
-                } else {
-                  markSupplierHydrated(Number((s as { id?: number }).id));
-                }
-                applySupplierFormFields(formRef, s as Record<string, unknown> | null, {
-                  users,
-                  supplierList: supplierList as unknown as Array<Record<string, unknown>>,
-                  orgPayableDefault: resolveOrgPayableDefaultFromBusinessConfig(businessConfig),
-                  defaultCurrency: defaultPurchaseOrderCurrency,
-                });
-                const taxRate = resolveSupplierDefaultTaxRatePercent(
-                  s as Record<string, unknown> | null,
-                );
-                const items = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
-                const nextItems = items.map((it) => {
-                  const current = Number(it?.tax_rate);
-                  // 未填或仍为 0 时跟供应商默认；已手改的特殊税率保留
-                  if (Number.isFinite(current) && current > 0) return it;
-                  return { ...it, tax_rate: taxRate };
-                });
-                formRef.current?.setFieldsValue({
-                  price_type: DEFAULT_PURCHASE_PRICE_TYPE,
-                  items: nextItems.length > 0 ? nextItems : [{ ...defaultOrderItem, tax_rate: taxRate }],
-                });
-                const sid = Number((s as { id?: number })?.id);
-                const lineItems = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
-                lineItems.forEach((_, idx) => {
-                  void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, idx, {
-                    asOfField: 'order_date',
-                    trigger: 'partner',
-                    supplierId: Number.isFinite(sid) && sid > 0 ? sid : undefined,
-                    fallbackTaxRate: taxRate,
-                  });
-                });
-              }}
-            />
-          </ProForm.Item>
-        </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <PurchaseOrderBuyerField userList={users} loading={usersLoading} />
         </Col>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProFormDatePicker
@@ -4561,40 +4540,120 @@ const PurchaseOrdersPage: React.FC = () => {
           />
         </Col>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <ProFormDatePicker
-            name="delivery_date"
-            label={t('app.kuaizhizao.purchaseOrder.form.requiredDate')}
-            placeholder={t('app.kuaizhizao.purchaseOrder.form.requiredDateRequired')}
-            rules={[{ required: true, message: t('app.kuaizhizao.purchaseOrder.form.requiredDateRequired') }]}
-            fieldProps={buildFutureDateShortcutFieldProps({
-              getForm: () => formRef.current,
-              fieldName: 'delivery_date',
-              baseFieldName: 'order_date',
-              t,
-              onApply: (date) => {
-                formRef.current?.setFieldValue?.('delivery_date', date);
-                applyHeaderDeliveryToItemLines(date);
-              },
-              fieldProps: {
-                onChange: (value: unknown) => {
-                  applyHeaderDeliveryToItemLines(value);
-                },
-              },
-            })}
+          <PurchaseOrderBuyerField userList={users} loading={usersLoading} />
+        </Col>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <PurchaseDepartmentFormField
+            options={departmentOptions}
+            loading={departmentOptionsLoading}
+            required
           />
         </Col>
       </Row>
+      <PurchaseSupplierPartnerDetailBridge
+        supplierList={supplierList as unknown as Array<Record<string, unknown>>}
+        hostResource={KUAIZHIZAO_DOC_HOST.purchaseOrder}
+      >
+        <Row gutter={16} wrap={false} style={{ marginTop: 0 }}>
+          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <ProForm.Item
+              name="supplier_id"
+              label={t('app.kuaizhizao.purchaseOrder.form.supplier')}
+              rules={[{ required: true, message: t('app.kuaizhizao.purchaseOrder.form.supplierRequired') }]}
+            >
+              <SupplierSelectDropdown
+                hostResource={KUAIZHIZAO_DOC_HOST.purchaseOrder}
+                placeholder={t('app.kuaizhizao.purchaseOrder.form.supplierRequired')}
+                style={{ width: '100%' }}
+                onSuppliersChange={setSupplierList}
+                onSupplierPick={(s) => {
+                  if (!s) {
+                    markSupplierHydrated(null);
+                  } else {
+                    markSupplierHydrated(Number((s as { id?: number }).id));
+                  }
+                  applySupplierFormFields(formRef, s as Record<string, unknown> | null, {
+                    users,
+                    supplierList: supplierList as unknown as Array<Record<string, unknown>>,
+                    orgPayableDefault: resolveOrgPayableDefaultFromBusinessConfig(businessConfig),
+                    defaultCurrency: defaultPurchaseOrderCurrency,
+                  });
+                  const taxRate = resolveSupplierDefaultTaxRatePercent(
+                    s as Record<string, unknown> | null,
+                  );
+                  const items = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
+                  const nextItems = items.map((it) => {
+                    const current = Number(it?.tax_rate);
+                    if (Number.isFinite(current) && current > 0) return it;
+                    return { ...it, tax_rate: taxRate };
+                  });
+                  formRef.current?.setFieldsValue({
+                    price_type: DEFAULT_PURCHASE_PRICE_TYPE,
+                    items: nextItems.length > 0 ? nextItems : [{ ...defaultOrderItem, tax_rate: taxRate }],
+                  });
+                  const sid = Number((s as { id?: number })?.id);
+                  const lineItems = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
+                  lineItems.forEach((_, idx) => {
+                    void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, idx, {
+                      asOfField: 'order_date',
+                      trigger: 'partner',
+                      supplierId: Number.isFinite(sid) && sid > 0 ? sid : undefined,
+                      fallbackTaxRate: taxRate,
+                    });
+                  });
+                }}
+              />
+            </ProForm.Item>
+          </Col>
+          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <PurchaseSupplierContactFormField
+              formRef={formRef}
+              label={t('app.kuaizhizao.purchaseOrder.form.contact')}
+              placeholder={t('app.kuaizhizao.purchaseOrder.form.contactPlaceholder')}
+            />
+          </Col>
+          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <PurchaseSupplierPhoneFormField
+              label={t('app.kuaizhizao.purchaseOrder.form.phone')}
+              placeholder={t('app.kuaizhizao.purchaseOrder.form.phonePlaceholder')}
+            />
+          </Col>
+          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <ProFormDatePicker
+              name="delivery_date"
+              label={t('app.kuaizhizao.purchaseOrder.form.requiredDate')}
+              placeholder={t('app.kuaizhizao.purchaseOrder.form.requiredDateRequired')}
+              rules={[{ required: true, message: t('app.kuaizhizao.purchaseOrder.form.requiredDateRequired') }]}
+              fieldProps={buildFutureDateShortcutFieldProps({
+                getForm: () => formRef.current,
+                fieldName: 'delivery_date',
+                baseFieldName: 'order_date',
+                t,
+                onApply: (date) => {
+                  formRef.current?.setFieldValue?.('delivery_date', date);
+                  applyHeaderDeliveryToItemLines(date);
+                },
+                fieldProps: {
+                  onChange: (value: unknown) => {
+                    applyHeaderDeliveryToItemLines(value);
+                  },
+                },
+              })}
+            />
+          </Col>
+          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <ProForm.Item
+              name="payable_recognition"
+              label={t('field.document.ledgerRecognition')}
+              initialValue={orgPayableRecognitionDefault}
+              rules={[{ required: true, message: t('field.document.ledgerRecognitionRequired') }]}
+            >
+              <UniDropdown options={payableLedgerRecognitionOptions} style={{ width: '100%' }} />
+            </ProForm.Item>
+          </Col>
+        </Row>
+      </PurchaseSupplierPartnerDetailBridge>
       <Row gutter={16} wrap={false} style={{ marginTop: 0 }}>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <ProForm.Item
-            name="payable_recognition"
-            label={t('field.document.ledgerRecognition')}
-            initialValue={orgPayableRecognitionDefault}
-            rules={[{ required: true, message: t('field.document.ledgerRecognitionRequired') }]}
-          >
-            <UniDropdown options={payableLedgerRecognitionOptions} style={{ width: '100%' }} />
-          </ProForm.Item>
-        </Col>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProForm.Item
             name="settlement_terms_code"
@@ -4629,80 +4688,49 @@ const PurchaseOrdersPage: React.FC = () => {
           />
         </Col>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <Row gutter={8} wrap={false}>
-            <Col flex="1 1 0" style={{ minWidth: 0 }}>
-              <ProForm.Item
-                name="currency"
-                label={t('app.kuaizhizao.purchaseOrder.form.currency')}
-                initialValue={defaultPurchaseOrderCurrency}
-              >
-                <UniDropdown
-                  placeholder={t('app.kuaizhizao.purchaseOrder.form.currencyPlaceholder')}
-                  options={currencyOptions}
-                  loading={currencyLoading}
-                  onChange={(value) => {
-                    const code = String(value ?? defaultPurchaseOrderCurrency).trim().toUpperCase();
-                    if (code === 'CNY') {
-                      formRef.current?.setFieldValue('exchange_rate', 1);
-                    }
-                  }}
+          <ProForm.Item
+            name="currency"
+            label={t('app.kuaizhizao.purchaseOrder.form.currency')}
+            initialValue={defaultPurchaseOrderCurrency}
+          >
+            <UniDropdown
+              placeholder={t('app.kuaizhizao.purchaseOrder.form.currencyPlaceholder')}
+              options={currencyOptions}
+              loading={currencyLoading}
+              onChange={(value) => {
+                const code = String(value ?? defaultPurchaseOrderCurrency).trim().toUpperCase();
+                if (code === 'CNY') {
+                  formRef.current?.setFieldValue('exchange_rate', 1);
+                }
+              }}
+            />
+          </ProForm.Item>
+        </Col>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <ProFormDependency name={['currency']}>
+            {({ currency }) => {
+              const code = String(currency ?? defaultPurchaseOrderCurrency).trim().toUpperCase();
+              const isBaseCurrency = code === 'CNY';
+              return (
+                <ProFormDigit
+                  name="exchange_rate"
+                  label={t('app.kuaizhizao.purchaseOrder.form.exchangeRate')}
+                  tooltip={t('app.kuaizhizao.purchaseOrder.form.exchangeRateHint')}
+                  initialValue={1}
+                  min={0.0001}
+                  max={9999.9999}
+                  fieldProps={{ precision: 4, disabled: isBaseCurrency, style: { width: '100%' } }}
+                  rules={
+                    isBaseCurrency
+                      ? []
+                      : [{ required: true, message: t('app.kuaizhizao.purchaseOrder.form.exchangeRateRequired') }]
+                  }
                 />
-              </ProForm.Item>
-            </Col>
-            <Col flex="1 1 0" style={{ minWidth: 0 }}>
-              <ProFormDependency name={['currency']}>
-                {({ currency }) => {
-                  const code = String(currency ?? defaultPurchaseOrderCurrency).trim().toUpperCase();
-                  const isBaseCurrency = code === 'CNY';
-                  return (
-                    <ProFormDigit
-                      name="exchange_rate"
-                      label={t('app.kuaizhizao.purchaseOrder.form.exchangeRate')}
-                      tooltip={t('app.kuaizhizao.purchaseOrder.form.exchangeRateHint')}
-                      initialValue={1}
-                      min={0.0001}
-                      max={9999.9999}
-                      fieldProps={{ precision: 4, disabled: isBaseCurrency, style: { width: '100%' } }}
-                      rules={
-                        isBaseCurrency
-                          ? []
-                          : [{ required: true, message: t('app.kuaizhizao.purchaseOrder.form.exchangeRateRequired') }]
-                      }
-                    />
-                  );
-                }}
-              </ProFormDependency>
-            </Col>
-          </Row>
+              );
+            }}
+          </ProFormDependency>
         </Col>
       </Row>
-      <PurchaseSupplierPartnerDetailBridge
-        supplierList={supplierList as unknown as Array<Record<string, unknown>>}
-        hostResource={KUAIZHIZAO_DOC_HOST.purchaseOrder}
-      >
-        <Row gutter={16} wrap={false}>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
-            <PurchaseDepartmentFormField
-              options={departmentOptions}
-              loading={departmentOptionsLoading}
-            />
-          </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
-            <PurchaseSupplierContactFormField
-              formRef={formRef}
-              label={t('app.kuaizhizao.purchaseOrder.form.contact')}
-              placeholder={t('app.kuaizhizao.purchaseOrder.form.contactPlaceholder')}
-            />
-          </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
-            <PurchaseSupplierPhoneFormField
-              label={t('app.kuaizhizao.purchaseOrder.form.phone')}
-              placeholder={t('app.kuaizhizao.purchaseOrder.form.phonePlaceholder')}
-            />
-          </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-        </Row>
-      </PurchaseSupplierPartnerDetailBridge>
           </div>
           <CustomFieldsFormSection
             customFields={purchaseOrderFormCustomFields}

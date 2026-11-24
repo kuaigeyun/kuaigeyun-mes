@@ -326,6 +326,19 @@ def _partner_contacts_for_response(entity: Customer | Supplier) -> List[Dict[str
     return [legacy] if legacy else []
 
 
+def _partner_contacts_stored_only(entity: Customer | Supplier) -> List[Dict[str, Optional[str]]]:
+    """仅返回 contacts 明细表数据，不含 legacy 头字段回填（单据选联系人勿用地址联系人快照）。"""
+    stored = entity.contacts
+    if not isinstance(stored, list) or not stored:
+        return []
+    rows: List[Dict[str, Optional[str]]] = []
+    for row in stored:
+        item = _normalize_partner_contact_row(row)
+        if item:
+            rows.append(item)
+    return rows
+
+
 def _normalize_partner_settlement_account_row(row: Any) -> Optional[Dict[str, Any]]:
     if not isinstance(row, dict):
         return None

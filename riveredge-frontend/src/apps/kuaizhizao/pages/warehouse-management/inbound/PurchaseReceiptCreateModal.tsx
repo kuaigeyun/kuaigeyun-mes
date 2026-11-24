@@ -10,6 +10,7 @@ import { App, Button, Col, Form as AntForm, Input, InputNumber, Row, Select, Spa
 import {
   ProForm,
   ProFormDatePicker,
+  ProFormDependency,
   ProFormItem,
   ProFormText,
   ProFormTextArea,
@@ -126,6 +127,9 @@ import {
 import {
   partnerPaymentMethodSelectOptions,
 } from '../../../../master-data/utils/partner-static-labels';
+import { isPartnerEmployeeAdvancePaymentMethod } from '../../../../master-data/utils/paymentMethodMix';
+import { resolvePartnerAdvancePayeeName } from '../../../components/PartnerPaymentAdvancePayeeField';
+import { PaymentMethodWithMixFormItems } from '../../../components/PaymentMethodWithMixFormItems';
 import {
   PurchaseDepartmentFormField,
   resolvePurchaseDepartmentPayload,
@@ -1037,6 +1041,8 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
             receipt_time: poCompose.receiptTimeIso ? dayjs(poCompose.receiptTimeIso) : dayjs(),
             delivery_note: poCompose.deliveryNote ?? '',
             pay_mode: poPayMode,
+            advance_payee_id: (primary as { advance_payee_id?: number }).advance_payee_id ?? undefined,
+            advance_payee_name: (primary as { advance_payee_name?: string }).advance_payee_name ?? undefined,
             price_type: purchaseReceiptFormPriceType(headerTaxPct),
             currency: String(primary.currency ?? 'CNY').trim() || 'CNY',
             notes: notesText,
@@ -1115,6 +1121,8 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
             receipt_time: dayjs(),
             delivery_note: String(detail.delivery_note ?? ''),
             pay_mode: formPayMode,
+            advance_payee_id: (detail as { advance_payee_id?: number }).advance_payee_id ?? undefined,
+            advance_payee_name: (detail as { advance_payee_name?: string }).advance_payee_name ?? undefined,
             price_type: headerPriceType,
             currency: String(detail.currency ?? 'CNY'),
             notes: String(detail.notes ?? ''),
@@ -1209,6 +1217,8 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           receipt_time: receiptTimeRaw ? dayjs(String(receiptTimeRaw)) : dayjs(),
           delivery_note: String(detail.delivery_note ?? ''),
           pay_mode: formPayMode,
+          advance_payee_id: (detail as { advance_payee_id?: number }).advance_payee_id ?? undefined,
+          advance_payee_name: (detail as { advance_payee_name?: string }).advance_payee_name ?? undefined,
           price_type: headerPriceType,
           currency: String(detail.currency ?? 'CNY'),
           notes: String(detail.notes ?? ''),
@@ -1829,6 +1839,36 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           values.department_name,
         ),
         pay_mode: String(values.pay_mode ?? '').trim() || undefined,
+        advance_payee_id: (() => {
+          const mode = String(values.pay_mode ?? '').trim();
+          if (!isPartnerEmployeeAdvancePaymentMethod(mode)) return undefined;
+          const id = Number(values.advance_payee_id);
+          if (!Number.isFinite(id) || id <= 0) {
+            const msg = t('app.kuaicaiwu.payment.advancePayeeRequired');
+            messageApi.error(msg);
+            throw new Error(msg);
+          }
+          return id;
+        })(),
+        advance_payee_name: (() => {
+          const mode = String(values.pay_mode ?? '').trim();
+          if (!isPartnerEmployeeAdvancePaymentMethod(mode)) return undefined;
+          const id = Number(values.advance_payee_id);
+          const name =
+            resolvePartnerAdvancePayeeName(
+              id,
+              users.map((u) => ({
+                label: String(u.full_name || u.username || '').trim(),
+                value: u.id,
+              })),
+            ) || String(values.advance_payee_name ?? '').trim();
+          if (!name) {
+            const msg = t('app.kuaicaiwu.payment.advancePayeeRequired');
+            messageApi.error(msg);
+            throw new Error(msg);
+          }
+          return name;
+        })(),
         tax_rate: (() => {
           const first = validItems[0];
           const pct = purchaseOrderTaxRateToPercent(first?.tax_rate ?? 13);
@@ -2228,19 +2268,13 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           </ProFormItem>
         </Col>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <ProFormItem
-            name="pay_mode"
-            label={t('app.kuaizhizao.warehouseInbound.field.payMode')}
-          >
-            <UniDropdown
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              options={payModeOptions}
-              placeholder={t('app.kuaizhizao.purchaseOrder.selectPaymentMethod')}
-              style={{ width: '100%' }}
-            />
-          </ProFormItem>
+          <PaymentMethodWithMixFormItems
+            formRef={formRef}
+            options={payModeOptions}
+            methodLabel={t('app.kuaizhizao.warehouseInbound.field.payMode')}
+            methodPlaceholder={t('app.kuaizhizao.purchaseOrder.selectPaymentMethod')}
+            methodField="pay_mode"
+          />
         </Col>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProFormText

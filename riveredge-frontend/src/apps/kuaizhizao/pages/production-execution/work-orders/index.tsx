@@ -276,6 +276,7 @@ import { getWorkOrderSyncBinding } from '../../../services/work-order'
 import { UniDropdown } from '../../../../../components/uni-dropdown'
 import { listSalesOrders } from '../../../services/sales'
 import {
+  getSalesOrder,
   listSalesOrderWorkOrderPullLines,
   previewPushSalesOrderToWorkOrder,
   pushSalesOrderToWorkOrder,
@@ -387,6 +388,10 @@ import {
   workOrderOperationRowFromOperationMaster,
   type WorkOrderOpListContext,
 } from './workOrderOperationFromSources'
+import {
+  pickSalesOrderDeliveryDate,
+  toWorkOrderRequiredDateDayjs,
+} from './workOrderRequiredDateFromSalesOrder'
 const LazyWorkOrderReadinessModal = lazy(() =>
   import('./components/WorkOrderReadinessPopover').then((m) => ({ default: m.WorkOrderReadinessModal })),
 )
@@ -2653,7 +2658,13 @@ const WorkOrdersPage: React.FC = () => {
   const [productSourceData, setProductSourceData] = useState<{
     type: string
     materials: any[]
-    items?: { productId: number; quantity: number; variant_attributes?: Record<string, unknown> }[]
+    items?: {
+      productId: number
+      quantity: number
+      variant_attributes?: Record<string, unknown>
+      /** 来源销售订单行/头交货日（YYYY-MM-DD） */
+      deliveryDate?: string
+    }[]
     /** 从销售订单加载时写入，提交时带出 MTO 与销售订单快照 */
     salesOrderRef?: { id: number; code?: string; name?: string }
     demandItemId?: number
@@ -2935,7 +2946,14 @@ const WorkOrdersPage: React.FC = () => {
 
   // 从加载来源填充表单：当 productSourceData 有 items 且新建工单弹窗打开时，自动填充产品与数量
   useEffect(() => {
-    if (!productSourceData?.items?.length || !modalVisible || isEdit || !formRef.current) return
+    if (
+      !productSourceData?.items?.length ||
+      (!modalVisible && !isFormPage) ||
+      isEdit ||
+      !formRef.current
+    ) {
+      return
+    }
     const first = productSourceData.items[0]
     const so = productSourceData.salesOrderRef
     formRef.current.setFieldsValue({
@@ -2956,6 +2974,9 @@ const WorkOrdersPage: React.FC = () => {
             sales_order_name: so.name,
             production_mode: 'MTO',
           }
+        : {}),
+      ...(first.deliveryDate
+        ? { required_date: toWorkOrderRequiredDateDayjs(first.deliveryDate) }
         : {}),
     })
     if (so?.id) {
@@ -2990,7 +3011,7 @@ const WorkOrdersPage: React.FC = () => {
     return () => {
       cancelled = true
     }
-  }, [productSourceData, modalVisible, isEdit, scheduleWorkOrderBomPreview, t])
+  }, [productSourceData, modalVisible, isFormPage, isEdit, scheduleWorkOrderBomPreview, t])
 
   // 创建/编辑弹窗所需数据是否已加载
   const [modalDataLoaded, setModalDataLoaded] = useState(false)
@@ -3586,17 +3607,67 @@ const WorkOrdersPage: React.FC = () => {
   }, [location.search])
 
   useEffect(() => {
-    if (!modalVisible || isEdit || !deliveryCreatePrefillRef.current?.salesOrderId || !formRef.current) {
+    if (
+      (!modalVisible && !isFormPage) ||
+      isEdit ||
+      !deliveryCreatePrefillRef.current?.salesOrderId
+    ) {
       return
     }
     const salesOrderId = deliveryCreatePrefillRef.current.salesOrderId
     deliveryCreatePrefillRef.current = null
-    formRef.current.setFieldsValue({
-      sales_order_id: salesOrderId,
-      production_mode: 'MTO',
-    })
-    setProductionMode('MTO')
-  }, [modalVisible, isEdit])
+    let cancelled = false
+    void (async () => {
+      try {
+        const order = await getSalesOrder(salesOrderId, { includeItems: true })
+        if (cancelled) return
+        const items = order.items ?? []
+        const line =
+          items.find((it) => Number(it.material_id) > 0 && Number(it.order_quantity) > 0) ?? items[0]
+        const materialId = Number(line?.material_id)
+        const quantity = Number(line?.order_quantity ?? 0)
+        if (!Number.isFinite(materialId) || materialId <= 0) {
+          formRef.current?.setFieldsValue({
+            sales_order_id: salesOrderId,
+            sales_order_code: order.order_code,
+            production_mode: 'MTO',
+          })
+          setProductionMode('MTO')
+          return
+        }
+        const mats = await resolveMaterialFormReference(KUAIZHIZAO_DOC_HOST.workOrder, [materialId])
+        if (cancelled) return
+        if (mats.length) mergeProductCache(mats)
+        const deliveryDate = pickSalesOrderDeliveryDate(order, {
+          productId: materialId,
+          salesOrderItemId: line?.id,
+        })
+        setProductSourceData({
+          type: 'sales_order',
+          materials: mats,
+          items: [
+            {
+              productId: materialId,
+              quantity: quantity > 0 ? quantity : 1,
+              deliveryDate,
+            },
+          ],
+          salesOrderRef: {
+            id: order.id,
+            code: order.order_code,
+            name: order.order_name ?? order.order_code,
+          },
+        })
+      } catch (error: unknown) {
+        if (!cancelled) {
+          messageApi.error(getApiErrorMessage(error, t('common.loadFailed')))
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [isFormPage, mergeProductCache, messageApi, modalVisible, isEdit, t])
 
   const resetComputationPullPreview = useCallback(() => {
     setComputationPullPreviewOpen(false)
@@ -3799,7 +3870,7 @@ const WorkOrdersPage: React.FC = () => {
         setSoPullBomExpand(bomExpandMap)
         if (res.push_mode_default === 'confirm') setSoPullMode('confirm')
         const shouldLoadBomVersions =
-          res.bom_multi_version_allowed || (res.items || []).some((row: any) => row?.has_bom)
+          (res.items || []).some((row: any) => row?.has_bom) || res.bom_multi_version_allowed
         if (shouldLoadBomVersions) {
           setSoPullBomMaterialsLoading(true)
           void loadDirectPushBomMaterials(res.items || [])
@@ -4152,10 +4223,12 @@ const WorkOrdersPage: React.FC = () => {
       const mats = await resolveMaterialFormReference(KUAIZHIZAO_DOC_HOST.workOrder, [materialId])
       if (mats.length) mergeProductCache(mats)
       const demandItemId = Number(line.demand_item_id ?? line.line_id ?? line.id)
+      const deliveryRaw = line.required_date ?? line.delivery_date
+      const deliveryDate = deliveryRaw ? String(deliveryRaw).slice(0, 10) : undefined
       setProductSourceData({
         type: 'demand',
         materials: mats,
-        items: [{ productId: materialId, quantity: qty }],
+        items: [{ productId: materialId, quantity: qty, deliveryDate }],
         demandItemId: demandItemId > 0 ? demandItemId : undefined,
       })
     },
@@ -4307,6 +4380,19 @@ const WorkOrdersPage: React.FC = () => {
     try {
       // 加载完整详情
       const detail = await workOrderApi.get(record.id!.toString())
+      let requiredDate = toWorkOrderRequiredDateDayjs((detail as { required_date?: string }).required_date)
+      if (!requiredDate && detail.sales_order_id) {
+        try {
+          const order = await getSalesOrder(detail.sales_order_id, { includeItems: true })
+          const picked = pickSalesOrderDeliveryDate(order, {
+            salesOrderItemId: (detail as { sales_order_item_id?: number }).sales_order_item_id,
+            productId: detail.product_id,
+          })
+          requiredDate = toWorkOrderRequiredDateDayjs(picked)
+        } catch (error: unknown) {
+          console.warn('按销售订单回填工单需求日失败', error)
+        }
+      }
       setIsEdit(true)
       setCreateWorkOrderMode('normal')
       setCurrentWorkOrder(detail)
@@ -4486,7 +4572,7 @@ const WorkOrdersPage: React.FC = () => {
           customer_id: (detail as any).customer_id,
           customer_name: (detail as any).customer_name,
           customer_order_no: (detail as any).customer_order_no,
-          required_date: (detail as any).required_date,
+          required_date: requiredDate,
           product_bom_version: (detail as any).product_bom_version,
           workshop_id: detail.workshop_id,
           workshop_name: detail.workshop_name,
@@ -11632,7 +11718,8 @@ const WorkOrdersPage: React.FC = () => {
                 />
               </Space>
             </div>
-            {soPullPreviewData.bom_multi_version_allowed ||
+            {(soPullPreviewData.items || []).some((row: { has_bom?: boolean }) => row?.has_bom) ||
+            soPullPreviewData.bom_multi_version_allowed ||
             soPullBomMaterials.length > 0 ||
             soPullBomMaterialsLoading ? (
               soPullBomMaterialsLoading ? (

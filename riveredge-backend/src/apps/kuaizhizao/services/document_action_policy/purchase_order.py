@@ -47,6 +47,12 @@ def _is_audited_status(status: Any) -> bool:
     return normalized in (DocumentStatus.AUDITED.value, DocumentStatus.CONFIRMED.value) or raw in LEGACY_AUDITED_VALUES
 
 
+def _purchase_order_has_department(order: Any) -> bool:
+    did = int(getattr(order, "department_id", None) or 0)
+    dname = str(getattr(order, "department_name", None) or "").strip()
+    return did > 0 and bool(dname)
+
+
 def _is_order_pushable_status(status: Any) -> bool:
     """与 ORDER_PUSHABLE_STATUSES 一致：已审核/已确认/执行中均可继续下推收货。"""
     raw = _norm(status)
@@ -282,6 +288,8 @@ def derive_purchase_order_capabilities(
     if _is_audited_status(status):
         if prepay_app_remaining <= 0:
             push_app_reason = "purchase_order.push_payment_application.no_amount"
+        elif not _purchase_order_has_department(order):
+            push_app_reason = "purchase_order.push_payment_application.no_department"
         else:
             push_app_allowed = True
             push_app_reason = None

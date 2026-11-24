@@ -27,6 +27,7 @@ import {
 } from '../../../../../../components/quantity-with-unit';
 import { DOCUMENT_DETAIL_COL_WIDTH } from '../../../../components/document-detail-table/documentDetailTable';
 import { calcDocumentLineAmounts } from '../../../../utils/documentLineAmounts';
+import { convertUnitPriceByPriceType } from '../../../../../master-data/utils/resolve-partner-material-price';
 import { normalizeSalesPriceType } from '../../shared/salesPriceType';
 import { LifecycleStageBadge, UniLifecycleStepper } from '../../../../../../components/uni-lifecycle';
 import { DetailAuditPhaseTitleExtra } from '../../../../../../components/uni-audit/DetailAuditPhaseRow';
@@ -653,10 +654,9 @@ export const SalesOrderDetailLinesPane: React.FC = () => {
           <Table<SalesOrderItem>
             size="small"
             tableLayout="fixed"
-            style={{ minWidth: 1600 }}
+            style={{ minWidth: 1840 }}
             columns={(() => {
               const pt = normalizeSalesPriceType(order.price_type);
-              const showTax = pt === 'tax_inclusive';
               const currencyVars = documentCurrencyTitleVars(order.currency_code, t);
               type LineIt = SalesOrderItem;
               const lineAmounts = (it: LineIt) =>
@@ -666,6 +666,24 @@ export const SalesOrderDetailLinesPane: React.FC = () => {
                   it.tax_rate,
                   pt,
                 );
+              const lineUnitPrices = (it: LineIt) => {
+                const stored = it.unit_price;
+                if (pt === 'tax_inclusive') {
+                  return {
+                    incl: stored,
+                    excl: convertUnitPriceByPriceType(stored, it.tax_rate, 'tax_inclusive', 'tax_exclusive'),
+                  };
+                }
+                return {
+                  excl: stored,
+                  incl: convertUnitPriceByPriceType(stored, it.tax_rate, 'tax_exclusive', 'tax_inclusive'),
+                };
+              };
+              const provisionalTag = (record: SalesOrderItem) =>
+                (record as SalesOrderItem & { price_settlement_status?: string }).price_settlement_status ===
+                'PROVISIONAL' ? (
+                  <MarkerTag color="warning">{t('app.kuaizhizao.salesOrder.priceProvisional')}</MarkerTag>
+                ) : null;
               return [
                 { title: t('app.kuaizhizao.salesOrder.materialCode'), dataIndex: 'material_code', width: 120 },
                 {
@@ -714,77 +732,87 @@ export const SalesOrderDetailLinesPane: React.FC = () => {
                 },
                 buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
                 {
-                  title: t('app.kuaizhizao.salesOrder.unitPrice', currencyVars),
-                  dataIndex: 'unit_price',
+                  title: t('app.kuaizhizao.salesOrder.detailInclUnitPrice', currencyVars),
+                  key: 'incl_unit_price',
                   width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
                   align: 'right' as const,
-                  render: (val: number, record: SalesOrderItem) => (
+                  render: (_: unknown, record: SalesOrderItem) => (
                     <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
-                      <AmountDisplay resource={SO} fieldName="unit_price" value={val} prefix={orderMoneyPrefix} />
-                      {(record as SalesOrderItem & { price_settlement_status?: string }).price_settlement_status ===
-                      'PROVISIONAL' ? (
-                        <MarkerTag color="warning">{t('app.kuaizhizao.salesOrder.priceProvisional')}</MarkerTag>
-                      ) : null}
+                      <AmountDisplay
+                        resource={SO}
+                        fieldName="unit_price"
+                        value={lineUnitPrices(record).incl}
+                        prefix={orderMoneyPrefix}
+                      />
+                      {pt === 'tax_inclusive' ? provisionalTag(record) : null}
                     </span>
                   ),
                 },
-                ...(showTax
-                  ? [
-                      {
-                        title: t('app.kuaizhizao.salesOrder.taxRate'),
-                        dataIndex: 'tax_rate',
-                        width: DOCUMENT_DETAIL_COL_WIDTH.taxRate,
-                        align: 'right' as const,
-                        render: (val: number) => val ?? 0,
-                      },
-                      {
-                        title: t('app.kuaizhizao.salesOrder.exclAmount', currencyVars),
-                        key: 'line_excl',
-                        width: DOCUMENT_DETAIL_COL_WIDTH.exclAmount,
-                        align: 'right' as const,
-                        render: (_: unknown, it: LineIt) => (
-                          <AmountDisplay
-                            resource={SO}
-                            fieldName="amount_without_tax"
-                            value={lineAmounts(it).excl}
-                            prefix={orderMoneyPrefix}
-                          />
-                        ),
-                      },
-                      {
-                        title: t('app.kuaizhizao.salesOrder.taxAmount', currencyVars),
-                        key: 'line_tax',
-                        width: DOCUMENT_DETAIL_COL_WIDTH.taxAmount,
-                        align: 'right' as const,
-                        render: (_: unknown, it: LineIt) => (
-                          <AmountDisplay
-                            resource={SO}
-                            fieldName="tax_amount"
-                            value={lineAmounts(it).tax}
-                            prefix={orderMoneyPrefix}
-                          />
-                        ),
-                      },
-                    ]
-                  : []),
                 {
-                  title: showTax
-                    ? t('app.kuaizhizao.salesOrder.inclAmount', currencyVars)
-                    : t('app.kuaizhizao.salesOrder.exclAmount', currencyVars),
-                  dataIndex: 'item_amount',
-                  width: DOCUMENT_DETAIL_COL_WIDTH.lineAmount,
+                  title: t('app.kuaizhizao.salesOrder.detailExclUnitPrice', currencyVars),
+                  key: 'excl_unit_price',
+                  width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
                   align: 'right' as const,
-                  render: (_: unknown, it: LineIt) => {
-                    const line = lineAmounts(it);
-                    return (
+                  render: (_: unknown, record: SalesOrderItem) => (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
                       <AmountDisplay
                         resource={SO}
-                        fieldName={showTax ? 'amount_with_tax' : 'amount_without_tax'}
-                        value={showTax ? line.incl : line.excl}
+                        fieldName="unit_price"
+                        value={lineUnitPrices(record).excl}
                         prefix={orderMoneyPrefix}
                       />
-                    );
-                  },
+                      {pt === 'tax_exclusive' ? provisionalTag(record) : null}
+                    </span>
+                  ),
+                },
+                {
+                  title: t('app.kuaizhizao.salesOrder.taxRate'),
+                  dataIndex: 'tax_rate',
+                  width: DOCUMENT_DETAIL_COL_WIDTH.taxRate,
+                  align: 'right' as const,
+                  render: (val: number) => val ?? 0,
+                },
+                {
+                  title: t('app.kuaizhizao.salesOrder.detailExclAmount', currencyVars),
+                  key: 'line_excl',
+                  width: DOCUMENT_DETAIL_COL_WIDTH.exclAmount,
+                  align: 'right' as const,
+                  render: (_: unknown, it: LineIt) => (
+                    <AmountDisplay
+                      resource={SO}
+                      fieldName="amount_without_tax"
+                      value={lineAmounts(it).excl}
+                      prefix={orderMoneyPrefix}
+                    />
+                  ),
+                },
+                {
+                  title: t('app.kuaizhizao.salesOrder.taxAmount', currencyVars),
+                  key: 'line_tax',
+                  width: DOCUMENT_DETAIL_COL_WIDTH.taxAmount,
+                  align: 'right' as const,
+                  render: (_: unknown, it: LineIt) => (
+                    <AmountDisplay
+                      resource={SO}
+                      fieldName="tax_amount"
+                      value={lineAmounts(it).tax}
+                      prefix={orderMoneyPrefix}
+                    />
+                  ),
+                },
+                {
+                  title: t('app.kuaizhizao.salesOrder.detailInclAmount', currencyVars),
+                  key: 'line_incl',
+                  width: DOCUMENT_DETAIL_COL_WIDTH.lineAmount,
+                  align: 'right' as const,
+                  render: (_: unknown, it: LineIt) => (
+                    <AmountDisplay
+                      resource={SO}
+                      fieldName="amount_with_tax"
+                      value={lineAmounts(it).incl}
+                      prefix={orderMoneyPrefix}
+                    />
+                  ),
                 },
                 { title: t('app.kuaizhizao.salesOrder.deliveryDate'), dataIndex: 'delivery_date', width: 120 },
                 {

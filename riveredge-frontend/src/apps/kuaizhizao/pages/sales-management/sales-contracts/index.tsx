@@ -172,7 +172,7 @@ import {
   resolveMaterialForPricing,
   resolveOrderLineSalePrice,
   resolveSalesDocumentMaterialLinesPricing,
-  toFormUnitPriceFromExclusive,
+  formUnitPriceFromExclusiveBook,
 } from '../../../../master-data/utils/resolve-partner-material-price';
 
 import { CustomerSelectDropdown } from '../../../../master-data/components/CustomerSelectDropdown';
@@ -680,7 +680,7 @@ const SalesContractsPage: React.FC = () => {
         ? await resolveMaterialForPricing(material, materialList)
         : undefined;
 
-      const { unitPrice, taxRate, inflateTaxRate } = await resolveOrderLineSalePrice(
+      const { unitPrice, taxRate, inflateTaxRate, fromPartnerPriceBook } = await resolveOrderLineSalePrice(
         customerId ? Number(customerId) : undefined,
         materialId ? Number(materialId) : undefined,
         attrs,
@@ -688,7 +688,13 @@ const SalesContractsPage: React.FC = () => {
         asOf,
       );
 
-      const up = toFormUnitPriceFromExclusive(unitPrice, pt, inflateTaxRate);
+      const up = formUnitPriceFromExclusiveBook(
+        unitPrice,
+        pt,
+        inflateTaxRate,
+        taxRate,
+        fromPartnerPriceBook,
+      );
 
       const items = [...normalizeFormListItems<any>(formRef.current?.getFieldValue('items'))];
 

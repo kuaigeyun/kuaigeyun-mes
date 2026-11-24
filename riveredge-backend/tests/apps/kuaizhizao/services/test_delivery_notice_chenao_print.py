@@ -31,6 +31,11 @@ def test_chenao_template_has_internal_qrcode():
     assert "内部识别码" in DELIVERY_NOTICE_CHENAO_PRINT_HTML
 
 
+def test_chenao_template_line_notes_column():
+    assert "<th>备注</th>" in DELIVERY_NOTICE_CHENAO_PRINT_HTML
+    assert "row.notes" in DELIVERY_NOTICE_CHENAO_PRINT_HTML
+
+
 def test_pick_buyer_latin_short_name():
     class C:
         short_name = "yj"

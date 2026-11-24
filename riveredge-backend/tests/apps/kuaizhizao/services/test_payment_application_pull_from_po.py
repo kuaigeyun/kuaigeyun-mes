@@ -59,6 +59,8 @@ def test_push_payment_application_allowed_without_prepayment_node():
         status="CONFIRMED",
         review_status="APPROVED",
         supplier_id=1,
+        department_id=10,
+        department_name="制造中心",
         prepayment_amount=Decimal("0"),
         total_amount=Decimal("5000"),
     )
@@ -105,6 +107,8 @@ def test_push_payment_application_denied_when_remaining_zero():
         status="CONFIRMED",
         review_status="APPROVED",
         supplier_id=1,
+        department_id=10,
+        department_name="制造中心",
         prepayment_amount=Decimal("0"),
         total_amount=Decimal("5000"),
     )
@@ -115,6 +119,27 @@ def test_push_payment_application_denied_when_remaining_zero():
     )
     assert caps.push_payment_application.allowed is False
     assert caps.push_payment_application.reason == "purchase_order.push_payment_application.no_amount"
+
+
+def test_push_payment_application_denied_without_department():
+    order = SimpleNamespace(
+        status="CONFIRMED",
+        review_status="APPROVED",
+        supplier_id=1,
+        department_id=None,
+        department_name=None,
+        prepayment_amount=Decimal("0"),
+        total_amount=Decimal("5000"),
+    )
+    caps = derive_purchase_order_capabilities(
+        order,
+        has_items=True,
+        prepayment_application_remaining=Decimal("5000"),
+    )
+    assert caps.push_payment_application.allowed is False
+    assert caps.push_payment_application.reason == (
+        "purchase_order.push_payment_application.no_department"
+    )
 
 
 @pytest.mark.asyncio

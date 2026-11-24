@@ -6,7 +6,7 @@ from apps.kuaizhizao.print.document_qrcode import DOCUMENT_PRINT_QRCODE_SIZE
 
 DELIVERY_NOTICE_CHENAO_PRINT_CODE = "DELIVERY_NOTICE_PRINT_CHENAO"
 DELIVERY_NOTICE_CHENAO_PRINT_NAME = "送货单（宸澳）"
-CHENAO_DELIVERY_NOTICE_LAYOUT_VERSION = "chenao_delivery_notice_v8"
+CHENAO_DELIVERY_NOTICE_LAYOUT_VERSION = "chenao_delivery_notice_v9"
 
 DELIVERY_NOTICE_CHENAO_PRINT_HTML = """<!DOCTYPE html>
 <html lang="zh-CN">
@@ -131,10 +131,11 @@ DELIVERY_NOTICE_CHENAO_PRINT_HTML = """<!DOCTYPE html>
   <div class="dn-receive">收货单位：{{ receiving_unit or receiving_unit_initials or customer_short_name }}</div>
   <table class="dn-grid">
     <colgroup>
+      <col style="width:7%" />
+      <col style="width:36%" />
       <col style="width:8%" />
-      <col style="width:54%" />
       <col style="width:12%" />
-      <col style="width:26%" />
+      <col style="width:37%" />
     </colgroup>
     <thead>
       <tr>
@@ -142,6 +143,7 @@ DELIVERY_NOTICE_CHENAO_PRINT_HTML = """<!DOCTYPE html>
         <th>规格型号</th>
         <th>单位</th>
         <th>数量</th>
+        <th>备注</th>
       </tr>
     </thead>
     <tbody>
@@ -151,6 +153,7 @@ DELIVERY_NOTICE_CHENAO_PRINT_HTML = """<!DOCTYPE html>
         <td>{{ row.material_spec or "" }}</td>
         <td class="center">{{ row.material_unit or "" }}</td>
         <td class="num">{{ row.notice_quantity or "" }}</td>
+        <td>{{ row.notes or "" }}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -172,7 +175,7 @@ def delivery_notice_chenao_print_preset() -> dict:
         "name": DELIVERY_NOTICE_CHENAO_PRINT_NAME,
         "code": DELIVERY_NOTICE_CHENAO_PRINT_CODE,
         "type": "html",
-        "description": "宸澳纸质送货单：左上角 LOGO、右上角内部扫码二维码、收货单位拼音首字母、明细仅规格型号/单位/数量",
+        "description": "宸澳纸质送货单：左上角 LOGO、右上角内部识别码、收货单位拼音首字母、明细规格型号/单位/数量/备注",
         "content": DELIVERY_NOTICE_CHENAO_PRINT_HTML,
         "config": {
             "document_type": "delivery_notice",

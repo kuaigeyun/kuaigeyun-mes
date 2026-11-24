@@ -38,3 +38,15 @@ def test_upload_unique_serial_prefers_oid_column():
 
 def test_upload_unique_serial_from_ma_tail():
     assert resolve_haier_upload_unique_serial(serial_no=None, unique_code=URL, qr_code=URL) == SERIAL
+
+
+def test_upload_unique_serial_ignores_url_in_oid_serial_column():
+    """部分 OID 导出误将二维码 URL 写入流水号列，上传 uniqueCode 仍须为流水号。"""
+    assert (
+        resolve_haier_upload_unique_serial(
+            serial_no=URL,
+            unique_code=URL,
+            qr_code=URL,
+        )
+        == SERIAL
+    )

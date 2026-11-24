@@ -74,8 +74,10 @@ import {
   renderPullQueryOptionalText,
 } from '../../../../../components/uni-pull-query';
 import {
+  DOCUMENT_LINE_MATERIALS_COLUMN_WIDTH_FLAGS,
   DOCUMENT_LINE_MATERIALS_KEY,
   renderDocumentLineMaterialsPreview,
+  type DocumentLineMaterialPreviewItem,
 } from '../../../../../components/document-line-materials-preview';
 import {
   otherExpenseService,
@@ -110,6 +112,7 @@ import {
   FINANCE_DOC_PINNED_STATUS_FIELD,
   FINANCE_INVOICE_PINNED_REVIEW_FIELD,
   financeDocCodePartnerSearchColumns,
+  resolveMiscVoucherListKeywordParams,
 } from '../../../utils/financeListCore';
 import {
   loadCustomerFormReferenceList,
@@ -122,10 +125,12 @@ import { ReferenceDisplayAccessError } from '../../../../../utils/referenceDispl
 import { useQuery } from '@tanstack/react-query';
 import { getBusinessConfig } from '../../../../../services/businessConfig';
 import {
+  buildOtherExpensePayableLedgerRecognitionOptions,
   buildPayableLedgerRecognitionOptions,
   buildRevenueLedgerRecognitionOptions,
   orgFinancePayableDefault,
   orgFinanceRevenueDefault,
+  otherExpenseSupplierPayableRecognitionForForm,
   payableLedgerRecognitionLabel,
 } from '../../../../../utils/documentLedgerRecognition';
 import { MiscVoucherCounterpartyPayeeSection } from './MiscVoucherCounterpartyPayeeSection';
@@ -160,6 +165,7 @@ type VoucherRow = {
   payable_code?: string | null;
   payment_id?: number | null;
   payment_code?: string | null;
+  lines?: LineFormRow[];
 };
 
 type LineFormRow = {
@@ -170,6 +176,24 @@ type LineFormRow = {
   payee_id?: number;
   payee_name?: string;
 };
+
+function mapOtherExpenseLinePreviewItems(
+  lines: LineFormRow[] | undefined,
+): DocumentLineMaterialPreviewItem[] {
+  if (!lines?.length) return [];
+  const out: DocumentLineMaterialPreviewItem[] = [];
+  for (const line of lines) {
+    const category = String(line.category_name ?? line.category_code ?? '').trim();
+    const description = String(line.description ?? '').trim();
+    const materialName = description || category;
+    if (!materialName) continue;
+    out.push({
+      material_name: materialName,
+      material_code: category && description ? category : undefined,
+    });
+  }
+  return out;
+}
 
 type MiscVoucherListPageProps = {
   kind: VoucherKind;
@@ -677,16 +701,21 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
     () =>
       kind === 'income'
         ? buildRevenueLedgerRecognitionOptions(t)
-        : buildPayableLedgerRecognitionOptions(t),
-    [kind, t],
+        : isOtherExpenseDoc
+          ? buildOtherExpensePayableLedgerRecognitionOptions(t)
+          : buildPayableLedgerRecognitionOptions(t),
+    [isOtherExpenseDoc, kind, t],
   );
-  const orgLedgerRecognitionDefault = useMemo(
-    () =>
+  const orgLedgerRecognitionDefault = useMemo(() => {
+    const raw =
       kind === 'income'
         ? orgFinanceRevenueDefault(financeBusinessConfig)
-        : orgFinancePayableDefault(financeBusinessConfig),
-    [financeBusinessConfig, kind],
-  );
+        : orgFinancePayableDefault(financeBusinessConfig);
+    if (isOtherExpenseDoc && kind === 'expense') {
+      return otherExpenseSupplierPayableRecognitionForForm(raw);
+    }
+    return raw;
+  }, [financeBusinessConfig, isOtherExpenseDoc, kind]);
   const ledgerRecognitionFieldName = kind === 'income' ? 'revenue_recognition' : 'payable_recognition';
 
   const onCounterpartyKindChange = useCallback(
@@ -879,7 +908,9 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           bank_account_id: header.bank_account_id,
           department_id: header.department_id,
           notes: header.notes,
-          payable_recognition: header.payable_recognition,
+          payable_recognition: otherExpenseSupplierPayableRecognitionForForm(
+            header.payable_recognition as string | undefined,
+          ),
           source_type: 'other_expense_application',
           source_id: preview.source_id,
           source_code: preview.source_code,
@@ -1049,7 +1080,14 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           : ((fullExt as { related_purchase_receipts?: RelatedPurchaseReceiptRef[] })
               .related_purchase_receipts ?? []),
         revenue_recognition: fullExt.revenue_recognition ?? fullExt.revenueRecognition,
-        payable_recognition: fullExt.payable_recognition ?? fullExt.payableRecognition,
+        payable_recognition:
+          isOtherExpenseDoc && loadedCounterpartyKind === 'supplier'
+            ? otherExpenseSupplierPayableRecognitionForForm(
+                fullExt.payable_recognition ?? fullExt.payableRecognition,
+              )
+            : isOtherExpenseDoc
+              ? 'manual'
+              : (fullExt.payable_recognition ?? fullExt.payableRecognition),
         lines: (full.lines ?? []).length
           ? (full.lines ?? []).map((l) => ({
               category_code: l.category_code,
@@ -1099,13 +1137,21 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
     [fillPendingFormFromVoucher, i18nPrefix, messageApi, service, t],
   );
 
-  const openCopySelectedApplication = useCallback(async () => {
-    if (!isExpenseApplication) {
+  const canCopySelectedVoucher = isExpenseApplication || isOtherExpenseDoc;
+
+  const openCopySelectedVoucher = useCallback(async () => {
+    if (!canCopySelectedVoucher) {
       return;
     }
     const row = selectedRowsForBatch.length === 1 ? selectedRowsForBatch[0] : null;
     if (!row) {
-      messageApi.warning(t('app.kuaicaiwu.otherExpenseApplication.selectToCopy'));
+      messageApi.warning(
+        t(
+          isExpenseApplication
+            ? 'app.kuaicaiwu.otherExpenseApplication.selectToCopy'
+            : `${i18nPrefix}.selectToCopy`,
+        ),
+      );
       return;
     }
     try {
@@ -1117,6 +1163,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       messageApi.error(getApiErrorMessage(e, t(`${i18nPrefix}.loadFailed`)));
     }
   }, [
+    canCopySelectedVoucher,
     fillPendingFormFromVoucher,
     i18nPrefix,
     isExpenseApplication,
@@ -1462,6 +1509,17 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
             partnerIdField: 'counterparty_id',
             partnerNameField: 'counterparty_name',
           }),
+          ...(isOtherExpenseDoc
+            ? [
+                {
+                  title: t(`${i18nPrefix}.col.lineKeyword`),
+                  dataIndex: 'lineKeyword',
+                  hideInTable: true,
+                  order: 13,
+                  fieldProps: { allowClear: true },
+                },
+              ]
+            : []),
           {
             title: t(`${i18nPrefix}.col.code`),
             key: 'finance_doc_partner_stacked',
@@ -1524,6 +1582,19 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
             sorter: true,
             render: (_, r) => formatCurrencyAmount(r.total_amount),
           },
+          ...(isOtherExpenseDoc
+            ? [
+                {
+                  title: t('app.kuaizhizao.common.colLineMaterials'),
+                  key: DOCUMENT_LINE_MATERIALS_KEY,
+                  dataIndex: 'lines',
+                  ...DOCUMENT_LINE_MATERIALS_COLUMN_WIDTH_FLAGS,
+                  hideInSearch: true,
+                  render: (_: unknown, r: VoucherRow) =>
+                    renderDocumentLineMaterialsPreview(mapOtherExpenseLinePreviewItems(r.lines), t),
+                },
+              ]
+            : []),
           ...(isExpenseApplication
             ? [
                 {
@@ -1645,6 +1716,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       i18nPrefix,
       incomeReviewStatusEnum,
       incomeSaveSubmitSplit,
+      isOtherExpenseDoc,
       kind,
       menuTitleKey,
       miscAuditColumn,
@@ -1665,7 +1737,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
 
   const createButtonText = t(createButtonI18nKey ?? `${i18nPrefix}.createButton`);
   const usePullCreateToolbar = Boolean(
-    perms.canCreate && (pullFromApplicationAction || isExpenseApplication),
+    perms.canCreate && (pullFromApplicationAction || isExpenseApplication || isOtherExpenseDoc),
   );
 
   const pullCreateToolbarMenuItems = useMemo(() => {
@@ -1681,21 +1753,27 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
         ]),
       );
     }
-    if (isExpenseApplication) {
+    if (canCopySelectedVoucher) {
       if (items.length > 0) {
         items.push({ type: 'divider', key: 'copy-selected-divider' });
       }
       items.push({
         key: 'copy-selected',
-        label: t('app.kuaicaiwu.otherExpenseApplication.copySelectedCreate'),
+        label: t(
+          isExpenseApplication
+            ? 'app.kuaicaiwu.otherExpenseApplication.copySelectedCreate'
+            : `${i18nPrefix}.copySelectedCreate`,
+        ),
         disabled: selectedRowsForBatch.length !== 1,
-        onClick: () => void openCopySelectedApplication(),
+        onClick: () => void openCopySelectedVoucher(),
       });
     }
     return items;
   }, [
+    canCopySelectedVoucher,
+    i18nPrefix,
     isExpenseApplication,
-    openCopySelectedApplication,
+    openCopySelectedVoucher,
     pullFromApplicationAction,
     pullFromApplicationQuery.openModal,
     selectedRowsForBatch.length,
@@ -1707,7 +1785,8 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
     Boolean(perms.canAction?.('submit')) ||
     Boolean(perms.canAction?.('approve')) ||
     Boolean(perms.canAction?.('audit')) ||
-    Boolean(perms.canAction?.('push'));
+    Boolean(perms.canAction?.('push')) ||
+    (Boolean(perms.canCreate) && canCopySelectedVoucher);
 
   return (
     <>
@@ -1723,6 +1802,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
             incomeSaveSubmitSplit ? FINANCE_INVOICE_PINNED_REVIEW_FIELD : FINANCE_DOC_PINNED_STATUS_FIELD
           }
           showAdvancedSearch
+          skipFuzzyPinyinClientFilter={isOtherExpenseDoc}
           showCreateButton={Boolean(perms.canCreate) && !usePullCreateToolbar}
           createButtonText={createButtonText}
           onCreate={openCreate}
@@ -1828,10 +1908,15 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           request={async (params, _sort, _filter, searchFormValues) => {
             const reviewFilter = pickSearchString(searchFormValues, 'review_status') ?? params.review_status;
             const statusFilter = pickSearchString(searchFormValues, 'status') ?? params.status;
+            const keywordParams = resolveMiscVoucherListKeywordParams(searchFormValues, {
+              codeField,
+              partnerNameField: 'counterparty_name',
+              lineSearchField: 'lineKeyword',
+            });
             const res = await service.list({
               skip: ((params.current ?? 1) - 1) * (params.pageSize ?? 20),
               limit: params.pageSize ?? 20,
-              keyword: pickSearchString(searchFormValues, codeField) ?? params.keyword,
+              ...keywordParams,
               ...(incomeSaveSubmitSplit
                 ? { review_status: reviewFilter }
                 : { status: statusFilter }),
@@ -2055,7 +2140,9 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                           label={t('field.document.ledgerRecognition')}
                           extra={t('app.kuaicaiwu.otherExpense.counterpartyOtherLedgerHint')}
                         >
-                          {payableLedgerRecognitionLabel(t, 'manual')}
+                          {isOtherExpenseDoc
+                            ? t('app.kuaicaiwu.otherExpense.counterpartyOtherLedgerRecognition')
+                            : payableLedgerRecognitionLabel(t, 'manual')}
                         </Form.Item>
                       </>
                     );

@@ -629,6 +629,32 @@ async def _resolve_site_name_for_print(tenant_id: int) -> str:
         return ""
 
 
+async def _resolve_company_profile_for_print(tenant_id: int) -> Dict[str, str]:
+    """连枝横类纸面抬头：组织名、地址、联系方式、简介。"""
+    try:
+        from core.services.system.site_setting_service import SiteSettingService
+
+        site_settings = await SiteSettingService.get_settings_with_platform_fallback(tenant_id)
+        settings = site_settings if isinstance(site_settings, dict) else {}
+        company_name = str(
+            settings.get("organization_name") or settings.get("site_name") or ""
+        ).strip()
+        return {
+            "company_name": company_name,
+            "company_address": str(settings.get("organization_address") or "").strip(),
+            "company_contact_info": str(settings.get("contact_info") or "").strip(),
+            "company_description": str(settings.get("description") or "").strip(),
+        }
+    except Exception as e:
+        logger.warning("解析打印公司抬头失败 tenant_id={}: {}", tenant_id, e)
+        return {
+            "company_name": "",
+            "company_address": "",
+            "company_contact_info": "",
+            "company_description": "",
+        }
+
+
 _PARTNER_INVOICE_TYPE_PRINT_LABELS = {
     "digital_vat_special": "数电票（增值税专用发票）",
     "digital_vat_ordinary": "数电票（增值税普通发票）",
@@ -820,6 +846,12 @@ async def _resolve_contract_buyer_header_initials(
         snap = str(customer_name or "").strip()
         return _pick_buyer_header_initials_from_text("", "", snap) if snap else ""
     return _pick_buyer_header_initials_from_customer(customer)
+
+
+def _site_date_slash_label(raw: Any) -> str:
+    """纸面送货日期：YYYY/MM/DD（连枝横送货单）。"""
+    dotted = _site_date_dot_label(raw)
+    return dotted.replace(".", "/") if dotted else ""
 
 
 def _site_date_dot_label(raw: Any) -> str:
@@ -1150,6 +1182,54 @@ class DocumentPrintService:
                         tenant_id, notice
                     )
 
+    async def _ensure_sales_delivery_lianzhi_print_fields(
+        self,
+        tenant_id: int,
+        document_data: Dict[str, Any],
+    ) -> None:
+        """连枝横销售出库纸质送货单：补齐公司抬头与送货日期。"""
+        from apps.kuaizhizao.print.sales_delivery_lianzhi_print import (
+            LIANZHI_PAPER_ADDRESS_LINE,
+            LIANZHI_PAPER_BUSINESS_LINE,
+            LIANZHI_PAPER_COMPANY_NAME,
+            LIANZHI_PAPER_CONTACT_LINE,
+        )
+
+        profile = await _resolve_company_profile_for_print(tenant_id)
+        paper_defaults = {
+            "company_name": LIANZHI_PAPER_COMPANY_NAME,
+            "company_address": LIANZHI_PAPER_ADDRESS_LINE,
+            "company_contact_info": LIANZHI_PAPER_CONTACT_LINE,
+            "company_description": LIANZHI_PAPER_BUSINESS_LINE,
+        }
+        for key, value in profile.items():
+            if value and not str(document_data.get(key) or "").strip():
+                document_data[key] = value
+        for key, value in paper_defaults.items():
+            if not str(document_data.get(key) or "").strip():
+                document_data[key] = value
+        if not str(document_data.get("delivery_date_label") or "").strip():
+            for key in ("delivery_time", "delivery_date", "created_at"):
+                raw = document_data.get(key)
+                if raw:
+                    document_data["delivery_date_label"] = _site_date_slash_label(raw)
+                    break
+            if not str(document_data.get("delivery_date_label") or "").strip():
+                delivery_id = int(document_data.get("document_id") or 0)
+                if delivery_id > 0:
+                    sd = await SalesDelivery.get_or_none(
+                        tenant_id=tenant_id, id=delivery_id, deleted_at__isnull=True
+                    )
+                    if sd:
+                        if sd.delivery_time:
+                            document_data["delivery_date_label"] = _site_date_slash_label(
+                                sd.delivery_time
+                            )
+                        elif sd.created_at:
+                            document_data["delivery_date_label"] = _site_date_slash_label(
+                                sd.created_at
+                            )
+
     @classmethod
     async def _resolve_delivery_notice_print_template_code(cls, tenant_id: int) -> Optional[str]:
         """租户已安装宸澳送货单模板时优先使用该版式（含 _001 后缀码）。"""
@@ -1338,6 +1418,15 @@ class DocumentPrintService:
                 await upgrade_delivery_notice_chenao_print_templates(tenant_id)
             except Exception as e:
                 logger.warning("宸澳送货单打印模板同步失败 tenant={}: {}", tenant_id, e)
+        if document_type == "sales_delivery":
+            try:
+                from apps.kuaizhizao.services.print_template_presets import (
+                    upgrade_sales_delivery_print_002_paper_templates,
+                )
+
+                await upgrade_sales_delivery_print_002_paper_templates(tenant_id)
+            except Exception as e:
+                logger.warning("销售出库送货单模板同步失败 tenant={}: {}", tenant_id, e)
         if (
             document_type == "purchase_receipt"
             and not template_uuid
@@ -1446,6 +1535,11 @@ class DocumentPrintService:
         enrich_print_amount_uppercase_fields(document_data)
         if document_type == "delivery_notice":
             await self._ensure_delivery_notice_chenao_print_fields(tenant_id, document_data)
+        if document_type == "sales_delivery":
+            from apps.kuaizhizao.print.sales_delivery_lianzhi_print import LIANZHI_PRINT_TENANT_IDS
+
+            if int(tenant_id) in LIANZHI_PRINT_TENANT_IDS:
+                await self._ensure_sales_delivery_lianzhi_print_fields(tenant_id, document_data)
 
         try:
             if template_uuid or template_code:
@@ -2512,11 +2606,13 @@ class DocumentPrintService:
                     "material_model": getattr(i, "material_model", None) or "",
                     "material_unit": i.material_unit,
                     "pricing_method": i.material_unit or "",
+                    "customer_order_no": getattr(i, "customer_order_no", None) or "",
                     "delivery_quantity": fmt_qty(i.delivery_quantity),
                     "unit_price": fmt_price(i.unit_price),
                     "total_amount": fmt_amount(i.total_amount),
                     "location_code": i.location_code,
                     "batch_number": i.batch_number,
+                    "weight": "",
                     "status": i.status,
                     "notes": i.notes or "",
                 }
@@ -2524,29 +2620,24 @@ class DocumentPrintService:
         delivery_time = (
             to_api_isoformat(delivery.delivery_time) if delivery.delivery_time else None
         )
-        company_name = ""
-        try:
-            from core.services.system.site_setting_service import SiteSettingService
-
-            site_settings = await SiteSettingService.get_settings_with_platform_fallback(
-                delivery.tenant_id
-            )
-            company_name = str(
-                (site_settings or {}).get("organization_name")
-                or (site_settings or {}).get("site_name")
-                or ""
-            ).strip()
-        except Exception as e:
-            logger.warning(
-                "解析销售出库打印公司名失败 tenant_id={}: {}", delivery.tenant_id, e
-            )
+        company_profile = await _resolve_company_profile_for_print(delivery.tenant_id)
+        delivery_date_label = ""
+        if delivery.delivery_time:
+            delivery_date_label = _site_date_slash_label(delivery.delivery_time)
+        elif delivery.created_at:
+            delivery_date_label = _site_date_slash_label(delivery.created_at)
         return {
             "document_type": "sales_delivery",
+            "document_id": delivery.id,
             "code": delivery.delivery_code,
             "sales_order_code": delivery.sales_order_code,
             "customer_name": delivery.customer_name,
             "warehouse_name": delivery.warehouse_name,
-            "company_name": company_name,
+            "company_name": company_profile.get("company_name") or "",
+            "company_address": company_profile.get("company_address") or "",
+            "company_contact_info": company_profile.get("company_contact_info") or "",
+            "company_description": company_profile.get("company_description") or "",
+            "delivery_date_label": delivery_date_label,
             "total_quantity": fmt_qty(delivery.total_quantity),
             "total_amount": fmt_amount(delivery.total_amount),
             "currency_code": getattr(delivery, "currency_code", None) or "CNY",
@@ -3008,6 +3099,7 @@ class DocumentPrintService:
                 "material_spec": line.material_spec or "",
                 "quantity": _amount(line.quantity) if line.quantity is not None else "",
                 "material_unit": line.material_unit or "",
+                "tax_rate": str(getattr(line, "tax_rate", None) or ""),
                 "notes": line.notes or "",
             }
             for line in lines
@@ -3066,6 +3158,7 @@ class DocumentPrintService:
             "status_code": application.status,
             "payment_method": application.payment_method or "",
             "invoice_status": application.invoice_status or "",
+            "tax_rate": str(getattr(application, "tax_rate", None) or ""),
             "payment_terms": application.payment_terms or "",
             "supplier_account_name": application.supplier_account_name or "",
             "supplier_bank_name": application.supplier_bank_name or "",
@@ -3991,22 +4084,40 @@ class DocumentPrintService:
     async def _format_delivery_notice_data(self, notice) -> Dict[str, Any]:
         """格式化送货单数据"""
         from apps.kuaizhizao.models.delivery_notice_item import DeliveryNoticeItem
+        from apps.kuaizhizao.models.sales_delivery_item import SalesDeliveryItem
+
         fmt = await self._resolve_print_numeric_formatters(notice.tenant_id)
         fmt_qty, fmt_price, fmt_amount = fmt["fmt_qty"], fmt["fmt_price"], fmt["fmt_amount"]
         items = await DeliveryNoticeItem.filter(tenant_id=notice.tenant_id, notice_id=notice.id).all()
-        items_data = [
-            {
-                "material_code": i.material_code,
-                "material_name": i.material_name,
-                "material_spec": i.material_spec,
-                "material_unit": i.material_unit,
-                "notice_quantity": fmt_qty(i.notice_quantity),
-                "unit_price": fmt_price(i.unit_price),
-                "total_amount": fmt_amount(i.total_amount),
-                "notes": i.notes,
-            }
-            for i in items
+        delivery_item_ids = [
+            int(i.delivery_item_id) for i in items if int(i.delivery_item_id or 0) > 0
         ]
+        delivery_by_id: Dict[int, SalesDeliveryItem] = {}
+        if delivery_item_ids:
+            delivery_rows = await SalesDeliveryItem.filter(
+                tenant_id=notice.tenant_id,
+                id__in=delivery_item_ids,
+            ).all()
+            delivery_by_id = {int(row.id): row for row in delivery_rows}
+        items_data = []
+        for i in items:
+            linked = delivery_by_id.get(int(i.delivery_item_id or 0))
+            items_data.append(
+                {
+                    "material_code": i.material_code,
+                    "material_name": i.material_name,
+                    "material_spec": i.material_spec,
+                    "material_unit": i.material_unit,
+                    "notice_quantity": fmt_qty(i.notice_quantity),
+                    "unit_price": fmt_price(i.unit_price),
+                    "total_amount": fmt_amount(i.total_amount),
+                    "customer_order_no": getattr(linked, "customer_order_no", None) or "",
+                    "batch_number": getattr(linked, "batch_number", None) or "",
+                    "pricing_method": i.material_unit or "",
+                    "weight": "",
+                    "notes": i.notes,
+                }
+            )
         receiving_unit_initials = await _resolve_contract_buyer_header_initials(
             notice.tenant_id,
             sales_order_id=getattr(notice, "sales_order_id", None),
@@ -4017,6 +4128,15 @@ class DocumentPrintService:
         delivery_date_label = await _resolve_delivery_date_label_for_chenao(notice.tenant_id, notice)
         customer_short_name = receiving_unit_initials
         receiving_unit = receiving_unit_initials
+        company_profile = await _resolve_company_profile_for_print(notice.tenant_id)
+        reviewer_name = ""
+        if int(getattr(notice, "sales_delivery_id", 0) or 0) > 0:
+            reviewer_name = await self._resolve_print_reviewer_name(
+                tenant_id=notice.tenant_id,
+                entity_type="sales_delivery",
+                entity_id=int(notice.sales_delivery_id),
+                fallback="",
+            )
         return {
             "document_type": "delivery_notice",
             "document_id": notice.id,
@@ -4044,6 +4164,12 @@ class DocumentPrintService:
             "total_amount": fmt_amount(notice.total_amount),
             "notes": notice.notes,
             "created_at": to_api_isoformat(notice.created_at) if notice.created_at else None,
+            "created_by_name": getattr(notice, "created_by_name", None) or "",
+            "reviewer_name": reviewer_name,
+            "company_name": company_profile.get("company_name") or "",
+            "company_address": company_profile.get("company_address") or "",
+            "company_contact_info": company_profile.get("company_contact_info") or "",
+            "company_description": company_profile.get("company_description") or "",
             "items": items_data,
         }
 

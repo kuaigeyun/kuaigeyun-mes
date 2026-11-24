@@ -19,7 +19,21 @@ function textOf(row: Record<string, unknown>, key: string): string | undefined {
 function contactRows(supplier: SupplierLike): PartnerContact[] {
   const raw = supplier.contacts;
   if (!Array.isArray(raw)) return [];
-  return raw.filter((row): row is PartnerContact => row != null && typeof row === 'object');
+  return raw.filter((row): row is PartnerContact => {
+    if (row == null || typeof row !== 'object') return false;
+    const r = asRecord(row);
+    // 仅联系人明细：必须有联系人姓名，排除误混入的地址行（含 address / contactName 等）
+    if (!contactPersonOf(r)) return false;
+    if (
+      textOf(r, 'address') ||
+      textOf(r, 'addressType') ||
+      textOf(r, 'address_type') ||
+      (textOf(r, 'contactName') ?? textOf(r, 'contact_name'))
+    ) {
+      return false;
+    }
+    return true;
+  });
 }
 
 /** 引用详情优先；未返回前用列表缓存。禁止把两边明细拼成第三套。 */
@@ -72,7 +86,8 @@ export function buildSupplierContactPickOptions(supplier: SupplierLike): Supplie
     out.push({
       value: contactPickValue(contact, phone),
       contact,
-      label: phone ? `${contact} ${phone}` : contact,
+      /** 下拉与选中态仅展示姓名；电话由独立的「联系电话」字段展示 */
+      label: contact,
       phone,
     });
   }

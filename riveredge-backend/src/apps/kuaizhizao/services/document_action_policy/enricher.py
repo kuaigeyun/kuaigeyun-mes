@@ -480,6 +480,7 @@ def enrich_sales_order_capabilities_on_response(
     require_purchase_requisition: bool = False,
     require_shipment_notice_before_delivery: bool = False,
     has_prepayment_receipt: bool = False,
+    procurement_fulfillment_mode: Optional[str] = None,
 ) -> T:
     caps = derive_sales_order_capabilities(
         order_model,
@@ -498,6 +499,7 @@ def enrich_sales_order_capabilities_on_response(
         require_purchase_requisition=require_purchase_requisition,
         require_shipment_notice_before_delivery=require_shipment_notice_before_delivery,
         has_prepayment_receipt=has_prepayment_receipt,
+        procurement_fulfillment_mode=procurement_fulfillment_mode,
     )
     if hasattr(response, "model_copy"):
         return _attach_capabilities_to_response(
@@ -1536,6 +1538,60 @@ async def enrich_purchase_order_detail_capabilities(
         require_payment_application=require_app,
         prepayment_application_remaining=prepay_remaining,
     )
+
+
+async def enrich_purchase_order_options_payment_application(
+    tenant_id: int,
+    orders: List[Any],
+    responses: List[T],
+    *,
+    items_count_by_id: dict[int, int],
+) -> List[T]:
+    """选单轻量列表：仅批量聚合付款申请下推所需额度与 capabilities，禁止全量列表 enrich。"""
+    if not orders:
+        return responses
+    from apps.kuaizhizao.services.payment_application_pull_service import (
+        PaymentApplicationPullService,
+        compute_prepayment_application_remaining,
+    )
+    from infra.services.business_config_service import BusinessConfigService
+
+    order_ids = [int(getattr(o, "id", 0) or 0) for o in orders]
+    pull_svc = PaymentApplicationPullService()
+    prepay_map, reserved_map, payment_occ_map, require_app = await asyncio.gather(
+        _order_prepayment_linked_by_ids(
+            tenant_id, order_ids, source_type="purchase_order", target_type="payment"
+        ),
+        pull_svc.prepayment_reserved_by_order_ids(tenant_id, order_ids),
+        pull_svc.prepayment_payment_occupied_by_order_ids(tenant_id, order_ids),
+        BusinessConfigService().get_finance_require_payment_application(tenant_id),
+    )
+    out: List[T] = []
+    for order_model, resp in zip(orders, responses):
+        oid = int(getattr(order_model, "id", 0) or 0)
+        ic = int(items_count_by_id.get(oid, 0) or 0)
+        reserved_total = reserved_map.get(oid, Decimal("0")) + payment_occ_map.get(
+            oid, Decimal("0")
+        )
+        prepay_remaining = compute_prepayment_application_remaining(
+            order_model, reserved_total
+        )
+        caps = derive_purchase_order_capabilities(
+            order_model,
+            has_items=ic > 0,
+            has_prepayment_payment=prepay_map.get(oid, False),
+            require_payment_application=require_app,
+            prepayment_application_remaining=prepay_remaining,
+        )
+        if hasattr(resp, "model_copy"):
+            out.append(
+                _attach_capabilities_to_response(
+                    resp, caps, print_gate_record=order_model
+                )
+            )
+        else:
+            out.append(resp)
+    return out
 
 
 async def enrich_purchase_order_list_capabilities(
