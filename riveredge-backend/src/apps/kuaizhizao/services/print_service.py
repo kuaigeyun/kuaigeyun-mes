@@ -711,10 +711,39 @@ async def _resolve_customer_invoice_print_fields(
 
 _BUYER_LATIN_CODE_RE = re.compile(r"^[A-Za-z]{1,12}$")
 _BUYER_EMBEDDED_LATIN_RE = re.compile(r"\b([A-Z]{2,12})\b")
+_BUYER_ORG_NAME_SUFFIXES = (
+    "股份有限公司",
+    "有限责任公司",
+    "有限公司",
+)
+
+
+def _strip_org_name_suffix_for_pinyin(text: str) -> str:
+    core = str(text or "").strip()
+    if not core:
+        return ""
+    for suffix in _BUYER_ORG_NAME_SUFFIXES:
+        if core.endswith(suffix) and len(core) > len(suffix):
+            return core[: -len(suffix)].strip()
+    return core
+
+
+def _text_to_pinyin_initials_upper(text: str, *, strip_org_suffix: bool) -> str:
+    from core.utils.search_utils import get_pinyin_initials
+
+    base = _strip_org_name_suffix_for_pinyin(text) if strip_org_suffix else str(text or "").strip()
+    if not base:
+        return ""
+    initials = get_pinyin_initials(base)
+    if initials:
+        return initials
+    if re.fullmatch(r"[A-Za-z0-9]+", base):
+        return base.upper()
+    return ""
 
 
 def _pick_buyer_header_initials_from_text(short: str, title: str, name: str) -> str:
-    """合同买方抬头：优先拉丁字母简称，否则中文简称/抬头/全称。"""
+    """合同买方抬头：拉丁简称优先；否则汉语拼音首字母（大写）。"""
     for candidate in (short, title, name):
         if not candidate:
             continue
@@ -725,7 +754,11 @@ def _pick_buyer_header_initials_from_text(short: str, title: str, name: str) -> 
         match = _BUYER_EMBEDDED_LATIN_RE.search(upper)
         if match:
             return str(match.group(1))
-    return short or title or name or ""
+    for raw, strip_suffix in ((short, False), (title, True), (name, True)):
+        initials = _text_to_pinyin_initials_upper(raw, strip_org_suffix=strip_suffix)
+        if initials:
+            return initials
+    return ""
 
 
 def _pick_buyer_header_initials_from_customer(customer: Any) -> str:

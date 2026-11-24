@@ -30,13 +30,22 @@ def test_pick_buyer_latin_short_name():
     assert _pick_buyer_header_initials_from_customer(C()) == "YJ"
 
 
-def test_pick_buyer_falls_back_to_customer_name():
+def test_pick_buyer_pinyin_initials_from_company_name():
     class C:
         short_name = ""
         invoice_title = ""
+        name = "无锡中鑫盛智能机械有限公司"
+
+    assert _pick_buyer_header_initials_from_customer(C()) == "WXZXSZNJX"
+
+
+def test_pick_buyer_pinyin_from_chinese_short_name():
+    class C:
+        short_name = "同韫"
+        invoice_title = ""
         name = "镇江同韫电气科技有限公司"
 
-    assert _pick_buyer_header_initials_from_customer(C()) == "镇江同韫电气科技有限公司"
+    assert _pick_buyer_header_initials_from_customer(C()) == "TY"
 
 
 @pytest.mark.asyncio

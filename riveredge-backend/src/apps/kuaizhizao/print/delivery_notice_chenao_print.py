@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DELIVERY_NOTICE_CHENAO_PRINT_CODE = "DELIVERY_NOTICE_PRINT_CHENAO"
 DELIVERY_NOTICE_CHENAO_PRINT_NAME = "送货单（宸澳）"
-CHENAO_DELIVERY_NOTICE_LAYOUT_VERSION = "chenao_delivery_notice_v4"
+CHENAO_DELIVERY_NOTICE_LAYOUT_VERSION = "chenao_delivery_notice_v5"
 
 DELIVERY_NOTICE_CHENAO_PRINT_HTML = """<!DOCTYPE html>
 <html lang="zh-CN">
@@ -100,7 +100,7 @@ DELIVERY_NOTICE_CHENAO_PRINT_HTML = """<!DOCTYPE html>
     </div>
     <h1 class="dn-title">送货单</h1>
   </div>
-  <div class="dn-receive">收货单位：{{ receiving_unit or receiving_unit_initials or customer_short_name or customer_name }}</div>
+  <div class="dn-receive">收货单位：{{ receiving_unit or receiving_unit_initials or customer_short_name }}</div>
   <table class="dn-grid">
     <colgroup>
       <col style="width:8%" />
