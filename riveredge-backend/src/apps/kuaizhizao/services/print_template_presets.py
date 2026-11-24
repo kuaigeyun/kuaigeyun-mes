@@ -1670,6 +1670,98 @@ async def upgrade_kingdee_bill_no_print_fields(tenant_id: int) -> int:
     return upgraded
 
 
+async def upgrade_delivery_notice_chenao_print_templates(tenant_id: int) -> int:
+    """同步宸澳纸质送货单 HTML（幂等）；默认模板打 delivery_notice 标记。"""
+    from apps.kuaizhizao.print.delivery_notice_chenao_print import (
+        CHENAO_DELIVERY_NOTICE_LAYOUT_VERSION,
+        DELIVERY_NOTICE_CHENAO_PRINT_CODE,
+        delivery_notice_chenao_print_preset,
+    )
+
+    preset = delivery_notice_chenao_print_preset()
+    want_version = CHENAO_DELIVERY_NOTICE_LAYOUT_VERSION
+    rows = (
+        await PrintTemplate.filter(
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+            is_active=True,
+        )
+        .filter(code__startswith=DELIVERY_NOTICE_CHENAO_PRINT_CODE)
+        .order_by("-updated_at")
+        .all()
+    )
+    if not rows:
+        await PrintTemplate.create(
+            tenant_id=tenant_id,
+            name=preset["name"],
+            code=DELIVERY_NOTICE_CHENAO_PRINT_CODE,
+            type=preset["type"],
+            description=preset.get("description"),
+            content=preset["content"],
+            config=preset.get("config"),
+            is_active=True,
+            is_default=True,
+        )
+        logger.info("宸澳送货单打印模板已创建 tenant={} code={}", tenant_id, DELIVERY_NOTICE_CHENAO_PRINT_CODE)
+        return 1
+    upgraded = 0
+    prefer = rows[0]
+    canonical_uuid: str | None = prefer.uuid
+    preset_cfg = dict(preset.get("config") or {})
+    for tpl in rows:
+        config_raw = tpl.config if isinstance(tpl.config, dict) else {}
+        is_canonical = tpl.uuid == canonical_uuid
+        content_matches = str(tpl.content or "") == str(preset.get("content") or "")
+        version_matches = str(config_raw.get("chenao_layout_version") or "") == want_version
+        if version_matches and content_matches and not is_canonical:
+            tpl.is_active = False
+            tpl.is_default = False
+            stripped = {k: v for k, v in config_raw.items() if k != "default_for_document_types"}
+            if stripped != config_raw or not tpl.is_active:
+                tpl.config = stripped
+                await tpl.save()
+            logger.info(
+                "宸澳送货单打印模板已停用重复项 tenant={} code={}", tenant_id, tpl.code
+            )
+            continue
+        if version_matches and content_matches and is_canonical:
+            continue
+        next_config = {**config_raw, **preset_cfg}
+        if not is_canonical:
+            next_config.pop("default_for_document_types", None)
+        tpl.name = preset["name"]
+        tpl.description = preset.get("description")
+        tpl.content = preset["content"]
+        tpl.config = next_config
+        tpl.is_active = is_canonical
+        tpl.is_default = is_canonical
+        await tpl.save()
+        upgraded += 1
+        logger.info("宸澳送货单打印模板已同步 tenant={} code={}", tenant_id, tpl.code)
+    for tpl in rows:
+        is_canonical = tpl.uuid == canonical_uuid
+        cfg = tpl.config if isinstance(tpl.config, dict) else {}
+        if is_canonical:
+            tpl.is_active = True
+            tpl.is_default = True
+            tpl.config = {**cfg, **preset_cfg}
+        else:
+            tpl.is_active = False
+            tpl.is_default = False
+            stripped = {k: v for k, v in cfg.items() if k != "default_for_document_types"}
+            tpl.config = stripped
+        await tpl.save()
+    generic = await PrintTemplate.filter(
+        tenant_id=tenant_id,
+        code="DELIVERY_NOTICE_PRINT",
+        deleted_at__isnull=True,
+    ).first()
+    if generic and generic.is_default:
+        generic.is_default = False
+        await generic.save()
+    return upgraded
+
+
 async def load_kuaizhizao_print_template_presets(tenant_id: int) -> int:
     """按 code 去重：创建缺失模板；非可视化预置可升级一次。"""
     created = 0

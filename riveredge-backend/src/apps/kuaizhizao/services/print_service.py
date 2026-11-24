@@ -709,6 +709,137 @@ async def _resolve_customer_invoice_print_fields(
     }
 
 
+_BUYER_LATIN_CODE_RE = re.compile(r"^[A-Za-z]{1,12}$")
+_BUYER_EMBEDDED_LATIN_RE = re.compile(r"\b([A-Z]{2,12})\b")
+
+
+def _pick_buyer_header_initials_from_text(short: str, title: str, name: str) -> str:
+    """合同买方抬头：优先拉丁字母简称，否则中文简称/抬头/全称。"""
+    for candidate in (short, title, name):
+        if not candidate:
+            continue
+        if _BUYER_LATIN_CODE_RE.fullmatch(candidate):
+            return candidate.upper()
+    for candidate in (short, title, name):
+        upper = candidate.upper()
+        match = _BUYER_EMBEDDED_LATIN_RE.search(upper)
+        if match:
+            return str(match.group(1))
+    return short or title or name or ""
+
+
+def _pick_buyer_header_initials_from_customer(customer: Any) -> str:
+    short = str(getattr(customer, "short_name", None) or "").strip()
+    title = str(getattr(customer, "invoice_title", None) or "").strip()
+    name = str(getattr(customer, "name", None) or "").strip()
+    return _pick_buyer_header_initials_from_text(short, title, name)
+
+
+async def _resolve_contract_buyer_header_initials(
+    tenant_id: int,
+    *,
+    sales_order_id: Optional[int],
+    sales_delivery_id: Optional[int],
+    customer_id: Optional[int],
+    customer_name: Optional[str] = None,
+) -> str:
+    """合同买方抬头（有合同时取合同客户，否则送货单客户）。"""
+    from apps.master_data.models.customer import Customer
+
+    resolved_order_id = int(sales_order_id) if sales_order_id else None
+    if not resolved_order_id and sales_delivery_id:
+        delivery = await SalesDelivery.get_or_none(
+            tenant_id=tenant_id,
+            id=int(sales_delivery_id),
+            deleted_at__isnull=True,
+        )
+        if delivery and getattr(delivery, "sales_order_id", None):
+            resolved_order_id = int(delivery.sales_order_id)
+
+    contract_customer_id: Optional[int] = None
+    if resolved_order_id:
+        order = await SalesOrder.get_or_none(
+            tenant_id=tenant_id,
+            id=resolved_order_id,
+            deleted_at__isnull=True,
+        )
+        if order and getattr(order, "contract_id", None):
+            contract = await SalesContract.get_or_none(
+                tenant_id=tenant_id,
+                id=int(order.contract_id),
+                deleted_at__isnull=True,
+            )
+            if contract:
+                contract_customer_id = int(contract.customer_id)
+        if not customer_id and order and getattr(order, "customer_id", None):
+            customer_id = int(order.customer_id)
+
+    target_id = contract_customer_id or (int(customer_id) if customer_id else None)
+    if not target_id:
+        snap = str(customer_name or "").strip()
+        return _pick_buyer_header_initials_from_text("", "", snap) if snap else ""
+    customer = await Customer.get_or_none(
+        tenant_id=tenant_id,
+        id=target_id,
+        deleted_at__isnull=True,
+    )
+    if not customer:
+        snap = str(customer_name or "").strip()
+        return _pick_buyer_header_initials_from_text("", "", snap) if snap else ""
+    return _pick_buyer_header_initials_from_customer(customer)
+
+
+def _site_date_dot_label(raw: Any) -> str:
+    if raw is None:
+        return ""
+    from datetime import date, datetime as dt
+
+    if isinstance(raw, date) and not isinstance(raw, dt):
+        return raw.strftime("%Y.%m.%d")
+    if isinstance(raw, dt):
+        if raw.tzinfo is not None:
+            from core.utils.timezone_utils import to_site_date
+
+            return to_site_date(raw).strftime("%Y.%m.%d")
+        return raw.strftime("%Y.%m.%d")
+    text = str(raw).strip()
+    if len(text) >= 10 and text[4:5] in "-/":
+        normalized = text[:10].replace("/", "-")
+        parts = normalized.split("-")
+        if len(parts) == 3:
+            return f"{parts[0]}.{parts[1]}.{parts[2]}"
+    return text
+
+
+async def _resolve_delivery_date_label_for_chenao(tenant_id: int, notice: Any) -> str:
+    """送货日期：计划送达、发出、出库、订单交期、创建（站点日历日）。"""
+    planned = getattr(notice, "planned_delivery_date", None)
+    if planned is not None:
+        return _site_date_dot_label(planned)
+    sent = getattr(notice, "sent_at", None)
+    if sent is not None:
+        return _site_date_dot_label(sent)
+    delivery_id = getattr(notice, "sales_delivery_id", None)
+    if delivery_id:
+        sd = await SalesDelivery.get_or_none(
+            tenant_id=tenant_id,
+            id=int(delivery_id),
+            deleted_at__isnull=True,
+        )
+        if sd and getattr(sd, "delivery_time", None):
+            return _site_date_dot_label(sd.delivery_time)
+    order_id = getattr(notice, "sales_order_id", None)
+    if order_id:
+        order = await SalesOrder.get_or_none(
+            tenant_id=tenant_id,
+            id=int(order_id),
+            deleted_at__isnull=True,
+        )
+        if order and getattr(order, "delivery_date", None):
+            return _site_date_dot_label(order.delivery_date)
+    return _site_date_dot_label(getattr(notice, "created_at", None))
+
+
 def _format_sales_contract_terms_for_print(contract_terms: Any) -> str:
     """
     将销售合同条款快照格式化为可打印文本，避免直接渲染出 Python/JSON 结构。
@@ -954,6 +1085,64 @@ class DocumentPrintService:
                 return str(tpl.code)
         return None
 
+    async def _ensure_delivery_notice_chenao_print_fields(
+        self,
+        tenant_id: int,
+        document_data: Dict[str, Any],
+    ) -> None:
+        """宸澳纸质送货单：渲染前补齐收货单位与送货日期（兼容旧进程未热加载的字段）。"""
+        need_unit = not str(document_data.get("receiving_unit") or "").strip()
+        need_date = not str(document_data.get("delivery_date_label") or "").strip()
+        if need_unit:
+            initials = await _resolve_contract_buyer_header_initials(
+                tenant_id,
+                sales_order_id=document_data.get("sales_order_id"),
+                sales_delivery_id=document_data.get("sales_delivery_id"),
+                customer_id=document_data.get("customer_id"),
+                customer_name=document_data.get("customer_name"),
+            )
+            document_data["receiving_unit_initials"] = initials
+            document_data["customer_short_name"] = initials
+            document_data["receiving_unit"] = initials
+        if need_date:
+            from apps.kuaizhizao.models.delivery_notice import DeliveryNotice
+
+            notice_id = int(document_data.get("document_id") or 0)
+            if notice_id > 0:
+                notice = await DeliveryNotice.get_or_none(
+                    tenant_id=tenant_id, id=notice_id, deleted_at__isnull=True
+                )
+                if notice:
+                    document_data["delivery_date_label"] = await _resolve_delivery_date_label_for_chenao(
+                        tenant_id, notice
+                    )
+
+    @classmethod
+    async def _resolve_delivery_notice_print_template_code(cls, tenant_id: int) -> Optional[str]:
+        """租户已安装宸澳送货单模板时优先使用该版式（含 _001 后缀码）。"""
+        from core.models.print_template import PrintTemplate
+        from apps.kuaizhizao.print.delivery_notice_chenao_print import (
+            DELIVERY_NOTICE_CHENAO_PRINT_CODE,
+        )
+
+        base = DELIVERY_NOTICE_CHENAO_PRINT_CODE
+        tpl = await cls._find_print_template(tenant_id, template_code=base)
+        if tpl:
+            return str(tpl.code)
+        prefixed = (
+            await PrintTemplate.filter(
+                tenant_id=tenant_id,
+                code__startswith=f"{base}_",
+                is_active=True,
+                deleted_at__isnull=True,
+            )
+            .order_by("-is_default", "-updated_at")
+            .first()
+        )
+        if prefixed:
+            return str(prefixed.code)
+        return None
+
     async def _finalize_print_payload(
         self,
         *,
@@ -1107,6 +1296,15 @@ class DocumentPrintService:
                 await upgrade_quotation_print_valid_until(tenant_id)
             except Exception as e:
                 logger.warning("报价单打印补有效期失败 tenant={}: {}", tenant_id, e)
+        if document_type == "delivery_notice":
+            try:
+                from apps.kuaizhizao.services.print_template_presets import (
+                    upgrade_delivery_notice_chenao_print_templates,
+                )
+
+                await upgrade_delivery_notice_chenao_print_templates(tenant_id)
+            except Exception as e:
+                logger.warning("宸澳送货单打印模板同步失败 tenant={}: {}", tenant_id, e)
         if (
             document_type == "purchase_receipt"
             and not template_uuid
@@ -1118,6 +1316,14 @@ class DocumentPrintService:
             )
             if resolved:
                 template_code = resolved
+        if (
+            document_type == "delivery_notice"
+            and not template_uuid
+            and not template_code
+        ):
+            resolved_dn = await self._resolve_delivery_notice_print_template_code(tenant_id)
+            if resolved_dn:
+                template_code = resolved_dn
         return await self._render_prepared_document(
             tenant_id=tenant_id,
             document_type=document_type,
@@ -1205,6 +1411,8 @@ class DocumentPrintService:
         if not document_data.get("company_seal"):
             document_data["company_seal"] = await _resolve_company_seal_for_print(tenant_id)
         enrich_print_amount_uppercase_fields(document_data)
+        if document_type == "delivery_notice":
+            await self._ensure_delivery_notice_chenao_print_fields(tenant_id, document_data)
 
         try:
             if template_uuid or template_code:
@@ -3751,7 +3959,7 @@ class DocumentPrintService:
         """格式化送货单数据"""
         from apps.kuaizhizao.models.delivery_notice_item import DeliveryNoticeItem
         fmt = await self._resolve_print_numeric_formatters(notice.tenant_id)
-        fmt_price, fmt_amount = fmt["fmt_price"], fmt["fmt_amount"]
+        fmt_qty, fmt_price, fmt_amount = fmt["fmt_qty"], fmt["fmt_price"], fmt["fmt_amount"]
         items = await DeliveryNoticeItem.filter(tenant_id=notice.tenant_id, notice_id=notice.id).all()
         items_data = [
             {
@@ -3759,16 +3967,35 @@ class DocumentPrintService:
                 "material_name": i.material_name,
                 "material_spec": i.material_spec,
                 "material_unit": i.material_unit,
-                "notice_quantity": str(i.notice_quantity),
+                "notice_quantity": fmt_qty(i.notice_quantity),
                 "unit_price": fmt_price(i.unit_price),
                 "total_amount": fmt_amount(i.total_amount),
                 "notes": i.notes,
             }
             for i in items
         ]
+        receiving_unit_initials = await _resolve_contract_buyer_header_initials(
+            notice.tenant_id,
+            sales_order_id=getattr(notice, "sales_order_id", None),
+            sales_delivery_id=getattr(notice, "sales_delivery_id", None),
+            customer_id=getattr(notice, "customer_id", None),
+            customer_name=getattr(notice, "customer_name", None),
+        )
+        delivery_date_label = await _resolve_delivery_date_label_for_chenao(notice.tenant_id, notice)
+        customer_short_name = receiving_unit_initials
+        receiving_unit = receiving_unit_initials
         return {
             "document_type": "delivery_notice",
+            "document_id": notice.id,
             "code": notice.notice_code,
+            "customer_id": notice.customer_id,
+            "sales_order_id": notice.sales_order_id,
+            "sales_delivery_id": notice.sales_delivery_id,
+            "receiving_unit_initials": receiving_unit_initials,
+            "receiving_unit": receiving_unit,
+            "customer_short_name": customer_short_name,
+            "delivery_unit_name": "宸澳电气",
+            "delivery_date_label": delivery_date_label,
             "sales_delivery_code": notice.sales_delivery_code,
             "sales_order_code": notice.sales_order_code,
             "customer_name": notice.customer_name,
