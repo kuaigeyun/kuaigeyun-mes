@@ -6918,6 +6918,9 @@ export default {
     '采购申请下推采购订单带出规格',
   'pages.dashboard.updateLog.entries.purchase-requisition-push-po-material-spec-r01.description':
     '采购申请行未落库规格时，下推规划会从物料主数据补全规格与型号再生成采购订单草稿；取单开口行展示规格与下推结果一致。',
+  'pages.dashboard.updateLog.entries.delivery-notice-chenao-print-r03.title': '宸澳送货单增加内部识别码二维码',
+  'pages.dashboard.updateLog.entries.delivery-notice-chenao-print-r03.description':
+    '送货单（宸澳）打印模板右上角增加单据二维码，纸面标注内部识别码，厂内扫码可打开对应送货单详情。',
   'pages.dashboard.updateLog.entries.delivery-notice-chenao-print-r02.title': '送货单宸澳打印版式修正',
   'pages.dashboard.updateLog.entries.delivery-notice-chenao-print-r02.description':
     '宸澳送货单打印去掉重复默认模板、标题相对页面居中不受左上角 LOGO 影响；收货单位在无简称时回退客户全称或送货单客户名称快照；数量按打印格式去多余小数。',

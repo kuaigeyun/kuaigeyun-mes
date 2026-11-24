@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from apps.kuaizhizao.print.document_qrcode import DOCUMENT_PRINT_QRCODE_SIZE
+
 DELIVERY_NOTICE_CHENAO_PRINT_CODE = "DELIVERY_NOTICE_PRINT_CHENAO"
 DELIVERY_NOTICE_CHENAO_PRINT_NAME = "送货单（宸澳）"
-CHENAO_DELIVERY_NOTICE_LAYOUT_VERSION = "chenao_delivery_notice_v5"
+CHENAO_DELIVERY_NOTICE_LAYOUT_VERSION = "chenao_delivery_notice_v8"
 
 DELIVERY_NOTICE_CHENAO_PRINT_HTML = """<!DOCTYPE html>
 <html lang="zh-CN">
@@ -50,6 +52,26 @@ DELIVERY_NOTICE_CHENAO_PRINT_HTML = """<!DOCTYPE html>
     letter-spacing: 12px;
     pointer-events: none;
     z-index: 0;
+  }
+  .dn-qr {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 88px;
+    text-align: center;
+    z-index: 1;
+  }
+  .dn-qr img {
+    width: 72px;
+    height: 72px;
+    display: block;
+    margin: 0 auto;
+  }
+  .dn-qr-hint {
+    font-size: 8pt;
+    line-height: 1.2;
+    margin-top: 2px;
+    color: #333;
   }
   .dn-receive {
     margin: 4px 0 8px;
@@ -99,6 +121,12 @@ DELIVERY_NOTICE_CHENAO_PRINT_HTML = """<!DOCTYPE html>
       {% endif %}
     </div>
     <h1 class="dn-title">送货单</h1>
+    {% if document_qrcode %}
+    <div class="dn-qr">
+      <img src="{{ document_qrcode | qrcode(size=""" + str(DOCUMENT_PRINT_QRCODE_SIZE) + """) }}" alt="内部识别码" />
+      <div class="dn-qr-hint">内部识别码</div>
+    </div>
+    {% endif %}
   </div>
   <div class="dn-receive">收货单位：{{ receiving_unit or receiving_unit_initials or customer_short_name }}</div>
   <table class="dn-grid">
@@ -144,7 +172,7 @@ def delivery_notice_chenao_print_preset() -> dict:
         "name": DELIVERY_NOTICE_CHENAO_PRINT_NAME,
         "code": DELIVERY_NOTICE_CHENAO_PRINT_CODE,
         "type": "html",
-        "description": "宸澳纸质送货单：左上角公司 LOGO，收货单位取合同买方简称，明细仅规格型号/单位/数量",
+        "description": "宸澳纸质送货单：左上角 LOGO、右上角内部扫码二维码、收货单位拼音首字母、明细仅规格型号/单位/数量",
         "content": DELIVERY_NOTICE_CHENAO_PRINT_HTML,
         "config": {
             "document_type": "delivery_notice",

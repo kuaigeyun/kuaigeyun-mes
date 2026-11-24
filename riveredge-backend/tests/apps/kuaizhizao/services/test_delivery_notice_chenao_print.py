@@ -2,6 +2,10 @@
 
 import pytest
 
+from apps.kuaizhizao.print.delivery_notice_chenao_print import (
+    DELIVERY_NOTICE_CHENAO_PRINT_HTML,
+)
+from apps.kuaizhizao.print.document_qrcode import DOCUMENT_PRINT_QRCODE_SIZE
 from apps.kuaizhizao.services.print_service import (
     _pick_buyer_header_initials_from_customer,
     _resolve_contract_buyer_header_initials,
@@ -19,6 +23,12 @@ def test_site_date_dot_label_from_date():
     from datetime import date
 
     assert _site_date_dot_label(date(2026, 11, 2)) == "2026.11.02"
+
+
+def test_chenao_template_has_internal_qrcode():
+    assert "document_qrcode" in DELIVERY_NOTICE_CHENAO_PRINT_HTML
+    assert f"| qrcode(size={DOCUMENT_PRINT_QRCODE_SIZE})" in DELIVERY_NOTICE_CHENAO_PRINT_HTML
+    assert "内部识别码" in DELIVERY_NOTICE_CHENAO_PRINT_HTML
 
 
 def test_pick_buyer_latin_short_name():

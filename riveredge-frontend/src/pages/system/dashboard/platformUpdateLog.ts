@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'delivery-notice-chenao-print-r03',
+    date: '2026-11-24',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.delivery-notice-chenao-print-r03.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.delivery-notice-chenao-print-r03.description',
+  },
+  {
     id: 'delivery-notice-chenao-print-r02',
     date: '2026-11-24',
     type: 'fix',
