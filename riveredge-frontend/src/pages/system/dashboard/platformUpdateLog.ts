@@ -44,6 +44,30 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'mobile-approval-detail-status-badge-r01',
+    date: '2026-11-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-approval-detail-status-badge-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-approval-detail-status-badge-r01.description',
+  },
+  {
+    id: 'purchase-order-change-pull-line-materials-r01',
+    date: '2026-11-24',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-change-pull-line-materials-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-change-pull-line-materials-r01.description',
+  },
+  {
+    id: 'purchase-order-change-impact-preview-empty-r01',
+    date: '2026-11-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-change-impact-preview-empty-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-change-impact-preview-empty-r01.description',
+  },
+  {
     id: 'warehouse-outbound-picking-unit-readonly-r01',
     date: '2026-11-23',
     type: 'fix',

@@ -116,6 +116,7 @@ import {
   resolveKuaizhizaoDocumentAction,
 } from '../../../constants/documentActionRegistry';
 import { formatAmount, formatDateTime, formatNumber } from '../../../../../utils/format';
+import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { extractProTableSort } from '../../../../../utils/tableQueryKey';
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
@@ -637,14 +638,16 @@ const SalesOrderChangesPage: React.FC = () => {
 
   const runSubmitWithPreview = async (id: number) => {
     setPendingSubmitId(id);
+    setImpactData(null);
     setImpactLoading(true);
     setImpactOpen(true);
     try {
       const impact = await previewSalesOrderChangeImpact(id);
       setImpactData(impact);
-    } catch (e: any) {
-      message.error(e?.message ?? t('app.kuaizhizao.salesOrderChange.impactPreviewFailed'));
+    } catch (e: unknown) {
+      message.error(getApiErrorMessage(e, t('app.kuaizhizao.salesOrderChange.impactPreviewFailed')));
       setImpactOpen(false);
+      setPendingSubmitId(null);
     } finally {
       setImpactLoading(false);
     }

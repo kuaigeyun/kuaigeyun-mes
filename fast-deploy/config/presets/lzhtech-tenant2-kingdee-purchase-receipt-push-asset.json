@@ -1,0 +1,18 @@
+{
+  "schema": "kingdee_purchase_receipt_push_asset",
+  "description": "无锡连枝横 erp.lzh-tech.com 租户2 金蝶苍穹实测（2026-11-24 CGSD202611230011 → CGRK-261124-000074）",
+  "tenant_id": 2,
+  "kingdee_purchase_receipt_push_asset": {
+    "enabled": true,
+    "billtype_number": "im_PurInBill_Asset_BT_S",
+    "biztype_number": "111",
+    "invscheme_number": "115",
+    "linetype_number": "040",
+    "invstatus_number": "110",
+    "invtype_number": "110"
+  },
+  "notes": [
+    "库存事务界面可为 115，业务类型须为 111（勿把 115 当 biztype）",
+    "勿将 invscheme 设为 111；仅适用于连枝横 lzhtech 账套"
+  ]
+}

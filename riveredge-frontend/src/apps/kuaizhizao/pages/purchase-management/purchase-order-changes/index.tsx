@@ -65,7 +65,7 @@ import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
-import { isPendingReviewStatus } from '../../../constants/documentStatus';
+import { isDraftStatus, isPendingReviewStatus, isRejectedStatus } from '../../../constants/documentStatus';
 import {
   applyPurchaseOrderChange,
   approvePurchaseOrderChange,
@@ -167,6 +167,7 @@ const PurchaseOrderChangesPage: React.FC = () => {
     entityType: 'purchase_order_change',
     entityLabel: t('app.kuaizhizao.purchaseOrderChange.entityName'),
     commit: submitPurchaseOrderChange,
+    submitReview: submitPurchaseOrderChangeForReview,
   });
   const formPageInitKeyRef = useRef<string | null>(null);
   const [formPageLoading, setFormPageLoading] = useState(false);
@@ -326,16 +327,21 @@ const PurchaseOrderChangesPage: React.FC = () => {
     }
     const shouldCommit = commitAfterSaveRef.current;
     commitAfterSaveRef.current = false;
-    await updatePurchaseOrderChange(editingId, payload);
-    reloadTable();
-    if (shouldCommit) {
+    try {
+      await updatePurchaseOrderChange(editingId, payload);
+      reloadTable();
+      if (shouldCommit) {
+        setFormSaving(false);
+        await runSubmitWithPreview(editingId);
+        return;
+      }
+      message.success(t('common.updateSuccess'));
+      leavePurchaseOrderChangeFormPage();
+    } catch (error: unknown) {
+      message.error(getApiErrorMessage(error, t('common.operationFailed')));
+    } finally {
       setFormSaving(false);
-      await runSubmitWithPreview(editingId);
-      return;
     }
-    message.success(t('common.updateSuccess'));
-    setFormSaving(false);
-    leavePurchaseOrderChangeFormPage();
   };
 
   const createChangeFromPurchaseOrder = useCallback(
@@ -383,7 +389,7 @@ const PurchaseOrderChangesPage: React.FC = () => {
           keyword: keyword.trim() || undefined,
           pullable_only: isPullableScope(scope),
           pull_target: 'purchase_order_change',
-          include_items: false,
+          include_items: true,
           view: 'options',
         });
         const rows = (result.data || []).filter(
@@ -421,6 +427,11 @@ const PurchaseOrderChangesPage: React.FC = () => {
         dataIndex: 'supplier_name',
         ellipsis: true,
         render: (value: string) => value || '-',
+      },
+      {
+        title: t('app.kuaizhizao.common.colLineMaterials'),
+        ...DOCUMENT_LINE_MATERIALS_COLUMN_WIDTH_FLAGS,
+        render: (_, record) => renderDocumentLineMaterialsPreview(record.items, t),
       },
       {
         title: t('components.uniPullQuery.documentDateColumn'),
@@ -501,13 +512,17 @@ const PurchaseOrderChangesPage: React.FC = () => {
 
   const runSubmitWithPreview = async (id: number) => {
     setPendingSubmitId(id);
+    setImpactData(null);
     setImpactLoading(true);
     setImpactOpen(true);
     try {
       setImpactData(await previewPurchaseOrderChangeImpact(id));
-    } catch (e: any) {
-      message.error(e?.message ?? t('app.kuaizhizao.purchaseOrderChange.impactPreviewFailed'));
+    } catch (e: unknown) {
+      message.error(
+        getApiErrorMessage(e, t('app.kuaizhizao.purchaseOrderChange.impactPreviewFailed')),
+      );
       setImpactOpen(false);
+      setPendingSubmitId(null);
     } finally {
       setImpactLoading(false);
     }
@@ -1031,9 +1046,8 @@ const PurchaseOrderChangesPage: React.FC = () => {
     reloadTable();
   }, [message, t]);
 
-  const purchaseOrderChangeCanCommit = ['', 'DRAFT', '草稿', 'draft', 'REJECTED', '已驳回', 'rejected'].includes(
-    String(editingStatus || '').trim(),
-  );
+  const purchaseOrderChangeCanCommit =
+    isDraftStatus(editingStatus ?? undefined) || isRejectedStatus(editingStatus ?? undefined);
 
   async function handleCopySelectedPurchaseOrderChange() {
     const row = selectedChangeForToolbar;

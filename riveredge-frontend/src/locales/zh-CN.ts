@@ -6918,6 +6918,18 @@ export default {
     '采购申请下推采购订单带出规格',
   'pages.dashboard.updateLog.entries.purchase-requisition-push-po-material-spec-r01.description':
     '采购申请行未落库规格时，下推规划会从物料主数据补全规格与型号再生成采购订单草稿；取单开口行展示规格与下推结果一致。',
+  'pages.dashboard.updateLog.entries.mobile-approval-detail-status-badge-r01.title':
+    '移动审批详情状态角标修正',
+  'pages.dashboard.updateLog.entries.mobile-approval-detail-status-badge-r01.description':
+    '审批详情抬头不再展示业务单「草稿」，改为展示审批实例状态（审批中/已通过/已驳回），与当前节点和同意驳回操作一致。',
+  'pages.dashboard.updateLog.entries.purchase-order-change-pull-line-materials-r01.title':
+    '采购变更取单展示订单物料',
+  'pages.dashboard.updateLog.entries.purchase-order-change-pull-line-materials-r01.description':
+    '从采购订单创建采购变更单时，取单列表增加明细物料列（前两条品名与 hover 全部行），便于选对源订单。',
+  'pages.dashboard.updateLog.entries.purchase-order-change-impact-preview-empty-r01.title':
+    '采购变更影响预览空窗修复',
+  'pages.dashboard.updateLog.entries.purchase-order-change-impact-preview-empty-r01.description':
+    '保存并审核时，原采购订单无下游收货通知或入库单也会提示「未检测到受影响下游」；加载中显示转圈，保存失败不再误开空弹窗。',
   'pages.dashboard.updateLog.entries.purchase-order-change-line-material-spec-r01.title':
     '采购变更单明细增加规格列',
   'pages.dashboard.updateLog.entries.purchase-order-change-line-material-spec-r01.description':
@@ -14499,6 +14511,8 @@ export default {
   'app.kuaizhizao.orderChange.affectedReceiptNotices': '受影响收货通知',
   'app.kuaizhizao.orderChange.affectedInbounds': '受影响入库单',
   'app.kuaizhizao.orderChange.noImpactData': '暂无影响数据',
+  'app.kuaizhizao.orderChange.noDownstreamImpact':
+    '未检测到受影响的下游单据（如收货通知、采购入库等），可确认后继续提交变更单。',
   'app.kuaizhizao.orderChange.confirmSubmit': '确认提交',
   'app.kuaizhizao.orderChange.purchaseOrderLabel': '采购订单',
   'app.kuaizhizao.orderChange.loadSalesOrdersFailed': '加载销售订单失败',
