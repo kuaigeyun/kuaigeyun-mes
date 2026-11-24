@@ -2637,7 +2637,9 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         operator_id: int,
     ) -> PurchaseOrderResponse:
         """撤销审核：一律回到草稿，须重新提交再审。"""
-        from apps.kuaizhizao.services.document_action_policy.enricher import purchase_order_has_downstream
+        from apps.kuaizhizao.services.document_action_policy.enricher import (
+            purchase_order_has_revoke_blocking_downstream,
+        )
         from core.services.approval.audit_transition import (
             resolve_revoke_to_draft_landing_phase,
         )
@@ -2650,11 +2652,14 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         if not order:
             raise NotFoundError(f"采购订单不存在: {order_id}")
 
-        has_downstream = await purchase_order_has_downstream(tenant_id, order_id)
+        revoke_block_downstream = await purchase_order_has_revoke_blocking_downstream(
+            tenant_id, order_id
+        )
         assert_purchase_order_capability(
             order,
             "revoke_approval",
-            has_downstream=has_downstream,
+            has_downstream=revoke_block_downstream,
+            has_revoke_blocking_downstream=revoke_block_downstream,
         )
 
         audit_required = await BusinessConfigService().check_audit_required(

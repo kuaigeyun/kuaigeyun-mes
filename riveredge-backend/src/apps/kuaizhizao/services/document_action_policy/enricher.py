@@ -1338,7 +1338,12 @@ async def _purchase_order_pending_change_by_ids(tenant_id: int, order_ids: List[
     return result
 
 
-async def _purchase_order_downstream_by_ids(tenant_id: int, order_ids: List[int]) -> dict[int, bool]:
+async def _purchase_order_downstream_by_ids(
+    tenant_id: int,
+    order_ids: List[int],
+    *,
+    for_revoke: bool = False,
+) -> dict[int, bool]:
     from apps.kuaizhizao.models.purchase_order import PurchaseOrderItem
     from apps.kuaizhizao.models.purchase_order_change_order import PurchaseOrderChangeOrder
     from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
@@ -1381,11 +1386,18 @@ async def _purchase_order_downstream_by_ids(tenant_id: int, order_ids: List[int]
     for oid in return_ids:
         _mark(int(oid))
 
-    change_ids = await PurchaseOrderChangeOrder.filter(
+    change_q = PurchaseOrderChangeOrder.filter(
         tenant_id=tenant_id,
         source_order_id__in=order_ids,
         deleted_at__isnull=True,
-    ).values_list("source_order_id", flat=True)
+    )
+    if for_revoke:
+        from apps.kuaizhizao.constants import DocumentStatus
+
+        change_q = change_q.exclude(
+            status__in=[DocumentStatus.DRAFT.value, DocumentStatus.REJECTED.value]
+        )
+    change_ids = await change_q.values_list("source_order_id", flat=True)
     for oid in change_ids:
         _mark(int(oid))
 
@@ -1394,6 +1406,13 @@ async def _purchase_order_downstream_by_ids(tenant_id: int, order_ids: List[int]
 
 async def purchase_order_has_downstream(tenant_id: int, order_id: int) -> bool:
     downstream_map = await _purchase_order_downstream_by_ids(tenant_id, [order_id])
+    return downstream_map.get(order_id, False)
+
+
+async def purchase_order_has_revoke_blocking_downstream(tenant_id: int, order_id: int) -> bool:
+    downstream_map = await _purchase_order_downstream_by_ids(
+        tenant_id, [order_id], for_revoke=True
+    )
     return downstream_map.get(order_id, False)
 
 
@@ -1410,6 +1429,7 @@ def enrich_purchase_order_capabilities_on_response(
     has_invoice: bool = False,
     has_receipt_notice: bool = False,
     has_downstream: bool = False,
+    has_revoke_blocking_downstream: Optional[bool] = None,
     has_pending_change: bool = False,
     has_returnable: bool = False,
     has_prepayment_payment: bool = False,
@@ -1428,6 +1448,7 @@ def enrich_purchase_order_capabilities_on_response(
         has_invoice=has_invoice,
         has_receipt_notice=has_receipt_notice,
         has_downstream=has_downstream,
+        has_revoke_blocking_downstream=has_revoke_blocking_downstream,
         has_pending_change=has_pending_change,
         has_returnable=has_returnable,
         has_prepayment_payment=has_prepayment_payment,
@@ -1464,6 +1485,7 @@ async def enrich_purchase_order_detail_capabilities(
         has_received_map,
         has_invoice_map,
         has_downstream,
+        revoke_block_downstream,
         pending_change_map,
         returnable_map,
         prepay_map,
@@ -1479,6 +1501,7 @@ async def enrich_purchase_order_detail_capabilities(
         _purchase_order_received_by_ids(tenant_id, [order_id]),
         _purchase_order_invoice_by_ids(tenant_id, [order_id]),
         purchase_order_has_downstream(tenant_id, order_id),
+        purchase_order_has_revoke_blocking_downstream(tenant_id, order_id),
         _purchase_order_pending_change_by_ids(tenant_id, [order_id]),
         _purchase_order_returnable_by_ids(tenant_id, [order_id]),
         _order_prepayment_linked_by_ids(
@@ -1505,6 +1528,7 @@ async def enrich_purchase_order_detail_capabilities(
         has_received=has_received_map.get(order_id, False),
         has_invoice=has_invoice_map.get(order_id, False),
         has_downstream=has_downstream,
+        has_revoke_blocking_downstream=revoke_block_downstream,
         has_pending_change=pending_change_map.get(order_id, False),
         has_returnable=returnable_map.get(order_id, False),
         has_prepayment_payment=prepay_map.get(order_id, False),
@@ -1536,6 +1560,7 @@ async def enrich_purchase_order_list_capabilities(
         received_map,
         invoice_map,
         downstream_map,
+        revoke_block_map,
         pending_change_map,
         returnable_map,
         prepay_map,
@@ -1550,6 +1575,7 @@ async def enrich_purchase_order_list_capabilities(
         _purchase_order_received_by_ids(tenant_id, order_ids),
         _purchase_order_invoice_by_ids(tenant_id, order_ids),
         _purchase_order_downstream_by_ids(tenant_id, order_ids),
+        _purchase_order_downstream_by_ids(tenant_id, order_ids, for_revoke=True),
         _purchase_order_pending_change_by_ids(tenant_id, order_ids),
         _purchase_order_returnable_by_ids(tenant_id, order_ids),
         _order_prepayment_linked_by_ids(
@@ -1579,6 +1605,7 @@ async def enrich_purchase_order_list_capabilities(
             has_received=received_map.get(oid, False),
             has_invoice=invoice_map.get(oid, False),
             has_downstream=downstream_map.get(oid, False),
+            has_revoke_blocking_downstream=revoke_block_map.get(oid, False),
             has_pending_change=pending_change_map.get(oid, False),
             has_returnable=returnable_map.get(oid, False),
             has_prepayment_payment=prepay_map.get(oid, False),

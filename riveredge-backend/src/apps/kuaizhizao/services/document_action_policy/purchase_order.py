@@ -152,6 +152,7 @@ def derive_purchase_order_capabilities(
     has_invoice: bool = False,
     has_receipt_notice: bool = False,
     has_downstream: bool = False,
+    has_revoke_blocking_downstream: Optional[bool] = None,
     has_pending_change: bool = False,
     has_returnable: bool = False,
     has_prepayment_payment: bool = False,
@@ -327,10 +328,15 @@ def derive_purchase_order_capabilities(
         create_change_reason = None
     create_change_cap = _cap(create_change_allowed, create_change_reason)
 
+    revoke_block_downstream = (
+        has_revoke_blocking_downstream
+        if has_revoke_blocking_downstream is not None
+        else has_downstream
+    )
     revoke_allowed = False
     revoke_reason = "purchase_order.revoke_approval.not_allowed"
     if _is_audited_status(status) or _is_rejected_status(status):
-        if has_downstream:
+        if revoke_block_downstream:
             revoke_reason = "purchase_order.revoke_approval.has_downstream"
         else:
             revoke_allowed = True
@@ -370,6 +376,7 @@ def assert_purchase_order_capability(
     has_invoice: bool = False,
     has_receipt_notice: bool = False,
     has_downstream: bool = False,
+    has_revoke_blocking_downstream: Optional[bool] = None,
     has_pending_change: bool = False,
     has_returnable: bool = False,
     has_prepayment_payment: bool = False,
@@ -389,6 +396,7 @@ def assert_purchase_order_capability(
         has_invoice=has_invoice,
         has_receipt_notice=has_receipt_notice,
         has_downstream=has_downstream,
+        has_revoke_blocking_downstream=has_revoke_blocking_downstream,
         has_pending_change=has_pending_change,
         has_returnable=has_returnable,
         has_prepayment_payment=has_prepayment_payment,
