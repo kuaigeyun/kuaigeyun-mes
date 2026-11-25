@@ -44,6 +44,15 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'connector-nas-webdav-default-config-py-bool-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.connector-nas-webdav-default-config-py-bool-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.connector-nas-webdav-default-config-py-bool-r01.description',
+  },
+  {
     id: 'sales-delivery-silent-push-action-apis-gate-r01',
     date: '2026-11-25',
     type: 'fix',

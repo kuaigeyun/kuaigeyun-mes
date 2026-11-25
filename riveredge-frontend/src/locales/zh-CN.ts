@@ -5104,6 +5104,10 @@ export default {
     '取消送审弹窗不再计为批量失败',
   'pages.dashboard.updateLog.entries.submit-review-cancel-toast-r01.description':
     '列表批量提交审核时关闭选人或审批部门弹窗，提示为「已取消提交审核」，不再出现成功 0 条失败 1 条。',
+  'pages.dashboard.updateLog.entries.connector-nas-webdav-default-config-py-bool-r01.title':
+    '修复更新后后端无法启动',
+  'pages.dashboard.updateLog.entries.connector-nas-webdav-default-config-py-bool-r01.description':
+    '应用连接 NAS WebDAV 默认配置误写 JavaScript 风格布尔值导致导入失败；已改为 Python 布尔值，服务可正常拉起。',
   'pages.dashboard.updateLog.entries.work-order-mrp-push-preview-selection-r01.title':
     '修复工单页从需求计算下推工单无法确认',
   'pages.dashboard.updateLog.entries.work-order-mrp-push-preview-selection-r01.description':
