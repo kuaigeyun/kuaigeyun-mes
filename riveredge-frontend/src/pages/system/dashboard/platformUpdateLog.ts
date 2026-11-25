@@ -44,6 +44,13 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'invoice-settlement-mode-migrate-r01',
+    date: '2026-11-26',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.invoice-settlement-mode-migrate-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.invoice-settlement-mode-migrate-r01.description',
+  },
+  {
     id: 'config-center-invoice-settlement-mode-visible-r01',
     date: '2026-11-26',
     type: 'fix',

@@ -45503,6 +45503,10 @@ export default {
     'Office 高级预览可选装 LibreOffice',
   'pages.dashboard.updateLog.entries.file-preview-libreoffice-advanced-r01.description':
     '部署向导选装依赖新增 LibreOffice：安装后 Word/PPT 由服务端转 PDF 高级预览；未安装时继续简易预览（react-doc-viewer）。开关 OPT_LIBREOFFICE。Excel 走 Univer Sheet，不转 PDF。',
+  'pages.dashboard.updateLog.entries.invoice-settlement-mode-migrate-r01.title':
+    '发票开立粒度可迁移历史单据后切换',
+  'pages.dashboard.updateLog.entries.invoice-settlement-mode-migrate-r01.description':
+    '配置中心切换汇总/明细发票时，若存在另一种粒度在库单据，可确认一次同步迁移采购收票与销售开票并调整行占用，再保存参数。需重启后端并更新 Web 端。',
   'pages.dashboard.updateLog.entries.config-center-invoice-settlement-mode-visible-r01.title':
     '配置中心可见发票开立粒度',
   'pages.dashboard.updateLog.entries.config-center-invoice-settlement-mode-visible-r01.description':
