@@ -5154,6 +5154,10 @@ export default {
     '列表列展示可隐藏固定区状态列',
   'pages.dashboard.updateLog.entries.unitable-column-setting-unlock-r01.description':
     'UniTable 列设置面板中，除操作列外左/右固定列（主从叠列、审核/执行/付款状态等）可取消勾选隐藏；仍锁定固定在左/右侧与顺序，避免表头错位。',
+  'pages.dashboard.updateLog.entries.sales-delivery-silent-push-action-apis-gate-r01.title':
+    '修复确认出库误推金蝶多接口导致撤回',
+  'pages.dashboard.updateLog.entries.sales-delivery-silent-push-action-apis-gate-r01.description':
+    '销售出库确认出库无感外推只触发「确认」绑定行，不再连带触发更新/撤回/删除行；避免首推成功后补审报「必须为已提交才能审核」并撤回本地出库。',
   'pages.dashboard.updateLog.entries.nas-webdav-upload-error-surface-r01.title':
     '修复上传到 NAS 失败时无明确原因',
   'pages.dashboard.updateLog.entries.nas-webdav-upload-error-surface-r01.description':
