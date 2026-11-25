@@ -44,6 +44,46 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-order-department-required-r01',
+    date: '2026-11-25',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-department-required-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-department-required-r01.description',
+  },
+  {
+    id: 'purchase-receipt-po-pay-mode-inherit-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-po-pay-mode-inherit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-po-pay-mode-inherit-r01.description',
+  },
+  {
+    id: 'purchase-recent-price-tax-inclusive-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-recent-price-tax-inclusive-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-recent-price-tax-inclusive-r01.description',
+  },
+  {
+    id: 'purchase-order-supplier-pick-spec-preserve-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-supplier-pick-spec-preserve-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-supplier-pick-spec-preserve-r01.description',
+  },
+  {
+    id: 'document-line-material-spec-master-only-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.document-line-material-spec-master-only-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-line-material-spec-master-only-r01.description',
+  },
+  {
     id: 'kingdee-im-push-unit-no-kg-004-r01',
     date: '2026-11-25',
     type: 'fix',

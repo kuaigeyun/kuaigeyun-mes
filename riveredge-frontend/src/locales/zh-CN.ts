@@ -5158,6 +5158,26 @@ export default {
     '列表列展示可隐藏固定区状态列',
   'pages.dashboard.updateLog.entries.unitable-column-setting-unlock-r01.description':
     'UniTable 列设置面板中，除操作列外左/右固定列（主从叠列、审核/执行/付款状态等）可取消勾选隐藏；仍锁定固定在左/右侧与顺序，避免表头错位。',
+  'pages.dashboard.updateLog.entries.purchase-order-department-required-r01.title':
+    '采购订单部门必填',
+  'pages.dashboard.updateLog.entries.purchase-order-department-required-r01.description':
+    '新建与保存采购订单须选择部门；保存草稿、提交与后端创建更新均校验，避免无部门单据进入流程。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pay-mode-inherit-r01.title':
+    '采购入库继承订单付款方式',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pay-mode-inherit-r01.description':
+    '从采购订单下推或关联订单新建入库单时，付款方式与员工垫付领款人按订单头带入；关联订单时重选供应商不再用客商默认付款方式覆盖订单值。',
+  'pages.dashboard.updateLog.entries.purchase-recent-price-tax-inclusive-r01.title':
+    '采购最近价按含税录入正确换算',
+  'pages.dashboard.updateLog.entries.purchase-recent-price-tax-inclusive-r01.description':
+    '选供应商取历史成交价时，会按原采购订单含税/不含税方式剥成未税价再按当前表单含税方式乘回；含税单不再把未税价误填进含税单价。',
+  'pages.dashboard.updateLog.entries.purchase-order-supplier-pick-spec-preserve-r01.title':
+    '采购订单选供应商不再清空规格型号',
+  'pages.dashboard.updateLog.entries.purchase-order-supplier-pick-spec-preserve-r01.description':
+    '采购申请下推或选料带入的规格、型号在表头选择供应商按价本重价时会被保留，仅更新单价、税率与供应商料号品名。',
+  'pages.dashboard.updateLog.entries.document-line-material-spec-master-only-r01.title':
+    '单据明细规格禁止手改以主数据为准',
+  'pages.dashboard.updateLog.entries.document-line-material-spec-master-only-r01.description':
+    '采购、销售、仓储等单据保存时规格与型号一律覆盖为物料主数据；Excel 导入不再用规格列覆盖编码对应主数据。明细表规格列仍为只读，换物料即刷新。需重启后端后保存生效。',
   'pages.dashboard.updateLog.entries.kingdee-im-push-unit-no-kg-004-r01.title':
     '金蝶外推库存单位不再把 kg 改成 004',
   'pages.dashboard.updateLog.entries.kingdee-im-push-unit-no-kg-004-r01.description':
@@ -17633,6 +17653,7 @@ export default {
   'app.kuaizhizao.purchaseOrder.form.requiredDateRequired': '请选择要求到货日期',
   'app.kuaizhizao.purchaseOrder.form.supplier': '供应商',
   'app.kuaizhizao.purchaseOrder.form.supplierRequired': '请选择供应商',
+  'app.kuaizhizao.purchaseOrder.form.departmentRequired': '请选择部门',
   'app.kuaizhizao.purchaseOrder.form.contact': '联系人',
   'app.kuaizhizao.purchaseOrder.form.contactPlaceholder': '请输入联系人',
   'app.kuaizhizao.purchaseOrder.form.phone': '联系电话',

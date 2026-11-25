@@ -84,6 +84,7 @@ import {
   resolveDocumentLineMaterialSpec,
   getOutstandingPoItems,
   normalizePurchaseOrderDetail,
+  resolvePurchaseOrderPaymentForReceipt,
   resolvePurchaseReceiptLineWarehouse,
 } from './inboundPoReceiptEntryUtils';
 import { resolvePrimaryDefaultWarehouseFromMaterial } from '../../../../master-data/utils/materialDefaultWarehouse';
@@ -797,16 +798,14 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
         ['items', index, 'serial_managed'],
         isMaterialSerialEntryEnabled(trackingFlags, serialManaged),
       );
-      const lineSpec = String(formRef.current.getFieldValue(['items', index, 'material_spec']) ?? '').trim();
-      if (!lineSpec) {
-        const spec = String(material.specification ?? '').trim();
-        if (spec) formRef.current.setFieldValue(['items', index, 'material_spec'], spec);
-      }
-      const lineModel = String(formRef.current.getFieldValue(['items', index, 'material_model']) ?? '').trim();
-      if (!lineModel) {
-        const model = String(material.model ?? '').trim();
-        if (model) formRef.current.setFieldValue(['items', index, 'material_model'], model);
-      }
+      formRef.current.setFieldValue(
+        ['items', index, 'material_spec'],
+        String(material.specification ?? '').trim() || undefined,
+      );
+      formRef.current.setFieldValue(
+        ['items', index, 'material_model'],
+        String(material.model ?? '').trim() || undefined,
+      );
       const existingWh = Number(formRef.current.getFieldValue(['items', index, 'warehouse_id']));
       if (!(existingWh > 0)) {
         let matForWh: Material | undefined = material;
@@ -998,7 +997,10 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
             (poCodeLabel
               ? t('app.kuaizhizao.warehouseInbound.poCompose.defaultNotes', { code: poCodeLabel })
               : '');
-          const poPayMode = normalizeReceiptPayModeForForm(primary.payment_method_code);
+          const poPayment = resolvePurchaseOrderPaymentForReceipt(primary);
+          const poPayMode = normalizeReceiptPayModeForForm(
+            poPayment.pay_mode ?? primary.payment_method_code,
+          );
           const poPayableRecognition = String(
             primary.payable_recognition ??
               (primary as { payableRecognition?: string }).payableRecognition ??
@@ -1043,8 +1045,10 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
             receipt_time: poCompose.receiptTimeIso ? dayjs(poCompose.receiptTimeIso) : dayjs(),
             delivery_note: poCompose.deliveryNote ?? '',
             pay_mode: poPayMode,
-            advance_payee_id: (primary as { advance_payee_id?: number }).advance_payee_id ?? undefined,
-            advance_payee_name: (primary as { advance_payee_name?: string }).advance_payee_name ?? undefined,
+            payment_wire_percent: poPayment.payment_wire_percent,
+            payment_acceptance_percent: poPayment.payment_acceptance_percent,
+            advance_payee_id: poPayment.advance_payee_id,
+            advance_payee_name: poPayment.advance_payee_name,
             price_type: purchaseReceiptFormPriceType(headerTaxPct),
             currency: String(primary.currency ?? 'CNY').trim() || 'CNY',
             notes: notesText,
@@ -1198,7 +1202,18 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
             )
           : [{ ...defaultLineItem }];
         const receiptTimeRaw = detail.receipt_time;
-        const formPayMode = normalizeReceiptPayModeForForm(detail.pay_mode);
+        let formPayMode = normalizeReceiptPayModeForForm(detail.pay_mode);
+        let paymentFromPo: ReturnType<typeof resolvePurchaseOrderPaymentForReceipt> = {};
+        if (!formPayMode && poId) {
+          try {
+            const poRaw = await getPurchaseOrder(String(poId));
+            const po = normalizePurchaseOrderDetail(poRaw);
+            paymentFromPo = resolvePurchaseOrderPaymentForReceipt(po);
+            formPayMode = normalizeReceiptPayModeForForm(paymentFromPo.pay_mode);
+          } catch {
+            /* 关联订单付款方式补全失败不挡编辑 */
+          }
+        }
         setIncludeLegacyCreditOption(formPayMode === 'CREDIT');
         formRef.current?.setFieldsValue({
           order_type: String(detail.order_type ?? '标准采购').trim() || '标准采购',
@@ -1219,8 +1234,18 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           receipt_time: receiptTimeRaw ? dayjs(String(receiptTimeRaw)) : dayjs(),
           delivery_note: String(detail.delivery_note ?? ''),
           pay_mode: formPayMode,
-          advance_payee_id: (detail as { advance_payee_id?: number }).advance_payee_id ?? undefined,
-          advance_payee_name: (detail as { advance_payee_name?: string }).advance_payee_name ?? undefined,
+          payment_wire_percent:
+            (detail as { payment_wire_percent?: number }).payment_wire_percent ??
+            paymentFromPo.payment_wire_percent,
+          payment_acceptance_percent:
+            (detail as { payment_acceptance_percent?: number }).payment_acceptance_percent ??
+            paymentFromPo.payment_acceptance_percent,
+          advance_payee_id:
+            (detail as { advance_payee_id?: number }).advance_payee_id ??
+            paymentFromPo.advance_payee_id,
+          advance_payee_name:
+            (detail as { advance_payee_name?: string }).advance_payee_name ??
+            paymentFromPo.advance_payee_name,
           price_type: headerPriceType,
           currency: String(detail.currency ?? 'CNY'),
           notes: String(detail.notes ?? ''),
@@ -2190,11 +2215,22 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
                   orgPayableDefault,
                 );
                 setIncludeLegacyCreditOption(false);
+                const linkedPo =
+                  linkedPoId != null && linkedPoId > 0
+                    ? linkedPoId
+                    : sourceLinkRef.current.purchase_order_id;
+                const inheritPayFromPo =
+                  Boolean(poCompose?.purchaseOrderId) ||
+                  (linkedPo != null && Number(linkedPo) > 0);
                 formRef.current?.setFieldsValue({
                   supplier_id: supplier.id,
                   supplier_name: supplier.name ?? '',
-                  pay_mode: resolved.payment_method_code,
-                  ...(resolved.currency != null ? { currency: resolved.currency } : {}),
+                  ...(inheritPayFromPo
+                    ? {}
+                    : {
+                        pay_mode: resolved.payment_method_code,
+                        ...(resolved.currency != null ? { currency: resolved.currency } : {}),
+                      }),
                 });
                 const sid = Number(supplier.id);
                 const lineItems = normalizeFormListItems<Record<string, unknown>>(

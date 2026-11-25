@@ -102,15 +102,16 @@ def apply_snapshot_to_line_dict(
 ) -> Dict[str, Any]:
     """将快照写入行 dict（create/update/push 共用）。
 
-    仅补空字段：下推/取单已带的型号、规格、供应商品号须保留（如采购申请转采购订单）。
-    ``fill_spec_if_empty`` 保留参数以兼容旧调用方。
+    规格/型号恒以物料主数据为准，覆盖请求体或 Excel 带入的行内值（禁止手改规格）。
+    伙伴料号/品名仍仅补空，下推/取单已带值须保留。
+    ``fill_spec_if_empty`` 保留参数以兼容旧调用方（已不再影响规格/型号）。
     """
     del fill_spec_if_empty
+    line["material_spec"] = snapshot.material_spec
+    line["material_model"] = snapshot.material_model
     for key, snap_val in (
         ("partner_material_code", snapshot.partner_material_code),
         ("partner_material_name", snapshot.partner_material_name),
-        ("material_model", snapshot.material_model),
-        ("material_spec", snapshot.material_spec),
     ):
         if not str(snap_val or "").strip():
             continue

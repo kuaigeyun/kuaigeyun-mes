@@ -13500,7 +13500,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 else None
             )
             if normalized_pay is None and po_upstream is not None:
-                normalized_pay = coerce_partner_payment_method_code(
+                normalized_pay = normalize_purchase_receipt_pay_mode(
                     getattr(po_upstream, "payment_method_code", None)
                 )
             receipt_dict["pay_mode"] = normalized_pay

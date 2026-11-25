@@ -3898,7 +3898,7 @@ const SalesOrdersPage: React.FC = () => {
           material_id: material?.id,
           material_code: material?.mainCode || material?.code || materialCode,
           material_name: material?.name || '',
-          material_spec: material?.specification || spec,
+          material_spec: material?.specification ?? '',
           material_unit: material?.baseUnit || unit,
           required_quantity: quantity,
           unit_price: unitPrice,

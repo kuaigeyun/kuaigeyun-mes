@@ -1157,7 +1157,7 @@ const PurchaseOrdersPage: React.FC = () => {
             material_id: mat?.id,
             material_code: mat?.mainCode || mat?.code || materialCode,
             material_name: mat?.name || '',
-            material_spec: mat?.specification || spec,
+            material_spec: mat?.specification ?? '',
             unit: mat?.baseUnit || unit || '件',
             ordered_quantity: quantity || 1,
             unit_price: price,
@@ -4031,14 +4031,20 @@ const PurchaseOrdersPage: React.FC = () => {
           data.buyer_name = undefined;
         }
       }
-      Object.assign(
-        data,
-        resolvePurchaseDepartmentPayload(
-          data.department_id,
-          resolveDepartmentName,
-          data.department_name,
-        ),
+      const departmentPayload = resolvePurchaseDepartmentPayload(
+        data.department_id,
+        resolveDepartmentName,
+        data.department_name,
       );
+      if (
+        departmentPayload.department_id == null ||
+        !String(departmentPayload.department_name ?? '').trim()
+      ) {
+        const msg = t('app.kuaizhizao.purchaseOrder.form.departmentRequired');
+        messageApi.error(msg);
+        throw new Error(msg);
+      }
+      Object.assign(data, departmentPayload);
       // 处理附件
       const formAttachments = data.attachments || [];
       data.attachments = formAttachments.map((f: any) => {
@@ -4547,6 +4553,7 @@ const PurchaseOrdersPage: React.FC = () => {
             options={departmentOptions}
             loading={departmentOptionsLoading}
             required
+            requiredMessage={t('app.kuaizhizao.purchaseOrder.form.departmentRequired')}
           />
         </Col>
       </Row>

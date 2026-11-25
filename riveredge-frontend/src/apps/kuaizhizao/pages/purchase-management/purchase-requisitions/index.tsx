@@ -916,7 +916,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
             material_id: mat?.id,
             material_code: mat?.mainCode || mat?.code || materialCode,
             material_name: mat?.name || '',
-            material_spec: mat?.specification || spec,
+            material_spec: mat?.specification ?? '',
             unit: mat?.baseUnit || unit || '件',
             quantity: quantity || 1,
             suggested_unit_price: suggestedPrice,
