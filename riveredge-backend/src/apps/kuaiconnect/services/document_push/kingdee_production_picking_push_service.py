@@ -25,7 +25,6 @@ from apps.kuaiconnect.services.document_push.kingdee_other_outbound_push_service
 )
 from core.services.integration.document_push_codes import (
     DEFAULT_UNIT_NUMBER,
-    apply_unit_code_map,
     load_save_api_unit_code_map,
     resolve_unit_for_push,
 )
@@ -156,6 +155,10 @@ async def enrich_production_picking_header_config(
     )
 
 
+def _picking_line_push_quantity(item: ProductionPickingItem) -> Any:
+    return item.picked_quantity or item.required_quantity
+
+
 def build_kingdee_production_picking_model(
     *,
     picking: ProductionPicking,
@@ -163,6 +166,7 @@ def build_kingdee_production_picking_model(
     cfg: Optional[Dict[str, Any]] = None,
     warehouse_numbers: Optional[Dict[int, Optional[str]]] = None,
     location_number_by_item_id: Optional[Dict[int, str]] = None,
+    line_unit_qty_by_item_id: Optional[Dict[int, Dict[str, Any]]] = None,
     invtype_by_item_id: Optional[Dict[int, str]] = None,
 ) -> Dict[str, Any]:
     config = cfg or {}
@@ -177,21 +181,18 @@ def build_kingdee_production_picking_model(
     ).strip()
     bill_date = _date_string(picking.picking_time or picking.created_at)
     wh_map = warehouse_numbers or {}
+    line_plan = line_unit_qty_by_item_id or {}
     invtype_map = invtype_by_item_id or {}
 
     entries: List[Dict[str, Any]] = []
-    unit_map = (
-        config.get("api_unit_code_map")
-        if isinstance(config.get("api_unit_code_map"), dict)
-        else None
-    )
     for item in items:
-        qty = _to_float(item.picked_quantity or item.required_quantity)
+        planned = line_plan.get(int(item.id or 0)) or {}
+        qty = _to_float(planned.get("qty", _picking_line_push_quantity(item)))
         if qty <= 0:
             continue
-        unit_raw = str(item.material_unit or "").strip()
+        # 库存单位真源：resolve_warehouse_bill_line_unit_qty（禁 builtin kg→004）
         unit_number = (
-            apply_unit_code_map(unit_raw, unit_map)
+            str(planned.get("unit_number") or "").strip()
             or str(config.get("unit_number") or DEFAULT_UNIT_NUMBER).strip()
             or DEFAULT_UNIT_NUMBER
         )
@@ -203,6 +204,11 @@ def build_kingdee_production_picking_model(
             "unit_number": unit_number,
             "linetype_number": str(config.get("linetype_number") or "").strip(),
         }
+        from apps.kuaiconnect.services.document_push.kingdee_warehouse_billentry_dual_qty import (
+            apply_billentry_dual_qty_fields,
+        )
+
+        apply_billentry_dual_qty_fields(entry, planned)
         if line_wh:
             entry["warehouse_number"] = line_wh
         location_number = kingdee_location_number_for_item(
@@ -609,6 +615,20 @@ class KingdeeProductionPickingPushService:
             product_code=first_code,
             unit_hint=None,
             unit_code_map=unit_code_map,
+            allow_builtin_aliases=False,
+        )
+        from apps.kuaiconnect.services.document_push.kingdee_warehouse_billentry_dual_qty import (
+            log_billentry_dual_qty,
+            resolve_warehouse_bill_line_unit_qty,
+        )
+
+        line_unit_qty_by_item_id = await resolve_warehouse_bill_line_unit_qty(
+            tenant_id,
+            items,
+            quantity_field=_picking_line_push_quantity,
+            scene_label="生产领料",
+            unit_code_map=unit_code_map,
+            config_unit_number=str(config.get("unit_number") or "").strip() or None,
         )
         # 误配的 batchAudit 纠正为 billbatchAudit（与销售出库 finalize 对齐）
         raw_audit = str(config.get("audit_path") or "").strip().lower().replace("_", "")
@@ -663,7 +683,13 @@ class KingdeeProductionPickingPushService:
             cfg=config,
             warehouse_numbers=wh_numbers,
             location_number_by_item_id=location_number_by_item_id,
+            line_unit_qty_by_item_id=line_unit_qty_by_item_id,
             invtype_by_item_id=invtype_by_item_id,
+        )
+        log_billentry_dual_qty(
+            doc_label="生产领料",
+            doc_code=picking.picking_code,
+            entries=model.get("billentry") or [],
         )
         if not dry_run:
             validate_kingdee_other_outbound_header(model)

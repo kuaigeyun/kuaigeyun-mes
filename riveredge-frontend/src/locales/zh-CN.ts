@@ -5158,6 +5158,10 @@ export default {
     '列表列展示可隐藏固定区状态列',
   'pages.dashboard.updateLog.entries.unitable-column-setting-unlock-r01.description':
     'UniTable 列设置面板中，除操作列外左/右固定列（主从叠列、审核/执行/付款状态等）可取消勾选隐藏；仍锁定固定在左/右侧与顺序，避免表头错位。',
+  'pages.dashboard.updateLog.entries.kingdee-im-push-unit-no-kg-004-r01.title':
+    '金蝶外推库存单位不再把 kg 改成 004',
+  'pages.dashboard.updateLog.entries.kingdee-im-push-unit-no-kg-004-r01.description':
+    '外推单位默认走单位目录与 Save 接口映射，移除 kg 硬别名；生产领料与成品入库与其他仓储单据一致使用 dual-qty 解析，避免「库存单位编码=004」导入失败。需重启后端后生效。',
   'pages.dashboard.updateLog.entries.purchase-receipt-po-code-primary-only-r01.title':
     '采购入库多单取单保存不再报采购订单号超长',
   'pages.dashboard.updateLog.entries.purchase-receipt-po-code-primary-only-r01.description':

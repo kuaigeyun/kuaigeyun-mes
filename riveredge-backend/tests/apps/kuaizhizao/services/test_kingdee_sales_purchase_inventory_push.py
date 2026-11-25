@@ -226,6 +226,56 @@ def test_build_kingdee_production_picking_model_picker_operator_write_key():
     assert model["bizdept_number"] == "Org-00015"
 
 
+def test_build_kingdee_production_picking_model_uses_line_unit_plan_not_kg_alias():
+    """行单位须吃 dual-qty 计划（如 kg），禁止 builtin 别名 004。"""
+    from apps.kuaiconnect.services.document_push.kingdee_production_picking_push_service import (
+        build_kingdee_production_picking_model,
+    )
+
+    picking = SimpleNamespace(
+        picking_code="LL202611250002",
+        picking_time=None,
+        created_at=datetime(2026, 11, 25),
+        work_order_code="WO1",
+        notes=None,
+    )
+    items = [
+        SimpleNamespace(
+            id=11,
+            material_code="M-LN2",
+            material_name="新-液氮",
+            material_unit="kg",
+            picked_quantity=Decimal("3.738"),
+            required_quantity=Decimal("3.738"),
+            warehouse_id=1,
+            batch_number=None,
+            expiry_date=None,
+            notes=None,
+        )
+    ]
+    cfg = {
+        "org_number": "BU-00003",
+        "billtype_number": "im_otheroutbill_BT",
+        "biztype_number": "355",
+        "invscheme_number": "355",
+        "linetype_number": "010",
+        "unit_number": "pcs",
+    }
+    model = build_kingdee_production_picking_model(
+        picking=picking,
+        items=items,
+        cfg=cfg,
+        warehouse_numbers={11: "1001"},
+        line_unit_qty_by_item_id={
+            11: {"unit_number": "kg", "qty": 3.738, "baseqty": 3.738},
+        },
+    )
+    entry = model["billentry"][0]
+    assert entry["unit_number"] == "kg"
+    assert entry["qty"] == 3.738
+    assert entry["baseqty"] == 3.738
+
+
 def test_build_kingdee_other_inbound_model_inventory_fields():
     from apps.kuaizhizao.services.kingdee_other_inbound_push_service import (
         build_kingdee_other_inbound_model,

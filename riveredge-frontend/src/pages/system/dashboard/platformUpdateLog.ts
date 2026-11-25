@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kingdee-im-push-unit-no-kg-004-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-im-push-unit-no-kg-004-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-im-push-unit-no-kg-004-r01.description',
+  },
+  {
     id: 'purchase-receipt-po-code-primary-only-r01',
     date: '2026-11-25',
     type: 'fix',

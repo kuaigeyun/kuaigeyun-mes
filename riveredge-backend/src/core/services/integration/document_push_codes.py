@@ -14,8 +14,6 @@ BUILTIN_UNIT_ALIASES: Dict[str, str] = {
     "pcs": "006",
     "Pcs": "006",
     "PCS": "006",
-    "kg": "004",
-    "KG": "004",
 }
 
 # Save 接口 source_type_conversion_map 中视为「单位」的 field_name（大小写不敏感）
@@ -102,7 +100,7 @@ def apply_unit_code_map(
     unit: str,
     unit_code_map: Optional[Dict[str, Any]] = None,
     *,
-    use_builtin_aliases: bool = True,
+    use_builtin_aliases: bool = False,
 ) -> str:
     """接口单位 map（可选内置别名）→ 目标系统单位编码。不再读取 BusinessConfig。"""
     raw = str(unit or "").strip()
@@ -190,14 +188,14 @@ async def resolve_push_unit_number(
     *,
     unit_refs: Sequence[Any],
     unit_code_map: Optional[Dict[str, Any]] = None,
-    allow_builtin_aliases: bool = True,
+    allow_builtin_aliases: bool = False,
 ) -> str:
     """按优先级解析推送单位编码。
 
     真相链：
     1. MaterialUnit 目录（code / name）命中 → 用目录 code，**禁止**再套 BUILTIN
     2. Save 接口 source_type_conversion_map
-    3. （可选）BUILTIN_UNIT_ALIASES
+    3. （仅显式开启时）BUILTIN_UNIT_ALIASES（不含 kg→004）
     4. 原串透传
     5. DEFAULT_UNIT_NUMBER
     """
@@ -224,17 +222,17 @@ async def resolve_unit_for_push(
     unit_hint: Optional[str] = None,
     base_unit_hint: Optional[str] = None,
     unit_code_map: Optional[Dict[str, Any]] = None,
-    allow_builtin_aliases: bool = True,
+    allow_builtin_aliases: bool = False,
 ) -> Dict[str, str]:
     """解析推送用单位编码。
 
     真相链（禁止读 BusinessConfig 单位键）：
     业务单据 unit_hint / 物料主数据 MaterialUnit.code
     → Save 接口 source_type_conversion_map 单位条目
-    →（可选）BUILTIN_UNIT_ALIASES
+    →（显式开启时）BUILTIN_UNIT_ALIASES
     → DEFAULT_UNIT_NUMBER
 
-    目录已命中的编码（例如同步下来的字面量 ``kg``）不得再被别名改成 ``004``。
+    默认透传目录/行单位（如 ``kg``）；禁止隐式别名改写。
     """
     hint = str(unit_hint or "").strip()
     if not hint:
