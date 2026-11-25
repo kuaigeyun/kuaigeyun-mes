@@ -270,9 +270,9 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
     <thead>
       <tr>
         <th>客订单号</th>
-        <th>材料</th>
+        <th>材质</th>
         <th>料号</th>
-        <th>技术要求</th>
+        <th>规格</th>
         <th>计价方式</th>
         <th>数量</th>
         <th>重量</th>

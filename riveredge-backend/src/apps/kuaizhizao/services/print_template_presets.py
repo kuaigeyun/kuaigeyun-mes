@@ -173,13 +173,18 @@ async def upgrade_kuaizhizao_red_voucher_print_templates(tenant_id: int) -> int:
             code=tpl.code,
             config=config_raw,
         )
+        purchase_red_html_saved = False
         if is_purchase_red:
-            schema_changed = patch_purchase_receipt_red_voucher_schema(schema_copy)
-            next_content, content_html_changed = patch_purchase_receipt_red_voucher_html(
+            purchase_schema_changed = patch_purchase_receipt_red_voucher_schema(schema_copy)
+            if purchase_schema_changed:
+                schema_changed = True
+            next_content, purchase_html_changed = patch_purchase_receipt_red_voucher_html(
                 str(tpl.content or "")
             )
-            if content_html_changed:
+            if purchase_html_changed:
+                content_html_changed = True
                 tpl.content = next_content
+                purchase_red_html_saved = True
                 for blk in schema_copy.get("blocks") or []:
                     if (
                         isinstance(blk, dict)
@@ -193,29 +198,30 @@ async def upgrade_kuaizhizao_red_voucher_print_templates(tenant_id: int) -> int:
         if not (schema_changed or content_html_changed):
             continue
 
-        text_body: str | None = None
-        for blk in schema_copy.get("blocks") or []:
-            if (
-                isinstance(blk, dict)
-                and blk.get("type") == "text"
-                and isinstance(blk.get("content"), str)
-                and blk.get("content").strip()
-            ):
-                text_body = str(blk["content"])
-                break
-        if text_body is not None:
-            tpl.content = text_body
-        else:
-            try:
-                tpl.content = recompile_designer_schema(schema_copy)
-            except Exception as e:
-                logger.warning(
-                    "编译红框打印模板失败 tenant={} code={}: {}",
-                    tenant_id,
-                    tpl.code,
-                    e,
-                )
-                continue
+        if not purchase_red_html_saved:
+            text_body: str | None = None
+            for blk in schema_copy.get("blocks") or []:
+                if (
+                    isinstance(blk, dict)
+                    and blk.get("type") == "text"
+                    and isinstance(blk.get("content"), str)
+                    and blk.get("content").strip()
+                ):
+                    text_body = str(blk["content"])
+                    break
+            if text_body is not None:
+                tpl.content = text_body
+            else:
+                try:
+                    tpl.content = recompile_designer_schema(schema_copy)
+                except Exception as e:
+                    logger.warning(
+                        "编译红框打印模板失败 tenant={} code={}: {}",
+                        tenant_id,
+                        tpl.code,
+                        e,
+                    )
+                    continue
 
         next_config = dict(config_raw)
         next_config["designer_schema"] = schema_copy
@@ -1767,6 +1773,7 @@ SALES_DELIVERY_PRINT_002_PAPER_TENANT_IDS = frozenset({2, 3, 4, 5})
 
 async def upgrade_sales_delivery_print_002_paper_templates(tenant_id: int) -> int:
     """租户 2～5：把销售出库单送货单 PRINT_002 同步为纸面版（批次号、无价格），并收回其它模板的默认。"""
+    from apps.kuaizhizao.print.sales_delivery_lianzhi_print import LIANZHI_PRINT_TENANT_IDS
     from apps.kuaizhizao.print.sales_delivery_print_002_delivery import (
         SALES_DELIVERY_PRINT_002_DELIVERY_CODE,
         SALES_DELIVERY_PRINT_002_PAPER_LAYOUT_VERSION,
@@ -1774,6 +1781,9 @@ async def upgrade_sales_delivery_print_002_paper_templates(tenant_id: int) -> in
     )
 
     if int(tenant_id) not in SALES_DELIVERY_PRINT_002_PAPER_TENANT_IDS:
+        return 0
+    # 连枝横（含租户 2）纸质送货单以 SALES_DELIVERY_PRINT_LIANZHI 为真源，勿抢占默认
+    if int(tenant_id) in LIANZHI_PRINT_TENANT_IDS:
         return 0
 
     preset = sales_delivery_print_002_paper_preset()
@@ -1818,6 +1828,106 @@ async def upgrade_sales_delivery_print_002_paper_templates(tenant_id: int) -> in
         deleted_at__isnull=True,
         is_default=True,
     ).exclude(code=code)
+    for tpl in others:
+        cfg = tpl.config if isinstance(tpl.config, dict) else {}
+        doc_type = str(cfg.get("document_type") or "")
+        if doc_type != "sales_delivery" and not str(tpl.code or "").startswith("SALES_DELIVERY"):
+            continue
+        tpl.is_default = False
+        if "default_for_document_types" in cfg:
+            tpl.config = {k: v for k, v in cfg.items() if k != "default_for_document_types"}
+        await tpl.save()
+    return upgraded
+
+
+def _lianzhi_sales_delivery_preset_strip_designer(config: dict, preset_cfg: dict) -> dict:
+    """连枝横纸面仅认 HTML 源码；设计器 schema 会在渲染时覆盖正文。"""
+    merged = {**config, **preset_cfg}
+    merged.pop("designer_schema", None)
+    return merged
+
+
+def apply_lianzhi_sales_delivery_preset_to_template_row(
+    row: PrintTemplate, preset: dict, *, is_canonical: bool
+) -> bool:
+    """将代码预设写入单条 PrintTemplate；正文不一致或残留 designer_schema 时返回 True。"""
+    from apps.kuaizhizao.print.sales_delivery_lianzhi_print import (
+        LIANZHI_SALES_DELIVERY_TEMPLATE_BODY_MARK,
+    )
+
+    want_content = str(preset.get("content") or "")
+    config_raw = row.config if isinstance(row.config, dict) else {}
+    preset_cfg = dict(preset.get("config") or {})
+    body_ok = LIANZHI_SALES_DELIVERY_TEMPLATE_BODY_MARK in str(row.content or "")
+    content_matches = str(row.content or "") == want_content
+    has_designer = bool(config_raw.get("designer_schema"))
+    if content_matches and body_ok and not has_designer:
+        return False
+    row.name = preset["name"]
+    row.description = preset.get("description")
+    row.content = want_content
+    row.config = _lianzhi_sales_delivery_preset_strip_designer(config_raw, preset_cfg)
+    row.is_active = True
+    if is_canonical:
+        row.is_default = True
+    else:
+        row.is_default = False
+        row.config.pop("default_for_document_types", None)
+    return True
+
+
+async def upgrade_sales_delivery_lianzhi_print_templates(tenant_id: int) -> int:
+    """连枝横租户：同步销售出库纸质送货单 HTML（含 _001 后缀副本与设计器残留清理）。"""
+    from apps.kuaizhizao.print.sales_delivery_lianzhi_print import (
+        LIANZHI_PRINT_TENANT_IDS,
+        SALES_DELIVERY_LIANZHI_PRINT_CODE,
+        sales_delivery_lianzhi_print_preset,
+    )
+
+    if int(tenant_id) not in LIANZHI_PRINT_TENANT_IDS:
+        return 0
+
+    preset = sales_delivery_lianzhi_print_preset()
+    base_code = SALES_DELIVERY_LIANZHI_PRINT_CODE
+    rows = (
+        await PrintTemplate.filter(
+            tenant_id=tenant_id,
+            code__startswith=base_code,
+            deleted_at__isnull=True,
+        )
+        .order_by("-is_default", "-updated_at")
+        .all()
+    )
+    upgraded = 0
+    if not rows:
+        await PrintTemplate.create(
+            tenant_id=tenant_id,
+            name=preset["name"],
+            code=base_code,
+            type=preset["type"],
+            description=preset.get("description"),
+            content=preset["content"],
+            config=dict(preset.get("config") or {}),
+            is_active=True,
+            is_default=True,
+        )
+        logger.info("连枝横送货单打印模板已创建 tenant={} code={}", tenant_id, base_code)
+        return 1
+    canonical = next((r for r in rows if str(r.code or "") == base_code), rows[0])
+    canonical_uuid = canonical.uuid
+    for tpl in rows:
+        is_canonical = tpl.uuid == canonical_uuid
+        if apply_lianzhi_sales_delivery_preset_to_template_row(
+            tpl, preset, is_canonical=is_canonical
+        ):
+            await tpl.save()
+            upgraded += 1
+            logger.info("连枝横送货单打印模板已同步 tenant={} code={}", tenant_id, tpl.code)
+    others = await PrintTemplate.filter(
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+        is_default=True,
+    ).exclude(code__startswith=base_code)
     for tpl in others:
         cfg = tpl.config if isinstance(tpl.config, dict) else {}
         doc_type = str(cfg.get("document_type") or "")

@@ -746,6 +746,9 @@ async def create_production_picking_from_work_order_pull(
             warehouse_name=body.warehouse_name,
             picker_id=body.picker_id,
             picker_name=body.picker_name,
+            pick_department_id=body.pick_department_id,
+            pick_department_code=body.pick_department_code,
+            pick_department_name=body.pick_department_name,
             picking_time=body.picking_time,
             notes=body.notes,
             lines=body.lines,
@@ -6729,7 +6732,6 @@ async def list_replenishment_suggestions(
         created_end_date=created_end_date,
         updated_start_date=updated_start_date,
         updated_end_date=updated_end_date,
-        current_user=current_user,
     )
     return {"items": items, "total": total}
 

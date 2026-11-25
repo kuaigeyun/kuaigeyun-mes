@@ -5158,6 +5158,26 @@ export default {
     '列表列展示可隐藏固定区状态列',
   'pages.dashboard.updateLog.entries.unitable-column-setting-unlock-r01.description':
     'UniTable 列设置面板中，除操作列外左/右固定列（主从叠列、审核/执行/付款状态等）可取消勾选隐藏；仍锁定固定在左/右侧与顺序，避免表头错位。',
+  'pages.dashboard.updateLog.entries.other-outbound-update-outbound-type-r01.title':
+    '其他出库改出库类型保存提示',
+  'pages.dashboard.updateLog.entries.other-outbound-update-outbound-type-r01.description':
+    '编辑其他出库时出库类型必填并随更新提交；改为资产出库前校验明细须为固定资产类物料，避免点更新却未落库。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.sales-incl-unit-price-quantize-r03.title':
+    '销售取价含税单价末位修正',
+  'pages.dashboard.updateLog.entries.sales-incl-unit-price-quantize-r03.description':
+    '价本未税单价乘回含税表单时，在换算后按系统「单价小数位」量化，避免 0.44 显示为 0.440001 等浮点尾数；导入回填路径同步处理。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.sales-order-push-work-order-qty-draft-edit-r01.title':
+    '销售订单下推工单数量与草稿编辑',
+  'pages.dashboard.updateLog.entries.sales-order-push-work-order-qty-draft-edit-r01.description':
+    '下推工单预览「已下推」含已转采购；本次数量默认取建议生产；草稿下推单张工单确认后直达工单编辑页。列说明区分其他销售占用。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.sales-order-fulfillment-progress-dual-source-r01.title':
+    '销售订单下推进度与分项一致',
+  'pages.dashboard.updateLog.entries.sales-order-fulfillment-progress-dual-source-r01.description':
+    '修正可外购又可自制物料在综合进度中分母重复计入的问题，列表进度条与悬浮外购占比一致；悬浮文案改为综合与外购件、自制件线路分项。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.sales-order-detail-line-customer-order-no-r01.title':
+    '销售订单详情明细展示客户订单号',
+  'pages.dashboard.updateLog.entries.sales-order-detail-line-customer-order-no-r01.description':
+    '销售订单详情抽屉的订单明细表增加客户订单号列，与编辑弹窗明细一致；行上无快照时回显表头客户订单号。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.purchase-order-department-required-r01.title':
     '采购订单部门必填',
   'pages.dashboard.updateLog.entries.purchase-order-department-required-r01.description':
@@ -6196,7 +6216,11 @@ export default {
     '采购入库外推忽略未启用辅助单位的脏数据',
   'pages.dashboard.updateLog.entries.kingdee-purin-skip-dirty-aux-unit-r01.description':
     '物料主数据未配置辅助单位时，即使单据行残留副单位「件」也不再推送金蝶 unit2nd，避免「未启用辅助单位」拒收并撤回本地入库。',
-'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-cell-wrap-v8.title':
+'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-po-column-v10.title':
+    '采购入库红框打印增加采购订单列',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-po-column-v10.description':
+    '红框凭证明细在物资类型后增加采购订单列，取入库单头采购订单编码；加载打印预设时自动升级已有模板。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-cell-wrap-v8.title':
     '采购入库红框打印单元格可换行不溢出',
   'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-cell-wrap-v8.description':
     '红框凭证明细列宽合计已收至 100%；金额、物料编码等过长内容在格内自动换行，不再溢出到相邻列。',
@@ -7074,6 +7098,22 @@ export default {
     '销售订单详情展示含税与未税单价金额',
   'pages.dashboard.updateLog.entries.sales-order-detail-tax-price-amount-r01.description':
     '销售订单详情明细同时显示含税单价、未税单价、含税金额、未税金额。含税录单时未税单价由含税单价按行税率换算，未税录单时反向换算。',
+  'pages.dashboard.updateLog.entries.replenishment-suggestion-list-kwarg-r01.title':
+    '补货建议列表接口恢复可用',
+  'pages.dashboard.updateLog.entries.replenishment-suggestion-list-kwarg-r01.description':
+    '修正补货建议列表接口向服务层多传 current_user 导致 500、前端提示「获取补货建议列表失败」的问题。需重启后端后生效。',
+  'pages.dashboard.updateLog.entries.production-picking-picker-dept-required-r01.title':
+    '生产领料须填写领用人与领用部门',
+  'pages.dashboard.updateLog.entries.production-picking-picker-dept-required-r01.description':
+    '生产领料新建、工单取单、出库 Hub 编辑及保存与确认时须选择领用人和领用部门，避免外推金蝶时缺少领用部门。',
+  'pages.dashboard.updateLog.entries.production-picking-synced-department-r01.title':
+    '生产领料沿用已同步领用部门',
+  'pages.dashboard.updateLog.entries.production-picking-synced-department-r01.description':
+    '生产领料未填领用部门，或所填部门从未同步成功时，改用该领料人已经同步成功的领用部门再推金蝶，避免提交时缺少领用人。',
+  'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-line-fields-r01.title':
+    '连枝横送货单表头改为材质与规格',
+  'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-line-fields-r01.description':
+    '销售出库「送货单（连枝横）」表头「材料」改为「材质」（仍为物料名称，如 6060-T4 精拉棒），「技术要求」改为「规格」（仍为 Φ×长度）。请重新打开该模板打印预览。',
   'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-header-columns-r01.title':
     '送货单抬头与二维码左右分栏',
   'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-header-columns-r01.description':
@@ -24315,6 +24355,8 @@ export default {
   'app.kuaizhizao.warehouseOutbound.field.requesterPlaceholder': '请选择领用人',
   'app.kuaizhizao.warehouseOutbound.field.pickDepartment': '领用部门',
   'app.kuaizhizao.warehouseOutbound.field.pickDepartmentPlaceholder': '请选择领用部门',
+  'app.kuaizhizao.warehouseOutbound.msg.requesterRequired': '请选择领用人',
+  'app.kuaizhizao.warehouseOutbound.msg.pickDepartmentRequired': '请选择领用部门',
   'app.kuaizhizao.warehouseOutbound.field.documentNumber': '单据编号',
   'app.kuaizhizao.warehouseOutbound.field.documentDate': '制单日期',
   'app.kuaizhizao.warehouseOutbound.field.documentDateRequired': '请选择制单日期',
@@ -53915,7 +53957,7 @@ export default {
   'app.kuaizhizao.salesOrder.pushRatio': '工单下推进度',
   'app.kuaizhizao.salesOrder.pushRatioTooltip': '{{percent}}%（已下推工单 {{pushed}} / 总量 {{total}}，剩余 {{remaining}}）',
   'app.kuaizhizao.salesOrder.fulfillmentPushRatioTooltip':
-    '{{percent}}%（外购 {{purchasePercent}}% + 工单 {{workOrderPercent}}%；已转外购 {{pushedPurchase}}、工单 {{pushedWorkOrder}}）',
+    '综合 {{percent}}%（外购件线路 {{purchasePercent}}%、自制件线路 {{workOrderPercent}}%；已转外购 {{pushedPurchase}}、工单 {{pushedWorkOrder}}）',
   'app.kuaizhizao.salesManagement.pushProgress.title': '下推进度',
   'app.kuaizhizao.salesManagement.pushProgress.percentOnly': '{{percent}}%',
   'app.kuaizhizao.salesManagement.pushProgress.orderRelease': '下推订单进度',
@@ -53990,6 +54032,10 @@ export default {
   'app.kuaizhizao.salesOrder.workOrderTypePerUnit': '平级组工单',
   'app.kuaizhizao.salesOrder.masterDataMissingAlert': '检测到部分产品缺少主数据配置（如工艺路线/BOM）。可先草稿下推，补齐后再下达。',
   'app.kuaizhizao.salesOrder.colPushedQty': '已下推',
+  'app.kuaizhizao.salesOrder.colPushedQtyTip':
+    '本行已转工单与已转采购申请或采购订单数量合计；不包含「其他销售占用」',
+  'app.kuaizhizao.salesOrder.colPushableQtyTipWorkOrder':
+    '本行订单数量减已转采购与工单后的剩余；与同物料他行共享可下推池。其他销售占用仅作库存参考',
   'app.kuaizhizao.salesOrder.colPushableQty': '可下推',
   'app.kuaizhizao.salesOrder.colOnHandQty': '仓库现存量',
   'app.kuaizhizao.salesOrder.colOnHandQtyTip': '合格主仓批次与线边仓合计现存量，与即时库存口径一致',

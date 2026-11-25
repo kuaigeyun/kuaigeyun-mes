@@ -66,6 +66,21 @@ def test_patch_monolithic_html_inserts_location_after_amount():
     assert "location_name" in patched
 
 
+def test_v9_html_upgrades_to_po_column():
+    v9_html = PURCHASE_RECEIPT_RED_VOUCHER_HTML.replace(
+        "purchase_receipt_red_voucher_v10",
+        "purchase_receipt_red_voucher_v9",
+    ).replace("<th>采购订单</th>\n      </tr>", "</tr>").replace(
+        '<td class="wrap-tight">{{ purchase_order_code or "" }}</td>\n      </tr>',
+        "      </tr>",
+    )
+    patched, changed = apply_purchase_receipt_red_voucher_v4(v9_html)
+    assert changed is True
+    assert "<th>采购订单</th>" in patched
+    assert "purchase_order_code" in patched
+    assert "purchase_receipt_red_voucher_v10" in patched
+
+
 def test_patch_swaps_v2_location_before_amount():
     v2 = (
         "采购入库单<th>收货仓库</th>\n        <th>库位</th>\n        <th>金额</th>"
@@ -112,9 +127,24 @@ def test_patch_applies_sample_layout_v4():
     assert patched.index("item.total_amount") < patched.index("item.location_name")
 
 
+def test_v10_marker_without_po_column_still_needs_upgrade():
+    v10_stub = (
+        PURCHASE_RECEIPT_RED_VOUCHER_HTML.replace("<th>采购订单</th>\n      </tr>", "</tr>")
+        .replace(
+            '<td class="wrap-tight">{{ purchase_order_code or "" }}</td>\n      </tr>',
+            "      </tr>",
+        )
+    )
+    assert "purchase_receipt_red_voucher_v10" in v10_stub
+    assert "<th>采购订单</th>" not in v10_stub
+    patched, changed = apply_purchase_receipt_red_voucher_v4(v10_stub)
+    assert changed is True
+    assert "<th>采购订单</th>" in patched
+
+
 def test_canonical_red_voucher_has_no_blank_fill_rows():
     assert "blank_n" not in PURCHASE_RECEIPT_RED_VOUCHER_HTML
-    assert PURCHASE_RECEIPT_RED_VOUCHER_LAYOUT_VERSION.endswith("_v9")
+    assert PURCHASE_RECEIPT_RED_VOUCHER_LAYOUT_VERSION.endswith("_v10")
     assert "金蝶单号" in PURCHASE_RECEIPT_RED_VOUCHER_HTML
     assert "kingdee_bill_no" in PURCHASE_RECEIPT_RED_VOUCHER_HTML
 

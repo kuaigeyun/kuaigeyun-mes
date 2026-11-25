@@ -3119,6 +3119,16 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
             pick_department_code = str(picking_data.pick_department_code or "").strip() or None
             pick_department_name = str(picking_data.pick_department_name or "").strip() or None
 
+            from apps.kuaizhizao.utils.production_picking_header import (
+                assert_production_picking_picker_and_department,
+            )
+
+            assert_production_picking_picker_and_department(
+                picker_id=resolved_picker_id,
+                pick_department_id=pick_department_id,
+                pick_department_code=pick_department_code,
+            )
+
             picking = await ProductionPicking.create(
                 tenant_id=tenant_id,
                 picking_code=code,
@@ -3678,6 +3688,17 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                         await ProductionPickingItem.filter(
                             tenant_id=tenant_id, id=item.id
                         ).update(**item_updates)
+
+            from apps.kuaizhizao.utils.production_picking_header import (
+                assert_production_picking_picker_and_department,
+            )
+
+            picking_row = await ProductionPicking.get(tenant_id=tenant_id, id=picking_id)
+            assert_production_picking_picker_and_department(
+                picker_id=getattr(picking_row, "picker_id", None),
+                pick_department_id=getattr(picking_row, "pick_department_id", None),
+                pick_department_code=getattr(picking_row, "pick_department_code", None),
+            )
 
             result = await self.get_production_picking_by_id(tenant_id, picking_id)
 
@@ -4250,6 +4271,16 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
             )
 
             assert_outbound_hub_capability(picking, "confirm", outbound_type="production_picking")
+
+            from apps.kuaizhizao.utils.production_picking_header import (
+                assert_production_picking_picker_and_department,
+            )
+
+            assert_production_picking_picker_and_department(
+                picker_id=getattr(picking, "picker_id", None),
+                pick_department_id=getattr(picking, "pick_department_id", None),
+                pick_department_code=getattr(picking, "pick_department_code", None),
+            )
 
             if picking.status != '待领料':
                 raise BusinessLogicError("只有待领料状态的生产领料单才能确认领料")
@@ -5173,6 +5204,9 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
         warehouse_name: Optional[str] = None,
         picker_id: Optional[int] = None,
         picker_name: Optional[str] = None,
+        pick_department_id: Optional[int] = None,
+        pick_department_code: Optional[str] = None,
+        pick_department_name: Optional[str] = None,
         picking_time: Optional[Any] = None,
         notes: Optional[str] = None,
         lines: List[Any],
@@ -5256,10 +5290,33 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 "material_unit": str(getattr(item, "material_unit", "") or "个"),
             }
 
+        from apps.kuaizhizao.utils.production_picking_header import (
+            assert_production_picking_picker_and_department,
+        )
+
+        resolved_picker_id = int(picker_id) if picker_id and int(picker_id) > 0 else None
+        resolved_picker_name = str(picker_name or "").strip() or None
+        resolved_pick_department_id = (
+            int(pick_department_id)
+            if pick_department_id and int(pick_department_id) > 0
+            else None
+        )
+        resolved_pick_department_code = str(pick_department_code or "").strip() or None
+        resolved_pick_department_name = str(pick_department_name or "").strip() or None
+        header_fields_submitted = (
+            picker_id is not None
+            or pick_department_id is not None
+            or (pick_department_code is not None and str(pick_department_code).strip())
+        )
+        if header_fields_submitted:
+            assert_production_picking_picker_and_department(
+                picker_id=resolved_picker_id,
+                pick_department_id=resolved_pick_department_id,
+                pick_department_code=resolved_pick_department_code,
+            )
+
         async with in_transaction():
             user_info = await self.get_user_info(created_by)
-            resolved_picker_id = int(picker_id) if picker_id and int(picker_id) > 0 else None
-            resolved_picker_name = str(picker_name or "").strip() or None
             if resolved_picker_id and not resolved_picker_name:
                 resolved_picker_name = await self.get_user_name(resolved_picker_id)
             resolved_picking_time = resolve_business_datetime(picking_time)
@@ -5276,6 +5333,12 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                     header_patch["picker_id"] = resolved_picker_id
                 if resolved_picker_name:
                     header_patch["picker_name"] = resolved_picker_name
+                if resolved_pick_department_id:
+                    header_patch["pick_department_id"] = resolved_pick_department_id
+                if resolved_pick_department_code:
+                    header_patch["pick_department_code"] = resolved_pick_department_code
+                if resolved_pick_department_name:
+                    header_patch["pick_department_name"] = resolved_pick_department_name
                 if resolved_picking_time:
                     header_patch["picking_time"] = resolved_picking_time
                 if header_patch:
@@ -5301,6 +5364,9 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                     review_status=initial_review,
                     picker_id=resolved_picker_id,
                     picker_name=resolved_picker_name,
+                    pick_department_id=resolved_pick_department_id,
+                    pick_department_code=resolved_pick_department_code,
+                    pick_department_name=resolved_pick_department_name,
                     picking_time=resolved_picking_time,
                     notes=notes,
                     created_by=created_by,
@@ -5709,6 +5775,9 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
         warehouse_name: Optional[str] = None,
         picker_id: Optional[int] = None,
         picker_name: Optional[str] = None,
+        pick_department_id: Optional[int] = None,
+        pick_department_code: Optional[str] = None,
+        pick_department_name: Optional[str] = None,
         picking_time: Optional[Any] = None,
         notes: Optional[str] = None,
         lines: list[Any],
@@ -5728,11 +5797,34 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
 
         work_order_id = int(call.work_order_id)
 
+        from apps.kuaizhizao.utils.production_picking_header import (
+            assert_production_picking_picker_and_department,
+        )
+
+        resolved_picker_id = int(picker_id) if picker_id and int(picker_id) > 0 else None
+        resolved_picker_name = str(picker_name or "").strip() or None
+        resolved_pick_department_id = (
+            int(pick_department_id)
+            if pick_department_id and int(pick_department_id) > 0
+            else None
+        )
+        resolved_pick_department_code = str(pick_department_code or "").strip() or None
+        resolved_pick_department_name = str(pick_department_name or "").strip() or None
+        header_fields_submitted = (
+            picker_id is not None
+            or pick_department_id is not None
+            or (pick_department_code is not None and str(pick_department_code).strip())
+        )
+        if header_fields_submitted:
+            assert_production_picking_picker_and_department(
+                picker_id=resolved_picker_id,
+                pick_department_id=resolved_pick_department_id,
+                pick_department_code=resolved_pick_department_code,
+            )
+
         async with in_transaction():
             user_info = await self.get_user_info(created_by)
             initial_status, initial_review = await self._resolve_picking_create_status(tenant_id)
-            resolved_picker_id = int(picker_id) if picker_id and int(picker_id) > 0 else None
-            resolved_picker_name = str(picker_name or "").strip() or None
             if resolved_picker_id and not resolved_picker_name:
                 resolved_picker_name = await self.get_user_name(resolved_picker_id)
             resolved_picking_time = resolve_business_datetime(picking_time)
@@ -5749,6 +5841,12 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                     header_patch["picker_id"] = resolved_picker_id
                 if resolved_picker_name:
                     header_patch["picker_name"] = resolved_picker_name
+                if resolved_pick_department_id:
+                    header_patch["pick_department_id"] = resolved_pick_department_id
+                if resolved_pick_department_code:
+                    header_patch["pick_department_code"] = resolved_pick_department_code
+                if resolved_pick_department_name:
+                    header_patch["pick_department_name"] = resolved_pick_department_name
                 if resolved_picking_time:
                     header_patch["picking_time"] = resolved_picking_time
                 if header_patch:
@@ -5771,6 +5869,9 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                     review_status=initial_review,
                     picker_id=resolved_picker_id,
                     picker_name=resolved_picker_name,
+                    pick_department_id=resolved_pick_department_id,
+                    pick_department_code=resolved_pick_department_code,
+                    pick_department_name=resolved_pick_department_name,
                     picking_time=resolved_picking_time,
                     notes=notes,
                     created_by=created_by,
@@ -23211,6 +23312,25 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
             header_dump = outbound_data.model_dump(
                 exclude_unset=True, exclude={"items", "outbound_code"}
             )
+            from apps.kuaizhizao.constants.other_outbound_type import (
+                load_and_assert_other_outbound_type_materials,
+                normalize_other_outbound_type,
+            )
+
+            if "outbound_type" in header_dump:
+                header_dump["outbound_type"] = normalize_other_outbound_type(
+                    header_dump["outbound_type"]
+                )
+                existing_items = await OtherOutboundItem.filter(
+                    tenant_id=tenant_id,
+                    outbound_id=outbound_id,
+                ).all()
+                line_mids = [int(it.material_id) for it in existing_items if int(it.material_id or 0) > 0]
+                await load_and_assert_other_outbound_type_materials(
+                    tenant_id,
+                    header_dump["outbound_type"],
+                    line_mids,
+                )
             if header_dump:
                 from apps.kuaizhizao.utils.kingdee_warehouse_operator_utils import (
                     sync_other_outbound_picker_operator_fields,
@@ -23349,12 +23469,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
 
             outbound_row = await OtherOutbound.get(tenant_id=tenant_id, id=outbound_id)
             eff_outbound_type = str(getattr(outbound_row, "outbound_type", None) or "").strip()
-            if eff_outbound_type:
-                from apps.kuaizhizao.constants.other_outbound_type import (
-                    load_and_assert_other_outbound_type_materials,
-                    normalize_other_outbound_type,
-                )
-
+            if eff_outbound_type and "outbound_type" not in header_dump:
                 line_mids = [
                     int(it.material_id)
                     for it in await OtherOutboundItem.filter(

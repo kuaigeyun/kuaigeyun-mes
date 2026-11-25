@@ -654,7 +654,7 @@ export const SalesOrderDetailLinesPane: React.FC = () => {
           <Table<SalesOrderItem>
             size="small"
             tableLayout="fixed"
-            style={{ minWidth: 1840 }}
+            style={{ minWidth: 1968 }}
             columns={(() => {
               const pt = normalizeSalesPriceType(order.price_type);
               const currencyVars = documentCurrencyTitleVars(order.currency_code, t);
@@ -685,6 +685,18 @@ export const SalesOrderDetailLinesPane: React.FC = () => {
                   <MarkerTag color="warning">{t('app.kuaizhizao.salesOrder.priceProvisional')}</MarkerTag>
                 ) : null;
               return [
+                {
+                  title: t('app.kuaizhizao.salesOrder.customerOrderNo'),
+                  dataIndex: 'customer_order_no',
+                  width: 128,
+                  ellipsis: true,
+                  render: (_: unknown, record: SalesOrderItem) => {
+                    const lineNo = String(record.customer_order_no ?? '').trim();
+                    const headerNo = String(order.customer_order_no ?? '').trim();
+                    const text = lineNo || headerNo;
+                    return text || '—';
+                  },
+                },
                 { title: t('app.kuaizhizao.salesOrder.materialCode'), dataIndex: 'material_code', width: 120 },
                 {
                   title: t('app.kuaizhizao.salesOrder.materialName'),

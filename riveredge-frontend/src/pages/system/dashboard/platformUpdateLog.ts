@@ -44,6 +44,85 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'production-picking-picker-dept-required-r01',
+    date: '2026-11-26',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.production-picking-picker-dept-required-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-picking-picker-dept-required-r01.description',
+  },
+  {
+    id: 'replenishment-suggestion-list-kwarg-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.replenishment-suggestion-list-kwarg-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.replenishment-suggestion-list-kwarg-r01.description',
+  },
+  {
+    id: 'production-picking-synced-department-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.production-picking-synced-department-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-picking-synced-department-r01.description',
+  },
+  {
+    id: 'sales-delivery-lianzhi-line-fields-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-line-fields-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-line-fields-r01.description',
+  },
+  {
+    id: 'purchase-receipt-red-voucher-po-column-v10',
+    date: '2026-11-25',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-po-column-v10.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-po-column-v10.description',
+  },
+  {
+    id: 'other-outbound-update-outbound-type-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-update-outbound-type-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-update-outbound-type-r01.description',
+  },
+  {
+    id: 'sales-incl-unit-price-quantize-r03',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-incl-unit-price-quantize-r03.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-incl-unit-price-quantize-r03.description',
+  },
+  {
+    id: 'sales-order-push-work-order-qty-draft-edit-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-push-work-order-qty-draft-edit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-push-work-order-qty-draft-edit-r01.description',
+  },
+  {
+    id: 'sales-order-fulfillment-progress-dual-source-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-fulfillment-progress-dual-source-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-fulfillment-progress-dual-source-r01.description',
+  },
+  {
+    id: 'sales-order-detail-line-customer-order-no-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-detail-line-customer-order-no-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-detail-line-customer-order-no-r01.description',
+  },
+  {
     id: 'purchase-order-department-required-r01',
     date: '2026-11-25',
     type: 'improvement',

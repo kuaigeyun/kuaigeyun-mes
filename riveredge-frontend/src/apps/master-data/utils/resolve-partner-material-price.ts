@@ -18,6 +18,7 @@ import {
   recalcDocumentStoredLineAmount,
 } from '../../kuaizhizao/utils/documentLineAmounts';
 import { getCachedNumericPrecisionPlaces } from '../../../hooks/useNumericPrecision';
+import { quantizeNumericByPlaces } from '../../../services/businessConfig';
 
 type FormWithLineItems = {
   getFieldValue: (name: string | (string | number)[]) => unknown;
@@ -797,7 +798,13 @@ export function toFormUnitPriceFromExclusive(
   ) {
     return unitPrice;
   }
-  return convertUnitPriceByPriceType(unitPrice, inflateTaxRate, 'tax_exclusive', 'tax_inclusive');
+  const converted = convertUnitPriceByPriceType(
+    unitPrice,
+    inflateTaxRate,
+    'tax_exclusive',
+    'tax_inclusive',
+  );
+  return quantizeNumericByPlaces(converted, getCachedNumericPrecisionPlaces('price'));
 }
 
 /**

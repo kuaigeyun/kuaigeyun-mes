@@ -216,6 +216,7 @@ function UserPickField({
   userList,
   loading,
   departmentOptions,
+  required,
 }: {
   name: string;
   nameField: string;
@@ -224,6 +225,7 @@ function UserPickField({
   userList: User[];
   loading: boolean;
   departmentOptions?: Array<{ value: number; label: string; code?: string }>;
+  required?: boolean;
 }) {
   const { t } = useTranslation();
   const form = AntForm.useFormInstance();
@@ -253,6 +255,16 @@ function UserPickField({
       <ProFormItem
         name={name}
         label={label}
+        rules={
+          required
+            ? [
+                {
+                  required: true,
+                  message: t('app.kuaizhizao.warehouseOutbound.msg.requesterRequired'),
+                },
+              ]
+            : undefined
+        }
         normalize={(v) =>
           v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined
         }
@@ -1742,12 +1754,19 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
             userList={users}
             loading={usersLoading}
             departmentOptions={departmentOptions}
+            required
           />
         </Col>
         <Col span={12}>
           <ProFormItem
             name="pick_department_id"
             label={t('app.kuaizhizao.warehouseOutbound.field.pickDepartment')}
+            rules={[
+              {
+                required: true,
+                message: t('app.kuaizhizao.warehouseOutbound.msg.pickDepartmentRequired'),
+              },
+            ]}
           >
             <UniDropdown
               placeholder={t('app.kuaizhizao.warehouseOutbound.field.pickDepartmentPlaceholder')}

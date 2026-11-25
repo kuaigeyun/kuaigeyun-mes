@@ -5264,9 +5264,12 @@ class SalesOrderService:
                     f"不能超过订单数量 {order_qty}"
                 )
             if use_qty > max_qty:
+                line_pushed = purchase_by_item.get(
+                    item_id, Decimal("0")
+                ) + wo_by_item.get(item_id, Decimal("0"))
                 raise BusinessLogicError(
                     f"物料 {it.material_code or it.material_name or item_id} 本次下推数量 {use_qty} "
-                    f"超过可下推剩余数量 {max_qty}（已下推 {pushed_by_material.get(material_id, Decimal('0'))}）"
+                    f"超过可下推剩余数量 {max_qty}（本行已转采购+工单 {line_pushed}）"
                 )
             if material_id > 0:
                 selected_by_material[material_id] = selected_by_material.get(material_id, Decimal("0")) + use_qty
@@ -5858,7 +5861,9 @@ class SalesOrderService:
             )
             if mid > 0 and max_qty > 0:
                 remaining_cursor[mid] = material_rem - max_qty
-            pushed_line = wo_by_item.get(item_id, Decimal("0"))
+            pushed_work_order = wo_by_item.get(item_id, Decimal("0"))
+            pushed_purchase = purchase_by_item.get(item_id, Decimal("0"))
+            pushed_line = pushed_work_order + pushed_purchase
             source_type = await get_material_source_type(tenant_id, it.material_id)
             _, source_errors = await validate_material_source_config(
                 tenant_id=tenant_id,
@@ -5884,6 +5889,8 @@ class SalesOrderService:
                     "material_name": material_name,
                     "quantity": float(qty),
                     "pushed_quantity": float(pushed_line),
+                    "pushed_work_order_quantity": float(pushed_work_order),
+                    "pushed_purchase_quantity": float(pushed_purchase),
                     "max_push_quantity": float(max_qty),
                     "on_hand_quantity": on_hand_qty,
                     "available_quantity": available_qty,

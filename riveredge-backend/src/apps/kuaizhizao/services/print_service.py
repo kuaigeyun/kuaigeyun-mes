@@ -1421,10 +1421,13 @@ class DocumentPrintService:
         if document_type == "sales_delivery":
             try:
                 from apps.kuaizhizao.services.print_template_presets import (
+                    upgrade_sales_delivery_lianzhi_print_templates,
                     upgrade_sales_delivery_print_002_paper_templates,
                 )
 
                 await upgrade_sales_delivery_print_002_paper_templates(tenant_id)
+                # 连枝横须在 002 之后，确保租户 2 等默认落在 SALES_DELIVERY_PRINT_LIANZHI
+                await upgrade_sales_delivery_lianzhi_print_templates(tenant_id)
             except Exception as e:
                 logger.warning("销售出库送货单模板同步失败 tenant={}: {}", tenant_id, e)
         if (
@@ -2579,11 +2582,32 @@ class DocumentPrintService:
 
     async def _format_sales_delivery_data(self, delivery: SalesDelivery) -> Dict[str, Any]:
         """格式化销售出库单数据"""
+        from apps.kuaizhizao.services.warehouse_service import (
+            _customer_order_no_from_so_item,
+            _normalize_customer_order_no_text,
+        )
+
         fmt = await self._resolve_print_numeric_formatters(delivery.tenant_id)
         fmt_qty, fmt_price, fmt_amount = fmt["fmt_qty"], fmt["fmt_price"], fmt["fmt_amount"]
         items = await SalesDeliveryItem.filter(
             tenant_id=delivery.tenant_id, delivery_id=delivery.id
         ).order_by("id")
+        header_customer_order_no = _normalize_customer_order_no_text(
+            getattr(delivery, "customer_order_no", None)
+        )
+        so_item_ids = sorted(
+            {
+                int(i.sales_order_item_id)
+                for i in items
+                if int(getattr(i, "sales_order_item_id", 0) or 0) > 0
+            }
+        )
+        so_items_by_id: Dict[int, SalesOrderItem] = {}
+        if so_item_ids:
+            for so_it in await SalesOrderItem.filter(
+                tenant_id=delivery.tenant_id, id__in=so_item_ids, deleted_at__isnull=True
+            ):
+                so_items_by_id[int(so_it.id)] = so_it
         items_data = []
         for i in items:
             partner_name = str(getattr(i, "partner_material_name", None) or "").strip()
@@ -2595,6 +2619,16 @@ class DocumentPrintService:
             else:
                 product_name = material_name
                 process_method = ""
+            so_item_id = int(getattr(i, "sales_order_item_id", 0) or 0)
+            so_it = so_items_by_id.get(so_item_id) if so_item_id > 0 else None
+            line_customer_order_no = _normalize_customer_order_no_text(
+                getattr(i, "customer_order_no", None)
+            )
+            if not line_customer_order_no:
+                line_customer_order_no = _customer_order_no_from_so_item(
+                    so_it, header_customer_order_no
+                )
+            partner_material_code = str(getattr(i, "partner_material_code", None) or "").strip()
             items_data.append(
                 {
                     "material_code": i.material_code,
@@ -2602,11 +2636,12 @@ class DocumentPrintService:
                     "product_name": product_name,
                     "process_method": process_method,
                     "partner_material_name": partner_name,
+                    "partner_material_code": partner_material_code,
                     "material_spec": getattr(i, "material_spec", None) or "",
                     "material_model": getattr(i, "material_model", None) or "",
                     "material_unit": i.material_unit,
                     "pricing_method": i.material_unit or "",
-                    "customer_order_no": getattr(i, "customer_order_no", None) or "",
+                    "customer_order_no": line_customer_order_no or "",
                     "delivery_quantity": fmt_qty(i.delivery_quantity),
                     "unit_price": fmt_price(i.unit_price),
                     "total_amount": fmt_amount(i.total_amount),

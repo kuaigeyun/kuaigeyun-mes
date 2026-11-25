@@ -22,6 +22,16 @@ def test_lianzhi_template_has_batch_no_column():
     assert "row.batch_number" in SALES_DELIVERY_LIANZHI_PRINT_HTML
 
 
+def test_lianzhi_template_line_material_columns():
+    assert "<th>材质</th>" in SALES_DELIVERY_LIANZHI_PRINT_HTML
+    assert "<th>规格</th>" in SALES_DELIVERY_LIANZHI_PRINT_HTML
+    assert "<th>材料</th>" not in SALES_DELIVERY_LIANZHI_PRINT_HTML
+    assert "<th>技术要求</th>" not in SALES_DELIVERY_LIANZHI_PRINT_HTML
+    assert "row.material_name" in SALES_DELIVERY_LIANZHI_PRINT_HTML
+    assert "row.material_spec" in SALES_DELIVERY_LIANZHI_PRINT_HTML
+    assert "row.customer_order_no" in SALES_DELIVERY_LIANZHI_PRINT_HTML
+
+
 def test_lianzhi_template_uses_delivery_quantity():
     assert "row.delivery_quantity" in SALES_DELIVERY_LIANZHI_PRINT_HTML
 

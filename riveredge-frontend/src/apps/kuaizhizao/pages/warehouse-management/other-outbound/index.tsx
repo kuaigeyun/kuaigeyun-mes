@@ -1773,8 +1773,13 @@ const OtherOutboundPage: React.FC = () => {
           return payload;
         });
         const updateOutboundType = String(values.outbound_type ?? '').trim();
+        if (!updateOutboundType) {
+          const msg = t('app.kuaizhizao.otherOutbound.field.outboundTypeRequired');
+          messageApi.error(msg);
+          throw new Error(msg);
+        }
         await warehouseApi.otherOutbound.update(String(editingOutboundId), {
-          ...(updateOutboundType ? { outbound_type: updateOutboundType } : {}),
+          outbound_type: updateOutboundType,
           reason_type: standardValues.reason_type,
           warehouse_id: headerWhId,
           warehouse_name: headerWhName,
@@ -2305,25 +2310,16 @@ const OtherOutboundPage: React.FC = () => {
             <ProFormItem
               name="outbound_type"
               label={t('app.kuaizhizao.otherOutbound.field.outboundType')}
-              rules={
-                editingOutboundId == null
-                  ? [
-                      {
-                        required: true,
-                        message: t('app.kuaizhizao.otherOutbound.field.outboundTypeRequired'),
-                      },
-                    ]
-                  : []
-              }
+              rules={[
+                {
+                  required: true,
+                  message: t('app.kuaizhizao.otherOutbound.field.outboundTypeRequired'),
+                },
+              ]}
             >
               <UniDropdown
                 style={{ width: '100%' }}
-                allowClear={editingOutboundId != null}
-                placeholder={
-                  editingOutboundId != null
-                    ? t('app.kuaizhizao.otherOutbound.field.outboundTypeLegacyHint')
-                    : undefined
-                }
+                allowClear={false}
                 options={[
                   {
                     value: OTHER_OUTBOUND_TYPE_MATERIAL,

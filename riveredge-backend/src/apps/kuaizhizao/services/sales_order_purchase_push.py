@@ -683,8 +683,6 @@ async def batch_sales_order_fulfillment_push_summary(
 
         buy_total = buy_eligible_qty.get(oid, Decimal("0"))
         make_total = make_eligible_qty.get(oid, Decimal("0"))
-        eligible = buy_total + make_total
-        pushed_total = purchase_pushed + wo_pushed
         if buy_total > 0:
             purchase_ratio = float(
                 min(Decimal("100"), (purchase_pushed / buy_total) * Decimal("100"))
@@ -695,9 +693,37 @@ async def batch_sales_order_fulfillment_push_summary(
             wo_ratio = float(min(Decimal("100"), (wo_pushed / make_total) * Decimal("100")))
         else:
             wo_ratio = 0.0
-        if eligible > 0:
+        # 综合进度：按行计一次需下推量，行内外购+工单占用 capped 于行量，避免可采又可制物料分母翻倍
+        fulfillment_eligible = Decimal("0")
+        fulfillment_pushed = Decimal("0")
+        for it in items_by_order.get(oid) or []:
+            line_id = int(getattr(it, "id", 0) or 0)
+            mid = int(getattr(it, "material_id", 0) or 0)
+            material = material_by_id.get(mid)
+            if not material:
+                continue
+            line_qty = Decimal(str(getattr(it, "order_quantity", 0) or 0))
+            if line_qty <= 0:
+                continue
+            buy_ok = material_is_buy_eligible(material)
+            make_ok = material_is_production_eligible(material)
+            if not buy_ok and not make_ok:
+                continue
+            fulfillment_eligible += line_qty
+            line_purchase = Decimal("0")
+            if buy_ok:
+                if mode == PROCUREMENT_MODE_ORDER:
+                    line_purchase = pushed_po.get(line_id, Decimal("0"))
+                else:
+                    line_purchase = pushed_pr.get(line_id, Decimal("0"))
+            line_wo = pushed_wo.get(line_id, Decimal("0")) if make_ok else Decimal("0")
+            fulfillment_pushed += min(line_qty, line_purchase + line_wo)
+        if fulfillment_eligible > 0:
             fulfillment_ratio = float(
-                min(Decimal("100"), (pushed_total / eligible) * Decimal("100"))
+                min(
+                    Decimal("100"),
+                    (fulfillment_pushed / fulfillment_eligible) * Decimal("100"),
+                )
             )
         else:
             fulfillment_ratio = 0.0
