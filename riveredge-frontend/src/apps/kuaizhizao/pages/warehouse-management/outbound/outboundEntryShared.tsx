@@ -10,6 +10,17 @@ import {
   getDepartmentTree,
   type DepartmentTreeItem,
 } from '../../../../../services/department';
+import {
+  InboundEntryAttachmentsSection,
+  InboundEntryReceiverField,
+  InboundEntryRemarksSection,
+  ReadOnlyFormValue,
+  mapWarehouseSelectOptions,
+  readOnlyFieldProps,
+  useInboundReceiverSelect,
+  type WarehouseSelectOption,
+} from '../inbound/inboundEntryShared';
+import type { Material } from '../../../../master-data/types/material';
 
 function flattenDepartmentTree(items: DepartmentTreeItem[]): DepartmentTreeItem[] {
   const out: DepartmentTreeItem[] = [];
@@ -144,15 +155,7 @@ export {
   type WarehouseSelectOption,
   useInboundReceiverSelect as useOutboundOperatorSelect,
   InboundEntryAttachmentsSection as OutboundEntryAttachmentsSection,
-} from '../inbound/inboundEntryShared';
-
-import {
-  InboundEntryReceiverField,
-  InboundEntryRemarksSection,
-  useInboundReceiverSelect,
-} from '../inbound/inboundEntryShared';
-import { useTranslation } from 'react-i18next';
-import type { Material } from '../../../../master-data/types/material';
+};
 
 type OutboundEntryOperatorFieldProps = {
   label?: string;

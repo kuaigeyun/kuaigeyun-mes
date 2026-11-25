@@ -27,7 +27,7 @@ def test_lianzhi_template_line_material_columns():
     assert "<th>规格</th>" in SALES_DELIVERY_LIANZHI_PRINT_HTML
     assert "<th>材料</th>" not in SALES_DELIVERY_LIANZHI_PRINT_HTML
     assert "<th>技术要求</th>" not in SALES_DELIVERY_LIANZHI_PRINT_HTML
-    assert "row.material_name" in SALES_DELIVERY_LIANZHI_PRINT_HTML
+    assert "row.material_texture" in SALES_DELIVERY_LIANZHI_PRINT_HTML
     assert "row.material_spec" in SALES_DELIVERY_LIANZHI_PRINT_HTML
     assert "row.customer_order_no" in SALES_DELIVERY_LIANZHI_PRINT_HTML
 

@@ -284,7 +284,7 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
       {% for row in items %}
       <tr>
         <td class="center">{{ row.customer_order_no or "" }}</td>
-        <td class="text-left">{{ row.material_name or "" }}</td>
+        <td class="text-left">{{ row.material_texture or "" }}</td>
         <td class="center">{{ row.material_code or "" }}</td>
         <td class="center">{{ row.material_spec or "" }}</td>
         <td class="center">{{ row.pricing_method or row.material_unit or "" }}</td>

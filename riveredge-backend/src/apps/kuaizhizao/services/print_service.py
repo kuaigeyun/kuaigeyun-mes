@@ -979,6 +979,7 @@ class DocumentPrintService:
         "purchase_requisition": "PURCHASE_REQUISITION_PRINT",
         "payment_application": "PAYMENT_APPLICATION_PRINT",
         "finance_payment": "FINANCE_PAYMENT_PRINT",
+        "fund_transfer": "FUND_TRANSFER_PRINT",
         "other_expense": "OTHER_EXPENSE_PRINT",
         "purchase_receipt": "PURCHASE_RECEIPT_PRINT",
         "sales_forecast": "SALES_FORECAST_PRINT",
@@ -1843,6 +1844,23 @@ class DocumentPrintService:
                 await self._format_finance_payment_data(document, loc),
             )
 
+        elif document_type == "fund_transfer":
+            require_finance_orm()
+            from apps.kuaizhizao.finance.models.fund_transfer import FundTransfer
+
+            document = await FundTransfer.get_or_none(
+                tenant_id=tenant_id, id=document_id, deleted_at__isnull=True
+            )
+            if not document:
+                raise NotFoundError(f"资金调拨单不存在: {document_id}")
+            return await self._finalize_print_context(
+                tenant_id,
+                document_type,
+                document_id,
+                document,
+                await self._format_fund_transfer_data(document, loc),
+            )
+
         elif document_type == "other_expense":
             from apps.kuaizhizao.models.other_voucher import OtherExpense
             from apps.kuaizhizao.services.document_action_policy.other_expense import (
@@ -2608,10 +2626,21 @@ class DocumentPrintService:
                 tenant_id=delivery.tenant_id, id__in=so_item_ids, deleted_at__isnull=True
             ):
                 so_items_by_id[int(so_it.id)] = so_it
+        material_ids = sorted(
+            {int(i.material_id) for i in items if int(getattr(i, "material_id", 0) or 0) > 0}
+        )
+        material_by_id: Dict[int, Material] = {}
+        if material_ids:
+            for mat in await Material.filter(
+                tenant_id=delivery.tenant_id, id__in=material_ids, deleted_at__isnull=True
+            ):
+                material_by_id[int(mat.id)] = mat
         items_data = []
         for i in items:
             partner_name = str(getattr(i, "partner_material_name", None) or "").strip()
             material_name = str(i.material_name or "").strip()
+            mat = material_by_id.get(int(i.material_id)) if i.material_id else None
+            material_texture = str(getattr(mat, "texture", None) or "").strip() if mat else ""
             # 送货单：有客户品名时作「品名」，本物料名作「处理方式」
             if partner_name:
                 product_name = partner_name
@@ -2633,6 +2662,8 @@ class DocumentPrintService:
                 {
                     "material_code": i.material_code,
                     "material_name": material_name,
+                    "material_texture": material_texture,
+                    "texture": material_texture,
                     "product_name": product_name,
                     "process_method": process_method,
                     "partner_material_name": partner_name,
@@ -3309,6 +3340,65 @@ class DocumentPrintService:
             if payment.created_at
             else None,
             "items": items_data,
+        }
+
+    _FUND_TRANSFER_TYPE_LABELS = {
+        "internal": "内部互转",
+        "external_out": "调出至外部",
+        "external_in": "自外部调入",
+    }
+
+    async def _format_fund_transfer_data(
+        self, transfer: Any, loc: Optional[str]
+    ) -> Dict[str, Any]:
+        from apps.common.optional_pro import require_finance_orm
+        from apps.kuaizhizao.finance.models.bank_account import BankAccount
+        from core.utils.amount_precision import format_business_amount
+        from core.utils.timezone_utils import to_api_isoformat
+
+        require_finance_orm()
+        fmt = await self._resolve_print_numeric_formatters(transfer.tenant_id)
+        fmt_amount = fmt["fmt_amount"]
+        amount_places = fmt.get("amount_decimal_places", 2)
+
+        def _amount(value: Any) -> str:
+            return format_business_amount(value, decimal_places=amount_places)
+
+        async def _acct_label(acct_id: Optional[int]) -> str:
+            if not acct_id:
+                return ""
+            acct = await BankAccount.get_or_none(
+                tenant_id=transfer.tenant_id,
+                id=int(acct_id),
+                deleted_at__isnull=True,
+            )
+            if not acct:
+                return ""
+            code = str(getattr(acct, "account_code", None) or "").strip()
+            name = str(getattr(acct, "account_name", None) or "").strip()
+            return " / ".join(p for p in (code, name) if p)
+
+        type_raw = str(transfer.transfer_type or "")
+        return {
+            "document_type": "fund_transfer",
+            "transfer_code": transfer.transfer_code,
+            "transfer_date": to_api_isoformat(transfer.transfer_date)
+            if transfer.transfer_date
+            else None,
+            "transfer_type": type_raw,
+            "transfer_type_label": self._FUND_TRANSFER_TYPE_LABELS.get(type_raw, type_raw),
+            "payment_method": str(transfer.payment_method or "转账"),
+            "amount": _amount(transfer.amount),
+            "currency": transfer.currency or "CNY",
+            "from_account_label": await _acct_label(transfer.from_bank_account_id),
+            "to_account_label": await _acct_label(transfer.to_bank_account_id)
+            or str(transfer.external_account_name or ""),
+            "external_account_name": transfer.external_account_name or "",
+            "external_bank_name": transfer.external_bank_name or "",
+            "external_account_number": transfer.external_account_number or "",
+            "status": transfer.status or "",
+            "review_status": transfer.review_status or "",
+            "notes": transfer.notes or "",
         }
 
     async def _format_purchase_receipt_data(self, receipt: PurchaseReceipt) -> Dict[str, Any]:

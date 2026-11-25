@@ -153,7 +153,22 @@ const PartnerStatementDetailPage: React.FC = () => {
       setData(res);
       // 工作中副本唯一由 hydrate 写入；有未保存改数时禁止用接口回包覆盖
       if (!linesDirtyRef.current) {
-        hydrateWorkingLinesFromStatement(res);
+        try {
+          const material = await partnerStatementService.listMaterialLines(Number(id));
+          if (material.items?.length) {
+            hydrateWorkingLinesFromStatement({
+              ...res,
+              transaction_details: {
+                ...(res.transaction_details || {}),
+                lines: material.items,
+              },
+            });
+          } else {
+            hydrateWorkingLinesFromStatement(res);
+          }
+        } catch {
+          hydrateWorkingLinesFromStatement(res);
+        }
       }
     } catch (e: any) {
       message.error(e?.message || t('common.loadFailed'));

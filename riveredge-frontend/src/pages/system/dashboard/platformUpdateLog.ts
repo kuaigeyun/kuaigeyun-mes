@@ -44,6 +44,86 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'config-center-invoice-settlement-mode-visible-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.config-center-invoice-settlement-mode-visible-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.config-center-invoice-settlement-mode-visible-r01.description',
+  },
+  {
+    id: 'purchase-reconciliation-order-detail-r01',
+    date: '2026-11-26',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-reconciliation-order-detail-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-reconciliation-order-detail-r01.description',
+  },
+  {
+    id: 'fund-transfer-toolbar-visible-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.fund-transfer-toolbar-visible-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.fund-transfer-toolbar-visible-r01.description',
+  },
+  {
+    id: 'fund-transfer-payment-method-r01',
+    date: '2026-11-26',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.fund-transfer-payment-method-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.fund-transfer-payment-method-r01.description',
+  },
+  {
+    id: 'file-preview-word-mime-routing-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.file-preview-word-mime-routing-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.file-preview-word-mime-routing-r01.description',
+  },
+  {
+    id: 'batch-serial-rule-edit-default-r01',
+    date: '2026-11-26',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.batch-serial-rule-edit-default-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.batch-serial-rule-edit-default-r01.description',
+  },
+  {
+    id: 'finance-invoice-settlement-mode-config-r01',
+    date: '2026-11-26',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-invoice-settlement-mode-config-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-invoice-settlement-mode-config-r01.description',
+  },
+  {
+    id: 'sales-delivery-lianzhi-texture-column-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-texture-column-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-texture-column-r01.description',
+  },
+  {
+    id: 'unitable-stacked-primary-ellipsis-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-stacked-primary-ellipsis-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitable-stacked-primary-ellipsis-r01.description',
+  },
+  {
+    id: 'finance-line-statement-invoice-r01',
+    date: '2026-11-26',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-line-statement-invoice-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-line-statement-invoice-r01.description',
+  },
+  {
     id: 'sales-delivery-whole-location-stock-r01',
     date: '2026-11-26',
     type: 'fix',

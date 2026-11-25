@@ -80,7 +80,11 @@ def _iter_invoice_statement_lines(transaction_details: Any, doc_type: str):
     for ln in lines:
         if not isinstance(ln, dict):
             continue
-        if str(ln.get("doc_type") or "").strip() != want:
+        line_doc_type = str(ln.get("doc_type") or ln.get("doc_type_label") or "").strip()
+        if line_doc_type != want and str(ln.get("source_doc_type") or "").strip() not in (
+            STATEMENT_DOC_TYPE_TO_PULL_SOURCE_TYPE.get(want, ""),
+            want,
+        ):
             continue
         if int(ln.get("tree_level") or 0) != 0:
             continue
@@ -98,7 +102,7 @@ def extract_statement_source_doc_ids(transaction_details: Any, doc_type: str) ->
     seen: set[int] = set()
     for ln, _amt in _iter_invoice_statement_lines(transaction_details, doc_type):
         try:
-            doc_id = int(ln.get("doc_id"))
+            doc_id = int(ln.get("doc_id") or ln.get("source_doc_id") or 0)
         except (TypeError, ValueError):
             continue
         if doc_id <= 0 or doc_id in seen:

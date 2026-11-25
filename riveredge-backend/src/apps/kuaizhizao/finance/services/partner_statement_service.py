@@ -998,6 +998,14 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         supports_ledger_modes = partner_default_statement or self._lines_support_statement_ledger(
             lines
         )
+        from apps.kuaizhizao.finance.services.partner_statement_line_service import (
+            PartnerStatementLineService,
+        )
+
+        line_svc = PartnerStatementLineService()
+        material_lines = await line_svc.expand_preview_lines_to_material_lines(
+            tenant_id, lines, self
+        )
         return {
             "partner_id": partner_id,
             "partner_name": partner["name"],
@@ -1012,7 +1020,8 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 "credit_total": float(credit_total),
                 "closing_balance": float(closing),
             },
-            "lines": lines,
+            "lines": material_lines,
+            "document_lines": lines,
             "partner_snapshot": partner,
             "excluded_from_period": excluded_from_period,
             # 仅提示：同月可有多张对账单；是否可生成看 lines 是否仍有未纳入单据
@@ -1139,7 +1148,20 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             mode = "immediate"
 
         user_info = await self.get_user_info(created_by)
-        return await PartnerStatement.create(
+        from apps.kuaizhizao.finance.services.partner_statement_line_service import (
+            PartnerStatementLineService,
+        )
+        from apps.kuaizhizao.finance.config.finance_settlement_contract import (
+            STATEMENT_LINE_GRANULARITY_MATERIAL,
+        )
+
+        line_svc = PartnerStatementLineService()
+        material_lines = await line_svc.expand_preview_lines_to_material_lines(
+            tenant_id, lines, self
+        )
+        details["lines"] = material_lines
+
+        obj = await PartnerStatement.create(
             tenant_id=tenant_id,
             statement_code=code,
             partner_id=partner_id,
@@ -1158,12 +1180,17 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             company_name=company_name,
             notes=notes,
             attachments=attachments,
+            statement_line_granularity=STATEMENT_LINE_GRANULARITY_MATERIAL,
             ledger_posting_mode=mode,
             created_by=created_by,
             created_by_name=user_info["name"],
             updated_by=created_by,
             updated_by_name=user_info["name"],
         )
+        await line_svc.replace_statement_lines(
+            tenant_id, obj, material_lines, amount_basis=basis, is_read_only=False
+        )
+        return obj
 
     async def list_statements(
         self,
@@ -2359,6 +2386,19 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         operator = await User.filter(id=user_id).first()
         apply_update_audit(obj, operator)
         await obj.save()
+        from apps.kuaizhizao.finance.services.partner_statement_line_service import (
+            PartnerStatementLineService,
+        )
+
+        line_svc = PartnerStatementLineService()
+        material_lines = await line_svc.expand_preview_lines_to_material_lines(
+            tenant_id, lines, self
+        )
+        basis = str(details.get("amount_basis") or "tax_inclusive")
+        read_only = str(obj.review_status or "") in ("已审核", "approved", "APPROVED")
+        await line_svc.replace_statement_lines(
+            tenant_id, obj, material_lines, amount_basis=basis, is_read_only=read_only
+        )
         if obj.status in ("Draft", "Disputed"):
             return await self.confirm_business_statement(tenant_id, statement_id, user_id)
         return await self.get_statement(tenant_id, statement_id)
@@ -2440,6 +2480,9 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 )
             )
             detail_items.append({
+                "id": item.id,
+                "source_line_id": item.id,
+                "material_id": item.material_id,
                 "material_code": item.material_code,
                 "material_name": item.material_name,
                 "material_spec": getattr(item, "material_spec", None),
@@ -2496,6 +2539,9 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             if insp is not None and getattr(insp, "inspection_quantity", None) is not None:
                 insp_qty = float(insp.inspection_quantity)
             detail_items.append({
+                "id": item.id,
+                "source_line_id": item.id,
+                "material_id": item.material_id,
                 "material_code": item.material_code,
                 "material_name": item.material_name,
                 "material_spec": item.material_spec,

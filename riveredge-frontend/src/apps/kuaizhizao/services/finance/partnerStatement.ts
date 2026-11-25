@@ -182,6 +182,9 @@ export const partnerStatementService = {
       data,
     }),
 
+  listMaterialLines: (id: number) =>
+    apiRequest<{ items: PartnerStatementLine[]; total: number }>(`${API}/${id}/material-lines`),
+
   refreshPreview: (id: number, data: { amount_basis: PartnerStatementAmountBasis }) =>
     apiRequest<PartnerStatementRefreshPreviewResult>(`${API}/${id}/refresh-preview`, {
       method: 'POST',

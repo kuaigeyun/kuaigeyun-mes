@@ -7098,6 +7098,32 @@ export default {
     '销售订单详情展示含税与未税单价金额',
   'pages.dashboard.updateLog.entries.sales-order-detail-tax-price-amount-r01.description':
     '销售订单详情明细同时显示含税单价、未税单价、含税金额、未税金额。含税录单时未税单价由含税单价按行税率换算，未税录单时反向换算。',
+  'pages.dashboard.updateLog.entries.batch-serial-rule-edit-default-r01.title':
+    '批号与序列号规则可编辑默认可设默认',
+  'pages.dashboard.updateLog.entries.batch-serial-rule-edit-default-r01.description':
+    '系统内置批号与序列号规则支持编辑规则组件与说明，代码仍保留不可改不可删；自定义规则可设为租户默认，物料未指定规则时优先生效。需执行数据库迁移后重启后端。',
+  'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-texture-column-r01.title':
+    '连枝横送货单材质列取主数据',
+  'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-texture-column-r01.description':
+    '销售出库「送货单（连枝横）」打印模板「材质」列改为输出物料主数据「材质」字段，不再显示物料名称（品名）；料号与规格列不变。',
+  'pages.dashboard.updateLog.entries.unitable-stacked-primary-ellipsis-r01.title':
+    '列表叠列主体单号超长省略',
+  'pages.dashboard.updateLog.entries.unitable-stacked-primary-ellipsis-r01.description':
+    'UniTable 主体单号、物料等叠列主行与次行在栏宽不足时统一省略号截断，悬停可看全文，不再压盖相邻列。',
+  'pages.dashboard.updateLog.entries.finance-invoice-settlement-mode-config-r01.title':
+    '发票开立粒度改为组织唯一配置',
+  'pages.dashboard.updateLog.entries.finance-invoice-settlement-mode-config-r01.description':
+    '系统参数财务分组新增「发票开立粒度」，全组织仅可选用汇总发票或明细发票之一；创建发票时与参数不一致将被拒绝，列表不再提供双模式切换。',
+  'pages.dashboard.updateLog.entries.finance-line-statement-invoice-r01.title':
+    '往来对账物料行与明细发票',
+  'pages.dashboard.updateLog.entries.finance-line-statement-invoice-r01.description':
+    '往来对账单预览与保存按物料行展开并落库；支持汇总发票与明细发票双模式，明细发票货物行与源单物料行严格一一对应。历史对账单可执行迁移脚本升级行表。',
+  'app.kuaicaiwu.purchaseInvoice.settlementMode': '开票粒度',
+  'app.kuaicaiwu.purchaseInvoice.settlementMode.summary': '汇总发票',
+  'app.kuaicaiwu.purchaseInvoice.settlementMode.detail': '明细发票',
+  'app.kuaicaiwu.salesInvoice.settlementMode': '开票粒度',
+  'app.kuaicaiwu.salesInvoice.settlementMode.summary': '汇总发票',
+  'app.kuaicaiwu.salesInvoice.settlementMode.detail': '明细发票',
   'pages.dashboard.updateLog.entries.sales-delivery-whole-location-stock-r01.title':
     '整仓库位销售出库按仓级扣减',
   'pages.dashboard.updateLog.entries.sales-delivery-whole-location-stock-r01.description':
@@ -8610,6 +8636,18 @@ export default {
   'app.kuaicaiwu.fundTransfer.field.date': '调拨日期',
   'app.kuaicaiwu.fundTransfer.field.transferType': '调拨类型',
   'app.kuaicaiwu.fundTransfer.field.amount': '调拨金额',
+  'app.kuaicaiwu.fundTransfer.field.paymentMethod': '付款方式',
+  'app.kuaicaiwu.fundTransfer.col.paymentMethod': '付款方式',
+  'app.kuaicaiwu.fundTransfer.paymentMethod.transfer': '转账',
+  'app.kuaicaiwu.fundTransfer.paymentMethod.acceptance': '承兑',
+  'app.kuaicaiwu.fundTransfer.paymentMethod.cash': '现金',
+  'app.kuaicaiwu.fundTransfer.importTitle': '导入资金调拨',
+  'app.kuaicaiwu.fundTransfer.importHeaderError': '表头须含调拨日期、调拨类型、付款方式、调拨金额',
+  'app.kuaicaiwu.fundTransfer.importSuccess': '已导入 {{count}} 条资金调拨（草稿）',
+  'app.kuaicaiwu.fundTransfer.importExample.transferDate': '2026-11-26',
+  'app.kuaicaiwu.fundTransfer.importExample.transferType': '内部互转',
+  'app.kuaicaiwu.fundTransfer.importExample.paymentMethod': '转账',
+  'app.kuaicaiwu.fundTransfer.importExample.amount': '10000',
   'app.kuaicaiwu.fundTransfer.field.fromAccount': '调出账户',
   'app.kuaicaiwu.fundTransfer.field.toAccount': '调入账户',
   'app.kuaicaiwu.fundTransfer.field.externalAccountName': '外部户名',
@@ -18259,6 +18297,17 @@ export default {
   'app.kuaizhizao.purchaseReports.periodBasis.required_date.periodLabel': '期间（要求到货日）',
   'app.kuaizhizao.purchaseReports.periodBasis.order_date.periodLabel': '期间（订单日）',
   'app.kuaizhizao.purchaseReports.colOntimeRate': '及时率',
+  'app.kuaizhizao.purchaseReports.reconciliationDetail.loadFailed': '加载采购订单明细失败',
+  'app.kuaizhizao.purchaseReports.reconciliationDetail.emptyLines': '暂无物料明细',
+  'app.kuaizhizao.purchaseReports.reconciliationDetail.materialLinesTitle': '订单物料明细',
+  'app.kuaizhizao.purchaseReports.reconciliationDetail.relatedDocsTitle': '关联入库收票应付',
+  'app.kuaizhizao.purchaseReports.reconciliationDetail.docKind': '单据类型',
+  'app.kuaizhizao.purchaseReports.reconciliationDetail.docCode': '单据编号',
+  'app.kuaizhizao.purchaseReports.reconciliationDetail.docDate': '业务日期',
+  'app.kuaizhizao.purchaseReports.reconciliationDetail.amount': '金额',
+  'app.kuaizhizao.purchaseReports.reconciliationDetail.docKind.purchase_receipt': '采购入库',
+  'app.kuaizhizao.purchaseReports.reconciliationDetail.docKind.purchase_invoice': '采购收票',
+  'app.kuaizhizao.purchaseReports.reconciliationDetail.docKind.payable': '应付单',
   'app.kuaizhizao.productionExecutionDashboard.kpi.pendingScheduling': '待排产工单',
   'app.kuaizhizao.productionExecutionDashboard.kpi.pendingSchedulingSubtitle': '草稿状态待排程下达',
   'app.kuaizhizao.productionExecutionDashboard.kpi.reworkInProgress': '返工中',
@@ -29696,6 +29745,12 @@ export default {
   'app.master-data.seqRules.deleteConfirm': '确定删除此规则？',
   'app.master-data.seqRules.batchRuleSetActiveSuccess': '已将 {{count}} 条批号规则设为{{status}}',
   'app.master-data.seqRules.serialRuleSetActiveSuccess': '已将 {{count}} 条序列号规则设为{{status}}',
+  'app.master-data.seqRules.defaultScope': '默认',
+  'app.master-data.seqRules.systemBuiltin': '系统内置',
+  'app.master-data.seqRules.tenantDefault': '租户默认',
+  'app.master-data.seqRules.setDefault': '设为默认',
+  'app.master-data.seqRules.setDefaultConfirm': '设为租户默认后，物料未单独指定规则时将优先使用本条规则生成批号或序列号。',
+  'app.master-data.seqRules.setDefaultSuccess': '已设为租户默认规则',
   'app.master-data.batchRules.builderTitle': '批号规则',
   'app.master-data.serialRules.builderTitle': '序列号规则',
   'app.master-data.inventoryStatus.inStock': '在库',
@@ -34464,6 +34519,17 @@ export default {
     '开启后出库过账可将账面库存扣为负数；关闭时可用库存不足不可过账。默认关闭。不解除生产领料超 BOM、发货预占等其它业务限制。',
   'pages.system.configCenter.param.finance_auto_write_off_precision_limit': '财务尾差自动冲平限额',
   'pages.system.configCenter.param.finance_auto_write_off_precision_limit_desc': '核销时允许的尾差自动平衡限额（本位币），超过此值需人工干预。',
+  'pages.system.configCenter.param.finance_invoice_settlement_mode': '发票开立粒度',
+  'pages.system.configCenter.param.finance_invoice_settlement_mode_desc':
+    '全组织仅启用一种：汇总发票（按源单合并占用）或明细发票（一行一物料源行）。切换前须无另一种粒度的在库发票。',
+  'pages.system.configCenter.param.finance_invoice_settlement_mode_opt_summary': '汇总发票',
+  'pages.system.configCenter.param.finance_invoice_settlement_mode_opt_detail': '明细发票',
+  'pages.system.configCenter.invoiceSettlementMigrate.title': '同步迁移历史发票并切换开立粒度',
+  'pages.system.configCenter.invoiceSettlementMigrate.body':
+    '将采购收票 {{purchase}} 张、销售开票 {{sales}} 张历史单据的粒度标记统一为新参数，并按新粒度重整已审核单据的行占用。',
+  'pages.system.configCenter.invoiceSettlementMigrate.hint':
+    '无源单行信息的旧票按金额分摊占用；迁移完成后请抽查几张已审核发票的未开票余额。',
+  'pages.system.configCenter.invoiceSettlementMigrate.ok': '迁移并保存',
   'pages.system.configCenter.param.finance_revenue_recognition': '收入确认时点（应收）',
   'pages.system.configCenter.param.finance_revenue_recognition_desc':
     '决定何时自动生成应收：出库确认、销售发票、按月结对账单审核立账，或手工立账。选「按对账单立账」时出库与自动开票均不生应收，须在往来对账单审核立账。',
@@ -44009,6 +44075,10 @@ export default {
     '好力 GO 请假出差等人事页恢复新建与编辑',
   'pages.dashboard.updateLog.entries.haoligo-hr-crud-oa-symbol-r01.description':
     '修复人事通用列表壳中未定义的轻办公旧符号引用，打开新建或编辑弹窗不再报 shouldSkipOaFormField。',
+  'pages.dashboard.updateLog.entries.haoligo-haier-data-upload-list-perf-r01.title':
+    '数据上传批次列表加载提速',
+  'pages.dashboard.updateLog.entries.haoligo-haier-data-upload-list-perf-r01.description':
+    '批次列表改用上传统计一次 SQL 聚合、定时队列单次判定成员，并避免逐批重算工厂日历，数据量较大时响应明显加快。',
   'pages.dashboard.updateLog.entries.haoligo-haier-oid-series-prefix-match-r01.title':
     '海尔 OID 导入按末尾系列编码精确匹配',
   'pages.dashboard.updateLog.entries.haoligo-haier-oid-series-prefix-match-r01.description':
@@ -45433,6 +45503,26 @@ export default {
     'Office 高级预览可选装 LibreOffice',
   'pages.dashboard.updateLog.entries.file-preview-libreoffice-advanced-r01.description':
     '部署向导选装依赖新增 LibreOffice：安装后 Word/PPT 由服务端转 PDF 高级预览；未安装时继续简易预览（react-doc-viewer）。开关 OPT_LIBREOFFICE。Excel 走 Univer Sheet，不转 PDF。',
+  'pages.dashboard.updateLog.entries.config-center-invoice-settlement-mode-visible-r01.title':
+    '配置中心可见发票开立粒度',
+  'pages.dashboard.updateLog.entries.config-center-invoice-settlement-mode-visible-r01.description':
+    '配置中心财务参数分组补齐「发票开立粒度」（汇总发票 / 明细发票），与组织级 business_config 一致。需更新 Web 端后生效。',
+  'pages.dashboard.updateLog.entries.purchase-reconciliation-order-detail-r01.title':
+    '采购对账报表可展开查看订单明细',
+  'pages.dashboard.updateLog.entries.purchase-reconciliation-order-detail-r01.description':
+    '采购对账报表支持展开行查看物料明细及关联入库、收票与应付；订单编号可打开采购订单详情抽屉。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.fund-transfer-toolbar-visible-r01.title':
+    '资金调拨列表恢复新建与批量操作按钮',
+  'pages.dashboard.updateLog.entries.fund-transfer-toolbar-visible-r01.description':
+    '资金调拨列表改为 UniTable 标准新建按钮并声明 permissionResource；复制选中与批量操作常驻工具栏。',
+  'pages.dashboard.updateLog.entries.fund-transfer-payment-method-r01.title':
+    '资金调拨单付款方式、导入模板与打印模板',
+  'pages.dashboard.updateLog.entries.fund-transfer-payment-method-r01.description':
+    '调拨单新增付款方式（转账、承兑、现金），列表与详情展示；新建下拉含导入表头与预置打印模板（全字段）；复制选中单据新建会带入付款方式等业务字段。',
+  'pages.dashboard.updateLog.entries.file-preview-word-mime-routing-r01.title':
+    'Word 附件预览不再误走 Excel 表格解析',
+  'pages.dashboard.updateLog.entries.file-preview-word-mime-routing-r01.description':
+    '修正 doc/docx 等扩展名下误标电子表格 MIME 时走 Univer/SheetJS 导致乱码表体的问题；LibreOffice 转 PDF 高级预览优先于表格分支。内网未转 PDF 时不再强行打开微软在线预览以免空白乱码。',
   'pages.dashboard.updateLog.entries.file-preview-office-react-doc-viewer-r01.title':
     '文件预览支持 Word / PPT / Excel',
   'pages.dashboard.updateLog.entries.file-preview-office-react-doc-viewer-r01.description':
