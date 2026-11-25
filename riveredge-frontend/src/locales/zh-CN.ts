@@ -5158,6 +5158,10 @@ export default {
     '列表列展示可隐藏固定区状态列',
   'pages.dashboard.updateLog.entries.unitable-column-setting-unlock-r01.description':
     'UniTable 列设置面板中，除操作列外左/右固定列（主从叠列、审核/执行/付款状态等）可取消勾选隐藏；仍锁定固定在左/右侧与顺序，避免表头错位。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-code-primary-only-r01.title':
+    '采购入库多单取单保存不再报采购订单号超长',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-code-primary-only-r01.description':
+    '多张采购订单合并入库时，表头采购订单号只保留主单号，多单号仅写入备注，避免保存时触发最多 50 字符校验失败。需更新 Web 端后生效。',
   'pages.dashboard.updateLog.entries.so-push-progress-pr-relation-r01.title':
     '销售订单转采购申请后下推进度能正确显示',
   'pages.dashboard.updateLog.entries.so-push-progress-pr-relation-r01.description':

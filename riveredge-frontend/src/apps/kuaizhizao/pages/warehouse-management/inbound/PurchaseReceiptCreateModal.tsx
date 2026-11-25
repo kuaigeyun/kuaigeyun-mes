@@ -890,10 +890,12 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
           const poCodes = ordersNormalized
             .map((o) => String(o.order_code ?? '').trim())
             .filter(Boolean);
+          // 备注可展示多单号；头字段 purchase_order_code 仅存主单号（max 50，与后端/下推一致）
           const poCodeLabel = poCodes.join('、');
+          const primaryPoCode = String(primary.order_code ?? '').trim();
           sourceLinkRef.current = {
             purchase_order_id: poCompose.purchaseOrderId,
-            purchase_order_code: poCodeLabel,
+            purchase_order_code: primaryPoCode,
           };
           if (orderIds.length > 1) {
             setLinkedPoId(null);
