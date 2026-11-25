@@ -5158,6 +5158,18 @@ export default {
     '列表列展示可隐藏固定区状态列',
   'pages.dashboard.updateLog.entries.unitable-column-setting-unlock-r01.description':
     'UniTable 列设置面板中，除操作列外左/右固定列（主从叠列、审核/执行/付款状态等）可取消勾选隐藏；仍锁定固定在左/右侧与顺序，避免表头错位。',
+  'pages.dashboard.updateLog.entries.so-push-progress-pr-relation-r01.title':
+    '销售订单转采购申请后下推进度能正确显示',
+  'pages.dashboard.updateLog.entries.so-push-progress-pr-relation-r01.description':
+    '从销售订单创建采购申请时会写入来源销售订单；列表下推进度同时认单据关联上的采购申请，避免只建了关联却显示未下推。',
+  'pages.dashboard.updateLog.entries.po-pull-hide-pr-path-sales-orders-r01.title':
+    '已走采购申请的销售订单不再出现在直采取单',
+  'pages.dashboard.updateLog.entries.po-pull-hide-pr-path-sales-orders-r01.description':
+    '采购订单「从销售订单创建」取单会排除已锁定采购申请履单路径的销售订单（含单据关联推断），不再只在创建时报错。',
+  'pages.dashboard.updateLog.entries.sales-customer-contact-label-name-only-r01.title':
+    '销售订单联系人下拉不再混入电话',
+  'pages.dashboard.updateLog.entries.sales-customer-contact-label-name-only-r01.description':
+    '销售单据客户联系人下拉与选中态只显示姓名，电话写入右侧「联系电话」字段，与采购订单一致。',
   'pages.dashboard.updateLog.entries.sales-delivery-silent-push-action-apis-gate-r01.title':
     '修复确认出库误推金蝶多接口导致撤回',
   'pages.dashboard.updateLog.entries.sales-delivery-silent-push-action-apis-gate-r01.description':
@@ -5166,6 +5178,14 @@ export default {
     '修复上传到 NAS 失败时无明确原因',
   'pages.dashboard.updateLog.entries.nas-webdav-upload-error-surface-r01.description':
     'NAS WebDAV 上传与建目录失败改为可读提示；默认不校验证书以适配铁威马自签 HTTPS；文件上传接口纳入长请求超时，避免慢速 NAS 被 25 秒掐断。',
+  'pages.dashboard.updateLog.entries.nas-webdav-upload-single-session-r01.title':
+    '修复 NAS 连接测试通过但业务上传 ReadError',
+  'pages.dashboard.updateLog.entries.nas-webdav-upload-single-session-r01.description':
+    '上传改为同一 WebDAV 连接内完成多级 MKCOL 与 PUT；连接测试写探针改为与业务相同的多级目录，避免浅层探针通过而附件上传失败。',
+  'pages.dashboard.updateLog.entries.nas-storage-migrate-retry-skip-r01.title':
+    'NAS 历史迁移容错：重试与跳过孤儿元数据',
+  'pages.dashboard.updateLog.entries.nas-storage-migrate-retry-skip-r01.description':
+    'WebDAV 上传与校验放宽至 180 秒并对连接中断自动重试；库里有记录但 uploads 磁盘无文件的条目计为跳过并单独展示，便于区分网络失败与数据孤儿。',
   'pages.dashboard.updateLog.entries.nas-storage-migrate-api-long-timeout-r01.title':
     '修复迁移到 NAS 仍被 25 秒掐断',
   'pages.dashboard.updateLog.entries.nas-storage-migrate-api-long-timeout-r01.description':
@@ -36171,7 +36191,8 @@ export default {
   'pages.system.files.storageMigrateConfirmTitle': '确认迁移到对象存储',
   'pages.system.files.storageMigrateConfirmContent': '将当前环境磁盘上仍为本地存储的文件（不论格式、不论大小）全部上传到所选对象存储连接，并同步迁移图片档位。上传后校验对象大小，再更新元数据并按设置删除本地原文件与档位。不会访问其它环境。',
   'pages.system.files.storageMigrateConfirmOk': '开始迁移',
-  'pages.system.files.storageMigrateProgress': '进度：已处理成功 {{migrated}}，失败 {{failed}}（本地存量约 {{total}}）',
+  'pages.system.files.storageMigrateProgress':
+    '进度：成功 {{migrated}}，失败 {{failed}}，跳过 {{skipped}}（本地存量约 {{total}}；跳过多为磁盘已不存在的元数据）',
   'pages.system.files.storageMigrateSuccess': '迁移完成，成功 {{count}} 个文件（目标桶 {{bucket}}）。请在该桶控制台刷新查看。',
   'pages.system.files.storageMigratePartial': '迁移结束：成功 {{migrated}}，失败 {{failed}}（目标桶 {{bucket}}）。失败项见下方详情，可再次执行迁移。',
   'pages.system.files.storageMigrateDryRunDone': '预估完成：可迁移 {{count}}，缺失或异常 {{failed}}',

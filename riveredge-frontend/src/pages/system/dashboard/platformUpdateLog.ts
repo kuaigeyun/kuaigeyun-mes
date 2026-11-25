@@ -44,6 +44,46 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'so-push-progress-pr-relation-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.so-push-progress-pr-relation-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.so-push-progress-pr-relation-r01.description',
+  },
+  {
+    id: 'nas-webdav-upload-single-session-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.nas-webdav-upload-single-session-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nas-webdav-upload-single-session-r01.description',
+  },
+  {
+    id: 'nas-storage-migrate-retry-skip-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.nas-storage-migrate-retry-skip-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nas-storage-migrate-retry-skip-r01.description',
+  },
+  {
+    id: 'po-pull-hide-pr-path-sales-orders-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.po-pull-hide-pr-path-sales-orders-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.po-pull-hide-pr-path-sales-orders-r01.description',
+  },
+  {
+    id: 'sales-customer-contact-label-name-only-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-customer-contact-label-name-only-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-customer-contact-label-name-only-r01.description',
+  },
+  {
     id: 'connector-nas-webdav-default-config-py-bool-r01',
     date: '2026-11-25',
     type: 'fix',
