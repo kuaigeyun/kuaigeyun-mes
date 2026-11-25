@@ -7098,6 +7098,14 @@ export default {
     '销售订单详情展示含税与未税单价金额',
   'pages.dashboard.updateLog.entries.sales-order-detail-tax-price-amount-r01.description':
     '销售订单详情明细同时显示含税单价、未税单价、含税金额、未税金额。含税录单时未税单价由含税单价按行税率换算，未税录单时反向换算。',
+  'pages.dashboard.updateLog.entries.sales-delivery-whole-location-stock-r01.title':
+    '整仓库位销售出库按仓级扣减',
+  'pages.dashboard.updateLog.entries.sales-delivery-whole-location-stock-r01.description':
+    '未启用库位管理、明细为系统自动「整仓」时，确认销售出库不再只查该库位编码台账；改为与列表可用量一致的仓级校验与先进先出扣减，避免仓内有余量却报「库位整仓可用 0」。需重启后端后生效。',
+  'pages.dashboard.updateLog.entries.unitabs-strip-work-order-handoff-query-r01.title':
+    '工单页签不再重复打开需求计算下推',
+  'pages.dashboard.updateLog.entries.unitabs-strip-work-order-handoff-query-r01.description':
+    'UniTabs 持久化列表页路径时去掉工单一次性下推参数 pullFromDemandComputationId、pullFromSalesOrderId，避免切走后再点工单页签又自动弹出「从需求计算创建工单」。侧栏进入工单仍走 manifest 列表路径；首次下推深链行为不变。需更新 Web 端后生效。',
   'pages.dashboard.updateLog.entries.replenishment-suggestion-list-kwarg-r01.title':
     '补货建议列表接口恢复可用',
   'pages.dashboard.updateLog.entries.replenishment-suggestion-list-kwarg-r01.description':

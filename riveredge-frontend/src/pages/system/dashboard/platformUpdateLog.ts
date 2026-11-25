@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sales-delivery-whole-location-stock-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-whole-location-stock-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-whole-location-stock-r01.description',
+  },
+  {
+    id: 'unitabs-strip-work-order-handoff-query-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitabs-strip-work-order-handoff-query-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitabs-strip-work-order-handoff-query-r01.description',
+  },
+  {
     id: 'production-picking-picker-dept-required-r01',
     date: '2026-11-26',
     type: 'improvement',
