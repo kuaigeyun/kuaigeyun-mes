@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'nas-webdav-upload-error-surface-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.nas-webdav-upload-error-surface-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nas-webdav-upload-error-surface-r01.description',
+  },
+  {
+    id: 'nas-storage-migrate-api-long-timeout-r01',
+    date: '2026-11-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.nas-storage-migrate-api-long-timeout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nas-storage-migrate-api-long-timeout-r01.description',
+  },
+  {
     id: 'sales-order-detail-tax-price-amount-r01',
     date: '2026-11-25',
     type: 'improvement',

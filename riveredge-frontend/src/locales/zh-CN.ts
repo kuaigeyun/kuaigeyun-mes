@@ -5154,6 +5154,14 @@ export default {
     '列表列展示可隐藏固定区状态列',
   'pages.dashboard.updateLog.entries.unitable-column-setting-unlock-r01.description':
     'UniTable 列设置面板中，除操作列外左/右固定列（主从叠列、审核/执行/付款状态等）可取消勾选隐藏；仍锁定固定在左/右侧与顺序，避免表头错位。',
+  'pages.dashboard.updateLog.entries.nas-webdav-upload-error-surface-r01.title':
+    '修复上传到 NAS 失败时无明确原因',
+  'pages.dashboard.updateLog.entries.nas-webdav-upload-error-surface-r01.description':
+    'NAS WebDAV 上传与建目录失败改为可读提示；默认不校验证书以适配铁威马自签 HTTPS；文件上传接口纳入长请求超时，避免慢速 NAS 被 25 秒掐断。',
+  'pages.dashboard.updateLog.entries.nas-storage-migrate-api-long-timeout-r01.title':
+    '修复迁移到 NAS 仍被 25 秒掐断',
+  'pages.dashboard.updateLog.entries.nas-storage-migrate-api-long-timeout-r01.description':
+    '文件迁移接口纳入 API 长请求超时，与网关和前端放宽一致，避免 NAS WebDAV 单批上传在约 25 秒被后端中断。',
   'pages.dashboard.updateLog.entries.nas-storage-migrate-batch-timeout-r01.title':
     'NAS 文件迁移分批优化避免网关超时',
   'pages.dashboard.updateLog.entries.nas-storage-migrate-batch-timeout-r01.description':
@@ -36681,6 +36689,7 @@ export default {
   'pages.system.applicationConnections.dingtalkClientSecretTooltip': '原 AppSecret / SuiteSecret；快捷登录必填',
   'pages.system.applicationConnections.formUsernameLabel': '用户名',
   'pages.system.applicationConnections.formPasswordLabel': '密码',
+  'pages.system.applicationConnections.nasVerifySsl': '校验证书（自签证书请关闭）',
   'pages.system.applicationConnections.formInstanceIdLabel': '实例 ID / APP ID',
   'pages.system.applicationConnections.exportFileName': '应用连接器-{{date}}.xlsx',
   'pages.system.applicationConnections.importHeaderType': '类型',

@@ -59,3 +59,24 @@ def test_nas_webdav_requires_credentials():
                 "root_path": "/",
             }
         )
+
+
+def test_nas_webdav_defaults_verify_ssl_off():
+    storage = NasWebDavStorage(
+        {
+            "base_url": "https://nas.example:5006/dav",
+            "username": "erp",
+            "password": "secret",
+            "root_path": "/",
+        }
+    )
+    assert storage.verify_ssl is False
+    storage_on = NasWebDavStorage(
+        {
+            "base_url": "https://nas.example:5006/dav",
+            "username": "erp",
+            "password": "secret",
+            "verify_ssl": True,
+        }
+    )
+    assert storage_on.verify_ssl is True

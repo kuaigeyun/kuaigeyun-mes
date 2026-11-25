@@ -23,5 +23,14 @@ def test_haier_iot_batch_import_is_long_request() -> None:
     assert _is_long_request_path("/api/v1/apps/haoligo/haier-iot/batches/import")
 
 
+def test_storage_migrate_is_long_request() -> None:
+    assert _is_long_request_path("/api/v1/core/files/storage-migrate")
+
+
+def test_file_upload_is_long_request() -> None:
+    assert _is_long_request_path("/api/v1/core/files/upload")
+    assert _is_long_request_path("/api/v1/core/files/upload/multiple")
+
+
 def test_unrelated_confirm_is_not_long_request() -> None:
     assert not _is_long_request_path("/api/v1/apps/kuaizhizao/purchase-orders/1/confirm")
