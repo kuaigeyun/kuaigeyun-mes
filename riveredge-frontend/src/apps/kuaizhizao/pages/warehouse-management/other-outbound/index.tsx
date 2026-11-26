@@ -147,7 +147,6 @@ import {
   mapOtherOutboundReasonTypeOptions,
   translateOtherOutboundReasonTypeLabel,
 } from './otherOutboundReasonTypeLabels';
-import { useDebounceFn } from 'ahooks';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 import { searchUserDisplay } from '../../../../../services/user';
 import type { User } from '../../../../../services/user';
@@ -432,11 +431,25 @@ function OtherOutboundUserPickField({
     }
   }, []);
 
-  const { run: debouncedLoadPickerUsers } = useDebounceFn(
-    (keyword: string) => {
+  const pickerSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const debouncedLoadPickerUsers = useCallback((keyword: string) => {
+    if (pickerSearchTimerRef.current) {
+      clearTimeout(pickerSearchTimerRef.current);
+    }
+    pickerSearchTimerRef.current = setTimeout(() => {
+      pickerSearchTimerRef.current = null;
       void loadPickerUsers(keyword);
+    }, 300);
+  }, [loadPickerUsers]);
+
+  useEffect(
+    () => () => {
+      if (pickerSearchTimerRef.current) {
+        clearTimeout(pickerSearchTimerRef.current);
+      }
     },
-    { wait: 300 },
+    [],
   );
 
   useEffect(() => {

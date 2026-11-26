@@ -44,6 +44,38 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'payment-application-pull-payee-validate-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-pull-payee-validate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-pull-payee-validate-r01.description',
+  },
+  {
+    id: 'kuaizhizao-scheduling-fullscreen-tour-autoclose-r01',
+    date: '2026-11-26',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-scheduling-fullscreen-tour-autoclose-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-scheduling-fullscreen-tour-autoclose-r01.description',
+  },
+  {
+    id: 'system-roles-search-by-member-r01',
+    date: '2026-11-26',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.system-roles-search-by-member-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.system-roles-search-by-member-r01.description',
+  },
+  {
+    id: 'sales-delivery-lianzhi-print-rows-r09',
+    date: '2026-11-26',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-print-rows-r09.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-print-rows-r09.description',
+  },
+  {
     id: 'other-outbound-picker-remote-search-r01',
     date: '2026-11-26',
     type: 'fix',

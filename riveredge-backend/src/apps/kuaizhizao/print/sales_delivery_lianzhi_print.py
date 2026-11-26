@@ -7,7 +7,8 @@ from apps.kuaizhizao.print.document_qrcode import DOCUMENT_PRINT_QRCODE_SIZE
 SALES_DELIVERY_LIANZHI_PRINT_CODE = "SALES_DELIVERY_PRINT_LIANZHI"
 SALES_DELIVERY_LIANZHI_PRINT_NAME = "送货单（连枝横）"
 LIANZHI_SALES_DELIVERY_LAYOUT_VERSION = "lianzhi_sales_delivery_v8"
-LIANZHI_PAPER_MIN_BODY_ROWS = 8
+LIANZHI_SALES_DELIVERY_TEMPLATE_BODY_MARK = "lz-copy-rail"
+LIANZHI_PAPER_MIN_BODY_ROWS = 5
 
 # 生产：2=无锡连枝横；6=连枝横测试（此前未挂模板会落到通用 PRINT_002）
 LIANZHI_PRINT_TENANT_IDS = frozenset({1, 2, 3, 4, 5, 6})
@@ -76,7 +77,7 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
   table.lz-title-table {
     width: 100%;
     border-collapse: collapse;
-    margin: 0 0 6px;
+    margin: 0 0 4px;
     table-layout: fixed;
   }
   table.lz-title-table td {
@@ -174,7 +175,7 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
     height: 24px;
   }
   table.lz-grid tbody td {
-    height: 22px;
+    height: 20px;
   }
   table.lz-grid td.num {
     text-align: center;
@@ -194,7 +195,7 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
   table.lz-sign-table {
     width: 100%;
     border-collapse: collapse;
-    margin-top: 8px;
+    margin-top: 4px;
     font-size: 11pt;
     table-layout: fixed;
   }
@@ -257,19 +258,21 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
   </div>
   <table class="lz-grid">
     <colgroup>
+      <col style="width:9%" />
+      <col style="width:12%" />
+      <col style="width:12%" />
+      <col style="width:9%" />
+      <col style="width:12%" />
+      <col style="width:7%" />
       <col style="width:10%" />
-      <col style="width:15%" />
+      <col style="width:7%" />
+      <col style="width:12%" />
       <col style="width:10%" />
-      <col style="width:14%" />
-      <col style="width:8%" />
-      <col style="width:11%" />
-      <col style="width:8%" />
-      <col style="width:13%" />
-      <col style="width:11%" />
     </colgroup>
     <thead>
       <tr>
         <th>客订单号</th>
+        <th>物料名称</th>
         <th>材质</th>
         <th>料号</th>
         <th>规格</th>
@@ -284,6 +287,7 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
       {% for row in items %}
       <tr>
         <td class="center">{{ row.customer_order_no or "" }}</td>
+        <td class="text-left">{{ row.material_name or "" }}</td>
         <td class="text-left">{{ row.material_texture or "" }}</td>
         <td class="center">{{ row.material_code or "" }}</td>
         <td class="center">{{ row.material_spec or "" }}</td>
@@ -308,13 +312,14 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
         <td class="lz-empty"></td>
         <td class="lz-empty"></td>
         <td class="lz-empty"></td>
+        <td class="lz-empty"></td>
       </tr>
       {% endfor %}
       {% endif %}
     </tbody>
     <tfoot>
       <tr>
-        <td colspan="9" class="lz-terms-cell">""" + LIANZHI_PAPER_TERMS_LINE + """</td>
+        <td colspan="10" class="lz-terms-cell">""" + LIANZHI_PAPER_TERMS_LINE + """</td>
       </tr>
     </tfoot>
   </table>

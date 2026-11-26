@@ -301,14 +301,7 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
             advance_payee_id=data.advance_payee_id,
             advance_payee_name=data.advance_payee_name,
         )
-        from apps.kuaizhizao.finance.constants.payment_method import assert_supplier_payee_account
-
-        assert_supplier_payee_account(
-            payment_method=data.payment_method,
-            account_name=data.supplier_account_name,
-            bank_name=data.supplier_bank_name,
-            bank_account=data.supplier_bank_account,
-        )
+        # 草稿/取单建单：收款账户在提交前由用户于表单选择（采购订单可带入付款方式但未必有户名）
         expanded_items = await self._expand_items_with_source_materials(tenant_id, list(data.items))
         data = data.model_copy(update={"items": expanded_items})
         total = await self._validate_lines(tenant_id, data.supplier_id, data.items)

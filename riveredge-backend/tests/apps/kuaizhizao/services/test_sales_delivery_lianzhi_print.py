@@ -2,6 +2,7 @@
 
 from apps.kuaizhizao.print.document_qrcode import DOCUMENT_PRINT_QRCODE_SIZE
 from apps.kuaizhizao.print.sales_delivery_lianzhi_print import (
+    LIANZHI_PAPER_MIN_BODY_ROWS,
     LIANZHI_PRINT_TENANT_IDS,
     SALES_DELIVERY_LIANZHI_PRINT_HTML,
     sales_delivery_lianzhi_print_preset,
@@ -23,10 +24,12 @@ def test_lianzhi_template_has_batch_no_column():
 
 
 def test_lianzhi_template_line_material_columns():
+    assert "<th>物料名称</th>" in SALES_DELIVERY_LIANZHI_PRINT_HTML
     assert "<th>材质</th>" in SALES_DELIVERY_LIANZHI_PRINT_HTML
     assert "<th>规格</th>" in SALES_DELIVERY_LIANZHI_PRINT_HTML
     assert "<th>材料</th>" not in SALES_DELIVERY_LIANZHI_PRINT_HTML
     assert "<th>技术要求</th>" not in SALES_DELIVERY_LIANZHI_PRINT_HTML
+    assert "row.material_name" in SALES_DELIVERY_LIANZHI_PRINT_HTML
     assert "row.material_texture" in SALES_DELIVERY_LIANZHI_PRINT_HTML
     assert "row.material_spec" in SALES_DELIVERY_LIANZHI_PRINT_HTML
     assert "row.customer_order_no" in SALES_DELIVERY_LIANZHI_PRINT_HTML
@@ -69,3 +72,8 @@ def test_lianzhi_template_qrcode():
 def test_lianzhi_template_paper_terms_line():
     assert "说明: 收货后如发现数量或质量问题" in SALES_DELIVERY_LIANZHI_PRINT_HTML
     assert "lz-terms-cell" in SALES_DELIVERY_LIANZHI_PRINT_HTML
+
+
+def test_lianzhi_template_min_body_rows_compact_for_single_page():
+    assert LIANZHI_PAPER_MIN_BODY_ROWS == 5
+    assert "5 - _lz_rows" in SALES_DELIVERY_LIANZHI_PRINT_HTML

@@ -9,6 +9,27 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-haier-upload-time-requeue-r01',
+    date: '2026-11-26',
+    type: 'feature',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-haier-upload-time-requeue-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-haier-upload-time-requeue-r01.description',
+  },
+  {
+    id: 'haoligo-haier-data-upload-viewport-scroll-r01',
+    date: '2026-11-26',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-haier-data-upload-viewport-scroll-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-haier-data-upload-viewport-scroll-r01.description',
+  },
+  {
     id: 'haoligo-haier-data-upload-list-perf-r01',
     date: '2026-11-26',
     type: 'improvement',

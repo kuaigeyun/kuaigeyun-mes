@@ -2638,6 +2638,14 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.kuaizhizao-scheduling-fullscreen-tour-autoclose-r01.title':
+    '可视排产全屏引导改为手动关闭',
+  'pages.dashboard.updateLog.entries.kuaizhizao-scheduling-fullscreen-tour-autoclose-r01.description':
+    '首次进入可视排产时「建议全屏排产」导览带 NEW 标记；仅在手点「结束导览」或关闭后记入本地，不再重复弹出。',
+  'pages.dashboard.updateLog.entries.system-roles-search-by-member-r01.title':
+    '角色管理搜索支持按人员过滤',
+  'pages.dashboard.updateLog.entries.system-roles-search-by-member-r01.description':
+    '角色列表左侧搜索框除角色名称、编码外，输入成员姓名或账号即可筛出该用户所属角色；首次进入搜索框旁有 NEW 气泡说明，手动关闭后记入本地不再显示。',
   'pages.dashboard.updateLog.entries.other-outbound-picker-remote-search-r01.title':
     '其他出库领用人支持远程搜索',
   'pages.dashboard.updateLog.entries.other-outbound-picker-remote-search-r01.description':
@@ -2807,6 +2815,14 @@ export default {
     '采购入库单可按明细物料搜索',
   'pages.dashboard.updateLog.entries.purchase-inbound-search-line-material-r01.description':
     '采购入库单高级搜索增加「明细」条件，按行物料编码、名称或规格筛选；导出与当前搜索条件一致。需更新 Web 端并重启后端。',
+  'pages.dashboard.updateLog.entries.payment-application-pull-payee-validate-r01.title':
+    '从采购订单创建付款申请不再提前校验收款账户',
+  'pages.dashboard.updateLog.entries.payment-application-pull-payee-validate-r01.description':
+    '取单确认时只生成草稿并打开编辑页；供应商收款户名、开户行、账号仍在保存或提交付款申请时校验。修复采购订单已带入「银行转账」但尚未选收款账户时被误拦的问题。需重启后端。',
+  'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-print-rows-r09.title':
+    '连枝横送货单留白行数收紧避免换页',
+  'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-print-rows-r09.description':
+    '送货单（连枝横）打印模板表体最少留白行由 8 行改为 5 行，并略收紧明细行高与签字栏上间距，单页明细较少时制单签收栏尽量留在同一页。重新打开打印预览后自动同步模板。',
   'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-print-header-terms-font-r01.title':
     '连枝横送货单单头说明与底部条款字号加大',
   'pages.dashboard.updateLog.entries.sales-delivery-lianzhi-print-header-terms-font-r01.description':
@@ -12335,6 +12351,17 @@ export default {
   'app.haoligo.menu.haierIot.settings.calendar': '工厂日历',
   'app.haoligo.haierIot.settings.uploadTimes': '每日上传时刻 HH:mm',
   'app.haoligo.haierIot.settings.uploadTimesRequired': '请选择上传时刻',
+  'app.haoligo.haierIot.settings.requeueQueue': '重排队列',
+  'app.haoligo.haierIot.settings.requeueOk': '上传时刻已保存，队列已按新时刻重算',
+  'app.haoligo.haierIot.settings.requeueOkTitle': '上传队列预览',
+  'app.haoligo.haierIot.settings.requeueScheduledCount': '下一档时刻窗口待传批次 {{count}} 个',
+  'app.haoligo.haierIot.settings.requeueRetryCount': '失败待重传批次 {{count}} 个',
+  'app.haoligo.haierIot.settings.requeueEmpty': '当前无可展示的下一档上传队列',
+  'app.haoligo.haierIot.settings.requeueOtherEnvHint':
+    '时刻已写入 {{saved}}；上传队列按当前启用上传的 {{queue}} 环境时刻计算。',
+  'pages.dashboard.updateLog.entries.haoligo-haier-upload-time-requeue-r01.title': '接口设置支持重排队列',
+  'pages.dashboard.updateLog.entries.haoligo-haier-upload-time-requeue-r01.description':
+    '修改每日上传时刻后可点「重排队列」，保存新时刻并立即预览下一档上传窗口与待传批次数。',
   'app.haoligo.haierIot.settings.addUploadTime': '添加上传时刻',
   'app.haoligo.haierIot.settings.retryMax': '失败重传上限',
   'app.haoligo.haierIot.settings.retryAfter': '重传间隔（分钟）',
@@ -21109,6 +21136,7 @@ export default {
   'app.kuaizhizao.scheduling.msg.freezeReason': '可视排产锁定',
   'app.kuaizhizao.scheduling.tour.fullscreenTitle': '建议全屏排产',
   'app.kuaizhizao.scheduling.tour.fullscreenDescription': '拖拽甘特条调整计划 → 查看冲突与负荷 → 冻结锁定本周计划。',
+  'app.kuaizhizao.scheduling.tour.dismissHint': '点击「结束导览」或关闭后不再提示',
   'app.kuaizhizao.scheduling.alert.fromCoordinationCenter': '已从协调中心带入 {{count}} 个工单进行可视排产',
   'app.kuaizhizao.scheduling.alert.returnCoordinationCenter': '返回协调中心',
   'app.kuaizhizao.scheduling.alert.filterByPlanDate': '已按滚动计划日 {{date}} 过滤待排池',
@@ -39112,7 +39140,8 @@ export default {
   'pages.system.roles.assignFailed': '权限分配失败',
   'pages.system.roles.copySuccess': '已从源角色复制权限，请点击保存以生效',
   'pages.system.roles.copySourceFailed': '获取源角色权限失败',
-  'pages.system.roles.searchRole': '搜索角色',
+  'pages.system.roles.searchRole': '搜索角色或人员',
+  'pages.system.roles.searchMemberNewHint': '可搜成员姓名或账号，筛出所属角色',
   'pages.system.roles.createRole': '新建角色',
   'pages.system.roles.expandAll': '展开',
   'pages.system.roles.collapseAll': '折叠',
@@ -44118,6 +44147,10 @@ export default {
     '好力 GO 请假出差等人事页恢复新建与编辑',
   'pages.dashboard.updateLog.entries.haoligo-hr-crud-oa-symbol-r01.description':
     '修复人事通用列表壳中未定义的轻办公旧符号引用，打开新建或编辑弹窗不再报 shouldSkipOaFormField。',
+  'pages.dashboard.updateLog.entries.haoligo-haier-data-upload-viewport-scroll-r01.title':
+    '数据上传页表格视口限高',
+  'pages.dashboard.updateLog.entries.haoligo-haier-data-upload-viewport-scroll-r01.description':
+    '作业流程区固定在上方，批次表体在可视区域内滚动，避免整页与表格双层滚动条。',
   'pages.dashboard.updateLog.entries.haoligo-haier-data-upload-list-perf-r01.title':
     '数据上传批次列表加载提速',
   'pages.dashboard.updateLog.entries.haoligo-haier-data-upload-list-perf-r01.description':
