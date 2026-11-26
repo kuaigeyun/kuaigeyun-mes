@@ -9,6 +9,46 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-haier-upload-queue-countdown-r01',
+    date: '2026-11-26',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-countdown-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-countdown-r01.description',
+  },
+  {
+    id: 'haoligo-haier-upload-queue-active-r01',
+    date: '2026-11-26',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-active-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-active-r01.description',
+  },
+  {
+    id: 'haoligo-haier-upload-queue-unified-table-r01',
+    date: '2026-11-26',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-unified-table-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-unified-table-r01.description',
+  },
+  {
+    id: 'haoligo-haier-data-upload-state-filter-r01',
+    date: '2026-11-26',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-haier-data-upload-state-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-haier-data-upload-state-filter-r01.description',
+  },
+  {
     id: 'haoligo-haier-scheduled-multi-batch-window-r01',
     date: '2026-11-26',
     type: 'fix',

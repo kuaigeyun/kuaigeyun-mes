@@ -12317,7 +12317,13 @@ export default {
   'app.haoligo.haierIot.dataUpload.queueUploadReadyCount': '当前可传',
   'app.haoligo.haierIot.dataUpload.queueUploadEnvironment': '上传环境',
   'app.haoligo.haierIot.dataUpload.queueNextEmpty': '下一时刻窗口内暂无待传批次',
-  'app.haoligo.haierIot.dataUpload.queueScheduledTitle': '时刻窗口待传批次',
+  'app.haoligo.haierIot.dataUpload.queueUploadProgress': '上传进度',
+  'app.haoligo.haierIot.dataUpload.queueUploading': '正在上传',
+  'app.haoligo.haierIot.dataUpload.queueUploadingChunk': '正在上传 第 {{index}}/{{total}} 片',
+  'app.haoligo.haierIot.dataUpload.queueJobRunningHint': '定时上传任务执行中，本表将自动刷新',
+  'app.haoligo.haierIot.dataUpload.queueUploadCountdown': '距本档上传还有 {{seconds}} 秒',
+  'app.haoligo.haierIot.dataUpload.queueUploadCountdownImminent': '本档上传即将开始',
+  'app.haoligo.haierIot.dataUpload.queueScheduledTitle': '本档待传批次',
   'app.haoligo.haierIot.dataUpload.queueShardedTitle': '分片队列',
   'app.haoligo.haierIot.dataUpload.queueShardedHint':
     '超过 500 件产品的批次将拆成多次 saveSupplierCheckData 请求（单次最多 500 件，且受 1M 请求体限制）',
@@ -12371,6 +12377,22 @@ export default {
   'app.haoligo.haierIot.settings.requeueEmpty': '当前无可展示的下一档上传队列',
   'app.haoligo.haierIot.settings.requeueOtherEnvHint':
     '时刻已写入 {{saved}}；上传队列按当前启用上传的 {{queue}} 环境时刻计算。',
+  'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-countdown-r01.title':
+    '上传队列上传前倒计时',
+  'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-countdown-r01.description':
+    '打开上传队列弹窗后，距离本档上传时刻不足 30 秒时显示秒级倒计时；到点后提示即将开始，任务执行后切换为正在上传进度。',
+  'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-active-r01.title':
+    '上传队列显示正在上传批次',
+  'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-active-r01.description':
+    '定时上传任务执行期间，上传队列弹窗会高亮当前批次；分片批次显示正在上传第几片，并自动刷新进度。',
+  'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-unified-table-r01.title':
+    '上传队列本档待传合并为一张表',
+  'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-unified-table-r01.description':
+    '上传队列弹窗不再分「时刻窗口」与「分片队列」两张表；小批次与大片批次同表展示，分片进度列仅大片批次有数。',
+  'pages.dashboard.updateLog.entries.haoligo-haier-data-upload-state-filter-r01.title':
+    '数据上传列表支持按上传状态筛选',
+  'pages.dashboard.updateLog.entries.haoligo-haier-data-upload-state-filter-r01.description':
+    '检测数据编制与上传列表上传状态采用高级搜索钉住 Tab，与模糊搜索、重置联动，可快速查看待上传、队列中、部分上传与已上传批次。',
   'pages.dashboard.updateLog.entries.haoligo-haier-scheduled-multi-batch-window-r01.title':
     '定时队列触发后坚持排空',
   'pages.dashboard.updateLog.entries.haoligo-haier-scheduled-multi-batch-window-r01.description':
@@ -12547,6 +12569,7 @@ export default {
   'app.haoligo.haierIot.batch.status.failed': '上传失败',
   'app.haoligo.haierIot.batch.planStatusTitle': '编制状态',
   'app.haoligo.haierIot.batch.uploadStateTitle': '上传状态',
+  'app.haoligo.haierIot.batch.uploadStateFilter': '上传状态',
   'app.haoligo.haierIot.batch.uploadState.pending': '待上传',
   'app.haoligo.haierIot.batch.uploadState.queued': '定时队列',
   'app.haoligo.haierIot.batch.uploadState.queued_retry': '重传队列',
