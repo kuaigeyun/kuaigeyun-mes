@@ -12304,6 +12304,9 @@ export default {
   'app.haoligo.menu.haierIot': '数据物联',
   'app.haoligo.menu.haierIot.dataUpload': '数据上传',
   'app.haoligo.haierIot.dataUpload.queueTitle': '上传队列',
+  'app.haoligo.haierIot.dataUpload.queueTabQueue': '上传队列',
+  'app.haoligo.haierIot.dataUpload.queueTabHistory': '上传历史',
+  'app.haoligo.haierIot.dataUpload.queueHistoryNoPermission': '无上传日志查看权限',
   'app.haoligo.haierIot.dataUpload.queueRecentTitle': '最近 5 次上传成功',
   'app.haoligo.haierIot.dataUpload.queueNextTitle': '下一次定时上传',
   'app.haoligo.haierIot.dataUpload.queueNextSlot': '时刻 {{slot}}（{{time}}）',
@@ -12377,6 +12380,10 @@ export default {
   'app.haoligo.haierIot.settings.requeueEmpty': '当前无可展示的下一档上传队列',
   'app.haoligo.haierIot.settings.requeueOtherEnvHint':
     '时刻已写入 {{saved}}；上传队列按当前启用上传的 {{queue}} 环境时刻计算。',
+  'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-tabs-r01.title':
+    '上传队列弹窗分 Tab 展示',
+  'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-tabs-r01.description':
+    '上传队列与上传历史分为两个标签页：队列页专注本档待传与倒计时，历史页分页查看上传日志记录。',
   'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-countdown-r01.title':
     '上传队列上传前倒计时',
   'pages.dashboard.updateLog.entries.haoligo-haier-upload-queue-countdown-r01.description':
