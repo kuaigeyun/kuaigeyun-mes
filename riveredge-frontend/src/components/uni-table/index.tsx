@@ -228,6 +228,23 @@ function isStatusFieldNoSortColumn(col: unknown): boolean {
   return key === 'status' || dataIndex === 'status' || dataIndex === 'approval_status'
 }
 
+/**
+ * 列表列默认 ellipsis：table-layout:fixed + 全局 nowrap 时，未裁剪的单元格会把内容画进邻列。
+ * 显式 `ellipsis: false` 保留（叠列 / 关联单号完整展示等）；操作列、余量列、堆叠主列不参与。
+ */
+function applyUniTableEllipsisPolicy(columns: any[]): any[] {
+  if (!columns?.length) return columns
+  return columns.map((col) => {
+    if (col.hideInTable) return col
+    if (col.ellipsis === false || col.ellipsis === true) return col
+    if (isUniTableOperationColumn(col)) return col
+    if (isUniTableFillerColumn(col)) return col
+    if (col.uniTablePrimaryFlex === true) return col
+    if (isUniTableAuditStackedColumn(col)) return col
+    return { ...col, ellipsis: true }
+  })
+}
+
 /** 审核 / 生命周期 / status 状态列：徽章列居中；状态列一律不排序 */
 function applyStatusBadgeColumnPolicy<T extends Record<string, any>>(columns: T[]): T[] {
   if (!columns?.length) return columns
@@ -306,7 +323,9 @@ function attachUniTableFillerColumn(columns: any[]): any[] {
 function finalizeUniTableColumns(columns: any[]): any[] {
   return applyUniTableHeaderCellPolicy(
     applyStatusBadgeColumnPolicy(
-      normalizeFixedColumnOrder(attachUniTableFillerColumn(columns)),
+      applyUniTableEllipsisPolicy(
+        normalizeFixedColumnOrder(attachUniTableFillerColumn(columns)),
+      ),
     ),
   )
 }

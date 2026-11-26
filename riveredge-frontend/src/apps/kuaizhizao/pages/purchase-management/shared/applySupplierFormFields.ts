@@ -141,6 +141,23 @@ export function applySupplierFormFields(
     options.orgPayableDefault ?? 'on_receipt',
     defaultCurrency,
   );
+  const applyingSid = Number(full.id ?? full.supplier_id);
+  const formSid = Number(formRef.current?.getFieldValue('supplier_id') ?? NaN);
+  const sameSupplier =
+    Number.isFinite(applyingSid) &&
+    applyingSid > 0 &&
+    Number.isFinite(formSid) &&
+    formSid === applyingSid;
+  if (sameSupplier) {
+    const currentContact = String(formRef.current?.getFieldValue('supplier_contact') ?? '').trim();
+    const currentPhone = String(formRef.current?.getFieldValue('supplier_phone') ?? '').trim();
+    if (!String(next.supplier_contact ?? '').trim() && currentContact) {
+      next.supplier_contact = currentContact;
+    }
+    if (!String(next.supplier_phone ?? '').trim() && currentPhone) {
+      next.supplier_phone = currentPhone;
+    }
+  }
   if (next.buyer_id == null) {
     const currentId = formRef.current?.getFieldValue('buyer_id');
     const currentName = formRef.current?.getFieldValue('buyer_name');

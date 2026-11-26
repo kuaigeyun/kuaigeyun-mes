@@ -5,8 +5,30 @@ import type { SalesInvoice, SalesInvoiceListParams } from '../../types/finance/s
 
 export type { SalesInvoice, SalesInvoiceListParams };
 
+export type SalesInvoicePullDetailLine = {
+  line_no: number;
+  sales_delivery_item_id?: number;
+  purchase_receipt_item_id: number;
+  sales_delivery_id?: number;
+  material_code?: string;
+  material_name: string;
+  material_spec?: string | null;
+  unit: string;
+  quantity: number;
+  unit_price: number;
+  amount: number;
+  tax_rate?: number;
+  tax_amount?: number;
+  occupied_amount: number;
+  max_push_amount: number;
+  max_push_quantity: number;
+  partner_statement_invoice_budget?: number;
+};
+
 export type SalesInvoicePullPreview = DocumentPushPreview & {
   source_type?: 'sales_order' | 'sales_delivery' | 'receivable';
+  detail_lines?: SalesInvoicePullDetailLine[];
+  partner_statement_invoice_budget?: number;
   customer_id?: number;
   customer_name?: string;
   sales_order_id?: number | null;
@@ -35,6 +57,8 @@ export type SalesInvoicePullCandidate = {
   closing_balance?: number;
   invoiceable_amount?: number;
   invoiced_amount?: number;
+  detail_line_count?: number;
+  invoiced_line_count?: number;
   amount_basis?: 'tax_inclusive' | 'tax_exclusive' | string;
   delivery_ids?: number[];
   receivable_ids?: number[];

@@ -334,6 +334,7 @@ class WorkOrderUpdate(BaseModel):
     customer_name: Optional[str] = Field(None, description="客户名称")
     customer_order_no: Optional[str] = Field(None, description="客户订单号")
     required_date: Optional[datetime] = Field(None, description="需求日")
+    product_bom_version: Optional[str] = Field(None, max_length=20, description="成品BOM版本")
     bom_lines: Optional[List[WorkOrderBomLineCreate]] = Field(None, description="BOM子件明细")
 
 

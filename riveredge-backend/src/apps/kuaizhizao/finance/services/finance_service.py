@@ -41,7 +41,12 @@ def _skip_finance_source_idempotency(source_type: Optional[str], source_id: Opti
 
 from apps.kuaizhizao.finance.schemas.finance import (
     PayableCreate, PayableUpdate, PayableResponse, PayableListResponse,
-    PurchaseInvoiceCreate, PurchaseInvoiceUpdate, PurchaseInvoiceResponse, PurchaseInvoiceListResponse,
+    PurchaseInvoiceCreate,
+    PurchaseInvoiceUpdate,
+    PurchaseInvoiceResponse,
+    PurchaseInvoiceDetailResponse,
+    PurchaseInvoiceLineResponse,
+    PurchaseInvoiceListResponse,
     ReceivableCreate, ReceivableUpdate, ReceivableResponse, ReceivableListResponse,
     PaymentRecordCreate, ReceiptRecordCreate,
 )
@@ -949,8 +954,10 @@ class PurchaseInvoiceService(AppBaseService[PurchaseInvoice]):
 
     async def get_purchase_invoice_by_id(
         self, tenant_id: int, invoice_id: int, *, viewer_id: Optional[int] = None
-    ) -> PurchaseInvoiceResponse:
+    ) -> PurchaseInvoiceDetailResponse:
         """根据ID获取采购发票"""
+        from apps.kuaizhizao.finance.models.purchase_invoice_item import PurchaseInvoiceItem
+
         invoice = await PurchaseInvoice.get_or_none(
             tenant_id=tenant_id, id=invoice_id, deleted_at__isnull=True
         )
@@ -959,9 +966,16 @@ class PurchaseInvoiceService(AppBaseService[PurchaseInvoice]):
         resp = PurchaseInvoiceResponse.model_validate(invoice)
         from core.services.approval.audit_record_enricher import enrich_record
 
-        return await enrich_record(
+        enriched = await enrich_record(
             tenant_id, "purchase_invoice", resp, viewer_id=viewer_id
         )
+        line_rows = await PurchaseInvoiceItem.filter(
+            tenant_id=tenant_id,
+            purchase_invoice_id=int(invoice_id),
+            deleted_at__isnull=True,
+        ).order_by("id")
+        items = [PurchaseInvoiceLineResponse.model_validate(row) for row in line_rows]
+        return PurchaseInvoiceDetailResponse(**enriched.model_dump(), items=items)
 
     async def delete_purchase_invoice(self, tenant_id: int, invoice_id: int) -> None:
         """

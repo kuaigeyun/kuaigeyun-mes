@@ -2,10 +2,15 @@
  * 单据操作时间线（无外层 Card）
  */
 
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { Timeline, Empty, Tag, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
+import { useOptionalLinkedDocumentDetail } from '../linked-document-detail';
+import {
+  canOpenLinkedDocumentDetail,
+  normalizeLinkedDocumentType,
+} from '../../apps/kuaizhizao/utils/linkedDocumentDetail';
 import {
   SwapOutlined,
   CheckCircleOutlined,
@@ -85,12 +90,58 @@ function useTrackingStatusRender(t: TFunction) {
   return { renderStatusBadge, renderFieldChangeValue };
 }
 
+function RelationCodeLink({
+  code,
+  documentType,
+  documentId,
+  linkable,
+  onOpen,
+}: {
+  code: string;
+  documentType: string;
+  documentId: number;
+  linkable: boolean;
+  onOpen: (type: string, id: number) => void;
+}) {
+  const normType = normalizeLinkedDocumentType(documentType);
+  const id = Number(documentId);
+  if (!code) return <span>—</span>;
+  if (!(id > 0) || !canOpenLinkedDocumentDetail(normType) || !linkable) {
+    return <span>{code}</span>;
+  }
+  return (
+    <Typography.Link
+      onClick={(e) => {
+        e.preventDefault();
+        onOpen(normType, id);
+      }}
+    >
+      {code}
+    </Typography.Link>
+  );
+}
+
 export const DocumentTrackingTimelineBody: React.FC<{
   data: DocumentTrackingResponse;
-}> = ({ data }) => {
+  onDocumentClick?: (type: string, id: number) => void;
+}> = ({ data, onDocumentClick }) => {
   const { t } = useTranslation();
+  const linked = useOptionalLinkedDocumentDetail();
   const { renderStatusBadge, renderFieldChangeValue } = useTrackingStatusRender(t);
   const timeline = Array.isArray(data.timeline) ? data.timeline : [];
+
+  const openLinkedDocument = useCallback(
+    (documentType: string, documentId: number) => {
+      if (onDocumentClick) {
+        onDocumentClick(documentType, documentId);
+        return;
+      }
+      linked?.openLinkedDocumentDetail(documentType, documentId);
+    },
+    [linked, onDocumentClick],
+  );
+
+  const canOpenRelationLink = Boolean(onDocumentClick || linked);
 
   const typeLabel: Record<string, string> = useMemo(
     () => ({
@@ -137,22 +188,44 @@ export const DocumentTrackingTimelineBody: React.FC<{
         defaultValue: documentType,
       });
 
-    let relationDetailText = item.detail;
+    let relationDetailNode: React.ReactNode = item.detail;
     if (
       (item.type === 'from' || item.type === 'pull') &&
       item.source_type
     ) {
       const code = (item.source_code || '').trim() || String(item.source_id ?? '');
-      relationDetailText = t('components.documentTrackingPanel.detailFrom', {
-        type: resolveDocTypeLabel(item.source_type),
-        code,
-      });
+      const typeLbl = resolveDocTypeLabel(item.source_type);
+      relationDetailNode = (
+        <span>
+          {t('components.documentTrackingPanel.relationActionFrom', { type: typeLbl })}
+          <span>（</span>
+          <RelationCodeLink
+            code={code}
+            documentType={item.source_type}
+            documentId={Number(item.source_id)}
+            linkable={canOpenRelationLink}
+            onOpen={openLinkedDocument}
+          />
+          <span>）</span>
+        </span>
+      );
     } else if (item.type === 'push' && item.target_type) {
       const code = (item.target_code || '').trim() || String(item.target_id ?? '');
-      relationDetailText = t('components.documentTrackingPanel.detailPush', {
-        type: resolveDocTypeLabel(item.target_type),
-        code,
-      });
+      const typeLbl = resolveDocTypeLabel(item.target_type);
+      relationDetailNode = (
+        <span>
+          {t('components.documentTrackingPanel.relationActionPush', { type: typeLbl })}
+          <span>（</span>
+          <RelationCodeLink
+            code={code}
+            documentType={item.target_type}
+            documentId={Number(item.target_id)}
+            linkable={canOpenRelationLink}
+            onOpen={openLinkedDocument}
+          />
+          <span>）</span>
+        </span>
+      );
     }
 
     const detailContent =
@@ -169,7 +242,7 @@ export const DocumentTrackingTimelineBody: React.FC<{
         </span>
       ) : (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span>{relationDetailText}</span>
+          <span>{relationDetailNode}</span>
           {item.type === 'push' && (item.target_code || item.target_id) ? (
             <Tag color="success" style={{ marginInlineStart: 0 }}>
               success

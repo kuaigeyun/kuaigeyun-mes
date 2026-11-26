@@ -2,6 +2,7 @@
 
 from core.middleware.request_timeout_middleware import (
     RequestTimeoutMiddleware,
+    _is_connector_test_path,
     _is_haier_iot_external_io_path,
     _is_long_request_path,
 )
@@ -38,6 +39,25 @@ def test_file_upload_is_long_request() -> None:
 
 def test_unrelated_confirm_is_not_long_request() -> None:
     assert not _is_long_request_path("/api/v1/apps/kuaizhizao/purchase-orders/1/confirm")
+
+
+def test_application_connection_test_is_long_request() -> None:
+    uuid = "550e8400-e29b-41d4-a716-446655440000"
+    path = f"/api/v1/core/application-connections/{uuid}/test"
+    assert _is_connector_test_path(path)
+    assert _is_long_request_path(path)
+
+
+def test_application_connection_test_config_is_long_request() -> None:
+    path = "/api/v1/core/application-connections/test-config"
+    assert _is_connector_test_path(path)
+    assert _is_long_request_path(path)
+
+
+def test_integration_config_test_is_long_request() -> None:
+    path = "/api/v1/core/integration-configs/test-config"
+    assert _is_connector_test_path(path)
+    assert _is_long_request_path(path)
 
 
 def test_haier_upload_now_uses_external_io_tier() -> None:

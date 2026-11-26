@@ -14,6 +14,11 @@ export type PullReceiptFinanceDetailLine = {
   occupied_amount: number;
   max_push_amount: number;
   max_push_quantity: number;
+  partner_statement_line_id?: number | null;
+  outsource_order_receipt_id?: number;
+  sales_delivery_id?: number;
+  sales_order_id?: number;
+  sales_order_item_id?: number;
 };
 
 export type PurchaseInvoiceDetailItemPayload = {
@@ -55,8 +60,25 @@ export function buildPurchaseDetailItemsFromPullLines(
       cap > 0.0009 && maxQty > 0
         ? Math.round((maxQty * (incl / cap)) * 10000) / 10000
         : line.quantity;
-    const docType = line.purchase_receipt_id ? 'purchase_receipt' : fallbackSourceType;
-    const docId = line.purchase_receipt_id ?? fallbackSourceDocId;
+    const salesDeliveryId = line.sales_delivery_id;
+    const salesOrderId = line.sales_order_id;
+    const outsourceReceiptId = line.outsource_order_receipt_id;
+    const docType = salesDeliveryId
+      ? 'sales_delivery'
+      : salesOrderId
+        ? 'sales_order'
+        : outsourceReceiptId
+          ? 'outsource_order_receipt'
+          : line.purchase_receipt_id
+            ? 'purchase_receipt'
+            : fallbackSourceType;
+    const docId =
+      salesDeliveryId
+      ?? salesOrderId
+      ?? outsourceReceiptId
+      ?? line.purchase_receipt_id
+      ?? fallbackSourceDocId;
+    const stmtLineId = line.partner_statement_line_id;
     items.push({
       item_name: line.material_name,
       spec_model: line.material_spec,
@@ -69,6 +91,7 @@ export function buildPurchaseDetailItemsFromPullLines(
       source_doc_type: docType,
       source_doc_id: docId,
       source_line_id: itemId,
+      ...(stmtLineId && stmtLineId > 0 ? { partner_statement_line_id: stmtLineId } : {}),
     });
   }
   return items;

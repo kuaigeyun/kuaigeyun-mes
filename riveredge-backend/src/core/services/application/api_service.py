@@ -823,7 +823,7 @@ class APIService:
             warehouse_preset_needs_upgrade,
         )
         from core.services.integration.kingdee_warehouse_document_push_config import (
-            purinbill_save_sample_has_real_codes,
+            warehouse_save_sample_has_real_codes,
         )
         from core.services.integration.kingdee_cosmic_mfg_api_presets import (
             list_kingdee_cosmic_mfg_api_presets,
@@ -984,7 +984,7 @@ class APIService:
                     existing.method = preset.get("method") or existing.method or "POST"
                     existing.sync_direction = "push"
                     # 名称/路径升级不得把客户已填的单据类型等编码盖回 REPLACE_* 样例
-                    if not purinbill_save_sample_has_real_codes(existing.request_body):
+                    if not warehouse_save_sample_has_real_codes(existing.request_body):
                         existing.request_body = preset.get("request_body") or existing.request_body
                     await existing.save(
                         update_fields=[

@@ -81,6 +81,19 @@ def _is_haier_iot_external_io_path(path: str) -> bool:
     return any(path.endswith(suffix) for suffix in _HAIER_IOT_EXTERNAL_IO_SUFFIXES)
 
 
+def _is_connector_test_path(path: str) -> bool:
+    """应用/数据连接器测试：NAS WebDAV 读写探针可达 180s，须高于默认 25s。"""
+    if path.endswith("/application-connections/test-config"):
+        return True
+    if path.endswith("/integration-configs/test-config"):
+        return True
+    if "/application-connections/" in path and path.endswith("/test"):
+        return True
+    if "/integration-configs/" in path and path.endswith("/test"):
+        return True
+    return False
+
+
 def _is_long_request_path(path: str) -> bool:
     for suffix in _LONG_REQUEST_PATH_SUFFIXES:
         if path == suffix or path.endswith(suffix):
@@ -89,6 +102,8 @@ def _is_long_request_path(path: str) -> bool:
         for suffix in _HAIER_IOT_BATCH_LONG_SUFFIXES:
             if path.endswith(suffix):
                 return True
+    if _is_connector_test_path(path):
+        return True
     return False
 
 

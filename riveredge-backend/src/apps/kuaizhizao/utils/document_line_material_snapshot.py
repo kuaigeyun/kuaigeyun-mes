@@ -174,9 +174,8 @@ async def overwrite_line_spec_model_from_material(
         mid = int(row.get(material_id_key) or 0)
         mat = by_id.get(mid) if mid > 0 else None
         if mat:
-            snap = snapshot_from_material(mat)
-            row["material_spec"] = snap.material_spec
-            row["material_model"] = snap.material_model
+            row["material_spec"] = resolved_line_material_spec(row, mat)
+            row["material_model"] = resolved_line_material_model(row, mat)
         out.append(row)
     return out
 

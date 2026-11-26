@@ -34,6 +34,7 @@ _PURCHASE_ITEM_TREND_FIELDS = (
     "id",
     "order_id",
     "unit_price",
+    "display_unit_price",
     "ordered_quantity",
     "tax_rate",
 )
@@ -87,7 +88,7 @@ class PartnerMaterialPriceTrendService:
     ) -> tuple[Optional[Decimal], Optional[Decimal]]:
         """取价用：返回（未税单价, 行税率%）。趋势图仍展示订单录入价。"""
         from apps.master_data.services.partner_material_price_defaults import (
-            normalize_stored_unit_price_to_exclusive,
+            partner_resolve_exclusive_from_order_line,
         )
 
         orders = await SalesOrder.filter(
@@ -123,7 +124,11 @@ class PartnerMaterialPriceTrendService:
             return None, None
         tax_rate = Decimal(str(item.tax_rate or 0))
         price_type = getattr(order, "price_type", None) or "tax_inclusive"
-        exclusive = normalize_stored_unit_price_to_exclusive(raw_price, tax_rate, price_type)
+        exclusive = partner_resolve_exclusive_from_order_line(
+            unit_price=raw_price,
+            tax_rate=tax_rate,
+            price_type=price_type,
+        )
         return exclusive, tax_rate if tax_rate > 0 else None
 
     async def get_latest_purchase_unit_price(
@@ -145,7 +150,7 @@ class PartnerMaterialPriceTrendService:
     ) -> tuple[Optional[Decimal], Optional[Decimal]]:
         """取价用：返回（未税单价, 行税率%）。趋势图仍展示订单录入价。"""
         from apps.master_data.services.partner_material_price_defaults import (
-            normalize_stored_unit_price_to_exclusive,
+            partner_resolve_exclusive_from_order_line,
         )
 
         order_rows: List[Dict[str, Any]] = await PurchaseOrder.filter(
@@ -182,7 +187,14 @@ class PartnerMaterialPriceTrendService:
             return None, None
         tax_rate = Decimal(str(item.get("tax_rate") or 0))
         price_type = order.get("price_type") or "tax_inclusive"
-        exclusive = normalize_stored_unit_price_to_exclusive(raw_price, tax_rate, price_type)
+        display_raw = item.get("display_unit_price")
+        display = Decimal(str(display_raw)) if display_raw is not None else None
+        exclusive = partner_resolve_exclusive_from_order_line(
+            unit_price=raw_price,
+            tax_rate=tax_rate,
+            price_type=price_type,
+            display_unit_price=display,
+        )
         return exclusive, tax_rate if tax_rate > 0 else None
 
     async def get_sales_price_trend(

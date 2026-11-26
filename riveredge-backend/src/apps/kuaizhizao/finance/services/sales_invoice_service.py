@@ -52,10 +52,15 @@ class SalesInvoiceService(AppBaseService[Invoice]):
         already_pulled_reason: str,
         source_type: Optional[str] = None,
     ) -> tuple[bool, Optional[str]]:
-        from apps.kuaizhizao.finance.constants.finance_source_types import is_sales_return_offset_receivable
+        from apps.kuaizhizao.finance.constants.finance_source_types import (
+            is_partner_statement_sourced_receivable,
+            is_sales_return_offset_receivable,
+        )
 
         if is_sales_return_offset_receivable(source_type):
             return False, "sales_invoice.pull_from_receivable.sales_return_offset"
+        if is_partner_statement_sourced_receivable(source_type):
+            return False, "sales_invoice.pull_from_receivable.partner_statement_source"
         if not source_allowed:
             return False, not_allowed_reason
         if not preview_items:
@@ -278,7 +283,10 @@ class SalesInvoiceService(AppBaseService[Invoice]):
         return result
 
     def _receivable_source_allowed(self, receivable: Any) -> bool:
-        from apps.kuaizhizao.finance.constants.finance_source_types import is_sales_return_offset_receivable
+        from apps.kuaizhizao.finance.constants.finance_source_types import (
+            is_partner_statement_sourced_receivable,
+            is_sales_return_offset_receivable,
+        )
 
         source_type = (
             receivable.get("source_type")
@@ -286,6 +294,8 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             else getattr(receivable, "source_type", None)
         )
         if is_sales_return_offset_receivable(source_type):
+            return False
+        if is_partner_statement_sourced_receivable(source_type):
             return False
         review = str(
             (receivable.get("review_status") if isinstance(receivable, dict) else getattr(receivable, "review_status", ""))
@@ -496,6 +506,19 @@ class SalesInvoiceService(AppBaseService[Invoice]):
         )
         code = str(order.order_code or order_id)
         pushable = float(preview_items[0]["max_push_quantity"]) if preview_items else 0.0
+        pushed_map = await self._sum_pushed_totals_by_source(
+            tenant_id, "sales_order", [int(order_id)], {int(order_id): code}
+        )
+        pushed_total = pushed_map.get(int(order_id), Decimal("0"))
+        from apps.kuaizhizao.finance.services.sales_delivery_finance_pull_lines import (
+            build_sales_order_invoice_detail_lines,
+        )
+
+        detail_lines = await build_sales_order_invoice_detail_lines(
+            tenant_id,
+            int(order_id),
+            header_pushed=pushed_total,
+        )
         return {
             "target_type": "sales_invoice",
             "source_type": "sales_order",
@@ -507,6 +530,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                 else f"销售订单 {code} 当前不可加载销售发票"
             ),
             "items": preview_items,
+            "detail_lines": detail_lines,
             "has_blocking_issues": not allowed,
             "blocking_reason": reason,
             "tip": "价税合计不可超过可开票金额；删除未审核销售发票后，可开票金额自动回退。",
@@ -576,6 +600,11 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             )
             if linked_order is not None:
                 price_type = normalize_price_type(getattr(linked_order, "price_type", None))
+        from apps.kuaizhizao.finance.services.sales_delivery_finance_pull_lines import (
+            build_sales_delivery_finance_detail_lines,
+        )
+
+        detail_lines = await build_sales_delivery_finance_detail_lines(tenant_id, int(delivery_id))
         preview: Dict[str, Any] = {
             "target_type": "sales_invoice",
             "source_type": "sales_delivery",
@@ -587,6 +616,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                 else f"销售出库单 {code} 当前不可加载销售发票"
             ),
             "items": preview_items,
+            "detail_lines": detail_lines,
             "has_blocking_issues": not allowed,
             "blocking_reason": reason,
             "tip": "价税合计不可超过可开票金额；删除未审核销售发票后，可开票金额自动回退。",
@@ -618,6 +648,13 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                 )
             elif cap_f <= 0:
                 preview["has_blocking_issues"] = True
+        from apps.kuaizhizao.finance.services.partner_statement_line_invoice_map import (
+            maybe_attach_partner_statement_line_ids,
+        )
+
+        await maybe_attach_partner_statement_line_ids(
+            tenant_id, partner_statement_ids, preview
+        )
         return preview
 
     @staticmethod
@@ -657,6 +694,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
         sales_order_id: Optional[int] = None
         sales_order_code: Optional[str] = None
         price_type = DEFAULT_SALES_PRICE_TYPE
+        merged_detail_lines: List[Dict[str, Any]] = []
 
         for did in ids:
             fragment = await self.preview_pull_from_sales_delivery(
@@ -676,6 +714,10 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                 if reason:
                     blocking_reasons.append(reason)
             merged_items.extend(fragment.get("items") or [])
+            for row in fragment.get("detail_lines") or []:
+                line = dict(row)
+                line["sales_delivery_id"] = did
+                merged_detail_lines.append(line)
             if sales_order_id is None and fragment.get("sales_order_id"):
                 sales_order_id = int(fragment["sales_order_id"])
                 sales_order_code = str(fragment.get("sales_order_code") or "") or None
@@ -699,6 +741,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                 else "所选出库单当前不可一起加载销售发票"
             ),
             "items": merged_items,
+            "detail_lines": merged_detail_lines,
             "has_blocking_issues": not allowed,
             "blocking_reason": blocking_reasons[0] if blocking_reasons else None,
             "tip": "价税合计不可超过可开票金额；删除未审核销售发票后，可开票金额自动回退。",
@@ -730,6 +773,13 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                 )
             elif cap_f <= 0:
                 preview["has_blocking_issues"] = True
+        from apps.kuaizhizao.finance.services.partner_statement_line_invoice_map import (
+            maybe_attach_partner_statement_line_ids,
+        )
+
+        await maybe_attach_partner_statement_line_ids(
+            tenant_id, partner_statement_ids, preview
+        )
         return preview
 
     async def preview_pull_from_receivable(
@@ -755,6 +805,13 @@ class SalesInvoiceService(AppBaseService[Invoice]):
         )
         code = str(receivable.receivable_code or receivable_id)
         pushable = float(preview_items[0]["max_push_quantity"]) if preview_items else 0.0
+        from apps.kuaizhizao.finance.services.sales_delivery_finance_pull_lines import (
+            build_invoice_detail_lines_from_receivable,
+        )
+
+        _delivery_id, detail_lines = await build_invoice_detail_lines_from_receivable(
+            tenant_id, int(receivable_id)
+        )
         return {
             "target_type": "sales_invoice",
             "source_type": "receivable",
@@ -766,6 +823,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                 else f"应收单 {code} 当前不可加载销售发票"
             ),
             "items": preview_items,
+            "detail_lines": detail_lines,
             "has_blocking_issues": not allowed,
             "blocking_reason": reason,
             "tip": (
@@ -810,6 +868,13 @@ class SalesInvoiceService(AppBaseService[Invoice]):
         pushed_map = await self._sum_pushed_totals_by_source(
             tenant_id, "sales_order", order_ids, code_by_id
         )
+        from apps.kuaizhizao.finance.services.sales_delivery_finance_pull_lines import (
+            batch_sales_order_invoice_line_stats,
+        )
+
+        line_stats = await batch_sales_order_invoice_line_stats(
+            tenant_id, orders, pushed_map
+        )
 
         rows: List[Dict[str, Any]] = []
         for order in orders:
@@ -829,6 +894,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             code = str(order.order_code or oid)
             name = str(getattr(order, "customer_name", "") or "").strip()
             label = f"{code} - {name}" if name else code
+            stats = line_stats.get(oid, {})
             rows.append(
                 {
                     "id": oid,
@@ -838,6 +904,8 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                     "source_status": order.status,
                     "source_date": str(getattr(order, "order_date", "") or ""),
                     "amount": float(order.total_amount or 0),
+                    "detail_line_count": int(stats.get("detail_line_count") or 0),
+                    "invoiced_line_count": int(stats.get("invoiced_line_count") or 0),
                     "capabilities": {
                         "pull_sales_invoice": {
                             "allowed": allowed,
@@ -877,6 +945,11 @@ class SalesInvoiceService(AppBaseService[Invoice]):
         pushed_map = await self._sum_pushed_totals_by_source(
             tenant_id, "sales_delivery", delivery_ids, code_by_id
         )
+        from apps.kuaizhizao.finance.services.sales_delivery_finance_pull_lines import (
+            batch_sales_delivery_invoice_line_stats,
+        )
+
+        line_stats = await batch_sales_delivery_invoice_line_stats(tenant_id, deliveries)
 
         rows: List[Dict[str, Any]] = []
         for delivery in deliveries:
@@ -907,6 +980,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             amount = float(delivery.total_amount or 0)
             invoiced_amount = float(pushed_map.get(did, Decimal("0")))
             invoiceable_amount = max(0.0, amount - invoiced_amount)
+            stats = line_stats.get(did, {})
             rows.append(
                 {
                     "id": did,
@@ -921,6 +995,8 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                     "amount": amount,
                     "invoiceable_amount": invoiceable_amount,
                     "invoiced_amount": invoiced_amount,
+                    "detail_line_count": int(stats.get("detail_line_count") or 0),
+                    "invoiced_line_count": int(stats.get("invoiced_line_count") or 0),
                     "capabilities": {
                         "pull_sales_invoice": {
                             "allowed": allowed,
@@ -938,11 +1014,18 @@ class SalesInvoiceService(AppBaseService[Invoice]):
         limit: int = 20,
         keyword: Optional[str] = None,
     ) -> Dict[str, Any]:
-        query = Receivable.filter(
-            tenant_id=tenant_id,
-            deleted_at__isnull=True,
-            total_amount__gt=0,
-        ).exclude(source_type="销售退货").exclude(status="已冲减")
+        from apps.kuaizhizao.finance.constants.finance_source_types import RECEIVABLE_SOURCE_PARTNER_STATEMENT
+
+        query = (
+            Receivable.filter(
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+                total_amount__gt=0,
+            )
+            .exclude(source_type="销售退货")
+            .exclude(source_type=RECEIVABLE_SOURCE_PARTNER_STATEMENT)
+            .exclude(status="已冲减")
+        )
         kw = str(keyword or "").strip()
         if kw:
             query = query.filter(
@@ -958,6 +1041,11 @@ class SalesInvoiceService(AppBaseService[Invoice]):
         pushed_map = await self._sum_pushed_totals_by_receivable(
             tenant_id, receivable_ids, code_by_id
         )
+        from apps.kuaizhizao.finance.services.sales_delivery_finance_pull_lines import (
+            batch_receivable_invoice_line_stats,
+        )
+
+        line_stats = await batch_receivable_invoice_line_stats(tenant_id, receivables)
 
         rows: List[Dict[str, Any]] = []
         for receivable in receivables:
@@ -981,6 +1069,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             amount = float(receivable.total_amount or 0)
             invoiced_amount = float(pushed_map.get(rid, Decimal("0")))
             invoiceable_amount = max(0.0, amount - invoiced_amount)
+            stats = line_stats.get(rid, {})
             rows.append(
                 {
                     "id": rid,
@@ -994,6 +1083,8 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                     "amount": amount,
                     "invoiceable_amount": invoiceable_amount,
                     "invoiced_amount": invoiced_amount,
+                    "detail_line_count": int(stats.get("detail_line_count") or 0),
+                    "invoiced_line_count": int(stats.get("invoiced_line_count") or 0),
                     "capabilities": {
                         "pull_sales_invoice": {
                             "allowed": allowed,

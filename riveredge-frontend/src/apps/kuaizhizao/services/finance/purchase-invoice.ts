@@ -66,6 +66,10 @@ export type PurchaseInvoicePullCandidate = {
   closing_balance?: number;
   invoiceable_amount?: number;
   invoiced_amount?: number;
+  /** 入库明细行数 */
+  detail_line_count?: number;
+  /** 已有收票占用的明细行数 */
+  invoiced_line_count?: number;
   amount_basis?: 'tax_inclusive' | 'tax_exclusive' | string;
   payable_ids?: number[];
   receipt_ids?: number[];
@@ -144,7 +148,12 @@ export const purchaseInvoiceService = {
   listPurchaseReceiptPullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: PurchaseInvoicePullCandidate[]; total: number; success: boolean }>(
       `${PURCHASE_INVOICE_API}/pull-candidates/purchase-receipts`,
-      { method: 'GET', params },
+      {
+        method: 'GET',
+        params,
+        timeoutMs: 90_000,
+        notifyOnGatewayError: true,
+      },
     ),
 
   previewPullFromPurchaseOrder: async (orderId: number) =>
@@ -171,6 +180,7 @@ export const purchaseInvoiceService = {
           ? { partner_statement_ids: partnerStatementIds.join(',') }
           : undefined,
         notifyOnGatewayError: true,
+        timeoutMs: 90_000,
       },
     ),
 
@@ -182,7 +192,7 @@ export const purchaseInvoiceService = {
       `${PURCHASE_INVOICE_API}/from-purchase-receipts/pull-preview?receipt_ids=${receiptIds.join(',')}${
         partnerStatementIds?.length ? `&partner_statement_ids=${partnerStatementIds.join(',')}` : ''
       }`,
-      { method: 'GET', notifyOnGatewayError: true },
+      { method: 'GET', notifyOnGatewayError: true, timeoutMs: 90_000 },
     ),
 
   previewPullFromOutsourceOrderReceipt: async (

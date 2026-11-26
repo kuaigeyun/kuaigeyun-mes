@@ -77,15 +77,18 @@ def _iter_invoice_statement_lines(transaction_details: Any, doc_type: str):
     if not isinstance(lines, list):
         return
     want = str(doc_type or "").strip()
+    pull_source = STATEMENT_DOC_TYPE_TO_PULL_SOURCE_TYPE.get(want, "")
+    source_aliases = {want}
+    if pull_source:
+        source_aliases.add(pull_source)
     for ln in lines:
         if not isinstance(ln, dict):
             continue
         line_doc_type = str(ln.get("doc_type") or ln.get("doc_type_label") or "").strip()
-        if line_doc_type != want and str(ln.get("source_doc_type") or "").strip() not in (
-            STATEMENT_DOC_TYPE_TO_PULL_SOURCE_TYPE.get(want, ""),
-            want,
-        ):
-            continue
+        if line_doc_type != want:
+            src = str(ln.get("source_doc_type") or "").strip()
+            if src not in source_aliases:
+                continue
         if int(ln.get("tree_level") or 0) != 0:
             continue
         try:

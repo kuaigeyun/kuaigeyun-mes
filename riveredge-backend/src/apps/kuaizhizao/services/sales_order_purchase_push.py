@@ -18,6 +18,10 @@ from apps.kuaizhizao.utils.material_source_helper import (
     SOURCE_TYPE_OUTSOURCE,
     material_source_types_set,
 )
+from apps.kuaizhizao.utils.document_line_material_snapshot import (
+    resolved_line_material_model,
+    resolved_line_material_spec,
+)
 from core.utils.timezone_utils import resolve_business_datetime, to_site_date
 from infra.exceptions.exceptions import BusinessLogicError
 
@@ -929,8 +933,8 @@ async def collect_sales_order_buy_push_lines(
                     or (material.name if material else None)
                     or ""
                 ),
-                "material_spec": getattr(it, "material_spec", None)
-                or (getattr(material, "specification", None) if material else None),
+                "material_spec": resolved_line_material_spec(it, material),
+                "material_model": resolved_line_material_model(it, material),
                 "unit": await canonicalize_business_unit_name(
                     tenant_id,
                     getattr(it, "material_unit", None)
@@ -1032,6 +1036,7 @@ async def build_purchase_requisition_create_from_sales_order(
                 material_code=row["material_code"],
                 material_name=row["material_name"],
                 material_spec=row["material_spec"],
+                material_model=row.get("material_model"),
                 unit=row["unit"],
                 quantity=row["max_push_quantity"],
                 suggested_unit_price=row["suggested_unit_price"] or Decimal(0),

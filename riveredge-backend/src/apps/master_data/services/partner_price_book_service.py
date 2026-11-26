@@ -18,6 +18,7 @@ from apps.master_data.models.supplier import Supplier
 from apps.master_data.schemas.partner_price_book_schemas import (
     PartnerPriceBookBulkConflictItem,
     PartnerPriceBookBulkCreate,
+    PartnerPriceBookBulkLine,
     PartnerPriceBookBulkResponse,
     PartnerPriceBookCreate,
     PartnerPriceBookFilterPartnerOption,
@@ -577,8 +578,7 @@ class PartnerPriceBookService:
         if partner_type not in cls.PARTNER_TYPES:
             raise ValidationError(f"无效的伙伴类型: {partner_type}")
 
-        partner_ids = list(dict.fromkeys(data.partner_ids))
-        lines = data.lines
+        registration_mode = (data.registration_mode or "partner").strip()
         effective_from = data.effective_from
         effective_to = data.effective_to
         price_type = (data.price_type or "tax_inclusive").strip() or "tax_inclusive"
@@ -586,14 +586,42 @@ class PartnerPriceBookService:
         is_active = True if data.is_active is None else bool(data.is_active)
         policy = data.conflict_policy
 
+        material_cache: Dict[int, Material] = {}
+        if registration_mode == "material":
+            material_id = int(data.material_id)  # validated in schema
+            material = await cls._validate_material_exists(tenant_id, material_id)
+            material_cache[material_id] = material
+            partner_lines = list(data.partner_lines or [])
+            partner_ids = list(dict.fromkeys(pl.partner_id for pl in partner_lines))
+            pairs: List[Tuple[int, PartnerPriceBookBulkLine]] = []
+            for pl in partner_lines:
+                unit = (pl.unit or "").strip() or None
+                if not unit and material.base_unit:
+                    unit = material.base_unit
+                pairs.append(
+                    (
+                        pl.partner_id,
+                        PartnerPriceBookBulkLine(
+                            material_id=material_id,
+                            unit_price=pl.unit_price,
+                            tier_prices=pl.tier_prices,
+                            unit=unit,
+                            partner_material_code=pl.partner_material_code,
+                            partner_material_name=pl.partner_material_name,
+                        ),
+                    )
+                )
+        else:
+            partner_ids = list(dict.fromkeys(data.partner_ids or []))
+            lines = list(data.lines or [])
+            for line in lines:
+                material_cache[line.material_id] = await cls._validate_material_exists(
+                    tenant_id, line.material_id
+                )
+            pairs = [(pid, line) for pid in partner_ids for line in lines]
+
         for partner_id in partner_ids:
             await cls._validate_partner_exists(tenant_id, partner_type, partner_id)
-
-        material_cache: Dict[int, Material] = {}
-        for line in lines:
-            material_cache[line.material_id] = await cls._validate_material_exists(
-                tenant_id, line.material_id
-            )
 
         partner_cache: Dict[int, Any] = {}
         if partner_type == "customer":
@@ -602,8 +630,6 @@ class PartnerPriceBookService:
         else:
             for p in await Supplier.filter(tenant_id=tenant_id, id__in=partner_ids, deleted_at__isnull=True):
                 partner_cache[p.id] = p
-
-        pairs: List[Tuple[int, Any]] = [(pid, line) for pid in partner_ids for line in lines]
         conflicts: List[PartnerPriceBookBulkConflictItem] = []
         overlap_map: Dict[Tuple[int, int], PartnerPriceBook] = {}
 

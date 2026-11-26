@@ -1966,6 +1966,11 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             else:
                 raise ValidationError("必须提供 product_id 或 product_code")
 
+            if not allow_draft:
+                product_bom_version = getattr(work_order_data, "product_bom_version", None)
+                if not (product_bom_version and str(product_bom_version).strip()):
+                    raise ValidationError("请选择成品BOM版本")
+
             # 物料来源验证。无主数据 BOM 时，本次已手工填写子件则不再要求 BOM。
             relax_bom_requirements = False
             if not allow_draft:
@@ -3751,6 +3756,12 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                     update_data[_dt_key] = coerce_business_datetime_to_utc(update_data[_dt_key])
 
             _assert_work_order_planned_dates_unchanged_or_editable(work_order, update_data)
+
+            if "product_bom_version" in update_data:
+                pbv = update_data.get("product_bom_version")
+                if not (pbv and str(pbv).strip()):
+                    raise ValidationError("请选择成品BOM版本")
+                update_data["product_bom_version"] = str(pbv).strip()
 
             if "process_route_id" in update_data:
                 new_pr_id = update_data.pop("process_route_id")

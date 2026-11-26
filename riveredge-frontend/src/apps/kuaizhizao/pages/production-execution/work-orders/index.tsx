@@ -10089,9 +10089,12 @@ const WorkOrdersPage: React.FC = () => {
           label={t('app.kuaizhizao.workOrder.formProductBomVersion')}
           placeholder={t('app.kuaizhizao.workOrder.formSelect')}
           options={productBomVersionOptions}
+          rules={[
+            { required: true, message: t('app.kuaizhizao.workOrder.formProductBomVersionRequired') },
+          ]}
           fieldProps={{
             showSearch: true,
-            allowClear: true,
+            allowClear: false,
             optionFilterProp: 'label',
             disabled: !formProductMaterial?.id,
             onChange: (value) => {

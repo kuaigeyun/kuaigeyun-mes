@@ -446,14 +446,17 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 snap = await _enrich_requisition_item_row_snapshots(
                     tenant_id, row, line_supplier_id
                 )
+                mat = material_by_id.get(int(item_data.material_id))
+                line_spec = resolved_line_material_spec(item_data, mat)
+                line_model = resolved_line_material_model(item_data, mat)
                 await PurchaseRequisitionItem.create(
                     tenant_id=tenant_id,
                     requisition_id=req.id,
                     material_id=item_data.material_id,
                     material_code=item_data.material_code,
                     material_name=item_data.material_name,
-                    material_spec=snap.get("material_spec") or row.get("material_spec"),
-                    material_model=snap.get("material_model"),
+                    material_spec=line_spec or snap.get("material_spec") or row.get("material_spec"),
+                    material_model=line_model or snap.get("material_model") or row.get("material_model"),
                     partner_material_code=snap.get("partner_material_code"),
                     partner_material_name=snap.get("partner_material_name"),
                     unit=item_data.unit or "件",
@@ -1409,14 +1412,17 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 snap = await _enrich_requisition_item_row_snapshots(
                     tenant_id, row, line_supplier_id
                 )
+                mat = material_by_id.get(int(item_data.material_id))
+                line_spec = resolved_line_material_spec(item_data, mat)
+                line_model = resolved_line_material_model(item_data, mat)
                 await PurchaseRequisitionItem.create(
                     tenant_id=tenant_id,
                     requisition_id=requisition_id,
                     material_id=item_data.material_id,
                     material_code=item_data.material_code,
                     material_name=item_data.material_name,
-                    material_spec=snap.get("material_spec") or row.get("material_spec"),
-                    material_model=snap.get("material_model"),
+                    material_spec=line_spec or snap.get("material_spec") or row.get("material_spec"),
+                    material_model=line_model or snap.get("material_model") or row.get("material_model"),
                     partner_material_code=snap.get("partner_material_code"),
                     partner_material_name=snap.get("partner_material_name"),
                     unit=item_data.unit or "件",

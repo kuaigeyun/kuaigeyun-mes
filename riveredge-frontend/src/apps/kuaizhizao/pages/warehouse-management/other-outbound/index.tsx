@@ -1702,7 +1702,12 @@ const OtherOutboundPage: React.FC = () => {
           messageApi.error(msg);
           throw new Error(msg);
         }
-        if (!String(it.location_code || '').trim()) {
+        const needLoc = await lineLocationSelectionRequired(
+          Number(it.warehouse_id),
+          it.location_id as number | undefined,
+          it.location_code as string | undefined,
+        );
+        if (needLoc) {
           const msg = t('app.kuaizhizao.warehouseOutbound.msg.selectLocationForMaterial', {
             material,
           });

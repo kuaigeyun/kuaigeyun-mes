@@ -3572,7 +3572,7 @@ class DocumentPrintService:
         fmt_price, fmt_amount = fmt["fmt_price"], fmt["fmt_amount"]
         items = await SalesOrderItem.filter(
             tenant_id=order.tenant_id, sales_order_id=order.id
-        ).all()
+        ).order_by("id").all()
 
         # 批量加载物料主数据，补充 chinese_short_name / model_number / image_url
         mids = [i.material_id for i in items if getattr(i, "material_id", None)]
@@ -3922,7 +3922,9 @@ class DocumentPrintService:
         """格式化报价单数据"""
         fmt = await self._resolve_print_numeric_formatters(quotation.tenant_id)
         fmt_price, fmt_amount = fmt["fmt_price"], fmt["fmt_amount"]
-        items = await QuotationItem.filter(tenant_id=quotation.tenant_id, quotation_id=quotation.id).all()
+        items = await QuotationItem.filter(
+            tenant_id=quotation.tenant_id, quotation_id=quotation.id
+        ).order_by("id").all()
         material_by_id: Dict[int, Material] = {}
         mids = [i.material_id for i in items if getattr(i, "material_id", None)]
         if mids:

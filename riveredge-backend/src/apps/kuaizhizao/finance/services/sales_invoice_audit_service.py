@@ -196,25 +196,15 @@ class SalesInvoiceAuditService:
             invoice_row = await Invoice.get(tenant_id=tenant_id, id=invoice_id)
             if str(invoice_row.settlement_mode or "") == SETTLEMENT_MODE_DETAIL:
                 await record_detail_sales_invoice_occupancy_on_approve(tenant_id, invoice_id)
-            from apps.kuaizhizao.finance.models.receivable import Receivable
-            from apps.kuaizhizao.finance.services.finance_audit_workflow import submit_finance_review
             from apps.kuaizhizao.finance.services.sales_invoice_receivable_auto import (
-                maybe_auto_generate_receivable_for_sales_invoice,
+                ensure_receivable_after_sales_invoice_approved,
             )
-            auto_receivable_id, _ = await maybe_auto_generate_receivable_for_sales_invoice(
+
+            await ensure_receivable_after_sales_invoice_approved(
                 tenant_id=tenant_id,
-                invoice=invoice_row,
-                created_by=user_id,
+                invoice_id=invoice_id,
+                user_id=user_id,
             )
-            if auto_receivable_id:
-                await submit_finance_review(
-                    model=Receivable,
-                    tenant_id=tenant_id,
-                    doc_id=int(auto_receivable_id),
-                    updated_by=user_id,
-                    doc_label="应收单",
-                    node_key="receivable",
-                )
         return out
 
     async def revoke_sales_invoice(

@@ -316,6 +316,16 @@
  * scroll.y 的表头/表体双表结构错位。宽度真源见 utils/uniTableLayoutColumns.ts。
  * 「更多」下拉与 Tooltip 走 portal，不受此裁剪影响。
  */
+.uni-table-container .ant-table-tbody > tr > td:not(.uni-table-operation-cell):not(.ant-table-selection-column):not(.ant-table-row-expand-icon-cell),
+.uni-table-container .ant-table-thead > tr > th:not(.uni-table-operation-cell):not(.ant-table-selection-column):not(.ant-table-row-expand-icon-cell) {
+  overflow: hidden;
+}
+
+.uni-table-container .ant-table-wrapper .ant-table-cell-ellipsis .ant-table-cell-content {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .uni-table-container .ant-table-tbody > tr > td.uni-table-operation-cell,
 .uni-table-container .ant-table-thead > tr > th.uni-table-operation-cell {
   overflow: hidden;

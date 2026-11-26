@@ -1,0 +1,21 @@
+{
+  "schema": "kingdee_production_picking_push",
+  "description": "无锡连枝横走心机事业部 erp.lzh-tech.com 租户4 生产领料外推（与同 Cosmic 账套 t2/t3/t6 四元组对齐，组织 BU-00005，2026-11-26）",
+  "tenant_id": 4,
+  "kingdee_production_picking_push": {
+    "billtype_number": "im_otheroutbill_BT",
+    "biztype_number": "355",
+    "invscheme_number": "355",
+    "linetype_number": "010",
+    "outinvstatus_number": "110",
+    "outinvtype_number": "110",
+    "org_number": "BU-00005",
+    "save_path": "kapi/v2/fd81/im/im_otheroutbill/add3",
+    "body_wrap": "data",
+    "operate_body_wrap": "data"
+  },
+  "notes": [
+    "组织编码来自租户4 lzhtech 连接器；单据类型与 t2 机加工一致",
+    "save_api_uuid 不写入预设，沿用推送绑定 confirm 槽现有接口"
+  ]
+}

@@ -72,7 +72,7 @@ export const DocumentTrackingPanel: React.FC<DocumentTrackingPanelProps> = ({
         title={t('components.documentTrackingPanel.operationsTitle')}
         styles={{ root: { borderColor: 'var(--ant-color-border)' } }}
       >
-        <DocumentTrackingTimelineBody data={data} />
+        <DocumentTrackingTimelineBody data={data} onDocumentClick={onDocumentClick} />
       </Card>
     </div>
   );

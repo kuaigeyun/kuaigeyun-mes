@@ -226,6 +226,8 @@ export function mapPartnerReferenceDisplayItem(item: ReferenceDisplayItem): {
   salesmanName?: string;
   paymentTermsDays?: number;
   defaultPaymentMethodCode?: string;
+  defaultPaymentWirePercent?: number;
+  defaultPaymentAcceptancePercent?: number;
   settlementTermsCode?: string;
   defaultCurrencyCode?: string;
   defaultExchangeRate?: number;
@@ -254,6 +256,16 @@ export function mapPartnerReferenceDisplayItem(item: ReferenceDisplayItem): {
       extra,
       'default_payment_method_code',
       'defaultPaymentMethodCode',
+    ),
+    defaultPaymentWirePercent: extraNum(
+      extra,
+      'default_payment_wire_percent',
+      'defaultPaymentWirePercent',
+    ),
+    defaultPaymentAcceptancePercent: extraNum(
+      extra,
+      'default_payment_acceptance_percent',
+      'defaultPaymentAcceptancePercent',
     ),
     settlementTermsCode: extraStr(extra, 'settlement_terms_code', 'settlementTermsCode'),
     defaultCurrencyCode: extraStr(extra, 'default_currency_code', 'defaultCurrencyCode'),

@@ -282,6 +282,33 @@ class PurchaseInvoiceResponse(PurchaseInvoiceBase):
         from_attributes = True
 
 
+class PurchaseInvoiceLineResponse(BaseSchema):
+    """采购发票明细行（只读详情）。"""
+
+    id: int
+    item_name: str
+    spec_model: Optional[str] = None
+    unit: Optional[str] = None
+    quantity: Optional[Decimal] = None
+    unit_price: Optional[Decimal] = None
+    amount: Decimal
+    tax_rate: Decimal
+    tax_amount: Decimal
+    source_doc_type: Optional[str] = None
+    source_doc_id: Optional[int] = None
+    source_line_id: Optional[int] = None
+    partner_statement_line_id: Optional[int] = None
+
+    class Config:
+        from_attributes = True
+
+
+class PurchaseInvoiceDetailResponse(PurchaseInvoiceResponse):
+    """采购发票详情（含明细行）。"""
+
+    items: List[PurchaseInvoiceLineResponse] = Field(default_factory=list)
+
+
 class PurchaseInvoiceListResponse(BaseSchema):
     """采购发票列表响应schema"""
     items: List[PurchaseInvoiceResponse] = Field(..., description="发票列表")
@@ -794,6 +821,13 @@ class SalesInvoiceLineResponse(BaseSchema):
     amount: Decimal
     tax_rate: Decimal
     tax_amount: Decimal
+    source_doc_type: Optional[str] = None
+    source_doc_id: Optional[int] = None
+    source_line_id: Optional[int] = None
+    partner_statement_line_id: Optional[int] = None
+
+    class Config:
+        from_attributes = True
 
 
 class SalesInvoiceVoidRequest(BaseSchema):

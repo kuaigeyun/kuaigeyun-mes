@@ -47,6 +47,16 @@ def is_sales_return_offset_receivable(source_type: str | None) -> bool:
     return str(source_type or "").strip() == RECEIVABLE_SOURCE_SALES_RETURN
 
 
+def is_partner_statement_sourced_payable(source_type: str | None) -> bool:
+    """对账立即立账生成的应付，开票须走往来对账单取单。"""
+    return str(source_type or "").strip() == PAYABLE_SOURCE_PARTNER_STATEMENT
+
+
+def is_partner_statement_sourced_receivable(source_type: str | None) -> bool:
+    """对账立即立账生成的应收，开票须走往来对账单取单。"""
+    return str(source_type or "").strip() == RECEIVABLE_SOURCE_PARTNER_STATEMENT
+
+
 def is_purchase_return_offset_payable(source_type: str | None) -> bool:
     """采购退货关联的红字/冲减应付。"""
     return str(source_type or "").strip() == PAYABLE_SOURCE_PURCHASE_RETURN

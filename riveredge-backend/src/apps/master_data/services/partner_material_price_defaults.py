@@ -27,6 +27,32 @@ def material_default_tax_rate(defaults: Dict[str, Any]) -> Decimal:
     return Decimal("0")
 
 
+def partner_resolve_exclusive_from_order_line(
+    *,
+    unit_price: Decimal,
+    tax_rate: Decimal,
+    price_type: Optional[str],
+    display_unit_price: Optional[Decimal] = None,
+) -> Decimal:
+    """历史成交价 → 取价 API 未税出口。
+
+    采购/销售订单行 unit_price 契约为未税落库；含税录入价在 display_unit_price（采购单）。
+    禁止对 unit_price 再按 price_type 剥税（否则含税单会二次除税，表单乘回后不是原含税单价）。
+    """
+    stored = Decimal(str(unit_price or 0))
+    if stored <= 0:
+        return stored
+    pt = str(price_type or "tax_inclusive").strip() or "tax_inclusive"
+    if pt == "tax_exclusive":
+        return stored
+    display_raw = display_unit_price
+    if display_raw is not None and str(display_raw).strip() != "":
+        display = Decimal(str(display_raw))
+        if display > 0:
+            return normalize_stored_unit_price_to_exclusive(display, tax_rate, "tax_inclusive")
+    return stored
+
+
 def normalize_stored_unit_price_to_exclusive(
     unit_price: Decimal,
     tax_rate: Decimal,

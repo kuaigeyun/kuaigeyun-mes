@@ -332,6 +332,40 @@ def test_production_picking_otheroutbill_preset_related_document():
     )
 
 
+def test_asset_otheroutbill_preset_related_document():
+    from core.config.api_library_contract import infer_related_document_from_kingdee_api
+    from core.services.integration.kingdee_cosmic_api_presets import (
+        IM_OTHEROUTBILL_ASSET_BATCH_ADD_PRESET_CODE_SUFFIX,
+        IM_OTHEROUTBILL_BATCH_ADD_PATH,
+        list_kingdee_cosmic_api_presets,
+    )
+
+    presets = list_kingdee_cosmic_api_presets()
+    asset = next(
+        p
+        for p in presets
+        if p["code_suffix"] == IM_OTHEROUTBILL_ASSET_BATCH_ADD_PRESET_CODE_SUFFIX
+    )
+    assert asset["path"] == IM_OTHEROUTBILL_BATCH_ADD_PATH
+    assert "资产" in (asset.get("name") or "")
+    row = ((asset.get("request_body") or {}).get("data") or [{}])[0]
+    assert str(row.get("billtype_number") or "").endswith("ASSET_OTHER_OUTBOUND")
+    assert (
+        infer_related_document_from_kingdee_api(
+            path=asset["path"],
+            preset_code_suffix=asset["code_suffix"],
+        )
+        == "other_outbound_asset"
+    )
+    assert (
+        infer_related_document_from_kingdee_api(
+            path=IM_OTHEROUTBILL_BATCH_ADD_PATH,
+            preset_code_suffix="batch_add_im_otheroutbill",
+        )
+        == "other_outbound"
+    )
+
+
 def test_finished_goods_otherinbill_preset_related_document():
     from core.config.api_library_contract import infer_related_document_from_kingdee_api
     from core.services.integration.kingdee_cosmic_api_presets import (

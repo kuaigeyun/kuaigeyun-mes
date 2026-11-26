@@ -851,13 +851,15 @@ const OtherInboundPage: React.FC = () => {
           messageApi.error(msg);
           throw new Error(msg);
         }
-        if (!String(it.location_code || '').trim()) {
-          messageApi.error(
-            t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', { material }),
-          );
-          throw new Error(
-            t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', { material }),
-          );
+        const needLoc = await lineLocationSelectionRequired(
+          Number(it.warehouse_id),
+          it.location_id,
+          it.location_code,
+        );
+        if (needLoc) {
+          const msg = t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', { material });
+          messageApi.error(msg);
+          throw new Error(msg);
         }
         if (it.batch_managed && !String(it.batch_number ?? '').trim()) {
           const msg = t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', {

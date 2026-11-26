@@ -2638,6 +2638,22 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.sales-order-tracking-timeline-link-r01.title':
+    '单据时间线下游单号可点开详情',
+  'pages.dashboard.updateLog.entries.sales-order-tracking-timeline-link-r01.description':
+    '销售订单等详情时间线中，下推或来源记录的单据编号支持超链打开嵌套详情抽屉（如采购订单、销售出库单）。',
+  'pages.dashboard.updateLog.entries.purchase-order-save-draft-status-r01.title':
+    '采购订单保存草稿保持草稿状态',
+  'pages.dashboard.updateLog.entries.purchase-order-save-draft-status-r01.description':
+    '新建采购订单点保存草稿不再触发创建后自动待审，审核状态与主状态同步为草稿；提交审核仍走保存后提交。',
+  'pages.dashboard.updateLog.entries.work-order-product-bom-version-required-r01.title':
+    '工单BOM版本改为必填',
+  'pages.dashboard.updateLog.entries.work-order-product-bom-version-required-r01.description':
+    '新建与编辑工单时须选择成品BOM版本，前后端保存时校验，避免未指定版本展开子件。',
+  'pages.dashboard.updateLog.entries.sales-quotation-print-line-order-r01.title':
+    '报价单与销售订单打印按表单行序',
+  'pages.dashboard.updateLog.entries.sales-quotation-print-line-order-r01.description':
+    '打印明细与保存后的行序一致，手工拖动排序后在打印预览与输出中按相同顺序展示。',
   'pages.dashboard.updateLog.entries.kuaizhizao-scheduling-fullscreen-tour-autoclose-r01.title':
     '可视排产全屏引导改为手动关闭',
   'pages.dashboard.updateLog.entries.kuaizhizao-scheduling-fullscreen-tour-autoclose-r01.description':
@@ -2683,6 +2699,38 @@ export default {
     '单据明细按客商编号映射回填伙伴料号',
   'pages.dashboard.updateLog.entries.partner-material-line-snapshot-r03.description':
     '采购/销售来源行单价已锁定时仍可回补供应商或客户料号品名；转单打开页与切换客商时按物料编号映射写入明细。',
+  'pages.dashboard.updateLog.entries.bilateral-invoice-detail-source-trace-r01.title':
+    '购销发票详情展示源单行',
+  'pages.dashboard.updateLog.entries.bilateral-invoice-detail-source-trace-r01.description':
+    '明细发票详情接口返回源单类型、单据与行 ID；购销详情明细表增加「源单行」只读列。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.sales-order-detail-invoice-pull-r01.title':
+    '明细模式支持从销售订单按行开票',
+  'pages.dashboard.updateLog.entries.sales-order-detail-invoice-pull-r01.description':
+    '组织为明细发票时，从销售订单取单预览返回订单明细行并提交 detail_items；对账行过滤修正避免应付单行误匹配采购入库。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.bilateral-detail-invoice-statement-line-r01.title':
+    '明细发票绑定对账行与采购详情明细',
+  'pages.dashboard.updateLog.entries.bilateral-detail-invoice-statement-line-r01.description':
+    '从对账单取单时预览行写入 partner_statement_line_id 并提交落库；工序委外收货补全 detail_lines；采购发票详情 API 返回明细行并在详情页展示。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.bilateral-detail-invoice-pull-r01.title':
+    '明细发票购销取单按行提交',
+  'pages.dashboard.updateLog.entries.bilateral-detail-invoice-pull-r01.description':
+    '组织为明细发票时，采购侧支持入库/应付/订单等行级收票，销售侧出库与应收预览返回明细行并提交 detail_items；手工登记在无源单时拦截。summary 租户行为不变。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.other-in-out-whole-location-submit-r02.title':
+    '修复其他出入库整仓自动仍报须选库位',
+  'pages.dashboard.updateLog.entries.other-in-out-whole-location-submit-r02.description':
+    '仓库未维护库位时明细显示整仓（自动），其他入库与其他出库保存不再因空库位码被前端拦截；整仓库位仍由后端写入。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.sales-invoice-receivable-ledger-complete-r01.title':
+    '修复发票立账未生成应收账款',
+  'pages.dashboard.updateLog.entries.sales-invoice-receivable-ledger-complete-r01.description':
+    '月结「根据发票立账」在销项发票审核后补跑对账立账，对齐进项补跑路径；单据按票立账时销项审核自动生应收门控与进项对称放行。需重启后端。',
+  'pages.dashboard.updateLog.entries.partner-statement-invoice-entry-r01.title':
+    '对账后收开票回到往来对账入口',
+  'pages.dashboard.updateLog.entries.partner-statement-invoice-entry-r01.description':
+    '来源为往来对账单的应收/应付不再从应收单或应付单路径加载发票；在往来对账单列表可直接进入从对账单创建采购/销售发票。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-po-supplier-contact-r01.title':
+    '修复采购申请转订单供应商联系人被清空',
+  'pages.dashboard.updateLog.entries.purchase-requisition-po-supplier-contact-r01.description':
+    '下推新建采购订单时保留规划接口带回的供应商联系人与电话，避免供应商主数据补全冲掉。',
   'pages.dashboard.updateLog.entries.purchase-requisition-handoff-model-price-r02.title':
     '采购申请转订单补全型号与供应商价本取价',
   'pages.dashboard.updateLog.entries.purchase-requisition-handoff-model-price-r02.description':
@@ -5242,6 +5290,10 @@ export default {
     '采购入库继承订单付款方式',
   'pages.dashboard.updateLog.entries.purchase-receipt-po-pay-mode-inherit-r01.description':
     '从采购订单下推或关联订单新建入库单时，付款方式与员工垫付领款人按订单头带入；关联订单时重选供应商不再用客商默认付款方式覆盖订单值。',
+  'pages.dashboard.updateLog.entries.purchase-recent-price-display-unit-r02.title':
+    '采购历史价取含税单价还原修复',
+  'pages.dashboard.updateLog.entries.purchase-recent-price-display-unit-r02.description':
+    '采购取价来源为历史成交价且表头为含税时，行 unit_price 已是未税落库，不再对未税单价二次剥税；按 display_unit_price 与税率还原后乘回，含税单价与历史订单录入一致。',
   'pages.dashboard.updateLog.entries.purchase-recent-price-tax-inclusive-r01.title':
     '采购最近价按含税录入正确换算',
   'pages.dashboard.updateLog.entries.purchase-recent-price-tax-inclusive-r01.description':
@@ -5298,6 +5350,30 @@ export default {
     'NAS 文件迁移分批优化避免网关超时',
   'pages.dashboard.updateLog.entries.nas-storage-migrate-batch-timeout-r01.description':
     '迁移到 NAS WebDAV 时单批改为少量文件并分页处理剩余图片档位；网关为 storage-migrate 放宽读超时，前端循环带更长超时，减少约 25 秒中断。',
+  'pages.dashboard.updateLog.entries.finance-pull-preview-detail-form-spacing-r01.title':
+    '财务取单开票明细与填写表单上下间距规范',
+  'pages.dashboard.updateLog.entries.finance-pull-preview-detail-form-spacing-r01.description':
+    '采购发票、应付从入库取单时，开票明细表与下方填写区统一留白与表单项间距，避免明细表底与发票字段贴在一起。须更新 Web 端。',
+  'pages.dashboard.updateLog.entries.invoice-pull-line-count-cols-all-sources-r01.title':
+    '销项进项发票取单统一展示明细行数与已开行数',
+  'pages.dashboard.updateLog.entries.invoice-pull-line-count-cols-all-sources-r01.description':
+    '采购发票与销售发票各取单来源列表均增加明细行数、已开行数；入库出库按行开票占用统计，订单按头额分摊，应付应收透传关联出入库；往来对账取单仅展示列位无行级数据时显示横线。须重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-line-count-cols-r01.title':
+    '采购发票取入库单展示明细行数与已开行数',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-line-count-cols-r01.description':
+    '从采购入库创建采购发票的取单列表增加明细行数、已开行数（已有收票占用的行），便于挑选部分行合并开票。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-list-batch-gross-r01.title':
+    '修复从入库取单开票列表长时间转圈',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-list-batch-gross-r01.description':
+    '采购发票与应付从采购入库取单候选列表改为批量重算价税合计，避免每单重复查明细导致 N+1 与 25 秒超时。须重启后端；取单仍慢时前端一并更新。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-detail-table-r01.title':
+    '修复从采购入库创建采购发票看不到明细',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-detail-table-r01.description':
+    '采购发票拉单预览已补入库物料明细表与行勾选，与应付单一致；组织为明细立账时可正常看到数据并提交。',
+  'pages.dashboard.updateLog.entries.nas-webdav-connector-test-timeout-r01.title':
+    '修复 NAS WebDAV 连接测试约 25 秒误报超时',
+  'pages.dashboard.updateLog.entries.nas-webdav-connector-test-timeout-r01.description':
+    '应用连接器测试含多级目录读写探针，已与文件迁移对齐放宽 API 与前端时限；内网慢 NAS 不再被 25 秒硬截止打断，可看到真实连通或配置错误提示。',
   'pages.dashboard.updateLog.entries.nas-webdav-probe-head-r01.title': '修复 NAS WebDAV 连接测试误报写探针失败',
   'pages.dashboard.updateLog.entries.nas-webdav-probe-head-r01.description':
     '铁威马等 NAS 在 HEAD 不写 Content-Length 或不支持 HEAD 时，读写探针改以 PROPFIND 与 Range 读回校验，避免上传成功仍提示无法 HEAD 读回。',
@@ -6240,6 +6316,10 @@ export default {
     '打印单价四位、总价税额两位小数',
   'pages.dashboard.updateLog.entries.print-price-amount-decimals-r01.description':
     '打印数据禁止再裸输出库表小数；单价按配置中心（默认 4 位）、总价/金额按金额小数位（默认 2 位）格式化。可视化模板明细列自动对齐精度，存量模板在加载预设或打印时升级。',
+  'pages.dashboard.updateLog.entries.uni-table-cell-clip-no-overlap-r01.title':
+    '列表长文案不再叠进邻列',
+  'pages.dashboard.updateLog.entries.uni-table-cell-clip-no-overlap-r01.description':
+    'UniTable 对未显式关闭省略的列默认开启省略号，表头表身单元格统一裁剪溢出内容；发票号码等长串字段超出列宽时以省略号显示并可悬停查看全文，不再压到税率等相邻列。',
   'pages.dashboard.updateLog.entries.uni-table-row-more-single-inline-r01.title':
     '列表操作列仅一项溢出时不再显示更多',
   'pages.dashboard.updateLog.entries.uni-table-row-more-single-inline-r01.description':
@@ -18036,6 +18116,10 @@ export default {
     '其他出库仓库改到明细行',
   'pages.dashboard.updateLog.entries.other-outbound-line-warehouse-r01.description':
     '新建其他出库单时仓库、库位按明细行选择（对齐销售出库/生产领料）；表头仓库仅作列表汇总，确认出库与金蝶外推按行仓库扣库、写分录。',
+  'pages.dashboard.updateLog.entries.kingdee-asset-otheroutbill-api-presets-r01.title':
+    '苍穹资产其他出库接口预置',
+  'pages.dashboard.updateLog.entries.kingdee-asset-otheroutbill-api-presets-r01.description':
+    '接口库新增苍穹资产其他出库批量新增、批量更新与自定义 add3 等预置（关联单据=其他出库资产），与标准其他出库、生产领料其他出库并列；资产出库外推勿绑 STD 单据类型，样例 REPLACE_*_ASSET_OTHER_OUTBOUND 请改本账套编码后挂 kingdee_other_outbound_push_asset。',
   'pages.dashboard.updateLog.entries.other-outbound-kingdee-std-add3-r01.title':
     '其他出库对接金蝶标准其他出库单',
   'pages.dashboard.updateLog.entries.other-outbound-kingdee-std-add3-r01.description':
@@ -19933,6 +20017,7 @@ export default {
   'app.kuaizhizao.workOrder.formCustomerOrderNo': '客户订单号',
   'app.kuaizhizao.workOrder.formRequiredDate': '需求日',
   'app.kuaizhizao.workOrder.formProductBomVersion': 'BOM版本',
+  'app.kuaizhizao.workOrder.formProductBomVersionRequired': '请选择BOM版本',
   'app.kuaizhizao.workOrder.formProductBomVersionLoadFailed': '成品BOM版本加载失败',
   'app.kuaizhizao.workOrder.formDepartmentLoadFailed': '生产部门加载失败',
   'app.kuaizhizao.workOrder.modalEdit': '编辑工单',
@@ -28290,6 +28375,7 @@ export default {
   'app.kuaicaiwu.invoice.line.amount': '金额',
   'app.kuaicaiwu.invoice.line.taxRate': '税率',
   'app.kuaicaiwu.invoice.line.taxAmount': '税额',
+  'app.kuaicaiwu.invoice.line.sourceTrace': '源单行',
   'app.kuaicaiwu.invoice.line.listTitle': '明细列表',
   'app.kuaicaiwu.invoice.total.exclTax': '不含税金额',
   'app.kuaicaiwu.invoice.total.tax': '税额',
@@ -28357,6 +28443,8 @@ export default {
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_receivable.not_allowed': '当前状态的应收单不可加载销售发票',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_receivable.no_lines': '应收单无可开票金额',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_receivable.already_pulled': '应收单可开票金额已全部开票，删除未审核发票后可再次加载',
+  'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_receivable.partner_statement_source':
+    '来源为往来对账单的应收须在往来对账单页面创建销售发票',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_partner_statement.no_lines':
     '往来对账单中无可用的开票明细行（根据发票立账取销售出库，立即立账取应收单）',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_partner_statement.already_pulled': '往来对账单可开票金额已全部开票，删除未审核发票后可再次加载',
@@ -28385,9 +28473,19 @@ export default {
   'app.kuaicaiwu.salesInvoice.pull.col.docAmount': '单据金额',
   'app.kuaicaiwu.salesInvoice.pull.col.invoicedAmount': '已开票',
   'app.kuaicaiwu.salesInvoice.pull.col.invoiceableAmount': '可开票',
+  'app.kuaicaiwu.salesInvoice.pull.col.detailLineCount': '明细行数',
+  'app.kuaicaiwu.salesInvoice.pull.col.invoicedLineCount': '已开行数',
   'app.kuaicaiwu.salesInvoice.pull.col.convertStatus': '转单状态',
   'app.kuaicaiwu.salesInvoice.pull.converted': '已创建',
   'app.kuaicaiwu.salesInvoice.pull.convertible': '可创建',
+  'app.kuaicaiwu.salesInvoice.detailRegisterFromSourceOnly':
+    '当前组织为明细发票，请从出库、应收或对账单取单开票，勿用手工登记',
+  'app.kuaicaiwu.salesInvoice.detailPullRequiresDetailLines':
+    '明细发票须按源单行开票，当前无可选明细行，请换源单或联系管理员',
+  'app.kuaicaiwu.salesInvoice.pull.selectAtLeastOneLine': '请至少勾选一行出库明细',
+  'app.kuaicaiwu.salesInvoice.pull.lineAmountMismatch':
+    '价税合计超过所选出库行可分摊上限，请减少开票金额或调整勾选行',
+  'app.kuaicaiwu.salesInvoice.pull.lineExceedMax': '某行本次开票超过该行可开票上限',
   'app.kuaicaiwu.salesInvoice.form.invoiceNumberOptional': '可选，取得纸质/电子票面号码后填写',
   'app.kuaicaiwu.salesInvoice.form.invoiceNumberRequired': '请输入票面发票号码',
   'app.kuaicaiwu.salesInvoice.detailTitle': '销售发票',
@@ -28516,6 +28614,8 @@ export default {
     '采购退货冲减应付不可开蓝字采购发票',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_payable.no_lines': '应付单无可开票金额',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_payable.already_pulled': '应付单可开票金额已全部开票，删除未审核发票后可再次加载',
+  'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_payable.partner_statement_source':
+    '来源为往来对账单的应付须在往来对账单页面创建采购发票',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_partner_statement.no_lines':
     '往来对账单中无可用的收票明细行（根据发票立账取采购入库，立即立账取应付单）',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_partner_statement.already_pulled': '往来对账单可开票金额已全部收票，删除未审核发票后可再次加载',
@@ -28524,6 +28624,8 @@ export default {
     '采购退货冲减应付不可开蓝字采购发票',
   'app.kuaicaiwu.payable.capability.purchase_invoice.pull_from_payable.no_lines': '应付单无可开票金额',
   'app.kuaicaiwu.payable.capability.purchase_invoice.pull_from_payable.already_pulled': '应付单可开票金额已全部开票，删除未审核发票后可再次加载',
+  'app.kuaicaiwu.payable.capability.purchase_invoice.pull_from_payable.partner_statement_source':
+    '来源为往来对账单的应付须在往来对账单页面创建采购发票',
   'app.kuaicaiwu.purchaseInvoice.selectSource': '请选择{{label}}',
   'app.kuaicaiwu.purchaseInvoice.col.invoiceNumber': '发票号码',
   'app.kuaicaiwu.purchaseInvoice.col.totalAmount': '价税合计',
@@ -28539,6 +28641,8 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.pull.col.payableCode': '应付单号',
   'app.kuaicaiwu.purchaseInvoice.pull.col.docStatus': '单据状态',
   'app.kuaicaiwu.purchaseInvoice.pull.col.docAmount': '单据金额',
+  'app.kuaicaiwu.purchaseInvoice.pull.col.detailLineCount': '明细行数',
+  'app.kuaicaiwu.purchaseInvoice.pull.col.invoicedLineCount': '已开行数',
   'app.kuaicaiwu.purchaseInvoice.pull.col.invoicedAmount': '已收票',
   'app.kuaicaiwu.purchaseInvoice.pull.col.invoiceableAmount': '可开票',
   'app.kuaicaiwu.purchaseInvoice.pull.col.convertStatus': '转单状态',
@@ -28554,6 +28658,10 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.pull.col.thisInvoiceAmount': '本次开票',
   'app.kuaicaiwu.purchaseInvoice.pull.converted': '已创建',
   'app.kuaicaiwu.purchaseInvoice.pull.convertible': '可创建',
+  'app.kuaicaiwu.purchaseInvoice.detailRegisterFromSourceOnly':
+    '当前组织为明细发票，请从入库、应付、采购订单或对账单取单开票，勿用手工登记',
+  'app.kuaicaiwu.purchaseInvoice.detailPullRequiresDetailLines':
+    '明细发票须按源单行开票，当前无可选明细行，请换源单或联系管理员',
   'app.kuaicaiwu.purchaseInvoice.pull.selectAtLeastOneLine': '请至少勾选一行入库明细',
   'app.kuaicaiwu.purchaseInvoice.pull.lineAmountMismatch':
     '价税合计超过所选入库行可分摊上限，请减少开票金额或调整勾选行',
@@ -30085,6 +30193,20 @@ export default {
   'app.master-data.priceBook.bulkPartnerRequired': '请至少选择一个客户或供应商',
   'app.master-data.priceBook.bulkLinesRequired': '请至少添加一行物料并填写标准价',
   'app.master-data.priceBook.bulkDuplicateMaterial': '物料明细中不能重复选择同一物料',
+  'app.master-data.priceBook.bulkTabPartnerDimensionCustomer': '客户维度',
+  'app.master-data.priceBook.bulkTabPartnerDimensionSupplier': '供应商维度',
+  'app.master-data.priceBook.bulkTabMaterialDimension': '物料维度',
+  'app.master-data.priceBook.bulkMaterialRequired': '请选择物料',
+  'app.master-data.priceBook.bulkPartnerLinesCustomer': '客户明细',
+  'app.master-data.priceBook.bulkPartnerLinesSupplier': '供应商明细',
+  'app.master-data.priceBook.bulkPartnerLinesRequiredCustomer': '请至少添加一行客户并填写标准价或阶梯价',
+  'app.master-data.priceBook.bulkPartnerLinesRequiredSupplier': '请至少添加一行供应商并填写标准价或阶梯价',
+  'app.master-data.priceBook.bulkDuplicatePartnerCustomer': '客户明细中不能重复选择同一客户',
+  'app.master-data.priceBook.bulkDuplicatePartnerSupplier': '供应商明细中不能重复选择同一供应商',
+  'app.master-data.priceBook.bulkPartnerRequiredCustomer': '请至少选择一个客户',
+  'app.master-data.priceBook.bulkPartnerRequiredSupplier': '请至少选择一个供应商',
+  'app.master-data.priceBook.bulkBatchSelectPartnersCustomer': '多选客户',
+  'app.master-data.priceBook.bulkBatchSelectPartnersSupplier': '多选供应商',
   'app.master-data.priceBook.unitPriceMin': '标准价须大于 0',
   'app.master-data.priceBook.taxRateRequiredWhenInclusive': '含税标准价必须填写大于 0 的默认税率',
   'app.master-data.priceBook.bulkResultSummary':
@@ -38467,6 +38589,7 @@ export default {
   'pages.system.apis.relatedDocument.purchase_receipt': '采购入库',
   'pages.system.apis.relatedDocument.sales_delivery': '销售出库',
   'pages.system.apis.relatedDocument.other_outbound': '其他出库',
+  'pages.system.apis.relatedDocument.other_outbound_asset': '其他出库（资产）',
   'pages.system.apis.relatedDocument.other_inbound': '其他入库',
   'pages.system.apis.relatedDocument.finished_goods_receipt': '成品入库',
   'pages.system.apis.relatedDocument.production_picking': '生产领料',
@@ -43324,6 +43447,22 @@ export default {
     '审核按钮待办人提示与当前节点一致',
   'pages.dashboard.updateLog.entries.audit-block-reason-current-node-r01.description':
     '节点推进后取消上一节点残留待办；不可审提示优先按当前节点待办/可审名单展示，不再出现流程图已到节点2、按钮仍提示节点1的情况。',
+  'pages.dashboard.updateLog.entries.sales-invoice-default-tax-inclusive-r01.title':
+    '销售发票加载默认含税录入',
+  'pages.dashboard.updateLog.entries.sales-invoice-default-tax-inclusive-r01.description':
+    '修复从销售出库等加载销售发票时金额录入默认落在不含税；与进项发票一致，默认含税并预填可开票价税合计。',
+  'pages.dashboard.updateLog.entries.purchase-order-supplier-payment-mix-r01.title':
+    '采购订单选供应商带回电汇承兑比例',
+  'pages.dashboard.updateLog.entries.purchase-order-supplier-payment-mix-r01.description':
+    '修复新建采购订单时引用展示未带出供应商默认电汇与银行承兑比例，组合付款只显示 0% 的问题；客户引用展示同步补齐比例字段。需重启后端。',
+  'pages.dashboard.updateLog.entries.sales-order-push-requisition-material-model-r01.title':
+    '销售订单转采购申请保留型号',
+  'pages.dashboard.updateLog.entries.sales-order-push-requisition-material-model-r01.description':
+    '修复销售订单下推采购申请时明细型号未带入、转采购订单后才又出现；下推与申请保存均按销售明细行快照优先写入型号。',
+  'pages.dashboard.updateLog.entries.partner-price-book-bulk-material-dimension-r01.title':
+    '价格本批量登记支持物料维度',
+  'pages.dashboard.updateLog.entries.partner-price-book-bulk-material-dimension-r01.description':
+    '客户与供应商价格本批量登记新增「物料维度」：选定一个物料后为不同客户或供应商分别登记单价与料号，并与「客户维度」「供应商维度」双 Tab 切换。',
   'pages.dashboard.updateLog.entries.partner-price-book-bulk-register-r01.title':
     '客户/供应商价格本支持批量登记',
   'pages.dashboard.updateLog.entries.partner-price-book-bulk-register-r01.description':
@@ -53452,6 +53591,8 @@ export default {
   'components.documentTrackingPanel.docType.performance_holiday': '假期',
   'components.documentTrackingPanel.docType.performance_summary': '绩效汇总',
   'components.documentTrackingPanel.detailFrom': '来自{{type}}（{{code}}）',
+  'components.documentTrackingPanel.relationActionPush': '下推了{{type}}',
+  'components.documentTrackingPanel.relationActionFrom': '来自{{type}}',
   'components.documentTrackingPanel.detailPush': '下推了{{type}}（{{code}}）',
   'components.uniLifecycle.listColumnTitle': '执行状态',
   'components.uniLifecycle.nextStepSeparator': '、',

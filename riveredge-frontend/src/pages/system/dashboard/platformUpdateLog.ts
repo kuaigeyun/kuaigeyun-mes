@@ -44,6 +44,216 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'uni-table-cell-clip-no-overlap-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-table-cell-clip-no-overlap-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-table-cell-clip-no-overlap-r01.description',
+  },
+  {
+    id: 'finance-pull-preview-detail-form-spacing-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-pull-preview-detail-form-spacing-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-pull-preview-detail-form-spacing-r01.description',
+  },
+  {
+    id: 'invoice-pull-line-count-cols-all-sources-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.invoice-pull-line-count-cols-all-sources-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.invoice-pull-line-count-cols-all-sources-r01.description',
+  },
+  {
+    id: 'purchase-invoice-pull-receipt-line-count-cols-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-line-count-cols-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-line-count-cols-r01.description',
+  },
+  {
+    id: 'purchase-invoice-pull-receipt-list-batch-gross-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-list-batch-gross-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-list-batch-gross-r01.description',
+  },
+  {
+    id: 'purchase-invoice-pull-receipt-detail-table-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-detail-table-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-detail-table-r01.description',
+  },
+  {
+    id: 'nas-webdav-connector-test-timeout-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.nas-webdav-connector-test-timeout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nas-webdav-connector-test-timeout-r01.description',
+  },
+  {
+    id: 'bilateral-invoice-detail-source-trace-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.bilateral-invoice-detail-source-trace-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.bilateral-invoice-detail-source-trace-r01.description',
+  },
+  {
+    id: 'sales-order-detail-invoice-pull-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-detail-invoice-pull-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-detail-invoice-pull-r01.description',
+  },
+  {
+    id: 'bilateral-detail-invoice-statement-line-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.bilateral-detail-invoice-statement-line-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.bilateral-detail-invoice-statement-line-r01.description',
+  },
+  {
+    id: 'bilateral-detail-invoice-pull-r01',
+    date: '2026-11-27',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.bilateral-detail-invoice-pull-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.bilateral-detail-invoice-pull-r01.description',
+  },
+  {
+    id: 'sales-invoice-receivable-ledger-complete-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-invoice-receivable-ledger-complete-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-invoice-receivable-ledger-complete-r01.description',
+  },
+  {
+    id: 'other-in-out-whole-location-submit-r02',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-in-out-whole-location-submit-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-in-out-whole-location-submit-r02.description',
+  },
+  {
+    id: 'partner-statement-invoice-entry-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-invoice-entry-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-invoice-entry-r01.description',
+  },
+  {
+    id: 'purchase-requisition-po-supplier-contact-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-po-supplier-contact-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-po-supplier-contact-r01.description',
+  },
+  {
+    id: 'purchase-recent-price-display-unit-r02',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-recent-price-display-unit-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-recent-price-display-unit-r02.description',
+  },
+  {
+    id: 'sales-invoice-default-tax-inclusive-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-invoice-default-tax-inclusive-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-invoice-default-tax-inclusive-r01.description',
+  },
+  {
+    id: 'purchase-order-supplier-payment-mix-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-supplier-payment-mix-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-supplier-payment-mix-r01.description',
+  },
+  {
+    id: 'sales-order-push-requisition-material-model-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-push-requisition-material-model-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-push-requisition-material-model-r01.description',
+  },
+  {
+    id: 'partner-price-book-bulk-material-dimension-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-price-book-bulk-material-dimension-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-price-book-bulk-material-dimension-r01.description',
+  },
+  {
+    id: 'sales-order-tracking-timeline-link-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-tracking-timeline-link-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-tracking-timeline-link-r01.description',
+  },
+  {
+    id: 'purchase-order-save-draft-status-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-save-draft-status-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-save-draft-status-r01.description',
+  },
+  {
+    id: 'work-order-product-bom-version-required-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-product-bom-version-required-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-product-bom-version-required-r01.description',
+  },
+  {
+    id: 'kingdee-asset-otheroutbill-api-presets-r01',
+    date: '2026-11-26',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kingdee-asset-otheroutbill-api-presets-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-asset-otheroutbill-api-presets-r01.description',
+  },
+  {
+    id: 'sales-quotation-print-line-order-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-quotation-print-line-order-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-quotation-print-line-order-r01.description',
+  },
+  {
+    id: 'kingdee-warehouse-save-preset-body-preserve-r01',
+    date: '2026-11-26',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kingdee-warehouse-save-preset-body-preserve-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-warehouse-save-preset-body-preserve-r01.description',
+  },
+  {
     id: 'payment-application-pull-payee-validate-r01',
     date: '2026-11-26',
     type: 'fix',

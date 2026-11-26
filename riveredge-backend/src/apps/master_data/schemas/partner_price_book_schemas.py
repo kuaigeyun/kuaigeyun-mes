@@ -339,9 +339,45 @@ class PartnerPriceBookBulkLine(BaseModel):
         return self
 
 
+class PartnerPriceBookBulkPartnerLine(BaseModel):
+    partner_id: int = Field(..., alias="partnerId")
+    unit_price: Optional[Decimal] = Field(None, alias="unitPrice", gt=0)
+    tier_prices: Optional[List[PartnerPriceTierLine]] = Field(None, alias="tierPrices")
+    unit: Optional[str] = Field(None, description="计价单位，空则取物料主单位")
+    partner_material_code: Optional[str] = Field(
+        None, alias="partnerMaterialCode", description="伙伴料号（可选，可回写编号映射）"
+    )
+    partner_material_name: Optional[str] = Field(
+        None, alias="partnerMaterialName", description="伙伴品名（可选）"
+    )
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    @model_validator(mode="after")
+    def validate_bulk_partner_line_prices(self):
+        has_standard = self.unit_price is not None and self.unit_price > 0
+        has_tier = bool(self.tier_prices)
+        if not has_standard and not has_tier:
+            raise ValueError("批量登记须填写标准价或至少一档阶梯价")
+        if self.tier_prices:
+            from apps.master_data.services.partner_price_tier_utils import normalize_tier_prices_for_storage
+
+            normalize_tier_prices_for_storage(
+                [line.model_dump(by_alias=True) for line in self.tier_prices]
+            )
+        return self
+
+
 class PartnerPriceBookBulkCreate(BaseModel):
-    partner_ids: List[int] = Field(..., alias="partnerIds", min_length=1)
-    lines: List[PartnerPriceBookBulkLine] = Field(..., min_length=1)
+    registration_mode: Literal["partner", "material"] = Field(
+        "partner",
+        alias="registrationMode",
+        description="partner=多伙伴×多物料；material=单物料×多伙伴各行价",
+    )
+    partner_ids: Optional[List[int]] = Field(None, alias="partnerIds")
+    lines: Optional[List[PartnerPriceBookBulkLine]] = Field(None)
+    material_id: Optional[int] = Field(None, alias="materialId")
+    partner_lines: Optional[List[PartnerPriceBookBulkPartnerLine]] = Field(None, alias="partnerLines")
     price_type: Optional[str] = Field(
         "tax_inclusive",
         alias="priceType",
@@ -369,6 +405,20 @@ class PartnerPriceBookBulkCreate(BaseModel):
     def validate_bulk(self):
         if self.effective_from and self.effective_to and self.effective_from > self.effective_to:
             raise ValueError("生效起始日不能晚于截止日")
+        mode = (self.registration_mode or "partner").strip()
+        if mode == "material":
+            if self.material_id is None:
+                raise ValueError("物料维度批量登记须选择物料")
+            if not self.partner_lines:
+                raise ValueError("物料维度批量登记须至少一行伙伴明细")
+            partner_ids = [line.partner_id for line in self.partner_lines]
+            if len(partner_ids) != len(set(partner_ids)):
+                raise ValueError("明细伙伴不能重复")
+            return self
+        if not self.partner_ids:
+            raise ValueError("须选择至少一个伙伴")
+        if not self.lines:
+            raise ValueError("须至少一行物料明细")
         material_ids = [line.material_id for line in self.lines]
         if len(material_ids) != len(set(material_ids)):
             raise ValueError("明细物料不能重复")

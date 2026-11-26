@@ -160,7 +160,7 @@ class PartnerMaterialPriceResolver:
         partner_id: int,
         material_id: int,
     ) -> tuple[Optional[Decimal], Optional[Decimal]]:
-        """返回 (未税单价, 税率%)。按订单 price_type 剥税后与价本/物料默认价出口一致。"""
+        """返回 (未税单价, 税率%)。行 unit_price 已为未税落库；含税录入价从 display_unit_price 剥税。"""
         if side == "sales":
             return await cls._trend.get_latest_sales_exclusive_unit_price(
                 tenant_id, material_id, partner_id

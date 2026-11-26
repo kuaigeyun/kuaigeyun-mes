@@ -4012,6 +4012,8 @@ const PurchaseOrdersPage: React.FC = () => {
       }
 
       const data = { ...values };
+      data.status = DocumentStatus.DRAFT;
+      data.skipPostCreateLifecycle = true;
       const buyerIdRaw = data.buyer_id;
       if (buyerIdRaw != null && buyerIdRaw !== '' && Number.isFinite(Number(buyerIdRaw))) {
         const buyerId = Number(buyerIdRaw);

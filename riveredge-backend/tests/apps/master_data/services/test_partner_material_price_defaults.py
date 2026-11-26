@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from apps.master_data.services.partner_material_price_defaults import (
+    partner_resolve_exclusive_from_order_line,
     resolve_material_default_unit_price,
 )
 
@@ -36,6 +37,26 @@ def test_material_defaults_sales_inclusive_strips_to_exclusive():
         "defaultSalePrice": "113",
     }
     assert resolve_material_default_unit_price(defaults, "sales", None) == Decimal("100.0000")
+
+
+def test_order_line_recent_price_tax_inclusive_uses_display_not_double_strip():
+    """含税采购单行 unit_price 已为未税，禁止再剥税导致表单含税单价偏小。"""
+    excl_stored = Decimal("60.30")
+    display_incl = Decimal("68.139")
+    resolved = partner_resolve_exclusive_from_order_line(
+        unit_price=excl_stored,
+        tax_rate=Decimal("13"),
+        price_type="tax_inclusive",
+        display_unit_price=display_incl,
+    )
+    assert resolved == excl_stored
+    without_display = partner_resolve_exclusive_from_order_line(
+        unit_price=excl_stored,
+        tax_rate=Decimal("13"),
+        price_type="tax_inclusive",
+        display_unit_price=None,
+    )
+    assert without_display == excl_stored
 
 
 def test_material_defaults_tier_skipped_without_quantity():

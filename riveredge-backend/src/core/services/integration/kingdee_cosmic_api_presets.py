@@ -93,6 +93,12 @@ IM_OTHEROUTBILL_ADD3_PRESET_CODE_SUFFIX = "add3_im_otheroutbill"
 IM_OTHEROUTBILL_PRODUCTION_PICKING_ADD3_PRESET_CODE_SUFFIX = (
     "add3_im_otheroutbill_production_picking"
 )
+# 其他出库（资产出库）：同路径 im_otheroutbill，关联单据 other_outbound_asset；单据类型须为本环境「资产其他出库」
+IM_OTHEROUTBILL_ASSET_BATCH_UPDATE_PRESET_CODE_SUFFIX = (
+    "batch_update_im_otheroutbill_asset"
+)
+IM_OTHEROUTBILL_ASSET_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_otheroutbill_asset"
+IM_OTHEROUTBILL_ASSET_ADD3_PRESET_CODE_SUFFIX = "add3_im_otheroutbill_asset"
 
 
 def is_im_otheroutbill_add3_path(path: Any) -> bool:
@@ -2421,6 +2427,7 @@ def build_im_otheroutbill_batch_add_preset() -> KingdeeCosmicApiPreset:
             "样例中 REPLACE_* 请改为本环境真实编码后联调；billno 可写本地出库单号。"
             "外推保存后自动提交 batchSubmit、审核 billbatchAudit（非 batchAudit）。"
             "生产领料请改用「苍穹生产领料其他出库批量新增」，勿把标准其他出库单据类型用于领料。"
+            "资产出库请改用「苍穹资产其他出库批量新增」，勿把标准其他出库单据类型用于资产出库。"
         ),
         "path": IM_OTHEROUTBILL_BATCH_ADD_PATH,
         "method": "POST",
@@ -2524,6 +2531,142 @@ def build_im_otheroutbill_production_picking_add3_preset() -> KingdeeCosmicApiPr
         "sync_direction": "push",
         "request_body": build_im_otheroutbill_production_picking_add3_sample_body(),
     }
+
+
+def build_im_otheroutbill_asset_batch_add_sample_body() -> Dict[str, Any]:
+    """资产出库 → 其他出库：路径与 batchAdd 相同，单据类型须为「资产其他出库」（勿用标准其他出库）。"""
+    body = build_im_otheroutbill_batch_add_sample_body()
+    rows = body.get("data")
+    if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+        rows[0]["billtype_number"] = "REPLACE_BILLTYPE_ASSET_OTHER_OUTBOUND"
+        rows[0]["biztype_number"] = "REPLACE_BIZTYPE_ASSET_OTHER_OUTBOUND"
+        rows[0]["invscheme_number"] = "REPLACE_INVSCHEME_ASSET_OTHER_OUTBOUND"
+        rows[0]["billno"] = "LOCAL-OO-ASSET-SAMPLE"
+        rows[0]["comment"] = "快格云资产其他出库→苍穹其他出库（单据类型=资产其他出库）"
+        if isinstance(rows[0].get("billentry"), list) and rows[0]["billentry"]:
+            rows[0]["billentry"][0]["linetype_number"] = "REPLACE_LINETYPE_ASSET_OTHER_OUTBOUND"
+    return body
+
+
+def build_im_otheroutbill_asset_batch_add_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": IM_OTHEROUTBILL_ASSET_BATCH_ADD_PRESET_CODE_SUFFIX,
+        "name": "苍穹资产其他出库批量新增",
+        "description": (
+            "MES 其他出库单（出库类型=资产出库）外推专用：写入库存管理其他出库单（API 编码 batchAdd），"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchAdd。"
+            "单据类型 billtype_number 必须为本环境「资产其他出库」编码"
+            "（勿填标准其他出库单 im_OtherOutBill_STD_*）；"
+            "biztype_number / invscheme_number / 行类型与该单据类型配套。"
+            "头/明细必填同其他出库；领用部门 bizdept_number、领用人 pickeroperator_operatornumber。"
+            "样例 REPLACE_*_ASSET_OTHER_OUTBOUND 请改为本账套真实编码后挂到 "
+            "parameters.warehouse.kingdee_other_outbound_push_asset 或推送绑定。"
+            "保存后仍走同对象 batchSubmit / billbatchAudit。"
+            "若标品 batchAdd 落不了领用人，请改绑「【自定义】苍穹资产其他出库新增(含领用人)」add3。"
+        ),
+        "path": IM_OTHEROUTBILL_BATCH_ADD_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": build_im_otheroutbill_asset_batch_add_sample_body(),
+    }
+
+
+def build_im_otheroutbill_asset_batch_update_preset() -> KingdeeCosmicApiPreset:
+    body = _im_batch_update_sample_from_add_body(build_im_otheroutbill_asset_batch_add_sample_body())
+    rows = body.get("data") if isinstance(body.get("data"), list) else []
+    if rows and isinstance(rows[0], dict):
+        rows[0]["billno"] = "LOCAL-OO-ASSET-SAMPLE"
+        rows[0]["comment"] = "快格云资产其他出库更新样例"
+    return {
+        "code_suffix": IM_OTHEROUTBILL_ASSET_BATCH_UPDATE_PRESET_CODE_SUFFIX,
+        "name": "苍穹资产其他出库批量更新",
+        "description": (
+            "MES 资产其他出库外推专用：其他出库单 batchUpdate，"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchUpdate。"
+            "关联单据 other_outbound_asset；单据类型须为本环境「资产其他出库」。"
+            "头/分录候选键 id 必填。"
+        ),
+        "path": IM_OTHEROUTBILL_BATCH_UPDATE_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": body,
+    }
+
+
+def build_im_otheroutbill_asset_add3_sample_body() -> Dict[str, Any]:
+    body = build_im_otheroutbill_add3_sample_body()
+    data = body.get("data")
+    if isinstance(data, dict):
+        data = dict(data)
+        data["billtype_number"] = "REPLACE_BILLTYPE_ASSET_OTHER_OUTBOUND"
+        data["biztype_number"] = "REPLACE_BIZTYPE_ASSET_OTHER_OUTBOUND"
+        data["invscheme_number"] = "REPLACE_INVSCHEME_ASSET_OTHER_OUTBOUND"
+        data["billno"] = "LOCAL-OO-ASSET-ADD3"
+        data["comment"] = "快格云资产其他出库→苍穹自定义 add3（含领用人 bizuser）"
+        if isinstance(data.get("billentry"), list) and data["billentry"]:
+            data["billentry"][0]["linetype_number"] = "REPLACE_LINETYPE_ASSET_OTHER_OUTBOUND"
+        body = {**body, "data": data}
+    return body
+
+
+def build_im_otheroutbill_asset_add3_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": IM_OTHEROUTBILL_ASSET_ADD3_PRESET_CODE_SUFFIX,
+        "name": "【自定义】苍穹资产其他出库新增(含领用人)",
+        "description": (
+            "MES 资产其他出库外推专用自定义保存（API 编码 add3）。"
+            f"请求地址 /{IM_OTHEROUTBILL_ADD3_PATH}；data 单对象。"
+            "单据类型须为「资产其他出库」；领用人 bizuser_number=工号（如 ID-000081）。"
+            "标品 batchAdd 无法落领用人时改绑本接口。"
+            "保存后 batchSubmit / billbatchAudit。"
+        ),
+        "path": IM_OTHEROUTBILL_ADD3_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": build_im_otheroutbill_asset_add3_sample_body(),
+    }
+
+
+def build_im_otheroutbill_asset_batch_unaudit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unaudit_im_otheroutbill_asset",
+        name="苍穹资产其他出库批量反审核",
+        description=(
+            "MES 资产其他出库外推专用：其他出库单 batchUnaudit，"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnaudit。"
+            "与标准其他出库同路径，关联单据 other_outbound_asset。"
+        ),
+        path=IM_OTHEROUTBILL_BATCH_UNAUDIT_PATH,
+        billno="LOCAL-OO-ASSET-BILLNO",
+    )
+
+
+def build_im_otheroutbill_asset_batch_unsubmit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unsubmit_im_otheroutbill_asset",
+        name="苍穹资产其他出库批量撤销提交",
+        description=(
+            "MES 资产其他出库外推专用：其他出库单 batchUnSubmit，"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnSubmit。"
+            "与标准其他出库同路径，关联单据 other_outbound_asset。"
+        ),
+        path=IM_OTHEROUTBILL_BATCH_UNSUBMIT_PATH,
+        billno="LOCAL-OO-ASSET-BILLNO",
+    )
+
+
+def build_im_otheroutbill_asset_batch_delete_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_delete_im_otheroutbill_asset",
+        name="苍穹资产其他出库批量删除",
+        description=(
+            "MES 资产其他出库外推专用：其他出库单 batchDelete，"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchDelete。"
+            "与标准其他出库同路径，关联单据 other_outbound_asset。"
+        ),
+        path=IM_OTHEROUTBILL_BATCH_DELETE_PATH,
+        billno="LOCAL-OO-ASSET-BILLNO",
+    )
 
 
 def build_im_otheroutbill_batch_submit_preset() -> KingdeeCosmicApiPreset:
@@ -2921,6 +3064,12 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
         build_im_otheroutbill_production_picking_batch_unaudit_preset(),
         build_im_otheroutbill_production_picking_batch_unsubmit_preset(),
         build_im_otheroutbill_production_picking_batch_delete_preset(),
+        build_im_otheroutbill_asset_batch_add_preset(),
+        build_im_otheroutbill_asset_batch_update_preset(),
+        build_im_otheroutbill_asset_add3_preset(),
+        build_im_otheroutbill_asset_batch_unaudit_preset(),
+        build_im_otheroutbill_asset_batch_unsubmit_preset(),
+        build_im_otheroutbill_asset_batch_delete_preset(),
         build_im_otherinbill_batch_add_preset(),
         build_im_otherinbill_batch_update_preset(),
         build_im_otherinbill_finished_goods_batch_add_preset(),

@@ -177,9 +177,14 @@ function normalizeTestConnectionResponse(raw: any): TestConnectionResponse {
   };
 }
 
+/** 与 NAS WebDAV 探针 httpx 180s 及后端长请求时限对齐 */
+const APPLICATION_CONNECTION_TEST_TIMEOUT_MS = 180_000;
+
 export async function testApplicationConnection(uuid: string): Promise<TestConnectionResponse> {
   const raw = await apiRequest<any>(`/core/application-connections/${uuid}/test`, {
     method: 'POST',
+    timeoutMs: APPLICATION_CONNECTION_TEST_TIMEOUT_MS,
+    notifyOnGatewayError: true,
   });
   return normalizeTestConnectionResponse(raw);
 }
@@ -191,6 +196,8 @@ export async function testApplicationConnectionConfig(
   const raw = await apiRequest<any>('/core/application-connections/test-config', {
     method: 'POST',
     data: { type, config },
+    timeoutMs: APPLICATION_CONNECTION_TEST_TIMEOUT_MS,
+    notifyOnGatewayError: true,
   });
   return normalizeTestConnectionResponse(raw);
 }

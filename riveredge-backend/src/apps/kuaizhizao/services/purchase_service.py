@@ -389,9 +389,12 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                     "document_flow_replenishment_suggestion_ids",
                     "document_flow_sales_order_id",
                     "document_flow_sales_order_ids",
+                    "skip_post_create_lifecycle",
                     *PURCHASE_ORDER_COMPUTED_HEADER_FIELDS,
                 }
             )
+            if is_draft_status(str(order_dict.get("status") or DocumentStatus.DRAFT.value)):
+                order_dict["review_status"] = ReviewStatus.DRAFT.value
             user_info = await self.get_user_info(created_by)
             order_dict.update({
                 'tenant_id': tenant_id,
@@ -564,22 +567,26 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             is_manual_create_auto_submit_enabled,
         )
 
-        # 手动建单自动提交优先于「创建后自动审核」；有审批流时只提交不过审
-        if not source_type and await is_manual_create_auto_submit_enabled(
-            tenant_id, "purchase_order"
-        ):
-            await apply_manual_create_auto_submit(
-                tenant_id=tenant_id,
-                node_key="purchase_order",
-                entity_id=created_order_id,
-                operator_id=created_by,
-            )
-        else:
-            await self.try_auto_approve_purchase_order(
-                tenant_id=tenant_id,
-                order_id=created_order_id,
-                operator_id=created_by,
-            )
+        skip_post_create_lifecycle = bool(
+            getattr(order_data, "skip_post_create_lifecycle", False)
+        )
+        if not skip_post_create_lifecycle:
+            # 手动建单自动提交优先于「创建后自动审核」；有审批流时只提交不过审
+            if not source_type and await is_manual_create_auto_submit_enabled(
+                tenant_id, "purchase_order"
+            ):
+                await apply_manual_create_auto_submit(
+                    tenant_id=tenant_id,
+                    node_key="purchase_order",
+                    entity_id=created_order_id,
+                    operator_id=created_by,
+                )
+            else:
+                await self.try_auto_approve_purchase_order(
+                    tenant_id=tenant_id,
+                    order_id=created_order_id,
+                    operator_id=created_by,
+                )
         created = await self.get_purchase_order_by_id(tenant_id, created_order_id)
         await self._finalize_document_flow_after_create(
             tenant_id=tenant_id,

@@ -94,7 +94,6 @@ import {
   moneyExceedsMax,
   recalcEnteredAmountOnTaxRateChange,
   resolveInvoiceAmountsForSubmit,
-  resolveInvoiceExclFromSourceTotal,
   type InvoiceAmountInputMode,
 } from '../../../utils/invoiceAmountInput';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
@@ -116,7 +115,29 @@ import { renderFinanceTypeMarker } from '../../../utils/financeListPresentation'
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { SalesInvoicePartnerBankInfoField } from '../shared/SalesInvoicePartnerBankInfoField';
+import { useQuery } from '@tanstack/react-query';
+import { getBusinessConfig } from '../../../../../services/businessConfig';
+import { orgFinanceInvoiceSettlementMode } from '../../../../../utils/documentLedgerRecognition';
+import {
+  buildPurchaseDetailItemsFromPullLines,
+  initPullReceiptLineSelection,
+  reconcilePullReceiptLinesForHeaderAmount,
+  sumPullReceiptLineAmounts,
+  type PullReceiptFinanceDetailLine,
+} from '../../../utils/pullReceiptFinanceLines';
+
 type PullPreviewKind = 'sales_order' | 'sales_delivery' | 'receivable';
+
+function resolveSalesPullPreviewInvoiceCap(data: SalesInvoicePullPreview | null | undefined): number {
+  if (!data) return 0;
+  const budget = Number(data.partner_statement_invoice_budget);
+  if (budget > 0) return budget;
+  const total = Number(data.max_push_total);
+  if (total > 0) return total;
+  return (
+    (data.items || []).reduce((sum, row) => sum + Number(row.max_push_quantity ?? 0), 0) || 0
+  );
+}
 
 const TAX_RATE_OPTIONS = [
   { label: '13%', value: 13 },
@@ -171,7 +192,7 @@ const SalesInvoicesPage: React.FC = () => {
   const [pullPreviewSourceIds, setPullPreviewSourceIds] = useState<number[]>([]);
   const [pullPreviewKind, setPullPreviewKind] = useState<PullPreviewKind | null>(null);
   const [pullForm] = Form.useForm();
-  const pullAmountModeRef = useRef<InvoiceAmountInputMode>('tax_exclusive');
+  const pullAmountModeRef = useRef<InvoiceAmountInputMode>('tax_inclusive');
   const pullTaxRateRef = useRef<number>(13);
   const pullFromSalesOrderCloseRef = useRef<(() => void) | null>(null);
   const pullFromSalesOrderOpenRef = useRef<(() => void) | null>(null);
@@ -183,6 +204,28 @@ const SalesInvoicesPage: React.FC = () => {
   const pullFromPartnerStatementOpenRef = useRef<(() => void) | null>(null);
   const pullPartnerStatementIdsRef = useRef<number[]>([]);
   const pullPartnerStatementCodesRef = useRef<string[]>([]);
+  const pullBroughtAmountRef = useRef(0);
+  const [pullReceiptSelectedIds, setPullReceiptSelectedIds] = useState<number[]>([]);
+  const [pullReceiptLineAmounts, setPullReceiptLineAmounts] = useState<Record<number, number>>({});
+  const { data: financeBusinessConfig } = useQuery({
+    queryKey: ['businessConfigFinanceInvoiceSettlement'],
+    queryFn: getBusinessConfig,
+    staleTime: 60_000,
+  });
+  const tenantInvoiceSettlementMode = useMemo(
+    () => orgFinanceInvoiceSettlementMode(financeBusinessConfig),
+    [financeBusinessConfig],
+  );
+  const pullReceiptLineSelectEnabled = useMemo(
+    () =>
+      (
+        pullPreviewKind === 'sales_delivery'
+        || pullPreviewKind === 'receivable'
+        || pullPreviewKind === 'sales_order'
+      )
+      && (pullPreviewData?.detail_lines?.length ?? 0) > 0,
+    [pullPreviewKind, pullPreviewData],
+  );
   const { token } = theme.useToken();
   const pullQueryModalZIndex = token.zIndexPopupBase + MODAL_NESTED_ABOVE_PARENT_OFFSET;
   const pullPreviewZIndex = pullQueryModalZIndex + MODAL_NESTED_ABOVE_PARENT_OFFSET;
@@ -261,7 +304,20 @@ const SalesInvoicesPage: React.FC = () => {
       .catch(() => setBankAccounts([]));
   }, []);
 
+  const syncPullReceiptSumToInvoiceForm = useCallback(
+    (sumIncl: number) => {
+      if (sumIncl <= 0) return;
+      pullForm.setFieldValue('invoice_amount', sumIncl);
+      pullBroughtAmountRef.current = sumIncl;
+    },
+    [pullForm],
+  );
+
   const handleCreate = async (values: any) => {
+    if (tenantInvoiceSettlementMode === 'detail') {
+      messageApi.warning(t(`${P}.detailRegisterFromSourceOnly`));
+      return false;
+    }
     const invoiceAmount = Number(values.invoice_amount) || 0;
     const taxRate = Number(values.tax_rate) || 13;
     const data = {
@@ -279,7 +335,10 @@ const SalesInvoicesPage: React.FC = () => {
       attachments: normalizeDocumentAttachments(values.attachments),
     };
     try {
-      await apiRequest('/apps/kuaizhizao/sales-invoices', { method: 'POST', data });
+      await apiRequest('/apps/kuaizhizao/sales-invoices', {
+        method: 'POST',
+        data: { ...data, settlement_mode: tenantInvoiceSettlementMode },
+      });
       messageApi.success(t(`${P}.createSuccess`));
       setCreateModalVisible(false);
       setCreateSeed(undefined);
@@ -297,6 +356,8 @@ const SalesInvoicesPage: React.FC = () => {
     setPullPreviewSourceIds([]);
     setPullPreviewData(null);
     setPullPreviewKind(null);
+    setPullReceiptSelectedIds([]);
+    setPullReceiptLineAmounts({});
     pullForm.resetFields();
   };
 
@@ -405,6 +466,7 @@ const SalesInvoicesPage: React.FC = () => {
           resetPullPreview();
           return;
         }
+        const mergedDetailLines = fragments.flatMap((f) => f.detail_lines || []);
         const first = fragments[0];
         data = {
           ...first,
@@ -412,6 +474,7 @@ const SalesInvoicesPage: React.FC = () => {
           source_ids: sourceIds,
           source_code: fragments.map((f) => f.source_code).filter(Boolean).join('、'),
           items: mergedItems,
+          detail_lines: mergedDetailLines,
           max_push_total: maxPush,
           summary:
             sourceIds.length > 1
@@ -771,7 +834,7 @@ const SalesInvoicesPage: React.FC = () => {
       return false;
     }
     const taxRate = Number(values.tax_rate) || 13;
-    const amountMode = (values.amount_input_mode || 'tax_exclusive') as InvoiceAmountInputMode;
+    const amountMode = (values.amount_input_mode || 'tax_inclusive') as InvoiceAmountInputMode;
     const { invoiceAmountExcl: invoiceAmount, totalIncl: estimatedTotal } = resolveInvoiceAmountsForSubmit(
       enteredAmount,
       taxRate,
@@ -780,6 +843,72 @@ const SalesInvoicesPage: React.FC = () => {
     );
     if (moneyExceedsMax(estimatedTotal, maxPush)) {
       messageApi.warning(t(`${P}.pullExceedMax`, { max: formatCurrencyAmount(maxPush) }));
+      return false;
+    }
+    const useDetailSettlement =
+      tenantInvoiceSettlementMode === 'detail' && pullReceiptLineSelectEnabled;
+    let detailItems: Record<string, unknown>[] | undefined;
+    if (pullReceiptLineSelectEnabled) {
+      if (pullReceiptSelectedIds.length === 0) {
+        messageApi.warning(t(`${P}.pull.selectAtLeastOneLine`));
+        return false;
+      }
+      const detailLines = (pullPreviewData.detail_lines ?? []) as PullReceiptFinanceDetailLine[];
+      const reconciled = reconcilePullReceiptLinesForHeaderAmount(
+        pullReceiptSelectedIds,
+        detailLines,
+        estimatedTotal,
+        pullReceiptLineAmounts,
+      );
+      if (reconciled.selectedItemIds.length === 0) {
+        messageApi.warning(t(`${P}.pull.selectAtLeastOneLine`));
+        return false;
+      }
+      if (Math.abs(reconciled.lineSum - estimatedTotal) > 0.009) {
+        messageApi.warning(t(`${P}.pull.lineAmountMismatch`));
+        return false;
+      }
+      if (!pullPartnerStatementIdsRef.current.length) {
+        const detailById = new Map(detailLines.map((row) => [row.purchase_receipt_item_id, row]));
+        for (const id of reconciled.selectedItemIds) {
+          const cap = Number(detailById.get(id)?.max_push_amount ?? 0);
+          const amt = Number(reconciled.amounts[id] ?? 0);
+          if (amt <= 0 || amt > cap + 0.009) {
+            messageApi.warning(t(`${P}.pull.lineExceedMax`));
+            return false;
+          }
+        }
+      }
+      if (useDetailSettlement) {
+        const fallbackDocId = pullPreviewSourceId ?? pullPreviewSourceIds[0];
+        const fallbackType =
+          pullPreviewKind === 'receivable'
+            ? 'receivable'
+            : pullPreviewKind === 'sales_order'
+              ? 'sales_order'
+              : 'sales_delivery';
+        detailItems = buildPurchaseDetailItemsFromPullLines(
+          reconciled.selectedItemIds,
+          reconciled.amounts,
+          detailLines,
+          taxRate,
+          fallbackType,
+          Number(fallbackDocId || 0),
+        ) as Record<string, unknown>[];
+        if (!detailItems.length) {
+          messageApi.warning(t(`${P}.pull.selectAtLeastOneLine`));
+          return false;
+        }
+      }
+    }
+    if (
+      tenantInvoiceSettlementMode === 'detail'
+      && (pullPreviewKind === 'sales_delivery'
+        || pullPreviewKind === 'receivable'
+        || pullPreviewKind === 'sales_order')
+      && !(detailItems?.length)
+    ) {
+      messageApi.warning(t(`${P}.detailPullRequiresDetailLines`));
       return false;
     }
     const wantReceipt = Boolean(values.concurrent_receipt_enabled) && pullPreviewKind === 'receivable';
@@ -812,6 +941,7 @@ const SalesInvoicesPage: React.FC = () => {
       await apiRequest('/apps/kuaizhizao/sales-invoices', {
         method: 'POST',
         data: {
+          settlement_mode: tenantInvoiceSettlementMode,
           customer_id: pullPreviewData.customer_id,
           customer_name: pullPreviewData.customer_name || '',
           sales_order_id: pullPreviewData.sales_order_id ?? undefined,
@@ -820,6 +950,7 @@ const SalesInvoicesPage: React.FC = () => {
           receivable_code: pullPreviewKind === 'receivable' ? pullPreviewData.source_code : pullPreviewData.receivable_code,
           source_type: pullPreviewKind,
           source_id: pullPreviewSourceId,
+          detail_items: detailItems,
           invoice_number: String(values.invoice_number ?? '').trim(),
           invoice_date: formatDateTime(values.invoice_date || dayjs(), 'YYYY-MM-DD'),
           invoice_type: values.invoice_type || '增值税专用发票',
@@ -1343,6 +1474,20 @@ const SalesInvoicesPage: React.FC = () => {
         ellipsis: true,
       },
       {
+        title: t(`${P}.pull.col.detailLineCount`),
+        dataIndex: 'detail_line_count',
+        width: 88,
+        align: 'center' as const,
+        render: (v: unknown) => (v != null && Number(v) >= 0 ? Number(v) : '-'),
+      },
+      {
+        title: t(`${P}.pull.col.invoicedLineCount`),
+        dataIndex: 'invoiced_line_count',
+        width: 88,
+        align: 'center' as const,
+        render: (v: unknown) => (v != null && Number(v) >= 0 ? Number(v) : '-'),
+      },
+      {
         title: t(`${P}.pull.col.invoiceableAmount`),
         dataIndex: 'invoiceable_amount',
         width: 120,
@@ -1382,6 +1527,20 @@ const SalesInvoicesPage: React.FC = () => {
         dataIndex: 'customer_name',
         width: 160,
         ellipsis: true,
+      },
+      {
+        title: t(`${P}.pull.col.detailLineCount`),
+        dataIndex: 'detail_line_count',
+        width: 88,
+        align: 'center' as const,
+        render: (v: unknown) => (v != null && Number(v) >= 0 ? Number(v) : '-'),
+      },
+      {
+        title: t(`${P}.pull.col.invoicedLineCount`),
+        dataIndex: 'invoiced_line_count',
+        width: 88,
+        align: 'center' as const,
+        render: (v: unknown) => (v != null && Number(v) >= 0 ? Number(v) : '-'),
       },
       {
         title: t(`${P}.pull.col.invoiceableAmount`),
@@ -1425,6 +1584,20 @@ const SalesInvoicesPage: React.FC = () => {
         ellipsis: true,
       },
       {
+        title: t(`${P}.pull.col.detailLineCount`),
+        dataIndex: 'detail_line_count',
+        width: 88,
+        align: 'center' as const,
+        render: (v: unknown) => (v != null && Number(v) >= 0 ? Number(v) : '-'),
+      },
+      {
+        title: t(`${P}.pull.col.invoicedLineCount`),
+        dataIndex: 'invoiced_line_count',
+        width: 88,
+        align: 'center' as const,
+        render: (v: unknown) => (v != null && Number(v) >= 0 ? Number(v) : '-'),
+      },
+      {
         title: t('app.kuaicaiwu.partnerStatement.col.statementAmount'),
         dataIndex: 'period_amount',
         width: 128,
@@ -1463,6 +1636,20 @@ const SalesInvoicesPage: React.FC = () => {
     () => [
       { title: t(`${P}.pull.col.sourceCode`), dataIndex: 'code', width: 220, ellipsis: true },
       { title: t('app.kuaicaiwu.common.customer'), dataIndex: 'customer_name', width: 220, ellipsis: true },
+      {
+        title: t(`${P}.pull.col.detailLineCount`),
+        dataIndex: 'detail_line_count',
+        width: 88,
+        align: 'center' as const,
+        render: (v: unknown) => (v != null && Number(v) >= 0 ? Number(v) : '-'),
+      },
+      {
+        title: t(`${P}.pull.col.invoicedLineCount`),
+        dataIndex: 'invoiced_line_count',
+        width: 88,
+        align: 'center' as const,
+        render: (v: unknown) => (v != null && Number(v) >= 0 ? Number(v) : '-'),
+      },
       {
         title: t(`${P}.pull.col.docStatus`),
         dataIndex: 'source_status',
@@ -1516,11 +1703,7 @@ const SalesInvoicesPage: React.FC = () => {
           ),
       ) || 0;
     const taxRate = 13;
-    const defaultExcl = resolveInvoiceExclFromSourceTotal(
-      maxPush,
-      taxRate,
-      pullPreviewData.price_type,
-    );
+    const defaultIncl = maxPush > 0 ? maxPush : undefined;
     const sourceLabel =
       pullPreviewKind === 'sales_order'
         ? pullFromSalesOrderAction.sourceLabel
@@ -1534,8 +1717,8 @@ const SalesInvoicesPage: React.FC = () => {
       invoice_date: dayjs(),
       invoice_type: '增值税专用发票',
       tax_rate: taxRate,
-      amount_input_mode: 'tax_exclusive' as InvoiceAmountInputMode,
-      invoice_amount: defaultExcl,
+      amount_input_mode: 'tax_inclusive' as InvoiceAmountInputMode,
+      invoice_amount: defaultIncl,
       notes:
         pullPartnerStatementIdsRef.current.length
           ? t('app.kuaicaiwu.common.createdFromSourceNote', {
@@ -1562,18 +1745,57 @@ const SalesInvoicesPage: React.FC = () => {
   ]);
 
   useEffect(() => {
-    const pullReceivableId = (location.state as { pullReceivableId?: number } | null)?.pullReceivableId;
+    const state = (location.state ?? null) as {
+      pullReceivableId?: number;
+      openSalesInvoicePullFromPartnerStatement?: boolean;
+    } | null;
+    if (state?.openSalesInvoicePullFromPartnerStatement) {
+      pullFromPartnerStatementQuery.openModal();
+      navigate(location.pathname, { replace: true, state: null });
+      return;
+    }
+    const pullReceivableId = state?.pullReceivableId;
     if (!pullReceivableId) return;
     void openPullPreview('receivable', pullReceivableId);
     navigate(location.pathname, { replace: true, state: null });
-  }, [location.state, location.pathname, navigate]);
+  }, [location.state, location.pathname, navigate, pullFromPartnerStatementQuery]);
 
   useEffect(() => {
     if (!pullPreviewOpen || pullPreviewLoading || !pullFormInitialValues) return;
-    pullAmountModeRef.current = 'tax_exclusive';
+    pullAmountModeRef.current = 'tax_inclusive';
     pullTaxRateRef.current = Number(pullFormInitialValues.tax_rate) || 13;
     pullForm.setFieldsValue(pullFormInitialValues);
   }, [pullPreviewOpen, pullPreviewLoading, pullFormInitialValues, pullForm]);
+
+  useEffect(() => {
+    if (!pullPreviewOpen || !pullPreviewData) return;
+    if (pullPreviewKind !== 'sales_delivery' && pullPreviewKind !== 'receivable') return;
+    const lines = (pullPreviewData.detail_lines ?? []) as PullReceiptFinanceDetailLine[];
+    if (!lines.length) {
+      setPullReceiptSelectedIds([]);
+      setPullReceiptLineAmounts({});
+      return;
+    }
+    const { selectedItemIds, amounts } = initPullReceiptLineSelection(lines);
+    let effectiveIds = selectedItemIds;
+    let effectiveAmounts = amounts;
+    const headerCap = resolveSalesPullPreviewInvoiceCap(pullPreviewData);
+    let sum = sumPullReceiptLineAmounts(selectedItemIds, amounts);
+    if (pullPartnerStatementIdsRef.current.length > 0 && headerCap > sum + 0.009) {
+      const reconciled = reconcilePullReceiptLinesForHeaderAmount(
+        selectedItemIds,
+        lines,
+        headerCap,
+        amounts,
+      );
+      effectiveIds = reconciled.selectedItemIds;
+      effectiveAmounts = reconciled.amounts;
+      sum = reconciled.lineSum;
+    }
+    setPullReceiptSelectedIds(effectiveIds);
+    setPullReceiptLineAmounts(effectiveAmounts);
+    syncPullReceiptSumToInvoiceForm(sum > 0 ? sum : headerCap);
+  }, [pullPreviewOpen, pullPreviewKind, pullPreviewData, syncPullReceiptSumToInvoiceForm]);
 
   const pullAmountInputMode = Form.useWatch('amount_input_mode', pullForm) as InvoiceAmountInputMode | undefined;
   const pullTaxRateWatch = Form.useWatch('tax_rate', pullForm);
@@ -1582,7 +1804,7 @@ const SalesInvoicesPage: React.FC = () => {
     const entered = Number(pullInvoiceAmountWatch || 0);
     const taxRate = Number(pullTaxRateWatch) || 13;
     if (!(entered > 0)) return '';
-    const mode = (pullAmountInputMode || 'tax_exclusive') as InvoiceAmountInputMode;
+    const mode = (pullAmountInputMode || 'tax_inclusive') as InvoiceAmountInputMode;
     const resolved = resolveInvoiceAmountsForSubmit(entered, taxRate, mode, {
       maxTotalIncl: pullPreviewMaxPush,
     });
@@ -1687,13 +1909,6 @@ const SalesInvoicesPage: React.FC = () => {
                   actionKey: 'sales_invoice.pull_from_receivable',
                   onClick: () => {
                     pullFromReceivableQuery.openModal();
-                  },
-                },
-                {
-                  key: 'pull-from-partner-statement',
-                  actionKey: 'sales_invoice.pull_from_partner_statement',
-                  onClick: () => {
-                    pullFromPartnerStatementQuery.openModal();
                   },
                 },
               ]),
@@ -1934,7 +2149,7 @@ const SalesInvoicesPage: React.FC = () => {
                     onChange: (nextRate: number) => {
                       const prevRate = pullTaxRateRef.current;
                       const mode = (pullForm.getFieldValue('amount_input_mode')
-                        || 'tax_exclusive') as InvoiceAmountInputMode;
+                        || 'tax_inclusive') as InvoiceAmountInputMode;
                       const current = Number(pullForm.getFieldValue('invoice_amount')) || 0;
                       const next = Number(nextRate) || 0;
                       if (current > 0) {
@@ -1977,7 +2192,7 @@ const SalesInvoicesPage: React.FC = () => {
                 <ProFormDigit
                   name="invoice_amount"
                   label={
-                    (pullAmountInputMode || 'tax_exclusive') === 'tax_inclusive'
+                    (pullAmountInputMode || 'tax_inclusive') === 'tax_inclusive'
                       ? t(`${P}.form.amountModeIncl`)
                       : t(`${P}.form.amountModeExcl`)
                   }

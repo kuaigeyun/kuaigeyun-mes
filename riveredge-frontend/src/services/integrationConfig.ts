@@ -185,9 +185,13 @@ export async function deleteIntegrationConfig(integrationUuid: string): Promise<
  * @param integrationUuid - 集成配置 UUID
  * @returns 连接测试结果
  */
+const INTEGRATION_CONFIG_TEST_TIMEOUT_MS = 180_000;
+
 export async function testConnection(integrationUuid: string): Promise<TestConnectionResponse> {
   const result = await apiRequest<any>(`/core/integration-configs/${integrationUuid}/test`, {
     method: 'POST',
+    timeoutMs: INTEGRATION_CONFIG_TEST_TIMEOUT_MS,
+    notifyOnGatewayError: true,
   });
   return {
     success: result.success,
@@ -215,6 +219,8 @@ export async function testConfig(data: TestConfigRequest): Promise<TestConnectio
   const result = await apiRequest<any>('/core/integration-configs/test-config', {
     method: 'POST',
     data,
+    timeoutMs: INTEGRATION_CONFIG_TEST_TIMEOUT_MS,
+    notifyOnGatewayError: true,
   });
   return {
     success: result.success,

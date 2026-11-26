@@ -85,6 +85,7 @@ import {
 import { PartnerStatementPeriodQuickSelect } from './PartnerStatementPeriodQuickSelect';
 import { defaultPartnerStatementPeriodRange } from '../../../utils/partnerStatementPeriodQuick';
 import { PartnerStatementSettingsBar } from './PartnerStatementSettingsBar';
+import { getKuaicaiwuDocumentAction } from '../../../constants/financeDocumentActionRegistry';
 const money = (v: number | string | undefined) =>
   formatCurrencyAmount(v ?? 0);
 
@@ -125,6 +126,26 @@ const PartnerStatementsPage: React.FC = () => {
   const navigate = useNavigate();
   const { openFinanceVoucherDetail } = useFinanceVoucherDetail();
   const statementPerms = useResourcePermissions(PARTNER_STATEMENT_RESOURCE);
+  const purchaseInvoicePerms = useResourcePermissions('kuaicaiwu:purchase-invoice');
+  const salesInvoicePerms = useResourcePermissions('kuaicaiwu:sales-invoice');
+  const pullPurchaseInvoiceFromStatementAction = useMemo(
+    () => getKuaicaiwuDocumentAction('purchase_invoice.pull_from_partner_statement'),
+    [],
+  );
+  const pullSalesInvoiceFromStatementAction = useMemo(
+    () => getKuaicaiwuDocumentAction('sales_invoice.pull_from_partner_statement'),
+    [],
+  );
+  const goCreatePurchaseInvoiceFromStatement = useCallback(() => {
+    navigate('/apps/kuaizhizao/finance-management/purchase-invoices', {
+      state: { openPurchaseInvoicePullFromPartnerStatement: true },
+    });
+  }, [navigate]);
+  const goCreateSalesInvoiceFromStatement = useCallback(() => {
+    navigate('/apps/kuaizhizao/finance-management/sales-invoices', {
+      state: { openSalesInvoicePullFromPartnerStatement: true },
+    });
+  }, [navigate]);
   const partnerStatementAuditEnabled = useAuditRequired(PARTNER_STATEMENT_ENTITY, false);
   const partnerStatementAuditColumn = useMemo(
     () =>
@@ -729,6 +750,13 @@ const PartnerStatementsPage: React.FC = () => {
         setCustomerTableRows(rows);
       }}
       toolBarActions={[
+        ...(salesInvoicePerms.canRead
+          ? [
+              <Button key="pull-sales-invoice" size="medium" onClick={goCreateSalesInvoiceFromStatement}>
+                {pullSalesInvoiceFromStatementAction.label}
+              </Button>,
+            ]
+          : []),
         <UniBatchMenuButton
           key="customer-partner-statement-submit"
           selectedRowKeys={customerSelectedRowKeys}
@@ -778,6 +806,13 @@ const PartnerStatementsPage: React.FC = () => {
         setSupplierTableRows(rows);
       }}
       toolBarActions={[
+        ...(purchaseInvoicePerms.canRead
+          ? [
+              <Button key="pull-purchase-invoice" size="medium" onClick={goCreatePurchaseInvoiceFromStatement}>
+                {pullPurchaseInvoiceFromStatementAction.label}
+              </Button>,
+            ]
+          : []),
         <UniBatchMenuButton
           key="supplier-partner-statement-submit"
           selectedRowKeys={supplierSelectedRowKeys}

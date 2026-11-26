@@ -47,6 +47,20 @@ interface SalesInvoiceLine {
   amount: string | number;
   tax_rate: string | number;
   tax_amount: string | number;
+  source_doc_type?: string | null;
+  source_doc_id?: number | null;
+  source_line_id?: number | null;
+  partner_statement_line_id?: number | null;
+}
+
+function formatInvoiceLineSourceTrace(row: SalesInvoiceLine): string {
+  const docType = String(row.source_doc_type ?? '').trim();
+  const docId = Number(row.source_doc_id ?? 0);
+  const lineId = Number(row.source_line_id ?? 0);
+  if (!docType || docId <= 0) {
+    return '—';
+  }
+  return lineId > 0 ? `${docType} ${docId} / ${lineId}` : `${docType} ${docId}`;
 }
 
 interface SalesInvoiceDetail {
@@ -331,6 +345,13 @@ const SalesInvoiceDetailPage: React.FC = () => {
         width: 100,
         align: 'right',
         render: (_, r) => moneyCell(r.tax_amount),
+      },
+      {
+        title: t('app.kuaicaiwu.invoice.line.sourceTrace'),
+        key: 'source_trace',
+        width: 160,
+        ellipsis: true,
+        render: (_, r) => formatInvoiceLineSourceTrace(r),
       },
     ],
     [t],

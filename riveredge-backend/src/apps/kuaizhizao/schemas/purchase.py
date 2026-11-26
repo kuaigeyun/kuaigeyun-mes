@@ -229,6 +229,11 @@ class PurchaseOrderCreate(PurchaseOrderBase):
         description="跨多张销售订单合并下推时的来源 SO id 列表",
         alias="documentFlowSalesOrderIds",
     )
+    skip_post_create_lifecycle: bool = Field(
+        False,
+        description="为 true 时不执行创建后自动提交/自动待审（手工页保存草稿或保存后走提交审核）",
+        alias="skipPostCreateLifecycle",
+    )
 
 
 class PurchaseOrderUpdate(PurchaseOrderBase):

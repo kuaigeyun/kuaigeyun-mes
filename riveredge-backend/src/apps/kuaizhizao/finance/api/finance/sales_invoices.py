@@ -190,6 +190,10 @@ async def _serialize_detail(tenant_id: int, user_id: int, obj: Invoice) -> Sales
                 amount=it.amount,
                 tax_rate=it.tax_rate,
                 tax_amount=it.tax_amount,
+                source_doc_type=it.source_doc_type,
+                source_doc_id=it.source_doc_id,
+                source_line_id=it.source_line_id,
+                partner_statement_line_id=it.partner_statement_line_id,
             ).model_dump()
         )
     base["items"] = line_payloads

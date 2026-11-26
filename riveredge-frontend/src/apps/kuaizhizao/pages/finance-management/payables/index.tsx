@@ -5,7 +5,7 @@ import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react'
 import { rowActionKind, rowActionMakePayment, rowActionIssueInvoice } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { ActionType, ProColumns } from '@ant-design/pro-components';
-import { App, Button, Typography, Modal, Table, Form, InputNumber, theme } from 'antd';
+import { App, Button, Empty, Typography, Modal, Table, Form, InputNumber, theme } from 'antd';
 import { ModalForm, ProForm, ProFormDatePicker, ProFormMoney, ProFormSelect, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import type { ProFormInstance } from '@ant-design/pro-components';
 import { PlusOutlined } from '@ant-design/icons';
@@ -43,6 +43,13 @@ import {
     MODAL_NESTED_ABOVE_PARENT_OFFSET,
 } from '../../../../../components/layout-templates';
 import { financeColFull, financeColHalf, financeFormGridProps } from '../../../utils/financeFormLayout';
+import {
+  FINANCE_PULL_PREVIEW_DETAIL_CLASS,
+  FINANCE_PULL_PREVIEW_DETAIL_TABLE_CLASS,
+  FINANCE_PULL_PREVIEW_DETAIL_TITLE_CLASS,
+  FINANCE_PULL_PREVIEW_FORM_CLASS,
+} from '../shared/financePullPreviewLayout';
+import '../shared/financePullPreview.less';
 import { renderDocumentPaymentMethodDisplay } from '../../../components/PaymentMethodWithMixFormItems';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
@@ -1685,11 +1692,12 @@ const PayableList: React.FC = () => {
                 {pullPreviewData ? (
                     <div>
                         {pullPreviewKind === 'purchase_receipt' ? (
-                            <>
-                                <Typography.Paragraph strong style={{ marginTop: 16, marginBottom: 8 }}>
+                            <div className={FINANCE_PULL_PREVIEW_DETAIL_CLASS}>
+                                <Typography.Paragraph strong className={FINANCE_PULL_PREVIEW_DETAIL_TITLE_CLASS}>
                                     {t(`${P}.pull.detailTitle`)}
                                 </Typography.Paragraph>
                                 {(pullPreviewData.detail_lines?.length ?? 0) > 0 ? (
+                                    <div className={FINANCE_PULL_PREVIEW_DETAIL_TABLE_CLASS}>
                                     <Table<PullReceiptFinanceDetailLine>
                                         size="small"
                                         dataSource={pullPreviewData.detail_lines as PullReceiptFinanceDetailLine[]}
@@ -1785,16 +1793,22 @@ const PayableList: React.FC = () => {
                                             },
                                         ]}
                                     />
+                                    </div>
                                 ) : (
                                     <Empty
                                         image={Empty.PRESENTED_IMAGE_SIMPLE}
                                         description={t(`${P}.pull.detailEmpty`)}
                                     />
                                 )}
-                            </>
+                            </div>
                         ) : null}
                             <ProForm
                                 key={`pull-payable-${pullPreviewKind}-${pullPreviewSourceIds.join('-')}`}
+                                className={
+                                    pullPreviewKind === 'purchase_receipt'
+                                        ? FINANCE_PULL_PREVIEW_FORM_CLASS
+                                        : undefined
+                                }
                                 form={pullForm}
                                 initialValues={pullFormInitialValues}
                                 submitter={false}

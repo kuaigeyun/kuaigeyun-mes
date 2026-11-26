@@ -1,3 +1,19 @@
+export interface PurchaseInvoiceLine {
+  id: number;
+  item_name: string;
+  spec_model?: string | null;
+  unit?: string | null;
+  quantity?: number | string | null;
+  unit_price?: number | string | null;
+  amount: number | string;
+  tax_rate: number | string;
+  tax_amount: number | string;
+  source_doc_type?: string | null;
+  source_doc_id?: number | null;
+  source_line_id?: number | null;
+  partner_statement_line_id?: number | null;
+}
+
 export interface PurchaseInvoice {
     id: number;
     tenant_id: number;
@@ -30,6 +46,7 @@ export interface PurchaseInvoice {
   updated_at: string;
   created_by_name?: string;
   updated_by_name?: string;
+  items?: PurchaseInvoiceLine[];
 }
 
 export interface PurchaseInvoiceListParams {

@@ -128,11 +128,25 @@ export interface PartnerPriceBookBulkLine {
   partnerMaterialName?: string;
 }
 
+export interface PartnerPriceBookBulkPartnerLine {
+  partnerId: number;
+  unitPrice?: number;
+  tierPrices?: PartnerPriceTierLine[];
+  unit?: string;
+  partnerMaterialCode?: string;
+  partnerMaterialName?: string;
+}
+
 export type PartnerPriceBookBulkConflictPolicy = 'skip' | 'overwrite';
 
+export type PartnerPriceBookBulkRegistrationMode = 'partner' | 'material';
+
 export interface PartnerPriceBookBulkCreate {
-  partnerIds: number[];
-  lines: PartnerPriceBookBulkLine[];
+  registrationMode?: PartnerPriceBookBulkRegistrationMode;
+  partnerIds?: number[];
+  lines?: PartnerPriceBookBulkLine[];
+  materialId?: number;
+  partnerLines?: PartnerPriceBookBulkPartnerLine[];
   priceType?: 'tax_inclusive' | 'tax_exclusive';
   taxRate?: number;
   effectiveFrom?: string;

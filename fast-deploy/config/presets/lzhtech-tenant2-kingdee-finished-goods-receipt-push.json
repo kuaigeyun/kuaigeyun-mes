@@ -1,0 +1,18 @@
+{
+  "schema": "kingdee_finished_goods_receipt_push",
+  "description": "无锡连枝横 erp.lzh-tech.com 租户2 生产完工入库外推（与同账套 tenant6 现网配置对齐，2026-11-26）",
+  "tenant_id": 2,
+  "kingdee_finished_goods_receipt_push": {
+    "billtype_number": "im_otherinbill_SC",
+    "biztype_number": "354",
+    "invscheme_number": "354",
+    "linetype_number": "010",
+    "invstatus_number": "110",
+    "invtype_number": "110",
+    "org_number": "BU-00001"
+  },
+  "notes": [
+    "单据类型须为金蝶「生产完工入库」，勿用 im_OtherInBill_STD_* 或 im_otherinbill_BT",
+    "与同 lzhtech 连接器 tenant6 业务配置一致；若金蝶后续改编码须重新探测"
+  ]
+}

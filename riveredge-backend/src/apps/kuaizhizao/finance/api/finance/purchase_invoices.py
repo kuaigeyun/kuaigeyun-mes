@@ -12,7 +12,11 @@ from loguru import logger
 from tortoise.transactions import in_transaction
 
 from apps.kuaizhizao.finance.schemas.finance import (
-    PurchaseInvoiceCreate, PurchaseInvoiceUpdate, PurchaseInvoiceResponse, PurchaseInvoiceListResponse,
+    PurchaseInvoiceCreate,
+    PurchaseInvoiceUpdate,
+    PurchaseInvoiceResponse,
+    PurchaseInvoiceDetailResponse,
+    PurchaseInvoiceListResponse,
 )
 from apps.kuaizhizao.finance.services.finance_service import PurchaseInvoiceService
 from apps.kuaizhizao.finance.services.finance_tax import resolve_invoice_amounts_for_create
@@ -715,7 +719,7 @@ async def preview_pull_purchase_invoice_from_payables(
         ) from exc
 
 
-@router.get("/{id}", response_model=PurchaseInvoiceResponse)
+@router.get("/{id}", response_model=PurchaseInvoiceDetailResponse)
 async def get_purchase_invoice(
     id: int,
     _auth: object = Depends(require_permission_codes("kuaicaiwu:purchase-invoice:read")),

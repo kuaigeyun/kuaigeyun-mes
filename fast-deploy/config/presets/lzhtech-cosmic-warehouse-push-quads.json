@@ -1,0 +1,95 @@
+{
+  "schema": "lzhtech_cosmic_warehouse_push_quads",
+  "description": "erp.lzh-tech.com 金蝶苍穹仓储外推四元组真源（以租户2业务配置为准；组织编码按连接器 BU 写入）",
+  "tenant_org": {
+    "2": "BU-00001",
+    "3": "BU-00003",
+    "4": "BU-00005",
+    "5": "BU-00002"
+  },
+  "blocks": {
+    "kingdee_production_picking_push": {
+      "enabled": true,
+      "billtype_number": "im_otheroutbill_BT",
+      "biztype_number": "355",
+      "invscheme_number": "355",
+      "linetype_number": "010",
+      "outinvstatus_number": "110",
+      "outinvtype_number": "110",
+      "save_path": "kapi/v2/fd81/im/im_otheroutbill/add3",
+      "body_wrap": "data",
+      "operate_body_wrap": "data",
+      "submit_after_save": true,
+      "audit_after_save": true
+    },
+    "kingdee_finished_goods_receipt_push": {
+      "enabled": true,
+      "billtype_number": "im_otherinbill_SC",
+      "biztype_number": "354",
+      "invscheme_number": "354",
+      "linetype_number": "010",
+      "invstatus_number": "110",
+      "invtype_number": "110",
+      "save_path": "kapi/v2/im/im_otherinbill/batchAdd",
+      "body_wrap": "data_list",
+      "submit_after_save": true,
+      "audit_after_save": true
+    },
+    "kingdee_other_outbound_push": {
+      "enabled": true,
+      "billtype_number": "im_OtherOutBill_STD_BT_S",
+      "biztype_number": "355",
+      "invscheme_number": "355",
+      "linetype_number": "010",
+      "outinvstatus_number": "110",
+      "outinvtype_number": "110",
+      "save_path": "kapi/v2/fd81/im/im_otheroutbill/add3",
+      "body_wrap": "data",
+      "submit_after_save": true,
+      "audit_after_save": true
+    },
+    "kingdee_other_inbound_push": {
+      "enabled": true,
+      "billtype_number": "im_OtherInBill_STD_BT_S",
+      "biztype_number": "356",
+      "invscheme_number": "356",
+      "linetype_number": "010",
+      "invstatus_number": "110",
+      "invtype_number": "110",
+      "save_path": "kapi/v2/im/im_otherinbill/batchAdd",
+      "body_wrap": "data_list",
+      "submit_after_save": true,
+      "audit_after_save": true
+    },
+    "kingdee_purchase_receipt_push": {
+      "enabled": true,
+      "billtype_number": "im_PurInBill_STD_BT_S",
+      "biztype_number": "110",
+      "invscheme_number": "110",
+      "linetype_number": "010",
+      "invstatus_number": "110",
+      "invtype_number": "110",
+      "save_path": "kapi/v2/fd81/im/im_purinbill/add2",
+      "body_wrap": "data",
+      "submit_after_save": true,
+      "audit_after_save": true
+    },
+    "kingdee_sales_delivery_push": {
+      "enabled": true,
+      "billtype_number": "im_SalOutBill_STD_BT_S",
+      "biztype_number": "210",
+      "invscheme_number": "210",
+      "linetype_number": "010",
+      "invstatus_number": "110",
+      "invtype_number": "110",
+      "save_path": "kapi/v2/im/im_saloutbill/batchAdd",
+      "body_wrap": "data_list",
+      "submit_after_save": true,
+      "audit_after_save": true
+    }
+  },
+  "notes": [
+    "资产采购入库 kingdee_purchase_receipt_push_asset 未包含，租户2有单独实测值需单独脚本",
+    "save_api_uuid 保留各租户既有绑定，本预设不覆盖 UUID"
+  ]
+}
