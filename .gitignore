@@ -206,6 +206,9 @@ riveredge-frontend/src/apps/kuaizhizao/services/flow-data-generate.ts
 riveredge-frontend/src/apps/kuaizhizao/services/equipment-ops-data-generate.ts
 riveredge-frontend/src/apps/kuaizhizao/pages/app-management/flow-data-generate/
 # ===== fast-deploy 本地生成物 =====
+# 生产环境一次性探针/补救脚本（本机专用，勿入库）
+fast-deploy/scripts/_*.py
+fast-deploy/scripts/*_prod.py
 fast-deploy/caddy/
 fast-deploy/.tools/
 fast-deploy/config/deploy.env
