@@ -30,14 +30,14 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8" />
 <style>
-  @page { size: A4; margin: 10mm 12mm 10mm 10mm; }
+  @page { size: 210mm 148mm; margin: 6mm 10mm 6mm 8mm; }
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 0;
     font-family: "SimSun", "Songti SC", serif;
-    font-size: 10.5pt; color: #000; line-height: 1.35;
+    font-size: 11pt; color: #000; line-height: 1.35;
   }
-  .lz-sheet { width: 100%; }
+  .lz-sheet { width: 100%; max-width: 190mm; margin: 0 auto; }
   .lz-doc-main { width: 100%; }
   table.lz-head-split {
     width: 100%;
@@ -52,13 +52,13 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
   }
   table.lz-head-split .lz-head-left { padding-right: 6mm; }
   table.lz-head-split .lz-head-right {
-    width: 52mm;
+    width: 48mm;
     text-align: right;
   }
   .lz-head-company {
     text-align: left;
     font-weight: 700;
-    font-size: 16pt;
+    font-size: 17pt;
     margin: 0 0 3px;
   }
   table.lz-head-meta {
@@ -69,8 +69,8 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
   table.lz-head-meta td {
     border: none;
     text-align: left;
-    font-size: 9pt;
-    line-height: 1.45;
+    font-size: 10.5pt;
+    line-height: 1.5;
     padding: 0;
   }
   table.lz-title-table {
@@ -93,7 +93,7 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
   }
   .lz-title {
     display: inline-block;
-    font-size: 22pt;
+    font-size: 24pt;
     font-weight: 700;
     letter-spacing: 6px;
     margin: 0;
@@ -102,19 +102,19 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
   table.lz-title-table .lz-meta-cell {
     text-align: right;
     vertical-align: top;
-    font-size: 9pt;
+    font-size: 9.5pt;
     line-height: 1.45;
   }
   .lz-qr img {
-    width: 64px;
-    height: 64px;
+    width: 62px;
+    height: 62px;
     display: block;
     margin: 0 0 2px auto;
   }
   table.lz-customer-row {
     width: 100%;
     border-collapse: collapse;
-    font-size: 10.5pt;
+    font-size: 11pt;
     margin: 0 0 5px;
     table-layout: fixed;
   }
@@ -136,14 +136,14 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
   .lz-grid-wrap {
     position: relative;
     width: 100%;
-    padding-right: 20px;
+    padding-right: 14px;
   }
   .lz-copy-rail {
     position: absolute;
     top: 24px;
     right: 0;
-    width: 18px;
-    font-size: 8.5pt;
+    width: 14px;
+    font-size: 9pt;
     line-height: 1.5;
     text-align: center;
   }
@@ -158,7 +158,7 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
     border-collapse: collapse;
     table-layout: fixed;
     border: 1px solid #000;
-    font-size: 9.5pt;
+    font-size: 10.5pt;
   }
   table.lz-grid th,
   table.lz-grid td {
@@ -179,14 +179,14 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
   table.lz-grid td.num {
     text-align: center;
     white-space: nowrap;
-    font-size: 9pt;
+    font-size: 10pt;
   }
   table.lz-grid td.center { text-align: center; }
   table.lz-grid td.text-left { text-align: left; }
   table.lz-grid tfoot td.lz-terms-cell {
     text-align: left;
-    font-size: 8.5pt;
-    line-height: 1.4;
+    font-size: 10.5pt;
+    line-height: 1.45;
     padding: 4px 5px;
     font-weight: normal;
     height: auto;
@@ -195,7 +195,7 @@ SALES_DELIVERY_LIANZHI_PRINT_HTML = """<!DOCTYPE html>
     width: 100%;
     border-collapse: collapse;
     margin-top: 8px;
-    font-size: 10.5pt;
+    font-size: 11pt;
     table-layout: fixed;
   }
   table.lz-sign-table td {
@@ -349,7 +349,7 @@ def sales_delivery_lianzhi_print_preset() -> dict:
             "preset_kind": "sales_delivery_lianzhi",
             "lianzhi_layout_version": LIANZHI_SALES_DELIVERY_LAYOUT_VERSION,
             "default_for_document_types": ["sales_delivery"],
-            "page": {"size": "A4", "orientation": "portrait", "margin": "10mm 12mm"},
+            "page": {"size": "210mm 148mm", "orientation": "landscape", "margin": "6mm 10mm 6mm 8mm"},
         },
         "is_active": True,
         "is_default": True,

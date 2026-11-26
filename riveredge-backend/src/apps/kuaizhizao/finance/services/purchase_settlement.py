@@ -44,10 +44,9 @@ def resolve_purchase_line_tax_rate_percent(
     line_tax_rate: Any = None,
     header_tax_rate: Any = None,
 ) -> Decimal:
-    """行税率优先（百分比或小数均可）；否则头税率。"""
-    line_raw = Decimal(str(line_tax_rate or 0)) if line_tax_rate is not None else Decimal("0")
-    if line_raw > 0:
-        return normalize_po_tax_rate_to_percent(line_raw)
+    """行税率优先（百分比或小数均可）；否则头税率。显式 0% 有效，不得回退头表。"""
+    if line_tax_rate is not None:
+        return normalize_po_tax_rate_to_percent(line_tax_rate)
     return normalize_po_tax_rate_to_percent(header_tax_rate)
 
 
@@ -347,11 +346,11 @@ def resolve_receipt_line_tax_rate_percent(
     poi_by_id: Mapping[int, Any],
     receipt_line: Any = None,
 ) -> Decimal:
-    """入库行税率：本行 → 关联采购订单行 → 入库单头。"""
+    """入库行税率：本行（含显式 0%）→ 关联采购订单行 → 入库单头。"""
     if receipt_line is not None:
-        own_pct = normalize_po_tax_rate_to_percent(getattr(receipt_line, "tax_rate", None))
-        if own_pct > 0:
-            return own_pct
+        own_raw = getattr(receipt_line, "tax_rate", None)
+        if own_raw is not None:
+            return normalize_po_tax_rate_to_percent(own_raw)
     header_pct = normalize_po_tax_rate_to_percent(getattr(receipt, "tax_rate", None))
     poi_id = int(purchase_order_item_id or 0)
     if poi_id > 0 and poi_id in poi_by_id:
@@ -368,6 +367,18 @@ def _first_positive_line_tax_percent(lines: Sequence[Any]) -> Optional[Decimal]:
         if pct > 0:
             return pct
     return None
+
+
+def _rollup_receipt_header_tax_percent(lines: Sequence[Any]) -> Optional[Decimal]:
+    """行税率一致时写回头表（含全行 0%）；否则取首个正税率。"""
+    explicit: list[Decimal] = []
+    for it in lines:
+        raw = getattr(it, "tax_rate", None)
+        if raw is not None:
+            explicit.append(normalize_po_tax_rate_to_percent(raw))
+    if explicit and len(set(explicit)) == 1:
+        return explicit[0]
+    return _first_positive_line_tax_percent(lines)
 
 
 def compute_purchase_receipt_header_rollup(
@@ -577,7 +588,7 @@ async def sync_purchase_receipt_header_amounts(
     changed = line_excl_changed or purchase_receipt_header_out_of_sync(
         receipt, total_qty=total_qty, excl=excl, tax_amt=tax_amt, net_amt=net_amt
     )
-    line_tax_pct = _first_positive_line_tax_percent(lines)
+    line_tax_pct = _rollup_receipt_header_tax_percent(lines)
 
     if persist and changed:
         upd: Dict[str, Any] = {
