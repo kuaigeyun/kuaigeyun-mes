@@ -1,6 +1,10 @@
 """RequestTimeoutMiddleware 长请求路径归类（须与网关 300s 读超时对齐）。"""
 
-from core.middleware.request_timeout_middleware import _is_long_request_path
+from core.middleware.request_timeout_middleware import (
+    RequestTimeoutMiddleware,
+    _is_haier_iot_external_io_path,
+    _is_long_request_path,
+)
 
 
 def test_sync_from_source_is_long_request() -> None:
@@ -34,3 +38,19 @@ def test_file_upload_is_long_request() -> None:
 
 def test_unrelated_confirm_is_not_long_request() -> None:
     assert not _is_long_request_path("/api/v1/apps/kuaizhizao/purchase-orders/1/confirm")
+
+
+def test_haier_upload_now_uses_external_io_tier() -> None:
+    path = "/api/v1/apps/haoligo/haier-iot/batches/1/upload-now"
+    assert _is_haier_iot_external_io_path(path)
+    assert not _is_long_request_path(path)
+    middleware = RequestTimeoutMiddleware(
+        lambda *a, **k: None,
+        long_timeout_seconds=280.0,
+        haier_iot_io_timeout_seconds=600.0,
+    )
+    assert middleware._timeout_for_path(path) == 600.0
+    assert (
+        middleware._timeout_for_path("/api/v1/apps/haoligo/haier-iot/batches/1/confirm")
+        == 280.0
+    )

@@ -12349,6 +12349,8 @@ export default {
   'app.haoligo.haierIot.dataUpload.plannedEndNeedStartInterval': '请先填写计划开始与检测间隔',
   'app.haoligo.haierIot.dataUpload.intervalSeconds': '检测间隔（秒，默认 5）',
   'app.haoligo.haierIot.dataUpload.regenerateTimes': '按日历重新生成检测时间',
+  'app.haoligo.haierIot.dataUpload.regenerateTimesShardedHint':
+    '超过 500 件须先点「获取检测数据」分片生成，保存只做确认不再整批重算',
   'app.haoligo.haierIot.dataUpload.fetchDetectionData': '获取检测数据',
   'app.haoligo.haierIot.dataUpload.fetchDetectionDataProgress':
     '正在获取检测数据 {{last}}/{{total}} 件',

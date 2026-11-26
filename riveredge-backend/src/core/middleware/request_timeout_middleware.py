@@ -59,6 +59,11 @@ _LONG_REQUEST_PATH_SUFFIXES: tuple[str, ...] = (
 _HAIER_IOT_BATCH_LONG_SUFFIXES: tuple[str, ...] = (
     "/confirm",
     "/planned-end-suggestion",
+    "/fetch-detection-data-chunk",
+)
+
+# 海尔外呼 IO：单片 500 件 + 海尔 OpenAPI 往返，须高于默认长请求 280s（与前端 600s 对齐）
+_HAIER_IOT_EXTERNAL_IO_SUFFIXES: tuple[str, ...] = (
     "/upload-now",
 )
 
@@ -68,6 +73,12 @@ def _path_excluded(path: str) -> bool:
         if path == prefix or path.startswith(prefix + "/"):
             return True
     return False
+
+
+def _is_haier_iot_external_io_path(path: str) -> bool:
+    if "/haier-iot/batches/" not in path:
+        return False
+    return any(path.endswith(suffix) for suffix in _HAIER_IOT_EXTERNAL_IO_SUFFIXES)
 
 
 def _is_long_request_path(path: str) -> bool:
@@ -89,6 +100,7 @@ class RequestTimeoutMiddleware:
         app: Callable[..., Any],
         timeout_seconds: float | None = None,
         long_timeout_seconds: float | None = None,
+        haier_iot_io_timeout_seconds: float | None = None,
     ) -> None:
         self.app = app
         self.timeout_seconds = (
@@ -101,8 +113,15 @@ class RequestTimeoutMiddleware:
             if long_timeout_seconds is not None
             else _float_env("RIVEREDGE_API_LONG_REQUEST_TIMEOUT_SECONDS", 280.0)
         )
+        self.haier_iot_io_timeout_seconds = (
+            float(haier_iot_io_timeout_seconds)
+            if haier_iot_io_timeout_seconds is not None
+            else _float_env("RIVEREDGE_API_HAIER_IOT_REQUEST_TIMEOUT_SECONDS", 600.0)
+        )
 
     def _timeout_for_path(self, path: str) -> float:
+        if _is_haier_iot_external_io_path(path):
+            return self.haier_iot_io_timeout_seconds
         if _is_long_request_path(path):
             return self.long_timeout_seconds
         return self.timeout_seconds
