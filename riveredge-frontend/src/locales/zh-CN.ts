@@ -2638,6 +2638,10 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.other-outbound-picker-remote-search-r01.title':
+    '其他出库领用人支持远程搜索',
+  'pages.dashboard.updateLog.entries.other-outbound-picker-remote-search-r01.description':
+    '新建其他出库时领用人不再只加载前 100 人；输入姓名、工号或拼音按关键词向服务端检索，超出列表的同事也可选。',
   'pages.dashboard.updateLog.entries.purchase-receipt-zero-tax-rollup-r01.title':
     '采购入库普票 0% 税率下推与价税重算',
   'pages.dashboard.updateLog.entries.purchase-receipt-zero-tax-rollup-r01.description':

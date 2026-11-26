@@ -147,6 +147,7 @@ import {
   mapOtherOutboundReasonTypeOptions,
   translateOtherOutboundReasonTypeLabel,
 } from './otherOutboundReasonTypeLabels';
+import { useDebounceFn } from 'ahooks';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 import { searchUserDisplay } from '../../../../../services/user';
 import type { User } from '../../../../../services/user';
@@ -389,14 +390,14 @@ function flattenDepartmentTree(items: DepartmentTreeItem[]): DepartmentTreeItem[
   return out;
 }
 
+const OTHER_OUTBOUND_PICKER_USER_PAGE_SIZE = 50;
+
 function OtherOutboundUserPickField({
   name,
   nameField,
   label,
   placeholder,
   required,
-  userList,
-  loading,
   operatorNumberField,
   departmentOptions,
 }: {
@@ -405,14 +406,43 @@ function OtherOutboundUserPickField({
   label: string;
   placeholder: string;
   required?: boolean;
-  userList: User[];
-  loading: boolean;
   operatorNumberField?: string;
   departmentOptions?: Array<{ value: number; label: string; code?: string }>;
 }) {
   const form = AntForm.useFormInstance();
   const pickedId = AntForm.useWatch(name, form);
   const pickedName = AntForm.useWatch(nameField, form);
+  const [userList, setUserList] = useState<User[]>([]);
+  const [userSearchLoading, setUserSearchLoading] = useState(false);
+
+  const loadPickerUsers = useCallback(async (keyword = '') => {
+    setUserSearchLoading(true);
+    try {
+      const res = await searchUserDisplay({
+        page: 1,
+        page_size: OTHER_OUTBOUND_PICKER_USER_PAGE_SIZE,
+        is_active: true,
+        keyword: keyword.trim() || undefined,
+      });
+      setUserList(displayItemsToUsers(res.items || []));
+    } catch {
+      setUserList([]);
+    } finally {
+      setUserSearchLoading(false);
+    }
+  }, []);
+
+  const { run: debouncedLoadPickerUsers } = useDebounceFn(
+    (keyword: string) => {
+      void loadPickerUsers(keyword);
+    },
+    { wait: 300 },
+  );
+
+  useEffect(() => {
+    void loadPickerUsers('');
+  }, [loadPickerUsers]);
+
   const options = useMemo(() => {
     const base = userList.map((u) => ({
       value: Number(u.id),
@@ -442,10 +472,15 @@ function OtherOutboundUserPickField({
         <UniDropdown
           placeholder={placeholder}
           showSearch
+          filterOption={false}
           allowClear={!required}
-          loading={loading}
+          loading={userSearchLoading}
           style={{ width: '100%' }}
           options={options}
+          onOpenChange={(open) => {
+            if (open) void loadPickerUsers('');
+          }}
+          onSearch={debouncedLoadPickerUsers}
           onChange={(val, opt: { label?: React.ReactNode } | undefined) => {
             const patch: Record<string, unknown> = {
               [nameField]: typeof opt?.label === 'string' ? opt.label : undefined,
@@ -549,20 +584,13 @@ const OtherOutboundPage: React.FC = () => {
     [],
   );
   const [departmentsLoading, setDepartmentsLoading] = useState(false);
-  const [pickerUsers, setPickerUsers] = useState<User[]>([]);
-  const [pickerUsersLoading, setPickerUsersLoading] = useState(false);
-
   useEffect(() => {
     if (!createModalVisible) return;
     let cancelled = false;
     (async () => {
       setDepartmentsLoading(true);
-      setPickerUsersLoading(true);
       try {
-        const [deptRes, userRes] = await Promise.all([
-          getDepartmentTree({ is_active: true }),
-          searchUserDisplay({ page_size: 100, is_active: true }),
-        ]);
+        const deptRes = await getDepartmentTree({ is_active: true });
         if (!cancelled) {
           setDepartmentOptions(
             flattenDepartmentTree(deptRes.items || []).map((d) => ({
@@ -571,17 +599,14 @@ const OtherOutboundPage: React.FC = () => {
               code: d.code,
             })),
           );
-          setPickerUsers(displayItemsToUsers(userRes.items || []));
         }
       } catch {
         if (!cancelled) {
           setDepartmentOptions([]);
-          setPickerUsers([]);
         }
       } finally {
         if (!cancelled) {
           setDepartmentsLoading(false);
-          setPickerUsersLoading(false);
         }
       }
     })();
@@ -2371,8 +2396,6 @@ const OtherOutboundPage: React.FC = () => {
               label={t('app.kuaizhizao.otherOutbound.field.picker')}
               placeholder={t('app.kuaizhizao.otherOutbound.field.pickerPlaceholder')}
               required
-              userList={pickerUsers}
-              loading={pickerUsersLoading}
               operatorNumberField="picker_operator_number"
               departmentOptions={departmentOptions}
             />
