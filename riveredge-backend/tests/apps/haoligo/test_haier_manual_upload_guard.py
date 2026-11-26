@@ -33,7 +33,7 @@ async def test_scheduled_rejects_when_no_ready_lines():
         patch.object(guard, "resolve_business_datetime", return_value=datetime(2026, 1, 1, 12, 0, 0)),
         patch.object(guard, "count_upload_ready_lines", new_callable=AsyncMock, return_value=0),
     ):
-        with pytest.raises(ValidationError, match="没有已到检测时刻"):
+        with pytest.raises(ValidationError, match="没有.*待传行"):
             await guard.assert_scheduled_upload_allowed(tenant_id=1, batch=batch)
 
 

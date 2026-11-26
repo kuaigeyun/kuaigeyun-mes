@@ -2815,6 +2815,10 @@ export default {
     '采购入库单可按明细物料搜索',
   'pages.dashboard.updateLog.entries.purchase-inbound-search-line-material-r01.description':
     '采购入库单高级搜索增加「明细」条件，按行物料编码、名称或规格筛选；导出与当前搜索条件一致。需更新 Web 端并重启后端。',
+  'pages.dashboard.updateLog.entries.kingdee-warehouse-save-preset-body-preserve-r01.title':
+    '加载苍穹常用接口不覆盖已填仓储单据编码',
+  'pages.dashboard.updateLog.entries.kingdee-warehouse-save-preset-body-preserve-r01.description':
+    '接口库升级采购入库 add2 等仓储 Save 预设时，若请求样例头行已写入真实单据类型、业务类型与库存事务编码，将不再用 REPLACE 占位样例整包覆盖。需重启后端。',
   'pages.dashboard.updateLog.entries.payment-application-pull-payee-validate-r01.title':
     '从采购订单创建付款申请不再提前校验收款账户',
   'pages.dashboard.updateLog.entries.payment-application-pull-payee-validate-r01.description':
@@ -12367,6 +12371,10 @@ export default {
   'app.haoligo.haierIot.settings.requeueEmpty': '当前无可展示的下一档上传队列',
   'app.haoligo.haierIot.settings.requeueOtherEnvHint':
     '时刻已写入 {{saved}}；上传队列按当前启用上传的 {{queue}} 环境时刻计算。',
+  'pages.dashboard.updateLog.entries.haoligo-haier-scheduled-multi-batch-window-r01.title':
+    '定时队列触发后坚持排空',
+  'pages.dashboard.updateLog.entries.haoligo-haier-scheduled-multi-batch-window-r01.description':
+    '到点进入上传队列的批次会连续上传直至本队列待传行全部传完，耗时不受整点限制；到点后队列仍显示本档直至消化完成。',
   'pages.dashboard.updateLog.entries.haoligo-haier-upload-cron-sync-r01.title': '上传时刻自动同步定时任务 Cron',
   'pages.dashboard.updateLog.entries.haoligo-haier-upload-cron-sync-r01.description':
     '在启用上传的环境保存或重排每日上传时刻时，自动回写「海尔检测数据上传」内置任务 Cron；定时执行与上传队列下一档均以 Cron 为唯一依据，不再与配置 upload_times 二次比对。',
