@@ -12323,6 +12323,10 @@ export default {
   'app.haoligo.haierIot.dataUpload.queueRetryHint': '失败待重传（定时任务优先，不依赖上传时刻）',
   'app.haoligo.haierIot.dataUpload.queueInactive.no_active_upload_environment': '未配置用于上传的启用环境',
   'app.haoligo.haierIot.dataUpload.queueInactive.no_upload_times': '请先在接口设置中配置上传时刻',
+  'app.haoligo.haierIot.dataUpload.queueInactive.no_upload_cron':
+    '未找到「海尔检测数据上传」定时任务，请在业务配置中确认已启用并保存上传时刻',
+  'app.haoligo.haierIot.dataUpload.queueInactive.no_upload_cron_slots':
+    '定时任务 Cron 无法解析为每日上传档，请在接口设置保存或重排上传时刻',
   'app.haoligo.haierIot.dataUpload.queueInactive.unknown': '暂无法计算下一次上传',
   'app.haoligo.haierIot.dataUpload.workflowTitle': '作业流程',
   'app.haoligo.haierIot.dataUpload.stepImportTitle': '导入 OID',
@@ -12353,12 +12357,19 @@ export default {
   'app.haoligo.haierIot.settings.uploadTimesRequired': '请选择上传时刻',
   'app.haoligo.haierIot.settings.requeueQueue': '重排队列',
   'app.haoligo.haierIot.settings.requeueOk': '上传时刻已保存，队列已按新时刻重算',
+  'app.haoligo.haierIot.settings.requeueOkWithCron':
+    '上传时刻已保存，队列已重算；定时任务 Cron 已同步为 {{cron}}',
+  'app.haoligo.haierIot.settings.saveOkCronSynced':
+    '保存成功；当前启用上传环境已把「海尔检测数据上传」Cron 同步为 {{cron}}',
   'app.haoligo.haierIot.settings.requeueOkTitle': '上传队列预览',
   'app.haoligo.haierIot.settings.requeueScheduledCount': '下一档时刻窗口待传批次 {{count}} 个',
   'app.haoligo.haierIot.settings.requeueRetryCount': '失败待重传批次 {{count}} 个',
   'app.haoligo.haierIot.settings.requeueEmpty': '当前无可展示的下一档上传队列',
   'app.haoligo.haierIot.settings.requeueOtherEnvHint':
     '时刻已写入 {{saved}}；上传队列按当前启用上传的 {{queue}} 环境时刻计算。',
+  'pages.dashboard.updateLog.entries.haoligo-haier-upload-cron-sync-r01.title': '上传时刻自动同步定时任务 Cron',
+  'pages.dashboard.updateLog.entries.haoligo-haier-upload-cron-sync-r01.description':
+    '在启用上传的环境保存或重排每日上传时刻时，自动回写「海尔检测数据上传」内置任务 Cron；定时执行与上传队列下一档均以 Cron 为唯一依据，不再与配置 upload_times 二次比对。',
   'pages.dashboard.updateLog.entries.haoligo-haier-upload-time-requeue-r01.title': '接口设置支持重排队列',
   'pages.dashboard.updateLog.entries.haoligo-haier-upload-time-requeue-r01.description':
     '修改每日上传时刻后可点「重排队列」，保存新时刻并立即预览下一档上传窗口与待传批次数。',
