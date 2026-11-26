@@ -12349,6 +12349,11 @@ export default {
   'app.haoligo.haierIot.dataUpload.plannedEndNeedStartInterval': '请先填写计划开始与检测间隔',
   'app.haoligo.haierIot.dataUpload.intervalSeconds': '检测间隔（秒，默认 5）',
   'app.haoligo.haierIot.dataUpload.regenerateTimes': '按日历重新生成检测时间',
+  'app.haoligo.haierIot.dataUpload.fetchDetectionData': '获取检测数据',
+  'app.haoligo.haierIot.dataUpload.fetchDetectionDataProgress':
+    '正在获取检测数据 {{last}}/{{total}} 件',
+  'app.haoligo.haierIot.dataUpload.fetchDetectionDataSuccess':
+    '检测数据已获取，请确认后保存上传计划',
   'app.haoligo.haierIot.dataUpload.confirmOk': '批次已确认，可参与定时上传',
   'app.haoligo.haierIot.settings.envTest': '测试环境',
   'app.haoligo.haierIot.settings.envProd': '正式环境',
@@ -45503,6 +45508,30 @@ export default {
     'Office 高级预览可选装 LibreOffice',
   'pages.dashboard.updateLog.entries.file-preview-libreoffice-advanced-r01.description':
     '部署向导选装依赖新增 LibreOffice：安装后 Word/PPT 由服务端转 PDF 高级预览；未安装时继续简易预览（react-doc-viewer）。开关 OPT_LIBREOFFICE。Excel 走 Univer Sheet，不转 PDF。',
+  'pages.dashboard.updateLog.entries.kingdee-inventory-gate-service-fg-r01.title':
+    '金蝶强一致红灯识别服务采购与成品配置缺口',
+  'pages.dashboard.updateLog.entries.kingdee-inventory-gate-service-fg-r01.description':
+    '即时库存入站拦路：已过账且不开金蝶外推的服务采购入库不再计入红灯；成品入库在未配置生产完工入库单据类型时无法外推，亦不拦全租户入站。已过账库存单仍须推送或对齐后再入站。需重启后端。',
+  'pages.dashboard.updateLog.entries.document-push-resolve-target-profiles-r01.title':
+    '外推多目标星号过滤错误 profile',
+  'pages.dashboard.updateLog.entries.document-push-resolve-target-profiles-r01.description':
+    'document-push 传入 target_profile=* 时，业务配置里的即时库存 profile 不再套用到采购入库等其他仓储单；仅保留该单据类型可注册的 profile，配置全无效时回落默认金蝶目标。需重启后端。',
+  'pages.dashboard.updateLog.entries.partner-statement-document-lines-display-r01.title':
+    '往来对账单列表按单据头一行展示',
+  'pages.dashboard.updateLog.entries.partner-statement-document-lines-display-r01.description':
+    '预览与详情表格改用 document_lines 按单号一行；物料行仅用于落库与展开明细，不再把每行物料当成一张采购入库重复显示。历史快照无 document_lines 时自动合并。需重启后端并刷新前端。',
+  'pages.dashboard.updateLog.entries.partner-statement-line-double-expand-r01.title':
+    '往来对账单生成避免物料行重复落库',
+  'pages.dashboard.updateLog.entries.partner-statement-line-double-expand-r01.description':
+    '预览已展开的物料行在保存、调整明细时不再按单据头二次展开；创建时不再重复展开，避免违反 source 唯一约束无法生成对账单。需重启后端。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-confirm-dual-qty-r01.title':
+    '采购入库确认双单位与基本单位一致时过账修复',
+  'pages.dashboard.updateLog.entries.purchase-receipt-confirm-dual-qty-r01.description':
+    '物料库存单位与基本单位相同时，确认入库不再用辅助数量反推基本量；过账以入库主数量为准，避免 CGSD 等单确认报两种数量须一致。需重启后端。',
+  'pages.dashboard.updateLog.entries.invoice-settlement-mode-config-gl-sync-r01.title':
+    '发票开立粒度保存不再写未注册账套模型',
+  'pages.dashboard.updateLog.entries.invoice-settlement-mode-config-gl-sync-r01.description':
+    '配置中心保存发票开立粒度时去掉对 GlBookSettings 的旁路同步；粒度仍以组织 business_config 为唯一真源，避免批量保存报 default_connection 错误。需重启后端。',
   'pages.dashboard.updateLog.entries.invoice-settlement-mode-migrate-r01.title':
     '发票开立粒度可迁移历史单据后切换',
   'pages.dashboard.updateLog.entries.invoice-settlement-mode-migrate-r01.description':

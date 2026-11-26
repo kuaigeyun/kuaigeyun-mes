@@ -2431,12 +2431,6 @@ class BusinessConfigService:
 
         settings["business_config"] = business_config
         await Tenant.filter(id=tenant_id).update(settings=settings)
-        if category == "finance" and parameter_key == "invoice_settlement_mode":
-            from apps.kuaizhizao.finance.models.gl_book_settings import GlBookSettings
-
-            await GlBookSettings.filter(tenant_id=tenant_id, deleted_at__isnull=True).update(
-                invoice_settlement_mode_default=str(value)
-            )
 
         logger.info(f"组织 {tenant_id} 更新流程参数 {category}.{parameter_key} = {value}")
         return {
@@ -2504,13 +2498,6 @@ class BusinessConfigService:
 
         settings["business_config"] = business_config
         await Tenant.filter(id=tenant_id).update(settings=settings)
-        fin_params = (parameters or {}).get("finance") or {}
-        if "invoice_settlement_mode" in fin_params:
-            from apps.kuaizhizao.finance.models.gl_book_settings import GlBookSettings
-
-            await GlBookSettings.filter(tenant_id=tenant_id, deleted_at__isnull=True).update(
-                invoice_settlement_mode_default=str(fin_params["invoice_settlement_mode"])
-            )
 
         logger.info(f"组织 {tenant_id} 批量更新流程参数")
         return {

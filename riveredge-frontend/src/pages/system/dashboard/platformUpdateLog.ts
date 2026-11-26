@@ -44,6 +44,55 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kingdee-inventory-gate-service-fg-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-inventory-gate-service-fg-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-inventory-gate-service-fg-r01.description',
+  },
+  {
+    id: 'document-push-resolve-target-profiles-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.document-push-resolve-target-profiles-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-push-resolve-target-profiles-r01.description',
+  },
+  {
+    id: 'partner-statement-document-lines-display-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-document-lines-display-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-document-lines-display-r01.description',
+  },
+  {
+    id: 'partner-statement-line-double-expand-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-line-double-expand-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-line-double-expand-r01.description',
+  },
+  {
+    id: 'purchase-receipt-confirm-dual-qty-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-confirm-dual-qty-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-confirm-dual-qty-r01.description',
+  },
+  {
+    id: 'invoice-settlement-mode-config-gl-sync-r01',
+    date: '2026-11-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.invoice-settlement-mode-config-gl-sync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.invoice-settlement-mode-config-gl-sync-r01.description',
+  },
+  {
     id: 'invoice-settlement-mode-migrate-r01',
     date: '2026-11-26',
     type: 'improvement',

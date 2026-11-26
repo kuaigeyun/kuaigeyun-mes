@@ -950,6 +950,9 @@ class PartnerStatementPreviewResponse(BaseSchema):
     balance_label: str
     summary: PartnerStatementSummaryResponse
     lines: List[PartnerStatementLineResponse]
+    document_lines: Optional[List[PartnerStatementLineResponse]] = Field(
+        None, description="单据头粒度明细，列表展示与勾选应使用本字段"
+    )
     partner_snapshot: dict = Field(default_factory=dict)
     excluded_from_period: int = Field(
         0, description="本期因已纳入其它对账单而排除的明细行数"

@@ -45,6 +45,7 @@ import {
   patchLineStatementAmount,
   previewLineKey,
   recalcPartnerStatementLines,
+  resolvePartnerStatementTableLines,
 } from '../../../utils/partnerStatementAmountUtils';
 import { usePartnerStatementLineColumns } from '../../../utils/partnerStatementLineColumns';
 import { useFinanceVoucherDetail } from '../../../components/FinanceVoucherDetailProvider';
@@ -133,7 +134,7 @@ const PartnerStatementDetailPage: React.FC = () => {
     const opening = Number(
       statement.transaction_details?.summary?.opening_balance ?? statement.opening_balance ?? 0,
     );
-    const srcLines = statement.transaction_details?.lines || [];
+    const srcLines = resolvePartnerStatementTableLines(statement.transaction_details);
     const recalc = recalcPartnerStatementLines(opening, srcLines);
     setLocalLines(recalc.lines);
     setLocalSummary({
@@ -153,22 +154,7 @@ const PartnerStatementDetailPage: React.FC = () => {
       setData(res);
       // 工作中副本唯一由 hydrate 写入；有未保存改数时禁止用接口回包覆盖
       if (!linesDirtyRef.current) {
-        try {
-          const material = await partnerStatementService.listMaterialLines(Number(id));
-          if (material.items?.length) {
-            hydrateWorkingLinesFromStatement({
-              ...res,
-              transaction_details: {
-                ...(res.transaction_details || {}),
-                lines: material.items,
-              },
-            });
-          } else {
-            hydrateWorkingLinesFromStatement(res);
-          }
-        } catch {
-          hydrateWorkingLinesFromStatement(res);
-        }
+        hydrateWorkingLinesFromStatement(res);
       }
     } catch (e: any) {
       message.error(e?.message || t('common.loadFailed'));

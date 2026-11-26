@@ -46,6 +46,22 @@ class PartnerStatementLineService:
         """将预览单据行展开为物料行；财务类单据保持单行。"""
         out: List[Dict[str, Any]] = []
         for ln in preview_lines:
+            kind = str(ln.get("line_kind") or "").strip()
+            if kind in (
+                PARTNER_STATEMENT_LINE_KIND_MATERIAL,
+                PARTNER_STATEMENT_LINE_KIND_FINANCE,
+            ):
+                row = dict(ln)
+                if kind == PARTNER_STATEMENT_LINE_KIND_MATERIAL:
+                    if not row.get("source_doc_type"):
+                        row["source_doc_type"] = _normalize_source_doc_type(
+                            ln.get("doc_type") or ln.get("doc_type_label")
+                        )
+                    if row.get("source_doc_id") is None:
+                        row["source_doc_id"] = int(ln.get("doc_id") or 0)
+                out.append(row)
+                continue
+
             doc_type = str(ln.get("doc_type") or "").strip()
             if doc_type not in PARTNER_STATEMENT_EXPANDABLE_DOC_TYPES:
                 row = dict(ln)
