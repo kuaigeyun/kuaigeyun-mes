@@ -12,6 +12,7 @@ export interface PurchaseInvoiceLine {
   source_doc_id?: number | null;
   source_line_id?: number | null;
   partner_statement_line_id?: number | null;
+  invoice_number?: string | null;
 }
 
 export interface PurchaseInvoice {
@@ -24,6 +25,10 @@ export interface PurchaseInvoice {
     supplier_name: string;
     invoice_number: string;
     invoice_date: string;
+    settlement_closing_date?: string | null;
+    department_id?: number | null;
+    department_name?: string | null;
+    ledger_posting_mode?: 'immediate' | 'by_invoice' | string | null;
     invoice_type: string;
     tax_rate: number;
     invoice_amount: number;
@@ -84,6 +89,7 @@ export interface PurchaseInvoiceDetailItemCreate {
     source_doc_id: number;
     source_line_id: number;
     partner_statement_line_id?: number | null;
+  invoice_number?: string | null;
 }
 
 export interface PurchaseInvoiceCreateData {
@@ -95,6 +101,10 @@ export interface PurchaseInvoiceCreateData {
     supplier_name: string;
     invoice_number: string;
     invoice_date: string;
+    settlement_closing_date?: string;
+    department_id?: number;
+    department_name?: string;
+    ledger_posting_mode?: 'immediate' | 'by_invoice' | string;
     invoice_type: string;
     tax_rate: number;
     invoice_amount: number;

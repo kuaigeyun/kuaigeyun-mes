@@ -19,6 +19,7 @@ PAYABLE_SOURCE_OUTSOURCE_RETURN = "委外退货"
 PAYABLE_SOURCE_PURCHASE_RETURN = "采购退货"
 PAYABLE_SOURCE_PRICE_SETTLEMENT = "采购调价"
 PAYABLE_SOURCE_PURCHASE_INVOICE_DISCOUNT = "采购收票优惠调整"
+PAYABLE_SOURCE_PURCHASE_INVOICE_PRICE_ADJUST = "采购收票价差调整"
 PAYABLE_SOURCE_ORDER_MILESTONE = "订单里程碑"
 
 PAYABLE_EARLY_SOURCE_TYPES = frozenset(
@@ -82,6 +83,7 @@ def is_payable_red_total_source(source_type: str | None) -> bool:
         or is_outsource_settlement_credit_payable(st)
         or st == PAYABLE_SOURCE_PRICE_SETTLEMENT
         or st == PAYABLE_SOURCE_PURCHASE_INVOICE_DISCOUNT
+        or st == PAYABLE_SOURCE_PURCHASE_INVOICE_PRICE_ADJUST
     )
 
 

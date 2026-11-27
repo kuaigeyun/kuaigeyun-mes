@@ -6,7 +6,15 @@
  */
 
 export type ConfigSource = 'business_config' | 'site_setting' | 'system_parameter' | 'quality_stage_toggle';
-export type ParamType = 'boolean' | 'number' | 'string' | 'color' | 'select' | 'multiselect' | 'tags';
+export type ParamType =
+  | 'boolean'
+  | 'number'
+  | 'string'
+  | 'color'
+  | 'select'
+  | 'multiselect'
+  | 'ordered_multiselect'
+  | 'tags';
 
 /** 下拉选项（label 使用 i18n key，由页面 t(labelKey) 渲染） */
 export interface ParamSelectOption {
@@ -230,7 +238,7 @@ export const PARAMETER_CATEGORIES: ConfigCategory[] = [
       descriptionKey: 'pages.system.configCenter.param.sales_partner_price_source_desc',
       source: 'business_config',
       sourcePath: 'parameters.sales.partner_price_source',
-      type: 'select',
+      type: 'ordered_multiselect',
       selectOptions: [
         {
           value: 'recent',
@@ -801,7 +809,7 @@ export const FLOW_CATEGORIES: ConfigCategory[] = createCategories({
       descriptionKey: 'pages.system.configCenter.param.purchase_partner_price_source_desc',
       source: 'business_config',
       sourcePath: 'parameters.purchase.partner_price_source',
-      type: 'select',
+      type: 'ordered_multiselect',
       selectOptions: [
         {
           value: 'recent',

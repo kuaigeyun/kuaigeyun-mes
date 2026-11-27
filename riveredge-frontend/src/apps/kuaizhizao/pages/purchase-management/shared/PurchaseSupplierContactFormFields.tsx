@@ -107,8 +107,8 @@ export const PurchaseSupplierContactFormField: React.FC<{
     () => (supplier ? buildSupplierContactPickOptions(supplier) : []),
     [supplier],
   );
-  const multi = contactOptions.length >= 2;
-  if (multi) {
+  const useContactPicker = contactOptions.length >= 1;
+  if (useContactPicker) {
     return (
       <>
         <ProFormText name="supplier_contact" hidden />

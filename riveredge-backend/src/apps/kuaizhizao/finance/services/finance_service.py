@@ -855,9 +855,20 @@ class PurchaseInvoiceService(AppBaseService[PurchaseInvoice]):
             payload["discount_amount"] = Decimal(str(payload.get("discount_amount") or 0))
             if not getattr(invoice_data, "adjust_payable", False):
                 payload["adjust_payable"] = False
-            from apps.kuaizhizao.finance.services.tax.purchase_invoice_tax_service import PurchaseInvoiceTaxService
+            lpm = str(payload.get("ledger_posting_mode") or "").strip()
+            if lpm:
+                if lpm not in ("immediate", "by_invoice"):
+                    from infra.exceptions.exceptions import ValidationError
 
-            tax_fields = await PurchaseInvoiceTaxService().apply_tax_fields_on_create(
+                    raise ValidationError("立账方式须为 immediate 或 by_invoice")
+                payload["ledger_posting_mode"] = lpm
+            else:
+                payload.pop("ledger_posting_mode", None)
+            from apps.kuaizhizao.finance.services.purchase_invoice_create_tax_fields import (
+                purchase_invoice_default_tax_fields,
+            )
+
+            tax_fields = await purchase_invoice_default_tax_fields(
                 tenant_id, payload["invoice_date"]
             )
             payload.update(tax_fields)

@@ -44,6 +44,211 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'finance-invoice-settlement-page-mask-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-invoice-settlement-page-mask-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-invoice-settlement-page-mask-r01.description',
+  },
+  {
+    id: 'finance-invoice-settlement-page-alert-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-invoice-settlement-page-alert-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-invoice-settlement-page-alert-r01.description',
+  },
+  {
+    id: 'finance-pull-detail-row-selection-keys-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-pull-detail-row-selection-keys-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-pull-detail-row-selection-keys-r01.description',
+  },
+  {
+    id: 'finance-invoice-pull-form-layout-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-invoice-pull-form-layout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-invoice-pull-form-layout-r01.description',
+  },
+  {
+    id: 'finance-host-ar-ap-only-git-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-host-ar-ap-only-git-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-host-ar-ap-only-git-r01.description',
+  },
+  {
+    id: 'sales-delivery-form-header-actions-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-form-header-actions-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-delivery-form-header-actions-r01.description',
+  },
+  {
+    id: 'document-line-spec-model-edit-backfill-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.document-line-spec-model-edit-backfill-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-line-spec-model-edit-backfill-r01.description',
+  },
+  {
+    id: 'document-line-spec-model-notes-unified-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-line-spec-model-notes-unified-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-line-spec-model-notes-unified-r01.description',
+  },
+  {
+    id: 'purchase-order-supplier-contact-prefill-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-supplier-contact-prefill-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-supplier-contact-prefill-r01.description',
+  },
+  {
+    id: 'sales-recent-inclusive-unit-price-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-recent-inclusive-unit-price-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-recent-inclusive-unit-price-r01.description',
+  },
+  {
+    id: 'partner-price-source-priority-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-price-source-priority-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-price-source-priority-r01.description',
+  },
+  {
+    id: 'uni-action-single-child-host-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-action-single-child-host-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-action-single-child-host-r01.description',
+  },
+  {
+    id: 'detail-invoice-line-invoice-number-r01',
+    date: '2026-11-27',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.detail-invoice-line-invoice-number-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.detail-invoice-line-invoice-number-r01.description',
+  },
+  {
+    id: 'detail-invoice-pull-17cols-line-qty-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.detail-invoice-pull-17cols-line-qty-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.detail-invoice-pull-17cols-line-qty-r01.description',
+  },
+  {
+    id: 'invoice-pull-preview-kernel-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.invoice-pull-preview-kernel-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.invoice-pull-preview-kernel-r01.description',
+  },
+  {
+    id: 'outsource-receipt-invoice-complete-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-receipt-invoice-complete-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-receipt-invoice-complete-r01.description',
+  },
+  {
+    id: 'sales-summary-invoice-header-excel-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-summary-invoice-header-excel-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-summary-invoice-header-excel-r01.description',
+  },
+  {
+    id: 'sales-detail-invoice-header-excel-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-detail-invoice-header-excel-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-detail-invoice-header-excel-r01.description',
+  },
+  {
+    id: 'invoice-summary-detail-slim-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.invoice-summary-detail-slim-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.invoice-summary-detail-slim-r01.description',
+  },
+  {
+    id: 'purchase-detail-invoice-header-excel-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-detail-invoice-header-excel-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-detail-invoice-header-excel-r01.description',
+  },
+  {
+    id: 'purchase-detail-invoice-complete-price-diff-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-detail-invoice-complete-price-diff-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-detail-invoice-complete-price-diff-r01.description',
+  },
+  {
+    id: 'purchase-detail-invoice-excel-pull-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-detail-invoice-excel-pull-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-detail-invoice-excel-pull-r01.description',
+  },
+  {
+    id: 'sales-detail-invoice-list-r01',
+    date: '2026-11-27',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-detail-invoice-list-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-detail-invoice-list-r01.description',
+  },
+  {
+    id: 'purchase-detail-invoice-list-r01',
+    date: '2026-11-27',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-detail-invoice-list-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-detail-invoice-list-r01.description',
+  },
+  {
+    id: 'invoice-summary-detail-menu-split-r01',
+    date: '2026-11-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.invoice-summary-detail-menu-split-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.invoice-summary-detail-menu-split-r01.description',
+  },
+  {
+    id: 'purchase-receipt-detail-header-incl-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-detail-header-incl-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-detail-header-incl-r01.description',
+  },
+  {
     id: 'uni-table-cell-clip-no-overlap-r01',
     date: '2026-11-27',
     type: 'fix',

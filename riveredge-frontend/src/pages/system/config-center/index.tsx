@@ -29,6 +29,10 @@ import {
   type ParamMeta,
 } from './configTree';
 import AuditSettingsPanel from './AuditSettingsPanel';
+import {
+  OrderedMultiselectParamControl,
+  normalizePartnerPriceSourceFormValue,
+} from './OrderedMultiselectParamControl';
 import { TRIAL_RUN_MODE_QUERY_KEY } from '../../../hooks/useTrialRunMode';
 import { DETAIL_DRAWER_FEATURES_QUERY_KEY } from '../../../hooks/useDetailDrawerFeatures';
 import { NUMERIC_PRECISION_QUERY_KEY } from '../../../hooks/useNumericPrecision';
@@ -145,6 +149,10 @@ function flattenBusinessParams(parameters: Record<string, Record<string, any>>):
   for (const [cat, params] of Object.entries(parameters)) {
     if (!params || typeof params !== 'object') continue;
     for (const [key, value] of Object.entries(params)) {
+      if (key === 'partner_price_source') {
+        flat[`${cat}.${key}`] = normalizePartnerPriceSourceFormValue(value);
+        continue;
+      }
       flat[`${cat}.${key}`] = value;
     }
   }
@@ -412,6 +420,13 @@ const ConfigCenterPage: React.FC = () => {
              options={param.selectOptions?.map(o => ({ value: o.value, label: renderText(o.labelKey, o.value) }))}
              style={{ minWidth: 160, maxWidth: 280 }}
              disabled={!implemented}
+           />
+         ) :
+         param.type === 'ordered_multiselect' ? (
+           <OrderedMultiselectParamControl
+             options={param.selectOptions ?? []}
+             disabled={disabled || !implemented}
+             renderLabel={renderText}
            />
          ) :
          param.type === 'tags' ? (

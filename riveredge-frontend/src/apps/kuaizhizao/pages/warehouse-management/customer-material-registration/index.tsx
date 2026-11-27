@@ -33,6 +33,10 @@ import { getCustomerMaterialRegistrationLifecycle } from '../../../utils/custome
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
+import {
+  buildDocumentDetailSpecModelFormColumns,
+  withMaterialLineFillMapping,
+} from '../../sales-management/shared/materialLineFormDetail';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import type { Material } from '../../../../master-data/types/material';
 import { MaterialUnitSelect } from '../../../../../components/material-unit-select';
@@ -1002,12 +1006,7 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
                   size="small"
                   listFieldKey={index}
                   listFieldName="items"
-                  fillMapping={{
-                    material_code: 'mainCode',
-                    material_name: 'name',
-                    material_spec: 'specification',
-                    material_unit: 'baseUnit',
-                  }}
+                  fillMapping={withMaterialLineFillMapping({ material_unit: 'baseUnit' })}
                   fallbackOption={fallback}
                   formItemProps={{ style: { margin: 0 } }}
                   showQuickCreate
@@ -1022,17 +1021,10 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
         </AntForm.Item>
       ),
     },
-    {
-      title: t('app.kuaizhizao.warehouseCommon.colSpec'),
-      dataIndex: 'material_spec',
-      width: 120,
-      ellipsis: true,
-      render: (_: unknown, __: unknown, index: number) => (
-        <AntForm.Item name={[index, 'material_spec']} style={{ margin: 0 }}>
-          <Input placeholder={t('app.kuaizhizao.warehouseCommon.colSpec')} size="small" readOnly />
-        </AntForm.Item>
-      ),
-    },
+    ...buildDocumentDetailSpecModelFormColumns(t, {
+      includeTotalStock: false,
+      inputSize: 'small',
+    }),
     {
       title: t('common.unit'),
       dataIndex: 'material_unit',

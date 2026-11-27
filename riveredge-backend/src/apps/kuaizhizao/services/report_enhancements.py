@@ -448,7 +448,12 @@ async def product_profit_map(
 
     if finance_orm_ready():
         try:
-            from apps.kuaizhizao.finance.services.management_report_service import ManagementReportService
+            from apps.common.optional_pro import import_pro_attr
+
+            ManagementReportService = import_pro_attr(
+                "apps.kuaicaiwu.services.management_report_service",
+                "ManagementReportService",
+            )
 
             days = 365
             if date_start and date_end:

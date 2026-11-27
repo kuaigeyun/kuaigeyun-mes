@@ -1,8 +1,7 @@
-"""财务管理宿主 ORM 模块（总账凭证/科目/固定资产等仍在 Pro GL 段）。
+"""业财宿主 ORM 模块（应收应付/收付款/发票/对账/银行账户等）。
 
-快制造运行时唯一 extend 真源；业务代码 import 的模型须在此登记。
+总账/成本/固定资产等表由轻财务 Pro ``apps.kuaicaiwu`` 注册；主仓不再跟踪对应源码。
 自检：``python scripts/scan_finance_management_orm_registry.py --fail-on high``。
-完整清单（含总账段）见 ``orm_models_finance_management`` + ``orm_models_gl`` → ``orm_models.py``。
 """
 
 FINANCE_MANAGEMENT_ORM_MODEL_MODULES: list[str] = [

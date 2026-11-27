@@ -23,6 +23,41 @@ from apps.kuaizhizao.models.document_relation import DocumentRelation
 from infra.exceptions.exceptions import BusinessLogicError, NotFoundError
 
 
+async def resolve_purchase_invoice_pull_ledger_posting_mode(
+    tenant_id: int,
+    *,
+    partner_statement_ids: Optional[Sequence[int]] = None,
+    receipt: Any = None,
+    purchase_order: Any = None,
+    payable: Any = None,
+) -> str:
+    """拉单预览立账方式：对账单优先，否则按源单应付确认策略映射。"""
+    from apps.kuaizhizao.finance.models.partner_statement import PartnerStatement
+    from apps.kuaizhizao.services.document_recognition import (
+        ledger_posting_mode_from_payable_recognition,
+        payable_recognition_from_doc,
+    )
+
+    if partner_statement_ids:
+        sid = int(partner_statement_ids[0])
+        if sid > 0:
+            stmt = await PartnerStatement.get_or_none(
+                tenant_id=tenant_id, id=sid, deleted_at__isnull=True
+            )
+            if stmt is not None:
+                mode = str(getattr(stmt, "ledger_posting_mode", "") or "").strip()
+                return "by_invoice" if mode == "by_invoice" else "immediate"
+    if receipt is not None:
+        return ledger_posting_mode_from_payable_recognition(payable_recognition_from_doc(receipt))
+    if purchase_order is not None:
+        return ledger_posting_mode_from_payable_recognition(
+            payable_recognition_from_doc(purchase_order)
+        )
+    if payable is not None:
+        return "immediate"
+    return "immediate"
+
+
 class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
     """采购发票（进项）加载门控服务"""
 
@@ -274,6 +309,13 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         *,
         source_code: str,
     ) -> List[Dict[str, Any]]:
+        from apps.kuaizhizao.models.outsource_order_receipt import OutsourceOrderReceipt
+
+        batch = await OutsourceOrderReceipt.get_or_none(
+            tenant_id=tenant_id, id=int(batch_id), deleted_at__isnull=True
+        )
+        if batch and bool(getattr(batch, "invoice_receipt_complete", False)):
+            return []
         gross = await self.outsource_order_receipt_settlement_gross(tenant_id, int(batch_id))
         pushed_map = await self._sum_pushed_totals_by_source(
             tenant_id,
@@ -700,6 +742,9 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             int(order_id),
             header_pushed=pushed_total,
         )
+        ledger_mode = await resolve_purchase_invoice_pull_ledger_posting_mode(
+            tenant_id, purchase_order=order
+        )
         return {
             "target_type": "purchase_invoice",
             "source_type": "purchase_order",
@@ -720,6 +765,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             "purchase_order_id": order.id,
             "purchase_order_code": code,
             "max_push_total": pushable,
+            "ledger_posting_mode": ledger_mode,
         }
 
     async def preview_pull_from_purchase_orders(
@@ -868,6 +914,11 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             "purchase_order_id": receipt.purchase_order_id,
             "purchase_order_code": receipt.purchase_order_code,
             "max_push_total": pushable,
+            "ledger_posting_mode": await resolve_purchase_invoice_pull_ledger_posting_mode(
+                tenant_id,
+                partner_statement_ids=partner_statement_ids,
+                receipt=receipt,
+            ),
         }
         if partner_statement_ids:
             from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
@@ -1042,6 +1093,24 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         )
         if not batch:
             raise NotFoundError(f"工序委外收货批次不存在: {batch_id}")
+        if bool(getattr(batch, "invoice_receipt_complete", False)):
+            return {
+                "target_type": "purchase_invoice",
+                "source_type": "outsource_order_receipt",
+                "source_id": int(batch_id),
+                "source_code": str(batch.outsource_order_code or batch_id),
+                "summary": f"工序委外收货批次 {batch_id} 已完成收票",
+                "items": [],
+                "detail_lines": [],
+                "has_blocking_issues": True,
+                "blocking_reason": "purchase_invoice.pull_from_outsource_order_receipt.already_pulled",
+                "tip": "价税合计不可超过可开票金额；删除未审核采购发票后，可开票金额自动回退。",
+                "supplier_id": 0,
+                "supplier_name": "",
+                "purchase_order_id": None,
+                "purchase_order_code": None,
+                "max_push_total": 0.0,
+            }
         order = await OutsourceOrder.get_or_none(
             tenant_id=tenant_id,
             id=int(batch.outsource_order_id),
@@ -1316,7 +1385,16 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             "purchase_order_id": receipt_preview.get("purchase_order_id"),
             "purchase_order_code": receipt_preview.get("purchase_order_code"),
             "max_push_total": float(max_push_total),
+            "ledger_posting_mode": await resolve_purchase_invoice_pull_ledger_posting_mode(
+                tenant_id,
+                partner_statement_ids=partner_statement_ids,
+                receipt=None,
+            ),
         }
+        if not preview.get("ledger_posting_mode"):
+            preview["ledger_posting_mode"] = str(
+                receipt_preview.get("ledger_posting_mode") or "immediate"
+            )
         from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
             apply_invoice_budget_to_pull_preview,
             resolve_budget_for_statements,
@@ -1626,6 +1704,9 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 Decimal(str(getattr(payable, "remaining_amount", 0) or 0))
             ),
             "max_push_total": pushable,
+            "ledger_posting_mode": await resolve_purchase_invoice_pull_ledger_posting_mode(
+                tenant_id, payable=payable
+            ),
         }
 
     async def record_multi_payable_invoice_side_effects(
@@ -2112,26 +2193,26 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             )
         return {"data": rows, "total": total, "success": True}
 
-    async def assert_pull_create_allowed(
+    async def preview_pull(
         self,
         tenant_id: int,
         *,
         source_type: str,
-        source_id: int,
-        total_amount: Decimal,
-        pull_receipt_lines: Optional[List[Any]] = None,
-        source_ids: Optional[Sequence[int]] = None,
+        source_ids: Sequence[int],
         partner_statement_ids: Optional[Sequence[int]] = None,
     ) -> Dict[str, Any]:
-        if source_type == "purchase_order":
-            ids = self._normalize_source_ids(source_ids or [source_id])
+        """采购发票取单预览唯一分发（汇总/明细开票共用）。"""
+        st = str(source_type or "").strip()
+        ids = self._normalize_source_ids(source_ids)
+        if not ids:
+            raise BusinessLogicError("须指定源单")
+        if st == "purchase_order":
             preview = (
                 await self.preview_pull_from_purchase_orders(tenant_id, ids)
                 if len(ids) > 1
                 else await self.preview_pull_from_purchase_order(tenant_id, ids[0])
             )
-        elif source_type == "purchase_receipt":
-            ids = self._normalize_source_ids(source_ids or [source_id])
+        elif st == "purchase_receipt":
             if partner_statement_ids:
                 from apps.kuaizhizao.models.outsource_order_receipt import OutsourceOrderReceipt
 
@@ -2175,15 +2256,13 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                     ids[0],
                     partner_statement_ids=partner_statement_ids,
                 )
-        elif source_type == "payable":
-            ids = self._normalize_source_ids(source_ids or [source_id])
+        elif st == "payable":
             preview = (
                 await self.preview_pull_from_payables(tenant_id, ids)
                 if len(ids) > 1
                 else await self.preview_pull_from_payable(tenant_id, ids[0])
             )
-        elif source_type == "outsource_order_receipt":
-            ids = self._normalize_source_ids(source_ids or [source_id])
+        elif st == "outsource_order_receipt":
             preview = (
                 await self.preview_pull_from_outsource_order_receipts(
                     tenant_id,
@@ -2198,7 +2277,26 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 )
             )
         else:
-            raise BusinessLogicError(f"不支持的加载源单类型: {source_type}")
+            raise BusinessLogicError(f"不支持的加载源单类型: {st}")
+        return preview
+
+    async def assert_pull_create_allowed(
+        self,
+        tenant_id: int,
+        *,
+        source_type: str,
+        source_id: int,
+        total_amount: Decimal,
+        pull_receipt_lines: Optional[List[Any]] = None,
+        source_ids: Optional[Sequence[int]] = None,
+        partner_statement_ids: Optional[Sequence[int]] = None,
+    ) -> Dict[str, Any]:
+        preview = await self.preview_pull(
+            tenant_id,
+            source_type=source_type,
+            source_ids=source_ids if source_ids else [source_id],
+            partner_statement_ids=partner_statement_ids,
+        )
         if preview.get("has_blocking_issues"):
             reason = preview.get("blocking_reason") or "当前不可加载采购发票"
             raise BusinessLogicError(reason)

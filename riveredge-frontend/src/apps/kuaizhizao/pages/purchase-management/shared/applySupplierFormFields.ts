@@ -13,7 +13,11 @@ import {
   resolvePaymentTermsDaysFromCustomer,
   resolveSettlementTermsFromCustomer,
 } from '../../sales-management/shared/applyCustomerFormFields';
-import { resolveSupplierContactFieldsFromPartner } from './partnerSupplierFormSnapshot';
+import {
+  resolveSupplierContactFieldsFromPartner,
+  supplierHasContactRows,
+} from './partnerSupplierFormSnapshot';
+import { mapPartnerReferenceDisplayItem, resolveReferenceDisplay } from '../../../../../utils/referenceDisplay';
 
 export type SupplierLike = Record<string, unknown>;
 
@@ -112,17 +116,62 @@ function buildClearSupplierFormFields(defaultCurrency = 'CNY'): Record<string, u
   };
 }
 
+export type ApplySupplierFormFieldsOptions = {
+  users?: UserLike[];
+  supplierList?: SupplierLike[];
+  includeSupplierId?: boolean;
+  orgPayableDefault?: string;
+  /** 供应商未维护币种时回落；清空供应商时恢复为本币 */
+  defaultCurrency?: string;
+  /** 列表项无 contacts 时拉引用展示补联系人（采购订单等） */
+  hostResource?: string;
+};
+
+/**
+ * 用户点选供应商：列表缓存常无 contacts，须引用展示补全后再 apply（默认第一条联系人/电话）。
+ */
+export async function applySupplierFormFieldsWhenSelected(
+  formRef: React.RefObject<ProFormInstance | undefined | null> | { current?: ProFormInstance | null },
+  supplier: SupplierLike | null,
+  options: ApplySupplierFormFieldsOptions = {},
+): Promise<void> {
+  if (!supplier) {
+    applySupplierFormFields(formRef, null, options);
+    return;
+  }
+  const full = options.supplierList
+    ? resolveFullSupplierFromList(supplier, options.supplierList)
+    : supplier;
+  if (supplierHasContactRows(full)) {
+    applySupplierFormFields(formRef, full, options);
+    return;
+  }
+  const sid = Number(full.id ?? full.supplier_id);
+  const hostResource = options.hostResource?.trim();
+  if (!Number.isFinite(sid) || sid <= 0 || !hostResource) {
+    applySupplierFormFields(formRef, full, options);
+    return;
+  }
+  try {
+    const items = await resolveReferenceDisplay({
+      resource: 'master-data:supply-chain:supplier',
+      recordIds: [sid],
+      hostResource,
+    });
+    if (items.length) {
+      applySupplierFormFields(formRef, mapPartnerReferenceDisplayItem(items[0]) as SupplierLike, options);
+      return;
+    }
+  } catch {
+    /* 权限或网络失败时仍回填列表已有字段 */
+  }
+  applySupplierFormFields(formRef, full, options);
+}
+
 export function applySupplierFormFields(
   formRef: React.RefObject<ProFormInstance | undefined | null> | { current?: ProFormInstance | null },
   supplier: SupplierLike | null,
-  options: {
-    users?: UserLike[];
-    supplierList?: SupplierLike[];
-    includeSupplierId?: boolean;
-    orgPayableDefault?: string;
-    /** 供应商未维护币种时回落；清空供应商时恢复为本币 */
-    defaultCurrency?: string;
-  } = {},
+  options: ApplySupplierFormFieldsOptions = {},
 ): void {
   const defaultCurrency = normalizeDocumentCurrencyCode(options.defaultCurrency);
   if (!supplier) {

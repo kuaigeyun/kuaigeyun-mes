@@ -63,6 +63,7 @@ import { warehouseApi } from '../../../services/production';
 import { useNumericPrecisionPlaces } from '../../../../../hooks/useNumericPrecision';
 import { toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
 import {
+  buildDocumentDetailLineNotesFormColumn,
   buildDocumentDetailSpecModelFormColumns,
   withMaterialLineFillMapping,
 } from '../../sales-management/shared/materialLineFormDetail';
@@ -224,6 +225,7 @@ function mapPurchaseReceiptDetailLineToForm(
     unqualified_quantity: Number(line.unqualified_quantity) || 0,
     quality_status: String(line.quality_status || '合格'),
     line_status: String(line.status ?? line.line_status ?? '待入库'),
+    notes: line.notes != null ? String(line.notes).trim() || undefined : undefined,
     attachments: line.attachments,
   };
 }
@@ -990,6 +992,10 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
               unqualified_quantity: 0,
               quality_status: '合格',
               line_status: '待入库',
+              notes:
+                (it as { notes?: string }).notes != null
+                  ? String((it as { notes?: string }).notes).trim() || undefined
+                  : undefined,
             });
           }
           const notesText =
@@ -1682,6 +1688,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
               ),
             },
           ]),
+      buildDocumentDetailLineNotesFormColumn(t),
       buildDocumentLineAttachmentsFormColumn(
         t,
         DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY.purchaseReceipt,
@@ -1984,6 +1991,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
                 ? String(it.location_code).trim()
                 : undefined,
             batch_number: String(it.batch_number ?? '').trim() || undefined,
+            notes: String(it.notes ?? '').trim() || undefined,
             attachments: normalizeDocumentAttachments(it.attachments as any),
           };
         }),

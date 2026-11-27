@@ -25,6 +25,13 @@ export type PurchaseInvoicePullDetailLine = {
   occupied_amount: number;
   max_push_amount: number;
   max_push_quantity: number;
+  purchase_receipt_id?: number;
+  source_doc_code?: string;
+  gross_amount?: number;
+  source_unit_price_incl?: number;
+  warehouse_name?: string;
+  location_code?: string;
+  batch_number?: string;
 };
 
 export type PurchaseInvoicePullPreview = DocumentPushPreview & {
@@ -45,6 +52,7 @@ export type PurchaseInvoicePullPreview = DocumentPushPreview & {
   statement_period_amount?: number;
   /** 源单物料明细，便于确认本次开票对应内容 */
   detail_lines?: PurchaseInvoicePullDetailLine[];
+  ledger_posting_mode?: 'immediate' | 'by_invoice' | string;
   /** 应付来源为采购入库时关联的入库单 ID */
   purchase_receipt_id?: number | null;
 };
@@ -155,6 +163,24 @@ export const purchaseInvoiceService = {
         notifyOnGatewayError: true,
       },
     ),
+
+  previewPull: async (params: {
+    source_type: string;
+    source_ids: number[];
+    partner_statement_ids?: number[];
+  }) =>
+    apiRequest<PurchaseInvoicePullPreview>(`${PURCHASE_INVOICE_API}/pull-preview`, {
+      method: 'GET',
+      params: {
+        source_type: params.source_type,
+        source_ids: params.source_ids.join(','),
+        ...(params.partner_statement_ids?.length
+          ? { partner_statement_ids: params.partner_statement_ids.join(',') }
+          : {}),
+      },
+      notifyOnGatewayError: true,
+      timeoutMs: 90_000,
+    }),
 
   previewPullFromPurchaseOrder: async (orderId: number) =>
     apiRequest<PurchaseInvoicePullPreview>(

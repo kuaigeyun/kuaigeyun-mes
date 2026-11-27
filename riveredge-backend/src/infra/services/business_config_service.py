@@ -488,8 +488,10 @@ REGISTRY_PARAM_CONTROL_META: Dict[str, Dict[str, Any]] = {
     "parameters.kuaiplm.lab_request_test_dept_uuids": {"type": "tags"},
     "parameters.supply_chain.partner_price_resolution_order": {"type": "string"},
     "parameters.sales.partner_price_source": {
-        "type": "select",
-        "selectOptions": [
+        "type": "ordered_multiselect",
+        "min": 1,
+        "max": 2,
+        "options": [
             {
                 "value": "recent",
                 "labelKey": "pages.system.configCenter.param.sales_partner_price_source_opt_recent",
@@ -501,8 +503,10 @@ REGISTRY_PARAM_CONTROL_META: Dict[str, Dict[str, Any]] = {
         ],
     },
     "parameters.purchase.partner_price_source": {
-        "type": "select",
-        "selectOptions": [
+        "type": "ordered_multiselect",
+        "min": 1,
+        "max": 2,
+        "options": [
             {
                 "value": "recent",
                 "labelKey": "pages.system.configCenter.param.purchase_partner_price_source_opt_recent",
@@ -592,6 +596,31 @@ def validate_parameter_write(
     elif ptype == "multiselect":
         if value is not None and not isinstance(value, (list, tuple)):
             raise ValidationError(f"配置项 {full_key} 须为数组")
+    elif ptype == "ordered_multiselect":
+        options = meta.get("options") or []
+        allowed = [
+            o.get("value")
+            for o in options
+            if isinstance(o, dict) and o.get("value") is not None
+        ]
+        min_items = int(meta.get("min") or 1)
+        max_items = int(meta.get("max") or len(allowed) or 2)
+        if value is None:
+            raise ValidationError(f"配置项 {full_key} 须为字符串数组")
+        if not isinstance(value, (list, tuple)):
+            raise ValidationError(f"配置项 {full_key} 须为字符串数组")
+        items = [str(v).strip() for v in value if str(v).strip()]
+        if len(items) < min_items or len(items) > max_items:
+            raise ValidationError(
+                f"配置项 {full_key} 须包含 {min_items}～{max_items} 项，当前 {len(items)} 项"
+            )
+        if len(set(items)) != len(items):
+            raise ValidationError(f"配置项 {full_key} 不得包含重复来源")
+        illegal = [v for v in items if v not in allowed]
+        if illegal:
+            raise ValidationError(
+                f"配置项 {full_key} 取值非法: {', '.join(illegal)}"
+            )
     elif ptype == "object":
         if value is not None and not isinstance(value, dict):
             raise ValidationError(f"配置项 {full_key} 须为对象")
@@ -1429,7 +1458,7 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "auto_create_oqc_on_sales_delivery": False,
     },
     "sales": {
-        "partner_price_source": "recent",
+        "partner_price_source": ["recent", "price_book"],
         "audit_enabled": False,
         "low_margin_threshold_percent": 0,
         "price_deviation_approval_threshold_percent": 0,
@@ -1452,7 +1481,7 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         },
     },
     "purchase": {
-        "partner_price_source": "recent",
+        "partner_price_source": ["recent", "price_book"],
         "auto_approval": False,
         "tolerance_percentage": 0,
         "price_fluctuation_limit_percent": 0,

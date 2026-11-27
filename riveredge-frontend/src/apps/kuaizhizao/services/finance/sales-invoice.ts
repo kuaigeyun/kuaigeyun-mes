@@ -27,6 +27,7 @@ export type SalesInvoicePullDetailLine = {
 
 export type SalesInvoicePullPreview = DocumentPushPreview & {
   source_type?: 'sales_order' | 'sales_delivery' | 'receivable';
+  ledger_posting_mode?: 'immediate' | 'by_invoice' | string;
   detail_lines?: SalesInvoicePullDetailLine[];
   partner_statement_invoice_budget?: number;
   customer_id?: number;
@@ -83,6 +84,24 @@ export const salesInvoiceService = {
       '/apps/kuaizhizao/sales-invoices/pull-candidates/sales-deliveries',
       { method: 'GET', params },
     ),
+  previewPull: async (params: {
+    source_type: string;
+    source_ids: number[];
+    partner_statement_ids?: number[];
+  }) =>
+    apiRequest<SalesInvoicePullPreview>('/apps/kuaizhizao/sales-invoices/pull-preview', {
+      method: 'GET',
+      params: {
+        source_type: params.source_type,
+        source_ids: params.source_ids.join(','),
+        ...(params.partner_statement_ids?.length
+          ? { partner_statement_ids: params.partner_statement_ids.join(',') }
+          : {}),
+      },
+      notifyOnGatewayError: true,
+      timeoutMs: 90_000,
+    }),
+
   previewPullFromSalesOrder: async (orderId: number) =>
     apiRequest<SalesInvoicePullPreview>(`/apps/kuaizhizao/sales-invoices/from-sales-order/${orderId}/pull-preview`, {
       method: 'GET',

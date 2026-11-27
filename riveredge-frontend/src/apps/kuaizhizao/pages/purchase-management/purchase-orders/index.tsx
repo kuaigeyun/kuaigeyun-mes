@@ -84,7 +84,7 @@ import { getBusinessConfig } from '../../../../../services/businessConfig';
 import { useConfigStore } from '../../../../../stores/configStore';
 import { buildPayableLedgerRecognitionOptions } from '../../../../../utils/documentLedgerRecognition';
 import {
-  applySupplierFormFields,
+  applySupplierFormFieldsWhenSelected,
   resolveOrgPayableDefaultFromBusinessConfig,
 } from '../shared/applySupplierFormFields';
 import {
@@ -260,6 +260,7 @@ import {
   loadBankAccountFormOptions,
   loadMaterialFormReferenceList,
 } from '../../../../../utils/documentFormReferenceLoad';
+import { enrichFormLinesMaterialSpecModel } from '../../../../../utils/documentLineMaterialSpecModel';
 import { PaymentVoucherFormBody } from '../../finance-management/shared/PaymentVoucherFormBody';
 import { bankAccountService, type BankAccount } from '../../../services/finance/bank-account';
 import {
@@ -2898,7 +2899,7 @@ const PurchaseOrdersPage: React.FC = () => {
           : headerTaxRatePercent > 0
             ? 'tax_inclusive'
             : 'tax_exclusive';
-      const items = (detail.items || []).map((it: any) => {
+      const itemsRaw = (detail.items || []).map((it: any) => {
         const lineTaxPercent =
           it.tax_rate != null && Number(it.tax_rate) > 0
             ? purchaseOrderTaxRateToPercent(it.tax_rate)
@@ -2908,7 +2909,8 @@ const PurchaseOrdersPage: React.FC = () => {
         material_id: it.material_id ?? it.materialId,
         material_code: it.material_code || it.materialCode || '',
         material_name: it.material_name || it.materialName || '',
-        material_spec: it.material_spec || '',
+        material_spec: it.material_spec ?? it.materialSpec ?? '',
+        material_model: it.material_model ?? it.materialModel ?? '',
         partner_material_code: it.partner_material_code ?? it.partnerMaterialCode ?? '',
         partner_material_name: it.partner_material_name ?? it.partnerMaterialName ?? '',
         unit: it.unit || '件',
@@ -2946,6 +2948,10 @@ const PurchaseOrdersPage: React.FC = () => {
         attachments: mapAttachmentsToUploadList(it.attachments),
       };
       });
+      const items = await enrichFormLinesMaterialSpecModel(
+        KUAIZHIZAO_DOC_HOST.purchaseOrder,
+        itemsRaw,
+      );
       window.setTimeout(() => {
         const deliveryDate = detail.delivery_date ? dayjs(detail.delivery_date) : undefined;
         formRef.current?.setFieldsValue({
@@ -4578,14 +4584,30 @@ const PurchaseOrdersPage: React.FC = () => {
                 onSupplierPick={(s) => {
                   if (!s) {
                     markSupplierHydrated(null);
-                  } else {
-                    markSupplierHydrated(Number((s as { id?: number }).id));
+                    void applySupplierFormFieldsWhenSelected(formRef, null, {
+                      users,
+                      supplierList: supplierList as unknown as Array<Record<string, unknown>>,
+                      orgPayableDefault: resolveOrgPayableDefaultFromBusinessConfig(businessConfig),
+                      defaultCurrency: defaultPurchaseOrderCurrency,
+                      hostResource: KUAIZHIZAO_DOC_HOST.purchaseOrder,
+                    });
+                    return;
                   }
-                  applySupplierFormFields(formRef, s as Record<string, unknown> | null, {
-                    users,
-                    supplierList: supplierList as unknown as Array<Record<string, unknown>>,
-                    orgPayableDefault: resolveOrgPayableDefaultFromBusinessConfig(businessConfig),
-                    defaultCurrency: defaultPurchaseOrderCurrency,
+                  const sid = Number((s as { id?: number }).id);
+                  void applySupplierFormFieldsWhenSelected(
+                    formRef,
+                    s as Record<string, unknown>,
+                    {
+                      users,
+                      supplierList: supplierList as unknown as Array<Record<string, unknown>>,
+                      orgPayableDefault: resolveOrgPayableDefaultFromBusinessConfig(businessConfig),
+                      defaultCurrency: defaultPurchaseOrderCurrency,
+                      hostResource: KUAIZHIZAO_DOC_HOST.purchaseOrder,
+                    },
+                  ).then(() => {
+                    if (Number.isFinite(sid) && sid > 0) {
+                      markSupplierHydrated(sid);
+                    }
                   });
                   const taxRate = resolveSupplierDefaultTaxRatePercent(
                     s as Record<string, unknown> | null,
@@ -4600,7 +4622,6 @@ const PurchaseOrdersPage: React.FC = () => {
                     price_type: DEFAULT_PURCHASE_PRICE_TYPE,
                     items: nextItems.length > 0 ? nextItems : [{ ...defaultOrderItem, tax_rate: taxRate }],
                   });
-                  const sid = Number((s as { id?: number })?.id);
                   const lineItems = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
                   lineItems.forEach((_, idx) => {
                     void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, idx, {

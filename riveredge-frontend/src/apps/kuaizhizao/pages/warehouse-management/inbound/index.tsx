@@ -140,7 +140,7 @@ import {
   renderWarehouseAmountCell,
   useWarehouseShowAmount,
 } from '../shared/warehouseAmountDisplay';
-import { readPurchaseReceiptHeaderInclAmount } from '../shared/purchaseReceiptWarehouseAmounts';
+import { resolvePurchaseReceiptDisplayAmount } from '../../purchase-management/shared/purchaseOrderAmounts';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
@@ -2094,7 +2094,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       render: (_dom: unknown, record: InboundOrder) =>
         renderWarehouseAmountDisplay(
           record.receipt_type === 'purchase'
-            ? readPurchaseReceiptHeaderInclAmount(record)
+            ? resolvePurchaseReceiptDisplayAmount(record)
             : record.total_amount,
           'amount',
           KUAIZHIZAO_INBOUND_FIELD_RESOURCE,
@@ -2495,8 +2495,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       receiptType: currentOrder.receipt_type,
       trackingFlags,
       showAmount,
-      purchaseHeaderTaxRate:
-        currentOrder.receipt_type === 'purchase' ? (currentOrder.tax_rate ?? null) : undefined,
       renderUnitCell: renderInboundDetailUnitCell,
       renderLineQuantity: (qty, unit) => renderWarehouseLineQuantity(qty, unit),
     });

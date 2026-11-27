@@ -26,7 +26,7 @@ import {
 } from '@ant-design/pro-components';
 import { ArrowLeftOutlined, PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import {
   normalizeDocumentFormPriceType,
@@ -47,7 +47,8 @@ import {
 import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
 import { setCustomPageTitle, removeCustomPageTitle } from '../../../../../utils/customPageTitle';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
-import { resolveOutboundListPath } from './outboundPaths';
+import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
+import { resolveOutboundListPath, salesDeliveryEditPath } from './outboundPaths';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
 import {
   mapAttachmentsToUploadList,
@@ -84,6 +85,7 @@ import { warehouseApi } from '../../../services/production';
 import { useNumericPrecisionPlaces } from '../../../../../hooks/useNumericPrecision';
 import { toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
 import {
+  buildDocumentDetailLineNotesFormColumn,
   buildDocumentDetailPartnerMaterialFormColumns,
   buildDocumentDetailSpecModelFormColumns,
   withMaterialLineFillMapping,
@@ -510,9 +512,18 @@ export const SalesDeliveryCreateModal: React.FC = () => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
   const location = useLocation();
+  const navigate = useNavigate();
   const params = useParams<{ id?: string }>();
   const listPath = resolveOutboundListPath(location.pathname);
   const leaveFormPage = useLeaveFormTab(listPath);
+  const commitAfterSaveRef = useRef(false);
+
+  const { runAfterPersist: runSalesDeliverySaveAndAudit, initiatorModal: salesDeliveryInitiatorModal } =
+    useDocumentFormCommitAndSubmitReview({
+      entityType: 'sales_delivery',
+      entityLabel: t('app.kuaizhizao.warehouseOutbound.entry.salesDelivery'),
+      commit: (id) => warehouseApi.salesDelivery.commit(id),
+    });
   const leaveFormPageRef = useRef(leaveFormPage);
   leaveFormPageRef.current = leaveFormPage;
   const isCreatePage = /\/sales-delivery\/new$/.test(location.pathname);
@@ -551,6 +562,7 @@ export const SalesDeliveryCreateModal: React.FC = () => {
   const serialOptionsLoadingRef = useRef<Record<string, boolean>>({});
   const [splitLineIndex, setSplitLineIndex] = useState<number | null>(null);
   const [allowNegativeInventory, setAllowNegativeInventory] = useState(false);
+  const [salesDeliveryFormCanCommit, setSalesDeliveryFormCanCommit] = useState(isCreatePage);
   /** 编辑灌数时的明细行 id（提交时若 Form 未带回则按行序回填） */
   const editLineIdsRef = useRef<number[]>([]);
 
@@ -954,6 +966,15 @@ export const SalesDeliveryCreateModal: React.FC = () => {
           return;
         }
         setEditDocumentCode(outboundDocumentCode(hubRow as OutboundHubOrder));
+        const status = String(detail.status ?? '').trim();
+        const review = String(
+          detail.review_status ?? (detail as { reviewStatus?: string }).reviewStatus ?? '',
+        ).trim();
+        const editableBusiness = ['', '草稿', 'draft', 'DRAFT', '待出库', 'pending'].includes(status);
+        const editableReview = ['', '草稿', 'draft', 'DRAFT', '已驳回', '审核驳回', 'rejected'].includes(
+          review,
+        );
+        setSalesDeliveryFormCanCommit(editableBusiness && editableReview);
         const rawItems = Array.isArray(detail.items) ? detail.items : [];
         const items = rawItems.map((raw) => {
           const line = raw as Record<string, unknown>;
@@ -1007,6 +1028,7 @@ export const SalesDeliveryCreateModal: React.FC = () => {
             aux_unit: line.aux_unit != null ? String(line.aux_unit) : undefined,
             unit_conversion_rate:
               line.unit_conversion_rate != null ? Number(line.unit_conversion_rate) : undefined,
+            notes: line.notes != null ? String(line.notes).trim() || undefined : undefined,
             attachments: mapAttachmentsToUploadList(
               line.attachments as Parameters<typeof mapAttachmentsToUploadList>[0],
             ),
@@ -1625,6 +1647,7 @@ export const SalesDeliveryCreateModal: React.FC = () => {
               ),
             },
           ]),
+      buildDocumentDetailLineNotesFormColumn(t),
       buildDocumentLineAttachmentsFormColumn(
         t,
         DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY.salesDelivery,
@@ -1810,7 +1833,11 @@ export const SalesDeliveryCreateModal: React.FC = () => {
         ? toApiBusinessDocumentDateTime(values.delivery_time as dayjs.Dayjs)
         : undefined;
 
-    try {
+    const shouldCommit = commitAfterSaveRef.current;
+    commitAfterSaveRef.current = false;
+
+  try {
+      let savedId: number | null = isEdit && editingId != null ? editingId : null;
       if (isEdit && editingId != null) {
         const missingLineId = validItems.some((it) => !(Number(it.id) > 0));
         if (missingLineId) {
@@ -1865,6 +1892,7 @@ export const SalesDeliveryCreateModal: React.FC = () => {
               aux_unit: it.aux_unit != null ? String(it.aux_unit) : undefined,
               unit_conversion_rate:
                 it.unit_conversion_rate != null ? Number(it.unit_conversion_rate) : undefined,
+              notes: String(it.notes ?? '').trim() || undefined,
             };
             if (allocs.length) {
               payload.batch_allocations = allocs.map((a) => ({
@@ -1878,9 +1906,9 @@ export const SalesDeliveryCreateModal: React.FC = () => {
             return payload;
           }),
         });
-        messageApi.success(t('common.updateSuccess'));
+        if (!shouldCommit) messageApi.success(t('common.updateSuccess'));
       } else {
-        await warehouseApi.salesDelivery.create({
+        const created = await warehouseApi.salesDelivery.create({
           sales_order_id: initialDraft?.salesOrderId ?? null,
           sales_order_code: initialDraft?.salesOrderCode ?? '',
           customer_id: customerId,
@@ -1951,6 +1979,7 @@ export const SalesDeliveryCreateModal: React.FC = () => {
                 ? it.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
                 : undefined,
               attachments: normalizeDocumentAttachments(it.attachments as any),
+              notes: String(it.notes ?? '').trim() || undefined,
             };
             // 新建接口无 batch_allocations：多批拆成多行
             if (allocs.length > 1) {
@@ -1972,7 +2001,30 @@ export const SalesDeliveryCreateModal: React.FC = () => {
             ];
           }),
         });
-        messageApi.success(t('common.createSuccess'));
+        savedId = Number((created as { id?: number }).id) || null;
+        if (!shouldCommit) messageApi.success(t('common.createSuccess'));
+      }
+      if (shouldCommit) {
+        if (savedId == null || !(savedId > 0)) {
+          messageApi.error(t('common.operationFailed'));
+          return;
+        }
+        try {
+          const { completed } = await runSalesDeliverySaveAndAudit(savedId);
+          if (!completed) {
+            if (!isEdit && savedId > 0) {
+              navigate(salesDeliveryEditPath(savedId, listPath), { replace: true });
+            }
+            return;
+          }
+        } catch (error: unknown) {
+          if (!isEdit && savedId > 0) {
+            navigate(salesDeliveryEditPath(savedId, listPath), { replace: true });
+          }
+          const err = error as { message?: string };
+          messageApi.error(err?.message || t('common.operationFailed'));
+          return;
+        }
       }
       leaveFormPage();
     } catch (error: unknown) {
@@ -2011,10 +2063,18 @@ export const SalesDeliveryCreateModal: React.FC = () => {
   }, [location.pathname, location.search, pageTitle]);
 
   const triggerSave = useCallback(() => {
+    commitAfterSaveRef.current = false;
     void formRef.current?.submit?.();
   }, []);
 
-  useSubmitShortcut(triggerSave, true);
+  const triggerCommit = useCallback(() => {
+    commitAfterSaveRef.current = true;
+    void formRef.current?.submit?.();
+  }, []);
+
+  useSubmitShortcut(() => {
+    if (salesDeliveryFormCanCommit) triggerSave();
+  }, true);
 
   return (
     <>
@@ -2033,12 +2093,20 @@ export const SalesDeliveryCreateModal: React.FC = () => {
             </Typography.Title>
           </Space>
           <DocumentFormPageHeaderActions
-            onCancel={() => leaveFormPage()}
+            onCancel={() => {
+              commitAfterSaveRef.current = false;
+              leaveFormPage();
+            }}
             onSaveDraft={triggerSave}
             onPrimarySubmit={triggerSave}
             isCreatePage={isCreatePage}
-            showSaveDraft={false}
+            canSubmitAfterSave={salesDeliveryFormCanCommit}
+            showSaveDraft={salesDeliveryFormCanCommit}
+            showCommitSubmit={salesDeliveryFormCanCommit}
+            onCommitSubmit={triggerCommit}
             primaryLoading={formLoading}
+            saveDraftLoading={formLoading}
+            commitSubmitLoading={formLoading}
           />
         </>
       }
@@ -2211,6 +2279,7 @@ export const SalesDeliveryCreateModal: React.FC = () => {
         </ProForm>
       </Spin>
     </DocumentFormPageLayout>
+    {salesDeliveryInitiatorModal}
     {!isEdit && splitLineContext ? (
       <SplitByWarehouseModal
         open

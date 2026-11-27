@@ -51,6 +51,7 @@ interface SalesInvoiceLine {
   source_doc_id?: number | null;
   source_line_id?: number | null;
   partner_statement_line_id?: number | null;
+  invoice_number?: string | null;
 }
 
 function formatInvoiceLineSourceTrace(row: SalesInvoiceLine): string {
@@ -63,6 +64,15 @@ function formatInvoiceLineSourceTrace(row: SalesInvoiceLine): string {
   return lineId > 0 ? `${docType} ${docId} / ${lineId}` : `${docType} ${docId}`;
 }
 
+function formatSalesInvoiceLedgerPostingMode(
+  mode: string | null | undefined,
+  t: (key: string) => string,
+): string {
+  return mode === 'by_invoice'
+    ? t('app.kuaicaiwu.partnerStatement.ledgerPostingMode.byInvoice')
+    : t('app.kuaicaiwu.partnerStatement.ledgerPostingMode.immediate');
+}
+
 interface SalesInvoiceDetail {
   id: number;
   invoice_code: string;
@@ -71,6 +81,10 @@ interface SalesInvoiceDetail {
   sales_order_code?: string | null;
   invoice_number: string;
   invoice_date: string;
+  settlement_closing_date?: string | null;
+  department_id?: number | null;
+  department_name?: string | null;
+  ledger_posting_mode?: string | null;
   invoice_type: string;
   tax_rate: number;
   invoice_amount: number;
@@ -306,6 +320,18 @@ const SalesInvoiceDetailPage: React.FC = () => {
     () => [
       { title: t('app.kuaicaiwu.invoice.line.itemName'), dataIndex: 'item_name', width: 200 },
       { title: t('app.kuaicaiwu.invoice.line.specModel'), dataIndex: 'spec_model', width: 120 },
+      {
+        title: t('app.kuaicaiwu.invoice.line.invoiceNumber'),
+        dataIndex: 'invoice_number',
+        width: 128,
+        ellipsis: true,
+        render: (v) => {
+          const line = String(v ?? '').trim();
+          if (line) return line;
+          const header = String(data?.invoice_number ?? '').trim();
+          return header || '—';
+        },
+      },
       { title: t('common.unit'), dataIndex: 'unit', width: 72 },
       {
         title: t('common.quantity'),
@@ -354,7 +380,7 @@ const SalesInvoiceDetailPage: React.FC = () => {
         render: (_, r) => formatInvoiceLineSourceTrace(r),
       },
     ],
-    [t],
+    [t, data?.invoice_number],
   );
 
   if (!id) return null;
@@ -460,6 +486,16 @@ const SalesInvoiceDetailPage: React.FC = () => {
             {data.partner_address_phone || '—'}
           </ProDescriptions.Item>
           <ProDescriptions.Item label={t(`${P}.sourceOrder`)}>{data.sales_order_code || '—'}</ProDescriptions.Item>
+          <ProDescriptions.Item label={t('app.kuaicaiwu.common.invoiceDate')}>{data.invoice_date || '—'}</ProDescriptions.Item>
+          <ProDescriptions.Item label={t(`${P}.col.settlementClosingDate`)}>
+            {data.settlement_closing_date || '—'}
+          </ProDescriptions.Item>
+          <ProDescriptions.Item label={t('app.kuaizhizao.purchase.field.department', '部门')}>
+            {data.department_name || '—'}
+          </ProDescriptions.Item>
+          <ProDescriptions.Item label={t('app.kuaicaiwu.partnerStatement.ledgerPostingMode')}>
+            {formatSalesInvoiceLedgerPostingMode(data.ledger_posting_mode, t)}
+          </ProDescriptions.Item>
           <ProDescriptions.Item label={t('common.status')}>{formatStatusLabel(data.status)}</ProDescriptions.Item>
           <ProDescriptions.Item label={t('app.kuaicaiwu.common.reviewStatus')}>{reviewLabel}</ProDescriptions.Item>
           {data.void_reason ? (

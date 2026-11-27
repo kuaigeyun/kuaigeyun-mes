@@ -2,7 +2,7 @@
  * 采购单据表头「部门」选择（与杂项凭证 / 其他出库同一套部门树扁平选项）。
  */
 import React, { useEffect, useState } from 'react';
-import { ProFormSelect } from '@ant-design/pro-components';
+import { ProFormSelect, type ProFormSelectProps } from '@ant-design/pro-components';
 import { useTranslation } from 'react-i18next';
 import { getDepartmentTree } from '../../../../../services/department';
 import {
@@ -95,6 +95,7 @@ type PurchaseDepartmentFormFieldProps = {
   requiredMessage?: string;
   options: PurchaseDepartmentOption[];
   loading?: boolean;
+  colProps?: ProFormSelectProps['colProps'];
 };
 
 /** 表头部门下拉；外层自行包 Col。 */
@@ -105,6 +106,7 @@ export const PurchaseDepartmentFormField: React.FC<PurchaseDepartmentFormFieldPr
   requiredMessage,
   options,
   loading,
+  colProps,
 }) => {
   const { t } = useTranslation();
   const departmentRequiredMsg =
@@ -114,6 +116,7 @@ export const PurchaseDepartmentFormField: React.FC<PurchaseDepartmentFormFieldPr
     <ProFormSelect
       name={name}
       label={t('app.kuaizhizao.purchase.field.department')}
+      colProps={colProps}
       options={options}
       disabled={disabled}
       rules={required ? [{ required: true, message: departmentRequiredMsg }] : undefined}

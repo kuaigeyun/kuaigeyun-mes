@@ -156,6 +156,8 @@ async def build_purchase_receipt_finance_detail_lines(
 
     lines: List[Dict[str, Any]] = []
     for idx, item in enumerate(items, start=1):
+        if bool(getattr(item, "invoice_receipt_complete", False)):
+            continue
         item_id = int(item.id)
         line_excl = line_excl_by_id[item_id]
         line_gross = line_gross_by_id[item_id]
@@ -192,19 +194,35 @@ async def build_purchase_receipt_finance_detail_lines(
         else:
             max_push_qty = Decimal("0")
 
+        gross_f = float(line_gross)
+        unit_incl = float(_q_money(line_gross / line_qty)) if line_qty > 0 else gross_f
+        receipt_code = ""
+        if receipt is not None:
+            receipt_code = str(
+                getattr(receipt, "receipt_code", None)
+                or getattr(receipt, "code", None)
+                or "",
+            ).strip()
         lines.append(
             {
                 "line_no": idx,
                 "purchase_receipt_item_id": int(item.id),
+                "purchase_receipt_id": int(receipt_id),
+                "source_doc_code": receipt_code,
                 "material_code": str(item.material_code or ""),
                 "material_name": str(item.material_name or ""),
                 "material_spec": getattr(item, "material_spec", None),
                 "unit": str(item.material_unit or ""),
                 "quantity": float(line_qty),
                 **inv,
+                "gross_amount": gross_f,
+                "source_unit_price_incl": unit_incl,
                 "occupied_amount": float(occ),
                 "max_push_amount": float(max_push),
                 "max_push_quantity": float(max_push_qty),
+                "warehouse_name": str(getattr(item, "warehouse_name", None) or ""),
+                "location_code": str(getattr(item, "location_code", None) or ""),
+                "batch_number": str(getattr(item, "batch_number", None) or ""),
             }
         )
     return lines
@@ -260,9 +278,12 @@ async def batch_purchase_receipt_invoice_line_stats(
     for rid in receipt_ids:
         items = items_by_receipt.get(rid, [])
         invoiced = occ_positive_item_ids.get(rid, set())
+        complete_ids = {int(it.id) for it in items if bool(getattr(it, "invoice_receipt_complete", False))}
         out[rid] = {
             "detail_line_count": len(items),
-            "invoiced_line_count": sum(1 for it in items if int(it.id) in invoiced),
+            "invoiced_line_count": sum(
+                1 for it in items if int(it.id) in invoiced or int(it.id) in complete_ids
+            ),
         }
     return out
 
@@ -727,6 +748,8 @@ async def build_outsource_order_receipt_invoice_detail_lines(
         tenant_id=tenant_id, id=int(batch_id), deleted_at__isnull=True
     )
     if not batch:
+        return []
+    if bool(getattr(batch, "invoice_receipt_complete", False)):
         return []
     order = await OutsourceOrder.get_or_none(
         tenant_id=tenant_id,

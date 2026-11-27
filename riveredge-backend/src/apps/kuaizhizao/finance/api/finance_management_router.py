@@ -18,7 +18,6 @@ from .finance.receivables import router as receivables_router
 from .finance.sales_invoices import router as sales_invoices_router
 from .finance_notes import notes_payable_router, notes_receivable_router
 from .finance_settlement import router as settlement_router
-from .management_report import router as management_report_router
 from .prepayments import router as prepayments_router
 
 router = APIRouter(tags=["App - Kuaizhizao - Finance Management"])
@@ -41,4 +40,3 @@ router.include_router(prepayments_router)
 router.include_router(notes_receivable_router)
 router.include_router(notes_payable_router)
 router.include_router(exchange_rates_router)
-router.include_router(management_report_router)

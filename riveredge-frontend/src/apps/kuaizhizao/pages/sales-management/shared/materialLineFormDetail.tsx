@@ -3,11 +3,12 @@
  * 规格/型号一律从物料资料带入，明细行不可改。
  */
 import React from 'react';
-import { Form } from 'antd';
+import { Form, Input, Typography } from 'antd';
 import type { TFunction } from 'i18next';
 import {
   DOCUMENT_DETAIL_COL_WIDTH,
   DOCUMENT_DETAIL_CONTROL_SIZE,
+  DOCUMENT_DETAIL_LINE_EMPTY_PLACEHOLDER,
   DOCUMENT_DETAIL_NUM_COL,
   DOCUMENT_DETAIL_TEXT_COL,
   DocumentDetailLineReadonlyTextInput,
@@ -30,9 +31,17 @@ export function withMaterialLineFillMapping(extra?: Record<string, string>): Rec
 export type DocumentDetailSpecModelFormColumnOptions = {
   width?: number;
   textCol?: Record<string, unknown>;
+  /** 默认 true；已有总库存列时传 false */
+  includeTotalStock?: boolean;
   /** @deprecated 规格一律只读；保留字段以免旧调用方报错 */
   specEditable?: boolean;
   inputSize?: React.ComponentProps<typeof DocumentDetailLineReadonlyTextInput>['size'];
+};
+
+export type DocumentDetailLineNotesFormColumnOptions = {
+  width?: number;
+  textCol?: Record<string, unknown>;
+  controlSize?: React.ComponentProps<typeof Input>['size'];
 };
 
 /** 明细表：总库存（租户全仓汇总，hover 分仓） */
@@ -56,6 +65,40 @@ export function buildDocumentDetailTotalStockFormColumn(t: TFunction) {
   };
 }
 
+function DocumentDetailLineMaterialSpecModelText({
+  index,
+  field,
+}: {
+  index: number;
+  field: 'material_spec' | 'material_model';
+}) {
+  return (
+    <>
+      <Form.Item name={[index, field]} hidden>
+        <Input />
+      </Form.Item>
+      <Form.Item
+        noStyle
+        shouldUpdate={(prev, curr) =>
+          prev?.items?.[index]?.[field] !== curr?.items?.[index]?.[field]
+        }
+      >
+        {({ getFieldValue }) => {
+          const text = String(getFieldValue(['items', index, field]) ?? '').trim();
+          return (
+            <Typography.Text
+              ellipsis={{ tooltip: text || undefined }}
+              style={{ display: 'block', maxWidth: '100%' }}
+            >
+              {text || DOCUMENT_DETAIL_LINE_EMPTY_PLACEHOLDER}
+            </Typography.Text>
+          );
+        }}
+      </Form.Item>
+    </>
+  );
+}
+
 /** 明细表：规格 → 型号（Form.List 行内；均只读，选料时由物料资料回填） */
 export function buildDocumentDetailSpecModelFormColumns(
   t: TFunction,
@@ -63,19 +106,17 @@ export function buildDocumentDetailSpecModelFormColumns(
 ) {
   const width = options?.width ?? DOCUMENT_DETAIL_COL_WIDTH.spec;
   const textCol = options?.textCol ?? DOCUMENT_DETAIL_TEXT_COL;
-  const inputSize = options?.inputSize ?? DOCUMENT_DETAIL_CONTROL_SIZE;
+  const includeTotalStock = options?.includeTotalStock ?? true;
 
   return [
-    buildDocumentDetailTotalStockFormColumn(t),
+    ...(includeTotalStock ? [buildDocumentDetailTotalStockFormColumn(t)] : []),
     {
       title: t('app.kuaizhizao.salesOrder.spec', '规格'),
       dataIndex: 'material_spec',
       width,
       ...textCol,
       render: (_: unknown, __: unknown, index: number) => (
-        <Form.Item name={[index, 'material_spec']} style={{ margin: 0 }}>
-          <DocumentDetailLineReadonlyTextInput size={inputSize} />
-        </Form.Item>
+        <DocumentDetailLineMaterialSpecModelText index={index} field="material_spec" />
       ),
     },
     {
@@ -84,12 +125,36 @@ export function buildDocumentDetailSpecModelFormColumns(
       width,
       ...textCol,
       render: (_: unknown, __: unknown, index: number) => (
-        <Form.Item name={[index, 'material_model']} style={{ margin: 0 }}>
-          <DocumentDetailLineReadonlyTextInput size={inputSize} />
-        </Form.Item>
+        <DocumentDetailLineMaterialSpecModelText index={index} field="material_model" />
       ),
     },
   ];
+}
+
+/** 明细表：行备注（表头仍有整单备注时用本列写行级说明） */
+export function buildDocumentDetailLineNotesFormColumn(
+  t: TFunction,
+  options?: DocumentDetailLineNotesFormColumnOptions,
+) {
+  const width = options?.width ?? DOCUMENT_DETAIL_COL_WIDTH.notes;
+  const textCol = options?.textCol ?? DOCUMENT_DETAIL_TEXT_COL;
+  const controlSize = options?.controlSize ?? DOCUMENT_DETAIL_CONTROL_SIZE;
+
+  return {
+    title: t('app.kuaizhizao.purchaseOrder.form.lineNotes'),
+    dataIndex: 'notes',
+    width,
+    ...textCol,
+    render: (_: unknown, __: unknown, index: number) => (
+      <Form.Item name={[index, 'notes']} style={{ margin: 0 }}>
+        <Input
+          placeholder={t('app.kuaizhizao.purchaseOrder.form.lineNotes')}
+          size={controlSize}
+          allowClear
+        />
+      </Form.Item>
+    ),
+  };
 }
 
 /** 明细表：客户/供应商料号品名（只读，排在备注前） */

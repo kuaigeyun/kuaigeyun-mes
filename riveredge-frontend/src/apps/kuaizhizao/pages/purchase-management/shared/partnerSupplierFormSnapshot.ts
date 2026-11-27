@@ -16,6 +16,11 @@ function textOf(row: Record<string, unknown>, key: string): string | undefined {
   return text || undefined;
 }
 
+export function supplierHasContactRows(supplier: SupplierLike | null | undefined): boolean {
+  if (!supplier) return false;
+  return contactRows(supplier).length > 0;
+}
+
 function contactRows(supplier: SupplierLike): PartnerContact[] {
   const raw = supplier.contacts;
   if (!Array.isArray(raw)) return [];

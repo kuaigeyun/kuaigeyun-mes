@@ -26,7 +26,11 @@ import CodeField from '../../../../../components/code-field';
 import SyncFromDatasetModal from '../../../../../components/sync-from-dataset-modal';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
 import {   useDetailDrawerDescriptionItems, detailDrawerBasicColumn, DetailDrawerTemplate, DRAWER_CONFIG, FormModalTemplate, ListPageTemplate, MODAL_CONFIG, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
-import { buildDocumentDetailTotalStockFormColumn } from '../../sales-management/shared/materialLineFormDetail';
+import {
+  buildDocumentDetailLineNotesFormColumn,
+  buildDocumentDetailSpecModelFormColumns,
+  withMaterialLineFillMapping,
+} from '../../sales-management/shared/materialLineFormDetail';
 import { warehouseApi } from '../../../services/production';
 import { getMaterialBorrowLifecycle } from '../../../utils/materialBorrowLifecycle';
 import { UniLifecycle, UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
@@ -860,7 +864,12 @@ const MaterialBorrowsPage: React.FC = () => {
             material_id: it.material_id,
             material_code: it.material_code || '',
             material_name: it.material_name || '',
+            material_spec:
+              it.material_spec != null ? String(it.material_spec).trim() || undefined : undefined,
+            material_model:
+              it.material_model != null ? String(it.material_model).trim() || undefined : undefined,
             material_unit: it.material_unit || '',
+            notes: String(it.notes ?? '').trim() || undefined,
             ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
             location_code: it.location_code || undefined,
             warehouse_id: standardValues.warehouse_id,
@@ -1287,11 +1296,7 @@ const MaterialBorrowsPage: React.FC = () => {
                                 warehouseId={selectedWarehouseId}
                                 listFieldKey={index}
                                 listFieldName="items"
-                                fillMapping={{
-                                  material_code: 'mainCode',
-                                  material_name: 'name',
-                                  material_unit: 'baseUnit',
-                                }}
+                                fillMapping={withMaterialLineFillMapping({ material_unit: 'baseUnit' })}
                                 onChange={async (_val, material) => {
                                   formRef.current?.setFieldValue(['items', index, 'batch_number'], undefined);
                                   formRef.current?.setFieldValue(['items', index, 'batch_allocations'], []);
@@ -1320,7 +1325,7 @@ const MaterialBorrowsPage: React.FC = () => {
                       </AntForm.Item>
                     ),
                   },
-                  buildDocumentDetailTotalStockFormColumn(t),
+                  ...buildDocumentDetailSpecModelFormColumns(t),
                   {
                     title: t('app.kuaizhizao.warehouseOutbound.col.location'),
                     dataIndex: 'location_code',
@@ -1472,6 +1477,7 @@ const MaterialBorrowsPage: React.FC = () => {
                     width: 168,
                     columnSpread: { align: 'right' as const },
                   }),
+                  buildDocumentDetailLineNotesFormColumn(t, { controlSize: 'small' }),
                   {
                     title: t('common.actions'),
                     width: 60,

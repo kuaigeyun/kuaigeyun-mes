@@ -31,6 +31,15 @@ function moneyCell(v: string | number | undefined | null) {
   return n < 0 ? `-${abs}` : abs;
 }
 
+function formatPurchaseInvoiceLedgerPostingMode(
+  mode: string | null | undefined,
+  t: (key: string) => string,
+): string {
+  return mode === 'by_invoice'
+    ? t('app.kuaicaiwu.partnerStatement.ledgerPostingMode.byInvoice')
+    : t('app.kuaicaiwu.partnerStatement.ledgerPostingMode.immediate');
+}
+
 function formatInvoiceLineSourceTrace(row: PurchaseInvoiceLine): string {
   const docType = String(row.source_doc_type ?? '').trim();
   const docId = Number(row.source_doc_id ?? 0);
@@ -141,6 +150,18 @@ const PurchaseInvoiceDetail: React.FC = () => {
     () => [
       { title: t('app.kuaicaiwu.invoice.line.itemName'), dataIndex: 'item_name', width: 200 },
       { title: t('app.kuaicaiwu.invoice.line.specModel'), dataIndex: 'spec_model', width: 120 },
+      {
+        title: t('app.kuaicaiwu.invoice.line.invoiceNumber'),
+        dataIndex: 'invoice_number',
+        width: 128,
+        ellipsis: true,
+        render: (v) => {
+          const line = String(v ?? '').trim();
+          if (line) return line;
+          const header = String(data?.invoice_number ?? '').trim();
+          return header || '—';
+        },
+      },
       { title: t('common.unit'), dataIndex: 'unit', width: 72 },
       {
         title: t('common.quantity'),
@@ -189,7 +210,7 @@ const PurchaseInvoiceDetail: React.FC = () => {
         render: (_, r) => formatInvoiceLineSourceTrace(r),
       },
     ],
-    [t],
+    [t, data?.invoice_number],
   );
 
   const renderShell = (body: React.ReactNode) => (
@@ -228,6 +249,15 @@ const PurchaseInvoiceDetail: React.FC = () => {
           <ProDescriptions.Item label={t('app.kuaicaiwu.common.supplier')}>{data.supplier_name}</ProDescriptions.Item>
           <ProDescriptions.Item label={t(`${P}.col.invoiceNumber`)}>{data.invoice_number || '-'}</ProDescriptions.Item>
           <ProDescriptions.Item label={t('app.kuaicaiwu.common.invoiceDate')}>{data.invoice_date}</ProDescriptions.Item>
+          <ProDescriptions.Item label={t(`${P}.col.settlementClosingDate`)}>
+            {data.settlement_closing_date || '—'}
+          </ProDescriptions.Item>
+          <ProDescriptions.Item label={t('app.kuaizhizao.purchase.field.department')}>
+            {data.department_name || '—'}
+          </ProDescriptions.Item>
+          <ProDescriptions.Item label={t('app.kuaicaiwu.partnerStatement.ledgerPostingMode')}>
+            {formatPurchaseInvoiceLedgerPostingMode(data.ledger_posting_mode, t)}
+          </ProDescriptions.Item>
           <ProDescriptions.Item label={t(`${P}.col.invoiceType`)}>{formatChineseInvoiceType(data.invoice_type, t)}</ProDescriptions.Item>
           <ProDescriptions.Item label={t(`${P}.col.invoiceAmount`)}>{data.invoice_amount}</ProDescriptions.Item>
           <ProDescriptions.Item label={t(`${P}.col.taxAmount`)}>{data.tax_amount}</ProDescriptions.Item>

@@ -126,14 +126,6 @@ class SalesOrderService:
             meta = getattr(model, "_meta", None)
             return bool(meta is not None and getattr(meta, "default_connection", None) is not None)
 
-        from apps.kuaizhizao.finance.models.gl_book_settings import GlBookSettings as HostGl
-
-        if _bound(HostGl):
-            from apps.kuaizhizao.finance.services.gl.settings_service import GlSettingsService
-
-            row = await GlSettingsService().get_or_create(tenant_id)
-            return (row.base_currency or "").strip()
-
         if not pro_app_available("kuaicaiwu"):
             return ""
         try:

@@ -7,6 +7,10 @@ export interface SalesInvoice {
   sales_order_code?: string;
   invoice_number: string;
   invoice_date: string;
+  settlement_closing_date?: string | null;
+  department_id?: number | null;
+  department_name?: string | null;
+  ledger_posting_mode?: 'immediate' | 'by_invoice' | string | null;
   invoice_type: string;
   tax_rate: number;
   invoice_amount: number;

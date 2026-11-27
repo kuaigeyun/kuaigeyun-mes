@@ -103,6 +103,8 @@ import MergeFinanceDocsModal, {
 } from '../../../components/MergeFinanceDocsModal';
 import {
   initPullReceiptLineSelection,
+  pullReceiptDetailLineRowKey,
+  pullReceiptSelectedIdsAsRowKeys,
   sumPullReceiptLineAmounts,
   reconcilePullReceiptLinesForHeaderAmount,
   type PullReceiptFinanceDetailLine,
@@ -1701,11 +1703,11 @@ const PayableList: React.FC = () => {
                                     <Table<PullReceiptFinanceDetailLine>
                                         size="small"
                                         dataSource={pullPreviewData.detail_lines as PullReceiptFinanceDetailLine[]}
-                                        rowKey={(row) => String(row.purchase_receipt_item_id)}
+                                        rowKey={pullReceiptDetailLineRowKey}
                                         pagination={false}
                                         scroll={{ x: 980, y: 240 }}
                                         rowSelection={{
-                                            selectedRowKeys: pullReceiptSelectedIds,
+                                            selectedRowKeys: pullReceiptSelectedIdsAsRowKeys(pullReceiptSelectedIds),
                                             onChange: (keys) => {
                                                 const ids = keys.map((k) => Number(k)).filter((id) => id > 0);
                                                 setPullReceiptSelectedIds(ids);

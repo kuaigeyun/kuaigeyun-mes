@@ -87,10 +87,6 @@ class PartnerMaterialPriceTrendService:
         customer_id: int,
     ) -> tuple[Optional[Decimal], Optional[Decimal]]:
         """取价用：返回（未税单价, 行税率%）。趋势图仍展示订单录入价。"""
-        from apps.master_data.services.partner_material_price_defaults import (
-            partner_resolve_exclusive_from_order_line,
-        )
-
         orders = await SalesOrder.filter(
             tenant_id=tenant_id,
             customer_id=customer_id,
@@ -124,11 +120,18 @@ class PartnerMaterialPriceTrendService:
             return None, None
         tax_rate = Decimal(str(item.tax_rate or 0))
         price_type = getattr(order, "price_type", None) or "tax_inclusive"
-        exclusive = partner_resolve_exclusive_from_order_line(
-            unit_price=raw_price,
-            tax_rate=tax_rate,
-            price_type=price_type,
+        from apps.master_data.services.partner_material_price_defaults import (
+            normalize_stored_unit_price_to_exclusive,
         )
+
+        pt = str(price_type or "tax_inclusive").strip() or "tax_inclusive"
+        if pt == "tax_exclusive":
+            exclusive = raw_price
+        else:
+            # 销售单无 display_unit_price：含税价类下行 unit_price 为含税录入价，须剥税后再给取价 API。
+            exclusive = normalize_stored_unit_price_to_exclusive(
+                raw_price, tax_rate, price_type
+            )
         return exclusive, tax_rate if tax_rate > 0 else None
 
     async def get_latest_purchase_unit_price(

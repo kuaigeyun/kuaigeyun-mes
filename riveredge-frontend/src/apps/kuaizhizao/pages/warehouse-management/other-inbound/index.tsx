@@ -43,7 +43,11 @@ import {
 } from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
-import { buildDocumentDetailTotalStockFormColumn } from '../../sales-management/shared/materialLineFormDetail';
+import {
+  buildDocumentDetailLineNotesFormColumn,
+  buildDocumentDetailSpecModelFormColumns,
+  withMaterialLineFillMapping,
+} from '../../sales-management/shared/materialLineFormDetail';
 import { MaterialUnitLabel } from '../../../../../components/material-unit-label';
 import type { Material } from '../../../../master-data/types/material';
 import {
@@ -59,7 +63,6 @@ import {
   DOCUMENT_DETAIL_NUM_COL,
   DOCUMENT_DETAIL_TEXT_COL,
 } from '../../../components/document-detail-table/documentDetailTable';
-import { withMaterialLineFillMapping } from '../../sales-management/shared/materialLineFormDetail';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
 import CodeField from '../../../../../components/code-field';
@@ -908,7 +911,10 @@ const OtherInboundPage: React.FC = () => {
             material_id: it.material_id,
             material_code: it.material_code || '',
             material_name: it.material_name || '',
+            material_spec:
+              it.material_spec != null ? String(it.material_spec).trim() || undefined : undefined,
             material_unit: it.material_unit || '',
+            notes: String(it.notes ?? '').trim() || undefined,
             warehouse_id: lineWhId,
             warehouse_name: String(it.warehouse_name ?? '').trim() || undefined,
             location_id:
@@ -1524,7 +1530,7 @@ const OtherInboundPage: React.FC = () => {
                       </AntForm.Item>
                     ),
                   },
-                  buildDocumentDetailTotalStockFormColumn(t),
+                  ...buildDocumentDetailSpecModelFormColumns(t),
                   ...buildDocumentLineDualQuantityPairColumns({
                     t,
                     getForm: () => formRef.current,
@@ -1630,6 +1636,7 @@ const OtherInboundPage: React.FC = () => {
                       </AntForm.Item>
                     ),
                   },
+                  buildDocumentDetailLineNotesFormColumn(t, { controlSize: 'small' }),
                   {
                     title: t('common.actions'),
                     width: 60,

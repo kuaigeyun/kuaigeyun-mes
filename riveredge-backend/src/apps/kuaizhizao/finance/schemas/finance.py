@@ -15,6 +15,7 @@ from core.schemas.base import BaseSchema
 from apps.kuaizhizao.finance.constants.finance_source_types import (
     PAYABLE_SOURCE_PRICE_SETTLEMENT,
     PAYABLE_SOURCE_PURCHASE_INVOICE_DISCOUNT,
+    PAYABLE_SOURCE_PURCHASE_INVOICE_PRICE_ADJUST,
     PAYABLE_SOURCE_PURCHASE_RETURN,
     is_payable_red_total_source,
     payable_total_must_be_negative,
@@ -63,7 +64,11 @@ class PayableBase(BaseSchema):
                 if src == PAYABLE_SOURCE_PURCHASE_RETURN:
                     raise ValueError("采购退货红字应付金额须为负数")
                 raise ValueError("红字应付金额须为负数")
-        elif src in (PAYABLE_SOURCE_PRICE_SETTLEMENT, PAYABLE_SOURCE_PURCHASE_INVOICE_DISCOUNT):
+        elif src in (
+            PAYABLE_SOURCE_PRICE_SETTLEMENT,
+            PAYABLE_SOURCE_PURCHASE_INVOICE_DISCOUNT,
+            PAYABLE_SOURCE_PURCHASE_INVOICE_PRICE_ADJUST,
+        ):
             if amt == 0:
                 raise ValueError("应付金额不能为 0")
         elif not is_payable_red_total_source(src) and amt <= 0:
@@ -159,6 +164,7 @@ class PurchaseInvoiceItemCreate(BaseSchema):
     source_doc_id: int = Field(...)
     source_line_id: int = Field(...)
     partner_statement_line_id: Optional[int] = Field(None)
+    invoice_number: Optional[str] = Field(None, max_length=100, description="行级发票号码")
 
 
 class PurchaseInvoiceBase(BaseSchema):
@@ -175,6 +181,14 @@ class PurchaseInvoiceBase(BaseSchema):
     supplier_name: str = Field(..., max_length=200, description="供应商名称")
     invoice_number: str = Field(..., max_length=100, description="发票号码")
     invoice_date: date = Field(..., description="发票日期")
+    settlement_closing_date: Optional[date] = Field(None, description="结账日期")
+    department_id: Optional[int] = Field(None, description="部门ID")
+    department_name: Optional[str] = Field(None, max_length=200, description="部门名称")
+    ledger_posting_mode: Optional[str] = Field(
+        None,
+        max_length=16,
+        description="立账方式 immediate 或 by_invoice",
+    )
     invoice_type: str = Field(..., max_length=20, description="发票类型")
     tax_rate: Decimal = Field(..., ge=0, le=100, description="税率（百分比，如 13 表示 13%）")
     invoice_amount: Decimal = Field(..., ge=0, description="未税金额")
@@ -254,6 +268,10 @@ class PurchaseInvoiceUpdate(BaseSchema):
 
     invoice_number: Optional[str] = Field(None, max_length=100, description="发票号码")
     invoice_date: Optional[date] = None
+    settlement_closing_date: Optional[date] = None
+    department_id: Optional[int] = None
+    department_name: Optional[str] = Field(None, max_length=200)
+    ledger_posting_mode: Optional[str] = Field(None, max_length=16)
     invoice_type: Optional[str] = Field(None, max_length=20)
     tax_rate: Optional[Decimal] = Field(None, ge=0, le=100, description="税率（百分比）")
     invoice_amount: Optional[Decimal] = Field(None, ge=0, description="未税金额")
@@ -298,6 +316,7 @@ class PurchaseInvoiceLineResponse(BaseSchema):
     source_doc_id: Optional[int] = None
     source_line_id: Optional[int] = None
     partner_statement_line_id: Optional[int] = None
+    invoice_number: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -738,6 +757,7 @@ class SalesInvoiceDetailItemCreate(BaseSchema):
     source_doc_id: int = Field(...)
     source_line_id: int = Field(...)
     partner_statement_line_id: Optional[int] = Field(None)
+    invoice_number: Optional[str] = Field(None, max_length=100, description="行级发票号码")
 
 
 class SalesInvoiceBase(BaseSchema):
@@ -753,6 +773,14 @@ class SalesInvoiceBase(BaseSchema):
     customer_name: str = Field(..., max_length=200, description="客户名称")
     invoice_number: str = Field(default="", max_length=50, description="发票号码（手工录入；草稿可为空，与库字段长度一致）")
     invoice_date: date = Field(..., description="开票日期")
+    settlement_closing_date: Optional[date] = Field(None, description="结账日期")
+    department_id: Optional[int] = Field(None, description="部门ID")
+    department_name: Optional[str] = Field(None, max_length=200, description="部门名称")
+    ledger_posting_mode: Optional[str] = Field(
+        None,
+        max_length=16,
+        description="立账方式 immediate 已立账 | by_invoice 发票立账",
+    )
     invoice_type: str = Field("增值税专用发票", max_length=50, description="发票类型")
     tax_rate: Decimal = Field(..., ge=0, le=100, description="税率（%，必填）")
     invoice_amount: Decimal = Field(..., description="不含税金额（红字发票为负）")
@@ -825,6 +853,7 @@ class SalesInvoiceLineResponse(BaseSchema):
     source_doc_id: Optional[int] = None
     source_line_id: Optional[int] = None
     partner_statement_line_id: Optional[int] = None
+    invoice_number: Optional[str] = None
 
     class Config:
         from_attributes = True

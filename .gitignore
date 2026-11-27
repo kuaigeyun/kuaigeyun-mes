@@ -132,6 +132,57 @@ riveredge-frontend/src/apps/haoligo/
 riveredge-frontend/src/apps/haolisales/
 riveredge-frontend/src/apps/funide-oa/
 
+# 快连接/快视觉：专业包真源，不得纳入主仓索引
+riveredge-backend/src/apps/kuaiconnect/
+riveredge-backend/src/apps/kuaivision/
+riveredge-frontend/src/apps/kuaiconnect/
+riveredge-frontend/src/apps/kuaivision/
+
+# 快制造 finance 内轻财务 Pro 段（总账/成本/税/固定资产）；主仓只跟踪业财宿主
+riveredge-backend/src/apps/kuaizhizao/finance/manifest.json
+riveredge-backend/src/apps/kuaizhizao/finance/orm_models_gl.py
+riveredge-backend/src/apps/kuaizhizao/finance/api/gl.py
+riveredge-backend/src/apps/kuaizhizao/finance/api/router.py
+riveredge-backend/src/apps/kuaizhizao/finance/api/tax.py
+riveredge-backend/src/apps/kuaizhizao/finance/api/fixed_assets.py
+riveredge-backend/src/apps/kuaizhizao/finance/api/management_report.py
+riveredge-backend/src/apps/kuaizhizao/finance/api/cost/
+riveredge-backend/src/apps/kuaizhizao/finance/services/gl/
+riveredge-backend/src/apps/kuaizhizao/finance/services/tax/
+riveredge-backend/src/apps/kuaizhizao/finance/services/fa_asset_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/fa_category_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/fa_change_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/fa_core.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/fa_depreciation_methods.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/fa_depreciation_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/fa_asset_import_template.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/posting_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/voucher_code_utils.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/voucher_export_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/voucher_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/voucher_template_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/period_close_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/management_report_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/cost_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/standard_cost_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/cost_list_core.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/account_balance.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/accounting_period.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/chart_of_account.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/cost_rule.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/fixed_asset.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/gl_accrual_item.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/gl_book_settings.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/gl_cash_flow_item.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/gl_cheque.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/gl_project.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/gl_transfer_template.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/standard_cost.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/tax_period_record.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/voucher.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/voucher_line.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/voucher_summary.py
+
 # 本地构建发布脚本（各人自选保留，不提交）
 build-web.sh
 Build.web.sh
@@ -164,6 +215,7 @@ riveredge-backend/scripts/*
 !riveredge-backend/scripts/scan_finance_host_orm_imports.py
 !riveredge-backend/scripts/scan_finance_management_orm_registry.py
 !riveredge-backend/scripts/scan_tracked_gitignore_drift.py
+!riveredge-backend/scripts/scan_finance_host_pro_tracked.py
 !riveredge-backend/scripts/tenant_kingdee_strong_consistency.py
 !riveredge-backend/scripts/lzh_reconcile_report.py
 

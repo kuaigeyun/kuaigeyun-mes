@@ -36,8 +36,9 @@ def partner_resolve_exclusive_from_order_line(
 ) -> Decimal:
     """历史成交价 → 取价 API 未税出口。
 
-    采购/销售订单行 unit_price 契约为未税落库；含税录入价在 display_unit_price（采购单）。
-    禁止对 unit_price 再按 price_type 剥税（否则含税单会二次除税，表单乘回后不是原含税单价）。
+    采购订单行 unit_price 为未税落库，含税录入价在 display_unit_price。
+    销售订单含税价类下行 unit_price 为含税录入（见 PartnerMaterialPriceTrendService 销售分支）。
+    禁止对采购 unit_price 再按 price_type 剥税（否则含税单会二次除税）。
     """
     stored = Decimal(str(unit_price or 0))
     if stored <= 0:

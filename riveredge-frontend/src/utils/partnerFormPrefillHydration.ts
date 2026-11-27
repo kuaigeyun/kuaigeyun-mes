@@ -4,7 +4,11 @@
 import type { ProFormInstance } from '@ant-design/pro-components';
 import { useEffect, useRef } from 'react';
 import { applyCustomerFormFields } from '../apps/kuaizhizao/pages/sales-management/shared/applyCustomerFormFields';
-import { applySupplierFormFields } from '../apps/kuaizhizao/pages/purchase-management/shared/applySupplierFormFields';
+import {
+  applySupplierFormFields,
+  applySupplierFormFieldsWhenSelected,
+} from '../apps/kuaizhizao/pages/purchase-management/shared/applySupplierFormFields';
+import { supplierHasContactRows } from '../apps/kuaizhizao/pages/purchase-management/shared/partnerSupplierFormSnapshot';
 import { mapPartnerReferenceDisplayItem, resolveReferenceDisplay } from './referenceDisplay';
 
 type FormRef = React.RefObject<ProFormInstance | undefined | null>;
@@ -40,7 +44,7 @@ export function useHydrateSupplierOnCreatePrefill(options: {
     const fromList = options.supplierList.find(
       (x) => Number(x.id ?? x.supplier_id) === sid,
     );
-    if (fromList) {
+    if (fromList && supplierHasContactRows(fromList)) {
       applySupplierFormFields(options.formRef, fromList, {
         users: options.users,
         supplierList: options.supplierList,
@@ -52,20 +56,21 @@ export function useHydrateSupplierOnCreatePrefill(options: {
     }
 
     let cancelled = false;
-    void resolveReferenceDisplay({
-      resource: 'master-data:supply-chain:supplier',
-      recordIds: [sid],
-      hostResource: options.hostResource,
-    })
-      .then((items) => {
-        if (cancelled || !items.length) return;
-        const mapped = mapPartnerReferenceDisplayItem(items[0]);
-        applySupplierFormFields(options.formRef, mapped as Record<string, unknown>, {
-          users: options.users,
-          orgPayableDefault: options.orgPayableDefault,
-          defaultCurrency: options.defaultCurrency,
-        });
-        lastHydratedRef.current = sid;
+    void applySupplierFormFieldsWhenSelected(
+      options.formRef,
+      (fromList ?? { id: sid }) as Record<string, unknown>,
+      {
+        users: options.users,
+        supplierList: options.supplierList,
+        orgPayableDefault: options.orgPayableDefault,
+        defaultCurrency: options.defaultCurrency,
+        hostResource: options.hostResource,
+      },
+    )
+      .then(() => {
+        if (!cancelled) {
+          lastHydratedRef.current = sid;
+        }
       })
       .catch(() => {
         /* 权限或网络失败时保留组织默认，不阻塞建单 */

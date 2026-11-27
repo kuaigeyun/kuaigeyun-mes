@@ -250,25 +250,12 @@ export function resolvePurchaseOrderPaymentForReceipt(
   };
 }
 
-export function resolveDocumentLineMaterialSpec(
-  line: Record<string, unknown>,
-  material?: Material,
-): string | undefined {
-  const fromLine = String(line.material_spec ?? line.materialSpec ?? '').trim();
-  if (fromLine) return fromLine;
-  const fromMat = String(material?.specification ?? '').trim();
-  return fromMat || undefined;
-}
+import {
+  resolveDocumentLineMaterialModel,
+  resolveDocumentLineMaterialSpec,
+} from '../../../../../utils/documentLineMaterialSpecModel';
 
-export function resolveDocumentLineMaterialModel(
-  line: Record<string, unknown>,
-  material?: Material,
-): string | undefined {
-  const fromLine = String(line.material_model ?? line.materialModel ?? '').trim();
-  if (fromLine) return fromLine;
-  const fromMat = String(material?.model ?? '').trim();
-  return fromMat || undefined;
-}
+export { resolveDocumentLineMaterialModel, resolveDocumentLineMaterialSpec };
 
 export function enrichPurchaseOrderItemsMaterial(
   items: PurchaseOrderItem[],

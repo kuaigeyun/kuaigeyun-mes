@@ -95,9 +95,11 @@ async def build_sales_delivery_finance_detail_lines(
         lines.append(
             {
                 "line_no": idx,
+                "source_doc_code": str(getattr(delivery, "delivery_code", None) or ""),
                 "sales_delivery_item_id": item_id,
                 "purchase_receipt_item_id": item_id,
                 "sales_delivery_id": int(delivery_id),
+                "gross_amount": float(line_gross),
                 "material_code": str(item.material_code or ""),
                 "material_name": str(item.material_name or ""),
                 "material_spec": getattr(item, "material_spec", None),

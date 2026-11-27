@@ -18,8 +18,14 @@ const PayableListPage = lazy(() => import('./pages/finance-management/payables')
 const PayableDetailPage = lazy(() => import('./pages/finance-management/payables/detail'));
 const PurchaseInvoiceListPage = lazy(() => import('./pages/finance-management/purchase-invoices'));
 const PurchaseInvoiceDetailPage = lazy(() => import('./pages/finance-management/purchase-invoices/detail'));
+const PurchaseDetailInvoiceListPage = lazy(
+  () => import('./pages/finance-management/purchase-detail-invoices'),
+);
 const SalesInvoicesPage = lazy(() => import('./pages/finance-management/sales-invoices'));
 const SalesInvoiceDetailPage = lazy(() => import('./pages/finance-management/sales-invoices/detail'));
+const SalesDetailInvoiceListPage = lazy(
+  () => import('./pages/finance-management/sales-detail-invoices'),
+);
 const ReceiptsPage = lazy(() => import('./pages/finance-management/receipts'));
 const ReceiptRefundsPage = lazy(() => import('./pages/finance-management/receipt-refunds'));
 const PaymentsPage = lazy(() => import('./pages/finance-management/payments'));
@@ -66,7 +72,23 @@ export function FinanceManagementRoutes() {
         path="finance-management/purchase-invoices/:id"
         element={withPageSuspense(PurchaseInvoiceDetailPage)}
       />
+      <Route
+        path="finance-management/purchase-detail-invoices"
+        element={withPageSuspense(PurchaseDetailInvoiceListPage)}
+      />
+      <Route
+        path="finance-management/purchase-detail-invoices/:id"
+        element={withPageSuspense(PurchaseInvoiceDetailPage)}
+      />
       <Route path="finance-management/sales-invoices" element={withPageSuspense(SalesInvoicesPage)} />
+      <Route
+        path="finance-management/sales-detail-invoices"
+        element={withPageSuspense(SalesDetailInvoiceListPage)}
+      />
+      <Route
+        path="finance-management/sales-detail-invoices/:id"
+        element={withPageSuspense(SalesInvoiceDetailPage)}
+      />
       <Route path="finance-management/sales-invoices/:id" element={withPageSuspense(SalesInvoiceDetailPage)} />
       <Route path="finance-management/receipts" element={withPageSuspense(ReceiptsPage)} />
       <Route path="finance-management/receipt-refunds" element={withPageSuspense(ReceiptRefundsPage)} />

@@ -204,6 +204,7 @@ import { ListUniLifecycleCell } from '../../sales-management/shared/ListUniLifec
 import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 import {
   buildDocumentDetailPartnerMaterialFormColumns,
+  buildDocumentDetailLineNotesFormColumn,
   buildDocumentDetailSpecModelFormColumns,
   withMaterialLineFillMapping,
 } from '../../sales-management/shared/materialLineFormDetail';
@@ -2575,6 +2576,7 @@ const PurchaseReturnsPage: React.FC = () => {
           </AntForm.Item>
         ),
       },
+      buildDocumentDetailLineNotesFormColumn(t),
     ],
     [generatingSerialIdx, locationOptions, messageApi, selectedWarehouseId, quantityDecimals, t, trackingFlags, i18n.language],
   );

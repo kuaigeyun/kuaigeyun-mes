@@ -18,6 +18,10 @@ import {
 } from '../../utils/referenceDisplay';
 import { referenceDisplayItemsToMaterials } from '../../utils/documentFormReferenceLoad';
 import {
+  resolveDocumentLineMaterialModel,
+  resolveDocumentLineMaterialSpec,
+} from '../../utils/documentLineMaterialSpecModel';
+import {
   MATERIAL_SELECT_OPTION_ITEM_HEIGHT,
   MaterialSelectOptionContent,
   formatMaterialSelectLabel,
@@ -562,6 +566,57 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
       cancelled = true;
     };
   }, [currentValue, fallbackOption, isMultiple, hostResource]);
+
+  const lineSpecModelBackfillKeyRef = useRef<string>('');
+
+  /** 编辑回填：选料值已存在但规格/型号为空时，按行快照优先、缺项从主数据补齐 */
+  useEffect(() => {
+    if (isMultiple || !form || !fillMapping) return;
+    if (!('material_spec' in fillMapping) && !('material_model' in fillMapping)) return;
+    if (listFieldKey === undefined || listFieldKey === null || listFieldName == null) return;
+    const id = Number(currentValue);
+    if (!Number.isFinite(id) || id <= 0) return;
+
+    const selected = data.find((m) => Number((m as any).id) === id);
+    if (!selected) return;
+
+    const rowPath: NamePath = [listFieldName, listFieldKey];
+    const row = form.getFieldValue(rowPath) as Record<string, unknown> | undefined;
+    const spec = String(row?.material_spec ?? '').trim();
+    const model = String(row?.material_model ?? '').trim();
+    if (spec && model) return;
+
+    const dedupeKey = `${String(listFieldName)}:${String(listFieldKey)}:${id}:${spec}:${model}`;
+    if (lineSpecModelBackfillKeyRef.current === dedupeKey) return;
+    lineSpecModelBackfillKeyRef.current = dedupeKey;
+
+    void (async () => {
+      let material = selected;
+      const specOnMat = String(material.specification ?? '').trim();
+      const modelOnMat = String(material.model ?? '').trim();
+      if ((!specOnMat && !spec) || (!modelOnMat && !model)) {
+        const enriched = await resolveSelectedMaterial(id, undefined, data);
+        if (enriched) material = enriched;
+      }
+      const lineRec = (form.getFieldValue(rowPath) ?? {}) as Record<string, unknown>;
+      const nextSpec = resolveDocumentLineMaterialSpec(lineRec, material);
+      const nextModel = resolveDocumentLineMaterialModel(lineRec, material);
+      if (nextSpec && !spec) {
+        form.setFieldValue([...rowPath, 'material_spec'], nextSpec);
+      }
+      if (nextModel && !model) {
+        form.setFieldValue([...rowPath, 'material_model'], nextModel);
+      }
+    })();
+  }, [
+    currentValue,
+    data,
+    fillMapping,
+    form,
+    isMultiple,
+    listFieldKey,
+    listFieldName,
+  ]);
 
   const resolveSelectedMaterial = async (
     val: number,

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Button, Popconfirm, Tooltip } from 'antd'
+import { Button, Dropdown, Popconfirm, Tooltip } from 'antd'
 import { ActionConfirmPopconfirm } from '../action-confirm'
 
 function isActionConfirmPopconfirmType(type: unknown): boolean {
@@ -430,15 +430,13 @@ export function normalizeActionTree(node: React.ReactNode, ctx: NormalizeActionC
         disabled: true,
       })
     }
-    const nextChildren =
-      childrenArr.length > 1 ? [nextTrigger, ...childrenArr.slice(1)] : nextTrigger
-
     return React.cloneElement(node as React.ReactElement<any>, {
       menu: {
         ...node.props.menu,
         items: nextItems,
       },
-      children: nextChildren,
+      // antd Dropdown 仅接受单子元素触发器，多 child 会触发 React.Children.only
+      children: nextTrigger,
     })
   }
 
@@ -464,7 +462,26 @@ export function normalizeActionTree(node: React.ReactNode, ctx: NormalizeActionC
       return node
     }
     const childCount = React.Children.count(stableArray)
-    const nextChildren = childCount <= 1 ? stableArray[0] ?? stableArray : stableArray
+    const needsSingleChild =
+      elementType === Popconfirm ||
+      elementType === Tooltip ||
+      isActionConfirmPopconfirmType(elementType) ||
+      elementType === Dropdown
+    let nextChildren: React.ReactNode
+    if (childCount <= 1) {
+      nextChildren = stableArray[0]
+    } else if (needsSingleChild) {
+      nextChildren = (
+        <span
+          className="uni-action-single-child-host"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+        >
+          {stableArray}
+        </span>
+      )
+    } else {
+      nextChildren = stableArray
+    }
     return React.cloneElement(node as React.ReactElement<any>, {
       children: nextChildren,
     })

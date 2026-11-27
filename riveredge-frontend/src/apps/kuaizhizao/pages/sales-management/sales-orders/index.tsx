@@ -390,6 +390,7 @@ import {
   loadMaterialFormReferenceList,
   resolveMaterialFormReference,
 } from '../../../../../utils/documentFormReferenceLoad';
+import { applyDocumentLineMaterialSpecModelToRow } from '../../../../../utils/documentLineMaterialSpecModel';
 import {
   findMaterialByImportCode,
   normalizeImportMaterialCode,
@@ -1592,10 +1593,14 @@ const SalesOrdersPage: React.FC = () => {
           })(),
           attachments: mapAttachmentsToUploadList((item as any).attachments),
         };
+        const withSpecModel = applyDocumentLineMaterialSpecModelToRow(
+          base as Record<string, unknown>,
+          matched as Material | null,
+        );
         // 已落库单价为真源：禁止换客户/改日期/改数量异步取价剥税乘回冲成 799.999998
         return unitPrice != null && Number.isFinite(unitPrice) && unitPrice > 0
-          ? markDocumentLineUnitPriceLocked(base)
-          : base;
+          ? markDocumentLineUnitPriceLocked(withSpecModel)
+          : withSpecModel;
       });
       const customerId = data.customer_id ?? customers.find(c => c.name === data.customer_name)?.id;
       const salesmanId = data.salesman_id;

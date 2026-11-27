@@ -18,6 +18,43 @@ from apps.kuaizhizao.constants.price_type import DEFAULT_SALES_PRICE_TYPE, norma
 from infra.exceptions.exceptions import BusinessLogicError, NotFoundError
 
 
+async def resolve_sales_invoice_pull_ledger_posting_mode(
+    tenant_id: int,
+    *,
+    partner_statement_ids: Optional[Sequence[int]] = None,
+    sales_delivery: Any = None,
+    sales_order: Any = None,
+    receivable: Any = None,
+) -> str:
+    """拉单预览立账方式：对账单优先，否则按源单收入确认策略映射。"""
+    from apps.kuaizhizao.finance.models.partner_statement import PartnerStatement
+    from apps.kuaizhizao.services.document_recognition import (
+        ledger_posting_mode_from_revenue_recognition,
+        revenue_recognition_from_doc,
+    )
+
+    if partner_statement_ids:
+        sid = int(partner_statement_ids[0])
+        if sid > 0:
+            stmt = await PartnerStatement.get_or_none(
+                tenant_id=tenant_id, id=sid, deleted_at__isnull=True
+            )
+            if stmt is not None:
+                mode = str(getattr(stmt, "ledger_posting_mode", "") or "").strip()
+                return "by_invoice" if mode == "by_invoice" else "immediate"
+    if sales_delivery is not None:
+        return ledger_posting_mode_from_revenue_recognition(
+            revenue_recognition_from_doc(sales_delivery)
+        )
+    if sales_order is not None:
+        return ledger_posting_mode_from_revenue_recognition(
+            revenue_recognition_from_doc(sales_order)
+        )
+    if receivable is not None:
+        return "immediate"
+    return "immediate"
+
+
 class SalesInvoiceService(AppBaseService[Invoice]):
     """销售发票（销项）加载门控服务"""
 
@@ -519,7 +556,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             int(order_id),
             header_pushed=pushed_total,
         )
-        return {
+        preview = {
             "target_type": "sales_invoice",
             "source_type": "sales_order",
             "source_id": order_id,
@@ -540,6 +577,11 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             "sales_order_code": code,
             "price_type": normalize_price_type(getattr(order, "price_type", None)),
         }
+        preview["ledger_posting_mode"] = await resolve_sales_invoice_pull_ledger_posting_mode(
+            tenant_id,
+            sales_order=order,
+        )
+        return preview
 
     async def preview_pull_from_sales_delivery(
         self,
@@ -753,6 +795,21 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             "max_push_total": float(max_push_total),
         }
         if partner_statement_ids:
+            preview["ledger_posting_mode"] = await resolve_sales_invoice_pull_ledger_posting_mode(
+                tenant_id,
+                partner_statement_ids=partner_statement_ids,
+            )
+        else:
+            from apps.kuaizhizao.models.sales_delivery import SalesDelivery
+
+            first_delivery = await SalesDelivery.get_or_none(
+                tenant_id=tenant_id, id=int(ids[0]), deleted_at__isnull=True
+            )
+            preview["ledger_posting_mode"] = await resolve_sales_invoice_pull_ledger_posting_mode(
+                tenant_id,
+                sales_delivery=first_delivery,
+            )
+        if partner_statement_ids:
             from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
                 apply_invoice_budget_to_pull_preview,
                 resolve_budget_for_statements,
@@ -779,6 +836,11 @@ class SalesInvoiceService(AppBaseService[Invoice]):
 
         await maybe_attach_partner_statement_line_ids(
             tenant_id, partner_statement_ids, preview
+        )
+        preview["ledger_posting_mode"] = await resolve_sales_invoice_pull_ledger_posting_mode(
+            tenant_id,
+            partner_statement_ids=partner_statement_ids,
+            sales_delivery=delivery,
         )
         return preview
 
@@ -812,7 +874,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
         _delivery_id, detail_lines = await build_invoice_detail_lines_from_receivable(
             tenant_id, int(receivable_id)
         )
-        return {
+        preview = {
             "target_type": "sales_invoice",
             "source_type": "receivable",
             "source_id": receivable_id,
@@ -840,6 +902,11 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                 Decimal(str(getattr(receivable, "remaining_amount", 0) or 0))
             ),
         }
+        preview["ledger_posting_mode"] = await resolve_sales_invoice_pull_ledger_posting_mode(
+            tenant_id,
+            receivable=receivable,
+        )
+        return preview
 
     async def list_sales_order_pull_candidates(
         self,
@@ -1180,6 +1247,82 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             )
         return {"data": rows, "total": total, "success": True}
 
+    async def preview_pull(
+        self,
+        tenant_id: int,
+        *,
+        source_type: str,
+        source_ids: Sequence[int],
+        partner_statement_ids: Optional[Sequence[int]] = None,
+    ) -> Dict[str, Any]:
+        """销售发票取单预览唯一分发（汇总/明细开票共用）。"""
+        st = str(source_type or "").strip()
+        ids = [int(x) for x in source_ids if int(x) > 0]
+        if not ids:
+            raise BusinessLogicError("须指定源单")
+        if st == "sales_order":
+            if len(ids) > 1:
+                raise BusinessLogicError("销售订单仅支持单张加载开票")
+            preview = await self.preview_pull_from_sales_order(tenant_id, ids[0])
+        elif st == "sales_delivery":
+            preview = (
+                await self.preview_pull_from_sales_deliveries(
+                    tenant_id,
+                    ids,
+                    partner_statement_ids=partner_statement_ids,
+                )
+                if len(ids) > 1
+                else await self.preview_pull_from_sales_delivery(
+                    tenant_id,
+                    ids[0],
+                    partner_statement_ids=partner_statement_ids,
+                )
+            )
+        elif st == "receivable":
+            if len(ids) > 1:
+                fragments = []
+                for rid in ids:
+                    fragments.append(await self.preview_pull_from_receivable(tenant_id, int(rid)))
+                customer_keys = {
+                    str(f.get("customer_id") or f.get("customer_name") or "").strip()
+                    for f in fragments
+                }
+                customer_keys.discard("")
+                if len(customer_keys) > 1:
+                    raise BusinessLogicError("所选应收须为同一客户")
+                blocking = next((f for f in fragments if f.get("has_blocking_issues")), None)
+                if blocking:
+                    return blocking
+                merged_items = [item for f in fragments for item in (f.get("items") or [])]
+                merged_detail = [row for f in fragments for row in (f.get("detail_lines") or [])]
+                max_push = sum(
+                    float(
+                        f.get("max_push_total")
+                        or sum(float(row.get("max_push_quantity") or 0) for row in (f.get("items") or []))
+                    )
+                    for f in fragments
+                )
+                first = fragments[0]
+                preview = {
+                    **first,
+                    "source_id": int(ids[0]),
+                    "source_ids": list(ids),
+                    "source_code": "、".join(str(f.get("source_code") or "") for f in fragments if f.get("source_code")),
+                    "items": merged_items,
+                    "detail_lines": merged_detail,
+                    "max_push_total": max_push,
+                    "summary": (
+                        f"将从 {len(ids)} 张来源单据创建销售发票（可开票合计 ¥{max_push:,.2f}）"
+                        if len(ids) > 1
+                        else first.get("summary")
+                    ),
+                }
+            else:
+                preview = await self.preview_pull_from_receivable(tenant_id, ids[0])
+        else:
+            raise BusinessLogicError(f"不支持的加载源单类型: {st}")
+        return preview
+
     async def assert_pull_create_allowed(
         self,
         tenant_id: int,
@@ -1188,19 +1331,14 @@ class SalesInvoiceService(AppBaseService[Invoice]):
         source_id: int,
         total_amount: Decimal,
         partner_statement_ids: Optional[Sequence[int]] = None,
+        source_ids: Optional[Sequence[int]] = None,
     ) -> Dict[str, Any]:
-        if source_type == "sales_order":
-            preview = await self.preview_pull_from_sales_order(tenant_id, source_id)
-        elif source_type == "sales_delivery":
-            preview = await self.preview_pull_from_sales_delivery(
-                tenant_id,
-                source_id,
-                partner_statement_ids=partner_statement_ids,
-            )
-        elif source_type == "receivable":
-            preview = await self.preview_pull_from_receivable(tenant_id, source_id)
-        else:
-            raise BusinessLogicError(f"不支持的加载源单类型: {source_type}")
+        preview = await self.preview_pull(
+            tenant_id,
+            source_type=source_type,
+            source_ids=source_ids if source_ids else [source_id],
+            partner_statement_ids=partner_statement_ids,
+        )
         if preview.get("has_blocking_issues"):
             reason = preview.get("blocking_reason") or "当前不可加载销售发票"
             raise BusinessLogicError(reason)

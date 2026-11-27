@@ -1,5 +1,16 @@
+/** 取单明细表 rowKey（与 Table selectedRowKeys 须同为 string） */
+export function pullReceiptDetailLineRowKey(row: PullReceiptFinanceDetailLine): string {
+  return String(row.purchase_receipt_item_id);
+}
+
+export function pullReceiptSelectedIdsAsRowKeys(ids: number[]): string[] {
+  return ids.map((id) => String(id));
+}
+
 export type PullReceiptFinanceDetailLine = {
   line_no: number;
+  source_doc_code?: string;
+  gross_amount?: number;
   purchase_receipt_item_id: number;
   purchase_receipt_id?: number;
   material_code: string;
@@ -9,17 +20,112 @@ export type PullReceiptFinanceDetailLine = {
   quantity: number;
   unit_price: number;
   amount: number;
+  gross_amount?: number;
+  source_unit_price_incl?: number;
   tax_rate?: number;
   tax_amount?: number;
   occupied_amount: number;
   max_push_amount: number;
   max_push_quantity: number;
+  warehouse_name?: string;
+  location_code?: string;
+  batch_number?: string;
   partner_statement_line_id?: number | null;
   outsource_order_receipt_id?: number;
   sales_delivery_id?: number;
   sales_order_id?: number;
   sales_order_item_id?: number;
 };
+
+export function seedPullReceiptLineInvoiceNumbers(
+  selectedIds: number[],
+  headerInvoiceNumber: string,
+  prev: Record<number, string>,
+): Record<number, string> {
+  const header = String(headerInvoiceNumber ?? '').trim();
+  if (!header) {
+    return prev;
+  }
+  const next = { ...prev };
+  for (const id of selectedIds) {
+    const cur = String(next[id] ?? '').trim();
+    if (!cur) {
+      next[id] = header;
+    }
+  }
+  return next;
+}
+
+export function applyHeaderInvoiceNumberToPullLines(
+  selectedIds: number[],
+  headerInvoiceNumber: string,
+  prev: Record<number, string>,
+  previousHeader: string,
+): Record<number, string> {
+  const header = String(headerInvoiceNumber ?? '').trim();
+  const prevHeader = String(previousHeader ?? '').trim();
+  const next = { ...prev };
+  for (const id of selectedIds) {
+    const cur = String(next[id] ?? '').trim();
+    if (!cur || (prevHeader && cur === prevHeader)) {
+      if (header) {
+        next[id] = header;
+      } else if (!cur) {
+        delete next[id];
+      }
+    }
+  }
+  return next;
+}
+
+export function deriveInvoiceQtyFromLineAmount(
+  line: PullReceiptFinanceDetailLine,
+  incl: number,
+): number {
+  const cap = Number(line.max_push_amount ?? 0);
+  const maxQty = Number(line.max_push_quantity ?? line.quantity ?? 0);
+  if (!(incl > 0)) {
+    return 0;
+  }
+  if (cap > 0.0009 && maxQty > 0) {
+    return Math.round((maxQty * (incl / cap)) * 10000) / 10000;
+  }
+  return maxQty > 0 ? maxQty : Number(line.quantity ?? 0);
+}
+
+export function deriveLineInclFromInvoiceQty(
+  line: PullReceiptFinanceDetailLine,
+  qty: number,
+): number {
+  const cap = Number(line.max_push_amount ?? 0);
+  const maxQty = Number(line.max_push_quantity ?? line.quantity ?? 0);
+  const q = Number(qty) || 0;
+  if (!(q > 0) || !(cap > 0)) {
+    return 0;
+  }
+  if (maxQty > 0) {
+    return Math.round((cap * (q / maxQty)) * 100) / 100;
+  }
+  return cap;
+}
+
+export function syncPullReceiptLineQuantitiesFromAmounts(
+  selectedItemIds: number[],
+  amounts: Record<number, number>,
+  detailLines: PullReceiptFinanceDetailLine[],
+): Record<number, number> {
+  const byId = new Map(detailLines.map((row) => [row.purchase_receipt_item_id, row]));
+  const out: Record<number, number> = {};
+  for (const id of selectedItemIds) {
+    const line = byId.get(id);
+    if (!line) continue;
+    const incl = Number(amounts[id] ?? 0);
+    if (incl > 0) {
+      out[id] = deriveInvoiceQtyFromLineAmount(line, incl);
+    }
+  }
+  return out;
+}
 
 export type PurchaseInvoiceDetailItemPayload = {
   item_name: string;
@@ -34,6 +140,7 @@ export type PurchaseInvoiceDetailItemPayload = {
   source_doc_id: number;
   source_line_id: number;
   partner_statement_line_id?: number | null;
+  invoice_number?: string;
 };
 
 export function buildPurchaseDetailItemsFromPullLines(
@@ -43,6 +150,9 @@ export function buildPurchaseDetailItemsFromPullLines(
   taxRatePercent: number,
   fallbackSourceType: string,
   fallbackSourceDocId: number,
+  lineQuantities?: Record<number, number>,
+  lineInvoiceNumbers?: Record<number, string>,
+  headerInvoiceNumber?: string,
 ): PurchaseInvoiceDetailItemPayload[] {
   const rateDec = taxRatePercent / 100;
   const detailById = new Map(detailLines.map((row) => [row.purchase_receipt_item_id, row]));
@@ -54,12 +164,13 @@ export function buildPurchaseDetailItemsFromPullLines(
     if (!(incl > 0)) continue;
     const excl = Math.round((incl / (1 + rateDec)) * 100) / 100;
     const tax = Math.round((incl - excl) * 100) / 100;
-    const cap = Number(line.max_push_amount ?? 0);
-    const maxQty = Number(line.max_push_quantity ?? line.quantity ?? 0);
+    const explicitQty = lineQuantities?.[itemId];
     const qty =
-      cap > 0.0009 && maxQty > 0
-        ? Math.round((maxQty * (incl / cap)) * 10000) / 10000
-        : line.quantity;
+      explicitQty != null && Number(explicitQty) > 0
+        ? Math.round(Number(explicitQty) * 10000) / 10000
+        : deriveInvoiceQtyFromLineAmount(line, incl);
+    const unitExcl =
+      qty > 0 ? Math.round((excl / qty) * 10000) / 10000 : Number(line.unit_price ?? 0);
     const salesDeliveryId = line.sales_delivery_id;
     const salesOrderId = line.sales_order_id;
     const outsourceReceiptId = line.outsource_order_receipt_id;
@@ -79,12 +190,15 @@ export function buildPurchaseDetailItemsFromPullLines(
       ?? line.purchase_receipt_id
       ?? fallbackSourceDocId;
     const stmtLineId = line.partner_statement_line_id;
+    const lineInvoiceNumber = String(
+      lineInvoiceNumbers?.[itemId] ?? headerInvoiceNumber ?? '',
+    ).trim();
     items.push({
       item_name: line.material_name,
       spec_model: line.material_spec,
       unit: line.unit,
       quantity: qty,
-      unit_price: line.unit_price,
+      unit_price: unitExcl,
       amount: excl,
       tax_rate: rateDec,
       tax_amount: tax,
@@ -92,6 +206,7 @@ export function buildPurchaseDetailItemsFromPullLines(
       source_doc_id: docId,
       source_line_id: itemId,
       ...(stmtLineId && stmtLineId > 0 ? { partner_statement_line_id: stmtLineId } : {}),
+      ...(lineInvoiceNumber ? { invoice_number: lineInvoiceNumber } : {}),
     });
   }
   return items;
@@ -100,14 +215,17 @@ export function buildPurchaseDetailItemsFromPullLines(
 export function initPullReceiptLineSelection(lines: PullReceiptFinanceDetailLine[]) {
   const selectedItemIds: number[] = [];
   const amounts: Record<number, number> = {};
+  const quantities: Record<number, number> = {};
   for (const row of lines) {
     const cap = Number(row.max_push_amount ?? 0);
+    const id = row.purchase_receipt_item_id;
     if (cap > 0) {
-      selectedItemIds.push(row.purchase_receipt_item_id);
-      amounts[row.purchase_receipt_item_id] = cap;
+      selectedItemIds.push(id);
+      amounts[id] = cap;
+      quantities[id] = deriveInvoiceQtyFromLineAmount(row, cap);
     }
   }
-  return { selectedItemIds, amounts };
+  return { selectedItemIds, amounts, quantities };
 }
 
 export function sumPullReceiptLineAmounts(
