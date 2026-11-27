@@ -80,12 +80,11 @@ async def record_detail_purchase_invoice_occupancy(
     *,
     created_by: int | None = None,
 ) -> None:
-    items = await PurchaseInvoiceItem.filter(
+    rows = await PurchaseInvoiceItem.filter(
         tenant_id=tenant_id,
         purchase_invoice_id=int(invoice_id),
         deleted_at__isnull=True,
-    ).order_by("id")
-    rows = await items.all()
+    ).order_by("id").all()
     if not rows:
         return
     by_receipt: DefaultDict[int, List[Tuple[int, Decimal]]] = defaultdict(list)

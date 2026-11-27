@@ -5434,6 +5434,10 @@ export default {
     'NAS 文件迁移分批优化避免网关超时',
   'pages.dashboard.updateLog.entries.nas-storage-migrate-batch-timeout-r01.description':
     '迁移到 NAS WebDAV 时单批改为少量文件并分页处理剩余图片档位；网关为 storage-migrate 放宽读超时，前端循环带更长超时，减少约 25 秒中断。',
+  'pages.dashboard.updateLog.entries.finance-detail-purchase-invoice-occupancy-query-r01.title':
+    '修复明细采购发票保存查询报错',
+  'pages.dashboard.updateLog.entries.finance-detail-purchase-invoice-occupancy-query-r01.description':
+    '明细采购发票创建后写入行占用时 Tortoise 查询链写错导致 list 无 all；改为 filter.order_by.all 单链。须重启后端后生效。',
   'pages.dashboard.updateLog.entries.finance-invoice-settlement-page-mask-r01.title':
     '购销发票粒度不符整页遮罩引导',
   'pages.dashboard.updateLog.entries.finance-invoice-settlement-page-mask-r01.description':

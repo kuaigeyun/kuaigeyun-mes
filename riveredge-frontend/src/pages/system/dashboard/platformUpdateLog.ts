@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'finance-detail-purchase-invoice-occupancy-query-r01',
+    date: '2026-11-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-detail-purchase-invoice-occupancy-query-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-detail-purchase-invoice-occupancy-query-r01.description',
+  },
+  {
     id: 'finance-invoice-settlement-page-mask-r01',
     date: '2026-11-27',
     type: 'improvement',

@@ -984,7 +984,7 @@ class PurchaseInvoiceService(AppBaseService[PurchaseInvoice]):
             tenant_id=tenant_id,
             purchase_invoice_id=int(invoice_id),
             deleted_at__isnull=True,
-        ).order_by("id")
+        ).order_by("id").all()
         items = [PurchaseInvoiceLineResponse.model_validate(row) for row in line_rows]
         return PurchaseInvoiceDetailResponse(**enriched.model_dump(), items=items)
 
