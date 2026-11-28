@@ -2641,6 +2641,9 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.shipment-notice-shipping-address-row-r01.title': '发货通知收货地址独立一行',
+  'pages.dashboard.updateLog.entries.shipment-notice-shipping-address-row-r01.description':
+    '新建与编辑发货通知时，收货地址单独占一整行，改为单行输入，不再与出库仓库、计划发货日期挤在同一行。',
   'pages.dashboard.updateLog.entries.sales-forecast-basic-five-cols-r01.title': '销售预测基本信息一行五列',
   'pages.dashboard.updateLog.entries.sales-forecast-basic-five-cols-r01.description':
     '新建与编辑销售预测时，预测编号、名称、周期与起止日期与订单评审、销售订单一致，排在同一行均分五列展示。',

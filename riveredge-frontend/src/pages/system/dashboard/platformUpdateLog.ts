@@ -44,6 +44,13 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'shipment-notice-shipping-address-row-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notice-shipping-address-row-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.shipment-notice-shipping-address-row-r01.description',
+  },
+  {
     id: 'sales-forecast-basic-five-cols-r01',
     date: '2026-11-28',
     type: 'improvement',

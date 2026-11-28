@@ -1996,12 +1996,14 @@ const ShipmentNoticesPage: React.FC = () => {
                 })}
               />
             </Col>
-            <Col flex="3 1 0" style={{ minWidth: 0 }}>
-              <ProFormTextArea
+          </Row>
+          <Row gutter={16} wrap={false}>
+            <Col flex="1 1 0" style={{ minWidth: 0 }}>
+              <ProFormText
                 name="shipping_address"
                 label={t('app.kuaizhizao.salesOrder.shippingAddress')}
                 placeholder={t('app.kuaizhizao.quotation.form.shippingAddressPlaceholder')}
-                fieldProps={{ rows: 2 }}
+                fieldProps={{ maxLength: 500 }}
               />
             </Col>
           </Row>
@@ -2230,12 +2232,14 @@ const ShipmentNoticesPage: React.FC = () => {
                 })}
               />
             </Col>
-            <Col flex="4 1 0" style={{ minWidth: 0 }}>
-              <ProFormTextArea
+          </Row>
+          <Row gutter={16} wrap={false}>
+            <Col flex="1 1 0" style={{ minWidth: 0 }}>
+              <ProFormText
                 name="shipping_address"
                 label={t('app.kuaizhizao.salesOrder.shippingAddress')}
                 placeholder={t('app.kuaizhizao.quotation.form.shippingAddressPlaceholder')}
-                fieldProps={{ rows: 2 }}
+                fieldProps={{ maxLength: 500 }}
               />
             </Col>
           </Row>
