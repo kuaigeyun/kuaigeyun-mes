@@ -69,6 +69,32 @@ export function buildSalesDetailInvoicePullLineColumns(
       fixed: 'left',
     },
     {
+      title: t(`${PAGE}.pull.col.materialCode`),
+      dataIndex: 'material_code',
+      width: 112,
+      ellipsis: true,
+    },
+    {
+      title: t(`${PAGE}.pull.col.materialName`),
+      dataIndex: 'material_name',
+      width: 140,
+      ellipsis: true,
+    },
+    {
+      title: t(`${PAGE}.pull.col.sourceQuantity`),
+      dataIndex: 'quantity',
+      width: 88,
+      align: 'right',
+      render: (v: number) => formatQty(v),
+    },
+    {
+      title: t(`${PAGE}.pull.col.receivableQuantity`),
+      dataIndex: 'max_push_quantity',
+      width: 88,
+      align: 'right',
+      render: (v: number) => formatQty(v),
+    },
+    {
       title: t(`${PAGE}.pull.col.lineInvoiceNumber`),
       width: 120,
       ellipsis: true,
@@ -89,39 +115,6 @@ export function buildSalesDetailInvoicePullLineColumns(
           />
         );
       },
-    },
-    {
-      title: t(`${P}.pull.col.materialCode`),
-      dataIndex: 'material_code',
-      width: 112,
-      ellipsis: true,
-    },
-    {
-      title: t(`${P}.pull.col.materialName`),
-      dataIndex: 'material_name',
-      width: 128,
-      ellipsis: true,
-    },
-    {
-      title: t(`${P}.pull.col.materialSpec`),
-      dataIndex: 'material_spec',
-      width: 96,
-      ellipsis: true,
-      render: (v: string | null | undefined) => (v ? String(v) : '—'),
-    },
-    {
-      title: t(`${PAGE}.pull.col.sourceQuantity`),
-      dataIndex: 'quantity',
-      width: 88,
-      align: 'right',
-      render: (v: number) => formatQty(v),
-    },
-    {
-      title: t(`${PAGE}.pull.col.receivableQuantity`),
-      dataIndex: 'max_push_quantity',
-      width: 88,
-      align: 'right',
-      render: (v: number) => formatQty(v),
     },
     {
       title: t(`${PAGE}.pull.col.invoiceQuantity`),
@@ -160,10 +153,20 @@ export function buildSalesDetailInvoicePullLineColumns(
     },
     {
       title: t(`${PAGE}.pull.col.sourceUnitPrice`),
-      dataIndex: 'unit_price',
+      dataIndex: 'source_unit_price_incl',
       width: 96,
       align: 'right',
-      render: (v: number) => formatMoney(v),
+      render: (_: unknown, row: PullReceiptFinanceDetailLine) => {
+        const qty = Number(row.quantity ?? 0);
+        const gross = Number(row.gross_amount ?? 0);
+        if (row.source_unit_price_incl != null && Number(row.source_unit_price_incl) > 0) {
+          return formatMoney(Number(row.source_unit_price_incl));
+        }
+        if (qty > 0 && gross > 0) {
+          return formatMoney(gross / qty);
+        }
+        return formatMoney(Number(row.unit_price ?? 0));
+      },
     },
     {
       title: t(`${PAGE}.pull.col.invoiceUnitPrice`),
@@ -224,7 +227,7 @@ export function buildSalesDetailInvoicePullLineColumns(
       render: (v: number) => formatMoney(v),
     },
     {
-      title: t(`${P}.pull.col.occupiedAmount`),
+      title: t(`${PAGE}.pull.col.occupiedAmount`),
       dataIndex: 'occupied_amount',
       width: 96,
       align: 'right',
@@ -254,6 +257,14 @@ export function buildSalesDetailInvoicePullLineColumns(
       dataIndex: 'batch_number',
       width: 96,
       ellipsis: true,
+    },
+    {
+      title: t(`${PAGE}.pull.col.secondarySourceQuantity`),
+      dataIndex: 'secondary_source_quantity',
+      width: 96,
+      align: 'right',
+      render: (v: number | null | undefined) =>
+        v != null && Number(v) > 0 ? formatQty(Number(v)) : '—',
     },
   ];
 }

@@ -13,6 +13,7 @@ from apps.kuaizhizao.finance.config.finance_settlement_contract import (
 )
 from apps.kuaizhizao.finance.models.partner_statement import PartnerStatement
 from apps.kuaizhizao.finance.models.partner_statement_line import PartnerStatementLine
+from apps.kuaizhizao.services.finance_settlement_source_query import active_stored_amount
 
 if TYPE_CHECKING:
     from apps.kuaizhizao.finance.services.partner_statement_service import PartnerStatementService
@@ -23,6 +24,30 @@ _QTY = Decimal("0.0001")
 
 def _q_money(value: Any) -> Decimal:
     return Decimal(str(value or 0)).quantize(_MONEY, rounding=ROUND_HALF_UP)
+
+
+def _material_line_basis_amount(
+    item: Dict[str, Any],
+    amount_basis: str,
+) -> tuple[Decimal, Dict[str, float]]:
+    """物料行金额与单据头同一口径：有未税和价税就取已保存字段，否则用该行唯一金额。"""
+    if item.get("amount_excluding_tax") is None or item.get("amount_including_tax") is None:
+        return _q_money(item.get("amount") or 0), {}
+    excl = _q_money(item.get("amount_excluding_tax"))
+    incl = _q_money(item.get("amount_including_tax"))
+    tax = _q_money(item.get("tax_amount") or 0)
+    active = active_stored_amount(
+        excl,
+        incl,
+        tax_inclusive=amount_basis != "tax_exclusive",
+    )
+    if incl <= 0:
+        incl = excl
+    return active, {
+        "amount_excluding_tax": float(excl),
+        "tax_amount": float(tax),
+        "amount_including_tax": float(incl),
+    }
 
 
 def _normalize_source_doc_type(doc_type: Any) -> str:
@@ -42,6 +67,7 @@ class PartnerStatementLineService:
         tenant_id: int,
         preview_lines: List[Dict[str, Any]],
         statement_svc: "PartnerStatementService",
+        amount_basis: str = "tax_inclusive",
     ) -> List[Dict[str, Any]]:
         """将预览单据行展开为物料行；财务类单据保持单行。"""
         out: List[Dict[str, Any]] = []
@@ -94,37 +120,24 @@ class PartnerStatementLineService:
                 out.append(row)
                 continue
 
-            stmt_total = _q_money(ln.get("statement_amount") or ln.get("doc_amount") or 0)
-            doc_total = _q_money(ln.get("doc_amount") or stmt_total)
-            prior_total = _q_money(ln.get("prior_stated_amount") or 0)
-            weights = [_q_money(it.get("amount") or 0) for it in items]
-            weight_sum = sum(weights, Decimal("0"))
-            if weight_sum <= 0:
-                weight_sum = Decimal(len(items))
-
-            allocated_stmt = Decimal("0")
-            allocated_doc = Decimal("0")
-            allocated_prior = Decimal("0")
             norm_type = _normalize_source_doc_type(doc_type)
+            is_credit = _q_money(ln.get("credit") or 0) > _q_money(ln.get("debit") or 0)
+            header_only = {
+                "statement_amount",
+                "doc_amount",
+                "prior_stated_amount",
+                "remaining_amount",
+                "amount_excluding_tax",
+                "tax_amount",
+                "amount_including_tax",
+                "debit",
+                "credit",
+            }
 
             for idx, it in enumerate(items):
-                w = weights[idx] if weights[idx] > 0 else _MONEY
-                if idx == len(items) - 1:
-                    part_stmt = _q_money(stmt_total - allocated_stmt)
-                    part_doc = _q_money(doc_total - allocated_doc)
-                    part_prior = _q_money(prior_total - allocated_prior)
-                else:
-                    ratio = w / weight_sum
-                    part_stmt = _q_money(stmt_total * ratio)
-                    part_doc = _q_money(doc_total * ratio)
-                    part_prior = _q_money(prior_total * ratio)
-                    allocated_stmt += part_stmt
-                    allocated_doc += part_doc
-                    allocated_prior += part_prior
-
-                remaining = _q_money(part_doc - part_prior)
+                line_amount, tax_parts = _material_line_basis_amount(it, amount_basis)
                 row = {
-                    **{k: v for k, v in ln.items() if k not in ("statement_amount", "doc_amount", "prior_stated_amount", "remaining_amount")},
+                    **{k: v for k, v in ln.items() if k not in header_only},
                     "line_kind": PARTNER_STATEMENT_LINE_KIND_MATERIAL,
                     "source_doc_type": norm_type,
                     "source_doc_id": int(doc_id),
@@ -134,15 +147,16 @@ class PartnerStatementLineService:
                     "material_spec": it.get("material_spec"),
                     "unit": it.get("unit"),
                     "quantity": it.get("quantity"),
-                    "doc_amount": float(part_doc),
-                    "prior_stated_amount": float(part_prior),
-                    "statement_amount": float(part_stmt),
-                    "remaining_amount": float(remaining),
-                    "debit": ln.get("debit", 0) if part_stmt > 0 else 0,
-                    "credit": ln.get("credit", 0) if part_stmt > 0 else 0,
+                    "doc_amount": float(line_amount),
+                    "prior_stated_amount": 0.0,
+                    "statement_amount": float(line_amount),
+                    "remaining_amount": float(line_amount),
+                    "debit": 0.0 if is_credit else float(line_amount),
+                    "credit": float(line_amount) if is_credit else 0.0,
                     "doc_type_label": doc_type,
+                    **tax_parts,
                 }
-                row["invoiceable_amount"] = float(part_stmt)
+                row["invoiceable_amount"] = float(line_amount)
                 out.append(row)
         return out
 
@@ -201,6 +215,7 @@ class PartnerStatementLineService:
                 credit=_q_money(ln.get("credit")),
                 doc_type_label=str(ln.get("doc_type") or ln.get("doc_type_label") or ""),
                 is_read_only=is_read_only,
+                reconciliation_complete=bool(ln.get("reconciliation_complete")),
                 sort_index=sort_index,
                 line_snapshot=ln,
             )
@@ -236,5 +251,6 @@ class PartnerStatementLineService:
                 "credit": float(r.credit),
                 "doc_type": r.doc_type_label,
                 "is_read_only": r.is_read_only,
+                "reconciliation_complete": bool(r.reconciliation_complete),
             })
         return out

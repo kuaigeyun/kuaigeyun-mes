@@ -10,6 +10,7 @@ import {
   partnerStatementService,
   type PartnerStatementLine,
 } from '../services/finance/partnerStatement';
+import { isPartnerStatementMaterialTableLine } from '../utils/partnerStatementAmountUtils';
 import { App } from 'antd';
 
 const PS = 'app.kuaicaiwu.partnerStatement';
@@ -227,6 +228,7 @@ export function partnerStatementExpandableProps(
 ) {
   return {
     rowExpandable: (record: PartnerStatementLine) =>
+      !isPartnerStatementMaterialTableLine(record) &&
       Boolean(record.inbound_detail_doc_type && record.inbound_detail_doc_id),
     onExpand: (expanded: boolean, record: PartnerStatementLine) => {
       if (expanded) void loadLineDetail(record);

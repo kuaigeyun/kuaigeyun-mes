@@ -46,6 +46,7 @@ export function shouldUseUniTableNaturalHeight(input: UniTableScrollPolicyInput)
   if (input.requestInFlight) {
     // 满页刷新：保持 scroll.y，避免加载中塌成 natural 再撑回限高。
     // 空表/未装满：保持 natural，避免先闪出 overflow-y:scroll 空槽再关掉。
+    // tableDataLength 在 UniTable 层已与 tbody 实测行数取 min，避免 ProTable 已空表仍按满页限高裁掉分页。
     return pageSparse
   }
 

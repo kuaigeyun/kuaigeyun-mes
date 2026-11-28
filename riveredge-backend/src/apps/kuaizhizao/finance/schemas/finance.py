@@ -942,12 +942,24 @@ class PartnerStatementLineResponse(BaseSchema):
     amount_excluding_tax: Optional[float] = Field(None, description="不含税金额（单据已保存未税合计）")
     tax_amount: Optional[float] = Field(None, description="税额（单据已保存）")
     amount_including_tax: Optional[float] = Field(None, description="价税合计（单据已保存）")
+    reconciliation_complete: bool = Field(
+        False,
+        description="是否结束本行对账（未结清部分不再纳入后续对账）",
+    )
 
 
 class PartnerStatementLineAmountInput(BaseSchema):
     doc_type: str
     doc_id: int
     statement_amount: float = Field(..., gt=0, description="本次对账金额")
+    source_line_id: Optional[int] = Field(
+        None,
+        description="源单行 ID（物料明细对账时传入，与 doc_type+doc_id 联同唯一定位）",
+    )
+    reconciliation_complete: bool = Field(
+        False,
+        description="结束本行对账：未结清部分不再纳入后续对账",
+    )
 
 
 class PartnerStatementUpdateLinesRequest(BaseSchema):
@@ -958,6 +970,10 @@ class PartnerStatementUpdateHeaderRequest(BaseSchema):
     ledger_posting_mode: Optional[str] = Field(
         None, description="立账方式 immediate 或 by_invoice"
     )
+
+
+class PartnerStatementUpdateAttachmentsRequest(BaseSchema):
+    attachments: List[dict] = Field(default_factory=list, description="附件列表")
 
 
 class PartnerStatementRefreshPreviewRequest(BaseSchema):
@@ -1003,6 +1019,27 @@ class PartnerStatementSummaryResponse(BaseSchema):
     closing_balance: float
 
 
+class PartnerStatementEligiblePartnerItem(BaseSchema):
+    partner_id: int
+    partner_name: str
+    partner_code: str = ""
+    pending_line_count: int = Field(0, description="本期仍有未对账明细行数")
+    opening_balance: float = Field(0, description="期初余额（与预览同口径）")
+    debit_total: float = Field(0, description="本期借方合计")
+    credit_total: float = Field(0, description="本期贷方合计")
+    closing_balance: float = Field(0, description="期末余额（与预览同口径）")
+    pending_statement_amount: float = Field(
+        0, description="本期拟纳入对账金额合计（默认全额未对余额）"
+    )
+    existing_period_statement_code: Optional[str] = Field(
+        None, description="同月已有对账单号（提示用，不拦截）"
+    )
+
+
+class PartnerStatementEligiblePartnersResponse(BaseSchema):
+    items: List[PartnerStatementEligiblePartnerItem] = Field(default_factory=list)
+
+
 class PartnerStatementPreviewResponse(BaseSchema):
     partner_id: int
     partner_name: str
@@ -1025,6 +1062,10 @@ class PartnerStatementPreviewResponse(BaseSchema):
     )
     existing_period_statement_code: Optional[str] = None
     existing_period: Optional[str] = None
+    period_approved_statement_code: Optional[str] = Field(
+        None,
+        description="同月已有已审核对账单号（存在时新建多为明细续对）",
+    )
     amount_basis: str = Field(
         "tax_inclusive", description="对账金额口径 tax_inclusive 或 tax_exclusive"
     )

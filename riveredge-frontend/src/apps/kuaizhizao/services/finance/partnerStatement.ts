@@ -4,6 +4,15 @@ export interface PartnerStatementLine {
   date: string;
   doc_type: string;
   doc_code: string;
+  line_kind?: 'material' | 'finance' | string;
+  source_doc_id?: number;
+  source_line_id?: number;
+  material_code?: string;
+  material_name?: string;
+  material_spec?: string | null;
+  unit?: string;
+  quantity?: number;
+  doc_date?: string;
   summary?: string;
   /** 关联进项/销项发票开票日期 */
   invoice_date?: string | null;
@@ -27,6 +36,8 @@ export interface PartnerStatementLine {
   tax_amount?: number | null;
   /** 采购入库已保存价税合计 */
   amount_including_tax?: number | null;
+  /** 结束本行对账：未结清部分不再纳入后续对账 */
+  reconciliation_complete?: boolean;
 }
 
 export type PartnerStatementAmountBasis = 'tax_inclusive' | 'tax_exclusive';
@@ -57,6 +68,8 @@ export interface PartnerStatementPreview {
   existing_period_statement_id?: number | null;
   existing_period_statement_code?: string | null;
   existing_period?: string | null;
+  /** 同月已有已审核对账单（新建多为明细续对尾差） */
+  period_approved_statement_code?: string | null;
   amount_basis?: PartnerStatementAmountBasis;
   /** 预览：与详情 GET 同语义，控制是否展示立账方式 */
   partner_uses_statement_ledger?: boolean | null;
@@ -96,6 +109,7 @@ export interface PartnerStatement {
   dispute_reason?: string;
   disputed_at?: string;
   notes?: string;
+  attachments?: Array<Record<string, unknown>>;
   created_at: string;
   updated_at?: string;
   created_by_name?: string;
@@ -121,6 +135,8 @@ export interface PartnerStatementLineAmountInput {
   doc_type: string;
   doc_id: number;
   statement_amount: number;
+  source_line_id?: number;
+  reconciliation_complete?: boolean;
 }
 
 export interface PartnerStatementListParams {
@@ -151,6 +167,30 @@ export const partnerStatementService = {
     amount_basis?: PartnerStatementAmountBasis;
   }) =>
     apiRequest<PartnerStatementPreview>(`${API}/preview`, { method: 'GET', params }),
+
+  listPreviewEligiblePartners: (params: {
+    partner_type: string;
+    start_date: string;
+    end_date: string;
+    amount_basis?: PartnerStatementAmountBasis;
+  }) =>
+    apiRequest<{
+      items: Array<{
+        partner_id: number;
+        partner_name: string;
+        partner_code: string;
+        pending_line_count?: number;
+        opening_balance?: number;
+        debit_total?: number;
+        credit_total?: number;
+        closing_balance?: number;
+        pending_statement_amount?: number;
+        existing_period_statement_code?: string | null;
+      }>;
+    }>(
+      `${API}/preview-eligible-partners`,
+      { method: 'GET', params },
+    ),
 
   create: (data: {
     partner_id: number;
@@ -185,8 +225,20 @@ export const partnerStatementService = {
       data,
     }),
 
+  updateAttachments: (
+    id: number,
+    attachments: Array<Record<string, unknown>>,
+  ) =>
+    apiRequest<PartnerStatement>(`${API}/${id}/attachments`, {
+      method: 'PATCH',
+      data: { attachments },
+    }),
+
   listMaterialLines: (id: number) =>
     apiRequest<{ items: PartnerStatementLine[]; total: number }>(`${API}/${id}/material-lines`),
+
+  realignLines: (id: number) =>
+    apiRequest<PartnerStatement>(`${API}/${id}/realign-lines`, { method: 'POST' }),
 
   refreshPreview: (id: number, data: { amount_basis: PartnerStatementAmountBasis }) =>
     apiRequest<PartnerStatementRefreshPreviewResult>(`${API}/${id}/refresh-preview`, {

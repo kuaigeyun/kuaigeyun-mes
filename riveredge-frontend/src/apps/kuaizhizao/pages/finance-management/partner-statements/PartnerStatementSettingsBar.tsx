@@ -1,5 +1,5 @@
 /**
- * 往来对账单：立账方式 + 金额口径（新建预览区与详情编辑区共用）
+ * 往来对账单：立账方式 + 金额口径（仅详情编辑区；新建在选伙伴与期间后直接生成，单据内再改）
  */
 import React from 'react';
 import { Space, Tooltip, Typography, message } from 'antd';
@@ -49,7 +49,6 @@ export function PartnerStatementSettingsBar({
   return (
     <div
       style={{
-        marginBottom: 16,
         border: '1px solid rgba(0, 0, 0, 0.06)',
         borderRadius: 6,
         padding: '10px 16px',
@@ -57,7 +56,8 @@ export function PartnerStatementSettingsBar({
         display: 'flex',
         flexWrap: 'wrap',
         alignItems: 'center',
-        gap: '12px 24px',
+        gap: 16,
+        rowGap: 12,
       }}
     >
       {showLedger ? (

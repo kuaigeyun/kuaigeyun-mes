@@ -1,12 +1,12 @@
 {
   "schema": "kingdee_other_outbound_push_asset",
-  "description": "无锡连枝横 tenant2 资产其他出库外推（待金蝶 save 试探确认；首版与资产采购入库四元组对称推测）",
+  "description": "无锡连枝横 tenant2 资产其他出库外推（金蝶业务类型 322 资产领料 + 库存事务 357）",
   "tenant_id": 2,
   "kingdee_other_outbound_push_asset": {
     "enabled": true,
     "billtype_number": "im_OtherOutBill_Asset_BT_S",
-    "biztype_number": "111",
-    "invscheme_number": "115",
+    "biztype_number": "322",
+    "invscheme_number": "357",
     "linetype_number": "040",
     "outinvstatus_number": "110",
     "outinvtype_number": "110",

@@ -244,6 +244,9 @@ export default function DashboardPage() {
   const navigate = useNavigate();
   const { token } = useToken();
   const screens = useBreakpoint();
+  /** 视口偏窄（<1200）：侧栏占用后内容区与「极窄顶栏」同档，整块工作台改为纵向滚动 */
+  const dashboardNarrow = screens.xl !== true;
+  const dashboardShellOverflow = dashboardNarrow ? 'auto' : 'hidden';
   const touchScreen = useTouchScreen();
   const isDark = useThemeStore((s) => s.resolved.isDark);
   /** 工作台卡片圆角（阴影见 global.less `.dashboard-section__card`） */
@@ -617,31 +620,42 @@ export default function DashboardPage() {
       <DashboardTemplate
         quickActions={[]}
         showConfigButton={false}
-        style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}
+        style={{ flex: 1, minHeight: 0, overflow: dashboardShellOverflow }}
       >
       <div
+        className={dashboardNarrow ? 'dashboard-page-shell dashboard-page-shell--narrow' : 'dashboard-page-shell'}
         style={{
           flex: 1,
           width: '100%',
           minHeight: 0,
           display: 'flex',
           flexDirection: 'column',
-          overflow: 'hidden',
+          overflow: dashboardShellOverflow,
         }}
       >
       <div
         style={{
-          flex: 1,
+          flex: dashboardNarrow ? '0 1 auto' : 1,
           minHeight: 0,
           display: 'flex',
           flexDirection: 'column',
           boxSizing: 'border-box',
           padding: 0,
-          overflow: 'hidden',
+          overflow: dashboardShellOverflow,
         }}
       >
       {/* 左右两大组：左 19（欢迎行 + KPI + 下区）；右 5（日历天气时钟 + 快捷 + 版本） */}
-      <Row gutter={[DASHBOARD_LAYOUT_GUTTER, DASHBOARD_LAYOUT_GUTTER]} align="stretch" className="dashboard-main-body" style={{ flex: 1, minHeight: 0, height: '100%', overflow: 'hidden' }}>
+      <Row
+        gutter={[DASHBOARD_LAYOUT_GUTTER, DASHBOARD_LAYOUT_GUTTER]}
+        align="stretch"
+        className="dashboard-main-body"
+        style={{
+          flex: dashboardNarrow ? '0 1 auto' : 1,
+          minHeight: 0,
+          height: dashboardNarrow ? 'auto' : '100%',
+          overflow: dashboardShellOverflow,
+        }}
+      >
         <Col xs={24} lg={19} className="dashboard-main-scroll-col" style={{ display: 'flex', flexDirection: 'column', gap: DASHBOARD_LAYOUT_GUTTER, minHeight: 0, minWidth: 0 }}>
           <div
             className="dashboard-left-top-block"
@@ -686,9 +700,9 @@ export default function DashboardPage() {
           <Row
               gutter={[DASHBOARD_LAYOUT_GUTTER, DASHBOARD_LAYOUT_GUTTER]}
               className="dashboard-four-cards-row dashboard-bento-main-row"
-              wrap={false}
+              wrap={dashboardNarrow}
               style={{
-                flexShrink: 0,
+                flexShrink: dashboardNarrow ? undefined : 0,
                 display: 'flex',
                 alignItems: 'stretch',
               }}

@@ -45,6 +45,20 @@ def _q_money(value: Decimal | float | int | str) -> Decimal:
     return Decimal(str(value or 0)).quantize(_MONEY)
 
 
+def active_stored_amount(
+    excluding: Decimal | float | int | str,
+    including: Decimal | float | int | str,
+    *,
+    tax_inclusive: bool,
+) -> Decimal:
+    """对账口径只取已保存的未税或价税合计。价税合计未写入时用未税，不重算税额。"""
+    excl = _q_money(excluding)
+    incl = _q_money(including)
+    if incl <= 0:
+        incl = excl
+    return incl if tax_inclusive else excl
+
+
 async def _sales_delivery_amount_parts(
     tenant_id: int,
     delivery: SalesDelivery,
@@ -185,38 +199,6 @@ async def _posted_payable_source_ids(
     return {int(p.source_id) for p in rows if p.source_id is not None}
 
 
-async def partner_statement_ledger_posted_doc_ids(
-    tenant_id: int,
-    partner_id: int,
-    partner_type: str,
-) -> Set[Tuple[str, int]]:
-    """已对账立账的 (doc_type, doc_id)，含按行旧应付与整单对账立账。"""
-    from apps.kuaizhizao.finance.models.partner_statement import PartnerStatement
-
-    out: Set[Tuple[str, int]] = set()
-    rows = await PartnerStatement.filter(
-        tenant_id=tenant_id,
-        partner_id=partner_id,
-        partner_type=partner_type,
-        ledger_posted_at__not_isnull=True,
-        deleted_at__isnull=True,
-    ).only("transaction_details").all()
-    for stmt in rows:
-        details = stmt.transaction_details if isinstance(stmt.transaction_details, dict) else {}
-        for ln in details.get("lines") or []:
-            if int(ln.get("tree_level") or 0) > 0:
-                continue
-            dt = str(ln.get("doc_type") or "").strip()
-            did = ln.get("doc_id")
-            if not dt or did is None:
-                continue
-            try:
-                out.add((dt, int(did)))
-            except (TypeError, ValueError):
-                continue
-    return out
-
-
 def _settlement_line(
     *,
     biz_date: date,
@@ -259,6 +241,7 @@ class FinanceSettlementSourceQuery:
         end_date: date,
         *,
         require_statement_strategy: bool = True,
+        tax_inclusive: bool = True,
     ) -> List[Dict[str, Any]]:
         lines: List[Dict[str, Any]] = []
 
@@ -273,9 +256,6 @@ class FinanceSettlementSourceQuery:
         posted_del = await _posted_receivable_source_ids(
             tenant_id, RECEIVABLE_SOURCE_SALES_DELIVERY, delivery_ids
         )
-        stmt_covered = await partner_statement_ledger_posted_doc_ids(
-            tenant_id, customer_id, "Customer"
-        )
         for d in deliveries:
             if (
                 require_statement_strategy
@@ -285,15 +265,13 @@ class FinanceSettlementSourceQuery:
             biz = _business_date_from_row(d.delivery_time) or _business_date_from_row(d.review_time)
             if not _in_date_range(biz, start_date, end_date):
                 continue
-            if ("销售出库", int(d.id)) in stmt_covered:
-                continue
             if int(d.id) in posted_del:
                 continue
             parts = await _sales_delivery_amount_parts(tenant_id, d)
-            active = _q_money(
-                parts["amount_including_tax"]
-                if parts["amount_including_tax"] > 0
-                else d.total_amount
+            active = active_stored_amount(
+                parts["amount_excluding_tax"],
+                parts["amount_including_tax"],
+                tax_inclusive=tax_inclusive,
             )
             if active <= 0:
                 continue
@@ -333,8 +311,6 @@ class FinanceSettlementSourceQuery:
                 continue
             biz = _business_date_from_row(r.return_time) or _business_date_from_row(r.review_time)
             if not _in_date_range(biz, start_date, end_date):
-                continue
-            if ("销售退货", int(r.id)) in stmt_covered:
                 continue
             if int(r.id) in posted_ret:
                 continue
@@ -385,16 +361,11 @@ class FinanceSettlementSourceQuery:
         posted_rc = await _posted_payable_source_ids(
             tenant_id, PAYABLE_SOURCE_PURCHASE_RECEIPT, receipt_ids
         )
-        stmt_covered = await partner_statement_ledger_posted_doc_ids(
-            tenant_id, supplier_id, "Supplier"
-        )
         for p in receipts:
             if payable_recognition_from_doc(p) != "on_partner_statement":
                 continue
             biz = _business_date_from_row(p.receipt_time) or _business_date_from_row(p.review_time)
             if not _in_date_range(biz, start_date, end_date):
-                continue
-            if ("采购入库", int(p.id)) in stmt_covered:
                 continue
             if int(p.id) in posted_rc:
                 continue
@@ -402,9 +373,9 @@ class FinanceSettlementSourceQuery:
             excl = _q_money(p.total_amount)
             tax = _q_money(p.tax_amount)
             incl = _q_money(p.net_amount)
+            active = active_stored_amount(excl, incl, tax_inclusive=tax_inclusive)
             if incl <= 0:
                 incl = excl
-            active = incl if tax_inclusive else excl
             if active <= 0:
                 continue
             lines.append(
@@ -442,8 +413,6 @@ class FinanceSettlementSourceQuery:
                 continue
             biz = _business_date_from_row(r.return_time) or _business_date_from_row(r.review_time)
             if not _in_date_range(biz, start_date, end_date):
-                continue
-            if ("采购退货", int(r.id)) in stmt_covered:
                 continue
             if int(r.id) in posted_ret:
                 continue
@@ -617,6 +586,111 @@ class FinanceSettlementSourceQuery:
             ln.pop("sort_date", None)
         return lines
 
+    async def distinct_partner_ids_with_unposted_activity(
+        self,
+        tenant_id: int,
+        partner_type: str,
+        start_date: date,
+        end_date: date,
+    ) -> List[int]:
+        """本期存在按月结对账未立账业务源单的往来单位（粗筛，精筛由对账单预览 partial 逻辑完成）。"""
+        ids: Set[int] = set()
+        pt = str(partner_type or "").strip()
+        if pt == "Customer":
+            deliveries = await SalesDelivery.filter(
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+                status__in=list(_SALES_DELIVERY_POSTED_STATUSES),
+            ).exclude(review_status__in=_EXCLUDED_REVIEW).all()
+            for d in deliveries:
+                if revenue_recognition_from_doc(d) != "on_partner_statement":
+                    continue
+                biz = _business_date_from_row(d.delivery_time) or _business_date_from_row(d.review_time)
+                if not _in_date_range(biz, start_date, end_date):
+                    continue
+                cid = int(d.customer_id or 0)
+                if cid > 0:
+                    ids.add(cid)
+            returns = await SalesReturn.filter(
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+            ).exclude(review_status__in=_EXCLUDED_REVIEW).all()
+            for r in returns:
+                if revenue_recognition_from_doc(r) != "on_partner_statement":
+                    continue
+                biz = _business_date_from_row(r.return_time) or _business_date_from_row(r.review_time)
+                if not _in_date_range(biz, start_date, end_date):
+                    continue
+                cid = int(r.customer_id or 0)
+                if cid > 0:
+                    ids.add(cid)
+        elif pt == "Outsource":
+            from apps.kuaizhizao.models.outsource_material_receipt import OutsourceMaterialReceipt
+            from apps.kuaizhizao.models.outsource_work_order import OutsourceWorkOrder
+
+            receipts = await OutsourceMaterialReceipt.filter(
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+                status__in=["completed", "draft"],
+            ).all()
+            if receipts:
+                from apps.kuaizhizao.services.outsource_material_receipt_service import (
+                    OutsourceMaterialReceiptService,
+                )
+
+                await OutsourceMaterialReceiptService()._normalize_legacy_draft_receipts(receipts)
+                receipts = [r for r in receipts if str(r.status or "").strip() == "completed"]
+            owo_ids = {int(r.outsource_work_order_id) for r in receipts if r.outsource_work_order_id}
+            orders = await OutsourceWorkOrder.filter(
+                tenant_id=tenant_id,
+                id__in=list(owo_ids),
+                deleted_at__isnull=True,
+            ).all()
+            owo_by_id = {int(o.id): o for o in orders}
+            for r in receipts:
+                wo = owo_by_id.get(int(r.outsource_work_order_id or 0))
+                if not wo:
+                    continue
+                if payable_recognition_from_doc(r) != "on_partner_statement" and payable_recognition_from_doc(
+                    wo
+                ) != "on_partner_statement":
+                    continue
+                biz = _business_date_from_row(r.received_at) or _business_date_from_row(r.created_at)
+                if not _in_date_range(biz, start_date, end_date):
+                    continue
+                sid = int(wo.supplier_id or 0)
+                if sid > 0:
+                    ids.add(sid)
+        else:
+            receipts = await PurchaseReceipt.filter(
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+                status__in=list(_PURCHASE_RECEIPT_POSTED_STATUSES),
+            ).exclude(review_status__in=_EXCLUDED_REVIEW).all()
+            for p in receipts:
+                if payable_recognition_from_doc(p) != "on_partner_statement":
+                    continue
+                biz = _business_date_from_row(p.receipt_time) or _business_date_from_row(p.review_time)
+                if not _in_date_range(biz, start_date, end_date):
+                    continue
+                sid = int(p.supplier_id or 0)
+                if sid > 0:
+                    ids.add(sid)
+            returns = await PurchaseReturn.filter(
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+            ).exclude(review_status__in=_EXCLUDED_REVIEW).all()
+            for r in returns:
+                if payable_recognition_from_doc(r) != "on_partner_statement":
+                    continue
+                biz = _business_date_from_row(r.return_time) or _business_date_from_row(r.review_time)
+                if not _in_date_range(biz, start_date, end_date):
+                    continue
+                sid = int(r.supplier_id or 0)
+                if sid > 0:
+                    ids.add(sid)
+        return sorted(ids)
+
     async def sum_customer_unposted_debits_before(
         self,
         tenant_id: int,
@@ -624,6 +698,7 @@ class FinanceSettlementSourceQuery:
         before_date: date,
         *,
         require_statement_strategy: bool = True,
+        tax_inclusive: bool = True,
     ) -> Decimal:
         start = date(1970, 1, 1)
         end = before_date.fromordinal(before_date.toordinal() - 1) if before_date.toordinal() > 1 else before_date
@@ -635,6 +710,7 @@ class FinanceSettlementSourceQuery:
             start,
             end,
             require_statement_strategy=require_statement_strategy,
+            tax_inclusive=tax_inclusive,
         )
         total = Decimal("0")
         for ln in lines:

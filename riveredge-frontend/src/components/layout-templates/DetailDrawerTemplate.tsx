@@ -92,7 +92,7 @@ export interface DetailDrawerTemplateProps<T extends Record<string, any> = Recor
   collaborationVisible?: boolean;
   /**
    * 生命周期（collaboration）与明细（lines）的上下顺序。
-   * 仓储出入库等先看清明细再将周期置后的场景用 afterLines。
+   * 默认明细在上、生命周期在下；须周期在明细前时传 beforeLines。
    */
   collaborationPlacement?: 'beforeLines' | 'afterLines';
 
@@ -231,7 +231,7 @@ export const DetailDrawerTemplate = <T extends Record<string, any> = Record<stri
   collaborationTitleExtra,
   collaborationAuditRecord,
   collaborationVisible,
-  collaborationPlacement = 'beforeLines',
+  collaborationPlacement = 'afterLines',
   supplementary,
   supplementaryTitle,
   supplementaryVisible,
@@ -443,7 +443,7 @@ export const DetailDrawerTemplate = <T extends Record<string, any> = Record<stri
     </DetailDrawerSection>
   ) : null;
   const linesSection = showLines ? (
-    <DetailDrawerSection titleAccent title={resolvedLinesTitle}>
+    <DetailDrawerSection titleAccent embedTable title={resolvedLinesTitle}>
       <DetailDrawerLinesScroll>{lines}</DetailDrawerLinesScroll>
     </DetailDrawerSection>
   ) : null;

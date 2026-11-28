@@ -33,7 +33,12 @@ import { LifecycleStageBadge, UniLifecycleStepper } from '../../../../../../comp
 import { DetailAuditPhaseTitleExtra } from '../../../../../../components/uni-audit/DetailAuditPhaseRow';
 import type { LifecycleResult } from '../../../../../../components/uni-lifecycle/types';
 import { DocumentTrackingTimelineBody, useDocumentTracking } from '../../../../../../components/document-tracking-panel';
-import { DetailDrawerSection, useDetailDrawerDescriptionItems, type TraceBriefDocument } from '../../../../../../components/layout-templates';
+import {
+  DetailDrawerLinesScroll,
+  DetailDrawerSection,
+  useDetailDrawerDescriptionItems,
+  type TraceBriefDocument,
+} from '../../../../../../components/layout-templates';
 import { MarkerTag } from '../../../../../../constants/statusBadges';
 import {
   buildDocumentLineAttachmentsDrawerColumn,
@@ -923,14 +928,17 @@ export const SalesOrderDetailBody: React.FC<SalesOrderDetailBodyProps & { auditR
       <DetailDrawerSection title={t('app.uniDetail.sectionBasic')}>
         <SalesOrderDetailBasicPane />
       </DetailDrawerSection>
+      <DetailDrawerSection titleAccent embedTable title={t('app.uniDetail.sectionLines')}>
+        <DetailDrawerLinesScroll>
+          <SalesOrderDetailLinesPane />
+        </DetailDrawerLinesScroll>
+      </DetailDrawerSection>
       <DetailDrawerSection
+        titleAccent
         title={<SalesOrderDetailCollaborationDrawerTitle />}
         titleExtra={<SalesOrderDetailCollaborationTitleExtra />}
       >
         <SalesOrderDetailCollaborationPane />
-      </DetailDrawerSection>
-      <DetailDrawerSection title={t('app.uniDetail.sectionLines')}>
-        <SalesOrderDetailLinesPane />
       </DetailDrawerSection>
       <DetailDrawerSection title={t('app.uniDetail.sectionTimeline')}>
         <SalesOrderDetailTimelinePane />

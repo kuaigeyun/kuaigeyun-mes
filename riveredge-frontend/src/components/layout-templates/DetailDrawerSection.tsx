@@ -28,6 +28,10 @@ export interface DetailDrawerSectionProps {
    * 详情抽屉板块默认开启；仅无标题分组时传 `false`。
    */
   titleAccent?: boolean;
+  /**
+   * 内嵌 Table：`global.less` `.detail-drawer-section-embed-table`；body 贴边并去掉表格外边距/外圈/圆角（弹窗内须同步关 `.ant-modal .ant-table` 外圈）。
+   */
+  embedTable?: boolean;
   className?: string;
 }
 
@@ -42,6 +46,7 @@ export const DetailDrawerSection: React.FC<DetailDrawerSectionProps> = ({
   style,
   marginBottom = 16,
   titleAccent = true,
+  embedTable = false,
   className,
 }) => {
   const { token } = theme.useToken();
@@ -52,12 +57,22 @@ export const DetailDrawerSection: React.FC<DetailDrawerSectionProps> = ({
       extra={titleExtra}
       size="small"
       variant="outlined"
-      className={[titleAccent ? 'detail-drawer-section-title-accent' : '', className]
-        .filter(Boolean)
-        .join(' ') || undefined}
+      className={
+        [
+          titleAccent ? 'detail-drawer-section-title-accent' : '',
+          embedTable ? 'detail-drawer-section-embed-table' : '',
+          className,
+        ]
+          .filter(Boolean)
+          .join(' ') || undefined
+      }
       style={{ marginBottom, ...style }}
       styles={{
-        root: { borderColor: token.colorBorder },
+        root: {
+          borderColor: token.colorBorder,
+          ...(embedTable ? { overflow: 'hidden' as const } : null),
+        },
+        body: embedTable ? { padding: 0, overflow: 'hidden' as const } : undefined,
         header: {
           background: token.colorFillAlter,
           fontWeight: 600,

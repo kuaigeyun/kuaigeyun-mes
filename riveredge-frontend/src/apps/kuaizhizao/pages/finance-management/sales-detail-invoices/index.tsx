@@ -12,6 +12,7 @@ import {
   ProForm,
   ProFormDatePicker,
   ProFormDigit,
+  ProFormField,
   ProFormItem,
   ProFormMoney,
   ProFormSelect,
@@ -59,6 +60,7 @@ import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
+  buildPullQueryMaterialIdentityColumn,
   composePullRowDisabled,
   isPullRowBlockedByPartnerLock,
   resolvePullConfirmNumericIds,
@@ -89,6 +91,7 @@ import {
   type SalesInvoiceListParams,
   type SalesInvoicePullCandidate,
   type SalesInvoicePullPreview,
+  type SalesInvoiceDeliveryDetailPullLine,
 } from '../../../services/finance/sales-invoice';
 import { salesInvoiceCapabilityReasonMessage } from '../../../utils/salesInvoiceCapabilityMessages';
 import {
@@ -121,9 +124,11 @@ import { FinanceInvoiceSettlementModeAlert } from '../shared/FinanceInvoiceSettl
 import {
   buildPurchaseDetailItemsFromPullLines,
   initPullReceiptLineSelection,
+  mergePullReceiptLineSelectionState,
   pullReceiptDetailLineRowKey,
   pullReceiptSelectedIdsAsRowKeys,
   reconcilePullReceiptLinesForHeaderAmount,
+  deriveInvoiceQtyFromLineAmount,
   sumPullReceiptLineAmounts,
   syncPullReceiptLineQuantitiesFromAmounts,
   seedPullReceiptLineInvoiceNumbers,
@@ -225,6 +230,7 @@ const SalesInvoicesPage: React.FC = () => {
   const pullApplicantDepartmentUuidRef = useRef<string | undefined>(undefined);
   const pullBroughtAmountRef = useRef(0);
   const pullHeaderInvoiceNumberRef = useRef('');
+  const pullPreselectedDeliveryItemIdsRef = useRef<number[] | null>(null);
   const currentUser = useCurrentUser();
   const {
     options: departmentOptions,
@@ -336,9 +342,12 @@ const SalesInvoicesPage: React.FC = () => {
       .catch(() => setBankAccounts([]));
   }, []);
 
+  const pullLineDrivesHeaderRef = useRef(false);
+
   const syncPullReceiptSumToInvoiceForm = useCallback(
     (sumIncl: number) => {
       if (sumIncl <= 0) return;
+      pullLineDrivesHeaderRef.current = true;
       pullForm.setFieldValue('invoice_amount', sumIncl);
       pullBroughtAmountRef.current = sumIncl;
     },
@@ -448,7 +457,8 @@ const SalesInvoicesPage: React.FC = () => {
   };
 
   const isPullSalesInvoiceSelectable = useCallback(
-    (record: SalesInvoicePullCandidate) => record.capabilities?.pull_sales_invoice?.allowed === true,
+    (record: SalesInvoicePullCandidate | SalesInvoiceDeliveryDetailPullLine) =>
+      record.capabilities?.pull_sales_invoice?.allowed === true,
     [],
   );
 
@@ -530,7 +540,7 @@ const SalesInvoicesPage: React.FC = () => {
     [basePullSalesInvoiceRowDisabled, pullFromSalesOrderQuery.selectedRows],
   );
 
-  const pullFromSalesDeliveryQuery = useUniPullQuery<SalesInvoicePullCandidate>({
+  const pullFromSalesDeliveryQuery = useUniPullQuery<SalesInvoiceDeliveryDetailPullLine>({
     rowKey: 'id',
     selectionType: 'checkbox',
     scopeOptions: pullQueryScopeOptions,
@@ -542,7 +552,7 @@ const SalesInvoicesPage: React.FC = () => {
           params,
           params.scope,
           isPullSalesInvoiceSelectable,
-          (api) => salesInvoiceService.listSalesDeliveryPullCandidates(api),
+          (api) => salesInvoiceService.listSalesDeliveryDetailInvoicePullLines(api),
         );
       } catch (e: unknown) {
         messageApi.error(resolveApiErrorMessage(e, t(`${P}.loadSourceFailed`)));
@@ -550,26 +560,33 @@ const SalesInvoicesPage: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const sourceIds = resolvePullConfirmNumericIds(keys, rows, 'id');
-      if (!sourceIds.length) {
-        showPullFlowNotice(
-          'warning',
-          t(`${P}.selectSource`, { label: pullFromSalesDeliveryAction.sourceLabel }),
-        );
+      const selectedItemIds = resolvePullConfirmNumericIds(keys, rows, 'id');
+      if (!selectedItemIds.length) {
+        showPullFlowNotice('warning', t(`${PAGE}.pull.selectAtLeastOneLine`));
         return;
       }
-      const selectedIdSet = new Set(sourceIds);
+      const selectedIdSet = new Set(selectedItemIds);
+      const selected = rows.filter((x) => selectedIdSet.has(Number(x.id)));
       const partnerKeys = new Set(
-        rows
-          .filter((x) => selectedIdSet.has(Number(x.id)))
-          .map((x) => resolvePullQueryPartnerKey(x))
-          .filter(Boolean),
+        selected.map((x) => resolvePullQueryPartnerKey(x)).filter(Boolean),
       );
       if (partnerKeys.size > 1) {
         showPullFlowNotice('warning', t(`${P}.pull.sameCustomerRequired`));
         return;
       }
-      await openPullPreview('sales_delivery', sourceIds, {
+      const deliveryIds = Array.from(
+        new Set(
+          selected
+            .map((x) => Number(x.sales_delivery_id))
+            .filter((id) => Number.isFinite(id) && id > 0),
+        ),
+      );
+      if (!deliveryIds.length) {
+        showPullFlowNotice('error', resolveApiErrorMessage(null, t(`${P}.loadSourceFailed`)));
+        return;
+      }
+      pullPreselectedDeliveryItemIdsRef.current = selectedItemIds;
+      await openPullPreview('sales_delivery', deliveryIds, {
         closeSourceModal: () => pullFromSalesDeliveryCloseRef.current?.(),
         reopenSourceModal: () => pullFromSalesDeliveryOpenRef.current?.(),
       });
@@ -580,12 +597,38 @@ const SalesInvoicesPage: React.FC = () => {
   pullFromSalesDeliveryOpenRef.current = pullFromSalesDeliveryQuery.openModal;
 
   const deliveryPullRowDisabled = useCallback(
-    (record: SalesInvoicePullCandidate) =>
+    (record: SalesInvoiceDeliveryDetailPullLine) =>
       composePullRowDisabled(record, {
         baseDisabled: basePullSalesInvoiceRowDisabled,
         selectedRows: pullFromSalesDeliveryQuery.selectedRows,
       }),
     [basePullSalesInvoiceRowDisabled, pullFromSalesDeliveryQuery.selectedRows],
+  );
+
+  const warnDeliveryPullDisabledRow = useCallback(
+    (record: SalesInvoiceDeliveryDetailPullLine) => {
+      const anchor = resolvePullQueryAnchorPartnerKey(pullFromSalesDeliveryQuery.selectedRows);
+      if (
+        !basePullSalesInvoiceRowDisabled(record)
+        && anchor
+        && isPullRowBlockedByPartnerLock(record, anchor)
+      ) {
+        messageApi.warning(t(`${P}.pull.sameCustomerRequired`));
+        return;
+      }
+      messageApi.warning(
+        salesInvoiceCapabilityReasonMessage(
+          record.capabilities?.pull_sales_invoice?.reason,
+          t,
+        ) || t(`${P}.pullPreviewBlocked`),
+      );
+    },
+    [
+      basePullSalesInvoiceRowDisabled,
+      messageApi,
+      pullFromSalesDeliveryQuery.selectedRows,
+      t,
+    ],
   );
 
   const pullFromReceivableQuery = useUniPullQuery<SalesInvoicePullCandidate>({
@@ -1408,56 +1451,62 @@ const SalesInvoicesPage: React.FC = () => {
   );
 
 
-  const pullDeliveryColumns = useMemo(
+  const pullDeliveryDetailPullColumns = useMemo(
     () => [
       {
         title: t(`${P}.pull.col.deliveryDate`),
         dataIndex: 'source_date',
-        width: 120,
-        render: (v: string) => (v ? formatDateTime(v, 'YYYY-MM-DD') : '-'),
+        width: 108,
+        render: (v: string) => (v ? formatDateTime(v, 'YYYY-MM-DD') : '—'),
       },
       {
         title: t(`${P}.pull.col.deliveryCode`),
         dataIndex: 'delivery_code',
-        width: 168,
+        width: 156,
         ellipsis: true,
-        render: (_: unknown, row: SalesInvoicePullCandidate) =>
-          row.delivery_code || row.doc_code || row.code,
       },
       {
         title: t('app.kuaicaiwu.common.customer'),
         dataIndex: 'customer_name',
-        width: 160,
+        width: 140,
         ellipsis: true,
       },
+      buildPullQueryMaterialIdentityColumn<SalesInvoiceDeliveryDetailPullLine>(t, {
+        titleKey: `${P}.pull.col.materialName`,
+        width: 200,
+      }),
       {
-        title: t(`${P}.pull.col.detailLineCount`),
-        dataIndex: 'detail_line_count',
+        title: t(`${PAGE}.pull.col.sourceQuantity`),
+        dataIndex: 'quantity',
         width: 88,
-        align: 'center' as const,
-        render: (v: unknown) => (v != null && Number(v) >= 0 ? Number(v) : '-'),
+        align: 'right' as const,
+        render: (v: unknown) =>
+          v != null && Number(v) > 0 ? formatQuantity(Number(v)) : '—',
       },
       {
-        title: t(`${P}.pull.col.invoicedLineCount`),
-        dataIndex: 'invoiced_line_count',
+        title: t(`${PAGE}.pull.col.receivableQuantity`),
+        dataIndex: 'max_push_quantity',
         width: 88,
-        align: 'center' as const,
-        render: (v: unknown) => (v != null && Number(v) >= 0 ? Number(v) : '-'),
+        align: 'right' as const,
+        render: (v: unknown, row: SalesInvoiceDeliveryDetailPullLine) => {
+          const qty = Number(v ?? row.max_push_quantity ?? 0);
+          return qty > 0 ? formatQuantity(qty) : '—';
+        },
       },
       {
         title: t(`${P}.pull.col.invoiceableAmount`),
         dataIndex: 'invoiceable_amount',
-        width: 120,
+        width: 108,
         align: 'right' as const,
-        render: (_: unknown, row: SalesInvoicePullCandidate) =>
-          formatCurrencyAmount(row.invoiceable_amount ?? row.amount ?? 0),
+        render: (_: unknown, row: SalesInvoiceDeliveryDetailPullLine) =>
+          formatCurrencyAmount(row.invoiceable_amount ?? row.max_push_amount ?? 0),
       },
       {
         title: t(`${P}.pull.col.invoicedAmount`),
         dataIndex: 'invoiced_amount',
-        width: 120,
+        width: 108,
         align: 'right' as const,
-        render: (v: number) => formatCurrencyAmount(v || 0),
+        render: (v: unknown) => formatCurrencyAmount(v || 0),
       },
     ],
     [t],
@@ -1766,7 +1815,35 @@ const SalesInvoicesPage: React.FC = () => {
       setPullReceiptLineInvoiceNumbers({});
       return;
     }
-    const { selectedItemIds, amounts } = initPullReceiptLineSelection(lines);
+    const preselectedIds = pullPreselectedDeliveryItemIdsRef.current;
+    let selectedItemIds: number[];
+    let amounts: Record<number, number>;
+    let quantities: Record<number, number>;
+    if (preselectedIds?.length) {
+      pullPreselectedDeliveryItemIdsRef.current = null;
+      const picked = lines.filter((row) => preselectedIds.includes(row.purchase_receipt_item_id));
+      const seeded = initPullReceiptLineSelection(picked.length ? picked : lines);
+      selectedItemIds = preselectedIds.filter((id) =>
+        picked.some((row) => row.purchase_receipt_item_id === id),
+      );
+      amounts = { ...seeded.amounts };
+      quantities = { ...seeded.quantities };
+      for (const id of selectedItemIds) {
+        if (amounts[id] == null) {
+          const line = picked.find((row) => row.purchase_receipt_item_id === id);
+          if (line) {
+            const cap = Number(line.max_push_amount ?? 0);
+            amounts[id] = cap;
+            quantities[id] = deriveInvoiceQtyFromLineAmount(line, cap);
+          }
+        }
+      }
+    } else {
+      const seeded = initPullReceiptLineSelection(lines);
+      selectedItemIds = seeded.selectedItemIds;
+      amounts = seeded.amounts;
+      quantities = seeded.quantities;
+    }
     let effectiveIds = selectedItemIds;
     let effectiveAmounts = amounts;
     const headerCap = resolveSalesInvoicePullPreviewCap(pullPreviewData);
@@ -1785,7 +1862,9 @@ const SalesInvoicesPage: React.FC = () => {
     setPullReceiptSelectedIds(effectiveIds);
     setPullReceiptLineAmounts(effectiveAmounts);
     setPullReceiptLineQuantities(
-      syncPullReceiptLineQuantitiesFromAmounts(effectiveIds, effectiveAmounts, lines),
+      preselectedIds?.length
+        ? quantities
+        : syncPullReceiptLineQuantitiesFromAmounts(effectiveIds, effectiveAmounts, lines),
     );
     syncPullReceiptSumToInvoiceForm(sum > 0 ? sum : headerCap);
   }, [pullPreviewOpen, pullPreviewKind, pullPreviewData, syncPullReceiptSumToInvoiceForm]);
@@ -1862,6 +1941,10 @@ const SalesInvoicesPage: React.FC = () => {
   useEffect(() => {
     if (!pullPreviewOpen || !pullReceiptLineSelectEnabled || !pullPreviewData) return;
     if (pullReceiptSelectedIds.length === 0) return;
+    if (pullLineDrivesHeaderRef.current) {
+      pullLineDrivesHeaderRef.current = false;
+      return;
+    }
     const entered = Number(pullInvoiceAmountWatch || 0);
     if (!(entered > 0)) return;
     const taxRate = Number(pullTaxRateWatch) || 13;
@@ -1872,6 +1955,9 @@ const SalesInvoicesPage: React.FC = () => {
     const detailLines = (pullPreviewData.detail_lines ?? []) as PullReceiptFinanceDetailLine[];
     const currentSum = sumPullReceiptLineAmounts(pullReceiptSelectedIds, pullReceiptLineAmounts);
     if (Math.abs(currentSum - totalIncl) <= 0.009) return;
+    if (currentSum > totalIncl + 0.009) {
+      return;
+    }
     const reconciled = reconcilePullReceiptLinesForHeaderAmount(
       pullReceiptSelectedIds,
       detailLines,
@@ -2074,14 +2160,14 @@ const SalesInvoicesPage: React.FC = () => {
         okText={pullFromSalesOrderAction.targetLabel}
       />
 
-      <UniPullQueryModal<SalesInvoicePullCandidate>
+      <UniPullQueryModal<SalesInvoiceDeliveryDetailPullLine>
         open={pullFromSalesDeliveryQuery.open}
         title={pullFromSalesDeliveryAction.label}
         onCancel={pullFromSalesDeliveryQuery.closeModal}
         onOk={pullFromSalesDeliveryQuery.handleConfirm}
         zIndex={pullQueryModalZIndex}
         rowKey="id"
-        columns={pullDeliveryColumns}
+        columns={pullDeliveryDetailPullColumns}
         dataSource={pullFromSalesDeliveryQuery.dataSource}
         loading={pullFromSalesDeliveryQuery.loading}
         confirmLoading={pullFromSalesDeliveryQuery.confirmLoading}
@@ -2090,12 +2176,13 @@ const SalesInvoicesPage: React.FC = () => {
         selectedRows={pullFromSalesDeliveryQuery.selectedRows}
         onSelectedRowKeysChange={pullFromSalesDeliveryQuery.handleSelectedRowKeysChange}
         isRowDisabled={deliveryPullRowDisabled}
+        onDisabledRowClick={warnDeliveryPullDisabledRow}
         searchDraft={pullFromSalesDeliveryQuery.searchDraft}
         onSearchDraftChange={pullFromSalesDeliveryQuery.setSearchDraft}
         onSearchApply={pullFromSalesDeliveryQuery.handleSearchApply}
         onSearchClear={pullFromSalesDeliveryQuery.handleSearchClear}
         appliedKeyword={pullFromSalesDeliveryQuery.appliedKeyword}
-        searchPlaceholder={t(`${P}.pull.searchPlaceholder`)}
+        searchPlaceholder={t(`${PAGE}.pull.searchPlaceholderLines`)}
         page={pullFromSalesDeliveryQuery.page}
         pageSize={pullFromSalesDeliveryQuery.pageSize}
         total={pullFromSalesDeliveryQuery.total}
@@ -2281,41 +2368,35 @@ const SalesInvoicesPage: React.FC = () => {
                     },
                   }}
                 />
-                <ProFormItem name="amount_input_mode" label={t(`${P}.form.amountInputMode`)} colProps={financeColFifth}>
-                  <ThemedSegmented
-                    className="form-field-segmented"
-                    block
-                    options={[
-                      { label: t(`${P}.form.amountModeExcl`), value: 'tax_exclusive' },
-                      { label: t(`${P}.form.amountModeIncl`), value: 'tax_inclusive' },
-                    ]}
-                    onChange={(next) => {
-                      const nextMode = next as InvoiceAmountInputMode;
-                      const prevMode = pullAmountModeRef.current;
-                      const taxRate = Number(pullForm.getFieldValue('tax_rate')) || 13;
-                      const current = Number(pullForm.getFieldValue('invoice_amount')) || 0;
-                      if (current > 0 && prevMode && prevMode !== nextMode) {
-                        pullForm.setFieldValue(
-                          'invoice_amount',
-                          convertInvoiceAmountBetweenModes(current, taxRate, prevMode, nextMode),
-                        );
-                      }
-                      pullAmountModeRef.current = nextMode;
-                    }}
-                  />
-                </ProFormItem>
-                <ProFormDigit
-                  name="invoice_amount"
-                  label={
-                    (pullAmountInputMode || 'tax_inclusive') === 'tax_inclusive'
-                      ? t(`${P}.form.amountModeIncl`)
-                      : t(`${P}.form.amountModeExcl`)
-                  }
-                  min={0}
-                  rules={[{ required: true, message: t(`${P}.amountRequired`) }]}
-                  extra={pullAmountCounterpartHint || undefined}
+                <ProFormField
+                  name="amount_input_mode"
+                  label={t(`${P}.form.amountInputMode`)}
                   colProps={financeColFifth}
-                  fieldProps={{ precision: 2, style: { width: '100%' } }}
+                  renderFormItem={(_, { value, onChange }) => (
+                    <ThemedSegmented
+                      className="form-field-segmented"
+                      style={{ width: 'fit-content', maxWidth: '100%' }}
+                      value={(value ?? 'tax_inclusive') as InvoiceAmountInputMode}
+                      options={[
+                        { label: t(`${P}.form.amountModeExcl`), value: 'tax_exclusive' },
+                        { label: t(`${P}.form.amountModeIncl`), value: 'tax_inclusive' },
+                      ]}
+                      onChange={(next) => {
+                        const nextMode = next as InvoiceAmountInputMode;
+                        const prevMode = pullAmountModeRef.current;
+                        const taxRate = Number(pullForm.getFieldValue('tax_rate')) || 13;
+                        const current = Number(pullForm.getFieldValue('invoice_amount')) || 0;
+                        if (current > 0 && prevMode && prevMode !== nextMode) {
+                          pullForm.setFieldValue(
+                            'invoice_amount',
+                            convertInvoiceAmountBetweenModes(current, taxRate, prevMode, nextMode),
+                          );
+                        }
+                        pullAmountModeRef.current = nextMode;
+                        onChange?.(nextMode);
+                      }}
+                    />
+                  )}
                 />
                 {pullReceiptLineSelectEnabled ? (
                   <FormModalGridBlock span={24}>
@@ -2335,12 +2416,22 @@ const SalesInvoicesPage: React.FC = () => {
                               selectedRowKeys: pullReceiptSelectedIdsAsRowKeys(pullReceiptSelectedIds),
                               onChange: (keys) => {
                                 const ids = keys.map((k) => Number(k)).filter((id) => id > 0);
+                                const detailLines = (pullPreviewData.detail_lines
+                                  ?? []) as PullReceiptFinanceDetailLine[];
+                                const merged = mergePullReceiptLineSelectionState(
+                                  ids,
+                                  detailLines,
+                                  pullReceiptLineAmounts,
+                                  pullReceiptLineQuantities,
+                                );
                                 setPullReceiptSelectedIds(ids);
+                                setPullReceiptLineAmounts(merged.amounts);
+                                setPullReceiptLineQuantities(merged.quantities);
                                 const header = String(pullForm.getFieldValue('invoice_number') ?? '').trim();
                                 setPullReceiptLineInvoiceNumbers((prev) =>
                                   seedPullReceiptLineInvoiceNumbers(ids, header, prev),
                                 );
-                                const sum = sumPullReceiptLineAmounts(ids, pullReceiptLineAmounts);
+                                const sum = sumPullReceiptLineAmounts(ids, merged.amounts);
                                 if (sum > 0) {
                                   syncPullReceiptSumToInvoiceForm(sum);
                                 }
@@ -2361,6 +2452,19 @@ const SalesInvoicesPage: React.FC = () => {
                     </div>
                   </FormModalGridBlock>
                 ) : null}
+                <ProFormDigit
+                  name="invoice_amount"
+                  label={
+                    (pullAmountInputMode || 'tax_inclusive') === 'tax_inclusive'
+                      ? t(`${P}.form.amountModeIncl`)
+                      : t(`${P}.form.amountModeExcl`)
+                  }
+                  min={0}
+                  rules={[{ required: true, message: t(`${P}.amountRequired`) }]}
+                  extra={pullAmountCounterpartHint || undefined}
+                  colProps={financeColFifth}
+                  fieldProps={{ precision: 2, style: { width: '100%' } }}
+                />
                 <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 2 }} colProps={financeColFull} />
                 {canConcurrentReceipt ? (
                   <>

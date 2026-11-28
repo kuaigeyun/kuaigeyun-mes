@@ -13,6 +13,7 @@ from loguru import logger
 from apps.kuaizhizao.finance.schemas.finance import (
     PartnerStatementCreate,
     PartnerStatementDisputeRequest,
+    PartnerStatementEligiblePartnersResponse,
     PartnerStatementLineDetailResponse,
     PartnerStatementListResponse,
     PartnerStatementMarkSentRequest,
@@ -20,6 +21,7 @@ from apps.kuaizhizao.finance.schemas.finance import (
     PartnerStatementRefreshPreviewRequest,
     PartnerStatementRefreshPreviewResponse,
     PartnerStatementResponse,
+    PartnerStatementUpdateAttachmentsRequest,
     PartnerStatementUpdateHeaderRequest,
     PartnerStatementUpdateLinesRequest,
 )
@@ -77,6 +79,26 @@ async def _to_response(obj, *, hydrate_lines: bool = True) -> PartnerStatementRe
     uses_statement_ledger = await service._statement_supports_ledger_modes(obj)
     resp = resp.model_copy(update={"partner_uses_statement_ledger": uses_statement_ledger})
     return await enrich_record(obj.tenant_id, "partner_statement", resp)
+
+
+@router.get("/preview-eligible-partners", response_model=PartnerStatementEligiblePartnersResponse)
+async def list_preview_eligible_partners(
+    partner_type: str = Query(..., description="Customer、Supplier 或 Outsource"),
+    start_date: date = Query(...),
+    end_date: date = Query(...),
+    amount_basis: str = Query("tax_inclusive", description="tax_inclusive 或 tax_exclusive"),
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:partner-statement:read")),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    try:
+        rows = await service.list_preview_eligible_partners(
+            tenant_id, partner_type, start_date, end_date, amount_basis
+        )
+        return PartnerStatementEligiblePartnersResponse.model_validate({"items": rows})
+    except ValidationError as e:
+        raise _http_exception_with_trace(
+            400, str(e), "/partner-statements/preview-eligible-partners", tenant_id
+        )
 
 
 @router.get("/preview", response_model=PartnerStatementPreviewResponse)
@@ -246,6 +268,27 @@ async def update_partner_statement_header(
         raise _http_exception_with_trace(code, str(e), "/partner-statements/{id}/header", tenant_id)
 
 
+@router.patch("/{id}/attachments", response_model=PartnerStatementResponse)
+async def update_partner_statement_attachments(
+    id: int,
+    body: PartnerStatementUpdateAttachmentsRequest,
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:partner-statement:update")),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    try:
+        obj = await service.update_statement_attachments(
+            tenant_id,
+            id,
+            attachments=body.attachments,
+            user_id=current_user.id,
+        )
+        return await _to_response(obj)
+    except (NotFoundError, BusinessLogicError, ValidationError) as e:
+        code = 404 if isinstance(e, NotFoundError) else 400
+        raise _http_exception_with_trace(code, str(e), "/partner-statements/{id}/attachments", tenant_id)
+
+
 @router.post("/{id}/refresh-preview", response_model=PartnerStatementRefreshPreviewResponse)
 async def refresh_partner_statement_preview(
     id: int,
@@ -267,6 +310,25 @@ async def refresh_partner_statement_preview(
         code = 404 if isinstance(e, NotFoundError) else 400
         raise _http_exception_with_trace(
             code, str(e), "/partner-statements/{id}/refresh-preview", tenant_id
+        )
+
+
+@router.post("/{id}/realign-lines", response_model=PartnerStatementResponse)
+async def realign_partner_statement_lines(
+    id: int,
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:partner-statement:update")),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    try:
+        obj = await service.realign_statement_lines_from_preview(
+            tenant_id, id, current_user.id
+        )
+        return await _to_response(obj)
+    except (NotFoundError, BusinessLogicError, ValidationError) as e:
+        code = 404 if isinstance(e, NotFoundError) else 400
+        raise _http_exception_with_trace(
+            code, str(e), "/partner-statements/{id}/realign-lines", tenant_id
         )
 
 

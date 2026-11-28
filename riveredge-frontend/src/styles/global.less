@@ -609,6 +609,66 @@ code {
     }
   }
 
+  // 2.1 PC 业务列表工具栏：保持 32px 密度（全局 48px 不误伤新建/批量/筛选区）
+  .pro-table-button-container,
+  .uni-table-container .ant-pro-table-list-toolbar,
+  .uni-table-container .ant-pro-table-list-toolbar-container,
+  .uni-table-container .uni-toolbar-inline-controls {
+    .ant-btn:not(.ant-btn-lg):not(.ant-btn-sm) {
+      height: 32px !important;
+      min-height: 32px !important;
+      padding-inline: 15px !important;
+      font-size: 14px !important;
+      border-radius: var(--ant-border-radius) !important;
+
+      & + .ant-btn {
+        margin-left: 8px;
+      }
+
+      .anticon {
+        font-size: 14px !important;
+      }
+    }
+
+    .ant-btn.ant-btn-icon-only:not(.ant-btn-lg):not(.ant-btn-sm) {
+      width: 32px !important;
+      padding-inline: 0 !important;
+    }
+
+    .ant-input,
+    .ant-input-number,
+    .ant-select-selector,
+    .ant-picker,
+    .ant-input-affix-wrapper {
+      min-height: 32px !important;
+      height: 32px !important;
+      font-size: 14px !important;
+      padding-inline: 11px !important;
+      border-radius: var(--ant-border-radius) !important;
+    }
+
+    .ant-select-selection-item,
+    .ant-select-selection-placeholder {
+      line-height: 30px !important;
+    }
+
+    .uni-toolbar-segmented.ant-segmented .ant-segmented-item-label {
+      min-height: 26px !important;
+      line-height: 26px !important;
+      font-size: 14px !important;
+    }
+  }
+
+  .uni-table-container .ant-table {
+    font-size: 14px !important;
+
+    .ant-table-thead > tr > th,
+    .ant-table-tbody > tr > td {
+      padding: 8px 12px !important;
+      font-size: 14px !important;
+    }
+  }
+
   // 3. 输入组件优化：包括 Select, Input, DatePicker 等
   .ant-input,
   .ant-input-number,
@@ -701,6 +761,34 @@ code {
       height: 44px !important;
       padding-inline: 16px !important;
       font-size: 14px !important;
+    }
+
+    .pro-table-button-container,
+    .uni-table-container .ant-pro-table-list-toolbar,
+    .uni-table-container .ant-pro-table-list-toolbar-container,
+    .uni-table-container .uni-toolbar-inline-controls {
+      .ant-btn:not(.ant-btn-lg):not(.ant-btn-sm) {
+        height: 32px !important;
+        min-height: 32px !important;
+        font-size: 14px !important;
+      }
+
+      .ant-input,
+      .ant-select-selector,
+      .ant-picker,
+      .ant-input-affix-wrapper {
+        min-height: 32px !important;
+        height: 32px !important;
+        font-size: 14px !important;
+      }
+    }
+
+    .uni-table-container .ant-table {
+      .ant-table-thead > tr > th,
+      .ant-table-tbody > tr > td {
+        padding: 8px 12px !important;
+        font-size: 14px !important;
+      }
     }
     
     .ant-input,
@@ -2041,6 +2129,86 @@ code {
   }
 }
 
+/* 内嵌表格：Table 直角贴满 Card 圆角区时须裁剪子层；标题下框线须压在表头之上 */
+.detail-drawer-section-embed-table.ant-card {
+  overflow: hidden;
+
+  > .ant-card-head {
+    position: relative;
+    z-index: 1;
+    border-bottom: 1px solid var(--ant-color-border-secondary) !important;
+  }
+
+  > .ant-card-body {
+    position: relative;
+    z-index: 0;
+  }
+}
+
+/* 外边距/外圈/圆角只作用在 Table，Card 描边与圆角 token 不动 */
+.detail-drawer-section-embed-table .ant-table-wrapper,
+.ant-table-wrapper.uni-table-embed {
+  width: 100%;
+  margin: 0 !important;
+  padding: 0 !important;
+
+  .ant-spin-nested-loading,
+  .ant-spin-container {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .ant-table-pagination.ant-pagination {
+    margin: 0 !important;
+    padding: 8px 12px !important;
+  }
+
+  .ant-table,
+  .ant-table table,
+  .ant-table-header,
+  .ant-table-title,
+  .ant-table-footer,
+  .ant-table-container,
+  .ant-table-container > .ant-table-content {
+    border-radius: 0 !important;
+  }
+
+  .ant-table-container,
+  .ant-table-header,
+  .ant-table-container > .ant-table-content {
+    border-start-start-radius: 0 !important;
+    border-start-end-radius: 0 !important;
+    border-end-start-radius: 0 !important;
+    border-end-end-radius: 0 !important;
+
+    &::before,
+    &::after {
+      border-start-start-radius: 0 !important;
+      border-start-end-radius: 0 !important;
+      border-end-start-radius: 0 !important;
+      border-end-end-radius: 0 !important;
+    }
+  }
+
+  .ant-table-thead > tr > th:first-child,
+  table > thead > tr:first-child > *:first-child {
+    border-start-start-radius: 0 !important;
+  }
+
+  .ant-table-thead > tr > th:last-child,
+  table > thead > tr:first-child > *:last-child {
+    border-start-end-radius: 0 !important;
+  }
+
+  .ant-table-summary > tr > *:first-child {
+    border-end-start-radius: 0 !important;
+  }
+
+  .ant-table-summary > tr > *:last-child {
+    border-end-end-radius: 0 !important;
+  }
+}
+
 /* 表单字段无标题分组：仅按类型分行排布，无分组名、无分割线 */
 .document-form-untitled-groups {
   display: flex;
@@ -2120,11 +2288,14 @@ code {
 }
 
 /* ProTable 全局边框设置（排除 uni-table 中的 ProTable） */
-/* 仅外圈边框模式：显示卡片边框，内部表格保持默认 */
 .ant-modal .ant-table {
-  /* 显示卡片边框 */
   border: 1px solid var(--ant-colorBorder) !important;
   border-radius: var(--ant-borderRadius) !important;
+}
+
+.ant-modal .detail-drawer-section-embed-table .ant-table-wrapper .ant-table {
+  border: none !important;
+  border-radius: 0 !important;
 }
 
 /* 树形表展开按钮：加号十字几何居中
@@ -2901,7 +3072,51 @@ code {
 .uni-tabs-content-dashboard .uni-tabs-content-page-inner > .riveredge-route-transition {
   overflow: hidden;
 }
-@media (min-width: 992px) {
+@media (max-width: 1199.98px) {
+  .uni-tabs-content-dashboard .uni-tabs-content-page-inner > .riveredge-route-transition {
+    overflow: visible;
+    min-height: 0;
+    height: auto;
+  }
+  .dashboard-page-shell--narrow,
+  .dashboard-page-shell--narrow .dashboard-main-body.ant-row {
+    overflow-x: hidden;
+    overflow-y: visible;
+    height: auto;
+    max-height: none;
+    flex: 0 1 auto;
+  }
+  .dashboard-bento-main-row.ant-row {
+    flex-wrap: wrap !important;
+  }
+  .dashboard-main-body > .ant-col.dashboard-main-scroll-col {
+    overflow-y: visible;
+    max-height: none;
+  }
+}
+html[data-header-minimal] {
+  .uni-tabs-content-dashboard .uni-tabs-content-page-inner > .riveredge-route-transition {
+    overflow: visible;
+    min-height: 0;
+    height: auto;
+  }
+  .dashboard-page-shell--narrow,
+  .dashboard-page-shell--narrow .dashboard-main-body.ant-row {
+    overflow-x: hidden;
+    overflow-y: visible;
+    height: auto;
+    max-height: none;
+    flex: 0 1 auto;
+  }
+  .dashboard-bento-main-row.ant-row {
+    flex-wrap: wrap !important;
+  }
+  .dashboard-main-body > .ant-col.dashboard-main-scroll-col {
+    overflow-y: visible;
+    max-height: none;
+  }
+}
+@media (min-width: 1200px) {
   .dashboard-main-body > .ant-col.dashboard-main-scroll-col {
     min-height: 0;
     max-height: 100%;
@@ -2916,6 +3131,15 @@ code {
     display: none;
     width: 0;
     height: 0;
+  }
+}
+@media (max-width: 1199.98px) {
+  .dashboard-main-body.ant-row {
+    overflow-x: hidden;
+    overflow-y: visible;
+    height: auto;
+    max-height: none;
+    flex: 0 1 auto;
   }
 }
 @media (max-width: 991px) {

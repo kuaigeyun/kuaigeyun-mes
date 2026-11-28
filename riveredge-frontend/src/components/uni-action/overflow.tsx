@@ -265,14 +265,38 @@ function invokeRowActionClick(
   } as React.MouseEvent)
 }
 
+function readAccessibleActionLabel(node: React.ReactNode): string {
+  if (!React.isValidElement(node)) return ''
+  const props = node.props as {
+    'aria-label'?: string
+    title?: React.ReactNode
+    children?: React.ReactNode
+  }
+  const aria = props['aria-label']
+  if (typeof aria === 'string' && aria.trim()) {
+    return normalizeActionLabelText(aria)
+  }
+  if (node.type === Tooltip && typeof props.title === 'string' && props.title.trim()) {
+    return normalizeActionLabelText(props.title)
+  }
+  const children = props.children
+  if (children != null) {
+    for (const child of React.Children.toArray(children)) {
+      const nested = readAccessibleActionLabel(child)
+      if (nested) return nested
+    }
+  }
+  return ''
+}
+
 function resolveOverflowMenuLabel(node: React.ReactNode, interactive: React.ReactElement | null): string {
+  const fromAccessible = readAccessibleActionLabel(node) || readAccessibleActionLabel(interactive)
+  if (fromAccessible) return fromAccessible
   const fromText = normalizeActionLabelText(readNodeText(node))
   if (fromText) return fromText
-  const kind =
-    readExplicitActionKind(node) ??
-    (interactive ? readExplicitActionKind(interactive) : null) ??
-    resolveActionKind(interactive ?? node)
-  if (kind) return rowActionLabel(kind as RowActionPermissionKind)
+  const explicit =
+    readExplicitActionKind(node) ?? (interactive ? readExplicitActionKind(interactive) : null)
+  if (explicit) return rowActionLabel(explicit)
   return i18next.t('common.action', { defaultValue: '操作' })
 }
 
@@ -549,4 +573,13 @@ export function renderRowActionsOverflow(
       </Dropdown>
     </Space>
   )
+}
+
+/** 列表工具栏溢出菜单与行操作复用同一套 label / onClick / Popconfirm 转 Menu 逻辑 */
+export {
+  toMenuItem,
+  isSelfManagedMenuDropdown,
+  mergeOverflowIntoSelfManagedDropdown,
+  findInteractiveElement,
+  getMoreButtonLabel,
 }

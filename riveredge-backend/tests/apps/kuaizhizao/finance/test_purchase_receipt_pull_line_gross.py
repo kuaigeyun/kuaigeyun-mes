@@ -35,6 +35,7 @@ async def test_receipt_detail_lines_max_push_is_line_gross():
                 [item],
                 {10: Decimal("1769.91")},
                 {10: Decimal("2000.00")},
+                {},
             )
         ),
     ), patch(
@@ -52,3 +53,53 @@ async def test_receipt_detail_lines_max_push_is_line_gross():
     assert row["max_push_quantity"] == pytest.approx(10.0)
     assert row["source_doc_code"] == "RK-001"
     assert row["gross_amount"] == pytest.approx(2000.0)
+
+
+@pytest.mark.asyncio
+async def test_receipt_detail_lines_omit_fully_invoiced_line():
+    receipt = SimpleNamespace(id=1, tax_rate=Decimal("13"), receipt_code="RK-001")
+    open_item = SimpleNamespace(
+        id=10,
+        invoice_receipt_complete=False,
+        material_code="M1",
+        material_name="未开完",
+        material_spec=None,
+        material_unit="EA",
+        receipt_quantity=Decimal("1"),
+        unit_price=Decimal("100"),
+        total_amount=Decimal("100"),
+        purchase_order_item_id=None,
+    )
+    closed_item = SimpleNamespace(
+        id=11,
+        invoice_receipt_complete=False,
+        material_code="M2",
+        material_name="已开完",
+        material_spec=None,
+        material_unit="EA",
+        receipt_quantity=Decimal("1"),
+        unit_price=Decimal("10"),
+        total_amount=Decimal("10"),
+        purchase_order_item_id=None,
+    )
+
+    with patch(
+        "apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines._purchase_receipt_line_gross_by_item_id",
+        new=AsyncMock(
+            return_value=(
+                receipt,
+                [closed_item, open_item],
+                {11: Decimal("10"), 10: Decimal("100")},
+                {11: Decimal("11.30"), 10: Decimal("113")},
+                {},
+            )
+        ),
+    ), patch(
+        "apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines.PurchaseReceiptLineFinanceOccupancyService"
+    ) as mock_svc_cls:
+        mock_svc_cls.return_value._sum_occupied_by_item = AsyncMock(
+            return_value={11: Decimal("11.30")}
+        )
+        lines = await build_purchase_receipt_finance_detail_lines(1, 1, "invoice")
+
+    assert [row["purchase_receipt_item_id"] for row in lines] == [10]

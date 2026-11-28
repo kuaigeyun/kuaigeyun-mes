@@ -1,20 +1,42 @@
 import React, { useMemo, useState } from 'react';
-import { Input, Typography } from 'antd';
+import { Checkbox, Input, Tooltip, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { TFunction } from 'i18next';
 import { formatBusinessDateOnly } from '../../../utils/format';
 import type { PartnerStatementLine } from '../services/finance/partnerStatement';
 import { renderFinanceHierarchyDocType } from './partnerStatementLineDisplay';
-import { partnerStatementMoney } from './partnerStatementAmountUtils';
+import {
+  partnerStatementLineCanCloseReconciliation,
+  partnerStatementMoney,
+} from './partnerStatementAmountUtils';
 import { isPartnerStatementFinanceVoucherLine } from './financeVoucherDocType';
 
 const PS = 'app.kuaicaiwu.partnerStatement';
+
+export type PartnerStatementPartnerKind = 'Customer' | 'Supplier' | 'Outsource';
+
+function resolveMaterialQuantityTitle(t: TFunction, kind?: PartnerStatementPartnerKind) {
+  if (kind === 'Customer') return t(`${PS}.lineDetail.salesDeliveryQuantity`);
+  if (kind === 'Outsource') return t(`${PS}.lineDetail.outsourceQuantity`);
+  return t(`${PS}.lineDetail.purchaseQuantity`);
+}
+
+function resolveMaterialUnitPriceTitle(t: TFunction, kind?: PartnerStatementPartnerKind) {
+  if (kind === 'Customer') return t(`${PS}.lineDetail.salesDeliveryUnitPrice`);
+  if (kind === 'Outsource') return t(`${PS}.lineDetail.outsourceUnitPrice`);
+  return t(`${PS}.lineDetail.purchaseUnitPrice`);
+}
 
 export type PartnerStatementLineColumnOptions = {
   t: TFunction;
   balanceLabel: string;
   editable?: boolean;
+  /** 客户/供应商/外协：物料数量、单价列文案与展开明细一致 */
+  partnerKind?: PartnerStatementPartnerKind;
+  /** 物料明细行平铺展示时追加物料/数量/单价列 */
+  materialDetailMode?: boolean;
   onStatementAmountChange?: (lineKey: string, amount: number) => void;
+  onReconciliationCompleteChange?: (lineKey: string, complete: boolean) => void;
   lineKey?: (line: PartnerStatementLine, index: number) => string;
   onDocCodeClick?: (line: PartnerStatementLine) => void;
 };
@@ -76,7 +98,62 @@ function PartnerStatementAmountInput({
 export function usePartnerStatementLineColumns(
   options: PartnerStatementLineColumnOptions,
 ): ColumnsType<PartnerStatementLine> {
-  const { t, balanceLabel, editable, onStatementAmountChange, lineKey, onDocCodeClick } = options;
+  const {
+    t,
+    balanceLabel,
+    editable,
+    materialDetailMode,
+    partnerKind,
+    onStatementAmountChange,
+    onReconciliationCompleteChange,
+    lineKey,
+    onDocCodeClick,
+  } = options;
+
+  const materialColumns: ColumnsType<PartnerStatementLine> = materialDetailMode
+    ? [
+        {
+          title: t(`${PS}.lineDetail.materialCode`),
+          dataIndex: 'material_code',
+          width: 112,
+          ellipsis: true,
+          render: (v: string | undefined) => (v && String(v).trim() ? v : '—'),
+        },
+        {
+          title: t(`${PS}.lineDetail.materialName`),
+          dataIndex: 'material_name',
+          width: 140,
+          ellipsis: true,
+          render: (v: string | undefined) => (v && String(v).trim() ? v : '—'),
+        },
+        {
+          title: t(`${PS}.lineDetail.materialSpec`),
+          dataIndex: 'material_spec',
+          width: 100,
+          ellipsis: true,
+          render: (v: string | null | undefined) => (v && String(v).trim() ? v : '—'),
+        },
+        {
+          title: resolveMaterialQuantityTitle(t, partnerKind),
+          dataIndex: 'quantity',
+          width: 88,
+          align: 'right' as const,
+          render: (v: number | null | undefined) =>
+            v != null && Number(v) > 0 ? String(v) : '—',
+        },
+        {
+          title: resolveMaterialUnitPriceTitle(t, partnerKind),
+          width: 96,
+          align: 'right' as const,
+          render: (_: unknown, row: PartnerStatementLine) => {
+            const qty = Number(row.quantity ?? 0);
+            const docAmt = Number(row.doc_amount ?? row.debit ?? row.credit ?? 0);
+            if (!(qty > 0) || !(docAmt > 0)) return '—';
+            return partnerStatementMoney(docAmt / qty);
+          },
+        },
+      ]
+    : [];
 
   return useMemo(
     () => [
@@ -103,6 +180,7 @@ export function usePartnerStatementLineColumns(
           return value || '—';
         },
       },
+      ...materialColumns,
       { title: t(`${PS}.col.summary`), dataIndex: 'summary', ellipsis: true },
       {
         title: t(`${PS}.col.invoiceDate`),
@@ -176,6 +254,37 @@ export function usePartnerStatementLineColumns(
         },
       },
       {
+        title: t(`${PS}.col.reconciliationComplete`),
+        dataIndex: 'reconciliation_complete',
+        width: 108,
+        align: 'center' as const,
+        onCell: () => ({
+          onClick: (e: React.MouseEvent) => e.stopPropagation(),
+        }),
+        render: (_: unknown, row: PartnerStatementLine, index: number) => {
+          const checked = Boolean(row.reconciliation_complete);
+          const canToggle = partnerStatementLineCanCloseReconciliation(row) || checked;
+          if (!editable) {
+            return checked ? t(`${PS}.reconciliationComplete.yes`) : t(`${PS}.reconciliationComplete.no`);
+          }
+          const key = lineKey ? lineKey(row, index) : `${row.doc_code}-${index}`;
+          const box = (
+            <Checkbox
+              checked={checked}
+              disabled={!canToggle}
+              onChange={(e) =>
+                onReconciliationCompleteChange?.(key, e.target.checked)
+              }
+            />
+          );
+          return (
+            <Tooltip title={t(`${PS}.col.reconciliationCompleteHint`)}>
+              {box}
+            </Tooltip>
+          );
+        },
+      },
+      {
         title: t(`${PS}.col.debit`),
         dataIndex: 'debit',
         width: 100,
@@ -197,6 +306,16 @@ export function usePartnerStatementLineColumns(
         render: (v: unknown) => partnerStatementMoney(v as number),
       },
     ],
-    [balanceLabel, editable, lineKey, onDocCodeClick, onStatementAmountChange, t],
+    [
+      balanceLabel,
+      editable,
+      lineKey,
+      materialDetailMode,
+      partnerKind,
+      onDocCodeClick,
+      onReconciliationCompleteChange,
+      onStatementAmountChange,
+      t,
+    ],
   );
 }

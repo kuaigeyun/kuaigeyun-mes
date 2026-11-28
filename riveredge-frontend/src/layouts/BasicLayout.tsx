@@ -80,6 +80,7 @@ import {
   KuaiconnectLockedPopoverContent,
   KuaiconnectLockedPopoverTitle,
 } from './basicLayout/KuaiconnectLockedPopoverContent';
+import { isViewportHeaderMinimal } from './basicLayout/headerMinimalWidth';
 import dayjs from 'dayjs';
 import { nextSiteLogoUrlAfterImageError } from '../constants/siteAssets';
 import { useSiteLogoUrl } from '../hooks/useSiteLogoUrl';
@@ -863,9 +864,27 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
   // PC / H5 二分：宽度中间档不再走平板壳；仅「触屏工位 + 竖屏」保留紧凑顶栏
   // 普通浏览器缩到 <1200 已跳 H5，此处勿再按 screens.lg / 宽度切平板模式
   const isMobileOrTablet = touchScreen.isTouchScreenMode && touchScreen.isPortrait;
+  const [viewportHeaderMinimal, setViewportHeaderMinimal] = useState(isViewportHeaderMinimal);
+  const headerActionsMinimal = isMobileOrTablet || viewportHeaderMinimal;
   const isSplitSidebarLayout = sidebarMenuLayoutPref === 'split' && !isMobileOrTablet;
   /** 双列偏好且侧栏展开时才用 SplitSidebarMenu；收起时走平铺菜单 */
   const useSplitSidebarMenu = isSplitSidebarLayout && !collapsed;
+
+  useEffect(() => {
+    const syncHeaderMinimal = () => {
+      setViewportHeaderMinimal(isViewportHeaderMinimal());
+    };
+    syncHeaderMinimal();
+    return subscribeResizeBus(syncHeaderMinimal);
+  }, []);
+
+  useEffect(() => {
+    if (headerActionsMinimal) {
+      document.documentElement.setAttribute('data-header-minimal', '1');
+    } else {
+      document.documentElement.removeAttribute('data-header-minimal');
+    }
+  }, [headerActionsMinimal]);
 
   useEffect(() => {
     document.documentElement.setAttribute(
@@ -2829,6 +2848,9 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
           }),
         }}
         headerContentRender={() => {
+          if (headerActionsMinimal) {
+            return <div style={{ flex: 1, minWidth: 0 }} aria-hidden />;
+          }
           return (
           <div style={{ display: 'flex', alignItems: 'center', height: '100%', gap: 12 }}>
             {/* 分割线 - 仅在 PC 端显示 */}
@@ -2886,6 +2908,64 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
         }}
         actionsRender={() => {
           const actions: React.ReactNode[] = [];
+
+          if (headerActionsMinimal) {
+            if (currentUser) {
+              actions.push(
+                <Dropdown
+                  key="user"
+                  menu={{
+                    items: getUserMenuItems(t),
+                    onClick: handleUserMenuClick,
+                  }}
+                  placement="bottomRight"
+                  transitionName=""
+                  classNames={{ root: 'riveredge-header-user-dropdown' }}
+                >
+                  <span
+                    style={{
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: 32,
+                      height: 32,
+                      borderRadius: '50%',
+                      background: isLightModeLightBg
+                        ? 'rgba(0, 0, 0, 0.10)'
+                        : 'rgba(255, 255, 255, 0.20)',
+                    }}
+                  >
+                    <Avatar
+                      size={24}
+                      src={headerTextAvatar ? undefined : avatarUrl}
+                      onError={() => setAvatarImageFailed(true)}
+                      style={{
+                        ...(headerTextAvatar
+                          ? getTextAvatarCircleStyle(token)
+                          : getImageAvatarCircleStyle()),
+                        flexShrink: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: getAvatarFontSize(24),
+                        fontWeight: 500,
+                      }}
+                    >
+                      {headerTextAvatar
+                        ? getAvatarText(currentUser.full_name, currentUser.username)
+                        : null}
+                    </Avatar>
+                  </span>
+                </Dropdown>,
+              );
+            }
+            return (
+              <Space size={4} align="center" style={{ flexShrink: 0 }}>
+                {actions}
+              </Space>
+            );
+          }
 
           if (!isMobileOrTablet && hasAiAssistantEntry) {
           // AI 助手入口：仅 Lottie 图标 48x48，无文字、无背景、无动效
@@ -3048,24 +3128,29 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
                       ? getAvatarText(currentUser.full_name, currentUser.username)
                       : null}
                   </Avatar>
-                  <span
-                    style={{
-                      fontSize: token.fontSize,
-                      fontWeight: 500,
-                      color: isLightModeLightBg ? 'rgba(0, 0, 0, 0.85)' : 'rgba(255, 255, 255, 0.85)',
-                      lineHeight: '32px',
-                      height: '32px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      maxWidth: 120, // ⚠️ 防止姓名过长挤压顶栏
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {/* 优先显示全名，如果全名为空则显示用户名，文字跟随系统 */}
-                    {(currentUser.full_name && currentUser.full_name.trim() !== '') ? currentUser.full_name : currentUser.username}
-                  </span>
+                  {!viewportHeaderMinimal ? (
+                    <span
+                      style={{
+                        fontSize: token.fontSize,
+                        fontWeight: 500,
+                        color: isLightModeLightBg
+                          ? 'rgba(0, 0, 0, 0.85)'
+                          : 'rgba(255, 255, 255, 0.85)',
+                        lineHeight: '32px',
+                        height: '32px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        maxWidth: 120, // ⚠️ 防止姓名过长挤压顶栏
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {(currentUser.full_name && currentUser.full_name.trim() !== '')
+                        ? currentUser.full_name
+                        : currentUser.username}
+                    </span>
+                  ) : null}
                 </Space>
               </Dropdown>
             );

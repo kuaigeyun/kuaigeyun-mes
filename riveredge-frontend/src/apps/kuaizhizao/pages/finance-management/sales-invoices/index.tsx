@@ -1555,7 +1555,27 @@ const SalesInvoicesPage: React.FC = () => {
     const state = (location.state ?? null) as {
       pullReceivableId?: number;
       openSalesInvoicePullFromPartnerStatement?: boolean;
+      pushPartnerStatementId?: number;
     } | null;
+    if (state?.pushPartnerStatementId) {
+      const statementId = Number(state.pushPartnerStatementId);
+      navigate(location.pathname, { replace: true, state: null });
+      if (!Number.isFinite(statementId) || statementId <= 0) return;
+      void (async () => {
+        try {
+          const { partnerStatementService } = await import('../../../services/finance/partnerStatement');
+          const stmt = await partnerStatementService.get(statementId);
+          const code = String(stmt.statement_code || '').trim();
+          pullFromPartnerStatementQuery.openModal();
+          if (code) {
+            pullFromPartnerStatementQuery.handleSearchApply(code);
+          }
+        } catch (e: unknown) {
+          messageApi.error(resolveApiErrorMessage(e, t(`${P}.loadSourceFailed`)));
+        }
+      })();
+      return;
+    }
     if (state?.openSalesInvoicePullFromPartnerStatement) {
       pullFromPartnerStatementQuery.openModal();
       navigate(location.pathname, { replace: true, state: null });
@@ -1565,7 +1585,7 @@ const SalesInvoicesPage: React.FC = () => {
     if (!pullReceivableId) return;
     void openPullPreview('receivable', pullReceivableId);
     navigate(location.pathname, { replace: true, state: null });
-  }, [location.state, location.pathname, navigate, pullFromPartnerStatementQuery]);
+  }, [location.state, location.pathname, messageApi, navigate, pullFromPartnerStatementQuery, t]);
 
   useEffect(() => {
     if (!pullPreviewOpen || pullPreviewLoading || !pullFormInitialValues) return;

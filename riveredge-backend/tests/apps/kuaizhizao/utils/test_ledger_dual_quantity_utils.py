@@ -193,6 +193,15 @@ def test_confirmation_aux_to_base_posting():
     assert base_q == Decimal("100")
 
 
+def test_confirmation_fixed_aux_without_secondary_uses_primary():
+    """档案有固定辅助单位但单据未录副数量时，确认按主数量过账，不要求副数量。"""
+    m = _mat(base="件", inv="件", units=_fixed_aux_units("箱"))
+    inv_q, base_q = resolve_confirmation_ledger_pair(
+        m, primary_quantity=1, secondary_quantity_raw=None
+    )
+    assert inv_q == base_q == Decimal("1")
+
+
 def test_confirmation_single_primary_only():
     m = _mat(base="PCS")
     inv_q, base_q = resolve_confirmation_ledger_pair(

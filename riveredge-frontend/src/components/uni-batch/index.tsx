@@ -160,6 +160,8 @@ export type UniBatchMenuItem = {
   /** 点击菜单项；默认传入当前 selectedRowKeys */
   onClick: (keys: React.Key[]) => void | Promise<void>;
   disabled?: boolean;
+  /** 未勾选列表行时仍可点击（条款管理、视图开关等）；默认须先勾选 */
+  allowWhenNoSelection?: boolean;
   requireConfirm?: boolean;
   confirmTitle?: React.ReactNode | ((count: number) => React.ReactNode);
   confirmDescription?: React.ReactNode | ((count: number) => React.ReactNode);
@@ -232,8 +234,19 @@ export const UniBatchMenuButton = <T extends { id?: number } = { id?: number }>(
   }, [documentCommitAndSubmitReview, menuItems, message, selectedRowKeys.length, t]);
 
   const count = selectedRowKeys.length;
-  const emptyDisabled = count === 0 || resolvedMenuItems.length === 0;
-  const disabled = disabledProp ?? emptyDisabled;
+  const batchEmpty = count === 0;
+  const hasNoSelectionAction = resolvedMenuItems.some(
+    (it) => it.allowWhenNoSelection === true && it.disabled !== true,
+  );
+  const disabled =
+    disabledProp ??
+    (resolvedMenuItems.length === 0 || (batchEmpty && !hasNoSelectionAction));
+
+  const resolveMenuItemDisabled = (it: UniBatchMenuItem): boolean => {
+    if (it.disabled === true) return true;
+    if (batchEmpty && !it.allowWhenNoSelection) return true;
+    return false;
+  };
 
   // 批量成功后会清空选中 → Dropdown disabled；受控关闭，避免浮层挂住不消失
   React.useEffect(() => {
@@ -255,7 +268,7 @@ export const UniBatchMenuButton = <T extends { id?: number } = { id?: number }>(
         key: it.key,
         icon: it.icon,
         label: it.label,
-        disabled: it.disabled ?? disabled,
+        disabled: resolveMenuItemDisabled(it),
         onClick: () => {
           if (it.requireConfirm) {
             setOpen(false);

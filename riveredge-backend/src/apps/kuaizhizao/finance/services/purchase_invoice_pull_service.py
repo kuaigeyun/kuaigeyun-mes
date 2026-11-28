@@ -785,6 +785,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         codes: List[str] = []
         purchase_order_id: Optional[int] = None
         purchase_order_code: Optional[str] = None
+        ledger_mode: Optional[str] = None
 
         for oid in ids:
             fragment = await self.preview_pull_from_purchase_order(tenant_id, oid)
@@ -793,6 +794,12 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 supplier_name = str(fragment.get("supplier_name") or "")
             elif int(fragment.get("supplier_id") or 0) != int(supplier_id or 0):
                 raise BusinessLogicError("多笔一起加载须为同一供应商")
+            mode = str(fragment.get("ledger_posting_mode") or "").strip()
+            mode = "by_invoice" if mode == "by_invoice" else "immediate"
+            if ledger_mode is None:
+                ledger_mode = mode
+            elif ledger_mode != mode:
+                raise BusinessLogicError("多笔采购订单立账策略不一致，不能合成一张采购发票")
 
             codes.append(str(fragment.get("source_code") or oid))
             if fragment.get("has_blocking_issues"):
@@ -834,6 +841,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             "purchase_order_id": purchase_order_id,
             "purchase_order_code": purchase_order_code,
             "max_push_total": float(max_push_total),
+            "ledger_posting_mode": ledger_mode or "immediate",
         }
 
     async def preview_pull_from_purchase_receipt(
@@ -1604,6 +1612,9 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             for row in fragment.get("detail_lines") or []:
                 line = dict(row)
                 line["payable_id"] = pid
+                prid = int(fragment.get("purchase_receipt_id") or line.get("purchase_receipt_id") or 0)
+                if prid > 0:
+                    line["purchase_receipt_id"] = prid
                 merged_detail_lines.append(line)
 
         max_push_total = sum(
@@ -1935,9 +1946,13 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
 
         from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
             batch_purchase_receipt_invoice_line_stats,
+            batch_purchase_receipt_invoice_occupied_incl_totals,
         )
 
         line_stats = await batch_purchase_receipt_invoice_line_stats(tenant_id, receipts)
+        occupied_incl_by_receipt = await batch_purchase_receipt_invoice_occupied_incl_totals(
+            tenant_id, receipt_ids
+        )
 
         rows: List[Dict[str, Any]] = []
         for receipt in receipts:
@@ -1968,7 +1983,10 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             name = str(getattr(receipt, "supplier_name", "") or "").strip()
             label = f"{code} - {name}" if name else code
             amount = float(receipt_gross)
-            invoiced_amount = float(pushed_map.get(rid, Decimal("0")))
+            invoiced_rel = pushed_map.get(rid, Decimal("0"))
+            invoiced_occ = occupied_incl_by_receipt.get(rid, Decimal("0"))
+            invoiced_total = invoiced_occ if invoiced_occ > 0 else invoiced_rel
+            invoiced_amount = float(invoiced_total)
             invoiceable_amount = max(0.0, amount - invoiced_amount)
             stats = line_stats.get(rid, {})
             rows.append(
@@ -1997,6 +2015,28 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 }
             )
         return {"data": rows, "total": total, "success": True}
+
+    async def list_purchase_receipt_detail_invoice_pull_lines(
+        self,
+        tenant_id: int,
+        skip: int = 0,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
+    ) -> Dict[str, Any]:
+        from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
+            list_purchase_receipt_invoice_pull_line_candidates,
+        )
+
+        return await list_purchase_receipt_invoice_pull_line_candidates(
+            tenant_id,
+            skip=skip,
+            limit=limit,
+            keyword=keyword,
+            date_from=date_from,
+            date_to=date_to,
+        )
 
     async def list_payable_pull_candidates(
         self,

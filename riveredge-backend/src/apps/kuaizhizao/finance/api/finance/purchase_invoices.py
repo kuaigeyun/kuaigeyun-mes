@@ -452,6 +452,29 @@ async def list_purchase_invoice_purchase_receipt_pull_candidates(
 
 
 @router.get(
+    "/pull-candidates/purchase-receipt-lines",
+    summary="List purchase receipt detail lines for detail purchase invoice pull",
+)
+async def list_purchase_invoice_purchase_receipt_detail_pull_lines(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    keyword: Optional[str] = Query(None),
+    date_from: PullQueryDateFrom = None,
+    date_to: PullQueryDateTo = None,
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:purchase-invoice:read")),
+    tenant_id: int = Depends(get_current_tenant),
+) -> Dict[str, Any]:
+    return await purchase_invoice_pull_service.list_purchase_receipt_detail_invoice_pull_lines(
+        tenant_id=tenant_id,
+        skip=skip,
+        limit=limit,
+        keyword=keyword,
+        date_from=date_from,
+        date_to=date_to,
+    )
+
+
+@router.get(
     "/from-purchase-order/{order_id}/pull-preview",
     summary="Preview pull purchase invoice from purchase order",
 )

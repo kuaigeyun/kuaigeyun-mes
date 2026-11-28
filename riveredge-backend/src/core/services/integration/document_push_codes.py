@@ -130,9 +130,14 @@ async def lookup_unit_catalog_code(tenant_id: int, unit_ref: str) -> Optional[st
         ).first()
         if unit:
             return str(unit.code).strip() or None
-        unit = await MaterialUnit.filter(
+        from apps.master_data.services.sync_association_service import (
+            pick_material_unit_from_name_candidates,
+        )
+
+        rows = await MaterialUnit.filter(
             tenant_id=tenant_id, name=raw, deleted_at__isnull=True
-        ).first()
+        ).all()
+        unit = pick_material_unit_from_name_candidates(rows)
         if unit:
             return str(unit.code).strip() or None
     except Exception as exc:

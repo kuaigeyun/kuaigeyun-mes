@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  App,
   Button,
   Descriptions,
   Input,
@@ -11,14 +12,16 @@ import {
   Spin,
   Table,
   Typography,
-  message,
 } from 'antd';
-import { useNavigate, useParams } from 'react-router-dom';
+import { ProForm } from '@ant-design/pro-components';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   DOCUMENT_DETAIL_PAGE_HEADER_STYLE,
   DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
-  uniTabsChildPageVerticalInsetStyle,
+  DetailDrawerSection,
+  DocumentFormPageLayout,
+  PAGE_SPACING,
 } from '../../../../../components/layout-templates';
 import {
   partnerStatementService,
@@ -42,18 +45,34 @@ import { formatDateTime, formatCurrencyAmount } from '../../../../../utils/forma
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import {
   buildLineAmountPayload,
+  patchLineReconciliationComplete,
   patchLineStatementAmount,
   previewLineKey,
   recalcPartnerStatementLines,
+  partnerStatementLinesNeedRealign,
   resolvePartnerStatementTableLines,
+  isPartnerStatementMaterialTableLine,
 } from '../../../utils/partnerStatementAmountUtils';
-import { usePartnerStatementLineColumns } from '../../../utils/partnerStatementLineColumns';
+import {
+  usePartnerStatementLineColumns,
+  type PartnerStatementPartnerKind,
+} from '../../../utils/partnerStatementLineColumns';
 import { useFinanceVoucherDetail } from '../../../components/FinanceVoucherDetailProvider';
 import { resolvePartnerStatementVoucherTarget } from '../../../utils/financeVoucherDocType';
 import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { PartnerStatementSettingsBar } from './PartnerStatementSettingsBar';
+import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
+import {
+  DocumentAttachmentsReadonly,
+  documentAttachmentsFromRecord,
+  hasDocumentAttachments,
+} from '../../../components/DocumentAttachmentsReadonly';
+import {
+  mapAttachmentsToUploadList,
+  normalizeDocumentAttachments,
+} from '../../../utils/documentAttachments';
 
 const PS = 'app.kuaicaiwu.partnerStatement';
 const PARTNER_STATEMENT_RESOURCE = 'kuaicaiwu:partner-statement';
@@ -106,9 +125,11 @@ function PartnerStatementHeaderControls({
 
 const PartnerStatementDetailPage: React.FC = () => {
   const { t } = useTranslation();
+  const { message } = App.useApp();
   const statementPerms = useResourcePermissions(PARTNER_STATEMENT_RESOURCE);
   const partnerStatementAuditEnabled = useAuditRequired(PARTNER_STATEMENT_ENTITY, false);
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const printRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
@@ -126,9 +147,24 @@ const PartnerStatementDetailPage: React.FC = () => {
   const [savingLines, setSavingLines] = useState(false);
   const [exporting, setExporting] = useState<'xlsx' | 'pdf' | null>(null);
   const [headerBusy, setHeaderBusy] = useState(false);
+  const [realigningLines, setRealigningLines] = useState(false);
+  const [attachmentForm] = ProForm.useForm();
+  const [attachmentsSaving, setAttachmentsSaving] = useState(false);
   const { cache: lineDetailCache, loadLineDetail, clearCache: clearLineDetailCache } = usePartnerStatementInboundDetail();
 
   const statusEnum = useMemo(() => buildPartnerStatementStatusEnum(t), [t]);
+
+  const tabTitle = data?.statement_code?.trim() || t(`${PS}.pageTitle`);
+
+  useEffect(() => {
+    if (!data?.statement_code) return;
+    const tabKey = location.pathname + location.search;
+    window.dispatchEvent(
+      new CustomEvent('riveredge:update-tab-title', {
+        detail: { key: tabKey, title: tabTitle },
+      }),
+    );
+  }, [data?.statement_code, location.pathname, location.search, tabTitle]);
 
   const hydrateWorkingLinesFromStatement = useCallback((statement: PartnerStatement) => {
     const opening = Number(
@@ -195,16 +231,60 @@ const PartnerStatementDetailPage: React.FC = () => {
     };
   }, [clearLineDetailCache, hydrateWorkingLinesFromStatement, id, message, t]);
 
+  const storedAttachments = useMemo(
+    () => documentAttachmentsFromRecord(data ?? undefined),
+    [data],
+  );
+
+  useEffect(() => {
+    attachmentForm.setFieldsValue({
+      attachments: mapAttachmentsToUploadList(storedAttachments),
+    });
+  }, [attachmentForm, data?.id, storedAttachments]);
+
+  const handleSaveAttachments = async () => {
+    if (!data) return;
+    try {
+      const values = await attachmentForm.validateFields();
+      setAttachmentsSaving(true);
+      const updated = await partnerStatementService.updateAttachments(
+        data.id,
+        normalizeDocumentAttachments(values.attachments),
+      );
+      setData(updated);
+      message.success(t('app.uniDetail.attachmentCenter.attachmentsSaved'));
+    } catch (e: unknown) {
+      if ((e as { errorFields?: unknown })?.errorFields) return;
+      const err = e as { message?: string };
+      message.error(err?.message || t('common.saveFailed'));
+    } finally {
+      setAttachmentsSaving(false);
+    }
+  };
+
   const reviewEditable =
     !data?.review_status ||
     ['草稿', 'draft', '驳回', '已驳回', 'rejected'].includes(String(data.review_status).trim());
   const linesEditable =
     !!data &&
-    (data.status === 'Draft' ||
-      data.status === 'Disputed' ||
-      (data.status === 'Confirmed' && reviewEditable)) &&
+    (data.status === 'Draft' || data.status === 'Disputed') &&
     reviewEditable &&
     statementPerms.canUpdate;
+
+  /** 未业务确认前：可改明细金额；已确认只展示撤销确认，不并列「确认金额」。 */
+  const businessAmountEditable =
+    !!data &&
+    (data.status === 'Draft' || data.status === 'Disputed') &&
+    reviewEditable &&
+    statementPerms.canUpdate;
+
+  useEffect(() => {
+    if (!data || businessAmountEditable) return;
+    if (linesDirtyRef.current) {
+      hydrateWorkingLinesFromStatement(data);
+      setLinesDirty(false);
+    }
+  }, [businessAmountEditable, data, hydrateWorkingLinesFromStatement]);
 
   const handleStatementAmountChange = useCallback(
     (lineKey: string, amount: number) => {
@@ -240,6 +320,19 @@ const PartnerStatementDetailPage: React.FC = () => {
     ],
   );
 
+  const handleReconciliationCompleteChange = useCallback(
+    (lineKey: string, complete: boolean) => {
+      setLinesDirty(true);
+      setLocalLines((prev) =>
+        prev.map((ln, idx) => {
+          if (previewLineKey(ln, idx) !== lineKey) return ln;
+          return patchLineReconciliationComplete(ln, complete);
+        }),
+      );
+    },
+    [],
+  );
+
   const lineKeyFn = useCallback(
     (ln: PartnerStatementLine, idx?: number) => previewLineKey(ln, idx),
     [],
@@ -272,11 +365,31 @@ const PartnerStatementDetailPage: React.FC = () => {
     [openFinanceVoucherDetail],
   );
 
+  const materialDetailMode = useMemo(
+    () => lines.some(isPartnerStatementMaterialTableLine),
+    [lines],
+  );
+
+  const linesNeedRealign = useMemo(
+    () => partnerStatementLinesNeedRealign(lines),
+    [lines],
+  );
+
+  const partnerKind = useMemo((): PartnerStatementPartnerKind => {
+    const pt = String(data?.partner_type || '').trim();
+    if (pt === 'Customer') return 'Customer';
+    if (pt === 'Outsource') return 'Outsource';
+    return 'Supplier';
+  }, [data?.partner_type]);
+
   const lineColumns = usePartnerStatementLineColumns({
     t,
     balanceLabel,
-    editable: linesEditable,
+    editable: businessAmountEditable,
+    partnerKind,
+    materialDetailMode,
     onStatementAmountChange: handleStatementAmountChange,
+    onReconciliationCompleteChange: handleReconciliationCompleteChange,
     lineKey: lineKeyFn,
     onDocCodeClick: handleDocCodeClick,
   });
@@ -334,6 +447,30 @@ const PartnerStatementDetailPage: React.FC = () => {
     },
     [data, hydrateWorkingLinesFromStatement, t],
   );
+
+  const handleRealignLines = useCallback(() => {
+    if (!data) return;
+    getAntdModal().confirm({
+      title: t(`${PS}.detail.realignLinesTitle`),
+      content: t(`${PS}.detail.realignLinesContent`),
+      onOk: async () => {
+        setRealigningLines(true);
+        try {
+          const res = await partnerStatementService.realignLines(data.id);
+          message.success(t(`${PS}.detail.realignLinesSuccess`));
+          setData(res);
+          hydrateWorkingLinesFromStatement(res);
+          setLinesDirty(false);
+        } catch (e: unknown) {
+          const err = e as { message?: string };
+          message.error(err?.message || t('common.operationFailed'));
+          throw e;
+        } finally {
+          setRealigningLines(false);
+        }
+      },
+    });
+  }, [data, hydrateWorkingLinesFromStatement, message, t]);
 
   const handleSaveLines = async () => {
     if (!data) return;
@@ -423,14 +560,18 @@ const PartnerStatementDetailPage: React.FC = () => {
 
   const pageActions = data ? (
     <>
-      {headerStatusBadge}
       <Button onClick={() => navigate('/apps/kuaicaiwu/finance-management/partner-statements')}>{t('common.back')}</Button>
-      {linesEditable ? (
+      {businessAmountEditable ? (
         <Button loading={savingLines} disabled={!linesDirty} onClick={() => void handleSaveLines()}>
           {t(`${PS}.detail.saveLines`)}
         </Button>
       ) : null}
-      {linesEditable && linesDirty ? (
+      {businessAmountEditable ? (
+        <Button loading={realigningLines} onClick={handleRealignLines}>
+          {t(`${PS}.detail.realignLines`)}
+        </Button>
+      ) : null}
+      {businessAmountEditable && linesDirty ? (
         <Typography.Text type="warning">{t(`${PS}.detail.unsavedLinesHint`)}</Typography.Text>
       ) : null}
       <UniWorkflowActions
@@ -480,8 +621,39 @@ const PartnerStatementDetailPage: React.FC = () => {
     </>
   ) : null;
 
-  return (
-    <div style={uniTabsChildPageVerticalInsetStyle()} className="partner-statement-detail">
+  const pageHeader = (
+    <div
+      style={{ ...DOCUMENT_DETAIL_PAGE_HEADER_STYLE, marginBottom: 0 }}
+      className="no-print"
+    >
+      <Space size={12} align="center" wrap>
+        <Typography.Title level={4} style={{ ...DOCUMENT_DETAIL_PAGE_TITLE_STYLE, margin: 0 }}>
+          {t(`${PS}.pageTitle`)}
+        </Typography.Title>
+        {data?.statement_code ? (
+          <Typography.Text
+            style={{
+              fontSize: 20,
+              fontWeight: 600,
+              lineHeight: 1.4,
+              color: 'var(--ant-color-text)',
+            }}
+          >
+            {data.statement_code}
+          </Typography.Text>
+        ) : null}
+        {headerStatusBadge}
+      </Space>
+      {pageActions ? (
+        <Space wrap size={8} align="center">
+          {pageActions}
+        </Space>
+      ) : null}
+    </div>
+  );
+
+  const renderPage = (body: React.ReactNode) => (
+    <div className="partner-statement-detail">
       <style>{`
         @media print {
           body * { visibility: hidden; }
@@ -490,102 +662,156 @@ const PartnerStatementDetailPage: React.FC = () => {
           .no-print { display: none !important; }
         }
       `}</style>
-      <div style={DOCUMENT_DETAIL_PAGE_HEADER_STYLE} className="no-print">
-        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
-          {t(`${PS}.pageTitle`)} {data?.statement_code || ''}
-        </Typography.Title>
-        {pageActions ? (
-          <Space wrap size={8} align="center">
-            {pageActions}
-          </Space>
-        ) : null}
-      </div>
-
-      {loading && !data ? (
-        <div style={{ padding: 48, textAlign: 'center' }}><Spin size="large" /></div>
-      ) : !data ? (
-        <Typography.Text type="secondary">{t(`${PS}.detailNotFound`)}</Typography.Text>
-      ) : (
-        <div ref={printRef}>
-          <Typography.Title level={4} style={{ textAlign: 'center', display: 'none' }} className="print-only">
-            {t(`${PS}.detail.printTitle`, { company: data.company_name || t(`${PS}.detail.ourCompany`) })}
-          </Typography.Title>
-          {data && linesEditable ? (
-            <PartnerStatementHeaderControls
-              data={data}
-              editable={linesEditable}
-              linesDirty={linesDirty}
-              headerBusy={headerBusy}
-              onLedgerChange={handleLedgerPostingModeChange}
-              onAmountBasisChange={handleAmountBasisChange}
-            />
-          ) : null}
-
-          <Descriptions bordered size="small" column={2} style={{ marginBottom: 16 }}>
-            <Descriptions.Item label={t(`${PS}.col.code`)}>{data.statement_code}</Descriptions.Item>
-            <Descriptions.Item label={t(`${PS}.col.partner`)}>{data.partner_name}</Descriptions.Item>
-            <Descriptions.Item label={t(`${PS}.col.period`)}>
-              {data.start_date} ~ {data.end_date}（{data.statement_period}）
-            </Descriptions.Item>
-            <Descriptions.Item label={t(`${PS}.detail.partnerType`)}>
-              {data.partner_type === 'Customer'
-                ? t(`${PS}.partnerType.customer`)
-                : t(`${PS}.partnerType.supplier`)}
-            </Descriptions.Item>
-            {showHeaderSettingReadonly ? (
-              <Descriptions.Item label={t(`${PS}.ledgerPostingMode`)}>{ledgerModeLabel}</Descriptions.Item>
-            ) : null}
-            {showHeaderSettingReadonly ? (
-              <Descriptions.Item label={t(`${PS}.amountBasis`)}>{amountBasisLabel}</Descriptions.Item>
-            ) : null}
-            {data.ledger_posted_at ? (
-              <Descriptions.Item label={t(`${PS}.detail.ledgerPostedAt`)}>
-                {formatDateTime(data.ledger_posted_at, 'YYYY-MM-DD HH:mm')}
-              </Descriptions.Item>
-            ) : null}
-            {(snap as any).finance_contact_name ? (
-              <Descriptions.Item label={t(`${PS}.detail.financeContact`)} span={2}>
-                {(snap as any).finance_contact_name} {(snap as any).finance_contact_phone || ''}
-              </Descriptions.Item>
-            ) : null}
-            <Descriptions.Item label={t(`${PS}.col.openingBalance`)}>{money(summary?.opening_balance)}</Descriptions.Item>
-            <Descriptions.Item label={t(`${PS}.col.closingBalance`)}>{money(summary?.closing_balance)}</Descriptions.Item>
-            <Descriptions.Item label={t(`${PS}.col.debitTotal`)}>{money(summary?.debit_total)}</Descriptions.Item>
-            <Descriptions.Item label={t(`${PS}.col.creditTotal`)}>{money(summary?.credit_total)}</Descriptions.Item>
-            {data.dispute_reason ? (
-              <Descriptions.Item label={t(`${PS}.detail.disputeReason`)} span={2}>{data.dispute_reason}</Descriptions.Item>
-            ) : null}
-            {data.notes ? (
-              <Descriptions.Item label={t('common.remark')} span={2}>{data.notes}</Descriptions.Item>
-            ) : null}
-          </Descriptions>
-
-          <Alert type="info" showIcon title={t(`${PS}.dataSourceNote`)} style={{ marginBottom: 12 }} />
-          {linesEditable && linesDirty ? (
-            <Alert
-              type="warning"
-              showIcon
-              title={t(`${PS}.detail.unsavedLinesHint`)}
-              style={{ marginBottom: 12 }}
-            />
-          ) : null}
-
-          <Table
-            size="small"
-            rowKey={previewLineKey}
-            pagination={false}
-            dataSource={lines}
-            scroll={{ x: 1400 }}
-            columns={lineColumns}
-            expandable={partnerStatementExpandableProps(lineDetailCache, loadLineDetail)}
-          />
-
-          <Typography.Paragraph type="secondary" style={{ marginTop: 16, fontSize: 12 }}>
-            {t(`${PS}.detail.footer`)}
-          </Typography.Paragraph>
-        </div>
-      )}
+      <DocumentFormPageLayout header={pageHeader}>{body}</DocumentFormPageLayout>
     </div>
+  );
+
+  if (loading && !data) {
+    return renderPage(
+      <div style={{ padding: 48, textAlign: 'center' }}>
+        <Spin size="large" />
+      </div>,
+    );
+  }
+
+  if (!data) {
+    return renderPage(
+      <Typography.Text type="secondary">{t(`${PS}.detailNotFound`)}</Typography.Text>,
+    );
+  }
+
+  return renderPage(
+    <div ref={printRef}>
+      <Typography.Title level={4} style={{ textAlign: 'center', display: 'none' }} className="print-only">
+        {t(`${PS}.detail.printTitle`, { company: data.company_name || t(`${PS}.detail.ourCompany`) })}
+      </Typography.Title>
+      {linesEditable ? (
+        <div style={{ marginBottom: PAGE_SPACING.BLOCK_GAP }}>
+          <PartnerStatementHeaderControls
+            data={data}
+            editable={linesEditable}
+            linesDirty={linesDirty}
+            headerBusy={headerBusy}
+            onLedgerChange={handleLedgerPostingModeChange}
+            onAmountBasisChange={handleAmountBasisChange}
+          />
+        </div>
+      ) : null}
+
+      <DetailDrawerSection title={t('app.uniDetail.sectionBasic')}>
+        <Descriptions bordered size="small" column={2}>
+          <Descriptions.Item label={t(`${PS}.col.code`)}>{data.statement_code}</Descriptions.Item>
+          <Descriptions.Item label={t(`${PS}.col.partner`)}>{data.partner_name}</Descriptions.Item>
+          <Descriptions.Item label={t(`${PS}.col.period`)}>
+            {data.start_date} ~ {data.end_date}（{data.statement_period}）
+          </Descriptions.Item>
+          <Descriptions.Item label={t(`${PS}.detail.partnerType`)}>
+            {data.partner_type === 'Customer'
+              ? t(`${PS}.partnerType.customer`)
+              : t(`${PS}.partnerType.supplier`)}
+          </Descriptions.Item>
+          {showHeaderSettingReadonly ? (
+            <Descriptions.Item label={t(`${PS}.ledgerPostingMode`)}>{ledgerModeLabel}</Descriptions.Item>
+          ) : null}
+          {showHeaderSettingReadonly ? (
+            <Descriptions.Item label={t(`${PS}.amountBasis`)}>{amountBasisLabel}</Descriptions.Item>
+          ) : null}
+          {data.ledger_posted_at ? (
+            <Descriptions.Item label={t(`${PS}.detail.ledgerPostedAt`)}>
+              {formatDateTime(data.ledger_posted_at, 'YYYY-MM-DD HH:mm')}
+            </Descriptions.Item>
+          ) : null}
+          {(snap as any).finance_contact_name ? (
+            <Descriptions.Item label={t(`${PS}.detail.financeContact`)} span={2}>
+              {(snap as any).finance_contact_name} {(snap as any).finance_contact_phone || ''}
+            </Descriptions.Item>
+          ) : null}
+          <Descriptions.Item label={t(`${PS}.col.openingBalance`)}>{money(summary?.opening_balance)}</Descriptions.Item>
+          <Descriptions.Item label={t(`${PS}.col.closingBalance`)}>{money(summary?.closing_balance)}</Descriptions.Item>
+          <Descriptions.Item label={t(`${PS}.col.debitTotal`)}>{money(summary?.debit_total)}</Descriptions.Item>
+          <Descriptions.Item label={t(`${PS}.col.creditTotal`)}>{money(summary?.credit_total)}</Descriptions.Item>
+          {data.dispute_reason ? (
+            <Descriptions.Item label={t(`${PS}.detail.disputeReason`)} span={2}>
+              {data.dispute_reason}
+            </Descriptions.Item>
+          ) : null}
+          {data.notes ? (
+            <Descriptions.Item label={t('common.remark')} span={2}>
+              {data.notes}
+            </Descriptions.Item>
+          ) : null}
+        </Descriptions>
+      </DetailDrawerSection>
+
+      <DetailDrawerSection title={t(`${PS}.detail.sectionLines`)}>
+        <Alert type="info" showIcon title={t(`${PS}.dataSourceNote`)} style={{ marginBottom: 12 }} />
+        {data.status === 'Confirmed' && !businessAmountEditable ? (
+          <Alert
+            type="info"
+            showIcon
+            title={t(`${PS}.detail.amountLockedUntilWithdraw`)}
+            style={{ marginBottom: 12 }}
+          />
+        ) : null}
+        {businessAmountEditable && linesNeedRealign ? (
+          <Alert
+            type="warning"
+            showIcon
+            title={t(`${PS}.detail.realignLinesWarn`)}
+            action={
+              <Button size="small" loading={realigningLines} onClick={handleRealignLines}>
+                {t(`${PS}.detail.realignLines`)}
+              </Button>
+            }
+            style={{ marginBottom: 12 }}
+          />
+        ) : null}
+        {businessAmountEditable && linesDirty ? (
+          <Alert
+            type="warning"
+            showIcon
+            title={t(`${PS}.detail.unsavedLinesHint`)}
+            style={{ marginBottom: 12 }}
+          />
+        ) : null}
+
+        <Table
+          size="small"
+          rowKey={previewLineKey}
+          pagination={false}
+          dataSource={lines}
+          scroll={{ x: materialDetailMode ? 2000 : 1400 }}
+          columns={lineColumns}
+          expandable={partnerStatementExpandableProps(lineDetailCache, loadLineDetail)}
+        />
+
+        <Typography.Paragraph type="secondary" style={{ marginTop: 16, marginBottom: 0, fontSize: 12 }}>
+          {t(`${PS}.detail.footer`)}
+        </Typography.Paragraph>
+      </DetailDrawerSection>
+
+      <DetailDrawerSection title={t('app.uniDetail.sectionAttachments')}>
+        {businessAmountEditable ? (
+          <ProForm form={attachmentForm} submitter={false} layout="vertical">
+            <DocumentAttachmentsField
+              category="partner_statement_attachments"
+              label={false}
+            />
+            <Button
+              type="primary"
+              loading={attachmentsSaving}
+              onClick={() => void handleSaveAttachments()}
+            >
+              {t('app.uniDetail.attachmentCenter.saveAttachments')}
+            </Button>
+          </ProForm>
+        ) : hasDocumentAttachments(storedAttachments) ? (
+          <DocumentAttachmentsReadonly attachments={storedAttachments} />
+        ) : (
+          <Typography.Text type="secondary">—</Typography.Text>
+        )}
+      </DetailDrawerSection>
+    </div>,
   );
 };
 

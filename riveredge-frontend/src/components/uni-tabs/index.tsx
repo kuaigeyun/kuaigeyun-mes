@@ -2182,6 +2182,18 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
           overflow: hidden !important;
           background: transparent !important;
         }
+        @media (max-width: 1199.98px) {
+          .uni-tabs-content.uni-tabs-content-dashboard {
+            overflow-x: hidden !important;
+            overflow-y: auto !important;
+            -webkit-overflow-scrolling: touch;
+          }
+        }
+        html[data-header-minimal] .uni-tabs-content.uni-tabs-content-dashboard {
+          overflow-x: hidden !important;
+          overflow-y: auto !important;
+          -webkit-overflow-scrolling: touch;
+        }
 
         /* 普通业务页：占满内容区高度，避免 Safari 26 flex 子项高度坍缩 */
         .uni-tabs-content-page-outer {

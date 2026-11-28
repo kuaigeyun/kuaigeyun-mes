@@ -14,7 +14,11 @@ import { LIST_PAGE_REFRESH_KEYS, useListPageRefreshStore } from '../../../../../
 import { ActionType, ProColumns, ProForm, ProFormText, ProFormDatePicker, ProFormTextArea, ProFormSelect, ProFormDigit, ProFormDependency } from '@ant-design/pro-components';
 import { App, Button, Space, Modal, Table, Input, InputNumber, Row, Col, Form as AntForm, DatePicker, Spin, Switch, Tooltip, Dropdown, Select, Segmented, Tag, Alert, Typography, theme as AntdTheme } from 'antd';
 import { EyeOutlined, EditOutlined, ArrowDownOutlined, ArrowLeftOutlined, PlusOutlined, DeleteOutlined, RollbackOutlined, FileTextOutlined, SendOutlined, CopyOutlined, BellOutlined, AppstoreAddOutlined, CommentOutlined, StopOutlined, ImportOutlined, PrinterOutlined } from '@ant-design/icons';
-import { UniTable, readPersistedUniTableViewType, type UniTableRequestMeta } from '../../../../../components/uni-table';
+import {
+  UniTable,
+  readPersistedUniTableViewType,
+  type UniTableRequestMeta,
+} from '../../../../../components/uni-table';
 import { UniTableToolbarSwitch } from '../../../../../components/uni-table/UniTableToolbarSwitch';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
@@ -198,7 +202,6 @@ import {
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import {
-  UniBatchButton,
   UniBatchMenuButton,
   UniCapabilityBatchButton,
   defaultAuditBatchAllowed,
@@ -4113,8 +4116,37 @@ const SalesOrdersPage: React.FC = () => {
   );
 
   const salesOrderBatchExtraMenuItems = useMemo<UniBatchMenuItem[]>(
-    () => [
-      {
+    () => {
+      const items: UniBatchMenuItem[] = [];
+      if (salesContractPerms.canUpdate) {
+        items.push({
+          key: 'terms-manage',
+          label: t('app.kuaizhizao.salesContract.terms.manageBtn'),
+          icon: <FileTextOutlined />,
+          allowWhenNoSelection: true,
+          onClick: () => {
+            setTermsManageOpen(true);
+          },
+        });
+      }
+      items.push({
+        key: 'sales-order-add-follow-up',
+        label: t('components.uniAction.addFollowUpFromDocument'),
+        icon: <CommentOutlined />,
+        disabled: selectedRowKeys.length !== 1,
+        onClick: () => {
+          if (selectedOrderForToolbar) {
+            openFollowUpFromSalesOrder(selectedOrderForToolbar);
+          }
+        },
+      });
+      items.push({
+        key: 'sales-order-more-divider',
+        label: '—',
+        disabled: true,
+        onClick: () => {},
+      });
+      items.push({
         key: 'sales-order-batch-close',
         label: t('app.kuaizhizao.salesOrder.batchClose'),
         icon: <StopOutlined />,
@@ -4163,8 +4195,8 @@ const SalesOrdersPage: React.FC = () => {
             messageApi.error(err?.message || t('components.uniBatch.capability.failed'));
           }
         },
-      },
-      {
+      });
+      items.push({
         key: 'sales-order-batch-reopen',
         label: t('app.kuaizhizao.salesOrder.batchReopen'),
         icon: <RollbackOutlined />,
@@ -4213,13 +4245,18 @@ const SalesOrdersPage: React.FC = () => {
             messageApi.error(err?.message || t('components.uniBatch.capability.failed'));
           }
         },
-      },
-    ],
+      });
+      return items;
+    },
     [
       handleBulkCapabilityBatchSuccess,
       messageApi,
+      openFollowUpFromSalesOrder,
+      salesContractPerms.canUpdate,
       salesOrderPerms.canUpdate,
+      selectedOrderForToolbar,
       selectedOrdersForBatch,
+      selectedRowKeys.length,
       t,
     ],
   );
@@ -4411,18 +4448,6 @@ const SalesOrdersPage: React.FC = () => {
         hasSelectedRecord: !!selectedOrderForToolbar,
       }),
     [selectedOrderForToolbar, selectedRowKeys.length, t],
-  );
-
-  const salesOrderHighlightOverdueToolbar = useMemo(
-    () => (
-      <UniTableToolbarSwitch
-        key="highlight-overdue-switch"
-        checked={highlightDeliveryOverdue}
-        onChange={setHighlightDeliveryOverdue}
-        label={t('app.kuaizhizao.salesOrder.highlightOverdue')}
-      />
-    ),
-    [highlightDeliveryOverdue, t],
   );
 
   const salesOrderToolbarAuditMenus = useMemo(() => {
@@ -6477,6 +6502,17 @@ const SalesOrdersPage: React.FC = () => {
           detailTableColumns={detailColumns}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.salesOrder)}
           actionRef={actionRef}
+          options={{
+            setting: {
+              extra: (
+                <UniTableToolbarSwitch
+                  checked={highlightDeliveryOverdue}
+                  onChange={setHighlightDeliveryOverdue}
+                  label={t('app.kuaizhizao.salesOrder.highlightOverdue')}
+                />
+              ),
+            },
+          }}
           toolBarButtonSize="middle"
           beforeSearchButtons={
             <Space size={8} wrap>
@@ -6659,34 +6695,7 @@ const SalesOrdersPage: React.FC = () => {
               menuItems={salesOrderBatchExtraMenuItems}
               buttonText={t('common.more')}
             />,
-            ...(salesContractPerms.canUpdate
-              ? [
-                  <Button
-                    {...rowActionKind('update')}
-                    key="terms-manage"
-                    icon={<FileTextOutlined />}
-                    onClick={() => setTermsManageOpen(true)}
-                  >
-                    {t('app.kuaizhizao.salesContract.terms.manageBtn')}
-                  </Button>,
-                ]
-              : []),
-            <UniBatchButton
-              key="sales-order-add-follow-up"
-              selectedRowKeys={selectedRowKeys}
-              disabled={selectedRowKeys.length !== 1}
-              icon={<CommentOutlined />}
-              onAction={() => {
-                if (selectedOrderForToolbar) {
-                  openFollowUpFromSalesOrder(selectedOrderForToolbar);
-                }
-              }}
-              size="medium"
-            >
-              {t('components.uniAction.addFollowUpFromDocument')}
-            </UniBatchButton>,
           ]}
-          toolBarActionsEnd={[salesOrderHighlightOverdueToolbar]}
           rightToolBarActionsBeforeExport={[
             <Tooltip
               key="sales-order-batch-print-tip"

@@ -25,6 +25,19 @@ const DATA_ACTION_ICON_ONLY_MAX_WIDTH = 1280
 /** 工具栏左簇 / 数据能力 / 设定图标之间的间距预算 */
 const TOOLBAR_CLUSTER_GAP = 16
 
+/** 右侧数据能力已 icon-only 仍不够时，为收纳下拉预留宽度 */
+const DATA_ACTION_MENU_ONLY_RESERVE = 80
+
+/** 临界宽度迟滞：有空间时优先展示文案（进入 icon-only 更保守，退出更早） */
+const ICON_ONLY_ENTER_SLACK = 12
+const ICON_ONLY_EXIT_SLACK = 56
+
+/** 尚未实测到带文案数据能力宽时的决策占位（避免长期卡在 icon-only） */
+const DATA_ACTION_LABELED_WIDTH_ESTIMATE = 300
+
+/** 右侧数据能力最小占位（icon / 更多下拉），用于左侧预算 */
+const DATA_ACTION_RIGHT_FLOOR = 96
+
 export type UseUniTableLayoutEffectsParams = {
   containerRef: React.RefObject<HTMLDivElement>
   tableBodyPaneRef: React.RefObject<HTMLDivElement>
@@ -45,10 +58,16 @@ export type UseUniTableLayoutEffectsParams = {
   showDelayedLoading: boolean
   tableSummaryProp: unknown
   tableDataLength: number
+  /** 加载中与实测行数取 min，避免限高把分页挤出视口 */
+  scrollPolicyTableDataLength: number
+  setDisplayedBodyRowCount: React.Dispatch<React.SetStateAction<number>>
   setContainerLayoutWidth: React.Dispatch<React.SetStateAction<number>>
   setDataActionIconOnly: React.Dispatch<React.SetStateAction<boolean>>
   dataActionIconOnlyRef: React.MutableRefObject<boolean>
   labeledDataActionsWidthRef: React.MutableRefObject<number>
+  setDataActionMenuOnly: React.Dispatch<React.SetStateAction<boolean>>
+  iconOnlyDataActionsWidthRef: React.MutableRefObject<number>
+  setToolbarRightReservePx: React.Dispatch<React.SetStateAction<number>>
   enableRowSelection: boolean
   selectedRowKeysLength: number
   isMobile: boolean
@@ -78,10 +97,15 @@ export function useUniTableLayoutEffects(p: UseUniTableLayoutEffectsParams): voi
     showDelayedLoading,
     tableSummaryProp,
     tableDataLength,
+    scrollPolicyTableDataLength,
+    setDisplayedBodyRowCount,
     setContainerLayoutWidth,
     setDataActionIconOnly,
     dataActionIconOnlyRef,
     labeledDataActionsWidthRef,
+    setDataActionMenuOnly,
+    iconOnlyDataActionsWidthRef,
+    setToolbarRightReservePx,
     enableRowSelection,
     selectedRowKeysLength,
     isMobile,
@@ -230,7 +254,7 @@ export function useUniTableLayoutEffects(p: UseUniTableLayoutEffectsParams): voi
       turnOffForced()
       return
     }
-    if (tableDataLength === 0) {
+    if (scrollPolicyTableDataLength === 0) {
       viewportRemeasureKeyRef.current = viewportRemeasureKey
       turnOffForced()
       return
@@ -285,6 +309,37 @@ export function useUniTableLayoutEffects(p: UseUniTableLayoutEffectsParams): voi
     showDelayedLoading,
     reportLayout,
     tableSummaryProp,
+    scrollPolicyTableDataLength,
+  ])
+
+  React.useLayoutEffect(() => {
+    if (currentViewType !== 'table' && currentViewType !== 'detailTable') {
+      setDisplayedBodyRowCount((prev) => (prev === 0 ? prev : 0))
+      return
+    }
+    const root = containerRef.current
+    if (!root) return
+
+    const measureDisplayedRows = () => {
+      const count = root.querySelectorAll('.ant-table-tbody > tr.ant-table-row').length
+      setDisplayedBodyRowCount((prev) => (prev === count ? prev : count))
+    }
+
+    measureDisplayedRows()
+    return observeLayoutTargets(
+      [
+        root.querySelector('.ant-table-tbody'),
+        root.querySelector('.ant-table-body'),
+        root.querySelector('.ant-table-placeholder'),
+      ],
+      measureDisplayedRows,
+    )
+  }, [
+    containerRef,
+    currentViewType,
+    columnStructureSig,
+    showDelayedLoading,
+    setDisplayedBodyRowCount,
   ])
 
   React.useLayoutEffect(() => {
@@ -304,6 +359,7 @@ export function useUniTableLayoutEffects(p: UseUniTableLayoutEffectsParams): voi
       if (!toolbar) {
         const next = width > 0 && width < DATA_ACTION_ICON_ONLY_MAX_WIDTH
         setDataActionIconOnly((prev) => (prev === next ? prev : next))
+        setDataActionMenuOnly(false)
         return
       }
 
@@ -313,20 +369,63 @@ export function useUniTableLayoutEffects(p: UseUniTableLayoutEffectsParams): voi
         '.ant-pro-table-list-toolbar-setting-items',
       ) as HTMLElement | null
 
-      // 仅在「带文案」时刷新基准宽，icon-only 时继续用该值判断是否恢复文案（防振荡）
-      if (dataActions && !dataActionIconOnlyRef.current) {
-        labeledDataActionsWidthRef.current = measureOccupiedWidth(dataActions)
+      const iconOnlyMode = dataActionIconOnlyRef.current
+      if (dataActions && iconOnlyMode) {
+        iconOnlyDataActionsWidthRef.current = measureOccupiedWidth(dataActions)
+      }
+      const domRight = measureOccupiedWidth(
+        toolbar.querySelector('.ant-pro-table-list-toolbar-right') as HTMLElement | null,
+      )
+      const measuredLabeled = dataActions && !iconOnlyMode ? measureOccupiedWidth(dataActions) : 0
+      if (measuredLabeled > 0) {
+        labeledDataActionsWidthRef.current = measuredLabeled
       }
       const labeledNeed =
-        labeledDataActionsWidthRef.current || measureOccupiedWidth(dataActions)
+        labeledDataActionsWidthRef.current ||
+        measuredLabeled ||
+        DATA_ACTION_LABELED_WIDTH_ESTIMATE
+      const iconOnlyNeed = iconOnlyMode
+        ? iconOnlyDataActionsWidthRef.current || measureOccupiedWidth(dataActions) || 0
+        : iconOnlyDataActionsWidthRef.current || 0
 
       const leftNeed = measureOccupiedWidth(left)
       const optionsWidth = measureOccupiedWidth(settings)
+      const toolbarWidth = toolbar.clientWidth
+      const chromeWidth = optionsWidth + TOOLBAR_CLUSTER_GAP * 2
+      const totalLabeledNeed = leftNeed + labeledNeed + chromeWidth
 
-      // 剩余给「打印/导入/导出/同步」的宽度；够放文案则显示文字，否则仅图标
-      const available = toolbar.clientWidth - leftNeed - optionsWidth - TOOLBAR_CLUSTER_GAP
-      const next = labeledNeed > 0 && available < labeledNeed
-      setDataActionIconOnly((prev) => (prev === next ? prev : next))
+      const prevIconOnly = dataActionIconOnlyRef.current
+      const nextIconOnly =
+        labeledNeed > 0 &&
+        (prevIconOnly
+          ? totalLabeledNeed > toolbarWidth - ICON_ONLY_EXIT_SLACK
+          : totalLabeledNeed > toolbarWidth + ICON_ONLY_ENTER_SLACK)
+
+      setDataActionIconOnly((prev) => (prev === nextIconOnly ? prev : nextIconOnly))
+
+      const totalIconNeed =
+        leftNeed + Math.max(iconOnlyNeed, DATA_ACTION_RIGHT_FLOOR) + chromeWidth
+
+      // 仅极端窄屏才收成单钮「更多」；常规只做到 icon-only，避免有空间仍折叠且菜单文案丢失
+      const nextMenuOnly =
+        toolbarWidth > 0 &&
+        toolbarWidth < 520 &&
+        nextIconOnly &&
+        totalIconNeed > toolbarWidth
+      setDataActionMenuOnly((prev) => (prev === nextMenuOnly ? prev : nextMenuOnly))
+
+      const rightReserve = Math.max(
+        domRight,
+        nextMenuOnly
+          ? DATA_ACTION_MENU_ONLY_RESERVE
+          : nextIconOnly
+            ? Math.max(iconOnlyNeed, DATA_ACTION_RIGHT_FLOOR)
+            : labeledNeed,
+        DATA_ACTION_RIGHT_FLOOR,
+      )
+      setToolbarRightReservePx((prev) =>
+        Math.abs(prev - rightReserve) < 1 ? prev : rightReserve + TOOLBAR_CLUSTER_GAP,
+      )
     }
 
     syncContainerLayout()
@@ -350,6 +449,9 @@ export function useUniTableLayoutEffects(p: UseUniTableLayoutEffectsParams): voi
     setDataActionIconOnly,
     dataActionIconOnlyRef,
     labeledDataActionsWidthRef,
+    setDataActionMenuOnly,
+    iconOnlyDataActionsWidthRef,
+    setToolbarRightReservePx,
   ])
 
   React.useLayoutEffect(() => {

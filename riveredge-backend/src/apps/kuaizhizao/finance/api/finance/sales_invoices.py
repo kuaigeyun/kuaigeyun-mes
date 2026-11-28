@@ -31,6 +31,7 @@ from apps.kuaizhizao.finance.services.invoice_service import InvoiceService
 from apps.kuaizhizao.finance.services.invoice_concurrent_settlement import (
     create_concurrent_receipt_for_receivable,
 )
+from apps.kuaizhizao.api.pull_query_params import PullQueryDateFrom, PullQueryDateTo
 from apps.kuaizhizao.finance.services.sales_invoice_service import SalesInvoiceService
 from infra.exceptions.exceptions import BusinessLogicError
 from core.api.deps.access import AuthContext, ensure_permission_codes, require_permission_codes
@@ -538,6 +539,29 @@ async def list_sales_invoice_sales_delivery_pull_candidates(
         skip=skip,
         limit=limit,
         keyword=keyword,
+    )
+
+
+@router.get(
+    "/pull-candidates/sales-delivery-lines",
+    summary="List sales delivery detail lines for detail sales invoice pull",
+)
+async def list_sales_invoice_sales_delivery_detail_pull_lines(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    keyword: Optional[str] = Query(None),
+    date_from: PullQueryDateFrom = None,
+    date_to: PullQueryDateTo = None,
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:sales-invoice:read")),
+    tenant_id: int = Depends(get_current_tenant),
+) -> Dict[str, Any]:
+    return await sales_invoice_service.list_sales_delivery_detail_invoice_pull_lines(
+        tenant_id=tenant_id,
+        skip=skip,
+        limit=limit,
+        keyword=keyword,
+        date_from=date_from,
+        date_to=date_to,
     )
 
 

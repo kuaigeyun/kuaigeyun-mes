@@ -1804,6 +1804,16 @@ export function buildThemeLayoutStyles(ctx: BasicLayoutStyleContext): string {
           flex-shrink: 0 !important;
           min-width: max-content !important;
         }
+        html[data-header-minimal] .ant-pro-layout .ant-pro-layout-header .ant-pro-global-header,
+        html[data-header-minimal] .ant-pro-layout .ant-layout-header .ant-pro-global-header,
+        html[data-header-minimal] .ant-pro-layout .ant-pro-layout-header .ant-pro-layout-header-actions,
+        html[data-header-minimal] .ant-pro-layout .ant-layout-header .ant-pro-layout-header-actions {
+          min-width: 0 !important;
+        }
+        html[data-header-minimal] .ant-pro-global-header-logo h1,
+        html[data-header-minimal] .ant-pro-global-header-logo a h1 {
+          display: none !important;
+        }
         .ant-pro-layout .ant-pro-layout-header .ant-space,
         .ant-pro-layout .ant-layout-header .ant-space {
           gap: 8px !important;

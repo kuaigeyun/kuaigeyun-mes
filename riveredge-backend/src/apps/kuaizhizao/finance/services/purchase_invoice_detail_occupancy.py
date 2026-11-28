@@ -80,6 +80,11 @@ async def record_detail_purchase_invoice_occupancy(
     *,
     created_by: int | None = None,
 ) -> None:
+    invoice = await PurchaseInvoice.get_or_none(
+        tenant_id=tenant_id, id=int(invoice_id), deleted_at__isnull=True
+    )
+    if not invoice:
+        return
     rows = await PurchaseInvoiceItem.filter(
         tenant_id=tenant_id,
         purchase_invoice_id=int(invoice_id),
@@ -87,6 +92,23 @@ async def record_detail_purchase_invoice_occupancy(
     ).order_by("id").all()
     if not rows:
         return
+    from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
+
+    receipt_line_ids = [
+        int(row.source_line_id)
+        for row in rows
+        if str(row.source_doc_type or "").strip() == "purchase_receipt"
+        and int(row.source_line_id or 0) > 0
+    ]
+    pri_by_id: Dict[int, PurchaseReceiptItem] = {}
+    if receipt_line_ids:
+        for pri in await PurchaseReceiptItem.filter(
+            tenant_id=tenant_id,
+            id__in=receipt_line_ids,
+            deleted_at__isnull=True,
+        ):
+            pri_by_id[int(pri.id)] = pri
+
     by_receipt: DefaultDict[int, List[Tuple[int, Decimal]]] = defaultdict(list)
     outsource_totals: Dict[int, Decimal] = {}
     for row in rows:
@@ -102,11 +124,33 @@ async def record_detail_purchase_invoice_occupancy(
             continue
         if doc_type != "purchase_receipt":
             continue
-        rid = int(row.source_doc_id or 0)
         sid = int(row.source_line_id or 0)
-        if rid <= 0 or sid <= 0:
+        if sid <= 0:
             continue
+        pri = pri_by_id.get(sid)
+        if not pri:
+            raise ValidationError(f"入库明细行不存在: {sid}")
+        rid = int(pri.receipt_id or 0)
+        if rid <= 0:
+            raise ValidationError(f"入库明细 {sid} 未关联入库单")
         by_receipt[rid].append((sid, incl))
+
+    from apps.kuaizhizao.finance.services.purchase_invoice_pull_service import (
+        PurchaseInvoicePullService,
+    )
+    from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+
+    pull_svc = PurchaseInvoicePullService()
+    receipt_code_by_id: Dict[int, str] = {}
+    if by_receipt:
+        for receipt in await PurchaseReceipt.filter(
+            tenant_id=tenant_id,
+            id__in=list(by_receipt.keys()),
+            deleted_at__isnull=True,
+        ):
+            rid = int(receipt.id)
+            receipt_code_by_id[rid] = str(receipt.receipt_code or rid)
+
     for receipt_id, slices in by_receipt.items():
         total = sum((amt for _, amt in slices), Decimal("0"))
         line_selections = [
@@ -121,20 +165,21 @@ async def record_detail_purchase_invoice_occupancy(
             line_selections=line_selections,
             created_by=created_by,
         )
+        await pull_svc.create_pull_relation(
+            tenant_id=tenant_id,
+            source_type="purchase_receipt",
+            source_id=int(receipt_id),
+            source_code=receipt_code_by_id.get(int(receipt_id), str(receipt_id)),
+            invoice_id=int(invoice_id),
+            invoice_code=str(invoice.invoice_code),
+            created_by=int(created_by or invoice.created_by or 0),
+            allocated_amount=_q_money(total),
+        )
     if not outsource_totals:
         return
-    invoice = await PurchaseInvoice.get_or_none(
-        tenant_id=tenant_id, id=int(invoice_id), deleted_at__isnull=True
-    )
-    if not invoice:
-        return
-    from apps.kuaizhizao.finance.services.purchase_invoice_pull_service import (
-        PurchaseInvoicePullService,
-    )
     from apps.kuaizhizao.models.outsource_order import OutsourceOrder
     from apps.kuaizhizao.models.outsource_order_receipt import OutsourceOrderReceipt
 
-    pull_svc = PurchaseInvoicePullService()
     for batch_id, total in outsource_totals.items():
         await _record_outsource_batch_invoice_occupancy(
             tenant_id,

@@ -77,7 +77,11 @@ import { UniSyncButton } from '../uni-sync'
 // 深路径导入工具栏按钮，避免经 uni-import/uni-export barrel 静态拉起 Univer
 import { UniImportToolbarButton } from '../uni-import/UniImportToolbarButton'
 import { UniExportMenuButton } from '../uni-export/UniExportMenuButton'
-import { UniTableDataActionIconOnlyContext } from './dataActionIconOnlyContext'
+import {
+  flattenToolbarActionItems,
+  UniTableListToolbarLeftActions,
+  UniTableListToolbarRightActions,
+} from './toolbarOverflow'
 
 // 懒加载：UniImport 内含 UniverJS（约 2MB+），仅在用户点击导入时加载
 const LazyUniImport = lazy(() => import('../uni-import'))
@@ -1406,6 +1410,8 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
   // 表格数据状态（用于其他视图）
   const [tableData, setTableData] = useState<T[]>([])
   const [requestInFlight, setRequestInFlight] = useState(true)
+  /** ProTable 当前 tbody 实测数据行数；加载中表体已空但 tableData 未提交时用于 scroll 策略 */
+  const [displayedBodyRowCount, setDisplayedBodyRowCount] = useState(0)
   const [containerLayoutWidth, setContainerLayoutWidth] = useState(0)
   const [fillViewportMeasuredScrollY, setFillViewportMeasuredScrollY] = useState<number | undefined>()
   const [listFixedSummaryChromePx, setListFixedSummaryChromePx] = useState(0)
@@ -1447,8 +1453,12 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
   const [dataActionIconOnly, setDataActionIconOnly] = useState(false)
   const dataActionIconOnlyRef = useRef(false)
   dataActionIconOnlyRef.current = dataActionIconOnly
+  const [dataActionMenuOnly, setDataActionMenuOnly] = useState(false)
+  const [toolbarRightReservePx, setToolbarRightReservePx] = useState(120)
   /** 带文案时数据能力簇（打印/导入/导出/同步）固有宽；icon-only 时仍用此值判断，避免振荡 */
   const labeledDataActionsWidthRef = useRef(0)
+  /** icon-only 时数据能力簇实测宽；用于极端窄屏收入一个「更多」下拉 */
+  const iconOnlyDataActionsWidthRef = useRef(0)
   /** 操作列 key → 实测内容宽度；见 utils/uniTableLayoutColumns.ts 的两段式推导 */
   const [measuredOperationWidths, setMeasuredOperationWidths] = useState<Record<string, number>>({})
   /** 堆叠主列 key → 不可截断内容（标识行 + 树形缩进）的实测宽度下界 */
@@ -2775,7 +2785,13 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
 
     // 如果提供了自定义 headerActions，直接使用
     if (headerActions) {
-      return headerActions
+      return (
+        <UniTableListToolbarLeftActions
+          items={flattenToolbarActionItems(headerActions)}
+          isMobile={isMobile}
+          rightReservePx={toolbarRightReservePx}
+        />
+      )
     }
 
     if (toolBarActionsBeforeCreate.length > 0) {
@@ -2883,11 +2899,18 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
       actions.push(...withToolbarItemKeys(toolBarActionsEnd, 'uni-tb-end'))
     }
 
-    return actions.length > 0 ? <Space>{actions}</Space> : undefined
+    return actions.length > 0 ? (
+      <UniTableListToolbarLeftActions
+        items={actions}
+        isMobile={isMobile}
+        rightReservePx={toolbarRightReservePx}
+      />
+    ) : undefined
   }
 
   /** 3.2 右侧：打印 → uni-import → uni-export → uni-sync → 指标卡 → 数据集（可选）；表格设定见 `memoizedOptions` */
-  const buildRightActions = (iconOnly = false) => {
+  const buildRightActions = (iconOnly = false, menuOnly = false) => {
+    const showIconOnly = menuOnly ? false : iconOnly
     const rightButtons: ReactNode[] = []
 
     if (showPrintButton && onPrint) {
@@ -2900,11 +2923,11 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
           onClick={() => onPrint(selectedRowKeys, tableData)}
           aria-label={printLabel}
         >
-          {iconOnly ? null : printLabel}
+          {showIconOnly ? null : printLabel}
         </Button>
       )
       rightButtons.push(
-        iconOnly ? (
+        showIconOnly ? (
           <Tooltip key="print" title={printLabel}>
             {printBtn}
           </Tooltip>
@@ -2927,7 +2950,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
         <UniImportToolbarButton
           key="import"
           size={toolBarButtonSize}
-          iconOnly={iconOnly}
+          iconOnly={showIconOnly}
           onOpen={() => setImportModalVisible(true)}
         />
       )
@@ -2938,7 +2961,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
         <UniExportMenuButton<T>
           key="export"
           size={toolBarButtonSize}
-          iconOnly={iconOnly}
+          iconOnly={showIconOnly}
           buttonText={exportButtonText}
           datasets={exportDatasets}
           onExport={onExport}
@@ -2953,7 +2976,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
         <UniSyncButton
           key="sync"
           size={toolBarButtonSize}
-          iconOnly={iconOnly}
+          iconOnly={showIconOnly}
           onSync={onSync}
           buttonText={syncButtonText}
         />
@@ -2988,11 +3011,11 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
           aria-label={statCardsHint}
           aria-pressed={statCardsCtx.visible}
         >
-          {iconOnly ? null : statCardsLabel}
+          {showIconOnly ? null : statCardsLabel}
         </Button>
       )
       rightButtons.push(
-        iconOnly ? (
+        showIconOnly ? (
           <Tooltip key="stat-cards" title={statCardsHint}>
             {statCardsBtn}
           </Tooltip>
@@ -3013,11 +3036,11 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
           onClick={() => onDatasetConfig()}
           aria-label={datasetLabel}
         >
-          {iconOnly ? null : datasetLabel}
+          {showIconOnly ? null : datasetLabel}
         </Button>
       )
       rightButtons.push(
-        iconOnly ? (
+        showIconOnly ? (
           <Tooltip key="dataset-config" title={datasetLabel}>
             {datasetBtn}
           </Tooltip>
@@ -3030,11 +3053,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
     if (rightButtons.length === 0) return undefined
 
     return (
-      <UniTableDataActionIconOnlyContext.Provider value={iconOnly}>
-        <Space className="uni-table-data-actions" size="small" wrap={false}>
-          {rightButtons}
-        </Space>
-      </UniTableDataActionIconOnlyContext.Provider>
+      <UniTableListToolbarRightActions menuOnly={menuOnly}>{rightButtons}</UniTableListToolbarRightActions>
     )
   }
 
@@ -3060,6 +3079,8 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
       gatedShowEditButton,
       permissionGates.canRead,
       restProps.toolBarRender,
+      isMobile,
+      toolbarRightReservePx,
     ],
   )
 
@@ -3088,25 +3109,35 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
     notifyDataRefreshed()
   }, [mergedToolbarOptions.reload, reloadWithTanstackCacheBust])
 
-  const memoizedOptions = React.useMemo(() => ({
-    setting: {
-      listsHeight: 360,
-      checkedReset: false,
-      extra: (
-        <>
-          <TableZebraStripeSwitch checked={zebraStripeEnabled} onChange={handleZebraStripeChange} />
-          <TableColumnResetButton onResetResizable={handleColumnReset} />
-        </>
-      ),
-    },
-    fullScreen: false,
-    ...mergedToolbarOptions,
-    /** 密度固定为紧凑（small），不展示工具栏密度切换；置后以免被传入 options 覆盖 */
-    density: false,
-    reload: handleToolbarReload,
-  }), [mergedToolbarOptions, handleColumnReset, handleToolbarReload, zebraStripeEnabled, handleZebraStripeChange])
+  const memoizedOptions = React.useMemo(() => {
+    const { setting: pageSettingProp, ...restToolbarOptions } = mergedToolbarOptions
+    const pageSetting =
+      pageSettingProp && typeof pageSettingProp === 'object' ? (pageSettingProp as Record<string, unknown>) : {}
+    const { extra: pageSettingExtra, ...pageSettingRest } = pageSetting
+    return {
+      setting: {
+        listsHeight: 360,
+        checkedReset: false,
+        ...pageSettingRest,
+        extra: (
+          <>
+            <TableZebraStripeSwitch checked={zebraStripeEnabled} onChange={handleZebraStripeChange} />
+            <TableColumnResetButton onResetResizable={handleColumnReset} />
+            {pageSettingExtra as React.ReactNode}
+          </>
+        ),
+      },
+      fullScreen: false,
+      ...restToolbarOptions,
+      /** 密度固定为紧凑（small），不展示工具栏密度切换；置后以免被传入 options 覆盖 */
+      density: false,
+      reload: handleToolbarReload,
+    }
+  }, [mergedToolbarOptions, handleColumnReset, handleToolbarReload, zebraStripeEnabled, handleZebraStripeChange])
 
-  const memoizedRightActions = !isMobile ? buildRightActions(dataActionIconOnly) : undefined
+  const memoizedRightActions = !isMobile
+    ? buildRightActions(dataActionIconOnly, dataActionMenuOnly)
+    : undefined
 
   const memoizedToolbar = React.useMemo(() => ({
     actions: [
@@ -3256,6 +3287,11 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
   const restTableVirtual = (restProps as any).virtual === true
   const restTableScrollY = (restProps as any).scroll?.y
 
+  const scrollPolicyTableDataLength = React.useMemo(() => {
+    if (!requestInFlight) return tableData.length
+    return Math.min(tableData.length, displayedBodyRowCount)
+  }, [requestInFlight, tableData.length, displayedBodyRowCount])
+
   const scrollPolicyInput = React.useMemo(
     () => ({
       allowCustomScrollY,
@@ -3264,7 +3300,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
       reportLayout,
       virtualized,
       restTableVirtual,
-      tableDataLength: tableData.length,
+      tableDataLength: scrollPolicyTableDataLength,
       currentPageSize,
       requestInFlight,
     }),
@@ -3275,7 +3311,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
       reportLayout,
       virtualized,
       restTableVirtual,
-      tableData.length,
+      scrollPolicyTableDataLength,
       currentPageSize,
       requestInFlight,
     ],
@@ -3290,14 +3326,17 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
   const [viewportScrollForced, setViewportScrollForced] = useState(false)
   const proTableBodyScrollYEnabled = reportLayout
     ? reportMeasuredScrollY != null
-    : policyScrollYEnabled || viewportScrollForced
+  : (policyScrollYEnabled || viewportScrollForced) &&
+    !(requestInFlight && scrollPolicyTableDataLength === 0)
   /** 仅数据/分页/视图变化时允许关回 natural；列宽与 loading 重跑不得当关限高的理由 */
-  const viewportRemeasureKey = `${currentViewType}|${currentPageSize}|${tableData.length}`
+  const viewportRemeasureKey = `${currentViewType}|${currentPageSize}|${scrollPolicyTableDataLength}|${displayedBodyRowCount}`
   const viewportRemeasureKeyRef = React.useRef(viewportRemeasureKey)
 
   const isEmptyTable = tableData.length === 0
+  /** 与 tbody 实测对齐：加载中 ProTable 已空而 tableData 未提交时仍按空表布局 */
+  const isVisuallyEmptyTable = isEmptyTable || displayedBodyRowCount === 0
   const emptyTableHasFixedColumns =
-    isEmptyTable && hasUniTableFixedColumns(effectiveTableColumns)
+    isVisuallyEmptyTable && hasUniTableFixedColumns(effectiveTableColumns)
   const tableHasRowSelection = enableRowSelection || !!normalizedUserRowSelection
   const tableHasExpandable = Boolean(
     (restProps as { expandable?: { expandedRowRender?: unknown; rowExpandable?: unknown } })
@@ -3352,7 +3391,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
       return { ...col, width: patch.width, minWidth: patch.minWidth }
     })
     // 空表 + 固定列：取消 fixed，避免 sticky 分表导致中间表头被吞（半宽双栏空态尤甚）
-    if (!isEmptyTable || !hasUniTableFixedColumns(withWidths)) return withWidths
+    if (!isVisuallyEmptyTable || !hasUniTableFixedColumns(withWidths)) return withWidths
     return withWidths.map((col: any) => {
       if (!col || typeof col !== 'object') return col
       const fixed = col.fixed
@@ -3360,7 +3399,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
       const { fixed: _omitFixed, ...rest } = col
       return rest
     })
-  }, [effectiveTableColumns, layoutPlan.columns, isEmptyTable])
+  }, [effectiveTableColumns, layoutPlan.columns, isVisuallyEmptyTable])
   const computedTableScrollX = layoutPlan.scrollX
   /**
    * 空表已取消钉列：仍用布局引擎 scroll.x。
@@ -3492,10 +3531,15 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
     showDelayedLoading,
     tableSummaryProp,
     tableDataLength: tableData.length,
+    scrollPolicyTableDataLength,
+    setDisplayedBodyRowCount,
     setContainerLayoutWidth,
     setDataActionIconOnly,
     dataActionIconOnlyRef,
     labeledDataActionsWidthRef,
+    setDataActionMenuOnly,
+    iconOnlyDataActionsWidthRef,
+    setToolbarRightReservePx,
     enableRowSelection,
     selectedRowKeysLength: selectedRowKeys.length,
     isMobile,
@@ -3756,8 +3800,9 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
         className={[
           'uni-table-container',
           embedded ? 'uni-table-embedded' : '',
+          requestInFlight ? 'uni-table-request-in-flight' : '',
           layoutPlan.mode === 'scrollY' ? 'uni-table-scroll-y-mode' : 'uni-table-natural-height',
-          isEmptyTable ? 'uni-table-empty' : '',
+          isVisuallyEmptyTable ? 'uni-table-empty' : '',
           emptyTableHasFixedColumns ? 'uni-table-empty-has-fixed' : '',
           hasListToolbarActions ? 'uni-table-has-list-toolbar' : '',
           fillViewportBody ? 'uni-table-fill-viewport' : '',

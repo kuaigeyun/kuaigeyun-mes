@@ -36,8 +36,8 @@ function formatPurchaseInvoiceLedgerPostingMode(
   t: (key: string) => string,
 ): string {
   return mode === 'by_invoice'
-    ? t('app.kuaicaiwu.partnerStatement.ledgerPostingMode.byInvoice')
-    : t('app.kuaicaiwu.partnerStatement.ledgerPostingMode.immediate');
+    ? t('app.kuaicaiwu.purchaseInvoice.form.ledgerPostingMode.pending')
+    : t('app.kuaicaiwu.purchaseInvoice.form.ledgerPostingMode.posted');
 }
 
 function formatInvoiceLineSourceTrace(row: PurchaseInvoiceLine): string {

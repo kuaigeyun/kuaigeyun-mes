@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -982,6 +983,28 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                 }
             )
         return {"data": rows, "total": total, "success": True}
+
+    async def list_sales_delivery_detail_invoice_pull_lines(
+        self,
+        tenant_id: int,
+        skip: int = 0,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
+    ) -> Dict[str, Any]:
+        from apps.kuaizhizao.finance.services.sales_delivery_finance_pull_lines import (
+            list_sales_delivery_invoice_pull_line_candidates,
+        )
+
+        return await list_sales_delivery_invoice_pull_line_candidates(
+            tenant_id,
+            skip=skip,
+            limit=limit,
+            keyword=keyword,
+            date_from=date_from,
+            date_to=date_to,
+        )
 
     async def list_sales_delivery_pull_candidates(
         self,

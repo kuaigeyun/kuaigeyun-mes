@@ -14,11 +14,8 @@ import {
   Space,
   Table,
   DatePicker,
-  Select,
-  Descriptions,
   Divider,
 } from 'antd';
-import { ProForm } from '@ant-design/pro-components';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { Dayjs } from 'dayjs';
@@ -30,14 +27,15 @@ import {
   useAuditBatchRunner,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
-import { MultiTabListPageTemplate } from '../../../../../components/layout-templates';
-import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
+import {
+  DetailDrawerSection,
+  MultiTabListPageTemplate,
+} from '../../../../../components/layout-templates';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import {
   partnerStatementService,
   PartnerStatement,
-  PartnerStatementLine,
   PartnerStatementPreview,
   type PartnerStatementAmountBasis,
 } from '../../../services/finance/partnerStatement';
@@ -45,26 +43,13 @@ import {
   priceSettlementService,
   type ProvisionalSummary,
 } from '../../../services/finance/priceSettlement';
-import {
-  partnerStatementExpandableProps,
-  usePartnerStatementInboundDetail,
-} from '../../../components/PartnerStatementInboundDetail';
 import { buildPartnerStatementStatusEnum } from '../../../utils/financeSharedOptions';
 import {
-  allPreviewLineKeys,
   buildLineAmountPayload,
-  filterLinesBySelectedKeys,
-  patchLineStatementAmount,
-  previewLineKey,
   recalcPartnerStatementLines,
   resolvePartnerStatementTableLines,
 } from '../../../utils/partnerStatementAmountUtils';
-import { usePartnerStatementLineColumns } from '../../../utils/partnerStatementLineColumns';
-import { useFinanceVoucherDetail } from '../../../components/FinanceVoucherDetailProvider';
-import { resolvePartnerStatementVoucherTarget } from '../../../utils/financeVoucherDocType';
 import { apiRequest } from '../../../../../services/api';
-import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
-import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { formatDateTime, formatCurrencyAmount } from '../../../../../utils/format';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import {
@@ -84,14 +69,44 @@ import {
 } from '../../sales-management/shared/listAuditPhaseColumn';
 import { PartnerStatementPeriodQuickSelect } from './PartnerStatementPeriodQuickSelect';
 import { defaultPartnerStatementPeriodRange } from '../../../utils/partnerStatementPeriodQuick';
-import { PartnerStatementSettingsBar } from './PartnerStatementSettingsBar';
 import { getKuaicaiwuDocumentAction } from '../../../constants/financeDocumentActionRegistry';
+import {
+  buildUniPushMenuItem,
+  buildUniPushMenuItems,
+  buildUniPushToolbarDisabledReason,
+  UniPushToolbarButton,
+} from '../../../../../components/uni-push';
+import type { TFunction } from 'i18next';
 const money = (v: number | string | undefined) =>
   formatCurrencyAmount(v ?? 0);
 
 const PS = 'app.kuaicaiwu.partnerStatement';
 const PARTNER_STATEMENT_RESOURCE = 'kuaicaiwu:partner-statement';
 const PARTNER_STATEMENT_ENTITY = 'partner_statement';
+
+const PARTNER_STATEMENT_INVOICE_PUSH_STATUSES = new Set(['Confirmed', 'Sent', 'LedgerPosted']);
+const PARTNER_STATEMENT_INVOICE_PUSH_REVIEWS = new Set(['已审核', 'approved', 'APPROVED']);
+
+function resolvePartnerStatementInvoicePushDisabledReason(
+  row: PartnerStatement | undefined,
+  canCreate: boolean,
+  targetLabel: string,
+  t: TFunction,
+): string | undefined {
+  if (!canCreate) {
+    return t('app.kuaicaiwu.financePush.noCreatePermission', { target: targetLabel });
+  }
+  if (!row) return undefined;
+  const status = String(row.status || '').trim();
+  if (!PARTNER_STATEMENT_INVOICE_PUSH_STATUSES.has(status)) {
+    return t('app.kuaicaiwu.partnerStatement.detail.pushNeedConfirmed');
+  }
+  const review = String(row.review_status || '').trim();
+  if (!PARTNER_STATEMENT_INVOICE_PUSH_REVIEWS.has(review)) {
+    return t('app.kuaicaiwu.partnerStatement.detail.pushNeedReviewApproved');
+  }
+  return undefined;
+}
 
 const PartnerStatementsPage: React.FC = () => {
   const customerActionRef = useRef<ActionType>();
@@ -106,25 +121,35 @@ const PartnerStatementsPage: React.FC = () => {
   const [customerTableRows, setCustomerTableRows] = useState<PartnerStatement[]>([]);
   const [supplierTableRows, setSupplierTableRows] = useState<PartnerStatement[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
-  const [previewLoading, setPreviewLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [preview, setPreview] = useState<PartnerStatementPreview | null>(null);
-  const [previewEditableLines, setPreviewEditableLines] = useState<PartnerStatementLine[]>([]);
-  const [previewSelectedRowKeys, setPreviewSelectedRowKeys] = useState<React.Key[]>([]);
+  const [createPartnerContext, setCreatePartnerContext] = useState<PartnerStatementPreview | null>(null);
+  const [createPartnerContextLoading, setCreatePartnerContextLoading] = useState(false);
   const [provisionalSummary, setProvisionalSummary] = useState<ProvisionalSummary | null>(null);
-  const { cache: previewLineDetailCache, loadLineDetail: loadPreviewLineDetail, clearCache: clearPreviewLineDetailCache } =
-    usePartnerStatementInboundDetail();
   const [partnerId, setPartnerId] = useState<number | null>(null);
+  const [createPartnerRowKeys, setCreatePartnerRowKeys] = useState<React.Key[]>([]);
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs]>(() => defaultPartnerStatementPeriodRange());
-  const [createAmountBasis, setCreateAmountBasis] =
-    useState<PartnerStatementAmountBasis>('tax_inclusive');
-  const [createLedgerMode, setCreateLedgerMode] = useState<'immediate' | 'by_invoice'>('immediate');
-  const [partnerOptions, setPartnerOptions] = useState<{ label: string; value: number }[]>([]);
-  const [createForm] = ProForm.useForm();
+  /** 新建时固定默认；立账方式与金额口径在详情中单据内调整 */
+  const createAmountBasis: PartnerStatementAmountBasis = 'tax_inclusive';
+  const createLedgerMode = 'immediate' as const;
+  const [listPartnerOptions, setListPartnerOptions] = useState<{ label: string; value: number }[]>([]);
+  const [eligiblePartnerRows, setEligiblePartnerRows] = useState<
+    Array<{
+      partner_id: number;
+      partner_name: string;
+      partner_code: string;
+      pending_line_count: number;
+      opening_balance: number;
+      debit_total: number;
+      credit_total: number;
+      closing_balance: number;
+      pending_statement_amount: number;
+      existing_period_statement_code?: string | null;
+    }>
+  >([]);
+  const [eligiblePartnersLoading, setEligiblePartnersLoading] = useState(false);
   const { message: messageApi } = App.useApp();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { openFinanceVoucherDetail } = useFinanceVoucherDetail();
   const statementPerms = useResourcePermissions(PARTNER_STATEMENT_RESOURCE);
   const purchaseInvoicePerms = useResourcePermissions('kuaicaiwu:purchase-invoice');
   const salesInvoicePerms = useResourcePermissions('kuaicaiwu:sales-invoice');
@@ -136,16 +161,6 @@ const PartnerStatementsPage: React.FC = () => {
     () => getKuaicaiwuDocumentAction('sales_invoice.pull_from_partner_statement'),
     [],
   );
-  const goCreatePurchaseInvoiceFromStatement = useCallback(() => {
-    navigate('/apps/kuaizhizao/finance-management/purchase-invoices', {
-      state: { openPurchaseInvoicePullFromPartnerStatement: true },
-    });
-  }, [navigate]);
-  const goCreateSalesInvoiceFromStatement = useCallback(() => {
-    navigate('/apps/kuaizhizao/finance-management/sales-invoices', {
-      state: { openSalesInvoicePullFromPartnerStatement: true },
-    });
-  }, [navigate]);
   const partnerStatementAuditEnabled = useAuditRequired(PARTNER_STATEMENT_ENTITY, false);
   const partnerStatementAuditColumn = useMemo(
     () =>
@@ -184,6 +199,83 @@ const PartnerStatementsPage: React.FC = () => {
     () => supplierTableRows.filter((row) => row.id != null && supplierSelectedRowKeys.includes(row.id)),
     [supplierTableRows, supplierSelectedRowKeys],
   );
+  const customerSelectedForPush = useMemo(() => {
+    if (customerSelectedRowKeys.length !== 1) return undefined;
+    return customerTableRows.find((row) => row.id === customerSelectedRowKeys[0]);
+  }, [customerSelectedRowKeys, customerTableRows]);
+  const supplierSelectedForPush = useMemo(() => {
+    if (supplierSelectedRowKeys.length !== 1) return undefined;
+    return supplierTableRows.find((row) => row.id === supplierSelectedRowKeys[0]);
+  }, [supplierSelectedRowKeys, supplierTableRows]);
+
+  const customerPushSalesInvoiceMenuItems = useMemo(
+    () =>
+      buildUniPushMenuItems([
+        buildUniPushMenuItem({
+          key: 'push-sales-invoice',
+          label: t('app.kuaicaiwu.financePush.pushSalesInvoice'),
+          targetDocumentType: 'sales_invoice',
+          disabledReason: resolvePartnerStatementInvoicePushDisabledReason(
+            customerSelectedForPush,
+            salesInvoicePerms.canCreate === true,
+            pullSalesInvoiceFromStatementAction.targetLabel,
+            t,
+          ),
+          onClick: () => {
+            const row = customerSelectedForPush;
+            if (!row?.id) return;
+            navigate('/apps/kuaicaiwu/finance-management/sales-invoices', {
+              state: { pushPartnerStatementId: row.id },
+            });
+          },
+        }),
+      ]),
+    [
+      customerSelectedForPush,
+      navigate,
+      pullSalesInvoiceFromStatementAction.targetLabel,
+      salesInvoicePerms.canCreate,
+      t,
+    ],
+  );
+  const customerPushToolbarDisabledReason = buildUniPushToolbarDisabledReason(t, {
+    selectedCount: customerSelectedRowKeys.length,
+    hasSelectedRecord: Boolean(customerSelectedForPush),
+  });
+  const supplierPushPurchaseInvoiceMenuItems = useMemo(
+    () =>
+      buildUniPushMenuItems([
+        buildUniPushMenuItem({
+          key: 'push-purchase-invoice',
+          label: t('app.kuaicaiwu.financePush.pushPurchaseInvoice'),
+          targetDocumentType: 'purchase_invoice',
+          disabledReason: resolvePartnerStatementInvoicePushDisabledReason(
+            supplierSelectedForPush,
+            purchaseInvoicePerms.canCreate === true,
+            pullPurchaseInvoiceFromStatementAction.targetLabel,
+            t,
+          ),
+          onClick: () => {
+            const row = supplierSelectedForPush;
+            if (!row?.id) return;
+            navigate('/apps/kuaicaiwu/finance-management/purchase-invoices', {
+              state: { pushPartnerStatementId: row.id },
+            });
+          },
+        }),
+      ]),
+    [
+      navigate,
+      purchaseInvoicePerms.canCreate,
+      pullPurchaseInvoiceFromStatementAction.targetLabel,
+      supplierSelectedForPush,
+      t,
+    ],
+  );
+  const supplierPushToolbarDisabledReason = buildUniPushToolbarDisabledReason(t, {
+    selectedCount: supplierSelectedRowKeys.length,
+    hasSelectedRecord: Boolean(supplierSelectedForPush),
+  });
 
   const buildPartnerStatementToolbarAuditMenus = useCallback(
     (
@@ -317,14 +409,6 @@ const PartnerStatementsPage: React.FC = () => {
     [buildPartnerStatementToolbarAuditMenus, supplierSelectedRecordsForBatch],
   );
 
-  const handleDocCodeClick = useCallback(
-    (line: PartnerStatementLine) => {
-      const target = resolvePartnerStatementVoucherTarget(line);
-      if (target) openFinanceVoucherDetail(target);
-    },
-    [openFinanceVoucherDetail],
-  );
-
   const partnerType = activeTab;
 
   useEffect(() => {
@@ -336,18 +420,119 @@ const PartnerStatementsPage: React.FC = () => {
             : '/apps/master-data/supply-chain/suppliers';
         const res = await apiRequest<unknown>(path, { params: { limit: 1000, is_active: true } });
         const list = Array.isArray(res) ? res : (res as any)?.data ?? (res as any)?.items ?? [];
-        setPartnerOptions(
+        setListPartnerOptions(
           (Array.isArray(list) ? list : []).map((c: any) => ({
             label: c.name || c.code || String(c.id),
             value: c.id,
           })),
         );
       } catch {
-        setPartnerOptions([]);
+        setListPartnerOptions([]);
       }
     };
-    load();
+    void load();
   }, [partnerType]);
+
+  const clearCreatePartnerSelection = useCallback(() => {
+    setCreatePartnerContext(null);
+    setCreatePartnerRowKeys([]);
+    setPartnerId(null);
+    setProvisionalSummary(null);
+  }, []);
+
+  const loadCreatePartnerContext = useCallback(
+    async (targetPartnerId: number) => {
+      const [start, end] = dateRange;
+      if (!start?.isValid() || !end?.isValid()) return;
+      setCreatePartnerContextLoading(true);
+      try {
+        const data = await partnerStatementService.preview({
+          partner_id: targetPartnerId,
+          partner_type: partnerType,
+          start_date: start.format('YYYY-MM-DD'),
+          end_date: end.format('YYYY-MM-DD'),
+          amount_basis: createAmountBasis,
+        });
+        setCreatePartnerContext(data);
+        try {
+          const summary = await priceSettlementService.getProvisionalSummary({
+            period: start.format('YYYY-MM'),
+            side: partnerType === 'Customer' ? 'sales' : 'purchase',
+            partner_id: targetPartnerId,
+          });
+          setProvisionalSummary(summary);
+        } catch {
+          setProvisionalSummary(null);
+        }
+      } catch (e: unknown) {
+        setCreatePartnerContext(null);
+        setProvisionalSummary(null);
+        messageApi.error((e as { message?: string })?.message || t(`${PS}.previewFailed`));
+      } finally {
+        setCreatePartnerContextLoading(false);
+      }
+    },
+    [dateRange, messageApi, partnerType, t],
+  );
+
+  useEffect(() => {
+    if (!createOpen) return;
+    const [start, end] = dateRange;
+    if (!start?.isValid() || !end?.isValid() || end.isBefore(start, 'day')) {
+      setEligiblePartnerRows([]);
+      clearCreatePartnerSelection();
+      return;
+    }
+    let cancelled = false;
+    const load = async () => {
+      setEligiblePartnersLoading(true);
+      try {
+        const res = await partnerStatementService.listPreviewEligiblePartners({
+          partner_type: partnerType,
+          start_date: start.format('YYYY-MM-DD'),
+          end_date: end.format('YYYY-MM-DD'),
+          amount_basis: createAmountBasis,
+        });
+        if (cancelled) return;
+        const rows = (res.items || []).map((row) => ({
+          partner_id: row.partner_id,
+          partner_name: String(row.partner_name || '').trim(),
+          partner_code: String(row.partner_code || '').trim(),
+          pending_line_count: Number(row.pending_line_count) || 0,
+          opening_balance: Number(row.opening_balance) || 0,
+          debit_total: Number(row.debit_total) || 0,
+          credit_total: Number(row.credit_total) || 0,
+          closing_balance: Number(row.closing_balance) || 0,
+          pending_statement_amount: Number(row.pending_statement_amount) || 0,
+          existing_period_statement_code: row.existing_period_statement_code ?? null,
+        }));
+        if (cancelled) return;
+        setEligiblePartnerRows(rows);
+        setPartnerId((current) => {
+          if (current == null) return null;
+          return rows.some((r) => r.partner_id === current) ? current : null;
+        });
+        setCreatePartnerRowKeys((keys) => {
+          const id = keys[0];
+          if (id == null) return [];
+          return rows.some((r) => r.partner_id === Number(id)) ? keys : [];
+        });
+      } catch {
+        if (!cancelled) setEligiblePartnerRows([]);
+      } finally {
+        if (!cancelled) setEligiblePartnersLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [createOpen, dateRange, partnerType]);
+
+  useEffect(() => {
+    if (!createOpen || partnerId == null) return;
+    void loadCreatePartnerContext(partnerId);
+  }, [createOpen, loadCreatePartnerContext, partnerId]);
 
   const periodRange = useMemo(() => {
     const [start, end] = dateRange;
@@ -355,79 +540,44 @@ const PartnerStatementsPage: React.FC = () => {
   }, [dateRange]);
 
   const resetCreate = () => {
-    clearPreviewLineDetailCache();
-    setPreview(null);
-    setPreviewEditableLines([]);
-    setPreviewSelectedRowKeys([]);
-    setProvisionalSummary(null);
-    setPartnerId(null);
+    clearCreatePartnerSelection();
+    setEligiblePartnerRows([]);
     setDateRange(defaultPartnerStatementPeriodRange());
-    setCreateAmountBasis('tax_inclusive');
-    setCreateLedgerMode('immediate');
-    createForm.resetFields();
   };
 
-  const handlePreview = async (basis: PartnerStatementAmountBasis = createAmountBasis) => {
+  const handleCreate = async () => {
     if (!partnerId) {
       messageApi.warning(t(`${PS}.selectPartner`));
       return;
     }
-    setPreviewLoading(true);
-    clearPreviewLineDetailCache();
-    try {
-      const data = await partnerStatementService.preview({
-        partner_id: partnerId,
-        partner_type: partnerType,
-        start_date: periodRange.start.format('YYYY-MM-DD'),
-        end_date: periodRange.end.format('YYYY-MM-DD'),
-        amount_basis: basis,
-      });
-      setCreateAmountBasis(basis);
-      setPreview(data);
-      const tableSource =
-        data.document_lines?.length
-          ? data.document_lines
-          : resolvePartnerStatementTableLines({ lines: data.lines }, data.lines || []);
-      const recalc = recalcPartnerStatementLines(data.summary.opening_balance, tableSource);
-      setPreviewEditableLines(recalc.lines);
-      setPreviewSelectedRowKeys(allPreviewLineKeys(recalc.lines));
-      try {
-        const summary = await priceSettlementService.getProvisionalSummary({
-          period: periodRange.label,
-          side: partnerType === 'Customer' ? 'sales' : 'purchase',
-          partner_id: partnerId,
-        });
-        setProvisionalSummary(summary);
-      } catch {
-        setProvisionalSummary(null);
-      }
-    } catch (e: any) {
-      messageApi.error(e?.message || t(`${PS}.previewFailed`));
-    } finally {
-      setPreviewLoading(false);
-    }
-  };
-
-  const handleCreate = async () => {
-    if (!partnerId || !preview) {
-      messageApi.warning(t(`${PS}.previewFirst`));
-      return;
-    }
-    const selectedLines = filterLinesBySelectedKeys(previewEditableLines, previewSelectedRowKeys);
-    if (selectedLines.length === 0) {
-      messageApi.warning(t(`${PS}.selectLinesRequired`));
-      return;
-    }
     setSubmitting(true);
     try {
+      const previewData =
+        createPartnerContext && createPartnerContext.partner_id === partnerId
+          ? createPartnerContext
+          : await partnerStatementService.preview({
+              partner_id: partnerId,
+              partner_type: partnerType,
+              start_date: periodRange.start.format('YYYY-MM-DD'),
+              end_date: periodRange.end.format('YYYY-MM-DD'),
+              amount_basis: createAmountBasis,
+            });
+      const tableSource = resolvePartnerStatementTableLines(
+        { lines: previewData.lines, document_lines: previewData.document_lines },
+        previewData.lines || [],
+      );
+      const recalc = recalcPartnerStatementLines(previewData.summary.opening_balance, tableSource);
+      if (!recalc.lines.length) {
+        messageApi.warning(t(`${PS}.selectLinesRequired`));
+        return;
+      }
       const created = await partnerStatementService.create({
         partner_id: partnerId,
         partner_type: partnerType,
         statement_period: periodRange.label,
         start_date: periodRange.start.format('YYYY-MM-DD'),
         end_date: periodRange.end.format('YYYY-MM-DD'),
-        attachments: normalizeDocumentAttachments(createForm.getFieldValue('attachments')),
-        line_amounts: buildLineAmountPayload(selectedLines),
+        line_amounts: buildLineAmountPayload(recalc.lines),
         ledger_posting_mode: createLedgerMode,
         amount_basis: createAmountBasis,
       });
@@ -477,7 +627,7 @@ const PartnerStatementsPage: React.FC = () => {
       ...partnerStatementSearchColumns({
         statementCodeLabel: t(`${PS}.col.code`),
         partnerLabel: type === 'Customer' ? t(`${PS}.col.customerName`) : t(`${PS}.col.supplierName`),
-        partnerOptions,
+        listPartnerOptions,
         periodLabel: t(`${PS}.col.period`),
       }),
       {
@@ -598,41 +748,15 @@ const PartnerStatementsPage: React.FC = () => {
         key: 'action',
         fixed: 'right',
         hideInSearch: true,
-        uniActionRenderOptions: { directMax: 2, minPrimaryVisible: 1 },
-        render: (_, record) => {
-          const acts: React.ReactNode[] = [
-            <Button
-              key="det"
-              {...rowActionKind('read')}
-              onClick={() =>
-                navigate(`/apps/kuaicaiwu/finance-management/partner-statements/${record.id}`)
-              }
-            />,
-            <UniWorkflowActions
-              {...rowActionKind('skip')}
-              key="wf"
-              record={record}
-              entityType={PARTNER_STATEMENT_ENTITY}
-              auditNodeKey={PARTNER_STATEMENT_ENTITY}
-              workflowAuditEnabled={partnerStatementAuditEnabled}
-              resourcePrefix={PARTNER_STATEMENT_RESOURCE}
-              entityName={t(`${PS}.entityName`)}
-              statusField="status"
-              reviewStatusField="review_status"
-              draftStatuses={['草稿', 'draft']}
-              pendingStatuses={['待审核']}
-              approvedStatuses={['已审核']}
-              rejectedStatuses={['已驳回', '驳回']}
-              theme="link"
-              size="small"
-              onSuccess={() => {
-                customerActionRef.current?.reload();
-                supplierActionRef.current?.reload();
-              }}
-            />,
-          ];
-          return acts;
-        },
+        uniActionRenderOptions: { directMax: 1 },
+        render: (_, record) => (
+          <Button
+            {...rowActionKind('read')}
+            onClick={() =>
+              navigate(`/apps/kuaicaiwu/finance-management/partner-statements/${record.id}`)
+            }
+          />
+        ),
       },
     ];
       return insertAuditPhaseColumnBeforeLifecycle(cols, partnerStatementAuditColumn);
@@ -641,63 +765,121 @@ const PartnerStatementsPage: React.FC = () => {
       t,
       navigate,
       statusEnum,
-      partnerOptions,
+      listPartnerOptions,
       statementPerms.canDelete,
-      partnerStatementAuditEnabled,
       partnerStatementAuditColumn,
     ],
   );
 
-  const selectedPreviewLines = useMemo(
-    () => filterLinesBySelectedKeys(previewEditableLines, previewSelectedRowKeys),
-    [previewEditableLines, previewSelectedRowKeys],
+  const eligiblePartnerColumns = useMemo(
+    () => [
+      {
+        title: t(`${PS}.col.partnerCode`),
+        dataIndex: 'partner_code',
+        key: 'partner_code',
+        width: 120,
+        ellipsis: true,
+        render: (v: string) => v?.trim() || '—',
+      },
+      {
+        title:
+          partnerType === 'Customer' ? t(`${PS}.col.customerName`) : t(`${PS}.col.supplierName`),
+        dataIndex: 'partner_name',
+        key: 'partner_name',
+        width: 200,
+        ellipsis: true,
+      },
+      {
+        title: t(`${PS}.createEligiblePendingLines`),
+        dataIndex: 'pending_line_count',
+        key: 'pending_line_count',
+        width: 96,
+        align: 'right' as const,
+      },
+      {
+        title: t(`${PS}.col.openingBalance`),
+        dataIndex: 'opening_balance',
+        key: 'opening_balance',
+        width: 112,
+        align: 'right' as const,
+        render: (v: number) => formatCurrencyAmount(v ?? 0),
+      },
+      {
+        title: t(`${PS}.col.debitTotal`),
+        dataIndex: 'debit_total',
+        key: 'debit_total',
+        width: 112,
+        align: 'right' as const,
+        render: (v: number) => formatCurrencyAmount(v ?? 0),
+      },
+      {
+        title: t(`${PS}.col.creditTotal`),
+        dataIndex: 'credit_total',
+        key: 'credit_total',
+        width: 112,
+        align: 'right' as const,
+        render: (v: number) => formatCurrencyAmount(v ?? 0),
+      },
+      {
+        title: t(`${PS}.createEligiblePendingAmount`),
+        dataIndex: 'pending_statement_amount',
+        key: 'pending_statement_amount',
+        width: 120,
+        align: 'right' as const,
+        render: (v: number) => formatCurrencyAmount(v ?? 0),
+      },
+      {
+        title: t(`${PS}.col.closingBalance`),
+        dataIndex: 'closing_balance',
+        key: 'closing_balance',
+        width: 112,
+        align: 'right' as const,
+        render: (v: number) => formatCurrencyAmount(v ?? 0),
+      },
+      {
+        title: t(`${PS}.createEligibleExistingStatement`),
+        dataIndex: 'existing_period_statement_code',
+        key: 'existing_period_statement_code',
+        width: 140,
+        ellipsis: true,
+        render: (code: string | null | undefined) =>
+          code?.trim() ? code.trim() : '—',
+      },
+    ],
+    [partnerType, t],
   );
 
-  const previewSummary = useMemo(() => {
-    if (!preview) return null;
-    const recalc = recalcPartnerStatementLines(preview.summary.opening_balance, selectedPreviewLines);
-    return {
-      ...preview.summary,
-      debit_total: recalc.debitTotal,
-      credit_total: recalc.creditTotal,
-      closing_balance: recalc.closingBalance,
-    };
-  }, [preview, selectedPreviewLines]);
-
-  const handlePreviewStatementAmountChange = useCallback(
-    (lineKey: string, amount: number) => {
-      setPreviewEditableLines((prev) => {
-        let hit = false;
-        const patched = prev.map((ln, idx) => {
-          if (previewLineKey(ln, idx) !== lineKey) return ln;
-          hit = true;
-          return patchLineStatementAmount(ln, amount);
-        });
-        if (!hit) return prev;
-        const opening = Number(preview?.summary.opening_balance ?? 0);
-        return recalcPartnerStatementLines(opening, patched).lines;
-      });
-    },
-    [preview?.summary.opening_balance],
-  );
-
-  const previewLineColumns = usePartnerStatementLineColumns({
-    t,
-    balanceLabel: preview?.balance_label || t(`${PS}.col.closingBalance`),
-    editable: true,
-    onStatementAmountChange: handlePreviewStatementAmountChange,
-    lineKey: previewLineKey,
-    onDocCodeClick: handleDocCodeClick,
-  });
-
-  const previewRowSelection = useMemo(
+  const createPartnerRowSelection = useMemo(
     () => ({
-      selectedRowKeys: previewSelectedRowKeys,
-      // 跨页勾选：翻页后仍保留其它页已选键，避免第 2 页操作冲掉第 1 页选中
-      preserveSelectedRowKeys: true,
-      onChange: (keys: React.Key[]) => setPreviewSelectedRowKeys(keys),
+      type: 'radio' as const,
+      selectedRowKeys: createPartnerRowKeys,
+      onChange: (keys: React.Key[]) => {
+        setCreatePartnerRowKeys(keys);
+        const nextId = keys.length ? Number(keys[0]) : null;
+        setPartnerId(Number.isFinite(nextId) && nextId! > 0 ? nextId : null);
+        if (!nextId || !Number.isFinite(nextId) || nextId <= 0) {
+          setCreatePartnerContext(null);
+          setProvisionalSummary(null);
+        }
+      },
     }),
-    [previewSelectedRowKeys],
+    [createPartnerRowKeys],
+  );
+
+  const sharedPartnerStatementListTableProps = useMemo(
+    () => ({
+      showAdvancedSearch: true as const,
+      viewTypes: ['table', 'help'] as const,
+      helpViewConfig: buildReportHelpViewConfig(),
+      showCreateButton: true as const,
+      createButtonText: t(`${PS}.createButton`),
+      showDeleteButton: true as const,
+      deleteButtonText: t('common.delete'),
+      deleteConfirmTitle: t('app.kuaicaiwu.common.confirmBatchDelete'),
+      skipFuzzyPinyinClientFilter: true as const,
+      pinnedTabsField: FINANCE_DOC_PINNED_STATUS_FIELD,
+    }),
+    [t],
   );
 
   const tableRequest = (type: 'Customer' | 'Supplier' | 'Outsource') => async (
@@ -723,40 +905,44 @@ const PartnerStatementsPage: React.FC = () => {
 
   const customerTable = (
     <UniTable<PartnerStatement>
+      {...sharedPartnerStatementListTableProps}
       headerTitle={t(`${PS}.tabCustomer`)}
       actionRef={customerActionRef}
       enableRowSelection
       selectedRowKeys={customerSelectedRowKeys}
       onRowSelectionChange={setCustomerSelectedRowKeys}
       rowKey="id"
-      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Customer.list-v7"
-      showAdvancedSearch
-      viewTypes={['table', 'help']}
-      helpViewConfig={buildReportHelpViewConfig()}
-      showCreateButton
-      createButtonText={t(`${PS}.createButton`)}
+      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Customer.list-v8"
       onCreate={() => {
         setActiveTab('Customer');
         resetCreate();
         setCreateOpen(true);
       }}
-      showDeleteButton
-      deleteButtonText={t('common.delete')}
       onDelete={(keys) => handleBatchDelete(keys, 'Customer')}
-      deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
       deleteConfirmDescription={(count) => t(`${PS}.batchDeleteCustomerConfirm`, { count })}
       onTableDataChange={(rows) => {
         customerTableRowsRef.current = rows;
         setCustomerTableRows(rows);
       }}
-      toolBarActions={[
-        ...(salesInvoicePerms.canRead
+      toolBarActionsAfterCreate={
+        salesInvoicePerms.canCreate
           ? [
-              <Button key="pull-sales-invoice" size="medium" onClick={goCreateSalesInvoiceFromStatement}>
-                {pullSalesInvoiceFromStatementAction.label}
-              </Button>,
+              <UniPushToolbarButton
+                key="customer-partner-statement-push"
+                menuItems={customerPushSalesInvoiceMenuItems}
+                disabled={customerSelectedRowKeys.length !== 1 || !customerSelectedForPush}
+                disabledReason={customerPushToolbarDisabledReason}
+                sourceDocument={
+                  customerSelectedForPush?.id
+                    ? { type: 'partner_statement', id: customerSelectedForPush.id }
+                    : null
+                }
+                pushTargets={{ 'push-sales-invoice': 'sales_invoice' }}
+              />,
             ]
-          : []),
+          : undefined
+      }
+      toolBarActions={[
         <UniBatchMenuButton
           key="customer-partner-statement-submit"
           selectedRowKeys={customerSelectedRowKeys}
@@ -772,47 +958,49 @@ const PartnerStatementsPage: React.FC = () => {
       ]}
       request={tableRequest('Customer')}
       columns={alignProColumns(buildColumns('Customer'), SALES_DOC_LIST_FIELD_RANK)}
-      skipFuzzyPinyinClientFilter
-      pinnedTabsField={FINANCE_DOC_PINNED_STATUS_FIELD}
     />
   );
 
   const supplierTable = (
     <UniTable<PartnerStatement>
+      {...sharedPartnerStatementListTableProps}
       headerTitle={t(`${PS}.tabSupplier`)}
       actionRef={supplierActionRef}
       enableRowSelection
       selectedRowKeys={supplierSelectedRowKeys}
       onRowSelectionChange={setSupplierSelectedRowKeys}
       rowKey="id"
-      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Supplier.list-v8"
-      showAdvancedSearch
-      viewTypes={['table', 'help']}
-      helpViewConfig={buildReportHelpViewConfig()}
-      showCreateButton
-      createButtonText={t(`${PS}.createButton`)}
+      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Supplier.list-v9"
       onCreate={() => {
         setActiveTab('Supplier');
         resetCreate();
         setCreateOpen(true);
       }}
-      showDeleteButton
-      deleteButtonText={t('common.delete')}
       onDelete={(keys) => handleBatchDelete(keys, 'Supplier')}
-      deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
       deleteConfirmDescription={(count) => t(`${PS}.batchDeleteSupplierConfirm`, { count })}
       onTableDataChange={(rows) => {
         supplierTableRowsRef.current = rows;
         setSupplierTableRows(rows);
       }}
-      toolBarActions={[
-        ...(purchaseInvoicePerms.canRead
+      toolBarActionsAfterCreate={
+        purchaseInvoicePerms.canCreate
           ? [
-              <Button key="pull-purchase-invoice" size="medium" onClick={goCreatePurchaseInvoiceFromStatement}>
-                {pullPurchaseInvoiceFromStatementAction.label}
-              </Button>,
+              <UniPushToolbarButton
+                key="supplier-partner-statement-push"
+                menuItems={supplierPushPurchaseInvoiceMenuItems}
+                disabled={supplierSelectedRowKeys.length !== 1 || !supplierSelectedForPush}
+                disabledReason={supplierPushToolbarDisabledReason}
+                sourceDocument={
+                  supplierSelectedForPush?.id
+                    ? { type: 'partner_statement', id: supplierSelectedForPush.id }
+                    : null
+                }
+                pushTargets={{ 'push-purchase-invoice': 'purchase_invoice' }}
+              />,
             ]
-          : []),
+          : undefined
+      }
+      toolBarActions={[
         <UniBatchMenuButton
           key="supplier-partner-statement-submit"
           selectedRowKeys={supplierSelectedRowKeys}
@@ -828,8 +1016,6 @@ const PartnerStatementsPage: React.FC = () => {
       ]}
       request={tableRequest('Supplier')}
       columns={alignProColumns(buildColumns('Supplier'), SALES_DOC_LIST_FIELD_RANK)}
-      skipFuzzyPinyinClientFilter
-      pinnedTabsField={FINANCE_DOC_PINNED_STATUS_FIELD}
     />
   );
 
@@ -855,7 +1041,7 @@ const PartnerStatementsPage: React.FC = () => {
                 headerTitle={t(`${PS}.tabOutsource`)}
                 actionRef={supplierActionRef}
                 rowKey="id"
-                columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Outsource.list-v2"
+                columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Outsource.list-v3"
                 request={tableRequest('Outsource')}
                 columns={alignProColumns(buildColumns('Supplier'), SALES_DOC_LIST_FIELD_RANK)}
                 skipFuzzyPinyinClientFilter
@@ -867,7 +1053,13 @@ const PartnerStatementsPage: React.FC = () => {
       />
 
       <Modal
-        title={partnerType === 'Customer' ? t(`${PS}.createCustomer`) : t(`${PS}.createSupplier`)}
+        title={
+          partnerType === 'Customer'
+            ? t(`${PS}.createCustomer`)
+            : partnerType === 'Outsource'
+              ? t(`${PS}.tabOutsource`)
+              : t(`${PS}.createSupplier`)
+        }
         open={createOpen}
         width={960}
         onCancel={() => {
@@ -879,18 +1071,12 @@ const PartnerStatementsPage: React.FC = () => {
           <Button {...rowActionKind('revoke')} key="cancel" onClick={() => { setCreateOpen(false); resetCreate(); }}>
             {t('common.cancel')}
           </Button>,
-          <Button {...rowActionKind('read')} key="preview" loading={previewLoading} onClick={() => void handlePreview()}>
-            {t('app.kuaicaiwu.common.preview')}
-          </Button>,
-          <Button {...rowActionKind('skip')}
+          <Button
+            {...rowActionKind('skip')}
             key="ok"
             type="primary"
-            loading={submitting}
-            disabled={
-              !preview
-              || previewEditableLines.length === 0
-              || previewSelectedRowKeys.length === 0
-            }
+            loading={submitting || createPartnerContextLoading}
+            disabled={!partnerId || submitting}
             onClick={() => void handleCreate()}
           >
             {t(`${PS}.generate`)}
@@ -899,50 +1085,34 @@ const PartnerStatementsPage: React.FC = () => {
         destroyOnHidden
       >
         <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-          <Space wrap>
-            <Select
-              showSearch
-              placeholder={partnerType === 'Customer' ? t(`${PS}.selectCustomer`) : t(`${PS}.selectSupplier`)}
-              style={{ width: 280 }}
-              options={partnerOptions}
-              value={partnerId ?? undefined}
-              onChange={(v) => {
-                setPartnerId(v);
-                clearPreviewLineDetailCache();
-                setPreview(null);
-                setPreviewEditableLines([]);
-                setPreviewSelectedRowKeys([]);
-              }}
-              filterOption={(input, opt) =>
-                String(opt?.label ?? '').toLowerCase().includes(input.toLowerCase())
-              }
+          <Typography.Text type="secondary">{t(`${PS}.previewHint`)}</Typography.Text>
+          <PartnerStatementPeriodQuickSelect
+            value={dateRange}
+            startPlaceholder={t(`${PS}.startDate`)}
+            endPlaceholder={t(`${PS}.endDate`)}
+            onPeriodCleared={() => {
+              clearCreatePartnerSelection();
+            }}
+            onChange={(next) => {
+              setDateRange(next);
+              clearCreatePartnerSelection();
+            }}
+          />
+          <DetailDrawerSection title={t(`${PS}.createEligibleSection`)} embedTable>
+            <Table
+              size="small"
+              rowKey="partner_id"
+              loading={eligiblePartnersLoading}
+              pagination={{ pageSize: 8, hideOnSinglePage: true }}
+              scroll={{ x: 1020, y: 280 }}
+              locale={{ emptyText: t(`${PS}.noEligiblePartnersInPeriod`) }}
+              dataSource={eligiblePartnerRows}
+              rowSelection={createPartnerRowSelection}
+              columns={eligiblePartnerColumns}
             />
-            <PartnerStatementPeriodQuickSelect
-              value={dateRange}
-              startPlaceholder={t(`${PS}.startDate`)}
-              endPlaceholder={t(`${PS}.endDate`)}
-              onPeriodCleared={() => {
-                clearPreviewLineDetailCache();
-                setPreview(null);
-                setPreviewEditableLines([]);
-                setPreviewSelectedRowKeys([]);
-              }}
-              onChange={setDateRange}
-            />
-          </Space>
-          {preview ? (
+          </DetailDrawerSection>
+          {createPartnerContext ? (
             <>
-              <PartnerStatementSettingsBar
-                showLedger={preview.partner_uses_statement_ledger === true}
-                ledgerMode={createLedgerMode}
-                amountBasis={createAmountBasis}
-                headerBusy={previewLoading}
-                onLedgerChange={setCreateLedgerMode}
-                onAmountBasisChange={(next) => {
-                  setCreateAmountBasis(next);
-                  void handlePreview(next);
-                }}
-              />
               {provisionalSummary && provisionalSummary.provisional_line_count > 0 ? (
                 <Alert
                   type="warning"
@@ -967,72 +1137,41 @@ const PartnerStatementsPage: React.FC = () => {
                   }
                 />
               ) : null}
-              {preview.existing_period_statement_code && (preview.lines?.length ?? 0) > 0 ? (
+              {createPartnerContext.period_approved_statement_code &&
+              (createPartnerContext.lines?.length ?? 0) > 0 ? (
+                <Alert
+                  type="warning"
+                  showIcon
+                  title={t(`${PS}.periodHasApprovedContinuation`, {
+                    period: createPartnerContext.existing_period,
+                    code: createPartnerContext.period_approved_statement_code,
+                  })}
+                />
+              ) : null}
+              {createPartnerContext.existing_period_statement_code &&
+              (createPartnerContext.lines?.length ?? 0) > 0 &&
+              !createPartnerContext.period_approved_statement_code ? (
                 <Alert
                   type="info"
                   showIcon
                   title={t(`${PS}.periodHasPriorStatement`, {
-                    period: preview.existing_period,
-                    code: preview.existing_period_statement_code,
+                    period: createPartnerContext.existing_period,
+                    code: createPartnerContext.existing_period_statement_code,
                   })}
                 />
               ) : null}
-              {preview.existing_period_statement_code && !(preview.lines?.length) ? (
-                <Alert
-                  type="warning"
-                  showIcon
-                  title={t(`${PS}.periodFullyStated`, {
-                    period: preview.existing_period,
-                    code: preview.existing_period_statement_code,
-                  })}
-                />
-              ) : null}
-              {Number(preview.excluded_from_period || 0) > 0 ? (
+              {Number(createPartnerContext.excluded_from_period || 0) > 0 ? (
                 <Alert
                   type="info"
                   showIcon
-                  title={t(`${PS}.excludedStatedHint`, { count: preview.excluded_from_period })}
+                  title={t(`${PS}.excludedStatedHint`, {
+                    count: createPartnerContext.excluded_from_period,
+                  })}
                 />
               ) : null}
-              <Alert
-                type="info"
-                showIcon
-                title={t(`${PS}.previewSelectHint`, {
-                  count: previewSelectedRowKeys.length,
-                  total: previewEditableLines.length,
-                })}
-                style={{ marginBottom: 8 }}
-              />
-              <Descriptions size="small" bordered column={2}>
-                <Descriptions.Item label={t(`${PS}.col.partner`)}>{preview.partner_name}</Descriptions.Item>
-                <Descriptions.Item label={t(`${PS}.col.periodRange`)}>
-                  {preview.start_date} ~ {preview.end_date}
-                </Descriptions.Item>
-                <Descriptions.Item label={t(`${PS}.col.openingBalance`)}>{money(previewSummary?.opening_balance)}</Descriptions.Item>
-                <Descriptions.Item label={t(`${PS}.col.closingBalance`)}>{money(previewSummary?.closing_balance)}</Descriptions.Item>
-                <Descriptions.Item label={t(`${PS}.col.debitTotal`)}>{money(previewSummary?.debit_total)}</Descriptions.Item>
-                <Descriptions.Item label={t(`${PS}.col.creditTotal`)}>{money(previewSummary?.credit_total)}</Descriptions.Item>
-              </Descriptions>
-              <Table<PartnerStatementLine>
-                size="small"
-                rowKey={previewLineKey}
-                pagination={{ pageSize: 8 }}
-                scroll={{ x: 1400, y: 280 }}
-                dataSource={previewEditableLines}
-                rowSelection={previewRowSelection}
-                columns={previewLineColumns}
-                expandable={partnerStatementExpandableProps(
-                  previewLineDetailCache,
-                  loadPreviewLineDetail,
-                )}
-              />
-              <ProForm form={createForm} submitter={false}>
-                <DocumentAttachmentsField category="partner_statement_attachments" />
-              </ProForm>
+              <Typography.Text type="secondary">{t(`${PS}.createGenerateDirectHint`)}</Typography.Text>
             </>
-          ) : (
-            <Typography.Text type="secondary">{t(`${PS}.previewHint`)}</Typography.Text>
-          )}
+          ) : null}
           <Divider style={{ margin: 0 }} />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             {t(`${PS}.previewFooter`)}

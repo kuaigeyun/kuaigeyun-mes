@@ -43,6 +43,10 @@ class PartnerStatementLine(BaseModel):
     doc_type_label = fields.CharField(max_length=50, null=True, description="展示用单据类型")
 
     is_read_only = fields.BooleanField(default=False, description="已审核快照只读")
+    reconciliation_complete = fields.BooleanField(
+        default=False,
+        description="结束本行对账：未结清部分不再纳入后续对账单",
+    )
     sort_index = fields.IntField(default=0, description="排序")
     line_snapshot = fields.JSONField(null=True, description="扩展快照（树层级/质检等）")
 

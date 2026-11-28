@@ -3953,6 +3953,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             if line_wh is not None:
                 line_wh_name = await _resolve_warehouse_name_by_id(tenant_id, line_wh)
 
+            line_display_unit = getattr(item, "display_unit_price", None)
             receipt_items.append(PurchaseReceiptItemCreate(
                 purchase_order_item_id=item.id,
                 material_id=item.material_id,
@@ -3961,6 +3962,9 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 material_unit=snapshot["material_unit"],
                 receipt_quantity=receipt_quantity,
                 unit_price=item.unit_price,
+                display_unit_price=(
+                    float(line_display_unit) if line_display_unit is not None else None
+                ),
                 tax_rate=float(getattr(item, "tax_rate", 0) or 0),
                 total_amount=line_total_qty_unit_price(receipt_quantity, item.unit_price),
                 qualified_quantity=receipt_quantity,  # 默认全部合格，后续可通过检验调整
@@ -4011,7 +4015,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             supplier_name=str(order.supplier_name or ""),
             department_id=getattr(order, "department_id", None),
             department_name=getattr(order, "department_name", None),
-            tax_rate=po_tax_percent if po_tax_percent > 0 else None,
+            tax_rate=float(po_tax_percent),
             currency=str(getattr(order, "currency", None) or "CNY").strip() or "CNY",
             warehouse_id=int(wh.id),
             warehouse_name=wh_name,

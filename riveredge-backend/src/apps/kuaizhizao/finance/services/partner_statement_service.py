@@ -9,7 +9,7 @@ from collections import defaultdict
 from datetime import date, datetime
 from decimal import Decimal
 from io import BytesIO
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
@@ -35,6 +35,7 @@ from apps.kuaizhizao.finance.models.payment import Payment
 from apps.kuaizhizao.finance.models.receivable import Receivable
 from apps.kuaizhizao.finance.models.receipt import Receipt
 from apps.kuaizhizao.finance.services.finance_settlement_hierarchy import order_lines_by_settlement_hierarchy
+from apps.kuaizhizao.services.finance_settlement_source_query import active_stored_amount
 from apps.kuaizhizao.finance.services.finance_refund_utils import (
     SETTLEMENT_CREDIT_PURCHASE_RETURN_OFFSET,
     SETTLEMENT_CREDIT_SALES_RETURN_OFFSET,
@@ -85,6 +86,33 @@ def _line_doc_key(doc_type: Any, doc_id: Any) -> Optional[Tuple[str, int]]:
         return family, int(doc_id)
     except (TypeError, ValueError):
         return None
+
+
+def _line_override_key_from_input(item: Dict[str, Any]) -> Optional[Tuple[Any, ...]]:
+    sid = int(item.get("source_line_id") or 0)
+    key = _line_doc_key(item.get("doc_type"), item.get("doc_id"))
+    if not key:
+        return None
+    if sid > 0:
+        return (key[0], key[1], sid)
+    return key
+
+
+def _line_override_key_from_line(ln: Dict[str, Any]) -> Optional[Tuple[Any, ...]]:
+    sid = int(ln.get("source_line_id") or 0)
+    doc_id = ln.get("doc_id") if ln.get("doc_id") is not None else ln.get("source_doc_id")
+    key = _line_doc_key(ln.get("doc_type") or ln.get("doc_type_label"), doc_id)
+    if not key:
+        return None
+    if sid > 0:
+        return (key[0], key[1], sid)
+    return key
+
+
+def _overrides_use_material_granularity(
+    overrides: Dict[Tuple[Any, ...], Decimal],
+) -> bool:
+    return any(len(k) == 3 for k in overrides)
 
 
 def _abs_money(value: Decimal | float | int | str) -> Decimal:
@@ -158,6 +186,87 @@ def _line_statement_amount(ln: Dict[str, Any]) -> Decimal:
     if ln.get("statement_amount") is not None:
         return _q_money(ln["statement_amount"])
     return _line_doc_amount(ln)
+
+
+def _line_prior_stated_contribution(ln: Dict[str, Any]) -> Decimal:
+    """累计口径：本次对账金额；结案行按单据全额减历史已对计入后续期初。"""
+    contribution = _line_statement_amount(ln)
+    if not ln.get("reconciliation_complete"):
+        return contribution
+    doc_amount = _line_doc_amount(ln)
+    line_prior = _q_money(ln.get("prior_stated_amount") or 0)
+    sealed = _q_money(doc_amount - line_prior)
+    if sealed > contribution:
+        return sealed
+    return contribution
+
+
+def _build_line_reconciliation_complete_map(
+    line_amounts: Optional[List[Dict[str, Any]]],
+) -> Dict[Tuple[Any, ...], bool]:
+    complete_map: Dict[Tuple[Any, ...], bool] = {}
+    if not line_amounts:
+        return complete_map
+    for item in line_amounts:
+        key = _line_override_key_from_input(item)
+        if not key:
+            continue
+        complete_map[key] = bool(item.get("reconciliation_complete"))
+    return complete_map
+
+
+def _apply_reconciliation_complete_flags(
+    lines: List[Dict[str, Any]],
+    complete_map: Dict[Tuple[Any, ...], bool],
+) -> List[Dict[str, Any]]:
+    if not complete_map:
+        return lines
+    patched: List[Dict[str, Any]] = []
+    for ln in lines:
+        row = dict(ln)
+        key = _line_override_key_from_line(ln)
+        if key is not None and key in complete_map:
+            row["reconciliation_complete"] = complete_map[key]
+        patched.append(row)
+    return patched
+
+
+def _line_key_is_closed(
+    key: Optional[Tuple[Any, ...]],
+    closed_keys: Set[Tuple[Any, ...]],
+) -> bool:
+    """结案键不再出现。整单结案同时关掉该单下的物料行。"""
+    if not key or not closed_keys:
+        return False
+    if key in closed_keys:
+        return True
+    return len(key) == 3 and (key[0], key[1]) in closed_keys
+
+
+def _enrich_material_lines_with_prior(
+    material_lines: List[Dict[str, Any]],
+    prior_map: Dict[Tuple[Any, ...], Decimal],
+    closed_keys: Optional[Set[Tuple[Any, ...]]] = None,
+) -> List[Dict[str, Any]]:
+    """未结案行按已对金额扣减；已结案行直接去掉，不拿快照单据金额去对价税。"""
+    closed = closed_keys or set()
+    enriched: List[Dict[str, Any]] = []
+    for ln in material_lines:
+        row = dict(ln)
+        key = _line_override_key_from_line(row)
+        if _line_key_is_closed(key, closed):
+            continue
+        doc_amount = _line_doc_amount(row)
+        prior = prior_map.get(key, Decimal("0")) if key else Decimal("0")
+        remaining = _q_money(doc_amount - prior)
+        if remaining <= 0:
+            continue
+        # 物料行未对金额须按行键真源，禁止沿用 expand 按比例摊单的尾差
+        stmt = remaining
+        enriched.append(
+            _apply_statement_amount_to_line(row, stmt, doc_amount, prior, remaining)
+        )
+    return enriched
 
 
 def collapse_material_lines_to_document_lines(
@@ -250,7 +359,11 @@ def _rewrite_line_stored_amount_basis(ln: Dict[str, Any], amount_basis: str) -> 
     current = _line_doc_amount(ln)
     if current != excl and current != incl:
         return
-    target = incl if amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE else excl
+    target = active_stored_amount(
+        excl,
+        incl,
+        tax_inclusive=amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE,
+    )
     is_credit = _q_money(ln.get("credit", 0)) > 0 and _q_money(ln.get("debit", 0)) <= 0
     ln["doc_amount"] = float(target)
     ln["debit"] = 0.0 if is_credit else float(target)
@@ -280,6 +393,10 @@ def _apply_statement_amount_to_line(
     else:
         row["debit"] = 0.0
         row["credit"] = amt
+    if remaining > 0 and statement_amount > 0 and _q_money(statement_amount) == _q_money(remaining):
+        row["reconciliation_complete"] = True
+    else:
+        row["reconciliation_complete"] = bool(ln.get("reconciliation_complete"))
     return row
 
 
@@ -366,6 +483,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 raise NotFoundError(f"客户不存在: {partner_id}")
             return {
                 "id": obj.id,
+                "code": (obj.code or "").strip(),
                 "name": obj.name or str(partner_id),
                 "finance_contact_name": getattr(obj, "finance_contact_name", None),
                 "finance_contact_phone": getattr(obj, "finance_contact_phone", None),
@@ -377,6 +495,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 raise NotFoundError(f"供应商不存在: {partner_id}")
             return {
                 "id": obj.id,
+                "code": (obj.code or "").strip(),
                 "name": obj.name or str(partner_id),
                 "finance_contact_name": getattr(obj, "finance_contact_name", None),
                 "finance_contact_phone": getattr(obj, "finance_contact_phone", None),
@@ -637,19 +756,21 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             tenant_id, partner_id, partner_type
         )
         # 单据头为按月结的未立账源单：无论客商默认是否按月结，都并入期初（单据字段为真源）
+        tax_inclusive = amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE
         if partner_type == "Customer":
             opening += await q.sum_customer_unposted_debits_before(
                 tenant_id,
                 partner_id,
                 start_date,
                 require_statement_strategy=not partner_uses_statement_ledger,
+                tax_inclusive=tax_inclusive,
             )
         else:
             opening += await q.sum_supplier_unposted_debits_before(
                 tenant_id,
                 partner_id,
                 start_date,
-                tax_inclusive=amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE,
+                tax_inclusive=tax_inclusive,
             )
         if not partner_uses_statement_ledger:
             opening += await self._purchase_receipt_payable_basis_delta(
@@ -703,13 +824,15 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 continue
             excl = _q_money(receipt.total_amount)
             incl = _q_money(receipt.net_amount)
-            if incl <= 0:
-                incl = excl
             signed = _q_money(payable.total_amount)
             magnitude = _abs_money(signed)
             if magnitude != excl and magnitude != incl:
                 continue
-            target = incl if amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE else excl
+            target = active_stored_amount(
+                excl,
+                incl,
+                tax_inclusive=amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE,
+            )
             signed_target = target if signed >= 0 else -target
             delta += signed_target - signed
         return _q_money(delta)
@@ -733,6 +856,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
 
         q = FinanceSettlementSourceQuery()
         lines: List[Dict[str, Any]] = []
+        tax_inclusive = amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE
         if partner_type == "Customer":
             lines.extend(
                 await q.list_customer_unposted_lines(
@@ -741,6 +865,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                     start_date,
                     end_date,
                     require_statement_strategy=True,
+                    tax_inclusive=tax_inclusive,
                 )
             )
         elif partner_type == "Outsource":
@@ -756,7 +881,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                     partner_id,
                     start_date,
                     end_date,
-                    tax_inclusive=amount_basis != AMOUNT_BASIS_TAX_EXCLUSIVE,
+                    tax_inclusive=tax_inclusive,
                 )
             )
         lines.sort(key=_statement_line_sort_key)
@@ -933,86 +1058,135 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             result.append(row)
         return _q_money(debit_total), _q_money(credit_total), balance, result
 
+    _PRIOR_STATED_STATEMENT_STATUSES = frozenset(
+        {"Confirmed", "Sent", "Disputed", "LedgerPosted"}
+    )
+
     async def _load_prior_stated_amounts(
         self,
         tenant_id: int,
         partner_id: int,
         partner_type: str,
         exclude_statement_id: Optional[int] = None,
-    ) -> Dict[Tuple[str, int], Decimal]:
-        """其它对账单中已累计的对账金额（按单据族+id）。"""
+    ) -> Tuple[Dict[Tuple[Any, ...], Decimal], Set[Tuple[Any, ...]]]:
+        """未结案行累计本次对账金额。结案行只记行键，不再用快照单据金额封口。"""
+        from apps.kuaizhizao.finance.config.finance_settlement_contract import (
+            PARTNER_STATEMENT_LINE_KIND_MATERIAL,
+        )
+
         rows = await PartnerStatement.filter(
             tenant_id=tenant_id,
             partner_id=partner_id,
             partner_type=partner_type,
             deleted_at__isnull=True,
-        ).only("id", "transaction_details").all()
-        totals: Dict[Tuple[str, int], Decimal] = defaultdict(Decimal)
+            status__in=list(self._PRIOR_STATED_STATEMENT_STATUSES),
+        ).only("id", "transaction_details", "status").all()
+        totals: Dict[Tuple[Any, ...], Decimal] = defaultdict(Decimal)
+        closed: Set[Tuple[Any, ...]] = set()
         for stmt in rows:
             if exclude_statement_id is not None and int(stmt.id) == int(exclude_statement_id):
                 continue
             details = stmt.transaction_details or {}
-            stored = details.get("document_lines")
-            if not stored:
-                stored = collapse_material_lines_to_document_lines(details.get("lines") or [])
-            for ln in stored:
-                key = _line_doc_key(ln.get("doc_type"), ln.get("doc_id"))
+            stored_lines = list(details.get("lines") or [])
+            use_material = any(
+                str(ln.get("line_kind") or "").strip() == PARTNER_STATEMENT_LINE_KIND_MATERIAL
+                for ln in stored_lines
+            )
+            if use_material:
+                iterable = stored_lines
+            else:
+                stored = details.get("document_lines")
+                if not stored:
+                    stored = collapse_material_lines_to_document_lines(stored_lines)
+                iterable = stored or []
+            for ln in iterable:
+                if int(ln.get("tree_level") or 0) > 0:
+                    continue
+                key = _line_override_key_from_line(ln)
                 if not key:
                     continue
-                totals[key] += _line_statement_amount(ln)
-        return dict(totals)
+                if ln.get("reconciliation_complete"):
+                    closed.add(key)
+                    continue
+                contrib = _line_prior_stated_contribution(ln)
+                totals[key] += contrib
+                if len(key) == 3:
+                    doc_key = (key[0], key[1])
+                    totals[doc_key] += contrib
+        return dict(totals), closed
 
-    def _apply_partial_statement_lines(
-        self,
-        lines: List[Dict[str, Any]],
-        prior_map: Dict[Tuple[str, int], Decimal],
-        amount_overrides: Optional[Dict[Tuple[str, int], Decimal]] = None,
-    ) -> Tuple[List[Dict[str, Any]], int, Decimal]:
-        """
-        按累计已对金额计算未对余额；默认本次对账金额=未对金额（用户可改大，不封顶未对金额）。
-        已全部对账的行剔除，并将其借贷净额并入期初调节。
-        """
-        if not lines:
-            return [], 0, Decimal("0.00")
-        result: List[Dict[str, Any]] = []
-        excluded_count = 0
-        excluded_net = Decimal("0.00")
-        overrides = amount_overrides or {}
+    @staticmethod
+    def _sum_document_statement_amount(lines: List[Dict[str, Any]]) -> Decimal:
+        total = Decimal("0.00")
         for ln in lines:
-            row = dict(ln)
-            doc_amount = _line_doc_amount(row)
-            key = _line_doc_key(row.get("doc_type"), row.get("doc_id"))
-            prior = prior_map.get(key, Decimal("0")) if key else Decimal("0")
-            remaining = _q_money(doc_amount - prior)
-            if remaining <= 0:
-                excluded_count += 1
-                excluded_net += _q_money(row.get("debit", 0)) - _q_money(row.get("credit", 0))
+            if int(ln.get("tree_level") or 0) > 0:
                 continue
-            statement_amount = remaining
-            if key and key in overrides:
-                statement_amount = _q_money(overrides[key])
-            elif row.get("statement_amount") is not None:
-                statement_amount = _q_money(row["statement_amount"])
-            if statement_amount <= 0:
-                code = row.get("doc_code") or row.get("doc_id")
-                raise ValidationError(f"单据 {code} 本次对账金额须大于 0")
-            result.append(
-                _apply_statement_amount_to_line(row, statement_amount, doc_amount, prior, remaining)
-            )
-        return result, excluded_count, _q_money(excluded_net)
+            total += _q_money(ln.get("statement_amount") or ln.get("remaining_amount") or 0)
+        return _q_money(total)
 
     def _build_line_amount_override_map(
         self, line_amounts: Optional[List[Dict[str, Any]]]
-    ) -> Dict[Tuple[str, int], Decimal]:
-        overrides: Dict[Tuple[str, int], Decimal] = {}
+    ) -> Dict[Tuple[Any, ...], Decimal]:
+        overrides: Dict[Tuple[Any, ...], Decimal] = {}
         if not line_amounts:
             return overrides
         for item in line_amounts:
-            key = _line_doc_key(item.get("doc_type"), item.get("doc_id"))
+            key = _line_override_key_from_input(item)
             if not key:
                 continue
             overrides[key] = _q_money(item.get("statement_amount"))
         return overrides
+
+    def _apply_statement_line_overrides_to_lines(
+        self,
+        lines: List[Dict[str, Any]],
+        overrides: Dict[Tuple[Any, ...], Decimal],
+    ) -> List[Dict[str, Any]]:
+        rebuilt: List[Dict[str, Any]] = []
+        for ln in lines:
+            key = _line_override_key_from_line(ln)
+            if key is None or key not in overrides:
+                continue
+            doc_amount = _line_doc_amount(ln)
+            prior = _q_money(ln.get("prior_stated_amount") or 0)
+            remaining = _q_money(ln.get("remaining_amount") or doc_amount - prior)
+            if remaining <= 0:
+                continue
+            statement_amount = _q_money(overrides[key])
+            if statement_amount <= 0:
+                code = ln.get("doc_code") or ln.get("doc_id")
+                raise ValidationError(f"单据 {code} 本次对账金额须大于 0")
+            rebuilt.append(
+                _apply_statement_amount_to_line(
+                    ln, statement_amount, doc_amount, prior, remaining
+                )
+            )
+        return rebuilt
+
+    def _patch_statement_lines_with_overrides(
+        self,
+        lines: List[Dict[str, Any]],
+        overrides: Dict[Tuple[Any, ...], Decimal],
+    ) -> List[Dict[str, Any]]:
+        patched: List[Dict[str, Any]] = []
+        for ln in lines:
+            key = _line_override_key_from_line(ln)
+            if key is not None and key in overrides:
+                doc_amount = _line_doc_amount(ln)
+                prior = _q_money(ln.get("prior_stated_amount") or 0)
+                remaining = _q_money(ln.get("remaining_amount") or doc_amount - prior)
+                statement_amount = _q_money(overrides[key])
+                if statement_amount <= 0:
+                    code = ln.get("doc_code") or ln.get("doc_id")
+                    raise ValidationError(f"单据 {code} 本次对账金额须大于 0")
+                patched.append(
+                    _apply_statement_amount_to_line(
+                        ln, statement_amount, doc_amount, prior, remaining
+                    )
+                )
+            else:
+                patched.append(_normalize_statement_line_amounts(dict(ln)))
+        return patched
 
     def _apply_line_amount_overrides_to_preview_lines(
         self,
@@ -1042,6 +1216,64 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             )
         return rebuilt
 
+    async def _open_period_material_lines(
+        self,
+        tenant_id: int,
+        partner_id: int,
+        partner_type: str,
+        start_date: date,
+        end_date: date,
+        amount_basis: str,
+    ) -> Dict[str, Any]:
+        """本期还能对的物料行。结案行和已对完的行都不进入结果，待选列表与生成共用。"""
+        from apps.kuaizhizao.finance.services.partner_statement_line_service import (
+            PartnerStatementLineService,
+        )
+
+        opening = await self._calc_opening_balance(
+            tenant_id, partner_id, partner_type, start_date, amount_basis
+        )
+        raw_lines = await self._collect_period_raw_lines(
+            tenant_id, partner_id, partner_type, start_date, end_date, amount_basis
+        )
+        raw_lines = await self.enrich_lines_invoice_dates(tenant_id, raw_lines)
+        prior_map, closed_keys = await self._load_prior_stated_amounts(
+            tenant_id, partner_id, partner_type
+        )
+        expanded = await PartnerStatementLineService().expand_preview_lines_to_material_lines(
+            tenant_id, raw_lines, self, amount_basis
+        )
+        open_lines = _enrich_material_lines_with_prior(expanded, prior_map, closed_keys)
+        kept_docs = {
+            key
+            for ln in open_lines
+            if (key := _line_doc_key(ln.get("doc_type") or ln.get("doc_type_label"), ln.get("doc_id")))
+        }
+        excluded_net = Decimal("0")
+        excluded_count = 0
+        for header in raw_lines:
+            key = _line_doc_key(header.get("doc_type"), header.get("doc_id"))
+            if key and key in kept_docs:
+                continue
+            excluded_count += 1
+            excluded_net += _q_money(header.get("debit", 0)) - _q_money(header.get("credit", 0))
+        opening = _q_money(opening + excluded_net)
+        debit_total, credit_total, closing, open_lines = self._apply_running_balance(
+            opening, open_lines
+        )
+        return {
+            "raw_lines": raw_lines,
+            "lines": open_lines,
+            "document_lines": collapse_material_lines_to_document_lines(open_lines),
+            "opening": opening,
+            "excluded_count": excluded_count,
+            "debit_total": debit_total,
+            "credit_total": credit_total,
+            "closing": closing,
+            "prior_map": prior_map,
+            "closed_keys": closed_keys,
+        }
+
     async def preview_statement(
         self,
         tenant_id: int,
@@ -1055,40 +1287,35 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             raise ValidationError("结束日期不能早于开始日期")
         basis = parse_statement_amount_basis(amount_basis)
         partner = await self._load_partner_snapshot(tenant_id, partner_id, partner_type)
-        opening = await self._calc_opening_balance(
-            tenant_id, partner_id, partner_type, start_date, basis
-        )
-        raw_lines = await self._collect_period_raw_lines(
+        opened = await self._open_period_material_lines(
             tenant_id, partner_id, partner_type, start_date, end_date, basis
         )
-        prior_map = await self._load_prior_stated_amounts(tenant_id, partner_id, partner_type)
-        before_count = len(raw_lines)
-        raw_lines, excluded_from_period, excluded_net = self._apply_partial_statement_lines(
-            raw_lines, prior_map
-        )
-        # 已纳入其它对账单的本期发生额并入期初，剩余行续算余额
-        opening = _q_money(opening + excluded_net)
-        debit_total, credit_total, closing, lines = self._apply_running_balance(opening, raw_lines)
-        lines = await self.enrich_lines_invoice_dates(tenant_id, lines)
+        opening = opened["opening"]
+        lines = opened["document_lines"]
+        material_lines = opened["lines"]
+        debit_total = opened["debit_total"]
+        credit_total = opened["credit_total"]
+        closing = opened["closing"]
+        excluded_from_period = opened["excluded_count"]
         company_name = await self._get_tenant_company_name(tenant_id)
         balance_label = "应收余额" if partner_type == "Customer" else "应付余额"
         stmt_period = start_date.strftime("%Y-%m")
         existing = await self._get_active_period_statement(
             tenant_id, partner_id, partner_type, stmt_period
         )
+        approved_peer = await PartnerStatement.filter(
+            tenant_id=tenant_id,
+            partner_id=partner_id,
+            partner_type=partner_type,
+            statement_period=stmt_period,
+            deleted_at__isnull=True,
+            review_status__in=("已审核", "approved", "APPROVED"),
+        ).order_by("-id").first()
         partner_default_statement = await self._partner_uses_statement_ledger(
             tenant_id, partner_id, partner_type
         )
         supports_ledger_modes = partner_default_statement or self._lines_support_statement_ledger(
-            lines
-        )
-        from apps.kuaizhizao.finance.services.partner_statement_line_service import (
-            PartnerStatementLineService,
-        )
-
-        line_svc = PartnerStatementLineService()
-        material_lines = await line_svc.expand_preview_lines_to_material_lines(
-            tenant_id, lines, self
+            opened["raw_lines"]
         )
         return {
             "partner_id": partner_id,
@@ -1112,9 +1339,70 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             "existing_period_statement_id": existing.id if existing else None,
             "existing_period_statement_code": existing.statement_code if existing else None,
             "existing_period": stmt_period if existing else None,
+            "period_approved_statement_code": (
+                approved_peer.statement_code if approved_peer else None
+            ),
             "amount_basis": basis,
             "partner_uses_statement_ledger": supports_ledger_modes,
         }
+
+    async def list_preview_eligible_partners(
+        self,
+        tenant_id: int,
+        partner_type: str,
+        start_date: date,
+        end_date: date,
+        amount_basis: str = AMOUNT_BASIS_TAX_INCLUSIVE,
+    ) -> List[Dict[str, Any]]:
+        if end_date < start_date:
+            raise ValidationError("结束日期不能早于开始日期")
+        basis = parse_statement_amount_basis(amount_basis)
+        stmt_period = start_date.strftime("%Y-%m")
+        from apps.kuaizhizao.services.finance_settlement_source_query import (
+            FinanceSettlementSourceQuery,
+        )
+
+        q = FinanceSettlementSourceQuery()
+        candidate_ids = await q.distinct_partner_ids_with_unposted_activity(
+            tenant_id, partner_type, start_date, end_date
+        )
+        items: List[Dict[str, Any]] = []
+        for partner_id in candidate_ids:
+            opened = await self._open_period_material_lines(
+                tenant_id, partner_id, partner_type, start_date, end_date, basis
+            )
+            filtered = opened["lines"]
+            if not filtered:
+                continue
+            opening = opened["opening"]
+            debit_total = opened["debit_total"]
+            credit_total = opened["credit_total"]
+            closing = opened["closing"]
+            pending_amount = self._sum_document_statement_amount(filtered)
+            partner = await self._load_partner_snapshot(tenant_id, partner_id, partner_type)
+            existing = await self._get_active_period_statement(
+                tenant_id, partner_id, partner_type, stmt_period
+            )
+            items.append(
+                {
+                    "partner_id": int(partner_id),
+                    "partner_name": str(partner["name"] or "").strip(),
+                    "partner_code": str(partner.get("code") or "").strip(),
+                    "pending_line_count": sum(
+                        1 for ln in filtered if int(ln.get("tree_level") or 0) == 0
+                    ),
+                    "opening_balance": float(opening),
+                    "debit_total": float(debit_total),
+                    "credit_total": float(credit_total),
+                    "closing_balance": float(closing),
+                    "pending_statement_amount": float(pending_amount),
+                    "existing_period_statement_code": (
+                        existing.statement_code if existing else None
+                    ),
+                }
+            )
+        items.sort(key=lambda row: (row.get("partner_name") or "", row["partner_id"]))
+        return items
 
     async def _get_active_period_statement(
         self,
@@ -1203,24 +1491,52 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         overrides = self._build_line_amount_override_map(line_amounts)
         if line_amounts is not None and not overrides:
             raise BusinessLogicError("请至少勾选一行对账明细")
-        workflow_lines = document_lines
-        if overrides:
-            prior_map = await self._load_prior_stated_amounts(tenant_id, partner_id, partner_type)
-            workflow_lines = self._apply_line_amount_overrides_to_preview_lines(
-                document_lines, prior_map, overrides
+        complete_map = _build_line_reconciliation_complete_map(line_amounts)
+        material_mode = _overrides_use_material_granularity(overrides)
+        workflow_lines: List[Dict[str, Any]]
+        workflow_material: Optional[List[Dict[str, Any]]] = None
+        if material_mode:
+            material_preview = list(preview.get("lines") or [])
+            workflow_material = self._apply_statement_line_overrides_to_lines(
+                material_preview, overrides
             )
-            if not workflow_lines:
+            workflow_material = _apply_reconciliation_complete_flags(
+                workflow_material, complete_map
+            )
+            if not workflow_material:
                 raise BusinessLogicError("对账明细不能为空")
             opening = _q_money(summary["opening_balance"])
-            debit_total, credit_total, closing, workflow_lines = self._apply_running_balance(
-                opening, workflow_lines
+            debit_total, credit_total, closing, workflow_material = self._apply_running_balance(
+                opening, workflow_material
             )
+            workflow_lines = collapse_material_lines_to_document_lines(workflow_material)
             summary = {
                 "opening_balance": float(opening),
                 "debit_total": float(debit_total),
                 "credit_total": float(credit_total),
                 "closing_balance": float(closing),
             }
+        else:
+            workflow_lines = document_lines
+            if overrides:
+                prior_map, _closed_keys = await self._load_prior_stated_amounts(
+                    tenant_id, partner_id, partner_type
+                )
+                workflow_lines = self._apply_line_amount_overrides_to_preview_lines(
+                    document_lines, prior_map, overrides
+                )
+                if not workflow_lines:
+                    raise BusinessLogicError("对账明细不能为空")
+                opening = _q_money(summary["opening_balance"])
+                debit_total, credit_total, closing, workflow_lines = self._apply_running_balance(
+                    opening, workflow_lines
+                )
+                summary = {
+                    "opening_balance": float(opening),
+                    "debit_total": float(debit_total),
+                    "credit_total": float(credit_total),
+                    "closing_balance": float(closing),
+                }
         details = {
             "summary": summary,
             "document_lines": workflow_lines,
@@ -1249,9 +1565,18 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         )
 
         line_svc = PartnerStatementLineService()
-        material_lines = await line_svc.expand_preview_lines_to_material_lines(
-            tenant_id, workflow_lines, self
-        )
+        if workflow_material is not None:
+            material_lines = workflow_material
+        else:
+            material_lines = await line_svc.expand_preview_lines_to_material_lines(
+                tenant_id, workflow_lines, self, basis
+            )
+            prior_for_lines, closed_keys = await self._load_prior_stated_amounts(
+                tenant_id, partner_id, partner_type
+            )
+            material_lines = _enrich_material_lines_with_prior(
+                material_lines, prior_for_lines, closed_keys
+            )
         details["lines"] = material_lines
 
         obj = await PartnerStatement.create(
@@ -1345,7 +1670,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
     )
 
     def _statement_content_editable(self, obj: PartnerStatement) -> bool:
-        """草稿/异议，或已业务确认但未送审/已驳回时可改本次对账金额；待审与已审锁定。"""
+        """仅草稿/异议可改对账明细；已对账须先撤销确认。待审与已审审核态锁定。"""
         rs = str(obj.review_status or "").strip()
         if rs in (
             "待审核",
@@ -1358,17 +1683,13 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         ):
             return False
         if obj.status in ("Draft", "Disputed"):
-            return rs in self._BIZ_CONFIRM_REVIEWS or rs in ("草稿", "draft", "驳回", "已驳回", "rejected")
-        # 业务确认后、提交审核前（及反审核回草稿）仍可调整本次对账金额
-        if obj.status == "Confirmed" and rs in (
-            "",
-            "草稿",
-            "draft",
-            "驳回",
-            "已驳回",
-            "rejected",
-        ):
-            return True
+            return rs in self._BIZ_CONFIRM_REVIEWS or rs in (
+                "草稿",
+                "draft",
+                "驳回",
+                "已驳回",
+                "rejected",
+            )
         return False
 
     async def confirm_business_statement(
@@ -1605,6 +1926,10 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 updated_by=withdrawn_by,
                 updated_by_name=operator_name,
             )
+            obj = await self.get_statement(tenant_id, statement_id)
+            await self._realign_statement_lines_from_preview(
+                tenant_id, obj, withdrawn_by
+            )
             return await self.get_statement(tenant_id, statement_id)
         if _norm_review(raw) in _PENDING_REVIEW:
             async with in_transaction():
@@ -1626,6 +1951,89 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 )
             return await self.get_statement(tenant_id, statement_id)
         raise BusinessLogicError("当前状态不可撤回")
+
+    async def realign_statement_lines_from_preview(
+        self,
+        tenant_id: int,
+        statement_id: int,
+        user_id: int,
+    ) -> PartnerStatement:
+        """按当期预览重算明细未对/本次对账（修复历史未回滚或手工改乱）。"""
+        obj = await self.get_statement(tenant_id, statement_id)
+        self._ensure_statement_content_editable(obj)
+        await self._realign_statement_lines_from_preview(tenant_id, obj, user_id)
+        return await self.get_statement(tenant_id, statement_id)
+
+    async def _realign_statement_lines_from_preview(
+        self,
+        tenant_id: int,
+        obj: PartnerStatement,
+        user_id: int,
+    ) -> None:
+        """按当期预览恢复本单各行未对金额与本次对账默认额。"""
+        from apps.kuaizhizao.finance.services.partner_statement_line_service import (
+            PartnerStatementLineService,
+        )
+
+        details = dict(obj.transaction_details or {})
+        basis = parse_statement_amount_basis(details.get("amount_basis"))
+        keys_on_stmt: set[Tuple[Any, ...]] = set()
+        for ln in list(details.get("lines") or []):
+            key = _line_override_key_from_line(ln)
+            if key:
+                keys_on_stmt.add(key)
+        if not keys_on_stmt:
+            return
+
+        preview = await self.preview_statement(
+            tenant_id,
+            obj.partner_id,
+            obj.partner_type,
+            obj.start_date,
+            obj.end_date,
+            basis,
+        )
+        material = list(preview.get("lines") or [])
+        filtered: List[Dict[str, Any]] = []
+        for ln in material:
+            key = _line_override_key_from_line(ln)
+            if key and key in keys_on_stmt:
+                row = dict(ln)
+                row["reconciliation_complete"] = False
+                filtered.append(row)
+        if not filtered:
+            return
+
+        filtered = await self._order_lines_by_settlement_hierarchy(
+            tenant_id, obj.partner_type, filtered
+        )
+        opening = _q_money(preview["summary"]["opening_balance"])
+        debit_total, credit_total, closing, filtered = self._apply_running_balance(
+            opening, filtered
+        )
+        document_lines = collapse_material_lines_to_document_lines(filtered)
+        details["lines"] = filtered
+        details["document_lines"] = document_lines
+        details["summary"] = {
+            "opening_balance": float(opening),
+            "debit_total": float(debit_total),
+            "credit_total": float(credit_total),
+            "closing_balance": float(closing),
+        }
+        obj.transaction_details = details
+        obj.opening_balance = opening
+        obj.debit_total = debit_total
+        obj.credit_total = credit_total
+        obj.closing_balance = closing
+        operator = await User.filter(id=user_id).first()
+        apply_update_audit(obj, operator)
+        await obj.save()
+
+        line_svc = PartnerStatementLineService()
+        read_only = str(obj.review_status or "") in ("已审核", "approved", "APPROVED")
+        await line_svc.replace_statement_lines(
+            tenant_id, obj, filtered, amount_basis=basis, is_read_only=read_only
+        )
 
     async def _unpost_statement_ledger(
         self, tenant_id: int, obj: PartnerStatement, operator_id: int
@@ -2055,7 +2463,6 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         from apps.kuaizhizao.services.finance_settlement_source_query import (
             _posted_payable_source_ids,
             _posted_receivable_source_ids,
-            partner_statement_ledger_posted_doc_ids,
         )
         from core.utils.timezone_utils import resolve_business_datetime, to_site_date
         from tortoise.transactions import in_transaction
@@ -2080,9 +2487,6 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         receivable_svc = ReceivableService()
         skipped_by_invoice = 0
         stmt_code = str(obj.statement_code or "")
-        stmt_covered = await partner_statement_ledger_posted_doc_ids(
-            tenant_id, int(obj.partner_id), str(obj.partner_type)
-        )
         eligible: List[Dict[str, Any]] = []
 
         for ln in lines:
@@ -2100,8 +2504,6 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 continue
             amount = _q_money(ln.get("statement_amount") or ln.get("doc_amount") or 0)
             if amount <= 0:
-                continue
-            if (doc_type, source_id) in stmt_covered:
                 continue
 
             if obj.partner_type in ("Supplier", "Outsource"):
@@ -2356,7 +2758,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
 
     def _ensure_statement_content_editable(self, obj: PartnerStatement) -> None:
         if not self._statement_content_editable(obj):
-            raise BusinessLogicError("当前状态不可修改对账内容，请先撤回审核或撤销确认")
+            raise BusinessLogicError("当前状态不可修改对账内容，请先撤销确认或撤回审核")
 
     @staticmethod
     def _line_amount_inputs_from_stored_lines(
@@ -2419,6 +2821,22 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         await obj.save()
         return obj
 
+    async def update_statement_attachments(
+        self,
+        tenant_id: int,
+        statement_id: int,
+        *,
+        attachments: Optional[list],
+        user_id: int,
+    ) -> PartnerStatement:
+        obj = await self.get_statement(tenant_id, statement_id)
+        self._ensure_statement_content_editable(obj)
+        obj.attachments = attachments if attachments is not None else []
+        operator = await User.filter(id=user_id).first()
+        apply_update_audit(obj, operator)
+        await obj.save()
+        return obj
+
     async def refresh_statement_preview(
         self,
         tenant_id: int,
@@ -2465,7 +2883,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             preview_doc_lines = collapse_material_lines_to_document_lines(
                 list(preview.get("lines") or [])
             )
-        prior_map = await self._load_prior_stated_amounts(
+        prior_map, closed_keys = await self._load_prior_stated_amounts(
             tenant_id,
             obj.partner_id,
             obj.partner_type,
@@ -2506,7 +2924,10 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
 
         line_svc = PartnerStatementLineService()
         material_lines = await line_svc.expand_preview_lines_to_material_lines(
-            tenant_id, lines, self
+            tenant_id, lines, self, basis
+        )
+        material_lines = _enrich_material_lines_with_prior(
+            material_lines, prior_map, closed_keys
         )
         details["document_lines"] = lines
         details["lines"] = material_lines
@@ -2536,48 +2957,80 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         obj = await self.get_statement(tenant_id, statement_id)
         self._ensure_statement_content_editable(obj)
         details = dict(obj.transaction_details or {})
-        current_lines = list(details.get("document_lines") or [])
-        if not current_lines:
-            current_lines = collapse_material_lines_to_document_lines(
-                list(details.get("lines") or [])
-            )
-        if not current_lines:
-            raise BusinessLogicError("对账单无明细行")
-        prior_map = await self._load_prior_stated_amounts(
-            tenant_id,
-            obj.partner_id,
-            obj.partner_type,
-            exclude_statement_id=statement_id,
-        )
         overrides = self._build_line_amount_override_map(line_amounts)
         if not overrides:
             raise ValidationError("请提供至少一行对账金额")
-        rebuilt = self._apply_line_amount_overrides_to_preview_lines(
-            current_lines, prior_map, overrides
-        )
-        if not rebuilt:
-            raise BusinessLogicError("对账明细不能为空")
+        complete_map = _build_line_reconciliation_complete_map(line_amounts)
         opening = _q_money(obj.opening_balance)
-        rebuilt = await self._order_lines_by_settlement_hierarchy(
-            tenant_id, obj.partner_type, rebuilt
-        )
-        debit_total, credit_total, closing, lines = self._apply_running_balance(opening, rebuilt)
-        summary = {
-            "opening_balance": float(opening),
-            "debit_total": float(debit_total),
-            "credit_total": float(credit_total),
-            "closing_balance": float(closing),
-        }
         basis = str(details.get("amount_basis") or "tax_inclusive")
         from apps.kuaizhizao.finance.services.partner_statement_line_service import (
             PartnerStatementLineService,
         )
 
         line_svc = PartnerStatementLineService()
-        material_lines = await line_svc.expand_preview_lines_to_material_lines(
-            tenant_id, lines, self
+        material_mode = _overrides_use_material_granularity(overrides)
+        if material_mode:
+            current_lines = list(details.get("lines") or [])
+            if not current_lines:
+                raise BusinessLogicError("对账单无明细行")
+            current_lines = await self.ensure_statement_line_hierarchy(
+                tenant_id,
+                obj.partner_type,
+                opening,
+                current_lines,
+            )
+            lines = self._patch_statement_lines_with_overrides(current_lines, overrides)
+            lines = _apply_reconciliation_complete_flags(lines, complete_map)
+            lines = await self._order_lines_by_settlement_hierarchy(
+                tenant_id, obj.partner_type, lines
+            )
+            debit_total, credit_total, closing, lines = self._apply_running_balance(
+                opening, lines
+            )
+            material_lines = lines
+            document_lines = collapse_material_lines_to_document_lines(lines)
+        else:
+            current_lines = list(details.get("document_lines") or [])
+            if not current_lines:
+                current_lines = collapse_material_lines_to_document_lines(
+                    list(details.get("lines") or [])
+                )
+            if not current_lines:
+                raise BusinessLogicError("对账单无明细行")
+            prior_map, closed_keys = await self._load_prior_stated_amounts(
+                tenant_id,
+                obj.partner_id,
+                obj.partner_type,
+                exclude_statement_id=statement_id,
+            )
+            rebuilt = self._apply_line_amount_overrides_to_preview_lines(
+                current_lines, prior_map, overrides
+            )
+            if not rebuilt:
+                raise BusinessLogicError("对账明细不能为空")
+            rebuilt = _apply_reconciliation_complete_flags(rebuilt, complete_map)
+            rebuilt = await self._order_lines_by_settlement_hierarchy(
+                tenant_id, obj.partner_type, rebuilt
+            )
+            debit_total, credit_total, closing, document_lines = self._apply_running_balance(
+                opening, rebuilt
+            )
+            material_lines = await line_svc.expand_preview_lines_to_material_lines(
+                tenant_id, document_lines, self, basis
+            )
+            material_lines = _enrich_material_lines_with_prior(
+                material_lines, prior_map, closed_keys
+            )
+            lines = document_lines
+        summary = {
+            "opening_balance": float(opening),
+            "debit_total": float(debit_total),
+            "credit_total": float(credit_total),
+            "closing_balance": float(closing),
+        }
+        details["document_lines"] = (
+            document_lines if material_mode else lines
         )
-        details["document_lines"] = lines
         details["lines"] = material_lines
         details["summary"] = summary
         obj.transaction_details = details
@@ -2646,7 +3099,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         from apps.kuaizhizao.models.sales_delivery import SalesDelivery
         from apps.kuaizhizao.models.sales_delivery_item import SalesDeliveryItem
         from apps.kuaizhizao.constants.price_type import normalize_price_type
-        from apps.kuaizhizao.utils.sales_price_amount import stored_sales_line_amount
+        from apps.kuaizhizao.utils.sales_price_amount import calc_sales_line_amounts
 
         delivery = await SalesDelivery.get_or_none(
             tenant_id=tenant_id, id=delivery_id, deleted_at__isnull=True
@@ -2659,18 +3112,14 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         ).order_by("id").all()
         detail_items: List[Dict[str, Any]] = []
         for item in items:
-            qty = float(item.delivery_quantity or 0)
-            unit_price = float(item.unit_price or 0)
-            tax_rate = float(getattr(item, "tax_rate", 0) or 0)
-            line_amount = float(
-                stored_sales_line_amount(
-                    qty,
-                    unit_price,
-                    tax_rate,
-                    price_type,
-                    is_gift=bool(getattr(item, "is_gift", False)),
-                )
-            )
+            qty = Decimal(str(item.delivery_quantity or 0))
+            unit_price = Decimal(str(item.unit_price or 0))
+            tax_rate = Decimal(str(getattr(item, "tax_rate", 0) or 0))
+            if bool(getattr(item, "is_gift", False)):
+                excl = tax = incl = Decimal("0")
+            else:
+                excl, tax, incl = calc_sales_line_amounts(qty, unit_price, tax_rate, price_type)
+            line_amount = incl if price_type == "tax_inclusive" else excl
             detail_items.append({
                 "id": item.id,
                 "source_line_id": item.id,
@@ -2679,9 +3128,12 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 "material_name": item.material_name,
                 "material_spec": getattr(item, "material_spec", None),
                 "unit": item.material_unit,
-                "quantity": qty,
-                "unit_price": unit_price,
-                "amount": line_amount,
+                "quantity": float(qty),
+                "unit_price": float(unit_price),
+                "amount": float(line_amount),
+                "amount_excluding_tax": float(excl),
+                "tax_amount": float(tax),
+                "amount_including_tax": float(incl),
             })
         return {
             "doc_type": "sales_delivery",
@@ -2741,6 +3193,9 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 "quantity": float(item.receipt_quantity or 0),
                 "unit_price": float(item.unit_price or 0),
                 "amount": float(item.total_amount or 0),
+                "amount_excluding_tax": float(item.total_amount or 0),
+                "tax_amount": float(item.tax_amount or 0),
+                "amount_including_tax": float(item.net_amount or 0),
                 "inspection_quantity": insp_qty,
                 "qualified_quantity": float(
                     (insp.qualified_quantity if insp and insp.qualified_quantity is not None else item.qualified_quantity)

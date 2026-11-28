@@ -41,6 +41,27 @@ export type SalesInvoicePullPreview = DocumentPushPreview & {
   remaining_settle_amount?: number;
 };
 
+/** 明细销售开票：销售出库开口行取单 */
+export type SalesInvoiceDeliveryDetailPullLine = {
+  id: number;
+  sales_delivery_item_id: number;
+  sales_delivery_id: number;
+  delivery_code?: string;
+  customer_id?: number | null;
+  customer_name?: string;
+  source_date?: string;
+  material_code?: string;
+  material_name?: string;
+  material_spec?: string | null;
+  quantity?: number;
+  max_push_quantity?: number;
+  invoiceable_amount?: number;
+  invoiced_amount?: number;
+  occupied_amount?: number;
+  max_push_amount?: number;
+  capabilities?: SalesInvoicePullCandidate['capabilities'];
+};
+
 export type SalesInvoicePullCandidate = {
   id: number;
   code: string;
@@ -83,6 +104,16 @@ export const salesInvoiceService = {
     apiRequest<{ data: SalesInvoicePullCandidate[]; total: number; success: boolean }>(
       '/apps/kuaizhizao/sales-invoices/pull-candidates/sales-deliveries',
       { method: 'GET', params },
+    ),
+  listSalesDeliveryDetailInvoicePullLines: async (params?: FinancePullCandidateListParams) =>
+    apiRequest<{ data: SalesInvoiceDeliveryDetailPullLine[]; total: number; success: boolean }>(
+      '/apps/kuaizhizao/sales-invoices/pull-candidates/sales-delivery-lines',
+      {
+        method: 'GET',
+        params,
+        timeoutMs: 90_000,
+        notifyOnGatewayError: true,
+      },
     ),
   previewPull: async (params: {
     source_type: string;

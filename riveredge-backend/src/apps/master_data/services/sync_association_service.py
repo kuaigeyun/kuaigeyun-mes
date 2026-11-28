@@ -233,6 +233,28 @@ def _material_unit_business_value(unit: MaterialUnit) -> str:
     return cell_str(getattr(unit, "code", None))
 
 
+def pick_material_unit_from_name_candidates(rows: List[MaterialUnit]) -> Optional[MaterialUnit]:
+    """同名多条时，以外部同步时间最近的目录行为准（禁止 code==name 预设盖金蝶编码行）。"""
+    if not rows:
+        return None
+    pool: List[MaterialUnit] = []
+    for row in rows:
+        if getattr(row, "deleted_at", None):
+            continue
+        if getattr(row, "is_active", True) is False:
+            continue
+        pool.append(row)
+    if not pool:
+        pool = list(rows)
+    synced = [r for r in pool if getattr(r, "external_sync_at", None)]
+    if synced:
+        return max(synced, key=lambda r: r.external_sync_at)
+    non_self = [r for r in pool if cell_str(r.code) != cell_str(r.name)]
+    if non_self:
+        return non_self[0]
+    return pool[0]
+
+
 async def resolve_material_base_unit(
     tenant_id: int,
     unit_code: str = "",
@@ -262,13 +284,7 @@ async def resolve_material_base_unit(
             name=value,
             deleted_at__isnull=True,
         ).all()
-        if not rows:
-            return None
-        # 同名多条时优先 code==name（系统预设「吨」），避免命中金蝶 FNumber=001
-        for row in rows:
-            if row.code == row.name:
-                return row
-        return rows[0]
+        return pick_material_unit_from_name_candidates(rows)
 
     unit: Optional[MaterialUnit] = None
     if name:
@@ -368,13 +384,7 @@ def resolve_material_base_unit_from_lookup(
         raise ValidationError("基础单位编码不能为空")
 
     def _pick_by_name(value: str) -> Optional[MaterialUnit]:
-        rows = by_name.get(value) or []
-        if not rows:
-            return None
-        for row in rows:
-            if row.code == row.name:
-                return row
-        return rows[0]
+        return pick_material_unit_from_name_candidates(by_name.get(value) or [])
 
     unit: Optional[MaterialUnit] = None
     if name:

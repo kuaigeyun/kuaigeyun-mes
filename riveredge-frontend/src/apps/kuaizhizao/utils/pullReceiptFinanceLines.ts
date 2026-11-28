@@ -30,12 +30,79 @@ export type PullReceiptFinanceDetailLine = {
   warehouse_name?: string;
   location_code?: string;
   batch_number?: string;
+  secondary_source_quantity?: number | null;
   partner_statement_line_id?: number | null;
   outsource_order_receipt_id?: number;
   sales_delivery_id?: number;
   sales_order_id?: number;
   sales_order_item_id?: number;
 };
+
+function roundMoney(value: number): number {
+  return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+export type PurchaseInvoiceNumberCreateSlice = {
+  invoiceNumber: string;
+  items: PurchaseInvoiceDetailItemPayload[];
+  /** 该号码的含税票面，优惠已从行价税合计中分出 */
+  totalIncl: number;
+  discountAmount: number;
+};
+
+/**
+ * 一个发票号码一张采购发票。优惠按各组行价税合计分摊，末组吃余数。
+ * 行价税合计是源单占用；票面 = 占用 − 本组优惠。
+ */
+export function planPurchaseInvoicesByInvoiceNumber(
+  items: PurchaseInvoiceDetailItemPayload[],
+  discountAmount: number,
+): PurchaseInvoiceNumberCreateSlice[] {
+  const order: string[] = [];
+  const buckets = new Map<string, PurchaseInvoiceDetailItemPayload[]>();
+  for (const item of items) {
+    const invoiceNumber = String(item.invoice_number ?? '').trim();
+    let bucket = buckets.get(invoiceNumber);
+    if (!bucket) {
+      bucket = [];
+      buckets.set(invoiceNumber, bucket);
+      order.push(invoiceNumber);
+    }
+    bucket.push(item);
+  }
+  const groups = order.map((invoiceNumber) => {
+    const groupItems = buckets.get(invoiceNumber) ?? [];
+    const lineIncl = roundMoney(
+      groupItems.reduce((sum, row) => sum + Number(row.amount) + Number(row.tax_amount), 0),
+    );
+    return { invoiceNumber, items: groupItems, lineIncl };
+  });
+  const totalDiscount = roundMoney(discountAmount);
+  const discounts = groups.map(() => 0);
+  if (groups.length === 1) {
+    discounts[0] = totalDiscount;
+  } else if (totalDiscount !== 0 && groups.length > 1) {
+    const totalIncl = roundMoney(groups.reduce((sum, group) => sum + group.lineIncl, 0));
+    if (totalIncl > 0) {
+      let used = 0;
+      groups.forEach((group, index) => {
+        if (index === groups.length - 1) {
+          discounts[index] = roundMoney(totalDiscount - used);
+          return;
+        }
+        const share = roundMoney((totalDiscount * group.lineIncl) / totalIncl);
+        used = roundMoney(used + share);
+        discounts[index] = share;
+      });
+    }
+  }
+  return groups.map((group, index) => ({
+    invoiceNumber: group.invoiceNumber,
+    items: group.items,
+    totalIncl: roundMoney(group.lineIncl - discounts[index]),
+    discountAmount: discounts[index],
+  }));
+}
 
 export function seedPullReceiptLineInvoiceNumbers(
   selectedIds: number[],
@@ -76,6 +143,25 @@ export function applyHeaderInvoiceNumberToPullLines(
     }
   }
   return next;
+}
+
+/** 来源单价展示：价税合计口径（与表头含税录入口径一致）。 */
+export function resolveSourceUnitPriceIncl(line: PullReceiptFinanceDetailLine): number {
+  const direct = Number(line.source_unit_price_incl ?? 0);
+  if (direct > 0) {
+    return direct;
+  }
+  const q = Number(line.quantity ?? 0);
+  const g = Number(line.gross_amount ?? 0);
+  if (q > 0 && g > 0) {
+    return g / q;
+  }
+  const excl = Number(line.unit_price ?? 0);
+  const ratePct = Number(line.tax_rate ?? 0);
+  if (excl > 0 && ratePct > 0) {
+    return Math.round(excl * (1 + ratePct / 100) * 10000) / 10000;
+  }
+  return excl;
 }
 
 export function deriveInvoiceQtyFromLineAmount(
@@ -165,29 +251,38 @@ export function buildPurchaseDetailItemsFromPullLines(
     const excl = Math.round((incl / (1 + rateDec)) * 100) / 100;
     const tax = Math.round((incl - excl) * 100) / 100;
     const explicitQty = lineQuantities?.[itemId];
-    const qty =
-      explicitQty != null && Number(explicitQty) > 0
-        ? Math.round(Number(explicitQty) * 10000) / 10000
-        : deriveInvoiceQtyFromLineAmount(line, incl);
+    if (explicitQty == null || !(Number(explicitQty) > 0)) {
+      continue;
+    }
+    const qty = Math.round(Number(explicitQty) * 10000) / 10000;
     const unitExcl =
       qty > 0 ? Math.round((excl / qty) * 10000) / 10000 : Number(line.unit_price ?? 0);
     const salesDeliveryId = line.sales_delivery_id;
     const salesOrderId = line.sales_order_id;
     const outsourceReceiptId = line.outsource_order_receipt_id;
+    const receiptId = line.purchase_receipt_id;
     const docType = salesDeliveryId
       ? 'sales_delivery'
       : salesOrderId
         ? 'sales_order'
         : outsourceReceiptId
           ? 'outsource_order_receipt'
-          : line.purchase_receipt_id
+          : receiptId
             ? 'purchase_receipt'
             : fallbackSourceType;
-    const docId =
+    const multiReceiptPull = detailLines.some(
+      (d) => Number(d.purchase_receipt_id) > 0 && Number(d.purchase_receipt_id) !== Number(fallbackSourceDocId),
+    );
+    if (docType === 'purchase_receipt' && !(Number(receiptId) > 0)) {
+      if (multiReceiptPull || fallbackSourceType !== 'purchase_receipt') {
+        continue;
+      }
+    }
+    const resolvedDocId =
       salesDeliveryId
       ?? salesOrderId
       ?? outsourceReceiptId
-      ?? line.purchase_receipt_id
+      ?? receiptId
       ?? fallbackSourceDocId;
     const stmtLineId = line.partner_statement_line_id;
     const lineInvoiceNumber = String(
@@ -203,13 +298,59 @@ export function buildPurchaseDetailItemsFromPullLines(
       tax_rate: rateDec,
       tax_amount: tax,
       source_doc_type: docType,
-      source_doc_id: docId,
+      source_doc_id: resolvedDocId,
       source_line_id: itemId,
       ...(stmtLineId && stmtLineId > 0 ? { partner_statement_line_id: stmtLineId } : {}),
       ...(lineInvoiceNumber ? { invoice_number: lineInvoiceNumber } : {}),
     });
   }
   return items;
+}
+
+/** 勾选/取消行时合并金额数量：新勾选的行默认带入可开票上限。 */
+export function mergePullReceiptLineSelectionState(
+  selectedIds: number[],
+  detailLines: PullReceiptFinanceDetailLine[],
+  prevAmounts: Record<number, number>,
+  prevQuantities: Record<number, number>,
+): { amounts: Record<number, number>; quantities: Record<number, number> } {
+  const byId = new Map(detailLines.map((d) => [d.purchase_receipt_item_id, d]));
+  const amounts: Record<number, number> = {};
+  const quantities: Record<number, number> = {};
+  for (const id of selectedIds) {
+    const prevAmt = Number(prevAmounts[id] ?? 0);
+    if (prevAmt > 0) {
+      amounts[id] = prevAmt;
+      const prevQty = Number(prevQuantities[id] ?? 0);
+      if (prevQty > 0) {
+        quantities[id] = prevQty;
+      } else {
+        const line = byId.get(id);
+        quantities[id] = line ? deriveInvoiceQtyFromLineAmount(line, prevAmt) : 0;
+      }
+      continue;
+    }
+    const line = byId.get(id);
+    if (!line) continue;
+    const cap = Number(line.max_push_amount ?? 0);
+    if (cap <= 0) continue;
+    amounts[id] = cap;
+    quantities[id] = deriveInvoiceQtyFromLineAmount(line, cap);
+  }
+  return { amounts, quantities };
+}
+
+export function narrowPullPreviewToSelectedReceiptLines<
+  T extends { detail_lines?: PullReceiptFinanceDetailLine[]; max_push_total?: number },
+>(data: T, selectedItemIds: number[] | null | undefined): T {
+  const ids = (selectedItemIds ?? []).map((id) => Number(id)).filter((id) => id > 0);
+  const lines = data.detail_lines ?? [];
+  if (!ids.length || !lines.length) return data;
+  const idSet = new Set(ids);
+  const picked = lines.filter((row) => idSet.has(Number(row.purchase_receipt_item_id)));
+  if (!picked.length) return data;
+  const maxPush = picked.reduce((sum, row) => sum + Number(row.max_push_amount ?? 0), 0);
+  return { ...data, detail_lines: picked, max_push_total: maxPush };
 }
 
 export function initPullReceiptLineSelection(lines: PullReceiptFinanceDetailLine[]) {
