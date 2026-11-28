@@ -1738,7 +1738,6 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         pull_receipt_lines: Optional[Sequence[Any]] = None,
         invoice_number: Optional[str] = None,
         created_by: int,
-        *,
         skip_receipt_occupancy: bool = False,
     ) -> None:
         from apps.kuaizhizao.finance.models.payable import Payable as PayableModel

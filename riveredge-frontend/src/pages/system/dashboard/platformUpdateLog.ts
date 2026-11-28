@@ -44,6 +44,34 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kuaizhizao-finance-import-syntax-r02',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-finance-import-syntax-r02.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kuaizhizao-finance-import-syntax-r02.description',
+  },
+  {
+    id: 'shipment-notice-detail-control-size-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notice-detail-control-size-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.shipment-notice-detail-control-size-r01.description',
+  },
+  {
+    id: 'shipment-notice-basic-five-cols-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notice-basic-five-cols-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.shipment-notice-basic-five-cols-r01.description',
+  },
+  {
+    id: 'shipment-notice-form-sections-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notice-form-sections-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.shipment-notice-form-sections-r01.description',
+  },
+  {
     id: 'shipment-notice-shipping-address-row-r01',
     date: '2026-11-28',
     type: 'improvement',

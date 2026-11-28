@@ -2641,6 +2641,18 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.kuaizhizao-finance-import-syntax-r02.title': '修复快制造 API 因语法错误未注册',
+  'pages.dashboard.updateLog.entries.kuaizhizao-finance-import-syntax-r02.description':
+    '采购发票拉单服务函数签名重复关键字分隔符，进程加载快制造路由失败，财务与工作台角标等接口全部 404。已修正；生产须更新后端并重启 API。',
+  'pages.dashboard.updateLog.entries.shipment-notice-detail-control-size-r01.title': '发货通知明细表控件尺寸统一',
+  'pages.dashboard.updateLog.entries.shipment-notice-detail-control-size-r01.description':
+    '新建发货通知的通知明细表与销售订单一致，表格与行内输入统一为单据明细标准尺寸，不再混用小号产品选择与单价框。',
+  'pages.dashboard.updateLog.entries.shipment-notice-basic-five-cols-r01.title': '发货通知基本信息每行五列',
+  'pages.dashboard.updateLog.entries.shipment-notice-basic-five-cols-r01.description':
+    '新建与编辑发货通知时，头字段按 UniTab 契约每行五列栅格排列；收货地址为单行输入并占第二行余下三格宽度，不再单独占一整行。',
+  'pages.dashboard.updateLog.entries.shipment-notice-form-sections-r01.title': '发货通知表单三大区块',
+  'pages.dashboard.updateLog.entries.shipment-notice-form-sections-r01.description':
+    '新建与编辑发货通知单按 UniTab 规范分为基本信息、明细信息与附件三块，备注与合计留在明细区内，附件区不再重复标题。',
   'pages.dashboard.updateLog.entries.shipment-notice-shipping-address-row-r01.title': '发货通知收货地址独立一行',
   'pages.dashboard.updateLog.entries.shipment-notice-shipping-address-row-r01.description':
     '新建与编辑发货通知时，收货地址单独占一整行，改为单行输入，不再与出库仓库、计划发货日期挤在同一行。',

@@ -51,6 +51,7 @@ import {
   buildDocumentDetailSpecModelFormColumns,
   withMaterialLineFillMapping,
 } from '../shared/materialLineFormDetail';
+import { SALES_FORM_ROW_GUTTER } from '../shared/salesFormLayout';
 import {
   buildMaterialModelSpecColumns,
   buildPartnerMaterialLineColumns,
@@ -80,9 +81,17 @@ import {
   lineLocationSelectionRequired,
 } from '../../../../../components/uni-wh-dropdown';
 import { getPopupContainerInModal } from '../../../../../utils/modalEventIsolation';
-import { DOCUMENT_DETAIL_CONTROL_SIZE } from '../../../components/document-detail-table/documentDetailTable';
+import {
+  DOCUMENT_DETAIL_COL_WIDTH,
+  DOCUMENT_DETAIL_CONTROL_SIZE,
+  DOCUMENT_DETAIL_TABLE_PROPS,
+  DOCUMENT_DETAIL_TEXT_COL,
+  DocumentDetailTableStyles,
+} from '../../../components/document-detail-table/documentDetailTable';
+import { OrderLineVariantAttributesCell } from '../../../../master-data/components/OrderLineVariantAttributesCell';
 import {
   ListPageTemplate,
+  DetailDrawerSection,
   DetailDrawerTemplate,
   DRAWER_CONFIG,
   MODAL_CONFIG,
@@ -381,6 +390,22 @@ const ShipmentNoticesPage: React.FC = () => {
     [t],
   );
   const materialSourceType = productScope === 'make' ? 'Make' : undefined;
+  const [materials, setMaterials] = useState<Material[]>([]);
+  const mergeMaterialsCache = useCallback((rows: Material[]) => {
+    if (!rows.length) return;
+    setMaterials((prev) => {
+      const byId = new Map<number, Material>();
+      for (const m of prev) {
+        const id = Number(m.id);
+        if (Number.isFinite(id) && id > 0) byId.set(id, m);
+      }
+      for (const m of rows) {
+        const id = Number(m.id);
+        if (Number.isFinite(id) && id > 0) byId.set(id, m);
+      }
+      return Array.from(byId.values());
+    });
+  }, []);
   const productColumnTitle = (
     <ProductScopeColumnTitle productScope={productScope} onProductScopeChange={setProductScope} />
   );
@@ -1925,9 +1950,11 @@ const ShipmentNoticesPage: React.FC = () => {
 
   const renderCreateForm = () => (
     <>
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionBasic')}>
       <div className="document-form-untitled-groups">
         <div className="document-form-untitled-group">
-          <Row gutter={16} wrap={false}>
+          {/* 基本信息：每行五列（document-form-unitab）；第二行末三格为收货地址单行输入 */}
+          <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
             <Col flex="1 1 0" style={{ minWidth: 0 }}>
               <ProFormText
                 name="notice_code"
@@ -1976,7 +2003,7 @@ const ShipmentNoticesPage: React.FC = () => {
               <ProFormText name="customer_phone" label={t('field.customer.phone')} placeholder={t('field.customer.phonePlaceholder')} />
             </Col>
           </Row>
-          <Row gutter={16} wrap={false}>
+          <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
             <Col flex="1 1 0" style={{ minWidth: 0 }}>
               <UniWarehouseSelect
                 name="warehouse_id"
@@ -1996,9 +2023,7 @@ const ShipmentNoticesPage: React.FC = () => {
                 })}
               />
             </Col>
-          </Row>
-          <Row gutter={16} wrap={false}>
-            <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <Col flex="3 1 0" style={{ minWidth: 0 }}>
               <ProFormText
                 name="shipping_address"
                 label={t('app.kuaizhizao.salesOrder.shippingAddress')}
@@ -2016,6 +2041,10 @@ const ShipmentNoticesPage: React.FC = () => {
       <ProForm.Item name="exchange_rate" hidden initialValue={1}>
         <InputNumber />
       </ProForm.Item>
+      </DetailDrawerSection>
+
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
+      <DocumentDetailTableStyles />
       <UniTableDetail
         name="items"
         title={t('app.kuaizhizao.shipmentNotice.noticeItems')}
@@ -2081,7 +2110,7 @@ const ShipmentNoticesPage: React.FC = () => {
                               label=""
                               placeholder={t('app.kuaizhizao.quotation.form.selectMaterial')}
                               required
-                              size="small"
+                              size={DOCUMENT_DETAIL_CONTROL_SIZE}
                               listFieldKey={index}
                               listFieldName="items"
                               fillMapping={withMaterialLineFillMapping({
@@ -2094,6 +2123,9 @@ const ShipmentNoticesPage: React.FC = () => {
                               showAdvancedSearch
                               skipFuzzyPinyinClientFilter
                               sourceType={materialSourceType}
+                              onChange={(_v, material) => {
+                                if (material) mergeMaterialsCache([material as Material]);
+                              }}
                             />
                           </div>
                         );
@@ -2101,7 +2133,21 @@ const ShipmentNoticesPage: React.FC = () => {
                     </AntForm.Item>
                   ),
                 },
-                ...buildDocumentDetailSpecModelFormColumns(t, { width: 120, inputSize: 'small' }),
+                {
+                  title: t('app.kuaizhizao.salesOrder.variantAttributes'),
+                  dataIndex: 'variant_attributes',
+                  width: DOCUMENT_DETAIL_COL_WIDTH.variantAttributes,
+                  ...DOCUMENT_DETAIL_TEXT_COL,
+                  render: (_: unknown, __: unknown, index: number) =>
+                    createFormRef.current ? (
+                      <OrderLineVariantAttributesCell
+                        form={createFormRef.current}
+                        rowIndex={index}
+                        materials={materials}
+                      />
+                    ) : null,
+                },
+                ...buildDocumentDetailSpecModelFormColumns(t, { width: 120 }),
                 /* 数量组 */
                 ...buildDocumentLineDualQuantityPairColumns({
                   t,
@@ -2146,7 +2192,7 @@ const ShipmentNoticesPage: React.FC = () => {
                               precision={priceDecimals}
                               prefix={moneyPrefix}
                               style={{ width: '100%' }}
-                              size="small"
+                              size={DOCUMENT_DETAIL_CONTROL_SIZE}
                             />
                           </AntForm.Item>
                         );
@@ -2155,35 +2201,34 @@ const ShipmentNoticesPage: React.FC = () => {
                   ),
                 },
                 /* 其他组 */
-                ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer', {
-                  width: 120,
-                  inputSize: 'small',
-                }),
+                ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer', { width: 120 }),
               ]}
         disabledAdd
         minRows={1}
         initialValue={{ ...defaultNoticeItem }}
-        tableProps={{
-          size: 'small',
-          style: { width: '100%', margin: 0 },
-        }}
+        tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
       />
       <ShipmentNoticeFormSummary />
-      <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('common.remark')} fieldProps={{ rows: 2 }} colProps={{ span: 24 }} />
+      <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('common.remark')} fieldProps={{ rows: 2 }} />
       <CustomFieldsFormSection
         customFields={shipmentNoticeFormCustomFields}
         customFieldValues={shipmentNoticeFormCustomFieldValues}
         gridColumns={2}
       />
-      <DocumentAttachmentsField category="shipment_notice_attachments" />
+      </DetailDrawerSection>
+
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionAttachments')} marginBottom={0}>
+        <DocumentAttachmentsField category="shipment_notice_attachments" label={false} />
+      </DetailDrawerSection>
     </>
   );
 
   const renderEditForm = () => (
     <>
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionBasic')}>
       <div className="document-form-untitled-groups">
         <div className="document-form-untitled-group">
-          <Row gutter={16} wrap={false}>
+          <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
             <Col flex="1 1 0" style={{ minWidth: 0 }}>
               <ProFormText name="sales_order_code" label={t('app.kuaizhizao.shipmentNotice.salesOrderCode')} disabled />
             </Col>
@@ -2220,7 +2265,7 @@ const ShipmentNoticesPage: React.FC = () => {
               />
             </Col>
           </Row>
-          <Row gutter={16} wrap={false}>
+          <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
             <Col flex="1 1 0" style={{ minWidth: 0 }}>
               <ProFormDatePicker
                 name="planned_ship_date"
@@ -2232,9 +2277,7 @@ const ShipmentNoticesPage: React.FC = () => {
                 })}
               />
             </Col>
-          </Row>
-          <Row gutter={16} wrap={false}>
-            <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <Col flex="4 1 0" style={{ minWidth: 0 }}>
               <ProFormText
                 name="shipping_address"
                 label={t('app.kuaizhizao.salesOrder.shippingAddress')}
@@ -2251,6 +2294,9 @@ const ShipmentNoticesPage: React.FC = () => {
       <ProForm.Item name="exchange_rate" hidden>
         <InputNumber />
       </ProForm.Item>
+      </DetailDrawerSection>
+
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
       <ProFormItem label={t('app.kuaizhizao.shipmentNotice.noticeItems')}>
         <AntForm.Item
           noStyle
@@ -2289,13 +2335,17 @@ const ShipmentNoticesPage: React.FC = () => {
         </AntForm.Item>
         <ShipmentNoticeFormSummary />
       </ProFormItem>
-      <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('common.remark')} fieldProps={{ rows: 2 }} colProps={{ span: 24 }} />
+      <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('common.remark')} fieldProps={{ rows: 2 }} />
       <CustomFieldsFormSection
         customFields={shipmentNoticeFormCustomFields}
         customFieldValues={shipmentNoticeFormCustomFieldValues}
         gridColumns={2}
       />
-      <DocumentAttachmentsField category="shipment_notice_attachments" />
+      </DetailDrawerSection>
+
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionAttachments')} marginBottom={0}>
+        <DocumentAttachmentsField category="shipment_notice_attachments" label={false} />
+      </DetailDrawerSection>
     </>
   );
 
@@ -2379,15 +2429,17 @@ const ShipmentNoticesPage: React.FC = () => {
           }
         >
           <Spin spinning={formPageLoading}>
-            <ProForm
-              formRef={isCreatePage ? createFormRef : editFormRef}
-              layout="vertical"
-              submitter={false}
-              initialValues={isCreatePage ? { items: [defaultNoticeItem] } : undefined}
-              onFinish={isCreatePage ? handleCreateSubmit : handleEditSubmit}
-            >
-              {isCreatePage ? renderCreateForm() : renderEditForm()}
-            </ProForm>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={isCreatePage ? createFormRef : editFormRef}
+                layout="vertical"
+                submitter={false}
+                initialValues={isCreatePage ? { items: [defaultNoticeItem] } : undefined}
+                onFinish={isCreatePage ? handleCreateSubmit : handleEditSubmit}
+              >
+                {isCreatePage ? renderCreateForm() : renderEditForm()}
+              </ProForm>
+            </div>
           </Spin>
         </DocumentFormPageLayout>
         {shipmentNoticeInitiatorModal}

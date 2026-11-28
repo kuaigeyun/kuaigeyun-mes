@@ -19,6 +19,7 @@ import type { VariantAttributeDefinition } from '../types/variant-attribute';
 import { VariantAttributeFields, parseVariantAttributesValue } from './VariantAttributeFields';
 import { normalizeFormListItems } from '../../../utils/formListItems';
 import { MODAL_ISOLATE_POINTER_PROPS } from '../../../utils/modalEventIsolation';
+import { DOCUMENT_DETAIL_LINE_EMPTY_PLACEHOLDER } from '../../kuaizhizao/components/document-detail-table/documentDetailTable';
 
 /** Form.List 内注册 variant_attributes，不渲染 UI */
 const VariantAttributesFormBridge: React.FC<{
@@ -190,7 +191,11 @@ export const OrderLineVariantAttributesCell: React.FC<OrderLineVariantAttributes
   }, [activeTab, selectedSku, manualForm]);
 
   if (!showEditor) {
-    return <span style={{ color: '#999' }}>-</span>;
+    return (
+      <Typography.Text type="secondary" ellipsis>
+        {DOCUMENT_DETAIL_LINE_EMPTY_PLACEHOLDER}
+      </Typography.Text>
+    );
   }
 
   if (isPrecombinedSku(material)) {
