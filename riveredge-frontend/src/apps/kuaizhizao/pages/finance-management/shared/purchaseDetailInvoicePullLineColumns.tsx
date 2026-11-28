@@ -5,9 +5,11 @@ import { Button, Input, InputNumber, Popover, Space } from 'antd';
 import type { TFunction } from 'i18next';
 import type { PullReceiptFinanceDetailLine } from '../../../utils/pullReceiptFinanceLines';
 import {
+  quantizePullLineQuantity,
   resolveSourceUnitPriceIncl,
   sumPullReceiptLineAmounts,
 } from '../../../utils/pullReceiptFinanceLines';
+import { getCachedNumericPrecisionPlaces } from '../../../../../hooks/useNumericPrecision';
 
 const P = 'app.kuaicaiwu.purchaseInvoice';
 const PAGE = 'app.kuaicaiwu.purchaseDetailInvoice';
@@ -183,13 +185,13 @@ export function buildPurchaseDetailInvoicePullLineColumns(
             size="small"
             min={0}
             max={maxQty > 0 ? maxQty : undefined}
-            precision={4}
             disabled={!selected || cap <= 0}
             value={selected ? qty : undefined}
             onChange={(val) => {
-              const nextQty = Number(val ?? 0);
+              const nextQty = quantizePullLineQuantity(Number(val ?? 0));
               setPullReceiptLineQuantities((prev) => ({ ...prev, [id]: nextQty }));
             }}
+            precision={getCachedNumericPrecisionPlaces('quantity')}
             style={{ width: '100%' }}
           />
         );

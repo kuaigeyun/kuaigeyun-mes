@@ -382,17 +382,29 @@ export type SyncAllManifestsAndMenusResult = {
   menu_count?: number;
 };
 
+export type SyncAllManifestsAndMenusOptions = {
+  /** 菜单管理「恢复默认」：清除行内排序并回写 manifest 默认序 */
+  resetTenantMenuSort?: boolean;
+};
+
 /** 批量从 manifest 刷新清单并一次性同步菜单（应用中心「一键同步菜单」） */
-export async function syncAllManifestsAndMenus(): Promise<SyncAllManifestsAndMenusResult> {
+export async function syncAllManifestsAndMenus(
+  options?: SyncAllManifestsAndMenusOptions,
+): Promise<SyncAllManifestsAndMenusResult> {
   const baseUrl = window.location.origin;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SYNC_ALL_MANIFESTS_AND_MENUS_TIMEOUT_MS);
+  const resetQuery =
+    options?.resetTenantMenuSort === true ? '?reset_tenant_menu_sort=true' : '';
   try {
-    const response = await fetch(`${baseUrl}/api/v1/core/applications/sync-all-manifests-and-menus`, {
+    const response = await fetch(
+      `${baseUrl}/api/v1/core/applications/sync-all-manifests-and-menus${resetQuery}`,
+      {
       method: 'POST',
       headers: buildWriteAuthHeaders(),
       signal: controller.signal,
-    });
+    },
+    );
     if (!response.ok) {
       const errorData = await response.json().catch(() => null);
       throw new Error(formatSyncManifestApiError(errorData, response.status, response.statusText));

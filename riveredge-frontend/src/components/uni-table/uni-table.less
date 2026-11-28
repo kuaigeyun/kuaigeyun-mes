@@ -109,6 +109,51 @@
   .uni-table-pro-table .ant-spin-container > .ant-table-pagination {
     flex-shrink: 0;
   }
+
+  /* 卡片/帮助等 alt 视图：与表体 scroll.y 同理，内容在托盘内纵滚 */
+  .uni-table-alt-view-shell {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .uni-table-alt-view-shell > .ant-pro-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .uni-table-alt-view-shell > .ant-pro-card > .ant-pro-card-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .uni-table-alt-view-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+}
+
+/* 卡片视图（非 fillViewport）：内容多高就多高，禁止撑满视口留白 */
+.uni-table-container .uni-table-card-view-body {
+  width: 100%;
+  min-height: 0;
+}
+
+/* 两栏右侧：fill-viewport + 卡片视图占满列高 */
+.two-column-layout-content > .uni-table-container.uni-table-fill-viewport {
+  flex: 1 !important;
+  min-height: 0 !important;
+  height: 100% !important;
 }
 
 /* 分页区：ProCard body 底内边距 + 分页 margin-bottom 叠加会致下留白偏大 */

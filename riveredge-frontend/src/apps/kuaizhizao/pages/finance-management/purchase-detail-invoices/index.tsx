@@ -97,7 +97,7 @@ import {
   pullReceiptSelectedIdsAsRowKeys,
   sumPullReceiptLineAmounts,
   reconcilePullReceiptLinesForHeaderAmount,
-  deriveInvoiceQtyFromLineAmount,
+  resolveDefaultInvoiceLineQty,
   narrowPullPreviewToSelectedReceiptLines,
   syncPullReceiptLineQuantitiesFromAmounts,
   seedPullReceiptLineInvoiceNumbers,
@@ -1972,7 +1972,7 @@ const PurchaseInvoiceList: React.FC = () => {
           if (line) {
             const cap = Number(line.max_push_amount ?? 0);
             amounts[id] = cap;
-            quantities[id] = deriveInvoiceQtyFromLineAmount(line, cap);
+            quantities[id] = resolveDefaultInvoiceLineQty(line);
           }
         }
       }
@@ -1999,8 +1999,8 @@ const PurchaseInvoiceList: React.FC = () => {
     }
     setPullReceiptSelectedIds(effectiveIds);
     setPullReceiptLineAmounts(effectiveAmounts);
-    setPullReceiptLineQuantities(
-      syncPullReceiptLineQuantitiesFromAmounts(effectiveIds, effectiveAmounts, lines),
+    setPullReceiptLineQuantities((prev) =>
+      syncPullReceiptLineQuantitiesFromAmounts(effectiveIds, effectiveAmounts, lines, prev),
     );
     syncPullReceiptSumToInvoiceForm(sum > 0 ? sum : headerCap);
   }, [pullPreviewOpen, pullPreviewKind, pullPreviewData, syncPullReceiptSumToInvoiceForm]);
@@ -2107,13 +2107,6 @@ const PurchaseInvoiceList: React.FC = () => {
       pullReceiptLineAmounts,
     );
     setPullReceiptLineAmounts(reconciled.amounts);
-    setPullReceiptLineQuantities(
-      syncPullReceiptLineQuantitiesFromAmounts(
-        reconciled.selectedItemIds,
-        reconciled.amounts,
-        detailLines,
-      ),
-    );
     if (reconciled.selectedItemIds.join(',') !== pullReceiptSelectedIds.join(',')) {
       setPullReceiptSelectedIds(reconciled.selectedItemIds);
     }

@@ -803,7 +803,7 @@ export default {
   'pages.personal.profile.wecomUserid': '企业微信',
   'pages.personal.profile.wecomUseridPlaceholder': '与企微通讯录账号一致，如 ZhangSan',
   'pages.personal.profile.wecomUseridHint': '首次企微扫码登录会按手机号/邮箱自动绑定；也可在此扫码手动绑定',
-  'pages.personal.profile.wecomBindButton': '扫码绑定企业微信',
+  'pages.personal.profile.wecomBindButton': '扫码绑定',
   'pages.personal.profile.wecomRebindButton': '重新扫码绑定',
   'pages.personal.profile.wecomUnbindButton': '解绑',
   'pages.personal.profile.wecomUnbindConfirm': '确定要解绑企业微信吗？',
@@ -822,41 +822,41 @@ export default {
   'pages.personal.profile.dingtalkPlaceholder': '请输入钉钉账号或手机号',
   'pages.personal.profile.dingtalkHint':
     '扫码绑定后可用于登录页钉钉快捷登录；下方可另填钉钉号便于同事联系',
-  'pages.personal.profile.dingtalkOauthBindButton': '扫码绑定钉钉',
+  'pages.personal.profile.dingtalkOauthBindButton': '扫码绑定',
   'pages.personal.profile.dingtalkOauthRebindButton': '重新扫码绑定',
-  'pages.personal.profile.dingtalkOauthUnbindButton': '解绑登录',
+  'pages.personal.profile.dingtalkOauthUnbindButton': '解绑',
   'pages.personal.profile.dingtalkOauthUnbindConfirm': '确定要解绑钉钉扫码登录吗？',
   'pages.personal.profile.dingtalkOauthUnbindSuccess': '钉钉扫码登录已解绑',
   'pages.personal.profile.dingtalkOauthUnbindFailed': '钉钉解绑失败',
-  'pages.personal.profile.dingtalkOauthBound': '已绑定登录：{{name}}',
-  'pages.personal.profile.dingtalkOauthNotBound': '未绑定扫码登录',
+  'pages.personal.profile.dingtalkOauthBound': '已绑定：{{name}}',
+  'pages.personal.profile.dingtalkOauthNotBound': '未绑定',
   'pages.personal.profile.dingtalkOauthBindSuccess': '钉钉扫码登录绑定成功',
   'pages.personal.profile.dingtalkOauthBindFailed': '钉钉扫码绑定失败',
   'pages.personal.profile.feishu': '飞书',
   'pages.personal.profile.feishuPlaceholder': '请输入飞书账号或手机号',
   'pages.personal.profile.feishuHint':
     '扫码绑定后可用于登录页飞书快捷登录；下方可另填飞书号便于同事联系',
-  'pages.personal.profile.feishuOauthBindButton': '扫码绑定飞书',
+  'pages.personal.profile.feishuOauthBindButton': '扫码绑定',
   'pages.personal.profile.feishuOauthRebindButton': '重新扫码绑定',
-  'pages.personal.profile.feishuOauthUnbindButton': '解绑登录',
+  'pages.personal.profile.feishuOauthUnbindButton': '解绑',
   'pages.personal.profile.feishuOauthUnbindConfirm': '确定要解绑飞书扫码登录吗？',
   'pages.personal.profile.feishuOauthUnbindSuccess': '飞书扫码登录已解绑',
   'pages.personal.profile.feishuOauthUnbindFailed': '飞书解绑失败',
-  'pages.personal.profile.feishuOauthBound': '已绑定登录：{{name}}',
-  'pages.personal.profile.feishuOauthNotBound': '未绑定扫码登录',
+  'pages.personal.profile.feishuOauthBound': '已绑定：{{name}}',
+  'pages.personal.profile.feishuOauthNotBound': '未绑定',
   'pages.personal.profile.feishuOauthBindSuccess': '飞书扫码登录绑定成功',
   'pages.personal.profile.feishuOauthBindFailed': '飞书扫码绑定失败',
   'pages.personal.profile.gitee': 'Gitee',
   'pages.personal.profile.giteeHint':
     '授权绑定后可用于登录页 Gitee 快捷登录；请确保系统邮箱与 Gitee 邮箱一致，或在此页直接绑定。',
-  'pages.personal.profile.giteeOauthBindButton': '授权绑定 Gitee',
+  'pages.personal.profile.giteeOauthBindButton': '授权绑定',
   'pages.personal.profile.giteeOauthRebindButton': '重新授权绑定',
-  'pages.personal.profile.giteeOauthUnbindButton': '解绑登录',
+  'pages.personal.profile.giteeOauthUnbindButton': '解绑',
   'pages.personal.profile.giteeOauthUnbindConfirm': '确定要解绑 Gitee 登录吗？',
   'pages.personal.profile.giteeOauthUnbindSuccess': 'Gitee 登录已解绑',
   'pages.personal.profile.giteeOauthUnbindFailed': 'Gitee 解绑失败',
-  'pages.personal.profile.giteeOauthBound': '已绑定登录：{{name}}',
-  'pages.personal.profile.giteeOauthNotBound': '未绑定 Gitee 登录',
+  'pages.personal.profile.giteeOauthBound': '已绑定：{{name}}',
+  'pages.personal.profile.giteeOauthNotBound': '未绑定',
   'pages.personal.profile.giteeOauthBindSuccess': 'Gitee 登录绑定成功',
   'pages.personal.profile.giteeOauthBindFailed': 'Gitee 绑定失败',
   'pages.personal.profile.address': '地址',
@@ -957,6 +957,9 @@ export default {
   'components.uniWhDropdown.locationWithStock': '{{location}}（库存 {{qty}}）',
   'components.uniWhDropdown.locationWithStockEmpty': '{{location}}（无库存）',
   'components.uniWhDropdown.loadWarehouseFailed': '加载仓库列表失败，请稍后重试',
+  'components.uniIm.markAllRead': '全部已读',
+  'components.uniIm.markAllReadSuccess': '当前分类下的未读已全部标记为已读',
+  'components.uniIm.markAllReadFailed': '全部已读失败，请稍后重试',
   'components.uniIm.title': '在线消息',
   'components.uniIm.tooltip': '在线消息',
   'components.uniIm.navLabel': '消息分类',
@@ -2638,6 +2641,74 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.audit-config-pending-instances-guard-r01.title':
+    '审核设置拦截进行中审批',
+  'pages.dashboard.updateLog.entries.audit-config-pending-instances-guard-r01.description':
+    '配置中心有进行中的审批时不可开关审核、更换流程或改设计；须先撤回提交或走完审批。设计器保存与发布同步拦截。',
+  'pages.dashboard.updateLog.entries.finance-pull-no-inverse-quantity-r02.title':
+    '财务拉单清除金额比例反算件数',
+  'pages.dashboard.updateLog.entries.finance-pull-no-inverse-quantity-r02.description':
+    '移除derive类辅助函数与 FIFO 按金额推件数；占用写入须明细数量；销售出库可开票件数按占用表汇总。',
+  'pages.dashboard.updateLog.entries.procurement-auto-confirm-purchase-receipt-flow-r01.title':
+    '采购入库支持建单自动确认',
+  'pages.dashboard.updateLog.entries.procurement-auto-confirm-purchase-receipt-flow-r01.description':
+    '配置中心参数设置采购管理新增「采购入库单自动确认入库」，与销售出库单自动确认出库同级；开启后采购入库草稿保存将自动提交并过账，条件不足时建单失败不留幽灵单。',
+  'pages.dashboard.updateLog.entries.config-center-auto-submit-common-r01.title':
+    '配置中心自动提交集中配置',
+  'pages.dashboard.updateLog.entries.config-center-auto-submit-common-r01.description':
+    '业务自动化「通用配置」增加「自动提交」分区，各单据「手动创建后自动提交」开关由销售、采购等分类汇总到该处，配置路径与保存逻辑不变。',
+  'pages.dashboard.updateLog.entries.system-menus-restore-default-sort-r01.title':
+    '菜单恢复默认可还原排序',
+  'pages.dashboard.updateLog.entries.system-menus-restore-default-sort-r01.description':
+    '菜单管理「恢复默认」会清除行内调整的菜单与应用排序并回写 manifest 默认序，列表刷新不再沿用本地排序缓存。',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-qty-no-amount-inverse-r01.title':
+    '明细收票数量不再按金额反算',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-qty-no-amount-inverse-r01.description':
+    '采购与销售明细收票的可开票数量按入库件数减已收票占用件数计算；改开票金额不会自动改数量，保存占用写入用户填写的件数。',
+  'pages.dashboard.updateLog.entries.system-menus-system-config-pinned-r01.title':
+    '系统配置菜单固定底部',
+  'pages.dashboard.updateLog.entries.system-menus-system-config-pinned-r01.description':
+    '菜单管理中「系统配置」根入口不再提供上移下移，默认排序 999，侧栏与列表始终排在各应用之后。',
+  'pages.dashboard.updateLog.entries.system-menus-move-sort-apply-r01.title':
+    '菜单管理上移下移排序生效',
+  'pages.dashboard.updateLog.entries.system-menus-move-sort-apply-r01.description':
+    '修复行内排序未反映到列表与侧栏的问题：管理端根菜单按写入序展示，排序调整后拉取跳过缓存。',
+  'pages.dashboard.updateLog.entries.system-menus-app-root-move-sort-r01.title':
+    '菜单管理支持调整一级应用顺序',
+  'pages.dashboard.updateLog.entries.system-menus-app-root-move-sort-r01.description':
+    '快制造、主数据等应用根可在菜单管理行内上移下移，排序写入应用配置；不能与系统配置等系统菜单对调。',
+  'pages.dashboard.updateLog.entries.system-menus-app-menu-move-sort-r01.title':
+    '应用菜单支持行内上移下移',
+  'pages.dashboard.updateLog.entries.system-menus-app-menu-move-sort-r01.description':
+    '快制造等应用内 manifest 菜单可在菜单管理与侧栏按租户调整同级顺序；应用根仍由应用中心排序决定。',
+  'pages.dashboard.updateLog.entries.custom-menu-layout-retired-r01.title':
+    '菜单管理下线自组菜单',
+  'pages.dashboard.updateLog.entries.custom-menu-layout-retired-r01.description':
+    '自组菜单编辑入口已移除，侧栏统一按 manifest 同步后的导航树展示；「显示应用名称」改由站点设置保存。',
+  'pages.dashboard.updateLog.entries.uni-im-mark-all-read-r01.title':
+    '在线聊天支持全部已读',
+  'pages.dashboard.updateLog.entries.uni-im-mark-all-read-r01.description':
+    '个人、群聊、审批与系统消息第三栏标题右侧增加「全部已读」，一键清除当前分类未读角标。',
+  'pages.dashboard.updateLog.entries.uni-im-shell-radius-start-menu-r01.title':
+    '在线聊天窗体外圆角跟随系统',
+  'pages.dashboard.updateLog.entries.uni-im-shell-radius-start-menu-r01.description':
+    '右下角在线聊天与 AI 对话浮层外框、左侧导航激活底色圆角与开始菜单托盘一致：保底 4px，更大时跟随站点 borderRadiusLG 主题设置。',
+  'pages.dashboard.updateLog.entries.application-center-card-width-stable-r01.title':
+    '应用中心卡片宽度不再二次跳变',
+  'pages.dashboard.updateLog.entries.application-center-card-width-stable-r01.description':
+    'UniTable 卡片列数按 antd 断点解析（lg 4 列等），栅格列使用 minmax(最小宽度, 1fr) 且应用中心单卡不少于 300px，避免误量窄宽单列一行一张，也避免固定列时卡片被压扁。',
+  'pages.dashboard.updateLog.entries.application-center-card-height-r01.title':
+    '应用中心卡片按内容高度展示',
+  'pages.dashboard.updateLog.entries.application-center-card-height-r01.description':
+    '应用中心卡片视图取消 fillViewport 整屏撑高，栅格与单卡随内容收口；多应用时由页面自然滚动，少量应用不再出现大块空白托盘。',
+  'pages.dashboard.updateLog.entries.unitable-export-label-right-column-r01.title':
+    '列表导出按右侧宽度显示文案',
+  'pages.dashboard.updateLog.entries.unitable-export-label-right-column-r01.description':
+    '打印导入导出等数据能力改按工具栏右簇剩余宽度判断是否 icon-only，左侧分段与扫描按钮占满时右侧仍显示「导出」等文字。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.pro-kuaiiot-merge-kuaivision-rename-r01.title':
+    '快视觉并入快物联专业应用',
+  'pages.dashboard.updateLog.entries.pro-kuaiiot-merge-kuaivision-rename-r01.description':
+    '专业应用「快数采」更名为「快物联」，视觉检测菜单与权限并入同一应用；快视觉不再单独出现在应用中心，启用快物联即挂载视觉 API。历史快视觉 License 仍视为快物联范围。',
   'pages.dashboard.updateLog.entries.sales-order-highlight-overdue-in-settings-r01.title':
     '销售订单高亮逾期移入表格设置',
   'pages.dashboard.updateLog.entries.sales-order-highlight-overdue-in-settings-r01.description':
@@ -4339,7 +4410,7 @@ export default {
   'app.kuaivision.modal.editAgent': '编辑边缘节点',
   'app.kuaivision.message.tokenRotated': 'Token 已轮换',
   'app.kuaivision.hint.ingestUrl': '入站地址：POST /api/v1/apps/kuaivision/ingest/{{token}}',
-  'app.kuaiiot.name': '快数采',
+  'app.kuaiiot.name': '快物联',
   'app.kuaiiot.menu.group.monitorOps': '监控运维',
   'app.kuaiiot.menu.group.modelAccess': '模型接入',
   'app.kuaiiot.menu.dashboard': '数采中心',
@@ -34045,7 +34116,7 @@ export default {
   'pages.infra.tenantApplicationCenterPermissions.industryProNote': '免费行业包不受 PRO 限制；付费行业包仍须套餐开通 PRO',
   'pages.infra.tenantApplicationCenterPermissions.effectiveLabel': '组织管理员实际可用：{{value}}',
   'pages.infra.tenantApplicationCenterPermissions.categoryDesc.basic': '主仓基础应用（快制造、主数据、快财务等）',
-  'pages.infra.tenantApplicationCenterPermissions.categoryDesc.pro': '专业版应用（快报表、快数采、KU-AI 等）',
+  'pages.infra.tenantApplicationCenterPermissions.categoryDesc.pro': '专业版应用（快报表、快物联、KU-AI 等）',
   'pages.infra.tenantApplicationCenterPermissions.categoryDesc.industry': '行业应用（含主仓免费行业包与私仓付费行业包）',
   'pages.infra.tenantApplicationCenterPermissions.categoryDesc.dedicated': '定制专用应用',
   'pages.system.applications.headerTitle': '应用中心',
@@ -34106,8 +34177,8 @@ export default {
   'sys.app.kuaireport.desc': '多源数据聚合与经营分析决策中心',
   'sys.app.master-data.name': '主数据',
   'sys.app.master-data.desc': '系统的唯一数据源',
-  'sys.app.kuaiiot.name': '快数采',
-  'sys.app.kuaiiot.desc': '工业物联网设备数采与集成平台，支持 MQTT/ThingsBoard/JetLinks 接入与 MES 设备态写回',
+  'sys.app.kuaiiot.name': '快物联',
+  'sys.app.kuaiiot.desc': '工业物联网数采、设备接入与视觉检测一体化平台，支持 MQTT/ThingsBoard/JetLinks 接入、MES 设备态写回与视觉入站复核',
   'sys.app.kuaivision.name': '快视觉',
   'sys.app.kuaivision.desc': '工业视觉检测：方案、入站结果、原图留痕与复核',
   'sys.app.kuaiai.name': 'KU-AI',
@@ -34493,6 +34564,8 @@ export default {
   'pages.system.configCenter.auditBinding.processPlaceholder': '选择审批流程',
   'pages.system.configCenter.auditBinding.design': '设计',
   'pages.system.configCenter.auditBinding.selectProcessBeforeDesign': '请先选择审批流程后再设计',
+  'pages.system.configCenter.auditBinding.pendingInstancesBlock':
+    '当前有进行中的审批，请先将相关单据撤回提交或完成审批后，再开启/关闭审核或修改流程。',
   'pages.system.configCenter.auditBinding.bindRolesBeforeEnable':
     '流程已就绪。请先到「审批流程」设计器为各审批节点绑定角色，再打开右侧开关。',
   'pages.system.configCenter.auditBinding.sectionDesc':
@@ -35042,6 +35115,9 @@ export default {
   'pages.system.configCenter.param.automation_manual_create_auto_submit': '手动创建后自动提交',
   'pages.system.configCenter.param.automation_manual_create_auto_submit_desc':
     '全局开关：页面手工新建单据保存后自动提交（有审批流→待审核，无审批流→已确认）。不下推单据；默认关闭。开启审批流时不会自动过审。',
+  'pages.system.configCenter.paramSection.automation_auto_submit': '自动提交',
+  'pages.system.configCenter.paramSection.automation_auto_submit_desc':
+    '手工新建保存后是否自动提交；下推是否自动提交仍由上方「下推默认生成方式」控制。有审批流时只提交不过审。',
   'pages.system.configCenter.paramSection.automation_manual_create_docs': '按单据：手动创建后自动提交',
   'pages.system.configCenter.paramSection.automation_manual_create_docs_desc':
     '全局关闭时，可按单据单独开启。全局开启时全部生效，无需再开单项。仅页面手工新建生效；下推仍由「下推默认生成方式」控制。有审批流则提交为待审核，不会自动过审。',
@@ -35211,7 +35287,7 @@ export default {
   'pages.system.configCenter.param.warehouse_location_management_desc': '启用库位主数据与出入库选库位；未选手选库位时系统默认仓库首库位或整仓，不因空库位拦截单据流转',
   'pages.system.configCenter.param.warehouse_auto_outbound': '借料自动确认借出',
   'pages.system.configCenter.param.warehouse_auto_outbound_desc':
-    '借料单创建后是否自动确认借出过账。销售出库见流程设置中的「销售出库单自动确认出库」。',
+    '借料单创建后是否自动确认借出过账。销售出库与采购入库见参数设置中「销售出库单自动确认出库」「采购入库单自动确认入库」。',
   'pages.system.configCenter.param.warehouse_allow_negative_inventory': '允许负库存出库',
   'pages.system.configCenter.param.warehouse_allow_negative_inventory_desc':
     '开启后出库过账可将账面库存扣为负数；关闭时可用库存不足不可过账。默认关闭。不解除生产领料超 BOM、发货预占等其它业务限制。',
@@ -35283,7 +35359,7 @@ export default {
     '收货通知单创建后，自动通知仓库并生成采购入库草稿（默认关闭）。',
   'pages.system.configCenter.param.procurement_auto_confirm_purchase_receipt': '采购入库单自动确认入库',
   'pages.system.configCenter.param.procurement_auto_confirm_purchase_receipt_desc':
-    '采购入库草稿生成后，自动确认入库过账（默认关闭；需仓库/库位等满足过账条件）。',
+    '采购入库草稿生成后，自动确认入库过账（默认关闭；须仓库、库位、批号等在创建时已齐备；开启来料检验门禁时须检验合格后方可过账）。',
   'pages.system.configCenter.param.sales_require_shipment_notice_before_delivery': '出库前须发货通知',
   'pages.system.configCenter.param.sales_require_shipment_notice_before_delivery_desc':
     '开启后禁止销售订单直连出库；须先下推发货通知，再从发货通知生成销售出库单。',
@@ -39636,6 +39712,10 @@ export default {
   'pages.system.menus.cannotDeleteMenus': '以下菜单无法删除: {{names}}',
   'pages.system.menus.batchDeleteCountConfirm': '确定要删除选中的 {{count}} 个菜单吗？',
   'pages.system.menus.addChild': '添加子项',
+  'pages.system.menus.moveUp': '上移',
+  'pages.system.menus.moveDown': '下移',
+  'pages.system.menus.moveSortSuccess': '菜单顺序已调整',
+  'pages.system.menus.moveSortFailed': '调整菜单顺序失败',
   'pages.system.menus.totalCount': '菜单总数',
   'pages.system.menus.activeCount': '启用菜单',
   'pages.system.menus.externalCount': '外部链接',
@@ -39646,11 +39726,12 @@ export default {
   'pages.system.menus.setBackendHomeSuccess': '已设为后台首页',
   'pages.system.menus.setBackendHomeFailed': '设置失败',
   'pages.system.menus.setBackendHomeDisabled': '需为已启用、非外部链接且已填写路径的菜单',
+  'pages.system.menus.setBackendHomeSelectOne': '请先勾选一条菜单',
   'pages.system.menus.restoreDefaultBackendHome': '恢复默认首页',
   'pages.system.menus.restoreDefault': '恢复默认',
   'pages.system.menus.restoreDefaultTitle': '恢复默认菜单？',
   'pages.system.menus.restoreDefaultConfirm':
-    '将从 manifest 重新同步所有菜单结构与名称；你在本页调整的菜单启用状态会保留。应用名称与排序若在应用中心已自定义，需到应用中心恢复。',
+    '将从 manifest 重新同步所有菜单结构与名称，并清除本页行内调整的菜单与应用排序；你在本页调整的菜单启用状态会保留。应用名称若在应用中心已自定义，需到应用中心恢复。',
   'pages.system.menus.restoreDefaultLoading': '正在从 manifest 同步菜单…',
   'pages.system.menus.restoreDefaultSuccess': '菜单已恢复默认，共同步 {{count}} 项',
   'pages.system.menus.restoreDefaultFailed': '恢复默认菜单失败',
@@ -39673,7 +39754,8 @@ export default {
   'pages.system.menus.appRootNameHint': '应用根入口名称写入应用配置，侧栏优先展示此名称（manifest 同步不会覆盖已自定义名称）',
   'pages.system.menus.menuNameDisplayHint': '仅修改侧栏展示名称，不影响路径、权限与菜单结构；manifest 同步不会覆盖自定义名称',
   'pages.system.menus.resetDisplayNameHint': '恢复为系统默认名称，点击更新后生效',
-  'pages.system.menus.appRootSortHint': '应用根入口排序写入应用配置，决定各应用在侧栏的先后顺序',
+  'pages.system.menus.appRootSortHint':
+    '仅可在各应用之间调整顺序，不能与系统菜单对调；排序写入应用配置并决定侧栏应用先后',
   'pages.system.menus.sidebarDisplayName': '侧栏展示名：{{name}}',
   'pages.system.menus.dbMenuName': '库内名称：{{name}}',
   'pages.system.menus.pathPlaceholder': '/system/example',

@@ -8,19 +8,34 @@
 
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { rowActionKind, rowActionLabelKeep } from '../../../components/uni-action';
-import { ProFormText, ProFormSwitch, ProColumns, ProFormTreeSelect, ProFormSelect, ProFormItem, ProDescriptionsItemProps, ProFormInstance } from '@ant-design/pro-components';
+import './menus.less';
+import {
+  type ActionType,
+  ProFormText,
+  ProFormSwitch,
+  ProColumns,
+  ProFormTreeSelect,
+  ProFormSelect,
+  ProFormItem,
+  ProDescriptionsItemProps,
+  ProFormInstance,
+} from '@ant-design/pro-components';
+import { useLocation } from 'react-router-dom';
 import { useCurrentUser } from '../../../hooks/useCurrentUser';
+import { usePagePermissionResource } from '../../../hooks/usePagePermissionResource';
+import { useResourcePermissions } from '../../../hooks/useResourcePermissions';
 import {
   PlusOutlined,
-  AppstoreOutlined,
   LinkOutlined,
   CheckCircleOutlined,
   HomeOutlined,
   UndoOutlined,
   NodeCollapseOutlined,
   NodeExpandOutlined,
+  ArrowUpOutlined,
+  ArrowDownOutlined,
 } from '@ant-design/icons';
-import { App, Button, Space, Popconfirm, Tooltip, Col, Modal, Spin, Switch, Typography } from 'antd';
+import { App, Button, Space, Popconfirm, Tooltip, Col, Switch, Typography } from 'antd';
 import { alignProColumns, GLOBAL_DOC_LIST_FIELD_RANK } from '../../../apps/kuaizhizao/pages/sales-management/shared/documentFieldAlignment';
 import { renderSystemActiveTag, renderSystemTypeMarker } from '../utils/systemListPresentation';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../utils/uniTableLayoutColumns';
@@ -29,6 +44,7 @@ import { SystemMasterDetailDrawer } from '../shared/systemMasterDetailDrawer';
 import { getApiErrorMessage } from '../../../utils/errorHandler';
 import { isVirtualMenuGroupHomePath } from '../../../utils/menuHomePathOptions';
 import { UniTable } from '../../../components/uni-table';
+import { UniBatchDeleteButton } from '../../../components/uni-batch';
 import {
   pickListSearchKeywordOrFields,
   pickSearchTriStateBoolean,
@@ -40,6 +56,7 @@ import {
   createMenu,
   updateMenu,
   deleteMenu,
+  updateMenuOrder,
   Menu,
   MenuTree,
   getTenantBackendHome,
@@ -47,10 +64,6 @@ import {
   clearTenantBackendHome,
   TENANT_BACKEND_HOME_QUERY_KEY,
   EFFECTIVE_HOME_QUERY_KEY,
-  buildMenuCustomLayoutQueryKey,
-  getMenuCustomLayout,
-  updateMenuCustomLayout,
-  getNavigationMenuTree,
 } from '../../../services/menu';
 import { getApplicationList, syncAllManifestsAndMenus, MENU_SYNC_STATUS_QUERY_KEY } from '../../../services/application';
 import { useGlobalStore } from '../../../stores';
@@ -63,18 +76,12 @@ import {
   getMenuDisplayNameOverride,
   isSyncedI18nMenuName,
 } from '../../../utils/menuTranslation';
-import CustomMenuLayoutEditor, {
-  buildCustomLayoutPayload,
-  collectMenuUuidsFromSourceTree,
-  parseCustomLayoutEditorState,
-  pruneStaleMenuRefsFromEditorState,
-  sanitizeCustomLayoutNodes,
-  type CustomLayoutEditorState,
-} from './CustomMenuLayoutEditor';
 import { downloadRecordsAsXlsx } from '../../../utils/exportRecordsXlsx';
 import { renderMenuIconMarker, renderMenuSourceMarker } from './menuMeta';
 import { todaySiteDateString } from '../../../utils/format';
 import { buildListPageHelpViewConfig } from '../../../components/page-help-wiki';
+
+const SYSTEM_CONFIG_ROOT_SORT_ORDER = 999;
 
 function isAppRootMenuPath(path?: string | null): boolean {
   if (!path) return false;
@@ -85,6 +92,91 @@ function isAppRootMenuPath(path?: string | null): boolean {
 function isManifestSyncedAppMenuName(name?: string | null): boolean {
   const n = (name || '').trim();
   return n.startsWith('app.') && n.includes('.menu.');
+}
+
+function canMenuBeBackendHome(record: Menu): boolean {
+  const pathText = record.path ? String(record.path).trim() : '';
+  return (
+    record.is_active &&
+    !record.is_external &&
+    !!pathText &&
+    !isVirtualMenuGroupHomePath(pathText, record)
+  );
+}
+
+function isApplicationRootMenu(record: Menu | MenuTree): boolean {
+  return isAppRootMenuPath(record.path) && !!record.application_uuid;
+}
+
+/** 平台系统配置根（/system），不参与行内排序，固定同级底部 */
+function isSystemConfigRootMenu(record: Menu | MenuTree): boolean {
+  if (record.application_uuid) return false;
+  if (!record.path) return false;
+  const normalized = String(record.path).trim().replace(/\/$/, '');
+  return normalized === '/system';
+}
+
+function siblingSortOrder(item: MenuTree, siblings: MenuTree[]): number {
+  if (isSystemConfigRootMenu(item)) return SYSTEM_CONFIG_ROOT_SORT_ORDER;
+  const movable = siblings.filter((s) => !isSystemConfigRootMenu(s));
+  const movableIdx = movable.findIndex((m) => m.uuid === item.uuid);
+  return movableIdx >= 0 ? movableIdx * 10 : item.sort_order;
+}
+
+function applySiblingReorder(
+  tree: MenuTree[],
+  targetUuid: string,
+  reordered: MenuTree[],
+): MenuTree[] {
+  if (tree.some((n) => n.uuid === targetUuid)) {
+    return reordered.map((item) => {
+      const node = tree.find((t) => t.uuid === item.uuid) ?? item;
+      return { ...node, sort_order: siblingSortOrder(item, reordered) };
+    });
+  }
+  return tree.map((node) => {
+    if (!node.children?.length) return node;
+    const childHit = node.children.some((c) => c.uuid === targetUuid);
+    if (childHit) {
+      return {
+        ...node,
+        children: reordered.map((item) => {
+          const child = node.children!.find((c) => c.uuid === item.uuid) ?? item;
+          return { ...child, sort_order: siblingSortOrder(item, reordered) };
+        }),
+      };
+    }
+    return { ...node, children: applySiblingReorder(node.children, targetUuid, reordered) };
+  });
+}
+
+/** 强制新引用，避免 ProTable 树表对局部重排不刷新行序 */
+function cloneMenuTreeStructure(nodes: MenuTree[]): MenuTree[] {
+  return nodes.map((node) => {
+    const nextChildren = node.children?.length ? cloneMenuTreeStructure(node.children) : undefined;
+    if (!nextChildren?.length) {
+      const { children: _children, ...rest } = node;
+      return { ...(rest as MenuTree) };
+    }
+    return { ...node, children: nextChildren };
+  });
+}
+
+function locateMenuSiblings(
+  tree: MenuTree[],
+  record: Menu,
+): { siblings: MenuTree[]; index: number } | null {
+  const walk = (nodes: MenuTree[]): { siblings: MenuTree[]; index: number } | null => {
+    const index = nodes.findIndex((item) => item.uuid === record.uuid);
+    if (index >= 0) return { siblings: nodes, index };
+    for (const node of nodes) {
+      if (!node.children?.length) continue;
+      const nested = walk(node.children);
+      if (nested) return nested;
+    }
+    return null;
+  };
+  return walk(tree);
 }
 
 // 菜单图标展示（与侧栏 ManufacturingIcons 一致）
@@ -145,9 +237,54 @@ function stripEmptyMenuChildren(nodes: MenuTree[]): MenuTree[] {
   });
 }
 
+function filterMenuTreeByKeyword(nodes: MenuTree[], keyword: string): MenuTree[] {
+  if (!keyword) return nodes;
+  return nodes.reduce((acc: MenuTree[], node) => {
+    const matches =
+      node.name.toLowerCase().includes(keyword.toLowerCase()) ||
+      (node.path && node.path.toLowerCase().includes(keyword.toLowerCase()));
+    const filteredChildren = node.children ? filterMenuTreeByKeyword(node.children, keyword) : [];
+    if (matches || filteredChildren.length > 0) {
+      acc.push({ ...node, children: filteredChildren });
+    }
+    return acc;
+  }, []);
+}
+
+function buildMenuTreeTableSnapshot(
+  response: MenuTree[],
+  searchFormValues?: Record<string, unknown>,
+): {
+  finalData: MenuTree[];
+  flatList: Menu[];
+  stats: { totalCount: number; activeCount: number; externalCount: number };
+} {
+  const keyword = pickListSearchKeywordOrFields(searchFormValues, 'name');
+  const finalData = stripEmptyMenuChildren(filterMenuTreeByKeyword(response, keyword));
+  let active = 0;
+  let external = 0;
+  let total = 0;
+  const flatList: Menu[] = [];
+  const traverse = (nodes: MenuTree[]) => {
+    nodes.forEach((node) => {
+      total++;
+      if (node.is_active) active++;
+      if (node.is_external) external++;
+      const { children, ...rest } = node;
+      flatList.push(rest as Menu);
+      if (children) traverse(children);
+    });
+  };
+  traverse(response);
+  return {
+    finalData,
+    flatList,
+    stats: { totalCount: total, activeCount: active, externalCount: external },
+  };
+}
+
 const trimField = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
-const CUSTOM_LAYOUT_QUERY_KEY = ['menuCustomLayout'] as const; // 前缀匹配 buildMenuCustomLayoutQueryKey
 
   /**
    * 递归获取所有菜单 UUID（用于一键展开）
@@ -166,6 +303,10 @@ const CUSTOM_LAYOUT_QUERY_KEY = ['menuCustomLayout'] as const; // 前缀匹配 b
 const MenuListPage: React.FC = () => {
   const { message: messageApi } = App.useApp();
   const currentUser = useCurrentUser();
+  const location = useLocation();
+  const pagePermissionResource = usePagePermissionResource(location.pathname);
+  const { canDelete: canDeleteMenuBatch, canUpdate: canUpdateMenu } =
+    useResourcePermissions(pagePermissionResource);
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { data: backendHome } = useQuery({
@@ -174,8 +315,9 @@ const MenuListPage: React.FC = () => {
     enabled: !!currentUser,
     staleTime: 30 * 1000,
   });
-  const actionRef = useRef<any>();
+  const actionRef = useRef<ActionType>();
   const menuFormRef = useRef<ProFormInstance>();
+  const lastSearchFormValuesRef = useRef<Record<string, unknown>>({});
 
   const menuDetailDescColumns = useMemo<ProDescriptionsItemProps<Menu>[]>(
     () => [
@@ -244,6 +386,9 @@ const MenuListPage: React.FC = () => {
   
   // 菜单树数据缓存（用于父菜单选择）
   const [menuTreeData, setMenuTreeData] = useState<MenuTree[]>([]);
+  const menuTreeFreshRef = useRef(false);
+  /** 行内排序：下一次 request 用内存树，不再打 /tree */
+  const menuTreeLocalOverrideRef = useRef<MenuTree[] | null>(null);
   /** 父菜单 TreeSelect：展示译文，与列表列 translateAppMenuItemName 一致 */
   const parentMenuTreeData = useMemo(
     () => mapMenuTreeWithTranslatedLabels(menuTreeData, t),
@@ -263,24 +408,14 @@ const MenuListPage: React.FC = () => {
   const [restoreDefaultLoading, setRestoreDefaultLoading] = useState(false);
   // 缓存扁平化数据
   const [allMenus, setAllMenus] = useState<Menu[]>([]);
-  const [customLayoutModalOpen, setCustomLayoutModalOpen] = useState(false);
-  const [customLayoutLoading, setCustomLayoutLoading] = useState(false);
-  const [customLayoutSaving, setCustomLayoutSaving] = useState(false);
-  const [customLayoutEditorState, setCustomLayoutEditorState] = useState<CustomLayoutEditorState>({
-    enabled: false,
-    appGroups: [],
-    menuOverrides: {},
-  });
-  const customLayoutEditorStateRef = useRef(customLayoutEditorState);
-  customLayoutEditorStateRef.current = customLayoutEditorState;
-  const [customLayoutSourceTree, setCustomLayoutSourceTree] = useState<MenuTree[]>([]);
-  const [customLayoutMenuSearch, setCustomLayoutMenuSearch] = useState('');
-  const [customLayoutActiveGroupId, setCustomLayoutActiveGroupId] = useState<string | undefined>(undefined);
+  const reloadMenuTableLocal = useCallback(async (tree: MenuTree[]) => {
+    menuTreeLocalOverrideRef.current = cloneMenuTreeStructure(tree);
+    await actionRef.current?.reload();
+  }, []);
   const [showAppMenuNames, setShowAppMenuNames] = useState(true);
-  const showAppMenuNamesRef = useRef(showAppMenuNames);
-  showAppMenuNamesRef.current = showAppMenuNames;
   const [showAppMenuNamesSaving, setShowAppMenuNamesSaving] = useState(false);
   const configShowAppMenuNames = useConfigStore((s) => s.configs.show_app_menu_names !== false);
+  const updateSiteConfig = useConfigStore((s) => s.updateConfig);
   const patchShowAppMenuNamesConfig = useCallback((show: boolean) => {
     useConfigStore.setState((s) => ({
       configs: { ...s.configs, show_app_menu_names: show },
@@ -294,7 +429,6 @@ const MenuListPage: React.FC = () => {
   const [detailError, setDetailError] = useState<string | null>(null);
   const detailRetryUuidRef = useRef<string | null>(null);
 
-  /** 菜单元数据变更后刷新导航树（不重刷自组布局，避免侧栏短暂回退 manifest 默认序） */
   const refreshNavigationMenus = useCallback(() => {
     useGlobalStore.getState().incrementApplicationMenuVersion();
     queryClient.invalidateQueries({ queryKey: ['navigationMenuTree'] });
@@ -303,122 +437,9 @@ const MenuListPage: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: [...EFFECTIVE_HOME_QUERY_KEY] });
   }, [queryClient]);
 
-  const refreshCustomMenuLayoutCache = useCallback(
-    (layout?: Awaited<ReturnType<typeof getMenuCustomLayout>>) => {
-      const queryKey = buildMenuCustomLayoutQueryKey(currentUser?.tenant_id);
-      if (layout) {
-        queryClient.setQueryData(queryKey, layout);
-        return;
-      }
-      queryClient.invalidateQueries({ queryKey: [...CUSTOM_LAYOUT_QUERY_KEY] });
-    },
-    [currentUser?.tenant_id, queryClient],
-  );
-
   useEffect(() => {
     setShowAppMenuNames(configShowAppMenuNames);
   }, [configShowAppMenuNames]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void getMenuCustomLayout()
-      .then((layout) => {
-        if (cancelled) return;
-        const show = layout.show_app_names !== false;
-        setShowAppMenuNames(show);
-        patchShowAppMenuNamesConfig(show);
-      })
-      .catch(() => {
-        /* 无菜单读权限时沿用 configStore / 默认显示 */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [patchShowAppMenuNamesConfig]);
-
-  const handleOpenCustomLayoutModal = useCallback(async () => {
-    try {
-      setCustomLayoutLoading(true);
-      const [layout, sourceTree] = await Promise.all([
-        getMenuCustomLayout(),
-        getNavigationMenuTree({ fresh: true }),
-      ]);
-      setCustomLayoutSourceTree(sourceTree);
-      const validMenuUuids = collectMenuUuidsFromSourceTree(sourceTree);
-      const parsed = parseCustomLayoutEditorState(layout.nodes || [], t);
-      const { state: prunedState, removedCount } = pruneStaleMenuRefsFromEditorState(
-        { ...parsed, enabled: !!layout.enabled },
-        validMenuUuids,
-      );
-      setCustomLayoutEditorState(prunedState);
-      setCustomLayoutActiveGroupId(prunedState.appGroups[0]?.id);
-      setShowAppMenuNames(layout.show_app_names !== false);
-      setCustomLayoutModalOpen(true);
-      if (removedCount > 0) {
-        messageApi.warning(
-          t('pages.system.menus.customLayoutStaleRefsRemoved', { count: removedCount }),
-        );
-      }
-    } catch (error: any) {
-      messageApi.error(error?.message || t('pages.system.menus.customLayoutLoadFailed'));
-    } finally {
-      setCustomLayoutLoading(false);
-    }
-  }, [messageApi, t]);
-
-  const handleSaveCustomLayout = useCallback(async () => {
-    try {
-      setCustomLayoutSaving(true);
-      const editorState = customLayoutEditorStateRef.current;
-      const showNames = showAppMenuNamesRef.current;
-      const sourceTree = await getNavigationMenuTree({ fresh: true });
-      const validMenuUuids = collectMenuUuidsFromSourceTree(sourceTree);
-      const { state: prunedState, removedCount } = pruneStaleMenuRefsFromEditorState(
-        editorState,
-        validMenuUuids,
-      );
-      const menuLookup = new Map<string, MenuTree>();
-      const walk = (nodes: MenuTree[]) => {
-        nodes.forEach((node) => {
-          menuLookup.set(node.uuid, node);
-          if (node.children?.length) walk(node.children);
-        });
-      };
-      walk(sourceTree);
-      const payload = buildCustomLayoutPayload(prunedState, menuLookup);
-      const requestedEnabled = !!prunedState.enabled;
-      const saved = await updateMenuCustomLayout({
-        ...payload,
-        enabled: requestedEnabled,
-        show_app_names: showNames,
-      });
-      if (!!saved.enabled !== requestedEnabled) {
-        throw new Error(t('pages.system.menus.customLayoutEnabledFlippedByServer'));
-      }
-      setCustomLayoutEditorState({ ...prunedState, enabled: !!saved.enabled });
-      patchShowAppMenuNamesConfig(showNames);
-      if (removedCount > 0) {
-        messageApi.warning(
-          t('pages.system.menus.customLayoutStaleRefsRemoved', { count: removedCount }),
-        );
-      }
-      messageApi.success(t('pages.system.menus.customLayoutSaveSuccess'));
-      setCustomLayoutModalOpen(false);
-      refreshCustomMenuLayoutCache(saved);
-      refreshNavigationMenus();
-      actionRef.current?.reload();
-    } catch (error: any) {
-      messageApi.error(error?.message || t('pages.system.menus.customLayoutSaveFailed'));
-    } finally {
-      setCustomLayoutSaving(false);
-    }
-  }, [
-    messageApi,
-    patchShowAppMenuNamesConfig,
-    refreshCustomMenuLayoutCache,
-    refreshNavigationMenus,
-    t,
-  ]);
 
   const handleToggleShowAppMenuNames = useCallback(
     async (checked: boolean) => {
@@ -426,28 +447,9 @@ const MenuListPage: React.FC = () => {
       setShowAppMenuNames(checked);
       setShowAppMenuNamesSaving(true);
       try {
-        const [layout, sourceTree] = await Promise.all([
-          getMenuCustomLayout(),
-          getNavigationMenuTree({ fresh: true }),
-        ]);
-        const validMenuUuids = collectMenuUuidsFromSourceTree(sourceTree);
-        const { nodes, removedCount } = sanitizeCustomLayoutNodes(
-          layout.nodes || [],
-          validMenuUuids,
-        );
-        const saved = await updateMenuCustomLayout({
-          enabled: !!layout.enabled,
-          show_app_names: checked,
-          nodes,
-        });
+        await updateSiteConfig('show_app_menu_names', checked);
         patchShowAppMenuNamesConfig(checked);
-        refreshCustomMenuLayoutCache(saved);
         refreshNavigationMenus();
-        if (removedCount > 0) {
-          messageApi.warning(
-            t('pages.system.menus.customLayoutStaleRefsRemoved', { count: removedCount }),
-          );
-        }
         messageApi.success(
           checked
             ? t('pages.system.menus.showAppNamesEnabled')
@@ -455,12 +457,50 @@ const MenuListPage: React.FC = () => {
         );
       } catch (error: any) {
         setShowAppMenuNames(previous);
+        patchShowAppMenuNamesConfig(previous);
         messageApi.error(error?.message || t('pages.system.menus.showAppNamesSaveFailed'));
       } finally {
         setShowAppMenuNamesSaving(false);
       }
     },
-    [messageApi, patchShowAppMenuNamesConfig, refreshCustomMenuLayoutCache, refreshNavigationMenus, showAppMenuNames, t],
+    [messageApi, patchShowAppMenuNamesConfig, refreshNavigationMenus, showAppMenuNames, t, updateSiteConfig],
+  );
+
+  const handleMoveMenu = useCallback(
+    async (record: Menu, delta: -1 | 1) => {
+      if (isSystemConfigRootMenu(record)) return;
+      const located = locateMenuSiblings(menuTreeData, record);
+      if (!located) return;
+      const pinned = located.siblings.filter(isSystemConfigRootMenu);
+      const movable = located.siblings.filter((s) => !isSystemConfigRootMenu(s));
+      const index = movable.findIndex((s) => s.uuid === record.uuid);
+      if (index < 0) return;
+      const targetIndex = index + delta;
+      if (targetIndex < 0 || targetIndex >= movable.length) return;
+      const reorderedMovable = [...movable];
+      const [moved] = reorderedMovable.splice(index, 1);
+      reorderedMovable.splice(targetIndex, 0, moved);
+      const finalOrder = [...reorderedMovable, ...pinned];
+      const orderPayload = [
+        ...reorderedMovable.map((item, idx) => ({ uuid: item.uuid, sort_order: idx * 10 })),
+        ...pinned.map((item) => ({
+          uuid: item.uuid,
+          sort_order: SYSTEM_CONFIG_ROOT_SORT_ORDER,
+        })),
+      ];
+      const prevTree = menuTreeData;
+      const nextTree = applySiblingReorder(menuTreeData, record.uuid, finalOrder);
+      await reloadMenuTableLocal(nextTree);
+      try {
+        await updateMenuOrder(orderPayload);
+        messageApi.success(t('pages.system.menus.moveSortSuccess'));
+        refreshNavigationMenus();
+      } catch (error: unknown) {
+        await reloadMenuTableLocal(prevTree);
+        messageApi.error((error as Error)?.message || t('pages.system.menus.moveSortFailed'));
+      }
+    },
+    [menuTreeData, messageApi, refreshNavigationMenus, reloadMenuTableLocal, t],
   );
 
   const handleSetBackendHome = useCallback(
@@ -519,54 +559,24 @@ const MenuListPage: React.FC = () => {
     if (!currentUser) return { data: [], success: false, total: 0 };
 
     try {
-      const response = await getMenuTree({
-        is_active: pickSearchTriStateBoolean(searchFormValues, 'is_active'),
-      });
+      lastSearchFormValuesRef.current = searchFormValues ?? {};
+      const localOverride = menuTreeLocalOverrideRef.current;
+      if (localOverride) {
+        menuTreeLocalOverrideRef.current = null;
+      }
+      const useFresh = !localOverride && menuTreeFreshRef.current;
+      menuTreeFreshRef.current = false;
+      const response =
+        localOverride ??
+        (await getMenuTree({
+          is_active: pickSearchTriStateBoolean(searchFormValues, 'is_active'),
+          ...(useFresh ? { fresh: true } : {}),
+        }));
 
-      // 客户端过滤 (因为 getMenuTree API 可能不支持 keyword)
       const keyword = pickListSearchKeywordOrFields(searchFormValues, 'name');
-      
-      const filterTree = (nodes: MenuTree[]): MenuTree[] => {
-        if (!keyword) return nodes;
-        return nodes.reduce((acc: MenuTree[], node) => {
-          const matches = node.name.toLowerCase().includes(keyword.toLowerCase()) || 
-                          (node.path && node.path.toLowerCase().includes(keyword.toLowerCase()));
-          const filteredChildren = node.children ? filterTree(node.children) : [];
-          
-          if (matches || filteredChildren.length > 0) {
-             acc.push({ ...node, children: filteredChildren });
-          }
-          return acc;
-        }, []);
-      };
+      const { finalData, stats, flatList } = buildMenuTreeTableSnapshot(response, searchFormValues);
 
-      const finalData = stripEmptyMenuChildren(filterTree(response));
-
-      // 统计和扁平化 (基于完整数据 response)
-      let active = 0;
-      let external = 0;
-      let total = 0;
-      const flatList: Menu[] = [];
-      
-      const traverse = (nodes: MenuTree[]) => {
-        nodes.forEach(node => {
-           total++;
-           if (node.is_active) active++;
-           if (node.is_external) external++;
-           
-           const { children, ...rest } = node;
-           flatList.push(rest as Menu);
-           
-           if (children) traverse(children);
-        });
-      };
-      traverse(response);
-
-      setStats({
-        totalCount: total,
-        activeCount: active,
-        externalCount: external,
-      });
+      setStats(stats);
       setAllMenus(flatList);
       setMenuTreeData(response);
 
@@ -641,6 +651,53 @@ const MenuListPage: React.FC = () => {
     }
   }, [menuTreeData, messageApi, refreshNavigationMenus, t]);
 
+  const toolBarActionsAfterCreate = useMemo(
+    () =>
+      canDeleteMenuBatch
+        ? [
+            <UniBatchDeleteButton
+              key="delete"
+              selectedRowKeys={selectedRowKeys}
+              onConfirm={(keys) => handleBatchDelete(keys)}
+              buttonText={t('common.delete')}
+              confirmTitle={t('pages.system.menus.batchDeleteTitle')}
+              confirmDescription={(c) => t('pages.system.menus.batchDeleteDescription', { count: c })}
+            />,
+          ]
+        : [],
+    [canDeleteMenuBatch, handleBatchDelete, selectedRowKeys, t],
+  );
+
+  const setBackendHomeToolbarButton = useMemo(() => {
+    const selected =
+      selectedRowKeys.length === 1
+        ? findMenuInTree(String(selectedRowKeys[0]), menuTreeData)
+        : undefined;
+    const canSetHome = selected ? canMenuBeBackendHome(selected) : false;
+    const setHomeTooltip =
+      selectedRowKeys.length !== 1
+        ? t('pages.system.menus.setBackendHomeSelectOne')
+        : !canSetHome
+          ? t('pages.system.menus.setBackendHomeDisabled')
+          : undefined;
+    return (
+      <Tooltip key="setBackendHomeToolbar" title={setHomeTooltip}>
+        <span>
+          <Button
+            {...rowActionKind('skip')}
+            icon={<HomeOutlined />}
+            disabled={!canSetHome}
+            onClick={() => {
+              if (selected) void handleSetBackendHome(selected);
+            }}
+          >
+            {t('pages.system.menus.setAsBackendHome')}
+          </Button>
+        </span>
+      </Tooltip>
+    );
+  }, [handleSetBackendHome, menuTreeData, selectedRowKeys, t]);
+
   const handleRestoreDefault = useCallback(async () => {
     setRestoreDefaultLoading(true);
     messageApi.loading({
@@ -648,11 +705,12 @@ const MenuListPage: React.FC = () => {
       key: 'restore-default',
     });
     try {
-      const result = await syncAllManifestsAndMenus();
+      menuTreeLocalOverrideRef.current = null;
+      const result = await syncAllManifestsAndMenus({ resetTenantMenuSort: true });
+      menuTreeFreshRef.current = true;
       refreshNavigationMenus();
-      refreshCustomMenuLayoutCache();
       queryClient.invalidateQueries({ queryKey: [...MENU_SYNC_STATUS_QUERY_KEY] });
-      actionRef.current?.reload();
+      await actionRef.current?.reload();
       messageApi.success({
         content: t('pages.system.menus.restoreDefaultSuccess', {
           count: result.menu_count ?? 0,
@@ -667,7 +725,7 @@ const MenuListPage: React.FC = () => {
     } finally {
       setRestoreDefaultLoading(false);
     }
-  }, [messageApi, queryClient, refreshCustomMenuLayoutCache, refreshNavigationMenus, t]);
+  }, [messageApi, queryClient, refreshNavigationMenus, t]);
 
   const handleCreate = useCallback((parentUuid?: string) => {
     const parent = findMenuInTree(parentUuid, menuTreeData);
@@ -858,22 +916,12 @@ const MenuListPage: React.FC = () => {
     {
         title: t('pages.system.menus.icon'),
         dataIndex: 'icon',
-        width: 100,
-        minWidth: 100,
+        width: 148,
+        minWidth: 148,
         uniTableKeepWidth: true,
         resizable: false,
         hideInSearch: true,
         render: (_: any, record: Menu) => renderMenuIconMarker(record.icon, 14),
-    },
-    {
-        title: t('pages.system.menus.component'),
-        dataIndex: 'component',
-        width: 160,
-        minWidth: 160,
-        uniTableKeepWidth: true,
-        resizable: false,
-        ellipsis: true,
-        hideInSearch: true,
     },
     {
         title: t('pages.system.menus.sort'),
@@ -884,7 +932,6 @@ const MenuListPage: React.FC = () => {
         resizable: false,
         valueType: 'digit',
         hideInSearch: true,
-        sorter: (a: Menu, b: Menu) => a.sort_order - b.sort_order,
     },
     {
         title: t('common.status'),
@@ -901,7 +948,11 @@ const MenuListPage: React.FC = () => {
     {
         title: t('pages.system.menus.source'),
         dataIndex: 'application_uuid',
-        ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+        width: 96,
+        minWidth: 96,
+        uniTableKeepWidth: true,
+        resizable: false,
+        align: 'center',
         hideInSearch: true,
         render: (_: any, record: Menu) =>
           record.application_uuid ? (
@@ -917,34 +968,85 @@ const MenuListPage: React.FC = () => {
         key: 'action',
         fixed: 'right',
         hideInSearch: true,
+        uniActionRenderOptions: { directMax: 7 },
         render: (_: any, record: Menu) => {
             const isAppMenu = !!record.application_uuid;
             const deleteCheck = checkCanDelete(record);
             const canDelete = !isAppMenu && deleteCheck.can;
-            const pathText = record.path ? String(record.path).trim() : '';
-            const canSetHome =
-              record.is_active &&
-              !record.is_external &&
-              !!pathText &&
-              !isVirtualMenuGroupHomePath(pathText, record);
+            const isAppRoot = isApplicationRootMenu(record);
+            const isSystemConfigRoot = isSystemConfigRootMenu(record);
+            const siblingInfo = locateMenuSiblings(menuTreeData, record);
+            const movableSiblings =
+              siblingInfo?.siblings.filter((s) => !isSystemConfigRootMenu(s)) ?? [];
+            const siblingIndex = movableSiblings.findIndex((s) => s.uuid === record.uuid);
+            const siblingCount = movableSiblings.length;
+            const canSwapSibling = (delta: -1 | 1) => {
+              const targetIndex = siblingIndex + delta;
+              if (targetIndex < 0 || targetIndex >= siblingCount) return false;
+              if (!isAppRoot) return true;
+              const peer = movableSiblings[targetIndex];
+              return isApplicationRootMenu(peer);
+            };
+            const canMoveUp = canUpdateMenu && !isSystemConfigRoot && siblingIndex > 0 && canSwapSibling(-1);
+            const canMoveDown =
+              canUpdateMenu && !isSystemConfigRoot && siblingIndex >= 0 && canSwapSibling(1);
+            const sortLockTip =
+              isAppRoot && (siblingIndex > 0 || siblingIndex < siblingCount - 1)
+                ? !canMoveUp && !canMoveDown
+                  ? t('pages.system.menus.appRootSortHint')
+                  : undefined
+                : undefined;
             const actions: React.ReactNode[] = [
               <Button {...rowActionKind('read')} key="detail" onClick={() => handleView(record)} />,
               <Button {...rowActionKind('update')} key="edit" onClick={() => handleEdit(record)} />,
-              <Tooltip
-                key="setHome"
-                title={canSetHome ? undefined : t('pages.system.menus.setBackendHomeDisabled')}
-              >
-                <span>
-                  <Button
-                    {...rowActionKind('skip')}
-                    {...rowActionLabelKeep()}
-                    disabled={!canSetHome}
-                    onClick={() => void handleSetBackendHome(record)}
-                  >
-                    {t('pages.system.menus.setAsBackendHome')}
-                  </Button>
-                </span>
-              </Tooltip>,
+              ...(isSystemConfigRoot
+                ? []
+                : [
+                    <Tooltip
+                      key="moveUp"
+                      data-row-action-visible-when-disabled
+                      title={sortLockTip ?? (!canUpdateMenu ? t('common.noPermission') : t('pages.system.menus.moveUp'))}
+                    >
+                      <span className="uni-menu-row-move-sort">
+                        <Button
+                          {...rowActionKind('skip')}
+                          {...rowActionLabelKeep()}
+                          variant="filled"
+                          color="primary"
+                          data-menu-move-sort-btn
+                          icon={<ArrowUpOutlined />}
+                          disabled={!canMoveUp}
+                          aria-label={t('pages.system.menus.moveUp')}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleMoveMenu(record, -1);
+                          }}
+                        />
+                      </span>
+                    </Tooltip>,
+                    <Tooltip
+                      key="moveDown"
+                      data-row-action-visible-when-disabled
+                      title={sortLockTip ?? (!canUpdateMenu ? t('common.noPermission') : t('pages.system.menus.moveDown'))}
+                    >
+                      <span className="uni-menu-row-move-sort">
+                        <Button
+                          {...rowActionKind('skip')}
+                          {...rowActionLabelKeep()}
+                          variant="filled"
+                          color="primary"
+                          data-menu-move-sort-btn
+                          icon={<ArrowDownOutlined />}
+                          disabled={!canMoveDown}
+                          aria-label={t('pages.system.menus.moveDown')}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleMoveMenu(record, 1);
+                          }}
+                        />
+                      </span>
+                    </Tooltip>,
+                  ]),
               <Popconfirm
                 key="delete"
                 title={t('pages.system.menus.deleteConfirm')}
@@ -964,7 +1066,7 @@ const MenuListPage: React.FC = () => {
                 </Tooltip>
               </Popconfirm>,
               <Button
-                {...rowActionKind('skip')}
+                {...rowActionKind('create')}
                 {...rowActionLabelKeep()}
                 key="addChild"
                 onClick={() => handleCreate(record.uuid)}
@@ -975,7 +1077,18 @@ const MenuListPage: React.FC = () => {
             return actions;
         }
     }
-  ], GLOBAL_DOC_LIST_FIELD_RANK), [backendHome?.menu_uuid, checkCanDelete, handleCreate, handleDelete, handleEdit, handleSetBackendHome, handleView, t]);
+  ], GLOBAL_DOC_LIST_FIELD_RANK), [
+    backendHome?.menu_uuid,
+    canUpdateMenu,
+    checkCanDelete,
+    handleCreate,
+    handleDelete,
+    handleEdit,
+    handleMoveMenu,
+    handleView,
+    menuTreeData,
+    t,
+  ]);
 
   if (!currentUser) return null;
 
@@ -984,7 +1097,7 @@ const MenuListPage: React.FC = () => {
         <UniTable<Menu>
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('system.menus')}
-            columnPersistenceId="pages.system.menus.list-v4"
+            columnPersistenceId="pages.system.menus.list-v10"
             showAdvancedSearch
             actionRef={actionRef}
             headerTitle={t('pages.system.menus.listTitle')}
@@ -994,11 +1107,7 @@ const MenuListPage: React.FC = () => {
             showCreateButton
             createButtonText={t('pages.system.menus.createMenu')}
             onCreate={() => handleCreate()}
-            showDeleteButton
-            onDelete={handleBatchDelete}
-            deleteButtonText={t('common.batchDelete')}
-            deleteConfirmTitle={t('pages.system.menus.batchDeleteTitle')}
-            deleteConfirmDescription={(c) => t('pages.system.menus.batchDeleteDescription', { count: c })}
+            toolBarActionsAfterCreate={toolBarActionsAfterCreate}
             enableRowSelection
             selectedRowKeys={selectedRowKeys}
             onRowSelectionChange={setSelectedRowKeys}
@@ -1029,13 +1138,6 @@ const MenuListPage: React.FC = () => {
               messageApi.success(t('pages.system.menus.exportedCount', { count: items.length }));
             }}
             toolBarRender={() => [
-              <Button
-                key="customLayout"
-                icon={<AppstoreOutlined />}
-                onClick={() => void handleOpenCustomLayoutModal()}
-              >
-                {t('pages.system.menus.customLayoutButton')}
-              </Button>,
               ...(backendHome?.menu_uuid
                 ? [
                     <Popconfirm {...rowActionKind('update')}
@@ -1066,6 +1168,7 @@ const MenuListPage: React.FC = () => {
                 >
                     {expandedRowKeys.length > 0 ? t('pages.system.menus.collapseAll') : t('pages.system.menus.expandAll')}
                 </Button>,
+              setBackendHomeToolbarButton,
               <Popconfirm
                 {...rowActionKind('update')}
                 key="restoreDefault"
@@ -1264,27 +1367,6 @@ const MenuListPage: React.FC = () => {
             }}
         />
 
-        <Modal
-          title={t('pages.system.menus.customLayoutTitle')}
-          open={customLayoutModalOpen}
-          onCancel={() => setCustomLayoutModalOpen(false)}
-          onOk={() => void handleSaveCustomLayout()}
-          width={1200}
-          confirmLoading={customLayoutSaving}
-          destroyOnHidden
-        >
-          <Spin spinning={customLayoutLoading}>
-            <CustomMenuLayoutEditor
-              sourceTree={customLayoutSourceTree}
-              state={customLayoutEditorState}
-              activeGroupId={customLayoutActiveGroupId}
-              menuSearch={customLayoutMenuSearch}
-              onStateChange={(patch) => setCustomLayoutEditorState((prev) => ({ ...prev, ...patch }))}
-              onActiveGroupIdChange={setCustomLayoutActiveGroupId}
-              onMenuSearchChange={setCustomLayoutMenuSearch}
-            />
-          </Spin>
-        </Modal>
     </ListPageTemplate>
   );
 };

@@ -63,6 +63,8 @@ META_SUPPRESSED_BY_DEDICATED_SHELL = "suppressed_by_dedicated_shell"
 META_TENANT_PARENT_OVERRIDE = "tenant_parent_override"
 # 菜单管理中租户手工停用：应用启用 / 角色赋权 / 接管恢复均不得自动打开
 META_TENANT_DISABLED = "tenant_disabled"
+# 租户在菜单管理内调整过同级排序：侧栏构建时该支路优先认 core_menus.sort_order
+META_TENANT_SORT_OVERRIDE = "tenant_sort_override"
 RUNTIME_META_KEYS = (
     META_SUPPRESSED_BY_TAKEOVER,
     META_DISPLAY_NAME,
@@ -71,6 +73,7 @@ RUNTIME_META_KEYS = (
     META_SUPPRESSED_BY_DEDICATED_SHELL,
     META_TENANT_PARENT_OVERRIDE,
     META_TENANT_DISABLED,
+    META_TENANT_SORT_OVERRIDE,
 )
 MENU_DISPLAY_NAME_MAX_LEN = 100
 
@@ -120,6 +123,7 @@ __all__ = [
     "META_SUPPRESSED_BY_DEDICATED_SHELL",
     "META_TENANT_PARENT_OVERRIDE",
     "META_TENANT_DISABLED",
+    "META_TENANT_SORT_OVERRIDE",
     "RUNTIME_META_KEYS",
     "MENU_DISPLAY_NAME_MAX_LEN",
     "merge_menu_meta_for_sync",

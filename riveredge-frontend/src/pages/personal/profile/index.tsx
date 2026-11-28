@@ -6,6 +6,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ProForm, ProFormTextArea, ProFormText, ProFormInstance } from '@ant-design/pro-components';
@@ -36,6 +37,10 @@ import {
   saveGiteeOAuthState,
 } from '../../../utils/giteeAuth';
 import { ThemedSegmented } from '../../../components/themed-segmented';
+import {
+  readBorderRadius,
+  SHELL_PANEL_BORDER_RADIUS_MIN,
+} from '../../../utils/themeBorderRadius';
 import { UserOutlined, UploadOutlined, DeleteOutlined, SyncOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import wechatLogo from '../../../assets/social/wechat.svg';
 import qqLogo from '../../../assets/social/qq.svg';
@@ -44,6 +49,14 @@ import dingtalkLogo from '../../../assets/social/dingtalk.svg';
 import feishuLogo from '../../../assets/social/feishu.svg';
 import giteeLogo from '../../../assets/social/gitee.svg';
 import { useCurrentUser } from '../../../hooks/useCurrentUser';
+import { uniTabsChildPageVerticalInsetStyle } from '../../../components/layout-templates/constants';
+import './personal-profile-form.less';
+import {
+  isLoginQuickProviderEnabled,
+  resolveLoginQuickProviders,
+  type LoginQuickProviderId,
+} from '../../../constants/loginQuickProviders';
+import { fetchPlatformSettingsPublic } from '../../../services/publicPlatformSettings';
 
 // ... (other imports)
 import { 
@@ -102,9 +115,11 @@ type SocialContactCardProps = {
   brandColor: string;
   title: string;
   hint?: string;
+  /** 标题后操作（如扫码绑定），小按钮与标题同行 */
+  titleTrailing?: React.ReactNode;
   /** 标题行右侧附加内容（如「已绑定：xxx」），与标题同行以保证卡片高度一致 */
   titleExtra?: React.ReactNode;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 };
 
 /** 联系方式社交渠道卡片（与登录页同款 LOGO） */
@@ -113,17 +128,26 @@ const SocialContactCard: React.FC<SocialContactCardProps> = ({
   brandColor,
   title,
   hint,
+  titleTrailing,
   titleExtra,
   children,
 }) => {
   const { token } = theme.useToken();
+  const contactCardRadius = useMemo(
+    () => readBorderRadius(token.borderRadiusLG ?? token.borderRadius),
+    [token.borderRadiusLG, token.borderRadius],
+  );
+  const contactIconRadius = useMemo(
+    () => Math.max(SHELL_PANEL_BORDER_RADIUS_MIN, contactCardRadius),
+    [contactCardRadius],
+  );
   return (
     <Card
       size="small"
       styles={{ body: { padding: 16 } }}
       style={{
         height: '100%',
-        borderRadius: 12,
+        borderRadius: contactCardRadius,
         background: token.colorFillAlter,
       }}
     >
@@ -132,7 +156,7 @@ const SocialContactCard: React.FC<SocialContactCardProps> = ({
           style={{
             width: 48,
             height: 48,
-            borderRadius: 12,
+            borderRadius: contactIconRadius,
             backgroundColor: brandColor,
             display: 'flex',
             alignItems: 'center',
@@ -161,13 +185,18 @@ const SocialContactCard: React.FC<SocialContactCardProps> = ({
                 </Tooltip>
               ) : null}
             </Space>
+            {titleTrailing ? (
+              <Space size={4} wrap style={{ flexShrink: 0 }}>
+                {titleTrailing}
+              </Space>
+            ) : null}
             {titleExtra ? (
               <Text type="secondary" ellipsis style={{ flex: 1, minWidth: 0 }}>
                 {titleExtra}
               </Text>
             ) : null}
           </div>
-          {children}
+          {children ?? null}
         </div>
       </Space>
     </Card>
@@ -273,6 +302,34 @@ const UserProfilePage: React.FC = () => {
     profileData?.contact_info?.gitee_user_id?.trim() ||
     '';
   const boundGiteeName = profileData?.contact_info?.gitee_login?.trim() || '';
+
+  const { data: publicPlatformSettings, isSuccess: publicPlatformSettingsReady } = useQuery({
+    queryKey: ['platformSettingsPublicProfile'],
+    queryFn: () => fetchPlatformSettingsPublic(),
+    staleTime: 60_000,
+  });
+
+  const loginQuickProviders = useMemo(
+    () => resolveLoginQuickProviders(publicPlatformSettings?.login_quick_providers),
+    [publicPlatformSettings?.login_quick_providers],
+  );
+
+  const loginQuickEnabled =
+    publicPlatformSettingsReady &&
+    publicPlatformSettings != null &&
+    publicPlatformSettings.login_quick_enabled === true;
+
+  const showQuickLoginContactCard = useCallback(
+    (providerId: LoginQuickProviderId, alreadyBound: boolean) =>
+      alreadyBound ||
+      (loginQuickEnabled && isLoginQuickProviderEnabled(loginQuickProviders, providerId)),
+    [loginQuickEnabled, loginQuickProviders],
+  );
+
+  const showWecomContactCard = showQuickLoginContactCard('wechat_work', !!boundWecomUserid);
+  const showDingtalkContactCard = showQuickLoginContactCard('dingtalk', !!boundDingtalkId);
+  const showFeishuContactCard = showQuickLoginContactCard('feishu', !!boundFeishuId);
+  const showGiteeContactCard = showQuickLoginContactCard('gitee', !!boundGiteeId);
 
   const handleUnbindDingtalk = useCallback(async () => {
     try {
@@ -1042,15 +1099,12 @@ const UserProfilePage: React.FC = () => {
 
   return (
     <div
-      style={{
-        padding: '0 0 16px 0',
+      style={uniTabsChildPageVerticalInsetStyle({
         margin: 0,
-        boxSizing: 'border-box',
-        height: isDesktopTwoPane
-          ? 'calc(100vh - var(--header-height, 56px) - 16px)'
-          : undefined,
+        height: isDesktopTwoPane ? '100%' : undefined,
+        minHeight: isDesktopTwoPane ? 0 : undefined,
         overflow: isDesktopTwoPane ? 'hidden' : undefined,
-      }}
+      })}
     >
       <Row
         gutter={16}
@@ -1192,6 +1246,7 @@ const UserProfilePage: React.FC = () => {
                   label: t('pages.personal.profile.basicInfo'),
                   children: (
                     <ProForm
+                      className="personal-profile-form"
                       formRef={formRef}
                       onFinish={handleSubmit}
                       initialValues={{
@@ -1217,8 +1272,8 @@ const UserProfilePage: React.FC = () => {
                       }}
                       layout="vertical"
                     >
-              <ProForm.Item name="avatar" label={t('pages.personal.profile.avatar')}>
-                <Space orientation="vertical" align="center">
+              <ProForm.Item name="avatar" style={{ marginBottom: 24 }}>
+                <Space orientation="vertical" align="center" style={{ width: '100%' }}>
                   <ProfileNotionistsAvatar
                     size={100}
                     uploadedSrc={avatarUrl}
@@ -1313,7 +1368,7 @@ const UserProfilePage: React.FC = () => {
               </ProForm.Item>
               
               <Row gutter={16}>
-                <Col xs={24} sm={12}>
+                <Col xs={24} md={8}>
                   <ProFormText
                     name="username"
                     label={t('pages.personal.profile.username')}
@@ -1328,7 +1383,7 @@ const UserProfilePage: React.FC = () => {
                     ]}
                   />
                 </Col>
-                <Col xs={24} sm={12}>
+                <Col xs={24} md={8}>
                   <ProFormText
                     name="full_name"
                     label={t('pages.personal.profile.fullName')}
@@ -1338,35 +1393,36 @@ const UserProfilePage: React.FC = () => {
                     }}
                   />
                 </Col>
+                <Col xs={24} md={8}>
+                  <ProForm.Item
+                    name="gender"
+                    label={t('pages.personal.profile.gender')}
+                  >
+                    <Form.Item noStyle shouldUpdate={(prevValues, currentValues) => prevValues.gender !== currentValues.gender}>
+                      {({ getFieldValue, setFieldValue }) => {
+                        const genderValue = getFieldValue('gender');
+                        return (
+                          <ThemedSegmented
+                            surfaceBackground
+                            value={genderValue}
+                            onChange={(newValue) => {
+                              setFieldValue('gender', newValue);
+                              setProfileGender(newValue as string);
+                            }}
+                            options={[
+                              { label: t('pages.personal.profile.male'), value: 'male' },
+                              { label: t('pages.personal.profile.female'), value: 'female' },
+                            ]}
+                          />
+                        );
+                      }}
+                    </Form.Item>
+                  </ProForm.Item>
+                </Col>
               </Row>
-              
-              <ProForm.Item
-                name="gender"
-                label={t('pages.personal.profile.gender')}
-              >
-                <Form.Item noStyle shouldUpdate={(prevValues, currentValues) => prevValues.gender !== currentValues.gender}>
-                  {({ getFieldValue, setFieldValue }) => {
-                    const genderValue = getFieldValue('gender');
-                    return (
-                      <ThemedSegmented
-                        value={genderValue}
-                        onChange={(newValue) => {
-                          setFieldValue('gender', newValue);
-                          setProfileGender(newValue as string);
-                        }}
-                        options={[
-                          { label: t('pages.personal.profile.male'), value: 'male' },
-                          { label: t('pages.personal.profile.female'), value: 'female' },
-                        ]}
-                        size="large"
-                      />
-                    );
-                  }}
-                </Form.Item>
-              </ProForm.Item>
-              
+
               <Row gutter={16}>
-                <Col xs={24} sm={12}>
+                <Col xs={24} md={8}>
                   <ProFormText
                     name="phone"
                     label={t('pages.personal.profile.phone')}
@@ -1390,7 +1446,7 @@ const UserProfilePage: React.FC = () => {
                     ]}
                   />
                 </Col>
-                <Col xs={24} sm={12}>
+                <Col xs={24} md={8}>
                   <ProFormText
                     name="email"
                     label={t('pages.personal.profile.email')}
@@ -1427,9 +1483,8 @@ const UserProfilePage: React.FC = () => {
                 }}
               />
               
-              <Divider titlePlacement="left">{t('pages.personal.profile.contactInfo')}</Divider>
-
-              <Row gutter={[16, 16]} style={{ marginBottom: 8 }}>
+              <Form.Item label={t('pages.personal.profile.contactInfo')} colon={false}>
+              <Row gutter={[16, 16]} style={{ marginBottom: 0 }}>
                 <Col xs={24} md={12}>
                   <SocialContactCard
                     logo={wechatLogo}
@@ -1462,6 +1517,7 @@ const UserProfilePage: React.FC = () => {
                     </Form.Item>
                   </SocialContactCard>
                 </Col>
+                {showWecomContactCard ? (
                 <Col xs={24} md={12}>
                   <SocialContactCard
                     logo={wecomLogo}
@@ -1473,43 +1529,48 @@ const UserProfilePage: React.FC = () => {
                         ? t('pages.personal.profile.wecomBound', { userid: boundWecomUserid })
                         : t('pages.personal.profile.wecomNotBound')
                     }
-                  >
-                    <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-                      <Space wrap size={8}>
-                        {!boundWecomUserid ? (
+                    titleTrailing={
+                      !boundWecomUserid ? (
+                        <Button
+                          type="primary"
+                          size="small"
+                          loading={wecomBindLoading}
+                          onClick={() => void handleOpenWecomBind()}
+                        >
+                          {t('pages.personal.profile.wecomBindButton')}
+                        </Button>
+                      ) : (
+                        <>
                           <Button
-                            type="primary"
+                            size="small"
                             loading={wecomBindLoading}
                             onClick={() => void handleOpenWecomBind()}
                           >
-                            {t('pages.personal.profile.wecomBindButton')}
+                            {t('pages.personal.profile.wecomRebindButton')}
                           </Button>
-                        ) : (
-                          <>
-                            <Button loading={wecomBindLoading} onClick={() => void handleOpenWecomBind()}>
-                              {t('pages.personal.profile.wecomRebindButton')}
+                          <Popconfirm
+                            title={t('pages.personal.profile.wecomUnbindConfirm')}
+                            onConfirm={() => void handleUnbindWecom()}
+                          >
+                            <Button size="small" danger loading={wecomUnbindLoading}>
+                              {t('pages.personal.profile.wecomUnbindButton')}
                             </Button>
-                            <Popconfirm
-                              title={t('pages.personal.profile.wecomUnbindConfirm')}
-                              onConfirm={() => void handleUnbindWecom()}
-                            >
-                              <Button danger loading={wecomUnbindLoading}>
-                                {t('pages.personal.profile.wecomUnbindButton')}
-                              </Button>
-                            </Popconfirm>
-                          </>
-                        )}
-                      </Space>
-                      <Form.Item name="contact_wecom_userid" noStyle>
-                        <Input
-                          placeholder={t('pages.personal.profile.wecomUseridPlaceholder')}
-                          maxLength={64}
-                          allowClear
-                        />
-                      </Form.Item>
-                    </Space>
+                          </Popconfirm>
+                        </>
+                      )
+                    }
+                  >
+                    <Form.Item name="contact_wecom_userid" noStyle>
+                      <Input
+                        placeholder={t('pages.personal.profile.wecomUseridPlaceholder')}
+                        maxLength={64}
+                        allowClear
+                      />
+                    </Form.Item>
                   </SocialContactCard>
                 </Col>
+                ) : null}
+                {showDingtalkContactCard ? (
                 <Col xs={24} md={12}>
                   <SocialContactCard
                     logo={dingtalkLogo}
@@ -1523,46 +1584,48 @@ const UserProfilePage: React.FC = () => {
                           })
                         : t('pages.personal.profile.dingtalkOauthNotBound')
                     }
-                  >
-                    <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-                      <Space wrap size={8}>
-                        {!boundDingtalkId ? (
+                    titleTrailing={
+                      !boundDingtalkId ? (
+                        <Button
+                          type="primary"
+                          size="small"
+                          loading={dingtalkBindLoading}
+                          onClick={() => void handleOpenDingtalkBind()}
+                        >
+                          {t('pages.personal.profile.dingtalkOauthBindButton')}
+                        </Button>
+                      ) : (
+                        <>
                           <Button
-                            type="primary"
+                            size="small"
                             loading={dingtalkBindLoading}
                             onClick={() => void handleOpenDingtalkBind()}
                           >
-                            {t('pages.personal.profile.dingtalkOauthBindButton')}
+                            {t('pages.personal.profile.dingtalkOauthRebindButton')}
                           </Button>
-                        ) : (
-                          <>
-                            <Button
-                              loading={dingtalkBindLoading}
-                              onClick={() => void handleOpenDingtalkBind()}
-                            >
-                              {t('pages.personal.profile.dingtalkOauthRebindButton')}
+                          <Popconfirm
+                            title={t('pages.personal.profile.dingtalkOauthUnbindConfirm')}
+                            onConfirm={() => void handleUnbindDingtalk()}
+                          >
+                            <Button size="small" danger loading={dingtalkUnbindLoading}>
+                              {t('pages.personal.profile.dingtalkOauthUnbindButton')}
                             </Button>
-                            <Popconfirm
-                              title={t('pages.personal.profile.dingtalkOauthUnbindConfirm')}
-                              onConfirm={() => void handleUnbindDingtalk()}
-                            >
-                              <Button danger loading={dingtalkUnbindLoading}>
-                                {t('pages.personal.profile.dingtalkOauthUnbindButton')}
-                              </Button>
-                            </Popconfirm>
-                          </>
-                        )}
-                      </Space>
-                      <Form.Item name="contact_dingtalk" noStyle>
-                        <Input
-                          placeholder={t('pages.personal.profile.dingtalkPlaceholder')}
-                          maxLength={64}
-                          allowClear
-                        />
-                      </Form.Item>
-                    </Space>
+                          </Popconfirm>
+                        </>
+                      )
+                    }
+                  >
+                    <Form.Item name="contact_dingtalk" noStyle>
+                      <Input
+                        placeholder={t('pages.personal.profile.dingtalkPlaceholder')}
+                        maxLength={64}
+                        allowClear
+                      />
+                    </Form.Item>
                   </SocialContactCard>
                 </Col>
+                ) : null}
+                {showFeishuContactCard ? (
                 <Col xs={24} md={12}>
                   <SocialContactCard
                     logo={feishuLogo}
@@ -1576,46 +1639,48 @@ const UserProfilePage: React.FC = () => {
                           })
                         : t('pages.personal.profile.feishuOauthNotBound')
                     }
-                  >
-                    <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-                      <Space wrap size={8}>
-                        {!boundFeishuId ? (
+                    titleTrailing={
+                      !boundFeishuId ? (
+                        <Button
+                          type="primary"
+                          size="small"
+                          loading={feishuBindLoading}
+                          onClick={() => void handleOpenFeishuBind()}
+                        >
+                          {t('pages.personal.profile.feishuOauthBindButton')}
+                        </Button>
+                      ) : (
+                        <>
                           <Button
-                            type="primary"
+                            size="small"
                             loading={feishuBindLoading}
                             onClick={() => void handleOpenFeishuBind()}
                           >
-                            {t('pages.personal.profile.feishuOauthBindButton')}
+                            {t('pages.personal.profile.feishuOauthRebindButton')}
                           </Button>
-                        ) : (
-                          <>
-                            <Button
-                              loading={feishuBindLoading}
-                              onClick={() => void handleOpenFeishuBind()}
-                            >
-                              {t('pages.personal.profile.feishuOauthRebindButton')}
+                          <Popconfirm
+                            title={t('pages.personal.profile.feishuOauthUnbindConfirm')}
+                            onConfirm={() => void handleUnbindFeishu()}
+                          >
+                            <Button size="small" danger loading={feishuUnbindLoading}>
+                              {t('pages.personal.profile.feishuOauthUnbindButton')}
                             </Button>
-                            <Popconfirm
-                              title={t('pages.personal.profile.feishuOauthUnbindConfirm')}
-                              onConfirm={() => void handleUnbindFeishu()}
-                            >
-                              <Button danger loading={feishuUnbindLoading}>
-                                {t('pages.personal.profile.feishuOauthUnbindButton')}
-                              </Button>
-                            </Popconfirm>
-                          </>
-                        )}
-                      </Space>
-                      <Form.Item name="contact_feishu" noStyle>
-                        <Input
-                          placeholder={t('pages.personal.profile.feishuPlaceholder')}
-                          maxLength={64}
-                          allowClear
-                        />
-                      </Form.Item>
-                    </Space>
+                          </Popconfirm>
+                        </>
+                      )
+                    }
+                  >
+                    <Form.Item name="contact_feishu" noStyle>
+                      <Input
+                        placeholder={t('pages.personal.profile.feishuPlaceholder')}
+                        maxLength={64}
+                        allowClear
+                      />
+                    </Form.Item>
                   </SocialContactCard>
                 </Col>
+                ) : null}
+                {showGiteeContactCard ? (
                 <Col xs={24} md={12}>
                   <SocialContactCard
                     logo={giteeLogo}
@@ -1629,11 +1694,11 @@ const UserProfilePage: React.FC = () => {
                           })
                         : t('pages.personal.profile.giteeOauthNotBound')
                     }
-                  >
-                    <Space wrap size={8}>
-                      {!boundGiteeId ? (
+                    titleTrailing={
+                      !boundGiteeId ? (
                         <Button
                           type="primary"
+                          size="small"
                           loading={giteeBindLoading}
                           onClick={() => void handleOpenGiteeBind()}
                         >
@@ -1642,6 +1707,7 @@ const UserProfilePage: React.FC = () => {
                       ) : (
                         <>
                           <Button
+                            size="small"
                             loading={giteeBindLoading}
                             onClick={() => void handleOpenGiteeBind()}
                           >
@@ -1651,16 +1717,18 @@ const UserProfilePage: React.FC = () => {
                             title={t('pages.personal.profile.giteeOauthUnbindConfirm')}
                             onConfirm={() => void handleUnbindGitee()}
                           >
-                            <Button danger loading={giteeUnbindLoading}>
+                            <Button size="small" danger loading={giteeUnbindLoading}>
                               {t('pages.personal.profile.giteeOauthUnbindButton')}
                             </Button>
                           </Popconfirm>
                         </>
-                      )}
-                    </Space>
-                  </SocialContactCard>
+                      )
+                    }
+                  />
                 </Col>
+                ) : null}
               </Row>
+              </Form.Item>
                     </ProForm>
                   ),
                 },
@@ -1669,6 +1737,7 @@ const UserProfilePage: React.FC = () => {
                   label: t('pages.personal.profile.securitySettings'),
                   children: (
                     <ProForm
+                      className="personal-profile-form"
                       formRef={passwordFormRef}
                       onFinish={handlePasswordChange}
                       submitter={{

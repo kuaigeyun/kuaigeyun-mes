@@ -19,6 +19,8 @@ export interface AuditBindingItem {
   process_name?: string | null;
   process_code?: string | null;
   process_matched?: boolean;
+  /** 进行中审批实例数；>0 时不可改开关/流程 */
+  pending_instance_count?: number;
 }
 
 export interface AuditProcessOption {

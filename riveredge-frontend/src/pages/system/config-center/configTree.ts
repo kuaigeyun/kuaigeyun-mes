@@ -848,6 +848,14 @@ export const FLOW_CATEGORIES: ConfigCategory[] = createCategories({
       sectionKey: 'procurement.tolerance',
       sectionNameKey: 'pages.system.configCenter.paramSection.procurement_tolerance',
     },
+    {
+      key: 'procurement.auto_confirm_purchase_receipt',
+      nameKey: 'pages.system.configCenter.param.procurement_auto_confirm_purchase_receipt',
+      descriptionKey: 'pages.system.configCenter.param.procurement_auto_confirm_purchase_receipt_desc',
+      source: 'business_config',
+      sourcePath: 'parameters.procurement.auto_confirm_purchase_receipt',
+      type: 'boolean',
+    },
   ],
   production: [
     {
@@ -915,39 +923,31 @@ export const FLOW_CATEGORIES: ConfigCategory[] = createCategories({
   ],
 });
 
-/** 手动建单自动提交：单证开关（与后端 MANUAL_CREATE_LIFECYCLE_DOCS 对齐） */
-type ManualCreateDocCategory =
-  | 'sales'
-  | 'planning'
-  | 'procurement'
-  | 'production'
-  | 'warehouse'
-  | 'finance';
-
-const MANUAL_CREATE_AUTO_SUBMIT_DOCS: Array<{ nodeKey: string; categoryId: ManualCreateDocCategory }> = [
-  { nodeKey: 'sales_order', categoryId: 'sales' },
-  { nodeKey: 'sales_forecast', categoryId: 'sales' },
-  { nodeKey: 'sales_contract', categoryId: 'sales' },
-  { nodeKey: 'quotation', categoryId: 'sales' },
-  { nodeKey: 'shipment_notice', categoryId: 'sales' },
-  { nodeKey: 'sales_delivery', categoryId: 'sales' },
-  { nodeKey: 'sales_return', categoryId: 'sales' },
-  { nodeKey: 'demand', categoryId: 'planning' },
-  { nodeKey: 'purchase_order', categoryId: 'procurement' },
-  { nodeKey: 'purchase_request', categoryId: 'procurement' },
-  { nodeKey: 'payment_application', categoryId: 'procurement' },
-  { nodeKey: 'purchase_inquiry', categoryId: 'procurement' },
-  { nodeKey: 'purchase_return', categoryId: 'procurement' },
-  { nodeKey: 'receipt_notice', categoryId: 'procurement' },
-  { nodeKey: 'purchase_receipt', categoryId: 'procurement' },
-  { nodeKey: 'work_order', categoryId: 'production' },
-  { nodeKey: 'rework_order', categoryId: 'production' },
-  { nodeKey: 'reporting_record', categoryId: 'production' },
-  { nodeKey: 'production_picking', categoryId: 'warehouse' },
-  { nodeKey: 'freight_bill', categoryId: 'warehouse' },
-  { nodeKey: 'other_income', categoryId: 'finance' },
-  { nodeKey: 'other_expense', categoryId: 'finance' },
-  { nodeKey: 'other_expense_application', categoryId: 'finance' },
+/** 手动建单自动提交：单证开关（与后端 MANUAL_CREATE_LIFECYCLE_DOCS 对齐）；展示顺序按模块分组注释，均归通用配置） */
+const MANUAL_CREATE_AUTO_SUBMIT_DOCS: Array<{ nodeKey: string }> = [
+  { nodeKey: 'sales_order' },
+  { nodeKey: 'sales_forecast' },
+  { nodeKey: 'sales_contract' },
+  { nodeKey: 'quotation' },
+  { nodeKey: 'shipment_notice' },
+  { nodeKey: 'sales_delivery' },
+  { nodeKey: 'sales_return' },
+  { nodeKey: 'demand' },
+  { nodeKey: 'purchase_order' },
+  { nodeKey: 'purchase_request' },
+  { nodeKey: 'payment_application' },
+  { nodeKey: 'purchase_inquiry' },
+  { nodeKey: 'purchase_return' },
+  { nodeKey: 'receipt_notice' },
+  { nodeKey: 'purchase_receipt' },
+  { nodeKey: 'work_order' },
+  { nodeKey: 'rework_order' },
+  { nodeKey: 'reporting_record' },
+  { nodeKey: 'production_picking' },
+  { nodeKey: 'freight_bill' },
+  { nodeKey: 'other_income' },
+  { nodeKey: 'other_expense' },
+  { nodeKey: 'other_expense_application' },
 ];
 
 function buildManualCreateDocParam(nodeKey: string): ParamMeta {
@@ -959,17 +959,15 @@ function buildManualCreateDocParam(nodeKey: string): ParamMeta {
     source: 'business_config',
     sourcePath: `parameters.automation.manual_create_doc_${nodeKey}`,
     type: 'boolean',
-    sectionKey: 'automation.manual_create_docs',
-    sectionNameKey: 'pages.system.configCenter.paramSection.automation_manual_create_docs',
-    sectionDescriptionKey: 'pages.system.configCenter.paramSection.automation_manual_create_docs_desc',
+    sectionKey: 'automation.auto_submit',
     groupKey: 'automation.manual_create_docs',
+    groupNameKey: 'pages.system.configCenter.paramSection.automation_manual_create_docs',
+    groupDescriptionKey: 'pages.system.configCenter.paramSection.automation_manual_create_docs_desc',
   };
 }
 
-function manualCreateDocParamsFor(categoryId: ManualCreateDocCategory): ParamMeta[] {
-  return MANUAL_CREATE_AUTO_SUBMIT_DOCS.filter((d) => d.categoryId === categoryId).map((d) =>
-    buildManualCreateDocParam(d.nodeKey),
-  );
+function buildAllManualCreateDocParams(): ParamMeta[] {
+  return MANUAL_CREATE_AUTO_SUBMIT_DOCS.map((d) => buildManualCreateDocParam(d.nodeKey));
 }
 
 /** 4. 业务自动化（配合taskiq进行业务按需的自动完成） */
@@ -994,11 +992,14 @@ export const AUTOMATION_CATEGORIES: ConfigCategory[] = createCategories({
       source: 'business_config',
       sourcePath: 'parameters.automation.manual_create_auto_submit',
       type: 'boolean',
+      sectionKey: 'automation.auto_submit',
+      sectionNameKey: 'pages.system.configCenter.paramSection.automation_auto_submit',
+      sectionDescriptionKey: 'pages.system.configCenter.paramSection.automation_auto_submit_desc',
     },
+    ...buildAllManualCreateDocParams(),
   ],
-  sales: [...manualCreateDocParamsFor('sales')],
+  sales: [],
   planning: [
-    ...manualCreateDocParamsFor('planning'),
     {
       key: 'planning.auto_push_sales_to_computation_on_approve',
       nameKey: 'pages.system.configCenter.param.planning_auto_push_sales_to_computation_on_approve',
@@ -1033,7 +1034,6 @@ export const AUTOMATION_CATEGORIES: ConfigCategory[] = createCategories({
     },
   ],
   procurement: [
-    ...manualCreateDocParamsFor('procurement'),
     {
       key: 'procurement.auto_approve_purchase_order_on_create',
       nameKey: 'pages.system.configCenter.param.procurement_auto_approve_purchase_order_on_create',
@@ -1058,17 +1058,8 @@ export const AUTOMATION_CATEGORIES: ConfigCategory[] = createCategories({
       sourcePath: 'parameters.procurement.auto_notify_warehouse_on_receipt_notice',
       type: 'boolean',
     },
-    {
-      key: 'procurement.auto_confirm_purchase_receipt',
-      nameKey: 'pages.system.configCenter.param.procurement_auto_confirm_purchase_receipt',
-      descriptionKey: 'pages.system.configCenter.param.procurement_auto_confirm_purchase_receipt_desc',
-      source: 'business_config',
-      sourcePath: 'parameters.procurement.auto_confirm_purchase_receipt',
-      type: 'boolean',
-    },
   ],
   production: [
-    ...manualCreateDocParamsFor('production'),
     {
       key: 'work_order.last_operation_auto_inbound_mode',
       nameKey: 'pages.system.configCenter.param.work_order_last_operation_auto_inbound_mode',
@@ -1103,12 +1094,10 @@ export const AUTOMATION_CATEGORIES: ConfigCategory[] = createCategories({
     },
   ],
   warehouse: [
-    ...manualCreateDocParamsFor('warehouse'),
     { key: 'warehouse.auto_outbound', nameKey: 'pages.system.configCenter.param.warehouse_auto_outbound', descriptionKey: 'pages.system.configCenter.param.warehouse_auto_outbound_desc', source: 'business_config', sourcePath: 'parameters.warehouse.auto_outbound', type: 'boolean' },
     { key: 'warehouse.allow_negative_inventory', nameKey: 'pages.system.configCenter.param.warehouse_allow_negative_inventory', descriptionKey: 'pages.system.configCenter.param.warehouse_allow_negative_inventory_desc', source: 'business_config', sourcePath: 'parameters.warehouse.allow_negative_inventory', type: 'boolean' },
   ],
   finance: [
-    ...manualCreateDocParamsFor('finance'),
     {
       key: 'finance.auto_generate_receivable_from_sales_invoice',
       nameKey: 'pages.system.configCenter.param.finance_auto_generate_receivable_from_sales_invoice',

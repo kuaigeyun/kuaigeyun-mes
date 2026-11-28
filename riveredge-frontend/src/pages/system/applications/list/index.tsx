@@ -22,6 +22,7 @@ import {
   PRO_APP_CODES,
   buildProPlaceholders,
   isPlaceholderApplication,
+  isProApplicationCenterHidden,
 } from '../proAppCatalog';
 import {
   ALL_INDUSTRY_APP_CODES,
@@ -1740,7 +1741,6 @@ const ApplicationListPage: React.FC = () => {
               );
             })()}
         </div>
-        <div className="application-center-card__grow" />
         <div className="application-center-card__meta">
           <span>
             {t('common.code')}: {application.code}
@@ -1882,7 +1882,11 @@ const ApplicationListPage: React.FC = () => {
               );
 
               let filteredData = [...(allData || []), ...mergedPlaceholders]
-                .filter((app) => !shouldHideFromApplicationCenter(app.code))
+                .filter(
+                  (app) =>
+                    !shouldHideFromApplicationCenter(app.code) &&
+                    !isProApplicationCenterHidden(app.code),
+                )
                 .map((app) => {
                 const overriddenDescription = APP_DESCRIPTION_OVERRIDES[app.code as string];
                 return overriddenDescription !== undefined
@@ -1996,6 +2000,7 @@ const ApplicationListPage: React.FC = () => {
           helpViewConfig={{ content: <ApplicationHelpView /> }}
           cardViewConfig={{
             renderCard: renderApplicationCard,
+            minCardWidth: 300,
             columns: { xs: 1, sm: 2, md: 3, lg: 4, xl: 4 },
             emptyCard: appCategoryFilter === 'dedicated' ? renderCustomAppsCategoryEmpty() : undefined,
           }}

@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
+    _derive_max_push_quantity,
     build_purchase_receipt_finance_detail_lines,
 )
 
@@ -42,6 +43,7 @@ async def test_receipt_detail_lines_max_push_is_line_gross():
         "apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines.PurchaseReceiptLineFinanceOccupancyService"
     ) as mock_svc_cls:
         mock_svc_cls.return_value._sum_occupied_by_item = AsyncMock(return_value={})
+        mock_svc_cls.return_value._sum_occupied_qty_by_item = AsyncMock(return_value={})
 
         lines = await build_purchase_receipt_finance_detail_lines(1, 1, "invoice")
 
@@ -100,6 +102,25 @@ async def test_receipt_detail_lines_omit_fully_invoiced_line():
         mock_svc_cls.return_value._sum_occupied_by_item = AsyncMock(
             return_value={11: Decimal("11.30")}
         )
+        mock_svc_cls.return_value._sum_occupied_qty_by_item = AsyncMock(return_value={})
         lines = await build_purchase_receipt_finance_detail_lines(1, 1, "invoice")
 
     assert [row["purchase_receipt_item_id"] for row in lines] == [10]
+
+
+def test_derive_max_push_quantity_is_line_qty_minus_invoiced_not_amount_ratio():
+    qty = _derive_max_push_quantity(
+        Decimal("1000"),
+        Decimal("108"),
+        Decimal("10"),
+        invoiced_qty=Decimal("9"),
+    )
+    assert qty == Decimal("1.0000")
+
+    full_remain = _derive_max_push_quantity(
+        Decimal("600"),
+        Decimal("108"),
+        Decimal("10"),
+        invoiced_qty=Decimal("0"),
+    )
+    assert full_remain == Decimal("10.0000")

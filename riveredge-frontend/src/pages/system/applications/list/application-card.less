@@ -2,7 +2,12 @@
 .application-center-card {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  width: 100%;
+  min-width: 300px;
+  max-width: 100%;
+  height: auto;
+  align-self: start;
+  box-sizing: border-box;
   background: var(--ant-color-bg-container);
   transition:
     box-shadow 0.2s ease,
@@ -15,11 +20,8 @@
 
   &__cover {
     flex-shrink: 0;
-  }
-
-  &__grow {
-    flex: 1;
     min-height: 0;
+    overflow: hidden;
   }
 
   &__meta {

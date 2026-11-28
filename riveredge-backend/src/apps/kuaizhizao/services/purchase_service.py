@@ -2662,20 +2662,27 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 receipt_id = int(getattr(row, "purchase_receipt_id", 0) or 0) if row else 0
 
             if auto_confirm and receipt_id and receipt_id > 0:
+                from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
                 from apps.kuaizhizao.services.warehouse_service import PurchaseReceiptService
 
-                receipt_svc = PurchaseReceiptService()
-                await receipt_svc.submit_purchase_receipt(
+                pending = await PurchaseReceipt.get_or_none(
                     tenant_id=tenant_id,
-                    receipt_id=receipt_id,
-                    submitted_by=operator_id,
+                    id=receipt_id,
+                    deleted_at__isnull=True,
                 )
-                await receipt_svc.confirm_receipt(
-                    tenant_id=tenant_id,
-                    receipt_id=receipt_id,
-                    confirmed_by=operator_id,
-                    confirmation_data=None,
-                )
+                if pending and str(pending.status or "").strip() == "待入库":
+                    receipt_svc = PurchaseReceiptService()
+                    await receipt_svc.submit_purchase_receipt(
+                        tenant_id=tenant_id,
+                        receipt_id=receipt_id,
+                        submitted_by=operator_id,
+                    )
+                    await receipt_svc.confirm_receipt(
+                        tenant_id=tenant_id,
+                        receipt_id=receipt_id,
+                        confirmed_by=operator_id,
+                        confirmation_data=None,
+                    )
         except Exception as exc:
             logger.warning(
                 "收货通知自动通知仓库/入库失败 tenant={} notice={}: {}",

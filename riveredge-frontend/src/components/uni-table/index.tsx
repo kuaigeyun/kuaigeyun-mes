@@ -154,6 +154,13 @@ import {
 import { UNI_TABLE_STACKED_IDENTITY_CLASS } from './stackedPrimaryColumn'
 import { LIST_PAGE_TABLE_SCROLL, getViewportHeightExpr } from '../layout-templates/constants'
 import { shouldEnableUniTableBodyScrollY } from './uniTableScrollPolicy'
+import {
+  buildCardViewGridStyle,
+  clampCardViewColumnCountToHost,
+  resolveCardViewColumnCount,
+  resolveCardViewColumnCountFromScreens,
+  resolveCardViewGridHostWidth,
+} from './cardViewGrid'
 import { useUniTableLayoutEffects } from './useUniTableLayoutEffects'
 import { syncFixedColumnStickyOffsets } from './uniTableDomMeasure'
 import {
@@ -3656,6 +3663,40 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
   /** 卡片/帮助等非表格视图：ProTable 隐藏，需单独 bordered 容器包裹工具栏与内容 */
   const showAltViewBorderedShell = !embedded && !isMobile && !isTableLikeView
 
+  const cardViewGridLayout = React.useMemo(() => {
+    if (!cardViewConfig) return null
+    const layout = cardViewConfig.layout ?? 'grid'
+    const minCardWidth = Math.max(200, Number(cardViewConfig.minCardWidth) || 300)
+    const hostWidth = resolveCardViewGridHostWidth(
+      containerLayoutWidth,
+      containerRef.current?.clientWidth ?? 0,
+    )
+    const desiredColumnCount =
+      resolveCardViewColumnCountFromScreens(screens, cardViewConfig.columns) ??
+      resolveCardViewColumnCount(hostWidth, cardViewConfig.columns)
+    const widthForClamp = Math.max(
+      hostWidth,
+      typeof window !== 'undefined' ? Math.max(576, window.innerWidth - 280) : 0,
+    )
+    const columnCount =
+      desiredColumnCount != null
+        ? clampCardViewColumnCountToHost(widthForClamp, minCardWidth, desiredColumnCount)
+        : undefined
+    const gridStyle = buildCardViewGridStyle({ layout, minCardWidth, columnCount })
+    const gridItemStyle: React.CSSProperties =
+      layout === 'waterfall'
+        ? { breakInside: 'avoid' as const, marginBottom: 16 }
+        : {
+            alignSelf: 'start',
+            minHeight: 0,
+            width: '100%',
+            minWidth: minCardWidth,
+            maxWidth: '100%',
+            boxSizing: 'border-box',
+          }
+    return { layout, gridStyle, gridItemStyle, groupByField: cardViewConfig.groupByField }
+  }, [cardViewConfig, containerLayoutWidth, currentViewType, screens])
+
   const effectiveToolbarButtonSize =
     toolBarButtonSize ?? (searchPlacement === 'toolbarLeft' ? 'small' : 'middle')
 
@@ -3780,11 +3821,38 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
 
   const wrapAltViewBody = (body: React.ReactNode) =>
     showAltViewBorderedShell ? (
-      <div className="uni-table-pro-table uni-table-alt-view-shell">
-        <ProCard bordered styles={{ body: { padding: 16 } }}>
+      <div
+        className="uni-table-pro-table uni-table-alt-view-shell"
+        style={
+          fillViewportBody
+            ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+            : undefined
+        }
+      >
+        <ProCard
+          bordered
+          style={fillViewportBody ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : undefined}
+          styles={{
+            body: fillViewportBody
+              ? {
+                  padding: 16,
+                  flex: 1,
+                  minHeight: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  overflow: 'hidden',
+                }
+              : { padding: 16 },
+          }}
+        >
           {altViewToolbarNode}
           {body}
         </ProCard>
+      </div>
+    ) : fillViewportBody ? (
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        {altViewToolbarNode}
+        {body}
       </div>
     ) : (
       <>
@@ -4063,21 +4131,27 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
 
           {/* 卡片视图 */}
           {currentViewType === 'card' && viewTypes.includes('card') && (
-            <div style={{ padding: 0, minHeight: '400px' }}>
+            <div
+              className={fillViewportBody ? 'uni-table-alt-view-scroll' : 'uni-table-card-view-body'}
+              style={{ padding: 0 }}
+            >
               {cardViewConfig?.renderCard ? (
                 tableData.length > 0 ? (
                   (() => {
-                    const layout = cardViewConfig.layout ?? 'grid'
-                    const groupByField = cardViewConfig.groupByField
-                    const minCardWidth = Math.max(200, Number(cardViewConfig.minCardWidth) || 300)
-                    const gridStyle: React.CSSProperties =
-                      layout === 'waterfall'
-                        ? { columns: `${minCardWidth}px auto`, columnGap: 16 }
-                        : {
-                            display: 'grid',
-                            gridTemplateColumns: `repeat(auto-fill, minmax(${minCardWidth}px, 1fr))`,
-                            gap: 16,
-                          }
+                    const layout = cardViewGridLayout?.layout ?? cardViewConfig.layout ?? 'grid'
+                    const groupByField =
+                      cardViewGridLayout?.groupByField ?? cardViewConfig.groupByField
+                    const gridStyle = cardViewGridLayout?.gridStyle ?? {
+                      display: 'grid',
+                      gridTemplateColumns: `repeat(auto-fill, minmax(${Math.max(200, Number(cardViewConfig.minCardWidth) || 300)}px, 1fr))`,
+                      gap: 16,
+                      width: '100%',
+                    }
+                    const gridItemStyle = cardViewGridLayout?.gridItemStyle ?? {
+                      alignSelf: 'start' as const,
+                      minHeight: 0,
+                      width: '100%',
+                    }
                     if (groupByField) {
                       const groups = new Map<string, T[]>()
                       tableData.forEach(item => {
@@ -4094,11 +4168,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
                                 {items.map((item, index) => (
                                   <div
                                     key={index}
-                                    style={
-                                      layout === 'waterfall'
-                                        ? { breakInside: 'avoid' as const, marginBottom: 16 }
-                                        : { height: '100%', minHeight: 0 }
-                                    }
+                                    style={gridItemStyle}
                                   >
                                     {cardViewConfig!.renderCard!(item, index)}
                                   </div>
@@ -4148,11 +4218,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
                           return cardSlots.map((slot) => (
                             <div
                               key={slot.key}
-                              style={
-                                layout === 'waterfall'
-                                  ? { breakInside: 'avoid' as const, marginBottom: 16 }
-                                  : { height: '100%', minHeight: 0 }
-                              }
+                              style={gridItemStyle}
                             >
                               {slot.kind === 'stack'
                                 ? stackGroups[slot.groupIndex].renderStack(

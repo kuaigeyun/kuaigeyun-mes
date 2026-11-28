@@ -39,6 +39,24 @@ export function readSiderMenuItemBorderRadius(
   return br >= capsuleRadius ? capsuleRadius : br;
 }
 
+/** 浮层面板圆角下限（开始菜单托盘、在线聊天/IM 外壳等） */
+export const SHELL_PANEL_BORDER_RADIUS_MIN = 4;
+
+/**
+ * 开始菜单托盘 / IM·AI 对话外壳圆角：与 BasicLayout 开始菜单一致，
+ * max(4px, borderRadiusLG ?? borderRadius ?? fallbackLg)
+ */
+export function readShellPanelBorderRadius(
+  borderRadiusLG: unknown,
+  borderRadius?: unknown,
+  fallbackLg = 8,
+): number {
+  const raw = borderRadiusLG ?? borderRadius ?? fallbackLg;
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  const resolved = Number.isFinite(n) ? n : fallbackLg;
+  return Math.max(SHELL_PANEL_BORDER_RADIUS_MIN, Math.round(resolved));
+}
+
 /** UniTabs 标签圆角下限：系统圆角低于此值时仍保留最小圆角 */
 export const UNI_TABS_BORDER_RADIUS_MIN = 4;
 

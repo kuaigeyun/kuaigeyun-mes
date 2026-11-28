@@ -144,6 +144,15 @@ export async function markImConversationRead(conversationUuid: string): Promise<
   });
 }
 
+export async function markAllImConversationsRead(
+  kind: 'direct' | 'group',
+): Promise<{ updated_count: number }> {
+  return apiRequest('/personal/im/conversations/read-all', {
+    method: 'POST',
+    params: { kind },
+  });
+}
+
 export async function setImConversationPinned(
   conversationUuid: string,
   isPinned: boolean,

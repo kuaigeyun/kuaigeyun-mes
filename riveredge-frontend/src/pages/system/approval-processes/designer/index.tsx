@@ -13,7 +13,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ProForm, ProFormText } from '@ant-design/pro-components';
-import { App, Button, Form, Space, theme, Typography } from 'antd';
+import { Alert, App, Button, Form, Space, theme, Typography } from 'antd';
 import {
   SaveOutlined,
   CloseOutlined,
@@ -290,8 +290,14 @@ const ApprovalProcessDesignerPage: React.FC = () => {
     return { graph, latestMap, livePatch };
   }, [selectedNode, nodeConfigForm, nodeDataMap, nodes, edges, messageApi]);
 
+  const flowEditLocked = Number(processData?.pending_instance_count ?? 0) > 0;
+
   const handleSave = async () => {
     if (!processUuid || !processData) return;
+    if (flowEditLocked) {
+      messageApi.warning(t('pages.system.configCenter.auditBinding.pendingInstancesBlock'));
+      return;
+    }
     try {
       setSaving(true);
       const built = buildPersistGraph();
@@ -313,6 +319,10 @@ const ApprovalProcessDesignerPage: React.FC = () => {
   /** 一次发布：先落当前编辑再 publish，不必先点保存 */
   const handlePublish = async () => {
     if (!processUuid || !processData) return;
+    if (flowEditLocked) {
+      messageApi.warning(t('pages.system.configCenter.auditBinding.pendingInstancesBlock'));
+      return;
+    }
     try {
       setSaving(true);
       const built = buildPersistGraph();
@@ -396,7 +406,7 @@ const ApprovalProcessDesignerPage: React.FC = () => {
         <Button 
           type="primary" 
           icon={<PlusOutlined />} 
-          disabled={!selectedNode || selectedNode.id === 'end'}
+          disabled={flowEditLocked || !selectedNode || selectedNode.id === 'end'}
           onClick={() => selectedNode && addNextNodeFromNode(selectedNode.id, 'approval')}
         >
           {t('pages.approval.designer.addApproval')}
@@ -404,7 +414,7 @@ const ApprovalProcessDesignerPage: React.FC = () => {
         <Button 
           type="primary" 
           icon={<PlusOutlined />} 
-          disabled={!selectedNode || selectedNode.id === 'end'}
+          disabled={flowEditLocked || !selectedNode || selectedNode.id === 'end'}
           onClick={() => selectedNode && addNextNodeFromNode(selectedNode.id, 'cc')}
         >
           {t('pages.approval.designer.addCC')}
@@ -412,7 +422,7 @@ const ApprovalProcessDesignerPage: React.FC = () => {
         <Button 
           type="primary" 
           icon={<PlusOutlined />} 
-          disabled={!selectedNode || selectedNode.id === 'end'}
+          disabled={flowEditLocked || !selectedNode || selectedNode.id === 'end'}
           onClick={() => selectedNode && addNextNodeFromNode(selectedNode.id, 'condition')}
         >
           {t('pages.approval.designer.addCondition')}
@@ -420,7 +430,7 @@ const ApprovalProcessDesignerPage: React.FC = () => {
         <Button 
           type="primary" 
           ghost 
-          disabled={!selectedNode || selectedNode.type !== 'condition'}
+          disabled={flowEditLocked || !selectedNode || selectedNode.type !== 'condition'}
           onClick={() => addBranchFromConditionNode('approval')}
         >
           {t('pages.approval.designer.addBranch')}
@@ -428,7 +438,7 @@ const ApprovalProcessDesignerPage: React.FC = () => {
         <Button 
           danger 
           icon={<DeleteOutlined />} 
-          disabled={!selectedNode || selectedNode.id === 'start' || selectedNode.id === 'end'}
+          disabled={flowEditLocked || !selectedNode || selectedNode.id === 'start' || selectedNode.id === 'end'}
           onClick={() => { 
             if (!selectedNode) return;
             const newDataMap = { ...nodeDataMap };
@@ -443,24 +453,25 @@ const ApprovalProcessDesignerPage: React.FC = () => {
         </Button>
         <Button
           icon={<ReloadOutlined />}
-          disabled={nodes.length === 0}
+          disabled={flowEditLocked || nodes.length === 0}
           onClick={handleOrganizeNodes}
         >
           {t('pages.approval.designer.organizeNodes')}
         </Button>
-        {selectedEdge && (
+        {selectedEdge && !flowEditLocked ? (
           <Space>
             <Button onClick={() => addNodeOnEdge('approval')}>{t('pages.approval.designer.addApproval')}</Button>
             <Button onClick={() => addNodeOnEdge('cc')}>{t('pages.approval.designer.addCC')}</Button>
             <Button onClick={() => addNodeOnEdge('condition')}>{t('pages.approval.designer.addCondition')}</Button>
             <Button danger icon={<DeleteOutlined />} onClick={() => { setEdges(edges.filter(e => e.id !== selectedEdge.id)); setSelectedEdge(null); }}>{t('pages.approval.designer.deleteEdge')}</Button>
           </Space>
-        )}
+        ) : null}
       </Space>
       <Space>
         <Button
           icon={<SaveOutlined />}
           loading={saving}
+          disabled={flowEditLocked}
           onClick={() => void handleSave()}
         >
           {t('pages.approval.designer.saveDraft')}
@@ -472,6 +483,7 @@ const ApprovalProcessDesignerPage: React.FC = () => {
           type="primary"
           icon={<CloudUploadOutlined />}
           loading={saving}
+          disabled={flowEditLocked}
           onClick={() => void handlePublish()}
         >
           {t('pages.approval.designer.publishDraft')}
@@ -577,12 +589,22 @@ const ApprovalProcessDesignerPage: React.FC = () => {
   if (loading) return <CanvasPageTemplate toolbar={null} canvas={<div style={{ height: 600 }} />} functionalTitle={t('pages.approval.designer.title')} />;
 
   return (
-    <CanvasPageTemplate
-      functionalTitle={`${t('pages.approval.designer.title')}: ${processData?.name || ''}`}
-      toolbar={toolbar}
-      canvas={canvas}
-      rightPanel={rightPanel}
-    />
+    <>
+      {flowEditLocked ? (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 8 }}
+          title={t('pages.system.configCenter.auditBinding.pendingInstancesBlock')}
+        />
+      ) : null}
+      <CanvasPageTemplate
+        functionalTitle={`${t('pages.approval.designer.title')}: ${processData?.name || ''}`}
+        toolbar={toolbar}
+        canvas={canvas}
+        rightPanel={flowEditLocked ? undefined : rightPanel}
+      />
+    </>
   );
 };
 

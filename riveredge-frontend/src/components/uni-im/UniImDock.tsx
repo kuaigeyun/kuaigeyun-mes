@@ -57,6 +57,7 @@ import {
   listImConversations,
   listImMembers,
   listImMessages,
+  markAllImConversationsRead,
   markImConversationRead,
   recallImMessage,
   sendImMessage,
@@ -99,6 +100,7 @@ import styles from './uni-im.module.css';
 import { resolveDocumentByCode } from '../../services/documentTrackingResolve';
 import { useOptionalLinkedDocumentDetail } from '../linked-document-detail';
 import { canOpenLinkedDocumentDetail } from '../../apps/kuaizhizao/utils/linkedDocumentDetail';
+import { readShellPanelBorderRadius } from '../../utils/themeBorderRadius';
 
 export type UniImPanelProps = {
   open: boolean;
@@ -252,6 +254,10 @@ export default function UniImPanel({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { token } = theme.useToken();
+  const shellPanelRadius = useMemo(
+    () => readShellPanelBorderRadius(token.borderRadiusLG, token.borderRadius),
+    [token.borderRadiusLG, token.borderRadius],
+  );
   const currentUser = useCurrentUser();
   const tenantId = currentUser?.tenant_id ?? null;
   const documentVisible = useDocumentVisible();
@@ -268,6 +274,7 @@ export default function UniImPanel({
   const [reminderAt, setReminderAt] = React.useState<Dayjs | null>(null);
   const [reminderRemark, setReminderRemark] = React.useState('');
   const [reminderSaving, setReminderSaving] = React.useState(false);
+  const [markAllReadLoading, setMarkAllReadLoading] = React.useState(false);
   const [createGroupOpen, setCreateGroupOpen] = React.useState(false);
   const [groupSettingsOpen, setGroupSettingsOpen] = React.useState(false);
   const [mentionQuery, setMentionQuery] = React.useState<string | null>(null);
@@ -312,6 +319,9 @@ export default function UniImPanel({
     !!currentUser &&
     documentVisible &&
     hasPermission(currentUser, 'system:user-message:read');
+
+  const canUpdateMessages =
+    !!currentUser && hasPermission(currentUser, 'system:user-message:update');
 
   const canReadTasks = !!currentUser && hasPermission(currentUser, 'system:user-task:read');
   const canUpdateTasks =
@@ -1586,6 +1596,8 @@ export default function UniImPanel({
           ? !canReadTasks || taskListItems.length === 0
           : filteredItems.length === 0;
 
+  const centerEmptyInList = !listLoading && listEmpty;
+
   const chatTitle = selectedKuAi
     ? t('ui.aiAssistant.title')
     : isTaskSection
@@ -1611,6 +1623,52 @@ export default function UniImPanel({
     : isNotifySection
       ? t('components.uniIm.selectNotify')
       : t('pages.personal.im.selectConversation');
+
+  const sectionUnreadCount = isTaskSection ? 0 : unreadBySection[activeSection] ?? 0;
+  const showMarkAllRead =
+    canUpdateMessages &&
+    !isTaskSection &&
+    !selectedKuAi &&
+    (activeSection === 'direct' ||
+      activeSection === 'group' ||
+      activeSection === 'approval' ||
+      activeSection === 'system') &&
+    sectionUnreadCount > 0;
+
+  const onMarkAllReadInSection = useCallback(async () => {
+    if (!showMarkAllRead || markAllReadLoading) {
+      return;
+    }
+    setMarkAllReadLoading(true);
+    try {
+      if (activeSection === 'direct' || activeSection === 'group') {
+        await markAllImConversationsRead(activeSection);
+        await queryClient.invalidateQueries({ queryKey: ['imConversations'] });
+      } else if (isNotifySection) {
+        const uuids = sectionNotifyItems
+          .filter((item) => isUnreadMessage(item))
+          .map((item) => item.uuid);
+        if (uuids.length > 0) {
+          await markMessagesRead({ message_uuids: uuids });
+          await queryClient.invalidateQueries({ queryKey: ['userMessageStats'] });
+          await queryClient.invalidateQueries({ queryKey: ['userInboxMessages'] });
+        }
+      }
+      antMessage.success(t('components.uniIm.markAllReadSuccess'));
+    } catch {
+      antMessage.error(t('components.uniIm.markAllReadFailed'));
+    } finally {
+      setMarkAllReadLoading(false);
+    }
+  }, [
+    activeSection,
+    isNotifySection,
+    markAllReadLoading,
+    queryClient,
+    sectionNotifyItems,
+    showMarkAllRead,
+    t,
+  ]);
 
   const showPanel = open && !minimized;
   const showFab = open && minimized;
@@ -1654,6 +1712,7 @@ export default function UniImPanel({
             {
               width: panelWidth,
               ['--uni-im-color-primary' as string]: token.colorPrimary,
+              ['--uni-im-shell-radius' as string]: `${shellPanelRadius}px`,
             } as React.CSSProperties
           }
           role="dialog"
@@ -1776,7 +1835,10 @@ export default function UniImPanel({
                   </Button>
                 ) : null}
               </div>
-              <div className={styles.convList} data-im-section={activeSection}>
+              <div
+                className={`${styles.convList}${centerEmptyInList ? ` ${styles.convListEmpty}` : ''}`}
+                data-im-section={activeSection}
+              >
                 {/* key：切栏强制重挂列表，避免「消息」DOM 残留到「个人」 */}
                 <div key={activeSection} className={styles.convListSection}>
                 {listLoading ? (
@@ -1786,7 +1848,6 @@ export default function UniImPanel({
                     <Empty
                       image={Empty.PRESENTED_IMAGE_SIMPLE}
                       description={emptyListDescription}
-                      style={{ marginTop: 48 }}
                     />
                   ) : (
                     <UniImTaskList
@@ -1808,14 +1869,13 @@ export default function UniImPanel({
                       <Empty
                         image={Empty.PRESENTED_IMAGE_SIMPLE}
                         description={emptyListDescription}
-                        style={{ marginTop: hasKuAiEntry ? 24 : 48 }}
+                        style={hasKuAiEntry ? { marginTop: 24 } : undefined}
                       />
                     ) : !directListHasRows ? (
                       !hasKuAiEntry ? (
                         <Empty
                           image={Empty.PRESENTED_IMAGE_SIMPLE}
                           description={emptyListDescription}
-                          style={{ marginTop: 48 }}
                         />
                       ) : null
                     ) : (
@@ -1829,7 +1889,6 @@ export default function UniImPanel({
                     <Empty
                       image={Empty.PRESENTED_IMAGE_SIMPLE}
                       description={emptyListDescription}
-                      style={{ marginTop: 48 }}
                     />
                   ) : (
                     sectionNotifyItems.map(renderNotifyItem)
@@ -1838,7 +1897,6 @@ export default function UniImPanel({
                   <Empty
                     image={Empty.PRESENTED_IMAGE_SIMPLE}
                     description={emptyListDescription}
-                    style={{ marginTop: 48 }}
                   />
                 ) : (
                   filteredItems.map(renderConversationItem)
@@ -1871,6 +1929,17 @@ export default function UniImPanel({
               <div className={styles.chatHeader}>
                 <span className={styles.chatHeaderTitle}>{chatTitle}</span>
                 <div className={styles.chatHeaderActions}>
+                  {showMarkAllRead ? (
+                    <Button
+                      type="link"
+                      size="small"
+                      className={styles.headerMarkAllReadBtn}
+                      loading={markAllReadLoading}
+                      onClick={() => void onMarkAllReadInSection()}
+                    >
+                      {t('components.uniIm.markAllRead')}
+                    </Button>
+                  ) : null}
                   {selectedConversation?.kind === 'group' ? (
                     <Button
                       type="text"

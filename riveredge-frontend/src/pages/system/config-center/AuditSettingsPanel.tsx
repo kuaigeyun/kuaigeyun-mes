@@ -24,6 +24,9 @@ const { Text, Paragraph } = Typography;
 
 const AUDIT_BINDINGS_QUERY_KEY = ['auditBindings'] as const;
 
+const hasPendingAudit = (item: AuditBindingItem) =>
+  Number(item.pending_instance_count ?? 0) > 0;
+
 interface AuditSettingsPanelProps {
   selectedCatId: string;
   onSelectCat: (id: string) => void;
@@ -97,6 +100,7 @@ const AuditSettingsPanel: React.FC<AuditSettingsPanelProps> = ({ selectedCatId, 
     queryKey: AUDIT_BINDINGS_QUERY_KEY,
     queryFn: getAuditBindings,
     staleTime: 60_000,
+    refetchOnWindowFocus: true,
   });
 
   const updateMutation = useMutation({
@@ -229,7 +233,15 @@ const AuditSettingsPanel: React.FC<AuditSettingsPanelProps> = ({ selectedCatId, 
     );
   };
 
+  const warnPendingBlock = () => {
+    messageApi.warning(t('pages.system.configCenter.auditBinding.pendingInstancesBlock'));
+  };
+
   const handleToggle = (record: AuditBindingItem, checked: boolean) => {
+    if (hasPendingAudit(record)) {
+      warnPendingBlock();
+      return;
+    }
     updateMutation.mutate({
       nodeKey: record.node_key,
       payload: { is_enabled: checked },
@@ -237,6 +249,10 @@ const AuditSettingsPanel: React.FC<AuditSettingsPanelProps> = ({ selectedCatId, 
   };
 
   const handleProcessChange = (record: AuditBindingItem, processUuid: string | null) => {
+    if (hasPendingAudit(record)) {
+      warnPendingBlock();
+      return;
+    }
     updateMutation.mutate({
       nodeKey: record.node_key,
       payload: { process_uuid: processUuid || undefined },
@@ -250,6 +266,10 @@ const AuditSettingsPanel: React.FC<AuditSettingsPanelProps> = ({ selectedCatId, 
   };
 
   const handleDesign = (item: AuditBindingItem) => {
+    if (hasPendingAudit(item)) {
+      warnPendingBlock();
+      return;
+    }
     const uuid = resolveDesignProcessUuid(item);
     if (!uuid) {
       messageApi.warning(t('pages.system.configCenter.auditBinding.selectProcessBeforeDesign'));
@@ -347,6 +367,7 @@ const AuditSettingsPanel: React.FC<AuditSettingsPanelProps> = ({ selectedCatId, 
                     return renderSectionTitle(block.sectionKey);
                   }
                   const item = block.item;
+                  const pendingLocked = hasPendingAudit(item);
                   return (
                     <Card
                       key={item.node_key}
@@ -370,6 +391,7 @@ const AuditSettingsPanel: React.FC<AuditSettingsPanelProps> = ({ selectedCatId, 
                         </div>
                         <Switch
                           checked={item.is_enabled}
+                          disabled={pendingLocked}
                           loading={pendingNodeKey === item.node_key}
                           onChange={(v) => handleToggle(item, v)}
                         />
@@ -387,19 +409,26 @@ const AuditSettingsPanel: React.FC<AuditSettingsPanelProps> = ({ selectedCatId, 
                             style={{ flex: 1, minWidth: 0 }}
                             optionFilterProp="label"
                             value={item.process_uuid ?? undefined}
+                            disabled={pendingLocked}
                             loading={pendingNodeKey === item.node_key}
                             options={buildSelectOptionsForItem(item)}
                             onChange={(v) => handleProcessChange(item, v ?? null)}
                           />
                           <Button
                             size="medium"
-                            disabled={!resolveDesignProcessUuid(item)}
+                            disabled={pendingLocked || !resolveDesignProcessUuid(item)}
                             onClick={() => handleDesign(item)}
                           >
                             {t('pages.system.configCenter.auditBinding.design')}
                           </Button>
                         </Space.Compact>
-                        {!item.is_enabled && item.process_matched ? (
+                        {pendingLocked ? (
+                          <Paragraph
+                            style={{ fontSize: 12, margin: '6px 0 0', color: token.colorWarning }}
+                          >
+                            {t('pages.system.configCenter.auditBinding.pendingInstancesBlock')}
+                          </Paragraph>
+                        ) : !item.is_enabled && item.process_matched ? (
                           <Paragraph
                             type="secondary"
                             style={{ fontSize: 12, margin: '6px 0 0' }}

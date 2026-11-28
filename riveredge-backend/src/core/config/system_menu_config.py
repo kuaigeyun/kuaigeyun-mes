@@ -5,6 +5,9 @@ from __future__ import annotations
 from typing import Any, Dict, List
 
 # 历史落库曾用英文 slug 作分组 name；同步时合并到现行 menu.group.* 行并软删重复分组
+# 根级「系统配置」默认排序，固定在应用根之后
+SYSTEM_CONFIG_ROOT_SORT_ORDER = 999
+
 LEGACY_SYSTEM_GROUP_ALIASES: Dict[str, List[str]] = {
     "menu.group.core-config": ["settings"],
     "menu.group.user-management": ["organization"],
@@ -18,7 +21,7 @@ SYSTEM_MENU_CONFIG: Dict[str, Any] = {
     "path": "/system",
     "permission": "system:entry:read",
     "icon": "systemConfig",
-    "sort_order": 10,
+    "sort_order": SYSTEM_CONFIG_ROOT_SORT_ORDER,
     "children": [
         {
             "title": "menu.group.core-config",

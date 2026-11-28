@@ -44,6 +44,139 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'procurement-auto-confirm-purchase-receipt-flow-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.procurement-auto-confirm-purchase-receipt-flow-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.procurement-auto-confirm-purchase-receipt-flow-r01.description',
+  },
+  {
+    id: 'config-center-auto-submit-common-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.config-center-auto-submit-common-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.config-center-auto-submit-common-r01.description',
+  },
+  {
+    id: 'system-menus-restore-default-sort-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.system-menus-restore-default-sort-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.system-menus-restore-default-sort-r01.description',
+  },
+  {
+    id: 'audit-config-pending-instances-guard-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.audit-config-pending-instances-guard-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.audit-config-pending-instances-guard-r01.description',
+  },
+  {
+    id: 'finance-pull-no-inverse-quantity-r02',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-pull-no-inverse-quantity-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-pull-no-inverse-quantity-r02.description',
+  },
+  {
+    id: 'purchase-detail-invoice-qty-no-amount-inverse-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-detail-invoice-qty-no-amount-inverse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-detail-invoice-qty-no-amount-inverse-r01.description',
+  },
+  {
+    id: 'system-menus-system-config-pinned-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.system-menus-system-config-pinned-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.system-menus-system-config-pinned-r01.description',
+  },
+  {
+    id: 'system-menus-move-sort-apply-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.system-menus-move-sort-apply-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.system-menus-move-sort-apply-r01.description',
+  },
+  {
+    id: 'system-menus-app-root-move-sort-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.system-menus-app-root-move-sort-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.system-menus-app-root-move-sort-r01.description',
+  },
+  {
+    id: 'unitable-export-label-right-column-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-export-label-right-column-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitable-export-label-right-column-r01.description',
+  },
+  {
+    id: 'system-menus-app-menu-move-sort-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.system-menus-app-menu-move-sort-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.system-menus-app-menu-move-sort-r01.description',
+  },
+  {
+    id: 'custom-menu-layout-retired-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.custom-menu-layout-retired-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.custom-menu-layout-retired-r01.description',
+  },
+  {
+    id: 'uni-im-mark-all-read-r01',
+    date: '2026-11-28',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-im-mark-all-read-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.uni-im-mark-all-read-r01.description',
+  },
+  {
+    id: 'uni-im-shell-radius-start-menu-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-im-shell-radius-start-menu-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.uni-im-shell-radius-start-menu-r01.description',
+  },
+  {
+    id: 'application-center-card-width-stable-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.application-center-card-width-stable-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.application-center-card-width-stable-r01.description',
+  },
+  {
+    id: 'application-center-card-height-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.application-center-card-height-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.application-center-card-height-r01.description',
+  },
+  {
+    id: 'pro-kuaiiot-merge-kuaivision-rename-r01',
+    date: '2026-11-28',
+    type: 'major',
+    titleKey: 'pages.dashboard.updateLog.entries.pro-kuaiiot-merge-kuaivision-rename-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.pro-kuaiiot-merge-kuaivision-rename-r01.description',
+  },
+  {
     id: 'sales-order-highlight-overdue-in-settings-r01',
     date: '2026-11-28',
     type: 'improvement',

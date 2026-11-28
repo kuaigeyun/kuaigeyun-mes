@@ -1301,6 +1301,33 @@ class ImService:
         )
 
     @staticmethod
+    async def mark_all_conversations_read(
+        *,
+        tenant_id: int,
+        user_id: int,
+        kind: Optional[str] = None,
+    ) -> int:
+        """将当前用户参与的会话全部标为已读；kind 限 direct / group。"""
+        if kind is not None and kind not in ("direct", "group"):
+            raise ValidationError("kind 须为 direct 或 group")
+        members_q = ImConversationMember.filter(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            deleted_at__isnull=True,
+        )
+        if kind:
+            conv_ids = await ImConversation.filter(
+                tenant_id=tenant_id,
+                kind=kind,
+                deleted_at__isnull=True,
+            ).values_list("id", flat=True)
+            if not conv_ids:
+                return 0
+            members_q = members_q.filter(conversation_id__in=list(conv_ids))
+        now = resolve_business_datetime()
+        return await members_q.update(last_read_at=now)
+
+    @staticmethod
     async def mark_conversation_read(
         *,
         tenant_id: int,

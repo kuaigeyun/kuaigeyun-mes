@@ -109,7 +109,7 @@ async def record_detail_purchase_invoice_occupancy(
         ):
             pri_by_id[int(pri.id)] = pri
 
-    by_receipt: DefaultDict[int, List[Tuple[int, Decimal]]] = defaultdict(list)
+    by_receipt: DefaultDict[int, List[Tuple[int, Decimal, Decimal]]] = defaultdict(list)
     outsource_totals: Dict[int, Decimal] = {}
     for row in rows:
         doc_type = str(row.source_doc_type or "").strip()
@@ -133,7 +133,10 @@ async def record_detail_purchase_invoice_occupancy(
         rid = int(pri.receipt_id or 0)
         if rid <= 0:
             raise ValidationError(f"入库明细 {sid} 未关联入库单")
-        by_receipt[rid].append((sid, incl))
+        inv_qty = _q_qty(row.quantity or 0)
+        if inv_qty <= 0:
+            raise ValidationError(f"入库明细 {sid} 开票数量须大于 0")
+        by_receipt[rid].append((sid, incl, inv_qty))
 
     from apps.kuaizhizao.finance.services.purchase_invoice_pull_service import (
         PurchaseInvoicePullService,
@@ -152,10 +155,14 @@ async def record_detail_purchase_invoice_occupancy(
             receipt_code_by_id[rid] = str(receipt.receipt_code or rid)
 
     for receipt_id, slices in by_receipt.items():
-        total = sum((amt for _, amt in slices), Decimal("0"))
+        total = sum((amt for _, amt, _ in slices), Decimal("0"))
         line_selections = [
-            {"purchase_receipt_item_id": int(sid), "amount": amt}
-            for sid, amt in slices
+            {
+                "purchase_receipt_item_id": int(sid),
+                "amount": amt,
+                "quantity": qty,
+            }
+            for sid, amt, qty in slices
         ]
         await record_purchase_receipt_invoice_occupancy(
             tenant_id,

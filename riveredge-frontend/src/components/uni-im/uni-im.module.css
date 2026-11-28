@@ -73,7 +73,7 @@
   max-height: calc(100vh - 80px);
   /* 透明：让第一栏 backdrop-filter 能采样背后页面 */
   background: transparent;
-  border-radius: 12px;
+  border-radius: var(--uni-im-shell-radius, 8px);
   /*
    * 禁止 overflow:hidden：Chromium 下祖先 overflow≠visible 时，
    * 子元素 backdrop-filter 采不到面板外的页面，磨砂会退化成纯半透明。
@@ -100,7 +100,7 @@
   display: flex;
   min-height: 0;
   background: transparent;
-  border-radius: 12px;
+  border-radius: var(--uni-im-shell-radius, 8px);
   overflow: visible;
 }
 
@@ -113,7 +113,7 @@
   align-items: center;
   padding: 12px 0 10px;
   gap: 4px;
-  border-radius: 12px 0 0 12px;
+  border-radius: var(--uni-im-shell-radius, 8px) 0 0 var(--uni-im-shell-radius, 8px);
   /* 略加深底色，毛玻璃仍可见但字更清晰 */
   background: rgba(22, 24, 30, 0.72);
   backdrop-filter: blur(28px) saturate(160%);
@@ -176,7 +176,7 @@
   min-height: 52px;
   padding: 6px 2px 4px;
   border: none;
-  border-radius: 10px;
+  border-radius: var(--uni-im-shell-radius, 8px);
   background: transparent;
   color: rgba(255, 255, 255, 0.82);
   cursor: pointer;
@@ -417,8 +417,21 @@
   min-height: 0;
 }
 
+/* 无数据时不要撑满 100% 再加 Empty 上边距，否则会多出几像素触发滚动条 */
+.convListEmpty {
+  overflow-y: hidden;
+}
+
+.convListEmpty .convListSection {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
 .convListSection {
-  min-height: 100%;
+  min-height: 0;
 }
 
 .convItem {
@@ -582,7 +595,7 @@
   flex-direction: column;
   min-width: 280px;
   background: #f5f5f5;
-  border-radius: 0 12px 12px 0;
+  border-radius: 0 var(--uni-im-shell-radius, 8px) var(--uni-im-shell-radius, 8px) 0;
   overflow: hidden;
 }
 
@@ -626,6 +639,13 @@
   display: flex;
   align-items: center;
   flex-shrink: 0;
+  gap: 4px;
+}
+
+.headerMarkAllReadBtn {
+  padding: 0 6px;
+  height: 32px;
+  font-size: 13px;
 }
 
 .headerIconBtn {

@@ -67,6 +67,10 @@ class ApprovalProcessResponse(ApprovalProcessBase):
     updated_at: datetime = Field(..., description="更新时间")
     category_uuid: Optional[UUID] = Field(None, description="所属分类 UUID")
     category_name: Optional[str] = Field(None, description="所属分类名称")
+    pending_instance_count: int = Field(
+        0,
+        description="进行中审批实例数；大于 0 时不可修改或发布流程图",
+    )
 
     @field_validator("draft_nodes", mode="before")
     @classmethod

@@ -14,13 +14,19 @@ export const PRO_APP_CODES = [
   'kuaioa',
   'kuaicaiwu',
   'kuaiiot',
-  'kuaivision',
   'kuaireport',
   'kuaiconnect',
   'kuaiai',
 ] as const;
 
 export type ProAppCode = (typeof PRO_APP_CODES)[number];
+
+/** 已并入宿主、不在应用中心单独展示的专业伴生应用 */
+export const PRO_APPLICATION_CENTER_HIDDEN_CODES = ['kuaivision'] as const;
+
+export function isProApplicationCenterHidden(code: string | undefined | null): boolean {
+  return (PRO_APPLICATION_CENTER_HIDDEN_CODES as readonly string[]).includes(String(code || ''));
+}
 
 /** 侧栏 PRO 徽标：专业版应用 + 付费行业包（与 License 适用范围一致） */
 export function isSidebarProAppCode(code: string | null | undefined): boolean {
@@ -37,7 +43,6 @@ export const PRO_APP_SORT_ORDER: Record<ProAppCode, number> = {
   kuaioa: 310,
   kuaicaiwu: 315,
   kuaiiot: 320,
-  kuaivision: 322,
   kuaireport: 325,
   kuaiconnect: 330,
   kuaiai: 350,
@@ -91,15 +96,8 @@ export const PRO_PLACEHOLDER_META: Record<ProAppCode, ProPlaceholderMeta> = {
   kuaiiot: {
     nameKey: 'sys.app.kuaiiot.name',
     descKey: 'sys.app.kuaiiot.desc',
-    nameDefault: '快数采',
-    descDefault: '工业物联网设备数采集成平台',
-    version: 'PRO',
-  },
-  kuaivision: {
-    nameKey: 'sys.app.kuaivision.name',
-    descKey: 'sys.app.kuaivision.desc',
-    nameDefault: '快视觉',
-    descDefault: '工业视觉检测：方案、入站结果、原图留痕与复核',
+    nameDefault: '快物联',
+    descDefault: '工业物联网数采、设备接入与视觉检测一体化平台',
     version: 'PRO',
   },
   kuaiai: {

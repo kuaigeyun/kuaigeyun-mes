@@ -1,5 +1,7 @@
 """IM 会话 API。"""
 
+from typing import Dict
+
 from fastapi import APIRouter, Depends, Query
 
 from core.api.deps.access import require_permission_codes
@@ -187,6 +189,21 @@ async def recall_im_message(
         conversation_uuid=conversation_uuid,
         message_uuid=message_uuid,
     )
+
+
+@router.post("/conversations/read-all", response_model=Dict[str, int])
+async def mark_all_im_conversations_read(
+    kind: str | None = Query(None, pattern="^(direct|group)$"),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _: None = Depends(require_permission_codes("system:user-message:update", check_abac=False)),
+) -> Dict[str, int]:
+    updated_count = await ImService.mark_all_conversations_read(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        kind=kind,
+    )
+    return {"updated_count": updated_count}
 
 
 @router.post("/conversations/{conversation_uuid}/read", status_code=204)

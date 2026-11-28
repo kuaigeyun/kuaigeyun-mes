@@ -118,6 +118,8 @@ export async function getMenuTree(params?: {
   parent_uuid?: string;
   application_uuid?: string;
   is_active?: boolean;
+  /** 排序调整后跳过服务端树缓存 */
+  fresh?: boolean;
 }): Promise<MenuTree[]> {
   return apiRequest<MenuTree[]>('/core/menus/tree', {
     params,

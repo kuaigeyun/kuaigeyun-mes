@@ -4,8 +4,7 @@ import { Input, InputNumber } from 'antd';
 import type { TFunction } from 'i18next';
 import type { PullReceiptFinanceDetailLine } from '../../../utils/pullReceiptFinanceLines';
 import {
-  deriveInvoiceQtyFromLineAmount,
-  deriveLineInclFromInvoiceQty,
+  resolveDefaultInvoiceLineQty,
   sumPullReceiptLineAmounts,
 } from '../../../utils/pullReceiptFinanceLines';
 
@@ -31,14 +30,13 @@ export type BuildSalesDetailPullLineColumnsArgs = {
 function resolveRowInvoiceQty(
   row: PullReceiptFinanceDetailLine,
   id: number,
-  incl: number,
   pullReceiptLineQuantities: Record<number, number>,
 ): number {
   const explicit = pullReceiptLineQuantities[id];
   if (explicit != null && Number(explicit) >= 0) {
     return Number(explicit);
   }
-  return deriveInvoiceQtyFromLineAmount(row, incl);
+  return resolveDefaultInvoiceLineQty(row);
 }
 
 export function buildSalesDetailInvoicePullLineColumns(
@@ -125,8 +123,7 @@ export function buildSalesDetailInvoicePullLineColumns(
         const selected = pullReceiptSelectedIds.includes(id);
         const cap = Number(row.max_push_amount ?? 0);
         const maxQty = Number(row.max_push_quantity ?? row.quantity ?? 0);
-        const incl = Number(pullReceiptLineAmounts[id] ?? 0);
-        const qty = resolveRowInvoiceQty(row, id, incl, pullReceiptLineQuantities);
+        const qty = resolveRowInvoiceQty(row, id, pullReceiptLineQuantities);
         return (
           <InputNumber
             size="small"
@@ -134,17 +131,10 @@ export function buildSalesDetailInvoicePullLineColumns(
             max={maxQty > 0 ? maxQty : undefined}
             precision={4}
             disabled={!selected || cap <= 0}
-            value={selected && incl > 0 ? qty : undefined}
+            value={selected ? qty : undefined}
             onChange={(val) => {
               const nextQty = Number(val ?? 0);
-              const nextIncl = deriveLineInclFromInvoiceQty(row, nextQty);
               setPullReceiptLineQuantities((prev) => ({ ...prev, [id]: nextQty }));
-              setPullReceiptLineAmounts((prev) => {
-                const merged = { ...prev, [id]: nextIncl };
-                const sum = sumPullReceiptLineAmounts(pullReceiptSelectedIds, merged);
-                syncPullReceiptSumToInvoiceForm(sum);
-                return merged;
-              });
             }}
             style={{ width: '100%' }}
           />
@@ -175,7 +165,7 @@ export function buildSalesDetailInvoicePullLineColumns(
       render: (_, row) => {
         const id = row.purchase_receipt_item_id;
         const incl = Number(pullReceiptLineAmounts[id] ?? 0);
-        const qty = resolveRowInvoiceQty(row, id, incl, pullReceiptLineQuantities);
+        const qty = resolveRowInvoiceQty(row, id, pullReceiptLineQuantities);
         if (!(qty > 0) || !(incl > 0)) return '—';
         return formatMoney(incl / qty);
       },
@@ -198,14 +188,12 @@ export function buildSalesDetailInvoicePullLineColumns(
             value={pullReceiptLineAmounts[id]}
             onChange={(val) => {
               const next = Number(val ?? 0);
-              const nextQty = deriveInvoiceQtyFromLineAmount(row, next);
               setPullReceiptLineAmounts((prev) => {
                 const merged = { ...prev, [id]: next };
                 const sum = sumPullReceiptLineAmounts(pullReceiptSelectedIds, merged);
                 syncPullReceiptSumToInvoiceForm(sum);
                 return merged;
               });
-              setPullReceiptLineQuantities((prev) => ({ ...prev, [id]: nextQty }));
             }}
             style={{ width: '100%' }}
           />

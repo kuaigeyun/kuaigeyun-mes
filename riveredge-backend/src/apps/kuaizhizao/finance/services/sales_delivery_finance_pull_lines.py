@@ -16,6 +16,7 @@ from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import
 )
 from apps.kuaizhizao.finance.services.sales_delivery_line_finance_occupancy_service import (
     sum_invoice_occupied_by_delivery_item,
+    sum_invoice_occupied_qty_by_delivery_item,
 )
 
 _RECEIVABLE_DELIVERY_SOURCE_TYPES = frozenset(
@@ -60,6 +61,9 @@ async def build_sales_delivery_finance_detail_lines(
         return []
 
     occupied = await sum_invoice_occupied_by_delivery_item(tenant_id, int(delivery_id))
+    occupied_qty = await sum_invoice_occupied_qty_by_delivery_item(
+        tenant_id, int(delivery_id)
+    )
     lines: List[Dict[str, Any]] = []
     for idx, item in enumerate(items, start=1):
         item_id = int(item.id)
@@ -85,7 +89,12 @@ async def build_sales_delivery_finance_detail_lines(
             stored_unit_price_excl=stored_unit if stored_unit > 0 else None,
             tax_amount=line_gross - line_excl,
         )
-        max_push_qty = _derive_max_push_quantity(line_gross, max_push, line_qty)
+        max_push_qty = _derive_max_push_quantity(
+            line_gross,
+            max_push,
+            line_qty,
+            invoiced_qty=occupied_qty.get(item_id),
+        )
 
         unit_incl = float(_q_money(line_gross / line_qty)) if line_qty > 0 else float(line_gross)
 
@@ -426,6 +435,39 @@ async def batch_sales_delivery_invoice_occupied_amount_by_item(
     return out
 
 
+async def batch_sales_delivery_invoice_occupied_qty_by_item(
+    tenant_id: int,
+    delivery_ids: Sequence[int],
+) -> Dict[int, Dict[int, Decimal]]:
+    """批量：出库单 × 明细行 开票占用数量。"""
+    from tortoise.functions import Sum
+
+    from apps.kuaizhizao.finance.models.sales_delivery_line_finance_occupancy import (
+        SalesDeliveryLineFinanceOccupancy,
+    )
+
+    ids = [int(x) for x in delivery_ids if int(x) > 0]
+    if not ids:
+        return {}
+    rows = (
+        await SalesDeliveryLineFinanceOccupancy.filter(
+            tenant_id=tenant_id,
+            sales_delivery_id__in=ids,
+            occupancy_kind="invoice",
+            deleted_at__isnull=True,
+        )
+        .annotate(total=Sum("quantity"))
+        .group_by("sales_delivery_id", "sales_delivery_item_id")
+        .values("sales_delivery_id", "sales_delivery_item_id", "total")
+    )
+    out: Dict[int, Dict[int, Decimal]] = {did: {} for did in ids}
+    for row in rows:
+        did = int(row["sales_delivery_id"])
+        iid = int(row["sales_delivery_item_id"])
+        out.setdefault(did, {})[iid] = _q_qty(row["total"])
+    return out
+
+
 async def list_sales_delivery_invoice_pull_line_candidates(
     tenant_id: int,
     *,
@@ -478,6 +520,9 @@ async def list_sales_delivery_invoice_pull_line_candidates(
     occupied_by_delivery = await batch_sales_delivery_invoice_occupied_amount_by_item(
         tenant_id, delivery_ids
     )
+    occupied_qty_by_delivery = await batch_sales_delivery_invoice_occupied_qty_by_item(
+        tenant_id, delivery_ids
+    )
 
     flat: List[Dict[str, Any]] = []
     for delivery in deliveries:
@@ -490,6 +535,7 @@ async def list_sales_delivery_invoice_pull_line_candidates(
             getattr(delivery, "delivery_time", "") or getattr(delivery, "created_at", "") or ""
         )
         occupied_by_item = occupied_by_delivery.get(did, {})
+        occupied_qty_by_item = occupied_qty_by_delivery.get(did, {})
         for item in items_by_delivery.get(did, []):
             item_id = int(item.id)
             metrics = _sales_delivery_item_invoice_max_push(
@@ -508,7 +554,12 @@ async def list_sales_delivery_invoice_pull_line_candidates(
             ):
                 continue
             max_push = float(max_push_dec)
-            max_push_qty = _derive_max_push_quantity(_gross, max_push_dec, line_qty)
+            max_push_qty = _derive_max_push_quantity(
+                _gross,
+                max_push_dec,
+                line_qty,
+                invoiced_qty=occupied_qty_by_item.get(item_id),
+            )
             occ = float(occupied_by_item.get(item_id, Decimal("0")))
             allowed = ledger_block is None and max_push > 0
             reason = ledger_block if ledger_block else (

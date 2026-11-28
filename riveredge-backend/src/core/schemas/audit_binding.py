@@ -22,6 +22,10 @@ class AuditBindingItemResponse(BaseModel):
     process_name: Optional[str] = None
     process_code: Optional[str] = None
     process_matched: Optional[bool] = None
+    pending_instance_count: int = Field(
+        0,
+        description="进行中审批实例数；大于 0 时不可改开关/流程",
+    )
 
 
 class AuditProcessOptionResponse(BaseModel):

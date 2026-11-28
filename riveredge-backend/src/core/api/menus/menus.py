@@ -110,6 +110,10 @@ async def get_menu_tree(
     parent_uuid: Optional[str] = Query(None, description="父菜单UUID（可选，如果提供则从该菜单开始构建树）"),
     application_uuid: Optional[str] = Query(None, description="应用UUID过滤"),
     is_active: Optional[bool] = Query(None, description="是否启用过滤"),
+    fresh: bool = Query(
+        False,
+        description="为 true 时跳过缓存，排序/结构调整后菜单管理须用此参数拉树",
+    ),
     _auth: object = Depends(require_permission_codes("system:menu:read")),
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
@@ -117,7 +121,7 @@ async def get_menu_tree(
     """
     获取菜单树（菜单管理 / 权限配置用，需 system:menu:read）
     """
-    use_cache = _menu_cache_enabled()
+    use_cache = _menu_cache_enabled() and not fresh
 
     return await MenuService.get_menu_tree(
         tenant_id=tenant_id,
@@ -159,10 +163,9 @@ async def get_custom_menu_layout(
     tenant_id: int = Depends(get_current_tenant),
 ):
     """
-    获取租户级自组菜单布局配置。
+    已下线的自组菜单布局配置（只读兼容）。
 
-    任意登录用户可读（与 navigation-tree 一致），供侧栏/工作台应用租户级菜单映射；
-    写入仍须 system:menu:update。
+    任意登录用户可读；`enabled` 恒为 false，侧栏以 navigation-tree 为准。
     """
     return await MenuService.get_custom_menu_layout(tenant_id=tenant_id)
 
@@ -174,7 +177,7 @@ async def update_custom_menu_layout(
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
-    """更新租户级自组菜单布局配置。"""
+    """更新自组菜单布局（已下线，保存将返回 400）。"""
     try:
         return await MenuService.update_custom_menu_layout(tenant_id=tenant_id, data=data)
     except ValidationError as e:

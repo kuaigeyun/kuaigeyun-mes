@@ -7,6 +7,14 @@ export function pullReceiptSelectedIdsAsRowKeys(ids: number[]): string[] {
   return ids.map((id) => String(id));
 }
 
+import { getCachedNumericPrecisionPlaces } from '../../../hooks/useNumericPrecision';
+
+export function quantizePullLineQuantity(value: number): number {
+  const places = Math.max(0, getCachedNumericPrecisionPlaces('quantity'));
+  const factor = 10 ** places;
+  return Math.round((Number(value) || 0) * factor) / factor;
+}
+
 export type PullReceiptFinanceDetailLine = {
   line_no: number;
   source_doc_code?: string;
@@ -164,51 +172,31 @@ export function resolveSourceUnitPriceIncl(line: PullReceiptFinanceDetailLine): 
   return excl;
 }
 
-export function deriveInvoiceQtyFromLineAmount(
-  line: PullReceiptFinanceDetailLine,
-  incl: number,
-): number {
-  const cap = Number(line.max_push_amount ?? 0);
-  const maxQty = Number(line.max_push_quantity ?? line.quantity ?? 0);
-  if (!(incl > 0)) {
-    return 0;
-  }
-  if (cap > 0.0009 && maxQty > 0) {
-    return Math.round((maxQty * (incl / cap)) * 10000) / 10000;
-  }
-  return maxQty > 0 ? maxQty : Number(line.quantity ?? 0);
-}
-
-export function deriveLineInclFromInvoiceQty(
-  line: PullReceiptFinanceDetailLine,
-  qty: number,
-): number {
-  const cap = Number(line.max_push_amount ?? 0);
-  const maxQty = Number(line.max_push_quantity ?? line.quantity ?? 0);
-  const q = Number(qty) || 0;
-  if (!(q > 0) || !(cap > 0)) {
-    return 0;
-  }
+/** 明细收票默认开票数量：接口给出的可开票件数，不按开票金额反算。 */
+export function resolveDefaultInvoiceLineQty(line: PullReceiptFinanceDetailLine): number {
+  const maxQty = Number(line.max_push_quantity ?? 0);
   if (maxQty > 0) {
-    return Math.round((cap * (q / maxQty)) * 100) / 100;
+    return quantizePullLineQuantity(maxQty);
   }
-  return cap;
+  const sourceQty = Number(line.quantity ?? 0);
+  return sourceQty > 0 ? quantizePullLineQuantity(sourceQty) : 0;
 }
 
 export function syncPullReceiptLineQuantitiesFromAmounts(
   selectedItemIds: number[],
-  amounts: Record<number, number>,
+  _amounts: Record<number, number>,
   detailLines: PullReceiptFinanceDetailLine[],
+  prev?: Record<number, number>,
 ): Record<number, number> {
   const byId = new Map(detailLines.map((row) => [row.purchase_receipt_item_id, row]));
-  const out: Record<number, number> = {};
+  const out: Record<number, number> = { ...(prev ?? {}) };
   for (const id of selectedItemIds) {
+    if (Number(out[id]) > 0) {
+      continue;
+    }
     const line = byId.get(id);
     if (!line) continue;
-    const incl = Number(amounts[id] ?? 0);
-    if (incl > 0) {
-      out[id] = deriveInvoiceQtyFromLineAmount(line, incl);
-    }
+    out[id] = resolveDefaultInvoiceLineQty(line);
   }
   return out;
 }
@@ -326,7 +314,7 @@ export function mergePullReceiptLineSelectionState(
         quantities[id] = prevQty;
       } else {
         const line = byId.get(id);
-        quantities[id] = line ? deriveInvoiceQtyFromLineAmount(line, prevAmt) : 0;
+        quantities[id] = line ? resolveDefaultInvoiceLineQty(line) : 0;
       }
       continue;
     }
@@ -335,7 +323,7 @@ export function mergePullReceiptLineSelectionState(
     const cap = Number(line.max_push_amount ?? 0);
     if (cap <= 0) continue;
     amounts[id] = cap;
-    quantities[id] = deriveInvoiceQtyFromLineAmount(line, cap);
+    quantities[id] = resolveDefaultInvoiceLineQty(line);
   }
   return { amounts, quantities };
 }
@@ -363,7 +351,7 @@ export function initPullReceiptLineSelection(lines: PullReceiptFinanceDetailLine
     if (cap > 0) {
       selectedItemIds.push(id);
       amounts[id] = cap;
-      quantities[id] = deriveInvoiceQtyFromLineAmount(row, cap);
+      quantities[id] = resolveDefaultInvoiceLineQty(row);
     }
   }
   return { selectedItemIds, amounts, quantities };

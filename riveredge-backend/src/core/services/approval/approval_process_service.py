@@ -480,19 +480,19 @@ class ApprovalProcessService:
             if canonical_name:
                 update_data["name"] = canonical_name
         if "nodes" in update_data and update_data["nodes"] is not None:
+            from core.services.approval.audit_config_pending_guard import (
+                AUDIT_CONFIG_PENDING_BLOCK_MESSAGE,
+                count_pending_for_process_id,
+            )
+
             normalized = normalize_and_validate_flow(update_data["nodes"])
-            pending_count = await ApprovalInstance.filter(
-                tenant_id=tenant_id,
-                process_id=approval_process.id,
-                status="pending",
-                deleted_at__isnull=True,
-            ).count()
+            pending_count = await count_pending_for_process_id(
+                tenant_id, int(approval_process.id)
+            )
             if pending_count > 0:
-                approval_process.draft_nodes = normalized
-                update_data.pop("nodes")
-            else:
-                update_data["nodes"] = normalized
-                approval_process.draft_nodes = None
+                raise ValidationError(AUDIT_CONFIG_PENDING_BLOCK_MESSAGE)
+            update_data["nodes"] = normalized
+            approval_process.draft_nodes = None
         for key, value in update_data.items():
             setattr(approval_process, key, value)
         
@@ -504,7 +504,17 @@ class ApprovalProcessService:
     @staticmethod
     async def publish_approval_process(tenant_id: int, uuid: str) -> ApprovalProcess:
         """发布流程草稿：将有进行中实例时写入 draft_nodes 的变更应用到 nodes，并递增版本。"""
+        from core.services.approval.audit_config_pending_guard import (
+            AUDIT_CONFIG_PENDING_BLOCK_MESSAGE,
+            count_pending_for_process_id,
+        )
+
         approval_process = await ApprovalProcessService.get_approval_process_by_uuid(tenant_id, uuid)
+        pending_count = await count_pending_for_process_id(
+            tenant_id, int(approval_process.id)
+        )
+        if pending_count > 0:
+            raise ValidationError(AUDIT_CONFIG_PENDING_BLOCK_MESSAGE)
         if approval_process.draft_nodes:
             approval_process.nodes = normalize_and_validate_flow(approval_process.draft_nodes)
             approval_process.draft_nodes = None

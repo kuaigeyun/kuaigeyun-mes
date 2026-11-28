@@ -588,6 +588,10 @@ async def get_menu_sync_status(
 
 @router.post("/sync-all-manifests-and-menus", status_code=status.HTTP_200_OK)
 async def sync_all_manifests_and_menus(
+    reset_tenant_menu_sort: bool = Query(
+        False,
+        description="为 true 时清除菜单管理行内排序并回写 manifest 默认序（仅「恢复默认」）",
+    ),
     auth: AuthContext = Depends(get_auth_context),
     tenant_id: int = Depends(get_current_tenant),
 ):
@@ -597,7 +601,10 @@ async def sync_all_manifests_and_menus(
     应用中心「一键同步菜单」专用，避免前端按应用串行请求。
     """
     await _require_application_menu_sync_access(auth, tenant_id)
-    result = await ApplicationService.sync_all_manifests_and_menus(tenant_id)
+    result = await ApplicationService.sync_all_manifests_and_menus(
+        tenant_id,
+        reset_tenant_menu_sort=reset_tenant_menu_sort,
+    )
     return result
 
 

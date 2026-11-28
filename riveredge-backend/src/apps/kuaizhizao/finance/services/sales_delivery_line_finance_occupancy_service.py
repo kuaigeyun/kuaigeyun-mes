@@ -11,6 +11,7 @@ from apps.kuaizhizao.finance.models.sales_delivery_line_finance_occupancy import
 from infra.exceptions.exceptions import ValidationError
 
 _MONEY = Decimal("0.01")
+_QTY = Decimal("0.0001")
 _KIND_INVOICE = "invoice"
 _KIND_RECEIVABLE = "receivable"
 _KIND_RECEIVED = "received"
@@ -18,6 +19,10 @@ _KIND_RECEIVED = "received"
 
 def _q_money(value) -> Decimal:
     return Decimal(str(value or 0)).quantize(_MONEY)
+
+
+def _q_qty(value) -> Decimal:
+    return Decimal(str(value or 0)).quantize(_QTY)
 
 
 async def record_sales_delivery_invoice_occupancy(
@@ -102,3 +107,19 @@ async def sum_invoice_occupied_by_delivery_item(
         "sales_delivery_item_id", "total"
     )
     return {int(r["sales_delivery_item_id"]): _q_money(r["total"]) for r in rows}
+
+
+async def sum_invoice_occupied_qty_by_delivery_item(
+    tenant_id: int, delivery_id: int
+) -> Dict[int, Decimal]:
+    from tortoise.functions import Sum
+
+    rows = await SalesDeliveryLineFinanceOccupancy.filter(
+        tenant_id=tenant_id,
+        sales_delivery_id=delivery_id,
+        occupancy_kind=_KIND_INVOICE,
+        deleted_at__isnull=True,
+    ).annotate(total=Sum("quantity")).group_by("sales_delivery_item_id").values(
+        "sales_delivery_item_id", "total"
+    )
+    return {int(r["sales_delivery_item_id"]): _q_qty(r["total"]) for r in rows}

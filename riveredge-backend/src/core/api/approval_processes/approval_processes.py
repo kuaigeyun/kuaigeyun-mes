@@ -22,6 +22,10 @@ from core.schemas.resource_category import (
     ResourceCategoryListResponse,
 )
 from core.services.approval.approval_process_service import ApprovalProcessService
+from core.services.approval.audit_config_pending_guard import (
+    count_pending_for_process_id,
+    pending_count_by_process_ids,
+)
 from core.services.resource.resource_category_service import ResourceCategoryService
 from core.services.resource.collab_function_category_service import CollabFunctionCategoryService
 from core.models.resource_category import RESOURCE_TYPE_APPROVAL_PROCESS
@@ -52,7 +56,12 @@ def _normalize_json_object(value: Any, field_name: str, process_uuid: Any) -> Di
     return {}
 
 
-def _to_response_model(approval_process: Any) -> ApprovalProcessResponse:
+async def _to_response_model(
+    approval_process: Any,
+    *,
+    tenant_id: int | None = None,
+    pending_instance_count: int | None = None,
+) -> ApprovalProcessResponse:
     canonical_name = ApprovalProcessService._resolve_canonical_name(
         getattr(approval_process, "code", None),
         getattr(approval_process, "name", None),
@@ -77,6 +86,12 @@ def _to_response_model(approval_process: Any) -> ApprovalProcessResponse:
     category_uuid, category_name = read_category_uuid_name(approval_process)
     payload["category_uuid"] = category_uuid
     payload["category_name"] = category_name
+    if pending_instance_count is not None:
+        payload["pending_instance_count"] = int(pending_instance_count)
+    elif tenant_id is not None and getattr(approval_process, "id", None):
+        payload["pending_instance_count"] = await count_pending_for_process_id(
+            tenant_id, int(approval_process.id)
+        )
     return ApprovalProcessResponse.model_validate(payload)
 
 
@@ -106,7 +121,7 @@ async def create_approval_process(
             tenant_id=tenant_id,
             data=data
         )
-        return _to_response_model(approval_process)
+        return await _to_response_model(approval_process, tenant_id=tenant_id)
     except ValidationError as e:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -170,10 +185,20 @@ async def list_approval_processes(
             detail="审批流程列表查询失败，请检查后端日志",
         )
 
+    pending_by_process = await pending_count_by_process_ids(
+        tenant_id, [int(ap.id) for ap in approval_processes if getattr(ap, "id", None)]
+    )
     result: List[ApprovalProcessResponse] = []
     for ap in approval_processes:
         try:
-            result.append(_to_response_model(ap))
+            pid = int(ap.id) if getattr(ap, "id", None) else 0
+            result.append(
+                await _to_response_model(
+                    ap,
+                    tenant_id=tenant_id,
+                    pending_instance_count=int(pending_by_process.get(pid, 0)),
+                )
+            )
         except (PydanticValidationError, Exception) as e:
             logger.exception(
                 "审批流程序列化失败，uuid={} tenant_id={}，已跳过。错误: {}",
@@ -414,7 +439,7 @@ async def get_approval_process(
             tenant_id=tenant_id,
             uuid=uuid
         )
-        return _to_response_model(approval_process)
+        return await _to_response_model(approval_process, tenant_id=tenant_id)
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -451,12 +476,14 @@ async def update_approval_process(
             uuid=uuid,
             data=data
         )
-        return _to_response_model(approval_process)
+        return await _to_response_model(approval_process, tenant_id=tenant_id)
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(e)
         )
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
 
 
 @router.post("/{uuid}/publish", response_model=ApprovalProcessResponse)
@@ -471,7 +498,7 @@ async def publish_approval_process(
             tenant_id=tenant_id,
             uuid=uuid,
         )
-        return _to_response_model(approval_process)
+        return await _to_response_model(approval_process, tenant_id=tenant_id)
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ValidationError as e:

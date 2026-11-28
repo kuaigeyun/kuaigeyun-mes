@@ -2223,11 +2223,16 @@ class ApplicationService:
         return disk_menu
 
     @staticmethod
-    async def sync_all_manifests_and_menus(tenant_id: int) -> Dict[str, Any]:
+    async def sync_all_manifests_and_menus(
+        tenant_id: int,
+        *,
+        reset_tenant_menu_sort: bool = False,
+    ) -> Dict[str, Any]:
         """
         批量从 manifest.json 刷新已安装应用清单，再一次性写入 core_menus。
 
         供应用中心「一键同步菜单」使用，避免前端按应用串行 HTTP + 重复菜单/权限同步。
+        reset_tenant_menu_sort：菜单管理「恢复默认」为 true，清除租户行内排序并回写 manifest 序。
         """
         from core.services.system.menu_service import MenuService
 
@@ -2268,6 +2273,18 @@ class ApplicationService:
                     continue
                 try:
                     update_data = ApplicationService._build_manifest_sync_update(app, manifest)
+                    if reset_tenant_menu_sort:
+                        manifest_sort = resolve_application_sort_order(
+                            app.get("code"),
+                            manifest.get("sort_order", app.get("sort_order", 0)),
+                        )
+                        update_data = ApplicationUpdate(
+                            name=update_data.name,
+                            menu_config=update_data.menu_config,
+                            version=update_data.version,
+                            sort_order=manifest_sort,
+                            is_custom_sort=False,
+                        )
                     fields = update_data.model_dump(exclude_unset=True)
                     if fields:
                         set_clauses = []
@@ -2300,6 +2317,9 @@ class ApplicationService:
             tenant_id,
             skip_permission_sync=False,
         )
+        sort_reset_count = 0
+        if reset_tenant_menu_sort:
+            sort_reset_count = await MenuService.reset_tenant_menu_sort_to_manifest(tenant_id)
         manifest_total = manifest_synced + len(manifest_errors)
 
         return {
@@ -2309,6 +2329,7 @@ class ApplicationService:
             "manifest_errors": manifest_errors,
             "skipped_not_deployed": skipped_not_deployed,
             "menu_count": menu_count,
+            "sort_reset_count": sort_reset_count,
             "message": (
                 f"已同步 {manifest_synced}/{manifest_total} 个本节点已部署应用清单，"
                 f"写入 {menu_count} 条菜单"

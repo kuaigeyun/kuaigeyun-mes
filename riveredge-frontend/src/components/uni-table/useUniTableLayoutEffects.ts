@@ -348,7 +348,15 @@ export function useUniTableLayoutEffects(p: UseUniTableLayoutEffectsParams): voi
 
     const syncContainerLayout = () => {
       // 列宽预算只读滚动口。该宽度已不含纵向滚动条，布局计划用 layoutWidthIsScrollHost。
-      const width = readStableTableBudgetWidth(root)
+      let width = readStableTableBudgetWidth(root)
+      if (width <= 0) {
+        const altScroll = root.querySelector('.uni-table-alt-view-scroll') as HTMLElement | null
+        const altBody = root.querySelector(
+          '.uni-table-alt-view-shell > .ant-pro-card > .ant-pro-card-body',
+        ) as HTMLElement | null
+        const fallback = altScroll?.clientWidth ?? altBody?.clientWidth ?? root.clientWidth
+        if (fallback > 0) width = Math.round(fallback)
+      }
       if (width > 0) {
         setContainerLayoutWidth((prev) => (prev === width ? prev : width))
       }
@@ -392,26 +400,33 @@ export function useUniTableLayoutEffects(p: UseUniTableLayoutEffectsParams): voi
       const optionsWidth = measureOccupiedWidth(settings)
       const toolbarWidth = toolbar.clientWidth
       const chromeWidth = optionsWidth + TOOLBAR_CLUSTER_GAP * 2
-      const totalLabeledNeed = leftNeed + labeledNeed + chromeWidth
+      const rightHost = toolbar.querySelector(
+        '.ant-pro-table-list-toolbar-right',
+      ) as HTMLElement | null
+      const rightColumnWidth = rightHost
+        ? rightHost.clientWidth
+        : Math.max(0, toolbarWidth - leftNeed - TOOLBAR_CLUSTER_GAP)
+      /** 打印/导入/导出/同步与表格设定同在右簇：只按右列剩余宽度判定 icon-only */
+      const rightLabeledBudget = Math.max(0, rightColumnWidth - optionsWidth - TOOLBAR_CLUSTER_GAP)
 
       const prevIconOnly = dataActionIconOnlyRef.current
       const nextIconOnly =
         labeledNeed > 0 &&
+        rightLabeledBudget > 0 &&
         (prevIconOnly
-          ? totalLabeledNeed > toolbarWidth - ICON_ONLY_EXIT_SLACK
-          : totalLabeledNeed > toolbarWidth + ICON_ONLY_ENTER_SLACK)
+          ? labeledNeed > rightLabeledBudget - ICON_ONLY_EXIT_SLACK
+          : labeledNeed > rightLabeledBudget + ICON_ONLY_ENTER_SLACK)
 
       setDataActionIconOnly((prev) => (prev === nextIconOnly ? prev : nextIconOnly))
 
-      const totalIconNeed =
-        leftNeed + Math.max(iconOnlyNeed, DATA_ACTION_RIGHT_FLOOR) + chromeWidth
+      const totalIconNeed = Math.max(iconOnlyNeed, DATA_ACTION_RIGHT_FLOOR) + optionsWidth + TOOLBAR_CLUSTER_GAP
 
       // 仅极端窄屏才收成单钮「更多」；常规只做到 icon-only，避免有空间仍折叠且菜单文案丢失
       const nextMenuOnly =
-        toolbarWidth > 0 &&
+        rightColumnWidth > 0 &&
         toolbarWidth < 520 &&
         nextIconOnly &&
-        totalIconNeed > toolbarWidth
+        totalIconNeed > rightColumnWidth
       setDataActionMenuOnly((prev) => (prev === nextMenuOnly ? prev : nextMenuOnly))
 
       const rightReserve = Math.max(

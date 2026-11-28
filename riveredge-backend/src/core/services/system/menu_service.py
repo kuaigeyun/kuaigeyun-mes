@@ -14,7 +14,11 @@ import re
 
 from core.models.menu import Menu
 from core.models.permission import Permission
-from core.config.system_menu_config import LEGACY_SYSTEM_GROUP_ALIASES, SYSTEM_MENU_CONFIG
+from core.config.system_menu_config import (
+    LEGACY_SYSTEM_GROUP_ALIASES,
+    SYSTEM_CONFIG_ROOT_SORT_ORDER,
+    SYSTEM_MENU_CONFIG,
+)
 from core.utils.timezone_utils import now_utc
 from core.schemas.menu import (
     MenuCreate,
@@ -33,6 +37,7 @@ from core.config.menu_takeover import (
     META_DISPLAY_NAME,
     META_TENANT_DISABLED,
     META_TENANT_PARENT_OVERRIDE,
+    META_TENANT_SORT_OVERRIDE,
     merge_menu_meta_for_sync,
 )
 from core.config.menu_sync_is_active_policy import resolve_sync_is_active_for_existing_row
@@ -62,6 +67,8 @@ class ManifestMenuSortIndex(TypedDict):
 # 保证 manifest 仍是菜单顺序/结构的唯一真源，而无需每请求重读磁盘并重排。
 _MANIFEST_FINGERPRINT_CACHE: Optional[str] = None
 _CUSTOM_MENU_LAYOUT_KEY = "custom_menu_layout"
+# 产品下线：侧栏不再应用自组映射；管理端不可再保存（manifest 同步 + 菜单管理为准）
+_CUSTOM_MENU_LAYOUT_RETIRED = True
 # 侧栏/工作台导航树缓存段（仅作缓存键，不在读树时写库）。
 NAV_TREE_CACHE_SUFFIX = "nav_v2"
 
@@ -78,6 +85,51 @@ class MenuService:
     @staticmethod
     def _is_app_root_menu_path(path: Optional[str]) -> bool:
         return MenuService._parse_app_root_code(path) is not None
+
+    @staticmethod
+    def _is_system_config_root_menu(*, path: Optional[str], application_uuid: Any) -> bool:
+        """平台系统配置根入口（/system），固定在所有应用根之后。"""
+        if application_uuid:
+            return False
+        normalized = str(path or "").strip().rstrip("/")
+        return normalized == "/system"
+
+    @staticmethod
+    def _pin_system_config_root_menus_last(nodes: List[MenuTreeResponse]) -> None:
+        """根级系统配置入口始终排在同级末尾（侧栏与菜单管理一致）。"""
+        if not nodes:
+            return
+        pinned: List[MenuTreeResponse] = []
+        rest: List[MenuTreeResponse] = []
+        for node in nodes:
+            if MenuService._is_system_config_root_menu(
+                path=node.path, application_uuid=node.application_uuid
+            ):
+                pinned.append(node)
+            else:
+                rest.append(node)
+        if not pinned:
+            return
+        nodes.clear()
+        nodes.extend(rest)
+        for node in pinned:
+            node.sort_order = SYSTEM_CONFIG_ROOT_SORT_ORDER
+        nodes.extend(pinned)
+
+    @staticmethod
+    async def _ensure_system_config_root_sort_order(tenant_id: int) -> None:
+        """库内系统配置根 sort_order 与真源常量对齐（不参与应用根对调）。"""
+        menu = await Menu.filter(
+            tenant_id=tenant_id,
+            path="/system",
+            application_uuid__isnull=True,
+            parent_id__isnull=True,
+            deleted_at__isnull=True,
+        ).first()
+        if not menu or int(menu.sort_order or 0) == SYSTEM_CONFIG_ROOT_SORT_ORDER:
+            return
+        menu.sort_order = SYSTEM_CONFIG_ROOT_SORT_ORDER
+        await menu.save(update_fields=["sort_order"])
 
     @staticmethod
     def _is_synced_i18n_menu_name(name: Optional[str]) -> bool:
@@ -579,6 +631,7 @@ class MenuService:
         if not isinstance(SYSTEM_MENU_CONFIG, dict):
             return 0
         count = await _upsert_node(SYSTEM_MENU_CONFIG, None)
+        await MenuService._ensure_system_config_root_sort_order(tenant_id)
         await MenuService._clear_menu_cache(tenant_id)
         return count
 
@@ -689,6 +742,9 @@ class MenuService:
         item: MenuTreeResponse,
         index: ManifestMenuSortIndex,
     ) -> tuple:
+        if (item.meta or {}).get(META_TENANT_SORT_OVERRIDE):
+            db_order = int(item.sort_order) if item.sort_order is not None else 0
+            return (db_order, str(item.uuid))
         manifest_order = MenuService._try_resolve_manifest_sort_order(
             menu_path=item.path,
             menu_name=item.name,
@@ -737,16 +793,26 @@ class MenuService:
     def _sort_menu_tree_children_inplace(
         nodes: List[MenuTreeResponse],
         app_manifest_sort_indexes: Optional[Dict[str, ManifestMenuSortIndex]] = None,
+        *,
+        prefer_database_sort: bool = False,
     ) -> None:
         """
         递归稳定排序每级 children。
 
         - 应用菜单：manifest 声明项优先；未在 manifest 声明的自定义子菜单用 core_menus.sort_order（排在 manifest 项之后）
         - 系统菜单（无 application_uuid）：只认 core_menus.sort_order
+        - prefer_database_sort：菜单管理树（overlay_manifest_sort=false）整树按库内 sort_order
         """
         from loguru import logger
 
         indexes = app_manifest_sort_indexes or {}
+
+        def _db_child_sort_key(item: MenuTreeResponse) -> tuple:
+            return (
+                int(item.sort_order) if item.sort_order is not None else 0,
+                item.created_at.timestamp() if item.created_at is not None else 0.0,
+                str(item.uuid),
+            )
 
         for node in nodes:
             ch = node.children
@@ -760,7 +826,7 @@ class MenuService:
             if not app_uuid and node.application_uuid:
                 app_uuid = str(node.application_uuid)
 
-            if app_uuid:
+            if app_uuid and not prefer_database_sort:
                 manifest_idx = indexes.get(app_uuid)
                 if not manifest_idx:
                     logger.error(
@@ -772,19 +838,21 @@ class MenuService:
                         "请确认 riveredge-backend/src/apps 下 manifest.json 已部署"
                     )
 
-                def _app_menu_sort_key(item: MenuTreeResponse, _idx=manifest_idx) -> tuple:
-                    return MenuService._app_menu_item_sort_key(item, _idx)
+                if any((c.meta or {}).get(META_TENANT_SORT_OVERRIDE) for c in ch):
+                    ch.sort(key=_db_child_sort_key)
+                else:
 
-                ch.sort(key=_app_menu_sort_key)
+                    def _app_menu_sort_key(item: MenuTreeResponse, _idx=manifest_idx) -> tuple:
+                        return MenuService._app_menu_item_sort_key(item, _idx)
+
+                    ch.sort(key=_app_menu_sort_key)
             else:
-                ch.sort(
-                    key=lambda c: (
-                        int(c.sort_order) if c.sort_order is not None else 0,
-                        c.created_at.timestamp() if c.created_at is not None else 0.0,
-                        str(c.uuid),
-                    )
-                )
-            MenuService._sort_menu_tree_children_inplace(ch, app_manifest_sort_indexes)
+                ch.sort(key=_db_child_sort_key)
+            MenuService._sort_menu_tree_children_inplace(
+                ch,
+                app_manifest_sort_indexes,
+                prefer_database_sort=prefer_database_sort,
+            )
 
     @staticmethod
     def _overlay_manifest_sort_order_on_tree(
@@ -994,6 +1062,8 @@ class MenuService:
                 )
             else:
                 payload["show_app_names"] = bool(raw_show)
+        if _CUSTOM_MENU_LAYOUT_RETIRED:
+            payload["enabled"] = False
         validated = CustomMenuLayoutResponse.model_validate(payload)
         return validated
 
@@ -1002,6 +1072,10 @@ class MenuService:
         tenant_id: int,
         data: CustomMenuLayoutUpdate,
     ) -> CustomMenuLayoutResponse:
+        if _CUSTOM_MENU_LAYOUT_RETIRED:
+            raise ValidationError(
+                "自组菜单功能已下线，请使用菜单管理与一键同步维护侧栏导航"
+            )
         layout_enabled = bool(data.enabled)
         # 关闭启用：只认用户显式开关，不校验 menu_ref。
         # 一键同步会重建菜单 UUID，若此时仍强校验引用，关闭保存会失败，表现为「关不掉 / 同步后又打开」。
@@ -1380,7 +1454,7 @@ class MenuService:
         overlay_tag = "o1" if overlay_manifest_sort else "o0"
         cache_key_value = (
             f"p{parent_uuid or 'root'}_a{application_uuid or 'all'}"
-            f"_i{is_active if is_active is not None else 'all'}_v9{suffix}_{overlay_tag}"
+            f"_i{is_active if is_active is not None else 'all'}_v11{suffix}_{overlay_tag}"
         )
         cache_key = MenuService._get_cache_key(tenant_id, "tree", cache_key_value)
 
@@ -1435,6 +1509,13 @@ class MenuService:
         ]
         if cache_key_suffix == NAV_TREE_CACHE_SUFFIX:
             all_menus = MenuService._exclude_taken_over_source_menus(all_menus, visible_apps)
+
+        await MenuService._ensure_system_config_root_sort_order(tenant_id)
+        for m in all_menus:
+            if m.parent_id is None and MenuService._is_system_config_root_menu(
+                path=m.path, application_uuid=m.application_uuid
+            ):
+                m.sort_order = SYSTEM_CONFIG_ROOT_SORT_ORDER
         
         # 构建菜单映射
         menu_map: Dict[int, MenuTreeResponse] = {}
@@ -1490,7 +1571,11 @@ class MenuService:
         manifest_sort_indexes = await MenuService._load_manifest_sort_indexes_for_apps(
             tenant_id, app_uuids
         )
-        MenuService._sort_menu_tree_children_inplace(root_menus, manifest_sort_indexes)
+        MenuService._sort_menu_tree_children_inplace(
+            root_menus,
+            manifest_sort_indexes,
+            prefer_database_sort=not overlay_manifest_sort,
+        )
         if overlay_manifest_sort:
             MenuService._overlay_manifest_sort_order_on_tree(root_menus, manifest_sort_indexes)
 
@@ -1509,16 +1594,16 @@ class MenuService:
 
         if not overlay_manifest_sort:
             apply_app_root_admin_sort(root_menus)
-        
-        # 第三遍：如果根菜单有关联应用，按应用的 sort_order 排序
-        # 按应用的 sort_order 排序根菜单（如果有关联应用）
-        # 没有关联应用的菜单保持原顺序（按菜单的 sort_order）
-        root_menus.sort(key=lambda m: (
-            app_sort_order_map.get(str(m.application_uuid), 999999)
-            if m.application_uuid
-            else 999999,
-            m.sort_order or 0,
-        ))
+            # 菜单管理：根级顺序与 update_menu_order / 应用中心 sort_order 写入一致（勿再用 app 表二次主键排序）
+            root_menus.sort(key=lambda m: (int(m.sort_order or 0), str(m.uuid)))
+        else:
+            root_menus.sort(key=lambda m: (
+                app_sort_order_map.get(str(m.application_uuid), 999999)
+                if m.application_uuid
+                else 999999,
+                m.sort_order or 0,
+            ))
+        MenuService._pin_system_config_root_menus_last(root_menus)
 
         if (
             overlay_manifest_sort
@@ -1868,13 +1953,99 @@ class MenuService:
                 ).first()
                 
                 if menu:
-                    menu.sort_order = sort_order
-                    await menu.save()
+                    if MenuService._is_system_config_root_menu(
+                        path=menu.path, application_uuid=menu.application_uuid
+                    ):
+                        continue
+                    sort_value = int(sort_order)
+                    if (
+                        MenuService._is_app_root_menu_path(menu.path)
+                        and menu.application_uuid
+                    ):
+                        await MenuService._sync_app_root_menu_to_application(
+                            tenant_id,
+                            menu,
+                            {"sort_order": sort_value},
+                        )
+                        menu.sort_order = sort_value
+                        await menu.save(update_fields=["sort_order"])
+                        continue
+                    menu.sort_order = sort_value
+                    update_fields = ["sort_order"]
+                    if menu.application_uuid:
+                        meta = dict(menu.meta or {})
+                        meta[META_TENANT_SORT_OVERRIDE] = True
+                        menu.meta = meta
+                        update_fields.append("meta")
+                    await menu.save(update_fields=update_fields)
         
+        await MenuService._ensure_system_config_root_sort_order(tenant_id)
         # 清除菜单缓存（排序变更会影响菜单列表和菜单树）
         await MenuService._clear_menu_cache(tenant_id)
         
         return True
+
+    @staticmethod
+    async def reset_tenant_menu_sort_to_manifest(tenant_id: int) -> int:
+        """
+        菜单管理「恢复默认」：清除租户手工排序标记，并将 sort_order 对齐 manifest（应用根对齐应用表）。
+        """
+        from core.services.application.application_service import ApplicationService
+
+        apps = await ApplicationService.list_applications(
+            tenant_id=tenant_id,
+            skip=0,
+            limit=500,
+        )
+        app_sort_map = {
+            str(app["uuid"]): int(app.get("sort_order") or 0)
+            for app in apps
+            if app.get("uuid")
+        }
+        app_uuids = set(app_sort_map.keys())
+        manifest_indexes = await MenuService._load_manifest_sort_indexes_for_apps(
+            tenant_id, app_uuids
+        )
+
+        menus = await Menu.filter(tenant_id=tenant_id, deleted_at__isnull=True).all()
+        updated = 0
+        for menu in menus:
+            meta = dict(menu.meta or {})
+            had_sort_override = META_TENANT_SORT_OVERRIDE in meta
+            if had_sort_override:
+                meta.pop(META_TENANT_SORT_OVERRIDE, None)
+
+            new_sort: Optional[int] = None
+            if menu.application_uuid:
+                app_uuid = str(menu.application_uuid)
+                if MenuService._is_app_root_menu_path(menu.path):
+                    if app_uuid in app_sort_map:
+                        new_sort = app_sort_map[app_uuid]
+                else:
+                    index = manifest_indexes.get(app_uuid)
+                    if index:
+                        manifest_order = MenuService._try_resolve_manifest_sort_order(
+                            menu_path=menu.path,
+                            menu_name=menu.name,
+                            index=index,
+                        )
+                        if manifest_order is not None:
+                            new_sort = manifest_order
+
+            update_fields: List[str] = []
+            if had_sort_override:
+                menu.meta = meta or None
+                update_fields.append("meta")
+            if new_sort is not None and int(menu.sort_order or 0) != new_sort:
+                menu.sort_order = new_sort
+                update_fields.append("sort_order")
+            if update_fields:
+                await menu.save(update_fields=update_fields)
+                updated += 1
+
+        await MenuService._ensure_system_config_root_sort_order(tenant_id)
+        await MenuService._clear_menu_cache(tenant_id)
+        return updated
     
     @staticmethod
     async def update_menus_by_permission_code(
@@ -1984,6 +2155,37 @@ class MenuService:
         await MenuTakeoverService.reapply_industry_pack_after_host_menu_sync(tenant_id, peer_code)
 
     @staticmethod
+    @staticmethod
+    async def suppress_application_sidebar_menus(
+        *,
+        tenant_id: int,
+        application_uuid: str,
+    ) -> int:
+        """停用伴生应用写入的整棵侧栏（菜单已挂在宿主应用 manifest 下）。"""
+        from loguru import logger
+
+        rows = await Menu.filter(
+            tenant_id=tenant_id,
+            application_uuid=application_uuid,
+            deleted_at__isnull=True,
+            is_active=True,
+        ).all()
+        if not rows:
+            return 0
+        now = now_utc()
+        for menu in rows:
+            menu.is_active = False
+            menu.updated_at = now
+        await Menu.bulk_update(rows, fields=["is_active", "updated_at"])
+        logger.info(
+            "suppress_application_sidebar_menus tenant={} app_uuid={} count={}",
+            tenant_id,
+            application_uuid,
+            len(rows),
+        )
+        return len(rows)
+
+    @staticmethod
     async def sync_menus_from_application_config(
         tenant_id: int,
         application_uuid: str,
@@ -2017,6 +2219,19 @@ class MenuService:
             int: 同步的菜单数量
         """
         from loguru import logger
+
+        app_for_sidebar = await ApplicationService.get_application_by_uuid_optional(
+            tenant_id, application_uuid
+        )
+        app_code_for_sidebar = str((app_for_sidebar or {}).get("code") or "")
+        from core.services.application.enabled_apps import manifest_suppress_application_sidebar
+
+        if app_code_for_sidebar and manifest_suppress_application_sidebar(app_code_for_sidebar):
+            await MenuService.suppress_application_sidebar_menus(
+                tenant_id=tenant_id,
+                application_uuid=str(application_uuid),
+            )
+            return 0
 
         # 唯一源：本节点后端 manifest；有包则回写库内 menu_config，禁止用过期 jsonb 写侧栏树
         menu_config = await ApplicationService.bind_menu_config_to_disk_manifest(
@@ -2369,6 +2584,15 @@ class MenuService:
                 industry_module_seen = True
                 continue
             if app_code and not ApplicationService.is_manifest_deployed_on_node(app_code):
+                continue
+
+            from core.services.application.enabled_apps import manifest_suppress_application_sidebar
+
+            if app_uuid and manifest_suppress_application_sidebar(app_code):
+                await MenuService.suppress_application_sidebar_menus(
+                    tenant_id=tenant_id,
+                    application_uuid=str(app_uuid),
+                )
                 continue
 
             manifest = manifest_by_code.get(app_code) if app_code else None

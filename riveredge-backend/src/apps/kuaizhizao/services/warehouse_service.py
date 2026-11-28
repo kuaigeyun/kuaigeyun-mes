@@ -13497,6 +13497,9 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         skip_manual_create_auto_submit: bool = False,
     ) -> PurchaseReceiptResponse:
         """创建采购入库单"""
+        auto_confirm_purchase_receipt = await self.business_config_service.auto_confirm_purchase_receipt(
+            tenant_id
+        )
         created_receipt_id: Optional[int] = None
         response: Optional[PurchaseReceiptResponse] = None
         user_info = await self.get_user_info(created_by)
@@ -13919,7 +13922,81 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 purchase_receipt_id=created_receipt_id,
                 created_by=created_by,
             )
+            if auto_confirm_purchase_receipt:
+                receipt_row = await PurchaseReceipt.get_or_none(
+                    tenant_id=tenant_id, id=created_receipt_id, deleted_at__isnull=True
+                )
+                if receipt_row and str(receipt_row.status or "").strip() == "待入库":
+                    try:
+                        await self.submit_purchase_receipt(
+                            tenant_id=tenant_id,
+                            receipt_id=created_receipt_id,
+                            submitted_by=created_by,
+                        )
+                        response = await self.confirm_receipt(
+                            tenant_id=tenant_id,
+                            receipt_id=created_receipt_id,
+                            confirmed_by=created_by,
+                            confirmation_data=None,
+                        )
+                    except Exception:
+                        await self._discard_purchase_receipt_after_failed_auto_confirm(
+                            tenant_id=tenant_id,
+                            receipt_id=created_receipt_id,
+                        )
+                        raise
         return response
+
+    async def _discard_purchase_receipt_after_failed_auto_confirm(
+        self,
+        tenant_id: int,
+        receipt_id: int,
+    ) -> None:
+        """自动入库确认失败后清理刚创建的待入库单（及明细、关联 IQC），避免残留幽灵单据。"""
+        now = resolve_business_datetime()
+        try:
+            async with reuse_or_begin_transaction():
+                receipt = await PurchaseReceipt.get_or_none(
+                    tenant_id=tenant_id,
+                    id=receipt_id,
+                    deleted_at__isnull=True,
+                )
+                if not receipt:
+                    return
+                if str(receipt.status or "").strip() != "待入库":
+                    logger.warning(
+                        "自动入库失败后跳过清理采购入库 %s：当前状态=%s",
+                        receipt_id,
+                        receipt.status,
+                    )
+                    return
+                try:
+                    from apps.kuaizhizao.models.incoming_inspection import IncomingInspection
+
+                    await IncomingInspection.filter(
+                        tenant_id=tenant_id,
+                        purchase_receipt_id=receipt_id,
+                        deleted_at__isnull=True,
+                    ).update(deleted_at=now)
+                except Exception as iqc_exc:
+                    logger.warning(
+                        "自动入库失败后清理来料检验单失败 receipt=%s: %s",
+                        receipt_id,
+                        iqc_exc,
+                    )
+                await PurchaseReceiptItem.filter(
+                    tenant_id=tenant_id,
+                    receipt_id=receipt_id,
+                    deleted_at__isnull=True,
+                ).update(deleted_at=now)
+                receipt.deleted_at = now
+                await receipt.save(update_fields=["deleted_at"])
+        except Exception as exc:
+            logger.warning(
+                "自动入库失败后清理采购入库单异常 receipt=%s: %s",
+                receipt_id,
+                exc,
+            )
 
     async def list_purchase_order_receipt_pull_lines(
         self,

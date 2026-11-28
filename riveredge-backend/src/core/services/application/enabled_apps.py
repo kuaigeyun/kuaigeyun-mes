@@ -59,6 +59,16 @@ def manifest_hides_required_app_menus(app_code: str) -> bool:
     return bool(data and data.get("hide_required_app_menus") is True)
 
 
+def manifest_suppress_application_sidebar(app_code: str) -> bool:
+    """并入宿主的专业伴生应用：不写侧栏根菜单（菜单挂在宿主 manifest 下）。"""
+    from core.config.pro_app_catalog import is_pro_merged_companion_app_code
+
+    if is_pro_merged_companion_app_code(app_code):
+        return True
+    data = read_manifest_data(app_code)
+    return bool(data and data.get("suppress_application_sidebar") is True)
+
+
 def manifest_is_dedicated_app(app_code: str) -> bool:
     """定制应用（整合层）：requires_apps 为宿主 API/表，不阻塞宿主在应用中心单独停用。"""
     data = read_manifest_data(app_code)
@@ -130,7 +140,9 @@ def expand_requires_apps(codes: set[str]) -> set[str]:
 # 不要求伴生在应用中心 is_active；侧栏/已启用列表仍只认库内启用态。
 # 财务管理 API 真源在快制造 apps.kuaizhizao.finance；勿再为财务叠加 kuaicaiwu 伴生。
 # 财务管理 API/ORM 已迁入快制造宿主；轻财务仅承载总账/成本等专业能力。
-RUNTIME_API_COMPANIONS: dict[str, tuple[str, ...]] = {}
+RUNTIME_API_COMPANIONS: dict[str, tuple[str, ...]] = {
+    "kuaiiot": ("kuaivision",),
+}
 
 
 def apply_runtime_api_companions(enabled: set[str]) -> set[str]:

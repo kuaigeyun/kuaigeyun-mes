@@ -12,13 +12,16 @@ import asyncio
 from typing import Any, Dict, List, Optional, Set
 from uuid import UUID
 
-from loguru import logger
-
 from core.config.audit_registry import AuditEntry, all_entries, entry_by_node_key, is_auditable_node_key
 from core.models.approval_process import ApprovalProcess
 from core.models.audit_document_binding import AuditDocumentBinding
-from core.services.approval.approval_instance_service import ApprovalInstanceService
 from core.services.approval.approval_process_service import ApprovalProcessService
+from core.services.approval.audit_config_pending_guard import (
+    AUDIT_CONFIG_PENDING_BLOCK_MESSAGE,
+    count_pending_for_node,
+    pending_count_by_process_ids,
+    collect_process_ids_for_node,
+)
 from core.services.system.installed_feature_scope import (
     approval_process_codes_for_installed_apps,
     get_installed_application_codes,
@@ -28,34 +31,6 @@ from infra.exceptions.exceptions import NotFoundError, ValidationError
 
 class AuditBindingService:
     """审核单据 ↔ 审批流程绑定（运行时唯一真源）"""
-
-    @staticmethod
-    async def _cancel_pending_for_node(
-        tenant_id: int,
-        node_key: str,
-        binding: AuditDocumentBinding,
-    ) -> int:
-        """关闭审核开关时取消该 node 关联流程的存量 pending 实例。"""
-        process_ids: Set[int] = set()
-        if binding.process_id:
-            process_ids.add(int(binding.process_id))
-        by_code = await ApprovalProcess.filter(
-            tenant_id=tenant_id,
-            code=node_key,
-            deleted_at__isnull=True,
-        ).values_list("id", flat=True)
-        for pid in by_code:
-            process_ids.add(int(pid))
-
-        total = 0
-        for process_id in process_ids:
-            total += await ApprovalInstanceService.cancel_pending_for_process(
-                tenant_id,
-                process_id,
-                operator_id=0,
-                node_key=node_key,
-            )
-        return total
 
     @staticmethod
     async def _ensure_binding_row(tenant_id: int, node_key: str) -> AuditDocumentBinding:
@@ -312,6 +287,12 @@ class AuditBindingService:
             ).order_by("name").all(),
         )
         process_by_code = {str(p.code): p for p in process_options}
+        process_id_by_code = {str(p.code): int(p.id) for p in process_options}
+        all_process_ids: Set[int] = set(process_id_by_code.values())
+        for binding in binding_map.values():
+            if binding.process_id:
+                all_process_ids.add(int(binding.process_id))
+        pending_by_process = await pending_count_by_process_ids(tenant_id, all_process_ids)
 
         items: List[Dict[str, Any]] = []
         for entry in all_entries():
@@ -322,6 +303,14 @@ class AuditBindingService:
             # 未启用时 binding.process_id 常为空；仍回填 code=node_key 的内置流程，避免下拉看似「无模板」
             if process is None:
                 process = process_by_code.get(entry.node_key)
+            node_pids = collect_process_ids_for_node(
+                entry.node_key,
+                binding,
+                process_id_by_code=process_id_by_code,
+            )
+            pending_instance_count = sum(
+                int(pending_by_process.get(pid, 0)) for pid in node_pids
+            )
             items.append(
                 {
                     "node_key": entry.node_key,
@@ -337,6 +326,7 @@ class AuditBindingService:
                     "process_name": process.name if process else None,
                     "process_code": process.code if process else None,
                     "process_matched": bool(process and process.code == entry.node_key),
+                    "pending_instance_count": pending_instance_count,
                 }
             )
 
@@ -366,6 +356,11 @@ class AuditBindingService:
 
         installed = await get_installed_application_codes(tenant_id)
         binding = await AuditBindingService._ensure_binding_row(tenant_id, node_key)
+
+        if is_enabled is not None or process_uuid is not None:
+            pending = await count_pending_for_node(tenant_id, node_key, binding)
+            if pending > 0:
+                raise ValidationError(AUDIT_CONFIG_PENDING_BLOCK_MESSAGE)
 
         if process_uuid is not None:
             process = await AuditBindingService._resolve_process(tenant_id, process_uuid)
@@ -409,16 +404,6 @@ class AuditBindingService:
                     process = await ApprovalProcess.get_or_none(id=binding.process_id)
                     if process and process.deleted_at is None:
                         await AuditBindingService._deactivate_process(process)
-                cancelled = await AuditBindingService._cancel_pending_for_node(
-                    tenant_id, node_key, binding
-                )
-                if cancelled:
-                    logger.info(
-                        "审核开关关闭已清理 pending 实例: tenant={} node_key={} count={}",
-                        tenant_id,
-                        node_key,
-                        cancelled,
-                    )
 
         await binding.save()
         await binding.fetch_related("process")

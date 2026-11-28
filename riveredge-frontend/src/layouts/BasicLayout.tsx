@@ -51,7 +51,10 @@ import {
   type MenuDataItemWithLocaleKey,
 } from '../utils/menuTranslation';
 import { resolveCustomPageTitle } from '../utils/customPageTitle';
-import { DEFAULT_THEME_BORDER_RADIUS } from '../utils/themeBorderRadius';
+import {
+  DEFAULT_THEME_BORDER_RADIUS,
+  readShellPanelBorderRadius,
+} from '../utils/themeBorderRadius';
 import { prefetchPlugin } from '../utils/pluginLoader';
 import { prefetchKuaizhizaoRoute, schedulePrefetchKuaizhizaoTopRoutes } from '../apps/kuaizhizao/routePrefetch';
 import { prefetchMasterDataRoute } from '../apps/master-data/routePrefetch';
@@ -1785,7 +1788,7 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
     [token.borderRadius],
   );
   const startMenuPanelRadius = React.useMemo(
-    () => Math.max(4, Number(token.borderRadiusLG ?? token.borderRadius ?? 8)),
+    () => readShellPanelBorderRadius(token.borderRadiusLG, token.borderRadius),
     [token.borderRadiusLG, token.borderRadius],
   );
 

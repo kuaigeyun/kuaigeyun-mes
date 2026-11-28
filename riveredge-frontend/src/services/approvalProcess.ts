@@ -23,6 +23,7 @@ export interface ApprovalProcess {
   category_name?: string | null;
   created_at: string;
   updated_at: string;
+  pending_instance_count?: number;
 }
 
 export interface ApprovalProcessListParams {

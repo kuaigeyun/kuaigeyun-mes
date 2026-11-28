@@ -1,0 +1,35 @@
+/* 菜单管理：行内上移/下移（filled + 主题色；禁用浅灰底，盖住操作列透明底） */
+body .uni-table-container td.uni-table-operation-cell .ant-btn-row-action.ant-btn[data-menu-move-sort-btn] {
+  min-width: 24px;
+  padding-inline: 7px !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--ant-color-primary) !important;
+  background: var(--ant-color-primary-bg, rgba(22, 119, 255, 0.12)) !important;
+
+  &:hover:not(:disabled):not(.ant-btn-disabled) {
+    color: var(--ant-color-primary-hover) !important;
+    background: var(--ant-color-primary-bg-hover, rgba(22, 119, 255, 0.18)) !important;
+  }
+
+  &:active:not(:disabled):not(.ant-btn-disabled) {
+    color: var(--ant-color-primary-active) !important;
+    background: var(--ant-color-primary-border, rgba(22, 119, 255, 0.22)) !important;
+  }
+
+  &:disabled,
+  &.ant-btn-disabled {
+    color: var(--ant-colorTextDisabled, rgba(0, 0, 0, 0.35)) !important;
+    background: var(--ant-colorFillAlter, rgba(0, 0, 0, 0.08)) !important;
+    cursor: not-allowed;
+    opacity: 1 !important;
+  }
+}
+
+html[data-theme='dark'] body .uni-table-container td.uni-table-operation-cell .ant-btn-row-action.ant-btn[data-menu-move-sort-btn] {
+  &:disabled,
+  &.ant-btn-disabled {
+    color: var(--ant-colorTextDisabled) !important;
+    background: var(--ant-colorFillTertiary, rgba(255, 255, 255, 0.12)) !important;
+  }
+}

@@ -39,6 +39,12 @@ async def test_build_slices_rejects_sum_mismatch():
                 1,
                 2,
                 "payable",
-                [{"purchase_receipt_item_id": 10, "amount": Decimal("50")}],
+                [
+                    {
+                        "purchase_receipt_item_id": 10,
+                        "amount": Decimal("50"),
+                        "quantity": Decimal("50"),
+                    }
+                ],
                 header_amount=Decimal("100"),
             )
