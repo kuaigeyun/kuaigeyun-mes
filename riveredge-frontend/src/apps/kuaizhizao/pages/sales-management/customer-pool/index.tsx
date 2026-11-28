@@ -62,6 +62,7 @@ import {
   listSalesOrders,
 } from '../../../services/sales-order';
 import { batchProcess, downloadFile } from '../../../../../utils';
+import { NEW_SHORTCUT_HINT } from '../../../../../utils/globalNewShortcut';
 import { resolveDictionaryDisplayLabel } from '../../../../../utils/loadImportDictionaryValues';
 import { useImportDictionaryOptions } from '../../../../../hooks/useImportDictionaryOptions';
 
@@ -82,6 +83,7 @@ import {
 } from '../../../utils/customerPoolListCore';
 
 const CUSTOMER_POOL_HOST_RESOURCE = 'kuaizhizao:customer-pool';
+const MASTER_DATA_CUSTOMER_RESOURCE = 'master-data:supply-chain:customer';
 
 const CustomerPoolPage: React.FC = () => {
   const { t } = useTranslation();
@@ -106,8 +108,11 @@ const CustomerPoolPage: React.FC = () => {
   useEffect(() => {
     if (!canAssign && scope === 'all') setScope('mine');
   }, [canAssign, scope]);
-  const { canUpdate: canUpdateCustomer, canDelete: canDeleteCustomer } =
-    useResourcePermissions('master-data:supply-chain:customer');
+  const {
+    canCreate: canCreateCustomer,
+    canUpdate: canUpdateCustomer,
+    canDelete: canDeleteCustomer,
+  } = useResourcePermissions(MASTER_DATA_CUSTOMER_RESOURCE);
   const { canDelete: canDeleteSalesOrder } =
     useResourcePermissions('kuaizhizao:sales-order');
   const [followUpOpen, setFollowUpOpen] = useState(false);
@@ -174,6 +179,12 @@ const CustomerPoolPage: React.FC = () => {
     setEditUuid(uuid);
     setEditOpen(true);
   };
+
+  const openCreateCustomer = useCallback(() => {
+    if (!canCreateCustomer) return;
+    setEditUuid(null);
+    setEditOpen(true);
+  }, [canCreateCustomer]);
 
   const openDetailCustomer = (uuid: string) => {
     setDetailUuid(uuid);
@@ -1350,6 +1361,10 @@ const CustomerPoolPage: React.FC = () => {
           onRowSelectionChange={setSelectedRowKeys}
           columns={columns}
           headerTitle={t('app.kuaizhizao.menu.sales-management.customer-pool')}
+          permissionResource={MASTER_DATA_CUSTOMER_RESOURCE}
+          showCreateButton={canCreateCustomer}
+          createButtonText={t('app.master-data.customers.create') + NEW_SHORTCUT_HINT}
+          onCreate={canCreateCustomer ? openCreateCustomer : undefined}
           showAdvancedSearch
           skipFuzzyPinyinClientFilter
           columnPersistenceId="apps.kuaizhizao.pages.sales-management.customer-pool-crm-v3"

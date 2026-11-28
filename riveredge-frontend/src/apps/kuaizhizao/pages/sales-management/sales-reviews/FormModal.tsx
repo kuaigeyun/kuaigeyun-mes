@@ -18,7 +18,7 @@ import {
 import { PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
-import { ProForm } from '@ant-design/pro-components';
+import { ProForm, type ProFormInstance } from '@ant-design/pro-components';
 import {
   DetailDrawerSection,
 } from '../../../../../components/layout-templates';
@@ -45,7 +45,8 @@ import {
 import { toApiDateString } from '../../../../../utils/formDate';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { useOptionalLinkedDocumentDetail } from '../../../../../components/linked-document-detail';
-import { getDataDictionaryByCode, getDictionaryItemList } from '../../../../../services/dataDictionary';
+import { partnerSettlementTermsSelectOptions } from '../../../../master-data/utils/partner-static-labels';
+import { applyCustomerFormFields } from '../shared/applyCustomerFormFields';
 import {
   generateCode,
   getCodeRulePageConfig,
@@ -85,6 +86,33 @@ const getCustomerName = (c: any): string => {
 
 const getCustomerCode = (c: any): string =>
   String(c?.code ?? c?.customer_code ?? '').trim();
+
+/** API settlement_method ↔ 表单 settlement_terms_code（与销售订单同码表） */
+function salesReviewSettlementToForm(code?: string | null): string | undefined {
+  const raw = String(code ?? '').trim();
+  return raw || undefined;
+}
+
+/** API payment_cycle ↔ 表单 payment_terms_days（新数据为天数） */
+function salesReviewPaymentCycleToFormDays(cycle?: string | null): number | undefined {
+  const raw = String(cycle ?? '').trim();
+  if (!raw || !/^\d+$/.test(raw)) return undefined;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return undefined;
+  return Math.trunc(n);
+}
+
+function salesReviewFormSettlementToApi(code: unknown): string | null {
+  const raw = String(code ?? '').trim();
+  return raw || null;
+}
+
+function salesReviewFormDaysToPaymentCycle(days: unknown): string | null {
+  if (days == null || days === '') return null;
+  const n = Number(days);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return String(Math.trunc(n));
+}
 
 type DocumentFlowSubmitExtras = {
   documentFlowSourceType?: string;
@@ -139,7 +167,8 @@ function applyCreateSeedToForm(
     delivery_date: seed.delivery_date ? dayjs(String(seed.delivery_date)) : undefined,
     urgency: seed.urgency || 'normal',
     risk_level: seed.risk_level || 'medium',
-    payment_cycle: seed.payment_cycle,
+    settlement_terms_code: salesReviewSettlementToForm(seed.settlement_method as string | undefined),
+    payment_terms_days: salesReviewPaymentCycleToFormDays(seed.payment_cycle as string | undefined),
     delivery_location: seed.delivery_location,
     transport_method: seed.transport_method,
     remarks: seed.remarks,
@@ -174,7 +203,6 @@ export const SalesReviewFormModal: React.FC<SalesReviewFormModalProps> = ({
   const linkedDetail = useOptionalLinkedDocumentDetail();
   const [form] = Form.useForm();
   const [customers, setCustomers] = useState<any[]>([]);
-  const [paymentTermsOptions, setPaymentTermsOptions] = useState<Array<{ label: string; value: string }>>([]);
   const [submitting, setSubmitting] = useState(false);
   const [previewCode, setPreviewCode] = useState<string | null>(null);
   const [effectiveRuleCode, setEffectiveRuleCode] = useState<string | null>(null);
@@ -204,27 +232,20 @@ export const SalesReviewFormModal: React.FC<SalesReviewFormModalProps> = ({
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    const loadPaymentTerms = async () => {
-      try {
-        const dict = await getDataDictionaryByCode('PAYMENT_TERMS');
-        const items = await getDictionaryItemList(dict.uuid, true);
-        if (cancelled) return;
-        setPaymentTermsOptions(
-          items
-            .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
-            .map((it) => ({ label: it.label, value: it.value })),
-        );
-      } catch {
-        if (!cancelled) setPaymentTermsOptions([]);
-      }
-    };
-    void loadPaymentTerms();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const baseSettlementTermsOptions = useMemo(
+    () => partnerSettlementTermsSelectOptions(t),
+    [t],
+  );
+
+  const settlementTermsOptions = useMemo(() => {
+    const legacy = String(
+      editing?.settlement_method ?? (createSeed?.settlement_method as string | undefined) ?? '',
+    ).trim();
+    if (!legacy || baseSettlementTermsOptions.some((o) => o.value === legacy)) {
+      return baseSettlementTermsOptions;
+    }
+    return [...baseSettlementTermsOptions, { value: legacy, label: legacy }];
+  }, [baseSettlementTermsOptions, editing?.settlement_method, createSeed]);
 
   useEffect(() => {
     if (!active) return;
@@ -246,8 +267,8 @@ export const SalesReviewFormModal: React.FC<SalesReviewFormModalProps> = ({
         delivery_date: editing.delivery_date ? dayjs(editing.delivery_date) : undefined,
         urgency: editing.urgency || 'normal',
         risk_level: editing.risk_level || 'medium',
-        settlement_method: editing.settlement_method,
-        payment_cycle: editing.payment_cycle,
+        settlement_terms_code: salesReviewSettlementToForm(editing.settlement_method),
+        payment_terms_days: salesReviewPaymentCycleToFormDays(editing.payment_cycle),
         remarks: editing.remarks,
         attachments: mapAttachmentsToUploadList(editing.attachments),
         review_dept_plan_rows: planRows,
@@ -426,8 +447,8 @@ export const SalesReviewFormModal: React.FC<SalesReviewFormModalProps> = ({
       delivery_date: toApiDateString(values.delivery_date) || null,
       urgency: values.urgency || 'normal',
       risk_level: values.risk_level || 'medium',
-      settlement_method: values.settlement_method || null,
-      payment_cycle: values.payment_cycle || null,
+      settlement_method: salesReviewFormSettlementToApi(values.settlement_terms_code),
+      payment_cycle: salesReviewFormDaysToPaymentCycle(values.payment_terms_days),
       delivery_location: values.delivery_location || (seed?.delivery_location as string | undefined) || null,
       transport_method: values.transport_method || (seed?.transport_method as string | undefined) || null,
       remarks: values.remarks || null,
@@ -512,7 +533,15 @@ export const SalesReviewFormModal: React.FC<SalesReviewFormModalProps> = ({
                     optionFilterProp="label"
                     options={customerOptions}
                     onChange={(val) => {
-                      const opt = customerOptions.find((o) => o.value === Number(val));
+                      const id = Number(val);
+                      const opt = customerOptions.find((o) => o.value === id);
+                      const full =
+                        customers.find((c) => getCustomerId(c) === id) ?? null;
+                      applyCustomerFormFields(
+                        { current: form as unknown as ProFormInstance },
+                        full,
+                        { customerList: customers, paymentTermsOptions: [] },
+                      );
                       form.setFieldsValue({
                         customer_code: opt?.code,
                         customer_name: opt?.name || opt?.label,
@@ -568,18 +597,31 @@ export const SalesReviewFormModal: React.FC<SalesReviewFormModalProps> = ({
                 </Form.Item>
               </Col>
               <Col {...SALES_REVIEW_BASIC_COL}>
-                <Form.Item name="settlement_method" label={t('app.kuaizhizao.salesReview.fieldSettlement')}>
-                  <Input maxLength={100} />
+                <Form.Item
+                  name="settlement_terms_code"
+                  label={t('app.kuaizhizao.salesOrder.settlementTerms')}
+                >
+                  <UniDropdown
+                    allowClear
+                    showSearch
+                    optionFilterProp="label"
+                    options={settlementTermsOptions}
+                    placeholder={t('app.kuaizhizao.salesOrder.selectSettlementTerms')}
+                    style={{ width: '100%' }}
+                  />
                 </Form.Item>
               </Col>
               <Col {...SALES_REVIEW_BASIC_COL}>
-                <Form.Item name="payment_cycle" label={t('app.kuaizhizao.salesReview.fieldPaymentCycle')}>
-                  <UniDropdown
-                    showSearch
-                    allowClear
-                    optionFilterProp="label"
-                    options={paymentTermsOptions}
-                    placeholder={t('app.kuaizhizao.quotation.form.selectPaymentTerms')}
+                <Form.Item
+                  name="payment_terms_days"
+                  label={t('app.kuaizhizao.salesOrder.paymentCycle')}
+                  tooltip={t('app.kuaizhizao.salesOrder.paymentCycleDaysHint')}
+                >
+                  <InputNumber
+                    min={0}
+                    precision={0}
+                    style={{ width: '100%' }}
+                    placeholder={t('app.kuaizhizao.salesOrder.paymentCycleDaysPlaceholder')}
                   />
                 </Form.Item>
               </Col>
@@ -770,10 +812,7 @@ export const SalesReviewFormModal: React.FC<SalesReviewFormModalProps> = ({
           },
         ]}
       />
-      </DetailDrawerSection>
-
-      <DetailDrawerSection titleAccent title={t('common.remark')}>
-        <Form.Item name="remarks" label={t('common.remark')}>
+        <Form.Item name="remarks" label={t('common.remark')} style={{ marginTop: 16, marginBottom: 0 }}>
           <Input.TextArea rows={3} maxLength={1000} showCount />
         </Form.Item>
       </DetailDrawerSection>

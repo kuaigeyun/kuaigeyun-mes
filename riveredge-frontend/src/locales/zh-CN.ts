@@ -2641,15 +2641,28 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.customer-pool-create-r01.title': '客户池支持新建客户',
+  'pages.dashboard.updateLog.entries.customer-pool-create-r01.description':
+    '客户池工具栏增加「新建客户」，复用主数据客户表单与建档权限；默认进入公共客户，可在表单中指定归属业务员。',
+  'pages.dashboard.updateLog.entries.sales-review-remarks-in-lines-r01.title': '订单评审备注并入明细区',
+  'pages.dashboard.updateLog.entries.sales-review-remarks-in-lines-r01.description':
+    '新建与编辑订单评审时，备注与销售订单一致放在明细信息表格下方，不再单独占一块。',
+  'pages.dashboard.updateLog.entries.sales-review-settlement-payment-r01.title': '订单评审结算与付款周期对齐销售订单',
+  'pages.dashboard.updateLog.entries.sales-review-settlement-payment-r01.description':
+    '订单评审基本信息中结算方式为客商结算条款下拉，付款周期改为账期天数录入；选客户时与销售订单一致自动带入。',
   'pages.dashboard.updateLog.entries.sales-review-form-sections-r01.title': '订单评审表单分区与附件',
   'pages.dashboard.updateLog.entries.sales-review-form-sections-r01.description':
-    '新建与编辑订单评审页按销售订单标准分为基本信息、明细信息、备注与附件板块，并支持上传评审附件。',
+    '新建与编辑订单评审页按销售订单标准分为基本信息、明细信息（含备注）、附件板块，并支持上传评审附件。',
   'pages.dashboard.updateLog.entries.sales-review-form-unitab-r01.title': '订单评审改为独立 Tab 表单',
   'pages.dashboard.updateLog.entries.sales-review-form-unitab-r01.description':
     '订单评审新建与编辑改为独立路由页，与报价、销售订单等主链单据一致；报价下推评审进入新建 Tab 并保留取单灌单。',
   'pages.dashboard.updateLog.entries.sales-hub-inbound-outbound-path-r01.title': '销售退货入库与销售出库取单路径修正',
   'pages.dashboard.updateLog.entries.sales-hub-inbound-outbound-path-r01.description':
     '从销售管理菜单进入销售退货入库、销售出库取单录入或保存返回时，列表与页签路径挂在销售中心而非仓储 Hub。',
+  'pages.dashboard.updateLog.entries.host-finance-api-surface-mount-r01.title':
+    '明细采购收票接口 404 修复',
+  'pages.dashboard.updateLog.entries.host-finance-api-surface-mount-r01.description':
+    '宿主财务管理 API 在仅启用轻财务或前端走 kuaizhizao 路径时同步补挂 purchase-invoices 等路由；重启后端后明细收票不再报接口不存在。',
   'pages.dashboard.updateLog.entries.sales-receivable-detail-invoice-pull-align-r01.title':
     '应收与对账单明细销项拉单上限对齐',
   'pages.dashboard.updateLog.entries.sales-receivable-detail-invoice-pull-align-r01.description':

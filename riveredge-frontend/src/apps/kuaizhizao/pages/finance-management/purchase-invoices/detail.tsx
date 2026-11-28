@@ -126,7 +126,7 @@ const PurchaseInvoiceDetail: React.FC = () => {
       <Button onClick={() => navigate(-1)}>{t('common.back')}</Button>
       <UniWorkflowActions
         record={data}
-        apiPrefix="/apps/kuaicaiwu/purchase-invoices"
+        apiPrefix="/apps/kuaizhizao/purchase-invoices"
         entityType="purchase_invoice"
         entityName={t(`${P}.entityName`)}
         statusField="status"

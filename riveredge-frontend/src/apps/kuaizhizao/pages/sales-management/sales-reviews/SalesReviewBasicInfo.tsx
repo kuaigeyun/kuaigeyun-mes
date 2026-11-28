@@ -12,6 +12,8 @@ import { DictionaryLabel } from '../../../../../components/dictionary-label';
 import { formatBusinessDateOnly, formatAmount } from '../../../../../utils/format';
 import type { SalesReview } from '../../../services/sales-review';
 import {
+  formatSalesReviewPaymentCycleDisplay,
+  formatSalesReviewSettlementDisplay,
   renderSalesReviewRiskMarkerTag,
   renderSalesReviewStatusTag,
   renderSalesReviewUrgencyMarkerTag,
@@ -76,23 +78,27 @@ export function buildSalesReviewBasicColumns(
       render: (_, row) => (row.delivery_date ? formatBusinessDateOnly(row.delivery_date) : '—'),
     },
     {
-      title: t('app.kuaizhizao.salesReview.fieldSettlement'),
+      title: t('app.kuaizhizao.salesOrder.settlementTerms'),
       dataIndex: 'settlement_method',
-      render: (_, row) => dash(row.settlement_method),
+      render: (_, row) => formatSalesReviewSettlementDisplay(t, row.settlement_method),
     },
     {
-      title: t('app.kuaizhizao.salesReview.fieldPaymentCycle'),
+      title: t('app.kuaizhizao.salesOrder.paymentCycle'),
       dataIndex: 'payment_cycle',
-      render: (_, row) =>
-        row.payment_cycle ? (
+      render: (_, row) => {
+        const text = String(row.payment_cycle ?? '').trim();
+        if (!text) return '—';
+        if (/^\d+$/.test(text)) {
+          return formatSalesReviewPaymentCycleDisplay(t, text);
+        }
+        return (
           <DictionaryLabel
             dictionaryCode="PAYMENT_TERMS"
-            value={row.payment_cycle}
-            notFoundPlaceholder={row.payment_cycle}
+            value={text}
+            notFoundPlaceholder={text}
           />
-        ) : (
-          '—'
-        ),
+        );
+      },
     },
     {
       title: t('app.kuaizhizao.salesReview.colTotalAmount'),

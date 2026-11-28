@@ -8,6 +8,7 @@ import type { TFunction } from 'i18next';
 import { MarkerTag } from '../../../constants/statusBadges';
 import { renderDocumentStatusTag } from '../../../utils/documentLifecycleStatusTag';
 import { translateLifecycleStageByKey } from '../../../utils/globalLifecycleI18n';
+import { partnerSettlementTermsLabel } from '../../master-data/utils/partner-static-labels';
 
 /** 紧急度：低灰 → 正常蓝 → 高橙 → 加急红（非流程状态，仍用 MarkerTag） */
 export function salesReviewUrgencyMarkerColor(value?: string | null): string {
@@ -87,6 +88,24 @@ export function renderSalesReviewRiskMarkerTag(
       {translateSalesReviewRisk(t, value)}
     </MarkerTag>
   );
+}
+
+/** 评审单头 settlement_method 存客商结算方式码，与销售订单 settlement_terms_code 一致 */
+export function formatSalesReviewSettlementDisplay(t: TFunction, code?: string | null): string {
+  return partnerSettlementTermsLabel(t, code);
+}
+
+/** 评审单头 payment_cycle：新数据为天数字符串；历史可能为 PAYMENT_TERMS 字典值 */
+export function formatSalesReviewPaymentCycleDisplay(
+  t: TFunction,
+  raw?: string | null,
+): string {
+  const text = String(raw ?? '').trim();
+  if (!text) return '—';
+  if (/^\d+$/.test(text)) {
+    return t('app.kuaizhizao.salesOrder.paymentCycleDaysValue', { days: Number(text) });
+  }
+  return text;
 }
 
 export function renderSalesReviewDeptOpinionResultTag(

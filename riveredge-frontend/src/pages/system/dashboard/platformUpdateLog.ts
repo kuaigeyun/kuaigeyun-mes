@@ -44,6 +44,27 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'customer-pool-create-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.customer-pool-create-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.customer-pool-create-r01.description',
+  },
+  {
+    id: 'sales-review-remarks-in-lines-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-review-remarks-in-lines-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-review-remarks-in-lines-r01.description',
+  },
+  {
+    id: 'sales-review-settlement-payment-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-review-settlement-payment-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-review-settlement-payment-r01.description',
+  },
+  {
     id: 'sales-review-form-sections-r01',
     date: '2026-11-28',
     type: 'improvement',
@@ -102,6 +123,14 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.system-menus-restore-default-sort-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.system-menus-restore-default-sort-r01.description',
+  },
+  {
+    id: 'host-finance-api-surface-mount-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.host-finance-api-surface-mount-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.host-finance-api-surface-mount-r01.description',
   },
   {
     id: 'sales-receivable-detail-invoice-pull-align-r01',

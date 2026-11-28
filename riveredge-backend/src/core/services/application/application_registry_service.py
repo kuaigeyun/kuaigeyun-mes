@@ -275,6 +275,17 @@ class ApplicationRegistryService:
         else:
             logger.warning("没有注册任何应用 API 路由，请检查 core_applications 是否已安装并启用")
 
+        route_manager = get_route_manager()
+        if route_manager and cls._registered_routes:
+            from apps.kuaizhizao.finance.api.mount_host_finance_management_surfaces import (
+                mount_host_finance_management_api_surfaces,
+            )
+
+            mount_host_finance_management_api_surfaces(
+                route_manager.app,
+                cls._registered_routes.keys(),
+            )
+
     @classmethod
     def _module_exists(cls, module_path: str) -> bool:
         """
