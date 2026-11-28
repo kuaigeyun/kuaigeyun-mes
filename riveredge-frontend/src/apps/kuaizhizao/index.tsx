@@ -581,11 +581,21 @@ const KuaizhizaoApp: React.FC = () => {
       <Route path="sales-management/shipment-notices/:id/edit" element={withPageSuspense(ShipmentNoticesPage)} />
       <Route path="sales-management/shipment-notices" element={withPageSuspense(ShipmentNoticesPage)} />
       <Route path="sales-management/customer-follow-ups" element={withPageSuspense(CustomerFollowUpsPage)} />
+      <Route path="sales-management/sales-reviews/new" element={withPageSuspense(SalesReviewsPage)} />
+      <Route path="sales-management/sales-reviews/:id/edit" element={withPageSuspense(SalesReviewsPage)} />
       <Route path="sales-management/sales-reviews" element={withPageSuspense(SalesReviewsPage)} />
       <Route path="sales-management/sales-returns/new" element={withPageSuspense(SalesReturnsPage)} />
       <Route path="sales-management/sales-returns/:id/edit" element={withPageSuspense(SalesReturnsPage)} />
       <Route path="sales-management/sales-returns" element={withPageSuspense(SalesReturnsPage)} />
+      <Route
+        path="sales-management/inbound/entry/sales-order/:salesOrderId"
+        element={withPageSuspense(InboundSalesReturnPullEntryPage)}
+      />
       <Route path="sales-management/outbound" element={withPageSuspense(SalesOutboundPage)} />
+      <Route
+        path="sales-management/outbound/entry/sales-order/:soId"
+        element={withPageSuspense(OutboundSalesOrderPullEntryPage)}
+      />
       <Route path="sales-management/inbound" element={withPageSuspense(SalesInboundPage)} />
 
       <Route path="production-execution/work-orders/:id/kiosk" element={withPageSuspense(WorkOrderDetailKioskPage)} />

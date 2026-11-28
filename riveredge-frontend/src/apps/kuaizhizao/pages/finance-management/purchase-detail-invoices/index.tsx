@@ -91,6 +91,7 @@ import {
 import { TaxRatePercentInput } from '../../../components/document-detail-table/documentDetailTable';
 import {
   buildPurchaseDetailItemsFromPullLines,
+  buildPullReceiptLinesFromDetailItems,
   initPullReceiptLineSelection,
   mergePullReceiptLineSelectionState,
   pullReceiptDetailLineRowKey,
@@ -1309,6 +1310,11 @@ const PurchaseInvoiceList: React.FC = () => {
           review_status: '草稿',
           attachments: normalizeDocumentAttachments(values.attachments),
           detail_items: group.items,
+          ...(pullPreviewKind === 'payable' || pullPreviewKind === 'purchase_receipt'
+            ? {
+                pull_receipt_lines: buildPullReceiptLinesFromDetailItems(group.items),
+              }
+            : {}),
           ...(pullPartnerStatementIdsRef.current.length
             ? { partner_statement_ids: pullPartnerStatementIdsRef.current }
             : {}),

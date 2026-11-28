@@ -371,13 +371,47 @@ export function sumPullReceiptLineAmounts(
 export function buildPullReceiptLinesPayload(
   selectedItemIds: number[],
   amounts: Record<number, number>,
-): { purchase_receipt_item_id: number; amount: number }[] {
+  quantities?: Record<number, number>,
+): { purchase_receipt_item_id: number; amount: number; quantity?: number }[] {
   return selectedItemIds
-    .map((id) => ({
-      purchase_receipt_item_id: id,
-      amount: Number(amounts[id] ?? 0),
-    }))
+    .map((id) => {
+      const amount = Number(amounts[id] ?? 0);
+      const qtyRaw = quantities?.[id];
+      const row: {
+        purchase_receipt_item_id: number;
+        amount: number;
+        quantity?: number;
+      } = {
+        purchase_receipt_item_id: id,
+        amount,
+      };
+      const qty = Number(qtyRaw ?? 0);
+      if (qty > 0) {
+        row.quantity = qty;
+      }
+      return row;
+    })
     .filter((row) => row.amount > 0);
+}
+
+export function buildPullReceiptLinesFromDetailItems(
+  items: PurchaseInvoiceDetailItemPayload[],
+): { purchase_receipt_item_id: number; amount: number; quantity: number }[] {
+  const rows: { purchase_receipt_item_id: number; amount: number; quantity: number }[] = [];
+  for (const item of items) {
+    if (item.source_doc_type !== 'purchase_receipt') continue;
+    const lineId = Number(item.source_line_id ?? 0);
+    if (lineId <= 0) continue;
+    const incl = Math.round((Number(item.amount) + Number(item.tax_amount)) * 100) / 100;
+    const qty = Number(item.quantity ?? 0);
+    if (!(incl > 0) || !(qty > 0)) continue;
+    rows.push({
+      purchase_receipt_item_id: lineId,
+      amount: incl,
+      quantity: qty,
+    });
+  }
+  return rows;
 }
 
 /** 按行号顺序将表头价税合计分摊到已选行（不超过各行 max_push_amount），用于分批开票/立应付。 */

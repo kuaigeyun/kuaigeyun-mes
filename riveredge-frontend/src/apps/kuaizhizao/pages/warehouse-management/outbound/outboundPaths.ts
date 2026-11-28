@@ -27,11 +27,16 @@ export const outboundWorkOrderEntryPath = (woId: number, materialCallId?: number
   return base;
 };
 
-export const outboundSalesOrderEntryPath = (soId: number) =>
-  `${OUTBOUND_LIST_PATH}/entry/sales-order/${soId}`;
+export function outboundSalesOrderEntryPath(soId: number, listPath: string = OUTBOUND_LIST_PATH): string {
+  return `${listPath}/entry/sales-order/${Number(soId)}`;
+}
 
-export const outboundShipmentNoticeEntryPath = (noticeId: number) =>
-  `${OUTBOUND_LIST_PATH}/entry/shipment-notice/${noticeId}`;
+export function outboundShipmentNoticeEntryPath(
+  noticeId: number,
+  listPath: string = OUTBOUND_LIST_PATH,
+): string {
+  return `${listPath}/entry/shipment-notice/${Number(noticeId)}`;
+}
 
 export const outboundOutsourceEntryPath = (woId: number) =>
   `${OUTBOUND_LIST_PATH}/entry/outsource-work-order/${woId}`;

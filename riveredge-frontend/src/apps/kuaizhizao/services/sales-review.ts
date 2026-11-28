@@ -181,6 +181,7 @@ export interface SalesReviewCreatePayload {
   production_notes?: string | null;
   sales_opinion?: string | null;
   remarks?: string | null;
+  attachments?: unknown[] | null;
   quotation_id?: number | null;
   quotation_code?: string | null;
   customer_follow_up_id?: number | null;

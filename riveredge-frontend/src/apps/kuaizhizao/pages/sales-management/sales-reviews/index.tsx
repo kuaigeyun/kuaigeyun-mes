@@ -19,8 +19,9 @@ import {
   Space,
   Spin,
   Table,
+  Typography,
 } from 'antd';
-import { DeleteOutlined, EditOutlined, PlusOutlined, PrinterOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, DeleteOutlined, EditOutlined, PlusOutlined, PrinterOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { UniTable } from '../../../../../components/uni-table';
 import {
@@ -36,6 +37,9 @@ import {
   ListPageTemplate,
   DetailDrawerTemplate,
   DRAWER_CONFIG,
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageLayout,
+  DocumentFormPageHeaderActions,
   useDetailDrawerDescriptionItems,
 } from '../../../../../components/layout-templates';
 import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
@@ -43,6 +47,9 @@ import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import { UniBatchButton, UniAuditBatchMenuButton } from '../../../../../components/uni-batch';
 import { buildUniPushMenuItems, UniPushToolbarButton } from '../../../../../components/uni-push';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { setCustomPageTitle, removeCustomPageTitle } from '../../../../../utils/customPageTitle';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import {
   quotationCapabilityAllowed,
@@ -128,6 +135,9 @@ function synthesizeSalesReviewBatchCapabilities(row: SalesReviewListItem): Sales
 
 const SALES_REVIEW_RESOURCE = 'kuaizhizao:sales-review';
 const COLUMN_PERSISTENCE_ID = 'apps.kuaizhizao.pages.sales-management.sales-reviews-width-v3';
+const SALES_REVIEW_LIST_PATH = '/apps/kuaizhizao/sales-management/sales-reviews';
+const SALES_REVIEW_CREATE_PATH = `${SALES_REVIEW_LIST_PATH}/new`;
+const salesReviewEditPath = (id: number) => `${SALES_REVIEW_LIST_PATH}/${Number(id)}/edit`;
 
 function canEditStatus(status?: string): boolean {
   return status === 'draft' || status === 'rejected';
@@ -149,6 +159,17 @@ const SalesReviewsPage: React.FC = () => {
   const { message } = App.useApp();
   const location = useLocation();
   const navigate = useNavigate();
+  const isCreatePage = location.pathname.endsWith('/sales-reviews/new');
+  const editRouteMatch = location.pathname.match(/\/sales-reviews\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveSalesReviewFormPage = useLeaveFormTab(SALES_REVIEW_LIST_PATH);
+  const formPageInitKeyRef = useRef<string | null>(null);
+  const formSubmitRef = useRef<(() => void) | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formEditing, setFormEditing] = useState<SalesReview | null>(null);
+  const [formCreateSeed, setFormCreateSeed] = useState<Record<string, unknown> | null>(null);
   const pullFromQuotationAction = resolveKuaizhizaoDocumentAction(t, 'sales_review.pull_from_quotation');
   const pullSourceQuotationIdRef = useRef<number | undefined>(undefined);
   const [pullSourceQuotationId, setPullSourceQuotationId] = useState<number | undefined>();
@@ -167,11 +188,7 @@ const SalesReviewsPage: React.FC = () => {
   const canRevoke = perms.canAction?.('revoke') ?? false;
   const canExecute = perms.canAction?.('execute') ?? false;
 
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<SalesReview | null>(null);
-  const [createSeed, setCreateSeed] = useState<Record<string, unknown> | null>(null);
   const documentFlowSubmitExtrasRef = useRef<DocumentFlowSubmitExtras | null>(null);
-  const handoffFlowConsumedRef = useRef<string | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -291,49 +308,103 @@ const SalesReviewsPage: React.FC = () => {
     }
   }, [t]);
 
-  const openCreate = () => {
-    setEditing(null);
-    setCreateSeed(null);
+  const openCreate = useCallback(() => {
     documentFlowSubmitExtrasRef.current = null;
-    setModalOpen(true);
-  };
+    navigate(SALES_REVIEW_CREATE_PATH);
+  }, [navigate]);
+
+  const initSalesReviewCreateForm = useCallback(() => {
+    const search = location.search || '';
+    const draftKey = buildDocumentCreateDraftKey('kuaizhizao:sales-review', SALES_REVIEW_CREATE_PATH, search);
+    const handoffState =
+      location.state && typeof location.state === 'object'
+        ? (location.state as { documentFlowCreate?: Record<string, unknown> }).documentFlowCreate
+        : undefined;
+    const handoffDraft = handoffState ?? getDocumentFormDraft<Record<string, unknown>>(draftKey);
+    const draft = handoffDraft ?? undefined;
+    if (!draft) {
+      setFormCreateSeed(null);
+      documentFlowSubmitExtrasRef.current = null;
+    } else {
+      const {
+        _documentFlowMeta: _meta,
+        documentFlowSourceType,
+        documentFlowSourceId,
+        documentFlowSourceItemIds,
+        ...formValues
+      } = draft;
+      documentFlowSubmitExtrasRef.current = {
+        documentFlowSourceType: documentFlowSourceType as string | undefined,
+        documentFlowSourceId: documentFlowSourceId as number | undefined,
+        documentFlowSourceItemIds: documentFlowSourceItemIds as number[] | undefined,
+      };
+      setFormCreateSeed(formValues);
+      if (!handoffState) clearDocumentFormDraft(draftKey);
+    }
+    setFormEditing(null);
+  }, [location.search, location.state]);
 
   useEffect(() => {
-    const sp = new URLSearchParams(location.search || '');
-    if (sp.get('flow') !== 'quotation') return;
-    const sourceId = Number(sp.get('sourceId'));
-    if (!Number.isFinite(sourceId) || sourceId <= 0) return;
-    const flowKey = `${location.pathname}?flow=quotation&sourceId=${sourceId}`;
-    if (handoffFlowConsumedRef.current === flowKey) return;
-
-    const draftSearch = `?flow=quotation&sourceId=${sourceId}`;
-    const draftKey = buildDocumentCreateDraftKey(
-      'kuaizhizao:sales-review',
-      location.pathname,
-      draftSearch,
+    if (!isFormPage) {
+      formPageInitKeyRef.current = null;
+      setFormEditing(null);
+      setFormCreateSeed(null);
+      return;
+    }
+    const titleKey = isCreatePage
+      ? 'app.kuaizhizao.menu.sales-management.sales-reviews.new'
+      : 'app.kuaizhizao.menu.sales-management.sales-reviews.edit';
+    const title = t(titleKey);
+    const searchParams = new URLSearchParams(location.search || '');
+    searchParams.delete('_refresh');
+    const cleanSearch = searchParams.toString();
+    const tabKey = location.pathname + (cleanSearch ? `?${cleanSearch}` : '');
+    setCustomPageTitle(location.pathname, title);
+    setCustomPageTitle(tabKey, title);
+    window.dispatchEvent(
+      new CustomEvent('riveredge:update-tab-title', {
+        detail: { key: tabKey, path: location.pathname, title },
+      }),
     );
-    const handoffDraft = getDocumentFormDraft<Record<string, unknown>>(draftKey);
-    if (!handoffDraft) return;
-
-    handoffFlowConsumedRef.current = flowKey;
-    const {
-      _documentFlowMeta: _meta,
-      documentFlowSourceType,
-      documentFlowSourceId,
-      documentFlowSourceItemIds,
-      ...formValues
-    } = handoffDraft;
-    documentFlowSubmitExtrasRef.current = {
-      documentFlowSourceType: documentFlowSourceType as string | undefined,
-      documentFlowSourceId: documentFlowSourceId as number | undefined,
-      documentFlowSourceItemIds: documentFlowSourceItemIds as number[] | undefined,
+    return () => {
+      removeCustomPageTitle(location.pathname);
+      removeCustomPageTitle(tabKey);
     };
-    setEditing(null);
-    setCreateSeed(formValues);
-    setModalOpen(true);
-    clearDocumentFormDraft(draftKey);
-    navigate(location.pathname, { replace: true });
-  }, [location.pathname, location.search, navigate]);
+  }, [isCreatePage, isFormPage, location.pathname, location.search, t]);
+
+  useEffect(() => {
+    if (!isFormPage) return;
+    const initKey = isCreatePage ? `create:${location.search}` : `edit:${editRouteId}`;
+    if (formPageInitKeyRef.current === initKey) return;
+    formPageInitKeyRef.current = initKey;
+    if (isCreatePage) {
+      initSalesReviewCreateForm();
+      return;
+    }
+    if (editRouteId == null) return;
+    setFormPageLoading(true);
+    void salesReviewApi
+      .get(editRouteId)
+      .then((full) => {
+        setFormEditing(full);
+        setFormCreateSeed(null);
+        documentFlowSubmitExtrasRef.current = null;
+      })
+      .catch((err) => {
+        message.error(getApiErrorMessage(err, t('app.kuaizhizao.salesReview.loadFailed')));
+        leaveSalesReviewFormPage();
+      })
+      .finally(() => setFormPageLoading(false));
+  }, [
+    editRouteId,
+    initSalesReviewCreateForm,
+    isCreatePage,
+    isFormPage,
+    leaveSalesReviewFormPage,
+    location.search,
+    message,
+    t,
+  ]);
 
   const openReviewModal = useCallback((record: SalesReviewListItem | SalesReview) => {
     if (record.status !== 'reviewing') return;
@@ -341,15 +412,9 @@ const SalesReviewsPage: React.FC = () => {
     setReviewModalOpen(true);
   }, []);
 
-  const openEdit = async (record: SalesReviewListItem | SalesReview) => {
-    try {
-      // 列表 include_items 仅物料名预览，缺 material_id/数量/单价；编辑必须拉详情全量明细
-      const full = await salesReviewApi.get(record.id);
-      setEditing(full);
-      setModalOpen(true);
-    } catch (err) {
-      message.error(getApiErrorMessage(err, t('app.kuaizhizao.salesReview.loadFailed')));
-    }
+  const openEdit = (record: SalesReviewListItem | SalesReview) => {
+    if (!record.id) return;
+    navigate(salesReviewEditPath(record.id));
   };
 
   const closeDetail = () => {
@@ -1009,6 +1074,67 @@ const SalesReviewsPage: React.FC = () => {
     'sales_review',
   );
 
+  useSubmitShortcut(() => formSubmitRef.current?.(), isFormPage);
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout
+        header={
+          <>
+            <Space align="center" size={8}>
+              <Button
+                type="text"
+                icon={<ArrowLeftOutlined />}
+                aria-label={t('common.back')}
+                onClick={leaveSalesReviewFormPage}
+              />
+              <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+                {isCreatePage
+                  ? t('app.kuaizhizao.menu.sales-management.sales-reviews.new')
+                  : t('app.kuaizhizao.menu.sales-management.sales-reviews.edit')}
+              </Typography.Title>
+            </Space>
+            <DocumentFormPageHeaderActions
+              onCancel={leaveSalesReviewFormPage}
+              onSaveDraft={() => formSubmitRef.current?.()}
+              onPrimarySubmit={() => formSubmitRef.current?.()}
+              isCreatePage={isCreatePage}
+              showSaveDraft
+              showCommitSubmit={false}
+            />
+          </>
+        }
+      >
+        <Spin spinning={formPageLoading}>
+          <SalesReviewFormModal
+            active
+            editing={formEditing}
+            createSeed={formCreateSeed}
+            documentFlowSubmitExtrasRef={documentFlowSubmitExtrasRef}
+            registerSubmit={(fn) => {
+              formSubmitRef.current = fn;
+            }}
+            onSuccess={(row) => {
+              const hadFlowHandoff = Boolean(
+                documentFlowSubmitExtrasRef.current?.documentFlowSourceType,
+              );
+              const wasCreate = isCreatePage;
+              documentFlowSubmitExtrasRef.current = null;
+              if (wasCreate && hadFlowHandoff) {
+                continuePoHandoffQueueIfAny(navigate);
+              }
+              leaveSalesReviewFormPage();
+              reloadTable();
+              if (detailOpen && detailIdRef.current === row.id) {
+                setDetail(row);
+              }
+            }}
+          />
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
+
   return (
     <>
       <ListPageTemplate style={{ padding: 0 }}>
@@ -1257,31 +1383,6 @@ const SalesReviewsPage: React.FC = () => {
             </div>
           ) : undefined
         }
-      />
-
-      <SalesReviewFormModal
-        open={modalOpen}
-        editing={editing}
-        createSeed={createSeed}
-        documentFlowSubmitExtrasRef={documentFlowSubmitExtrasRef}
-        onClose={() => {
-          setModalOpen(false);
-          setEditing(null);
-          setCreateSeed(null);
-          documentFlowSubmitExtrasRef.current = null;
-        }}
-        onSuccess={(row) => {
-          const hadFlowHandoff = Boolean(
-            documentFlowSubmitExtrasRef.current?.documentFlowSourceType,
-          );
-          reloadTable();
-          if (detailOpen && detailIdRef.current === row.id) {
-            setDetail(row);
-          }
-          if (!editing && hadFlowHandoff) {
-            continuePoHandoffQueueIfAny(navigate);
-          }
-        }}
       />
 
       <SalesReviewReviewModal

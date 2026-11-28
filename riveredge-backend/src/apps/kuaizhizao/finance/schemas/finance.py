@@ -92,6 +92,7 @@ class PurchaseReceiptLinePullSelection(BaseSchema):
 
     purchase_receipt_item_id: int = Field(..., description="采购入库明细ID")
     amount: Decimal = Field(..., gt=0, description="本单占用金额")
+    quantity: Optional[Decimal] = Field(None, gt=0, description="本单行开票数量（明细收票必填）")
 
 
 class PayableCreate(PayableBase):

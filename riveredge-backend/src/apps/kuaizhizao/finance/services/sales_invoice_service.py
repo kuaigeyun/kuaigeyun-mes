@@ -875,6 +875,11 @@ class SalesInvoiceService(AppBaseService[Invoice]):
         _delivery_id, detail_lines = await build_invoice_detail_lines_from_receivable(
             tenant_id, int(receivable_id)
         )
+        detail_cap = sum(
+            Decimal(str(d.get("max_push_amount") or 0)) for d in detail_lines
+        )
+        if detail_cap > Decimal("0"):
+            pushable = float(detail_cap)
         preview = {
             "target_type": "sales_invoice",
             "source_type": "receivable",
@@ -887,6 +892,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             ),
             "items": preview_items,
             "detail_lines": detail_lines,
+            "max_push_total": pushable,
             "has_blocking_issues": not allowed,
             "blocking_reason": reason,
             "tip": (
@@ -1321,7 +1327,14 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                 max_push = sum(
                     float(
                         f.get("max_push_total")
-                        or sum(float(row.get("max_push_quantity") or 0) for row in (f.get("items") or []))
+                        or sum(
+                            float(row.get("max_push_amount") or 0)
+                            for row in (f.get("detail_lines") or [])
+                        )
+                        or sum(
+                            float(row.get("max_push_quantity") or 0)
+                            for row in (f.get("items") or [])
+                        )
                     )
                     for f in fragments
                 )
@@ -1342,6 +1355,32 @@ class SalesInvoiceService(AppBaseService[Invoice]):
                 }
             else:
                 preview = await self.preview_pull_from_receivable(tenant_id, ids[0])
+            if partner_statement_ids:
+                from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
+                    apply_invoice_budget_to_pull_preview,
+                    resolve_budget_for_statements,
+                )
+                from apps.kuaizhizao.finance.services.partner_statement_line_invoice_map import (
+                    maybe_attach_partner_statement_line_ids,
+                )
+
+                budget = await resolve_budget_for_statements(
+                    tenant_id,
+                    partner_statement_ids,
+                    side="sales",
+                    restrict_source_ids=ids,
+                )
+                apply_invoice_budget_to_pull_preview(preview, budget)
+                cap_f = float(budget.invoiceable)
+                if cap_f > 0 and not preview.get("has_blocking_issues"):
+                    preview["summary"] = (
+                        f"将从对账单关联应收单创建销售发票（可开票 ¥{cap_f:,.2f}）"
+                    )
+                elif cap_f <= 0:
+                    preview["has_blocking_issues"] = True
+                await maybe_attach_partner_statement_line_ids(
+                    tenant_id, partner_statement_ids, preview
+                )
         else:
             raise BusinessLogicError(f"不支持的加载源单类型: {st}")
         return preview

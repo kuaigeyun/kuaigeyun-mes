@@ -51,7 +51,7 @@ import {
   useOutboundOperatorSelect,
 } from './outboundEntryShared';
 import { getOutboundIssueTypeLabel } from './outboundHubTypes';
-import { OUTBOUND_LIST_PATH, outboundSalesOrderEntryPath } from './outboundPaths';
+import { outboundSalesOrderEntryPath, resolveOutboundListPath } from './outboundPaths';
 import { resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import { toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
 import { useQuery } from '@tanstack/react-query';
@@ -141,8 +141,11 @@ const OutboundSalesOrderPullEntryPage: React.FC = () => {
     'kuaizhizao:outbound-sales-order-pull',
   );
 
+  const listPath = useMemo(() => resolveOutboundListPath(location.pathname), [location.pathname]);
   const pagePath =
-    Number.isFinite(salesOrderId) && salesOrderId > 0 ? outboundSalesOrderEntryPath(salesOrderId) : OUTBOUND_LIST_PATH;
+    Number.isFinite(salesOrderId) && salesOrderId > 0
+      ? outboundSalesOrderEntryPath(salesOrderId, listPath)
+      : listPath;
   const orderCode = String(order?.order_code ?? order?.code ?? '');
   const pageTitle = orderCode
     ? `${pullFromSalesOrderAction.label} — ${orderCode}`
@@ -429,10 +432,10 @@ const OutboundSalesOrderPullEntryPage: React.FC = () => {
     clearDraft();
     navigateLeavingPullEntry(
       navigate,
-      OUTBOUND_LIST_PATH,
+      listPath,
       pullEntryTabKey(location.pathname, location.search),
     );
-  }, [clearDraft, navigate, location.pathname, location.search]);
+  }, [clearDraft, listPath, navigate, location.pathname, location.search]);
 
   useEffect(() => {
     if (!requireShipmentNoticeBeforeDelivery) return;
@@ -715,7 +718,7 @@ const OutboundSalesOrderPullEntryPage: React.FC = () => {
       if (mode === 'confirm') {
         navigateLeavingPullEntry(
           navigate,
-          OUTBOUND_LIST_PATH,
+          listPath,
           pullEntryTabKey(location.pathname, location.search),
           {
             outboundDirectConfirm: {

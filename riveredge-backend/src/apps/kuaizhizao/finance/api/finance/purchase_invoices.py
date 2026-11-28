@@ -266,6 +266,7 @@ async def create_purchase_invoice(
                         occupancy_amt,
                         pull_receipt_lines=data.pull_receipt_lines,
                         created_by=current_user.id,
+                        skip_receipt_occupancy=(settlement_mode == SETTLEMENT_MODE_DETAIL),
                     )
             if pull_preview and str(data.source_type or "").strip() == "payable" and pull_source_ids:
                 await purchase_invoice_pull_service.record_multi_payable_invoice_side_effects(
@@ -276,6 +277,7 @@ async def create_purchase_invoice(
                     pull_receipt_lines=data.pull_receipt_lines,
                     invoice_number=data.invoice_number,
                     created_by=current_user.id,
+                    skip_receipt_occupancy=(settlement_mode == SETTLEMENT_MODE_DETAIL),
                 )
                 if want_payment and concurrent:
                     await create_concurrent_payment_for_payable(

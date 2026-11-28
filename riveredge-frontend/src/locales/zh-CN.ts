@@ -2641,6 +2641,23 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.sales-review-form-sections-r01.title': '订单评审表单分区与附件',
+  'pages.dashboard.updateLog.entries.sales-review-form-sections-r01.description':
+    '新建与编辑订单评审页按销售订单标准分为基本信息、明细信息、备注与附件板块，并支持上传评审附件。',
+  'pages.dashboard.updateLog.entries.sales-review-form-unitab-r01.title': '订单评审改为独立 Tab 表单',
+  'pages.dashboard.updateLog.entries.sales-review-form-unitab-r01.description':
+    '订单评审新建与编辑改为独立路由页，与报价、销售订单等主链单据一致；报价下推评审进入新建 Tab 并保留取单灌单。',
+  'pages.dashboard.updateLog.entries.sales-hub-inbound-outbound-path-r01.title': '销售退货入库与销售出库取单路径修正',
+  'pages.dashboard.updateLog.entries.sales-hub-inbound-outbound-path-r01.description':
+    '从销售管理菜单进入销售退货入库、销售出库取单录入或保存返回时，列表与页签路径挂在销售中心而非仓储 Hub。',
+  'pages.dashboard.updateLog.entries.sales-receivable-detail-invoice-pull-align-r01.title':
+    '应收与对账单明细销项拉单上限对齐',
+  'pages.dashboard.updateLog.entries.sales-receivable-detail-invoice-pull-align-r01.description':
+    '从应收单开明细销项发票时预览可开票按出库行上限合计；对账单走应收时统一预览钉在对账单预算并挂对账明细。',
+  'pages.dashboard.updateLog.entries.payable-detail-invoice-pull-align-r01.title':
+    '应付拉单明细收票与入库行一致',
+  'pages.dashboard.updateLog.entries.payable-detail-invoice-pull-align-r01.description':
+    '从应付单创建明细采购发票时按入库行可开上限与所选行提交，占用仅写发票明细数量，不再走应付 FIFO 反算件数。',
   'pages.dashboard.updateLog.entries.payable-pull-invoiced-amount-receipt-occupy-r01.title':
     '应付拉单已收票与已开行数对齐',
   'pages.dashboard.updateLog.entries.payable-pull-invoiced-amount-receipt-occupy-r01.description':
@@ -5232,6 +5249,8 @@ export default {
   'app.master-data.menu.process.drawing-distributions': '图纸发放',
   'app.master-data.menu.process.drawing-loans': '图纸借阅',
   'app.kuaizhizao.menu.sales-management.sales-reviews': '订单评审',
+  'app.kuaizhizao.menu.sales-management.sales-reviews.new': '新建订单评审',
+  'app.kuaizhizao.menu.sales-management.sales-reviews.edit': '编辑订单评审',
   'app.kuaizhizao.menu.quality-management.fai-orders': '首件检验 (FAI)',
   'app.kuaizhizao.menu.quality-management.drawing-balloon-sheets': '气泡标注',
   'app.kuaizhizao.menu.quality-management.quality-system': '质量体系',
@@ -37173,6 +37192,7 @@ export default {
   'pages.system.files.category.purchase_requisition_attachments': '请购单附件',
   'pages.system.files.category.work_order_attachments': '工单附件',
   'pages.system.files.category.sales_order_change_attachments': '销售订单变更附件',
+  'pages.system.files.category.sales_review_attachments': '订单评审附件',
   'pages.system.files.category.shipment_notice_attachments': '发货通知附件',
   'pages.system.files.category.sales_return_attachments': '销售退货附件',
   'pages.system.files.category.purchase_inquiry_attachments': '采购询价附件',

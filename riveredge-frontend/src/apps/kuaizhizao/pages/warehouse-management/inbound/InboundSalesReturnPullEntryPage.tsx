@@ -47,7 +47,7 @@ import {
   useInboundReceiverSelect,
 } from './inboundEntryShared';
 import { inboundReceiptTypeLabel } from './inboundHubTypes';
-import { INBOUND_LIST_PATH, inboundSalesReturnEntryPath } from './inboundPaths';
+import { inboundSalesReturnEntryPath, resolveInboundListPath } from './inboundPaths';
 import {
   draftDayjs,
   draftOptionalNumber,
@@ -175,9 +175,12 @@ const InboundSalesReturnPullEntryPage: React.FC = () => {
     'kuaizhizao:inbound-sales-return-pull',
   );
 
+  const listPath = useMemo(() => resolveInboundListPath(location.pathname), [location.pathname]);
   const lines = preview?.lines ?? [];
   const pagePath =
-    Number.isFinite(salesOrderId) && salesOrderId > 0 ? inboundSalesReturnEntryPath(salesOrderId) : INBOUND_LIST_PATH;
+    Number.isFinite(salesOrderId) && salesOrderId > 0
+      ? inboundSalesReturnEntryPath(salesOrderId, listPath)
+      : listPath;
   const pageTitle = preview?.sales_order_code
     ? `${pullFromSalesOrderAction.label} — ${preview.sales_order_code}`
     : pullFromSalesOrderAction.label;
@@ -196,10 +199,10 @@ const InboundSalesReturnPullEntryPage: React.FC = () => {
     clearDraft();
     navigateLeavingPullEntry(
       navigate,
-      INBOUND_LIST_PATH,
+      listPath,
       pullEntryTabKey(location.pathname, location.search),
     );
-  }, [clearDraft, navigate, location.pathname, location.search]);
+  }, [clearDraft, listPath, navigate, location.pathname, location.search]);
 
   useEffect(() => {
     bindSnapshot(() => ({
@@ -440,7 +443,7 @@ const InboundSalesReturnPullEntryPage: React.FC = () => {
       if (mode === 'confirm') {
         navigateLeavingPullEntry(
           navigate,
-          INBOUND_LIST_PATH,
+          listPath,
           pullEntryTabKey(location.pathname, location.search),
           {
             inboundDirectConfirm: {

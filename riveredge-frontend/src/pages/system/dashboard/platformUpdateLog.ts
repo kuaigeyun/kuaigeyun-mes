@@ -44,6 +44,27 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sales-review-form-sections-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-review-form-sections-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-review-form-sections-r01.description',
+  },
+  {
+    id: 'sales-review-form-unitab-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-review-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-review-form-unitab-r01.description',
+  },
+  {
+    id: 'sales-hub-inbound-outbound-path-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-hub-inbound-outbound-path-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-hub-inbound-outbound-path-r01.description',
+  },
+  {
     id: 'dashboard-kpi-equipment-card-r01',
     date: '2026-11-28',
     type: 'feature',
@@ -81,6 +102,22 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.system-menus-restore-default-sort-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.system-menus-restore-default-sort-r01.description',
+  },
+  {
+    id: 'sales-receivable-detail-invoice-pull-align-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-receivable-detail-invoice-pull-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-receivable-detail-invoice-pull-align-r01.description',
+  },
+  {
+    id: 'payable-detail-invoice-pull-align-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payable-detail-invoice-pull-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payable-detail-invoice-pull-align-r01.description',
   },
   {
     id: 'payable-pull-invoiced-amount-receipt-occupy-r01',

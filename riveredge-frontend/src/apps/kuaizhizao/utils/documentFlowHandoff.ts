@@ -54,6 +54,7 @@ export type DocumentFlowHandoffConfig = {
 const SALES_ORDER_LIST = '/apps/kuaizhizao/sales-management/sales-orders';
 const SALES_ORDER_CREATE = `${SALES_ORDER_LIST}/new`;
 const SALES_REVIEW_LIST = '/apps/kuaizhizao/sales-management/sales-reviews';
+const SALES_REVIEW_CREATE = `${SALES_REVIEW_LIST}/new`;
 const WORK_ORDERS_LIST = '/apps/kuaizhizao/production-execution/work-orders';
 const PURCHASE_ORDER_LIST = '/apps/kuaizhizao/purchase-management/purchase-orders';
 const PURCHASE_ORDER_CREATE = `${PURCHASE_ORDER_LIST}/new`;
@@ -92,9 +93,9 @@ export const DOCUMENT_FLOW_HANDOFF_REGISTRY: Partial<
   },
   'sales_review.pull_from_quotation': {
     actionKey: 'sales_review.pull_from_quotation',
-    shell: 'formModal',
+    shell: 'uniTabEntry',
     targetListPath: SALES_REVIEW_LIST,
-    createPath: SALES_REVIEW_LIST,
+    createPath: SALES_REVIEW_CREATE,
     draftResourceKey: 'kuaizhizao:sales-review',
   },
   'sales_order.pull_from_sales_contract': {

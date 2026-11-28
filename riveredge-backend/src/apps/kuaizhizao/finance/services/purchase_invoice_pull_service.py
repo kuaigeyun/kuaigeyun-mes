@@ -1516,7 +1516,10 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         *,
         pull_receipt_lines: Optional[Sequence[Any]] = None,
         created_by: Optional[int] = None,
+        skip_receipt_occupancy: bool = False,
     ) -> None:
+        if skip_receipt_occupancy:
+            return
         from apps.kuaizhizao.finance.services.purchase_receipt_line_finance_occupancy_service import (
             record_purchase_receipt_invoice_occupancy,
         )
@@ -1677,6 +1680,11 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         purchase_receipt_id, detail_lines = await build_invoice_detail_lines_from_payable(
             tenant_id, payable_id
         )
+        detail_cap = sum(
+            Decimal(str(d.get("max_push_amount") or 0)) for d in detail_lines
+        )
+        if detail_cap > Decimal("0"):
+            pushable = float(detail_cap)
         return {
             "target_type": "purchase_invoice",
             "source_type": "payable",
@@ -1730,6 +1738,8 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         pull_receipt_lines: Optional[Sequence[Any]] = None,
         invoice_number: Optional[str] = None,
         created_by: int,
+        *,
+        skip_receipt_occupancy: bool = False,
     ) -> None:
         from apps.kuaizhizao.finance.models.payable import Payable as PayableModel
         from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
@@ -1776,14 +1786,15 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                     )
                     for s in selections
                 )
-                await record_purchase_receipt_invoice_from_payable(
-                    tenant_id,
-                    int(pid),
-                    int(invoice_id),
-                    part,
-                    line_selections=selections,
-                    created_by=created_by,
-                )
+                if not skip_receipt_occupancy:
+                    await record_purchase_receipt_invoice_from_payable(
+                        tenant_id,
+                        int(pid),
+                        int(invoice_id),
+                        part,
+                        line_selections=selections,
+                        created_by=created_by,
+                    )
                 payable_update: dict = {"invoice_received": True, "updated_by": created_by}
                 if invoice_number:
                     payable_update["invoice_number"] = invoice_number
@@ -1817,14 +1828,15 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             take = min(cap, remaining)
             if take <= 0:
                 continue
-            await record_purchase_receipt_invoice_from_payable(
-                tenant_id,
-                int(pid),
-                int(invoice_id),
-                take,
-                line_selections=None,
-                created_by=created_by,
-            )
+            if not skip_receipt_occupancy:
+                await record_purchase_receipt_invoice_from_payable(
+                    tenant_id,
+                    int(pid),
+                    int(invoice_id),
+                    take,
+                    line_selections=None,
+                    created_by=created_by,
+                )
             payable_update = {"invoice_received": True, "updated_by": created_by}
             if invoice_number:
                 payable_update["invoice_number"] = invoice_number
@@ -2349,6 +2361,32 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 if len(ids) > 1
                 else await self.preview_pull_from_payable(tenant_id, ids[0])
             )
+            if partner_statement_ids:
+                from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
+                    apply_invoice_budget_to_pull_preview,
+                    resolve_budget_for_statements,
+                )
+                from apps.kuaizhizao.finance.services.partner_statement_line_invoice_map import (
+                    maybe_attach_partner_statement_line_ids,
+                )
+
+                budget = await resolve_budget_for_statements(
+                    tenant_id,
+                    partner_statement_ids,
+                    side="purchase",
+                    restrict_source_ids=ids,
+                )
+                apply_invoice_budget_to_pull_preview(preview, budget)
+                cap_f = float(budget.invoiceable)
+                if cap_f > 0 and not preview.get("has_blocking_issues"):
+                    preview["summary"] = (
+                        f"将从对账单关联应付单创建采购发票（可开票 ¥{cap_f:,.2f}）"
+                    )
+                elif cap_f <= 0:
+                    preview["has_blocking_issues"] = True
+                await maybe_attach_partner_statement_line_ids(
+                    tenant_id, partner_statement_ids, preview
+                )
         elif st == "outsource_order_receipt":
             preview = (
                 await self.preview_pull_from_outsource_order_receipts(
