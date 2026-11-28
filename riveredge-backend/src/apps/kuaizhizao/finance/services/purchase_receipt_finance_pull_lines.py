@@ -440,6 +440,36 @@ async def batch_payable_invoice_line_stats(
     return out
 
 
+async def batch_payable_receipt_invoice_occupied_incl(
+    tenant_id: int,
+    payables: Sequence[Any],
+) -> Dict[int, Decimal]:
+    """应付单取单：关联采购入库的收票占用价税合计（与已开行数同源）。"""
+    if not payables:
+        return {}
+    receipt_id_by_payable: Dict[int, int] = {}
+    receipt_ids: set[int] = set()
+    for payable in payables:
+        pid = int(payable.id)
+        receipt_id = resolve_purchase_receipt_id_from_payable(
+            str(getattr(payable, "source_type", "") or ""),
+            getattr(payable, "source_id", None),
+        )
+        if not receipt_id:
+            continue
+        receipt_id_by_payable[pid] = int(receipt_id)
+        receipt_ids.add(int(receipt_id))
+    if not receipt_ids:
+        return {int(p.id): Decimal("0") for p in payables}
+    by_receipt = await batch_purchase_receipt_invoice_occupied_incl_totals(
+        tenant_id, sorted(receipt_ids)
+    )
+    out: Dict[int, Decimal] = {int(p.id): Decimal("0") for p in payables}
+    for pid, rid in receipt_id_by_payable.items():
+        out[pid] = _q_money(by_receipt.get(rid, Decimal("0")))
+    return out
+
+
 async def build_slices_from_pull_receipt_line_selections(
     tenant_id: int,
     receipt_id: int,

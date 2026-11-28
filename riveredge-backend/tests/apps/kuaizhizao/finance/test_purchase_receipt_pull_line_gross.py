@@ -108,6 +108,47 @@ async def test_receipt_detail_lines_omit_fully_invoiced_line():
     assert [row["purchase_receipt_item_id"] for row in lines] == [10]
 
 
+@pytest.mark.asyncio
+async def test_build_slices_uses_submitted_quantity_not_amount_ratio():
+    from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
+        build_slices_from_pull_receipt_line_selections,
+    )
+
+    with patch(
+        "apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines.build_purchase_receipt_finance_detail_lines",
+        new=AsyncMock(
+            return_value=[
+                {"purchase_receipt_item_id": 99, "max_push_amount": 180.0},
+            ]
+        ),
+    ), patch(
+        "apps.kuaizhizao.models.purchase_receipt_item.PurchaseReceiptItem.filter",
+    ) as mock_filter, patch(
+        "apps.kuaizhizao.models.purchase_receipt_item.PurchaseReceiptItem.get_or_none",
+        new=AsyncMock(
+            return_value=SimpleNamespace(
+                unit_price=Decimal("50.89"),
+                receipt_quantity=Decimal("3"),
+            )
+        ),
+    ):
+        mock_filter.return_value.values_list = AsyncMock(return_value=[99])
+        slices = await build_slices_from_pull_receipt_line_selections(
+            1,
+            2,
+            "invoice",
+            [
+                {
+                    "purchase_receipt_item_id": 99,
+                    "amount": Decimal("115"),
+                    "quantity": Decimal("2"),
+                }
+            ],
+            header_amount=Decimal("115"),
+        )
+    assert slices == [(99, Decimal("2.0000"), Decimal("115.00"))]
+
+
 def test_derive_max_push_quantity_is_line_qty_minus_invoiced_not_amount_ratio():
     qty = _derive_max_push_quantity(
         Decimal("1000"),
@@ -124,3 +165,4 @@ def test_derive_max_push_quantity_is_line_qty_minus_invoiced_not_amount_ratio():
         invoiced_qty=Decimal("0"),
     )
     assert full_remain == Decimal("10.0000")
+

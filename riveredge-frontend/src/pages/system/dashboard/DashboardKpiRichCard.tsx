@@ -27,6 +27,7 @@ export type DashboardKpiMainSemantic =
   | 'completion_rate'
   | 'output_quantity'
   | 'inventory_alert'
+  | 'equipment_total'
   | 'quality_rate';
 
 export function resolveDashboardKpiMainColor(
@@ -58,6 +59,9 @@ export function resolveDashboardKpiMainColor(
     case 'inventory_alert':
       if (n > 0) return isDark ? '#fca5a5' : token.colorError;
       return isDark ? '#86efac' : token.colorSuccess;
+    case 'equipment_total':
+      if (n <= 0) return isDark ? 'var(--ant-colorTextQuaternary)' : token.colorTextQuaternary;
+      return isDark ? '#93c5fd' : token.colorPrimary;
     case 'quality_rate':
       if (n >= 95) return isDark ? '#86efac' : '#15803d';
       if (n >= 80) return isDark ? '#bef264' : token.colorSuccess;
@@ -98,30 +102,12 @@ function FooterMetric({ label, value, align }: KpiRichSide & { align?: 'left' | 
         textAlign: align ?? 'left',
       }}
     >
-      <div
-        style={{
-          fontSize: 12,
-          color: token.colorTextTertiary,
-          lineHeight: 1.35,
-          marginBottom: 2,
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-        }}
-      >
+      <div className="dashboard-kpi-cell-footer-label" style={{ color: token.colorTextTertiary }}>
         {label}
       </div>
       <div
-        style={{
-          fontSize: 13,
-          color: token.colorTextSecondary,
-          fontWeight: 500,
-          fontVariantNumeric: 'tabular-nums',
-          lineHeight: 1.3,
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-        }}
+        className="dashboard-kpi-cell-footer-value"
+        style={{ color: token.colorTextSecondary }}
       >
         {value}
       </div>
@@ -170,6 +156,7 @@ function KpiStackBody({
           ) : null}
         </div>
         <Text
+          className="dashboard-kpi-cell-subtitle"
           ellipsis={{ tooltip: subtitle }}
           style={{
             fontSize: 12,

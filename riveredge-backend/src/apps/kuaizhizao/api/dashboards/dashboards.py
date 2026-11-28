@@ -177,7 +177,76 @@ class StatisticsResponse(BaseModel):
     """统计数据响应"""
     production: dict = Field(default_factory=dict, description="生产统计")
     inventory: dict = Field(default_factory=dict, description="库存统计")
+    equipment: dict = Field(default_factory=dict, description="设备统计")
     quality: dict = Field(default_factory=dict, description="质量统计")
+
+
+async def build_equipment_dashboard_summary(
+    tenant_id: int,
+    *,
+    start_utc: Optional[datetime] = None,
+    end_utc: Optional[datetime] = None,
+) -> dict:
+    """工作台设备指标：在册、故障、待校验、区间维保次数、可用率。"""
+    import asyncio
+    from apps.kuaizhizao.models.equipment import Equipment
+    from apps.kuaizhizao.models.maintenance_plan import MaintenanceExecution
+
+    now = resolve_business_datetime()
+    now_date = now.date()
+
+    equipment_base = Equipment.filter(
+        tenant_id=tenant_id, deleted_at__isnull=True, is_active=True
+    ).exclude(status__in=["报废", "停用", "scrapped", "disabled"])
+    faulty_statuses = ["维修中", "故障", "maintenance", "fault"]
+
+    q_total = equipment_base.count()
+    q_faulty = equipment_base.filter(status__in=faulty_statuses).count()
+    q_calibration = equipment_base.filter(
+        needs_calibration=True,
+        next_calibration_date__isnull=False,
+        next_calibration_date__lte=now_date,
+    ).count()
+    maintenance_q = MaintenanceExecution.filter(
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+    )
+    if start_utc:
+        maintenance_q = maintenance_q.filter(execution_date__gte=start_utc)
+    if end_utc:
+        maintenance_q = maintenance_q.filter(execution_date__lt=end_utc)
+    q_maintenance = maintenance_q.count()
+
+    total_count, faulty_count, calibration_needed, maintenance_tasks = await asyncio.gather(
+        q_total, q_faulty, q_calibration, q_maintenance
+    )
+
+    total_count = int(total_count or 0)
+    faulty_count = int(faulty_count or 0)
+    calibration_needed = int(calibration_needed or 0)
+    maintenance_tasks = int(maintenance_tasks or 0)
+
+    if total_count > 0:
+        availability_rate = round((total_count - faulty_count) / total_count * 100, 2)
+        failure_rate = round(faulty_count / total_count * 100, 2)
+    else:
+        availability_rate = 0.0
+        failure_rate = 0.0
+
+    average_oee = availability_rate
+
+    return {
+        "total_count": total_count,
+        "faulty_count": faulty_count,
+        "calibration_needed": calibration_needed,
+        "maintenance_tasks": maintenance_tasks,
+        "average_oee": average_oee,
+        "availability_rate": availability_rate,
+        "failure_rate": failure_rate,
+        "repairing_count": faulty_count,
+        "today_maintenance_tasks": maintenance_tasks,
+        "oee": average_oee,
+    }
 
 
 class DashboardResponse(BaseModel):
@@ -1368,6 +1437,11 @@ async def get_statistics(
         status__in=ACTIVE_QUALITY_EXCEPTION_STATUSES,
         deleted_at__isnull=True,
     ).count()
+    statistics.equipment = await build_equipment_dashboard_summary(
+        tenant_id,
+        start_utc=start_utc,
+        end_utc=end_utc,
+    )
     statistics.quality = {
         "total_exceptions": total_quality_exceptions,
         "open_exceptions": open_quality_exceptions,
@@ -2324,69 +2398,16 @@ async def get_equipment_summary(
     date_end: Optional[str] = Query(None, description="结束日期 YYYY-MM-DD；缺省为今日"),
 ):
     """设备看板汇总：报修中设备、待校验、综合效率（由台账状态推算）。"""
-    from apps.kuaizhizao.models.equipment import Equipment
-    from apps.kuaizhizao.models.maintenance_plan import MaintenanceExecution
-    import asyncio
-
-    now = resolve_business_datetime()
-    now_date = now.date()
-    if date_start:
-        range_start_dt = datetime.strptime(date_start, "%Y-%m-%d").replace(hour=0, minute=0, second=0, microsecond=0)
-    else:
-        range_start_dt = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    if date_end:
-        range_end_dt = datetime.strptime(date_end, "%Y-%m-%d").replace(hour=23, minute=59, second=59, microsecond=0)
-    else:
-        range_end_dt = now.replace(hour=23, minute=59, second=59, microsecond=0)
-
-    equipment_base = Equipment.filter(tenant_id=tenant_id, deleted_at__isnull=True, is_active=True).exclude(
-        status__in=["报废", "停用", "scrapped", "disabled"]
+    start_utc, end_utc = _parse_dashboard_period_utc(date_start, date_end)
+    if not start_utc and not end_utc:
+        now = resolve_business_datetime()
+        start_utc = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        end_utc = (start_utc + timedelta(days=1))
+    return await build_equipment_dashboard_summary(
+        tenant_id,
+        start_utc=start_utc,
+        end_utc=end_utc,
     )
-    faulty_statuses = ["维修中", "故障", "maintenance", "fault"]
-
-    q_total = equipment_base.count()
-    q_faulty = equipment_base.filter(status__in=faulty_statuses).count()
-    q_calibration = equipment_base.filter(
-        needs_calibration=True,
-        next_calibration_date__isnull=False,
-        next_calibration_date__lte=now_date,
-    ).count()
-    q_maintenance = MaintenanceExecution.filter(
-        tenant_id=tenant_id,
-        execution_date__gte=range_start_dt,
-        execution_date__lte=range_end_dt,
-        deleted_at__isnull=True,
-    ).count()
-
-    total_count, faulty_count, calibration_needed, maintenance_tasks = await asyncio.gather(
-        q_total, q_faulty, q_calibration, q_maintenance
-    )
-
-    total_count = int(total_count or 0)
-    faulty_count = int(faulty_count or 0)
-    calibration_needed = int(calibration_needed or 0)
-
-    if total_count > 0:
-        availability_rate = round((total_count - faulty_count) / total_count * 100, 2)
-        failure_rate = round(faulty_count / total_count * 100, 2)
-    else:
-        availability_rate = 0.0
-        failure_rate = 0.0
-
-    # 无独立 OEE 采集时，以可用率作为看板展示值（与 availability 一致，避免假数据）
-    average_oee = availability_rate
-
-    return {
-        "total_count": total_count,
-        "faulty_count": faulty_count,
-        "calibration_needed": calibration_needed,
-        "average_oee": average_oee,
-        "availability_rate": availability_rate,
-        "failure_rate": failure_rate,
-        "repairing_count": faulty_count,
-        "today_maintenance_tasks": int(maintenance_tasks or 0),
-        "oee": average_oee,
-    }
 
 
 class EquipmentTodayTaskItem(BaseModel):

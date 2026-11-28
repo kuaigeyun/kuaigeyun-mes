@@ -1735,11 +1735,18 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
             build_invoice_detail_lines_from_payable,
         )
+        from apps.kuaizhizao.finance.models.purchase_invoice import PurchaseInvoice
         from apps.kuaizhizao.finance.services.purchase_receipt_line_finance_occupancy_service import (
             record_purchase_receipt_invoice_from_payable,
         )
 
         ids = self._normalize_source_ids(payable_ids)
+        invoice = await PurchaseInvoice.get_or_none(
+            tenant_id=tenant_id, id=int(invoice_id), deleted_at__isnull=True
+        )
+        if not invoice:
+            return
+        invoice_code = str(invoice.invoice_code or invoice_id)
         if pull_receipt_lines:
             by_payable: Dict[int, List[Any]] = {}
             item_to_payable_cap: Dict[int, int] = {}
@@ -1781,6 +1788,22 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 if invoice_number:
                     payable_update["invoice_number"] = invoice_number
                 await PayableModel.filter(tenant_id=tenant_id, id=int(pid)).update(**payable_update)
+                payable_row = await PayableModel.get_or_none(
+                    tenant_id=tenant_id, id=int(pid), deleted_at__isnull=True
+                )
+                payable_code = str(
+                    getattr(payable_row, "payable_code", None) or pid
+                )
+                await self.create_pull_relation(
+                    tenant_id=tenant_id,
+                    source_type="payable",
+                    source_id=int(pid),
+                    source_code=payable_code,
+                    invoice_id=int(invoice_id),
+                    invoice_code=invoice_code,
+                    created_by=created_by,
+                    allocated_amount=part,
+                )
             return
 
         remaining = Decimal(total_amount)
@@ -1806,6 +1829,20 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             if invoice_number:
                 payable_update["invoice_number"] = invoice_number
             await PayableModel.filter(tenant_id=tenant_id, id=int(pid)).update(**payable_update)
+            payable_row = await PayableModel.get_or_none(
+                tenant_id=tenant_id, id=int(pid), deleted_at__isnull=True
+            )
+            payable_code = str(getattr(payable_row, "payable_code", None) or pid)
+            await self.create_pull_relation(
+                tenant_id=tenant_id,
+                source_type="payable",
+                source_id=int(pid),
+                source_code=payable_code,
+                invoice_id=int(invoice_id),
+                invoice_code=invoice_code,
+                created_by=created_by,
+                allocated_amount=take,
+            )
             remaining -= take
 
     async def list_purchase_order_pull_candidates(
@@ -2083,17 +2120,27 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         )
         from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
             batch_payable_invoice_line_stats,
+            batch_payable_receipt_invoice_occupied_incl,
         )
 
         line_stats = await batch_payable_invoice_line_stats(tenant_id, payables)
+        receipt_invoiced_map = await batch_payable_receipt_invoice_occupied_incl(
+            tenant_id, payables
+        )
 
         rows: List[Dict[str, Any]] = []
         for payable in payables:
             pid = int(payable.id)
+            relation_invoiced = pushed_map.get(pid, Decimal("0"))
+            receipt_invoiced = receipt_invoiced_map.get(pid, Decimal("0"))
+            if receipt_invoiced > Decimal("0"):
+                invoiced_dec = receipt_invoiced
+            else:
+                invoiced_dec = relation_invoiced
             preview_items = await self._build_preview_items_for_payable(
                 tenant_id,
                 payable,
-                pushed=pushed_map.get(pid, Decimal("0")),
+                pushed=invoiced_dec,
             )
             allowed, reason = self._derive_pull_capability(
                 source_allowed=self._payable_source_allowed(payable),
@@ -2108,7 +2155,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             name = str(getattr(payable, "supplier_name", "") or "").strip()
             label = f"{code} - {name}" if name else code
             amount = float(payable.total_amount or 0)
-            invoiced_amount = float(pushed_map.get(pid, Decimal("0")))
+            invoiced_amount = float(invoiced_dec)
             invoiceable_amount = max(0.0, amount - invoiced_amount)
             stats = line_stats.get(pid, {})
             rows.append(

@@ -1,5 +1,5 @@
 /**
- * 工作台 KPI 面板：单 Card 整合时间筛选 + 1×5 指标行
+ * 工作台 KPI 面板：单 Card 整合时间筛选 + 1×6 指标行（含设备概览）
  */
 
 import React, { useMemo } from 'react';
@@ -136,6 +136,23 @@ function buildKpiItems(t: TFunction): KpiItemConfig[] {
       getRightBottom: (s, tr) => ({
         label: tr('pages.dashboard.kpiSideClosedWorkOrders'),
         value: `${formatDashboardMetric(s?.production?.completed)}${tr('pages.dashboard.unitOrder')}`,
+      }),
+    },
+    {
+      titleKey: 'pages.dashboard.statEquipmentSummary',
+      subtitleKey: 'pages.dashboard.kpiSubEquipmentAssets',
+      mainSuffixKey: 'pages.dashboard.unitDevice',
+      mainSemantic: 'equipment_total',
+      path: '/apps/kuaizhizao/equipment-management/dashboard',
+      getMainValue: (s) => formatDashboardMetric(s?.equipment?.total_count),
+      getMainNumeric: (s) => s?.equipment?.total_count ?? null,
+      getRightTop: (s, tr) => ({
+        label: tr('pages.dashboard.kpiSideEquipmentFaulty'),
+        value: `${formatDashboardMetric(s?.equipment?.faulty_count)}${tr('pages.dashboard.unitDevice')}`,
+      }),
+      getRightBottom: (s, tr) => ({
+        label: tr('pages.dashboard.kpiSideEquipmentAvailability'),
+        value: `${formatDashboardRate(s?.equipment?.availability_rate)}%`,
       }),
     },
     {

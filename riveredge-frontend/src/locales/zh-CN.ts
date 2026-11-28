@@ -2641,6 +2641,14 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.payable-pull-invoiced-amount-receipt-occupy-r01.title':
+    '应付拉单已收票与已开行数对齐',
+  'pages.dashboard.updateLog.entries.payable-pull-invoiced-amount-receipt-occupy-r01.description':
+    '来源入库的应付单，已收票按入库行收票占用价税合计展示，与已开行数同源；从应付开票时写入应付与发票拉单关系。',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-occupy-qty-sync-r01.title':
+    '明细收票占用件数对齐发票行数量',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-occupy-qty-sync-r01.description':
+    '修正历史按金额比例写入占用件数（如 1.92）导致应收数量显示 1.08；收票占用以发票明细 quantity 写入，并提供占用重建脚本。',
   'pages.dashboard.updateLog.entries.audit-config-pending-instances-guard-r01.title':
     '审核设置拦截进行中审批',
   'pages.dashboard.updateLog.entries.audit-config-pending-instances-guard-r01.description':
@@ -2649,6 +2657,14 @@ export default {
     '财务拉单清除金额比例反算件数',
   'pages.dashboard.updateLog.entries.finance-pull-no-inverse-quantity-r02.description':
     '移除derive类辅助函数与 FIFO 按金额推件数；占用写入须明细数量；销售出库可开票件数按占用表汇总。',
+  'pages.dashboard.updateLog.entries.dashboard-kpi-equipment-card-r01.title':
+    '工作台增加设备概览指标卡',
+  'pages.dashboard.updateLog.entries.dashboard-kpi-equipment-card-r01.description':
+    '系统工作台 KPI 区在质量概览前新增设备概览：展示在册台数、故障维修中与设备可用率，点击可进入设备看板；宽屏为六列布局。',
+  'pages.dashboard.updateLog.entries.dashboard-kpi-narrow-container-r01.title':
+    '工作台指标卡极窄布局优化',
+  'pages.dashboard.updateLog.entries.dashboard-kpi-narrow-container-r01.description':
+    'KPI 面板按容器宽度自适应：中等宽度仍可按列横滑，极窄时改为两列或单列网格换行，底栏标签可两行展示；窄屏下顶区不再锁死高度避免压扁数字。',
   'pages.dashboard.updateLog.entries.procurement-auto-confirm-purchase-receipt-flow-r01.title':
     '采购入库支持建单自动确认',
   'pages.dashboard.updateLog.entries.procurement-auto-confirm-purchase-receipt-flow-r01.description':
@@ -40031,6 +40047,11 @@ export default {
   'pages.dashboard.usageTipsTitle': '系统使用小提示',
   'pages.dashboard.statInventoryAlert': '库存预警',
   'pages.dashboard.unitAlert': '条',
+  'pages.dashboard.statEquipmentSummary': '设备概览',
+  'pages.dashboard.kpiSubEquipmentAssets': '启用中设备台账（不含报废与停用）',
+  'pages.dashboard.kpiSideEquipmentFaulty': '故障维修中',
+  'pages.dashboard.kpiSideEquipmentAvailability': '设备可用率',
+  'pages.dashboard.unitDevice': '台',
   'pages.dashboard.statQualitySummary': '质量概览',
   'pages.dashboard.statQualityOpenSuffix': '未关闭异常',
   'pages.dashboard.statQualityRateSuffix': '合格率',

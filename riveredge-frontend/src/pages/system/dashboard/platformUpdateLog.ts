@@ -44,6 +44,20 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'dashboard-kpi-equipment-card-r01',
+    date: '2026-11-28',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.dashboard-kpi-equipment-card-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.dashboard-kpi-equipment-card-r01.description',
+  },
+  {
+    id: 'dashboard-kpi-narrow-container-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.dashboard-kpi-narrow-container-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.dashboard-kpi-narrow-container-r01.description',
+  },
+  {
     id: 'procurement-auto-confirm-purchase-receipt-flow-r01',
     date: '2026-11-28',
     type: 'improvement',
@@ -67,6 +81,23 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.system-menus-restore-default-sort-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.system-menus-restore-default-sort-r01.description',
+  },
+  {
+    id: 'payable-pull-invoiced-amount-receipt-occupy-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payable-pull-invoiced-amount-receipt-occupy-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payable-pull-invoiced-amount-receipt-occupy-r01.description',
+  },
+  {
+    id: 'purchase-detail-invoice-occupy-qty-sync-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-detail-invoice-occupy-qty-sync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-detail-invoice-occupy-qty-sync-r01.description',
   },
   {
     id: 'audit-config-pending-instances-guard-r01',

@@ -660,9 +660,9 @@ export default function DashboardPage() {
           <div
             className="dashboard-left-top-block"
             style={{
-              height: dashboardLeftTopHeight,
+              height: dashboardNarrow ? 'auto' : dashboardLeftTopHeight,
               minHeight: dashboardLeftTopHeight,
-              maxHeight: dashboardLeftTopHeight,
+              maxHeight: dashboardNarrow ? undefined : dashboardLeftTopHeight,
               display: 'flex',
               flexDirection: 'column',
               gap: DASHBOARD_LAYOUT_GUTTER,
@@ -686,7 +686,7 @@ export default function DashboardPage() {
               navigate={navigate}
               cardRadius={dashboardCardRadius}
               layoutGutter={DASHBOARD_LAYOUT_GUTTER}
-              fillHeight
+              fillHeight={!dashboardNarrow}
             />
           </div>
 

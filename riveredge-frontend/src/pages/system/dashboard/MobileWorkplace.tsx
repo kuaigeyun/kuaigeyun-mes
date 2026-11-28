@@ -30,6 +30,7 @@ import {
   Target,
   ClipboardCheck,
   ClipboardList,
+  Settings,
 } from 'lucide-react';
 import WeatherWidget from '../../../components/weather/WeatherWidget';
 import { getWeatherCardGradient } from '../../../components/weather/weatherBackground';
@@ -101,6 +102,9 @@ export const MobileWorkplace: React.FC<MobileWorkplaceProps> = ({
       case 'inventory_alert':
         if (val > 0) return isDark ? '#fca5a5' : token.colorError;
         return isDark ? '#86efac' : token.colorSuccess;
+      case 'equipment_total':
+        if (val <= 0) return isDark ? 'rgba(255,255,255,0.45)' : token.colorTextQuaternary;
+        return isDark ? '#93c5fd' : token.colorPrimary;
       case 'quality_rate':
         if (val >= 95) return isDark ? '#86efac' : '#15803d';
         if (val >= 80) return isDark ? '#bef264' : token.colorSuccess;
@@ -224,6 +228,14 @@ export const MobileWorkplace: React.FC<MobileWorkplaceProps> = ({
             { label: t('pages.dashboard.statWorkOrderInProgress'), value: formatDashboardMetric(statistics?.production?.in_progress), suffix: t('pages.dashboard.unitOrder'), semantic: 'work_order_wip', numeric: statistics?.production?.in_progress, icon: <PlayCircle size={18} /> },
             { label: t('pages.dashboard.statInventoryAlert'), value: formatDashboardMetric(statistics?.inventory?.alert_count), suffix: t('pages.dashboard.unitAlert'), semantic: 'inventory_alert', numeric: statistics?.inventory?.alert_count, icon: <AlertTriangle size={18} /> },
             { label: t('pages.dashboard.statWorkOrderCompletion'), value: formatDashboardRate(statistics?.production?.completion_rate), suffix: '%', semantic: 'completion_rate', numeric: statistics?.production?.completion_rate, icon: <Target size={18} /> },
+            {
+              label: t('pages.dashboard.statEquipmentSummary'),
+              value: formatDashboardMetric(statistics?.equipment?.total_count),
+              suffix: t('pages.dashboard.unitDevice'),
+              semantic: 'equipment_total',
+              numeric: statistics?.equipment?.total_count,
+              icon: <Settings size={18} />,
+            },
             { label: t('pages.dashboard.statQualitySummary'), value: formatDashboardRate(statistics?.quality?.quality_rate), suffix: '%', semantic: 'quality_rate', numeric: statistics?.quality?.quality_rate, icon: <ClipboardCheck size={18} /> },
           ].map((item, idx) => (
             <Col span={12} key={idx}>

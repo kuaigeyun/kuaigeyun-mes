@@ -74,17 +74,38 @@ async def _record_outsource_batch_invoice_occupancy(
     )
 
 
+async def rebuild_detail_purchase_invoice_occupancy(
+    tenant_id: int,
+    invoice_id: int,
+    *,
+    created_by: int | None = None,
+) -> None:
+    """按发票明细 quantity 重写入库收票占用（先软删该票占用，避免历史金额比例件数残留）。"""
+    occ_svc = PurchaseReceiptLineFinanceOccupancyService()
+    await occ_svc.soft_delete_by_target(tenant_id, "PurchaseInvoice", int(invoice_id))
+    await record_detail_purchase_invoice_occupancy(
+        tenant_id,
+        invoice_id,
+        created_by=created_by,
+        skip_occupy_purge=True,
+    )
+
+
 async def record_detail_purchase_invoice_occupancy(
     tenant_id: int,
     invoice_id: int,
     *,
     created_by: int | None = None,
+    skip_occupy_purge: bool = False,
 ) -> None:
     invoice = await PurchaseInvoice.get_or_none(
         tenant_id=tenant_id, id=int(invoice_id), deleted_at__isnull=True
     )
     if not invoice:
         return
+    if not skip_occupy_purge:
+        occ_svc = PurchaseReceiptLineFinanceOccupancyService()
+        await occ_svc.soft_delete_by_target(tenant_id, "PurchaseInvoice", int(invoice_id))
     rows = await PurchaseInvoiceItem.filter(
         tenant_id=tenant_id,
         purchase_invoice_id=int(invoice_id),

@@ -54,6 +54,16 @@ export interface StatisticsResponse {
     turnover_rate: number;
     alert_count: number;
   };
+  equipment?: {
+    total_count: number;
+    faulty_count: number;
+    calibration_needed: number;
+    maintenance_tasks?: number;
+    availability_rate: number;
+    failure_rate?: number;
+    average_oee?: number;
+    oee?: number;
+  };
   quality: {
     total_exceptions: number;
     open_exceptions: number;
