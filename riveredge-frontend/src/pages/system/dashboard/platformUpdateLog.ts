@@ -44,6 +44,41 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sales-forecast-basic-five-cols-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-forecast-basic-five-cols-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-forecast-basic-five-cols-r01.description',
+  },
+  {
+    id: 'sales-group-line-detail-columns-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-group-line-detail-columns-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-group-line-detail-columns-r01.description',
+  },
+  {
+    id: 'sales-order-line-customer-order-col-r02',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-line-customer-order-col-r02.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-order-line-customer-order-col-r02.description',
+  },
+  {
+    id: 'document-line-detail-columns-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-line-detail-columns-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.document-line-detail-columns-r01.description',
+  },
+  {
+    id: 'sales-order-basic-five-cols-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-basic-five-cols-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-order-basic-five-cols-r01.description',
+  },
+  {
     id: 'customer-pool-create-r01',
     date: '2026-11-28',
     type: 'improvement',
@@ -123,6 +158,14 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.system-menus-restore-default-sort-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.system-menus-restore-default-sort-r01.description',
+  },
+  {
+    id: 'host-finance-api-surface-mount-r02',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.host-finance-api-surface-mount-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.host-finance-api-surface-mount-r02.description',
   },
   {
     id: 'host-finance-api-surface-mount-r01',

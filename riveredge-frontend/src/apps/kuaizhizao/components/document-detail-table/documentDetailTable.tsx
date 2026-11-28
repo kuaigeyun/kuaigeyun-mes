@@ -1,15 +1,18 @@
 /**
- * 单据物料明细表 UI 契约（标杆：采购订单新建/编辑 Form 明细）
+ * 单据物料明细表 UI 契约（标杆：销售订单 orderDetailColumns）
+ *
+ * 列组与列序细则：`.cursor/skills/document-line-detail-table/SKILL.md`
  *
  * 含价税的物料行表（表单 + 详情只读）对齐本模块常量与下列骨架；禁止另起一套列宽/税率控件。
  * 不是无脑全字段克隆：单据特有列（赠品、BOM、已交/未交、检验、客户物料等）按业务保留，
- * 插在对应段位；无价税的申请/仓储领料等不要硬塞税率三列。
+ * 插在「其他组」；无价税的申请/仓储领料等不要硬塞税率三列。
  *
- * 价税段唯一列序：税率 → 不含税金额 → 税额 →（其后）价税合计/行金额
- * 数量段：主数量右侧贴单位（buildDocumentLineDualQuantityPairColumns / QuantityWithUnitDisplay），勿再独立单位列
+ * 价格组列序：单价 → 税率 → 未税金额 → 税额 → 价税合计
+ * 物料组列序：物料 → 属性 → 规格 → 型号 → 总库存（buildDocumentDetailSpecModelFormColumns）
+ * 数量组：主+副数量贴单位（buildDocumentLineDualQuantityPairColumns），勿再独立单位列
  * 外观：DOCUMENT_DETAIL_COL_WIDTH / TEXT|NUM_COL / TaxRate* / DocumentDetailTableStyles
  *
- * className 仍用 quotation-detail-table（历史样式钩），语义以本契约为准。
+ * className 仍用 quotation-detail-table（历史样式钩），语义以 Skill 为准。
  */
 
 import React, { useState } from 'react';

@@ -3747,6 +3747,7 @@ const QuotationsPage: React.FC = () => {
           const currencyVars = documentCurrencyTitleVars(getFieldValue('currency_code'), t);
           const moneyPrefix = resolveDocumentCurrencyInputPrefix(getFieldValue('currency_code'));
           const quotationDetailColumns = [
+                      /* 物料组 */
                       {
                         title: productColumnTitle,
                         dataIndex: 'material_id',
@@ -3782,6 +3783,7 @@ const QuotationsPage: React.FC = () => {
                         width: 140,
                         textCol: QUOTATION_DETAIL_TEXT_COL,
                       }),
+                      /* 数量组 */
                       ...buildDocumentLineDualQuantityPairColumns({
                         t,
                         getForm: () => formRef.current,
@@ -3798,52 +3800,7 @@ const QuotationsPage: React.FC = () => {
                           });
                         },
                       }),
-                      {
-                        title: t('app.kuaizhizao.sales.isGift'),
-                        dataIndex: 'is_gift',
-                        width: 72,
-                        align: 'center' as const,
-                        render: (_: unknown, __: unknown, index: number) => (
-                          <Form.Item noStyle shouldUpdate={(prev: any, curr: any) => prev?.items !== curr?.items}>
-                            {({ getFieldValue: gfGift }) => {
-                              const itemsVal = normalizeFormListItems<any>(gfGift('items'));
-                              const row = itemsVal[index] ?? {};
-                              const material = materialList.find(
-                                (m: any) => m.id === Number(row.material_id),
-                              );
-                              const giftable = resolveMaterialGiftable(material);
-                              return (
-                                <Form.Item name={[index, 'is_gift']} valuePropName="checked" style={{ margin: 0 }}>
-                                  <Switch
-                                    size="small"
-                                    disabled={!row.material_id || !giftable}
-                                    title={
-                                      row.material_id && !giftable
-                                        ? t('app.kuaizhizao.sales.materialNotGiftable')
-                                        : undefined
-                                    }
-                                    onChange={(checked) => {
-                                      const nextItems = [...itemsVal];
-                                      const toggled = applyGiftToggleToLine(row, checked, material);
-                                      const item_amount = recalcDocumentStoredLineAmount(
-                                        {
-                                          qty: toggled.quote_quantity,
-                                          unit_price: toggled.unit_price,
-                                          tax_rate: toggled.tax_rate,
-                                          is_gift: toggled.is_gift,
-                                        },
-                                        priceType,
-                                      );
-                                      nextItems[index] = { ...toggled, item_amount };
-                                      formRef.current?.setFieldsValue({ items: nextItems });
-                                    }}
-                                  />
-                                </Form.Item>
-                              );
-                            }}
-                          </Form.Item>
-                        ),
-                      },
+                      /* 价格组 */
                       {
                         title:
                           priceType === 'tax_inclusive'
@@ -4091,6 +4048,7 @@ const QuotationsPage: React.FC = () => {
                             <QuotationAmountCell index={index} />
                           ),
                       },
+                      /* 其他组 */
                       {
                         title: t('app.kuaizhizao.salesOrder.deliveryDate'),
                         dataIndex: 'delivery_date',
@@ -4120,6 +4078,52 @@ const QuotationsPage: React.FC = () => {
                         ),
                       },
                       ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer'),
+                      {
+                        title: t('app.kuaizhizao.sales.isGift'),
+                        dataIndex: 'is_gift',
+                        width: 72,
+                        align: 'center' as const,
+                        render: (_: unknown, __: unknown, index: number) => (
+                          <Form.Item noStyle shouldUpdate={(prev: any, curr: any) => prev?.items !== curr?.items}>
+                            {({ getFieldValue: gfGift }) => {
+                              const itemsVal = normalizeFormListItems<any>(gfGift('items'));
+                              const row = itemsVal[index] ?? {};
+                              const material = materialList.find(
+                                (m: any) => m.id === Number(row.material_id),
+                              );
+                              const giftable = resolveMaterialGiftable(material);
+                              return (
+                                <Form.Item name={[index, 'is_gift']} valuePropName="checked" style={{ margin: 0 }}>
+                                  <Switch
+                                    size="small"
+                                    disabled={!row.material_id || !giftable}
+                                    title={
+                                      row.material_id && !giftable
+                                        ? t('app.kuaizhizao.sales.materialNotGiftable')
+                                        : undefined
+                                    }
+                                    onChange={(checked) => {
+                                      const nextItems = [...itemsVal];
+                                      const toggled = applyGiftToggleToLine(row, checked, material);
+                                      const item_amount = recalcDocumentStoredLineAmount(
+                                        {
+                                          qty: toggled.quote_quantity,
+                                          unit_price: toggled.unit_price,
+                                          tax_rate: toggled.tax_rate,
+                                          is_gift: toggled.is_gift,
+                                        },
+                                        priceType,
+                                      );
+                                      nextItems[index] = { ...toggled, item_amount };
+                                      formRef.current?.setFieldsValue({ items: nextItems });
+                                    }}
+                                  />
+                                </Form.Item>
+                              );
+                            }}
+                          </Form.Item>
+                        ),
+                      },
                       buildDocumentLineAttachmentsFormColumn(
                         t,
                         DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY.quotation,

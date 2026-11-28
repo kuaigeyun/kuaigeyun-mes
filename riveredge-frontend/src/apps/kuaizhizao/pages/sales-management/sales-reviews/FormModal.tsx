@@ -38,6 +38,11 @@ import {
   DOCUMENT_DETAIL_TEXT_COL,
   DocumentDetailTableStyles,
 } from '../../../components/document-detail-table/documentDetailTable';
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
+import {
+  buildDocumentDetailSpecModelFormColumns,
+  withMaterialLineFillMapping,
+} from '../shared/materialLineFormDetail';
 import {
   KUAIZHIZAO_DOC_HOST,
   loadCustomerFormReferenceList,
@@ -741,6 +746,7 @@ export const SalesReviewFormModal: React.FC<SalesReviewFormModalProps> = ({
         }}
         tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
         columns={[
+          /* 物料组（评审裁剪价税，保留规格型号） */
           {
             title: t('app.kuaizhizao.salesReview.colMaterial'),
             dataIndex: 'material_id',
@@ -756,12 +762,9 @@ export const SalesReviewFormModal: React.FC<SalesReviewFormModalProps> = ({
                   size={DOCUMENT_DETAIL_CONTROL_SIZE}
                   listFieldKey={index}
                   listFieldName="items"
-                  fillMapping={{
-                    material_code: 'mainCode',
-                    material_name: 'name',
-                    material_spec: 'specification',
+                  fillMapping={withMaterialLineFillMapping({
                     material_unit: 'baseUnit',
-                  }}
+                  })}
                   formItemProps={{ style: { margin: 0 } }}
                   showAdvancedSearch
                 />
@@ -780,20 +783,21 @@ export const SalesReviewFormModal: React.FC<SalesReviewFormModalProps> = ({
               </>
             ),
           },
-          {
-            title: t('common.quantity'),
-            dataIndex: 'quantity',
-            width: 110,
-            render: (_: unknown, __: unknown, index: number) => (
-              <Form.Item
-                name={[index, 'quantity']}
-                rules={[{ required: true, message: t('common.required') }]}
-                style={{ margin: 0 }}
-              >
-                <InputNumber min={0.0001} style={{ width: '100%' }} size={DOCUMENT_DETAIL_CONTROL_SIZE} />
-              </Form.Item>
-            ),
-          },
+          ...buildDocumentDetailSpecModelFormColumns(t, {
+            includeTotalStock: true,
+            textCol: DOCUMENT_DETAIL_TEXT_COL,
+          }),
+          /* 数量组 */
+          ...buildDocumentLineDualQuantityPairColumns({
+            t,
+            getForm: () => form as unknown as ProFormInstance,
+            quantityField: 'quantity',
+            unitField: 'material_unit',
+            scenario: 'sale',
+            width: 168,
+            columnSpread: DOCUMENT_DETAIL_TEXT_COL,
+          }),
+          /* 价格组（简化） */
           {
             title: t('app.kuaizhizao.salesReview.colUnitPrice'),
             dataIndex: 'unit_price',

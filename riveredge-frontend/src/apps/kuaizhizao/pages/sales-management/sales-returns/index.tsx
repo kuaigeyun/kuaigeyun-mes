@@ -2341,6 +2341,7 @@ const SalesReturnsPage: React.FC = () => {
             </Space>
           )}
           columns={[
+                    /* 物料组 */
                     {
                       title: productColumnTitle,
                       dataIndex: 'material_id',
@@ -2382,7 +2383,7 @@ const SalesReturnsPage: React.FC = () => {
                       ),
                     },
                     ...buildDocumentDetailSpecModelFormColumns(t),
-                    ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer'),
+                    /* 数量组 */
                     ...buildDocumentLineDualQuantityFormColumns({
                       t,
                       getForm: () => formRef.current,
@@ -2402,6 +2403,7 @@ const SalesReturnsPage: React.FC = () => {
                         });
                       },
                     }),
+                    /* 仓库组 */
                     {
                       title: t('app.kuaizhizao.salesReturn.batchNumber'),
                       dataIndex: 'batch_number',
@@ -2481,6 +2483,7 @@ const SalesReturnsPage: React.FC = () => {
                         </AntForm.Item>
                       ),
                     },
+                    /* 价格组 */
                     {
                       title: (
                         <AntForm.Item
@@ -2519,6 +2522,8 @@ const SalesReturnsPage: React.FC = () => {
                         </AntForm.Item>
                       ),
                     },
+                    /* 其他组 */
+                    ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer'),
                   ]}
           disabledAdd
           initialValue={{ return_quantity: 1, unit_price: 0 }}

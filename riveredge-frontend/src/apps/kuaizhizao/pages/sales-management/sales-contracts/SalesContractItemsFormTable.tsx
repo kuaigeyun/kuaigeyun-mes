@@ -103,6 +103,7 @@ export const SalesContractItemsFormTable: React.FC<ContractItemsFormTableProps> 
           const currencyVars = documentCurrencyTitleVars(getFieldValue('currency_code'), t);
           const moneyPrefix = resolveDocumentCurrencyInputPrefix(getFieldValue('currency_code'));
           const detailColumns = [
+                    /* 物料组 */
                     {
                       title: productColumnTitle,
                       dataIndex: 'material_id',
@@ -133,6 +134,7 @@ export const SalesContractItemsFormTable: React.FC<ContractItemsFormTableProps> 
                         ) : null,
                     },
                     ...buildDocumentDetailSpecModelFormColumns(t),
+                    /* 数量组 */
                     ...buildDocumentLineDualQuantityFormColumns({
                       t,
                       getForm: () => formRef.current,
@@ -152,6 +154,7 @@ export const SalesContractItemsFormTable: React.FC<ContractItemsFormTableProps> 
                         });
                       },
                     }),
+                    /* 价格组 */
                     {
                       title:
                         priceType === 'tax_inclusive'
@@ -371,6 +374,7 @@ export const SalesContractItemsFormTable: React.FC<ContractItemsFormTableProps> 
                           <ContractAmountCell index={index} />
                         ),
                     },
+                    /* 其他组 */
                     {
                       title: t('app.kuaizhizao.salesOrder.deliveryDate'),
                       dataIndex: 'delivery_date',
@@ -451,6 +455,7 @@ export const SalesContractItemsFormTable: React.FC<ContractItemsFormTableProps> 
                   </Space>
                 )}
                 columns={detailColumns}
+                enableRowDragSort
                 disabledAdd
                 initialValue={{ ...defaultContractItem }}
                 tableProps={DOCUMENT_DETAIL_TABLE_PROPS}

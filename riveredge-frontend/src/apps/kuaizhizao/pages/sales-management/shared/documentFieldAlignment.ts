@@ -1080,7 +1080,8 @@ export const GLOBAL_DOC_DETAIL_TABLE_FIELD_RANK = {
   // 单据标识
   quotation_code: 10,
   order_code: 10,
-  customer_order_no: 10.6,
+  /** 明细行客户订单号：紧挨客户料号前（非表头单号段 10.x） */
+  customer_order_no: 79.55,
   contract_code: 10,
   forecast_code: 10,
   inquiry_code: 10,

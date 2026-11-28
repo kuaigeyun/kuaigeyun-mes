@@ -66,6 +66,7 @@ import {
   buildDocumentDetailSpecModelFormColumns,
   withMaterialLineFillMapping,
 } from '../shared/materialLineFormDetail';
+import { SALES_FORM_ROW_GUTTER } from '../shared/salesFormLayout';
 import {
   buildMaterialModelSpecColumns,
   buildPartnerMaterialLineColumns,
@@ -1904,69 +1905,65 @@ export default function SalesForecastsPage() {
       <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionBasic')}>
         <div className="document-form-untitled-groups">
           <div className="document-form-untitled-group">
-        <Row gutter={16}>
-          <Col span={12}>
-            <ProFormText
-              name="forecast_code"
-              label={t('app.kuaizhizao.salesForecast.forecastCode')}
-              placeholder={
-                isAutoGenerateEnabled('kuaizhizao-sales-forecast')
-                  ? t('common.autoCodePlaceholder')
-                  : t('app.kuaizhizao.salesForecast.enterForecastCode')
-              }
-              rules={[{ required: true, message: t('app.kuaizhizao.salesForecast.enterForecastCode') }]}
-              fieldProps={{ disabled: isEdit }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormText
-              name="forecast_name"
-              label={t('app.kuaizhizao.salesForecast.forecastName')}
-              placeholder={t('app.kuaizhizao.salesForecast.enterForecastName')}
-              required
-              rules={[{ required: true, message: t('app.kuaizhizao.salesForecast.enterForecastName') }]}
-            />
-          </Col>
-        </Row>
-          </div>
-          <div className="document-form-untitled-group">
-        <Row gutter={16}>
-          <Col span={8}>
-            <ProFormSelect
-              name="forecast_period"
-              label={t('app.kuaizhizao.salesForecast.forecastPeriod')}
-              placeholder={t('app.kuaizhizao.salesForecast.forecastPeriodPlaceholder')}
-              required
-              options={[
-                { label: t('app.kuaizhizao.salesForecast.period.weekly'), value: 'WEEKLY' },
-                { label: t('app.kuaizhizao.salesForecast.period.monthly'), value: 'MONTHLY' },
-                { label: t('app.kuaizhizao.salesForecast.period.quarterly'), value: 'QUARTERLY' },
-              ]}
-              rules={[{ required: true, message: t('app.kuaizhizao.salesForecast.forecastPeriodPlaceholder') }]}
-            />
-          </Col>
-          <Col span={8}>
-            <ProFormDatePicker
-              name="start_date"
-              label={t('app.kuaizhizao.salesForecast.startDate')}
-              required
-              fieldProps={{ style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={8}>
-            <ProFormDatePicker
-              name="end_date"
-              label={t('app.kuaizhizao.salesForecast.endDate')}
-              required
-              fieldProps={buildFutureDateShortcutFieldProps({
-                getForm: () => formRef.current,
-                fieldName: 'end_date',
-                baseFieldName: 'start_date',
-                t,
-              })}
-            />
-          </Col>
-        </Row>
+            <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+                <ProFormText
+                  name="forecast_code"
+                  label={t('app.kuaizhizao.salesForecast.forecastCode')}
+                  placeholder={
+                    isAutoGenerateEnabled('kuaizhizao-sales-forecast')
+                      ? t('common.autoCodePlaceholder')
+                      : t('app.kuaizhizao.salesForecast.enterForecastCode')
+                  }
+                  rules={[{ required: true, message: t('app.kuaizhizao.salesForecast.enterForecastCode') }]}
+                  fieldProps={{ disabled: isEdit }}
+                />
+              </Col>
+              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+                <ProFormText
+                  name="forecast_name"
+                  label={t('app.kuaizhizao.salesForecast.forecastName')}
+                  placeholder={t('app.kuaizhizao.salesForecast.enterForecastName')}
+                  required
+                  rules={[{ required: true, message: t('app.kuaizhizao.salesForecast.enterForecastName') }]}
+                />
+              </Col>
+              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+                <ProFormSelect
+                  name="forecast_period"
+                  label={t('app.kuaizhizao.salesForecast.forecastPeriod')}
+                  placeholder={t('app.kuaizhizao.salesForecast.forecastPeriodPlaceholder')}
+                  required
+                  options={[
+                    { label: t('app.kuaizhizao.salesForecast.period.weekly'), value: 'WEEKLY' },
+                    { label: t('app.kuaizhizao.salesForecast.period.monthly'), value: 'MONTHLY' },
+                    { label: t('app.kuaizhizao.salesForecast.period.quarterly'), value: 'QUARTERLY' },
+                  ]}
+                  rules={[{ required: true, message: t('app.kuaizhizao.salesForecast.forecastPeriodPlaceholder') }]}
+                />
+              </Col>
+              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+                <ProFormDatePicker
+                  name="start_date"
+                  label={t('app.kuaizhizao.salesForecast.startDate')}
+                  required
+                  fieldProps={{ style: { width: '100%' } }}
+                />
+              </Col>
+              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+                <ProFormDatePicker
+                  name="end_date"
+                  label={t('app.kuaizhizao.salesForecast.endDate')}
+                  required
+                  fieldProps={buildFutureDateShortcutFieldProps({
+                    getForm: () => formRef.current,
+                    fieldName: 'end_date',
+                    baseFieldName: 'start_date',
+                    t,
+                  })}
+                />
+              </Col>
+            </Row>
           </div>
         </div>
       </DetailDrawerSection>
@@ -2014,6 +2011,7 @@ export default function SalesForecastsPage() {
             </Space>
           )}
           columns={[
+                  /* 物料组 */
                   {
                     title: productColumnTitle,
                     dataIndex: 'material_id',
@@ -2050,9 +2048,7 @@ export default function SalesForecastsPage() {
                     ),
                   },
                   ...buildDocumentDetailSpecModelFormColumns(t, { width: 120 }),
-                  ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer', {
-                    width: 120,
-                  }),
+                  /* 数量组 */
                   ...buildDocumentLineDualQuantityPairColumns({
                     t,
                     getForm: () => formRef.current,
@@ -2063,6 +2059,7 @@ export default function SalesForecastsPage() {
                     width: 168,
                     columnSpread: { align: 'right' as const },
                   }),
+                  /* 其他组 */
                   {
                     title: t('app.kuaizhizao.salesForecast.forecastDate'),
                     dataIndex: 'forecast_date',
@@ -2087,6 +2084,9 @@ export default function SalesForecastsPage() {
                       </AntForm.Item>
                     ),
                   },
+                  ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer', {
+                    width: 120,
+                  }),
                   {
                     title: t('common.remark'),
                     dataIndex: 'notes',

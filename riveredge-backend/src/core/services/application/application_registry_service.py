@@ -280,10 +280,21 @@ class ApplicationRegistryService:
             from apps.kuaizhizao.finance.api.mount_host_finance_management_surfaces import (
                 mount_host_finance_management_api_surfaces,
             )
+            from core.services.application.enabled_apps import resolve_enabled_app_codes
+
+            mount_codes = set(cls._registered_routes.keys())
+            try:
+                enabled = await resolve_enabled_app_codes()
+                mount_codes |= {c for c in enabled if c in {"kuaizhizao", "kuaicaiwu"}}
+            except Exception as mount_resolve_err:
+                logger.warning(
+                    "解析启用应用以补挂财务 API 失败，仅按已注册路由补挂: {}",
+                    mount_resolve_err,
+                )
 
             mount_host_finance_management_api_surfaces(
                 route_manager.app,
-                cls._registered_routes.keys(),
+                mount_codes,
             )
 
     @classmethod

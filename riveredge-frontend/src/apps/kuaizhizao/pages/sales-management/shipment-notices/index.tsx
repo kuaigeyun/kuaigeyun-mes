@@ -2049,6 +2049,7 @@ const ShipmentNoticesPage: React.FC = () => {
           </Space>
         )}
         columns={[
+                /* 物料组 */
                 {
                   title: productColumnTitle,
                   dataIndex: 'material_id',
@@ -2099,10 +2100,7 @@ const ShipmentNoticesPage: React.FC = () => {
                   ),
                 },
                 ...buildDocumentDetailSpecModelFormColumns(t, { width: 120, inputSize: 'small' }),
-                ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer', {
-                  width: 120,
-                  inputSize: 'small',
-                }),
+                /* 数量组 */
                 ...buildDocumentLineDualQuantityPairColumns({
                   t,
                   getForm: () => createFormRef.current,
@@ -2113,6 +2111,7 @@ const ShipmentNoticesPage: React.FC = () => {
                   width: 168,
                   columnSpread: { align: 'right' as const },
                 }),
+                /* 价格组 */
                 {
                   title: (
                     <AntForm.Item
@@ -2153,6 +2152,11 @@ const ShipmentNoticesPage: React.FC = () => {
                     </AntForm.Item>
                   ),
                 },
+                /* 其他组 */
+                ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer', {
+                  width: 120,
+                  inputSize: 'small',
+                }),
               ]}
         disabledAdd
         minRows={1}

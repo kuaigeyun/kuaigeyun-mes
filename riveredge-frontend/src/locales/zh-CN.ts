@@ -2641,6 +2641,21 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.sales-forecast-basic-five-cols-r01.title': '销售预测基本信息一行五列',
+  'pages.dashboard.updateLog.entries.sales-forecast-basic-five-cols-r01.description':
+    '新建与编辑销售预测时，预测编号、名称、周期与起止日期与订单评审、销售订单一致，排在同一行均分五列展示。',
+  'pages.dashboard.updateLog.entries.sales-group-line-detail-columns-r01.title': '销售主链单据明细列组对齐',
+  'pages.dashboard.updateLog.entries.sales-group-line-detail-columns-r01.description':
+    '报价、合同、预测、发货通知、销售退货与订单评审的明细表按物料、数量、仓库、价格、其他列组统一顺序；报价赠品列后移，合同支持行拖拽排序；订单评审补充规格型号与主副数量列。',
+  'pages.dashboard.updateLog.entries.sales-order-line-customer-order-col-r02.title': '销售订单明细客户订单号列位调整',
+  'pages.dashboard.updateLog.entries.sales-order-line-customer-order-col-r02.description':
+    '新建、编辑、详情与明细列表视图中，明细行「客户订单号」列统一排在「客户料号」列之前，不再紧跟序号或产品列。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.document-line-detail-columns-r01.title': '销售订单明细列按标准列组排列',
+  'pages.dashboard.updateLog.entries.document-line-detail-columns-r01.description':
+    '销售订单新建与编辑明细表按序号、物料、数量、价格、其他组规范列序；规格型号与总库存顺序统一为物料组标准。',
+  'pages.dashboard.updateLog.entries.sales-order-basic-five-cols-r01.title': '销售订单基本信息每行五列',
+  'pages.dashboard.updateLog.entries.sales-order-basic-five-cols-r01.description':
+    '新建与编辑销售订单页基本信息改为每行最多五个字段，与订单评审等主链单据表单布局一致。',
   'pages.dashboard.updateLog.entries.customer-pool-create-r01.title': '客户池支持新建客户',
   'pages.dashboard.updateLog.entries.customer-pool-create-r01.description':
     '客户池工具栏增加「新建客户」，复用主数据客户表单与建档权限；默认进入公共客户，可在表单中指定归属业务员。',
@@ -2659,6 +2674,10 @@ export default {
   'pages.dashboard.updateLog.entries.sales-hub-inbound-outbound-path-r01.title': '销售退货入库与销售出库取单路径修正',
   'pages.dashboard.updateLog.entries.sales-hub-inbound-outbound-path-r01.description':
     '从销售管理菜单进入销售退货入库、销售出库取单录入或保存返回时，列表与页签路径挂在销售中心而非仓储 Hub。',
+  'pages.dashboard.updateLog.entries.host-finance-api-surface-mount-r02.title':
+    '采购发票接口补挂加固',
+  'pages.dashboard.updateLog.entries.host-finance-api-surface-mount-r02.description':
+    '移除财务 API 补挂对 ORM 就绪的门禁，快制造与轻财务启用时按需补挂 kuaizhizao/kuaicaiwu 双路径；轻财务入口纳入财务管理路由。生产需部署后端并重启 API。',
   'pages.dashboard.updateLog.entries.host-finance-api-surface-mount-r01.title':
     '明细采购收票接口 404 修复',
   'pages.dashboard.updateLog.entries.host-finance-api-surface-mount-r01.description':

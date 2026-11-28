@@ -109,7 +109,6 @@ export function buildDocumentDetailSpecModelFormColumns(
   const includeTotalStock = options?.includeTotalStock ?? true;
 
   return [
-    ...(includeTotalStock ? [buildDocumentDetailTotalStockFormColumn(t)] : []),
     {
       title: t('app.kuaizhizao.salesOrder.spec', '规格'),
       dataIndex: 'material_spec',
@@ -128,6 +127,7 @@ export function buildDocumentDetailSpecModelFormColumns(
         <DocumentDetailLineMaterialSpecModelText index={index} field="material_model" />
       ),
     },
+    ...(includeTotalStock ? [buildDocumentDetailTotalStockFormColumn(t)] : []),
   ];
 }
 

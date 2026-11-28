@@ -26,8 +26,13 @@ from apps.kuaicaiwu.api.fixed_assets import router as fixed_assets_router
 from apps.kuaicaiwu.api.gl import router as gl_router
 from apps.kuaicaiwu.api.management_report import router as management_report_router
 from apps.kuaicaiwu.api.tax import router as tax_router
+from apps.kuaizhizao.finance.api.finance_management_router import (
+    router as finance_management_router,
+)
 
 router = APIRouter(tags=["App - Kuaicaiwu - Overview"])
+
+router.include_router(finance_management_router)
 
 router.include_router(cost_rules_router)
 router.include_router(cost_calculations_router)

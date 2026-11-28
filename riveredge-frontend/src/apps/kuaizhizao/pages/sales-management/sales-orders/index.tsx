@@ -103,6 +103,7 @@ import {
   loadDirectPushBomMaterials,
 } from '../../../components/direct-push-bom-version/loadDirectPushBomMaterials';
 import { applyCustomerFormFields } from '../shared/applyCustomerFormFields';
+import { SALES_FORM_ROW_GUTTER } from '../shared/salesFormLayout';
 import {
   SalesCustomerContactFormField,
   SalesCustomerPartnerDetailBridge,
@@ -926,7 +927,7 @@ const SalesOrdersPage: React.FC = () => {
     invoice: true,
   };
   // 与 UniTable viewTypes 同步：table=订单维度；其余视图键（明细表格、帮助）走明细数据维度
-  const salesOrderListPersistenceId = 'apps.kuaizhizao.pages.sales-management.sales-orders-width-v3';
+  const salesOrderListPersistenceId = 'apps.kuaizhizao.pages.sales-management.sales-orders-width-v4';
   const [viewTypeState, setViewTypeState] = useState<'table' | 'detailTable' | 'help'>(() =>
     readPersistedUniTableViewType(salesOrderListPersistenceId, 'table', [
       'table',
@@ -5026,14 +5027,6 @@ const SalesOrdersPage: React.FC = () => {
       ),
     },
     {
-      title: t('app.kuaizhizao.salesOrder.customerOrderNo'),
-      dataIndex: 'customer_order_no',
-      key: 'customer_order_no',
-      width: 140,
-      uniTableKeepWidth: true,
-      ellipsis: true,
-    },
-    {
       title: t('app.kuaizhizao.salesOrder.customerName'),
       dataIndex: 'customer_id',
       hideInTable: true,
@@ -5234,6 +5227,14 @@ const SalesOrdersPage: React.FC = () => {
           />
         );
       },
+    },
+    {
+      title: t('app.kuaizhizao.salesOrder.customerOrderNo'),
+      dataIndex: 'customer_order_no',
+      key: 'customer_order_no',
+      width: 140,
+      uniTableKeepWidth: true,
+      ellipsis: true,
     },
     ...buildPartnerMaterialLineColumns(t, 'customer'),
     {
@@ -5445,8 +5446,8 @@ const SalesOrdersPage: React.FC = () => {
       <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionBasic')}>
         <div className="document-form-untitled-groups">
           <div className="document-form-untitled-group">
-      {/* 一行 5 格：单格 flex=1，双格 flex=2；币种/汇率合占 1 格 */}
-      <Row gutter={16} wrap={false}>
+      {/* 基本信息每行 5 格（flex=1）；币种/汇率合占 1 格 */}
+      <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <CodeField
             pageCode="kuaizhizao-sales-order"
@@ -5536,6 +5537,8 @@ const SalesOrdersPage: React.FC = () => {
             }}
           />
         </Col>
+      </Row>
+      <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false} style={{ marginTop: 0 }}>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProFormDatePicker
             name="delivery_date"
@@ -5570,8 +5573,6 @@ const SalesOrdersPage: React.FC = () => {
             })}
           />
         </Col>
-      </Row>
-      <Row gutter={16} wrap={false} style={{ marginTop: 0 }}>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProForm.Item
             name="revenue_recognition"
@@ -5617,56 +5618,55 @@ const SalesOrdersPage: React.FC = () => {
             enableEmployeeAdvance={false}
           />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <Row gutter={8} wrap={false}>
-            <Col flex="1 1 0" style={{ minWidth: 0 }}>
-              <DictionarySelect
-                dictionaryCode="CURRENCY"
-                name="currency_code"
-                label={t('app.kuaizhizao.quotation.form.currency')}
-                placeholder={t('app.kuaizhizao.quotation.form.selectCurrency')}
-                formRef={formRef}
-                hostResource="kuaizhizao:sales-order"
-                initialValue={defaultSalesOrderCurrency}
-                valueEqualsLabel={false}
-                onChange={() => {
-                  void applyExchangeRateFromTable();
-                }}
-              />
-            </Col>
-            <Col flex="1 1 0" style={{ minWidth: 0 }}>
-              <ProFormDependency name={['currency_code']}>
-                {({ currency_code }) => {
-                  const code = String(currency_code ?? salesOrderBaseCurrency).trim().toUpperCase();
-                  const isBaseCurrency = code === salesOrderBaseCurrency.trim().toUpperCase();
-                  return (
-                    <ProFormDigit
-                      name="exchange_rate"
-                      label={t('app.kuaizhizao.salesOrder.exchangeRate')}
-                      tooltip={t('app.kuaizhizao.salesOrder.exchangeRateHint')}
-                      initialValue={1}
-                      min={0.0001}
-                      max={9999.9999}
-                      fieldProps={{ precision: 4, disabled: isBaseCurrency }}
-                      rules={
-                        isBaseCurrency
-                          ? []
-                          : [{ required: true, message: t('app.kuaizhizao.salesOrder.exchangeRateRequired') }]
-                      }
-                    />
-                  );
-                }}
-              </ProFormDependency>
-            </Col>
-          </Row>
-        </Col>
       </Row>
-      {/* 与上行同为 5 个 flex=1 槽（4 道 gutter）；收货地址占第 4–5 格，避免 flex=2 少一列导致竖线错位 */}
       <SalesCustomerPartnerDetailBridge
         customerList={customers as unknown as Array<Record<string, unknown>>}
         hostResource="kuaizhizao:sales-order"
       >
-        <Row gutter={16} wrap={false}>
+        <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <Row gutter={8} wrap={false}>
+              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+                <DictionarySelect
+                  dictionaryCode="CURRENCY"
+                  name="currency_code"
+                  label={t('app.kuaizhizao.quotation.form.currency')}
+                  placeholder={t('app.kuaizhizao.quotation.form.selectCurrency')}
+                  formRef={formRef}
+                  hostResource="kuaizhizao:sales-order"
+                  initialValue={defaultSalesOrderCurrency}
+                  valueEqualsLabel={false}
+                  onChange={() => {
+                    void applyExchangeRateFromTable();
+                  }}
+                />
+              </Col>
+              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+                <ProFormDependency name={['currency_code']}>
+                  {({ currency_code }) => {
+                    const code = String(currency_code ?? salesOrderBaseCurrency).trim().toUpperCase();
+                    const isBaseCurrency = code === salesOrderBaseCurrency.trim().toUpperCase();
+                    return (
+                      <ProFormDigit
+                        name="exchange_rate"
+                        label={t('app.kuaizhizao.salesOrder.exchangeRate')}
+                        tooltip={t('app.kuaizhizao.salesOrder.exchangeRateHint')}
+                        initialValue={1}
+                        min={0.0001}
+                        max={9999.9999}
+                        fieldProps={{ precision: 4, disabled: isBaseCurrency }}
+                        rules={
+                          isBaseCurrency
+                            ? []
+                            : [{ required: true, message: t('app.kuaizhizao.salesOrder.exchangeRateRequired') }]
+                        }
+                      />
+                    );
+                  }}
+                </ProFormDependency>
+              </Col>
+            </Row>
+          </Col>
           <Col flex="1 1 0" style={{ minWidth: 0 }}>
             <DictionarySelect
               dictionaryCode="SHIPPING_METHOD"
@@ -5697,7 +5697,6 @@ const SalesOrdersPage: React.FC = () => {
               placeholder={t('app.kuaizhizao.salesOrder.shippingAddressPlaceholder')}
             />
           </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
         </Row>
       </SalesCustomerPartnerDetailBridge>
           </div>
@@ -5726,21 +5725,22 @@ const SalesOrdersPage: React.FC = () => {
               const productColumnTitle = (
                 <ProductScopeColumnTitle productScope={productScope} onProductScopeChange={setProductScope} />
               );
+              const salesOrderLineCustomerOrderNoColumn = {
+                title: t('app.kuaizhizao.salesOrder.customerOrderNo'),
+                dataIndex: 'customer_order_no',
+                width: 128,
+                ...DOCUMENT_DETAIL_TEXT_COL,
+                render: (_: unknown, __: unknown, _index: number) => (
+                  <AntForm.Item noStyle shouldUpdate>
+                    {({ getFieldValue }) => {
+                      const header = String(getFieldValue('customer_order_no') ?? '').trim();
+                      return header || '—';
+                    }}
+                  </AntForm.Item>
+                ),
+              };
               const orderDetailColumns = [
-                    {
-                      title: t('app.kuaizhizao.salesOrder.customerOrderNo'),
-                      dataIndex: 'customer_order_no',
-                      width: 128,
-                      ...DOCUMENT_DETAIL_TEXT_COL,
-                      render: (_: unknown, __: unknown, _index: number) => (
-                        <AntForm.Item noStyle shouldUpdate>
-                          {({ getFieldValue }) => {
-                            const header = String(getFieldValue('customer_order_no') ?? '').trim();
-                            return header || '—';
-                          }}
-                        </AntForm.Item>
-                      ),
-                    },
+                    /* 物料组 */
                     {
                       title: productColumnTitle,
                       dataIndex: 'material_id',
@@ -5827,6 +5827,7 @@ const SalesOrdersPage: React.FC = () => {
                         ) : null,
                     },
                     ...buildDocumentDetailSpecModelFormColumns(t),
+                    /* 数量组 */
                     ...buildDocumentLineDualQuantityPairColumns({
                       t,
                       getForm: () => formRef.current,
@@ -5843,51 +5844,7 @@ const SalesOrdersPage: React.FC = () => {
                         });
                       },
                     }),
-                    {
-                      title: t('app.kuaizhizao.sales.isGift'),
-                      dataIndex: 'is_gift',
-                      width: 72,
-                      align: 'center' as const,
-                      render: (_: any, __: any, index: number) => (
-                        <AntForm.Item noStyle shouldUpdate={(prev: any, curr: any) => prev?.items !== curr?.items}>
-                          {({ getFieldValue }) => {
-                            const items = normalizeFormListItems<any>(getFieldValue('items'));
-                            const row = items[index] ?? {};
-                            const materialId = row.material_id;
-                            const material = materials.find((m: any) => m.id === Number(materialId));
-                            const giftable = resolveMaterialGiftable(material);
-                            return (
-                              <AntForm.Item name={[index, 'is_gift']} valuePropName="checked" style={{ margin: 0 }}>
-                                <Switch
-                                  size="small"
-                                  disabled={!materialId || !giftable}
-                                  title={
-                                    materialId && !giftable
-                                      ? t('app.kuaizhizao.sales.materialNotGiftable')
-                                      : undefined
-                                  }
-                                  onChange={(checked) => {
-                                    const nextItems = [...items];
-                                    const toggled = applyGiftToggleToLine(row, checked, material);
-                                    const item_amount = recalcDocumentStoredLineAmount(
-                                      {
-                                        qty: toggled.required_quantity,
-                                        unit_price: toggled.unit_price,
-                                        tax_rate: toggled.tax_rate,
-                                        is_gift: toggled.is_gift,
-                                      },
-                                      priceType,
-                                    );
-                                    nextItems[index] = { ...toggled, item_amount };
-                                    formRef.current?.setFieldsValue({ items: nextItems });
-                                  }}
-                                />
-                              </AntForm.Item>
-                            );
-                          }}
-                        </AntForm.Item>
-                      ),
-                    },
+                    /* 价格组 */
                     {
                       title:
                         priceType === 'tax_inclusive'
@@ -6155,6 +6112,7 @@ const SalesOrdersPage: React.FC = () => {
                         </AntForm.Item>
                       ),
                     },
+                    /* 其他组（销售订单无行仓库组） */
                     {
                       title: t('app.kuaizhizao.salesOrder.deliveryDate'),
                       dataIndex: 'delivery_date',
@@ -6202,7 +6160,53 @@ const SalesOrdersPage: React.FC = () => {
                         </AntForm.Item>
                       ),
                     },
+                    salesOrderLineCustomerOrderNoColumn,
                     ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer'),
+                    {
+                      title: t('app.kuaizhizao.sales.isGift'),
+                      dataIndex: 'is_gift',
+                      width: 72,
+                      align: 'center' as const,
+                      render: (_: any, __: any, index: number) => (
+                        <AntForm.Item noStyle shouldUpdate={(prev: any, curr: any) => prev?.items !== curr?.items}>
+                          {({ getFieldValue }) => {
+                            const items = normalizeFormListItems<any>(getFieldValue('items'));
+                            const row = items[index] ?? {};
+                            const materialId = row.material_id;
+                            const material = materials.find((m: any) => m.id === Number(materialId));
+                            const giftable = resolveMaterialGiftable(material);
+                            return (
+                              <AntForm.Item name={[index, 'is_gift']} valuePropName="checked" style={{ margin: 0 }}>
+                                <Switch
+                                  size="small"
+                                  disabled={!materialId || !giftable}
+                                  title={
+                                    materialId && !giftable
+                                      ? t('app.kuaizhizao.sales.materialNotGiftable')
+                                      : undefined
+                                  }
+                                  onChange={(checked) => {
+                                    const nextItems = [...items];
+                                    const toggled = applyGiftToggleToLine(row, checked, material);
+                                    const item_amount = recalcDocumentStoredLineAmount(
+                                      {
+                                        qty: toggled.required_quantity,
+                                        unit_price: toggled.unit_price,
+                                        tax_rate: toggled.tax_rate,
+                                        is_gift: toggled.is_gift,
+                                      },
+                                      priceType,
+                                    );
+                                    nextItems[index] = { ...toggled, item_amount };
+                                    formRef.current?.setFieldsValue({ items: nextItems });
+                                  }}
+                                />
+                              </AntForm.Item>
+                            );
+                          }}
+                        </AntForm.Item>
+                      ),
+                    },
                     buildDocumentLineAttachmentsFormColumn(
                       t,
                       DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY.salesOrder,

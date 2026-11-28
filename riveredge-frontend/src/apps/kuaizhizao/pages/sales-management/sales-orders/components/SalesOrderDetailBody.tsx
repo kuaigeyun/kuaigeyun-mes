@@ -689,19 +689,19 @@ export const SalesOrderDetailLinesPane: React.FC = () => {
                 'PROVISIONAL' ? (
                   <MarkerTag color="warning">{t('app.kuaizhizao.salesOrder.priceProvisional')}</MarkerTag>
                 ) : null;
-              return [
-                {
-                  title: t('app.kuaizhizao.salesOrder.customerOrderNo'),
-                  dataIndex: 'customer_order_no',
-                  width: 128,
-                  ellipsis: true,
-                  render: (_: unknown, record: SalesOrderItem) => {
-                    const lineNo = String(record.customer_order_no ?? '').trim();
-                    const headerNo = String(order.customer_order_no ?? '').trim();
-                    const text = lineNo || headerNo;
-                    return text || '—';
-                  },
+              const salesOrderItemCustomerOrderNoColumn = {
+                title: t('app.kuaizhizao.salesOrder.customerOrderNo'),
+                dataIndex: 'customer_order_no',
+                width: 128,
+                ellipsis: true,
+                render: (_: unknown, record: SalesOrderItem) => {
+                  const lineNo = String(record.customer_order_no ?? '').trim();
+                  const headerNo = String(order.customer_order_no ?? '').trim();
+                  const text = lineNo || headerNo;
+                  return text || '—';
                 },
+              };
+              return [
                 { title: t('app.kuaizhizao.salesOrder.materialCode'), dataIndex: 'material_code', width: 120 },
                 {
                   title: t('app.kuaizhizao.salesOrder.materialName'),
@@ -846,6 +846,7 @@ export const SalesOrderDetailLinesPane: React.FC = () => {
                   align: 'right' as const,
                   render: (text: number) => formatQuantity(text ?? 0),
                 },
+                salesOrderItemCustomerOrderNoColumn,
                 ...buildPartnerMaterialLineColumns(t, 'customer').map((col) => ({
                   title: col.title,
                   dataIndex: col.dataIndex as string,
