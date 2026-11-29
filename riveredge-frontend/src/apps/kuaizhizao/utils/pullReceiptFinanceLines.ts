@@ -1,3 +1,10 @@
+/**
+ * 财务拉单明细真源契约（见 .cursor/rules/pull-preview-finance-source.mdc）：
+ * - 可开价税 / 可开票件数上限只认 pull-preview 的 max_push_amount、max_push_quantity
+ * - 默认件数走 resolveDefaultInvoiceLineQty；禁止按行金额比例推件数
+ * - 表头分摊金额用 allocatePullReceiptLineAmountsToHeader；不联动改 quantity
+ */
+
 /** 取单明细表 rowKey（与 Table selectedRowKeys 须同为 string） */
 export function pullReceiptDetailLineRowKey(row: PullReceiptFinanceDetailLine): string {
   return String(row.purchase_receipt_item_id);
@@ -183,9 +190,9 @@ export function resolveDefaultInvoiceLineQty(line: PullReceiptFinanceDetailLine)
   return sourceQty > 0 ? quantizePullLineQuantity(sourceQty) : 0;
 }
 
-export function syncPullReceiptLineQuantitiesFromAmounts(
+/** 仅在缺省件数时，用 pull-preview 的 max_push_quantity 填位；**不**读行金额。 */
+export function seedPullReceiptLineQuantitiesFromPullPreview(
   selectedItemIds: number[],
-  _amounts: Record<number, number>,
   detailLines: PullReceiptFinanceDetailLine[],
   prev?: Record<number, number>,
 ): Record<number, number> {
@@ -200,6 +207,22 @@ export function syncPullReceiptLineQuantitiesFromAmounts(
     out[id] = resolveDefaultInvoiceLineQty(line);
   }
   return out;
+}
+
+/** 对账单拉单：行占用金额只认 preview 已钉死的 max_push_amount，禁止前端再 reconcile 盖写。 */
+export function pullLineAmountsFromPullPreviewCaps(
+  selectedItemIds: number[],
+  detailLines: PullReceiptFinanceDetailLine[],
+): Record<number, number> {
+  const byId = new Map(detailLines.map((row) => [row.purchase_receipt_item_id, row]));
+  const amounts: Record<number, number> = {};
+  for (const id of selectedItemIds) {
+    const cap = Number(byId.get(id)?.max_push_amount ?? 0);
+    if (cap > 0) {
+      amounts[id] = cap;
+    }
+  }
+  return amounts;
 }
 
 export type PurchaseInvoiceDetailItemPayload = {

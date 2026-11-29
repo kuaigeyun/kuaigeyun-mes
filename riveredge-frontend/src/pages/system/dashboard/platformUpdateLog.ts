@@ -44,6 +44,23 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'finance-pull-preview-source-truth-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-pull-preview-source-truth-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-pull-preview-source-truth-r01.description',
+  },
+  {
+    id: 'partner-statement-detail-invoice-cap-incl-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-cap-incl-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-cap-incl-r01.description',
+  },
+  {
     id: 'purchase-statement-pull-list-batch-metrics-r01',
     date: '2026-11-29',
     type: 'improvement',

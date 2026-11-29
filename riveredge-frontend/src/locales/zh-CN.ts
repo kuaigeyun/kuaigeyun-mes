@@ -3306,6 +3306,14 @@ export default {
     '对账单明细收票已开数量与金额对齐入库占用',
   'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.description':
     '从往来对账单创建采购明细发票时，取单列表已收票金额与已开行数按入库行占用汇总；明细预览可开数量不再随对账预算按金额比例收缩，并展示已开数量列。',
+  'pages.dashboard.updateLog.entries.finance-pull-preview-source-truth-r01.title':
+    '明细收票取单以预览接口为真源',
+  'pages.dashboard.updateLog.entries.finance-pull-preview-source-truth-r01.description':
+    '从对账单或入库单拉明细发票时，可开票金额与可开票件数只认 pull-preview 返回的上限；对账预算收紧只改行可开价税、不改占用件数，前端不再按表头二次分摊行额或按金额推件数。',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-cap-incl-r01.title':
+    '对账单明细收票可开票按含税收紧行上限',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-cap-incl-r01.description':
+    '从往来对账单创建明细采购发票时，可开票上限为对账本期价税减已收票占用（含税）；预览按上限同比收紧各行价税上限，打开表单时行合计不超过表头可开票，避免误报超过可开票金额。',
   'pages.dashboard.updateLog.entries.purchase-statement-pull-list-batch-metrics-r01.title':
     '对账单收票取单列表批量算占用',
   'pages.dashboard.updateLog.entries.purchase-statement-pull-list-batch-metrics-r01.description':

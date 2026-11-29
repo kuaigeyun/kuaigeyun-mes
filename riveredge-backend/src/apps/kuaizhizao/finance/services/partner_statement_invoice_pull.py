@@ -712,31 +712,11 @@ def _scale_pull_preview_detail_line_amount_cap(
     line: Dict[str, Any],
     ratio: Decimal,
 ) -> None:
-    """明细行：仅缩放可开金额；件数由占用台账重算，禁止按金额比例反推件数。"""
-    from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
-        _derive_max_push_quantity,
-    )
-
+    """明细行：仅缩放可开价税；max_push_quantity 已在拉单拼装时由占用台账写入，不在此改动。"""
     if "max_push_amount" not in line or line["max_push_amount"] is None:
         return
     new_max = (Decimal(str(line["max_push_amount"])) * ratio).quantize(Decimal("0.01"))
     line["max_push_amount"] = float(new_max)
-    line_gross = Decimal(str(line.get("gross_amount") or 0))
-    line_qty = Decimal(str(line.get("quantity") or 0))
-    if line_qty <= 0:
-        return
-    inv_raw = line.get("invoiced_quantity")
-    if inv_raw is not None:
-        inv_qty = Decimal(str(inv_raw))
-    else:
-        inv_qty = None
-    derived = _derive_max_push_quantity(
-        line_gross,
-        new_max,
-        line_qty,
-        invoiced_qty=inv_qty,
-    )
-    line["max_push_quantity"] = float(derived)
 
 
 def _scale_pull_preview_detail_lines(preview: Dict[str, Any], ratio: Decimal) -> None:
@@ -759,6 +739,12 @@ def apply_invoice_budget_to_pull_preview(
         line_cap = sum(
             Decimal(str(line.get("max_push_amount") or 0)) for line in detail_lines
         )
+        if line_cap > 0 and cap < line_cap:
+            ratio = cap / line_cap
+            _scale_pull_preview_detail_lines(preview, ratio)
+            line_cap = sum(
+                Decimal(str(line.get("max_push_amount") or 0)) for line in detail_lines
+            )
         preview["max_push_total"] = float(min(cap, line_cap) if line_cap > 0 else cap)
         if cap_f <= 0:
             preview["has_blocking_issues"] = True

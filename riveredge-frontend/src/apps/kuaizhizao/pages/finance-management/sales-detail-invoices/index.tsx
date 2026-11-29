@@ -127,10 +127,11 @@ import {
   mergePullReceiptLineSelectionState,
   pullReceiptDetailLineRowKey,
   pullReceiptSelectedIdsAsRowKeys,
+  pullLineAmountsFromPullPreviewCaps,
   reconcilePullReceiptLinesForHeaderAmount,
   resolveDefaultInvoiceLineQty,
   sumPullReceiptLineAmounts,
-  syncPullReceiptLineQuantitiesFromAmounts,
+  seedPullReceiptLineQuantitiesFromPullPreview,
   seedPullReceiptLineInvoiceNumbers,
   applyHeaderInvoiceNumberToPullLines,
   type PullReceiptFinanceDetailLine,
@@ -851,9 +852,8 @@ const SalesInvoicesPage: React.FC = () => {
         }
       }
       const fallbackDocId = pullPreviewSourceId ?? pullPreviewSourceIds[0];
-      const qtyMap = syncPullReceiptLineQuantitiesFromAmounts(
+      const qtyMap = seedPullReceiptLineQuantitiesFromPullPreview(
         reconciled.selectedItemIds,
-        reconciled.amounts,
         detailLines,
       );
       const detailByIdForQty = new Map(detailLines.map((row) => [row.purchase_receipt_item_id, row]));
@@ -1860,8 +1860,13 @@ const SalesInvoicesPage: React.FC = () => {
     let effectiveIds = selectedItemIds;
     let effectiveAmounts = amounts;
     const headerCap = resolveSalesInvoicePullPreviewCap(pullPreviewData);
-    let sum = sumPullReceiptLineAmounts(selectedItemIds, amounts);
-    if (pullPartnerStatementIdsRef.current.length > 0 && headerCap > sum + 0.009) {
+    const fromStatement = pullPartnerStatementIdsRef.current.length > 0;
+    if (fromStatement) {
+      effectiveAmounts = pullLineAmountsFromPullPreviewCaps(selectedItemIds, lines);
+      effectiveIds = selectedItemIds.filter((id) => Number(effectiveAmounts[id] ?? 0) > 0);
+    }
+    let sum = sumPullReceiptLineAmounts(effectiveIds, effectiveAmounts);
+    if (!fromStatement && headerCap > 0 && headerCap > sum + 0.009) {
       const reconciled = reconcilePullReceiptLinesForHeaderAmount(
         selectedItemIds,
         lines,
@@ -1877,7 +1882,7 @@ const SalesInvoicesPage: React.FC = () => {
     setPullReceiptLineQuantities((prev) =>
       preselectedIds?.length
         ? quantities
-        : syncPullReceiptLineQuantitiesFromAmounts(effectiveIds, effectiveAmounts, lines, prev),
+        : seedPullReceiptLineQuantitiesFromPullPreview(effectiveIds, lines, prev),
     );
     syncPullReceiptSumToInvoiceForm(sum > 0 ? sum : headerCap);
   }, [pullPreviewOpen, pullPreviewKind, pullPreviewData, syncPullReceiptSumToInvoiceForm]);

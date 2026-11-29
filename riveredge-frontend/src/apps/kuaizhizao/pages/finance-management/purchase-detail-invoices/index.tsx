@@ -97,10 +97,11 @@ import {
   pullReceiptDetailLineRowKey,
   pullReceiptSelectedIdsAsRowKeys,
   sumPullReceiptLineAmounts,
+  pullLineAmountsFromPullPreviewCaps,
   reconcilePullReceiptLinesForHeaderAmount,
   resolveDefaultInvoiceLineQty,
   narrowPullPreviewToSelectedReceiptLines,
-  syncPullReceiptLineQuantitiesFromAmounts,
+  seedPullReceiptLineQuantitiesFromPullPreview,
   seedPullReceiptLineInvoiceNumbers,
   planPurchaseInvoicesByInvoiceNumber,
   applyHeaderInvoiceNumberToPullLines,
@@ -1894,22 +1895,39 @@ const PurchaseInvoiceList: React.FC = () => {
     let effectiveIds = selectedItemIds;
     let effectiveAmounts = amounts;
     const headerCap = resolvePurchaseInvoicePullPreviewCap(pullPreviewData);
-    let sum = sumPullReceiptLineAmounts(selectedItemIds, amounts);
-    if (pullPartnerStatementIdsRef.current.length > 0 && headerCap > sum + 0.009) {
-      const reconciled = reconcilePullReceiptLinesForHeaderAmount(
-        selectedItemIds,
-        lines,
-        headerCap,
-        amounts,
-      );
-      effectiveIds = reconciled.selectedItemIds;
-      effectiveAmounts = reconciled.amounts;
-      sum = reconciled.lineSum;
+    const fromStatement = pullPartnerStatementIdsRef.current.length > 0;
+    if (fromStatement) {
+      effectiveAmounts = pullLineAmountsFromPullPreviewCaps(selectedItemIds, lines);
+      effectiveIds = selectedItemIds.filter((id) => Number(effectiveAmounts[id] ?? 0) > 0);
+    }
+    let sum = sumPullReceiptLineAmounts(effectiveIds, effectiveAmounts);
+    if (!fromStatement && headerCap > 0) {
+      if (headerCap > sum + 0.009) {
+        const reconciled = reconcilePullReceiptLinesForHeaderAmount(
+          selectedItemIds,
+          lines,
+          headerCap,
+          amounts,
+        );
+        effectiveIds = reconciled.selectedItemIds;
+        effectiveAmounts = reconciled.amounts;
+        sum = reconciled.lineSum;
+      } else if (sum > headerCap + 0.009) {
+        const reconciled = reconcilePullReceiptLinesForHeaderAmount(
+          selectedItemIds,
+          lines,
+          headerCap,
+          amounts,
+        );
+        effectiveIds = reconciled.selectedItemIds;
+        effectiveAmounts = reconciled.amounts;
+        sum = reconciled.lineSum;
+      }
     }
     setPullReceiptSelectedIds(effectiveIds);
     setPullReceiptLineAmounts(effectiveAmounts);
     setPullReceiptLineQuantities((prev) =>
-      syncPullReceiptLineQuantitiesFromAmounts(effectiveIds, effectiveAmounts, lines, prev),
+      seedPullReceiptLineQuantitiesFromPullPreview(effectiveIds, lines, prev),
     );
     syncPullReceiptSumToInvoiceForm(sum > 0 ? sum : headerCap);
   }, [pullPreviewOpen, pullPreviewKind, pullPreviewData, syncPullReceiptSumToInvoiceForm]);

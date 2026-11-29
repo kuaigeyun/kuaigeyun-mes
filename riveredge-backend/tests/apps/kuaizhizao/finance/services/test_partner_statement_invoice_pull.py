@@ -236,6 +236,37 @@ def test_apply_invoice_budget_scales_preview():
     assert preview["items"][0]["max_push_quantity"] < 1500.0
 
 
+def test_apply_invoice_budget_scales_detail_lines_when_cap_below_line_sum():
+    preview = {
+        "detail_lines": [
+            {
+                "max_push_amount": 1320,
+                "max_push_quantity": 14,
+                "quantity": 14,
+                "invoiced_quantity": 0,
+                "gross_amount": 1320,
+            },
+            {
+                "max_push_amount": 825,
+                "max_push_quantity": 14,
+                "quantity": 14,
+                "invoiced_quantity": 0,
+                "gross_amount": 825,
+            },
+        ],
+    }
+    budget = PartnerStatementInvoiceBudget(
+        period_amount=Decimal("2145"),
+        source_pushable=Decimal("2145"),
+        invoiced=Decimal("426.8"),
+        invoiceable=Decimal("1718.20"),
+    )
+    apply_invoice_budget_to_pull_preview(preview, budget)
+    line_cap = sum(Decimal(str(ln["max_push_amount"])) for ln in preview["detail_lines"])
+    assert line_cap <= Decimal("1718.20") + Decimal("0.01")
+    assert preview["partner_statement_invoice_budget"] == 1718.20
+
+
 def test_apply_invoice_budget_keeps_detail_line_caps_unscaled():
     preview = {
         "items": [{"max_push_quantity": 2580}],
