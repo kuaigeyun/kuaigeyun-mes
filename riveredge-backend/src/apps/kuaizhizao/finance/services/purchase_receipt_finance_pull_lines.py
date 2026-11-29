@@ -136,11 +136,17 @@ async def build_purchase_receipt_finance_detail_lines(
         resolve_receipt_line_tax_rate_percent,
     )
 
+    kind = _kind_for_pull(occupancy_kind)
+    if kind == _KIND_INVOICE:
+        from apps.kuaizhizao.finance.services.purchase_invoice_detail_occupancy import (
+            ensure_receipt_detail_invoice_occupancy_qty,
+        )
+
+        await ensure_receipt_detail_invoice_occupancy_qty(tenant_id, int(receipt_id))
+
     receipt, items, line_excl_by_id, line_gross_by_id, poi_by_id = await _purchase_receipt_line_gross_by_item_id(
         tenant_id, receipt_id
     )
-
-    kind = _kind_for_pull(occupancy_kind)
     svc = PurchaseReceiptLineFinanceOccupancyService()
     occupied = await svc._sum_occupied_by_item(tenant_id, receipt_id, kind)
     occupied_qty = await svc._sum_occupied_qty_by_item(tenant_id, receipt_id, kind)

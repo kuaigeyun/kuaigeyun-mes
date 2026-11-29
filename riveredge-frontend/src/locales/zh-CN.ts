@@ -3306,6 +3306,10 @@ export default {
     '对账单明细收票已开数量与金额对齐入库占用',
   'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.description':
     '从往来对账单创建采购明细发票时，取单列表已收票金额与已开行数按入库行占用汇总；明细预览可开数量不再随对账预算按金额比例收缩，并展示已开数量列。',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-occupy-qty-sync-r03.title':
+    '对账单取单自动对齐已开数量',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-occupy-qty-sync-r03.description':
+    '采购明细收票二次取单时，若历史占用未落件数但发票明细已有数量，系统将按发票行自动重建入库占用，已开数量与应收件数回显正确。',
   'pages.dashboard.updateLog.entries.purchase-detail-invoice-statement-line-cap-r01.title':
     '对账单明细收票行金额不再被预算缩放',
   'pages.dashboard.updateLog.entries.purchase-detail-invoice-statement-line-cap-r01.description':

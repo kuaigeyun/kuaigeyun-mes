@@ -74,6 +74,89 @@ async def _record_outsource_batch_invoice_occupancy(
     )
 
 
+async def ensure_receipt_detail_invoice_occupancy_qty(
+    tenant_id: int,
+    receipt_id: int,
+) -> None:
+    """占用件数落后于明细发票行 quantity 时，按发票明细重建占用（勿在读取预览时用金额反推件数）。"""
+    from apps.kuaizhizao.finance.config.finance_settlement_contract import SETTLEMENT_MODE_DETAIL
+    from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
+
+    rid = int(receipt_id)
+    items = await PurchaseReceiptItem.filter(
+        tenant_id=tenant_id,
+        receipt_id=rid,
+        deleted_at__isnull=True,
+    ).all()
+    if not items:
+        return
+
+    item_ids = {int(i.id) for i in items}
+    poi_to_pri: Dict[int, int] = {}
+    for item in items:
+        poi_id = int(item.purchase_order_item_id or 0)
+        if poi_id > 0:
+            poi_to_pri[poi_id] = int(item.id)
+
+    lookup_ids = list(item_ids | set(poi_to_pri.keys()))
+    line_rows = await PurchaseInvoiceItem.filter(
+        tenant_id=tenant_id,
+        source_line_id__in=lookup_ids,
+        deleted_at__isnull=True,
+    ).all()
+    if not line_rows:
+        return
+
+    inv_ids = {int(r.purchase_invoice_id) for r in line_rows}
+    detail_inv_ids: set[int] = set()
+    for inv in await PurchaseInvoice.filter(
+        tenant_id=tenant_id,
+        id__in=list(inv_ids),
+        deleted_at__isnull=True,
+        settlement_mode=SETTLEMENT_MODE_DETAIL,
+    ):
+        detail_inv_ids.add(int(inv.id))
+    if not detail_inv_ids:
+        return
+
+    def _resolve_pri_id(source_line_id: int) -> int | None:
+        sid = int(source_line_id or 0)
+        if sid <= 0:
+            return None
+        if sid in item_ids:
+            return sid
+        return poi_to_pri.get(sid)
+
+    qty_from_items: DefaultDict[int, Decimal] = defaultdict(lambda: Decimal("0"))
+    rows_on_receipt: List[PurchaseInvoiceItem] = []
+    for row in line_rows:
+        if int(row.purchase_invoice_id) not in detail_inv_ids:
+            continue
+        pri_id = _resolve_pri_id(int(row.source_line_id or 0))
+        if pri_id is None:
+            continue
+        rows_on_receipt.append(row)
+        qty_from_items[pri_id] = _q_qty(
+            qty_from_items[pri_id] + _q_qty(row.quantity or 0)
+        )
+
+    svc = PurchaseReceiptLineFinanceOccupancyService()
+    occ_qty = await svc._sum_occupied_qty_by_item(tenant_id, rid, _KIND_INVOICE)
+
+    to_rebuild: set[int] = set()
+    for pri_id, q_items in qty_from_items.items():
+        q_occ = _q_qty(occ_qty.get(pri_id, Decimal("0")))
+        if q_items <= q_occ + _QTY:
+            continue
+        for row in rows_on_receipt:
+            if _resolve_pri_id(int(row.source_line_id or 0)) != pri_id:
+                continue
+            to_rebuild.add(int(row.purchase_invoice_id))
+
+    for inv_id in sorted(to_rebuild):
+        await rebuild_detail_purchase_invoice_occupancy(tenant_id, inv_id)
+
+
 async def rebuild_detail_purchase_invoice_occupancy(
     tenant_id: int,
     invoice_id: int,

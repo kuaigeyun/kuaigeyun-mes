@@ -6,6 +6,15 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def _noop_detail_invoice_occupancy_sync():
+    with patch(
+        "apps.kuaizhizao.finance.services.purchase_invoice_detail_occupancy.ensure_receipt_detail_invoice_occupancy_qty",
+        new=AsyncMock(),
+    ):
+        yield
+
 from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
     _derive_max_push_quantity,
     build_purchase_receipt_finance_detail_lines,
