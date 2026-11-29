@@ -3334,6 +3334,10 @@ export default {
     '修复 NAS 连接测试通过但文件迁移首批失败',
   'pages.dashboard.updateLog.entries.nas-storage-migrate-preflight-probe-depth-r01.description':
     '历史文件迁移前置写探针改为与连接器读写探针相同的多级目录，并纳入文件存储 Key 前缀；避免浅路径探针或仅根目录可写时测试通过而迁移 MKCOL 失败。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-payment-mix-price-trend-r01.title':
+    '直接采购入库组合付款比例与历史价趋势',
+  'pages.dashboard.updateLog.entries.purchase-receipt-payment-mix-price-trend-r01.description':
+    '新建直接采购入库选供应商时自动带回电汇与承兑比例并在付款方式旁展示；含税单价列增加与采购订单一致的历史成交价趋势入口；换供应商时按配置重取未锁定行单价。',
   'pages.dashboard.updateLog.entries.finance-pull-preview-source-truth-r01.title':
     '明细收票取单以预览接口为真源',
   'pages.dashboard.updateLog.entries.finance-pull-preview-source-truth-r01.description':

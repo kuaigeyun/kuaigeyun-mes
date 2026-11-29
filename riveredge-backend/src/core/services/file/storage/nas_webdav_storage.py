@@ -83,6 +83,42 @@ def _raw_path_segments(relative: str) -> List[str]:
     return [p for p in relative.replace("\\", "/").split("/") if p]
 
 
+def _nas_webdav_mkcol_segments(root_path: str, object_key: str) -> tuple[List[str], List[str]]:
+    """
+    Root Path 在 NAS 上通常已存在（共享根），不对其 MKCOL，只建其下的业务子目录。
+
+    Returns:
+        (已存在路径前缀段, 需要 MKCOL 的后续段)
+    """
+    relative = build_nas_webdav_relative_key(root_path, object_key)
+    parts = _raw_path_segments(relative)
+    if len(parts) <= 1:
+        return [], []
+    dir_parts = parts[:-1]
+    root_norm = _normalize_root_path(root_path)
+    root_prefix = _raw_path_segments(root_norm) if root_norm else []
+    if root_prefix and dir_parts[: len(root_prefix)] == root_prefix:
+        return root_prefix, dir_parts[len(root_prefix) :]
+    return [], dir_parts
+
+
+def _webdav_mkcol_error_message(status: int, coll_href: str, body: str, root_path: str) -> str:
+    snippet = (body or "")[:200]
+    msg = f"WebDAV 创建目录失败 HTTP {status}（{coll_href}）{snippet}"
+    if status != 403:
+        return msg
+    root = _normalize_root_path(root_path)
+    extra = (
+        " Root Path 在铁威马等 NAS 上应为已存在的共享目录，系统不会对其 MKCOL。"
+        "请核对：① Root Path 与共享名大小写一致（如 OAFiles 而非 OAfiles）；"
+        "② 账号对该共享具备 WebDAV 读写权限；"
+        "③ 若 WebDAV 根 URL 已指向共享内部，则 Root Path 填 /。"
+    )
+    if root:
+        extra += f" 当前 Root Path：{root}。"
+    return msg + extra
+
+
 _PROPFIND_BODY = (
     '<?xml version="1.0" encoding="utf-8"?>'
     '<d:propfind xmlns:d="DAV:"><d:prop><d:getcontentlength/></d:prop></d:propfind>'
@@ -415,24 +451,26 @@ class NasWebDavStorage(FileStorageBackend):
         *,
         client: httpx.AsyncClient,
     ) -> None:
-        """按未编码路径段递归 MKCOL，避免对已编码路径再次 quote。"""
-        relative = build_nas_webdav_relative_key(self.root_path, object_key)
-        parts = _raw_path_segments(relative)
-        if len(parts) <= 1:
+        """按未编码路径段递归 MKCOL；Root Path 段视为已存在共享，不 MKCOL。"""
+        path_prefix, mkcol_parts = _nas_webdav_mkcol_segments(self.root_path, object_key)
+        if not mkcol_parts:
             return
-        dir_parts = parts[:-1]
         base = self.base_url.rstrip("/") + "/"
-        built: List[str] = []
-        for part in dir_parts:
+        built: List[str] = list(path_prefix)
+        for part in mkcol_parts:
             built.append(part)
             coll_href = base + "/".join(quote(p, safe="") for p in built) + "/"
             resp = await self._request_on_client(client, "MKCOL", coll_href)
             if resp.status_code in (201, 405, 301, 302, 307, 308, 409):
                 continue
             if resp.status_code >= 400:
-                body = (resp.text or "")[:200]
                 raise ValidationError(
-                    f"WebDAV 创建目录失败 HTTP {resp.status_code}（{coll_href}）{body}"
+                    _webdav_mkcol_error_message(
+                        resp.status_code,
+                        coll_href,
+                        resp.text or "",
+                        self.root_path,
+                    )
                 )
 
     async def put(self, key: str, data: bytes, content_type: Optional[str] = None) -> None:
