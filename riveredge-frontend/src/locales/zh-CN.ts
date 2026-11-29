@@ -3306,6 +3306,14 @@ export default {
     '对账单明细收票已开数量与金额对齐入库占用',
   'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.description':
     '从往来对账单创建采购明细发票时，取单列表已收票金额与已开行数按入库行占用汇总；明细预览可开数量不再随对账预算按金额比例收缩，并展示已开数量列。',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-statement-line-cap-r01.title':
+    '对账单明细收票行金额不再被预算缩放',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-statement-line-cap-r01.description':
+    '从往来对账单加载采购明细发票时，行可开金额与来源含税金额一致，不再因对账预算比例压低行上限导致来源120却无法录入；保存时仍以对账单可收票总额校验表头合计。',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-occupy-qty-sync-r02.title':
+    '对账单二次取单已开数量漏记入库行',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-occupy-qty-sync-r02.description':
+    '多入库与应付拉单并存时，明细发票行可能以应付源类型落库导致部分入库行未写入收票占用件数；现按入库明细行 ID 统一写入占用，应付取单预览补齐已开数量列；首张明细发票可对占用执行重建修复历史数据。',
   'pages.dashboard.updateLog.entries.purchase-detail-invoice-occupy-qty-sync-r01.title':
     '明细收票占用件数对齐发票行数量',
   'pages.dashboard.updateLog.entries.purchase-detail-invoice-occupy-qty-sync-r01.description':

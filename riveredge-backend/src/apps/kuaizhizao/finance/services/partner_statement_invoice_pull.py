@@ -707,6 +707,15 @@ def apply_invoice_budget_to_pull_preview(
     preview["partner_statement_invoice_budget"] = cap_f
     preview["statement_period_amount"] = float(budget.period_amount)
     preview["source_invoice_pushable"] = float(budget.source_pushable)
+    detail_lines = preview.get("detail_lines") or []
+    if detail_lines:
+        line_cap = sum(
+            Decimal(str(line.get("max_push_amount") or 0)) for line in detail_lines
+        )
+        preview["max_push_total"] = float(min(cap, line_cap) if line_cap > 0 else cap)
+        if cap_f <= 0:
+            preview["has_blocking_issues"] = True
+        return
     items = preview.get("items") or []
     items_sum = sum(
         Decimal(str(item.get("max_push_quantity") or 0)) for item in items

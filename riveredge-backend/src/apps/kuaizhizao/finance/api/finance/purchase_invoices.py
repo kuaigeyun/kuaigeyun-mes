@@ -192,10 +192,10 @@ async def create_purchase_invoice(
             occupancy_amt = purchase_invoice_occupancy_amount(invoice)
             if settlement_mode == SETTLEMENT_MODE_DETAIL:
                 from apps.kuaizhizao.finance.services.purchase_invoice_detail_occupancy import (
-                    record_detail_purchase_invoice_occupancy,
+                    rebuild_detail_purchase_invoice_occupancy,
                 )
 
-                await record_detail_purchase_invoice_occupancy(
+                await rebuild_detail_purchase_invoice_occupancy(
                     tenant_id,
                     invoice_id,
                     created_by=current_user.id,

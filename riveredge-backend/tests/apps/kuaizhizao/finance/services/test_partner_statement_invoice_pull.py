@@ -136,10 +136,11 @@ def test_apply_invoice_budget_expands_preview_when_statement_cap_exceeds_items()
         invoiceable=Decimal("2580"),
     )
     apply_invoice_budget_to_pull_preview(preview, budget)
-    assert preview["max_push_total"] == 2580.0
-    assert preview["items"][0]["max_push_quantity"] == 2580.0
-    assert preview["detail_lines"][0]["max_push_amount"] == 1548.0
-    assert preview["detail_lines"][1]["max_push_amount"] == 1032.0
+    assert preview["max_push_total"] == 2500.0
+    assert preview["partner_statement_invoice_budget"] == 2580.0
+    assert preview["items"][0]["max_push_quantity"] == 2500.0
+    assert preview["detail_lines"][0]["max_push_amount"] == 1500.0
+    assert preview["detail_lines"][1]["max_push_amount"] == 1000.0
     assert preview["detail_lines"][0]["max_push_quantity"] == 4.0
     assert preview["detail_lines"][1]["max_push_quantity"] == 10.0
 
@@ -147,16 +148,6 @@ def test_apply_invoice_budget_expands_preview_when_statement_cap_exceeds_items()
 def test_apply_invoice_budget_scales_preview():
     preview = {
         "items": [{"max_push_quantity": 1500}, {"max_push_quantity": 1080}],
-        "detail_lines": [
-            {
-                "max_push_amount": 1500,
-                "max_push_quantity": 4,
-                "quantity": 10,
-                "invoiced_quantity": 6,
-                "gross_amount": 1500,
-                "occupied_amount": 900,
-            }
-        ],
         "max_push_total": 2580.0,
     }
     budget = PartnerStatementInvoiceBudget(
@@ -169,9 +160,33 @@ def test_apply_invoice_budget_scales_preview():
     assert preview["max_push_total"] == 2500.0
     assert preview["partner_statement_invoice_budget"] == 2500.0
     assert resolve_pull_preview_invoice_cap(preview) == Decimal("2500")
-    scaled_amt = preview["detail_lines"][0]["max_push_amount"]
-    assert scaled_amt < 1500.0
-    assert preview["detail_lines"][0]["max_push_quantity"] == 4.0
+    assert preview["items"][0]["max_push_quantity"] < 1500.0
+
+
+def test_apply_invoice_budget_keeps_detail_line_caps_unscaled():
+    preview = {
+        "items": [{"max_push_quantity": 2580}],
+        "detail_lines": [
+            {
+                "max_push_amount": 120,
+                "max_push_quantity": 2,
+                "quantity": 2,
+                "invoiced_quantity": 0,
+                "gross_amount": 120,
+            }
+        ],
+        "max_push_total": 2580.0,
+    }
+    budget = PartnerStatementInvoiceBudget(
+        period_amount=Decimal("2580"),
+        source_pushable=Decimal("2500"),
+        invoiced=Decimal("0"),
+        invoiceable=Decimal("2500"),
+    )
+    apply_invoice_budget_to_pull_preview(preview, budget)
+    assert preview["detail_lines"][0]["max_push_amount"] == 120.0
+    assert preview["detail_lines"][0]["max_push_quantity"] == 2.0
+    assert preview["partner_statement_invoice_budget"] == 2500.0
 
 
 @pytest.mark.asyncio

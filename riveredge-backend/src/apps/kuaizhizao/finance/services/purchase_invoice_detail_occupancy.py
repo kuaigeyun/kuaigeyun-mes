@@ -118,8 +118,7 @@ async def record_detail_purchase_invoice_occupancy(
     receipt_line_ids = [
         int(row.source_line_id)
         for row in rows
-        if str(row.source_doc_type or "").strip() == "purchase_receipt"
-        and int(row.source_line_id or 0) > 0
+        if int(row.source_line_id or 0) > 0
     ]
     pri_by_id: Dict[int, PurchaseReceiptItem] = {}
     if receipt_line_ids:
@@ -143,14 +142,14 @@ async def record_detail_purchase_invoice_occupancy(
                 continue
             outsource_totals[bid] = _q_money(outsource_totals.get(bid, Decimal("0")) + incl)
             continue
-        if doc_type != "purchase_receipt":
-            continue
         sid = int(row.source_line_id or 0)
         if sid <= 0:
             continue
         pri = pri_by_id.get(sid)
         if not pri:
-            raise ValidationError(f"入库明细行不存在: {sid}")
+            if doc_type == "purchase_receipt":
+                raise ValidationError(f"入库明细行不存在: {sid}")
+            continue
         rid = int(pri.receipt_id or 0)
         if rid <= 0:
             raise ValidationError(f"入库明细 {sid} 未关联入库单")

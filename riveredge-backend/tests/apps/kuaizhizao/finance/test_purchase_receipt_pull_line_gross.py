@@ -109,6 +109,50 @@ async def test_receipt_detail_lines_omit_fully_invoiced_line():
 
 
 @pytest.mark.asyncio
+async def test_receipt_detail_lines_expose_invoiced_quantity_from_occupancy():
+    receipt = SimpleNamespace(id=1, tax_rate=Decimal("13"), receipt_code="RK-002")
+    item = SimpleNamespace(
+        id=20,
+        invoice_receipt_complete=False,
+        material_code="M1",
+        material_name="料",
+        material_spec=None,
+        material_unit="EA",
+        receipt_quantity=Decimal("11"),
+        unit_price=Decimal("66"),
+        total_amount=Decimal("726"),
+        purchase_order_item_id=None,
+    )
+
+    with patch(
+        "apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines._purchase_receipt_line_gross_by_item_id",
+        new=AsyncMock(
+            return_value=(
+                receipt,
+                [item],
+                {20: Decimal("726")},
+                {20: Decimal("820.38")},
+                {},
+            )
+        ),
+    ), patch(
+        "apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines.PurchaseReceiptLineFinanceOccupancyService"
+    ) as mock_svc_cls:
+        mock_svc_cls.return_value._sum_occupied_by_item = AsyncMock(
+            return_value={20: Decimal("141.38")}
+        )
+        mock_svc_cls.return_value._sum_occupied_qty_by_item = AsyncMock(
+            return_value={20: Decimal("2")}
+        )
+
+        lines = await build_purchase_receipt_finance_detail_lines(1, 1, "invoice")
+
+    assert len(lines) == 1
+    assert lines[0]["invoiced_quantity"] == pytest.approx(2.0)
+    assert lines[0]["max_push_quantity"] == pytest.approx(9.0)
+
+
+@pytest.mark.asyncio
 async def test_build_slices_uses_submitted_quantity_not_amount_ratio():
     from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
         build_slices_from_pull_receipt_line_selections,

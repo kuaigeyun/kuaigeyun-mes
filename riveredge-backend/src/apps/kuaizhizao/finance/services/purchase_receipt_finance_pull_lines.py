@@ -748,6 +748,7 @@ async def build_invoice_detail_lines_from_payable(
         line_excl = line_excl_by_id.get(item_id, Decimal("0"))
         line_gross = line_gross_by_id.get(item_id, Decimal("0"))
         occ_inv = invoice_occupied.get(item_id, Decimal("0"))
+        occ_qty = _q_qty(invoice_occupied_qty.get(item_id, Decimal("0")))
         payable_slice = _q_money(row.amount)
         line_remain = _q_money(line_gross - occ_inv)
         if line_remain < 0:
@@ -795,6 +796,7 @@ async def build_invoice_detail_lines_from_payable(
                 "material_spec": getattr(item, "material_spec", None),
                 "unit": str(item.material_unit or ""),
                 "quantity": float(line_qty),
+                "invoiced_quantity": float(occ_qty),
                 **inv,
                 "occupied_amount": float(occ_inv),
                 "payable_line_amount": float(payable_slice),
