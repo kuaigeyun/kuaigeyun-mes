@@ -8,7 +8,7 @@ import { App, Button, Empty, Modal, Form, Row, Col, Input, InputNumber, Table, T
 
 import { PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { apiRequest, formatApiErrorDetail } from '../../../../../services/api';
+import { formatApiErrorDetail } from '../../../../../services/api';
 import {
   purchaseInvoiceService,
   type PurchaseInvoicePullCandidate,
@@ -52,12 +52,19 @@ import {
   buildPullQueryMaterialIdentityColumn,
   composePullRowDisabled,
   isPullRowBlockedByPartnerLock,
+  isPullableScope,
   resolvePullConfirmNumericIds,
   resolvePullQueryAnchorPartnerKey,
   resolvePullQueryPartnerKey,
+  toUniPullQueryHttpParams,
   useUniPullQuery,
+  type UniPullQueryLoadParams,
 } from '../../../../../components/uni-pull-query';
-import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidatePage';
+import type { FinancePullCandidateListParams } from '../../../services/finance/financePullListParams';
+import {
+  referenceDisplayToIdOptions,
+  searchReferenceDisplay,
+} from '../../../../../utils/referenceDisplay';
 import { getChineseInvoiceLifecycle } from '../../../utils/financeLifecycle';
 import {
   canDeletePurchaseInvoice,
@@ -229,8 +236,8 @@ const PurchaseInvoiceList: React.FC = () => {
   const pullPartnerStatementIdsRef = useRef<number[]>([]);
   const pullPartnerStatementCodesRef = useRef<string[]>([]);
   const pullApplicantDepartmentUuidRef = useRef<string | undefined>(undefined);
-  const [supplierOptions, setSupplierOptions] = useState<{ label: string; value: number }[]>([]);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const bankAccountsLoadedRef = useRef(false);
   const { message: messageApi } = App.useApp();
   const { token } = theme.useToken();
   const { t } = useTranslation();
@@ -539,29 +546,44 @@ const PurchaseInvoiceList: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    const load = async () => {
+  const searchSuppliers = useCallback(async ({ keyWords }: { keyWords?: string }) => {
+    const res = await searchReferenceDisplay({
+      resource: 'master-data:supply-chain:supplier',
+      hostResource: PURCHASE_INVOICE_RESOURCE,
+      keyword: keyWords?.trim() || undefined,
+      pageSize: 20,
+    });
+    return referenceDisplayToIdOptions(res.items);
+  }, []);
+
+  const loadPurchaseDetailPullPage = useCallback(
+    async <T,>(
+      params: UniPullQueryLoadParams,
+      fetch: (api: FinancePullCandidateListParams) => Promise<{ data?: T[]; total?: number }>,
+      extra?: Partial<FinancePullCandidateListParams>,
+    ) => {
       try {
-        const res = await apiRequest<unknown>('/apps/master-data/supply-chain/suppliers', {
-          params: { limit: 1000, is_active: true },
-        });
-        const list = Array.isArray(res) ? res : (res as any)?.data ?? (res as any)?.items ?? [];
-        setSupplierOptions(
-          (Array.isArray(list) ? list : []).map((s: any) => ({
-            label: s.name || s.supplier_name || s.code || String(s.id),
-            value: s.id,
-          })),
+        const http = toUniPullQueryHttpParams(params);
+        const res = await fetch({ ...http, ...extra });
+        return { data: res.data ?? [], total: res.total ?? 0 };
+      } catch (e: any) {
+        messageApi.error(
+          e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${P}.loadSourceFailed`),
         );
-      } catch {
-        setSupplierOptions([]);
+        return { data: [] as T[], total: 0 };
       }
-    };
-    load();
+    },
+    [messageApi, t],
+  );
+
+  useEffect(() => {
+    if (!pullPreviewOpen || bankAccountsLoadedRef.current) return;
+    bankAccountsLoadedRef.current = true;
     bankAccountService
       .list({ limit: 200, is_active: true })
       .then((res) => setBankAccounts(res.data))
       .catch(() => setBankAccounts([]));
-  }, []);
+  }, [pullPreviewOpen]);
 
   const handleRegister = async (_values: any) => {
     messageApi.warning(t(`${P}.detailRegisterFromSourceOnly`));
@@ -691,27 +713,21 @@ const PurchaseInvoiceList: React.FC = () => {
     [t],
   );
 
+  const loadPurchaseOrderPullCandidates = useCallback(
+    (params: UniPullQueryLoadParams) =>
+      loadPurchaseDetailPullPage(params, (api) =>
+        purchaseInvoiceService.listPurchaseOrderPullCandidates(api),
+      ),
+    [loadPurchaseDetailPullPage],
+  );
+
   const pullFromPurchaseOrderQuery = useUniPullQuery<PurchaseInvoicePullCandidate>({
     rowKey: 'id',
     selectionType: 'checkbox',
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: basePullPurchaseInvoiceRowDisabled,
-    loadData: async (params) => {
-      try {
-        return await loadFinancePullCandidatePage(
-          params,
-          params.scope,
-          isPullPurchaseInvoiceSelectable,
-          (api) => purchaseInvoiceService.listPurchaseOrderPullCandidates(api),
-        );
-      } catch (e: any) {
-        messageApi.error(
-          e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${P}.loadSourceFailed`),
-        );
-        return { data: [], total: 0 };
-      }
-    },
+    loadData: loadPurchaseOrderPullCandidates,
     onConfirm: async (keys, rows) => {
       const selectedIds = resolvePullConfirmNumericIds(keys, rows, 'id');
       if (!selectedIds.length) {
@@ -779,27 +795,26 @@ const PurchaseInvoiceList: React.FC = () => {
     ],
   );
 
+  const loadPurchaseReceiptPullLines = useCallback(
+    (params: UniPullQueryLoadParams) =>
+      loadPurchaseDetailPullPage(
+        params,
+        (api) => purchaseInvoiceService.listPurchaseReceiptDetailInvoicePullLines(api),
+        {
+          pullable_only: isPullableScope(params.scope),
+          include_total: false,
+        },
+      ),
+    [loadPurchaseDetailPullPage],
+  );
+
   const pullFromPurchaseReceiptQuery = useUniPullQuery<PurchaseInvoiceReceiptDetailPullLine>({
     rowKey: 'id',
     selectionType: 'checkbox',
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: basePullPurchaseInvoiceRowDisabled,
-    loadData: async (params) => {
-      try {
-        return await loadFinancePullCandidatePage(
-          params,
-          params.scope,
-          isPullPurchaseInvoiceSelectable,
-          (api) => purchaseInvoiceService.listPurchaseReceiptDetailInvoicePullLines(api),
-        );
-      } catch (e: any) {
-        messageApi.error(
-          e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${P}.loadSourceFailed`),
-        );
-        return { data: [], total: 0 };
-      }
-    },
+    loadData: loadPurchaseReceiptPullLines,
     onConfirm: async (keys, rows) => {
       const selectedItemIds = resolvePullConfirmNumericIds(keys, rows, 'id');
       if (!selectedItemIds.length) {
@@ -877,22 +892,11 @@ const PurchaseInvoiceList: React.FC = () => {
   );
 
   const loadPartnerStatementPullCandidates = useCallback(
-    async (params: Parameters<typeof loadFinancePullCandidatePage>[0]) => {
-      try {
-        return await loadFinancePullCandidatePage(
-          params,
-          params.scope,
-          isPullPurchaseInvoiceSelectable,
-          (api) => purchaseInvoiceService.listPartnerStatementPullCandidates(api),
-        );
-      } catch (e: any) {
-        messageApi.error(
-          e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${P}.loadSourceFailed`),
-        );
-        return { data: [], total: 0 };
-      }
-    },
-    [isPullPurchaseInvoiceSelectable, messageApi, t],
+    (params: UniPullQueryLoadParams) =>
+      loadPurchaseDetailPullPage(params, (api) =>
+        purchaseInvoiceService.listPartnerStatementPullCandidates(api),
+      ),
+    [loadPurchaseDetailPullPage],
   );
 
   const pullFromPartnerStatementQuery = useUniPullQuery<PurchaseInvoicePullCandidate>({
@@ -1355,7 +1359,7 @@ const PurchaseInvoiceList: React.FC = () => {
         partnerLabel: t('app.kuaicaiwu.common.supplier'),
         partnerIdField: 'supplier_id',
         partnerNameField: 'supplier_name',
-        partnerOptions: supplierOptions,
+        partnerRequest: searchSuppliers,
       }),
       financeInvoiceNumberSearchColumn(t(`${P}.col.invoiceNumber`)),
       {
@@ -1568,7 +1572,7 @@ const PurchaseInvoiceList: React.FC = () => {
     [
       t,
       navigate,
-      supplierOptions,
+      searchSuppliers,
       reviewStatusEnum,
       purchaseInvoicePerms.canDelete,
       purchaseInvoicePerms.canUpdate,
@@ -1576,6 +1580,35 @@ const PurchaseInvoiceList: React.FC = () => {
     ],
   );
 
+  const listColumns = useMemo(
+    () => alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK),
+    [columns],
+  );
+
+  const listRequest = useCallback(
+    async (params: Record<string, any>, sort: Record<string, any> | undefined, _filter: unknown, searchFormValues: Record<string, unknown>) => {
+      const listParams = resolvePurchaseInvoiceListParams(searchFormValues, sort);
+      lastListParamsRef.current = listParams;
+      const apiParams: PurchaseInvoiceListParams = {
+        skip: ((params.current || 1) - 1) * (params.pageSize || 20),
+        limit: params.pageSize || 20,
+        settlement_mode: 'detail',
+        ...listParams,
+      };
+      try {
+        const res = await purchaseInvoiceService.list(apiParams);
+        return {
+          data: res.items || [],
+          total: res.total || 0,
+          success: true,
+        };
+      } catch (error: any) {
+        messageApi.error(error?.message || t('app.kuaicaiwu.common.loadListFailed'));
+        return { data: [], total: 0, success: false };
+      }
+    },
+    [messageApi, t],
+  );
 
   const pullReceiptDetailPullColumns = useMemo(
     () => [
@@ -2173,30 +2206,10 @@ const PurchaseInvoiceList: React.FC = () => {
         selectedRowKeys={selectedRowKeys}
         onRowSelectionChange={setSelectedRowKeys}
         onTableDataChange={setTableRows}
-        columns={alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK)}
+        columns={listColumns}
         columnPersistenceId="apps.kuaicaiwu.pages.finance-management.purchase-detail-invoices.list-v1"
         showAdvancedSearch
-        request={async (params, sort, _filter, searchFormValues) => {
-          const listParams = resolvePurchaseInvoiceListParams(searchFormValues, sort);
-          lastListParamsRef.current = listParams;
-          const apiParams: PurchaseInvoiceListParams = {
-            skip: ((params.current || 1) - 1) * (params.pageSize || 20),
-            limit: params.pageSize || 20,
-            settlement_mode: 'detail',
-            ...listParams,
-          };
-          try {
-            const res = await purchaseInvoiceService.list(apiParams);
-            return {
-              data: res.items || [],
-              total: res.total || 0,
-              success: true,
-            };
-          } catch (error: any) {
-            messageApi.error(error?.message || t('app.kuaicaiwu.common.loadListFailed'));
-            return { data: [], total: 0, success: false };
-          }
-        }}
+        request={listRequest}
         skipFuzzyPinyinClientFilter
         pinnedTabsField={FINANCE_INVOICE_PINNED_REVIEW_FIELD}
         rowKey="id"
@@ -2256,6 +2269,7 @@ const PurchaseInvoiceList: React.FC = () => {
         ]}
       />
 
+      {pullFromPurchaseOrderQuery.open ? (
       <UniPullQueryModal<PurchaseInvoicePullCandidate>
         open={pullFromPurchaseOrderQuery.open}
         title={pullFromPurchaseOrderAction.label}
@@ -2289,7 +2303,9 @@ const PurchaseInvoiceList: React.FC = () => {
         pullQuery={pullFromPurchaseOrderQuery.pullQuery}
         okText={pullFromPurchaseOrderAction.targetLabel}
       />
+      ) : null}
 
+      {pullFromPurchaseReceiptQuery.open ? (
       <UniPullQueryModal<PurchaseInvoiceReceiptDetailPullLine>
         open={pullFromPurchaseReceiptQuery.open}
         title={pullFromPurchaseReceiptAction.label}
@@ -2324,7 +2340,9 @@ const PurchaseInvoiceList: React.FC = () => {
         pullQuery={pullFromPurchaseReceiptQuery.pullQuery}
         okText={pullFromPurchaseReceiptAction.targetLabel}
       />
+      ) : null}
 
+      {pullFromPartnerStatementQuery.open ? (
       <UniPullQueryModal<PurchaseInvoicePullCandidate>
         open={pullFromPartnerStatementQuery.open}
         title={pullFromPartnerStatementAction.label}
@@ -2359,6 +2377,7 @@ const PurchaseInvoiceList: React.FC = () => {
         pullQuery={pullFromPartnerStatementQuery.pullQuery}
         okText={pullFromPartnerStatementAction.targetLabel}
       />
+      ) : null}
 
       <Modal
         title={t(`${P}.pullFormTitle`)}
@@ -2731,7 +2750,8 @@ const PurchaseInvoiceList: React.FC = () => {
         <ProFormSelect
           name="supplier_id"
           label={t('app.kuaicaiwu.common.supplier')}
-          options={supplierOptions}
+          request={searchSuppliers}
+          debounceTime={300}
           rules={[{ required: true, message: t('app.kuaicaiwu.common.selectSupplier') }]}
           placeholder={t('app.kuaicaiwu.common.selectSupplier')}
           showSearch

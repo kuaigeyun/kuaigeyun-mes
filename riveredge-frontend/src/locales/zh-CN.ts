@@ -6476,6 +6476,10 @@ export default {
     '明细开票/收票取单明细列与规范对齐',
   'pages.dashboard.updateLog.entries.detail-invoice-pull-line-columns-r01.description':
     '采购明细收票与销售明细开票预览表「开票明细」按标准列序展示：来源单号至副来源数量共 18 列，去掉规格列，可填项仍为发票号码/数量/单价/金额。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-server-page-r01.title':
+    '修复采购明细收票取单打开卡顿',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-server-page-r01.description':
+    '采购明细收票进入列表不再一次拉一千个供应商；从入库行或往来对账单取单改为按页向服务端取数，不再先拉一百条再在浏览器里分页。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-no-allocate-r01.title':
     '修复对账单转采购明细票把已开金额摊到所有行',
   'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-no-allocate-r01.description':
