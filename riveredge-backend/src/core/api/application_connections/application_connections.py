@@ -4,8 +4,9 @@
 仅处理 type 为预置应用连接器类型的 IntegrationConfig 记录。
 """
 
+import json
 from typing import Optional, Any
-from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status, Query, Request
 from uuid import UUID
 
 from core.schemas.integration_config import (
@@ -14,6 +15,7 @@ from core.schemas.integration_config import (
     IntegrationConfigResponse,
     TestConfigRequest,
     TestConnectionResponse,
+    NasWebdavTrialUploadResponse,
     SyncContactsResponse,
     LoadConnectorApiPresetsResponse,
 )
@@ -234,13 +236,60 @@ async def test_application_connection_config(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"应用连接类型必须是 {list(APPLICATION_TYPES)} 之一",
         )
-    result = await IntegrationConfigService.test_config(type_=data.type, config=data.config)
+    merged = await IntegrationConfigService.merge_connector_probe_config(
+        tenant_id,
+        data.config,
+        connection_uuid=data.connection_uuid,
+    )
+    result = await IntegrationConfigService.test_config(type_=data.type, config=merged)
     return TestConnectionResponse(
         success=result.get("success", False),
         message=result.get("message", ""),
         data=result.get("data"),
         error=result.get("error"),
     )
+
+
+@router.post("/nas-webdav/trial-upload", response_model=NasWebdavTrialUploadResponse)
+async def trial_upload_nas_webdav_application_connection(
+    file: UploadFile = File(..., description="试传文件（最大 20MB）"),
+    config: str = Form(..., description="NAS WebDAV 配置 JSON（与表单字段一致）"),
+    connection_uuid: Optional[str] = Form(
+        None,
+        description="编辑已有连接时传入，用于在未改密时合并库内密码",
+    ),
+    _auth: object = Depends(require_permission_codes("system:application-connection:update")),
+    current_user: User = Depends(soil_get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    """将自选小文件写入 NAS WebDAV（不落库），用于连接器配置页试传。"""
+    try:
+        raw_cfg = json.loads(config)
+        if not isinstance(raw_cfg, dict):
+            raise ValidationError("config 须为 JSON 对象")
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="config 不是有效 JSON") from exc
+    try:
+        merged = await IntegrationConfigService.merge_connector_probe_config(
+            tenant_id,
+            raw_cfg,
+            connection_uuid=connection_uuid,
+        )
+        body = await file.read()
+        filename = file.filename or "trial-upload.bin"
+        content_type = file.content_type
+        from core.services.file.storage.nas_webdav_storage import trial_upload_nas_webdav_storage
+
+        result = await trial_upload_nas_webdav_storage(
+            merged,
+            tenant_id=tenant_id,
+            filename=filename,
+            body=body,
+            content_type=content_type,
+        )
+        return NasWebdavTrialUploadResponse(**result)
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
 
 @router.post(

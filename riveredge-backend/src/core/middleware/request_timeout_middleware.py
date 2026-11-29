@@ -85,6 +85,8 @@ def _is_connector_test_path(path: str) -> bool:
     """应用/数据连接器测试：NAS WebDAV 读写探针可达 180s，须高于默认 25s。"""
     if path.endswith("/application-connections/test-config"):
         return True
+    if path.endswith("/application-connections/nas-webdav/trial-upload"):
+        return True
     if path.endswith("/integration-configs/test-config"):
         return True
     if "/application-connections/" in path and path.endswith("/test"):

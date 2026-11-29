@@ -54,6 +54,8 @@ const FileStorageSettingsModal: React.FC<FileStorageSettingsModalProps> = ({
     totalHint: number;
     targetBucket?: string;
     failureSamples: Array<{ uuid: string; reason: string }>;
+    /** 首批 NAS 写探针或等待接口返回中 */
+    awaitingFirstBatch?: boolean;
   } | null>(null);
 
   const storageLocation = Form.useWatch('storage_location', form);
@@ -176,7 +178,7 @@ const FileStorageSettingsModal: React.FC<FileStorageSettingsModalProps> = ({
         connectionOptions.find((c) => c.value === payload.connection_uuid)?.type || '';
       const isNasWebdav = connType === 'nas_webdav';
       const batchLimit = isNasWebdav ? 4 : 50;
-      const requestTimeoutMs = isNasWebdav ? 180_000 : 90_000;
+      const requestTimeoutMs = isNasWebdav ? 300_000 : 90_000;
 
       let cursor = 0;
       let phase: 'originals' | 'leftover_tiers' = 'originals';
@@ -188,8 +190,19 @@ const FileStorageSettingsModal: React.FC<FileStorageSettingsModalProps> = ({
       let initialTotal = 0;
       let targetBucket = '';
       const allFailures: Array<{ uuid: string; reason: string }> = [];
+      let rounds = 0;
+
+      if (isNasWebdav && !dryRun) {
+        setMigrateProgress((prev) =>
+          prev ? { ...prev, awaitingFirstBatch: true } : prev,
+        );
+      }
 
       while (!done) {
+        rounds += 1;
+        if (rounds > 5000) {
+          throw new Error(t('pages.system.files.storageMigrateLoopStuck'));
+        }
         const result = await migrateFileStorageToCos(
           {
             dry_run: dryRun,
@@ -201,6 +214,15 @@ const FileStorageSettingsModal: React.FC<FileStorageSettingsModalProps> = ({
           },
           { timeoutMs: requestTimeoutMs },
         );
+        if (result.done !== true) {
+          const batchQuiet =
+            result.migrated === 0 &&
+            result.failed === 0 &&
+            (result.skipped ?? 0) === 0;
+          if (batchQuiet && rounds >= 4) {
+            throw new Error(t('pages.system.files.storageMigrateLoopStuck'));
+          }
+        }
         if (initialTotal === 0) initialTotal = result.total;
         if (!targetBucket && result.target_bucket) {
           targetBucket = result.target_bucket;
@@ -224,6 +246,7 @@ const FileStorageSettingsModal: React.FC<FileStorageSettingsModalProps> = ({
           totalHint: initialTotal,
           targetBucket: targetBucket || undefined,
           failureSamples: allFailures.slice(0, 8),
+          awaitingFirstBatch: false,
         });
         cursor = result.next_cursor;
         const nextPhase = result.phase;
@@ -407,6 +430,11 @@ const FileStorageSettingsModal: React.FC<FileStorageSettingsModalProps> = ({
                 total: migrateProgress.totalHint,
               })}
             </Typography.Text>
+            {migrating && migrateProgress.awaitingFirstBatch ? (
+              <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+                {t('pages.system.files.storageMigratePreflightNas')}
+              </Typography.Paragraph>
+            ) : null}
             {migrateProgress.targetBucket ? (
               <div>
                 <Typography.Text type="secondary">

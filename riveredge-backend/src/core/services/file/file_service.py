@@ -1058,40 +1058,7 @@ class FileService:
                 next_leftover_cursor=next_leftover,
             )
 
-        # 首批真实迁移前做写探测，避免「连接测试通过但无写权限 / 桶不一致」仍批跑完
         safe_cursor = max(0, int(cursor or 0))
-        if not dry_run and safe_cursor == 0:
-            if storage_backend_name == "nas_webdav":
-                from core.services.file.storage.nas_webdav_storage import (
-                    build_storage_migrate_preflight_key,
-                )
-
-                probe_key = apply_key_prefix(
-                    key_prefix,
-                    build_storage_migrate_preflight_key(tenant_id),
-                )
-            else:
-                probe_key = apply_key_prefix(
-                    key_prefix,
-                    f"_riveredge_migrate_probe/{tenant_id}.txt",
-                )
-            probe_body = b"riveredge-object-storage-migrate-probe"
-            await remote.put(probe_key, probe_body, content_type="text/plain")
-            if not await remote.exists(probe_key):
-                target_label = FileService._remote_storage_target_label(remote, target_bucket)
-                if storage_backend_name == "nas_webdav":
-                    hint = "请核对 WebDAV URL、Root Path 与账号写权限。"
-                    if (key_prefix or "").strip():
-                        hint += (
-                            f" 文件存储 Key 前缀为「{key_prefix.strip()}」，"
-                            "请确认 NAS 上该前缀下可多级建目录并写入。"
-                        )
-                else:
-                    hint = "请核对 Endpoint、Bucket、密钥与写权限。"
-                raise ValidationError(
-                    f"已写入远程存储但无法通过 HEAD 读回（{target_label} key={probe_key}）。{hint}"
-                )
-            await remote.delete(probe_key)
 
         local_q = File.filter(
             tenant_id=tenant_id,
@@ -1099,6 +1066,43 @@ class FileService:
         ).filter(Q(storage_backend="local") | Q(storage_backend__isnull=True) | Q(storage_backend=""))
 
         total = await local_q.count()
+
+        # 首批真实迁移前做写探测；本地存量为 0 且无存留档位时跳过，避免 NAS 探针长时间阻塞空迁移
+        if not dry_run and safe_cursor == 0:
+            leftover_uuids_on_disk = FileService._collect_leftover_local_tier_file_uuids()
+            needs_write_probe = total > 0 or bool(leftover_uuids_on_disk)
+            if needs_write_probe:
+                if storage_backend_name == "nas_webdav":
+                    from core.services.file.storage.nas_webdav_storage import (
+                        build_storage_migrate_preflight_key,
+                    )
+
+                    probe_key = apply_key_prefix(
+                        key_prefix,
+                        build_storage_migrate_preflight_key(tenant_id),
+                    )
+                else:
+                    probe_key = apply_key_prefix(
+                        key_prefix,
+                        f"_riveredge_migrate_probe/{tenant_id}.txt",
+                    )
+                probe_body = b"riveredge-object-storage-migrate-probe"
+                await remote.put(probe_key, probe_body, content_type="text/plain")
+                if not await remote.exists(probe_key):
+                    target_label = FileService._remote_storage_target_label(remote, target_bucket)
+                    if storage_backend_name == "nas_webdav":
+                        hint = "请核对 WebDAV URL、Root Path 与账号写权限。"
+                        if (key_prefix or "").strip():
+                            hint += (
+                                f" 文件存储 Key 前缀为「{key_prefix.strip()}」，"
+                                "请确认 NAS 上该前缀下可多级建目录并写入。"
+                            )
+                    else:
+                        hint = "请核对 Endpoint、Bucket、密钥与写权限。"
+                    raise ValidationError(
+                        f"已写入远程存储但无法通过 HEAD 读回（{target_label} key={probe_key}）。{hint}"
+                    )
+                await remote.delete(probe_key)
         # id 游标：迁移成功后记录离开 local 集合，不可用 offset（会跳过剩余行）
         rows = await local_q.filter(id__gt=safe_cursor).order_by("id").limit(safe_limit).all()
 

@@ -25,7 +25,9 @@ import {
   Badge,
   Alert,
   Button,
+  Upload,
 } from 'antd';
+import type { UploadFile } from 'antd/es/upload/interface';
 import { MarkerTag } from '../../../../constants/statusBadges';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../utils/uniTableLayoutColumns';
 import { alignProColumns, GLOBAL_DOC_LIST_FIELD_RANK } from '../../../../apps/kuaizhizao/pages/sales-management/shared/documentFieldAlignment';
@@ -46,6 +48,7 @@ import {
   SyncOutlined,
   EnvironmentOutlined,
   CarOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
 import { UniTable } from '../../../../components/uni-table';
 import {
@@ -78,6 +81,7 @@ import {
   deleteApplicationConnection,
   testApplicationConnection,
   testApplicationConnectionConfig,
+  trialUploadNasWebdavConnection,
   syncApplicationConnectionContacts,
   loadApplicationConnectionApiPresets,
   ApplicationConnection,
@@ -290,6 +294,8 @@ const ApplicationConnectionsListPage: React.FC = () => {
   const [detailError, setDetailError] = useState<string | null>(null);
   const detailRetryUuidRef = useRef<string | null>(null);
   const [testingConnection, setTestingConnection] = useState(false);
+  const [nasTrialFile, setNasTrialFile] = useState<File | null>(null);
+  const [nasTrialUploading, setNasTrialUploading] = useState(false);
   const [syncingContactsUuid, setSyncingContactsUuid] = useState<string | null>(null);
   const [loadingApiPresetsUuid, setLoadingApiPresetsUuid] = useState<string | null>(null);
   const [allConnections, setAllConnections] = useState<ApplicationConnection[]>([]);
@@ -299,6 +305,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
   const apiPerms = useResourcePermissions('system:api');
   const canSyncContacts = !connectionPerms.enabled || !!connectionPerms.canAction?.('execute');
   const canLoadApiPresets = !apiPerms.enabled || !!apiPerms.canCreate;
+  const canNasTrialUpload = !connectionPerms.enabled || !!connectionPerms.canUpdate;
   const formRef = useRef<ProFormInstance>(null);
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -518,13 +525,75 @@ const ApplicationConnectionsListPage: React.FC = () => {
     }
   };
 
+  const stripConnectorConfigForProbe = (values: Record<string, unknown>) => {
+    const {
+      type: _type,
+      name: _name,
+      code: _code,
+      description: _description,
+      is_active: _active,
+      api_key_configured: _apiKeyConfigured,
+      enabled: _enabled,
+      ...restConfig
+    } = values;
+    const config = { ...restConfig } as Record<string, unknown>;
+    for (const key of SENSITIVE_KEYS) {
+      if (config[key] === SENSITIVE_MASK || config[key] === '') {
+        delete config[key];
+      }
+    }
+    return config;
+  };
+
+  const handleNasWebdavTrialUpload = async () => {
+    if (!nasTrialFile) {
+      messageApi.warning(t('pages.system.applicationConnections.nasTrialUploadSelectFirst'));
+      return;
+    }
+    try {
+      const values = await formRef.current?.validateFields([
+        'base_url',
+        'username',
+        'password',
+        'root_path',
+        'verify_ssl',
+      ]);
+      if (!values) return;
+      setNasTrialUploading(true);
+      const config = stripConnectorConfigForProbe(values);
+      const result = await trialUploadNasWebdavConnection(config, nasTrialFile, {
+        connectionUuid: isEdit && currentUuid ? currentUuid : undefined,
+      });
+      messageApi.success(
+        t('pages.system.applicationConnections.nasTrialUploadSuccess', {
+          key: result.object_key,
+          url: result.remote_url,
+        }),
+      );
+    } catch (error: unknown) {
+      if (error && typeof error === 'object' && 'errorFields' in error) {
+        messageApi.warning(t('pages.system.applicationConnections.fillConfigFirst'));
+      } else {
+        const msg =
+          error instanceof Error
+            ? error.message
+            : t('pages.system.applicationConnections.nasTrialUploadFailed');
+        messageApi.error(msg);
+      }
+    } finally {
+      setNasTrialUploading(false);
+    }
+  };
+
   const handleTestConnectionInForm = async () => {
     try {
       const values = await formRef.current?.validateFields();
       if (!values) return;
-      const { type, name, code, description, is_active, ...restConfig } = values;
+      const { type } = values;
       setTestingConnection(true);
-      const result = await testApplicationConnectionConfig(type, restConfig);
+      const result = await testApplicationConnectionConfig(type, stripConnectorConfigForProbe(values), {
+        connectionUuid: isEdit && currentUuid ? currentUuid : undefined,
+      });
       if (result.success) {
         messageApi.success(result.message || t('pages.system.applicationConnections.testSuccess'));
       } else {
@@ -1258,6 +1327,56 @@ const ApplicationConnectionsListPage: React.FC = () => {
               initialValue={false}
               colProps={{ span: 12 }}
             />
+            {canNasTrialUpload ? (
+              <FormModalGridBlock>
+                <Alert
+                  title={t('pages.system.applicationConnections.nasTrialUploadHint')}
+                  type="info"
+                  showIcon
+                  style={{ marginBottom: 12 }}
+                />
+                <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                  <Upload
+                    maxCount={1}
+                    beforeUpload={(file) => {
+                      const max = 20 * 1024 * 1024;
+                      if (file.size > max) {
+                        messageApi.error(t('pages.system.applicationConnections.nasTrialUploadTooLarge'));
+                        return Upload.LIST_IGNORE;
+                      }
+                      setNasTrialFile(file);
+                      return false;
+                    }}
+                    onRemove={() => {
+                      setNasTrialFile(null);
+                    }}
+                    fileList={
+                      nasTrialFile
+                        ? ([
+                            {
+                              uid: 'nas-trial',
+                              name: nasTrialFile.name,
+                              status: 'done',
+                            },
+                          ] as UploadFile[])
+                        : []
+                    }
+                  >
+                    <Button icon={<UploadOutlined />}>
+                      {t('pages.system.applicationConnections.nasTrialUploadSelect')}
+                    </Button>
+                  </Upload>
+                  <Button
+                    type="default"
+                    loading={nasTrialUploading}
+                    disabled={!nasTrialFile || nasTrialUploading}
+                    onClick={() => void handleNasWebdavTrialUpload()}
+                  >
+                    {t('pages.system.applicationConnections.nasTrialUploadButton')}
+                  </Button>
+                </Space>
+              </FormModalGridBlock>
+            ) : null}
           </>
         );
       case 'nas_smb':
@@ -1965,6 +2084,8 @@ const ApplicationConnectionsListPage: React.FC = () => {
           setModalVisible(false);
           setFormInitialValues(undefined);
           setSensitiveConfigured({});
+          setNasTrialFile(null);
+          setNasTrialUploading(false);
         }}
         onFinish={handleSubmit}
         isEdit={isEdit}

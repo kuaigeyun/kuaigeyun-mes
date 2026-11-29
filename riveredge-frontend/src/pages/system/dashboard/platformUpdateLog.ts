@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'nas-webdav-connector-trial-upload-r01',
+    date: '2026-11-29',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.nas-webdav-connector-trial-upload-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nas-webdav-connector-trial-upload-r01.description',
+  },
+  {
+    id: 'nas-storage-migrate-empty-skip-probe-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.nas-storage-migrate-empty-skip-probe-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nas-storage-migrate-empty-skip-probe-r01.description',
+  },
+  {
     id: 'nas-storage-migrate-preflight-probe-depth-r01',
     date: '2026-11-29',
     type: 'fix',

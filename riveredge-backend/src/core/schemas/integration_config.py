@@ -81,11 +81,25 @@ class TestConfigRequest(BaseModel):
     """
     type: str = Field(..., description="集成类型：postgresql、mysql、mongodb、api 等")
     config: Dict[str, Any] = Field(default_factory=dict, description="连接配置（JSON）")
+    connection_uuid: Optional[str] = Field(
+        None,
+        description="编辑已有连接时传入，用于未改密时合并库内敏感字段",
+    )
 
     @field_validator("type")
     @classmethod
     def validate_type(cls, v: str) -> str:
         return assert_allowed_integration_type(v)
+
+
+class NasWebdavTrialUploadResponse(BaseModel):
+    """NAS WebDAV 连接器试传结果（文件保留在 NAS，不落业务库）。"""
+
+    message: str = Field(..., description="结果说明")
+    object_key: str = Field(..., description="相对 Root Path 的对象 key")
+    remote_url: str = Field(..., description="完整 WebDAV 对象 URL")
+    bytes: int = Field(..., description="本地试传字节数")
+    remote_bytes: int = Field(..., description="远端校验字节数")
 
 
 class TestConnectionResponse(BaseModel):

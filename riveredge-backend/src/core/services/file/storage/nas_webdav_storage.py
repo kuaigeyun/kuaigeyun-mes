@@ -10,13 +10,17 @@ import asyncio
 import os
 import re
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Optional
 from urllib.parse import quote
 
 import httpx
 
 from core.services.file.storage.base import FileStorageBackend
+from core.utils.timezone_utils import resolve_business_datetime
 from infra.exceptions.exceptions import NotFoundError, ValidationError
+
+_NAS_WEBDAV_TRIAL_UPLOAD_MAX_BYTES = 20 * 1024 * 1024
 
 # 写探针路径须与业务上传一致（多级 MKCOL + PUT），避免「浅层探针通过、深路径上传失败」
 _NAS_WEBDAV_WRITE_PROBE_KEY = "_riveredge_probe/1/2026/11/writable.txt"
@@ -30,6 +34,19 @@ def build_storage_migrate_preflight_key(tenant_id: int) -> str:
     """
     tid = int(tenant_id)
     return f"_riveredge_migrate_probe/{tid}/2026/11/writable.txt"
+
+
+def build_nas_webdav_trial_upload_key(tenant_id: int, original_filename: str) -> str:
+    """应用连接器试传：与业务附件相同多级目录，写在 Root Path 下 _riveredge_trial 前缀。"""
+    safe_name = Path(str(original_filename or "").strip()).name
+    if not safe_name or safe_name in (".", ".."):
+        raise ValidationError("试传文件名无效")
+    now = resolve_business_datetime()
+    stamp = now.strftime("%Y%m%d%H%M%S")
+    year = now.strftime("%Y")
+    month = now.strftime("%m")
+    tid = int(tenant_id)
+    return f"_riveredge_trial/{tid}/{year}/{month}/{stamp}_{safe_name}"
 
 
 def _normalize_root_path(root_path: Any) -> str:
@@ -375,6 +392,45 @@ class NasWebDavStorage(FileStorageBackend):
 
     async def exists(self, key: str) -> bool:
         return (await self.head_content_length(key)) is not None
+
+
+async def trial_upload_nas_webdav_storage(
+    config: Dict[str, Any],
+    *,
+    tenant_id: int,
+    filename: str,
+    body: bytes,
+    content_type: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    将用户自选小文件写入 NAS（不落业务库），用于连接器配置页试传。
+    上传后校验远端字节数，文件保留在 NAS 供管理员核对。
+    """
+    if not body:
+        raise ValidationError("试传文件为空")
+    if len(body) > _NAS_WEBDAV_TRIAL_UPLOAD_MAX_BYTES:
+        raise ValidationError("试传文件不得超过 20MB")
+    key = build_nas_webdav_trial_upload_key(tenant_id, filename)
+    storage = NasWebDavStorage(config)
+    ct = (content_type or "").strip() or "application/octet-stream"
+    await storage.put(key, body, content_type=ct)
+    remote_size = await storage.head_content_length(key)
+    if remote_size is None:
+        raise ValidationError(
+            f"试传写入后无法读回对象（{storage.object_href(key)}）。请核对 Root Path 与读权限。"
+        )
+    if remote_size != len(body):
+        raise ValidationError(
+            f"试传后远端大小不一致（本地={len(body)} 远端={remote_size} key={key}）"
+        )
+    href = storage.object_href(key)
+    return {
+        "message": f"试传成功，文件已保留在 NAS（{href}）",
+        "object_key": key,
+        "remote_url": href,
+        "bytes": len(body),
+        "remote_bytes": remote_size,
+    }
 
 
 async def probe_nas_webdav_storage(

@@ -54,6 +54,12 @@ def test_application_connection_test_config_is_long_request() -> None:
     assert _is_long_request_path(path)
 
 
+def test_nas_webdav_trial_upload_is_long_request() -> None:
+    path = "/api/v1/core/application-connections/nas-webdav/trial-upload"
+    assert _is_connector_test_path(path)
+    assert _is_long_request_path(path)
+
+
 def test_integration_config_test_is_long_request() -> None:
     path = "/api/v1/core/integration-configs/test-config"
     assert _is_connector_test_path(path)

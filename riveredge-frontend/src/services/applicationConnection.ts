@@ -191,15 +191,56 @@ export async function testApplicationConnection(uuid: string): Promise<TestConne
 
 export async function testApplicationConnectionConfig(
   type: string,
-  config: Record<string, any>
+  config: Record<string, any>,
+  options?: { connectionUuid?: string },
 ): Promise<TestConnectionResponse> {
   const raw = await apiRequest<any>('/core/application-connections/test-config', {
     method: 'POST',
-    data: { type, config },
+    data: {
+      type,
+      config,
+      connection_uuid: options?.connectionUuid || undefined,
+    },
     timeoutMs: APPLICATION_CONNECTION_TEST_TIMEOUT_MS,
     notifyOnGatewayError: true,
   });
   return normalizeTestConnectionResponse(raw);
+}
+
+export interface NasWebdavTrialUploadResponse {
+  message: string;
+  object_key: string;
+  remote_url: string;
+  bytes: number;
+  remote_bytes: number;
+}
+
+const NAS_WEBDAV_TRIAL_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
+
+/** NAS WebDAV 连接器试传（自选文件，写入 _riveredge_trial 目录，不落业务库） */
+export async function trialUploadNasWebdavConnection(
+  config: Record<string, unknown>,
+  file: File,
+  options?: { connectionUuid?: string },
+): Promise<NasWebdavTrialUploadResponse> {
+  if (file.size > NAS_WEBDAV_TRIAL_UPLOAD_MAX_BYTES) {
+    throw new Error(`Trial file exceeds ${NAS_WEBDAV_TRIAL_UPLOAD_MAX_BYTES} bytes`);
+  }
+  const formData = new FormData();
+  formData.append('config', JSON.stringify(config));
+  formData.append('file', file, file.name);
+  if (options?.connectionUuid) {
+    formData.append('connection_uuid', options.connectionUuid);
+  }
+  return apiRequest<NasWebdavTrialUploadResponse>(
+    '/core/application-connections/nas-webdav/trial-upload',
+    {
+      method: 'POST',
+      body: formData,
+      timeoutMs: APPLICATION_CONNECTION_TEST_TIMEOUT_MS,
+      notifyOnGatewayError: true,
+    },
+  );
 }
 
 export interface SyncContactsResponse {

@@ -8,6 +8,7 @@ from core.services.file.storage.nas_webdav_storage import (
     _parse_content_range_total,
     _parse_dav_getcontentlength,
     build_nas_webdav_relative_key,
+    build_nas_webdav_trial_upload_key,
     build_storage_migrate_preflight_key,
 )
 from infra.exceptions.exceptions import ValidationError
@@ -17,6 +18,13 @@ def test_nas_webdav_write_probe_matches_upload_depth():
     parts = _NAS_WEBDAV_WRITE_PROBE_KEY.split("/")
     assert len(parts) >= 4
     assert parts[0] == "_riveredge_probe"
+
+
+def test_nas_webdav_trial_upload_key_layout():
+    key = build_nas_webdav_trial_upload_key(2, "demo.txt")
+    assert key.startswith("_riveredge_trial/2/")
+    assert key.endswith("_demo.txt")
+    assert len(key.split("/")) >= 5
 
 
 def test_storage_migrate_preflight_probe_matches_upload_depth():

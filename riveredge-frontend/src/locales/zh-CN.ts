@@ -3306,6 +3306,14 @@ export default {
     '对账单明细收票已开数量与金额对齐入库占用',
   'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.description':
     '从往来对账单创建采购明细发票时，取单列表已收票金额与已开行数按入库行占用汇总；明细预览可开数量不再随对账预算按金额比例收缩，并展示已开数量列。',
+  'pages.dashboard.updateLog.entries.nas-webdav-connector-trial-upload-r01.title':
+    'NAS WebDAV 连接器支持文件试传',
+  'pages.dashboard.updateLog.entries.nas-webdav-connector-trial-upload-r01.description':
+    '编辑 NAS 连接器时可选择本地小文件试传到 Root Path 下 _riveredge_trial 目录，服务端校验远端大小；编辑未改密时自动合并库内密码。',
+  'pages.dashboard.updateLog.entries.nas-storage-migrate-empty-skip-probe-r01.title':
+    '修复 NAS 历史迁移零存量时一直转圈',
+  'pages.dashboard.updateLog.entries.nas-storage-migrate-empty-skip-probe-r01.description':
+    '本地无可迁文件时跳过远程写探针并立即结束；迁移弹窗增加 NAS 首批检测提示与批次停滞保护，请求时限与网关对齐到约 5 分钟。',
   'pages.dashboard.updateLog.entries.nas-storage-migrate-preflight-probe-depth-r01.title':
     '修复 NAS 连接测试通过但文件迁移首批失败',
   'pages.dashboard.updateLog.entries.nas-storage-migrate-preflight-probe-depth-r01.description':
@@ -37978,6 +37986,10 @@ export default {
   'pages.system.files.storageMigrateSection': '历史文件迁移',
   'pages.system.files.storageMigrateNasHint':
     '当前为 NAS WebDAV：迁移将自动小批上传并可能多轮请求，进度条会持续刷新直至完成。',
+  'pages.system.files.storageMigratePreflightNas':
+    '正在检测 NAS 写入并统计本地存量（首批可能需 1～3 分钟，进度仍为 0% 属正常，请勿关闭窗口）。',
+  'pages.system.files.storageMigrateLoopStuck':
+    '迁移批次长时间无进展，已自动中止。请检查 NAS 网络、应用服务器是否已重启加载最新版本，或先点「预估迁移」查看报错。',
   'pages.system.files.storageMigrateButton': '迁移历史文件到对象存储',
   'pages.system.files.storageMigrateDryRun': '预估迁移（不改数据）',
   'pages.system.files.storageMigrateConfirmTitle': '确认迁移到对象存储',
@@ -38512,6 +38524,15 @@ export default {
   'pages.system.applicationConnections.formUsernameLabel': '用户名',
   'pages.system.applicationConnections.formPasswordLabel': '密码',
   'pages.system.applicationConnections.nasVerifySsl': '校验证书（自签证书请关闭）',
+  'pages.system.applicationConnections.nasTrialUploadHint':
+    '试传将当前表单里的 WebDAV 配置（可不保存）用于上传自选小文件，写入 Root Path 下 _riveredge_trial 多级目录；文件保留在 NAS 供核对，不写入业务文件库。单文件最大 20MB。',
+  'pages.system.applicationConnections.nasTrialUploadSelect': '选择试传文件',
+  'pages.system.applicationConnections.nasTrialUploadButton': '上传试传',
+  'pages.system.applicationConnections.nasTrialUploadSelectFirst': '请先选择要试传的文件',
+  'pages.system.applicationConnections.nasTrialUploadTooLarge': '试传文件不得超过 20MB',
+  'pages.system.applicationConnections.nasTrialUploadFailed': 'NAS 试传失败',
+  'pages.system.applicationConnections.nasTrialUploadSuccess':
+    '试传成功，对象 key：{{key}}；可在 NAS 打开 {{url}} 核对',
   'pages.system.applicationConnections.formInstanceIdLabel': '实例 ID / APP ID',
   'pages.system.applicationConnections.exportFileName': '应用连接器-{{date}}.xlsx',
   'pages.system.applicationConnections.importHeaderType': '类型',

@@ -761,6 +761,34 @@ class IntegrationConfigService:
         }
 
     @staticmethod
+    async def merge_connector_probe_config(
+        tenant_id: int,
+        config: Dict[str, Any],
+        *,
+        connection_uuid: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        编辑连接器时表单未改密（留空或 ****），合并库内敏感字段供测试/试传使用。
+        """
+        cfg = dict(config or {})
+        uuid_raw = str(connection_uuid or "").strip()
+        if not uuid_raw:
+            return cfg
+        integration = await IntegrationConfig.filter(
+            tenant_id=tenant_id,
+            uuid=uuid_raw,
+            deleted_at__isnull=True,
+        ).first()
+        if not integration:
+            raise ValidationError("应用连接不存在")
+        old_cfg = dict(integration.config or {})
+        for sk in _SENSITIVE_CONFIG_KEYS:
+            new_val = cfg.get(sk)
+            if new_val in (None, "", "****") and old_cfg.get(sk) not in (None, "", "****"):
+                cfg[sk] = old_cfg[sk]
+        return cfg
+
+    @staticmethod
     async def test_config(type_: str, config: Dict[str, Any]) -> Dict[str, Any]:
         """
         保存前测试连接配置（不落库）
