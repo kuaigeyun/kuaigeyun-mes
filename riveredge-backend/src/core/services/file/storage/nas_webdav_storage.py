@@ -36,6 +36,24 @@ def build_storage_migrate_preflight_key(tenant_id: int) -> str:
     return f"_riveredge_migrate_probe/{tid}/2026/11/writable.txt"
 
 
+def build_nas_webdav_auto_trial_payload(tenant_id: int) -> tuple[str, bytes]:
+    """连接器一键试传：服务端生成带租户与时间戳的探针文本。"""
+    now = resolve_business_datetime()
+    stamp = now.strftime("%Y%m%d%H%M%S")
+    filename = f"riveredge-auto-trial-{stamp}.txt"
+    site_clock = now.strftime("%Y-%m-%d %H:%M:%S")
+    text = (
+        "RiverEdge NAS WebDAV trial upload\n"
+        f"tenant_id={int(tenant_id)}\n"
+        f"generated_at={site_clock}\n"
+        "This file can be deleted on NAS after verification.\n"
+    )
+    body = text.encode("utf-8")
+    if not body:
+        raise ValidationError("自动试传内容生成失败")
+    return filename, body
+
+
 def build_nas_webdav_trial_upload_key(tenant_id: int, original_filename: str) -> str:
     """应用连接器试传：与业务附件相同多级目录，写在 Root Path 下 _riveredge_trial 前缀。"""
     safe_name = Path(str(original_filename or "").strip()).name

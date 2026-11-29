@@ -3306,6 +3306,10 @@ export default {
     '对账单明细收票已开数量与金额对齐入库占用',
   'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.description':
     '从往来对账单创建采购明细发票时，取单列表已收票金额与已开行数按入库行占用汇总；明细预览可开数量不再随对账预算按金额比例收缩，并展示已开数量列。',
+  'pages.dashboard.updateLog.entries.nas-webdav-trial-upload-auto-r01.title':
+    'NAS 连接器改为一键自动生成试传文件',
+  'pages.dashboard.updateLog.entries.nas-webdav-trial-upload-auto-r01.description':
+    '试传不再依赖手工选文件，服务端生成带租户与时间戳的探针文本并上传；避免 0 字节 txt 或多部分上传丢内容时报试传文件为空。',
   'pages.dashboard.updateLog.entries.nas-webdav-connector-trial-upload-r01.title':
     'NAS WebDAV 连接器支持文件试传',
   'pages.dashboard.updateLog.entries.nas-webdav-connector-trial-upload-r01.description':
@@ -38525,11 +38529,13 @@ export default {
   'pages.system.applicationConnections.formPasswordLabel': '密码',
   'pages.system.applicationConnections.nasVerifySsl': '校验证书（自签证书请关闭）',
   'pages.system.applicationConnections.nasTrialUploadHint':
-    '试传将当前表单里的 WebDAV 配置（可不保存）用于上传自选小文件，写入 Root Path 下 _riveredge_trial 多级目录；文件保留在 NAS 供核对，不写入业务文件库。单文件最大 20MB。',
+    '一键试传由服务端自动生成带租户与时间戳的测试文本，按当前表单 WebDAV 配置（可不保存）写入 Root Path 下 _riveredge_trial 多级目录；文件保留在 NAS 供核对，不写入业务文件库。',
+  'pages.system.applicationConnections.nasTrialUploadAutoButton': '一键试传',
   'pages.system.applicationConnections.nasTrialUploadSelect': '选择试传文件',
   'pages.system.applicationConnections.nasTrialUploadButton': '上传试传',
   'pages.system.applicationConnections.nasTrialUploadSelectFirst': '请先选择要试传的文件',
   'pages.system.applicationConnections.nasTrialUploadTooLarge': '试传文件不得超过 20MB',
+  'pages.system.applicationConnections.nasTrialUploadEmptyFile': '所选文件大小为 0 字节，请换非空文件或使用一键试传',
   'pages.system.applicationConnections.nasTrialUploadFailed': 'NAS 试传失败',
   'pages.system.applicationConnections.nasTrialUploadSuccess':
     '试传成功，对象 key：{{key}}；可在 NAS 打开 {{url}} 核对',

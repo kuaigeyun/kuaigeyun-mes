@@ -87,6 +87,8 @@ def _is_connector_test_path(path: str) -> bool:
         return True
     if path.endswith("/application-connections/nas-webdav/trial-upload"):
         return True
+    if path.endswith("/application-connections/nas-webdav/trial-upload-auto"):
+        return True
     if path.endswith("/integration-configs/test-config"):
         return True
     if "/application-connections/" in path and path.endswith("/test"):

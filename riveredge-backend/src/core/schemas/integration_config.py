@@ -92,6 +92,16 @@ class TestConfigRequest(BaseModel):
         return assert_allowed_integration_type(v)
 
 
+class NasWebdavTrialAutoRequest(BaseModel):
+    """NAS WebDAV 一键试传（服务端自动生成小文件，无需 multipart）。"""
+
+    config: Dict[str, Any] = Field(default_factory=dict, description="NAS WebDAV 配置")
+    connection_uuid: Optional[str] = Field(
+        None,
+        description="编辑已有连接时传入，用于未改密时合并库内敏感字段",
+    )
+
+
 class NasWebdavTrialUploadResponse(BaseModel):
     """NAS WebDAV 连接器试传结果（文件保留在 NAS，不落业务库）。"""
 

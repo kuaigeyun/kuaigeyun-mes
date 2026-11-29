@@ -8,6 +8,7 @@ from core.services.file.storage.nas_webdav_storage import (
     _parse_content_range_total,
     _parse_dav_getcontentlength,
     build_nas_webdav_relative_key,
+    build_nas_webdav_auto_trial_payload,
     build_nas_webdav_trial_upload_key,
     build_storage_migrate_preflight_key,
 )
@@ -18,6 +19,14 @@ def test_nas_webdav_write_probe_matches_upload_depth():
     parts = _NAS_WEBDAV_WRITE_PROBE_KEY.split("/")
     assert len(parts) >= 4
     assert parts[0] == "_riveredge_probe"
+
+
+def test_nas_webdav_auto_trial_payload_non_empty():
+    name, body = build_nas_webdav_auto_trial_payload(2)
+    assert name.startswith("riveredge-auto-trial-")
+    assert name.endswith(".txt")
+    assert len(body) > 32
+    assert b"tenant_id=2" in body
 
 
 def test_nas_webdav_trial_upload_key_layout():

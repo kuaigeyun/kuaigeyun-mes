@@ -25,9 +25,7 @@ import {
   Badge,
   Alert,
   Button,
-  Upload,
 } from 'antd';
-import type { UploadFile } from 'antd/es/upload/interface';
 import { MarkerTag } from '../../../../constants/statusBadges';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../utils/uniTableLayoutColumns';
 import { alignProColumns, GLOBAL_DOC_LIST_FIELD_RANK } from '../../../../apps/kuaizhizao/pages/sales-management/shared/documentFieldAlignment';
@@ -81,7 +79,7 @@ import {
   deleteApplicationConnection,
   testApplicationConnection,
   testApplicationConnectionConfig,
-  trialUploadNasWebdavConnection,
+  autoTrialUploadNasWebdavConnection,
   syncApplicationConnectionContacts,
   loadApplicationConnectionApiPresets,
   ApplicationConnection,
@@ -294,7 +292,6 @@ const ApplicationConnectionsListPage: React.FC = () => {
   const [detailError, setDetailError] = useState<string | null>(null);
   const detailRetryUuidRef = useRef<string | null>(null);
   const [testingConnection, setTestingConnection] = useState(false);
-  const [nasTrialFile, setNasTrialFile] = useState<File | null>(null);
   const [nasTrialUploading, setNasTrialUploading] = useState(false);
   const [syncingContactsUuid, setSyncingContactsUuid] = useState<string | null>(null);
   const [loadingApiPresetsUuid, setLoadingApiPresetsUuid] = useState<string | null>(null);
@@ -546,10 +543,6 @@ const ApplicationConnectionsListPage: React.FC = () => {
   };
 
   const handleNasWebdavTrialUpload = async () => {
-    if (!nasTrialFile) {
-      messageApi.warning(t('pages.system.applicationConnections.nasTrialUploadSelectFirst'));
-      return;
-    }
     try {
       const values = await formRef.current?.validateFields([
         'base_url',
@@ -561,7 +554,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
       if (!values) return;
       setNasTrialUploading(true);
       const config = stripConnectorConfigForProbe(values);
-      const result = await trialUploadNasWebdavConnection(config, nasTrialFile, {
+      const result = await autoTrialUploadNasWebdavConnection(config, {
         connectionUuid: isEdit && currentUuid ? currentUuid : undefined,
       });
       messageApi.success(
@@ -1335,46 +1328,15 @@ const ApplicationConnectionsListPage: React.FC = () => {
                   showIcon
                   style={{ marginBottom: 12 }}
                 />
-                <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                  <Upload
-                    maxCount={1}
-                    beforeUpload={(file) => {
-                      const max = 20 * 1024 * 1024;
-                      if (file.size > max) {
-                        messageApi.error(t('pages.system.applicationConnections.nasTrialUploadTooLarge'));
-                        return Upload.LIST_IGNORE;
-                      }
-                      setNasTrialFile(file);
-                      return false;
-                    }}
-                    onRemove={() => {
-                      setNasTrialFile(null);
-                    }}
-                    fileList={
-                      nasTrialFile
-                        ? ([
-                            {
-                              uid: 'nas-trial',
-                              name: nasTrialFile.name,
-                              status: 'done',
-                            },
-                          ] as UploadFile[])
-                        : []
-                    }
-                  >
-                    <Button icon={<UploadOutlined />}>
-                      {t('pages.system.applicationConnections.nasTrialUploadSelect')}
-                    </Button>
-                  </Upload>
-                  <Button
-                    type="default"
-                    loading={nasTrialUploading}
-                    disabled={!nasTrialFile || nasTrialUploading}
-                    onClick={() => void handleNasWebdavTrialUpload()}
-                  >
-                    {t('pages.system.applicationConnections.nasTrialUploadButton')}
-                  </Button>
-                </Space>
+                <Button
+                  type="default"
+                  icon={<UploadOutlined />}
+                  loading={nasTrialUploading}
+                  disabled={nasTrialUploading}
+                  onClick={() => void handleNasWebdavTrialUpload()}
+                >
+                  {t('pages.system.applicationConnections.nasTrialUploadAutoButton')}
+                </Button>
               </FormModalGridBlock>
             ) : null}
           </>
@@ -2084,7 +2046,6 @@ const ApplicationConnectionsListPage: React.FC = () => {
           setModalVisible(false);
           setFormInitialValues(undefined);
           setSensitiveConfigured({});
-          setNasTrialFile(null);
           setNasTrialUploading(false);
         }}
         onFinish={handleSubmit}

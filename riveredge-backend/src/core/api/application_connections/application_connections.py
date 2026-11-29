@@ -15,6 +15,7 @@ from core.schemas.integration_config import (
     IntegrationConfigResponse,
     TestConfigRequest,
     TestConnectionResponse,
+    NasWebdavTrialAutoRequest,
     NasWebdavTrialUploadResponse,
     SyncContactsResponse,
     LoadConnectorApiPresetsResponse,
@@ -250,6 +251,38 @@ async def test_application_connection_config(
     )
 
 
+@router.post("/nas-webdav/trial-upload-auto", response_model=NasWebdavTrialUploadResponse)
+async def trial_upload_nas_webdav_auto(
+    data: NasWebdavTrialAutoRequest,
+    _auth: object = Depends(require_permission_codes("system:application-connection:update")),
+    current_user: User = Depends(soil_get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    """一键试传：服务端生成测试文件写入 NAS，避免前端 multipart 或 0 字节文件导致失败。"""
+    try:
+        merged = await IntegrationConfigService.merge_connector_probe_config(
+            tenant_id,
+            data.config,
+            connection_uuid=data.connection_uuid,
+        )
+        from core.services.file.storage.nas_webdav_storage import (
+            build_nas_webdav_auto_trial_payload,
+            trial_upload_nas_webdav_storage,
+        )
+
+        filename, body = build_nas_webdav_auto_trial_payload(tenant_id)
+        result = await trial_upload_nas_webdav_storage(
+            merged,
+            tenant_id=tenant_id,
+            filename=filename,
+            body=body,
+            content_type="text/plain; charset=utf-8",
+        )
+        return NasWebdavTrialUploadResponse(**result)
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+
+
 @router.post("/nas-webdav/trial-upload", response_model=NasWebdavTrialUploadResponse)
 async def trial_upload_nas_webdav_application_connection(
     file: UploadFile = File(..., description="试传文件（最大 20MB）"),
@@ -278,6 +311,11 @@ async def trial_upload_nas_webdav_application_connection(
         body = await file.read()
         filename = file.filename or "trial-upload.bin"
         content_type = file.content_type
+        if not body:
+            raise ValidationError(
+                "试传文件为空（所选文件大小为 0 字节，或上传未带上文件内容）。"
+                "请使用「一键试传」或另选非空文件。"
+            )
         from core.services.file.storage.nas_webdav_storage import trial_upload_nas_webdav_storage
 
         result = await trial_upload_nas_webdav_storage(

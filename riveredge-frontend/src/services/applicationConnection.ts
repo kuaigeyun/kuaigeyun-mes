@@ -217,6 +217,25 @@ export interface NasWebdavTrialUploadResponse {
 
 const NAS_WEBDAV_TRIAL_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
 
+/** NAS WebDAV 一键试传（服务端自动生成测试文件） */
+export async function autoTrialUploadNasWebdavConnection(
+  config: Record<string, unknown>,
+  options?: { connectionUuid?: string },
+): Promise<NasWebdavTrialUploadResponse> {
+  return apiRequest<NasWebdavTrialUploadResponse>(
+    '/core/application-connections/nas-webdav/trial-upload-auto',
+    {
+      method: 'POST',
+      data: {
+        config,
+        connection_uuid: options?.connectionUuid || undefined,
+      },
+      timeoutMs: APPLICATION_CONNECTION_TEST_TIMEOUT_MS,
+      notifyOnGatewayError: true,
+    },
+  );
+}
+
 /** NAS WebDAV 连接器试传（自选文件，写入 _riveredge_trial 目录，不落业务库） */
 export async function trialUploadNasWebdavConnection(
   config: Record<string, unknown>,
