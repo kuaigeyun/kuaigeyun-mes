@@ -338,8 +338,20 @@ async def create_sales_invoice(
         async with in_transaction():
             invoice = await Invoice.create(**create_payload)
             if settlement_mode == SETTLEMENT_MODE_DETAIL:
-                for row in detail_items:
-                    await InvoiceItem.create(tenant_id=tenant_id, invoice_id=invoice.id, **row.model_dump())
+                from apps.kuaizhizao.finance.services.partner_statement_line_invoice_map import (
+                    attach_partner_statement_line_ids_to_detail_lines,
+                )
+
+                item_payloads = [row.model_dump() for row in detail_items]
+                stmt_ids = getattr(data, "partner_statement_ids", None) or []
+                if stmt_ids:
+                    await attach_partner_statement_line_ids_to_detail_lines(
+                        tenant_id, stmt_ids, item_payloads
+                    )
+                for item_payload in item_payloads:
+                    await InvoiceItem.create(
+                        tenant_id=tenant_id, invoice_id=invoice.id, **item_payload
+                    )
             if (
                 settlement_mode != SETTLEMENT_MODE_DETAIL
                 and pull_preview

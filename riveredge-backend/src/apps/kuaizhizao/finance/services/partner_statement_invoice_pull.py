@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from decimal import Decimal
-from collections import defaultdict
 from typing import Any, Dict, List, Literal, Optional, Sequence, Set, Tuple
 
 from infra.exceptions.exceptions import BusinessLogicError
@@ -430,7 +429,7 @@ async def sum_statement_source_invoiced_amount(
     source_type: str,
     source_ids: List[int],
 ) -> Decimal:
-    """对账单已开票：明细收票优先行占用价税合计，无占用时回退单据关联分摊。"""
+    """源单已开票占用（入库占用台账）。对账单取单列表「已收票」不得用此函数，须走发票明细 partner_statement_line_id。"""
     ids = [int(x) for x in source_ids if int(x) > 0]
     if not ids:
         return Decimal("0")
@@ -691,27 +690,27 @@ async def resolve_budget_for_statements(
             source_groups.append((st, sorted(id_set)))
     if not source_type or not source_ids_ordered:
         raise BusinessLogicError("对账单无可用于开票的源单")
-    if len(source_groups) > 1:
-        invoiced = Decimal("0")
-        source_pushable = Decimal("0")
-        for st, ids in source_groups:
-            invoiced += await sum_statement_source_invoiced_amount(tenant_id, st, ids)
-            source_pushable += await sum_source_invoice_pushable_remaining(
-                tenant_id, st, ids
-            )
-        invoiceable = max(Decimal("0"), period - invoiced)
-        return PartnerStatementInvoiceBudget(
-            period_amount=period,
-            source_pushable=source_pushable,
-            invoiced=invoiced,
-            invoiceable=invoiceable,
-        )
-    return await resolve_partner_statement_invoice_budget(
+    from apps.kuaizhizao.finance.services.partner_statement_line_invoice_map import (
+        batch_statement_invoiced_from_invoice_items,
+    )
+
+    stmt_occ = await batch_statement_invoiced_from_invoice_items(
         tenant_id,
+        stmt_ids,
         side=side,
-        source_type=source_type,
-        source_ids=source_ids_ordered,
-        statement_period_amount=period,
+        restrict_source_ids=restrict,
+    )
+    invoiced = sum((rec.invoiced for rec in stmt_occ.values()), Decimal("0"))
+    source_pushable = Decimal("0")
+    groups_for_pushable = source_groups or ([(source_type, source_ids_ordered)] if source_type else [])
+    for st, ids in groups_for_pushable:
+        source_pushable += await sum_source_invoice_pushable_remaining(tenant_id, st, ids)
+    invoiceable = max(Decimal("0"), period - invoiced)
+    return PartnerStatementInvoiceBudget(
+        period_amount=period,
+        source_pushable=source_pushable,
+        invoiced=invoiced,
+        invoiceable=invoiceable,
     )
 
 
@@ -884,15 +883,13 @@ async def batch_statement_pull_list_metrics(
     include_purchase_line_stats: bool = False,
 ) -> Dict[int, StatementPullListMetrics]:
     """
-    对账单取单列表：整页批量占用/已开/行数，避免每单重复查占用与入库结算。
+    对账单取单列表：已收票只认本单发票明细 partner_statement_line_id，
+    禁止把共用入库占用记到其它对账单。
     """
     if not statements:
         return {}
 
     prepped: List[Tuple[int, PartnerStatementInvoicePullSnapshot, Decimal]] = []
-    all_receipt_ids: Set[int] = set()
-    all_outsource_ids: Set[int] = set()
-
     for stmt in statements:
         sid = int(stmt.id)
         snapshot = resolve_statement_invoice_source_ids(
@@ -900,155 +897,43 @@ async def batch_statement_pull_list_metrics(
             ledger_posting_mode=stmt.ledger_posting_mode,
             transaction_details=stmt.transaction_details,
         )
-        details = stmt.transaction_details
         period_amt = resolve_statement_invoice_period_amount(
             side=side,
             snapshot=snapshot,
-            transaction_details=details,
+            transaction_details=stmt.transaction_details,
         )
         prepped.append((sid, snapshot, period_amt))
-        for rid in snapshot.purchase_receipt_ids or []:
-            if int(rid) > 0:
-                all_receipt_ids.add(int(rid))
-        for oid in snapshot.outsource_order_receipt_ids or []:
-            if int(oid) > 0:
-                all_outsource_ids.add(int(oid))
 
-    receipt_occ: Dict[int, Decimal] = {}
-    if all_receipt_ids:
-        from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
-            batch_purchase_receipt_invoice_occupied_incl_totals,
-        )
+    from apps.kuaizhizao.finance.services.partner_statement_line_invoice_map import (
+        batch_statement_invoiced_from_invoice_items,
+    )
 
-        receipt_occ = await batch_purchase_receipt_invoice_occupied_incl_totals(
-            tenant_id, sorted(all_receipt_ids)
-        )
-
-    outsource_occ: Dict[int, Decimal] = {}
-    if all_outsource_ids:
-        from apps.kuaizhizao.finance.services.purchase_invoice_detail_post_approve import (
-            batch_outsource_invoice_occupied_incl_totals,
-        )
-
-        outsource_occ = await batch_outsource_invoice_occupied_incl_totals(
-            tenant_id, sorted(all_outsource_ids)
-        )
-
-    need_pushed_ids_by_type: Dict[str, Set[int]] = defaultdict(set)
-    for _sid, snapshot, _period in prepped:
-        groups = statement_purchase_invoice_source_groups(snapshot)
-        if not groups and snapshot.source_ids:
-            groups = [(snapshot.source_type, list(snapshot.source_ids))]
-        for st, ids in groups:
-            st_key = str(st or "").strip()
-            if not st_key:
-                continue
-            id_list = [int(x) for x in ids if int(x) > 0]
-            if st_key == "purchase_receipt":
-                occ_total = sum((receipt_occ.get(i, Decimal("0")) for i in id_list), Decimal("0"))
-                if occ_total <= 0:
-                    need_pushed_ids_by_type[st_key].update(id_list)
-            elif st_key == "outsource_order_receipt":
-                occ_total = sum((outsource_occ.get(i, Decimal("0")) for i in id_list), Decimal("0"))
-                if occ_total <= 0:
-                    need_pushed_ids_by_type[st_key].update(id_list)
-            else:
-                need_pushed_ids_by_type[st_key].update(id_list)
-
-    pushed_by_type: Dict[str, Dict[int, Decimal]] = {}
-    for st, id_set in need_pushed_ids_by_type.items():
-        ids = sorted(id_set)
-        if not ids:
-            continue
-        pushed_by_type[st] = await sum_pushed_by_source_type(tenant_id, st, ids)
-
-    line_stats: Dict[int, Dict[str, int]] = {}
-    if include_purchase_line_stats and all_receipt_ids:
-        from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
-            batch_purchase_receipt_invoice_line_stats,
-        )
-        from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
-
-        receipts = await PurchaseReceipt.filter(
-            tenant_id=tenant_id,
-            id__in=sorted(all_receipt_ids),
-            deleted_at__isnull=True,
-        ).all()
-        line_stats = await batch_purchase_receipt_invoice_line_stats(tenant_id, receipts)
+    stmt_occ = await batch_statement_invoiced_from_invoice_items(
+        tenant_id,
+        [sid for sid, _snap, _period in prepped],
+        side=side,
+    )
 
     out: Dict[int, StatementPullListMetrics] = {}
     for sid, snapshot, period_amt in prepped:
         period = Decimal(str(period_amt or 0))
+        rec = stmt_occ.get(sid)
+        invoiced = rec.invoiced if rec else Decimal("0")
+        invoiceable = max(Decimal("0"), period - invoiced)
+        remaining = float(invoiceable)
         groups = statement_purchase_invoice_source_groups(snapshot)
         if not groups:
             groups = (
                 [(snapshot.source_type, snapshot.source_ids)] if snapshot.source_ids else []
             )
-
-        multi_group = len(groups) > 1 or (
-            side == "purchase"
-            and supplier_statement_uses_receipt_invoice_sources(snapshot)
-            and snapshot.purchase_receipt_ids
-            and snapshot.outsource_order_receipt_ids
-        )
-        if multi_group:
-            invoiced = Decimal("0")
-            for st, ids in groups:
-                invoiced += _invoiced_amount_from_prefetch(
-                    st,
-                    ids,
-                    receipt_occ=receipt_occ,
-                    outsource_occ=outsource_occ,
-                    pushed_by_type=pushed_by_type,
-                )
-            invoiceable = max(Decimal("0"), period - invoiced)
-            all_ids = [i for _, id_list in groups for i in id_list]
-            remaining = float(invoiceable)
-            allowed, reason = derive_pull_capability(
-                side=side, source_ids=all_ids, remaining=remaining
-            )
-            detail_line_count = 0
-            invoiced_line_count = 0
-            if include_purchase_line_stats and (
-                snapshot.purchase_receipt_ids or snapshot.outsource_order_receipt_ids
-            ):
-                detail_line_count, invoiced_line_count = _purchase_statement_line_stats_from_maps(
-                    snapshot, line_stats, outsource_occ
-                )
-            out[sid] = StatementPullListMetrics(
-                invoiced=float(invoiced),
-                invoiceable=remaining,
-                allowed=allowed,
-                reason=reason,
-                detail_line_count=detail_line_count,
-                invoiced_line_count=invoiced_line_count,
-            )
-            continue
-
-        source_type = snapshot.source_type
-        source_ids = list(snapshot.source_ids)
-        if not source_type and groups:
-            source_type, source_ids = groups[0]
-        invoiced = _invoiced_amount_from_prefetch(
-            source_type,
-            source_ids,
-            receipt_occ=receipt_occ,
-            outsource_occ=outsource_occ,
-            pushed_by_type=pushed_by_type,
-        )
-        invoiceable = max(Decimal("0"), period - invoiced)
-        remaining = float(invoiceable)
+        source_ids = [i for _, id_list in groups for i in id_list]
+        if not source_ids:
+            source_ids = list(snapshot.source_ids)
         allowed, reason = derive_pull_capability(
             side=side, source_ids=source_ids, remaining=remaining
         )
-        detail_line_count = 0
-        invoiced_line_count = 0
-        if include_purchase_line_stats and (
-            snapshot.purchase_receipt_ids or snapshot.outsource_order_receipt_ids
-        ):
-            detail_line_count, invoiced_line_count = _purchase_statement_line_stats_from_maps(
-                snapshot, line_stats, outsource_occ
-            )
+        detail_line_count = int(rec.detail_line_count) if rec and include_purchase_line_stats else 0
+        invoiced_line_count = int(rec.invoiced_line_count) if rec and include_purchase_line_stats else 0
         out[sid] = StatementPullListMetrics(
             invoiced=float(invoiced),
             invoiceable=remaining,

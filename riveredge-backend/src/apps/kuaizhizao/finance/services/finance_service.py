@@ -822,6 +822,9 @@ class PurchaseInvoiceService(AppBaseService[PurchaseInvoice]):
                     "created_by",
                     "source_type",
                     "source_id",
+                    "source_ids",
+                    "pull_receipt_lines",
+                    "partner_statement_ids",
                     "concurrent_settlement",
                     "review_status",
                     "reviewer_id",
@@ -912,12 +915,21 @@ class PurchaseInvoiceService(AppBaseService[PurchaseInvoice]):
             )
             if mode == SETTLEMENT_MODE_DETAIL and detail_items:
                 from apps.kuaizhizao.finance.models.purchase_invoice_item import PurchaseInvoiceItem
+                from apps.kuaizhizao.finance.services.partner_statement_line_invoice_map import (
+                    attach_partner_statement_line_ids_to_detail_lines,
+                )
 
-                for row in detail_items:
+                item_payloads = [row.model_dump() for row in detail_items]
+                stmt_ids = getattr(invoice_data, "partner_statement_ids", None) or []
+                if stmt_ids:
+                    await attach_partner_statement_line_ids_to_detail_lines(
+                        tenant_id, stmt_ids, item_payloads
+                    )
+                for item_payload in item_payloads:
                     await PurchaseInvoiceItem.create(
                         tenant_id=tenant_id,
                         purchase_invoice_id=invoice.id,
-                        **row.model_dump(),
+                        **item_payload,
                     )
             if invoice_data.purchase_order_id:
                 # 与 hooks / 标签表一致：snake_case purchase_order（勿写 PurchaseOrder）

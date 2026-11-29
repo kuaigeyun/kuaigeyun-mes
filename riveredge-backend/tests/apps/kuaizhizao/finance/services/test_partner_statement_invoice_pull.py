@@ -417,3 +417,76 @@ def test_resolve_immediate_customer_uses_sales_delivery():
     )
     assert snap.source_type == "sales_delivery"
     assert snap.source_ids == [44]
+
+
+@pytest.mark.asyncio
+async def test_batch_statement_pull_list_metrics_does_not_smear_shared_receipt(monkeypatch):
+    from types import SimpleNamespace
+
+    from apps.kuaizhizao.finance.services.partner_statement_line_invoice_map import (
+        StatementInvoiceItemOccupancy,
+    )
+
+    stmt_invoiced = SimpleNamespace(
+        id=1,
+        partner_type="Supplier",
+        ledger_posting_mode="immediate",
+        transaction_details={
+            "lines": [
+                {
+                    "doc_type": "采购入库",
+                    "doc_id": 10,
+                    "tree_level": 0,
+                    "statement_amount": 400,
+                }
+            ]
+        },
+    )
+    stmt_other = SimpleNamespace(
+        id=2,
+        partner_type="Supplier",
+        ledger_posting_mode="immediate",
+        transaction_details={
+            "lines": [
+                {
+                    "doc_type": "采购入库",
+                    "doc_id": 10,
+                    "tree_level": 0,
+                    "statement_amount": 380,
+                }
+            ]
+        },
+    )
+
+    async def fake_stmt_inv(_tenant_id, _ids, *, side, restrict_source_ids=None):
+        assert side == "purchase"
+        return {
+            1: StatementInvoiceItemOccupancy(
+                invoiced=Decimal("160.00"),
+                detail_line_count=1,
+                invoiced_line_count=1,
+            ),
+            2: StatementInvoiceItemOccupancy(
+                invoiced=Decimal("0.00"),
+                detail_line_count=2,
+                invoiced_line_count=0,
+            ),
+        }
+
+    monkeypatch.setattr(
+        "apps.kuaizhizao.finance.services.partner_statement_line_invoice_map.batch_statement_invoiced_from_invoice_items",
+        fake_stmt_inv,
+    )
+    out = await batch_statement_pull_list_metrics(
+        1,
+        side="purchase",
+        statements=[stmt_invoiced, stmt_other],
+        include_purchase_line_stats=True,
+    )
+    assert out[1].invoiced == 160.0
+    assert out[1].invoiceable == 240.0
+    assert out[1].invoiced_line_count == 1
+    assert out[2].invoiced == 0.0
+    assert out[2].invoiceable == 380.0
+    assert out[2].detail_line_count == 2
+    assert out[2].invoiced_line_count == 0
