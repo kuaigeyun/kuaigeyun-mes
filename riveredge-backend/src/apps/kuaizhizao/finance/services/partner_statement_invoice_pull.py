@@ -115,8 +115,43 @@ def extract_statement_source_doc_ids(transaction_details: Any, doc_type: str) ->
     return ids
 
 
+def statement_line_invoice_period_amount_inclusive(
+    ln: Dict[str, Any],
+    statement_amount: Decimal,
+    amount_basis: str,
+) -> Decimal:
+    """
+    对账单→发票取单：行本期贡献一律为价税合计（与已开票占用、入库明细 max_push_amount 同口径）。
+    头表 amount_basis=tax_inclusive 时 statement_amount 已是价税；未税口径按比例由分列字段换算。
+    """
+    from apps.kuaizhizao.finance.services.partner_statement_service import _q_money
+
+    stmt = _q_money(statement_amount)
+    if stmt <= 0:
+        return Decimal("0")
+    basis = str(amount_basis or "tax_inclusive").strip()
+    if basis != "tax_exclusive":
+        return stmt
+    excl_full = ln.get("amount_excluding_tax")
+    incl_full = ln.get("amount_including_tax")
+    if excl_full is not None and incl_full is not None:
+        excl_ref = _q_money(excl_full)
+        incl_ref = _q_money(incl_full)
+        if excl_ref > 0:
+            return (stmt * incl_ref / excl_ref).quantize(Decimal("0.01"))
+    doc_amount = ln.get("doc_amount")
+    if doc_amount is not None and incl_full is not None:
+        doc_excl = _q_money(doc_amount)
+        incl_ref = _q_money(incl_full)
+        if doc_excl > 0:
+            return (stmt * incl_ref / doc_excl).quantize(Decimal("0.01"))
+    raise BusinessLogicError(
+        "对账单为未税口径且行缺少价税分列，无法计算含税可开票金额，请重新生成对账明细"
+    )
+
+
 def sum_statement_invoice_period_amount(transaction_details: Any, doc_type: str) -> Decimal:
-    """本期可开票对账金额：明细「本次对账金额」合计（与对账单金额口径一致，默认含税）。"""
+    """本期可开票对账金额：各行本次对账金额折算价税合计后汇总（购销发票取单唯一口径）。"""
     return sum_statement_invoice_period_for_sources(transaction_details, doc_type, None)
 
 
@@ -125,7 +160,8 @@ def sum_statement_invoice_period_for_sources(
     doc_type: str,
     allowed_doc_ids: Optional[Set[int]],
 ) -> Decimal:
-    """限定源单 id 时，只合计对账单上对应行的本次对账金额。"""
+    """限定源单 id 时，只合计对账单上对应行的本期价税合计。"""
+    basis = resolve_statement_amount_basis(transaction_details)
     total = Decimal("0")
     for ln, amt in _iter_invoice_statement_lines(transaction_details, doc_type):
         if allowed_doc_ids is not None:
@@ -135,7 +171,7 @@ def sum_statement_invoice_period_for_sources(
                 continue
             if doc_id not in allowed_doc_ids:
                 continue
-        total += amt
+        total += statement_line_invoice_period_amount_inclusive(ln, amt, basis)
     return total
 
 
@@ -646,7 +682,8 @@ async def resolve_budget_for_statements(
 def resolve_pull_preview_invoice_cap(preview: Dict[str, Any]) -> Decimal:
     """
     列表 / 预览 / 保存共用：可开票价税合计上限。
-    优先对账单唯一预算字段，其次 max_push_total，再按明细行合计。
+    优先对账单唯一预算字段，其次 max_push_total，有 detail_lines 时按 max_push_amount 合计，
+    无明细时再按表头 items.max_push_quantity（汇总源单时为金额，非件数）。
     """
     budget_cap = preview.get("partner_statement_invoice_budget")
     if budget_cap is not None:
@@ -654,6 +691,12 @@ def resolve_pull_preview_invoice_cap(preview: Dict[str, Any]) -> Decimal:
     raw_total = preview.get("max_push_total")
     if raw_total is not None:
         return Decimal(str(raw_total))
+    detail_lines = preview.get("detail_lines") or []
+    if detail_lines:
+        return sum(
+            (Decimal(str(line.get("max_push_amount") or 0)) for line in detail_lines),
+            Decimal("0"),
+        )
     items = preview.get("items") or []
     return sum(
         (Decimal(str(item.get("max_push_quantity") or 0)) for item in items),

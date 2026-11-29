@@ -3306,6 +3306,10 @@ export default {
     '对账单明细收票已开数量与金额对齐入库占用',
   'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.description':
     '从往来对账单创建采购明细发票时，取单列表已收票金额与已开行数按入库行占用汇总；明细预览可开数量不再随对账预算按金额比例收缩，并展示已开数量列。',
+  'pages.dashboard.updateLog.entries.invoice-pull-inclusive-amount-single-source-r01.title':
+    '对账单取单金额统一含税口径',
+  'pages.dashboard.updateLog.entries.invoice-pull-inclusive-amount-single-source-r01.description':
+    '往来对账单取发票时本期对账与可开票一律按价税合计计算，未税对账单按行价税分列换算；预览上限优先明细价税合计；购销发票及明细收票各取单弹窗只展示接口返回的可开票与本期金额，不再用单据金额或行上限兜底。',
   'pages.dashboard.updateLog.entries.purchase-detail-invoice-multi-receipt-occupancy-r01.title':
     '修复多入库合并明细收票第二张占用',
   'pages.dashboard.updateLog.entries.purchase-detail-invoice-multi-receipt-occupancy-r01.description':

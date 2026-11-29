@@ -15,7 +15,9 @@ from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
     resolve_pull_preview_invoice_cap,
     resolve_statement_invoice_source_ids,
     snapshot_ids_for_api,
+    sum_statement_invoice_period_amount,
 )
+from infra.exceptions.exceptions import BusinessLogicError
 
 
 def test_parse_partner_statement_id_csv():
@@ -104,6 +106,55 @@ def test_resolve_pull_preview_invoice_cap_priority():
         "items": [{"max_push_quantity": 2580}],
     }
     assert resolve_pull_preview_invoice_cap(preview) == Decimal("2500")
+
+
+def test_resolve_pull_preview_invoice_cap_detail_lines_amount():
+    preview = {
+        "items": [{"max_push_quantity": 99}],
+        "detail_lines": [
+            {"max_push_amount": 600, "max_push_quantity": 3},
+            {"max_push_amount": 40, "max_push_quantity": 1},
+        ],
+    }
+    assert resolve_pull_preview_invoice_cap(preview) == Decimal("640")
+
+
+def test_statement_period_sum_tax_inclusive_unchanged():
+    details = {
+        "amount_basis": "tax_inclusive",
+        "lines": [
+            {"doc_type": "采购入库", "doc_id": 1, "tree_level": 0, "statement_amount": 113},
+        ],
+    }
+    assert sum_statement_invoice_period_amount(details, "采购入库") == Decimal("113")
+
+
+def test_statement_period_sum_tax_exclusive_converts():
+    details = {
+        "amount_basis": "tax_exclusive",
+        "lines": [
+            {
+                "doc_type": "采购入库",
+                "doc_id": 1,
+                "tree_level": 0,
+                "statement_amount": 100,
+                "amount_excluding_tax": 1000,
+                "amount_including_tax": 1130,
+            },
+        ],
+    }
+    assert sum_statement_invoice_period_amount(details, "采购入库") == Decimal("113.00")
+
+
+def test_statement_period_tax_exclusive_missing_parts_raises():
+    details = {
+        "amount_basis": "tax_exclusive",
+        "lines": [
+            {"doc_type": "采购入库", "doc_id": 1, "tree_level": 0, "statement_amount": 100},
+        ],
+    }
+    with pytest.raises(BusinessLogicError):
+        sum_statement_invoice_period_amount(details, "采购入库")
 
 
 def test_scale_line_push_caps_to_header_for_statement_invoice():

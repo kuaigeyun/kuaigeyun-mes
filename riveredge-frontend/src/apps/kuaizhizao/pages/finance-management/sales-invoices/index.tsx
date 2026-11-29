@@ -1326,7 +1326,9 @@ const SalesInvoicesPage: React.FC = () => {
         width: 120,
         align: 'right' as const,
         render: (_: unknown, row: SalesInvoicePullCandidate) =>
-          formatCurrencyAmount(row.invoiceable_amount ?? row.amount ?? 0),
+          row.invoiceable_amount != null
+            ? formatCurrencyAmount(row.invoiceable_amount)
+            : '—',
       },
       {
         title: t(`${P}.pull.col.invoicedAmount`),
@@ -1367,7 +1369,9 @@ const SalesInvoicesPage: React.FC = () => {
         width: 120,
         align: 'right' as const,
         render: (_: unknown, row: SalesInvoicePullCandidate) =>
-          formatCurrencyAmount(row.invoiceable_amount ?? row.amount ?? 0),
+          row.invoiceable_amount != null
+            ? formatCurrencyAmount(row.invoiceable_amount)
+            : '—',
       },
       {
         title: t(`${P}.pull.col.invoicedAmount`),
@@ -1408,7 +1412,7 @@ const SalesInvoicesPage: React.FC = () => {
         width: 128,
         align: 'right' as const,
         render: (_: unknown, row: SalesInvoicePullCandidate) =>
-          formatCurrencyAmount(row.period_amount ?? row.amount ?? 0),
+          row.period_amount != null ? formatCurrencyAmount(row.period_amount) : '—',
       },
       {
         title: t(`${P}.pull.col.invoiceableAmount`),

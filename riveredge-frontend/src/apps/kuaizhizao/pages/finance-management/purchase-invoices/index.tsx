@@ -1470,7 +1470,9 @@ const PurchaseInvoiceList: React.FC = () => {
         width: 120,
         align: 'right' as const,
         render: (_: unknown, row: PurchaseInvoicePullCandidate) =>
-          formatCurrencyAmount(row.invoiceable_amount ?? row.amount ?? 0),
+          row.invoiceable_amount != null
+            ? formatCurrencyAmount(row.invoiceable_amount)
+            : '—',
       },
       {
         title: t(`${P}.pull.col.invoicedAmount`),
@@ -1511,7 +1513,9 @@ const PurchaseInvoiceList: React.FC = () => {
         width: 120,
         align: 'right' as const,
         render: (_: unknown, row: PurchaseInvoicePullCandidate) =>
-          formatCurrencyAmount(row.invoiceable_amount ?? row.amount ?? 0),
+          row.invoiceable_amount != null
+            ? formatCurrencyAmount(row.invoiceable_amount)
+            : '—',
       },
       {
         title: t(`${P}.pull.col.invoicedAmount`),
@@ -1552,7 +1556,7 @@ const PurchaseInvoiceList: React.FC = () => {
         width: 128,
         align: 'right' as const,
         render: (_: unknown, row: PurchaseInvoicePullCandidate) =>
-          formatCurrencyAmount(row.period_amount ?? row.amount ?? 0),
+          row.period_amount != null ? formatCurrencyAmount(row.period_amount) : '—',
       },
       {
         title: t(`${P}.pull.col.invoiceableAmount`),
