@@ -169,7 +169,11 @@ async def _ensure_receipt_detail_invoice_occupancy_qty_body(
             to_rebuild.add(int(row.purchase_invoice_id))
 
     for inv_id in sorted(to_rebuild):
-        await rebuild_detail_purchase_invoice_occupancy(tenant_id, inv_id)
+        await rebuild_detail_purchase_invoice_occupancy(
+            tenant_id,
+            inv_id,
+            skip_pull_relation=True,
+        )
 
 
 async def rebuild_detail_purchase_invoice_occupancy(
@@ -177,6 +181,7 @@ async def rebuild_detail_purchase_invoice_occupancy(
     invoice_id: int,
     *,
     created_by: int | None = None,
+    skip_pull_relation: bool = False,
 ) -> None:
     """按发票明细 quantity 重写入库收票占用（先软删该票占用，避免历史金额比例件数残留）。"""
     occ_svc = PurchaseReceiptLineFinanceOccupancyService()
@@ -186,6 +191,7 @@ async def rebuild_detail_purchase_invoice_occupancy(
         invoice_id,
         created_by=created_by,
         skip_occupy_purge=True,
+        skip_pull_relation=skip_pull_relation,
     )
 
 
@@ -195,6 +201,7 @@ async def record_detail_purchase_invoice_occupancy(
     *,
     created_by: int | None = None,
     skip_occupy_purge: bool = False,
+    skip_pull_relation: bool = False,
 ) -> None:
     invoice = await PurchaseInvoice.get_or_none(
         tenant_id=tenant_id, id=int(invoice_id), deleted_at__isnull=True
@@ -290,16 +297,17 @@ async def record_detail_purchase_invoice_occupancy(
             line_selections=line_selections,
             created_by=created_by,
         )
-        await pull_svc.create_pull_relation(
-            tenant_id=tenant_id,
-            source_type="purchase_receipt",
-            source_id=int(receipt_id),
-            source_code=receipt_code_by_id.get(int(receipt_id), str(receipt_id)),
-            invoice_id=int(invoice_id),
-            invoice_code=str(invoice.invoice_code),
-            created_by=int(created_by or invoice.created_by or 0),
-            allocated_amount=_q_money(total),
-        )
+        if not skip_pull_relation:
+            await pull_svc.create_pull_relation(
+                tenant_id=tenant_id,
+                source_type="purchase_receipt",
+                source_id=int(receipt_id),
+                source_code=receipt_code_by_id.get(int(receipt_id), str(receipt_id)),
+                invoice_id=int(invoice_id),
+                invoice_code=str(invoice.invoice_code),
+                created_by=int(created_by or invoice.created_by or 0),
+                allocated_amount=_q_money(total),
+            )
     if not outsource_totals:
         return
     from apps.kuaizhizao.models.outsource_order import OutsourceOrder
@@ -323,13 +331,14 @@ async def record_detail_purchase_invoice_occupancy(
             id=int(batch.outsource_order_id), deleted_at__isnull=True
         )
         code = f"{order.code}-{batch.id}" if order else str(batch.outsource_order_code or batch_id)
-        await pull_svc.create_pull_relation(
-            tenant_id=tenant_id,
-            source_type="outsource_order_receipt",
-            source_id=int(batch_id),
-            source_code=code,
-            invoice_id=int(invoice_id),
-            invoice_code=str(invoice.invoice_code),
-            created_by=int(created_by or invoice.created_by or 0),
-            allocated_amount=_q_money(total),
-        )
+        if not skip_pull_relation:
+            await pull_svc.create_pull_relation(
+                tenant_id=tenant_id,
+                source_type="outsource_order_receipt",
+                source_id=int(batch_id),
+                source_code=code,
+                invoice_id=int(invoice_id),
+                invoice_code=str(invoice.invoice_code),
+                created_by=int(created_by or invoice.created_by or 0),
+                allocated_amount=_q_money(total),
+            )

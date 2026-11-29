@@ -44,7 +44,11 @@ async def main() -> None:
         if args.dry_run:
             print(f"[dry-run] would rebuild occupancy for purchase invoice id={inv_id}")
             return
-        await rebuild_detail_purchase_invoice_occupancy(tid, inv_id)
+        await rebuild_detail_purchase_invoice_occupancy(
+            tid,
+            inv_id,
+            skip_pull_relation=True,
+        )
         print(f"已重建明细发票 {inv_id} 的入库收票占用")
     finally:
         await Tortoise.close_connections()

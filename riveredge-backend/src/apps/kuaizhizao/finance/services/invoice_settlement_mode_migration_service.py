@@ -249,7 +249,12 @@ async def _rebuild_purchase_invoice_occupancy_after_summary_to_detail(
             source_line_id__not_isnull=True,
         ).exists()
         if has_line_sources:
-            await record_detail_purchase_invoice_occupancy(tenant_id, inv_id)
+            await record_detail_purchase_invoice_occupancy(
+                tenant_id,
+                inv_id,
+                skip_occupy_purge=True,
+                skip_pull_relation=True,
+            )
             continue
         total = Decimal(str(inv.total_amount or 0))
         if total <= 0:
