@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-detail-invoice-list-isolate',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-detail-invoice-list-isolate.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-detail-invoice-list-isolate.description',
+  },
+  {
+    id: 'purchase-detail-invoice-pull-perf-r04',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-perf-r04.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-perf-r04.description',
+  },
+  {
     id: 'purchase-detail-invoice-pull-perf-r03',
     date: '2026-11-29',
     type: 'improvement',
