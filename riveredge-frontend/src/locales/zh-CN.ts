@@ -3306,10 +3306,6 @@ export default {
     '对账单明细收票已开数量与金额对齐入库占用',
   'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.description':
     '从往来对账单创建采购明细发票时，取单列表已收票金额与已开行数按入库行占用汇总；明细预览可开数量不再随对账预算按金额比例收缩，并展示已开数量列。',
-  'pages.dashboard.updateLog.entries.nas-webdav-root-propfind-list-r01.title':
-    '修复 NAS Root Path 误拦（根列表已含目录）',
-  'pages.dashboard.updateLog.entries.nas-webdav-root-propfind-list-r01.description':
-    '铁威马等对子目录 Depth:0 PROPFIND 失败但根列表含 OAfiles 等目录时，不再阻断试传与 PUT。',
   'pages.dashboard.updateLog.entries.nas-webdav-put-only-no-mkcol-r01.title':
     'NAS WebDAV 上传改为直接 PUT',
   'pages.dashboard.updateLog.entries.nas-webdav-put-only-no-mkcol-r01.description':
@@ -3350,6 +3346,10 @@ export default {
     '同月二次对账生成不再报空明细',
   'pages.dashboard.updateLog.entries.partner-statement-secondary-create-r01.description':
     '续对尾差时若前端按单据头提交金额而后端按物料行套用失败，自动回落单据头键汇总生成；生成前强制按当期预览取数，预览未就绪时禁用生成按钮。',
+  'pages.dashboard.updateLog.entries.partner-statement-create-pending-docs-r01.title':
+    '新建对账单按单据分行预览',
+  'pages.dashboard.updateLog.entries.partner-statement-create-pending-docs-r01.description':
+    '勾选往来单位后展示本期待纳入单据明细（续对尾差与新入库等各占一行）；待选汇总「笔数」按单据张数统计，不再按物料行累加。',
   'pages.dashboard.updateLog.entries.partner-statement-immediate-invoice-pull-r01.title':
     '立即立账对账单可从发票取单',
   'pages.dashboard.updateLog.entries.partner-statement-immediate-invoice-pull-r01.description':
@@ -6476,6 +6476,10 @@ export default {
     '明细开票/收票取单明细列与规范对齐',
   'pages.dashboard.updateLog.entries.detail-invoice-pull-line-columns-r01.description':
     '采购明细收票与销售明细开票预览表「开票明细」按标准列序展示：来源单号至副来源数量共 18 列，去掉规格列，可填项仍为发票号码/数量/单价/金额。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-perf-r02.title':
+    '采购明细收票取单与预览加速',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-perf-r02.description':
+    '从入库行取单改为分批扫描入库并支持关键字预筛；多张入库 pull-preview 一次批量结算与占用，不再按单重复预览。列表首屏延迟加载供应商与银行账户。需重启后端并更新 Web 端。',
   'pages.dashboard.updateLog.entries.detail-invoice-pull-line-batch-load-r01.title':
     '明细发票取单列表批量加载加速',
   'pages.dashboard.updateLog.entries.detail-invoice-pull-line-batch-load-r01.description':
@@ -30229,16 +30233,16 @@ export default {
   'app.kuaicaiwu.partnerStatement.previewHint':
     '先选择对账起止日期，在下方表格勾选一家待对账往来单位，直接点击「生成对账单」；明细可在生成后的详情页调整。',
   'app.kuaicaiwu.partnerStatement.createEligibleSection': '待对账往来单位',
+  'app.kuaicaiwu.partnerStatement.col.partnerCode': '编码',
+  'app.kuaicaiwu.partnerStatement.createEligiblePendingLines': '待对账单据笔数',
   'app.kuaicaiwu.partnerStatement.createPendingDocumentsSection': '本期待纳入单据',
   'app.kuaicaiwu.partnerStatement.createPendingDocumentsHint':
-    '每张业务单据单独一行；上期未对清的尾差与本日新做的入库、出库等不会合并为一行展示。',
+    '每张业务单据单独一行；上期未对清的尾差与本期间新做的入库等分列展示，不会在待选表合并为一行。',
   'app.kuaicaiwu.partnerStatement.createPendingDocType': '单据类型',
   'app.kuaicaiwu.partnerStatement.createPendingDocCode': '单号',
   'app.kuaicaiwu.partnerStatement.createPendingDocDate': '日期',
   'app.kuaicaiwu.partnerStatement.createPendingPriorStated': '已对账金额',
   'app.kuaicaiwu.partnerStatement.createPendingRemaining': '待对账金额',
-  'app.kuaicaiwu.partnerStatement.col.partnerCode': '编码',
-  'app.kuaicaiwu.partnerStatement.createEligiblePendingLines': '待对账笔数',
   'app.kuaicaiwu.partnerStatement.createEligibleReconciledLines': '已对账笔数',
   'app.kuaicaiwu.partnerStatement.createEligiblePendingAmount': '待对账金额',
   'app.kuaicaiwu.partnerStatement.createEligibleReconciledAmount': '已对账金额',

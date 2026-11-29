@@ -51,7 +51,7 @@ import {
   resolvePartnerStatementTableLines,
 } from '../../../utils/partnerStatementAmountUtils';
 import { apiRequest } from '../../../../../services/api';
-import { formatBusinessDateOnly, formatDateTime, formatCurrencyAmount } from '../../../../../utils/format';
+import { formatDateTime, formatCurrencyAmount, formatBusinessDateOnly } from '../../../../../utils/format';
 import { renderFinanceHierarchyDocType } from '../../../utils/partnerStatementLineDisplay';
 import type { PartnerStatementLine } from '../../../services/finance/partnerStatement';
 import { matchPinyinInitials } from '../../../../../utils/pinyin';
@@ -570,6 +570,70 @@ const PartnerStatementsPage: React.FC = () => {
       return matchPinyinInitials(row.partner_name, upper) || matchPinyinInitials(row.partner_code, upper);
     });
   }, [eligiblePartnerRows, eligiblePartnerKeyword]);
+
+  const createPendingDocumentRows = useMemo(() => {
+    const docs = createPartnerContext?.document_lines;
+    if (!docs?.length) return [];
+    return docs.map((ln) => {
+      const docId = ln.doc_id ?? (ln as { source_doc_id?: number }).source_doc_id;
+      const docType = String(ln.doc_type || '').trim();
+      return {
+        ...ln,
+        rowKey: `${docType}-${docId ?? ln.doc_code ?? ''}`,
+      };
+    });
+  }, [createPartnerContext]);
+
+  const createPendingDocumentColumns = useMemo(
+    () => [
+      {
+        title: t(`${PS}.createPendingDocType`),
+        dataIndex: 'doc_type',
+        key: 'doc_type',
+        width: 120,
+        render: (v: string, record: PartnerStatementLine) =>
+          renderFinanceHierarchyDocType(v, record),
+      },
+      {
+        title: t(`${PS}.createPendingDocCode`),
+        dataIndex: 'doc_code',
+        key: 'doc_code',
+        width: 160,
+        ellipsis: true,
+        render: (v: string, record: PartnerStatementLine) =>
+          String(v || record.doc_id || '—').trim() || '—',
+      },
+      {
+        title: t(`${PS}.createPendingDocDate`),
+        dataIndex: 'date',
+        key: 'date',
+        width: 108,
+        render: (_: unknown, record: PartnerStatementLine) =>
+          formatBusinessDateOnly(record.date) || '—',
+      },
+      {
+        title: t(`${PS}.createPendingPriorStated`),
+        key: 'prior_stated_amount',
+        width: 112,
+        align: 'right' as const,
+        render: (_: unknown, record: PartnerStatementLine) =>
+          money(record.prior_stated_amount ?? 0),
+      },
+      {
+        title: t(`${PS}.createPendingRemaining`),
+        key: 'remaining_amount',
+        width: 112,
+        align: 'right' as const,
+        render: (_: unknown, record: PartnerStatementLine) =>
+          money(
+            record.remaining_amount ??
+              record.statement_amount ??
+              (Number(record.debit) || Number(record.credit) || 0),
+          ),
+      },
+    ],
+    [t],
+  );
 
   const resetCreate = () => {
     clearCreatePartnerSelection();
@@ -1165,6 +1229,21 @@ const PartnerStatementsPage: React.FC = () => {
               columns={eligiblePartnerColumns}
             />
           </DetailDrawerSection>
+          {createPartnerContext && partnerId != null && createPendingDocumentRows.length > 0 ? (
+            <DetailDrawerSection title={t(`${PS}.createPendingDocumentsSection`)} embedTable>
+              <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+                {t(`${PS}.createPendingDocumentsHint`)}
+              </Typography.Text>
+              <Table
+                size="small"
+                rowKey="rowKey"
+                pagination={false}
+                scroll={{ x: 640 }}
+                dataSource={createPendingDocumentRows}
+                columns={createPendingDocumentColumns}
+              />
+            </DetailDrawerSection>
+          ) : null}
           {createPartnerContext ? (
             <>
               {provisionalSummary && provisionalSummary.provisional_line_count > 0 ? (

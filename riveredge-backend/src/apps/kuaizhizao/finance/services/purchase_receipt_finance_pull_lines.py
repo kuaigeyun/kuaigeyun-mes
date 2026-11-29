@@ -127,39 +127,27 @@ async def _purchase_receipt_line_gross_by_item_id(
     return receipt, items, line_excl_by_id, line_gross_by_id, poi_by_id
 
 
-async def build_purchase_receipt_finance_detail_lines(
-    tenant_id: int,
+def _compose_purchase_receipt_finance_detail_lines(
+    receipt: Any,
     receipt_id: int,
-    occupancy_kind: str,
-    *,
-    skip_detail_invoice_occupancy_sync: bool = False,
+    items: Sequence[Any],
+    line_excl_by_id: Mapping[int, Decimal],
+    line_gross_by_id: Mapping[int, Decimal],
+    occupied: Mapping[int, Decimal],
+    occupied_qty: Mapping[int, Decimal],
+    poi_by_id: Mapping[int, Any],
 ) -> List[Dict[str, Any]]:
     from apps.kuaizhizao.finance.services.purchase_settlement import (
         resolve_receipt_line_tax_rate_percent,
     )
-
-    kind = _kind_for_pull(occupancy_kind)
-    if kind == _KIND_INVOICE and not skip_detail_invoice_occupancy_sync:
-        from apps.kuaizhizao.finance.services.purchase_invoice_detail_occupancy import (
-            ensure_receipt_detail_invoice_occupancy_qty,
-        )
-
-        await ensure_receipt_detail_invoice_occupancy_qty(tenant_id, int(receipt_id))
-
-    receipt, items, line_excl_by_id, line_gross_by_id, poi_by_id = await _purchase_receipt_line_gross_by_item_id(
-        tenant_id, receipt_id
-    )
-    svc = PurchaseReceiptLineFinanceOccupancyService()
-    occupied = await svc._sum_occupied_by_item(tenant_id, receipt_id, kind)
-    occupied_qty = await svc._sum_occupied_qty_by_item(tenant_id, receipt_id, kind)
 
     lines: List[Dict[str, Any]] = []
     for idx, item in enumerate(items, start=1):
         if bool(getattr(item, "invoice_receipt_complete", False)):
             continue
         item_id = int(item.id)
-        line_excl = line_excl_by_id[item_id]
-        line_gross = line_gross_by_id[item_id]
+        line_excl = line_excl_by_id.get(item_id, Decimal("0"))
+        line_gross = line_gross_by_id.get(item_id, Decimal("0"))
         occ = occupied.get(item_id, Decimal("0"))
         occ_qty = _q_qty(occupied_qty.get(item_id, Decimal("0")))
         max_push = _q_money(line_gross - occ)
@@ -230,6 +218,118 @@ async def build_purchase_receipt_finance_detail_lines(
             }
         )
     return lines
+
+
+async def batch_build_purchase_receipt_finance_detail_lines(
+    tenant_id: int,
+    receipt_ids: Sequence[int],
+    occupancy_kind: str,
+    *,
+    skip_detail_invoice_occupancy_sync: bool = False,
+) -> Dict[int, List[Dict[str, Any]]]:
+    """多张入库单一次加载结算与占用，供多源 pull-preview 使用。"""
+    from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+    from apps.kuaizhizao.finance.services.purchase_settlement import (
+        _batch_purchase_receipt_settlement_rollup_context,
+    )
+
+    ids = [int(x) for x in receipt_ids if int(x) > 0]
+    if not ids:
+        return {}
+
+    kind = _kind_for_pull(occupancy_kind)
+    if kind == _KIND_INVOICE and not skip_detail_invoice_occupancy_sync:
+        from apps.kuaizhizao.finance.services.purchase_invoice_detail_occupancy import (
+            ensure_receipt_detail_invoice_occupancy_qty,
+        )
+
+        for rid in ids:
+            await ensure_receipt_detail_invoice_occupancy_qty(tenant_id, rid)
+
+    receipts = await PurchaseReceipt.filter(
+        tenant_id=tenant_id,
+        id__in=ids,
+        deleted_at__isnull=True,
+    ).all()
+    if not receipts:
+        return {}
+
+    receipt_by_id, items_by_receipt, line_excl, line_gross = await batch_purchase_receipt_line_settlement_maps(
+        tenant_id, receipts
+    )
+    _, _, poi_by_id, _, _ = await _batch_purchase_receipt_settlement_rollup_context(
+        tenant_id, receipts
+    )
+
+    if kind == _KIND_INVOICE:
+        occupied_by_receipt = await batch_purchase_receipt_invoice_occupied_amount_by_item(
+            tenant_id, ids
+        )
+        occupied_qty_by_receipt = await batch_purchase_receipt_invoice_occupied_qty_by_item(
+            tenant_id, ids
+        )
+    else:
+        svc = PurchaseReceiptLineFinanceOccupancyService()
+        occupied_by_receipt = {}
+        occupied_qty_by_receipt = {}
+        for rid in ids:
+            occupied_by_receipt[rid] = await svc._sum_occupied_by_item(tenant_id, rid, kind)
+            occupied_qty_by_receipt[rid] = await svc._sum_occupied_qty_by_item(
+                tenant_id, rid, kind
+            )
+
+    out: Dict[int, List[Dict[str, Any]]] = {}
+    for rid in ids:
+        receipt = receipt_by_id.get(rid)
+        if receipt is None:
+            continue
+        items = items_by_receipt.get(rid, [])
+        out[rid] = _compose_purchase_receipt_finance_detail_lines(
+            receipt,
+            rid,
+            items,
+            line_excl.get(rid, {}),
+            line_gross.get(rid, {}),
+            occupied_by_receipt.get(rid, {}),
+            occupied_qty_by_receipt.get(rid, {}),
+            poi_by_id,
+        )
+    return out
+
+
+async def build_purchase_receipt_finance_detail_lines(
+    tenant_id: int,
+    receipt_id: int,
+    occupancy_kind: str,
+    *,
+    skip_detail_invoice_occupancy_sync: bool = False,
+) -> List[Dict[str, Any]]:
+    kind = _kind_for_pull(occupancy_kind)
+    if kind == _KIND_INVOICE and not skip_detail_invoice_occupancy_sync:
+        from apps.kuaizhizao.finance.services.purchase_invoice_detail_occupancy import (
+            ensure_receipt_detail_invoice_occupancy_qty,
+        )
+
+        await ensure_receipt_detail_invoice_occupancy_qty(tenant_id, int(receipt_id))
+
+    receipt, items, line_excl_by_id, line_gross_by_id, poi_by_id = await _purchase_receipt_line_gross_by_item_id(
+        tenant_id, receipt_id
+    )
+    svc = PurchaseReceiptLineFinanceOccupancyService()
+    occupied = await svc._sum_occupied_by_item(tenant_id, receipt_id, kind)
+    occupied_qty = await svc._sum_occupied_qty_by_item(tenant_id, receipt_id, kind)
+    if receipt is None:
+        return []
+    return _compose_purchase_receipt_finance_detail_lines(
+        receipt,
+        int(receipt_id),
+        items,
+        line_excl_by_id,
+        line_gross_by_id,
+        occupied,
+        occupied_qty,
+        poi_by_id,
+    )
 
 
 async def batch_purchase_receipt_invoice_line_stats(
@@ -898,6 +998,7 @@ async def build_outsource_order_receipt_invoice_detail_lines(
 
 
 _MAX_RECEIPTS_FOR_DETAIL_INVOICE_PULL_LINES = 500
+_RECEIPT_PULL_LINE_SCAN_CHUNK = 60
 
 
 def _derive_max_push_quantity(
@@ -1048,6 +1149,56 @@ async def batch_purchase_receipt_line_settlement_maps(
     return receipt_by_id, items_by_receipt, excl_out, gross_out
 
 
+def _purchase_receipt_invoice_pull_line_row(
+    *,
+    receipt: Any,
+    item: Any,
+    item_id: int,
+    rid: int,
+    line_gross: Decimal,
+    occ: Decimal,
+    max_push_dec: Decimal,
+    line_qty: Decimal,
+    max_push_qty: Decimal,
+    ledger_block: Optional[str],
+) -> Dict[str, Any]:
+    supplier_id = int(getattr(receipt, "supplier_id", 0) or 0) or None
+    supplier_name = str(getattr(receipt, "supplier_name", "") or "").strip()
+    receipt_code = str(receipt.receipt_code or rid)
+    source_date = str(
+        getattr(receipt, "receipt_time", "") or getattr(receipt, "created_at", "") or ""
+    )
+    max_push = float(max_push_dec)
+    allowed = ledger_block is None and max_push > 0
+    reason = ledger_block if ledger_block else (
+        None if allowed else "purchase_invoice.pull_from_purchase_receipt.no_lines"
+    )
+    return {
+        "id": item_id,
+        "purchase_receipt_item_id": item_id,
+        "purchase_receipt_id": rid,
+        "receipt_code": receipt_code,
+        "supplier_id": supplier_id,
+        "supplier_name": supplier_name,
+        "source_date": source_date,
+        "material_code": str(item.material_code or ""),
+        "material_name": str(item.material_name or ""),
+        "material_spec": getattr(item, "material_spec", None),
+        "quantity": float(line_qty),
+        "max_push_quantity": float(max_push_qty),
+        "invoiceable_amount": max_push,
+        "invoiced_amount": float(occ),
+        "occupied_amount": float(occ),
+        "max_push_amount": max_push,
+        "capabilities": {
+            "pull_purchase_invoice": {
+                "allowed": allowed,
+                "reason": reason,
+            }
+        },
+    }
+
+
 async def list_purchase_receipt_invoice_pull_line_candidates(
     tenant_id: int,
     *,
@@ -1058,10 +1209,13 @@ async def list_purchase_receipt_invoice_pull_line_candidates(
     date_to: Any = None,
 ) -> Dict[str, Any]:
     """明细采购收票取单：开口入库明细行（非入库单头）。"""
+    from tortoise.expressions import Q
+
     from apps.kuaizhizao.finance.services.purchase_invoice_pull_service import (
         PurchaseInvoicePullService,
     )
     from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+    from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
     from apps.kuaizhizao.services.document_recognition import (
         purchase_receipt_direct_invoice_pull_block_reason,
     )
@@ -1081,92 +1235,94 @@ async def list_purchase_receipt_invoice_pull_line_candidates(
         date_to=date_to,
     )
     kw = str(keyword or "").strip().lower()
-
-    receipts = await query.order_by("-created_at").limit(_MAX_RECEIPTS_FOR_DETAIL_INVOICE_PULL_LINES).all()
-    if not receipts:
-        return {"data": [], "total": 0, "success": True}
-
-    receipt_ids = [int(r.id) for r in receipts]
-    _, items_by_receipt, _line_excl, line_gross_by_receipt = await batch_purchase_receipt_line_settlement_maps(
-        tenant_id, receipts
-    )
-    occupied_by_receipt = await batch_purchase_receipt_invoice_occupied_amount_by_item(
-        tenant_id, receipt_ids
-    )
-    occupied_qty_by_receipt = await batch_purchase_receipt_invoice_occupied_qty_by_item(
-        tenant_id, receipt_ids
-    )
-
-    flat: List[Dict[str, Any]] = []
-    for receipt in receipts:
-        rid = int(receipt.id)
-        ledger_block = purchase_receipt_direct_invoice_pull_block_reason(receipt)
-        supplier_id = int(getattr(receipt, "supplier_id", 0) or 0) or None
-        supplier_name = str(getattr(receipt, "supplier_name", "") or "").strip()
-        receipt_code = str(receipt.receipt_code or rid)
-        source_date = str(
-            getattr(receipt, "receipt_time", "") or getattr(receipt, "created_at", "") or ""
+    if kw:
+        item_receipt_ids = await PurchaseReceiptItem.filter(
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+        ).filter(
+            Q(material_code__icontains=kw) | Q(material_name__icontains=kw)
+        ).values_list("receipt_id", flat=True)
+        material_rids = {int(x) for x in item_receipt_ids if int(x) > 0}
+        query = query.filter(
+            Q(receipt_code__icontains=kw)
+            | Q(supplier_name__icontains=kw)
+            | Q(id__in=list(material_rids) if material_rids else [-1])
         )
-        gross_by_item = line_gross_by_receipt.get(rid, {})
-        occupied_by_item = occupied_by_receipt.get(rid, {})
-        occupied_qty_by_item = occupied_qty_by_receipt.get(rid, {})
-        for item in items_by_receipt.get(rid, []):
-            if bool(getattr(item, "invoice_receipt_complete", False)):
-                continue
-            item_id = int(item.id)
-            line_gross = gross_by_item.get(item_id, Decimal("0"))
-            occ = occupied_by_item.get(item_id, Decimal("0"))
-            max_push_dec = _q_money(line_gross - occ)
-            if max_push_dec <= 0:
-                continue
-            line_qty = _q_qty(item.receipt_quantity or 0)
-            if not _pull_line_keyword_matches(
-                kw,
-                doc_code=receipt_code,
-                partner_name=supplier_name,
-                material_code=str(item.material_code or ""),
-                material_name=str(item.material_name or ""),
-                material_spec=getattr(item, "material_spec", None),
-            ):
-                continue
-            max_push = float(max_push_dec)
-            max_push_qty = _derive_max_push_quantity(
-                line_gross,
-                max_push_dec,
-                line_qty,
-                invoiced_qty=occupied_qty_by_item.get(item_id),
-            )
-            allowed = ledger_block is None and max_push > 0
-            reason = ledger_block if ledger_block else (
-                None if allowed else "purchase_invoice.pull_from_purchase_receipt.no_lines"
-            )
-            flat.append(
-                {
-                    "id": item_id,
-                    "purchase_receipt_item_id": item_id,
-                    "purchase_receipt_id": rid,
-                    "receipt_code": receipt_code,
-                    "supplier_id": supplier_id,
-                    "supplier_name": supplier_name,
-                    "source_date": source_date,
-                    "material_code": str(item.material_code or ""),
-                    "material_name": str(item.material_name or ""),
-                    "material_spec": getattr(item, "material_spec", None),
-                    "quantity": float(line_qty),
-                    "max_push_quantity": float(max_push_qty),
-                    "invoiceable_amount": max_push,
-                    "invoiced_amount": float(occ),
-                    "occupied_amount": float(occ),
-                    "max_push_amount": max_push,
-                    "capabilities": {
-                        "pull_purchase_invoice": {
-                            "allowed": allowed,
-                            "reason": reason,
-                        }
-                    },
-                }
-            )
 
-    total = len(flat)
-    page = flat[skip : skip + limit]
-    return {"data": page, "total": total, "success": True}
+    page_rows: List[Dict[str, Any]] = []
+    total = 0
+    scanned = 0
+    ordered_query = query.order_by("-created_at")
+
+    while scanned < _MAX_RECEIPTS_FOR_DETAIL_INVOICE_PULL_LINES:
+        chunk_size = min(
+            _RECEIPT_PULL_LINE_SCAN_CHUNK,
+            _MAX_RECEIPTS_FOR_DETAIL_INVOICE_PULL_LINES - scanned,
+        )
+        receipts = await ordered_query.offset(scanned).limit(chunk_size).all()
+        if not receipts:
+            break
+        scanned += len(receipts)
+
+        receipt_ids = [int(r.id) for r in receipts]
+        _, items_by_receipt, _line_excl, line_gross_by_receipt = (
+            await batch_purchase_receipt_line_settlement_maps(tenant_id, receipts)
+        )
+        occupied_by_receipt = await batch_purchase_receipt_invoice_occupied_amount_by_item(
+            tenant_id, receipt_ids
+        )
+        occupied_qty_by_receipt = await batch_purchase_receipt_invoice_occupied_qty_by_item(
+            tenant_id, receipt_ids
+        )
+
+        for receipt in receipts:
+            rid = int(receipt.id)
+            ledger_block = purchase_receipt_direct_invoice_pull_block_reason(receipt)
+            receipt_code = str(receipt.receipt_code or rid)
+            supplier_name = str(getattr(receipt, "supplier_name", "") or "").strip()
+            gross_by_item = line_gross_by_receipt.get(rid, {})
+            occupied_by_item = occupied_by_receipt.get(rid, {})
+            occupied_qty_by_item = occupied_qty_by_receipt.get(rid, {})
+            for item in items_by_receipt.get(rid, []):
+                if bool(getattr(item, "invoice_receipt_complete", False)):
+                    continue
+                item_id = int(item.id)
+                line_gross = gross_by_item.get(item_id, Decimal("0"))
+                occ = occupied_by_item.get(item_id, Decimal("0"))
+                max_push_dec = _q_money(line_gross - occ)
+                if max_push_dec <= 0:
+                    continue
+                line_qty = _q_qty(item.receipt_quantity or 0)
+                if not _pull_line_keyword_matches(
+                    kw,
+                    doc_code=receipt_code,
+                    partner_name=supplier_name,
+                    material_code=str(item.material_code or ""),
+                    material_name=str(item.material_name or ""),
+                    material_spec=getattr(item, "material_spec", None),
+                ):
+                    continue
+                max_push_qty = _derive_max_push_quantity(
+                    line_gross,
+                    max_push_dec,
+                    line_qty,
+                    invoiced_qty=occupied_qty_by_item.get(item_id),
+                )
+                total += 1
+                if len(page_rows) < limit and total > skip:
+                    page_rows.append(
+                        _purchase_receipt_invoice_pull_line_row(
+                            receipt=receipt,
+                            item=item,
+                            item_id=item_id,
+                            rid=rid,
+                            line_gross=line_gross,
+                            occ=occ,
+                            max_push_dec=max_push_dec,
+                            line_qty=line_qty,
+                            max_push_qty=max_push_qty,
+                            ledger_block=ledger_block,
+                        )
+                    )
+
+    return {"data": page_rows, "total": total, "success": True}

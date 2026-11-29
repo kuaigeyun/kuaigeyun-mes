@@ -44,12 +44,20 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
-    id: 'nas-webdav-root-propfind-list-r01',
+    id: 'purchase-detail-invoice-pull-perf-r02',
     date: '2026-11-29',
-    type: 'fix',
-    titleKey: 'pages.dashboard.updateLog.entries.nas-webdav-root-propfind-list-r01.title',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-perf-r02.title',
     descriptionKey:
-      'pages.dashboard.updateLog.entries.nas-webdav-root-propfind-list-r01.description',
+      'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-perf-r02.description',
+  },
+  {
+    id: 'partner-statement-create-pending-docs-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-create-pending-docs-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-create-pending-docs-r01.description',
   },
   {
     id: 'partner-statement-immediate-invoice-pull-r01',

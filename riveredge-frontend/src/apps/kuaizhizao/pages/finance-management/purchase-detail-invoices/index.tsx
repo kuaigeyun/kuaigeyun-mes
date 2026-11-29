@@ -539,30 +539,6 @@ const PurchaseInvoiceList: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await apiRequest<unknown>('/apps/master-data/supply-chain/suppliers', {
-          params: { limit: 1000, is_active: true },
-        });
-        const list = Array.isArray(res) ? res : (res as any)?.data ?? (res as any)?.items ?? [];
-        setSupplierOptions(
-          (Array.isArray(list) ? list : []).map((s: any) => ({
-            label: s.name || s.supplier_name || s.code || String(s.id),
-            value: s.id,
-          })),
-        );
-      } catch {
-        setSupplierOptions([]);
-      }
-    };
-    load();
-    bankAccountService
-      .list({ limit: 200, is_active: true })
-      .then((res) => setBankAccounts(res.data))
-      .catch(() => setBankAccounts([]));
-  }, []);
-
   const handleRegister = async (_values: any) => {
     messageApi.warning(t(`${P}.detailRegisterFromSourceOnly`));
     return false;
@@ -1018,6 +994,49 @@ const PurchaseInvoiceList: React.FC = () => {
   });
   pullFromPartnerStatementCloseRef.current = pullFromPartnerStatementQuery.closeModal;
   pullFromPartnerStatementOpenRef.current = pullFromPartnerStatementQuery.openModal;
+
+  const financePullAuxLoadedRef = useRef(false);
+  useEffect(() => {
+    const needAux =
+      createModalVisible
+      || editVisible
+      || pullPreviewOpen
+      || pullFromPurchaseReceiptQuery.open
+      || pullFromPartnerStatementQuery.open
+      || pullFromPurchaseOrderQuery.open;
+    if (!needAux || financePullAuxLoadedRef.current) {
+      return;
+    }
+    financePullAuxLoadedRef.current = true;
+    const load = async () => {
+      try {
+        const res = await apiRequest<unknown>('/apps/master-data/supply-chain/suppliers', {
+          params: { limit: 1000, is_active: true },
+        });
+        const list = Array.isArray(res) ? res : (res as any)?.data ?? (res as any)?.items ?? [];
+        setSupplierOptions(
+          (Array.isArray(list) ? list : []).map((s: any) => ({
+            label: s.name || s.supplier_name || s.code || String(s.id),
+            value: s.id,
+          })),
+        );
+      } catch {
+        setSupplierOptions([]);
+      }
+    };
+    void load();
+    bankAccountService
+      .list({ limit: 200, is_active: true })
+      .then((res) => setBankAccounts(res.data))
+      .catch(() => setBankAccounts([]));
+  }, [
+    createModalVisible,
+    editVisible,
+    pullPreviewOpen,
+    pullFromPurchaseReceiptQuery.open,
+    pullFromPartnerStatementQuery.open,
+    pullFromPurchaseOrderQuery.open,
+  ]);
 
   const handlePullCreateSubmit = async (values: any) => {
     if (!pullPreviewData || !pullPreviewSourceIds.length || !pullPreviewKind) {

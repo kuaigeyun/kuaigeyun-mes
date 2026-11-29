@@ -987,6 +987,50 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 partner_statement_ids=partner_statement_ids,
             )
 
+        from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+        from apps.kuaizhizao.finance.services.purchase_settlement import (
+            batch_purchase_receipt_settlement_gross,
+        )
+        from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
+            batch_build_purchase_receipt_finance_detail_lines,
+        )
+        from apps.kuaizhizao.services.document_recognition import (
+            purchase_receipt_direct_invoice_pull_block_reason,
+        )
+
+        receipts = await PurchaseReceipt.filter(
+            tenant_id=tenant_id,
+            id__in=ids,
+            deleted_at__isnull=True,
+        ).all()
+        receipt_by_id = {int(r.id): r for r in receipts}
+        missing = [rid for rid in ids if rid not in receipt_by_id]
+        if missing:
+            raise NotFoundError(f"采购入库单不存在: {missing[0]}")
+
+        stmt_covers_all = False
+        if partner_statement_ids:
+            from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
+                receipts_covered_by_audited_partner_statements,
+            )
+
+            stmt_covers_all = await receipts_covered_by_audited_partner_statements(
+                tenant_id, partner_statement_ids, ids
+            )
+
+        ordered_receipts = [receipt_by_id[rid] for rid in ids]
+        gross_map = await batch_purchase_receipt_settlement_gross(tenant_id, ordered_receipts)
+        code_by_id = {rid: str(receipt_by_id[rid].receipt_code or rid) for rid in ids}
+        pushed_map = await self._sum_pushed_totals_by_source(
+            tenant_id, "purchase_receipt", ids, code_by_id
+        )
+        detail_by_receipt = await batch_build_purchase_receipt_finance_detail_lines(
+            tenant_id,
+            ids,
+            "invoice",
+            skip_detail_invoice_occupancy_sync=True,
+        )
+
         merged_items: List[Dict[str, Any]] = []
         merged_detail_lines: List[Dict[str, Any]] = []
         blocking_reasons: List[str] = []
@@ -995,39 +1039,53 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         codes: List[str] = []
         purchase_order_id: Optional[int] = None
         purchase_order_code: Optional[str] = None
+        first_receipt = receipt_by_id[ids[0]]
 
         for rid in ids:
-            fragment = await self.preview_pull_from_purchase_receipt(
-                tenant_id,
-                rid,
-                partner_statement_ids=partner_statement_ids,
-            )
+            receipt = receipt_by_id[rid]
             if supplier_id is None:
-                supplier_id = int(fragment.get("supplier_id") or 0)
-                supplier_name = str(fragment.get("supplier_name") or "")
-            elif int(fragment.get("supplier_id") or 0) != int(supplier_id or 0):
+                supplier_id = int(getattr(receipt, "supplier_id", 0) or 0) or None
+                supplier_name = str(getattr(receipt, "supplier_name", "") or "").strip()
+            elif int(getattr(receipt, "supplier_id", 0) or 0) != int(supplier_id or 0):
                 raise BusinessLogicError("多笔一起加载须为同一供应商")
 
-            codes.append(str(fragment.get("source_code") or rid))
-            if fragment.get("has_blocking_issues"):
-                reason = str(fragment.get("blocking_reason") or "")
+            status = str(getattr(receipt, "status", "") or "").strip()
+            receipt_gross = gross_map.get(rid, Decimal("0"))
+            ledger_block = purchase_receipt_direct_invoice_pull_block_reason(receipt)
+            if ledger_block and partner_statement_ids and stmt_covers_all:
+                ledger_block = None
+            source_allowed = (
+                status in self._PR_ELIGIBLE_STATUSES and receipt_gross > 0 and ledger_block is None
+            )
+            preview_items = await self._build_preview_items_for_purchase_receipt(
+                tenant_id,
+                receipt,
+                pushed=pushed_map.get(rid, Decimal("0")),
+                settlement_gross=receipt_gross,
+            )
+            if ledger_block:
+                allowed, reason = False, ledger_block
+            else:
+                allowed, reason = self._derive_pull_capability(
+                    source_allowed=source_allowed,
+                    preview_items=preview_items,
+                    not_allowed_reason="purchase_invoice.pull_from_purchase_receipt.not_allowed",
+                    no_lines_reason="purchase_invoice.pull_from_purchase_receipt.no_lines",
+                    already_pulled_reason="purchase_invoice.pull_from_purchase_receipt.already_pulled",
+                )
+
+            codes.append(str(receipt.receipt_code or rid))
+            if not allowed:
                 if reason:
                     blocking_reasons.append(reason)
-            merged_items.extend(fragment.get("items") or [])
-            for row in fragment.get("detail_lines") or []:
+            merged_items.extend(preview_items)
+            for row in detail_by_receipt.get(rid, []):
                 line = dict(row)
                 line["purchase_receipt_id"] = rid
                 merged_detail_lines.append(line)
-            if purchase_order_id is None and fragment.get("purchase_order_id"):
-                purchase_order_id = int(fragment["purchase_order_id"])
-                purchase_order_code = str(fragment.get("purchase_order_code") or "") or None
-            elif (
-                purchase_order_id is not None
-                and fragment.get("purchase_order_id")
-                and int(fragment["purchase_order_id"]) != int(purchase_order_id)
-            ):
-                # 同供应商多入库可跨多张采购订单；表头仅保留首张订单回显
-                pass
+            if purchase_order_id is None and getattr(receipt, "purchase_order_id", None):
+                purchase_order_id = int(receipt.purchase_order_id)
+                purchase_order_code = str(getattr(receipt, "purchase_order_code", "") or "") or None
 
         max_push_total = sum(
             Decimal(str(item.get("max_push_quantity") or 0)) for item in merged_items
@@ -1055,6 +1113,11 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             "purchase_order_id": purchase_order_id,
             "purchase_order_code": purchase_order_code,
             "max_push_total": float(max_push_total),
+            "ledger_posting_mode": await resolve_purchase_invoice_pull_ledger_posting_mode(
+                tenant_id,
+                partner_statement_ids=partner_statement_ids,
+                receipt=first_receipt,
+            ),
         }
         if partner_statement_ids:
             from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
