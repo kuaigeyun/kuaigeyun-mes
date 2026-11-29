@@ -7,4 +7,8 @@ export type FinancePullCandidateListParams = {
   date_to?: string;
   supplier_id?: number;
   customer_id?: number;
+  /** 入库行取单：true 时仅返回可加载行 */
+  pullable_only?: boolean;
+  /** false 时服务端扫到本页即止，不全表计数 */
+  include_total?: boolean;
 };

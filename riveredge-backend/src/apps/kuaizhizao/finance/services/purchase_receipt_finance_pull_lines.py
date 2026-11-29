@@ -1207,6 +1207,8 @@ async def list_purchase_receipt_invoice_pull_line_candidates(
     keyword: Optional[str] = None,
     date_from: Any = None,
     date_to: Any = None,
+    pullable_only: bool = False,
+    include_total: bool = True,
 ) -> Dict[str, Any]:
     """明细采购收票取单：开口入库明细行（非入库单头）。"""
     from tortoise.expressions import Q
@@ -1215,7 +1217,6 @@ async def list_purchase_receipt_invoice_pull_line_candidates(
         PurchaseInvoicePullService,
     )
     from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
-    from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
     from apps.kuaizhizao.services.document_recognition import (
         purchase_receipt_direct_invoice_pull_block_reason,
     )
@@ -1236,23 +1237,22 @@ async def list_purchase_receipt_invoice_pull_line_candidates(
     )
     kw = str(keyword or "").strip().lower()
     if kw:
-        item_receipt_ids = await PurchaseReceiptItem.filter(
-            tenant_id=tenant_id,
-            deleted_at__isnull=True,
-        ).filter(
-            Q(material_code__icontains=kw) | Q(material_name__icontains=kw)
-        ).values_list("receipt_id", flat=True)
-        material_rids = {int(x) for x in item_receipt_ids if int(x) > 0}
         query = query.filter(
-            Q(receipt_code__icontains=kw)
-            | Q(supplier_name__icontains=kw)
-            | Q(id__in=list(material_rids) if material_rids else [-1])
+            Q(receipt_code__icontains=kw) | Q(supplier_name__icontains=kw)
         )
 
     page_rows: List[Dict[str, Any]] = []
-    total = 0
+    matched = 0
     scanned = 0
     ordered_query = query.order_by("-created_at")
+    need_end = skip + limit
+
+    def _finish_fast(*, has_more: bool) -> Dict[str, Any]:
+        if has_more:
+            report_total = skip + len(page_rows) + 1
+        else:
+            report_total = skip + len(page_rows)
+        return {"data": page_rows, "total": report_total, "success": True}
 
     while scanned < _MAX_RECEIPTS_FOR_DETAIL_INVOICE_PULL_LINES:
         chunk_size = min(
@@ -1302,14 +1302,17 @@ async def list_purchase_receipt_invoice_pull_line_candidates(
                     material_spec=getattr(item, "material_spec", None),
                 ):
                     continue
+                pullable = ledger_block is None and max_push_dec > 0
+                if pullable_only and not pullable:
+                    continue
                 max_push_qty = _derive_max_push_quantity(
                     line_gross,
                     max_push_dec,
                     line_qty,
                     invoiced_qty=occupied_qty_by_item.get(item_id),
                 )
-                total += 1
-                if len(page_rows) < limit and total > skip:
+                matched += 1
+                if matched > skip and len(page_rows) < limit:
                     page_rows.append(
                         _purchase_receipt_invoice_pull_line_row(
                             receipt=receipt,
@@ -1324,5 +1327,11 @@ async def list_purchase_receipt_invoice_pull_line_candidates(
                             ledger_block=ledger_block,
                         )
                     )
+                if not include_total and matched > need_end:
+                    return _finish_fast(has_more=True)
 
+    if include_total:
+        total = matched
+    else:
+        total = skip + len(page_rows)
     return {"data": page_rows, "total": total, "success": True}

@@ -2135,6 +2135,8 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         keyword: Optional[str] = None,
         date_from: Optional[date] = None,
         date_to: Optional[date] = None,
+        pullable_only: bool = False,
+        include_total: bool = True,
     ) -> Dict[str, Any]:
         from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
             list_purchase_receipt_invoice_pull_line_candidates,
@@ -2147,6 +2149,8 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             keyword=keyword,
             date_from=date_from,
             date_to=date_to,
+            pullable_only=pullable_only,
+            include_total=include_total,
         )
 
     async def list_payable_pull_candidates(

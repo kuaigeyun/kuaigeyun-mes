@@ -463,6 +463,8 @@ async def list_purchase_invoice_purchase_receipt_detail_pull_lines(
     keyword: Optional[str] = Query(None),
     date_from: PullQueryDateFrom = None,
     date_to: PullQueryDateTo = None,
+    pullable_only: bool = Query(False, description="仅可加载行（对应取单「可加载」分段）"),
+    include_total: bool = Query(True, description="是否全量扫描以统计 total；取单弹窗建议 false"),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:purchase-invoice:read")),
     tenant_id: int = Depends(get_current_tenant),
 ) -> Dict[str, Any]:
@@ -473,6 +475,8 @@ async def list_purchase_invoice_purchase_receipt_detail_pull_lines(
         keyword=keyword,
         date_from=date_from,
         date_to=date_to,
+        pullable_only=pullable_only,
+        include_total=include_total,
     )
 
 

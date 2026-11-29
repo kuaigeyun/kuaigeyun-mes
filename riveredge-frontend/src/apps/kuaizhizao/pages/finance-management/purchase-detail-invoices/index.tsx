@@ -56,6 +56,8 @@ import {
   resolvePullQueryAnchorPartnerKey,
   resolvePullQueryPartnerKey,
   useUniPullQuery,
+  wrapPullLineLoadData,
+  isPullableScope,
 } from '../../../../../components/uni-pull-query';
 import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidatePage';
 import { getChineseInvoiceLifecycle } from '../../../utils/financeLifecycle';
@@ -264,11 +266,6 @@ const PurchaseInvoiceList: React.FC = () => {
   );
   const paymentMethodOptions = useMemo(() => getPaymentMethodOptions(t), [t]);
   const currentUser = useCurrentUser();
-  const {
-    options: departmentOptions,
-    loading: departmentOptionsLoading,
-    resolveName: resolveDepartmentName,
-  } = usePurchaseDepartmentOptions();
   const ledgerPostingModeOptions = useMemo(
     () => [
       {
@@ -763,12 +760,13 @@ const PurchaseInvoiceList: React.FC = () => {
     isRowDisabled: basePullPurchaseInvoiceRowDisabled,
     loadData: async (params) => {
       try {
-        return await loadFinancePullCandidatePage(
-          params,
-          params.scope,
-          isPullPurchaseInvoiceSelectable,
+        return await wrapPullLineLoadData(
           (api) => purchaseInvoiceService.listPurchaseReceiptDetailInvoicePullLines(api),
-        );
+          (p) => ({
+            pullable_only: isPullableScope(p.scope),
+            include_total: false,
+          }),
+        )(params);
       } catch (e: any) {
         messageApi.error(
           e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${P}.loadSourceFailed`),
@@ -855,12 +853,14 @@ const PurchaseInvoiceList: React.FC = () => {
     isRowDisabled: (record) => !isPullPurchaseInvoiceSelectable(record),
     loadData: async (params) => {
       try {
-        return await loadFinancePullCandidatePage(
-          params,
-          params.scope,
-          isPullPurchaseInvoiceSelectable,
+        const res = await wrapPullLineLoadData(
           (api) => purchaseInvoiceService.listPartnerStatementPullCandidates(api),
-        );
+        )(params);
+        if (isPullableScope(params.scope)) {
+          const filtered = res.data.filter((row) => isPullPurchaseInvoiceSelectable(row));
+          return { data: filtered, total: res.total };
+        }
+        return res;
       } catch (e: any) {
         messageApi.error(
           e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${P}.loadSourceFailed`),
@@ -995,16 +995,33 @@ const PurchaseInvoiceList: React.FC = () => {
   pullFromPartnerStatementCloseRef.current = pullFromPartnerStatementQuery.closeModal;
   pullFromPartnerStatementOpenRef.current = pullFromPartnerStatementQuery.openModal;
 
-  const financePullAuxLoadedRef = useRef(false);
-  useEffect(() => {
-    const needAux =
+  const needFinancePullAux = useMemo(
+    () =>
       createModalVisible
       || editVisible
       || pullPreviewOpen
       || pullFromPurchaseReceiptQuery.open
       || pullFromPartnerStatementQuery.open
-      || pullFromPurchaseOrderQuery.open;
-    if (!needAux || financePullAuxLoadedRef.current) {
+      || pullFromPurchaseOrderQuery.open,
+    [
+      createModalVisible,
+      editVisible,
+      pullPreviewOpen,
+      pullFromPurchaseReceiptQuery.open,
+      pullFromPartnerStatementQuery.open,
+      pullFromPurchaseOrderQuery.open,
+    ],
+  );
+
+  const {
+    options: departmentOptions,
+    loading: departmentOptionsLoading,
+    resolveName: resolveDepartmentName,
+  } = usePurchaseDepartmentOptions(needFinancePullAux);
+
+  const financePullAuxLoadedRef = useRef(false);
+  useEffect(() => {
+    if (!needFinancePullAux || financePullAuxLoadedRef.current) {
       return;
     }
     financePullAuxLoadedRef.current = true;
@@ -1029,14 +1046,7 @@ const PurchaseInvoiceList: React.FC = () => {
       .list({ limit: 200, is_active: true })
       .then((res) => setBankAccounts(res.data))
       .catch(() => setBankAccounts([]));
-  }, [
-    createModalVisible,
-    editVisible,
-    pullPreviewOpen,
-    pullFromPurchaseReceiptQuery.open,
-    pullFromPartnerStatementQuery.open,
-    pullFromPurchaseOrderQuery.open,
-  ]);
+  }, [needFinancePullAux]);
 
   const handlePullCreateSubmit = async (values: any) => {
     if (!pullPreviewData || !pullPreviewSourceIds.length || !pullPreviewKind) {
@@ -2086,8 +2096,11 @@ const PurchaseInvoiceList: React.FC = () => {
   }, [pullAmountInputMode, pullInvoiceAmountWatch, pullTaxRateWatch, pullPreviewMaxPush, t]);
 
   const purchaseDetailPullLineColumns = useMemo(
-    () =>
-      buildPurchaseDetailInvoicePullLineColumns({
+    () => {
+      if (!pullPreviewOpen) {
+        return [];
+      }
+      return buildPurchaseDetailInvoicePullLineColumns({
         t,
         pullReceiptSelectedIds,
         pullReceiptLineAmounts,
@@ -2104,8 +2117,10 @@ const PurchaseInvoiceList: React.FC = () => {
         formatMoney: formatPullMoney,
         formatPercent: (rate) => (rate != null && Number.isFinite(Number(rate)) ? `${Number(rate)}%` : '-'),
         formatQty: (qty) => (qty != null && Number(qty) > 0 ? formatQuantity(qty) : '-'),
-      }),
+      });
+    },
     [
+      pullPreviewOpen,
       t,
       pullReceiptSelectedIds,
       pullReceiptLineAmounts,
@@ -2256,6 +2271,7 @@ const PurchaseInvoiceList: React.FC = () => {
         ]}
       />
 
+      {pullFromPurchaseOrderQuery.open ? (
       <UniPullQueryModal<PurchaseInvoicePullCandidate>
         open={pullFromPurchaseOrderQuery.open}
         title={pullFromPurchaseOrderAction.label}
@@ -2289,7 +2305,9 @@ const PurchaseInvoiceList: React.FC = () => {
         pullQuery={pullFromPurchaseOrderQuery.pullQuery}
         okText={pullFromPurchaseOrderAction.targetLabel}
       />
+      ) : null}
 
+      {pullFromPurchaseReceiptQuery.open ? (
       <UniPullQueryModal<PurchaseInvoiceReceiptDetailPullLine>
         open={pullFromPurchaseReceiptQuery.open}
         title={pullFromPurchaseReceiptAction.label}
@@ -2324,7 +2342,9 @@ const PurchaseInvoiceList: React.FC = () => {
         pullQuery={pullFromPurchaseReceiptQuery.pullQuery}
         okText={pullFromPurchaseReceiptAction.targetLabel}
       />
+      ) : null}
 
+      {pullFromPartnerStatementQuery.open ? (
       <UniPullQueryModal<PurchaseInvoicePullCandidate>
         open={pullFromPartnerStatementQuery.open}
         title={pullFromPartnerStatementAction.label}
@@ -2359,10 +2379,12 @@ const PurchaseInvoiceList: React.FC = () => {
         pullQuery={pullFromPartnerStatementQuery.pullQuery}
         okText={pullFromPartnerStatementAction.targetLabel}
       />
+      ) : null}
 
+      {pullPreviewOpen ? (
       <Modal
         title={t(`${P}.pullFormTitle`)}
-        open={pullPreviewOpen}
+        open
         destroyOnHidden
         width={
           pullReceiptLineSelectEnabled
@@ -2663,6 +2685,7 @@ const PurchaseInvoiceList: React.FC = () => {
           </div>
         ) : null}
       </Modal>
+      ) : null}
 
       <ModalForm
         title={
