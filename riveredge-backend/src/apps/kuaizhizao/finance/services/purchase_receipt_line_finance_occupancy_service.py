@@ -182,10 +182,11 @@ class PurchaseReceiptLineFinanceOccupancyService(AppBaseService):
         created_by: Optional[int] = None,
         allow_append: bool = False,
     ) -> None:
-        """按用户勾选的入库行写入占用（须先通过 pull_lines 校验）。"""
+        """按用户勾选的入库行写入占用（须先通过 pull_lines 校验）；去重按入库单+目标单据。"""
         if not allow_append:
             existing = await PurchaseReceiptLineFinanceOccupancy.filter(
                 tenant_id=tenant_id,
+                purchase_receipt_id=int(receipt_id),
                 occupancy_kind=occupancy_kind,
                 target_doc_type=target_doc_type,
                 target_doc_id=int(target_doc_id),

@@ -44,6 +44,15 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-detail-invoice-multi-receipt-occupancy-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-detail-invoice-multi-receipt-occupancy-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-detail-invoice-multi-receipt-occupancy-r01.description',
+  },
+  {
     id: 'purchase-detail-invoice-pull-relation-idempotent-r01',
     date: '2026-11-29',
     type: 'fix',
