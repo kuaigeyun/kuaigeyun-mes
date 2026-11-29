@@ -15,6 +15,11 @@ from typing import Any, Dict, List, Literal, Optional, Sequence, Set, Tuple
 from infra.exceptions.exceptions import BusinessLogicError
 
 _PARTNER_STMT_APPROVED_REVIEW = frozenset({"已审核", "approved", "APPROVED"})
+_MONEY = Decimal("0.01")
+
+
+def _q_money(value: Any) -> Decimal:
+    return Decimal(str(value or 0)).quantize(_MONEY)
 
 
 def parse_partner_statement_id_csv(raw: Optional[str]) -> List[int]:
@@ -128,8 +133,6 @@ def statement_line_invoice_period_amount_inclusive(
     对账单→发票取单：行本期贡献一律为价税合计（与已开票占用、入库明细 max_push_amount 同口径）。
     头表 amount_basis=tax_inclusive 时 statement_amount 已是价税；未税口径按比例由分列字段换算。
     """
-    from apps.kuaizhizao.finance.services.partner_statement_service import _q_money
-
     stmt = _q_money(statement_amount)
     if stmt <= 0:
         return Decimal("0")
@@ -737,27 +740,11 @@ def resolve_pull_preview_invoice_cap(preview: Dict[str, Any]) -> Decimal:
     )
 
 
-def _scale_pull_preview_detail_line_amount_cap(
-    line: Dict[str, Any],
-    ratio: Decimal,
-) -> None:
-    """明细行：仅缩放可开价税；max_push_quantity 已在拉单拼装时由占用台账写入，不在此改动。"""
-    if "max_push_amount" not in line or line["max_push_amount"] is None:
-        return
-    new_max = (Decimal(str(line["max_push_amount"])) * ratio).quantize(Decimal("0.01"))
-    line["max_push_amount"] = float(new_max)
-
-
-def _scale_pull_preview_detail_lines(preview: Dict[str, Any], ratio: Decimal) -> None:
-    for line in preview.get("detail_lines") or []:
-        _scale_pull_preview_detail_line_amount_cap(line, ratio)
-
-
 def apply_invoice_budget_to_pull_preview(
     preview: Dict[str, Any],
     budget: PartnerStatementInvoiceBudget,
 ) -> None:
-    """将 pull-preview 价税上限钉死在唯一预算上（表头/汇总按比缩放；明细件数走占用台账）。"""
+    """钉死整单可开上限。明细行 max_push 只认占用台账，禁止按预算比例缩行额。"""
     cap = budget.invoiceable
     cap_f = float(cap)
     preview["partner_statement_invoice_budget"] = cap_f
@@ -768,12 +755,6 @@ def apply_invoice_budget_to_pull_preview(
         line_cap = sum(
             Decimal(str(line.get("max_push_amount") or 0)) for line in detail_lines
         )
-        if line_cap > 0 and cap < line_cap:
-            ratio = cap / line_cap
-            _scale_pull_preview_detail_lines(preview, ratio)
-            line_cap = sum(
-                Decimal(str(line.get("max_push_amount") or 0)) for line in detail_lines
-            )
         preview["max_push_total"] = float(min(cap, line_cap) if line_cap > 0 else cap)
         if cap_f <= 0:
             preview["has_blocking_issues"] = True
@@ -797,7 +778,6 @@ def apply_invoice_budget_to_pull_preview(
                         Decimal("0.01")
                     )
                 )
-            _scale_pull_preview_detail_lines(preview, ratio)
         return
     ratio = cap / items_sum
     for item in items:
@@ -806,52 +786,7 @@ def apply_invoice_budget_to_pull_preview(
                 Decimal("0.01")
             )
         )
-    _scale_pull_preview_detail_lines(preview, ratio)
     preview["max_push_total"] = cap_f
-
-
-def scale_line_push_caps_to_header(
-    max_by_item: Dict[int, Decimal],
-    header_amount: Decimal,
-) -> Dict[int, Decimal]:
-    """对账单开票：行分摊上限随表头价税合计同比放大，使落库校验以对账单为准。"""
-    if not max_by_item:
-        return max_by_item
-    header = Decimal(str(header_amount or 0))
-    if header <= 0:
-        return max_by_item
-    total = sum(max_by_item.values(), Decimal("0"))
-    if total <= 0 or header <= total:
-        return max_by_item
-    ratio = header / total
-    scaled: Dict[int, Decimal] = {
-        int(k): (v * ratio).quantize(Decimal("0.01")) for k, v in max_by_item.items()
-    }
-    drift = header - sum(scaled.values(), Decimal("0"))
-    if drift and scaled:
-        top_key = max(scaled, key=lambda key: scaled[key])
-        scaled[top_key] = scaled[top_key] + drift
-    return scaled
-
-
-async def statement_scaled_receipt_line_caps(
-    tenant_id: int,
-    receipt_id: int,
-    *,
-    header_amount: Decimal,
-) -> Dict[int, Decimal]:
-    from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
-        build_purchase_receipt_finance_detail_lines,
-    )
-
-    detail = await build_purchase_receipt_finance_detail_lines(
-        tenant_id, int(receipt_id), "invoice"
-    )
-    max_by = {
-        int(d["purchase_receipt_item_id"]): Decimal(str(d.get("max_push_amount") or 0))
-        for d in detail
-    }
-    return scale_line_push_caps_to_header(max_by, header_amount)
 
 
 async def enforce_partner_statement_invoice_total(
@@ -957,7 +892,6 @@ async def batch_statement_pull_list_metrics(
     prepped: List[Tuple[int, PartnerStatementInvoicePullSnapshot, Decimal]] = []
     all_receipt_ids: Set[int] = set()
     all_outsource_ids: Set[int] = set()
-    ids_by_source_type: Dict[str, Set[int]] = defaultdict(set)
 
     for stmt in statements:
         sid = int(stmt.id)
@@ -979,18 +913,6 @@ async def batch_statement_pull_list_metrics(
         for oid in snapshot.outsource_order_receipt_ids or []:
             if int(oid) > 0:
                 all_outsource_ids.add(int(oid))
-        groups = statement_purchase_invoice_source_groups(snapshot)
-        if groups:
-            for st, ids in groups:
-                for i in ids:
-                    if int(i) > 0:
-                        ids_by_source_type[st].add(int(i))
-        elif snapshot.source_ids:
-            st = str(snapshot.source_type or "").strip()
-            if st:
-                for i in snapshot.source_ids:
-                    if int(i) > 0:
-                        ids_by_source_type[st].add(int(i))
 
     receipt_occ: Dict[int, Decimal] = {}
     if all_receipt_ids:
@@ -1012,8 +934,29 @@ async def batch_statement_pull_list_metrics(
             tenant_id, sorted(all_outsource_ids)
         )
 
+    need_pushed_ids_by_type: Dict[str, Set[int]] = defaultdict(set)
+    for _sid, snapshot, _period in prepped:
+        groups = statement_purchase_invoice_source_groups(snapshot)
+        if not groups and snapshot.source_ids:
+            groups = [(snapshot.source_type, list(snapshot.source_ids))]
+        for st, ids in groups:
+            st_key = str(st or "").strip()
+            if not st_key:
+                continue
+            id_list = [int(x) for x in ids if int(x) > 0]
+            if st_key == "purchase_receipt":
+                occ_total = sum((receipt_occ.get(i, Decimal("0")) for i in id_list), Decimal("0"))
+                if occ_total <= 0:
+                    need_pushed_ids_by_type[st_key].update(id_list)
+            elif st_key == "outsource_order_receipt":
+                occ_total = sum((outsource_occ.get(i, Decimal("0")) for i in id_list), Decimal("0"))
+                if occ_total <= 0:
+                    need_pushed_ids_by_type[st_key].update(id_list)
+            else:
+                need_pushed_ids_by_type[st_key].update(id_list)
+
     pushed_by_type: Dict[str, Dict[int, Decimal]] = {}
-    for st, id_set in ids_by_source_type.items():
+    for st, id_set in need_pushed_ids_by_type.items():
         ids = sorted(id_set)
         if not ids:
             continue

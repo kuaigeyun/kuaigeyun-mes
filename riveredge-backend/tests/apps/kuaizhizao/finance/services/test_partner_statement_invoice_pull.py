@@ -9,7 +9,6 @@ from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
     apply_invoice_budget_to_pull_preview,
     batch_statement_pull_list_metrics,
     _invoiced_amount_from_prefetch,
-    scale_line_push_caps_to_header,
     extract_statement_source_doc_ids,
     invoice_source_doc_type_for_mode,
     invoice_source_type_for_mode,
@@ -180,14 +179,6 @@ def test_statement_period_tax_exclusive_missing_parts_raises():
         sum_statement_invoice_period_amount(details, "采购入库")
 
 
-def test_scale_line_push_caps_to_header_for_statement_invoice():
-    scaled = scale_line_push_caps_to_header(
-        {1: Decimal("1500"), 2: Decimal("1000")},
-        Decimal("2580"),
-    )
-    assert sum(scaled.values()) == Decimal("2580")
-
-
 def test_apply_invoice_budget_expands_preview_when_statement_cap_exceeds_items():
     preview = {
         "items": [{"max_push_quantity": 2500}],
@@ -237,7 +228,7 @@ def test_apply_invoice_budget_scales_preview():
     assert preview["items"][0]["max_push_quantity"] < 1500.0
 
 
-def test_apply_invoice_budget_scales_detail_lines_when_cap_below_line_sum():
+def test_apply_invoice_budget_keeps_detail_line_caps_when_header_below_line_sum():
     preview = {
         "detail_lines": [
             {
@@ -263,8 +254,11 @@ def test_apply_invoice_budget_scales_detail_lines_when_cap_below_line_sum():
         invoiceable=Decimal("1718.20"),
     )
     apply_invoice_budget_to_pull_preview(preview, budget)
-    line_cap = sum(Decimal(str(ln["max_push_amount"])) for ln in preview["detail_lines"])
-    assert line_cap <= Decimal("1718.20") + Decimal("0.01")
+    assert preview["detail_lines"][0]["max_push_amount"] == 1320
+    assert preview["detail_lines"][1]["max_push_amount"] == 825
+    assert preview["detail_lines"][0]["max_push_quantity"] == 14
+    assert preview["detail_lines"][1]["max_push_quantity"] == 14
+    assert preview["max_push_total"] == 1718.20
     assert preview["partner_statement_invoice_budget"] == 1718.20
 
 

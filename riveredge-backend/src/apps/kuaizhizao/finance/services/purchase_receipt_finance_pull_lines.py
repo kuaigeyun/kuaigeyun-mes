@@ -336,15 +336,16 @@ async def batch_purchase_receipt_invoice_line_stats(
     tenant_id: int,
     receipts: Sequence[Any],
 ) -> Dict[int, Dict[str, int]]:
-    """取单列表：明细行数、已收票占用行数（批量，避免 N+1）。"""
+    """取单列表：明细行数、已收票占用行数（批量，避免 N+1）。
+
+    行数只读入库明细与占用台账，禁止为计数去加载结算 rollup / 采购订单。
+    """
     from tortoise.functions import Sum
 
     from apps.kuaizhizao.finance.models.purchase_receipt_line_finance_occupancy import (
         PurchaseReceiptLineFinanceOccupancy,
     )
-    from apps.kuaizhizao.finance.services.purchase_settlement import (
-        _batch_purchase_receipt_settlement_rollup_context,
-    )
+    from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
 
     if not receipts:
         return {}
@@ -354,9 +355,14 @@ async def batch_purchase_receipt_invoice_line_stats(
     if not receipt_ids:
         return {}
 
-    _, items_by_receipt, _, _, _ = await _batch_purchase_receipt_settlement_rollup_context(
-        tenant_id, receipts
-    )
+    item_rows = await PurchaseReceiptItem.filter(
+        tenant_id=tenant_id,
+        receipt_id__in=receipt_ids,
+        deleted_at__isnull=True,
+    ).values("id", "receipt_id", "invoice_receipt_complete")
+    items_by_receipt: Dict[int, list] = {}
+    for row in item_rows:
+        items_by_receipt.setdefault(int(row["receipt_id"]), []).append(row)
 
     occ_rows = (
         await PurchaseReceiptLineFinanceOccupancy.filter(
@@ -382,11 +388,15 @@ async def batch_purchase_receipt_invoice_line_stats(
     for rid in receipt_ids:
         items = items_by_receipt.get(rid, [])
         invoiced = occ_positive_item_ids.get(rid, set())
-        complete_ids = {int(it.id) for it in items if bool(getattr(it, "invoice_receipt_complete", False))}
+        complete_ids = {
+            int(it["id"]) for it in items if bool(it.get("invoice_receipt_complete"))
+        }
         out[rid] = {
             "detail_line_count": len(items),
             "invoiced_line_count": sum(
-                1 for it in items if int(it.id) in invoiced or int(it.id) in complete_ids
+                1
+                for it in items
+                if int(it["id"]) in invoiced or int(it["id"]) in complete_ids
             ),
         }
     return out

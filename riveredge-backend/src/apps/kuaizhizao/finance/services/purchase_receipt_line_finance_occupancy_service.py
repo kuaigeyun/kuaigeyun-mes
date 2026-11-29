@@ -1,5 +1,6 @@
 """
-采购入库行财务占用：写入时 FIFO 分摊（按明细 id 升序），报表只读汇总。
+采购入库行财务占用：有行选择或应付占用时记到对应明细；无应付占用时 FIFO。
+报表只读汇总。
 """
 
 from __future__ import annotations
@@ -247,7 +248,7 @@ class PurchaseReceiptLineFinanceOccupancyService(AppBaseService):
         created_by: Optional[int] = None,
         allow_append: bool = False,
     ) -> None:
-        """从应付开进项：按应付行占用比例分摊收票占用；无应付行占用则对该入库单 FIFO。"""
+        """从应付开进项：收票占用记到对应应付占用明细；金额须逐行一致，禁止按比例分摊。"""
         from apps.kuaizhizao.finance.models.payable import Payable
         from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
             resolve_purchase_receipt_id_from_payable,
@@ -332,17 +333,14 @@ class PurchaseReceiptLineFinanceOccupancyService(AppBaseService):
         total_base = sum(_q_money(r.amount) for r in base_rows)
         if total_base <= 0:
             return
+        if abs(amt - total_base) > _MONEY:
+            raise BusinessLogicError(
+                "未指定收票明细行时，开票金额须与应付占用各行金额一致，禁止按比例分摊到入库明细"
+            )
 
-        allocated = Decimal("0")
-        ordered = sorted(base_rows, key=lambda r: int(r.purchase_receipt_item_id))
         slices: List[Tuple[int, Decimal, Decimal]] = []
-
-        for idx, row in enumerate(ordered):
-            if idx == len(ordered) - 1:
-                share = amt - allocated
-            else:
-                share = _q_money(amt * _q_money(row.amount) / total_base)
-                allocated += share
+        for row in sorted(base_rows, key=lambda r: int(r.purchase_receipt_item_id)):
+            share = _q_money(row.amount)
             if share <= 0:
                 continue
             item_id = int(row.purchase_receipt_item_id)
@@ -351,21 +349,14 @@ class PurchaseReceiptLineFinanceOccupancyService(AppBaseService):
             remain = _q_money(line_cap - used)
             if remain <= 0:
                 raise BusinessLogicError(
-                    f"入库明细 {item_id} 可收票金额不足，无法从应付单分摊"
+                    f"入库明细 {item_id} 可收票金额不足"
                 )
             if share > remain + _MONEY:
                 raise BusinessLogicError(
-                    f"入库明细 {item_id} 收票分摊 {share} 超过行可收票余量 {remain}"
+                    f"入库明细 {item_id} 收票 {share} 超过行可收票余量 {remain}"
                 )
             invoice_occupied[item_id] = _q_money(used + share)
-
-            base_qty = _q_qty(row.quantity)
-            inv_qty = (
-                _q_qty(base_qty * share / _q_money(row.amount))
-                if _q_money(row.amount) > 0
-                else Decimal("0")
-            )
-            slices.append((item_id, inv_qty, share))
+            slices.append((item_id, _q_qty(row.quantity), share))
 
         if not slices:
             return

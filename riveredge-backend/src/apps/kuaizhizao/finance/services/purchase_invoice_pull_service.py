@@ -1500,8 +1500,6 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         receipt_ids: Sequence[int],
         pull_receipt_lines: Sequence[Any],
         total_amount: Decimal,
-        *,
-        partner_statement_ids: Optional[Sequence[int]] = None,
     ) -> None:
         from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
             build_slices_from_pull_receipt_line_selections,
@@ -1548,22 +1546,12 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 for s in selections
             )
             subtotal += part
-            max_by = None
-            if partner_statement_ids:
-                from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
-                    statement_scaled_receipt_line_caps,
-                )
-
-                max_by = await statement_scaled_receipt_line_caps(
-                    tenant_id, int(rid), header_amount=part
-                )
             await build_slices_from_pull_receipt_line_selections(
                 tenant_id,
                 int(rid),
                 "invoice",
                 selections,
                 header_amount=part,
-                max_push_by_item=max_by,
             )
         if abs(subtotal - Decimal(total_amount)) > Decimal("0.01"):
             raise BusinessLogicError(
@@ -1768,7 +1756,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 if reason == "purchase_invoice.pull_from_payable.purchase_return_offset"
                 else (
                     (
-                        "价税合计须与所选入库行合计一致；未勾选行时按应付行占用比例分摊。"
+                        "价税合计须与所选入库行合计一致；收票占用记到对应入库明细，禁止按金额比例分摊。"
                         if purchase_receipt_id
                         else "价税合计不可超过可开票金额；删除未审核采购发票后，可开票金额自动回退。"
                     )
@@ -2500,7 +2488,6 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
             enforce_partner_statement_invoice_total,
             resolve_pull_preview_invoice_cap,
-            statement_scaled_receipt_line_caps,
         )
 
         ids_for_budget = (
@@ -2538,23 +2525,14 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                         receipt_ids,
                         pull_receipt_lines,
                         total_amount,
-                        partner_statement_ids=partner_statement_ids,
                     )
                 else:
-                    max_by = None
-                    if partner_statement_ids:
-                        max_by = await statement_scaled_receipt_line_caps(
-                            tenant_id,
-                            int(receipt_ids[0]),
-                            header_amount=total_amount,
-                        )
                     await build_slices_from_pull_receipt_line_selections(
                         tenant_id,
                         receipt_ids[0],
                         "invoice",
                         pull_receipt_lines,
                         header_amount=total_amount,
-                        max_push_by_item=max_by,
                     )
             elif source_type == "payable":
                 payable = await Payable.get_or_none(
@@ -2573,12 +2551,6 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                     int(d["purchase_receipt_item_id"]): Decimal(str(d["max_push_amount"]))
                     for d in detail
                 }
-                if partner_statement_ids:
-                    max_by = await statement_scaled_receipt_line_caps(
-                        tenant_id,
-                        int(receipt_id),
-                        header_amount=total_amount,
-                    )
                 allowed_ids = set(max_by.keys())
                 for raw in pull_receipt_lines:
                     item_id = int(

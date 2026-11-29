@@ -871,13 +871,13 @@ const PurchaseInvoiceList: React.FC = () => {
     ],
   );
 
-  const pullFromPartnerStatementQuery = useUniPullQuery<PurchaseInvoicePullCandidate>({
-    rowKey: 'id',
-    selectionType: 'checkbox',
-    scopeOptions: pullQueryScopeOptions,
-    defaultScope: 'pullable',
-    isRowDisabled: (record) => !isPullPurchaseInvoiceSelectable(record),
-    loadData: async (params) => {
+  const partnerStatementPullRowDisabled = useCallback(
+    (record: PurchaseInvoicePullCandidate) => !isPullPurchaseInvoiceSelectable(record),
+    [isPullPurchaseInvoiceSelectable],
+  );
+
+  const loadPartnerStatementPullCandidates = useCallback(
+    async (params: Parameters<typeof loadFinancePullCandidatePage>[0]) => {
       try {
         return await loadFinancePullCandidatePage(
           params,
@@ -892,6 +892,16 @@ const PurchaseInvoiceList: React.FC = () => {
         return { data: [], total: 0 };
       }
     },
+    [isPullPurchaseInvoiceSelectable, messageApi, t],
+  );
+
+  const pullFromPartnerStatementQuery = useUniPullQuery<PurchaseInvoicePullCandidate>({
+    rowKey: 'id',
+    selectionType: 'checkbox',
+    scopeOptions: pullQueryScopeOptions,
+    defaultScope: 'pullable',
+    isRowDisabled: partnerStatementPullRowDisabled,
+    loadData: loadPartnerStatementPullCandidates,
     onConfirm: async (keys, rows) => {
       const selectedIds = resolvePullConfirmNumericIds(keys, rows, 'id');
       if (!selectedIds.length) {
@@ -1059,34 +1069,41 @@ const PurchaseInvoiceList: React.FC = () => {
         return false;
       }
       const detailLines = (pullPreviewData.detail_lines ?? []) as PullReceiptFinanceDetailLine[];
-      const reconciled = reconcilePullReceiptLinesForHeaderAmount(
-        pullReceiptSelectedIds,
-        detailLines,
-        occupancyTotal,
-        pullReceiptLineAmounts,
-      );
-      if (reconciled.selectedItemIds.length === 0) {
+      const fromStatement = pullPartnerStatementIdsRef.current.length > 0;
+      let selectedIds = pullReceiptSelectedIds;
+      let amounts = pullReceiptLineAmounts;
+      if (!fromStatement) {
+        const reconciled = reconcilePullReceiptLinesForHeaderAmount(
+          pullReceiptSelectedIds,
+          detailLines,
+          occupancyTotal,
+          pullReceiptLineAmounts,
+        );
+        selectedIds = reconciled.selectedItemIds;
+        amounts = reconciled.amounts;
+      } else {
+        selectedIds = pullReceiptSelectedIds.filter((id) => Number(amounts[id] ?? 0) > 0);
+      }
+      if (selectedIds.length === 0) {
         messageApi.warning(t(`${P}.pull.selectAtLeastOneLine`));
         return false;
       }
-      if (Math.abs(reconciled.lineSum - occupancyTotal) > 0.009) {
+      const lineSum = sumPullReceiptLineAmounts(selectedIds, amounts);
+      if (Math.abs(lineSum - occupancyTotal) > 0.009) {
         messageApi.warning(t(`${P}.pull.lineAmountMismatch`));
         return false;
       }
-      if (!pullPartnerStatementIdsRef.current.length) {
-        const detailById = new Map(detailLines.map((row) => [row.purchase_receipt_item_id, row]));
-        for (const id of reconciled.selectedItemIds) {
-          const cap = Number(detailById.get(id)?.max_push_amount ?? 0);
-          const amt = Number(reconciled.amounts[id] ?? 0);
-          if (amt <= 0 || amt > cap + 0.009) {
-            messageApi.warning(t(`${P}.pull.lineExceedMax`));
-            return false;
-          }
+      const detailById = new Map(detailLines.map((row) => [row.purchase_receipt_item_id, row]));
+      for (const id of selectedIds) {
+        const cap = Number(detailById.get(id)?.max_push_amount ?? 0);
+        const amt = Number(amounts[id] ?? 0);
+        if (amt <= 0 || amt > cap + 0.009) {
+          messageApi.warning(t(`${P}.pull.lineExceedMax`));
+          return false;
         }
       }
-      const detailByIdForQty = new Map(detailLines.map((row) => [row.purchase_receipt_item_id, row]));
-      for (const id of reconciled.selectedItemIds) {
-        const line = detailByIdForQty.get(id);
+      for (const id of selectedIds) {
+        const line = detailById.get(id);
         const maxQty = Number(line?.max_push_quantity ?? 0);
         const qty = Number(pullReceiptLineQuantities[id] ?? 0);
         if (!(qty > 0)) {
@@ -1098,7 +1115,7 @@ const PurchaseInvoiceList: React.FC = () => {
           return false;
         }
       }
-      for (const id of reconciled.selectedItemIds) {
+      for (const id of selectedIds) {
         const lineNum = String(pullReceiptLineInvoiceNumbers[id] ?? '').trim();
         if (!lineNum) {
           messageApi.warning(t(`${PAGE}.pull.lineInvoiceNumberRequired`));
@@ -1115,8 +1132,8 @@ const PurchaseInvoiceList: React.FC = () => {
               ? 'payable'
               : 'purchase_receipt';
       detailItems = buildPurchaseDetailItemsFromPullLines(
-        reconciled.selectedItemIds,
-        reconciled.amounts,
+        selectedIds,
+        amounts,
         detailLines,
         taxRate,
         fallbackType,
@@ -1831,11 +1848,10 @@ const PurchaseInvoiceList: React.FC = () => {
     const state = (location.state ?? null) as {
       openPurchaseInvoicePullFromPartnerStatement?: boolean;
     } | null;
-    if (state?.openPurchaseInvoicePullFromPartnerStatement) {
-      pullFromPartnerStatementQuery.openModal();
-      navigate(location.pathname, { replace: true, state: null });
-    }
-  }, [location.state, location.pathname, navigate, pullFromPartnerStatementQuery]);
+    if (!state?.openPurchaseInvoicePullFromPartnerStatement) return;
+    pullFromPartnerStatementOpenRef.current?.();
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, navigate]);
 
   useEffect(() => {
     if (!pullPreviewOpen || pullPreviewLoading || !pullFormInitialValues) return;
@@ -2025,6 +2041,9 @@ const PurchaseInvoiceList: React.FC = () => {
     const currentSum = sumPullReceiptLineAmounts(pullReceiptSelectedIds, pullReceiptLineAmounts);
     if (Math.abs(currentSum - occupancyIncl) <= 0.009) return;
     if (currentSum > occupancyIncl + 0.009) {
+      return;
+    }
+    if (pullPartnerStatementIdsRef.current.length > 0) {
       return;
     }
     const reconciled = reconcilePullReceiptLinesForHeaderAmount(

@@ -2,7 +2,8 @@
  * 财务拉单明细真源契约（见 .cursor/rules/pull-preview-finance-source.mdc）：
  * - 可开价税 / 可开票件数上限只认 pull-preview 的 max_push_amount、max_push_quantity
  * - 默认件数走 resolveDefaultInvoiceLineQty；禁止按行金额比例推件数
- * - 表头分摊金额用 allocatePullReceiptLineAmountsToHeader；不联动改 quantity
+ * - 对账单路径禁止 reconcile / 比例缩行；行额记到对应占用明细
+ * - 非对账表头改价税可用 allocatePullReceiptLineAmountsToHeader；不联动改 quantity
  */
 
 /** 取单明细表 rowKey（与 Table selectedRowKeys 须同为 string） */

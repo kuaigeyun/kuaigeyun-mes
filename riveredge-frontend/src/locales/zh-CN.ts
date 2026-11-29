@@ -6476,6 +6476,14 @@ export default {
     '明细开票/收票取单明细列与规范对齐',
   'pages.dashboard.updateLog.entries.detail-invoice-pull-line-columns-r01.description':
     '采购明细收票与销售明细开票预览表「开票明细」按标准列序展示：来源单号至副来源数量共 18 列，去掉规格列，可填项仍为发票号码/数量/单价/金额。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-no-allocate-r01.title':
+    '修复对账单转采购明细票把已开金额摊到所有行',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-no-allocate-r01.description':
+    '从往来对账单拉采购明细收票时，已开票金额记到对应入库明细，不再按整单剩余比例摊到未开行。各行可开上限只认占用台账，对账单预算只约束整单合计。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-pull-list-cold-import-r01.title':
+    '修复从往来对账单取单首次打开卡顿',
+  'pages.dashboard.updateLog.entries.partner-statement-pull-list-cold-import-r01.description':
+    '采购明细收票从往来对账单取单时，不再为金额取整整包加载往来对账服务；已有行占用时不再重复汇总已开票关联。从对账单页带入时也不会反复重开弹窗。需重启后端并更新 Web 端。',
   'pages.dashboard.updateLog.entries.production-inbound-notice-form-i18n.title':
     '修复生产入库通知表单文案键',
   'pages.dashboard.updateLog.entries.production-inbound-notice-form-i18n.description':
