@@ -3306,6 +3306,14 @@ export default {
     '对账单明细收票已开数量与金额对齐入库占用',
   'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.description':
     '从往来对账单创建采购明细发票时，取单列表已收票金额与已开行数按入库行占用汇总；明细预览可开数量不再随对账预算按金额比例收缩，并展示已开数量列。',
+  'pages.dashboard.updateLog.entries.nas-webdav-put-only-no-mkcol-r01.title':
+    'NAS WebDAV 上传改为直接 PUT',
+  'pages.dashboard.updateLog.entries.nas-webdav-put-only-no-mkcol-r01.description':
+    '铁威马等 NAS 常禁止 MKCOL 建目录；试传与文件迁移改为仅 PUT，失败时提示在 Root Path 下预先创建父目录。',
+  'pages.dashboard.updateLog.entries.nas-webdav-mkcol-skip-root-r01.title':
+    '修复 NAS WebDAV 对 Root Path 误建目录 403',
+  'pages.dashboard.updateLog.entries.nas-webdav-mkcol-skip-root-r01.description':
+    'Root Path 对应已存在共享时不再 MKCOL；403 时补充根目录列表与权限提示（已由直接 PUT 策略替代 MKCOL）。',
   'pages.dashboard.updateLog.entries.nas-webdav-connector-port-field-r01.title':
     'NAS WebDAV 连接器增加独立端口配置',
   'pages.dashboard.updateLog.entries.nas-webdav-connector-port-field-r01.description':
@@ -3334,6 +3342,14 @@ export default {
     '修复 NAS 连接测试通过但文件迁移首批失败',
   'pages.dashboard.updateLog.entries.nas-storage-migrate-preflight-probe-depth-r01.description':
     '历史文件迁移前置写探针改为与连接器读写探针相同的多级目录，并纳入文件存储 Key 前缀；避免浅路径探针或仅根目录可写时测试通过而迁移 MKCOL 失败。',
+  'pages.dashboard.updateLog.entries.partner-statement-secondary-create-r01.title':
+    '同月二次对账生成不再报空明细',
+  'pages.dashboard.updateLog.entries.partner-statement-secondary-create-r01.description':
+    '续对尾差时若前端按单据头提交金额而后端按物料行套用失败，自动回落单据头键汇总生成；生成前强制按当期预览取数，预览未就绪时禁用生成按钮。',
+  'pages.dashboard.updateLog.entries.partner-statement-immediate-invoice-pull-r01.title':
+    '立即立账对账单可从发票取单',
+  'pages.dashboard.updateLog.entries.partner-statement-immediate-invoice-pull-r01.description':
+    '供应商往来对账单选择立即立账且明细含采购入库或工序委外收货时，采购发票「从对账单创建」与到票模式一致按业务单据加载来源与本期价税；无入库头行时仍按应付单取单。客户立即立账且含销售出库时按出库取单。',
   'pages.dashboard.updateLog.entries.purchase-receipt-payment-mix-price-trend-r01.title':
     '直接采购入库组合付款比例与历史价趋势',
   'pages.dashboard.updateLog.entries.purchase-receipt-payment-mix-price-trend-r01.description':
@@ -38548,6 +38564,8 @@ export default {
   'pages.system.applicationConnections.nasWebdavPortLabel': 'WebDAV 端口',
   'pages.system.applicationConnections.nasWebdavPortExtra':
     '铁威马等在控制面板查看通讯端口（如 9653）；若 URL 已含端口可留空。',
+  'pages.system.applicationConnections.nasWebdavRootPathExtra':
+    '与 NAS 文件管理里文件夹名完全一致（大小写敏感，您侧为 /OAfiles 即按此填写）。WebDAV URL 已含该目录时填 /。',
   'pages.system.applicationConnections.nasVerifySsl': '校验证书（自签证书请关闭）',
   'pages.system.applicationConnections.nasTrialUploadHint':
     '一键试传由服务端自动生成带租户与时间戳的测试文本，按当前表单 WebDAV 配置（可不保存）写入 Root Path 下 _riveredge_trial 多级目录；文件保留在 NAS 供核对，不写入业务文件库。',

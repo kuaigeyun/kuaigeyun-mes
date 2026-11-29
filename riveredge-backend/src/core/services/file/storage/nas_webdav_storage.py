@@ -12,7 +12,7 @@ import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Optional
-from urllib.parse import quote, urlunparse, urlparse
+from urllib.parse import quote, unquote, urlunparse, urlparse
 
 import httpx
 
@@ -22,7 +22,7 @@ from infra.exceptions.exceptions import NotFoundError, ValidationError
 
 _NAS_WEBDAV_TRIAL_UPLOAD_MAX_BYTES = 20 * 1024 * 1024
 
-# 写探针路径须与业务上传一致（多级 MKCOL + PUT），避免「浅层探针通过、深路径上传失败」
+# 写探针路径须与业务上传一致（直接 PUT，不 MKCOL），与深路径业务附件对齐
 _NAS_WEBDAV_WRITE_PROBE_KEY = "_riveredge_probe/1/2026/11/writable.txt"
 
 
@@ -30,7 +30,7 @@ def build_storage_migrate_preflight_key(tenant_id: int) -> str:
     """
     历史文件迁移首批写探针相对 key（不含站点 key_prefix）。
 
-    目录深度与连接测试探针、业务附件路径（租户/年/月）对齐，避免浅路径探针通过而迁移 MKCOL 失败。
+    目录深度与连接测试探针、业务附件路径（租户/年/月）对齐。
     """
     tid = int(tenant_id)
     return f"_riveredge_migrate_probe/{tid}/2026/11/writable.txt"
@@ -83,52 +83,31 @@ def _raw_path_segments(relative: str) -> List[str]:
     return [p for p in relative.replace("\\", "/").split("/") if p]
 
 
-def _nas_webdav_mkcol_segments(root_path: str, object_key: str) -> tuple[List[str], List[str]]:
-    """
-    Root Path 在 NAS 上通常已存在（共享根），不对其 MKCOL，只建其下的业务子目录。
-
-    Returns:
-        (已存在路径前缀段, 需要 MKCOL 的后续段)
-    """
-    relative = build_nas_webdav_relative_key(root_path, object_key)
-    parts = _raw_path_segments(relative)
-    if len(parts) <= 1:
-        return [], []
-    dir_parts = parts[:-1]
-    root_norm = _normalize_root_path(root_path)
-    root_prefix = _raw_path_segments(root_norm) if root_norm else []
-    if root_prefix and dir_parts[: len(root_prefix)] == root_prefix:
-        return root_prefix, dir_parts[len(root_prefix) :]
-    return [], dir_parts
-
-
-def _webdav_mkcol_error_message(status: int, coll_href: str, body: str, root_path: str) -> str:
-    snippet = (body or "")[:200]
-    msg = f"WebDAV 创建目录失败 HTTP {status}（{coll_href}）{snippet}"
-    if status != 403:
-        return msg
-    root = _normalize_root_path(root_path)
-    extra = (
-        " Root Path 在铁威马等 NAS 上应为已存在的共享目录，系统不会对其 MKCOL。"
-        "请核对：① Root Path 与共享名大小写一致（如 OAFiles 而非 OAfiles）；"
-        "② 账号对该共享具备 WebDAV 读写权限；"
-        "③ 若 WebDAV 根 URL 已指向共享内部，则 Root Path 填 /。"
-    )
-    if root:
-        extra += f" 当前 Root Path：{root}。"
-    return msg + extra
-
-
 _PROPFIND_BODY = (
     '<?xml version="1.0" encoding="utf-8"?>'
     '<d:propfind xmlns:d="DAV:"><d:prop><d:getcontentlength/></d:prop></d:propfind>'
 )
+_PROPFIND_LIST_BODY = (
+    '<?xml version="1.0" encoding="utf-8"?>'
+    '<d:propfind xmlns:d="DAV:">'
+    "<d:prop><d:resourcetype/><d:displayname/></d:prop>"
+    "</d:propfind>"
+)
+_DAV_RESPONSE_BLOCK_RE = re.compile(
+    r"<(?:[Dd]:)?response\b.*?</(?:[Dd]:)?response>",
+    re.DOTALL | re.IGNORECASE,
+)
+_DAV_HREF_IN_BLOCK_RE = re.compile(
+    r"<(?:[Dd]:)?href[^>]*>\s*([^<]+)\s*</(?:[Dd]:)?href>",
+    re.IGNORECASE,
+)
+_DAV_COLLECTION_TAG_RE = re.compile(r"<(?:[Dd]:)?collection(?:\s*/>|>)", re.IGNORECASE)
 _DAV_CONTENT_LENGTH_RE = re.compile(
     r"<(?:[Dd]:)?getcontentlength[^>]*>\s*(\d+)\s*</(?:[Dd]:)?getcontentlength>",
     re.IGNORECASE,
 )
 
-# 迁移单文件含 MKCOL + PUT + 存在校验，内网 NAS 也可能超过 60s
+# 迁移单文件含 PUT + 存在校验，内网 NAS 也可能超过 60s
 _NAS_WEBDAV_TIMEOUT = httpx.Timeout(180.0, connect=30.0)
 _NAS_WEBDAV_RETRYABLE = (
     httpx.TimeoutException,
@@ -151,6 +130,40 @@ def _parse_content_range_total(content_range: str) -> Optional[int]:
         return int(total)
     except ValueError:
         return None
+
+
+def _basename_from_dav_href(href: str) -> str:
+    path = unquote(str(href or "").split("?", 1)[0].rstrip("/"))
+    if not path:
+        return ""
+    return path.rsplit("/", 1)[-1]
+
+
+def _parse_propfind_collection_names(xml_text: str) -> List[str]:
+    names: List[str] = []
+    seen: set[str] = set()
+    for block in _DAV_RESPONSE_BLOCK_RE.findall(xml_text or ""):
+        if not _DAV_COLLECTION_TAG_RE.search(block):
+            continue
+        href_match = _DAV_HREF_IN_BLOCK_RE.search(block)
+        if not href_match:
+            continue
+        base = _basename_from_dav_href(href_match.group(1))
+        if not base or base in seen:
+            continue
+        seen.add(base)
+        names.append(base)
+    return names
+
+
+def _suggest_root_path_case_fix(root_path: str, collection_names: List[str]) -> Optional[str]:
+    want = _normalize_root_path(root_path)
+    if not want:
+        return None
+    for name in collection_names:
+        if name.lower() == want.lower() and name != want:
+            return name
+    return None
 
 
 def _parse_dav_getcontentlength(xml_text: str) -> Optional[int]:
@@ -428,7 +441,7 @@ class NasWebDavStorage(FileStorageBackend):
         url: str,
         **kwargs: Any,
     ) -> httpx.Response:
-        """同一 TCP 连接上连续 MKCOL/PUT，减轻部分 NAS 对频繁短连接上传的 ReadError。"""
+        """同一 TCP 连接上连续请求，减轻部分 NAS 对频繁短连接上传的 ReadError。"""
         last_exc: Optional[Exception] = None
         for attempt in range(_NAS_WEBDAV_MAX_ATTEMPTS):
             try:
@@ -445,42 +458,71 @@ class NasWebDavStorage(FileStorageBackend):
             raise ValidationError(_http_error_message(last_exc, base_url=self.base_url)) from last_exc
         raise ValidationError(f"访问 NAS WebDAV 失败（{self.base_url}）")
 
-    async def _ensure_parent_collections(
-        self,
-        object_key: str,
-        *,
-        client: httpx.AsyncClient,
-    ) -> None:
-        """按未编码路径段递归 MKCOL；Root Path 段视为已存在共享，不 MKCOL。"""
-        path_prefix, mkcol_parts = _nas_webdav_mkcol_segments(self.root_path, object_key)
-        if not mkcol_parts:
+    async def _webdav_list_root_collections(self) -> List[str]:
+        url = self.base_url.rstrip("/") + "/"
+        resp = await self._request(
+            "PROPFIND",
+            url,
+            headers={"Depth": "1", "Content-Type": "application/xml; charset=utf-8"},
+            content=_PROPFIND_LIST_BODY,
+        )
+        if resp.status_code not in (200, 207):
+            return []
+        return _parse_propfind_collection_names(resp.text or "")
+
+    async def _dav_collection_accessible(self, href: str) -> bool:
+        url = href if href.endswith("/") else f"{href.rstrip('/')}/"
+        resp = await self._request(
+            "PROPFIND",
+            url,
+            headers={"Depth": "0", "Content-Type": "application/xml; charset=utf-8"},
+            content=_PROPFIND_LIST_BODY,
+        )
+        return resp.status_code in (200, 207)
+
+    async def _root_path_hint_suffix(self) -> str:
+        names = await self._webdav_list_root_collections()
+        if not names:
+            return ""
+        hint = f" WebDAV 根下可见目录：{', '.join(names)}。"
+        fix = _suggest_root_path_case_fix(self.root_path, names)
+        if fix:
+            hint += f" 建议将 Root Path 改为 /{fix}。"
+        return hint
+
+    async def ensure_root_path_accessible(self) -> None:
+        """Root Path 须在 NAS 上可读（PROPFIND）。"""
+        root_norm = _normalize_root_path(self.root_path)
+        if not root_norm:
             return
-        base = self.base_url.rstrip("/") + "/"
-        built: List[str] = list(path_prefix)
-        for part in mkcol_parts:
-            built.append(part)
-            coll_href = base + "/".join(quote(p, safe="") for p in built) + "/"
-            resp = await self._request_on_client(client, "MKCOL", coll_href)
-            if resp.status_code in (201, 405, 301, 302, 307, 308, 409):
-                continue
-            if resp.status_code >= 400:
-                raise ValidationError(
-                    _webdav_mkcol_error_message(
-                        resp.status_code,
-                        coll_href,
-                        resp.text or "",
-                        self.root_path,
-                    )
-                )
+        href = self.object_href("")
+        root_url = href if href.endswith("/") else f"{href.rstrip('/')}/"
+        if await self._dav_collection_accessible(root_url):
+            return
+        msg = f"无法访问 NAS WebDAV Root Path（{root_url}）。请核对共享名大小写与账号 WebDAV 读写权限。"
+        msg += await self._root_path_hint_suffix()
+        raise ValidationError(msg)
+
+    async def _format_put_failure(self, resp: httpx.Response, href: str) -> str:
+        snippet = (resp.text or "")[:200]
+        msg = f"WebDAV 上传失败 HTTP {resp.status_code}（{href}）{snippet}"
+        if resp.status_code in (403, 404, 409):
+            msg += (
+                " 铁威马等 NAS 常禁止 MKCOL，已改为直接 PUT。"
+                "请确认 Root Path 可写；若服务端不自动建多级目录，"
+                "请在 NAS 文件管理中预先创建 _riveredge_trial、_riveredge_probe 等父目录。"
+            )
+            msg += await self._root_path_hint_suffix()
+        return msg
 
     async def put(self, key: str, data: bytes, content_type: Optional[str] = None) -> None:
+        await self.ensure_root_path_accessible()
         href = self.object_href(key)
         headers: Dict[str, str] = {}
         ct = (content_type or "").strip()
         if ct:
             headers["Content-Type"] = ct
         async with self._client() as client:
-            await self._ensure_parent_collections(key, client=client)
             resp = await self._request_on_client(
                 client,
                 "PUT",
@@ -489,9 +531,7 @@ class NasWebDavStorage(FileStorageBackend):
                 headers=headers or None,
             )
         if resp.status_code not in (200, 201, 204):
-            raise ValidationError(
-                f"WebDAV 上传失败 HTTP {resp.status_code}（{href}）{(resp.text or '')[:200]}"
-            )
+            raise ValidationError(await self._format_put_failure(resp, href))
         put_err = _put_response_error_snippet(resp)
         if put_err:
             raise ValidationError(
@@ -501,6 +541,7 @@ class NasWebDavStorage(FileStorageBackend):
     async def put_file(self, key: str, local_path: str, content_type: Optional[str] = None) -> None:
         if not os.path.isfile(local_path):
             raise ValidationError(f"本地文件不存在: {local_path}")
+        await self.ensure_root_path_accessible()
         href = self.object_href(key)
         headers: Dict[str, str] = {}
         ct = (content_type or "").strip()
@@ -509,7 +550,6 @@ class NasWebDavStorage(FileStorageBackend):
         with open(local_path, "rb") as fh:
             body = fh.read()
         async with self._client() as client:
-            await self._ensure_parent_collections(key, client=client)
             resp = await self._request_on_client(
                 client,
                 "PUT",
@@ -518,9 +558,7 @@ class NasWebDavStorage(FileStorageBackend):
                 headers=headers or None,
             )
         if resp.status_code not in (200, 201, 204):
-            raise ValidationError(
-                f"WebDAV 上传失败 HTTP {resp.status_code}（{href}）{(resp.text or '')[:200]}"
-            )
+            raise ValidationError(await self._format_put_failure(resp, href))
         put_err = _put_response_error_snippet(resp)
         if put_err:
             raise ValidationError(
@@ -716,6 +754,7 @@ async def probe_nas_webdav_storage(
             )
     if not write_probe:
         return {"message": "WebDAV 连接成功（只读探测）"}
+    await storage.ensure_root_path_accessible()
     probe_key = _NAS_WEBDAV_WRITE_PROBE_KEY
     body = b"riveredge-nas-webdav-probe"
     await storage.put(probe_key, body, content_type="text/plain")

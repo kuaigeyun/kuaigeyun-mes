@@ -2207,10 +2207,9 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
             batch_statement_pull_list_metrics,
             resolve_statement_amount_basis,
+            resolve_statement_invoice_period_amount,
             resolve_statement_invoice_source_ids,
             snapshot_ids_for_api,
-            sum_statement_invoice_period_amount,
-            sum_supplier_by_invoice_statement_period,
         )
 
         query = PartnerStatement.filter(
@@ -2245,17 +2244,11 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 ledger_posting_mode=stmt.ledger_posting_mode,
                 transaction_details=stmt.transaction_details,
             )
-            if (
-                snapshot.ledger_posting_mode == "by_invoice"
-                and (snapshot.purchase_receipt_ids or snapshot.outsource_order_receipt_ids)
-            ):
-                period_amt = sum_supplier_by_invoice_statement_period(
-                    stmt.transaction_details
-                )
-            else:
-                period_amt = sum_statement_invoice_period_amount(
-                    stmt.transaction_details, snapshot.doc_type
-                )
+            period_amt = resolve_statement_invoice_period_amount(
+                side="purchase",
+                snapshot=snapshot,
+                transaction_details=stmt.transaction_details,
+            )
             metrics = pull_metrics.get(sid)
             if metrics is None:
                 continue

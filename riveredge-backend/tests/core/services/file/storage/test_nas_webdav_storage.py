@@ -12,7 +12,8 @@ from core.services.file.storage.nas_webdav_storage import (
     build_nas_webdav_auto_trial_payload,
     build_nas_webdav_trial_upload_key,
     build_storage_migrate_preflight_key,
-    _nas_webdav_mkcol_segments,
+    _parse_propfind_collection_names,
+    _suggest_root_path_case_fix,
     nas_webdav_base_url_port_hint,
     resolve_nas_webdav_base_url,
     validate_nas_webdav_base_url_for_upload,
@@ -51,13 +52,19 @@ def test_storage_migrate_preflight_probe_matches_upload_depth():
     assert parts[3] == "11"
 
 
-def test_nas_webdav_mkcol_skips_root_path_prefix():
-  prefix, mkcol = _nas_webdav_mkcol_segments(
-      "/OAfiles",
-      "_riveredge_probe/1/2026/11/writable.txt",
-  )
-  assert prefix == ["OAfiles"]
-  assert mkcol == ["_riveredge_probe", "1", "2026", "11"]
+def test_parse_propfind_collection_names_and_case_hint():
+    xml = (
+        '<?xml version="1.0"?>'
+        '<d:multistatus xmlns:d="DAV:">'
+        '<d:response>'
+        "<d:href>/OAFiles/</d:href>"
+        "<d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat>"
+        "</d:response>"
+        "</d:multistatus>"
+    )
+    names = _parse_propfind_collection_names(xml)
+    assert names == ["OAFiles"]
+    assert _suggest_root_path_case_fix("/OAfiles", names) == "OAFiles"
 
 
 def test_build_nas_webdav_relative_key_root_and_key():

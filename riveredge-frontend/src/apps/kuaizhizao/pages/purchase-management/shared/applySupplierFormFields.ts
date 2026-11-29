@@ -42,6 +42,25 @@ function normalizeDocumentCurrencyCode(raw: unknown, fallback = 'CNY'): string {
 }
 
 /** 从供应商主数据解析需回填的表单字段 */
+/** 采购入库等用 `pay_mode` 字段名的付款方式回填（含电汇/承兑比例） */
+export function mapSupplierPaymentToReceiptForm(
+  resolved: Record<string, unknown>,
+): {
+  pay_mode?: string;
+  payment_wire_percent?: unknown;
+  payment_acceptance_percent?: unknown;
+  currency?: string;
+} {
+  return {
+    ...(resolved.payment_method_code != null
+      ? { pay_mode: resolved.payment_method_code as string }
+      : { pay_mode: undefined }),
+    payment_wire_percent: resolved.payment_wire_percent,
+    payment_acceptance_percent: resolved.payment_acceptance_percent,
+    ...(resolved.currency != null ? { currency: String(resolved.currency) } : {}),
+  };
+}
+
 export function resolveSupplierFormFieldValues(
   supplier: SupplierLike,
   users: UserLike[] = [],

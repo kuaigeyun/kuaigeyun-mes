@@ -115,6 +115,19 @@ def _overrides_use_material_granularity(
     return any(len(k) == 3 for k in overrides)
 
 
+def _document_level_override_map(
+    overrides: Dict[Tuple[Any, ...], Decimal],
+) -> Dict[Tuple[Any, ...], Decimal]:
+    """将物料行级 override 汇总为单据头键，供续对时前后端粒度不一致时回落。"""
+    doc_map: Dict[Tuple[Any, ...], Decimal] = defaultdict(Decimal)
+    for key, amt in overrides.items():
+        if len(key) < 2:
+            continue
+        doc_key = (key[0], key[1])
+        doc_map[doc_key] += _q_money(amt)
+    return dict(doc_map)
+
+
 def _abs_money(value: Decimal | float | int | str) -> Decimal:
     return abs(_q_money(value))
 
@@ -1237,7 +1250,9 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         rebuilt: List[Dict[str, Any]] = []
         for ln in lines:
             row = dict(ln)
-            key = _line_doc_key(row.get("doc_type"), row.get("doc_id"))
+            key = _line_doc_key(
+                row.get("doc_type") or row.get("doc_type_label"), row.get("doc_id")
+            )
             if not key or key not in overrides:
                 continue
             doc_amount = _line_doc_amount(row)
@@ -1531,18 +1546,45 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 workflow_material, complete_map
             )
             if not workflow_material:
-                raise BusinessLogicError("对账明细不能为空")
-            opening = _q_money(summary["opening_balance"])
-            debit_total, credit_total, closing, workflow_material = self._apply_running_balance(
-                opening, workflow_material
-            )
-            workflow_lines = collapse_material_lines_to_document_lines(workflow_material)
-            summary = {
-                "opening_balance": float(opening),
-                "debit_total": float(debit_total),
-                "credit_total": float(credit_total),
-                "closing_balance": float(closing),
-            }
+                prior_map, _closed_keys = await self._load_prior_stated_amounts(
+                    tenant_id, partner_id, partner_type
+                )
+                doc_overrides = _document_level_override_map(overrides)
+                workflow_lines = self._apply_line_amount_overrides_to_preview_lines(
+                    document_lines, prior_map, doc_overrides
+                )
+                if workflow_lines:
+                    material_mode = False
+                    workflow_lines = _apply_reconciliation_complete_flags(
+                        workflow_lines, complete_map
+                    )
+                    opening = _q_money(summary["opening_balance"])
+                    debit_total, credit_total, closing, workflow_lines = (
+                        self._apply_running_balance(opening, workflow_lines)
+                    )
+                    summary = {
+                        "opening_balance": float(opening),
+                        "debit_total": float(debit_total),
+                        "credit_total": float(credit_total),
+                        "closing_balance": float(closing),
+                    }
+                else:
+                    raise BusinessLogicError(
+                        "对账明细不能为空：本期剩余未对金额与提交行不一致，"
+                        "请确认对账期间后重新选择往来单位再生成"
+                    )
+            else:
+                opening = _q_money(summary["opening_balance"])
+                debit_total, credit_total, closing, workflow_material = (
+                    self._apply_running_balance(opening, workflow_material)
+                )
+                workflow_lines = collapse_material_lines_to_document_lines(workflow_material)
+                summary = {
+                    "opening_balance": float(opening),
+                    "debit_total": float(debit_total),
+                    "credit_total": float(credit_total),
+                    "closing_balance": float(closing),
+                }
         else:
             workflow_lines = document_lines
             if overrides:

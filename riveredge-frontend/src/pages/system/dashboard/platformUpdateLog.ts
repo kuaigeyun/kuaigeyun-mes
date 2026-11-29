@@ -44,12 +44,29 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'partner-statement-immediate-invoice-pull-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-immediate-invoice-pull-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-immediate-invoice-pull-r01.description',
+  },
+  {
     id: 'purchase-receipt-payment-mix-price-trend-r01',
     date: '2026-11-29',
     type: 'fix',
     titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-payment-mix-price-trend-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.purchase-receipt-payment-mix-price-trend-r01.description',
+  },
+  {
+    id: 'nas-webdav-put-only-no-mkcol-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.nas-webdav-put-only-no-mkcol-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nas-webdav-put-only-no-mkcol-r01.description',
   },
   {
     id: 'nas-webdav-mkcol-skip-root-r01',

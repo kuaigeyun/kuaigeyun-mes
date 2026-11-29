@@ -15,6 +15,7 @@ from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
     invoice_source_type_for_mode,
     parse_partner_statement_id_csv,
     resolve_pull_preview_invoice_cap,
+    resolve_statement_invoice_period_amount,
     resolve_statement_invoice_source_ids,
     snapshot_ids_for_api,
     sum_statement_invoice_period_amount,
@@ -360,3 +361,65 @@ def test_resolve_immediate_receivable():
     assert snap.source_type == "receivable"
     assert snap.source_ids == [3]
     assert snapshot_ids_for_api(snap)["receivable_ids"] == [3]
+
+
+def test_resolve_immediate_supplier_uses_purchase_receipt():
+    details = {
+        "lines": [
+            {
+                "doc_type": "采购入库",
+                "doc_id": 701,
+                "tree_level": 0,
+                "statement_amount": 1130,
+            },
+            {
+                "doc_type": "应付单",
+                "doc_id": 802,
+                "tree_level": 0,
+                "statement_amount": 1130,
+            },
+        ]
+    }
+    snap = resolve_statement_invoice_source_ids(
+        partner_type="Supplier",
+        ledger_posting_mode="immediate",
+        transaction_details=details,
+    )
+    assert snap.source_type == "purchase_receipt"
+    assert snap.source_ids == [701]
+    assert snap.purchase_receipt_ids == [701]
+    period = resolve_statement_invoice_period_amount(
+        side="purchase",
+        snapshot=snap,
+        transaction_details=details,
+    )
+    assert period == Decimal("1130")
+
+
+def test_resolve_immediate_supplier_payable_only():
+    snap = resolve_statement_invoice_source_ids(
+        partner_type="Supplier",
+        ledger_posting_mode="immediate",
+        transaction_details={
+            "lines": [
+                {"doc_type": "应付单", "doc_id": 99, "tree_level": 0, "statement_amount": 500},
+            ]
+        },
+    )
+    assert snap.source_type == "payable"
+    assert snap.source_ids == [99]
+
+
+def test_resolve_immediate_customer_uses_sales_delivery():
+    snap = resolve_statement_invoice_source_ids(
+        partner_type="Customer",
+        ledger_posting_mode="immediate",
+        transaction_details={
+            "lines": [
+                {"doc_type": "销售出库", "doc_id": 44, "tree_level": 0, "statement_amount": 200},
+                {"doc_type": "应收单", "doc_id": 55, "tree_level": 0, "statement_amount": 200},
+            ]
+        },
+    )
+    assert snap.source_type == "sales_delivery"
+    assert snap.source_ids == [44]

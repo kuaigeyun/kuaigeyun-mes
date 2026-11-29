@@ -583,16 +583,13 @@ const PartnerStatementsPage: React.FC = () => {
     }
     setSubmitting(true);
     try {
-      const previewData =
-        createPartnerContext && createPartnerContext.partner_id === partnerId
-          ? createPartnerContext
-          : await partnerStatementService.preview({
-              partner_id: partnerId,
-              partner_type: partnerType,
-              start_date: periodRange.start.format('YYYY-MM-DD'),
-              end_date: periodRange.end.format('YYYY-MM-DD'),
-              amount_basis: createAmountBasis,
-            });
+      const previewData = await partnerStatementService.preview({
+        partner_id: partnerId,
+        partner_type: partnerType,
+        start_date: periodRange.start.format('YYYY-MM-DD'),
+        end_date: periodRange.end.format('YYYY-MM-DD'),
+        amount_basis: createAmountBasis,
+      });
       const tableSource = resolvePartnerStatementTableLines(
         { lines: previewData.lines, document_lines: previewData.document_lines },
         previewData.lines || [],
@@ -1108,7 +1105,7 @@ const PartnerStatementsPage: React.FC = () => {
             key="ok"
             type="primary"
             loading={submitting || createPartnerContextLoading}
-            disabled={!partnerId || submitting}
+            disabled={!partnerId || !createPartnerContext || submitting}
             onClick={() => void handleCreate()}
           >
             {t(`${PS}.generate`)}

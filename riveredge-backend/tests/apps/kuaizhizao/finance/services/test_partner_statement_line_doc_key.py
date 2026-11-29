@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from apps.kuaizhizao.finance.services.partner_statement_service import (
     PartnerStatementService,
+    _document_level_override_map,
     _line_doc_key,
     _statement_line_sort_key,
 )
@@ -30,3 +31,35 @@ def test_build_line_amount_override_map_accepts_sales_delivery():
         [{"doc_type": "销售出库", "doc_id": 9, "statement_amount": 3900}]
     )
     assert overrides == {("sales_delivery", 9): Decimal("3900.00")}
+
+
+def test_document_level_override_map_sums_material_keys():
+    merged = _document_level_override_map(
+        {
+            ("purchase_receipt", 9, 850): Decimal("30.00"),
+            ("purchase_receipt", 9, 851): Decimal("25.00"),
+        }
+    )
+    assert merged == {("purchase_receipt", 9): Decimal("55.00")}
+
+
+def test_apply_doc_overrides_accepts_doc_type_label():
+    svc = PartnerStatementService()
+    document_lines = [
+        {
+            "doc_type_label": "采购入库",
+            "doc_id": 652,
+            "doc_amount": 355,
+            "debit": 55,
+            "credit": 0,
+            "statement_amount": 55,
+            "remaining_amount": 55,
+        }
+    ]
+    prior_map = {("purchase_receipt", 652): Decimal("300.00")}
+    overrides = {("purchase_receipt", 652): Decimal("55.00")}
+    rebuilt = svc._apply_line_amount_overrides_to_preview_lines(
+        document_lines, prior_map, overrides
+    )
+    assert len(rebuilt) == 1
+    assert float(rebuilt[0]["statement_amount"]) == 55.0

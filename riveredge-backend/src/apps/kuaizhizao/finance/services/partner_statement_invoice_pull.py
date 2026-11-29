@@ -1,5 +1,8 @@
 """
-对账单 → 购销发票加载源：按 ledger_posting_mode 过滤对账明细行。
+对账单 → 购销发票加载源。
+
+立账方式 immediate / by_invoice 均优先从快照解析业务源单行（采购入库、工序委外收货、销售出库）；
+仅无此类头行时才回落应付单/应收单 id。立即立账仍生成对账单级应付，收票走入库明细占用。
 """
 
 from __future__ import annotations
@@ -200,6 +203,26 @@ def sum_supplier_by_invoice_statement_period(transaction_details: Any) -> Decima
     return total
 
 
+def supplier_statement_uses_receipt_invoice_sources(
+    snapshot: PartnerStatementInvoicePullSnapshot,
+) -> bool:
+    return bool(snapshot.purchase_receipt_ids or snapshot.outsource_order_receipt_ids)
+
+
+def resolve_statement_invoice_period_amount(
+    *,
+    side: InvoicePullSide,
+    snapshot: PartnerStatementInvoicePullSnapshot,
+    transaction_details: Any,
+) -> Decimal:
+    """取单列表/预算：有入库/委外/出库头行时按业务单类型汇总本期价税，否则按快照 doc_type。"""
+    if side == "purchase" and supplier_statement_uses_receipt_invoice_sources(snapshot):
+        return sum_supplier_by_invoice_statement_period(transaction_details)
+    if snapshot.source_type == "sales_delivery" and snapshot.source_ids:
+        return sum_statement_invoice_period_amount(transaction_details, "销售出库")
+    return sum_statement_invoice_period_amount(transaction_details, snapshot.doc_type)
+
+
 def resolve_statement_invoice_source_ids(
     *,
     partner_type: str,
@@ -210,7 +233,7 @@ def resolve_statement_invoice_source_ids(
     pt = str(partner_type or "").strip()
     purchase_receipt_ids: List[int] = []
     outsource_order_receipt_ids: List[int] = []
-    if pt == "Supplier" and mode == "by_invoice":
+    if pt == "Supplier":
         purchase_receipt_ids = extract_statement_source_doc_ids(
             transaction_details, "采购入库"
         )
@@ -228,11 +251,21 @@ def resolve_statement_invoice_source_ids(
         else:
             doc_type = invoice_source_doc_type_for_mode(pt, mode)
             source_type = invoice_source_type_for_mode(pt, mode)
-            source_ids = []
+            source_ids = extract_statement_source_doc_ids(transaction_details, doc_type)
+    elif pt == "Customer":
+        sales_delivery_ids = extract_statement_source_doc_ids(
+            transaction_details, "销售出库"
+        )
+        if sales_delivery_ids:
+            doc_type = "销售出库"
+            source_type = "sales_delivery"
+            source_ids = list(sales_delivery_ids)
+        else:
+            doc_type = invoice_source_doc_type_for_mode(pt, mode)
+            source_type = invoice_source_type_for_mode(pt, mode)
+            source_ids = extract_statement_source_doc_ids(transaction_details, doc_type)
     else:
-        doc_type = invoice_source_doc_type_for_mode(pt, mode)
-        source_type = invoice_source_type_for_mode(pt, mode)
-        source_ids = extract_statement_source_doc_ids(transaction_details, doc_type)
+        raise BusinessLogicError(f"不支持的往来单位类型: {partner_type}")
     return PartnerStatementInvoicePullSnapshot(
         ledger_posting_mode=mode,
         doc_type=doc_type,
@@ -604,11 +637,7 @@ async def resolve_budget_for_statements(
         if not source_type:
             source_type = snapshot.source_type
         details = stmt.transaction_details
-        if (
-            side == "purchase"
-            and snapshot.ledger_posting_mode == "by_invoice"
-            and (snapshot.purchase_receipt_ids or snapshot.outsource_order_receipt_ids)
-        ):
+        if side == "purchase" and supplier_statement_uses_receipt_invoice_sources(snapshot):
             for doc_type, sid_list in (
                 ("采购入库", snapshot.purchase_receipt_ids),
                 ("工序委外收货", snapshot.outsource_order_receipt_ids),
@@ -938,14 +967,11 @@ async def batch_statement_pull_list_metrics(
             transaction_details=stmt.transaction_details,
         )
         details = stmt.transaction_details
-        if (
-            side == "purchase"
-            and snapshot.ledger_posting_mode == "by_invoice"
-            and (snapshot.purchase_receipt_ids or snapshot.outsource_order_receipt_ids)
-        ):
-            period_amt = sum_supplier_by_invoice_statement_period(details)
-        else:
-            period_amt = sum_statement_invoice_period_amount(details, snapshot.doc_type)
+        period_amt = resolve_statement_invoice_period_amount(
+            side=side,
+            snapshot=snapshot,
+            transaction_details=details,
+        )
         prepped.append((sid, snapshot, period_amt))
         for rid in snapshot.purchase_receipt_ids or []:
             if int(rid) > 0:
@@ -1018,7 +1044,7 @@ async def batch_statement_pull_list_metrics(
 
         multi_group = len(groups) > 1 or (
             side == "purchase"
-            and snapshot.ledger_posting_mode == "by_invoice"
+            and supplier_statement_uses_receipt_invoice_sources(snapshot)
             and snapshot.purchase_receipt_ids
             and snapshot.outsource_order_receipt_ids
         )
@@ -1115,7 +1141,7 @@ async def compute_statement_invoice_pull_metrics(
         groups
         and snapshot
         and side == "purchase"
-        and snapshot.ledger_posting_mode == "by_invoice"
+        and supplier_statement_uses_receipt_invoice_sources(snapshot)
         and (snapshot.purchase_receipt_ids and snapshot.outsource_order_receipt_ids)
     ):
         invoiced = Decimal("0")

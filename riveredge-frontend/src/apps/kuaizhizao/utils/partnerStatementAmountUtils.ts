@@ -97,6 +97,8 @@ export function recalcPartnerStatementLines(
 }
 
 export function isPartnerStatementMaterialTableLine(line: PartnerStatementLine): boolean {
+  const sourceLineId = Number((line as { source_line_id?: number }).source_line_id ?? 0);
+  if (sourceLineId > 0) return true;
   const kind = String((line as { line_kind?: string }).line_kind || '').trim();
   if (kind === 'material') return true;
   if (kind === 'finance') return false;
