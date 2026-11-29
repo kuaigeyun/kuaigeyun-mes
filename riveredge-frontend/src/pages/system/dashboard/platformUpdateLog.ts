@@ -44,6 +44,45 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'production-inbound-notice-form-i18n',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.production-inbound-notice-form-i18n.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.production-inbound-notice-form-i18n.description',
+  },
+  {
+    id: 'production-inbound-notice-list-three-bucket',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.production-inbound-notice-list-three-bucket.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-inbound-notice-list-three-bucket.description',
+  },
+  {
+    id: 'production-inbound-notice-audit-columns',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.production-inbound-notice-audit-columns.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-inbound-notice-audit-columns.description',
+  },
+  {
+    id: 'production-inbound-notice-document-flow',
+    date: '2026-11-29',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.production-inbound-notice-document-flow.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-inbound-notice-document-flow.description',
+  },
+  {
+    id: 'production-inbound-notice-list-standard',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.production-inbound-notice-list-standard.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-inbound-notice-list-standard.description',
+  },
+  {
     id: 'purchase-detail-invoice-list-isolate',
     date: '2026-11-29',
     type: 'fix',

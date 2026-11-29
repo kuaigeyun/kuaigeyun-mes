@@ -4,6 +4,7 @@
 
 import { apiRequest } from '../../../services/api';
 import type { ActionCapability } from './receipt-notice';
+import type { AuditPhaseRecord } from '../../../components/uni-audit/AuditPhaseBadge';
 
 export interface ProductionInboundNoticeCapabilities {
   update?: ActionCapability;
@@ -17,7 +18,7 @@ export interface ProductionInboundNoticeCapabilities {
   revoke_approval?: ActionCapability;
 }
 
-export interface ProductionInboundNotice {
+export interface ProductionInboundNotice extends AuditPhaseRecord {
   id?: number;
   notice_code?: string;
   work_order_id?: number;

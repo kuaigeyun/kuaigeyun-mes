@@ -6476,10 +6476,30 @@ export default {
     '明细开票/收票取单明细列与规范对齐',
   'pages.dashboard.updateLog.entries.detail-invoice-pull-line-columns-r01.description':
     '采购明细收票与销售明细开票预览表「开票明细」按标准列序展示：来源单号至副来源数量共 18 列，去掉规格列，可填项仍为发票号码/数量/单价/金额。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-form-i18n.title':
+    '修复生产入库通知表单文案键',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-form-i18n.description':
+    '新建与详情明细区不再引用不存在的出库单文案键，明细表头与区块标题已纳入生产入库通知中文文案。',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-list-three-bucket.title':
+    '生产入库通知列表对齐三桶列宽',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-list-three-bucket.description':
+    '稀疏列表取消产品叠列，产品名称吃余量，其余业务列按 KeepWidth 与全局列序排列，操作列走统一行操作样式。',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-audit-columns.title':
+    '修复生产入库通知列表无法加载',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-audit-columns.description':
+    '补齐通知单头表与明细表的创建人、更新人姓名字段，与全站审计列契约一致，避免打开列表时报数据库列不存在。',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-document-flow.title':
+    '生产入库通知支持独立新建编辑与详情',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-document-flow.description':
+    '列表「新建」进入单据表单页，支持选工单、维护通知明细与备注；提供详情抽屉与从工单批量取单，不再跳转工单列表。',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-list-standard.title':
+    '生产入库通知列表对齐通知单规范',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-list-standard.description':
+    '列表增加生命周期筛旗、功能区新建与多选、提交审核与批量通知仓库；审核状态列与文案已补齐。',
   'pages.dashboard.updateLog.entries.purchase-detail-invoice-list-isolate.title':
     '采购明细收票列表与取单拆开渲染',
   'pages.dashboard.updateLog.entries.purchase-detail-invoice-list-isolate.description':
-    '列表现在单独渲染。勾选、翻页不再连带重算取单和预览。供应商筛选改为输入时再查，不再一次装入全部供应商。',
+    '列表与入库/对账取单、预览分组件渲染，勾选与翻页不再连带重算取单表单。',
   'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-perf-r04.title':
     '采购明细收票入库行取单改为数据库分页',
   'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-perf-r04.description':
@@ -23378,6 +23398,35 @@ export default {
     '生产入库通知',
   'app.kuaizhizao.documentAction.semi_finished_goods_receipt.pull_from_production_inbound_notice.target':
     '半成品入库单',
+  'app.kuaizhizao.productionInboundNotice.title': '生产入库通知',
+  'app.kuaizhizao.productionInboundNotice.create': '新建生产入库通知',
+  'app.kuaizhizao.productionInboundNotice.edit': '编辑生产入库通知',
+  'app.kuaizhizao.productionInboundNotice.detailTitle': '生产入库通知详情',
+  'app.kuaizhizao.productionInboundNotice.form.selectWorkOrder': '请选择工单',
+  'app.kuaizhizao.productionInboundNotice.form.linesSection': '明细',
+  'app.kuaizhizao.productionInboundNotice.form.lineMaterial': '物料',
+  'app.kuaizhizao.productionInboundNotice.form.needValidLines': '请至少填写一条有效通知明细',
+  'app.kuaizhizao.productionInboundNotice.form.receiptKind': '入库类型',
+  'app.kuaizhizao.productionInboundNotice.form.receiptKindFinished': '成品入库',
+  'app.kuaizhizao.productionInboundNotice.form.receiptKindSemi': '半成品入库',
+  'app.kuaizhizao.productionInboundNotice.pull.searchPlaceholder': '按工单号、产品名称搜索',
+  'app.kuaizhizao.productionInboundNotice.createFromWorkOrderSuccess': '已从工单生成 {{count}} 张生产入库通知',
+  'app.kuaizhizao.productionInboundNotice.createFromWorkOrderFailed': '从工单生成生产入库通知失败',
+  'app.kuaizhizao.productionInboundNotice.statusPendingInbound': '待入库',
+  'app.kuaizhizao.productionInboundNotice.statusNotified': '已通知',
+  'app.kuaizhizao.productionInboundNotice.statusReceived': '已入库',
+  'app.kuaizhizao.productionInboundNotice.lifecycleNextReview': '提交审核后可通知仓库',
+  'app.kuaizhizao.productionInboundNotice.lifecycleNextNotify': '审核通过后可通知仓库办理入库',
+  'app.kuaizhizao.productionInboundNotice.lifecycleNextInbound': '仓库可按通知办理入库',
+  'app.kuaizhizao.productionInboundNotice.columns.plannedInboundDate': '计划入库日期',
+  'app.kuaizhizao.productionInboundNotice.columns.notifiedAt': '通知时间',
+  'app.kuaizhizao.productionInboundNotice.confirmBatchDelete': '确认删除选中的 {{count}} 条生产入库通知？',
+  'app.kuaizhizao.productionInboundNotice.batchDeleteSuccess': '已删除 {{count}} 条生产入库通知',
+  'app.kuaizhizao.productionInboundNotice.batchNotifyWarehouse': '批量通知仓库',
+  'app.kuaizhizao.productionInboundNotice.batchNotifyNotAllowed': '所选记录不能通知仓库',
+  'app.kuaizhizao.productionInboundNotice.loadListFailed': '加载生产入库通知列表失败',
+  'app.kuaizhizao.productionInboundNotice.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.productionInboundNotice.toolbar.revoke': '反审核',
   'app.kuaizhizao.productionInboundNotice.columns.noticeCode': '通知单号',
   'app.kuaizhizao.productionInboundNotice.columns.workOrder': '工单',
   'app.kuaizhizao.productionInboundNotice.columns.product': '产品',

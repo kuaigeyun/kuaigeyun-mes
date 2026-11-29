@@ -216,7 +216,12 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
         return await self._enrich_response(tenant_id, refreshed, resp)
 
     async def get_by_id(
-        self, tenant_id: int, notice_id: int, *, with_items: bool = False
+        self,
+        tenant_id: int,
+        notice_id: int,
+        *,
+        with_items: bool = False,
+        viewer_id: Optional[int] = None,
     ) -> ProductionInboundNoticeResponse | ProductionInboundNoticeWithItemsResponse:
         notice = await ProductionInboundNotice.get_or_none(
             tenant_id=tenant_id, id=notice_id, deleted_at__isnull=True
@@ -233,9 +238,29 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
             ).all()
             resp = ProductionInboundNoticeWithItemsResponse.model_validate(notice)
             resp.items = [ProductionInboundNoticeItemResponse.model_validate(i) for i in items]
-            return await self._enrich_response(tenant_id, notice, resp)
+            enriched = await self._enrich_response(tenant_id, notice, resp)
+            if viewer_id is not None:
+                from core.services.approval.audit_record_enricher import enrich_record
+
+                return await enrich_record(
+                    tenant_id,
+                    "production_inbound_notice",
+                    enriched,
+                    viewer_id=viewer_id,
+                )
+            return enriched
         resp = ProductionInboundNoticeResponse.model_validate(notice)
-        return await self._enrich_response(tenant_id, notice, resp)
+        enriched = await self._enrich_response(tenant_id, notice, resp)
+        if viewer_id is not None:
+            from core.services.approval.audit_record_enricher import enrich_record
+
+            return await enrich_record(
+                tenant_id,
+                "production_inbound_notice",
+                enriched,
+                viewer_id=viewer_id,
+            )
+        return enriched
 
     async def list_notices(
         self,
@@ -246,6 +271,7 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
         keyword: Optional[str] = None,
         status: Optional[str] = None,
         work_order_id: Optional[int] = None,
+        viewer_id: Optional[int] = None,
     ) -> ProductionInboundNoticeListPaginatedResponse:
         q = ProductionInboundNotice.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if status:
@@ -265,7 +291,15 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
         for row in rows:
             resp = ProductionInboundNoticeResponse.model_validate(row)
             data.append(await self._enrich_response(tenant_id, row, resp))
-        return ProductionInboundNoticeListPaginatedResponse(data=data, total=total)
+        from core.services.approval.audit_record_enricher import enrich_items
+
+        enriched = await enrich_items(
+            tenant_id,
+            "production_inbound_notice",
+            data,
+            viewer_id=viewer_id,
+        )
+        return ProductionInboundNoticeListPaginatedResponse(data=enriched, total=total)
 
     async def _get_notice_or_raise(self, tenant_id: int, notice_id: int) -> ProductionInboundNotice:
         notice = await ProductionInboundNotice.get_or_none(

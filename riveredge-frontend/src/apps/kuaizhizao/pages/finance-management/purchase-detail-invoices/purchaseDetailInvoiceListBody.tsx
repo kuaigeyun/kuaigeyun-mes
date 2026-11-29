@@ -1,7 +1,7 @@
 /**
  * 采购明细收票列表。与取单/预览分组件，列表勾选与翻页不重跑取单状态。
  */
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { ModalForm, ProFormDatePicker, ProFormText, type ActionType, type ProColumns } from '@ant-design/pro-components';
@@ -25,8 +25,7 @@ import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
-import { formatApiErrorDetail } from '../../../../../services/api';
-import { referenceDisplayToIdOptions, searchReferenceDisplay } from '../../../../../utils/referenceDisplay';
+import { apiRequest, formatApiErrorDetail } from '../../../../../services/api';
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
 import { formatDateTime } from '../../../../../utils/format';
 import { buildKuaicaiwuPullCreateMenuItems } from '../../../constants/financeDocumentActionRegistry';
@@ -81,6 +80,7 @@ export const PurchaseDetailInvoiceListBody = React.memo(function PurchaseDetailI
   const [editVisible, setEditVisible] = useState(false);
   const [editingRecord, setEditingRecord] = useState<PurchaseInvoice | null>(null);
   const [editSubmitting, setEditSubmitting] = useState(false);
+  const [supplierOptions, setSupplierOptions] = useState<{ label: string; value: number }[]>([]);
   const { message: messageApi } = App.useApp();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -89,14 +89,24 @@ export const PurchaseDetailInvoiceListBody = React.memo(function PurchaseDetailI
     actionRef.current?.reload();
   };
 
-  const searchSuppliers = useCallback(async ({ keyWords }: { keyWords?: string }) => {
-    const res = await searchReferenceDisplay({
-      resource: 'master-data:supply-chain:supplier',
-      hostResource: PURCHASE_INVOICE_RESOURCE,
-      keyword: keyWords?.trim() || undefined,
-      pageSize: 20,
-    });
-    return referenceDisplayToIdOptions(res.items);
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const res = await apiRequest<unknown>('/apps/master-data/supply-chain/suppliers', {
+          params: { limit: 1000, is_active: true },
+        });
+        const list = Array.isArray(res) ? res : (res as any)?.data ?? (res as any)?.items ?? [];
+        setSupplierOptions(
+          (Array.isArray(list) ? list : []).map((s: any) => ({
+            label: s.name || s.supplier_name || s.code || String(s.id),
+            value: s.id,
+          })),
+        );
+      } catch {
+        setSupplierOptions([]);
+      }
+    };
+    void load();
   }, []);
 
   const purchaseInvoiceAuditEnabled = useAuditRequired('purchase_invoice', false);
@@ -332,7 +342,7 @@ export const PurchaseDetailInvoiceListBody = React.memo(function PurchaseDetailI
         partnerLabel: t('app.kuaicaiwu.common.supplier'),
         partnerIdField: 'supplier_id',
         partnerNameField: 'supplier_name',
-        partnerRequest: searchSuppliers,
+        partnerOptions: supplierOptions,
       }),
       financeInvoiceNumberSearchColumn(t(`${P}.col.invoiceNumber`)),
       {
@@ -546,7 +556,7 @@ export const PurchaseDetailInvoiceListBody = React.memo(function PurchaseDetailI
       purchaseInvoiceAuditColumn,
       purchaseInvoicePerms.canUpdate,
       reviewStatusEnum,
-      searchSuppliers,
+      supplierOptions,
       t,
     ],
   );

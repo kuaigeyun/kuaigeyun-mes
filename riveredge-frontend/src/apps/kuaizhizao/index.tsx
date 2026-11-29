@@ -737,6 +737,14 @@ const KuaizhizaoApp: React.FC = () => {
       <Route path="production-execution/inbound" element={withPageSuspense(ProductionInboundPage)} />
       {/* 生产终端路由已下线：/apps/kuaizhizao/production-execution/terminal */}
       <Route
+        path="production-execution/production-inbound-notices/new"
+        element={withPageSuspense(ProductionInboundNoticesPage)}
+      />
+      <Route
+        path="production-execution/production-inbound-notices/:id/edit"
+        element={withPageSuspense(ProductionInboundNoticesPage)}
+      />
+      <Route
         path="production-execution/production-inbound-notices"
         element={withPageSuspense(ProductionInboundNoticesPage)}
       />

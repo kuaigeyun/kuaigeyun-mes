@@ -99,6 +99,7 @@ async def list_notices(
     keyword: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
     work_order_id: Optional[int] = Query(None),
+    current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
     return await service.list_notices(
@@ -108,6 +109,7 @@ async def list_notices(
         keyword=keyword,
         status=status,
         work_order_id=work_order_id,
+        viewer_id=current_user.id,
     )
 
 
@@ -141,10 +143,13 @@ async def notify_warehouse(
 @router.get("/{notice_id}", response_model=ProductionInboundNoticeWithItemsResponse)
 async def get_notice(
     notice_id: int = Path(...),
+    current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
     try:
-        return await service.get_by_id(tenant_id, notice_id, with_items=True)
+        return await service.get_by_id(
+            tenant_id, notice_id, with_items=True, viewer_id=current_user.id
+        )
     except NotFoundError as e:
         raise _http_exception(http_status.HTTP_404_NOT_FOUND, str(e))
 

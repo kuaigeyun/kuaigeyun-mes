@@ -201,7 +201,10 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   purchase_return_warehouse: 12,
   shipment_sales_order_code: 12.5,
   receipt_purchase_order_code: 12.5,
+  production_inbound_work_order_code: 12.5,
   sales_return_related_docs: 12.5,
+  /** 生产入库通知：产品名跟在通知单号后 */
+  production_inbound_product_name: 11.2,
   purchase_return_related_docs: 12.5,
 
   // —— 15 伙伴主称谓 / 项目上下文 ——
@@ -1265,6 +1268,7 @@ export const GLOBAL_DOC_DETAIL_BASIC_FIELD_RANK = {
   purpose: 40.1,
   planned_ship_date: 12,
   planned_receipt_date: 12,
+  planned_inbound_date: 12,
   required_date: 12,
   start_date: 12,
   planned_start_date: 12,
