@@ -13,6 +13,7 @@ from core.services.file.storage.nas_webdav_storage import (
     build_nas_webdav_trial_upload_key,
     build_storage_migrate_preflight_key,
     _parse_propfind_collection_names,
+    _root_path_listed_at_webdav_root,
     _suggest_root_path_case_fix,
     nas_webdav_base_url_port_hint,
     resolve_nas_webdav_base_url,
@@ -50,6 +51,12 @@ def test_storage_migrate_preflight_probe_matches_upload_depth():
     assert parts[0] == "_riveredge_migrate_probe"
     assert parts[2] == "2026"
     assert parts[3] == "11"
+
+
+def test_root_path_listed_at_webdav_root_matches_name():
+    names = ["OAfiles", "public", "oAmanager"]
+    assert _root_path_listed_at_webdav_root("/OAfiles", names) is True
+    assert _root_path_listed_at_webdav_root("/missing", names) is False
 
 
 def test_parse_propfind_collection_names_and_case_hint():

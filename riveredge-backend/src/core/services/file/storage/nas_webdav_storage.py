@@ -166,6 +166,17 @@ def _suggest_root_path_case_fix(root_path: str, collection_names: List[str]) -> 
     return None
 
 
+def _root_path_listed_at_webdav_root(root_path: str, collection_names: List[str]) -> bool:
+    """铁威马等：Depth:1 根列表含该目录，但对该目录 Depth:0 PROPFIND 仍可能 403/404。"""
+    want = _normalize_root_path(root_path)
+    if not want:
+        return True
+    for name in collection_names:
+        if name == want or name.lower() == want.lower():
+            return True
+    return False
+
+
 def _parse_dav_getcontentlength(xml_text: str) -> Optional[int]:
     match = _DAV_CONTENT_LENGTH_RE.search(xml_text or "")
     if not match:
@@ -491,7 +502,10 @@ class NasWebDavStorage(FileStorageBackend):
         return hint
 
     async def ensure_root_path_accessible(self) -> None:
-        """Root Path 须在 NAS 上可读（PROPFIND）。"""
+        """
+        Root Path 可读判定：优先 PROPFIND Depth:0；
+        铁威马等对子目录 Depth:0 失败时，若根列表含同名目录则放行后续 PUT。
+        """
         root_norm = _normalize_root_path(self.root_path)
         if not root_norm:
             return
@@ -499,8 +513,15 @@ class NasWebDavStorage(FileStorageBackend):
         root_url = href if href.endswith("/") else f"{href.rstrip('/')}/"
         if await self._dav_collection_accessible(root_url):
             return
+        names = await self._webdav_list_root_collections()
+        if _root_path_listed_at_webdav_root(self.root_path, names):
+            return
         msg = f"无法访问 NAS WebDAV Root Path（{root_url}）。请核对共享名大小写与账号 WebDAV 读写权限。"
-        msg += await self._root_path_hint_suffix()
+        if names:
+            msg += f" WebDAV 根下可见目录：{', '.join(names)}。"
+        fix = _suggest_root_path_case_fix(self.root_path, names)
+        if fix:
+            msg += f" 建议将 Root Path 改为 /{fix}。"
         raise ValidationError(msg)
 
     async def _format_put_failure(self, resp: httpx.Response, href: str) -> str:

@@ -1152,9 +1152,8 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                 )
             )
         }
-        pending_line_count = sum(
-            1 for ln in open_lines if int(ln.get("tree_level") or 0) == 0
-        )
+        # 待对账笔数 = 期间内仍有未对清余额的单据张数（续对尾差与新业务单各算一张）
+        pending_line_count = len(kept_docs)
         pending_statement_amount = PartnerStatementService._sum_document_statement_amount(open_lines)
         reconciled_line_count = 0
         reconciled_statement_amount = Decimal("0")

@@ -51,7 +51,9 @@ import {
   resolvePartnerStatementTableLines,
 } from '../../../utils/partnerStatementAmountUtils';
 import { apiRequest } from '../../../../../services/api';
-import { formatDateTime, formatCurrencyAmount } from '../../../../../utils/format';
+import { formatBusinessDateOnly, formatDateTime, formatCurrencyAmount } from '../../../../../utils/format';
+import { renderFinanceHierarchyDocType } from '../../../utils/partnerStatementLineDisplay';
+import type { PartnerStatementLine } from '../../../services/finance/partnerStatement';
 import { matchPinyinInitials } from '../../../../../utils/pinyin';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import {
