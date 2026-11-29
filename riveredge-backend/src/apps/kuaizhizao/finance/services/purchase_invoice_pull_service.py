@@ -2205,8 +2205,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         """供应商往来对账单 → 采购发票头表取单候选。"""
         from apps.kuaizhizao.finance.models.partner_statement import PartnerStatement
         from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
-            aggregate_purchase_statement_pull_line_stats,
-            compute_statement_invoice_pull_metrics,
+            batch_statement_pull_list_metrics,
             resolve_statement_amount_basis,
             resolve_statement_invoice_source_ids,
             snapshot_ids_for_api,
@@ -2231,6 +2230,13 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         if not statements:
             return {"data": [], "total": total, "success": True}
 
+        pull_metrics = await batch_statement_pull_list_metrics(
+            tenant_id,
+            side="purchase",
+            statements=statements,
+            include_purchase_line_stats=True,
+        )
+
         rows: List[Dict[str, Any]] = []
         for stmt in statements:
             sid = int(stmt.id)
@@ -2250,27 +2256,20 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 period_amt = sum_statement_invoice_period_amount(
                     stmt.transaction_details, snapshot.doc_type
                 )
-            invoiced, remaining, allowed, reason = await compute_statement_invoice_pull_metrics(
-                tenant_id,
-                side="purchase",
-                source_ids=snapshot.source_ids,
-                source_type=snapshot.source_type,
-                statement_period_amount=period_amt,
-                snapshot=snapshot,
-            )
+            metrics = pull_metrics.get(sid)
+            if metrics is None:
+                continue
+            invoiced = metrics.invoiced
+            remaining = metrics.invoiceable
+            allowed = metrics.allowed
+            reason = metrics.reason
+            detail_line_count = metrics.detail_line_count
+            invoiced_line_count = metrics.invoiced_line_count
             code = str(stmt.statement_code or sid)
             name = str(stmt.partner_name or "").strip()
             label = f"{code} - {name}" if name else code
             period = float(period_amt)
             id_fields = snapshot_ids_for_api(snapshot)
-            detail_line_count = 0
-            invoiced_line_count = 0
-            if snapshot.ledger_posting_mode == "by_invoice" and (
-                snapshot.purchase_receipt_ids or snapshot.outsource_order_receipt_ids
-            ):
-                detail_line_count, invoiced_line_count = (
-                    await aggregate_purchase_statement_pull_line_stats(tenant_id, snapshot)
-                )
             rows.append(
                 {
                     "id": sid,

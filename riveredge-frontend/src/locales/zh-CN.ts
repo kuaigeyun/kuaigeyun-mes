@@ -3306,6 +3306,10 @@ export default {
     '对账单明细收票已开数量与金额对齐入库占用',
   'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.description':
     '从往来对账单创建采购明细发票时，取单列表已收票金额与已开行数按入库行占用汇总；明细预览可开数量不再随对账预算按金额比例收缩，并展示已开数量列。',
+  'pages.dashboard.updateLog.entries.purchase-statement-pull-list-batch-metrics-r01.title':
+    '对账单收票取单列表批量算占用',
+  'pages.dashboard.updateLog.entries.purchase-statement-pull-list-batch-metrics-r01.description':
+    '往来对账单创建采购明细发票取单弹窗打开时，可开票与行数整页批量查询占用与入库明细，避免每张对账单重复结算与 N+1；列表不再计算无关的源单可推余量。',
   'pages.dashboard.updateLog.entries.invoice-pull-inclusive-amount-single-source-r01.title':
     '对账单取单金额统一含税口径',
   'pages.dashboard.updateLog.entries.invoice-pull-inclusive-amount-single-source-r01.description':

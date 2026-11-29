@@ -1201,7 +1201,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
         """客户往来对账单 → 销售发票头表取单候选。"""
         from apps.kuaizhizao.finance.models.partner_statement import PartnerStatement
         from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
-            compute_statement_invoice_pull_metrics,
+            batch_statement_pull_list_metrics,
             resolve_statement_amount_basis,
             resolve_statement_invoice_source_ids,
             snapshot_ids_for_api,
@@ -1225,6 +1225,13 @@ class SalesInvoiceService(AppBaseService[Invoice]):
         if not statements:
             return {"data": [], "total": total, "success": True}
 
+        pull_metrics = await batch_statement_pull_list_metrics(
+            tenant_id,
+            side="sales",
+            statements=statements,
+            include_purchase_line_stats=False,
+        )
+
         rows: List[Dict[str, Any]] = []
         for stmt in statements:
             sid = int(stmt.id)
@@ -1236,13 +1243,13 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             period_amt = sum_statement_invoice_period_amount(
                 stmt.transaction_details, snapshot.doc_type
             )
-            invoiced, remaining, allowed, reason = await compute_statement_invoice_pull_metrics(
-                tenant_id,
-                side="sales",
-                source_ids=snapshot.source_ids,
-                source_type=snapshot.source_type,
-                statement_period_amount=period_amt,
-            )
+            metrics = pull_metrics.get(sid)
+            if metrics is None:
+                continue
+            invoiced = metrics.invoiced
+            remaining = metrics.invoiceable
+            allowed = metrics.allowed
+            reason = metrics.reason
             code = str(stmt.statement_code or sid)
             name = str(stmt.partner_name or "").strip()
             label = f"{code} - {name}" if name else code

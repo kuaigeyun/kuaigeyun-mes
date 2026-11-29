@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from loguru import logger
 
@@ -96,6 +96,35 @@ async def sum_outsource_batch_invoice_occupied_incl(
         deleted_at__isnull=True,
     ).all()
     return _q_money(sum((_q_money(r.amount) for r in rows), Decimal("0")))
+
+
+async def batch_outsource_invoice_occupied_incl_totals(
+    tenant_id: int,
+    batch_ids: Sequence[int],
+) -> Dict[int, Decimal]:
+    """委外收货批次：批量汇总收票占用价税（取单列表避免 N+1）。"""
+    from tortoise.functions import Sum
+
+    ids = sorted({int(x) for x in batch_ids if int(x) > 0})
+    if not ids:
+        return {}
+    rows = (
+        await PurchaseReceiptLineFinanceOccupancy.filter(
+            tenant_id=tenant_id,
+            purchase_receipt_id__in=ids,
+            purchase_receipt_item_id__in=ids,
+            occupancy_kind=_KIND_INVOICE,
+            deleted_at__isnull=True,
+        )
+        .annotate(total=Sum("amount"))
+        .group_by("purchase_receipt_id")
+        .values("purchase_receipt_id", "total")
+    )
+    out: Dict[int, Decimal] = {i: Decimal("0") for i in ids}
+    for row in rows:
+        rid = int(row["purchase_receipt_id"])
+        out[rid] = _q_money(row["total"])
+    return out
 
 
 async def refresh_outsource_order_receipt_invoice_receipt_complete(

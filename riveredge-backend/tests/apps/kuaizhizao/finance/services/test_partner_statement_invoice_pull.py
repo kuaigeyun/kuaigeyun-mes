@@ -7,6 +7,8 @@ import pytest
 from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
     PartnerStatementInvoiceBudget,
     apply_invoice_budget_to_pull_preview,
+    batch_statement_pull_list_metrics,
+    _invoiced_amount_from_prefetch,
     scale_line_push_caps_to_header,
     extract_statement_source_doc_ids,
     invoice_source_doc_type_for_mode,
@@ -97,6 +99,26 @@ def test_resolve_and_snapshot_ids_supplier_by_invoice():
     api = snapshot_ids_for_api(snap)
     assert api["receipt_ids"] == [7]
     assert api["payable_ids"] == []
+
+
+def test_invoiced_amount_from_prefetch_receipt_occ():
+    occ = {1: Decimal("100"), 2: Decimal("50")}
+    assert (
+        _invoiced_amount_from_prefetch(
+            "purchase_receipt",
+            [1, 2],
+            receipt_occ=occ,
+            outsource_occ={},
+            pushed_by_type={},
+        )
+        == Decimal("150")
+    )
+
+
+@pytest.mark.asyncio
+async def test_batch_statement_pull_list_metrics_empty():
+    out = await batch_statement_pull_list_metrics(1, side="purchase", statements=[])
+    assert out == {}
 
 
 def test_resolve_pull_preview_invoice_cap_priority():
