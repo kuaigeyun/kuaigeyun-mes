@@ -14,6 +14,7 @@ export const PULL_SOURCE_REFERENCE = {
   purchaseOrder: 'kuaizhizao:purchase-order',
   salesOrder: 'kuaizhizao:sales-order',
   receiptNotice: 'kuaizhizao:receipt-notice',
+  productionInboundNotice: 'kuaizhizao:production-inbound-notice',
   shipmentNotice: 'kuaizhizao:shipment-notice',
   workOrder: 'kuaizhizao:work-order',
   /** 委外取单筛选项用委外工单（与 outsource_work_order_id 一致） */

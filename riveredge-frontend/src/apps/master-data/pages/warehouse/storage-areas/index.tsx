@@ -642,7 +642,7 @@ const StorageAreasPage: React.FC = () => {
     // 插入自定义字段列
     ...customFieldColumns,
     ...buildMasterCrudActiveStatusColumn<StorageArea>(t, { activeValueEnum: storageAreaActiveValueEnum }),
-    ...masterCrudCreatedUpdatedColumns<StorageArea>(t),
+    ...masterCrudCreatedUpdatedColumns<StorageArea>(t, { stackedAudit: false }),
     {
       title: t('common.actions'),
       key: 'action',
@@ -721,7 +721,7 @@ const StorageAreasPage: React.FC = () => {
     <>
       <ListPageTemplate>
         <UniTable<StorageArea>
-        columnPersistenceId="apps.master-data.pages.warehouse.storage-areas.list-v3"
+        columnPersistenceId="apps.master-data.pages.warehouse.storage-areas.list-v4"
         actionRef={actionRef}
         columns={alignProColumns(columns, MASTER_DATA_LIST_FIELD_RANK)}
         request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {

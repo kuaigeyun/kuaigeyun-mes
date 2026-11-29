@@ -11,16 +11,34 @@
 import React, { useRef, useState, useMemo, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ActionType, ProColumns, ProFormText, ProFormDatePicker, ProFormDigit, ProFormTextArea, ProFormSwitch } from '@ant-design/pro-components';
+import {
+  ActionType,
+  ProColumns,
+  ProForm,
+  ProFormText,
+  ProFormDatePicker,
+  ProFormDigit,
+  ProFormTextArea,
+  ProFormSwitch,
+} from '@ant-design/pro-components';
 import { DictionarySelect } from '../../../../../components/dictionary-select';
-import { App, Button, Modal, Row, Col, Typography } from 'antd';
+import { App, Button, Modal, Row, Col, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined, QrcodeOutlined } from '@ant-design/icons';
 import { MarkerTag } from '../../../../../constants/statusBadges';
-import { QrcodeOutlined } from '@ant-design/icons';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import CodeField from '../../../../../components/code-field';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+  FormModalTemplate,
+  MODAL_CONFIG,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { moldApi } from '../../../services/equipment';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
@@ -65,7 +83,7 @@ import {
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { buildMoldDetailPath } from './moldPaths';
+import { buildMoldDetailPath, KUAIZHIZAO_MOLD_LIST_PATH, moldCreatePath, moldEditPath } from './moldPaths';
 import {
   buildLedgerCodeUuidMap,
   upsertLedgerImportItem,
@@ -114,6 +132,16 @@ interface Mold {
 const MoldsPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/molds\/([^/]+)\/edit$/);
+  const editRouteUuid = editRouteMatch ? decodeURIComponent(editRouteMatch[1]) : null;
+  const isEditPage = Boolean(editRouteUuid?.trim());
+  const isCreatePage = location.pathname.endsWith('/molds/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveMoldFormPage = useLeaveFormTab(KUAIZHIZAO_MOLD_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [editMoldId, setEditMoldId] = useState<number | undefined>();
   const { t, i18n } = useTranslation();
   const perms = useResourcePermissions('kuaizhizao:equipment-management-molds');
   const moldDictOptions = useImportDictionaryOptions(['MOLD_TYPE', 'MOLD_STATUS']);
@@ -185,12 +213,10 @@ const MoldsPage: React.FC = () => {
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
 
-  // Modal 相关状态（创建/编辑模具）
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
-  const [currentMold, setCurrentMold] = useState<Mold | null>(null);
-  const [formInitialValues, setFormInitialValues] = useState<Record<string, any> | undefined>(undefined);
   const formRef = useRef<any>(null);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [signbackModalOpen, setSignbackModalOpen] = useState(false);
   const [signbackTarget, setSignbackTarget] = useState<Mold | null>(null);
   const [signbackSubmitting, setSignbackSubmitting] = useState(false);
@@ -203,22 +229,23 @@ const MoldsPage: React.FC = () => {
     extractFormValues: extractMoldFormValues,
     saveCustomFieldValues: saveMoldCustomFieldValues,
     resetFieldValues: resetMoldFormFieldValues,
-  } = useCustomFields({ tableName: MOLD_CUSTOM_FIELD_TABLE, loadWhenOpen: true, open: modalVisible });
+  } = useCustomFields({ tableName: MOLD_CUSTOM_FIELD_TABLE, loadWhenOpen: true, open: isFormPage });
 
   const {
     customFields: moldListCustomFields,
     generateCustomFieldColumns: generateMoldCustomFieldColumns,
     enrichRecordsWithCustomFields: enrichMoldRecordsWithCustomFields,
   } = useCustomFieldsForList<Mold>({ tableName: MOLD_CUSTOM_FIELD_TABLE });
-  /** 参考销售订单：先打开弹窗，再让 CodeField 自动生成编号 */
   const handleCreate = () => {
-    setIsEdit(false);
-    setCurrentMold(null);
-    setFormInitialValues(undefined);
-    resetMoldFormFieldValues();
-    setModalVisible(true);
+    navigate(moldCreatePath());
   };
-  useNewShortcut(handleCreate);
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
   const createButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t('app.kuaizhizao.mold.create')),
     [t],
@@ -243,56 +270,95 @@ const MoldsPage: React.FC = () => {
     });
   };
 
-  /**
-   * 处理编辑模具
-   */
-  const handleEdit = async (record: Mold) => {
-    try {
-      if (!record.uuid) {
-        messageApi.error(t('app.kuaizhizao.mold.uuidNotFound'));
-        return;
-      }
-      const detail = await moldApi.get(record.uuid);
-      setIsEdit(true);
-      setCurrentMold(detail);
-      const fieldFormValues =
-        detail.id != null ? await loadMoldFormFieldValues(detail.id) : {};
-      setFormInitialValues({
-        code: detail.code,
-        name: detail.name,
-        type: detail.type,
-        category: detail.category,
-        brand: detail.brand,
-        model: detail.model,
-        serial_number: detail.serial_number,
-        manufacturer: detail.manufacturer,
-        supplier: detail.supplier,
-        purchase_date: detail.purchase_date ? dayjs(detail.purchase_date) : null,
-        installation_date: detail.installation_date ? dayjs(detail.installation_date) : null,
-        warranty_period: detail.warranty_period,
-        status: detail.status,
-        is_active: detail.is_active,
-        cavity_count: detail.cavity_count,
-        design_lifetime: detail.design_lifetime,
-        signback_required: detail.signback_required ?? true,
-        signback_period_months: detail.signback_period_months ?? 6,
-        description: detail.description,
-        attachments: mapAttachmentsToUploadList(detail.attachments),
-        ...fieldFormValues,
-      });
-      setModalVisible(true);
-    } catch (error) {
-      messageApi.error(t('app.kuaizhizao.mold.getDetailFailed'));
+  const handleEdit = (record: Mold) => {
+    if (!record.uuid) {
+      messageApi.error(t('app.kuaizhizao.mold.uuidNotFound'));
+      return;
     }
+    navigate(moldEditPath(record.uuid));
   };
 
   useEffect(() => {
+    if (isFormPage) return;
     const openEditUuid = (location.state as { openEditUuid?: string } | null)?.openEditUuid;
     if (!openEditUuid) return;
-    navigate(location.pathname, { replace: true, state: null });
-    void handleEdit({ uuid: openEditUuid } as Mold);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.state, location.pathname]);
+    navigate(moldEditPath(openEditUuid), { replace: true, state: null });
+  }, [isFormPage, location.state, navigate]);
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      setEditMoldId(undefined);
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      resetMoldFormFieldValues();
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({
+        signback_required: true,
+        signback_period_months: 6,
+        is_active: true,
+      });
+      setFormPageLoading(false);
+      return;
+    }
+    if (!isEditPage || !editRouteUuid) return;
+    const initKey = `edit-${editRouteUuid}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const detail = await moldApi.get(editRouteUuid);
+        const fieldFormValues =
+          detail.id != null ? await loadMoldFormFieldValues(detail.id) : {};
+        setEditMoldId(detail.id);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          code: detail.code,
+          name: detail.name,
+          type: detail.type,
+          category: detail.category,
+          brand: detail.brand,
+          model: detail.model,
+          serial_number: detail.serial_number,
+          manufacturer: detail.manufacturer,
+          supplier: detail.supplier,
+          purchase_date: detail.purchase_date ? dayjs(detail.purchase_date) : null,
+          installation_date: detail.installation_date ? dayjs(detail.installation_date) : null,
+          warranty_period: detail.warranty_period,
+          status: detail.status,
+          is_active: detail.is_active,
+          cavity_count: detail.cavity_count,
+          design_lifetime: detail.design_lifetime,
+          signback_required: detail.signback_required ?? true,
+          signback_period_months: detail.signback_period_months ?? 6,
+          description: detail.description,
+          attachments: mapAttachmentsToUploadList(detail.attachments),
+          ...fieldFormValues,
+        });
+      } catch {
+        messageApi.error(t('app.kuaizhizao.mold.getDetailFailed'));
+        leaveMoldFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteUuid,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveMoldFormPage,
+    loadMoldFormFieldValues,
+    location.key,
+    messageApi,
+    resetMoldFormFieldValues,
+    t,
+  ]);
 
   const handleDetail = (record: Mold) => {
     if (!record.uuid) {
@@ -360,6 +426,7 @@ const MoldsPage: React.FC = () => {
    * 处理提交表单（创建/更新）
    */
   const handleSubmit = async (values: any): Promise<void> => {
+    setFormSubmitting(true);
     try {
       const { customData, standardValues } = extractMoldFormValues(values);
       const submitData = {
@@ -371,11 +438,10 @@ const MoldsPage: React.FC = () => {
         attachments: normalizeDocumentAttachments(standardValues.attachments),
       };
 
-      const editedUuid = isEdit ? currentMold?.uuid : undefined;
-      if (isEdit && editedUuid) {
-        await moldApi.update(editedUuid, submitData);
+      if (isEditPage && editRouteUuid) {
+        await moldApi.update(editRouteUuid, submitData);
         messageApi.success(t('app.kuaizhizao.mold.updateSuccess'));
-        const updated = await moldApi.get(editedUuid);
+        const updated = await moldApi.get(editRouteUuid);
         if (updated?.id != null) {
           await saveMoldCustomFieldValues(updated.id, customData);
         }
@@ -386,14 +452,14 @@ const MoldsPage: React.FC = () => {
         }
         messageApi.success(t('app.kuaizhizao.mold.createSuccess'));
       }
-      setModalVisible(false);
-      setCurrentMold(null);
       formRef.current?.resetFields();
       resetMoldFormFieldValues();
       actionRef.current?.reload();
+      leaveMoldFormPage();
     } catch (error: any) {
       messageApi.error(error.message || t('common.operationFailed'));
-      throw error;
+    } finally {
+      setFormSubmitting(false);
     }
   };
 
@@ -669,6 +735,205 @@ const MoldsPage: React.FC = () => {
     [t, selectedRowKeys, perms.canPrint],
   );
 
+  const moldFormPageTitle = isCreatePage
+    ? t('app.kuaizhizao.mold.create')
+    : t('app.kuaizhizao.mold.edit');
+
+  const moldFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveMoldFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {moldFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveMoldFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderMoldFormFields = () => (
+    <Row gutter={16}>
+      <Col span={12}>
+        <CodeField
+          pageCode="kuaizhizao-equipment-management-mold"
+          name="code"
+          label={t('app.kuaizhizao.mold.fieldCode')}
+          required={false}
+          autoGenerateOnCreate={isCreatePage}
+          showGenerateButton={false}
+          documentId={isEditPage ? editMoldId : undefined}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormText
+          name="name"
+          label={t('app.kuaizhizao.mold.fieldName')}
+          placeholder={t('app.kuaizhizao.mold.phName')}
+          rules={[{ required: true, message: t('app.kuaizhizao.mold.ruleNameRequired') }]}
+        />
+      </Col>
+      <Col span={12}>
+        <DictionarySelect
+          dictionaryCode="MOLD_TYPE"
+          name="type"
+          label={t('app.kuaizhizao.mold.fieldType')}
+          placeholder={t('common.selectField', { field: t('app.kuaizhizao.mold.fieldType') })}
+          formRef={formRef}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="category" label={t('app.kuaizhizao.mold.fieldCategory')} placeholder={t('app.kuaizhizao.mold.phCategory')} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="brand" label={t('app.kuaizhizao.mold.fieldBrand')} placeholder={t('app.kuaizhizao.mold.phBrand')} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="model" label={t('app.kuaizhizao.mold.fieldModel')} placeholder={t('app.kuaizhizao.mold.phModel')} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="serial_number" label={t('app.kuaizhizao.mold.fieldSerialNumber')} placeholder={t('app.kuaizhizao.mold.phSerialNumber')} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="manufacturer" label={t('app.kuaizhizao.mold.fieldManufacturer')} placeholder={t('app.kuaizhizao.mold.phManufacturer')} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="supplier" label={t('app.kuaizhizao.mold.fieldSupplier')} placeholder={t('app.kuaizhizao.mold.phSupplier')} />
+      </Col>
+      <Col span={12}>
+        <ProFormDatePicker
+          name="purchase_date"
+          label={t('app.kuaizhizao.mold.fieldPurchaseDate')}
+          placeholder={t('app.kuaizhizao.mold.phPurchaseDate')}
+          formItemProps={formDateFormItemProps}
+          fieldProps={{ style: { width: '100%' } }}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDatePicker
+          name="installation_date"
+          label={t('app.kuaizhizao.mold.fieldInstallationDate')}
+          placeholder={t('app.kuaizhizao.mold.phInstallationDate')}
+          formItemProps={formDateFormItemProps}
+          fieldProps={{ style: { width: '100%' } }}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDigit
+          name="warranty_period"
+          label={t('app.kuaizhizao.mold.fieldWarrantyPeriod')}
+          placeholder={t('app.kuaizhizao.mold.phWarrantyPeriod')}
+          min={0}
+        />
+      </Col>
+      <Col span={12}>
+        <DictionarySelect
+          dictionaryCode="MOLD_STATUS"
+          name="status"
+          label={t('app.kuaizhizao.mold.fieldStatus')}
+          placeholder={t('app.kuaizhizao.mold.phStatus')}
+          required={true}
+          rules={[{ required: true, message: t('app.kuaizhizao.mold.ruleStatusRequired') }]}
+          formRef={formRef}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDigit
+          name="cavity_count"
+          label={t('app.kuaizhizao.mold.fieldCavityCount')}
+          placeholder={t('app.kuaizhizao.mold.phCavityCount')}
+          min={1}
+          fieldProps={{ precision: 0 }}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDigit
+          name="design_lifetime"
+          label={t('app.kuaizhizao.mold.fieldDesignLifetime')}
+          placeholder={t('app.kuaizhizao.mold.phDesignLifetime')}
+          min={1}
+          fieldProps={{ precision: 0 }}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormSwitch
+          name="signback_required"
+          label={t('app.kuaizhizao.mold.fieldSignbackRequired')}
+          initialValue={true}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDigit
+          name="signback_period_months"
+          label={t('app.kuaizhizao.mold.fieldSignbackPeriodMonths')}
+          min={1}
+          initialValue={6}
+          fieldProps={{ precision: 0 }}
+        />
+      </Col>
+      <CustomFieldsFormSection
+        customFields={moldFormCustomFields}
+        customFieldValues={moldFormCustomFieldValues}
+        gridColumns={2}
+        embedInParentRow
+      />
+      <Col span={24}>
+        <DocumentAttachmentsField category="mold_attachments" />
+      </Col>
+      <Col span={24}>
+        <ProFormTextArea
+          name="description"
+          label={t('common.remark')}
+          placeholder={t('app.kuaizhizao.mold.phDescription')}
+          fieldProps={{ rows: 3 }}
+        />
+      </Col>
+      <Col span={24}>
+        <ProFormSwitch name="is_active" label={t('app.kuaizhizao.mold.fieldIsActive')} />
+      </Col>
+    </Row>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={moldFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderMoldFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
+
   return (
     <>
       <ListPageTemplate>
@@ -857,163 +1122,6 @@ const MoldsPage: React.FC = () => {
           }}
         />
       </ListPageTemplate>
-
-      {/* 创建/编辑模具 Modal */}
-      <FormModalTemplate
-        title={isEdit ? t('app.kuaizhizao.mold.edit') : t('app.kuaizhizao.mold.create')}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setCurrentMold(null);
-          resetMoldFormFieldValues();
-        }}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        formRef={formRef}
-        initialValues={formInitialValues}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <CodeField
-              pageCode="kuaizhizao-equipment-management-mold"
-              name="code"
-              label={t('app.kuaizhizao.mold.fieldCode')}
-              required={false}
-              autoGenerateOnCreate={!isEdit}
-              showGenerateButton={false}
-              documentId={isEdit ? currentMold?.id : undefined}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormText
-              name="name"
-              label={t('app.kuaizhizao.mold.fieldName')}
-              placeholder={t('app.kuaizhizao.mold.phName')}
-              rules={[{ required: true, message: t('app.kuaizhizao.mold.ruleNameRequired') }]}
-            />
-          </Col>
-          <Col span={12}>
-            <DictionarySelect
-              dictionaryCode="MOLD_TYPE"
-              name="type"
-              label={t('app.kuaizhizao.mold.fieldType')}
-              placeholder={t('common.selectField', { field: t('app.kuaizhizao.mold.fieldType') })}
-              formRef={formRef}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="category" label={t('app.kuaizhizao.mold.fieldCategory')} placeholder={t('app.kuaizhizao.mold.phCategory')} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="brand" label={t('app.kuaizhizao.mold.fieldBrand')} placeholder={t('app.kuaizhizao.mold.phBrand')} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="model" label={t('app.kuaizhizao.mold.fieldModel')} placeholder={t('app.kuaizhizao.mold.phModel')} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="serial_number" label={t('app.kuaizhizao.mold.fieldSerialNumber')} placeholder={t('app.kuaizhizao.mold.phSerialNumber')} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="manufacturer" label={t('app.kuaizhizao.mold.fieldManufacturer')} placeholder={t('app.kuaizhizao.mold.phManufacturer')} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="supplier" label={t('app.kuaizhizao.mold.fieldSupplier')} placeholder={t('app.kuaizhizao.mold.phSupplier')} />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="purchase_date"
-              label={t('app.kuaizhizao.mold.fieldPurchaseDate')}
-              placeholder={t('app.kuaizhizao.mold.phPurchaseDate')}
-              formItemProps={formDateFormItemProps}
-              fieldProps={{ style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="installation_date"
-              label={t('app.kuaizhizao.mold.fieldInstallationDate')}
-              placeholder={t('app.kuaizhizao.mold.phInstallationDate')}
-              formItemProps={formDateFormItemProps}
-              fieldProps={{ style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit
-              name="warranty_period"
-              label={t('app.kuaizhizao.mold.fieldWarrantyPeriod')}
-              placeholder={t('app.kuaizhizao.mold.phWarrantyPeriod')}
-              min={0}
-            />
-          </Col>
-          <Col span={12}>
-            <DictionarySelect
-              dictionaryCode="MOLD_STATUS"
-              name="status"
-              label={t('app.kuaizhizao.mold.fieldStatus')}
-              placeholder={t('app.kuaizhizao.mold.phStatus')}
-              required={true}
-              rules={[{ required: true, message: t('app.kuaizhizao.mold.ruleStatusRequired') }]}
-              formRef={formRef}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit
-              name="cavity_count"
-              label={t('app.kuaizhizao.mold.fieldCavityCount')}
-              placeholder={t('app.kuaizhizao.mold.phCavityCount')}
-              min={1}
-              fieldProps={{ precision: 0 }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit
-              name="design_lifetime"
-              label={t('app.kuaizhizao.mold.fieldDesignLifetime')}
-              placeholder={t('app.kuaizhizao.mold.phDesignLifetime')}
-              min={1}
-              fieldProps={{ precision: 0 }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormSwitch
-              name="signback_required"
-              label={t('app.kuaizhizao.mold.fieldSignbackRequired')}
-              initialValue={true}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit
-              name="signback_period_months"
-              label={t('app.kuaizhizao.mold.fieldSignbackPeriodMonths')}
-              min={1}
-              initialValue={6}
-              fieldProps={{ precision: 0 }}
-            />
-          </Col>
-          <CustomFieldsFormSection
-            customFields={moldFormCustomFields}
-            customFieldValues={moldFormCustomFieldValues}
-            gridColumns={2}
-            embedInParentRow
-          />
-          <Col span={24}>
-            <DocumentAttachmentsField category="mold_attachments" />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea
-              name="description"
-              label={t('common.remark')}
-              placeholder={t('app.kuaizhizao.mold.phDescription')}
-              fieldProps={{ rows: 3 }}
-            />
-          </Col>
-          <Col span={24}>
-            <ProFormSwitch name="is_active" label={t('app.kuaizhizao.mold.fieldIsActive')} />
-          </Col>
-        </Row>
-      </FormModalTemplate>
 
       <FormModalTemplate
         key={signbackTarget?.uuid || 'mold-signback'}

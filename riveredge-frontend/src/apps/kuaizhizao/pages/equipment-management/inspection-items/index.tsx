@@ -1,9 +1,11 @@
-import React, { useRef, useState, useMemo, useCallback } from 'react';
+import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormDependency,
   ProFormDigit,
   ProFormSelect,
@@ -11,9 +13,22 @@ import {
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Modal, Row, Col } from 'antd';
+import { App, Button, Col, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import { UniTable } from '../../../../../components/uni-table';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  INSPECTION_ITEM_LIST_PATH,
+  inspectionItemCreatePath,
+  inspectionItemEditPath,
+} from './inspectionItemPaths';
 import CodeField from '../../../../../components/code-field';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
@@ -82,42 +97,94 @@ interface InspectionItem {
 
 const InspectionItemsPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/inspection-items\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/inspection-items/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveInspectionItemFormPage = useLeaveFormTab(INSPECTION_ITEM_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
   const actionRef = useRef<ActionType>(null);
   const formRef = useRef<any>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [current, setCurrent] = useState<InspectionItem | null>(null);
-  const [formInitialValues, setFormInitialValues] = useState<Record<string, unknown> | undefined>(
-    undefined,
-  );
   const [detailVisible, setDetailVisible] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detail, setDetail] = useState<InspectionItem | null>(null);
   const [createCodeSessionKey, setCreateCodeSessionKey] = useState(0);
 
-  const handleCreate = () => {
-    setIsEdit(false);
-    setCurrent(null);
-    setCreateCodeSessionKey((k) => k + 1);
-    setFormInitialValues({ value_type: 'boolean', is_active: true });
-    setModalVisible(true);
-  };
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(inspectionItemCreatePath());
+  }, [navigate]);
 
-  const handleEdit = async (record: InspectionItem) => {
-    if (!record.id) return;
-    try {
-      const loaded = await inspectionItemsApi.get(record.id);
-      setIsEdit(true);
-      setCurrent(loaded);
-      setFormInitialValues({ ...loaded });
-      setModalVisible(true);
-    } catch (error: unknown) {
-      messageApi.error(error instanceof Error ? error.message : t('common.loadFailed'));
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
+
+  const handleEdit = useCallback(
+    (record: InspectionItem) => {
+      if (!record.id) return;
+      navigate(inspectionItemEditPath(record.id));
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
     }
-  };
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setCurrent(null);
+      setCreateCodeSessionKey((k) => k + 1);
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({ value_type: 'boolean', is_active: true });
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const loaded = await inspectionItemsApi.get(editRouteId);
+        setCurrent(loaded);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({ ...loaded });
+      } catch (error: unknown) {
+        messageApi.error(error instanceof Error ? error.message : t('common.loadFailed'));
+        leaveInspectionItemFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveInspectionItemFormPage,
+    location.key,
+    messageApi,
+    t,
+  ]);
 
   const handleDetail = useCallback(async (record: InspectionItem) => {
     if (!record.id) return;
@@ -149,20 +216,142 @@ const InspectionItemsPage: React.FC = () => {
   };
 
   const handleSubmit = async (values: Record<string, unknown>) => {
-    const payload = normalizeInspectionItemSubmitValues(values);
-    if (isEdit && current?.id) {
-      await inspectionItemsApi.update(current.id, payload);
-      messageApi.success(t('common.updateSuccess'));
-    } else {
-      await inspectionItemsApi.create(payload);
-      messageApi.success(t('common.createSuccess'));
-    }
-    setModalVisible(false);
-    actionRef.current?.reload();
-    if (detailVisible && detail?.id === current?.id) {
-      void handleDetail({ id: current.id });
+    setFormSubmitting(true);
+    try {
+      const payload = normalizeInspectionItemSubmitValues(values);
+      if (isEditPage && editRouteId) {
+        await inspectionItemsApi.update(editRouteId, payload);
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await inspectionItemsApi.create(payload);
+        messageApi.success(t('common.createSuccess'));
+      }
+      actionRef.current?.reload();
+      if (detailVisible && detail?.id === editRouteId && editRouteId) {
+        void handleDetail({ id: editRouteId });
+      }
+      leaveInspectionItemFormPage();
+    } finally {
+      setFormSubmitting(false);
     }
   };
+
+  const inspectionItemFormPageTitle = isCreatePage
+    ? t(`${P}.createModal`)
+    : t(`${P}.editModal`);
+
+  const inspectionItemFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveInspectionItemFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {inspectionItemFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveInspectionItemFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderInspectionItemFormFields = () => (
+    <>
+      <Row gutter={16}>
+        <Col span={12}>
+          <CodeField
+            key={
+              isEditPage
+                ? `inspection-item-code-edit-${current?.id ?? editRouteId ?? 'none'}`
+                : `inspection-item-code-create-${createCodeSessionKey}`
+            }
+            pageCode="kuaizhizao-equipment-inspection-item"
+            name="code"
+            label={t('common.code')}
+            required={false}
+            autoGenerateOnCreate={isCreatePage}
+            showGenerateButton={false}
+            documentId={isEditPage ? current?.id ?? editRouteId : undefined}
+            formRef={formRef}
+            generateSessionKey={createCodeSessionKey}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormText name="name" label={t('common.name')} rules={[{ required: true }]} />
+        </Col>
+        <Col span={12}>
+          <ProFormSelect
+            name="value_type"
+            label={t(`${P}.col.valueType`)}
+            options={[
+              { label: t(`${P}.valueType.boolean`), value: 'boolean' },
+              { label: t(`${P}.valueType.numeric`), value: 'numeric' },
+              { label: t(`${P}.valueType.text`), value: 'text' },
+            ]}
+            fieldProps={{
+              onChange: (nextType: string) => {
+                if (nextType !== 'numeric') {
+                  formRef.current?.setFieldsValue({
+                    unit: undefined,
+                    numeric_min: undefined,
+                    numeric_max: undefined,
+                  });
+                }
+              },
+            }}
+          />
+        </Col>
+      </Row>
+      <ProFormDependency name={['value_type']}>
+        {({ value_type: valueType }) => {
+          if (String(valueType || 'boolean').toLowerCase() !== 'numeric') {
+            return null;
+          }
+          return (
+            <Row gutter={16}>
+              <Col span={12}>
+                <ProFormText name="unit" label={t('common.unit')} />
+              </Col>
+              <Col span={12}>
+                <ProFormDigit name="numeric_min" label={t(`${P}.col.numericMin`)} />
+              </Col>
+              <Col span={12}>
+                <ProFormDigit name="numeric_max" label={t(`${P}.col.numericMax`)} />
+              </Col>
+            </Row>
+          );
+        }}
+      </ProFormDependency>
+      <Row gutter={16}>
+        <Col span={24}>
+          <ProFormTextArea name="method" label={t(`${P}.col.method`)} fieldProps={{ rows: 2 }} />
+        </Col>
+        <Col span={24}>
+          <ProFormTextArea
+            name="judgment_standard"
+            label={t(`${P}.col.judgmentStandard`)}
+            fieldProps={{ rows: 2 }}
+          />
+        </Col>
+        <Col span={24}>
+          <ProFormTextArea name="requirement" label={t(`${P}.col.requirement`)} />
+        </Col>
+        <Col span={24}>
+          <ProFormSwitch name="is_active" label={t('common.enabled')} />
+        </Col>
+      </Row>
+    </>
+  );
 
   const activeStatusValueEnum = useMemo(() => buildActiveStatusValueEnum(t), [t]);
 
@@ -343,7 +532,7 @@ const InspectionItemsPage: React.FC = () => {
               void handleDetail(row);
             },
             onEdit: (row) => {
-              void handleEdit(row);
+              handleEdit(row);
             },
             onDelete: (row) => {
               if (row.id != null) {
@@ -353,8 +542,36 @@ const InspectionItemsPage: React.FC = () => {
           }),
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, perms, activeStatusValueEnum, handleDetail],
+    [t, perms, activeStatusValueEnum, handleDetail, handleEdit],
   );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={inspectionItemFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderInspectionItemFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
@@ -413,110 +630,11 @@ const InspectionItemsPage: React.FC = () => {
         onClose={closeDetail}
         basicColumns={detailBasicColumns}
         extra={buildDetailDrawerEditExtra(t, Boolean(detail && perms.canUpdate), () => {
-          if (!detail) return;
+          if (!detail?.id) return;
           closeDetail();
-          void handleEdit(detail);
+          handleEdit(detail);
         })}
       />
-
-      <FormModalTemplate
-        title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setFormInitialValues(undefined);
-        }}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        initialValues={formInitialValues}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-        formRef={formRef}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <CodeField
-              key={
-                isEdit
-                  ? `inspection-item-code-edit-${current?.id ?? 'none'}`
-                  : `inspection-item-code-create-${createCodeSessionKey}`
-              }
-              pageCode="kuaizhizao-equipment-inspection-item"
-              name="code"
-              label={t('common.code')}
-              required={false}
-              autoGenerateOnCreate={!isEdit}
-              showGenerateButton={false}
-              documentId={isEdit ? current?.id : undefined}
-              formRef={formRef}
-              generateSessionKey={createCodeSessionKey}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="name" label={t('common.name')} rules={[{ required: true }]} />
-          </Col>
-          <Col span={12}>
-            <ProFormSelect
-              name="value_type"
-              label={t(`${P}.col.valueType`)}
-              options={[
-                { label: t(`${P}.valueType.boolean`), value: 'boolean' },
-                { label: t(`${P}.valueType.numeric`), value: 'numeric' },
-                { label: t(`${P}.valueType.text`), value: 'text' },
-              ]}
-              fieldProps={{
-                onChange: (nextType: string) => {
-                  if (nextType !== 'numeric') {
-                    formRef.current?.setFieldsValue({
-                      unit: undefined,
-                      numeric_min: undefined,
-                      numeric_max: undefined,
-                    });
-                  }
-                },
-              }}
-            />
-          </Col>
-        </Row>
-        <ProFormDependency name={['value_type']}>
-          {({ value_type: valueType }) => {
-            if (String(valueType || 'boolean').toLowerCase() !== 'numeric') {
-              return null;
-            }
-            return (
-              <Row gutter={16}>
-                <Col span={12}>
-                  <ProFormText name="unit" label={t('common.unit')} />
-                </Col>
-                <Col span={12}>
-                  <ProFormDigit name="numeric_min" label={t(`${P}.col.numericMin`)} />
-                </Col>
-                <Col span={12}>
-                  <ProFormDigit name="numeric_max" label={t(`${P}.col.numericMax`)} />
-                </Col>
-              </Row>
-            );
-          }}
-        </ProFormDependency>
-        <Row gutter={16}>
-          <Col span={24}>
-            <ProFormTextArea name="method" label={t(`${P}.col.method`)} fieldProps={{ rows: 2 }} />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea
-              name="judgment_standard"
-              label={t(`${P}.col.judgmentStandard`)}
-              fieldProps={{ rows: 2 }}
-            />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea name="requirement" label={t(`${P}.col.requirement`)} />
-          </Col>
-          <Col span={24}>
-            <ProFormSwitch name="is_active" label={t('common.enabled')} />
-          </Col>
-        </Row>
-      </FormModalTemplate>
     </>
   );
 };

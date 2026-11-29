@@ -9,6 +9,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRequest } from 'ahooks';
 
 import { useTranslation } from 'react-i18next';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import type { ActionType, ProColumns, ProDescriptionsItemProps, ProFormInstance } from '@ant-design/pro-components';
 
@@ -16,6 +17,7 @@ import {
 
   ProFormDatePicker,
 
+  ProForm,
   ProFormDependency,
 
   ProFormDigit,
@@ -36,6 +38,7 @@ import {
   App,
   Button,
   Card,
+  Typography,
   Col,
   Form as AntForm,
   Input,
@@ -53,6 +56,7 @@ import {
 
 import type { ColumnsType } from 'antd/es/table';
 
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import { UniTable } from '../../../../../components/uni-table';
 
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
@@ -67,15 +71,29 @@ import {
 
   DRAWER_CONFIG,
 
-  FormModalTemplate,
-
-  MODAL_CONFIG,
-
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
   MultiTabListPageTemplate,
 
   useDetailDrawerDescriptionItems,
 
 } from '../../../../../components/layout-templates';
+import { uniTabKey, navigateClosingTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  parseSupplierEvalFormRoute,
+  supplierEvalEnvCreatePath,
+  supplierEvalEnvEditPath,
+  supplierEvalListPathWithTab,
+  supplierEvalPlanCreatePath,
+  supplierEvalPlanEditPath,
+  supplierEvalRecordCreatePath,
+  supplierEvalRecordEditPath,
+  supplierEvalTemplateCreatePath,
+  supplierEvalTemplateEditPath,
+  type SupplierEvalFormKind,
+} from './supplierEvaluationPaths';
 
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 
@@ -264,6 +282,18 @@ const SupplierEvaluationsPage: React.FC = () => {
   const evalFormRef = useRef<ProFormInstance>();
   const templateFormRef = useRef<ProFormInstance>();
   const planFormRef = useRef<ProFormInstance>();
+  const envFormRef = useRef<ProFormInstance>();
+  useSubmitShortcut(() => {
+    const ref =
+      formKind === 'plan'
+        ? planFormRef
+        : formKind === 'eval'
+          ? evalFormRef
+          : formKind === 'template'
+            ? templateFormRef
+            : envFormRef;
+    void ref.current?.submit?.();
+  }, isFormPage);
   const evalRowsRef = useRef<SupplierEvaluation[]>([]);
   const envRowsRef = useRef<SupplierEvalEnvDocument[]>([]);
   const templateRowsRef = useRef<SupplierEvalTemplate[]>([]);
@@ -273,10 +303,6 @@ const SupplierEvaluationsPage: React.FC = () => {
   const [envSelectedKeys, setEnvSelectedKeys] = useState<React.Key[]>([]);
   const [templateSelectedKeys, setTemplateSelectedKeys] = useState<React.Key[]>([]);
   const [planSelectedKeys, setPlanSelectedKeys] = useState<React.Key[]>([]);
-  const [evalModalOpen, setEvalModalOpen] = useState(false);
-  const [envModalOpen, setEnvModalOpen] = useState(false);
-  const [templateModalOpen, setTemplateModalOpen] = useState(false);
-  const [planModalOpen, setPlanModalOpen] = useState(false);
   const [auditPlanGuideOpen, setAuditPlanGuideOpen] = useState(false);
   const [editingEval, setEditingEval] = useState<SupplierEvaluation | null>(null);
   const [editingEnv, setEditingEnv] = useState<SupplierEvalEnvDocument | null>(null);
@@ -434,10 +460,10 @@ const SupplierEvaluationsPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (evalModalOpen || planModalOpen) {
+    if (isFormPage && (formKind === 'eval' || formKind === 'plan')) {
       void loadActiveTemplates();
     }
-  }, [evalModalOpen, planModalOpen, loadActiveTemplates]);
+  }, [formKind, isFormPage, loadActiveTemplates]);
 
   const reloadEval = useCallback(() => {
     evalActionRef.current?.reload();
@@ -474,6 +500,15 @@ const SupplierEvaluationsPage: React.FC = () => {
     }
   }, [summaryPeriodType, summaryPeriodYear, summaryPeriodQuarter, messageApi]);
 
+
+  useEffect(() => {
+    if (isFormPage) return;
+    const tab = urlSearchParams.get('tab');
+    if (tab && ['plan', 'eval', 'env', 'template', 'summary'].includes(tab)) {
+      setActiveTabKey(tab);
+    }
+  }, [isFormPage, urlSearchParams]);
+
   useEffect(() => {
     if (activeTabKey === 'summary') {
       void loadSummary();
@@ -481,45 +516,36 @@ const SupplierEvaluationsPage: React.FC = () => {
   }, [activeTabKey, loadSummary]);
 
   const openEvalCreate = useCallback(() => {
-
-    setEditingEval(null);
-
-    setEvalModalOpen(true);
-
-  }, []);
+    navigate(supplierEvalRecordCreatePath());
+  }, [navigate]);
 
   const openEnvCreate = useCallback(() => {
-
-    setEditingEnv(null);
-
-    setEnvModalOpen(true);
-
-  }, []);
+    navigate(supplierEvalEnvCreatePath());
+  }, [navigate]);
 
   const openTemplateCreate = useCallback(() => {
-
-    setEditingTemplate(null);
-
-    setTemplateModalOpen(true);
-
-  }, []);
+    navigate(supplierEvalTemplateCreatePath());
+  }, [navigate]);
 
   const openPlanCreate = useCallback(() => {
-    setEditingPlan(null);
-    setPlanModalOpen(true);
-  }, []);
+    navigate(supplierEvalPlanCreatePath());
+  }, [navigate]);
 
-  useNewShortcut(() => {
-    if (activeTabKey === 'plan' && perms.canCreate) {
-      openPlanCreate();
-    } else if (activeTabKey === 'eval' && perms.canCreate) {
-      openEvalCreate();
-    } else if (activeTabKey === 'env' && perms.canCreate) {
-      openEnvCreate();
-    } else if (activeTabKey === 'template' && perms.canCreate) {
-      openTemplateCreate();
-    }
-  });
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (activeTabKey === 'plan' && perms.canCreate) {
+            openPlanCreate();
+          } else if (activeTabKey === 'eval' && perms.canCreate) {
+            openEvalCreate();
+          } else if (activeTabKey === 'env' && perms.canCreate) {
+            openEnvCreate();
+          } else if (activeTabKey === 'template' && perms.canCreate) {
+            openTemplateCreate();
+          }
+        },
+  );
 
   const openDetail = async (record: SupplierEvaluation) => {
 
@@ -549,47 +575,20 @@ const SupplierEvaluationsPage: React.FC = () => {
 
   };
 
-  const openEvalEdit = async (row: SupplierEvaluation) => {
-
+  const openEvalEdit = useCallback((row: SupplierEvaluation) => {
     if (!row.id) return;
+    navigate(supplierEvalRecordEditPath(row.id));
+  }, [navigate]);
 
-    try {
-
-      const full = await supplierEvaluationApi.get(row.id);
-
-      setEditingEval(full);
-
-      setEvalModalOpen(true);
-
-    } catch (e) {
-
-      messageApi.error(getApiErrorMessage(e));
-
-    }
-
-  };
-
-  const openTemplateEdit = async (row: SupplierEvalTemplate) => {
+  const openTemplateEdit = useCallback((row: SupplierEvalTemplate) => {
     if (!row.id) return;
-    try {
-      const full = await supplierEvalTemplateApi.get(row.id);
-      setEditingTemplate(full);
-      setTemplateModalOpen(true);
-    } catch (e) {
-      messageApi.error(getApiErrorMessage(e));
-    }
-  };
+    navigate(supplierEvalTemplateEditPath(row.id));
+  }, [navigate]);
 
-  const openPlanEdit = async (row: SupplierEvalPlan) => {
+  const openPlanEdit = useCallback((row: SupplierEvalPlan) => {
     if (!row.id) return;
-    try {
-      const full = await supplierEvalPlanApi.get(row.id);
-      setEditingPlan(full);
-      setPlanModalOpen(true);
-    } catch (e) {
-      messageApi.error(getApiErrorMessage(e));
-    }
-  };
+    navigate(supplierEvalPlanEditPath(row.id));
+  }, [navigate]);
 
   const handleEvalTemplateChange = async (templateId: number | undefined) => {
 
@@ -1485,8 +1484,7 @@ const SupplierEvaluationsPage: React.FC = () => {
               {...rowActionKind('update')}
               disabled={!perms.canUpdate}
               onClick={() => {
-              setEditingEnv(row);
-              setEnvModalOpen(true);
+              if (row.id) navigate(supplierEvalEnvEditPath(row.id));
               }}
               >
               {t('common.edit')}
@@ -1899,6 +1897,1153 @@ const SupplierEvaluationsPage: React.FC = () => {
     </Button>
 
   ) : undefined;
+
+
+  useEffect(() => {
+    if (!isFormPage || !formKind) {
+      formPageInitRef.current = null;
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = `create-${formKind}-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setEditingPlan(null);
+      setEditingEval(null);
+      setEditingTemplate(null);
+      setEditingEnv(null);
+      const ref =
+        formKind === 'plan'
+          ? planFormRef
+          : formKind === 'eval'
+            ? evalFormRef
+            : formKind === 'template'
+              ? templateFormRef
+              : envFormRef;
+      ref.current?.resetFields();
+      if (formKind === 'plan') {
+        ref.current?.setFieldsValue({
+          period_type: 'annual',
+          period_year: currentEvalYear(),
+          audit_mode: 'document',
+          reminder_lead_days: 7,
+          lines: [],
+        });
+      } else if (formKind === 'eval') {
+        ref.current?.setFieldsValue({
+          period_type: 'annual',
+          period_year: currentEvalYear(),
+          audit_mode: 'document',
+          needs_rectification: false,
+          lines: [],
+        });
+      } else if (formKind === 'template') {
+        ref.current?.setFieldsValue({
+          version: 'v1',
+          grade_version: 'v1',
+          grade_bands: DEFAULT_GRADE_BANDS,
+          period_type: 'annual',
+          reminder_lead_days: 7,
+          is_active: true,
+          clauses: [],
+        });
+      } else {
+        ref.current?.setFieldsValue({ doc_type: 'other' });
+      }
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${formKind}-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const ref =
+          formKind === 'plan'
+            ? planFormRef
+            : formKind === 'eval'
+              ? evalFormRef
+              : formKind === 'template'
+                ? templateFormRef
+                : envFormRef;
+        if (formKind === 'plan') {
+          const full = await supplierEvalPlanApi.get(editRouteId);
+          setEditingPlan(full);
+          ref.current?.resetFields();
+          ref.current?.setFieldsValue({
+            name: full.name,
+            period_type: full.period_type ?? 'annual',
+            period_year: full.period_year ?? currentEvalYear(),
+            period_quarter: full.period_quarter,
+            template_id: full.template_id,
+            audit_mode: full.audit_mode ?? 'document',
+            reminder_lead_days: full.reminder_lead_days ?? 7,
+            remarks: full.remarks,
+            lines: (full.lines || []).map((line, idx) => ({
+              ...line,
+              line_no: line.line_no ?? idx + 1,
+            })),
+          });
+        } else if (formKind === 'eval') {
+          const full = await supplierEvaluationApi.get(editRouteId);
+          setEditingEval(full);
+          ref.current?.resetFields();
+          ref.current?.setFieldsValue(full);
+          void handleEvalTemplateChange(full.template_id);
+        } else if (formKind === 'template') {
+          const full = await supplierEvalTemplateApi.get(editRouteId);
+          setEditingTemplate(full);
+          ref.current?.resetFields();
+          ref.current?.setFieldsValue({
+            code: full.code,
+            name: full.name,
+            version: full.version,
+            grade_version: full.grade_version,
+            grade_bands: full.grade_bands ?? DEFAULT_GRADE_BANDS,
+            period_type: full.period_type,
+            reminder_lead_days: full.reminder_lead_days ?? 7,
+            is_active: full.is_active ?? true,
+            remarks: full.remarks,
+            clauses: (full.clauses || []).map((c, idx) => ({
+              ...c,
+              line_no: c.line_no ?? idx + 1,
+            })),
+          });
+        } else {
+          const full = await supplierEvalEnvDocumentApi.get(editRouteId);
+          setEditingEnv(full);
+          ref.current?.resetFields();
+          ref.current?.setFieldsValue(full);
+        }
+      } catch (e) {
+        messageApi.error(getApiErrorMessage(e));
+        if (formKind) leaveSupplierEvalFormPage(formKind);
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    formKind,
+    handleEvalTemplateChange,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveSupplierEvalFormPage,
+    location.key,
+    messageApi,
+  ]);
+
+
+  const handlePlanFormFinish = async (values: Record<string, unknown>) => {
+    setFormSubmitting(true);
+    try {
+try {
+
+            const payload = {
+
+              ...values,
+
+              lines: (values.lines || []).map(
+
+                (line: SupplierEvalPlanLine, idx: number) => ({
+
+                  ...line,
+
+                  line_no: line.line_no ?? idx + 1,
+
+                }),
+
+              ),
+
+            };
+
+            if (editingPlan?.id) {
+
+              const updatePayload =
+
+                editingPlan.status === 'released'
+
+                  ? (({ lines: _lines, ...headerOnly }) => headerOnly)(payload)
+
+                  : payload;
+
+              await supplierEvalPlanApi.update(editingPlan.id, updatePayload);
+
+              messageApi.success(t('common.updateSuccess'));
+
+            } else {
+
+              await supplierEvalPlanApi.create(payload);
+
+              messageApi.success(t('common.createSuccess'));
+
+            }
+            reloadPlan();
+
+          } catch (e) {
+
+            messageApi.error(getApiErrorMessage(e));
+
+            throw e;
+
+          }
+      leaveSupplierEvalFormPage('plan');
+    } catch (e) {
+      messageApi.error(getApiErrorMessage(e));
+      throw e;
+    } finally {
+      setFormSubmitting(false);
+    }
+  };
+
+  const handleEvalFormFinish = async (values: Record<string, unknown>) => {
+    setFormSubmitting(true);
+    try {
+try {
+
+            if (editingEval?.id) {
+
+              await supplierEvaluationApi.update(editingEval.id, values);
+
+              messageApi.success(t('common.updateSuccess'));
+
+            } else {
+
+              await supplierEvaluationApi.create(values);
+
+              messageApi.success(t('common.createSuccess'));
+
+            }
+            reloadEval();
+
+          } catch (e) {
+
+            messageApi.error(getApiErrorMessage(e));
+
+            throw e;
+
+          }
+      leaveSupplierEvalFormPage('eval');
+    } catch (e) {
+      messageApi.error(getApiErrorMessage(e));
+      throw e;
+    } finally {
+      setFormSubmitting(false);
+    }
+  };
+
+  const handleTemplateFormFinish = async (values: Record<string, unknown>) => {
+    setFormSubmitting(true);
+    try {
+try {
+
+            const payload = {
+
+              ...values,
+
+              grade_bands: values.grade_bands ?? DEFAULT_GRADE_BANDS,
+
+              clauses: (values.clauses || []).map(
+
+                (c: SupplierEvalTemplateClause, idx: number) => ({
+
+                  ...c,
+
+                  line_no: c.line_no ?? idx + 1,
+
+                }),
+
+              ),
+
+            };
+
+            if (editingTemplate?.id) {
+
+              await supplierEvalTemplateApi.update(editingTemplate.id, payload);
+
+              messageApi.success(t('common.updateSuccess'));
+
+            } else {
+
+              await supplierEvalTemplateApi.create(payload);
+
+              messageApi.success(t('common.createSuccess'));
+
+            }
+            reloadTemplate();
+
+          } catch (e) {
+
+            messageApi.error(getApiErrorMessage(e));
+
+            throw e;
+
+          }
+      leaveSupplierEvalFormPage('template');
+    } catch (e) {
+      messageApi.error(getApiErrorMessage(e));
+      throw e;
+    } finally {
+      setFormSubmitting(false);
+    }
+  };
+
+  const handleEnvFormFinish = async (values: Record<string, unknown>) => {
+    setFormSubmitting(true);
+    try {
+try {
+
+            if (editingEnv?.id) {
+
+              await supplierEvalEnvDocumentApi.update(editingEnv.id, values);
+
+              messageApi.success(t('common.updateSuccess'));
+
+            } else {
+
+              await supplierEvalEnvDocumentApi.create(values);
+
+              messageApi.success(t('common.createSuccess'));
+
+            }
+            reloadEnv();
+
+          } catch (e) {
+
+            messageApi.error(getApiErrorMessage(e));
+
+            throw e;
+
+          }
+      leaveSupplierEvalFormPage('env');
+    } catch (e) {
+      messageApi.error(getApiErrorMessage(e));
+      throw e;
+    } finally {
+      setFormSubmitting(false);
+    }
+  };
+
+
+  const supplierEvalFormTitle = useMemo(() => {
+    if (!formKind) return '';
+    if (formKind === 'plan') {
+      return isCreatePage ? t(`${P}.createPlan`) : t(`${P}.editPlan`);
+    }
+    if (formKind === 'eval') {
+      return isCreatePage ? t(`${P}.createEval`) : t(`${P}.editEval`);
+    }
+    if (formKind === 'template') {
+      return isCreatePage ? t(`${P}.createTemplate`) : t(`${P}.editTemplate`);
+    }
+    return isCreatePage ? t(`${P}.createEnv`) : t(`${P}.editEnv`);
+  }, [formKind, isCreatePage, t]);
+
+  const supplierEvalFormPageHeader = formKind ? (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={() => leaveSupplierEvalFormPage(formKind)}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {supplierEvalFormTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={() => leaveSupplierEvalFormPage(formKind)}
+        onSaveDraft={() => {
+          const ref =
+            formKind === 'plan'
+              ? planFormRef
+              : formKind === 'eval'
+                ? evalFormRef
+                : formKind === 'template'
+                  ? templateFormRef
+                  : envFormRef;
+          void ref.current?.submit?.();
+        }}
+        onPrimarySubmit={() => {
+          const ref =
+            formKind === 'plan'
+              ? planFormRef
+              : formKind === 'eval'
+                ? evalFormRef
+                : formKind === 'template'
+                  ? templateFormRef
+                  : envFormRef;
+          void ref.current?.submit?.();
+        }}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  ) : null;
+
+
+  const planFormFields = (
+    <>
+        <Row gutter={16}>
+
+          <Col span={12}>
+
+            <ProFormText
+
+              name="name"
+
+              label={t(`${P}.colPlanName`)}
+
+              rules={[{ required: true, message: t(`${P}.planNameRequired`) }]}
+
+            />
+
+          </Col>
+
+          <Col span={12}>
+
+            <ProFormSelect
+
+              name="template_id"
+
+              label={t(`${P}.colTemplate`)}
+
+              options={activeTemplateOptions}
+
+              rules={[{ required: true, message: t(`${P}.templateRequired`) }]}
+
+              fieldProps={{
+                onChange: (templateId: number) => applyPlanTemplateReminderDefault(templateId),
+              }}
+
+            />
+
+          </Col>
+
+        </Row>
+
+        <Row gutter={16}>
+
+          <Col span={12}>
+
+            <ProFormSelect
+
+              name="period_type"
+
+              label={t(`${P}.colPeriodType`)}
+
+              options={periodOptions}
+
+              rules={[{ required: true }]}
+
+            />
+
+          </Col>
+
+          <Col span={12}>
+
+            <ProFormDigit
+
+              name="period_year"
+
+              label={t(`${P}.colPeriodYear`)}
+
+              min={2000}
+
+              max={2100}
+
+              fieldProps={{ precision: 0 }}
+
+              rules={[{ required: true }]}
+
+            />
+
+          </Col>
+
+        </Row>
+
+        <Row gutter={16}>
+
+          <Col span={12}>
+
+            <ProFormDependency name={['period_type']}>
+
+              {({ period_type }) =>
+
+                period_type === 'quarterly' ? (
+
+                  <ProFormSelect
+
+                    name="period_quarter"
+
+                    label={t(`${P}.colPeriodQuarter`)}
+
+                    options={quarterOptions}
+
+                    rules={[{ required: true, message: t(`${P}.quarterRequired`) }]}
+
+                  />
+
+                ) : null
+
+              }
+
+            </ProFormDependency>
+
+          </Col>
+
+          <Col span={12}>
+
+            <ProFormSelect
+
+              name="audit_mode"
+
+              label={t(`${P}.colAuditMode`)}
+
+              options={auditModeOptions}
+
+              rules={[{ required: true }]}
+
+            />
+
+          </Col>
+
+        </Row>
+
+        <Row gutter={16}>
+
+          <Col span={12}>
+
+            <ProFormSelect
+
+              name="reminder_lead_days"
+
+              label={t(`${P}.colReminderLeadDays`)}
+
+              options={reminderLeadDayOptions}
+
+              rules={[{ required: true }]}
+
+              tooltip={t(`${P}.reminderLeadDaysHint`)}
+
+            />
+
+          </Col>
+
+        </Row>
+
+        <UniTableDetail
+
+          name="lines"
+
+          title={t(`${P}.sectionPlanSuppliers`)}
+
+          required
+
+          requiredMessage={t(`${P}.planSuppliersRequired`)}
+
+          columns={planModalSupplierLineColumns}
+
+          initialValue={EMPTY_PLAN_LINE}
+
+          disabledAdd={editingPlan?.status === 'released' || editingPlan?.status === 'closed'}
+
+          disabledRemove={editingPlan?.status === 'released' || editingPlan?.status === 'closed'}
+
+        />
+
+        <Row gutter={16}>
+
+          <Col span={24}>
+
+            <ProFormTextArea name="remarks" label={t('common.remark')} />
+
+          </Col>
+
+        </Row>
+    </>
+  );
+
+  const evalFormFields = (
+    <>
+        <Row gutter={16}>
+
+          <Col span={12}>
+
+            <ProFormItem
+
+              name="supplier_id"
+
+              label={t(`${P}.colSupplier`)}
+
+              rules={[{ required: true, message: t(`${P}.supplierRequired`) }]}
+
+            >
+
+              <SupplierSelectDropdown hostResource={RESOURCE} style={{ width: '100%' }} />
+
+            </ProFormItem>
+
+          </Col>
+
+          <Col span={12}>
+
+            <ProFormSelect
+
+              name="template_id"
+
+              label={t(`${P}.colTemplate`)}
+
+              options={activeTemplateOptions}
+
+              fieldProps={{
+
+                style: { width: '100%' },
+
+                onSelect: (value: number) => void handleEvalTemplateChange(value),
+
+              }}
+
+              rules={[{ required: true, message: t(`${P}.templateRequired`) }]}
+
+            />
+
+          </Col>
+
+        </Row>
+
+        <Row gutter={16}>
+
+          <Col span={12}>
+
+            <ProFormSelect
+
+              name="period_type"
+
+              label={t(`${P}.colPeriodType`)}
+
+              options={periodOptions}
+
+              rules={[{ required: true }]}
+
+            />
+
+          </Col>
+
+          <Col span={12}>
+
+            <ProFormDigit
+
+              name="period_year"
+
+              label={t(`${P}.colPeriodYear`)}
+
+              min={2000}
+
+              max={2100}
+
+              fieldProps={{ precision: 0 }}
+
+              rules={[{ required: true }]}
+
+            />
+
+          </Col>
+
+        </Row>
+
+        <Row gutter={16}>
+
+          <Col span={12}>
+
+            <ProFormDependency name={['period_type']}>
+
+              {({ period_type }) =>
+
+                period_type === 'quarterly' ? (
+
+                  <ProFormSelect
+
+                    name="period_quarter"
+
+                    label={t(`${P}.colPeriodQuarter`)}
+
+                    options={quarterOptions}
+
+                    rules={[{ required: true, message: t(`${P}.quarterRequired`) }]}
+
+                  />
+
+                ) : null
+
+              }
+
+            </ProFormDependency>
+
+          </Col>
+
+          <Col span={12}>
+
+            <ProFormSelect
+
+              name="audit_mode"
+
+              label={t(`${P}.colAuditMode`)}
+
+              options={auditModeOptions}
+
+              rules={[{ required: true }]}
+
+            />
+
+          </Col>
+
+        </Row>
+
+        <Row gutter={16}>
+
+          <Col span={24}>
+
+            <ProFormSwitch name="needs_rectification" label={t(`${P}.colNeedsRectification`)} />
+
+          </Col>
+
+        </Row>
+
+        <ProFormDependency name={['needs_rectification']}>
+
+          {({ needs_rectification }) =>
+
+            needs_rectification ? (
+
+              <>
+
+                <ProFormTextArea
+
+                  name="rectification_plan"
+
+                  label={t(`${P}.colRectificationPlan`)}
+
+                />
+
+                <Row gutter={16}>
+
+                  <Col span={12}>
+
+                    <ProFormDatePicker
+
+                      name="rectification_due"
+
+                      label={t(`${P}.colRectificationDue`)}
+
+                      fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
+
+                    />
+
+                  </Col>
+
+                </Row>
+
+              </>
+
+            ) : null
+
+          }
+
+        </ProFormDependency>
+
+        <UniTableDetail
+
+          name="lines"
+
+          title={t(`${P}.sectionScoreLines`)}
+
+          required
+
+          requiredMessage={t(`${P}.scoreLinesRequired`)}
+
+          columns={evalScoreLineColumns}
+
+          disabledAdd
+
+          disabledRemove
+
+          hideOperation
+
+        />
+
+        <Row gutter={16}>
+
+          <Col span={24}>
+
+            <ProFormTextArea name="remarks" label={t('common.remark')} />
+
+          </Col>
+
+        </Row>
+    </>
+  );
+
+  const templateFormFields = (
+    <>
+        <Row gutter={16}>
+
+          <Col span={12}>
+
+            <ProFormText
+
+              name="code"
+
+              label={t(`${P}.colTemplateCode`)}
+
+              disabled={Boolean(editingTemplate)}
+
+            />
+
+          </Col>
+
+          <Col span={12}>
+
+            <ProFormText
+
+              name="name"
+
+              label={t(`${P}.colTemplateName`)}
+
+              rules={[{ required: true }]}
+
+            />
+
+          </Col>
+
+        </Row>
+
+        <Row gutter={16}>
+
+          <Col span={8}>
+
+            <ProFormText name="version" label={t(`${P}.colTemplateVersion`)} />
+
+          </Col>
+
+          <Col span={8}>
+
+            <ProFormText name="grade_version" label={t(`${P}.colGradeVersion`)} />
+
+          </Col>
+
+          <Col span={8}>
+
+            <ProFormSelect
+
+              name="period_type"
+
+              label={t(`${P}.colPeriodType`)}
+
+              options={periodOptions}
+
+              allowClear
+
+            />
+
+          </Col>
+
+        </Row>
+
+        <Row gutter={16}>
+
+          <Col span={12}>
+
+            <ProFormSelect
+
+              name="reminder_lead_days"
+
+              label={t(`${P}.colReminderLeadDays`)}
+
+              options={reminderLeadDayOptions}
+
+              rules={[{ required: true }]}
+
+              tooltip={t(`${P}.reminderLeadDaysHint`)}
+
+            />
+
+          </Col>
+
+        </Row>
+
+        <Row gutter={16}>
+
+          <Col span={12}>
+
+            <ProFormSwitch name="is_active" label={t(`${P}.colTemplateActive`)} />
+
+          </Col>
+
+          <Col span={12}>
+
+            <ProFormItem label={t(`${P}.colGradeBands`)}>
+
+              <Space wrap size={8}>
+
+                {DEFAULT_GRADE_BANDS.map((band) => (
+
+                  <MarkerTag key={band.grade} color="blue">
+
+                    {t(`${P}.gradeBandLabel`, { grade: band.grade, min: band.min })}
+
+                  </MarkerTag>
+
+                ))}
+
+              </Space>
+
+            </ProFormItem>
+
+          </Col>
+
+        </Row>
+
+        <ProFormItem name="grade_bands" hidden initialValue={DEFAULT_GRADE_BANDS}>
+
+          <Input />
+
+        </ProFormItem>
+
+        <UniTableDetail
+
+          name="clauses"
+
+          title={t(`${P}.sectionClauses`)}
+
+          required
+
+          requiredMessage={t(`${P}.clausesRequired`)}
+
+          columns={templateClauseColumns}
+
+          initialValue={EMPTY_CLAUSE}
+
+        />
+
+        <Row gutter={16}>
+
+          <Col span={24}>
+
+            <ProFormTextArea name="remarks" label={t('common.remark')} />
+
+          </Col>
+
+        </Row>
+    </>
+  );
+
+  const envFormFields = (
+    <>
+        <Row gutter={16}>
+
+          <Col span={12}>
+
+            <ProFormItem
+
+              name="supplier_id"
+
+              label={t(`${P}.colSupplier`)}
+
+              rules={[{ required: true, message: t(`${P}.supplierRequired`) }]}
+
+            >
+
+              <SupplierSelectDropdown hostResource={RESOURCE} style={{ width: '100%' }} />
+
+            </ProFormItem>
+
+          </Col>
+
+          <Col span={12}>
+
+            <ProFormSelect
+
+              name="doc_type"
+
+              label={t(`${P}.colEnvDocType`)}
+
+              options={envDocTypeOptions}
+
+              rules={[{ required: true }]}
+
+            />
+
+          </Col>
+
+        </Row>
+
+        <Row gutter={16}>
+
+          <Col span={12}>
+
+            <UniMaterialSelect
+
+              name="material_id"
+
+              label={t(`${P}.colMaterial`)}
+
+              required
+
+              placeholder={t('common.selectMaterial')}
+
+              fallbackOption={
+
+                editingEnv?.material_id
+
+                  ? {
+
+                      value: editingEnv.material_id,
+
+                      label: [editingEnv.material_code, editingEnv.material_name]
+
+                        .filter(Boolean)
+
+                        .join(' '),
+
+                    }
+
+                  : undefined
+
+              }
+
+            />
+
+          </Col>
+
+          <Col span={12}>
+
+            <ProFormText
+
+              name="material_description"
+
+              label={t(`${P}.colMaterialDescription`)}
+
+              rules={[{ required: true, message: t(`${P}.materialDescriptionRequired`) }]}
+
+            />
+
+          </Col>
+
+        </Row>
+
+        <Row gutter={16}>
+
+          <Col span={24}>
+
+            <ProFormText
+
+              name="title"
+
+              label={t(`${P}.colEnvTitle`)}
+
+              rules={[{ required: true }]}
+
+            />
+
+          </Col>
+
+        </Row>
+
+        <Row gutter={16}>
+
+          <Col span={12}>
+
+            <ProFormDatePicker
+
+              name="issued_at"
+
+              label={t(`${P}.colIssuedAt`)}
+
+              fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
+
+            />
+
+          </Col>
+
+          <Col span={12}>
+
+            <ProFormDatePicker
+
+              name="expires_at"
+
+              label={t(`${P}.colExpiresAt`)}
+
+              fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
+
+            />
+
+          </Col>
+
+        </Row>
+
+        <ProFormTextArea name="remarks" label={t('common.remark')} />
+    </>
+  );
+
+
+  if (isFormPage && formKind) {
+    const activeFormRef =
+      formKind === 'plan'
+        ? planFormRef
+        : formKind === 'eval'
+          ? evalFormRef
+          : formKind === 'template'
+            ? templateFormRef
+            : envFormRef;
+    const onFinish =
+      formKind === 'plan'
+        ? handlePlanFormFinish
+        : formKind === 'eval'
+          ? handleEvalFormFinish
+          : formKind === 'template'
+            ? handleTemplateFormFinish
+            : handleEnvFormFinish;
+    const fields =
+      formKind === 'plan'
+        ? planFormFields
+        : formKind === 'eval'
+          ? evalFormFields
+          : formKind === 'template'
+            ? templateFormFields
+            : envFormFields;
+  return (
+      <DocumentFormPageLayout header={supplierEvalFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              key={formKind === 'plan' ? (editingPlan?.id ?? 'plan-create') : formKind === 'eval' ? (editingEval?.id ?? 'eval-create') : formKind === 'template' ? (editingTemplate?.id ?? 'template-create') : (editingEnv?.id ?? 'env-create')}
+              formRef={activeFormRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={onFinish}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {fields}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
 
@@ -2504,1095 +3649,9 @@ const SupplierEvaluationsPage: React.FC = () => {
 
       />
 
-      <FormModalTemplate
 
-        key={editingPlan?.id ?? 'plan-create'}
 
-        title={editingPlan ? t(`${P}.editPlan`) : t(`${P}.createPlan`)}
 
-        open={planModalOpen}
-
-        width={MODAL_CONFIG.LARGE_WIDTH}
-
-        grid={false}
-
-        formRef={planFormRef}
-
-        modalProps={{ destroyOnHidden: true }}
-
-        initialValues={
-
-          editingPlan
-
-            ? {
-
-                name: editingPlan.name,
-
-                period_type: editingPlan.period_type ?? 'annual',
-
-                period_year: editingPlan.period_year ?? currentEvalYear(),
-
-                period_quarter: editingPlan.period_quarter,
-
-                template_id: editingPlan.template_id,
-
-                audit_mode: editingPlan.audit_mode ?? 'document',
-
-                reminder_lead_days: editingPlan.reminder_lead_days ?? 7,
-
-                remarks: editingPlan.remarks,
-
-                lines: (editingPlan.lines || []).map((line, idx) => ({
-
-                  ...line,
-
-                  line_no: line.line_no ?? idx + 1,
-
-                })),
-
-              }
-
-            : {
-
-                period_type: 'annual',
-
-                period_year: currentEvalYear(),
-
-                audit_mode: 'document',
-
-                reminder_lead_days: 7,
-
-                lines: [],
-
-              }
-
-        }
-
-        onClose={() => {
-
-          setPlanModalOpen(false);
-
-          setEditingPlan(null);
-
-        }}
-
-        onFinish={async (values) => {
-
-          try {
-
-            const payload = {
-
-              ...values,
-
-              lines: (values.lines || []).map(
-
-                (line: SupplierEvalPlanLine, idx: number) => ({
-
-                  ...line,
-
-                  line_no: line.line_no ?? idx + 1,
-
-                }),
-
-              ),
-
-            };
-
-            if (editingPlan?.id) {
-
-              const updatePayload =
-
-                editingPlan.status === 'released'
-
-                  ? (({ lines: _lines, ...headerOnly }) => headerOnly)(payload)
-
-                  : payload;
-
-              await supplierEvalPlanApi.update(editingPlan.id, updatePayload);
-
-              messageApi.success(t('common.updateSuccess'));
-
-            } else {
-
-              await supplierEvalPlanApi.create(payload);
-
-              messageApi.success(t('common.createSuccess'));
-
-            }
-
-            setPlanModalOpen(false);
-
-            setEditingPlan(null);
-
-            reloadPlan();
-
-          } catch (e) {
-
-            messageApi.error(getApiErrorMessage(e));
-
-            throw e;
-
-          }
-
-        }}
-
-      >
-
-        <Row gutter={16}>
-
-          <Col span={12}>
-
-            <ProFormText
-
-              name="name"
-
-              label={t(`${P}.colPlanName`)}
-
-              rules={[{ required: true, message: t(`${P}.planNameRequired`) }]}
-
-            />
-
-          </Col>
-
-          <Col span={12}>
-
-            <ProFormSelect
-
-              name="template_id"
-
-              label={t(`${P}.colTemplate`)}
-
-              options={activeTemplateOptions}
-
-              rules={[{ required: true, message: t(`${P}.templateRequired`) }]}
-
-              fieldProps={{
-                onChange: (templateId: number) => applyPlanTemplateReminderDefault(templateId),
-              }}
-
-            />
-
-          </Col>
-
-        </Row>
-
-        <Row gutter={16}>
-
-          <Col span={12}>
-
-            <ProFormSelect
-
-              name="period_type"
-
-              label={t(`${P}.colPeriodType`)}
-
-              options={periodOptions}
-
-              rules={[{ required: true }]}
-
-            />
-
-          </Col>
-
-          <Col span={12}>
-
-            <ProFormDigit
-
-              name="period_year"
-
-              label={t(`${P}.colPeriodYear`)}
-
-              min={2000}
-
-              max={2100}
-
-              fieldProps={{ precision: 0 }}
-
-              rules={[{ required: true }]}
-
-            />
-
-          </Col>
-
-        </Row>
-
-        <Row gutter={16}>
-
-          <Col span={12}>
-
-            <ProFormDependency name={['period_type']}>
-
-              {({ period_type }) =>
-
-                period_type === 'quarterly' ? (
-
-                  <ProFormSelect
-
-                    name="period_quarter"
-
-                    label={t(`${P}.colPeriodQuarter`)}
-
-                    options={quarterOptions}
-
-                    rules={[{ required: true, message: t(`${P}.quarterRequired`) }]}
-
-                  />
-
-                ) : null
-
-              }
-
-            </ProFormDependency>
-
-          </Col>
-
-          <Col span={12}>
-
-            <ProFormSelect
-
-              name="audit_mode"
-
-              label={t(`${P}.colAuditMode`)}
-
-              options={auditModeOptions}
-
-              rules={[{ required: true }]}
-
-            />
-
-          </Col>
-
-        </Row>
-
-        <Row gutter={16}>
-
-          <Col span={12}>
-
-            <ProFormSelect
-
-              name="reminder_lead_days"
-
-              label={t(`${P}.colReminderLeadDays`)}
-
-              options={reminderLeadDayOptions}
-
-              rules={[{ required: true }]}
-
-              tooltip={t(`${P}.reminderLeadDaysHint`)}
-
-            />
-
-          </Col>
-
-        </Row>
-
-        <UniTableDetail
-
-          name="lines"
-
-          title={t(`${P}.sectionPlanSuppliers`)}
-
-          required
-
-          requiredMessage={t(`${P}.planSuppliersRequired`)}
-
-          columns={planModalSupplierLineColumns}
-
-          initialValue={EMPTY_PLAN_LINE}
-
-          disabledAdd={editingPlan?.status === 'released' || editingPlan?.status === 'closed'}
-
-          disabledRemove={editingPlan?.status === 'released' || editingPlan?.status === 'closed'}
-
-        />
-
-        <Row gutter={16}>
-
-          <Col span={24}>
-
-            <ProFormTextArea name="remarks" label={t('common.remark')} />
-
-          </Col>
-
-        </Row>
-
-      </FormModalTemplate>
-
-      <FormModalTemplate
-
-        key={editingEval?.id ?? 'eval-create'}
-
-        title={editingEval ? t(`${P}.editEval`) : t(`${P}.createEval`)}
-
-        open={evalModalOpen}
-
-        width={MODAL_CONFIG.LARGE_WIDTH}
-
-        grid={false}
-
-        formRef={evalFormRef}
-
-        modalProps={{ destroyOnHidden: true }}
-
-        initialValues={
-
-          editingEval || {
-
-            period_type: 'annual',
-
-            period_year: currentEvalYear(),
-
-            audit_mode: 'document',
-
-            needs_rectification: false,
-
-            lines: [],
-
-          }
-
-        }
-
-        onClose={() => {
-
-          setEvalModalOpen(false);
-
-          setEditingEval(null);
-
-        }}
-
-        onFinish={async (values) => {
-
-          try {
-
-            if (editingEval?.id) {
-
-              await supplierEvaluationApi.update(editingEval.id, values);
-
-              messageApi.success(t('common.updateSuccess'));
-
-            } else {
-
-              await supplierEvaluationApi.create(values);
-
-              messageApi.success(t('common.createSuccess'));
-
-            }
-
-            setEvalModalOpen(false);
-
-            setEditingEval(null);
-
-            reloadEval();
-
-          } catch (e) {
-
-            messageApi.error(getApiErrorMessage(e));
-
-            throw e;
-
-          }
-
-        }}
-
-      >
-
-        <Row gutter={16}>
-
-          <Col span={12}>
-
-            <ProFormItem
-
-              name="supplier_id"
-
-              label={t(`${P}.colSupplier`)}
-
-              rules={[{ required: true, message: t(`${P}.supplierRequired`) }]}
-
-            >
-
-              <SupplierSelectDropdown hostResource={RESOURCE} style={{ width: '100%' }} />
-
-            </ProFormItem>
-
-          </Col>
-
-          <Col span={12}>
-
-            <ProFormSelect
-
-              name="template_id"
-
-              label={t(`${P}.colTemplate`)}
-
-              options={activeTemplateOptions}
-
-              fieldProps={{
-
-                style: { width: '100%' },
-
-                onSelect: (value: number) => void handleEvalTemplateChange(value),
-
-              }}
-
-              rules={[{ required: true, message: t(`${P}.templateRequired`) }]}
-
-            />
-
-          </Col>
-
-        </Row>
-
-        <Row gutter={16}>
-
-          <Col span={12}>
-
-            <ProFormSelect
-
-              name="period_type"
-
-              label={t(`${P}.colPeriodType`)}
-
-              options={periodOptions}
-
-              rules={[{ required: true }]}
-
-            />
-
-          </Col>
-
-          <Col span={12}>
-
-            <ProFormDigit
-
-              name="period_year"
-
-              label={t(`${P}.colPeriodYear`)}
-
-              min={2000}
-
-              max={2100}
-
-              fieldProps={{ precision: 0 }}
-
-              rules={[{ required: true }]}
-
-            />
-
-          </Col>
-
-        </Row>
-
-        <Row gutter={16}>
-
-          <Col span={12}>
-
-            <ProFormDependency name={['period_type']}>
-
-              {({ period_type }) =>
-
-                period_type === 'quarterly' ? (
-
-                  <ProFormSelect
-
-                    name="period_quarter"
-
-                    label={t(`${P}.colPeriodQuarter`)}
-
-                    options={quarterOptions}
-
-                    rules={[{ required: true, message: t(`${P}.quarterRequired`) }]}
-
-                  />
-
-                ) : null
-
-              }
-
-            </ProFormDependency>
-
-          </Col>
-
-          <Col span={12}>
-
-            <ProFormSelect
-
-              name="audit_mode"
-
-              label={t(`${P}.colAuditMode`)}
-
-              options={auditModeOptions}
-
-              rules={[{ required: true }]}
-
-            />
-
-          </Col>
-
-        </Row>
-
-        <Row gutter={16}>
-
-          <Col span={24}>
-
-            <ProFormSwitch name="needs_rectification" label={t(`${P}.colNeedsRectification`)} />
-
-          </Col>
-
-        </Row>
-
-        <ProFormDependency name={['needs_rectification']}>
-
-          {({ needs_rectification }) =>
-
-            needs_rectification ? (
-
-              <>
-
-                <ProFormTextArea
-
-                  name="rectification_plan"
-
-                  label={t(`${P}.colRectificationPlan`)}
-
-                />
-
-                <Row gutter={16}>
-
-                  <Col span={12}>
-
-                    <ProFormDatePicker
-
-                      name="rectification_due"
-
-                      label={t(`${P}.colRectificationDue`)}
-
-                      fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
-
-                    />
-
-                  </Col>
-
-                </Row>
-
-              </>
-
-            ) : null
-
-          }
-
-        </ProFormDependency>
-
-        <UniTableDetail
-
-          name="lines"
-
-          title={t(`${P}.sectionScoreLines`)}
-
-          required
-
-          requiredMessage={t(`${P}.scoreLinesRequired`)}
-
-          columns={evalScoreLineColumns}
-
-          disabledAdd
-
-          disabledRemove
-
-          hideOperation
-
-        />
-
-        <Row gutter={16}>
-
-          <Col span={24}>
-
-            <ProFormTextArea name="remarks" label={t('common.remark')} />
-
-          </Col>
-
-        </Row>
-
-      </FormModalTemplate>
-
-      <FormModalTemplate
-
-        key={editingTemplate?.id ?? 'template-create'}
-
-        title={editingTemplate ? t(`${P}.editTemplate`) : t(`${P}.createTemplate`)}
-
-        open={templateModalOpen}
-
-        width={MODAL_CONFIG.LARGE_WIDTH}
-
-        grid={false}
-
-        formRef={templateFormRef}
-
-        modalProps={{ destroyOnHidden: true }}
-
-        initialValues={
-
-          editingTemplate
-
-            ? {
-
-                code: editingTemplate.code,
-
-                name: editingTemplate.name,
-
-                version: editingTemplate.version,
-
-                grade_version: editingTemplate.grade_version,
-
-                grade_bands: editingTemplate.grade_bands ?? DEFAULT_GRADE_BANDS,
-
-                period_type: editingTemplate.period_type,
-
-                reminder_lead_days: editingTemplate.reminder_lead_days ?? 7,
-
-                is_active: editingTemplate.is_active ?? true,
-
-                remarks: editingTemplate.remarks,
-
-                clauses: (editingTemplate.clauses || []).map((c, idx) => ({
-
-                  ...c,
-
-                  line_no: c.line_no ?? idx + 1,
-
-                })),
-
-              }
-
-            : {
-
-                version: 'v1',
-
-                grade_version: 'v1',
-
-                grade_bands: DEFAULT_GRADE_BANDS,
-
-                period_type: 'annual',
-
-                reminder_lead_days: 7,
-
-                is_active: true,
-
-                clauses: [],
-
-              }
-
-        }
-
-        onClose={() => {
-
-          setTemplateModalOpen(false);
-
-          setEditingTemplate(null);
-
-        }}
-
-        onFinish={async (values) => {
-
-          try {
-
-            const payload = {
-
-              ...values,
-
-              grade_bands: values.grade_bands ?? DEFAULT_GRADE_BANDS,
-
-              clauses: (values.clauses || []).map(
-
-                (c: SupplierEvalTemplateClause, idx: number) => ({
-
-                  ...c,
-
-                  line_no: c.line_no ?? idx + 1,
-
-                }),
-
-              ),
-
-            };
-
-            if (editingTemplate?.id) {
-
-              await supplierEvalTemplateApi.update(editingTemplate.id, payload);
-
-              messageApi.success(t('common.updateSuccess'));
-
-            } else {
-
-              await supplierEvalTemplateApi.create(payload);
-
-              messageApi.success(t('common.createSuccess'));
-
-            }
-
-            setTemplateModalOpen(false);
-
-            setEditingTemplate(null);
-
-            reloadTemplate();
-
-          } catch (e) {
-
-            messageApi.error(getApiErrorMessage(e));
-
-            throw e;
-
-          }
-
-        }}
-
-      >
-
-        <Row gutter={16}>
-
-          <Col span={12}>
-
-            <ProFormText
-
-              name="code"
-
-              label={t(`${P}.colTemplateCode`)}
-
-              disabled={Boolean(editingTemplate)}
-
-            />
-
-          </Col>
-
-          <Col span={12}>
-
-            <ProFormText
-
-              name="name"
-
-              label={t(`${P}.colTemplateName`)}
-
-              rules={[{ required: true }]}
-
-            />
-
-          </Col>
-
-        </Row>
-
-        <Row gutter={16}>
-
-          <Col span={8}>
-
-            <ProFormText name="version" label={t(`${P}.colTemplateVersion`)} />
-
-          </Col>
-
-          <Col span={8}>
-
-            <ProFormText name="grade_version" label={t(`${P}.colGradeVersion`)} />
-
-          </Col>
-
-          <Col span={8}>
-
-            <ProFormSelect
-
-              name="period_type"
-
-              label={t(`${P}.colPeriodType`)}
-
-              options={periodOptions}
-
-              allowClear
-
-            />
-
-          </Col>
-
-        </Row>
-
-        <Row gutter={16}>
-
-          <Col span={12}>
-
-            <ProFormSelect
-
-              name="reminder_lead_days"
-
-              label={t(`${P}.colReminderLeadDays`)}
-
-              options={reminderLeadDayOptions}
-
-              rules={[{ required: true }]}
-
-              tooltip={t(`${P}.reminderLeadDaysHint`)}
-
-            />
-
-          </Col>
-
-        </Row>
-
-        <Row gutter={16}>
-
-          <Col span={12}>
-
-            <ProFormSwitch name="is_active" label={t(`${P}.colTemplateActive`)} />
-
-          </Col>
-
-          <Col span={12}>
-
-            <ProFormItem label={t(`${P}.colGradeBands`)}>
-
-              <Space wrap size={8}>
-
-                {DEFAULT_GRADE_BANDS.map((band) => (
-
-                  <MarkerTag key={band.grade} color="blue">
-
-                    {t(`${P}.gradeBandLabel`, { grade: band.grade, min: band.min })}
-
-                  </MarkerTag>
-
-                ))}
-
-              </Space>
-
-            </ProFormItem>
-
-          </Col>
-
-        </Row>
-
-        <ProFormItem name="grade_bands" hidden initialValue={DEFAULT_GRADE_BANDS}>
-
-          <Input />
-
-        </ProFormItem>
-
-        <UniTableDetail
-
-          name="clauses"
-
-          title={t(`${P}.sectionClauses`)}
-
-          required
-
-          requiredMessage={t(`${P}.clausesRequired`)}
-
-          columns={templateClauseColumns}
-
-          initialValue={EMPTY_CLAUSE}
-
-        />
-
-        <Row gutter={16}>
-
-          <Col span={24}>
-
-            <ProFormTextArea name="remarks" label={t('common.remark')} />
-
-          </Col>
-
-        </Row>
-
-      </FormModalTemplate>
-
-      <FormModalTemplate
-
-        title={editingEnv ? t(`${P}.editEnv`) : t(`${P}.createEnv`)}
-
-        open={envModalOpen}
-
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-
-        grid={false}
-
-        initialValues={editingEnv || { doc_type: 'other' }}
-
-        onClose={() => setEnvModalOpen(false)}
-
-        onFinish={async (values) => {
-
-          try {
-
-            if (editingEnv?.id) {
-
-              await supplierEvalEnvDocumentApi.update(editingEnv.id, values);
-
-              messageApi.success(t('common.updateSuccess'));
-
-            } else {
-
-              await supplierEvalEnvDocumentApi.create(values);
-
-              messageApi.success(t('common.createSuccess'));
-
-            }
-
-            setEnvModalOpen(false);
-
-            reloadEnv();
-
-          } catch (e) {
-
-            messageApi.error(getApiErrorMessage(e));
-
-            throw e;
-
-          }
-
-        }}
-
-      >
-
-        <Row gutter={16}>
-
-          <Col span={12}>
-
-            <ProFormItem
-
-              name="supplier_id"
-
-              label={t(`${P}.colSupplier`)}
-
-              rules={[{ required: true, message: t(`${P}.supplierRequired`) }]}
-
-            >
-
-              <SupplierSelectDropdown hostResource={RESOURCE} style={{ width: '100%' }} />
-
-            </ProFormItem>
-
-          </Col>
-
-          <Col span={12}>
-
-            <ProFormSelect
-
-              name="doc_type"
-
-              label={t(`${P}.colEnvDocType`)}
-
-              options={envDocTypeOptions}
-
-              rules={[{ required: true }]}
-
-            />
-
-          </Col>
-
-        </Row>
-
-        <Row gutter={16}>
-
-          <Col span={12}>
-
-            <UniMaterialSelect
-
-              name="material_id"
-
-              label={t(`${P}.colMaterial`)}
-
-              required
-
-              placeholder={t('common.selectMaterial')}
-
-              fallbackOption={
-
-                editingEnv?.material_id
-
-                  ? {
-
-                      value: editingEnv.material_id,
-
-                      label: [editingEnv.material_code, editingEnv.material_name]
-
-                        .filter(Boolean)
-
-                        .join(' '),
-
-                    }
-
-                  : undefined
-
-              }
-
-            />
-
-          </Col>
-
-          <Col span={12}>
-
-            <ProFormText
-
-              name="material_description"
-
-              label={t(`${P}.colMaterialDescription`)}
-
-              rules={[{ required: true, message: t(`${P}.materialDescriptionRequired`) }]}
-
-            />
-
-          </Col>
-
-        </Row>
-
-        <Row gutter={16}>
-
-          <Col span={24}>
-
-            <ProFormText
-
-              name="title"
-
-              label={t(`${P}.colEnvTitle`)}
-
-              rules={[{ required: true }]}
-
-            />
-
-          </Col>
-
-        </Row>
-
-        <Row gutter={16}>
-
-          <Col span={12}>
-
-            <ProFormDatePicker
-
-              name="issued_at"
-
-              label={t(`${P}.colIssuedAt`)}
-
-              fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
-
-            />
-
-          </Col>
-
-          <Col span={12}>
-
-            <ProFormDatePicker
-
-              name="expires_at"
-
-              label={t(`${P}.colExpiresAt`)}
-
-              fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
-
-            />
-
-          </Col>
-
-        </Row>
-
-        <ProFormTextArea name="remarks" label={t('common.remark')} />
-
-      </FormModalTemplate>
 
       <DetailDrawerTemplate
 

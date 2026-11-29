@@ -537,6 +537,13 @@
   flex-wrap: nowrap !important;
 }
 
+.uni-table-container .ant-pro-table-list-toolbar-right .uni-search-toolbar-right-host {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  max-width: min(360px, 42vw);
+}
+
 .uni-table-container .uni-table-data-actions.ant-space {
   flex-wrap: nowrap !important;
 }
@@ -928,4 +935,22 @@
   border: none !important;
   height: 0 !important;
   line-height: 0 !important;
+}
+
+/* use-antd-resizable-header：表头拖宽线配色 */
+.uni-table-container {
+  --resizable-line-background: var(--ant-color-primary, #1677ff);
+}
+
+.uni-table-column-width-resize-help.ant-btn {
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--ant-color-text-tertiary);
+
+  &:hover {
+    color: var(--ant-color-text-secondary);
+    background: transparent !important;
+  }
 }

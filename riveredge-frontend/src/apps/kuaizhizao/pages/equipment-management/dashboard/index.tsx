@@ -9,7 +9,6 @@ import {
   Segmented,
   Space,
   Switch,
-  Table,
   Typography,
   theme,
   message,
@@ -38,6 +37,7 @@ import {
   ModuleActionPanel,
   ModuleActionMasonry,
   ModuleTodoList,
+  ModuleQueueList,
   ModuleChartPanel,
   ModuleChartMount,
   ModuleFeedList,
@@ -46,7 +46,7 @@ import {
   resolveMasonryEmptyFallback,
   MASONRY_CHART_WEIGHT,
 } from '../../../components/module-center';
-import type { ModuleKpiDef, ModuleShortcutDef } from '../../../components/module-center';
+import type { ModuleKpiDef, ModuleQueueRowMapper, ModuleShortcutDef } from '../../../components/module-center';
 import type { ModuleFeedItem } from '../../../components/module-center';
 import { StatusTag, MarkerTag } from '../../../../../constants/statusBadges';
 import {
@@ -413,100 +413,72 @@ const EquipmentDashboard: React.FC = () => {
 
   const tickerDurationSec = Math.max(36, tickerItems.length * 5);
 
-  const faultColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.equipmentDashboard.colFaultNo'),
-        dataIndex: 'fault_no',
-        render: (text: string, record: { uuid?: string }) => (
-          <a onClick={() => navigate(buildEquipmentFaultDetailPath(record.uuid))}>{text}</a>
+  const faultQueueMapper = useMemo<
+    ModuleQueueRowMapper<{ id?: number; uuid?: string; fault_no?: string; equipment_name?: string; status?: string }>
+  >(
+    () => ({
+      id: (row) => String(row.id ?? row.uuid ?? row.fault_no ?? ''),
+      title: (row) => row.fault_no ?? '-',
+      subtitle: (row) => row.equipment_name || '-',
+      meta: (row) => <StatusTag color="error">{row.status ?? '-'}</StatusTag>,
+      onClick: (row) => navigate(buildEquipmentFaultDetailPath(row.uuid)),
+    }),
+    [navigate],
+  );
+
+  const maintenanceQueueMapper = useMemo<ModuleQueueRowMapper<Record<string, unknown>>>(
+    () => ({
+      id: (row, index) => String(row.id ?? row.uuid ?? index),
+      title: (row) => String(row.plan_name || row.name || '—'),
+      meta: (row) => {
+        const raw = row.planned_start_date || row.next_execution_date;
+        const label =
+          raw == null
+            ? '—'
+            : String(raw).includes('T')
+              ? String(raw).slice(0, 10)
+              : String(raw).slice(0, 10);
+        return (
+          <Text type="secondary" style={{ fontSize: 10 }}>
+            {label}
+          </Text>
+        );
+      },
+      onClick: () => navigate('/apps/kuaizhizao/equipment-management/maintenance-plans'),
+    }),
+    [navigate],
+  );
+
+  const spotCheckQueueMapper = useMemo<
+    ModuleQueueRowMapper<{ id?: number; uuid?: string; document_no?: string; check_code?: string; equipment_name?: string }>
+  >(
+    () => ({
+      id: (row) => String(row.id ?? row.uuid ?? row.document_no ?? row.check_code ?? ''),
+      title: (row) => row.document_no || row.check_code || String(row.id ?? '-'),
+      subtitle: (row) => row.equipment_name || '-',
+      onClick: () => navigate('/apps/kuaizhizao/equipment-management/spot-checks'),
+    }),
+    [navigate],
+  );
+
+  const spareAlertQueueMapper = useMemo<ModuleQueueRowMapper<Record<string, unknown>>>(
+    () => ({
+      id: (row, index) =>
+        String(
+          row.id ??
+            row.spare_part_id ??
+            `${row.part_name ?? row.spare_part_name ?? row.material_name ?? 'spare'}-${row.current_stock ?? row.current_quantity ?? index}`,
         ),
-      },
-      {
-        title: t('app.kuaizhizao.equipmentDashboard.colEquipment'),
-        dataIndex: 'equipment_name',
-        ellipsis: true,
-      },
-      {
-        title: t('common.status'),
-        dataIndex: 'status',
-        width: 80,
-        render: (status: string) => <StatusTag color="error">{status}</StatusTag>,
-      },
-    ],
-    [navigate, t],
-  );
-
-  const maintenanceColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.equipmentDashboard.colMaintenanceName'),
-        dataIndex: 'plan_name',
-        ellipsis: true,
-        render: (text: string, record: Record<string, unknown>) =>
-          String(text || record.name || '—'),
-      },
-      {
-        title: t('app.kuaizhizao.equipmentDashboard.colNextPlanDate'),
-        dataIndex: 'planned_start_date',
-        width: 110,
-        render: (value: string, record: Record<string, unknown>) => {
-          const raw = value || record.next_execution_date;
-          const label =
-            raw == null
-              ? '—'
-              : String(raw).includes('T')
-                ? String(raw).slice(0, 10)
-                : String(raw).slice(0, 10);
-          return (
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              {label}
-            </Text>
-          );
-        },
-      },
-    ],
-    [t],
-  );
-
-  const spotCheckColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.equipmentDashboard.colSpotCheckCode'),
-        dataIndex: 'document_no',
-        render: (text: string, record: { id?: number; check_code?: string }) => (
-          <a onClick={() => navigate('/apps/kuaizhizao/equipment-management/spot-checks')}>
-            {text || record.check_code || record.id}
-          </a>
-        ),
-      },
-      {
-        title: t('app.kuaizhizao.equipmentDashboard.colEquipment'),
-        dataIndex: 'equipment_name',
-        ellipsis: true,
-      },
-    ],
-    [navigate, t],
-  );
-
-  const spareAlertColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.equipmentDashboard.colSparePart'),
-        dataIndex: 'part_name',
-        ellipsis: true,
-        render: (text: string, record: Record<string, unknown>) =>
-          String(text || record.spare_part_name || record.name || record.material_name || '—'),
-      },
-      {
-        title: t('app.kuaizhizao.equipmentDashboard.colStockQty'),
-        dataIndex: 'current_stock',
-        width: 72,
-        render: (_: unknown, record: Record<string, unknown>) =>
-          String(record.current_stock ?? record.current_quantity ?? record.quantity ?? '—'),
-      },
-    ],
-    [t],
+      title: (row) =>
+        String(row.part_name || row.spare_part_name || row.name || row.material_name || '—'),
+      meta: (row) => (
+        <Text type="secondary" style={{ fontSize: 10 }}>
+          {String(row.current_stock ?? row.current_quantity ?? row.quantity ?? '—')}
+        </Text>
+      ),
+      onClick: () => navigate('/apps/kuaizhizao/equipment-management/spare-parts'),
+    }),
+    [navigate],
   );
 
   const pendingFaults = recentFaults
@@ -728,10 +700,7 @@ const EquipmentDashboard: React.FC = () => {
                 ) : null
               }
             >
-              <ModuleTodoList
-                items={todayTasks}
-                emptyText={t('app.kuaizhizao.equipmentDashboard.noTodayTasks')}
-              />
+              <ModuleTodoList items={todayTasks} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(todosLoading, todos.length > 0, masonryEmptyFallback) ? (
@@ -741,7 +710,7 @@ const EquipmentDashboard: React.FC = () => {
               loading={todosLoading}
               masonryWeight={masonryWeightFromRows(Math.min(todos.length, TODO_DISPLAY_ROWS))}
             >
-              <ModuleTodoList items={todos} emptyText={t('app.kuaizhizao.equipmentDashboard.noTodos')} />
+              <ModuleTodoList items={todos} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(boardLoading, hasAlerts, masonryEmptyFallback) ? (
@@ -751,10 +720,7 @@ const EquipmentDashboard: React.FC = () => {
               loading={boardLoading}
               masonryWeight={masonryWeightFromRows(Math.min(alertFeedItems.length, 8))}
             >
-              <ModuleFeedList
-                items={alertFeedItems}
-                emptyText={t('app.kuaizhizao.equipmentDashboard.noAlerts')}
-              />
+              <ModuleFeedList items={alertFeedItems} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(faultsLoading, pendingFaults.length > 0, masonryEmptyFallback) ? (
@@ -769,14 +735,7 @@ const EquipmentDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                tableLayout="fixed"
-                size="small"
-                dataSource={pendingFaults}
-                pagination={false}
-                rowKey={(r) => String(r.id ?? r.uuid)}
-                columns={faultColumns}
-              />
+              <ModuleQueueList rows={pendingFaults} mapper={faultQueueMapper} emptyText={t('common.noData')} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(spotChecksLoading, spotCheckRows.length > 0, masonryEmptyFallback) ? (
@@ -791,14 +750,7 @@ const EquipmentDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                tableLayout="fixed"
-                size="small"
-                dataSource={spotCheckRows}
-                pagination={false}
-                rowKey={(r) => String(r.id ?? r.uuid)}
-                columns={spotCheckColumns}
-              />
+              <ModuleQueueList rows={spotCheckRows} mapper={spotCheckQueueMapper} emptyText={t('common.noData')} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(maintenanceLoading, maintenanceRows.length > 0, masonryEmptyFallback) ? (
@@ -813,14 +765,7 @@ const EquipmentDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                tableLayout="fixed"
-                size="small"
-                dataSource={maintenanceRows}
-                pagination={false}
-                rowKey={(r) => String(r.id ?? r.uuid)}
-                columns={maintenanceColumns}
-              />
+              <ModuleQueueList rows={maintenanceRows} mapper={maintenanceQueueMapper} emptyText={t('common.noData')} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(spareAlertsLoading, spareAlertRows.length > 0, masonryEmptyFallback) ? (
@@ -835,20 +780,7 @@ const EquipmentDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                tableLayout="fixed"
-                size="small"
-                dataSource={spareAlertRows}
-                pagination={false}
-                rowKey={(r) =>
-                  String(
-                    r.id ??
-                      r.spare_part_id ??
-                      `${r.part_name ?? r.spare_part_name ?? r.material_name ?? 'spare'}-${r.current_stock ?? r.current_quantity ?? ''}`,
-                  )
-                }
-                columns={spareAlertColumns}
-              />
+              <ModuleQueueList rows={spareAlertRows} mapper={spareAlertQueueMapper} emptyText={t('common.noData')} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(trendLoading, hasTrendData, masonryEmptyFallback) ? (

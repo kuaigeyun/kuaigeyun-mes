@@ -3,6 +3,7 @@ import { Empty, Typography, theme } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { MarkerTag } from '../../../../constants/statusBadges';
 import { formatDateTime } from '../../../../utils/format';
+import { useModuleCenterEmptyText } from './moduleCenterEmptyText';
 
 const { Text } = Typography;
 
@@ -31,14 +32,16 @@ export function ModuleBroadcastList({
   onItemClick,
 }: {
   items: ModuleBroadcastItem[];
-  emptyText: string;
+  /** 默认统一为 common.noData（暂无数据） */
+  emptyText?: string;
   onItemClick?: (item: ModuleBroadcastItem) => void;
 }) {
   const { t } = useTranslation();
   const { token } = theme.useToken();
+  const emptyDescription = useModuleCenterEmptyText(emptyText);
 
   if (!items.length) {
-    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />;
+    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyDescription} />;
   }
 
   return (

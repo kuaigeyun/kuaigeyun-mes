@@ -4,14 +4,15 @@ import { useTranslation } from 'react-i18next';
 import {
   ActionType,
   ProColumns,
+  ProForm,
   ProFormDatePicker,
   ProFormDigit,
   ProFormText,
   ProFormTextArea,
   ProFormSwitch,
 } from '@ant-design/pro-components';
-import { App, Button, Col, Row } from 'antd';
-import { QrcodeOutlined } from '@ant-design/icons';
+import { App, Button, Col, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined, QrcodeOutlined } from '@ant-design/icons';
 import { importInChunksViaPerItemCreate } from '../../../../../utils/chunkedBulkImport';
 import {
   buildFactoryImportTemplate,
@@ -24,7 +25,14 @@ import {
 import { useImportDictionaryOptions } from '../../../../../hooks/useImportDictionaryOptions';
 import { UniTable } from '../../../../../components/uni-table';
 import CodeField from '../../../../../components/code-field';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import { equipmentApi } from '../../../services/equipment';
@@ -59,7 +67,12 @@ import {
   buildLedgerCodeUuidMap,
   upsertLedgerImportItem,
 } from '../../../utils/ledgerImportUpsert';
-import { buildMeasuringInstrumentDetailPath } from './measuringInstrumentPaths';
+import {
+  buildMeasuringInstrumentDetailPath,
+  KUAIZHIZAO_MEASURING_INSTRUMENT_LIST_PATH,
+  measuringInstrumentCreatePath,
+  measuringInstrumentEditPath,
+} from './measuringInstrumentPaths';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 
 interface MeasuringInstrument {
@@ -88,15 +101,24 @@ const MeasuringInstrumentsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/measuring-instruments\/([^/]+)\/edit$/);
+  const editRouteUuid = editRouteMatch ? decodeURIComponent(editRouteMatch[1]) : null;
+  const isEditPage = Boolean(editRouteUuid?.trim());
+  const isCreatePage = location.pathname.endsWith('/measuring-instruments/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveMeasuringInstrumentFormPage = useLeaveFormTab(KUAIZHIZAO_MEASURING_INSTRUMENT_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [editInstrumentId, setEditInstrumentId] = useState<number | undefined>();
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions('kuaizhizao:equipment-management-equipment');
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const actionRef = useRef<ActionType>(null);
   const formRef = useRef<any>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
-  const [current, setCurrent] = useState<MeasuringInstrument | null>(null);
-  const [formInitialValues, setFormInitialValues] = useState<Record<string, unknown> | undefined>();
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
   const createButtonLabel = useMemo(
@@ -171,57 +193,99 @@ const MeasuringInstrumentsPage: React.FC = () => {
   );
 
   const handleCreate = useCallback(() => {
-    setIsEdit(false);
-    setCurrent(null);
-    setFormInitialValues({
-      status: '正常',
-      is_active: true,
-      last_calibration_date: null,
-    });
-    setModalVisible(true);
-  }, []);
+    navigate(measuringInstrumentCreatePath());
+  }, [navigate]);
 
-  useNewShortcut(handleCreate);
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
 
-  const handleEdit = useCallback(async (record: MeasuringInstrument) => {
-    if (!record.uuid) return;
-    try {
-      const detail = await equipmentApi.get(record.uuid);
-      setIsEdit(true);
-      setCurrent(detail);
-      setFormInitialValues({
-        code: detail.code,
-        name: detail.name,
-        model: detail.model,
-        brand: detail.brand,
-        category: detail.category,
-        measuring_precision: detail.measuring_precision,
-        measurement_range: detail.measurement_range,
-        workshop_id: detail.workshop_id,
-        workshop_name: detail.workshop_name,
-        work_center_id: detail.work_center_id,
-        work_center_code: detail.work_center_code,
-        work_center_name: detail.work_center_name,
-        calibration_period: detail.calibration_period,
-        last_calibration_date: detail.last_calibration_date ? dayjs(detail.last_calibration_date) : null,
-        status: detail.status,
-        is_active: detail.is_active,
-        description: detail.description,
-        qr_bind_code: detail.qr_bind_code ?? undefined,
-        certificate_attachments: mapAttachmentsToUploadList(detail.attachments),
-      });
-      setModalVisible(true);
-    } catch {
-      messageApi.error(t(`${P}.loadFailed`));
-    }
-  }, [messageApi, t]);
+  const handleEdit = useCallback(
+    (record: MeasuringInstrument) => {
+      if (!record.uuid) return;
+      navigate(measuringInstrumentEditPath(record.uuid));
+    },
+    [navigate],
+  );
 
   useEffect(() => {
+    if (isFormPage) return;
     const openEditUuid = (location.state as { openEditUuid?: string } | null)?.openEditUuid;
     if (!openEditUuid) return;
-    navigate(location.pathname, { replace: true, state: null });
-    void handleEdit({ uuid: openEditUuid });
-  }, [handleEdit, location.pathname, location.state, navigate]);
+    navigate(measuringInstrumentEditPath(openEditUuid), { replace: true, state: null });
+  }, [isFormPage, location.state, navigate]);
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      setEditInstrumentId(undefined);
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({
+        status: '正常',
+        is_active: true,
+        last_calibration_date: null,
+      });
+      setFormPageLoading(false);
+      return;
+    }
+    if (!isEditPage || !editRouteUuid) return;
+    const initKey = `edit-${editRouteUuid}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const detail = await equipmentApi.get(editRouteUuid);
+        setEditInstrumentId(detail.id);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          code: detail.code,
+          name: detail.name,
+          model: detail.model,
+          brand: detail.brand,
+          category: detail.category,
+          measuring_precision: detail.measuring_precision,
+          measurement_range: detail.measurement_range,
+          workshop_id: detail.workshop_id,
+          workshop_name: detail.workshop_name,
+          work_center_id: detail.work_center_id,
+          work_center_code: detail.work_center_code,
+          work_center_name: detail.work_center_name,
+          calibration_period: detail.calibration_period,
+          last_calibration_date: detail.last_calibration_date ? dayjs(detail.last_calibration_date) : null,
+          status: detail.status,
+          is_active: detail.is_active,
+          description: detail.description,
+          qr_bind_code: detail.qr_bind_code ?? undefined,
+          certificate_attachments: mapAttachmentsToUploadList(detail.attachments),
+        });
+      } catch {
+        messageApi.error(t(`${P}.loadFailed`));
+        leaveMeasuringInstrumentFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteUuid,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveMeasuringInstrumentFormPage,
+    location.key,
+    messageApi,
+    t,
+  ]);
 
   const handleDetail = useCallback(
     (record: MeasuringInstrument) => {
@@ -234,9 +298,11 @@ const MeasuringInstrumentsPage: React.FC = () => {
   const handleBatchEdit = useCallback(
     (keys: React.Key[]) => {
       if (keys.length !== 1) return;
-      void handleEdit({ uuid: String(keys[0]) });
+      const uuid = String(keys[0]);
+      if (!uuid) return;
+      navigate(measuringInstrumentEditPath(uuid));
     },
-    [handleEdit],
+    [navigate],
   );
 
   const handleDelete = async (keys: React.Key[]) => {
@@ -272,6 +338,7 @@ const MeasuringInstrumentsPage: React.FC = () => {
   }, [messageApi, openPrint, selectedRowKeys, t]);
 
   const handleSubmit = async (values: Record<string, any>) => {
+    setFormSubmitting(true);
     const {
       certificate_attachments: certAttachments,
       qr_bind_code: qrBindRaw,
@@ -294,11 +361,11 @@ const MeasuringInstrumentsPage: React.FC = () => {
       attachments: normalizeDocumentAttachments(certAttachments),
     };
     try {
-      if (isEdit && current?.uuid) {
-        await equipmentApi.update(current.uuid, payload);
+      if (isEditPage && editRouteUuid) {
+        await equipmentApi.update(editRouteUuid, payload);
         messageApi.success(t(`${P}.updateSuccess`));
-        setModalVisible(false);
         actionRef.current?.reload();
+        leaveMeasuringInstrumentFormPage();
       } else {
         const created = await equipmentApi.create(payload);
         const calDate = lastCalibrationDate;
@@ -311,12 +378,13 @@ const MeasuringInstrumentsPage: React.FC = () => {
           });
         }
         messageApi.success(t(`${P}.createSuccess`));
-        setModalVisible(false);
         actionRef.current?.reload();
+        leaveMeasuringInstrumentFormPage();
       }
     } catch (error: any) {
       messageApi.error(error?.message || t('common.saveFailed'));
-      throw error;
+    } finally {
+      setFormSubmitting(false);
     }
   };
 
@@ -501,7 +569,7 @@ const MeasuringInstrumentsPage: React.FC = () => {
                 canDelete: perms.canDelete,
                 onDetail: handleDetail,
                 onEdit: (row) => {
-                  void handleEdit(row);
+                  handleEdit(row);
                 },
                 onDelete: (row) => {
                   if (row.uuid) void handleDelete([row.uuid]);
@@ -523,6 +591,163 @@ const MeasuringInstrumentsPage: React.FC = () => {
       ) : null,
     [handleBatchPrintEquipmentCards, perms.canPrint, t],
   );
+
+  const measuringInstrumentFormPageTitle = isCreatePage ? t(`${P}.create`) : t(`${P}.edit`);
+
+  const measuringInstrumentFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveMeasuringInstrumentFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {measuringInstrumentFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveMeasuringInstrumentFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderMeasuringInstrumentFormFields = () => (
+    <Row gutter={16}>
+      <Col span={12}>
+        <CodeField
+          pageCode="kuaizhizao-equipment-management-measuring-instruments"
+          name="code"
+          label={t(`${P}.fieldCode`)}
+          autoGenerateOnCreate={isCreatePage}
+          showGenerateButton={false}
+          documentId={isEditPage ? editInstrumentId : undefined}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormText
+          name="name"
+          label={t(`${P}.fieldName`)}
+          rules={[{ required: true, message: t(`${P}.ruleNameRequired`) }]}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="model" label={t(`${P}.fieldModel`)} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="brand" label={t(`${P}.fieldBrand`)} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="category" label={t(`${P}.fieldCategory`)} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="measuring_precision" label={t(`${P}.fieldMeasuringPrecision`)} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="measurement_range" label={t(`${P}.fieldMeasurementRange`)} />
+      </Col>
+      <Col span={12}>
+        <ProFormDigit
+          name="calibration_period"
+          label={t(`${P}.fieldCalibrationPeriod`)}
+          min={1}
+          fieldProps={{ precision: 0 }}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDatePicker
+          name="last_calibration_date"
+          label={t(`${P}.fieldLastCalibrationDate`)}
+          formItemProps={formDateFormItemProps}
+          fieldProps={{ style: { width: '100%' } }}
+        />
+      </Col>
+      <EquipmentFactoryBindingFields formRef={formRef} embedInParentRow />
+      <Col span={12}>
+        <DictionarySelect
+          dictionaryCode="EQUIPMENT_STATUS"
+          name="status"
+          label={t(`${P}.fieldStatus`)}
+          required
+          rules={[{ required: true, message: t(`${P}.ruleStatusRequired`) }]}
+          formRef={formRef}
+        />
+      </Col>
+      <Col span={24}>
+        <ProFormText
+          name="qr_bind_code"
+          label={t('app.kuaizhizao.equipment.fieldQrBindCode')}
+          placeholder={t('app.kuaizhizao.equipment.phQrBindCode')}
+          extra={t('app.kuaizhizao.equipment.fieldQrBindCodeHint')}
+          fieldProps={{
+            addonAfter: (
+              <Button
+                type="link"
+                size="small"
+                onClick={() => {
+                  const code = formRef.current?.getFieldValue?.('code');
+                  if (code) {
+                    formRef.current?.setFieldsValue?.({ qr_bind_code: String(code) });
+                  }
+                }}
+              >
+                {t('app.kuaizhizao.equipment.fillQrBindFromCode')}
+              </Button>
+            ),
+          }}
+        />
+      </Col>
+      <Col span={24}>
+        <DocumentAttachmentsField
+          name="certificate_attachments"
+          label={t(`${P}.fieldCertificate`)}
+          category="equipment_calibration_attachments"
+          max={5}
+        />
+      </Col>
+      <Col span={24}>
+        <ProFormTextArea name="description" label={t('common.remark')} />
+      </Col>
+      <Col span={12}>
+        <ProFormSwitch name="is_active" label={t('common.enabled')} />
+      </Col>
+    </Row>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={measuringInstrumentFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderMeasuringInstrumentFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
@@ -714,118 +939,6 @@ const MeasuringInstrumentsPage: React.FC = () => {
           }}
         />
       </ListPageTemplate>
-
-      <FormModalTemplate
-        title={isEdit ? t(`${P}.edit`) : t(`${P}.create`)}
-        open={modalVisible}
-        onClose={() => setModalVisible(false)}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        formRef={formRef}
-        initialValues={formInitialValues}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <CodeField
-              pageCode="kuaizhizao-equipment-management-measuring-instruments"
-              name="code"
-              label={t(`${P}.fieldCode`)}
-              autoGenerateOnCreate={!isEdit}
-              showGenerateButton={false}
-              documentId={isEdit ? current?.id : undefined}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormText
-              name="name"
-              label={t(`${P}.fieldName`)}
-              rules={[{ required: true, message: t(`${P}.ruleNameRequired`) }]}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="model" label={t(`${P}.fieldModel`)} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="brand" label={t(`${P}.fieldBrand`)} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="category" label={t(`${P}.fieldCategory`)} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="measuring_precision" label={t(`${P}.fieldMeasuringPrecision`)} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="measurement_range" label={t(`${P}.fieldMeasurementRange`)} />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit
-              name="calibration_period"
-              label={t(`${P}.fieldCalibrationPeriod`)}
-              min={1}
-              fieldProps={{ precision: 0 }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="last_calibration_date"
-              label={t(`${P}.fieldLastCalibrationDate`)}
-              formItemProps={formDateFormItemProps}
-              fieldProps={{ style: { width: '100%' } }}
-            />
-          </Col>
-          <EquipmentFactoryBindingFields formRef={formRef} embedInParentRow />
-          <Col span={12}>
-            <DictionarySelect
-              dictionaryCode="EQUIPMENT_STATUS"
-              name="status"
-              label={t(`${P}.fieldStatus`)}
-              required
-              rules={[{ required: true, message: t(`${P}.ruleStatusRequired`) }]}
-              formRef={formRef}
-            />
-          </Col>
-          <Col span={24}>
-            <ProFormText
-              name="qr_bind_code"
-              label={t('app.kuaizhizao.equipment.fieldQrBindCode')}
-              placeholder={t('app.kuaizhizao.equipment.phQrBindCode')}
-              extra={t('app.kuaizhizao.equipment.fieldQrBindCodeHint')}
-              fieldProps={{
-                addonAfter: (
-                  <Button
-                    type="link"
-                    size="small"
-                    onClick={() => {
-                      const code = formRef.current?.getFieldValue?.('code');
-                      if (code) {
-                        formRef.current?.setFieldsValue?.({ qr_bind_code: String(code) });
-                      }
-                    }}
-                  >
-                    {t('app.kuaizhizao.equipment.fillQrBindFromCode')}
-                  </Button>
-                ),
-              }}
-            />
-          </Col>
-          <Col span={24}>
-            <DocumentAttachmentsField
-              name="certificate_attachments"
-              label={t(`${P}.fieldCertificate`)}
-              category="equipment_calibration_attachments"
-              max={5}
-            />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea name="description" label={t('common.remark')} />
-          </Col>
-          <Col span={12}>
-            <ProFormSwitch name="is_active" label={t('common.enabled')} />
-          </Col>
-        </Row>
-      </FormModalTemplate>
 
       {PrintModal}
     </>

@@ -9,13 +9,15 @@ import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormDigit,
   ProFormInstance,
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Button, Col, Form, Row, Space } from 'antd';
-import { EyeOutlined, RollbackOutlined } from '@ant-design/icons';
+import { App, Button, Col, Form, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined, EyeOutlined, RollbackOutlined } from '@ant-design/icons';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { UniTable } from '../../../../../components/uni-table';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
@@ -36,7 +38,22 @@ import {
   buildQualityInspectionDetailPeopleColumns,
   buildQualityInspectionDetailQuantityStatusColumns,
 } from '../components/qualityDetailColumns';
-import { FormModalTemplate, ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+  MODAL_CONFIG,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  QUALITY_PATROL_LIST_PATH,
+  qualityPatrolConductPath,
+  qualityPatrolCreatePath,
+} from './qualityPatrolPaths';
+import { formatApiErrorDetail } from '../../../../../services/api';
+import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { MODAL_NESTED_ABOVE_PARENT_OFFSET } from '../../../../../components/layout-templates/constants';
 import { qualityApi } from '../../../services/quality-execution';
 import { inspectionPlanApi, unwrapInspectionPlanList } from '../../../services/production';
@@ -52,6 +69,7 @@ import {
   getInspectionTemplateSource,
   hasInspectionPlanSteps,
   pickInspectionConductExtras,
+  resolveInspectionConductStatuses,
 } from '../components/inspectionTemplateUtils';
 import { renderQualityInspectionPlanSummary } from '../components/QualityInspectionDetailSupplement';
 import {
@@ -98,6 +116,18 @@ function pickOptionMeta(option: DropdownOption | DropdownOption[] | undefined): 
 
 const QualityPatrolPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isCreatePage = location.pathname.endsWith('/quality-patrol/new');
+  const conductRouteMatch = location.pathname.match(/\/quality-patrol\/(\d+)\/conduct$/);
+  const conductRouteId = conductRouteMatch ? Number(conductRouteMatch[1]) : null;
+  const isConductPage =
+    conductRouteId != null && Number.isFinite(conductRouteId) && conductRouteId > 0;
+  const isFormPage = isCreatePage || isConductPage;
+  const leaveQualityPatrolFormPage = useLeaveFormTab(QUALITY_PATROL_LIST_PATH);
+  const conductFormInitRef = useRef<string | null>(null);
+  const [conductFormLoading, setConductFormLoading] = useState(false);
+  const conductFormRef = useRef<ProFormInstance>();
   const { message } = App.useApp();
   const actionRef = useRef<ActionType>();
   const tableRowsRef = useRef<QualityPatrolRow[]>([]);
@@ -106,11 +136,16 @@ const QualityPatrolPage: React.FC = () => {
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailRow, setDetailRow] = useState<QualityPatrolRow | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
   const [createSubmitting, setCreateSubmitting] = useState(false);
-  const [conductOpen, setConductOpen] = useState(false);
   const [conductRow, setConductRow] = useState<QualityPatrolRow | null>(null);
   const [conductSubmitting, setConductSubmitting] = useState(false);
+  useSubmitShortcut(() => {
+    if (isCreatePage) {
+      void createFormRef.current?.submit?.();
+    } else if (isConductPage) {
+      void conductFormRef.current?.submit?.();
+    }
+  }, isFormPage);
   const [patrolPlanOptions, setPatrolPlanOptions] = useState<DropdownOption[]>([]);
   const [operationOptions, setOperationOptions] = useState<DropdownOption[]>([]);
   const [workOrderOptions, setWorkOrderOptions] = useState<DropdownOption[]>([]);
@@ -132,7 +167,6 @@ const QualityPatrolPage: React.FC = () => {
 
   const reloadPatrolPlanOptions = useCallback(async () => {
     const res = await inspectionPlanApi.list({
-      plan_type: 'patrol',
       is_active: true,
       skip: 0,
       limit: 200,
@@ -182,11 +216,72 @@ const QualityPatrolPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!createOpen) return;
+    if (!isCreatePage) return;
     void reloadPatrolPlanOptions().catch(() => setPatrolPlanOptions([]));
     void loadOperationOptions().catch(() => setOperationOptions([]));
     void loadWorkOrderOptions().catch(() => setWorkOrderOptions([]));
-  }, [createOpen, loadOperationOptions, loadWorkOrderOptions, reloadPatrolPlanOptions]);
+  }, [isCreatePage, loadOperationOptions, loadWorkOrderOptions, reloadPatrolPlanOptions]);
+
+  const handleConductNavigate = useCallback(
+    (row: QualityPatrolRow) => {
+      const id = row.id != null ? Number(row.id) : NaN;
+      if (!Number.isFinite(id) || id <= 0) return;
+      navigate(qualityPatrolConductPath(id));
+    },
+    [navigate],
+  );
+
+  const fillPatrolConductForm = useCallback((row: QualityPatrolRow) => {
+    conductFormRef.current?.resetFields();
+    conductFormRef.current?.setFieldsValue({
+      qualified_quantity: row.inspection_quantity || 0,
+      unqualified_quantity: 0,
+      notes: '',
+      conduct_step_results: buildConductStepResultDefaults(row as Record<string, unknown>),
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isConductPage || conductRouteId == null) {
+      conductFormInitRef.current = null;
+      if (!isConductPage) {
+        setConductRow(null);
+      }
+      return;
+    }
+    const initKey = `conduct-${conductRouteId}`;
+    if (conductFormInitRef.current === initKey) return;
+    conductFormInitRef.current = initKey;
+    setConductFormLoading(true);
+    void (async () => {
+      try {
+        const row = (await qualityApi.qualityPatrol.get(conductRouteId)) as QualityPatrolRow;
+        const gates = qualityInspectionRowGates(row, patrolPerms, patrolPerms, t);
+        if (!gates.conduct.allowed) {
+          message.error(
+            gates.conduct.title || t('app.kuaizhizao.quality.common.messages.inspectFailed'),
+          );
+          leaveQualityPatrolFormPage();
+          return;
+        }
+        setConductRow(row);
+        fillPatrolConductForm(row);
+      } catch (error: unknown) {
+        message.error(getApiErrorMessage(error, t('common.loadFailed')));
+        leaveQualityPatrolFormPage();
+      } finally {
+        setConductFormLoading(false);
+      }
+    })();
+  }, [
+    conductRouteId,
+    fillPatrolConductForm,
+    isConductPage,
+    leaveQualityPatrolFormPage,
+    message,
+    patrolPerms,
+    t,
+  ]);
 
   const executeBatchRevokeConduct = useCallback(async () => {
     const targets = filterRevokeConductQualityInspectionRecords(selectedRecordsForBatch);
@@ -384,10 +479,7 @@ const QualityPatrolPage: React.FC = () => {
                 size="small"
                 disabled={gates.conduct.disabled}
                 title={gates.conduct.title}
-                onClick={() => {
-                  setConductRow(row);
-                  setConductOpen(true);
-                }}
+                onClick={() => handleConductNavigate(row)}
               >
                 {t('app.kuaizhizao.quality.common.conduct', { defaultValue: '检验' })}
               </Button>,
@@ -443,72 +535,97 @@ const QualityPatrolPage: React.FC = () => {
   }, [
     t,
     auditCol,
+    handleConductNavigate,
     openDetail,
     patrolPerms,
     executeRevokeConduct,
-    message,
     reload,
     refreshDetailIfOpen,
   ]);
 
-  const handleCreate = async (values: Record<string, any>) => {
-    setCreateSubmitting(true);
-    try {
-      const planId = values.inspection_plan_id != null ? Number(values.inspection_plan_id) : undefined;
-      await qualityApi.qualityPatrol.create({
-        material_id: Number(values.material_id),
-        material_code: values.material_code,
-        material_name: values.material_name,
-        material_unit: values.material_unit,
-        inspection_quantity: Number(values.inspection_quantity || 0),
-        batch_number: values.batch_number || undefined,
-        inspection_plan_id: planId && planId > 0 ? planId : undefined,
-        workshop_id: values.workshop_id != null ? Number(values.workshop_id) : undefined,
-        workshop_name: values.workshop_name || undefined,
-        production_line_id:
-          values.production_line_id != null ? Number(values.production_line_id) : undefined,
-        production_line_name: values.production_line_name || undefined,
-        workstation_id: values.workstation_id != null ? Number(values.workstation_id) : undefined,
-        workstation_name: values.workstation_name || undefined,
-        operation_id: values.operation_id != null ? Number(values.operation_id) : undefined,
-        operation_name: values.operation_name || undefined,
-        work_order_id: values.work_order_id != null ? Number(values.work_order_id) : undefined,
-        work_order_code: values.work_order_code || undefined,
-        notes: values.notes || undefined,
-      });
-      message.success(t('common.createSuccess'));
-      setCreateOpen(false);
-      createFormRef.current?.resetFields();
-      reload();
-    } finally {
-      setCreateSubmitting(false);
-    }
-  };
+  const handleCreate = useCallback(
+    async (values: Record<string, any>) => {
+      setCreateSubmitting(true);
+      try {
+        const planId = values.inspection_plan_id != null ? Number(values.inspection_plan_id) : undefined;
+        await qualityApi.qualityPatrol.create({
+          material_id: Number(values.material_id),
+          material_code: values.material_code,
+          material_name: values.material_name,
+          material_unit: values.material_unit,
+          inspection_quantity: Number(values.inspection_quantity || 0),
+          batch_number: values.batch_number || undefined,
+          inspection_plan_id: planId && planId > 0 ? planId : undefined,
+          workshop_id: values.workshop_id != null ? Number(values.workshop_id) : undefined,
+          workshop_name: values.workshop_name || undefined,
+          production_line_id:
+            values.production_line_id != null ? Number(values.production_line_id) : undefined,
+          production_line_name: values.production_line_name || undefined,
+          workstation_id: values.workstation_id != null ? Number(values.workstation_id) : undefined,
+          workstation_name: values.workstation_name || undefined,
+          operation_id: values.operation_id != null ? Number(values.operation_id) : undefined,
+          operation_name: values.operation_name || undefined,
+          work_order_id: values.work_order_id != null ? Number(values.work_order_id) : undefined,
+          work_order_code: values.work_order_code || undefined,
+          notes: values.notes || undefined,
+        });
+        message.success(t('common.createSuccess'));
+        createFormRef.current?.resetFields();
+        reload();
+        leaveQualityPatrolFormPage();
+      } catch (error: unknown) {
+        const err = error as { message?: string; response?: { data?: { detail?: unknown } } };
+        message.error(
+          formatApiErrorDetail(err?.response?.data?.detail) || err?.message || t('common.createFailed'),
+        );
+        throw error;
+      } finally {
+        setCreateSubmitting(false);
+      }
+    },
+    [leaveQualityPatrolFormPage, message, reload, t],
+  );
 
-  const handleConductSubmit = async (values: Record<string, any>) => {
-    if (!conductRow?.id) return;
-    setConductSubmitting(true);
-    try {
-      const normalized = await normalizeInspectionConductPayload(values, {
-        materialId: conductRow.material_id,
-        materialUnit: conductRow.material_unit,
-        scenario: 'production',
-      });
-      const extras = pickInspectionConductExtras(values);
-      await qualityApi.qualityPatrol.conduct(conductRow.id, {
-        ...normalized,
-        ...extras,
-        inspection_result: values.inspection_result || values.quality_status,
-        quality_status: values.quality_status,
-      });
-      message.success(t('common.success'));
-      setConductOpen(false);
-      setConductRow(null);
-      reload();
-    } finally {
-      setConductSubmitting(false);
-    }
-  };
+  const handleConductSubmit = useCallback(
+    async (values: Record<string, any>) => {
+      if (!conductRow?.id) return;
+      setConductSubmitting(true);
+      try {
+        const normalized = await normalizeInspectionConductPayload(values, {
+          materialId: conductRow.material_id,
+          materialUnit: conductRow.material_unit,
+          scenario: 'production',
+        });
+        const extras = pickInspectionConductExtras(values);
+        const unqualifiedQty = Number(normalized.unqualified_quantity ?? 0);
+        const { quality_status, inspection_result } = resolveInspectionConductStatuses(
+          values,
+          unqualifiedQty,
+        );
+        await qualityApi.qualityPatrol.conduct(conductRow.id, {
+          ...normalized,
+          ...extras,
+          inspection_result,
+          quality_status,
+        });
+        message.success(t('common.success'));
+        conductFormRef.current?.resetFields();
+        reload();
+        leaveQualityPatrolFormPage();
+      } catch (error: unknown) {
+        const err = error as { message?: string; response?: { data?: { detail?: unknown } } };
+        message.error(
+          formatApiErrorDetail(err?.response?.data?.detail) ||
+            err?.message ||
+            t('app.kuaizhizao.quality.common.messages.inspectFailed'),
+        );
+        throw error;
+      } finally {
+        setConductSubmitting(false);
+      }
+    },
+    [conductRow, leaveQualityPatrolFormPage, message, reload, t],
+  );
 
   const handleQuickPlanSuccess = useCallback(
     (plan: { id?: number; plan_code?: string; plan_name?: string }) => {
@@ -528,6 +645,287 @@ const QualityPatrolPage: React.FC = () => {
     [reloadPatrolPlanOptions],
   );
 
+  const createLabel = t('app.kuaizhizao.quality.patrol.createButton', {
+    defaultValue: '新建质量巡检',
+  });
+  const nestedModalZIndex = 1000 + MODAL_NESTED_ABOVE_PARENT_OFFSET;
+
+  const renderPatrolCreateFormFields = () => (
+    <Row gutter={16}>
+      <Col span={12}>
+        <UniMaterialSelect
+          name="material_id"
+          label={t('app.kuaizhizao.quality.common.material', { defaultValue: '物料' })}
+          required
+          fillMapping={{
+            material_code: 'mainCode',
+            material_name: 'name',
+            material_unit: 'baseUnit',
+          }}
+          showQuickCreate
+          showAdvancedSearch
+        />
+        <Form.Item name="material_code" hidden />
+        <Form.Item name="material_name" hidden />
+        <Form.Item name="material_unit" hidden />
+      </Col>
+      <Col span={12}>
+        <ProFormDigit
+          name="inspection_quantity"
+          label={t('app.kuaizhizao.quality.common.label.inspectionQty', { defaultValue: '检验数量' })}
+          rules={[{ required: true, message: t('common.required') }]}
+          min={0.0001}
+          fieldProps={{ precision: 4, style: { width: '100%' } }}
+        />
+      </Col>
+      <Col span={12}>
+        <Form.Item
+          name="inspection_plan_id"
+          label={t('app.kuaizhizao.quality.patrol.form.inspectionPlan', { defaultValue: '质检方案' })}
+        >
+          <UniDropdown
+            allowClear
+            showSearch
+            style={{ width: '100%' }}
+            placeholder={t('app.kuaizhizao.quality.incoming.form.selectInspectionPlan')}
+            options={patrolPlanOptions}
+            optionFilterProp="label"
+            quickCreate={{
+              label: t('field.operation.quickAddInspectionPlan'),
+              onClick: () => setQuickPlanModalOpen(true),
+            }}
+          />
+        </Form.Item>
+      </Col>
+      <Col span={12}>
+        <ProFormText
+          name="batch_number"
+          label={t('app.kuaizhizao.quality.common.batch', { defaultValue: '批次号' })}
+        />
+      </Col>
+      <EquipmentFactoryBindingFields
+        formRef={createFormRef}
+        embedInParentRow
+        zIndex={nestedModalZIndex}
+      />
+      <Col span={12}>
+        <Form.Item
+          name="operation_id"
+          label={t('app.kuaizhizao.quality.patrol.form.operation', { defaultValue: '工序' })}
+        >
+          <UniDropdown
+            allowClear
+            showSearch
+            style={{ width: '100%' }}
+            placeholder={t('app.kuaizhizao.quality.patrol.form.selectOperation', {
+              defaultValue: '请选择工序',
+            })}
+            options={operationOptions}
+            optionFilterProp="label"
+            onChange={(_value: number | undefined, option: DropdownOption | DropdownOption[]) => {
+              const meta = pickOptionMeta(option);
+              createFormRef.current?.setFieldsValue({
+                operation_name: meta?.name ?? null,
+              });
+            }}
+          />
+        </Form.Item>
+        <Form.Item name="operation_name" hidden />
+      </Col>
+      <Col span={12}>
+        <Form.Item
+          name="work_order_id"
+          label={t('app.kuaizhizao.quality.common.workOrder', { defaultValue: '工单' })}
+        >
+          <UniDropdown
+            allowClear
+            showSearch
+            filterOption={false}
+            style={{ width: '100%' }}
+            placeholder={t('app.kuaizhizao.quality.patrol.form.selectWorkOrder', {
+              defaultValue: '搜索工单编号',
+            })}
+            options={workOrderOptions}
+            onSearch={(kw) => {
+              void loadWorkOrderOptions(kw).catch(() => setWorkOrderOptions([]));
+            }}
+            onChange={(_value: number | undefined, option: DropdownOption | DropdownOption[]) => {
+              const meta = pickOptionMeta(option);
+              createFormRef.current?.setFieldsValue({
+                work_order_code: meta?.code ?? null,
+              });
+            }}
+          />
+        </Form.Item>
+        <Form.Item name="work_order_code" hidden />
+      </Col>
+      <Col span={24}>
+        <ProFormTextArea
+          name="notes"
+          label={t('app.kuaizhizao.quality.common.form.notes', { defaultValue: '备注' })}
+          fieldProps={{ rows: 2 }}
+        />
+      </Col>
+    </Row>
+  );
+
+  const patrolCreateFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveQualityPatrolFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {createLabel}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveQualityPatrolFormPage}
+        onSaveDraft={() => void createFormRef.current?.submit?.()}
+        onPrimarySubmit={() => void createFormRef.current?.submit?.()}
+        isCreatePage
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={createSubmitting}
+        primarySubmitLabel={t('common.create')}
+        canSubmitAfterSave
+      />
+    </>
+  );
+
+  const conductFormUsesLargeWidth = hasInspectionPlanSteps(
+    getInspectionTemplateSource(conductRow as Record<string, unknown>),
+  );
+
+  const patrolConductFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveQualityPatrolFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {conductRow?.inspection_code
+            ? `${t('app.kuaizhizao.quality.common.conduct', { defaultValue: '检验' })} ${conductRow.inspection_code}`
+            : t('app.kuaizhizao.quality.common.conduct', { defaultValue: '检验' })}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveQualityPatrolFormPage}
+        onSaveDraft={() => void conductFormRef.current?.submit?.()}
+        onPrimarySubmit={() => void conductFormRef.current?.submit?.()}
+        isCreatePage={false}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={conductSubmitting}
+        primarySubmitLabel={t('app.kuaizhizao.quality.common.conduct', { defaultValue: '检验' })}
+        canSubmitAfterSave
+      />
+    </>
+  );
+
+  const renderPatrolConductFormFields = () =>
+    conductRow ? (
+      <>
+        <Col span={24}>
+          <InspectionConductInfoCard inspection={conductRow as Record<string, unknown>} />
+        </Col>
+        <InspectionTemplateConductFields
+          inspection={conductRow as Record<string, unknown>}
+          photoCategory="quality_patrol_attachments"
+        />
+        <InspectionConductQuantityFields
+          t={t}
+          scenario="production"
+          materialId={conductRow.material_id}
+          materialUnit={conductRow.material_unit}
+          inspectionQuantity={Number(conductRow.inspection_quantity || 0)}
+          inspection={conductRow}
+        />
+        <ProFormTextArea
+          name="notes"
+          label={t('app.kuaizhizao.quality.common.form.notes', { defaultValue: '备注' })}
+          fieldProps={{ rows: 2 }}
+          colProps={{ span: 24 }}
+        />
+      </>
+    ) : null;
+
+  if (isCreatePage) {
+    return (
+      <DocumentFormPageLayout header={patrolCreateFormPageHeader}>
+        <Spin spinning={createSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={createFormRef}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleCreate}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                message.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderPatrolCreateFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+        <InspectionPlanFormModal
+          open={quickPlanModalOpen}
+          zIndex={nestedModalZIndex}
+          defaultPlanType="patrol"
+          lockPlanType
+          onClose={() => setQuickPlanModalOpen(false)}
+          onSuccess={handleQuickPlanSuccess}
+        />
+      </DocumentFormPageLayout>
+    );
+  }
+
+  if (isConductPage) {
+    return (
+      <DocumentFormPageLayout
+        header={patrolConductFormPageHeader}
+        style={
+          conductFormUsesLargeWidth
+            ? { maxWidth: MODAL_CONFIG.LARGE_WIDTH, margin: '0 auto', width: '100%' }
+            : undefined
+        }
+      >
+        <Spin spinning={conductFormLoading || conductSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={conductFormRef}
+              grid
+              layout="vertical"
+              submitter={false}
+              onFinish={handleConductSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                message.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderPatrolConductFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
+
   if (!canRead) {
     return (
       <ListPageTemplate>
@@ -535,12 +933,6 @@ const QualityPatrolPage: React.FC = () => {
       </ListPageTemplate>
     );
   }
-
-  const createLabel = t('app.kuaizhizao.quality.patrol.createButton', {
-    defaultValue: '新建质量巡检',
-  });
-  const createModalZIndex = 1000;
-  const nestedModalZIndex = createModalZIndex + MODAL_NESTED_ABOVE_PARENT_OFFSET;
 
   return (
     <ListPageTemplate>
@@ -556,7 +948,7 @@ const QualityPatrolPage: React.FC = () => {
         dateFormatter="string"
         showCreateButton={!!canCreate}
         createButtonText={withSingleNewShortcutHint(createLabel)}
-        onCreate={() => setCreateOpen(true)}
+        onCreate={() => navigate(qualityPatrolCreatePath())}
         enableRowSelection
         selectedRowKeys={selectedRowKeys}
         onRowSelectionChange={setSelectedRowKeys}
@@ -643,200 +1035,6 @@ const QualityPatrolPage: React.FC = () => {
         })}
       />
 
-      <FormModalTemplate
-        title={createLabel}
-        open={createOpen}
-        onClose={() => {
-          setCreateOpen(false);
-          createFormRef.current?.resetFields();
-        }}
-        onFinish={handleCreate}
-        isEdit={false}
-        formRef={createFormRef as React.RefObject<ProFormInstance>}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-        grid={false}
-        loading={createSubmitting}
-        zIndex={createModalZIndex}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <UniMaterialSelect
-              name="material_id"
-              label={t('app.kuaizhizao.quality.common.material', { defaultValue: '物料' })}
-              required
-              fillMapping={{
-                material_code: 'mainCode',
-                material_name: 'name',
-                material_unit: 'baseUnit',
-              }}
-              showQuickCreate
-              showAdvancedSearch
-            />
-            <Form.Item name="material_code" hidden />
-            <Form.Item name="material_name" hidden />
-            <Form.Item name="material_unit" hidden />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit
-              name="inspection_quantity"
-              label={t('app.kuaizhizao.quality.common.label.inspectionQty', { defaultValue: '检验数量' })}
-              rules={[{ required: true, message: t('common.required') }]}
-              min={0.0001}
-              fieldProps={{ precision: 4, style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={12}>
-            <Form.Item
-              name="inspection_plan_id"
-              label={t('app.kuaizhizao.quality.patrol.form.inspectionPlan', { defaultValue: '质检方案' })}
-            >
-              <UniDropdown
-                allowClear
-                showSearch
-                style={{ width: '100%' }}
-                placeholder={t('app.kuaizhizao.quality.incoming.form.selectInspectionPlan')}
-                options={patrolPlanOptions}
-                optionFilterProp="label"
-                quickCreate={{
-                  label: t('field.operation.quickAddInspectionPlan'),
-                  onClick: () => setQuickPlanModalOpen(true),
-                }}
-              />
-            </Form.Item>
-          </Col>
-          <Col span={12}>
-            <ProFormText
-              name="batch_number"
-              label={t('app.kuaizhizao.quality.common.batch', { defaultValue: '批次号' })}
-            />
-          </Col>
-          <EquipmentFactoryBindingFields
-            formRef={createFormRef}
-            embedInParentRow
-            zIndex={nestedModalZIndex}
-          />
-          <Col span={12}>
-            <Form.Item
-              name="operation_id"
-              label={t('app.kuaizhizao.quality.patrol.form.operation', { defaultValue: '工序' })}
-            >
-              <UniDropdown
-                allowClear
-                showSearch
-                style={{ width: '100%' }}
-                placeholder={t('app.kuaizhizao.quality.patrol.form.selectOperation', {
-                  defaultValue: '请选择工序',
-                })}
-                options={operationOptions}
-                optionFilterProp="label"
-                onChange={(_value: number | undefined, option: DropdownOption | DropdownOption[]) => {
-                  const meta = pickOptionMeta(option);
-                  createFormRef.current?.setFieldsValue({
-                    operation_name: meta?.name ?? null,
-                  });
-                }}
-              />
-            </Form.Item>
-            <Form.Item name="operation_name" hidden />
-          </Col>
-          <Col span={12}>
-            <Form.Item
-              name="work_order_id"
-              label={t('app.kuaizhizao.quality.common.workOrder', { defaultValue: '工单' })}
-            >
-              <UniDropdown
-                allowClear
-                showSearch
-                filterOption={false}
-                style={{ width: '100%' }}
-                placeholder={t('app.kuaizhizao.quality.patrol.form.selectWorkOrder', {
-                  defaultValue: '搜索工单编号',
-                })}
-                options={workOrderOptions}
-                onSearch={(kw) => {
-                  void loadWorkOrderOptions(kw).catch(() => setWorkOrderOptions([]));
-                }}
-                onChange={(_value: number | undefined, option: DropdownOption | DropdownOption[]) => {
-                  const meta = pickOptionMeta(option);
-                  createFormRef.current?.setFieldsValue({
-                    work_order_code: meta?.code ?? null,
-                  });
-                }}
-              />
-            </Form.Item>
-            <Form.Item name="work_order_code" hidden />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea
-              name="notes"
-              label={t('app.kuaizhizao.quality.common.form.notes', { defaultValue: '备注' })}
-              fieldProps={{ rows: 2 }}
-            />
-          </Col>
-        </Row>
-      </FormModalTemplate>
-
-      <InspectionPlanFormModal
-        open={quickPlanModalOpen}
-        zIndex={nestedModalZIndex}
-        defaultPlanType="patrol"
-        lockPlanType
-        onClose={() => setQuickPlanModalOpen(false)}
-        onSuccess={handleQuickPlanSuccess}
-      />
-
-      <FormModalTemplate
-        title={t('app.kuaizhizao.quality.common.conduct', { defaultValue: '检验' })}
-        open={conductOpen}
-        onClose={() => {
-          setConductOpen(false);
-          setConductRow(null);
-        }}
-        onFinish={handleConductSubmit}
-        isEdit={false}
-        width={
-          hasInspectionPlanSteps(getInspectionTemplateSource(conductRow as Record<string, unknown>))
-            ? MODAL_CONFIG.LARGE_WIDTH
-            : MODAL_CONFIG.STANDARD_WIDTH
-        }
-        grid
-        loading={conductSubmitting}
-        initialValues={{
-          qualified_quantity: conductRow?.inspection_quantity || 0,
-          unqualified_quantity: 0,
-          notes: '',
-          conduct_step_results: buildConductStepResultDefaults(
-            (conductRow || {}) as Record<string, unknown>,
-          ),
-        }}
-      >
-        {conductRow ? (
-          <>
-            <Col span={24}>
-              <InspectionConductInfoCard inspection={conductRow as Record<string, unknown>} />
-            </Col>
-            <InspectionTemplateConductFields
-              inspection={conductRow as Record<string, unknown>}
-              photoCategory="quality_patrol_attachments"
-            />
-            <InspectionConductQuantityFields
-              t={t}
-              scenario="production"
-              materialId={conductRow.material_id}
-              materialUnit={conductRow.material_unit}
-              inspectionQuantity={Number(conductRow.inspection_quantity || 0)}
-              inspection={conductRow}
-            />
-            <ProFormTextArea
-              name="notes"
-              label={t('app.kuaizhizao.quality.common.form.notes', { defaultValue: '备注' })}
-              fieldProps={{ rows: 2 }}
-              colProps={{ span: 24 }}
-            />
-          </>
-        ) : null}
-      </FormModalTemplate>
-
       <QualityInspectionDetailDrawer
         open={detailOpen}
         onClose={() => {
@@ -861,10 +1059,7 @@ const QualityPatrolPage: React.FC = () => {
                         size="small"
                         disabled={gates.conduct.disabled}
                         title={gates.conduct.title}
-                        onClick={() => {
-                          setConductRow(detailRow);
-                          setConductOpen(true);
-                        }}
+                        onClick={() => handleConductNavigate(detailRow)}
                       >
                         {t('app.kuaizhizao.quality.common.conduct', { defaultValue: '检验' })}
                       </Button>

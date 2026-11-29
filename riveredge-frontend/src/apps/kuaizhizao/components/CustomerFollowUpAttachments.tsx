@@ -3,7 +3,9 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { InboxOutlined } from '@ant-design/icons';
 import { App, Button, Space, Typography, Upload } from 'antd';
+import type { UploadProps } from 'antd/es/upload';
 import type { UploadFile } from 'antd/es/upload/interface';
 import { useTranslation } from 'react-i18next';
 import FilePreviewModal from '../../../components/file-preview';
@@ -17,12 +19,17 @@ export interface CustomerFollowUpAttachmentsProps {
   /** 可编辑时展示上传；只读时仅列表预览 */
   editable?: boolean;
   onChange?: (uuids: string[]) => void;
+  /** 可编辑时：dragger=拖拽区（表单侧栏）；button=仅上传按钮（窄区域兜底） */
+  uploadPresentation?: 'dragger' | 'button';
+  className?: string;
 }
 
 export const CustomerFollowUpAttachments: React.FC<CustomerFollowUpAttachmentsProps> = ({
   uuids,
   editable = false,
   onChange,
+  uploadPresentation = 'dragger',
+  className,
 }) => {
   const { t } = useTranslation();
   const { message } = App.useApp();
@@ -75,38 +82,53 @@ export const CustomerFollowUpAttachments: React.FC<CustomerFollowUpAttachmentsPr
     return <Typography.Text type="secondary">—</Typography.Text>;
   }
 
+  type CustomRequestOptions = Parameters<NonNullable<UploadProps['customRequest']>>[0];
+
+  const uploadSharedProps = {
+    multiple: true as const,
+    fileList,
+    className,
+    onPreview: (file: UploadFile) => {
+      const uuid = String(file.uid || '').trim();
+      if (uuid) openPreview(uuid);
+    },
+    customRequest: async (options: CustomRequestOptions) => {
+      const file = options.file as File;
+      try {
+        const res = await uploadFile(file, { category: ATTACHMENT_CATEGORY });
+        const uuid = String(res?.uuid || '').trim();
+        if (!uuid) throw new Error('missing uuid');
+        const displayName = String(res.original_name || res.name || file.name || uuid).trim();
+        setNameMap((prev) => ({ ...prev, [uuid]: displayName }));
+        onChange?.(uuids.includes(uuid) ? uuids : [...uuids, uuid]);
+        options.onSuccess?.(res);
+      } catch (err) {
+        options.onError?.(err as Error);
+        message.error(t('components.fileUpload.uploadFailed'));
+      }
+    },
+    onRemove: (file: UploadFile) => {
+      onChange?.(uuids.filter((u) => u !== file.uid));
+      return true;
+    },
+  };
+
   return (
     <>
       {editable ? (
-        <Upload
-          multiple
-          fileList={fileList}
-          onPreview={(file) => {
-            const uuid = String(file.uid || '').trim();
-            if (uuid) openPreview(uuid);
-          }}
-          customRequest={async (options) => {
-            const file = options.file as File;
-            try {
-              const res = await uploadFile(file, { category: ATTACHMENT_CATEGORY });
-              const uuid = String(res?.uuid || '').trim();
-              if (!uuid) throw new Error('missing uuid');
-              const displayName = String(res.original_name || res.name || file.name || uuid).trim();
-              setNameMap((prev) => ({ ...prev, [uuid]: displayName }));
-              onChange?.(uuids.includes(uuid) ? uuids : [...uuids, uuid]);
-              options.onSuccess?.(res);
-            } catch (err) {
-              options.onError?.(err as Error);
-              message.error(t('components.fileUpload.uploadFailed'));
-            }
-          }}
-          onRemove={(file) => {
-            onChange?.(uuids.filter((u) => u !== file.uid));
-            return true;
-          }}
-        >
-          <Button size="small">{t('common.upload')}</Button>
-        </Upload>
+        uploadPresentation === 'dragger' ? (
+          <Upload.Dragger {...uploadSharedProps}>
+            <p className="ant-upload-drag-icon">
+              <InboxOutlined />
+            </p>
+            <p className="ant-upload-text">{t('components.documentAttachments.dragHint')}</p>
+            <p className="ant-upload-hint">{t('app.kuaizhizao.customerFollowUp.attachmentsDragSubHint')}</p>
+          </Upload.Dragger>
+        ) : (
+          <Upload {...uploadSharedProps}>
+            <Button size="small">{t('common.upload')}</Button>
+          </Upload>
+        )
       ) : (
         <Space orientation="vertical" size={4} style={{ width: '100%' }}>
           {uuids.map((uuid) => (

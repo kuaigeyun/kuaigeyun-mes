@@ -25,6 +25,10 @@ class SemiFinishedGoodsReceiptItem(BaseModel):
     batch_number = fields.CharField(max_length=50, null=True, description="批次号")
     expiry_date = fields.DateField(null=True, description="到期日期")
 
+    production_inbound_notice_item_id = fields.IntField(
+        null=True, description="生产入库通知明细ID"
+    )
+
     quality_status = fields.CharField(max_length=20, default="合格", description="质量状态")
     quality_inspection_id = fields.IntField(null=True, description="质量检验单ID")
 

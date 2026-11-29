@@ -352,6 +352,81 @@ async def sum_pushed_by_source_type(
     return {}
 
 
+async def sum_statement_source_invoiced_amount(
+    tenant_id: int,
+    source_type: str,
+    source_ids: List[int],
+) -> Decimal:
+    """对账单已开票：明细收票优先行占用价税合计，无占用时回退单据关联分摊。"""
+    ids = [int(x) for x in source_ids if int(x) > 0]
+    if not ids:
+        return Decimal("0")
+    if source_type == "purchase_receipt":
+        from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
+            batch_purchase_receipt_invoice_occupied_incl_totals,
+        )
+
+        occ_map = await batch_purchase_receipt_invoice_occupied_incl_totals(tenant_id, ids)
+        occ_total = sum((occ_map.get(i, Decimal("0")) for i in ids), Decimal("0"))
+        if occ_total > Decimal("0"):
+            return occ_total
+    if source_type == "outsource_order_receipt":
+        from apps.kuaizhizao.finance.services.purchase_invoice_detail_post_approve import (
+            sum_outsource_batch_invoice_occupied_incl,
+        )
+
+        occ_total = Decimal("0")
+        for batch_id in ids:
+            occ_total += await sum_outsource_batch_invoice_occupied_incl(
+                tenant_id, int(batch_id)
+            )
+        if occ_total > Decimal("0"):
+            return occ_total
+    pushed_map = await sum_pushed_by_source_type(tenant_id, source_type, ids)
+    return sum((pushed_map.get(i, Decimal("0")) for i in ids), Decimal("0"))
+
+
+async def aggregate_purchase_statement_pull_line_stats(
+    tenant_id: int,
+    snapshot: PartnerStatementInvoicePullSnapshot,
+) -> Tuple[int, int]:
+    """对账单采购取单：明细行数与已收票行数（与入库明细取单列表同源）。"""
+    detail_count = 0
+    invoiced_count = 0
+    receipt_ids = [int(x) for x in (snapshot.purchase_receipt_ids or []) if int(x) > 0]
+    if receipt_ids:
+        from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
+            batch_purchase_receipt_invoice_line_stats,
+        )
+        from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+
+        receipts = await PurchaseReceipt.filter(
+            tenant_id=tenant_id,
+            id__in=receipt_ids,
+            deleted_at__isnull=True,
+        ).all()
+        stats = await batch_purchase_receipt_invoice_line_stats(tenant_id, receipts)
+        for rid in receipt_ids:
+            st = stats.get(int(rid), {})
+            detail_count += int(st.get("detail_line_count") or 0)
+            invoiced_count += int(st.get("invoiced_line_count") or 0)
+    outsource_ids = [
+        int(x) for x in (snapshot.outsource_order_receipt_ids or []) if int(x) > 0
+    ]
+    if outsource_ids:
+        from apps.kuaizhizao.finance.services.purchase_invoice_detail_post_approve import (
+            sum_outsource_batch_invoice_occupied_incl,
+        )
+
+        detail_count += len(outsource_ids)
+        for batch_id in outsource_ids:
+            if await sum_outsource_batch_invoice_occupied_incl(tenant_id, int(batch_id)) > Decimal(
+                "0"
+            ):
+                invoiced_count += 1
+    return detail_count, invoiced_count
+
+
 async def sum_source_invoice_pushable_remaining(
     tenant_id: int,
     source_type: str,
@@ -433,8 +508,7 @@ async def resolve_partner_statement_invoice_budget(
     source_pushable 仅回显/诊断，不得再压低头表「可开票」。
     """
     ids = [int(x) for x in source_ids if int(x) > 0]
-    pushed_map = await sum_pushed_by_source_type(tenant_id, source_type, ids)
-    invoiced = sum((pushed_map.get(sid, Decimal("0")) for sid in ids), Decimal("0"))
+    invoiced = await sum_statement_source_invoiced_amount(tenant_id, source_type, ids)
     period = Decimal(str(statement_period_amount or 0))
     statement_remaining = max(Decimal("0"), period - invoiced)
     source_pushable = await sum_source_invoice_pushable_remaining(
@@ -549,8 +623,7 @@ async def resolve_budget_for_statements(
         invoiced = Decimal("0")
         source_pushable = Decimal("0")
         for st, ids in source_groups:
-            pushed_map = await sum_pushed_by_source_type(tenant_id, st, ids)
-            invoiced += sum((pushed_map.get(i, Decimal("0")) for i in ids), Decimal("0"))
+            invoiced += await sum_statement_source_invoiced_amount(tenant_id, st, ids)
             source_pushable += await sum_source_invoice_pushable_remaining(
                 tenant_id, st, ids
             )
@@ -588,11 +661,47 @@ def resolve_pull_preview_invoice_cap(preview: Dict[str, Any]) -> Decimal:
     )
 
 
+def _scale_pull_preview_detail_line_amount_cap(
+    line: Dict[str, Any],
+    ratio: Decimal,
+) -> None:
+    """明细行：仅缩放可开金额；件数由占用台账重算，禁止按金额比例反推件数。"""
+    from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
+        _derive_max_push_quantity,
+    )
+
+    if "max_push_amount" not in line or line["max_push_amount"] is None:
+        return
+    new_max = (Decimal(str(line["max_push_amount"])) * ratio).quantize(Decimal("0.01"))
+    line["max_push_amount"] = float(new_max)
+    line_gross = Decimal(str(line.get("gross_amount") or 0))
+    line_qty = Decimal(str(line.get("quantity") or 0))
+    if line_qty <= 0:
+        return
+    inv_raw = line.get("invoiced_quantity")
+    if inv_raw is not None:
+        inv_qty = Decimal(str(inv_raw))
+    else:
+        inv_qty = None
+    derived = _derive_max_push_quantity(
+        line_gross,
+        new_max,
+        line_qty,
+        invoiced_qty=inv_qty,
+    )
+    line["max_push_quantity"] = float(derived)
+
+
+def _scale_pull_preview_detail_lines(preview: Dict[str, Any], ratio: Decimal) -> None:
+    for line in preview.get("detail_lines") or []:
+        _scale_pull_preview_detail_line_amount_cap(line, ratio)
+
+
 def apply_invoice_budget_to_pull_preview(
     preview: Dict[str, Any],
     budget: PartnerStatementInvoiceBudget,
 ) -> None:
-    """将 pull-preview 价税上限钉死在唯一预算上（含明细行按比收缩）。"""
+    """将 pull-preview 价税上限钉死在唯一预算上（表头/汇总按比缩放；明细件数走占用台账）。"""
     cap = budget.invoiceable
     cap_f = float(cap)
     preview["partner_statement_invoice_budget"] = cap_f
@@ -617,13 +726,7 @@ def apply_invoice_budget_to_pull_preview(
                         Decimal("0.01")
                     )
                 )
-            for line in preview.get("detail_lines") or []:
-                for key in ("max_push_amount", "max_push_quantity"):
-                    if key not in line or line[key] is None:
-                        continue
-                    line[key] = float(
-                        (Decimal(str(line[key])) * ratio).quantize(Decimal("0.01"))
-                    )
+            _scale_pull_preview_detail_lines(preview, ratio)
         return
     ratio = cap / items_sum
     for item in items:
@@ -632,13 +735,7 @@ def apply_invoice_budget_to_pull_preview(
                 Decimal("0.01")
             )
         )
-    for line in preview.get("detail_lines") or []:
-        for key in ("max_push_amount", "max_push_quantity"):
-            if key not in line or line[key] is None:
-                continue
-            line[key] = float(
-                (Decimal(str(line[key])) * ratio).quantize(Decimal("0.01"))
-            )
+    _scale_pull_preview_detail_lines(preview, ratio)
     preview["max_push_total"] = cap_f
 
 
@@ -735,8 +832,7 @@ async def compute_statement_invoice_pull_metrics(
     ):
         invoiced = Decimal("0")
         for st, ids in groups:
-            pushed_map = await sum_pushed_by_source_type(tenant_id, st, ids)
-            invoiced += sum((pushed_map.get(i, Decimal("0")) for i in ids), Decimal("0"))
+            invoiced += await sum_statement_source_invoiced_amount(tenant_id, st, ids)
         invoiceable = max(Decimal("0"), Decimal(str(period or 0)) - invoiced)
         all_ids = [i for _, id_list in groups for i in id_list]
         remaining = float(invoiceable)

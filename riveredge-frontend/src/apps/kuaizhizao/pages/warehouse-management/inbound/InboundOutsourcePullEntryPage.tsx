@@ -55,7 +55,12 @@ import {
   mapWarehouseSelectOptions,
   useInboundReceiverSelect,
 } from './inboundEntryShared';
-import { INBOUND_LIST_PATH, inboundOutsourceEntryPath } from './inboundPaths';
+import {
+  INBOUND_LIST_PATH,
+  inboundOutsourceEntryPath,
+  inboundOutsourceListPathForPullType,
+  resolveInboundListPath,
+} from './inboundPaths';
 import {
   draftDayjs,
   draftOptionalNumber,
@@ -147,7 +152,9 @@ const InboundOutsourcePullEntryPage: React.FC = () => {
 
   const receiptType = PULL_TYPE_TO_RECEIPT_TYPE[pullType];
   const inboundTypeLabel = inboundReceiptTypeLabel(t, receiptType);
-  const pagePath = Number.isFinite(woId) && woId > 0 ? inboundOutsourceEntryPath(woId, pullType) : INBOUND_LIST_PATH;
+  const listPath = useMemo(() => resolveInboundListPath(location.pathname), [location.pathname]);
+  const pagePath =
+    Number.isFinite(woId) && woId > 0 ? inboundOutsourceEntryPath(woId, pullType, listPath) : listPath;
   const woCode = String(workOrder?.code || woId || '');
   const needsWarehouse = pullType === 'outsource_receipt' || pullType === 'outsource_material_return';
   const pageTitle = woCode ? `${pullFromOutsourceWorkOrderAction.label} — ${woCode}` : pullFromOutsourceWorkOrderAction.label;
@@ -165,10 +172,10 @@ const InboundOutsourcePullEntryPage: React.FC = () => {
     clearDraft();
     navigateLeavingPullEntry(
       navigate,
-      INBOUND_LIST_PATH,
+      listPath,
       pullEntryTabKey(location.pathname, location.search),
     );
-  }, [clearDraft, navigate, location.pathname, location.search]);
+  }, [clearDraft, listPath, navigate, location.pathname, location.search]);
 
   useEffect(() => {
     bindSnapshot(() => ({
@@ -1087,7 +1094,7 @@ const InboundOutsourcePullEntryPage: React.FC = () => {
         } else if (createdIds.length === 1) {
           navigateLeavingPullEntry(
             navigate,
-            INBOUND_LIST_PATH,
+            listPath,
             pullEntryTabKey(location.pathname, location.search),
             {
               inboundDirectConfirm: {
@@ -1199,7 +1206,13 @@ const InboundOutsourcePullEntryPage: React.FC = () => {
                         style={{ width: '100%' }}
                         value={pullType}
                         options={pullTypeOptions}
-                        onChange={(v) => navigate(inboundOutsourceEntryPath(woId, v))}
+                        onChange={(v) => {
+                          const targetList =
+                            listPath === INBOUND_LIST_PATH
+                              ? INBOUND_LIST_PATH
+                              : inboundOutsourceListPathForPullType(v);
+                          navigate(inboundOutsourceEntryPath(woId, v, targetList));
+                        }}
                       />
                     </Form.Item>
                   </Col>

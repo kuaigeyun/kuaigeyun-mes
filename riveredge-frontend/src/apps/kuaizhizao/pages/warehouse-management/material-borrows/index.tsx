@@ -8,12 +8,20 @@
  */
 
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
-import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormItem, ProFormTextArea } from '@ant-design/pro-components';
-import { App, Button, Col, DatePicker, Descriptions, Form as AntForm, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Typography } from 'antd';
-import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, ShoppingOutlined } from '@ant-design/icons';
+import {
+  ActionType,
+  ProColumns,
+  ProDescriptionsItemProps,
+  ProForm,
+  ProFormItem,
+  ProFormTextArea,
+  type ProFormInstance,
+} from '@ant-design/pro-components';
+import { App, Button, Col, DatePicker, Descriptions, Form as AntForm, Input, InputNumber, Modal, Row, Select, Space, Spin, Table, Tag, Typography } from 'antd';
+import { ArrowLeftOutlined, PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, ShoppingOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
@@ -25,7 +33,24 @@ import { UniDropdown } from '../../../../../components/uni-dropdown';
 import CodeField from '../../../../../components/code-field';
 import SyncFromDatasetModal from '../../../../../components/sync-from-dataset-modal';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
-import {   useDetailDrawerDescriptionItems, detailDrawerBasicColumn, DetailDrawerTemplate, DRAWER_CONFIG, FormModalTemplate, ListPageTemplate, MODAL_CONFIG, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  useDetailDrawerDescriptionItems,
+  detailDrawerBasicColumn,
+  DetailDrawerTemplate,
+  DRAWER_CONFIG,
+  ListPageTemplate,
+  WAREHOUSE_DETAIL_TABLE_STYLES,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  MATERIAL_BORROW_LIST_PATH,
+  materialBorrowCreatePath,
+  materialBorrowEditPath,
+} from './materialBorrowPaths';
 import {
   buildDocumentDetailLineNotesFormColumn,
   buildDocumentDetailSpecModelFormColumns,
@@ -180,6 +205,21 @@ const MaterialBorrowsPage: React.FC = () => {
   const { t } = useTranslation();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/material-borrows\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/material-borrows/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveMaterialBorrowFormPage = useLeaveFormTab(MATERIAL_BORROW_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const editPrimarySubmitRef = useRef<(() => void) | null>(null);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const bindEditPrimarySubmit = useCallback((fn: (() => void) | null) => {
+    editPrimarySubmitRef.current = fn;
+  }, []);
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const { message: messageApi } = App.useApp();
   const actionRef = useRef<ActionType>(null);
@@ -189,16 +229,13 @@ const MaterialBorrowsPage: React.FC = () => {
   const canConfirmBorrow = borrowPerms.canAction?.('execute') ?? false;
   const canRevokeBorrow = borrowPerms.canAction?.('revoke') ?? false;
   const canUpdateBorrow = borrowPerms.canUpdate ?? false;
-  const [editModalRecord, setEditModalRecord] = useState<OutboundHubOrder | null>(null);
-
   const [detailDrawerVisible, setDetailDrawerVisible] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [borrowDetail, setBorrowDetail] = useState<MaterialBorrowDetail | null>(null);
 
-  const [createModalVisible, setCreateModalVisible] = useState(false);
   const [syncModalVisible, setSyncModalVisible] = useState(false);
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
-  const formRef = useRef<any>(null);
+  const formRef = useRef<ProFormInstance | undefined>(undefined);
 
   const {
     customFields: materialBorrowFormCustomFields,
@@ -209,7 +246,7 @@ const MaterialBorrowsPage: React.FC = () => {
   } = useCustomFields({
     tableName: MATERIAL_BORROW_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: createModalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -331,17 +368,17 @@ const MaterialBorrowsPage: React.FC = () => {
   );
 
   useEffect(() => {
-    if (!createModalVisible) {
+    if (!isCreatePage) {
       setLineMaterialKey('');
       setBatchOptionsByKey({});
       setBatchOptionsLoadingKey(null);
       return;
     }
     syncLineMaterialKeyFromForm();
-  }, [createModalVisible, syncLineMaterialKeyFromForm]);
+  }, [isCreatePage, syncLineMaterialKeyFromForm]);
 
   useEffect(() => {
-    if (!createModalVisible) return;
+    if (!isCreatePage) return;
     const mids = lineMaterialKey
       .split(',')
       .map((s) => Number(s))
@@ -351,7 +388,7 @@ const MaterialBorrowsPage: React.FC = () => {
     for (const mid of mids) {
       void ensureBatchOptions(mid, whId);
     }
-  }, [createModalVisible, selectedWarehouseId, lineMaterialKey, ensureBatchOptions]);
+  }, [isCreatePage, selectedWarehouseId, lineMaterialKey, ensureBatchOptions]);
 
   useEffect(() => {
     const load = async () => {
@@ -554,7 +591,8 @@ const MaterialBorrowsPage: React.FC = () => {
                 {...rowActionKind('update')}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setEditModalRecord(hubRecord);
+                  const id = Number(record.id);
+                  if (id > 0) navigate(materialBorrowEditPath(id));
                 }}
               />
             ) : null}
@@ -771,11 +809,24 @@ const MaterialBorrowsPage: React.FC = () => {
   );
 
   /** 参考销售订单：先打开弹窗，再让 CodeField 自动生成编号 */
-  const handleCreate = () => {
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    if (!isCreatePage) return;
+    const initKey = 'create';
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
     resetSelectedWarehouseId();
     resetMaterialBorrowFormFieldValues();
-    setCreateModalVisible(true);
-    // FormModalTemplate 设置了 destroyOnHidden，ProForm 每次打开都是全新挂载，无需 setTimeout + resetFields
+    formRef.current?.resetFields();
+    formRef.current?.setFieldsValue({ items: [defaultBorrowItem] });
+  }, [isCreatePage, isFormPage, resetMaterialBorrowFormFieldValues, resetSelectedWarehouseId]);
+
+  const handleCreate = () => {
+    navigate(materialBorrowCreatePath());
   };
   useNewShortcut(handleCreate);
   const createButtonLabel = useMemo(
@@ -899,10 +950,9 @@ const MaterialBorrowsPage: React.FC = () => {
       messageApi.success(t('common.createSuccess'));
       resetSelectedWarehouseId();
       resetMaterialBorrowFormFieldValues();
-      setCreateModalVisible(false);
       invalidateMenuBadgeCounts();
-
       actionRef.current?.reload();
+      leaveMaterialBorrowFormPage();
     } catch (error: any) {
       if (error.message !== t('app.kuaizhizao.materialBorrow.msg.needValidLinesRule')) messageApi.error(error.message || t('common.createFailed'));
       throw error;
@@ -952,228 +1002,90 @@ const MaterialBorrowsPage: React.FC = () => {
     'material_borrow',
   );
 
-  return (
+
+  const materialBorrowFormPageHeader = (
     <>
-      <ListPageTemplate>
-        <UniTable
-          headerTitle={t('app.kuaizhizao.materialBorrow.title')}
-        viewTypes={['table', 'help']}
-          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.materialBorrow)}
-          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.material-borrows-width-v4"
-          actionRef={actionRef}
-          rowKey="id"
-          columns={columns}
-          showAdvancedSearch={true}
-          pinnedTabsField={WAREHOUSE_DOC_PINNED_STATUS_FIELD}
-          skipFuzzyPinyinClientFilter
-          showCreateButton
-          createButtonText={createButtonLabel}
-          onCreate={handleCreate}
-          enableRowSelection
-          onTableDataChange={(rows) => {
-            const next = new Map<string, MaterialBorrow>();
-            for (const row of rows) {
-              if (row.id != null) next.set(String(row.id), row);
-            }
-            listRowsRef.current = next;
-          }}
-          selectedRowKeys={selectedRowKeys}
-          onRowSelectionChange={setSelectedRowKeys}
-          showDeleteButton
-          deleteButtonText={t('common.delete')}
-          rowSelectionGetCheckboxProps={(record) => ({
-            disabled: !isMaterialBorrowDeletable(record) && !isMaterialBorrowPrintable(record),
-          })}
-          onDelete={handleBatchDelete}
-          deleteConfirmTitle={(count) =>
-            t('app.kuaizhizao.warehouseCommon.batchDeleteConfirm', {
-              count,
-              noun: t('app.kuaizhizao.materialBorrow.title'),
-            })
-          }
-          showImportButton={false}
-          showExportButton
-          onExport={async (type, keys, pageData) => {
-            try {
-              const loadAll = async () => {
-                const listParams = resolveWarehouseDocListParams({}, undefined, {
-                  docDateParamPrefix: 'borrow',
-                });
-                const rows = await fetchAllListItems((p) =>
-                  warehouseApi.materialBorrow.list({ ...listParams, ...p }),
-                );
-                return enrichMaterialBorrowRecordsWithCustomFields(rows);
-              };
-              const headers = await resolveWarehouseListExportHeaders(
-                type,
-                keys,
-                pageData as MaterialBorrow[] | undefined,
-                listRowsRef.current,
-                loadAll,
-              );
-              if (headers.length === 0) {
-                messageApi.warning(t('common.exportNoData'));
-                return;
-              }
-              const enriched = await enrichStandaloneDocsWithDetail(headers, (id) =>
-                warehouseApi.materialBorrow.get(String(id)),
-              );
-              let flatRows = flattenStandaloneWarehouseDocsForExport(enriched, {
-                docCodeField: 'borrow_code',
-                docTypeLabel: t('app.kuaizhizao.warehouseOutbound.type.materialBorrow'),
-                partnerField: 'borrower_name',
-                dateFields: ['borrow_time'],
-                operatorFields: ['borrower_name'],
-              });
-              if (type === 'selected' && keys?.length) {
-                flatRows = filterWarehouseFlatRowsByExportKeys(flatRows, keys);
-              }
-              await exportWarehouseDocLinesXlsx(
-                flatRows,
-                `material-borrow-lines-${todaySiteDateString()}.xlsx`,
-                {
-                  t,
-                  sheetName: t('app.kuaizhizao.materialBorrow.title'),
-                  includeDocTypeColumn: false,
-                  direction: 'standalone',
-                },
-              );
-              messageApi.success(t('common.exportSuccess', { count: flatRows.length }));
-            } catch (error: unknown) {
-              messageApi.error((error as { message?: string })?.message || t('common.exportFailed'));
-            }
-          }}
-          showSyncButton
-          onSync={() => setSyncModalVisible(true)}
-          request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
-            try {
-              const listParams = resolveWarehouseDocListParams(searchFormValues, sort, {
-                docDateParamPrefix: 'borrow',
-              });
-              const response = await warehouseApi.materialBorrow.list({
-                skip: ((params.current || 1) - 1) * (params.pageSize || 20),
-                limit: params.pageSize || 20,
-                ...listParams,
-              });
-              const { data: raw, total } = normalizeWarehouseListResponse(response);
-              const data = meta?.purpose === 'prefetch'
-                ? raw
-                : await enrichMaterialBorrowRecordsWithCustomFields(raw);
-              return { data, success: true, total };
-            } catch {
-              messageApi.error(t('app.kuaizhizao.materialBorrow.msg.loadListFailed'));
-              return { data: [], success: false, total: 0 };
-            }
-          }}
-          showPrintButton
-          printButtonDisabled={!canToolbarPrint}
-          printButtonText={t('components.uniAction.print')}
-          onPrint={() => {
-            const row = selectedMaterialBorrowForBatch[0];
-            if (row) handlePrint(row);
-          }}
+      <Space align="center">
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveMaterialBorrowFormPage}
         />
-      </ListPageTemplate>
-
-      <DetailDrawerTemplate
-        title={`${t('app.kuaizhizao.materialBorrow.detailTitle')}${borrowDetail?.borrow_code ? ` - ${borrowDetail.borrow_code}` : ''}`}
-        open={detailDrawerVisible}
-        loading={detailLoading}
-        onClose={() => {
-          setDetailDrawerVisible(false);
-          setBorrowDetail(null);
-          resetMaterialBorrowDetailFieldValues();
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaizhizao.menu.warehouse-management.material-borrows.new')
+            : t('app.kuaizhizao.menu.warehouse-management.material-borrows.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveMaterialBorrowFormPage}
+        onSaveDraft={() => {
+          if (isEditPage) editPrimarySubmitRef.current?.();
+          else void formRef.current?.submit?.();
         }}
-        size={DRAWER_CONFIG.HALF_WIDTH}
-        basic={
-          borrowDetail ? (
-            <Descriptions column={detailDrawerBasicColumn(false)} size="small" items={timeconfigBasicItems} />
-          ) : undefined
-        }
-        collaboration={detailCollaboration}
-        supplementary={
-          borrowDetail &&
-          hasCustomFieldsDetailContent(materialBorrowListCustomFields, materialBorrowDetailCustomFieldValues) ? (
-            <CustomFieldsDetailSection
-              customFields={materialBorrowListCustomFields}
-              customFieldValues={materialBorrowDetailCustomFieldValues}
-            />
-          ) : undefined
-        }
-        linesTitle={t('app.kuaizhizao.warehouseOutbound.section.lines')}
-        lines={
-          borrowDetail?.items && borrowDetail.items.length > 0 ? (
-            <>
-              <style>{WAREHOUSE_DETAIL_TABLE_STYLES}</style>
-              <Table
-                className="warehouse-detail-table"
-                size="small"
-                rowKey="id"
-                columns={filterWarehouseTrackingColumns(
-                  [
-                    {
-                      title: t('app.kuaizhizao.warehouseOutbound.col.materialCode'),
-                      dataIndex: 'material_code',
-                      width: 120,
-                    },
-                    {
-                      title: t('app.kuaizhizao.warehouseOutbound.col.materialName'),
-                      dataIndex: 'material_name',
-                      width: 150,
-                    },
-                    { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
-                    {
-                      title: t('app.kuaizhizao.warehouseOutbound.col.location'),
-                      dataIndex: 'location_code',
-                      width: 120,
-                      render: (v) => v || '-',
-                    },
-                    {
-                      title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
-                      key: 'batch',
-                      dataIndex: 'batch_number',
-                      width: 100,
-                      render: (v) => (v ? String(v) : '-'),
-                    },
-                    buildDocumentDetailSerialReadonlyColumn(t),
-                    {
-                      title: t('app.kuaizhizao.materialBorrow.col.borrowQty'),
-                      dataIndex: 'borrow_quantity',
-                      width: 100,
-                      align: 'right',
-                    },
-                    buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
-                    {
-                      title: t('app.kuaizhizao.materialBorrow.col.returnedQty'),
-                      dataIndex: 'returned_quantity',
-                      width: 100,
-                      align: 'right',
-                    },
-                    { title: t('common.status'), dataIndex: 'status', width: 80 },
-                  ],
-                  trackingFlags,
-                )}
-                dataSource={borrowDetail.items}
-                pagination={false}
-              />
-            </>
-          ) : undefined
-        }
+        onPrimarySubmit={() => {
+          if (isEditPage) editPrimarySubmitRef.current?.();
+          else void formRef.current?.submit?.();
+        }}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+        primaryCreateLabel={t('app.kuaizhizao.materialBorrow.create')}
+        primarySaveLabel={t('components.layoutTemplates.formModal.submitUpdate')}
       />
+    </>
+  );
 
-      <FormModalTemplate
-        title={t('app.kuaizhizao.materialBorrow.createModal')}
-        open={createModalVisible}
-        onClose={() => {
-          resetSelectedWarehouseId();
-          resetMaterialBorrowFormFieldValues();
-          setCreateModalVisible(false);
-        }}
-        formRef={formRef}
-        onFinish={handleCreateSubmit}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        grid={false}
-      >
+  useSubmitShortcut(() => {
+    if (isEditPage) editPrimarySubmitRef.current?.();
+    else void formRef.current?.submit?.();
+  }, isFormPage);
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout header={materialBorrowFormPageHeader}>
+          <Spin spinning={formSubmitting}>
+            <div className="form-modal-content-inner">
+              {isEditPage ? (
+                <OutboundHubEditModal
+                  embedded
+                  open
+                  record={{ id: editRouteId!, outbound_type: 'material_borrow' }}
+                  onClose={leaveMaterialBorrowFormPage}
+                  onSuccess={() => {
+                    invalidateMenuBadgeCounts();
+                    actionRef.current?.reload();
+                    leaveMaterialBorrowFormPage();
+                  }}
+                  bindPrimarySubmit={bindEditPrimarySubmit}
+                  onSubmittingChange={setFormSubmitting}
+                />
+              ) : (
+                <ProForm
+                  formRef={formRef}
+                  layout="vertical"
+                  grid={false}
+                  submitter={false}
+                  onFinish={async (values) => {
+                    setFormSubmitting(true);
+                    try {
+                      await handleCreateSubmit(values);
+                    } finally {
+                      setFormSubmitting(false);
+                    }
+                  }}
+                  onFinishFailed={({ errorFields }) => {
+                    const first = errorFields?.[0];
+                    const errText = first?.errors?.filter(Boolean)[0];
+                    messageApi.error(
+                      errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                    );
+                  }}
+                  scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+                >
         <Row gutter={16}>
           <Col span={12}>
             <CodeField
@@ -1538,7 +1450,234 @@ const MaterialBorrowsPage: React.FC = () => {
         />
         <DocumentAttachmentsField category="material_borrow_attachments" />
         <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('app.kuaizhizao.warehouseOutbound.field.optional')} fieldProps={{ rows: 2 }} />
-      </FormModalTemplate>
+                </ProForm>
+              )}
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+        {isCreatePage ? (
+          <UniMaterialBatchPicker
+            open={materialPickerOpen}
+            onCancel={() => setMaterialPickerOpen(false)}
+            onConfirm={appendBorrowItemsFromMaterials}
+            warehouseId={selectedWarehouseId}
+          />
+        ) : null}
+        {PrintModal}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <ListPageTemplate>
+        <UniTable
+          headerTitle={t('app.kuaizhizao.materialBorrow.title')}
+        viewTypes={['table', 'help']}
+          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.materialBorrow)}
+          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.material-borrows-width-v4"
+          actionRef={actionRef}
+          rowKey="id"
+          columns={columns}
+          showAdvancedSearch={true}
+          pinnedTabsField={WAREHOUSE_DOC_PINNED_STATUS_FIELD}
+          skipFuzzyPinyinClientFilter
+          showCreateButton
+          createButtonText={createButtonLabel}
+          onCreate={handleCreate}
+          enableRowSelection
+          onTableDataChange={(rows) => {
+            const next = new Map<string, MaterialBorrow>();
+            for (const row of rows) {
+              if (row.id != null) next.set(String(row.id), row);
+            }
+            listRowsRef.current = next;
+          }}
+          selectedRowKeys={selectedRowKeys}
+          onRowSelectionChange={setSelectedRowKeys}
+          showDeleteButton
+          deleteButtonText={t('common.delete')}
+          rowSelectionGetCheckboxProps={(record) => ({
+            disabled: !isMaterialBorrowDeletable(record) && !isMaterialBorrowPrintable(record),
+          })}
+          onDelete={handleBatchDelete}
+          deleteConfirmTitle={(count) =>
+            t('app.kuaizhizao.warehouseCommon.batchDeleteConfirm', {
+              count,
+              noun: t('app.kuaizhizao.materialBorrow.title'),
+            })
+          }
+          showImportButton={false}
+          showExportButton
+          onExport={async (type, keys, pageData) => {
+            try {
+              const loadAll = async () => {
+                const listParams = resolveWarehouseDocListParams({}, undefined, {
+                  docDateParamPrefix: 'borrow',
+                });
+                const rows = await fetchAllListItems((p) =>
+                  warehouseApi.materialBorrow.list({ ...listParams, ...p }),
+                );
+                return enrichMaterialBorrowRecordsWithCustomFields(rows);
+              };
+              const headers = await resolveWarehouseListExportHeaders(
+                type,
+                keys,
+                pageData as MaterialBorrow[] | undefined,
+                listRowsRef.current,
+                loadAll,
+              );
+              if (headers.length === 0) {
+                messageApi.warning(t('common.exportNoData'));
+                return;
+              }
+              const enriched = await enrichStandaloneDocsWithDetail(headers, (id) =>
+                warehouseApi.materialBorrow.get(String(id)),
+              );
+              let flatRows = flattenStandaloneWarehouseDocsForExport(enriched, {
+                docCodeField: 'borrow_code',
+                docTypeLabel: t('app.kuaizhizao.warehouseOutbound.type.materialBorrow'),
+                partnerField: 'borrower_name',
+                dateFields: ['borrow_time'],
+                operatorFields: ['borrower_name'],
+              });
+              if (type === 'selected' && keys?.length) {
+                flatRows = filterWarehouseFlatRowsByExportKeys(flatRows, keys);
+              }
+              await exportWarehouseDocLinesXlsx(
+                flatRows,
+                `material-borrow-lines-${todaySiteDateString()}.xlsx`,
+                {
+                  t,
+                  sheetName: t('app.kuaizhizao.materialBorrow.title'),
+                  includeDocTypeColumn: false,
+                  direction: 'standalone',
+                },
+              );
+              messageApi.success(t('common.exportSuccess', { count: flatRows.length }));
+            } catch (error: unknown) {
+              messageApi.error((error as { message?: string })?.message || t('common.exportFailed'));
+            }
+          }}
+          showSyncButton
+          onSync={() => setSyncModalVisible(true)}
+          request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
+            try {
+              const listParams = resolveWarehouseDocListParams(searchFormValues, sort, {
+                docDateParamPrefix: 'borrow',
+              });
+              const response = await warehouseApi.materialBorrow.list({
+                skip: ((params.current || 1) - 1) * (params.pageSize || 20),
+                limit: params.pageSize || 20,
+                ...listParams,
+              });
+              const { data: raw, total } = normalizeWarehouseListResponse(response);
+              const data = meta?.purpose === 'prefetch'
+                ? raw
+                : await enrichMaterialBorrowRecordsWithCustomFields(raw);
+              return { data, success: true, total };
+            } catch {
+              messageApi.error(t('app.kuaizhizao.materialBorrow.msg.loadListFailed'));
+              return { data: [], success: false, total: 0 };
+            }
+          }}
+          showPrintButton
+          printButtonDisabled={!canToolbarPrint}
+          printButtonText={t('components.uniAction.print')}
+          onPrint={() => {
+            const row = selectedMaterialBorrowForBatch[0];
+            if (row) handlePrint(row);
+          }}
+        />
+      </ListPageTemplate>
+
+      <DetailDrawerTemplate
+        title={`${t('app.kuaizhizao.materialBorrow.detailTitle')}${borrowDetail?.borrow_code ? ` - ${borrowDetail.borrow_code}` : ''}`}
+        open={detailDrawerVisible}
+        loading={detailLoading}
+        onClose={() => {
+          setDetailDrawerVisible(false);
+          setBorrowDetail(null);
+          resetMaterialBorrowDetailFieldValues();
+        }}
+        size={DRAWER_CONFIG.HALF_WIDTH}
+        basic={
+          borrowDetail ? (
+            <Descriptions column={detailDrawerBasicColumn(false)} size="small" items={timeconfigBasicItems} />
+          ) : undefined
+        }
+        collaboration={detailCollaboration}
+        supplementary={
+          borrowDetail &&
+          hasCustomFieldsDetailContent(materialBorrowListCustomFields, materialBorrowDetailCustomFieldValues) ? (
+            <CustomFieldsDetailSection
+              customFields={materialBorrowListCustomFields}
+              customFieldValues={materialBorrowDetailCustomFieldValues}
+            />
+          ) : undefined
+        }
+        linesTitle={t('app.kuaizhizao.warehouseOutbound.section.lines')}
+        lines={
+          borrowDetail?.items && borrowDetail.items.length > 0 ? (
+            <>
+              <style>{WAREHOUSE_DETAIL_TABLE_STYLES}</style>
+              <Table
+                className="warehouse-detail-table"
+                size="small"
+                rowKey="id"
+                columns={filterWarehouseTrackingColumns(
+                  [
+                    {
+                      title: t('app.kuaizhizao.warehouseOutbound.col.materialCode'),
+                      dataIndex: 'material_code',
+                      width: 120,
+                    },
+                    {
+                      title: t('app.kuaizhizao.warehouseOutbound.col.materialName'),
+                      dataIndex: 'material_name',
+                      width: 150,
+                    },
+                    { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
+                    {
+                      title: t('app.kuaizhizao.warehouseOutbound.col.location'),
+                      dataIndex: 'location_code',
+                      width: 120,
+                      render: (v) => v || '-',
+                    },
+                    {
+                      title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
+                      key: 'batch',
+                      dataIndex: 'batch_number',
+                      width: 100,
+                      render: (v) => (v ? String(v) : '-'),
+                    },
+                    buildDocumentDetailSerialReadonlyColumn(t),
+                    {
+                      title: t('app.kuaizhizao.materialBorrow.col.borrowQty'),
+                      dataIndex: 'borrow_quantity',
+                      width: 100,
+                      align: 'right',
+                    },
+                    buildDocumentLineAuxQuantityDetailColumn({ t, width: 120 }),
+                    {
+                      title: t('app.kuaizhizao.materialBorrow.col.returnedQty'),
+                      dataIndex: 'returned_quantity',
+                      width: 100,
+                      align: 'right',
+                    },
+                    { title: t('common.status'), dataIndex: 'status', width: 80 },
+                  ],
+                  trackingFlags,
+                )}
+                dataSource={borrowDetail.items}
+                pagination={false}
+              />
+            </>
+          ) : undefined
+        }
+      />
+
+
 
       <SyncFromDatasetModal
         open={syncModalVisible}
@@ -1553,16 +1692,7 @@ const MaterialBorrowsPage: React.FC = () => {
         onConfirm={appendBorrowItemsFromMaterials}
         warehouseId={selectedWarehouseId}
       />
-      <OutboundHubEditModal
-        open={editModalRecord != null}
-        record={editModalRecord}
-        onClose={() => setEditModalRecord(null)}
-        onSuccess={() => {
-          invalidateMenuBadgeCounts();
-          actionRef.current?.reload();
-          setEditModalRecord(null);
-        }}
-      />
+
 
       {PrintModal}
     </>

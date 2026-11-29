@@ -61,8 +61,10 @@ import {
   DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
   DocumentFormPageHeaderActions,
   DocumentFormPageLayout,
+  DetailDrawerSection,
   useDetailDrawerDescriptionItems,
 } from '../../../../../components/layout-templates';
+import { SALES_FORM_ROW_GUTTER, salesFormEqualColSpans } from '../shared/salesFormLayout';
 import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 const LazyUniImport = lazy(() =>
@@ -637,6 +639,16 @@ const SalesReturnsPage: React.FC = () => {
     selectedReturnsForBatch,
     t,
   ]);
+
+  const salesReturnToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
+    if (viewTypeState === 'detailTable') return [];
+    return [
+      ...salesReturnToolbarAuditMenus.submitItems,
+      { key: 'sales-return-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...salesReturnToolbarAuditMenus.auditItems,
+    ];
+  }, [salesReturnToolbarAuditMenus.auditItems, salesReturnToolbarAuditMenus.submitItems, viewTypeState]);
+
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
   const [productScope, setProductScope] = useState<'make' | 'all'>('make');
   const materialSourceType = productScope === 'make' ? 'Make' : undefined;
@@ -2188,12 +2200,19 @@ const SalesReturnsPage: React.FC = () => {
 
   useSubmitShortcut(submitSalesReturnForm, isFormPage);
 
+  const salesReturnFormColSpans = useMemo(() => salesFormEqualColSpans(5), []);
+  const salesReturnFifthCol = useCallback(
+    (slotIndex: number) => ({ span: salesReturnFormColSpans[slotIndex] }),
+    [salesReturnFormColSpans],
+  );
+
   const renderSalesReturnFormFields = () => (
     <>
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionBasic')}>
         <div className="document-form-untitled-groups">
           <div className="document-form-untitled-group">
-            <Row gutter={16} wrap={false}>
-              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+              <Col {...salesReturnFifthCol(0)}>
                 <ProForm.Item
                   name="customer_id"
                   label={t('app.kuaizhizao.salesReturn.customer')}
@@ -2224,7 +2243,7 @@ const SalesReturnsPage: React.FC = () => {
                 </ProForm.Item>
                 <ProFormText name="customer_name" hidden />
               </Col>
-              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+              <Col {...salesReturnFifthCol(1)}>
                 <UniWarehouseSelect
                   name="warehouse_id"
                   label={t('app.kuaizhizao.salesReturn.returnWarehouse')}
@@ -2238,7 +2257,7 @@ const SalesReturnsPage: React.FC = () => {
                 />
                 <ProFormText name="warehouse_name" hidden />
               </Col>
-              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+              <Col {...salesReturnFifthCol(2)}>
                 <ProFormDatePicker
                   name="return_time"
                   label={t('app.kuaizhizao.salesReturn.returnDate')}
@@ -2259,7 +2278,7 @@ const SalesReturnsPage: React.FC = () => {
                   initialValue={dayjs()}
                 />
               </Col>
-              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+              <Col {...salesReturnFifthCol(3)}>
                 <ProFormSelect
                   name="return_reason"
                   label={t('app.kuaizhizao.salesReturn.returnReason')}
@@ -2268,7 +2287,7 @@ const SalesReturnsPage: React.FC = () => {
                   fieldProps={{ showSearch: true, allowClear: true, loading: dictOptionsLoading }}
                 />
               </Col>
-              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+              <Col {...salesReturnFifthCol(4)}>
                 <ProFormSelect
                   name="return_type"
                   label={t('app.kuaizhizao.salesReturn.returnType')}
@@ -2278,8 +2297,8 @@ const SalesReturnsPage: React.FC = () => {
                 />
               </Col>
             </Row>
-            <Row gutter={16} wrap={false}>
-              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+              <Col {...salesReturnFifthCol(0)}>
                 <ProFormSelect
                   name="shipping_method"
                   label={t('app.kuaizhizao.salesOrder.shippingMethod')}
@@ -2288,10 +2307,6 @@ const SalesReturnsPage: React.FC = () => {
                   fieldProps={{ showSearch: true, allowClear: true, loading: dictOptionsLoading }}
                 />
               </Col>
-              <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-              <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-              <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-              <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
             </Row>
           </div>
         </div>
@@ -2304,7 +2319,9 @@ const SalesReturnsPage: React.FC = () => {
           customFieldValues={salesReturnFormCustomFieldValues}
           gridColumns={4}
         />
+      </DetailDrawerSection>
 
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
         <DocumentDetailTableStyles />
         <UniTableDetail
           name="items"
@@ -2529,9 +2546,17 @@ const SalesReturnsPage: React.FC = () => {
           initialValue={{ return_quantity: 1, unit_price: 0 }}
           tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
         />
+        <ProFormTextArea
+          name="notes"
+          label={t('common.remark')}
+          placeholder={t('app.kuaizhizao.salesReturn.notesPlaceholder')}
+          fieldProps={{ rows: 3 }}
+        />
+      </DetailDrawerSection>
 
-        <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('app.kuaizhizao.salesReturn.notesPlaceholder')} fieldProps={{ rows: 3 }} />
-        <DocumentAttachmentsField category="sales_return_attachments" />
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionAttachments')} marginBottom={0}>
+        <DocumentAttachmentsField category="sales_return_attachments" label={false} />
+      </DetailDrawerSection>
     </>
   );
 
@@ -2567,9 +2592,17 @@ const SalesReturnsPage: React.FC = () => {
           }
         >
           <Spin spinning={formPageLoading}>
-            <ProForm formRef={formRef} layout="vertical" submitter={false} onFinish={onFinish}>
-              {renderSalesReturnFormFields()}
-            </ProForm>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={formRef}
+                layout="vertical"
+                submitter={false}
+                scrollToFirstError
+                onFinish={onFinish}
+              >
+                {renderSalesReturnFormFields()}
+              </ProForm>
+            </div>
           </Spin>
         </DocumentFormPageLayout>
         <UniMaterialBatchPicker
@@ -2783,6 +2816,17 @@ const SalesReturnsPage: React.FC = () => {
           deleteConfirmTitle={(count) => t('app.kuaizhizao.salesReturn.confirmBatchDelete', { count })}
           toolBarActionsAfterDelete={[]}
           toolBarActionsAfterBatch={[
+            ...(viewTypeState !== 'detailTable'
+              ? [
+                  <UniBatchMenuButton
+                    key="sales-return-batch-actions"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={salesReturnToolbarBatchMenuItems}
+                    buttonText={t('components.uniBatch.batchActions')}
+                    appendAuditDetail={false}
+                  />,
+                ]
+              : []),
             <UniCapabilityBatchButton
               key="sales-return-confirm"
               selectedRowKeys={selectedRowKeys}

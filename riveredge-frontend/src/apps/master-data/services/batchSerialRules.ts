@@ -20,6 +20,8 @@ export interface BatchRule {
   isDefault: boolean;
   createdAt: string;
   updatedAt: string;
+  createdByName?: string;
+  updatedByName?: string;
 }
 
 export interface BatchRuleCreate {
@@ -51,6 +53,8 @@ export interface SerialRule {
   isDefault: boolean;
   createdAt: string;
   updatedAt: string;
+  createdByName?: string;
+  updatedByName?: string;
 }
 
 export interface SerialRuleCreate {
@@ -83,6 +87,8 @@ function mapRuleFromApi(raw: Record<string, unknown>): BatchRule | SerialRule {
     isDefault: (raw.is_default ?? raw.isDefault) === true,
     createdAt: (raw.created_at ?? raw.createdAt) as string,
     updatedAt: (raw.updated_at ?? raw.updatedAt) as string,
+    createdByName: (raw.created_by_name ?? raw.createdByName) as string | undefined,
+    updatedByName: (raw.updated_by_name ?? raw.updatedByName) as string | undefined,
   };
 }
 

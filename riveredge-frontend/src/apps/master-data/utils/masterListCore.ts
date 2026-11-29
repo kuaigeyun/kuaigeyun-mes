@@ -15,7 +15,10 @@ import {
   UniTableStackedPrimaryCell,
   UNI_TABLE_STACKED_AUDIT_COLUMN_DEFAULTS,
 } from '../../../components/uni-table/stackedPrimaryColumn';
-import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../utils/uniTableLayoutColumns';
+import {
+  UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+  UNI_TABLE_UPDATED_AT_FLAT_COLUMN_DEFAULTS,
+} from '../../../utils/uniTableLayoutColumns';
 import { renderMasterActiveTag } from './masterListPresentation';
 
 export const MASTER_CRUD_PINNED_ACTIVE_FIELD = 'isActive';
@@ -149,23 +152,51 @@ export function masterCrudCodeNameSearchColumns(
 
 export function masterCrudCreatedUpdatedColumns<
   T extends Record<string, unknown>,
->(t: TFunction): ProColumns<T>[] {
+>(t: TFunction, options?: { stackedAudit?: boolean }): ProColumns<T>[] {
+  const stackedAudit = options?.stackedAudit !== false;
+  const auditTableColumns: ProColumns<T>[] = stackedAudit
+    ? [
+        {
+          title: t('common.updatedAt'),
+          dataIndex: 'updatedAt',
+          ...UNI_TABLE_STACKED_AUDIT_COLUMN_DEFAULTS,
+          sorter: true,
+          render: (_, r) => {
+            const preferred = resolveMasterPreferredAudit(r as Record<string, unknown>);
+            return React.createElement(UniTableStackedPrimaryCell, {
+              primary: preferred.operator,
+              secondary: preferred.time,
+              secondaryCopyable: false,
+              primaryBold: false,
+            });
+          },
+        },
+      ]
+    : [
+        {
+          title: t('common.updatedBy'),
+          dataIndex: 'updated_by_name',
+          width: 104,
+          minWidth: 104,
+          uniTableKeepWidth: true,
+          resizable: false,
+          ellipsis: true,
+          hideInSearch: true,
+          render: (_, r) =>
+            resolveMasterPreferredAudit(r as Record<string, unknown>).operator,
+        },
+        {
+          title: t('common.updatedAt'),
+          dataIndex: 'updatedAt',
+          ...UNI_TABLE_UPDATED_AT_FLAT_COLUMN_DEFAULTS,
+          sorter: true,
+          render: (_, r) =>
+            resolveMasterPreferredAudit(r as Record<string, unknown>).time,
+        },
+      ];
+
   return [
-    {
-      title: t('common.updatedAt'),
-      dataIndex: 'updatedAt',
-      ...UNI_TABLE_STACKED_AUDIT_COLUMN_DEFAULTS,
-      sorter: true,
-      render: (_, r) => {
-        const preferred = resolveMasterPreferredAudit(r as Record<string, unknown>);
-        return React.createElement(UniTableStackedPrimaryCell, {
-          primary: preferred.operator,
-          secondary: preferred.time,
-          secondaryCopyable: false,
-          primaryBold: false,
-        });
-      },
-    },
+    ...auditTableColumns,
     {
       title: t('common.createdAt'),
       dataIndex: 'created_at_range',
@@ -255,7 +286,7 @@ export function buildMasterCrudActiveStatusColumn<T extends Record<string, unkno
       title: statusTitle,
       dataIndex,
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
-      fixed: options?.fixed,
+      fixed: options?.fixed ?? 'right',
       sorter: options?.sorter ?? true,
       hideInSearch: true,
       valueEnum,

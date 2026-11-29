@@ -1,20 +1,32 @@
 /**
- * 成品入库空白建单（无来源生产工单/成品检验）。
+ * 成品/半成品入库空白建单与编辑（UniTab DocumentFormPageLayout）。
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App, Button, Col, Form as AntForm, Input, Row, Select, Space } from 'antd';
-import { ThunderboltOutlined } from '@ant-design/icons';
+import { App, Button, Col, Form as AntForm, Input, Row, Select, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined, PlusOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import {
+  ProForm,
   ProFormDatePicker,
   ProFormItem,
   ProFormTextArea,
   type ProFormInstance,
 } from '@ant-design/pro-components';
-import { PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
+import { useLocation, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
-import { FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { setCustomPageTitle, removeCustomPageTitle } from '../../../../../utils/customPageTitle';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  parseProductionReceiptRouteKind,
+  resolveInboundListPath,
+} from './inboundPaths';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
 import {
   DOCUMENT_DETAIL_COL_WIDTH,
@@ -132,14 +144,9 @@ const defaultLineItem = {
 
 export type ProductionReceiptBlankKind = 'finished_goods' | 'semi_finished_goods';
 
-export type FinishedGoodsReceiptCreateModalProps = {
-  open: boolean;
-  onClose: () => void;
-  onSuccess?: () => void;
-  /** 空白建单类型：成品或半成品（无来源工单） */
-  receiptKind?: ProductionReceiptBlankKind;
-  /** 有值时编辑已有成品/半成品入库单 */
-  receiptId?: number | null;
+const createFormSeed = {
+  receipt_time: dayjs(),
+  items: [{ ...defaultLineItem }],
 };
 
 function positiveId(value: unknown): number | null {
@@ -321,18 +328,34 @@ function resolvePrimaryDefaultWarehouse(material: Material): { id: number; name:
   return null;
 }
 
-export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreateModalProps> = ({
-  open,
-  onClose,
-  onSuccess,
-  receiptKind = 'finished_goods',
-  receiptId = null,
-}) => {
+export const FinishedGoodsReceiptCreateModal: React.FC = () => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
+  const location = useLocation();
+  const params = useParams<{ id?: string }>();
+  const listPath = resolveInboundListPath(location.pathname);
+  const leaveFormPage = useLeaveFormTab(listPath);
+  const leaveFormPageRef = useRef(leaveFormPage);
+  leaveFormPageRef.current = leaveFormPage;
+  const receiptKind = useMemo((): ProductionReceiptBlankKind => {
+    const parsed = parseProductionReceiptRouteKind(location.pathname);
+    return parsed ?? 'finished_goods';
+  }, [location.pathname]);
+  const routeSegment =
+    receiptKind === 'semi_finished_goods' ? 'semi-finished-goods' : 'finished-goods';
+  const isCreatePage = new RegExp(`/${routeSegment}/new$`).test(location.pathname);
+  const editRouteId = (() => {
+    const fromParams = Number(params.id);
+    if (Number.isFinite(fromParams) && fromParams > 0) return fromParams;
+    const m = location.pathname.match(new RegExp(`/${routeSegment}/(\\d+)/edit$`));
+    return m ? Number(m[1]) : null;
+  })();
+  const editingId =
+    !isCreatePage && editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0
+      ? editRouteId
+      : null;
+  const formMountKey = isCreatePage ? `create-${receiptKind}` : `edit-${receiptKind}-${editingId ?? 0}`;
   const formRef = useRef<ProFormInstance>();
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
   const currentUser = useCurrentUser();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
   const trackingFlags = useWarehouseTrackingFlags();
@@ -345,7 +368,6 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
     Array<{ value: number; label: string }>
   >([]);
   const pullFromWorkOrderAction = resolveKuaizhizaoDocumentAction(t, 'inbound.pull_from_work_order');
-  const editingId = open && receiptId != null && Number(receiptId) > 0 ? Number(receiptId) : null;
 
   const {
     customFields: finishedFormCustomFields,
@@ -357,7 +379,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
   } = useCustomFields({
     tableName: FINISHED_GOODS_RECEIPT_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: open && receiptKind === 'finished_goods',
+    open: receiptKind === 'finished_goods',
   });
 
   const {
@@ -370,7 +392,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
   } = useCustomFields({
     tableName: SEMI_FINISHED_GOODS_RECEIPT_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: open && receiptKind === 'semi_finished_goods',
+    open: receiptKind === 'semi_finished_goods',
   });
 
   const activeFormCustomFields =
@@ -480,7 +502,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
 
   // 新建时 currentUser 晚到则补填；仅当入库人 id 与姓名皆空时回填，禁止把当前用户 id 贴到单据残留姓名上
   useEffect(() => {
-    if (!open) return;
+    if (!isCreatePage) return;
     if (defaultPerson.id == null && !defaultPerson.name) return;
     const rid = formRef.current?.getFieldValue('receiver_id');
     const rname = String(formRef.current?.getFieldValue('receiver_name') ?? '').trim();
@@ -489,13 +511,9 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
       receiver_id: defaultPerson.id,
       receiver_name: defaultPerson.name,
     });
-  }, [open, editingId, defaultPerson]);
+  }, [defaultPerson, editingId, isCreatePage]);
 
   useEffect(() => {
-    if (!open) {
-      setFormLoading(false);
-      return;
-    }
     let cancelled = false;
     (async () => {
       setUsersLoading(true);
@@ -585,7 +603,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
         if (cancelled) return;
         const err = error as { message?: string };
         messageApi.error(err?.message || t('app.kuaizhizao.warehouseInbound.msg.loadDetailFailed'));
-        onCloseRef.current();
+        leaveFormPageRef.current();
       } finally {
         if (!cancelled) setFormLoading(false);
       }
@@ -597,9 +615,9 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
   }, [
     defaultPerson,
     editingId,
+    isCreatePage,
     loadActiveFormFieldValues,
     messageApi,
-    open,
     receiptKind,
     resetForm,
     syncLineMaterialTracking,
@@ -1309,8 +1327,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
         await saveActiveCustomFieldValues(recordId, customData);
       }
       resetActiveFormFieldValues();
-      onSuccess?.();
-      onClose();
+      leaveFormPage();
     } catch (error: unknown) {
       const err = error as { message?: string };
       const needMsg = t('app.kuaizhizao.warehouseInbound.msg.needValidFinishedGoodsLine');
@@ -1323,33 +1340,95 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
     }
   };
 
-  const modalTitle = editingId
-    ? receiptKind === 'semi_finished_goods'
-      ? t('app.kuaizhizao.warehouseInbound.editSemiFinishedGoodsReceiptModal')
-      : t('app.kuaizhizao.warehouseInbound.editFinishedGoodsReceiptModal')
-    : receiptKind === 'semi_finished_goods'
-      ? t('app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceiptModal')
-      : t('app.kuaizhizao.warehouseInbound.createFinishedGoodsReceiptModal');
+  const pageTitle = useMemo(() => {
+    if (editingId) {
+      return receiptKind === 'semi_finished_goods'
+        ? t('app.kuaizhizao.warehouseInbound.editSemiFinishedGoodsReceiptModal')
+        : t('app.kuaizhizao.warehouseInbound.editFinishedGoodsReceiptModal');
+    }
+    return receiptKind === 'semi_finished_goods'
+      ? t('app.kuaizhizao.menu.production-execution.inbound.semi-finished-goods.new')
+      : t('app.kuaizhizao.menu.production-execution.inbound.finished-goods.new');
+  }, [editingId, receiptKind, t]);
+
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search || '');
+    sp.delete('_refresh');
+    const cleanSearch = sp.toString();
+    const tabKey = location.pathname + (cleanSearch ? `?${cleanSearch}` : '');
+    setCustomPageTitle(location.pathname, pageTitle);
+    setCustomPageTitle(tabKey, pageTitle);
+    window.dispatchEvent(
+      new CustomEvent('riveredge:update-tab-title', {
+        detail: { key: tabKey, path: location.pathname, title: pageTitle },
+      }),
+    );
+    return () => {
+      removeCustomPageTitle(location.pathname);
+      removeCustomPageTitle(tabKey);
+    };
+  }, [location.pathname, location.search, pageTitle]);
+
+  const triggerSave = useCallback(() => {
+    void formRef.current?.submit?.();
+  }, []);
+
+  useSubmitShortcut(() => {
+    triggerSave();
+  }, true);
+
+  const createInitialValues = useMemo(
+    () => ({
+      ...createFormSeed,
+      receiver_id: defaultPerson.id,
+      receiver_name: defaultPerson.name,
+    }),
+    [defaultPerson.id, defaultPerson.name],
+  );
 
   return (
     <>
-    <FormModalTemplate
-      open={open}
-      title={modalTitle}
-      width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
-      grid={false}
-      formRef={formRef}
-      loading={formLoading}
-      isEdit={editingId != null}
-      onOpenChange={(visible) => {
-        if (!visible) {
-          resetActiveFormFieldValues();
-          onClose();
-        }
-      }}
-      onFinish={handleFinish}
-      destroyOnHidden
+    <DocumentFormPageLayout
+      header={
+        <>
+          <Space align="center" size={8}>
+            <Button
+              type="text"
+              icon={<ArrowLeftOutlined />}
+              aria-label={t('common.back')}
+              onClick={() => leaveFormPage()}
+            />
+            <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+              {pageTitle}
+            </Typography.Title>
+          </Space>
+          <DocumentFormPageHeaderActions
+            onCancel={() => leaveFormPage()}
+            onSaveDraft={triggerSave}
+            onPrimarySubmit={triggerSave}
+            isCreatePage={isCreatePage}
+            showSaveDraft={false}
+            showCommitSubmit={false}
+            primaryLoading={formLoading}
+          />
+        </>
+      }
     >
+      <Spin spinning={formLoading}>
+        <ProForm
+          key={formMountKey}
+          formRef={formRef}
+          layout="vertical"
+          submitter={false}
+          scrollToFirstError
+          onFinish={handleFinish}
+          onFinishFailed={({ errorFields }) => {
+            const first = errorFields?.[0];
+            const errText = first?.errors?.filter(Boolean)[0];
+            messageApi.error(errText || t('components.layoutTemplates.formModal.checkFormHint'));
+          }}
+          initialValues={editingId ? undefined : createInitialValues}
+        >
       <DocumentDetailTableStyles />
       <Row gutter={16}>
         <Col span={12}>
@@ -1425,7 +1504,9 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
           />
         </Col>
       </Row>
-    </FormModalTemplate>
+        </ProForm>
+      </Spin>
+    </DocumentFormPageLayout>
       <UniPullQueryModal<PullWorkOrderCandidate>
         title={pullFromWorkOrderAction.label}
         pullQuery={pullFromWorkOrderQuery.pullQuery}

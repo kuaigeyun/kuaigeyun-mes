@@ -1098,6 +1098,7 @@ def plan_step_row_to_dict(step: Any) -> Dict[str, Any]:
         "value_type": getattr(step, "value_type", None),
         "value_spec": getattr(step, "value_spec", None),
         "quality_standard_id": getattr(step, "quality_standard_id", None),
+        "quality_inspection_item_id": getattr(step, "quality_inspection_item_id", None),
         "remarks": getattr(step, "remarks", None),
     }
 

@@ -54,6 +54,7 @@ import { ROUTES } from '../../../../constants/routes';
 import {
   KUAIZHIZAO_MEASURING_INSTRUMENT_LIST_PATH,
   buildMeasuringInstrumentDetailPath,
+  measuringInstrumentEditPath,
   resolveMeasuringInstrumentDetailTabKey,
 } from '../measuringInstrumentPaths';
 
@@ -586,11 +587,7 @@ const MeasuringInstrumentDetailPage: React.FC = () => {
               {perms.canUpdate ? (
                 <Button
                   icon={<EditOutlined />}
-                  onClick={() =>
-                    navigate(KUAIZHIZAO_MEASURING_INSTRUMENT_LIST_PATH, {
-                      state: { openEditUuid: detail.uuid },
-                    })
-                  }
+                  onClick={() => navigate(measuringInstrumentEditPath(detail.uuid))}
                 >
                   {t('common.edit')}
                 </Button>

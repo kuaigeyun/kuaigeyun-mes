@@ -90,6 +90,7 @@ _RETURN_REVIEW_ENTITY_TYPES = frozenset({
     "purchase_return",
     "purchase_receipt",
     "receipt_notice",
+    "production_inbound_notice",
     "shipment_notice",
     "sales_delivery",
 })
@@ -186,6 +187,7 @@ def derive_audit_phase(
                 "sales_return",
                 "purchase_receipt",
                 "receipt_notice",
+                "production_inbound_notice",
                 "shipment_notice",
                 "sales_delivery",
                 "receivable",

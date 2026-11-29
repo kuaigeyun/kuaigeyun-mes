@@ -4544,6 +4544,16 @@ const SalesOrdersPage: React.FC = () => {
     t,
   ]);
 
+  /** 删除后新增的「批量操作」下拉（与原有提交、审核、更多并列，不替代） */
+  const salesOrderToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
+    if (viewTypeState === 'detailTable') return [];
+    return [
+      ...salesOrderToolbarAuditMenus.submit,
+      { key: 'sales-order-batch-div-submit-audit', label: '—', disabled: true, onClick: () => {} },
+      ...salesOrderToolbarAuditMenus.audit,
+    ];
+  }, [salesOrderToolbarAuditMenus.audit, salesOrderToolbarAuditMenus.submit, viewTypeState]);
+
   async function handleCopySelectedSalesOrder() {
     const record = selectedOrderForToolbar;
     if (!record?.id) {
@@ -6692,14 +6702,25 @@ const SalesOrdersPage: React.FC = () => {
           onDelete={handleBatchDelete}
           deleteConfirmTitle={t('app.kuaizhizao.salesOrder.confirmDelete')}
           deleteConfirmDescription={(count) => t('app.kuaizhizao.salesOrder.deleteConfirm', { count })}
-          toolBarActionsAfterBatch={[
-            <UniBatchMenuButton
-              key="sales-order-close-reopen"
-              selectedRowKeys={selectedRowKeys}
-              menuItems={salesOrderBatchExtraMenuItems}
-              buttonText={t('common.more')}
-            />,
-          ]}
+          toolBarActionsAfterBatch={
+            viewTypeState !== 'detailTable'
+              ? [
+                  <UniBatchMenuButton
+                    key="sales-order-close-reopen"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={salesOrderBatchExtraMenuItems}
+                    buttonText={t('common.more')}
+                  />,
+                  <UniBatchMenuButton
+                    key="sales-order-batch-actions"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={salesOrderToolbarBatchMenuItems}
+                    buttonText={t('components.uniBatch.batchActions')}
+                    appendAuditDetail={false}
+                  />,
+                ]
+              : []
+          }
           rightToolBarActionsBeforeExport={[
             <Tooltip
               key="sales-order-batch-print-tip"

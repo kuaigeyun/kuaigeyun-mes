@@ -1,19 +1,40 @@
 /**
- * 生产领料空白建单 / 编辑（与新建同一 FormModal，确认领料前可改）。
+ * 生产领料空白建单 / 编辑（UniTab DocumentFormPageLayout，确认领料前可改）。
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App, Button, Col, Form as AntForm, Input, Row, Select, Space, Typography } from 'antd';
 import {
+  App,
+  Button,
+  Col,
+  Form as AntForm,
+  Input,
+  Row,
+  Select,
+  Space,
+  Spin,
+  Typography,
+} from 'antd';
+import {
+  ProForm,
   ProFormDatePicker,
   ProFormItem,
   ProFormTextArea,
   type ProFormInstance,
 } from '@ant-design/pro-components';
-import { PlusOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
+import { useLocation, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
-import { FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { setCustomPageTitle, removeCustomPageTitle } from '../../../../../utils/customPageTitle';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { resolveOutboundListPath } from './outboundPaths';
 import CodeField from '../../../../../components/code-field';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
 import {
@@ -200,12 +221,9 @@ function productionPickingCreateBatchLineEnabled(
   return isOutboundConfirmBatchLineEnabled('production_picking', trackingFlags, batchManaged);
 }
 
-export type ProductionPickingCreateModalProps = {
-  open: boolean;
-  onClose: () => void;
-  onSuccess?: () => void;
-  /** 有值则为编辑，表单布局与新建一致 */
-  editingId?: number | null;
+const createFormSeed = {
+  picking_time: dayjs(),
+  items: [{ ...defaultLineItem }],
 };
 
 function UserPickField({
@@ -444,19 +462,30 @@ function ProductionPickingCreateLocationCell({
   );
 }
 
-export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModalProps> = ({
-  open,
-  onClose,
-  onSuccess,
-  editingId = null,
-}) => {
+export const ProductionPickingCreateModal: React.FC = () => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
+  const location = useLocation();
+  const params = useParams<{ id?: string }>();
+  const listPath = resolveOutboundListPath(location.pathname);
+  const leaveFormPage = useLeaveFormTab(listPath);
+  const isCreatePage = /\/production-picking\/new$/.test(location.pathname);
+  const editRouteId = (() => {
+    const fromParams = Number(params.id);
+    if (Number.isFinite(fromParams) && fromParams > 0) return fromParams;
+    const m = location.pathname.match(/\/production-picking\/(\d+)\/edit$/);
+    return m ? Number(m[1]) : null;
+  })();
+  const editingId =
+    !isCreatePage && editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0
+      ? editRouteId
+      : null;
   const formRef = useRef<ProFormInstance>();
   const currentUser = useCurrentUser();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
   const trackingFlags = useWarehouseTrackingFlags();
   const isEdit = editingId != null && Number(editingId) > 0;
+  const formMountKey = isCreatePage ? 'create' : `edit-${editingId ?? 'none'}`;
   const [formLoading, setFormLoading] = useState(false);
   const [editDocumentCode, setEditDocumentCode] = useState('');
   const [users, setUsers] = useState<User[]>([]);
@@ -628,12 +657,6 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
   );
 
   useEffect(() => {
-    if (!open) {
-      setStockByKey({});
-      setStockLoading(false);
-      setLineStockKey('');
-      return;
-    }
     const pairs = lineStockKey
       .split(',')
       .map((s) => s.trim())
@@ -686,10 +709,9 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
     return () => {
       cancelled = true;
     };
-  }, [open, lineStockKey]);
+  }, [lineStockKey]);
 
   useEffect(() => {
-    if (!open) return;
     let cancelled = false;
     setBatchOptionsByKey({});
     setBatchOptionsLoadingKey(null);
@@ -726,10 +748,9 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, []);
 
   useEffect(() => {
-    if (!open) return;
     let cancelled = false;
 
     const hydrateEdit = async () => {
@@ -747,7 +768,7 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
         const hubRow = { ...detail, outbound_type: 'production_picking' as const };
         if (!isOutboundEditable(hubRow as OutboundHubOrder)) {
           messageApi.warning(t('app.kuaizhizao.warehouseOutbound.msg.pickingEditFailed'));
-          onClose();
+          leaveFormPage();
           return;
         }
         setEditDocumentCode(outboundDocumentCode(hubRow as OutboundHubOrder));
@@ -840,7 +861,7 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
         messageApi.error(
           err?.message || t('app.kuaizhizao.warehouseOutbound.msg.loadDetailFailed'),
         );
-        onClose();
+        leaveFormPage();
       } finally {
         if (!cancelled) setFormLoading(false);
       }
@@ -851,14 +872,13 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
       cancelled = true;
     };
   }, [
-    open,
     isEdit,
     editingId,
     defaultPerson,
     ensureBatchOptions,
     trackingFlags,
+    leaveFormPage,
     messageApi,
-    onClose,
     t,
   ]);
 
@@ -1454,8 +1474,7 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
         });
         messageApi.success(t('app.kuaizhizao.warehouseOutbound.msg.productionPickingBlankCreated'));
       }
-      onSuccess?.();
-      onClose();
+      leaveFormPage();
     } catch (error: unknown) {
       const err = error as { message?: string };
       messageApi.error(
@@ -1689,31 +1708,92 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
     pullFromWorkOrderQuery.openModal();
   }, [isEdit, pullFromWorkOrderQuery]);
 
-  const modalTitle = useMemo(() => {
-    if (!isEdit) return t('app.kuaizhizao.warehouseOutbound.createProductionPickingModal');
+  const pageTitle = useMemo(() => {
+    if (!isEdit) {
+      return t('app.kuaizhizao.menu.production-execution.outbound.production-picking.new');
+    }
     const typeLabel = t('app.kuaizhizao.warehouseOutbound.entry.productionPicking');
     return `${t('common.edit')} ${typeLabel}${editDocumentCode ? ` - ${editDocumentCode}` : ''}`;
   }, [editDocumentCode, isEdit, t]);
 
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search || '');
+    sp.delete('_refresh');
+    const cleanSearch = sp.toString();
+    const tabKey = location.pathname + (cleanSearch ? `?${cleanSearch}` : '');
+    setCustomPageTitle(location.pathname, pageTitle);
+    setCustomPageTitle(tabKey, pageTitle);
+    window.dispatchEvent(
+      new CustomEvent('riveredge:update-tab-title', {
+        detail: { key: tabKey, path: location.pathname, title: pageTitle },
+      }),
+    );
+    return () => {
+      removeCustomPageTitle(location.pathname);
+      removeCustomPageTitle(tabKey);
+    };
+  }, [location.pathname, location.search, pageTitle]);
+
+  const triggerSave = useCallback(() => {
+    void formRef.current?.submit?.();
+  }, []);
+
+  useSubmitShortcut(() => {
+    triggerSave();
+  }, true);
+
+  const createInitialValues = useMemo(
+    () => ({
+      ...createFormSeed,
+      picker_id: defaultPerson.id,
+      picker_name: defaultPerson.name,
+    }),
+    [defaultPerson.id, defaultPerson.name],
+  );
+
   return (
     <>
-    <FormModalTemplate
-      open={open}
-      title={modalTitle}
-      width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
-      grid={false}
-      formRef={formRef}
-      onClose={onClose}
-      onFinish={handleFinish}
-      isEdit={isEdit}
-      loading={formLoading}
-      initialValues={{
-        picking_time: dayjs(),
-        picker_id: defaultPerson.id,
-        picker_name: defaultPerson.name,
-        items: [{ ...defaultLineItem }],
-      }}
+    <DocumentFormPageLayout
+      header={
+        <>
+          <Space align="center" size={8}>
+            <Button
+              type="text"
+              icon={<ArrowLeftOutlined />}
+              aria-label={t('common.back')}
+              onClick={() => leaveFormPage()}
+            />
+            <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+              {pageTitle}
+            </Typography.Title>
+          </Space>
+          <DocumentFormPageHeaderActions
+            onCancel={() => leaveFormPage()}
+            onSaveDraft={triggerSave}
+            onPrimarySubmit={triggerSave}
+            isCreatePage={isCreatePage}
+            showSaveDraft={false}
+            showCommitSubmit={false}
+            primaryLoading={formLoading}
+          />
+        </>
+      }
     >
+      <Spin spinning={formLoading}>
+        <ProForm
+          key={formMountKey}
+          formRef={formRef}
+          layout="vertical"
+          submitter={false}
+          scrollToFirstError
+          onFinish={handleFinish}
+          onFinishFailed={({ errorFields }) => {
+            const first = errorFields?.[0];
+            const errText = first?.errors?.filter(Boolean)[0];
+            messageApi.error(errText || t('components.layoutTemplates.formModal.checkFormHint'));
+          }}
+          initialValues={isEdit ? undefined : createInitialValues}
+        >
       <DocumentDetailTableStyles />
       <AntForm.Item name="work_order_id" hidden>
         <Input />
@@ -1839,7 +1919,9 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
           <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 3 }} />
         </Col>
       </Row>
-    </FormModalTemplate>
+        </ProForm>
+      </Spin>
+    </DocumentFormPageLayout>
       <UniPullQueryModal<PullWorkOrderCandidate>
         title={t('app.kuaizhizao.warehouseOutbound.action.loadLinesFromWorkOrder')}
         pullQuery={pullFromWorkOrderQuery.pullQuery}

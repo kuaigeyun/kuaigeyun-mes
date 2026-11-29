@@ -118,6 +118,13 @@ class WarehouseWoOutsourcePullService:
         date_from: Optional[date] = None,
         date_to: Optional[date] = None,
     ) -> Dict[str, Any]:
+        from infra.services.business_config_service import BusinessConfigService
+
+        if await BusinessConfigService().require_production_inbound_notice_before_confirm(
+            tenant_id
+        ):
+            return {"data": [], "total": 0}
+
         from apps.kuaizhizao.services.document_action_policy.work_order import (
             derive_work_order_capabilities,
         )
@@ -224,6 +231,16 @@ class WarehouseWoOutsourcePullService:
         item_ids: List[int],
         created_by: int,
     ) -> Dict[str, Any]:
+        from infra.exceptions.exceptions import BusinessLogicError
+        from infra.services.business_config_service import BusinessConfigService
+
+        if await BusinessConfigService().require_production_inbound_notice_before_confirm(
+            tenant_id
+        ):
+            raise BusinessLogicError(
+                "当前组织要求先下推生产入库通知再办理成品入库，请从生产入库通知取单"
+            )
+
         from apps.kuaizhizao.services.document_action_policy.work_order import (
             assert_work_order_capability,
         )

@@ -202,6 +202,7 @@ const VariantAttributesPage: React.FC = () => {
       title: t('common.status'),
       dataIndex: 'is_active',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       sorter: true,
       hideInSearch: true,
       valueEnum: attributeActiveValueEnum,
@@ -227,7 +228,7 @@ const VariantAttributesPage: React.FC = () => {
       hideInSearch: true,
       render: (_, r) => r.description || '—',
     },
-    ...masterCrudCreatedUpdatedSnakeColumns<VariantAttributeDefinition>(t),
+    ...masterCrudCreatedUpdatedSnakeColumns<VariantAttributeDefinition>(t, { stackedAudit: false }),
     {
       title: t('common.actions'),
       key: 'action',
@@ -395,7 +396,7 @@ const VariantAttributesPage: React.FC = () => {
         <UniTable<VariantAttributeDefinition>
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('masterData.variantAttributes')}
-          columnPersistenceId="apps.master-data.pages.materials.variant-attributes.list-v4"
+          columnPersistenceId="apps.master-data.pages.materials.variant-attributes.list-v6"
           headerTitle={t('app.master-data.menu.materials.variant-attributes')}
           actionRef={actionRef}
           columns={alignProColumns(columns, MASTER_DATA_LIST_FIELD_RANK)}

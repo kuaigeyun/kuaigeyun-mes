@@ -21,19 +21,20 @@ import {
   CustomFieldsDetailSection,
   hasCustomFieldsDetailContent,
 } from '../../../../../components/custom-fields';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormDatePicker,
   ProFormItem,
   ProFormTextArea,
   type ProFormInstance,
 } from '@ant-design/pro-components';
-import { App, Button, Tag, Space, Modal, Table, Form as AntForm, Input, Row, Col, Select, Typography, Descriptions } from 'antd';
+import { App, Button, Tag, Space, Modal, Table, Form as AntForm, Input, Row, Col, Select, Typography, Descriptions, Spin } from 'antd';
 import { UniInputNumber } from '../../../../../components/uni-input-number/UniInputNumber';
-import { CheckCircleOutlined, PlusOutlined, RollbackOutlined, ShoppingOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, CheckCircleOutlined, PlusOutlined, RollbackOutlined, ShoppingOutlined } from '@ant-design/icons';
 import { UniCapabilityBatchButton } from '../../../../../components/uni-batch';
 import { runOutboundHubConfirmFromRecord, formatOutboundConfirmError } from '../outbound/outboundHubRunConfirm';
 import { isOutboundEditable } from '../outbound/outboundHubTypes';
@@ -90,7 +91,24 @@ import {
 import CodeField from '../../../../../components/code-field';
 import { MaterialUnitLabel } from '../../../../../components/material-unit-label';
 import { getDataDictionaryList, getDictionaryItemList } from '../../../../../services/dataDictionary';
-import {   useDetailDrawerDescriptionItems, detailDrawerBasicColumn, DetailDrawerTemplate, DRAWER_CONFIG, FormModalTemplate, ListPageTemplate, MODAL_CONFIG, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  useDetailDrawerDescriptionItems,
+  detailDrawerBasicColumn,
+  DetailDrawerTemplate,
+  DRAWER_CONFIG,
+  ListPageTemplate,
+  WAREHOUSE_DETAIL_TABLE_STYLES,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  OTHER_OUTBOUND_LIST_PATH,
+  otherOutboundCreatePath,
+  otherOutboundEditPath,
+} from './otherOutboundPaths';
 import { warehouseApi } from '../../../services/production';
 import { getOtherOutboundLifecycle } from '../../../utils/otherOutboundLifecycle';
 import { computeSimpleDocumentLineTotal } from '../../../utils/documentLineAmounts';
@@ -539,6 +557,16 @@ const OtherOutboundPage: React.FC = () => {
   const { quantity: quantityDecimals, price: priceDecimals } = useNumericPrecision();
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/other-outbound\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/other-outbound/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveOtherOutboundFormPage = useLeaveFormTab(OTHER_OUTBOUND_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { message: messageApi } = App.useApp();
   const actionRef = useRef<ActionType>(null);
 
@@ -555,9 +583,8 @@ const OtherOutboundPage: React.FC = () => {
   const [detailLoading, setDetailLoading] = useState(false);
   const [outboundDetail, setOutboundDetail] = useState<OtherOutboundDetail | null>(null);
 
-  const [createModalVisible, setCreateModalVisible] = useState(false);
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
-  const formRef = useRef<any>(null);
+  const formRef = useRef<ProFormInstance | undefined>(undefined);
   /** 编辑灌数时的行 id 快照；Form.List 未注册字段会在改库位等操作后从 onFinish values 丢失 */
   const editLineIdsRef = useRef<number[]>([]);
 
@@ -571,7 +598,7 @@ const OtherOutboundPage: React.FC = () => {
   } = useCustomFields({
     tableName: OTHER_OUTBOUND_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: createModalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -598,7 +625,7 @@ const OtherOutboundPage: React.FC = () => {
   );
   const [departmentsLoading, setDepartmentsLoading] = useState(false);
   useEffect(() => {
-    if (!createModalVisible) return;
+    if (!isFormPage) return;
     let cancelled = false;
     (async () => {
       setDepartmentsLoading(true);
@@ -626,10 +653,10 @@ const OtherOutboundPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [createModalVisible]);
+  }, [isFormPage]);
 
   useEffect(() => {
-    if (!createModalVisible || !currentUser || editingOutboundId != null) return;
+    if (!isCreatePage || !currentUser) return;
     const id =
       currentUser.id != null && Number(currentUser.id) > 0 ? Number(currentUser.id) : undefined;
     const name = String(currentUser.full_name || currentUser.username || '').trim();
@@ -639,7 +666,7 @@ const OtherOutboundPage: React.FC = () => {
       picker_name: name,
       ...(emp ? { picker_operator_number: emp } : {}),
     });
-  }, [createModalVisible, currentUser, editingOutboundId]);
+  }, [currentUser, isCreatePage]);
 
   const defaultOutboundItem = {
     material_id: undefined,
@@ -783,7 +810,7 @@ const OtherOutboundPage: React.FC = () => {
   );
 
   useEffect(() => {
-    if (!createModalVisible) {
+    if (!isFormPage) {
       setStockByKey({});
       setStockLoading(false);
       setLineStockKey('');
@@ -843,7 +870,7 @@ const OtherOutboundPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [createModalVisible, lineStockKey]);
+  }, [isFormPage, lineStockKey]);
 
   const fallbackReasonTypeOptions = useMemo(
     () => mapOtherOutboundReasonTypeOptions(REASON_TYPES_FALLBACK, t),
@@ -910,14 +937,15 @@ const OtherOutboundPage: React.FC = () => {
     ],
   );
 
-  const handleEdit = useCallback((record: OtherOutbound) => {
-    if (record.id == null || !isOutboundEditable({ ...record, outbound_type: 'other_outbound' })) {
-      return;
-    }
-    setEditingOutboundId(record.id);
-    setEditingOutboundCode(String(record.outbound_code ?? '').trim());
-    setCreateModalVisible(true);
-  }, []);
+  const handleEdit = useCallback(
+    (record: OtherOutbound) => {
+      if (record.id == null || !isOutboundEditable({ ...record, outbound_type: 'other_outbound' })) {
+        return;
+      }
+      navigate(otherOutboundEditPath(record.id));
+    },
+    [navigate],
+  );
 
   const columns: ProColumns<OtherOutbound>[] = useMemo(() => alignProColumns<OtherOutbound>([
     {
@@ -1554,17 +1582,48 @@ const OtherOutboundPage: React.FC = () => {
     ],
   );
 
-  /** 参考销售订单：先打开弹窗，再让 CodeField 自动生成编号 */
-  const handleCreate = () => {
-    setEditingOutboundId(null);
-    setEditingOutboundCode('');
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      if (!isEditPage) {
+        setEditingOutboundId(null);
+        setEditingOutboundCode('');
+      }
+      return;
+    }
+    if (isEditPage && editRouteId != null) {
+      setEditingOutboundId(editRouteId);
+      return;
+    }
+    if (isCreatePage) {
+      setEditingOutboundId(null);
+      setEditingOutboundCode('');
+    }
+  }, [editRouteId, isCreatePage, isEditPage, isFormPage]);
+
+  useEffect(() => {
+    if (!isCreatePage) return;
+    const initKey = 'create';
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
     editLineIdsRef.current = [];
-    setCreateModalVisible(true);
-    // FormModalTemplate 设置了 destroyOnHidden，ProForm 每次打开都是全新挂载，无需 setTimeout + resetFields
+    resetOtherOutboundFormFieldValues();
+    formRef.current?.resetFields();
+    formRef.current?.setFieldsValue({
+      outbound_type: OTHER_OUTBOUND_TYPE_MATERIAL,
+      reason_type: '其他',
+      pick_date: dayjs(todaySiteDateString()),
+      items: [{ ...defaultOutboundItem }],
+    });
+    setLineStockKey(otherOutboundStockFingerprint([{ ...defaultOutboundItem }]));
+  }, [isCreatePage, resetOtherOutboundFormFieldValues]);
+
+  const handleCreate = () => {
+    navigate(otherOutboundCreatePath());
   };
 
   useEffect(() => {
-    if (!createModalVisible || editingOutboundId == null) {
+    if (!isFormPage || editingOutboundId == null) {
       return undefined;
     }
     let cancelled = false;
@@ -1636,9 +1695,7 @@ const OtherOutboundPage: React.FC = () => {
       } catch {
         if (!cancelled) {
           messageApi.error(t('app.kuaizhizao.otherOutbound.msg.loadDetailFailed'));
-          setCreateModalVisible(false);
-          setEditingOutboundId(null);
-          setEditingOutboundCode('');
+          leaveOtherOutboundFormPage();
         }
       }
     })();
@@ -1646,10 +1703,11 @@ const OtherOutboundPage: React.FC = () => {
       cancelled = true;
     };
   }, [
-    createModalVisible,
     editingOutboundId,
     ensureBatchOptions,
     ensureSerialOptions,
+    isFormPage,
+    leaveOtherOutboundFormPage,
     loadOtherOutboundFormFieldValues,
     messageApi,
     t,
@@ -1659,16 +1717,6 @@ const OtherOutboundPage: React.FC = () => {
     () => withSingleNewShortcutHint(t('app.kuaizhizao.otherOutbound.create')),
     [t],
   );
-
-  const otherOutboundFormTitle = useMemo(() => {
-    if (editingOutboundId != null) {
-      const code = editingOutboundCode.trim();
-      return code
-        ? `${t('app.kuaizhizao.otherOutbound.editModal')} - ${code}`
-        : t('app.kuaizhizao.otherOutbound.editModal');
-    }
-    return t('app.kuaizhizao.otherOutbound.createModal');
-  }, [editingOutboundCode, editingOutboundId, t]);
 
   const resolveEditLineId = (row: Record<string, unknown>, lineIndex: number): number => {
     const fromRow = Number(row.id);
@@ -1845,10 +1893,8 @@ const OtherOutboundPage: React.FC = () => {
         }
         messageApi.success(t('common.updateSuccess'));
         resetOtherOutboundFormFieldValues();
-        setCreateModalVisible(false);
-        setEditingOutboundId(null);
-        setEditingOutboundCode('');
         invalidateMenuBadgeCounts();
+        leaveOtherOutboundFormPage();
         actionRef.current?.reload();
         return;
       }
@@ -1923,9 +1969,8 @@ const OtherOutboundPage: React.FC = () => {
       }
       messageApi.success(t('common.createSuccess'));
       resetOtherOutboundFormFieldValues();
-      setCreateModalVisible(false);
       invalidateMenuBadgeCounts();
-
+      leaveOtherOutboundFormPage();
       actionRef.current?.reload();
     } catch (error: any) {
       if (error.message !== needValidLinesMsg) messageApi.error(error.message || t('common.createFailed'));
@@ -2049,6 +2094,296 @@ const OtherOutboundPage: React.FC = () => {
     if (nodes.length === 0) return undefined;
     return <>{nodes}</>;
   }, [detailNotesColumn, outboundDetail, otherOutboundDetailCustomFieldValues, otherOutboundListCustomFields, timeconfigBasicItems0]);
+
+  const otherOutboundFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveOtherOutboundFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaizhizao.menu.warehouse-management.other-outbound.new')
+            : t('app.kuaizhizao.menu.warehouse-management.other-outbound.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveOtherOutboundFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+        primaryCreateLabel={t('app.kuaizhizao.warehouseOtherInbound.action.saveDraft')}
+        primarySaveLabel={t('components.layoutTemplates.formModal.submitUpdate')}
+      />
+    </>
+  );
+
+  useSubmitShortcut(() => void formRef.current?.submit?.(), isFormPage);
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout header={otherOutboundFormPageHeader}>
+          <Spin spinning={formSubmitting}>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={formRef}
+                layout="vertical"
+                grid={false}
+                submitter={false}
+                initialValues={{
+                  outbound_type: OTHER_OUTBOUND_TYPE_MATERIAL,
+                  reason_type: '其他',
+                  pick_date: dayjs(todaySiteDateString()),
+                  items: [{ ...defaultOutboundItem }],
+                }}
+                onFinish={async (values) => {
+                  setFormSubmitting(true);
+                  try {
+                    await handleCreateSubmit(values);
+                  } finally {
+                    setFormSubmitting(false);
+                  }
+                }}
+                onFinishFailed={({ errorFields }) => {
+                  const first = errorFields?.[0];
+                  const errText = first?.errors?.filter(Boolean)[0];
+                  messageApi.error(
+                    errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                  );
+                }}
+                onValuesChange={(changed, all) => {
+                  if (changed.items !== undefined) {
+                    setLineStockKey(otherOutboundStockFingerprint(all?.items));
+                  }
+                }}
+                scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+              >
+        <Row gutter={16}>
+          <Col span={12}>
+            <CodeField
+              pageCode="kuaizhizao-warehouse-other-outbound"
+              name="outbound_code"
+              label={t('app.kuaizhizao.otherOutbound.col.outboundCode')}
+              autoGenerateOnCreate={isCreatePage}
+              showGenerateButton={false}
+              context={{}}
+            />
+          </Col>
+          <Col span={12}>
+            <ProFormItem
+              name="outbound_type"
+              label={t('app.kuaizhizao.otherOutbound.field.outboundType')}
+              rules={[
+                {
+                  required: true,
+                  message: t('app.kuaizhizao.otherOutbound.field.outboundTypeRequired'),
+                },
+              ]}
+            >
+              <UniDropdown
+                style={{ width: '100%' }}
+                allowClear={false}
+                options={[
+                  {
+                    value: OTHER_OUTBOUND_TYPE_MATERIAL,
+                    label: t('app.kuaizhizao.otherOutbound.outboundType.material'),
+                  },
+                  {
+                    value: OTHER_OUTBOUND_TYPE_ASSET,
+                    label: t('app.kuaizhizao.otherOutbound.outboundType.asset'),
+                  },
+                ]}
+              />
+            </ProFormItem>
+          </Col>
+        </Row>
+        <Row gutter={16}>
+          <Col span={12}>
+            <ProFormItem name="reason_type" label={t('app.kuaizhizao.otherOutbound.field.reasonType')} rules={[{ required: true }]}>
+              <UniDropdown
+                placeholder={t('app.kuaizhizao.otherOutbound.field.selectReasonType')}
+                showSearch
+                allowClear
+                loading={reasonTypeLoading}
+                style={{ width: '100%' }}
+                options={reasonTypeOptions}
+                quickCreate={{
+                  label: t('app.kuaizhizao.otherOutbound.field.dataDictionary'),
+                  onClick: () => navigate('/system/data-dictionaries?keyword=OUTBOUND_REASON_TYPE'),
+                }}
+              />
+            </ProFormItem>
+          </Col>
+          <Col span={12}>
+            <ProFormDatePicker
+              name="pick_date"
+              label={t('app.kuaizhizao.otherOutbound.field.pickDate')}
+              rules={[
+                {
+                  required: true,
+                  message: t('app.kuaizhizao.otherOutbound.field.pickDateRequired'),
+                },
+              ]}
+              fieldProps={{ style: { width: '100%' } }}
+            />
+          </Col>
+          <Col span={12}>
+            <OtherOutboundUserPickField
+              name="picker_id"
+              nameField="picker_name"
+              label={t('app.kuaizhizao.otherOutbound.field.picker')}
+              placeholder={t('app.kuaizhizao.otherOutbound.field.pickerPlaceholder')}
+              required
+              operatorNumberField="picker_operator_number"
+              departmentOptions={departmentOptions}
+            />
+          </Col>
+          <Col span={12}>
+            <ProFormItem
+              name="pick_department_id"
+              label={t('app.kuaizhizao.otherOutbound.field.pickDepartment')}
+              rules={[
+                {
+                  validator: async (_, val) => {
+                    const customerId = formRef.current?.getFieldValue('customer_id');
+                    if (val != null && val !== '') return;
+                    if (customerId != null && customerId !== '') return;
+                    throw new Error(t('app.kuaizhizao.otherOutbound.msg.pickDeptOrCustomerRequired'));
+                  },
+                },
+              ]}
+            >
+              <UniDropdown
+                placeholder={t('app.kuaizhizao.otherOutbound.field.pickDepartmentPlaceholder')}
+                showSearch
+                allowClear
+                loading={departmentsLoading}
+                style={{ width: '100%' }}
+                options={departmentOptions}
+                onChange={(val, opt) => {
+                  const row = departmentOptions.find((d) => d.value === val);
+                  const label =
+                    typeof opt === 'object' && opt && 'label' in opt && typeof opt.label === 'string'
+                      ? opt.label
+                      : row?.label;
+                  formRef.current?.setFieldsValue({
+                    pick_department_code: row?.code ?? undefined,
+                    pick_department_name: label?.includes(' - ')
+                      ? label.split(' - ').slice(1).join(' - ').trim()
+                      : label,
+                  });
+                }}
+              />
+            </ProFormItem>
+            <AntForm.Item name="pick_department_code" hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name="pick_department_name" hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name="picker_operator_number" hidden>
+              <Input />
+            </AntForm.Item>
+          </Col>
+          <Col span={12}>
+            <ProFormItem name="customer_id" label={t('app.kuaizhizao.otherOutbound.field.customer')}>
+              <CustomerSelectDropdown
+                allowClear
+                placeholder={t('app.kuaizhizao.otherOutbound.field.customerPlaceholder')}
+                hostResource="kuaizhizao:other-outbound"
+                onCustomerPick={(customer: Customer | null) => {
+                  if (!customer) {
+                    formRef.current?.setFieldsValue({
+                      customer_name: undefined,
+                      customer_number: undefined,
+                    });
+                    return;
+                  }
+                  const row = customer as Record<string, unknown>;
+                  const code = String(row.code ?? row.customer_code ?? '').trim();
+                  const name = String(row.name ?? row.customer_name ?? '').trim();
+                  formRef.current?.setFieldsValue({
+                    customer_name: name || undefined,
+                    customer_number: code || undefined,
+                  });
+                }}
+              />
+            </ProFormItem>
+            <AntForm.Item name="customer_name" hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name="customer_number" hidden>
+              <Input />
+            </AntForm.Item>
+          </Col>
+          <CustomFieldsFormSection
+            customFields={otherOutboundFormCustomFields}
+            customFieldValues={otherOutboundFormCustomFieldValues}
+            gridColumns={2}
+            embedInParentRow
+          />
+        </Row>
+        <DocumentDetailTableStyles />
+        <UniTableDetail
+          name="items"
+          title={t('app.kuaizhizao.warehouseOutbound.createLinesTitle')}
+          required
+          requiredMessage={t('app.kuaizhizao.otherOutbound.msg.needValidLines')}
+          headerExtra={
+            isCreatePage ? (
+              <Space size={8}>
+                <Button
+                  type="default"
+                  icon={<PlusOutlined />}
+                  onClick={() => {
+                    const next = [
+                      ...(formRef.current?.getFieldValue('items') ?? []),
+                      { ...defaultOutboundItem },
+                    ];
+                    formRef.current?.setFieldsValue({ items: next });
+                  }}
+                >
+                  {t('common.addDetail')}
+                </Button>
+                <Button
+                  type="default"
+                  icon={<ShoppingOutlined />}
+                  onClick={() => setMaterialPickerOpen(true)}
+                >
+                  {t('app.kuaizhizao.common.materialBatchSelect')}
+                </Button>
+              </Space>
+            ) : undefined
+          }
+          columns={formItemColumns}
+          disabledAdd
+          initialValue={{ ...defaultOutboundItem }}
+          tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
+        />
+
+        <DocumentAttachmentsField category="other_outbound_attachments" />
+        <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('app.kuaizhizao.warehouseOutbound.field.optional')} fieldProps={{ rows: 2 }} />
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+        {isCreatePage ? (
+          <UniMaterialBatchPicker
+        open={materialPickerOpen}
+        onCancel={() => setMaterialPickerOpen(false)}
+            onConfirm={appendOtherOutboundItemsFromMaterials}
+          />
+        ) : null}
+      </>
+    );
+  }
 
   return (
     <>
@@ -2310,245 +2645,6 @@ const OtherOutboundPage: React.FC = () => {
             </>
           ) : undefined
         }
-      />
-
-      <FormModalTemplate
-        title={otherOutboundFormTitle}
-        open={createModalVisible}
-        isEdit={editingOutboundId != null}
-        onClose={() => {
-          setCreateModalVisible(false);
-          setEditingOutboundId(null);
-          setEditingOutboundCode('');
-          resetOtherOutboundFormFieldValues();
-        }}
-        formRef={formRef}
-        onFinish={handleCreateSubmit}
-        width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
-        initialValues={{
-          outbound_type: OTHER_OUTBOUND_TYPE_MATERIAL,
-          reason_type: '其他',
-          pick_date: dayjs(todaySiteDateString()),
-          items: [{ ...defaultOutboundItem }],
-        }}
-        grid={false}
-        onValuesChange={(changed, all) => {
-          if (changed.items !== undefined) {
-            setLineStockKey(otherOutboundStockFingerprint(all?.items));
-          }
-        }}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <CodeField
-              pageCode="kuaizhizao-warehouse-other-outbound"
-              name="outbound_code"
-              label={t('app.kuaizhizao.otherOutbound.col.outboundCode')}
-              autoGenerateOnCreate={editingOutboundId == null}
-              showGenerateButton={false}
-              context={{}}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormItem
-              name="outbound_type"
-              label={t('app.kuaizhizao.otherOutbound.field.outboundType')}
-              rules={[
-                {
-                  required: true,
-                  message: t('app.kuaizhizao.otherOutbound.field.outboundTypeRequired'),
-                },
-              ]}
-            >
-              <UniDropdown
-                style={{ width: '100%' }}
-                allowClear={false}
-                options={[
-                  {
-                    value: OTHER_OUTBOUND_TYPE_MATERIAL,
-                    label: t('app.kuaizhizao.otherOutbound.outboundType.material'),
-                  },
-                  {
-                    value: OTHER_OUTBOUND_TYPE_ASSET,
-                    label: t('app.kuaizhizao.otherOutbound.outboundType.asset'),
-                  },
-                ]}
-              />
-            </ProFormItem>
-          </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col span={12}>
-            <ProFormItem name="reason_type" label={t('app.kuaizhizao.otherOutbound.field.reasonType')} rules={[{ required: true }]}>
-              <UniDropdown
-                placeholder={t('app.kuaizhizao.otherOutbound.field.selectReasonType')}
-                showSearch
-                allowClear
-                loading={reasonTypeLoading}
-                style={{ width: '100%' }}
-                options={reasonTypeOptions}
-                quickCreate={{
-                  label: t('app.kuaizhizao.otherOutbound.field.dataDictionary'),
-                  onClick: () => navigate('/system/data-dictionaries?keyword=OUTBOUND_REASON_TYPE'),
-                }}
-              />
-            </ProFormItem>
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="pick_date"
-              label={t('app.kuaizhizao.otherOutbound.field.pickDate')}
-              rules={[
-                {
-                  required: true,
-                  message: t('app.kuaizhizao.otherOutbound.field.pickDateRequired'),
-                },
-              ]}
-              fieldProps={{ style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={12}>
-            <OtherOutboundUserPickField
-              name="picker_id"
-              nameField="picker_name"
-              label={t('app.kuaizhizao.otherOutbound.field.picker')}
-              placeholder={t('app.kuaizhizao.otherOutbound.field.pickerPlaceholder')}
-              required
-              operatorNumberField="picker_operator_number"
-              departmentOptions={departmentOptions}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormItem
-              name="pick_department_id"
-              label={t('app.kuaizhizao.otherOutbound.field.pickDepartment')}
-              rules={[
-                {
-                  validator: async (_, val) => {
-                    const customerId = formRef.current?.getFieldValue('customer_id');
-                    if (val != null && val !== '') return;
-                    if (customerId != null && customerId !== '') return;
-                    throw new Error(t('app.kuaizhizao.otherOutbound.msg.pickDeptOrCustomerRequired'));
-                  },
-                },
-              ]}
-            >
-              <UniDropdown
-                placeholder={t('app.kuaizhizao.otherOutbound.field.pickDepartmentPlaceholder')}
-                showSearch
-                allowClear
-                loading={departmentsLoading}
-                style={{ width: '100%' }}
-                options={departmentOptions}
-                onChange={(val, opt) => {
-                  const row = departmentOptions.find((d) => d.value === val);
-                  const label =
-                    typeof opt === 'object' && opt && 'label' in opt && typeof opt.label === 'string'
-                      ? opt.label
-                      : row?.label;
-                  formRef.current?.setFieldsValue({
-                    pick_department_code: row?.code ?? undefined,
-                    pick_department_name: label?.includes(' - ')
-                      ? label.split(' - ').slice(1).join(' - ').trim()
-                      : label,
-                  });
-                }}
-              />
-            </ProFormItem>
-            <AntForm.Item name="pick_department_code" hidden>
-              <Input />
-            </AntForm.Item>
-            <AntForm.Item name="pick_department_name" hidden>
-              <Input />
-            </AntForm.Item>
-            <AntForm.Item name="picker_operator_number" hidden>
-              <Input />
-            </AntForm.Item>
-          </Col>
-          <Col span={12}>
-            <ProFormItem name="customer_id" label={t('app.kuaizhizao.otherOutbound.field.customer')}>
-              <CustomerSelectDropdown
-                allowClear
-                placeholder={t('app.kuaizhizao.otherOutbound.field.customerPlaceholder')}
-                hostResource="kuaizhizao:other-outbound"
-                onCustomerPick={(customer: Customer | null) => {
-                  if (!customer) {
-                    formRef.current?.setFieldsValue({
-                      customer_name: undefined,
-                      customer_number: undefined,
-                    });
-                    return;
-                  }
-                  const row = customer as Record<string, unknown>;
-                  const code = String(row.code ?? row.customer_code ?? '').trim();
-                  const name = String(row.name ?? row.customer_name ?? '').trim();
-                  formRef.current?.setFieldsValue({
-                    customer_name: name || undefined,
-                    customer_number: code || undefined,
-                  });
-                }}
-              />
-            </ProFormItem>
-            <AntForm.Item name="customer_name" hidden>
-              <Input />
-            </AntForm.Item>
-            <AntForm.Item name="customer_number" hidden>
-              <Input />
-            </AntForm.Item>
-          </Col>
-          <CustomFieldsFormSection
-            customFields={otherOutboundFormCustomFields}
-            customFieldValues={otherOutboundFormCustomFieldValues}
-            gridColumns={2}
-            embedInParentRow
-          />
-        </Row>
-        <DocumentDetailTableStyles />
-        <UniTableDetail
-          name="items"
-          title={t('app.kuaizhizao.warehouseOutbound.createLinesTitle')}
-          required
-          requiredMessage={t('app.kuaizhizao.otherOutbound.msg.needValidLines')}
-          headerExtra={
-            editingOutboundId == null ? (
-              <Space size={8}>
-                <Button
-                  type="default"
-                  icon={<PlusOutlined />}
-                  onClick={() => {
-                    const next = [
-                      ...(formRef.current?.getFieldValue('items') ?? []),
-                      { ...defaultOutboundItem },
-                    ];
-                    formRef.current?.setFieldsValue({ items: next });
-                  }}
-                >
-                  {t('common.addDetail')}
-                </Button>
-                <Button
-                  type="default"
-                  icon={<ShoppingOutlined />}
-                  onClick={() => setMaterialPickerOpen(true)}
-                >
-                  {t('app.kuaizhizao.common.materialBatchSelect')}
-                </Button>
-              </Space>
-            ) : undefined
-          }
-          columns={formItemColumns}
-          disabledAdd
-          initialValue={{ ...defaultOutboundItem }}
-          tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
-        />
-
-        <DocumentAttachmentsField category="other_outbound_attachments" />
-        <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('app.kuaizhizao.warehouseOutbound.field.optional')} fieldProps={{ rows: 2 }} />
-      </FormModalTemplate>
-
-      <UniMaterialBatchPicker
-        open={materialPickerOpen}
-        onCancel={() => setMaterialPickerOpen(false)}
-        onConfirm={appendOtherOutboundItemsFromMaterials}
       />
 
       {PrintModal}

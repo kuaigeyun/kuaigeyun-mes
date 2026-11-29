@@ -1,9 +1,11 @@
-import React, { useRef, useState, useMemo, useCallback } from 'react';
+import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormDependency,
   ProFormDigit,
   ProFormSelect,
@@ -11,10 +13,23 @@ import {
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Row, Col, Typography } from 'antd';
+import { App, Button, Col, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { UniTable } from '../../../../../components/uni-table';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  INSPECTION_SCHEME_LIST_PATH,
+  inspectionSchemeCreatePath,
+  inspectionSchemeEditPath,
+} from './inspectionSchemePaths';
 import { FormListDetailTable } from '../../../../../components/form-list-detail-table';
 import CodeField from '../../../../../components/code-field';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
@@ -72,16 +87,26 @@ interface InspectionScheme {
 
 const InspectionSchemesPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/inspection-schemes\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/inspection-schemes/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveInspectionSchemeFormPage = useLeaveFormTab(INSPECTION_SCHEME_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
   const actionRef = useRef<ActionType>(null);
   const formRef = useRef<any>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [current, setCurrent] = useState<InspectionScheme | null>(null);
-  const [formInitialValues, setFormInitialValues] = useState<Record<string, unknown> | undefined>(
-    undefined,
-  );
   const [itemOptions, setItemOptions] = useState<{ label: string; value: number }[]>([]);
   const [detailVisible, setDetailVisible] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -98,49 +123,89 @@ const InspectionSchemesPage: React.FC = () => {
     );
   };
 
-  const handleCreate = () => {
-    setIsEdit(false);
-    setCurrent(null);
-    setCreateCodeSessionKey((k) => k + 1);
-    // FormModal destroyOnHidden：须用 initialValues，打开瞬间 setFieldsValue 无效
-    setFormInitialValues({
-      is_active: true,
-      cycle_type: '每班',
-      capture_mode: 'A',
-      overdue_hours: 8,
-      review_overdue_hours: 4,
-      lines: [{ sort_order: 0 }],
-    });
-    setModalVisible(true);
-    void loadItemOptions();
-  };
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(inspectionSchemeCreatePath());
+  }, [navigate]);
 
-  const handleEdit = async (record: InspectionScheme) => {
-    if (!record.id) return;
-    try {
-      const loaded = await inspectionSchemesApi.get(record.id);
-      setIsEdit(true);
-      setCurrent(loaded);
-      const reviewerUuid = await resolveUserUuidById(loaded.reviewer_user_id);
-      setFormInitialValues({
-        ...loaded,
-        reviewer_uuid: reviewerUuid,
-        overdue_hours: loaded.overdue_hours ?? 8,
-        review_overdue_hours: loaded.review_overdue_hours ?? 4,
-        lines: (loaded.lines ?? []).map((l: SchemeLine, i: number) => ({
-          item_id: l.item_id,
-          sort_order: l.sort_order ?? i,
-          is_critical: l.is_critical ?? false,
-          photo_required: l.photo_required ?? false,
-        })),
-      });
-      setModalVisible(true);
-      void loadItemOptions();
-    } catch (error: unknown) {
-      messageApi.error(error instanceof Error ? error.message : t('common.loadFailed'));
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
+
+  const handleEdit = useCallback(
+    (record: InspectionScheme) => {
+      if (!record.id) return;
+      navigate(inspectionSchemeEditPath(record.id));
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
     }
-  };
+    void loadItemOptions();
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setCurrent(null);
+      setCreateCodeSessionKey((k) => k + 1);
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({
+        is_active: true,
+        cycle_type: '每班',
+        capture_mode: 'A',
+        overdue_hours: 8,
+        review_overdue_hours: 4,
+        lines: [{ sort_order: 0 }],
+      });
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const loaded = await inspectionSchemesApi.get(editRouteId);
+        setCurrent(loaded);
+        const reviewerUuid = await resolveUserUuidById(loaded.reviewer_user_id);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          ...loaded,
+          reviewer_uuid: reviewerUuid,
+          overdue_hours: loaded.overdue_hours ?? 8,
+          review_overdue_hours: loaded.review_overdue_hours ?? 4,
+          lines: (loaded.lines ?? []).map((l: SchemeLine, i: number) => ({
+            item_id: l.item_id,
+            sort_order: l.sort_order ?? i,
+            is_critical: l.is_critical ?? false,
+            photo_required: l.photo_required ?? false,
+          })),
+        });
+      } catch (error: unknown) {
+        messageApi.error(error instanceof Error ? error.message : t('common.loadFailed'));
+        leaveInspectionSchemeFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveInspectionSchemeFormPage,
+    location.key,
+    messageApi,
+    t,
+  ]);
 
   const handleDetail = useCallback(async (record: InspectionScheme) => {
     if (!record.id) return;
@@ -204,19 +269,225 @@ const InspectionSchemesPage: React.FC = () => {
       is_active: Boolean(values.is_active),
       lines,
     };
-    if (isEdit && current?.id) {
-      await inspectionSchemesApi.update(current.id, payload);
-      messageApi.success(t('common.updateSuccess'));
-    } else {
-      await inspectionSchemesApi.create(payload);
-      messageApi.success(t('common.createSuccess'));
-    }
-    setModalVisible(false);
-    actionRef.current?.reload();
-    if (detailVisible && detail?.id === current?.id && current?.id) {
-      void handleDetail({ id: current.id });
+    setFormSubmitting(true);
+    try {
+      if (isEditPage && editRouteId) {
+        await inspectionSchemesApi.update(editRouteId, payload);
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await inspectionSchemesApi.create(payload);
+        messageApi.success(t('common.createSuccess'));
+      }
+      actionRef.current?.reload();
+      if (detailVisible && detail?.id === editRouteId && editRouteId) {
+        void handleDetail({ id: editRouteId });
+      }
+      leaveInspectionSchemeFormPage();
+    } finally {
+      setFormSubmitting(false);
     }
   };
+
+  const inspectionSchemeFormPageTitle = isCreatePage
+    ? t(`${P}.createModal`)
+    : t(`${P}.editModal`);
+
+  const inspectionSchemeFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveInspectionSchemeFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {inspectionSchemeFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveInspectionSchemeFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderInspectionSchemeFormFields = () => (
+    <>
+      <Row gutter={16}>
+        <Col span={8}>
+          <CodeField
+            key={
+              isEditPage
+                ? `inspection-scheme-code-edit-${current?.id ?? editRouteId ?? 'none'}`
+                : `inspection-scheme-code-create-${createCodeSessionKey}`
+            }
+            pageCode="kuaizhizao-equipment-inspection-scheme"
+            name="code"
+            label={t('common.code')}
+            required={false}
+            autoGenerateOnCreate={isCreatePage}
+            showGenerateButton={false}
+            documentId={isEditPage ? current?.id ?? editRouteId : undefined}
+            formRef={formRef}
+            generateSessionKey={createCodeSessionKey}
+          />
+        </Col>
+        <Col span={8}>
+          <ProFormText name="name" label={t('common.name')} rules={[{ required: true }]} />
+        </Col>
+        <Col span={8}>
+          <ProFormSelect
+            name="cycle_type"
+            label={t(`${P}.col.cycleType`)}
+            rules={[{ required: true, message: t(`${P}.cycleRequired`) }]}
+            options={[
+              { label: t(`${P}.cycle.shift`), value: '每班' },
+              { label: t(`${P}.cycle.daily`), value: '每天' },
+              { label: t(`${P}.cycle.weekly`), value: '每周' },
+              { label: t(`${P}.cycle.monthly`), value: '每月' },
+              { label: t(`${P}.cycle.quarterly`), value: '每季度' },
+            ]}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormSelect
+            name="capture_mode"
+            label={t(`${P}.col.captureMode`)}
+            rules={[{ required: true, message: t(`${P}.captureModeRequired`) }]}
+            options={[
+              { label: t(`${P}.captureMode.A`), value: 'A' },
+              { label: t(`${P}.captureMode.B`), value: 'B' },
+              { label: t(`${P}.captureMode.C`), value: 'C' },
+            ]}
+          />
+        </Col>
+        <Col span={12}>
+          <EquipmentPersonSelect
+            uuidFieldName="reviewer_uuid"
+            idFieldName="reviewer_user_id"
+            nameFieldName="reviewer_user_name"
+            label={t(`${P}.col.reviewer`)}
+            formRef={formRef}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormDigit
+            name="overdue_hours"
+            label={t(`${P}.col.overdueHours`)}
+            rules={[{ required: true, message: t(`${P}.overdueHoursRequired`) }]}
+            min={1}
+            max={720}
+            fieldProps={{ precision: 0, style: { width: '100%' } }}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormDigit
+            name="review_overdue_hours"
+            label={t(`${P}.col.reviewOverdueHours`)}
+            rules={[{ required: true, message: t(`${P}.reviewOverdueHoursRequired`) }]}
+            min={1}
+            max={720}
+            fieldProps={{ precision: 0, style: { width: '100%' } }}
+          />
+        </Col>
+      </Row>
+      <ProFormDependency name={['capture_mode']}>
+        {({ capture_mode }) => {
+          const mode = String(capture_mode || '').toUpperCase();
+          if (mode === 'B') {
+            return (
+              <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
+                {t(`${P}.captureModeBHint`)}
+              </Typography.Paragraph>
+            );
+          }
+          return (
+            <FormListDetailTable
+              name="lines"
+              label={t(`${P}.form.lines`)}
+              addButtonText={t(`${P}.form.addLine`)}
+              defaultRow={{ sort_order: 0, is_critical: false, photo_required: false }}
+              bulkAdd={{
+                title: t('common.bulkAddPickTitle', { item: t(`${P}.form.item`) }),
+                options: itemOptions,
+                valueField: 'item_id',
+              }}
+              columns={[
+                {
+                  title: t(`${P}.form.item`),
+                  key: 'item_id',
+                  render: (field) => (
+                    <ProFormSelect
+                      name={[field.name, 'item_id']}
+                      options={itemOptions}
+                      rules={[{ required: true }]}
+                      showSearch
+                      formItemProps={{ noStyle: true }}
+                      fieldProps={{ style: { width: '100%' }, placeholder: t('common.select') }}
+                    />
+                  ),
+                },
+                {
+                  title: t(`${P}.form.isCritical`),
+                  key: 'is_critical',
+                  width: 100,
+                  render: (field) => (
+                    <ProFormSwitch
+                      name={[field.name, 'is_critical']}
+                      formItemProps={{ noStyle: true }}
+                    />
+                  ),
+                },
+                ...(mode === 'C'
+                  ? [
+                      {
+                        title: t(`${P}.form.photoRequired`),
+                        key: 'photo_required',
+                        width: 110,
+                        render: (field: { name: number }) => (
+                          <ProFormSwitch
+                            name={[field.name, 'photo_required']}
+                            formItemProps={{ noStyle: true }}
+                          />
+                        ),
+                      },
+                    ]
+                  : []),
+                {
+                  title: t(`${P}.form.sortOrder`),
+                  key: 'sort_order',
+                  width: 100,
+                  align: 'right' as const,
+                  render: (field) => (
+                    <ProFormDigit
+                      name={[field.name, 'sort_order']}
+                      min={0}
+                      formItemProps={{ noStyle: true }}
+                      fieldProps={{ style: { width: '100%' } }}
+                    />
+                  ),
+                },
+              ]}
+            />
+          );
+        }}
+      </ProFormDependency>
+      <Row gutter={16} style={{ marginTop: 16 }}>
+        <Col span={24}>
+          <ProFormTextArea name="description" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+        </Col>
+        <Col span={24}>
+          <ProFormSwitch name="is_active" label={t('common.enabled')} />
+        </Col>
+      </Row>
+    </>
+  );
 
   const activeStatusValueEnum = useMemo(() => buildActiveStatusValueEnum(t), [t]);
 
@@ -396,8 +667,36 @@ const InspectionSchemesPage: React.FC = () => {
           }),
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, perms, activeStatusValueEnum, handleDetail],
+    [t, perms, activeStatusValueEnum, handleDetail, handleEdit],
   );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={inspectionSchemeFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderInspectionSchemeFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
@@ -462,189 +761,6 @@ const InspectionSchemesPage: React.FC = () => {
           void handleEdit(detail);
         })}
       />
-
-      <FormModalTemplate
-        title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setFormInitialValues(undefined);
-        }}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        initialValues={formInitialValues}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        formRef={formRef}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={8}>
-            <CodeField
-              key={
-                isEdit
-                  ? `inspection-scheme-code-edit-${current?.id ?? 'none'}`
-                  : `inspection-scheme-code-create-${createCodeSessionKey}`
-              }
-              pageCode="kuaizhizao-equipment-inspection-scheme"
-              name="code"
-              label={t('common.code')}
-              required={false}
-              autoGenerateOnCreate={!isEdit}
-              showGenerateButton={false}
-              documentId={isEdit ? current?.id : undefined}
-              formRef={formRef}
-              generateSessionKey={createCodeSessionKey}
-            />
-          </Col>
-          <Col span={8}>
-            <ProFormText name="name" label={t('common.name')} rules={[{ required: true }]} />
-          </Col>
-          <Col span={8}>
-            <ProFormSelect
-              name="cycle_type"
-              label={t(`${P}.col.cycleType`)}
-              rules={[{ required: true, message: t(`${P}.cycleRequired`) }]}
-              options={[
-                { label: t(`${P}.cycle.shift`), value: '每班' },
-                { label: t(`${P}.cycle.daily`), value: '每天' },
-                { label: t(`${P}.cycle.weekly`), value: '每周' },
-                { label: t(`${P}.cycle.monthly`), value: '每月' },
-                { label: t(`${P}.cycle.quarterly`), value: '每季度' },
-              ]}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormSelect
-              name="capture_mode"
-              label={t(`${P}.col.captureMode`)}
-              rules={[{ required: true, message: t(`${P}.captureModeRequired`) }]}
-              options={[
-                { label: t(`${P}.captureMode.A`), value: 'A' },
-                { label: t(`${P}.captureMode.B`), value: 'B' },
-                { label: t(`${P}.captureMode.C`), value: 'C' },
-              ]}
-            />
-          </Col>
-          <Col span={12}>
-            <EquipmentPersonSelect
-              uuidFieldName="reviewer_uuid"
-              idFieldName="reviewer_user_id"
-              nameFieldName="reviewer_user_name"
-              label={t(`${P}.col.reviewer`)}
-              formRef={formRef}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit
-              name="overdue_hours"
-              label={t(`${P}.col.overdueHours`)}
-              rules={[{ required: true, message: t(`${P}.overdueHoursRequired`) }]}
-              min={1}
-              max={720}
-              fieldProps={{ precision: 0, style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit
-              name="review_overdue_hours"
-              label={t(`${P}.col.reviewOverdueHours`)}
-              rules={[{ required: true, message: t(`${P}.reviewOverdueHoursRequired`) }]}
-              min={1}
-              max={720}
-              fieldProps={{ precision: 0, style: { width: '100%' } }}
-            />
-          </Col>
-        </Row>
-        <ProFormDependency name={['capture_mode']}>
-          {({ capture_mode }) => {
-            const mode = String(capture_mode || '').toUpperCase();
-            if (mode === 'B') {
-              return (
-                <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
-                  {t(`${P}.captureModeBHint`)}
-                </Typography.Paragraph>
-              );
-            }
-            return (
-              <FormListDetailTable
-                name="lines"
-                label={t(`${P}.form.lines`)}
-                addButtonText={t(`${P}.form.addLine`)}
-                defaultRow={{ sort_order: 0, is_critical: false, photo_required: false }}
-                bulkAdd={{
-                  title: t('common.bulkAddPickTitle', { item: t(`${P}.form.item`) }),
-                  options: itemOptions,
-                  valueField: 'item_id',
-                }}
-                columns={[
-                  {
-                    title: t(`${P}.form.item`),
-                    key: 'item_id',
-                    render: (field) => (
-                      <ProFormSelect
-                        name={[field.name, 'item_id']}
-                        options={itemOptions}
-                        rules={[{ required: true }]}
-                        showSearch
-                        formItemProps={{ noStyle: true }}
-                        fieldProps={{ style: { width: '100%' }, placeholder: t('common.select') }}
-                      />
-                    ),
-                  },
-                  {
-                    title: t(`${P}.form.isCritical`),
-                    key: 'is_critical',
-                    width: 100,
-                    render: (field) => (
-                      <ProFormSwitch
-                        name={[field.name, 'is_critical']}
-                        formItemProps={{ noStyle: true }}
-                      />
-                    ),
-                  },
-                  ...(mode === 'C'
-                    ? [
-                        {
-                          title: t(`${P}.form.photoRequired`),
-                          key: 'photo_required',
-                          width: 110,
-                          render: (field: { name: number }) => (
-                            <ProFormSwitch
-                              name={[field.name, 'photo_required']}
-                              formItemProps={{ noStyle: true }}
-                            />
-                          ),
-                        },
-                      ]
-                    : []),
-                  {
-                    title: t(`${P}.form.sortOrder`),
-                    key: 'sort_order',
-                    width: 100,
-                    align: 'right' as const,
-                    render: (field) => (
-                      <ProFormDigit
-                        name={[field.name, 'sort_order']}
-                        min={0}
-                        formItemProps={{ noStyle: true }}
-                        fieldProps={{ style: { width: '100%' } }}
-                      />
-                    ),
-                  },
-                ]}
-              />
-            );
-          }}
-        </ProFormDependency>
-        <Row gutter={16} style={{ marginTop: 16 }}>
-          <Col span={24}>
-            <ProFormTextArea name="description" label={t('common.remark')} fieldProps={{ rows: 2 }} />
-          </Col>
-          <Col span={24}>
-            <ProFormSwitch name="is_active" label={t('common.enabled')} />
-          </Col>
-        </Row>
-      </FormModalTemplate>
     </>
   );
 };

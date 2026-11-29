@@ -86,6 +86,7 @@ _PRINT_DOC_KUAIZHIZAO: FrozenSet[str] = frozenset(
         "outsource_work_order",
         "packing_binding",
         "receipt_notice",
+        "production_inbound_notice",
         "sales_return",
         "equipment",
         "equipment_fault",

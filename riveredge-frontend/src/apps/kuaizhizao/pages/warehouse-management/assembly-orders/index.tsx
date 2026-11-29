@@ -1,13 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router-dom';
 import { MultiTabListPageTemplate } from '../../../../../components/layout-templates';
 import { assemblyOrderApi } from '../../../services/assembly-order';
 import { getAssemblyOrderLifecycle } from '../../../utils/assemblyOrderLifecycle';
 import { AssemblyDisassemblyOrdersPage } from '../shared/assemblyDisassemblyOrdersPage';
 import { AssemblyTemplatesTab } from '../assembly-templates/AssemblyTemplatesTab';
+import { ASSEMBLY_ORDER_LIST_PATH } from './assemblyOrderPaths';
 
 const AssemblyOrdersPage: React.FC = () => {
   const { t } = useTranslation();
+  const location = useLocation();
+  const isFormPage =
+    location.pathname.endsWith('/assembly-orders/new') ||
+    /\/assembly-orders\/\d+\/edit$/.test(location.pathname);
   const [activeTabKey, setActiveTabKey] = useState('orders');
 
   const assemblyConfig = useMemo(
@@ -34,9 +40,17 @@ const AssemblyOrdersPage: React.FC = () => {
       enableTemplateApply: true,
       stockConsumeKind: 'items' as const,
       customFieldTableName: 'apps_kuaizhizao_assembly_orders',
+      listPath: ASSEMBLY_ORDER_LIST_PATH,
+      routeSegment: 'assembly-orders',
+      menuNewTitleKey: 'app.kuaizhizao.menu.warehouse-management.assembly-orders.new',
+      menuEditTitleKey: 'app.kuaizhizao.menu.warehouse-management.assembly-orders.edit',
     }),
     [t],
   );
+
+  if (isFormPage) {
+    return <AssemblyDisassemblyOrdersPage api={assemblyOrderApi} config={assemblyConfig} />;
+  }
 
   return (
     <MultiTabListPageTemplate

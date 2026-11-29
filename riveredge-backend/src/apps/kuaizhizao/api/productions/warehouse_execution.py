@@ -161,6 +161,18 @@ from apps.kuaizhizao.schemas.warehouse import (
     OutboundConfirmationRequest,
     OutboundConfirmationItem,
 )
+from apps.kuaizhizao.utils.document_field_mask import (
+    KUAIZHIZAO_INBOUND_RESOURCE,
+    KUAIZHIZAO_MATERIAL_BORROW_RESOURCE,
+    KUAIZHIZAO_MATERIAL_RETURN_RESOURCE,
+    KUAIZHIZAO_OTHER_INBOUND_RESOURCE,
+    KUAIZHIZAO_OTHER_OUTBOUND_RESOURCE,
+    KUAIZHIZAO_OUTBOUND_RESOURCE,
+    KUAIZHIZAO_PURCHASE_RETURN_RESOURCE,
+    KUAIZHIZAO_SALES_RETURN_RESOURCE,
+    mask_kuaizhizao_model,
+    mask_kuaizhizao_model_list,
+)
 from apps.kuaizhizao.schemas.replenishment_suggestion import (
     ReplenishmentSuggestionResponse,
     ReplenishmentSuggestionListResponse,
@@ -904,7 +916,14 @@ async def list_production_pickings(
         updated_start_date=updated_start_date,
         updated_end_date=updated_end_date,
     )
-    return {"items": items, "total": total, "skip": skip, "limit": limit}
+    masked_items = await mask_kuaizhizao_model_list(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_OUTBOUND_RESOURCE,
+        models=items,
+        model_class=ProductionPickingResponse,
+    )
+    return {"items": masked_items, "total": total, "skip": skip, "limit": limit}
 
 
 def _production_picking_sync_service():
@@ -971,9 +990,15 @@ async def get_production_picking(
         current_user=current_user,
         picking_id=picking_id,
     )
-    return await ProductionPickingService().get_production_picking_by_id(
+    result = await ProductionPickingService().get_production_picking_by_id(
         tenant_id=tenant_id,
         picking_id=picking_id
+    )
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_OUTBOUND_RESOURCE,
+        model=result,
     )
 
 
@@ -1367,7 +1392,14 @@ async def list_other_inbounds(
         current_user=current_user,
     )
     logger.info(f"FINAL-DEBUG: 模块 {__file__} 返回了 {len(items)} 条数据")
-    return {"items": items, "total": total, "skip": skip, "limit": limit}
+    masked_items = await mask_kuaizhizao_model_list(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_OTHER_INBOUND_RESOURCE,
+        models=items,
+        model_class=OtherInboundResponse,
+    )
+    return {"items": masked_items, "total": total, "skip": skip, "limit": limit}
 
 
 @router.post("/other-inbounds", response_model=OtherInboundResponse, summary="Create misc inbound")
@@ -1477,9 +1509,15 @@ async def get_other_inbound(
         current_user=current_user,
         inbound_id=inbound_id,
     )
-    return await OtherInboundService().get_other_inbound_by_id(
+    result = await OtherInboundService().get_other_inbound_by_id(
         tenant_id=tenant_id,
         inbound_id=inbound_id
+    )
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_OTHER_INBOUND_RESOURCE,
+        model=result,
     )
 
 
@@ -1671,7 +1709,14 @@ async def list_other_outbounds(
         updated_end_date=updated_end_date,
         current_user=current_user,
     )
-    return {"items": items, "total": total, "skip": skip, "limit": limit}
+    masked_items = await mask_kuaizhizao_model_list(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_OTHER_OUTBOUND_RESOURCE,
+        models=items,
+        model_class=OtherOutboundResponse,
+    )
+    return {"items": masked_items, "total": total, "skip": skip, "limit": limit}
 
 
 @router.get("/other-outbounds/{outbound_id}", response_model=OtherOutboundWithItemsResponse, summary="Get misc outbound")
@@ -1686,9 +1731,15 @@ async def get_other_outbound(
         current_user=current_user,
         outbound_id=outbound_id,
     )
-    return await OtherOutboundService().get_other_outbound_by_id(
+    result = await OtherOutboundService().get_other_outbound_by_id(
         tenant_id=tenant_id,
         outbound_id=outbound_id
+    )
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_OTHER_OUTBOUND_RESOURCE,
+        model=result,
     )
 
 
@@ -1862,7 +1913,14 @@ async def list_material_borrows(
         updated_end_date=updated_end_date,
         current_user=current_user,
     )
-    return {"items": items, "total": total, "skip": skip, "limit": limit}
+    masked_items = await mask_kuaizhizao_model_list(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_MATERIAL_BORROW_RESOURCE,
+        models=items,
+        model_class=MaterialBorrowResponse,
+    )
+    return {"items": masked_items, "total": total, "skip": skip, "limit": limit}
 
 
 @router.get("/material-borrows/{borrow_id}", response_model=MaterialBorrowWithItemsResponse, summary="Get material borrow slip")
@@ -1877,9 +1935,15 @@ async def get_material_borrow(
         current_user=current_user,
         borrow_id=borrow_id,
     )
-    return await MaterialBorrowService().get_material_borrow_by_id(
+    result = await MaterialBorrowService().get_material_borrow_by_id(
         tenant_id=tenant_id,
         borrow_id=borrow_id
+    )
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_MATERIAL_BORROW_RESOURCE,
+        model=result,
     )
 
 
@@ -2057,7 +2121,14 @@ async def list_material_returns(
         updated_end_date=updated_end_date,
         current_user=current_user,
     )
-    return {"items": items, "total": total, "skip": skip, "limit": limit}
+    masked_items = await mask_kuaizhizao_model_list(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_MATERIAL_RETURN_RESOURCE,
+        models=items,
+        model_class=MaterialReturnResponse,
+    )
+    return {"items": masked_items, "total": total, "skip": skip, "limit": limit}
 
 
 @router.get("/material-returns/{return_id}", response_model=MaterialReturnWithItemsResponse, summary="Get material return slip")
@@ -2072,9 +2143,15 @@ async def get_material_return(
         current_user=current_user,
         return_id=return_id,
     )
-    return await MaterialReturnService().get_material_return_by_id(
+    result = await MaterialReturnService().get_material_return_by_id(
         tenant_id=tenant_id,
         return_id=return_id
+    )
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_MATERIAL_RETURN_RESOURCE,
+        model=result,
     )
 
 
@@ -2210,6 +2287,58 @@ async def preview_blank_finished_goods_from_work_orders(
         return await FinishedGoodsReceiptService().preview_blank_finished_goods_from_work_orders(
             tenant_id=tenant_id,
             work_order_ids=req.work_order_ids,
+        )
+    except (BusinessLogicError, ValidationError) as e:
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.get(
+    "/finished-goods-receipts/production-inbound-notice-pull-lines",
+    summary="Open production inbound notice lines for finished goods pull",
+    dependencies=[Depends(require_read_or_display("kuaizhizao:production-inbound-notice"))],
+)
+async def list_finished_goods_production_inbound_notice_pull_lines(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    keyword: Optional[str] = Query(None),
+    notice_id: Optional[int] = Query(None),
+    pullable_only: bool = Query(True),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    from apps.kuaizhizao.services.production_inbound_notice_service import (
+        ProductionInboundNoticeService,
+    )
+
+    return await ProductionInboundNoticeService().list_pull_lines(
+        tenant_id,
+        skip=skip,
+        limit=limit,
+        keyword=keyword,
+        notice_id=notice_id,
+        pullable_only=pullable_only,
+        receipt_kind="finished_goods",
+    )
+
+
+@router.post(
+    "/finished-goods-receipts/pull-from-production-inbound-notice-items",
+    summary="Notify warehouse from production inbound notice lines",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:inbound:create"))],
+)
+async def pull_finished_goods_from_production_inbound_notice_items(
+    request: Dict[str, Any] = Body(...),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    selected_ids = _parse_selected_item_ids(request, "请至少选择一条生产入库通知明细")
+    from apps.kuaizhizao.services.production_inbound_notice_service import (
+        ProductionInboundNoticeService,
+    )
+
+    try:
+        return await ProductionInboundNoticeService().notify_warehouse_for_notice_items(
+            tenant_id, selected_ids, current_user.id
         )
     except (BusinessLogicError, ValidationError) as e:
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -4202,7 +4331,14 @@ async def list_sales_deliveries(
         updated_start_date=updated_start_date,
         updated_end_date=updated_end_date,
     )
-    return {"items": items, "total": total, "skip": skip, "limit": limit}
+    masked_items = await mask_kuaizhizao_model_list(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_OUTBOUND_RESOURCE,
+        models=items,
+        model_class=SalesDeliveryResponse,
+    )
+    return {"items": masked_items, "total": total, "skip": skip, "limit": limit}
 
 
 @router.get(
@@ -4528,9 +4664,15 @@ async def get_sales_delivery(
         current_user=current_user,
         delivery_id=delivery_id,
     )
-    return await SalesDeliveryService().get_sales_delivery_by_id(
+    result = await SalesDeliveryService().get_sales_delivery_by_id(
         tenant_id=tenant_id,
         delivery_id=delivery_id
+    )
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_OUTBOUND_RESOURCE,
+        model=result,
     )
 
 
@@ -5217,6 +5359,15 @@ async def list_sales_returns(
         current_user=current_user,
         **{k: v for k, v in filters.items() if v is not None},
     )
+    raw_data = result.get("data") or []
+    masked_data = await mask_kuaizhizao_model_list(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_SALES_RETURN_RESOURCE,
+        models=raw_data,
+        model_class=SalesReturnResponse,
+    )
+    result = {**result, "data": masked_data}
     return SalesReturnListPaginatedResponse(**result)
 
 
@@ -5236,9 +5387,15 @@ async def get_sales_return(
         current_user=current_user,
         return_id=return_id,
     )
-    return await SalesReturnService().get_sales_return_by_id(
+    result = await SalesReturnService().get_sales_return_by_id(
         tenant_id=tenant_id,
         return_id=return_id
+    )
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_SALES_RETURN_RESOURCE,
+        model=result,
     )
 
 
@@ -5494,7 +5651,14 @@ async def list_purchase_receipts(
         material_keyword=material_keyword,
         current_user=current_user,
     )
-    return {"items": items, "total": total, "skip": skip, "limit": limit}
+    masked_items = await mask_kuaizhizao_model_list(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_INBOUND_RESOURCE,
+        models=items,
+        model_class=PurchaseReceiptResponse,
+    )
+    return {"items": masked_items, "total": total, "skip": skip, "limit": limit}
 
 
 @router.get(
@@ -5654,9 +5818,15 @@ async def get_purchase_receipt(
         current_user=current_user,
         receipt_id=receipt_id,
     )
-    return await PurchaseReceiptService().get_purchase_receipt_by_id(
+    result = await PurchaseReceiptService().get_purchase_receipt_by_id(
         tenant_id=tenant_id,
         receipt_id=receipt_id
+    )
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_INBOUND_RESOURCE,
+        model=result,
     )
 
 
@@ -6026,6 +6196,15 @@ async def list_purchase_returns(
         current_user=current_user,
         **{k: v for k, v in filters.items() if v is not None},
     )
+    raw_data = result.get("data") or []
+    masked_data = await mask_kuaizhizao_model_list(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_PURCHASE_RETURN_RESOURCE,
+        models=raw_data,
+        model_class=PurchaseReturnResponse,
+    )
+    result = {**result, "data": masked_data}
     return PurchaseReturnListPaginatedResponse(**result)
 
 
@@ -6354,9 +6533,15 @@ async def get_purchase_return(
         current_user=current_user,
         return_id=return_id,
     )
-    return await PurchaseReturnService().get_purchase_return_by_id(
+    result = await PurchaseReturnService().get_purchase_return_by_id(
         tenant_id=tenant_id,
         return_id=return_id
+    )
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_PURCHASE_RETURN_RESOURCE,
+        model=result,
     )
 
 

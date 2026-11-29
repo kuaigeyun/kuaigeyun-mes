@@ -12,11 +12,13 @@ import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react'
 import { rowActionKind } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
 import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormDatePicker,
   ProFormDigit,
   ProFormTextArea,
@@ -31,9 +33,16 @@ import {
   Descriptions,
   Typography,
   Empty,
+  Spin,
   theme as AntdTheme,
 } from 'antd';
-import { EditOutlined, DeleteOutlined, EyeOutlined, PrinterOutlined } from '@ant-design/icons';
+import {
+  ArrowLeftOutlined,
+  EditOutlined,
+  DeleteOutlined,
+  EyeOutlined,
+  PrinterOutlined,
+} from '@ant-design/icons';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
@@ -45,14 +54,22 @@ import { UniPullQueryModal, useUniPullQuery } from '../../../../../components/un
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import {
   ListPageTemplate,
-  FormModalTemplate,
   FormModalGridBlock,
   DetailDrawerTemplate,
   MODAL_CONFIG,
   DRAWER_CONFIG,
+  DocumentFormPageLayout,
+  DocumentFormPageHeaderActions,
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
   useDetailDrawerDescriptionItems,
   type StatCard,
 } from '../../../../../components/layout-templates';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  OUTSOURCE_ORDER_LIST_PATH,
+  outsourceOrderCreatePath,
+  outsourceOrderEditPath,
+} from './outsourceOrderPaths';
 import { SimpleSparkline } from '../../../../../components';
 import CodeField from '../../../../../components/code-field';
 import { outsourceOrderApi, workOrderApi } from '../../../services/production';
@@ -179,6 +196,28 @@ const OO_STAT_SPARK_3 = [3, 4, 5, 6, 5, 7, 8];
 
 export const OutsourceOrdersTable: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/outsource-orders\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/outsource-orders/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const createWorkOrderIdFromRoute = (() => {
+    if (!isCreatePage) return null;
+    const raw = new URLSearchParams(location.search).get('work_order_id');
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  })();
+  const createWorkOrderOperationIdFromRoute = (() => {
+    if (!isCreatePage) return null;
+    const raw = new URLSearchParams(location.search).get('work_order_operation_id');
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  })();
+  const leaveOutsourceOrderFormPage = useLeaveFormTab(OUTSOURCE_ORDER_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
   const linkedDetail = useOptionalLinkedDocumentDetail();
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
@@ -200,8 +239,6 @@ export const OutsourceOrdersTable: React.FC = () => {
   };
 
 
-  // Modal 相关状态
-  const [modalVisible, setModalVisible] = useState(false);
   const [isEdit, setIsEdit] = useState(false);
   const [currentOutsourceOrder, setCurrentOutsourceOrder] = useState<OutsourceOrder | null>(null);
   const formRef = useRef<any>(null);
@@ -217,7 +254,7 @@ export const OutsourceOrdersTable: React.FC = () => {
     tableName: OUTSOURCE_ORDER_CUSTOM_FIELD_TABLE,
     hostResource: OUTSOURCE_ORDER_HOST_RESOURCE,
     loadWhenOpen: true,
-    open: modalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -293,7 +330,6 @@ export const OutsourceOrdersTable: React.FC = () => {
   // 供应商列表
   const [supplierList, setSupplierList] = useState<Supplier[]>([]);
 
-  const [createModalVisible, setCreateModalVisible] = useState(false);
   const createFormRef = useRef<any>(null);
   const [createWorkOrder, setCreateWorkOrder] = useState<{
     id: number;
@@ -304,39 +340,22 @@ export const OutsourceOrdersTable: React.FC = () => {
   const [createLockedOperation, setCreateLockedOperation] = useState<PullOutsourceOperationCandidate | null>(null);
   const [createMaxOutsourceQty, setCreateMaxOutsourceQty] = useState(0);
 
-  const openCreateModalFromPullContext = useCallback(
-    (workOrder: any, operation: PullOutsourceOperationCandidate) => {
-      setCreateWorkOrder({
-        id: Number(workOrder.id ?? operation.work_order_id),
-        code: workOrder.code ?? operation.work_order_code,
-        name: workOrder.name ?? operation.work_order_name,
-        product_name: workOrder.product_name,
-      });
-      setCreateLockedOperation(operation);
-      setCreateMaxOutsourceQty(Number(operation.outsourceable_quantity ?? 0));
-      setCreateModalVisible(true);
-    },
-    [],
-  );
-
-  useEffect(() => {
-    if (!createModalVisible || !createLockedOperation) return;
+  const applyCreateFormDefaults = useCallback(() => {
+    if (!isCreatePage || !createLockedOperation) return;
     createFormRef.current?.resetFields();
     createFormRef.current?.setFieldsValue(
       buildOutsourceCreateFormDefaults(createLockedOperation, supplierList),
     );
-  }, [createModalVisible, createLockedOperation]);
-
-  useEffect(() => {
-    if (!createModalVisible || !createLockedOperation) return;
     const sid = createLockedOperation.default_outsource_supplier_id;
     if (sid == null || !supplierList.length) return;
-    const current = createFormRef.current?.getFieldValue('supplier_id');
-    if (current != null && current !== '') return;
     if (supplierList.some((s) => Number(s.id) === Number(sid))) {
       createFormRef.current?.setFieldsValue({ supplier_id: sid });
     }
-  }, [createModalVisible, createLockedOperation, supplierList]);
+  }, [createLockedOperation, isCreatePage, supplierList]);
+
+  useEffect(() => {
+    applyCreateFormDefaults();
+  }, [applyCreateFormDefaults, createWorkOrder, createLockedOperation]);
 
   const openOutsourceCreateFromSource = useCallback(
     async (workOrderId: number, workOrderOperationId: number) => {
@@ -376,12 +395,20 @@ export const OutsourceOrdersTable: React.FC = () => {
           planned_start_date: matched.planned_start_date ?? undefined,
           planned_end_date: matched.planned_end_date ?? undefined,
         };
-        openCreateModalFromPullContext(workOrder, operationRow);
+        setCreateWorkOrder({
+          id: Number(workOrder.id ?? operationRow.work_order_id),
+          code: workOrder.code ?? operationRow.work_order_code,
+          name: workOrder.name ?? operationRow.work_order_name,
+          product_name: workOrder.product_name,
+        });
+        setCreateLockedOperation(operationRow);
+        setCreateMaxOutsourceQty(Number(operationRow.outsourceable_quantity ?? 0));
       } catch (error: unknown) {
         messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.outsourceOrder.pullPreviewFailed')));
+        throw error;
       }
     },
-    [messageApi, openCreateModalFromPullContext, t],
+    [messageApi, t],
   );
 
   const isPullOutsourceOperationSelectable = useCallback(
@@ -462,7 +489,9 @@ export const OutsourceOrdersTable: React.FC = () => {
       if (selectedRows.length > 1) {
         messageApi.info(t('components.uniPullQuery.multiSelectedFirstOnly'));
       }
-      await openOutsourceCreateFromSource(selected.work_order_id, selected.work_order_operation_id);
+      navigate(
+        outsourceOrderCreatePath(selected.work_order_id, selected.work_order_operation_id),
+      );
     },
   });
 
@@ -492,7 +521,6 @@ export const OutsourceOrdersTable: React.FC = () => {
         remarks: values.remarks,
       })) as OutsourceOrder;
       messageApi.success(t('app.kuaizhizao.outsourceOrder.createSuccess'));
-      setCreateModalVisible(false);
       setCreateWorkOrder(null);
       setCreateLockedOperation(null);
       setCreateMaxOutsourceQty(0);
@@ -501,7 +529,9 @@ export const OutsourceOrdersTable: React.FC = () => {
       setStatsVersion((v) => v + 1);
       actionRef.current?.reload();
       if (created?.id != null) {
-        await handleEditFromRecord(created);
+        navigate(outsourceOrderEditPath(created.id));
+      } else if (isCreatePage) {
+        leaveOutsourceOrderFormPage();
       }
     } catch (error: any) {
       messageApi.error(error?.message || t('app.kuaizhizao.outsourceOrder.createFailed'));
@@ -662,37 +692,80 @@ export const OutsourceOrdersTable: React.FC = () => {
   /**
    * 处理编辑（从记录）
    */
-  const handleEditFromRecord = async (record: OutsourceOrder) => {
-    try {
-      const detail = await outsourceOrderApi.get(record.id!.toString());
+  const loadOutsourceOrderIntoForm = useCallback(
+    async (detail: OutsourceOrder) => {
       setIsEdit(true);
       setCurrentOutsourceOrder(detail);
-      setModalVisible(true);
-      window.setTimeout(() => {
-        formRef.current?.setFieldsValue({
-          code: detail.code,
-          supplier_id: detail.supplier_id,
-          outsource_quantity: detail.outsource_quantity,
-          unit_price: detail.unit_price,
-          status: detail.status,
-          planned_start_date: detail.planned_start_date ? dayjs(detail.planned_start_date) : undefined,
-          planned_end_date: detail.planned_end_date ? dayjs(detail.planned_end_date) : undefined,
-          received_quantity: detail.received_quantity,
-          qualified_quantity: detail.qualified_quantity,
-          unqualified_quantity: detail.unqualified_quantity,
-          remarks: detail.remarks,
-          attachments: mapAttachmentsToUploadList(detail.attachments),
-        });
-        if (detail.id != null) {
-          loadOutsourceFormFieldValues(detail.id).then((fieldFormValues) => {
-            formRef.current?.setFieldsValue(fieldFormValues);
-          });
-        }
-      }, 100);
-    } catch (error) {
-      messageApi.error(t('app.kuaizhizao.outsourceOrder.fetchDetailFailed'));
+      const fieldFormValues =
+        detail.id != null ? await loadOutsourceFormFieldValues(detail.id) : {};
+      formRef.current?.setFieldsValue({
+        code: detail.code,
+        supplier_id: detail.supplier_id,
+        outsource_quantity: detail.outsource_quantity,
+        unit_price: detail.unit_price,
+        status: detail.status,
+        planned_start_date: detail.planned_start_date ? dayjs(detail.planned_start_date) : undefined,
+        planned_end_date: detail.planned_end_date ? dayjs(detail.planned_end_date) : undefined,
+        received_quantity: detail.received_quantity,
+        qualified_quantity: detail.qualified_quantity,
+        unqualified_quantity: detail.unqualified_quantity,
+        remarks: detail.remarks,
+        attachments: mapAttachmentsToUploadList(detail.attachments),
+        ...fieldFormValues,
+      });
+    },
+    [loadOutsourceFormFieldValues],
+  );
+
+  const handleEditFromRecord = (record: OutsourceOrder) => {
+    if (record?.id == null) return;
+    if (!isFormPage) {
+      navigate(outsourceOrderEditPath(record.id));
+      return;
     }
+    void loadOutsourceOrderIntoForm(record);
   };
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    if (isCreatePage) {
+      const woId = createWorkOrderIdFromRoute;
+      const opId = createWorkOrderOperationIdFromRoute;
+      if (woId == null || opId == null) {
+        messageApi.warning(t('app.kuaizhizao.outsourceOrder.pullSelectOperationFirst'));
+        leaveOutsourceOrderFormPage();
+        return;
+      }
+      const initKey = `create-${woId}-${opId}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setFormPageLoading(true);
+      void openOutsourceCreateFromSource(woId, opId)
+        .catch(() => leaveOutsourceOrderFormPage())
+        .finally(() => setFormPageLoading(false));
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const detail = await outsourceOrderApi.get(String(editRouteId));
+        await loadOutsourceOrderIntoForm(detail);
+      } catch {
+        messageApi.error(t('app.kuaizhizao.outsourceOrder.fetchDetailFailed'));
+        leaveOutsourceOrderFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFormPage, isCreatePage, isEditPage, editRouteId, createWorkOrderIdFromRoute, createWorkOrderOperationIdFromRoute]);
 
   /**
    * 处理删除（从记录）
@@ -746,10 +819,12 @@ export const OutsourceOrdersTable: React.FC = () => {
         messageApi.warning(t('app.kuaizhizao.outsourceOrder.createFromWorkOrder'));
         throw new Error(t('app.kuaizhizao.outsourceOrder.createFromWorkOrder'));
       }
-      setModalVisible(false);
       resetOutsourceFormFieldValues();
       invalidateMenuBadgeCounts();
 
+      if (isFormPage) {
+        leaveOutsourceOrderFormPage();
+      }
       actionRef.current?.reload();
       setStatsVersion((v) => v + 1);
       if (oid && outsourceOrderDetail?.id === oid) {
@@ -1159,8 +1234,157 @@ export const OutsourceOrdersTable: React.FC = () => {
     'outsource_order',
   );
 
+  useSubmitShortcut(() => {
+    if (isCreatePage) {
+      void createFormRef.current?.submit?.();
+      return;
+    }
+    void formRef.current?.submit?.();
+  }, isFormPage);
+
+  const outsourceOrderCreateFormHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveOutsourceOrderFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {t('app.kuaizhizao.menu.outsource-management.outsource-orders.new')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveOutsourceOrderFormPage}
+        onSaveDraft={() => void createFormRef.current?.submit?.()}
+        onPrimarySubmit={() => void createFormRef.current?.submit?.()}
+        isCreatePage
+        showSaveDraft={false}
+        showCommitSubmit={false}
+      />
+    </>
+  );
+
+  const outsourceOrderEditFormHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveOutsourceOrderFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {t('app.kuaizhizao.menu.outsource-management.outsource-orders.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveOutsourceOrderFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={false}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+      />
+    </>
+  );
+
+  const outsourceOrderEditFormFields = (
+    <>
+      <CodeField
+        pageCode="kuaizhizao-production-outsource-order"
+        name="code"
+        label={t('app.kuaizhizao.outsourceOrder.fieldCode')}
+        required={!isEdit}
+        autoGenerateOnCreate={!isEdit}
+        showGenerateButton={false}
+        documentId={isEdit ? currentOutsourceOrder?.id : undefined}
+        context={{}}
+        colProps={{ span: 12 }}
+      />
+      <FormModalGridBlock span={12}>
+        <ProFormItem
+          name="supplier_id"
+          label={t('app.kuaizhizao.outsourceOrder.fieldSupplier')}
+          rules={[{ required: true, message: t('app.kuaizhizao.outsourceOrder.ruleSelectSupplier') }]}
+        >
+          <UniDropdown
+            placeholder={t('app.kuaizhizao.outsourceOrder.placeholderSupplier')}
+            showSearch
+            allowClear
+            size="medium"
+            style={{ width: '100%' }}
+            options={supplierList.map((s: Supplier) => ({
+              label: `${s.code} - ${s.name}`,
+              value: s.id,
+            }))}
+            quickCreate={{
+              label: t('app.kuaizhizao.outsourceOrder.supplierManage'),
+              onClick: () => navigate('/apps/master-data/supply-chain/suppliers'),
+            }}
+          />
+        </ProFormItem>
+      </FormModalGridBlock>
+      <ProFormDigit
+        name="outsource_quantity"
+        label={t('app.kuaizhizao.outsourceOrder.fieldOutsourceQty')}
+        placeholder={t('app.kuaizhizao.outsourceOrder.placeholderOutsourceQty')}
+        rules={[{ required: true, message: t('app.kuaizhizao.outsourceOrder.ruleEnterOutsourceQty') }]}
+        colProps={{ xs: 24, sm: 12 }}
+        min={0}
+        fieldProps={{ precision: 2 }}
+      />
+      <ProFormDigit
+        name="unit_price"
+        label={t('app.kuaizhizao.outsourceOrder.fieldUnitPrice')}
+        placeholder={t('app.kuaizhizao.outsourceOrder.placeholderUnitPrice')}
+        colProps={{ xs: 24, sm: 12 }}
+        min={0}
+        fieldProps={{ precision: 2 }}
+      />
+      <ProFormDatePicker
+        name="planned_start_date"
+        label={t('app.kuaizhizao.outsourceOrder.fieldPlannedStart')}
+        placeholder={t('app.kuaizhizao.outsourceOrder.placeholderPlannedStart')}
+        colProps={{ xs: 24, sm: 12 }}
+        formItemProps={formDateFormItemProps}
+        fieldProps={{ showTime: true, style: { width: '100%' } }}
+      />
+      <ProFormDatePicker
+        name="planned_end_date"
+        label={t('app.kuaizhizao.outsourceOrder.fieldPlannedEnd')}
+        placeholder={t('app.kuaizhizao.outsourceOrder.placeholderPlannedEnd')}
+        colProps={{ xs: 24, sm: 12 }}
+        formItemProps={formDateFormItemProps}
+        fieldProps={buildFutureDateShortcutFieldProps({
+          getForm: () => formRef.current,
+          fieldName: 'planned_end_date',
+          baseFieldName: 'planned_start_date',
+          t,
+          fieldProps: { showTime: true },
+        })}
+      />
+      <CustomFieldsFormSection
+        customFields={outsourceFormCustomFields}
+        customFieldValues={outsourceFormCustomFieldValues}
+        gridColumns={2}
+      />
+      <DocumentAttachmentsField category="outsource_order_attachments" />
+      <ProFormTextArea
+        name="remarks"
+        label={t('common.remark')}
+        placeholder={t('app.kuaizhizao.outsourceOrder.placeholderRemarks')}
+        colProps={{ span: 24 }}
+        fieldProps={{ rows: 2 }}
+      />
+    </>
+  );
+
   return (
     <>
+      {!isFormPage ? (
+      <>
       <ListPageTemplate statCards={statCards}>
       <UniTable<OutsourceOrder>
         headerTitle={t('app.kuaizhizao.outsourceOrder.title')}
@@ -1248,138 +1472,74 @@ export const OutsourceOrdersTable: React.FC = () => {
         onScopeChange={pullFromWorkOrderQuery.handleScopeChange}
         okText={t('common.next')}
       />
+      </>
+      ) : null}
 
-      <FormModalTemplate
-        title={t('app.kuaizhizao.outsourceOrder.createModalTitle')}
-        open={createModalVisible}
-        onClose={() => {
-          setCreateModalVisible(false);
-          setCreateWorkOrder(null);
-          setCreateLockedOperation(null);
-          setCreateMaxOutsourceQty(0);
-          createFormRef.current?.resetFields();
-        }}
-        onFinish={handleSubmitCreate}
-        formRef={createFormRef}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-        grid
-        {...MODAL_CONFIG}
-      >
-        {createWorkOrder && createLockedOperation ? (
-          <OutsourceOrderCreateFromSourceForm
-            t={t}
-            navigate={navigate}
-            workOrder={createWorkOrder}
-            lockedOperation={createLockedOperation}
-            maxOutsourceQty={createMaxOutsourceQty}
-            supplierList={supplierList}
-            formRef={createFormRef}
-            formDateFormItemProps={formDateFormItemProps}
-          />
-        ) : null}
-      </FormModalTemplate>
+      {isCreatePage ? (
+        <DocumentFormPageLayout header={outsourceOrderCreateFormHeader}>
+          <Spin spinning={formPageLoading}>
+            <div className="form-modal-content-inner">
+              {createWorkOrder && createLockedOperation ? (
+                <ProForm
+                  formRef={createFormRef}
+                  grid
+                  submitter={false}
+                  onFinish={handleSubmitCreate}
+                  onFinishFailed={({ errorFields }) => {
+                    const first = errorFields?.[0];
+                    const errText = first?.errors?.filter(Boolean)[0];
+                    messageApi.error(
+                      errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                    );
+                  }}
+                  scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+                  layout="vertical"
+                >
+                  <OutsourceOrderCreateFromSourceForm
+                    t={t}
+                    navigate={navigate}
+                    workOrder={createWorkOrder}
+                    lockedOperation={createLockedOperation}
+                    maxOutsourceQty={createMaxOutsourceQty}
+                    supplierList={supplierList}
+                    formRef={createFormRef}
+                    formDateFormItemProps={formDateFormItemProps}
+                  />
+                </ProForm>
+              ) : null}
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+      ) : null}
 
-      {/* 表单Modal（主要用于编辑） */}
-      {isEdit && (
-        <FormModalTemplate
-          title={t('app.kuaizhizao.outsourceOrder.editTitle')}
-          open={modalVisible}
-          onClose={() => {
-            setModalVisible(false);
-            resetOutsourceFormFieldValues();
-          }}
-          onFinish={handleSubmitForm}
-          formRef={formRef}
-          width={MODAL_CONFIG.STANDARD_WIDTH}
-          grid
-          {...MODAL_CONFIG}
-        >
-          <CodeField
-            pageCode="kuaizhizao-production-outsource-order"
-            name="code"
-            label={t('app.kuaizhizao.outsourceOrder.fieldCode')}
-            required={!isEdit}
-            autoGenerateOnCreate={!isEdit}
-            showGenerateButton={false}
-            documentId={isEdit ? currentOutsourceOrder?.id : undefined}
-            context={{}}
-            colProps={{ span: 12 }}
-          />
-          <FormModalGridBlock span={12}>
-            <ProFormItem
-              name="supplier_id"
-              label={t('app.kuaizhizao.outsourceOrder.fieldSupplier')}
-              rules={[{ required: true, message: t('app.kuaizhizao.outsourceOrder.ruleSelectSupplier') }]}
-            >
-              <UniDropdown
-                placeholder={t('app.kuaizhizao.outsourceOrder.placeholderSupplier')}
-                showSearch
-                allowClear
-                size="medium"
-                style={{ width: '100%' }}
-                options={supplierList.map((s: Supplier) => ({
-                  label: `${s.code} - ${s.name}`,
-                  value: s.id,
-                }))}
-                quickCreate={{ label: t('app.kuaizhizao.outsourceOrder.supplierManage'), onClick: () => navigate('/apps/master-data/supply-chain/suppliers') }}
-              />
-            </ProFormItem>
-          </FormModalGridBlock>
-          <ProFormDigit
-            name="outsource_quantity"
-            label={t('app.kuaizhizao.outsourceOrder.fieldOutsourceQty')}
-            placeholder={t('app.kuaizhizao.outsourceOrder.placeholderOutsourceQty')}
-            rules={[{ required: true, message: t('app.kuaizhizao.outsourceOrder.ruleEnterOutsourceQty') }]}
-            colProps={{ xs: 24, sm: 12 }}
-            min={0}
-            fieldProps={{ precision: 2 }}
-          />
-          <ProFormDigit
-            name="unit_price"
-            label={t('app.kuaizhizao.outsourceOrder.fieldUnitPrice')}
-            placeholder={t('app.kuaizhizao.outsourceOrder.placeholderUnitPrice')}
-            colProps={{ xs: 24, sm: 12 }}
-            min={0}
-            fieldProps={{ precision: 2 }}
-          />
-          <ProFormDatePicker
-            name="planned_start_date"
-            label={t('app.kuaizhizao.outsourceOrder.fieldPlannedStart')}
-            placeholder={t('app.kuaizhizao.outsourceOrder.placeholderPlannedStart')}
-            colProps={{ xs: 24, sm: 12 }}
-            formItemProps={formDateFormItemProps}
-            fieldProps={{ showTime: true, style: { width: '100%' } }}
-          />
-          <ProFormDatePicker
-            name="planned_end_date"
-            label={t('app.kuaizhizao.outsourceOrder.fieldPlannedEnd')}
-            placeholder={t('app.kuaizhizao.outsourceOrder.placeholderPlannedEnd')}
-            colProps={{ xs: 24, sm: 12 }}
-            formItemProps={formDateFormItemProps}
-            fieldProps={buildFutureDateShortcutFieldProps({
-              getForm: () => formRef.current,
-              fieldName: 'planned_end_date',
-              baseFieldName: 'planned_start_date',
-              t,
-              fieldProps: { showTime: true },
-            })}
-          />
-          <CustomFieldsFormSection
-            customFields={outsourceFormCustomFields}
-            customFieldValues={outsourceFormCustomFieldValues}
-            gridColumns={2}
-          />
-          <DocumentAttachmentsField category="outsource_order_attachments" />
-          <ProFormTextArea
-            name="remarks"
-            label={t('common.remark')}
-            placeholder={t('app.kuaizhizao.outsourceOrder.placeholderRemarks')}
-            colProps={{ span: 24 }}
-            fieldProps={{ rows: 2 }}
-          />
-        </FormModalTemplate>
-      )}
+      {isEditPage ? (
+        <DocumentFormPageLayout header={outsourceOrderEditFormHeader}>
+          <Spin spinning={formPageLoading}>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={formRef}
+                grid
+                submitter={false}
+                onFinish={handleSubmitForm}
+                onFinishFailed={({ errorFields }) => {
+                  const first = errorFields?.[0];
+                  const errText = first?.errors?.filter(Boolean)[0];
+                  messageApi.error(
+                    errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                  );
+                }}
+                scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+                layout="vertical"
+              >
+                {outsourceOrderEditFormFields}
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+      ) : null}
 
+      {!isFormPage ? (
+      <>
       <DetailDrawerTemplate
         title={`${t('app.kuaizhizao.outsourceOrder.detailTitle')}${outsourceOrderDetail?.code ? ` - ${outsourceOrderDetail.code}` : ''}`}
         open={detailDrawerVisible}
@@ -1534,6 +1694,8 @@ export const OutsourceOrdersTable: React.FC = () => {
         }}
         t={t}
       />
+      </>
+      ) : null}
       {PrintModal}
     </>
   );

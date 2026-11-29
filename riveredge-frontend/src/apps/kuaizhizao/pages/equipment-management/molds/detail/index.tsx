@@ -60,7 +60,8 @@ import { renderIsActiveTag } from '../../shared/equipmentMasterDataDetail';
 import { formatDateBySiteSetting, formatDateTimeBySiteSetting } from '../../../../../../utils/format';
 import { renderDocumentStatusTag } from '../../../../../../utils/documentLifecycleStatusTag';
 import { toApiDateString } from '../../../../../../utils/formDate';
-import { useLeaveFormTab, navigateClosingTab, uniTabKey } from '../../../../../../components/uni-tabs/navigateClosingTab';
+import { useLeaveFormTab } from '../../../../../../components/uni-tabs/navigateClosingTab';
+import { moldEditPath } from '../moldPaths';
 import {
   KUAIZHIZAO_MOLD_LIST_PATH,
   resolveMoldDetailTabKey,
@@ -795,14 +796,7 @@ const MoldDetailPage: React.FC = () => {
                 <Button
                   type="primary"
                   icon={<EditOutlined />}
-                  onClick={() =>
-                    navigateClosingTab(
-                      navigate,
-                      KUAIZHIZAO_MOLD_LIST_PATH,
-                      uniTabKey(location.pathname, location.search),
-                      { openEditUuid: mold.uuid },
-                    )
-                  }
+                  onClick={() => navigate(moldEditPath(mold.uuid))}
                 >
                   {t('common.edit')}
                 </Button>

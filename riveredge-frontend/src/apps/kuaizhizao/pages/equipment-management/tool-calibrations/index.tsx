@@ -5,24 +5,36 @@
  */
 
 import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ActionType, ProColumns, ProFormSelect, ProFormText, ProFormDatePicker, ProDescriptionsItemProps } from '@ant-design/pro-components';
-import { App, Button, Descriptions, Typography } from 'antd';
+import {
+  ActionType,
+  ProColumns,
+  ProForm,
+  ProFormSelect,
+  ProFormText,
+  ProFormDatePicker,
+  ProDescriptionsItemProps,
+} from '@ant-design/pro-components';
+import { App, Button, Col, Descriptions, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined, PlusOutlined } from '@ant-design/icons';
 import { EQUIPMENT_DATE_FIELD_PROPS } from '../../../utils/equipmentFormFieldProps';
-import { PlusOutlined } from '@ant-design/icons';
 import { MarkerTag } from '../../../../../constants/statusBadges';
 import { UniTable } from '../../../../../components/uni-table';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { NEW_SHORTCUT_HINT } from '../../../../../utils/globalNewShortcut';
 import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
   ListPageTemplate,
-  FormModalTemplate,
   DetailDrawerTemplate,
-  MODAL_CONFIG,
   DRAWER_CONFIG,
   useDetailDrawerDescriptionItems,
 } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { TOOL_CALIBRATION_LIST_PATH, toolCalibrationCreatePath } from './toolCalibrationPaths';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
@@ -36,7 +48,7 @@ import { calibrationsApi } from '../../../services/toolOps';
 import { useEquipmentDetailDrawer } from '../shared/equipmentMasterDataDetail';
 import dayjs from 'dayjs';
 import { formatDateTime } from '../../../../../utils/format';
-import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
+import { formDateRangeFormItemProps, toApiDateString } from '../../../../../utils/formDate';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
@@ -79,50 +91,64 @@ const CALIBRATION_RESULT_LABEL_KEYS: Record<string, string> = {
 };
 
 const ToolCalibrationsPage: React.FC = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const isCreatePage = location.pathname.endsWith('/tool-calibrations/new');
+  const isFormPage = isCreatePage;
+  const leaveToolCalibrationFormPage = useLeaveFormTab(TOOL_CALIBRATION_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
-  const [searchParams, setSearchParams] = useSearchParams();
   const perms = useResourcePermissions(RESOURCE);
   const openCreateHandledRef = useRef<string | null>(null);
   const actionRef = useRef<ActionType>(null);
+  const formRef = useRef<any>(null);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const { open: drawerVisible, loading: detailLoading, detail, openDetail, closeDetail } =
     useEquipmentDetailDrawer<ToolCalibration>();
-  const [modalVisible, setModalVisible] = useState(false);
-  const formRef = useRef<any>(null);
   const [toolOptions, setToolOptions] = useState<{ label: string; value: number }[]>([]);
 
-  React.useEffect(() => {
-    toolApi
-      .list({ limit: 500 })
-      .then((res: { items?: Array<{ id: number; code: string; name: string }> }) => {
-        setToolOptions(
-          (res.items || []).map((item) => ({
-            label: `${item.code} - ${item.name}`,
-            value: item.id,
-          })),
-        );
-      })
-      .catch(() => {});
+  const loadToolOptions = useCallback(async () => {
+    const res: { items?: Array<{ id: number; code: string; name: string }> } = await toolApi.list({
+      limit: 500,
+    });
+    setToolOptions(
+      (res.items || []).map((item) => ({
+        label: `${item.code} - ${item.name}`,
+        value: item.id,
+      })),
+    );
   }, []);
 
-  const beginCreate = (prefillToolId?: number) => {
-    setModalVisible(true);
-    formRef.current?.resetFields();
-    formRef.current?.setFieldsValue({
-      calibration_date: dayjs(),
-      result: '合格',
-      ...(prefillToolId != null ? { tool_id: prefillToolId } : {}),
-    });
-  };
+  const buildToolCalibrationCreateUrl = useCallback((prefillToolId?: number) => {
+    if (prefillToolId == null || !Number.isFinite(prefillToolId)) {
+      return toolCalibrationCreatePath();
+    }
+    const qs = new URLSearchParams();
+    qs.set('tool_id', String(prefillToolId));
+    return `${toolCalibrationCreatePath()}?${qs.toString()}`;
+  }, []);
 
-  const handleCreate = () => {
-    beginCreate();
-  };
+  const handleCreate = useCallback(() => {
+    navigate(toolCalibrationCreatePath());
+  }, [navigate]);
 
-  useNewShortcut(handleCreate);
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
 
   useEffect(() => {
+    if (isFormPage) return;
     const sig = openCreateQuerySignature(searchParams);
     if (!sig || !perms.canCreate) return;
     if (openCreateHandledRef.current === sig) return;
@@ -130,15 +156,54 @@ const ToolCalibrationsPage: React.FC = () => {
       let toolId = Number(searchParams.get('tool_id'));
       const toolUuid = searchParams.get('tool_uuid');
       if (!Number.isFinite(toolId) && toolUuid) {
-        const tool = await toolApi.get(toolUuid);
-        toolId = Number(tool.id);
+        try {
+          const tool = await toolApi.get(toolUuid);
+          toolId = Number(tool.id);
+        } catch (error: unknown) {
+          messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
+          return;
+        }
       }
       if (!Number.isFinite(toolId)) return;
       openCreateHandledRef.current = sig;
       setSearchParams(clearOpsOpenCreateParams(searchParams), { replace: true });
-      beginCreate(toolId);
+      navigate(buildToolCalibrationCreateUrl(toolId));
     })();
-  }, [searchParams, perms.canCreate, setSearchParams]);
+  }, [
+    buildToolCalibrationCreateUrl,
+    isFormPage,
+    messageApi,
+    navigate,
+    perms.canCreate,
+    searchParams,
+    setSearchParams,
+    t,
+  ]);
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    const initKey = `create-${location.key}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    const urlToolId = Number(searchParams.get('tool_id') || 0) || undefined;
+    formRef.current?.resetFields();
+    formRef.current?.setFieldsValue({
+      calibration_date: dayjs(),
+      result: '合格',
+      ...(urlToolId ? { tool_id: urlToolId } : {}),
+    });
+    void (async () => {
+      setFormPageLoading(true);
+      try {
+        await loadToolOptions();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [isFormPage, loadToolOptions, location.key, searchParams]);
 
   const handleDetail = useCallback(
     (record: ToolCalibration) => {
@@ -160,27 +225,25 @@ const ToolCalibrationsPage: React.FC = () => {
     const firstAttachmentUuid = attachments?.[0]
       ? resolveDocumentAttachmentFileUuid(attachments[0])
       : undefined;
+    setFormSubmitting(true);
     try {
       await calibrationsApi.create({
         tool_id: toolId,
-        calibration_date:
-          (values.calibration_date as { format?: (f: string) => string })?.format?.('YYYY-MM-DD') ||
-          values.calibration_date,
+        calibration_date: toApiDateString(values.calibration_date),
         result: values.result,
         certificate_no: values.certificate_no,
-        expiry_date:
-          (values.expiry_date as { format?: (f: string) => string })?.format?.('YYYY-MM-DD') ||
-          values.expiry_date,
+        expiry_date: toApiDateString(values.expiry_date),
         calibration_org: values.calibration_org,
         remark: values.remark,
         attachment_uuid: firstAttachmentUuid,
       });
       messageApi.success(t(`${P}.saveSuccess`));
-      setModalVisible(false);
       actionRef.current?.reload();
+      leaveToolCalibrationFormPage();
     } catch (e: unknown) {
       messageApi.error(getApiErrorMessage(e, t('common.saveFailed')));
-      throw e;
+    } finally {
+      setFormSubmitting(false);
     }
   };
 
@@ -358,69 +421,40 @@ const ToolCalibrationsPage: React.FC = () => {
     [t, perms.canRead, handleDetail],
   );
 
-  if (!perms.canRead) return null;
-
   const timeconfigBasicItems = useDetailDrawerDescriptionItems(
     detailColumns,
     detail,
     'tool_calibration',
   );
 
-  return (
+  const toolCalibrationFormPageHeader = (
     <>
-    <ListPageTemplate>
-      <UniTable<ToolCalibration>
-        viewTypes={['table', 'help']}
-          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.toolCalibrations)}
-        headerTitle={t(`${P}.title`)}
-        columnPersistenceId="apps.kuaizhizao.pages.equipment-management.tool-calibrations-width-v3"
-        actionRef={actionRef}
-        enableRowSelection
-        selectedRowKeys={selectedRowKeys}
-        onRowSelectionChange={setSelectedRowKeys}
-        rowKey={(r) => String(r.id ?? r.uuid ?? '')}
-        columns={alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK)}
-        showAdvancedSearch
-        skipFuzzyPinyinClientFilter
-        onRow={(record) => ({
-          onClick: () => perms.canRead && handleDetail(record),
-          style: { cursor: perms.canRead ? 'pointer' : undefined },
-        })}
-        request={async (params, sort, _filter, searchFormValues) => {
-          const listParams = resolveAssetWorkflowListParams(searchFormValues, sort, {
-            docDateRangeKeys: ['calibration_date_range', 'calibrationDateRange'],
-            docDateParamPrefix: 'calibration',
-          });
-          const res = await calibrationsApi.list({
-            skip: ((params.current || 1) - 1) * (params.pageSize || 20),
-            limit: params.pageSize || 20,
-            ...listParams,
-          });
-          const { data, total } = normalizeEquipmentListResponse(res);
-          return { data: data as ToolCalibration[], success: true, total };
-        }}
-        toolBarRender={() =>
-          perms.canCreate
-            ? [
-                <Button key="create" type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
-                  {t(`${P}.createCalibration`) + NEW_SHORTCUT_HINT}
-                </Button>,
-              ]
-            : []
-        }
-        pagination={{ defaultPageSize: 20 }}
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveToolCalibrationFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {t(`${P}.createModalTitle`)}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveToolCalibrationFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
       />
-    </ListPageTemplate>
+    </>
+  );
 
-      <FormModalTemplate
-        open={modalVisible}
-        onClose={() => setModalVisible(false)}
-        title={t(`${P}.createModalTitle`)}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-        formRef={formRef}
-        onFinish={handleSubmit}
-        grid
-      >
+  const renderToolCalibrationFormFields = () => (
+    <Row gutter={16}>
+      <Col span={12}>
         <ProFormSelect
           name="tool_id"
           label={t(`${P}.formTool`)}
@@ -428,33 +462,121 @@ const ToolCalibrationsPage: React.FC = () => {
           showSearch
           placeholder={t(`${P}.formSelectTool`)}
           rules={[{ required: true, message: t(`${P}.formSelectToolRequired`) }]}
-          colProps={{ span: 12 }}
         />
+      </Col>
+      <Col span={12}>
         <ProFormDatePicker
           name="calibration_date"
           label={t(`${P}.formCalibrationDate`)}
           rules={[{ required: true, message: t(`${P}.formSelectCalibrationDateRequired`) }]}
-          colProps={{ span: 12 }}
           fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
         />
+      </Col>
+      <Col span={12}>
         <ProFormSelect
           name="result"
           label={t(`${P}.formResult`)}
           options={resultOptions}
           rules={[{ required: true, message: t(`${P}.formSelectResultRequired`) }]}
-          colProps={{ span: 12 }}
         />
-        <ProFormText name="certificate_no" label={t(`${P}.formCertificateNo`)} colProps={{ span: 12 }} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="certificate_no" label={t(`${P}.formCertificateNo`)} />
+      </Col>
+      <Col span={12}>
         <ProFormDatePicker
           name="expiry_date"
           label={t(`${P}.formExpiryDate`)}
-          colProps={{ span: 12 }}
           fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
         />
-        <ProFormText name="calibration_org" label={t(`${P}.formCalibrationOrg`)} colProps={{ span: 12 }} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="calibration_org" label={t(`${P}.formCalibrationOrg`)} />
+      </Col>
+      <Col span={24}>
         <DocumentAttachmentsField category="tool_calibration_attachments" />
-        <ProFormText name="remark" label={t('common.remark')} colProps={{ span: 24 }} />
-      </FormModalTemplate>
+      </Col>
+      <Col span={24}>
+        <ProFormText name="remark" label={t('common.remark')} />
+      </Col>
+    </Row>
+  );
+
+  if (!perms.canRead) return null;
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={toolCalibrationFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderToolCalibrationFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
+
+  return (
+    <>
+      <ListPageTemplate>
+        <UniTable<ToolCalibration>
+          viewTypes={['table', 'help']}
+          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.toolCalibrations)}
+          headerTitle={t(`${P}.title`)}
+          columnPersistenceId="apps.kuaizhizao.pages.equipment-management.tool-calibrations-width-v4"
+          actionRef={actionRef}
+          enableRowSelection
+          selectedRowKeys={selectedRowKeys}
+          onRowSelectionChange={setSelectedRowKeys}
+          rowKey={(r) => String(r.id ?? r.uuid ?? '')}
+          columns={alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK)}
+          showAdvancedSearch
+          skipFuzzyPinyinClientFilter
+          onRow={(record) => ({
+            onClick: () => perms.canRead && handleDetail(record),
+            style: { cursor: perms.canRead ? 'pointer' : undefined },
+          })}
+          request={async (params, sort, _filter, searchFormValues) => {
+            const listParams = resolveAssetWorkflowListParams(searchFormValues, sort, {
+              docDateRangeKeys: ['calibration_date_range', 'calibrationDateRange'],
+              docDateParamPrefix: 'calibration',
+            });
+            const res = await calibrationsApi.list({
+              skip: ((params.current || 1) - 1) * (params.pageSize || 20),
+              limit: params.pageSize || 20,
+              ...listParams,
+            });
+            const { data, total } = normalizeEquipmentListResponse(res);
+            return { data: data as ToolCalibration[], success: true, total };
+          }}
+          toolBarRender={() =>
+            perms.canCreate
+              ? [
+                  <Button key="create" type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
+                    {t(`${P}.createCalibration`) + NEW_SHORTCUT_HINT}
+                  </Button>,
+                ]
+              : []
+          }
+          pagination={{ defaultPageSize: 20 }}
+        />
+      </ListPageTemplate>
 
       <DetailDrawerTemplate
         title={`${t(`${P}.detailTitle`, { defaultValue: t('common.detail') })}${detail?.tool_code ? ` - ${detail.tool_code}` : ''}`}
@@ -464,11 +586,7 @@ const ToolCalibrationsPage: React.FC = () => {
         size={DRAWER_CONFIG.STANDARD_WIDTH}
         basic={
           detail ? (
-            <Descriptions
-              column={2}
-              size="small"
-              items={timeconfigBasicItems}
-            />
+            <Descriptions column={2} size="small" items={timeconfigBasicItems} />
           ) : undefined
         }
         supplementary={

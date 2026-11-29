@@ -8065,6 +8065,15 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                 tenant_id, receipt_id, updated_by=confirmed_by
             ),
         )
+        from apps.kuaizhizao.services.production_inbound_notice_service import (
+            sync_production_inbound_notice_status_from_receipt,
+        )
+
+        await sync_production_inbound_notice_status_from_receipt(
+            tenant_id,
+            finished_goods_receipt_id=receipt_id,
+            updated_by=confirmed_by,
+        )
         return await self.get_finished_goods_receipt_by_id(tenant_id, receipt_id)
 
     @serialize_stock_document("finished_goods_receipt", "receipt_id")

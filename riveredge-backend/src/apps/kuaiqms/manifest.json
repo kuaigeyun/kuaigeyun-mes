@@ -42,9 +42,18 @@
         "sort_order": 1,
         "children": [
           {
+            "title": "app.kuaizhizao.menu.quality-management.inspection-items",
+            "path": "/apps/kuaizhizao/quality-management/inspection-items",
+            "sort_order": 0,
+            "meta": {
+              "module": "quality"
+            },
+            "permission": "kuaizhizao:quality-management-inspection-items:read"
+          },
+          {
             "title": "app.kuaizhizao.menu.quality-management.inspection-plans",
             "path": "/apps/kuaizhizao/quality-management/inspection-plans",
-            "sort_order": 0,
+            "sort_order": 1,
             "meta": {
               "module": "quality"
             },
@@ -53,7 +62,7 @@
           {
             "title": "app.kuaizhizao.menu.quality-management.qc-sop",
             "path": "/apps/kuaizhizao/quality-management/qc-sop",
-            "sort_order": 1,
+            "sort_order": 2,
             "meta": {
               "module": "quality"
             },

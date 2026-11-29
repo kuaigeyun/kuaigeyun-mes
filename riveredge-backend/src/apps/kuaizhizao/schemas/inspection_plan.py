@@ -35,6 +35,7 @@ class InspectionPlanStepBase(BaseSchema):
     value_spec: Optional[Dict[str, Any]] = Field(None, description="类型规格 JSON")
     sampling_type: str = Field("full", max_length=20, description="抽样方式（full/sampling）")
     quality_standard_id: Optional[int] = Field(None, description="引用的质检标准ID（可选）")
+    quality_inspection_item_id: Optional[int] = Field(None, description="引用的质检项主数据ID（可选）")
     remarks: Optional[str] = Field(None, description="备注")
 
     @field_validator("value_type")

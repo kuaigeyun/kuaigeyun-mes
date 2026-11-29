@@ -42,6 +42,7 @@ def _get_model_registry() -> Dict[str, tuple]:
     from apps.kuaizhizao.models.outsource_work_order import OutsourceWorkOrder
     from apps.kuaizhizao.models.packing_binding import PackingBinding
     from apps.kuaizhizao.models.receipt_notice import ReceiptNotice
+    from apps.kuaizhizao.models.production_inbound_notice import ProductionInboundNotice
     from apps.kuaizhizao.models.sales_return import SalesReturn
     from apps.kuaizhizao.models.delivery_notice import DeliveryNotice
     from apps.kuaizhizao.models.equipment import Equipment
@@ -84,6 +85,7 @@ def _get_model_registry() -> Dict[str, tuple]:
         "outsource_work_order": (OutsourceWorkOrder, "code"),
         "packing_binding": (PackingBinding, "uuid"),
         "receipt_notice": (ReceiptNotice, "notice_code"),
+        "production_inbound_notice": (ProductionInboundNotice, "notice_code"),
         "sales_return": (SalesReturn, "return_code"),
         "equipment": (Equipment, "code"),
         "equipment_fault": (EquipmentFault, "fault_no"),
@@ -155,6 +157,7 @@ DOCUMENT_TYPE_LABEL_ZH: Dict[str, str] = {
     "outsource_product_return": "委外退货单",
     "packing_binding": "装箱绑定",
     "receipt_notice": "收货通知单",
+    "production_inbound_notice": "生产入库通知单",
     "sales_return": "销售退货单",
     "receivable": "应收单",
     "payable": "应付单",

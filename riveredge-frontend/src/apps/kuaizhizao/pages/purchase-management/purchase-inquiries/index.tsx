@@ -115,6 +115,25 @@ import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
+import { UniTableDetail } from '../../../../../components/uni-table-detail';
+import {
+  DOCUMENT_DETAIL_COL_WIDTH,
+  DOCUMENT_DETAIL_CONTROL_SIZE,
+  DOCUMENT_DETAIL_DATE_PICKER_STYLE,
+  DOCUMENT_DETAIL_NUM_COL,
+  DOCUMENT_DETAIL_TABLE_PROPS,
+  DOCUMENT_DETAIL_TEXT_COL,
+  DocumentDetailTableStyles,
+} from '../../../components/document-detail-table/documentDetailTable';
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
+import {
+  buildDocumentDetailLineNotesFormColumn,
+  buildDocumentDetailSpecModelFormColumns,
+  withMaterialLineFillMapping,
+} from '../../sales-management/shared/materialLineFormDetail';
+import { coerceFormDate } from '../../../../../utils/formDate';
+import { normalizeFormListItems } from '../../../../../utils/formListItems';
+import { SALES_FORM_ROW_GUTTER, salesFormEqualColSpans } from '../../sales-management/shared/salesFormLayout';
 import {
   approvePurchaseInquiry,
   awardInquiryQuotes,
@@ -205,6 +224,24 @@ const PURCHASE_INQUIRY_LIST_PATH = '/apps/kuaizhizao/purchase-management/purchas
 const PURCHASE_INQUIRY_CREATE_PATH = `${PURCHASE_INQUIRY_LIST_PATH}/new`;
 const purchaseInquiryEditPath = (id: number) => `${PURCHASE_INQUIRY_LIST_PATH}/${id}/edit`;
 
+const PURCHASE_INQUIRY_FORM_FIFTH_SPANS = salesFormEqualColSpans(5);
+const purchaseInquiryFifthCol = (slotIndex: number) => ({
+  span: PURCHASE_INQUIRY_FORM_FIFTH_SPANS[slotIndex],
+});
+
+const INITIAL_PURCHASE_INQUIRY_FORM_ITEM = {
+  quantity: 1,
+  unit: '件',
+} as const;
+
+function mapPurchaseInquiryItemsForForm(items: PurchaseInquiryItem[] | undefined): PurchaseInquiryItem[] {
+  const rows = (items ?? []).map((item) => ({
+    ...item,
+    required_date: item.required_date != null ? coerceFormDate(item.required_date) : undefined,
+  }));
+  return rows.length > 0 ? rows : [{ ...INITIAL_PURCHASE_INQUIRY_FORM_ITEM }];
+}
+
 const PurchaseInquiriesPage: React.FC = () => {
   const { t } = useTranslation();
   const { quantity: quantityDecimals, price: priceDecimals } = useNumericPrecision();
@@ -266,7 +303,6 @@ const PurchaseInquiriesPage: React.FC = () => {
   const [detail, setDetail] = useState<PurchaseInquiry | null>(null);
   const [inquiryTrackingRefreshKey, setInquiryTrackingRefreshKey] = useState(0);
   const [editForm] = Form.useForm();
-  const [editItems, setEditItems] = useState<PurchaseInquiryItem[]>([]);
   const [editVendors, setEditVendors] = useState<PurchaseInquiryVendor[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingReviewStatus, setEditingReviewStatus] = useState<string | null>(null);
@@ -433,6 +469,15 @@ const PurchaseInquiriesPage: React.FC = () => {
     t,
   ]);
 
+  const purchaseInquiryToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
+    if (viewTypeState === 'detailTable') return [];
+    return [
+      ...purchaseInquiryToolbarAuditMenus.submit,
+      { key: 'purchase-inquiry-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...purchaseInquiryToolbarAuditMenus.audit,
+    ];
+  }, [purchaseInquiryToolbarAuditMenus.audit, purchaseInquiryToolbarAuditMenus.submit, viewTypeState]);
+
   const [addVendorModalOpen, setAddVendorModalOpen] = useState(false);
   const [selectedSupplierIdsForAdd, setSelectedSupplierIdsForAdd] = useState<number[]>([]);
 
@@ -472,7 +517,6 @@ const PurchaseInquiriesPage: React.FC = () => {
     (full: PurchaseInquiry) => {
       setEditingId(full.id!);
       setEditingReviewStatus(full.review_status ?? null);
-      setEditItems(full.items ?? []);
       setEditVendors(full.vendors ?? []);
       const taxRatePercent =
         full.tax_rate != null && full.tax_rate !== undefined
@@ -498,7 +542,7 @@ const PurchaseInquiriesPage: React.FC = () => {
         trade_mode: full.trade_mode,
         notes: full.notes,
         attachments: mapAttachmentsToUploadList(full.attachments),
-        __inquiry_edit_item: (full.items ?? []).map((item) => ({ material_id: item.material_id })),
+        items: mapPurchaseInquiryItemsForForm(full.items),
       });
     },
     [editForm],
@@ -533,6 +577,40 @@ const PurchaseInquiriesPage: React.FC = () => {
     } catch {
       return;
     }
+    const formItems = normalizeFormListItems<Record<string, unknown>>(values.items);
+    const validItems = formItems.filter(
+      (item) => item.material_id != null && Number(item.quantity) > 0,
+    );
+    if (validItems.length === 0) {
+      message.error(t('common.itemsRequired'));
+      return;
+    }
+    const itemsPayload = validItems.map((item) => {
+      const requiredDate = coerceFormDate(item.required_date);
+      return {
+        material_id: Number(item.material_id),
+        material_code: String(item.material_code ?? ''),
+        material_name: String(item.material_name ?? ''),
+        material_spec: item.material_spec != null ? String(item.material_spec) : undefined,
+        unit: String(item.unit ?? '件'),
+        quantity: Number(item.quantity),
+        required_date: requiredDate?.format('YYYY-MM-DD') ?? undefined,
+        source_requisition_item_id:
+          item.source_requisition_item_id != null
+            ? Number(item.source_requisition_item_id)
+            : undefined,
+        notes: item.notes != null ? String(item.notes) : undefined,
+        aux_quantity:
+          item.aux_quantity != null && item.aux_quantity !== ''
+            ? Number(item.aux_quantity)
+            : undefined,
+        aux_unit: item.aux_unit != null ? String(item.aux_unit) : undefined,
+        unit_conversion_rate:
+          item.unit_conversion_rate != null && item.unit_conversion_rate !== ''
+            ? Number(item.unit_conversion_rate)
+            : undefined,
+      };
+    });
     setInquiryFormBusy(true);
     try {
     const taxRatePercent = Number(values.tax_rate_percent);
@@ -559,17 +637,7 @@ const PurchaseInquiriesPage: React.FC = () => {
       trade_mode: values.trade_mode,
       notes: values.notes,
       attachments: normalizeDocumentAttachments(values.attachments),
-      items: editItems.map((item) => ({
-        material_id: item.material_id!,
-        material_code: item.material_code!,
-        material_name: item.material_name!,
-        material_spec: item.material_spec,
-        unit: item.unit ?? '件',
-        quantity: item.quantity!,
-        required_date: item.required_date,
-        source_requisition_item_id: item.source_requisition_item_id,
-        notes: item.notes,
-      })),
+      items: itemsPayload,
       vendors: editVendors.map((v) => ({
         supplier_id: v.supplier_id!,
         supplier_name: v.supplier_name!,
@@ -658,7 +726,6 @@ const PurchaseInquiriesPage: React.FC = () => {
           };
           const items = Array.isArray(draftItems) ? (draftItems as PurchaseInquiryItem[]) : [];
           const vendors = Array.isArray(draftVendors) ? (draftVendors as PurchaseInquiryVendor[]) : [];
-          setEditItems(items);
           setEditVendors(vendors);
           editForm.setFieldsValue({
             inquiry_name: draftInquiryName,
@@ -666,7 +733,7 @@ const PurchaseInquiriesPage: React.FC = () => {
             quote_deadline: draftQuoteDeadline ? dayjs(draftQuoteDeadline as string) : undefined,
             notes: draftNotes,
             attachments: [],
-            __inquiry_edit_item: items.map((item) => ({ material_id: item.material_id })),
+            items: mapPurchaseInquiryItemsForForm(items),
           });
           clearDocumentFormDraft(inquiryFormDraftKey);
           navigate(location.pathname, { replace: true });
@@ -676,16 +743,16 @@ const PurchaseInquiriesPage: React.FC = () => {
     }
     const pending = pendingEditFormValuesRef.current;
     if (pending) {
-      setEditItems((pending.__editItems as PurchaseInquiryItem[]) ?? []);
       setEditVendors((pending.__editVendors as PurchaseInquiryVendor[]) ?? []);
-      const { __editItems: _i, __editVendors: _v, ...formValues } = pending;
-      void _i;
+      const { __editVendors: _v, ...formValues } = pending;
       void _v;
-      editForm.setFieldsValue(formValues);
+      editForm.setFieldsValue({
+        ...formValues,
+        items: mapPurchaseInquiryItemsForForm(formValues.items as PurchaseInquiryItem[] | undefined),
+      });
       pendingEditFormValuesRef.current = null;
       return;
     }
-    setEditItems([]);
     setEditVendors([]);
     editForm.setFieldsValue({
       inquiry_date: dayjs(),
@@ -694,7 +761,7 @@ const PurchaseInquiriesPage: React.FC = () => {
       tax_rate_percent: 13,
       invoice_type: '增值税专用发票',
       attachments: [],
-      __inquiry_edit_item: [],
+      items: mapPurchaseInquiryItemsForForm([]),
     });
   }, [editForm, inquiryFormDraftKey, location.pathname, location.search, navigate]);
 
@@ -1016,7 +1083,6 @@ const PurchaseInquiriesPage: React.FC = () => {
       documentFlowSubmitExtrasRef.current = null;
       setEditingId(null);
       setEditingReviewStatus(null);
-      setEditItems(items);
       setEditVendors(vendors);
       pendingEditFormValuesRef.current = {
         inquiry_name: data.inquiry_name,
@@ -1038,8 +1104,7 @@ const PurchaseInquiriesPage: React.FC = () => {
         trade_mode: data.trade_mode,
         notes: data.notes,
         attachments: mapAttachmentsToUploadList(data.attachments),
-        __inquiry_edit_item: items.map((item) => ({ material_id: item.material_id })),
-        __editItems: items,
+        items: mapPurchaseInquiryItemsForForm(items as PurchaseInquiryItem[]),
         __editVendors: vendors,
       };
       navigate(PURCHASE_INQUIRY_CREATE_PATH);
@@ -1496,20 +1561,6 @@ const PurchaseInquiriesPage: React.FC = () => {
     [],
   );
 
-  const addEditItem = () => {
-    setEditItems((prev) => {
-      const next = [
-        ...prev,
-        { material_id: undefined, material_code: '', material_name: '', unit: '件', quantity: 1 },
-      ];
-      editForm.setFieldValue(
-        '__inquiry_edit_item',
-        next.map((item) => ({ material_id: item.material_id })),
-      );
-      return next;
-    });
-  };
-
   const openAddVendorModal = () => {
     setSelectedSupplierIdsForAdd([]);
     setAddVendorModalOpen(true);
@@ -1642,91 +1693,98 @@ const PurchaseInquiriesPage: React.FC = () => {
     [supplierOptions, t, formatSupplierLabel, patchEditVendor],
   );
 
-  const editItemColumns = useMemo(
+  const purchaseInquiryDetailColumns = useMemo(
     () => [
       {
         title: t('app.kuaizhizao.purchaseInquiry.material'),
-        width: 280,
-        render: (_: unknown, r: PurchaseInquiryItem, idx: number) => (
-          <UniMaterialSelect
-            name={['__inquiry_edit_item', idx, 'material_id']}
-            label=""
-            size="small"
-            formItemProps={{ style: { margin: 0 } }}
-            fallbackOption={
-              r.material_id
-                ? { value: r.material_id, label: `${r.material_code || ''} - ${r.material_name || ''}`.trim() || String(r.material_id) }
-                : undefined
-            }
-            onChange={(_, mat) => {
-              if (!mat) return;
-              setEditItems((prev) => {
-                const next = [...prev];
-                next[idx] = {
-                  ...next[idx],
-                  material_id: mat.id,
-                  material_code: mat.code,
-                  material_name: mat.name,
-                  material_spec: mat.spec,
-                  unit: mat.unit ?? '件',
-                };
-                return next;
-              });
-            }}
-          />
+        dataIndex: 'material_id',
+        width: DOCUMENT_DETAIL_COL_WIDTH.material,
+        ...DOCUMENT_DETAIL_TEXT_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <>
+            <Form.Item name={[index, 'source_requisition_item_id']} hidden>
+              <Input />
+            </Form.Item>
+            <Form.Item
+              noStyle
+              shouldUpdate={(prev, curr) => prev?.items?.[index] !== curr?.items?.[index]}
+            >
+              {({ getFieldValue }) => {
+                const row = getFieldValue('items')?.[index];
+                const mid = row?.material_id ? Number(row.material_id) : null;
+                const fallback =
+                  mid && (row?.material_code || row?.material_name)
+                    ? {
+                        value: mid,
+                        label:
+                          `${row.material_code || ''} - ${row.material_name || ''}`.trim() || String(mid),
+                      }
+                    : undefined;
+                return (
+                  <div
+                    className="uni-detail-material-cell quotation-material-cell"
+                    style={{ display: 'flex', alignItems: 'center', width: '100%', minWidth: 0 }}
+                  >
+                    <div style={{ flex: 1, minWidth: 0, width: '100%' }}>
+                      <UniMaterialSelect
+                        name={[index, 'material_id']}
+                        label=""
+                        placeholder={t('app.kuaizhizao.salesOrder.selectMaterial')}
+                        required
+                        size={DOCUMENT_DETAIL_CONTROL_SIZE}
+                        listFieldKey={index}
+                        listFieldName="items"
+                        hostResource={KUAIZHIZAO_DOC_HOST.purchaseInquiry}
+                        fillMapping={withMaterialLineFillMapping({ unit: 'unit' })}
+                        fallbackOption={fallback}
+                        formItemProps={{ style: { margin: 0 } }}
+                        fieldProps={{ style: { width: '100%' } }}
+                        showQuickCreate
+                        showAdvancedSearch
+                        skipFuzzyPinyinClientFilter
+                      />
+                    </div>
+                  </div>
+                );
+              }}
+            </Form.Item>
+          </>
         ),
       },
-      {
-        title: t('common.quantity'),
-        width: 120,
-        render: (_: unknown, r: PurchaseInquiryItem, idx: number) => (
-          <InputNumber
-            min={0}
-            size="small"
-            style={{ width: '100%' }}
-            value={r.quantity}
-            onChange={(v) => setEditItems((prev) => {
-              const next = [...prev];
-              next[idx] = { ...next[idx], quantity: v ?? 0 };
-              return next;
-            })}
-          />
-        ),
-      },
+      ...buildDocumentDetailSpecModelFormColumns(t, { includeTotalStock: true }),
+      ...buildDocumentLineDualQuantityPairColumns({
+        t,
+        getForm: () => editForm,
+        quantityField: 'quantity',
+        unitField: 'unit',
+        scenario: 'purchase',
+        columnSpread: DOCUMENT_DETAIL_NUM_COL,
+      }),
       {
         title: t('app.kuaizhizao.purchaseInquiry.requiredDate'),
-        width: 160,
-        render: (_: unknown, r: PurchaseInquiryItem, idx: number) => (
-          <FutureDatePicker
-            size="small"
-            style={{ width: '100%' }}
-            value={r.required_date ? dayjs(r.required_date) : undefined}
-            getForm={() => editForm}
-            baseFieldName="inquiry_date"
-            t={t}
-            onApply={(d) => setEditItems((prev) => {
-              const next = [...prev];
-              next[idx] = { ...next[idx], required_date: d.format('YYYY-MM-DD') };
-              return next;
-            })}
-            onChange={(d) => setEditItems((prev) => {
-              const next = [...prev];
-              next[idx] = { ...next[idx], required_date: d?.format('YYYY-MM-DD') };
-              return next;
-            })}
-          />
+        dataIndex: 'required_date',
+        width: DOCUMENT_DETAIL_COL_WIDTH.deliveryDate,
+        ...DOCUMENT_DETAIL_TEXT_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <Form.Item
+            name={[index, 'required_date']}
+            style={{ margin: 0 }}
+            getValueProps={(value) => ({ value: coerceFormDate(value) ?? undefined })}
+            normalize={(value) => coerceFormDate(value) ?? undefined}
+          >
+            <FutureDatePicker
+              size={DOCUMENT_DETAIL_CONTROL_SIZE}
+              style={DOCUMENT_DETAIL_DATE_PICKER_STYLE}
+              getForm={() => editForm}
+              baseFieldName="inquiry_date"
+              t={t}
+            />
+          </Form.Item>
         ),
       },
-      {
-        title: t('common.actions'),
-        width: 60,
-        fixed: 'right' as const,
-        render: (_: unknown, __: PurchaseInquiryItem, idx: number) => (
-          <Button type="link" danger size="small" onClick={() => setEditItems((prev) => prev.filter((_, i) => i !== idx))}>{t('app.kuaizhizao.purchaseInquiry.deleteLine')}</Button>
-        ),
-      },
+      buildDocumentDetailLineNotesFormColumn(t),
     ],
-    [t],
+    [editForm, t],
   );
 
   const detailVendorColumns = useMemo(
@@ -2115,20 +2173,33 @@ const PurchaseInquiriesPage: React.FC = () => {
 
   const renderPurchaseInquiryFormBody = () => (
     <>
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionBasic')}>
       <div className="document-form-untitled-groups">
         <div className="document-form-untitled-group">
-      <Row gutter={FORM_LAYOUT.GRID_GUTTER} wrap={false}>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+      <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+        <Col {...purchaseInquiryFifthCol(0)}>
           <ProFormText name="inquiry_name" label={t('app.kuaizhizao.purchaseInquiry.inquiryName')} rules={[{ required: true }]} />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Col {...purchaseInquiryFifthCol(1)}>
           <ProFormDatePicker
             name="inquiry_date"
             label={t('app.kuaizhizao.purchaseInquiry.inquiryDate')}
             fieldProps={{ style: { width: '100%' } }}
           />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Col {...purchaseInquiryFifthCol(2)}>
+          <ProFormDatePicker
+            name="quote_deadline"
+            label={t('app.kuaizhizao.purchaseInquiry.quoteDeadline')}
+            fieldProps={buildFutureDateShortcutFieldProps({
+              getForm: () => editForm,
+              fieldName: 'quote_deadline',
+              baseFieldName: 'inquiry_date',
+              t,
+            })}
+          />
+        </Col>
+        <Col {...purchaseInquiryFifthCol(3)}>
           <ProFormSelect
             name="demand_party_id"
             label={t('app.kuaizhizao.purchaseInquiry.demandPartyName')}
@@ -2153,7 +2224,7 @@ const PurchaseInquiriesPage: React.FC = () => {
             <Input />
           </Form.Item>
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Col {...purchaseInquiryFifthCol(4)}>
           <Form.Item name="buyer_id" label={t('app.kuaizhizao.purchaseInquiry.buyer')}>
             <UniDropdown
               showSearch
@@ -2180,79 +2251,18 @@ const PurchaseInquiriesPage: React.FC = () => {
             <Input />
           </Form.Item>
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
-          <ProFormDatePicker
-            name="quote_deadline"
-            label={t('app.kuaizhizao.purchaseInquiry.quoteDeadline')}
-            fieldProps={buildFutureDateShortcutFieldProps({
-              getForm: () => editForm,
-              fieldName: 'quote_deadline',
-              baseFieldName: 'inquiry_date',
-              t,
-            })}
-          />
-        </Col>
       </Row>
-      <Row gutter={FORM_LAYOUT.GRID_GUTTER} wrap={false}>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+      <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+        <Col {...purchaseInquiryFifthCol(0)}>
           <ProFormText name="buyer_phone" label={t('app.kuaizhizao.purchaseInquiry.buyerPhone')} />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Col {...purchaseInquiryFifthCol(1)}>
           <PurchaseDepartmentFormField
             options={departmentOptions}
             loading={departmentOptionsLoading}
           />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-        <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-        <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-      </Row>
-        </div>
-      </div>
-
-      <div className="uni-table-detail" style={{ marginBottom: 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <span style={{ fontWeight: 500 }}>{t('app.kuaizhizao.purchaseInquiry.invitedVendors')}</span>
-          {editVendors.length > 0 && (
-            <Button type="dashed" size="small" icon={<PlusOutlined />} onClick={openAddVendorModal}>
-              {t('app.kuaizhizao.purchaseInquiry.addVendor')}
-            </Button>
-          )}
-        </div>
-        {editVendors.length > 0 ? (
-          <Table
-            size="small"
-            pagination={false}
-            scroll={{ x: 900 }}
-            rowKey={(r) => r.supplier_id!}
-            dataSource={editVendors}
-            columns={editVendorColumns}
-          />
-        ) : (
-          <div
-            style={{
-              padding: '12px 16px',
-              background: '#fafafa',
-              borderRadius: 4,
-              border: '1px dashed var(--river-border-color)',
-              textAlign: 'center',
-              color: '#999',
-            }}
-          >
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={t('app.kuaizhizao.purchaseInquiry.emptyInvitedVendors')}
-            />
-            <Button type="primary" ghost icon={<PlusOutlined />} onClick={openAddVendorModal} style={{ marginTop: 8 }}>
-              {t('app.kuaizhizao.purchaseInquiry.addVendor')}
-            </Button>
-          </div>
-        )}
-      </div>
-
-      <div className="document-form-untitled-group">
-      <Row gutter={FORM_LAYOUT.GRID_GUTTER} wrap={false}>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Col {...purchaseInquiryFifthCol(2)}>
           <ProFormSelect
             name="payment_method"
             label={t('app.kuaizhizao.purchaseInquiry.paymentMethod')}
@@ -2260,7 +2270,7 @@ const PurchaseInquiriesPage: React.FC = () => {
             fieldProps={{ allowClear: true }}
           />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Col {...purchaseInquiryFifthCol(3)}>
           <DictionarySelect
             dictionaryCode="PAYMENT_TERMS"
             name="payment_terms"
@@ -2269,7 +2279,7 @@ const PurchaseInquiriesPage: React.FC = () => {
             hostResource={PURCHASE_INQUIRY_RESOURCE}
           />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Col {...purchaseInquiryFifthCol(4)}>
           <DictionarySelect
             dictionaryCode="TRADE_MODE"
             name="trade_mode"
@@ -2278,7 +2288,9 @@ const PurchaseInquiriesPage: React.FC = () => {
             hostResource={PURCHASE_INQUIRY_RESOURCE}
           />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+      </Row>
+      <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+        <Col {...purchaseInquiryFifthCol(0)}>
           <DictionarySelect
             dictionaryCode="CURRENCY"
             name="currency"
@@ -2289,7 +2301,7 @@ const PurchaseInquiriesPage: React.FC = () => {
             rules={[{ required: true }]}
           />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Col {...purchaseInquiryFifthCol(1)}>
           <ProFormDigit
             name="exchange_rate"
             label={t('app.kuaizhizao.purchaseInquiry.exchangeRate')}
@@ -2297,9 +2309,7 @@ const PurchaseInquiriesPage: React.FC = () => {
             fieldProps={{ precision: 6, style: { width: '100%' } }}
           />
         </Col>
-      </Row>
-      <Row gutter={FORM_LAYOUT.GRID_GUTTER} wrap={false}>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Col {...purchaseInquiryFifthCol(2)}>
           <ProFormSelect
             name="invoice_type"
             label={t('app.kuaizhizao.purchaseInquiry.invoiceType')}
@@ -2307,7 +2317,7 @@ const PurchaseInquiriesPage: React.FC = () => {
             rules={[{ required: true }]}
           />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Col {...purchaseInquiryFifthCol(3)}>
           <ProFormSelect
             name="tax_rate_percent"
             label={t('app.kuaizhizao.purchaseInquiry.taxRate')}
@@ -2320,31 +2330,62 @@ const PurchaseInquiriesPage: React.FC = () => {
             ]}
           />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-        <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-        <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
       </Row>
+        </div>
       </div>
-
-      <div className="uni-table-detail" style={{ marginBottom: 24 }}>
-        <Space style={{ marginBottom: 8 }}>
-          <span style={{ fontWeight: 500 }}>{t('app.kuaizhizao.purchaseInquiry.inquiryItems')}</span>
-          <Button size="small" onClick={addEditItem}>{t('app.kuaizhizao.purchaseInquiry.addLine')}</Button>
-        </Space>
-        <Table
-          size="small"
-          pagination={false}
-          style={{ width: '100%' }}
-          scroll={{ x: 720 }}
-          rowKey={(_, idx) => String(idx)}
-          dataSource={editItems}
-          columns={editItemColumns}
-        />
-      </div>
-
-      <DetailDrawerSection titleAccent title={t('common.remark')}>
-        <ProFormTextArea name="notes" label={false} fieldProps={{ rows: 2 }} />
       </DetailDrawerSection>
+
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
+        <div className="uni-table-detail" style={{ marginBottom: 24 }}>
+          <div className="uni-table-detail-header">
+            <span className="detail-title">{t('app.kuaizhizao.purchaseInquiry.invitedVendors')}</span>
+            <div className="uni-table-detail-header-actions">
+              <Button
+                type="default"
+                size="small"
+                icon={<PlusOutlined />}
+                className="uni-detail-action-add"
+                onClick={openAddVendorModal}
+              >
+                {t('app.kuaizhizao.purchaseInquiry.addVendor')}
+              </Button>
+            </div>
+          </div>
+          {editVendors.length > 0 ? (
+            <Table
+              size="small"
+              pagination={false}
+              scroll={{ x: 900 }}
+              rowKey={(r) => r.supplier_id!}
+              dataSource={editVendors}
+              columns={editVendorColumns}
+            />
+          ) : (
+            <div className="uni-table-detail-empty-panel">
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={t('app.kuaizhizao.purchaseInquiry.emptyInvitedVendors')}
+              />
+              <Button type="primary" ghost icon={<PlusOutlined />} onClick={openAddVendorModal} style={{ marginTop: 8 }}>
+                {t('app.kuaizhizao.purchaseInquiry.addVendor')}
+              </Button>
+            </div>
+          )}
+        </div>
+        <DocumentDetailTableStyles />
+        <UniTableDetail
+          name="items"
+          title={t('app.kuaizhizao.purchaseInquiry.inquiryItems')}
+          required
+          requiredMessage={t('common.itemsRequired')}
+          minRows={1}
+          columns={purchaseInquiryDetailColumns}
+          tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
+          initialValue={INITIAL_PURCHASE_INQUIRY_FORM_ITEM}
+        />
+        <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 3 }} />
+      </DetailDrawerSection>
+
       <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionAttachments')} marginBottom={0}>
         <DocumentAttachmentsField category="purchase_inquiry_attachments" label={false} />
       </DetailDrawerSection>
@@ -2388,9 +2429,30 @@ const PurchaseInquiriesPage: React.FC = () => {
           }
         >
           <Spin spinning={formPageLoading}>
-            <ProForm form={editForm} layout="vertical" submitter={false} onFinish={() => void handleSaveEdit()}>
-              {renderPurchaseInquiryFormBody()}
-            </ProForm>
+            <div className="form-modal-content-inner">
+              <ProForm
+                form={editForm}
+                layout="vertical"
+                submitter={false}
+                scrollToFirstError
+                onFinish={() => void handleSaveEdit()}
+                initialValues={
+                  isCreatePage
+                    ? {
+                        inquiry_date: dayjs(),
+                        currency: 'CNY',
+                        exchange_rate: 1,
+                        tax_rate_percent: 13,
+                        invoice_type: '增值税专用发票',
+                        attachments: [],
+                        items: mapPurchaseInquiryItemsForForm([]),
+                      }
+                    : undefined
+                }
+              >
+                {renderPurchaseInquiryFormBody()}
+              </ProForm>
+            </div>
           </Spin>
         </DocumentFormPageLayout>
         {purchaseInquiryInitiatorModal}
@@ -2496,6 +2558,19 @@ const PurchaseInquiriesPage: React.FC = () => {
                 <Button key="purchase-demand-parties" onClick={() => setDemandPartyOpen(true)}>
                   {t('app.kuaizhizao.menu.purchase-management.purchase-demand-parties')}
                 </Button>,
+              ]
+            : []
+        }
+        toolBarActionsAfterBatch={
+          viewTypeState !== 'detailTable'
+            ? [
+                <UniBatchMenuButton
+                  key="purchase-inquiry-batch-actions"
+                  selectedRowKeys={selectedRowKeys}
+                  menuItems={purchaseInquiryToolbarBatchMenuItems}
+                  buttonText={t('components.uniBatch.batchActions')}
+                  appendAuditDetail={false}
+                />,
               ]
             : []
         }

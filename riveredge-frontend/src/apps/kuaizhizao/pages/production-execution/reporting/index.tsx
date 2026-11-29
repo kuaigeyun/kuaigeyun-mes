@@ -11,6 +11,7 @@ import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react'
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import type { ActionType, ProColumns, ProDescriptionsItemProps } from '@ant-design/pro-components';
 import {
+  ProForm,
   ProFormSelect,
   ProFormRadio,
   ProFormDigit,
@@ -37,8 +38,9 @@ import {
   theme as AntdTheme,
 } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  ArrowLeftOutlined,
   ClockCircleOutlined,
   CheckCircleOutlined,
   DeleteOutlined,
@@ -70,10 +72,15 @@ import {
   MODAL_CONFIG,
   DetailDrawerTemplate,
   DRAWER_CONFIG,
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
   useDetailDrawerDescriptionItems,
   type StatCard,
 } from '../../../../../components/layout-templates';
-import { MODAL_NESTED_ABOVE_PARENT_OFFSET } from '../../../../../components/layout-templates/constants';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { FORM_LAYOUT, MODAL_NESTED_ABOVE_PARENT_OFFSET } from '../../../../../components/layout-templates/constants';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import { DefectTypeFormModal } from '../../../../master-data/components/DefectTypeFormModal';
 import { renderOperationReportingTypeMarker } from '../../../../master-data/utils/operationMeta';
@@ -151,6 +158,9 @@ import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uni
 
 const REPORTING_RESOURCE = 'kuaizhizao:production-execution-reporting';
 const REPORTING_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_reporting_records';
+const REPORTING_LIST_PATH = '/apps/kuaizhizao/production-execution/reporting';
+const reportingCreatePath = (workOrderId: number, operationId: number) =>
+  `${REPORTING_LIST_PATH}/new?work_order_id=${Number(workOrderId)}&operation_id=${Number(operationId)}`;
 
 /** 报工记录（后端返回 snake_case） */
 interface ReportingRecord {
@@ -325,6 +335,13 @@ function resolveProductionWorker(
 const ReportingPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const isCreatePage = location.pathname.endsWith('/reporting/new');
+  const isFormPage = isCreatePage;
+  const leaveReportingFormPage = useLeaveFormTab(REPORTING_LIST_PATH);
+  const reportingCreateInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
   const { message: messageApi } = App.useApp();
   const queryClient = useQueryClient();
   const { token } = AntdTheme.useToken();
@@ -544,6 +561,15 @@ const ReportingPage: React.FC = () => {
     return { submitItems, auditItems };
   }, [handleReportingBatchSuccess, messageApi, reportingPerms, selectedRecordsForBatch, t]);
 
+  const reportingToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...reportingToolbarAuditMenus.submitItems,
+      { key: 'reporting-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...reportingToolbarAuditMenus.auditItems,
+    ],
+    [reportingToolbarAuditMenus.auditItems, reportingToolbarAuditMenus.submitItems],
+  );
+
   const handleSyncComplete = useCallback(() => {
     setSyncFreshnessKey((key) => key + 1);
     invalidateMenuBadgeCounts();
@@ -569,8 +595,6 @@ const ReportingPage: React.FC = () => {
     [invalidateMenuBadgeCounts, invalidateStatistics, reportingDetail?.id],
   );
 
-  // 报工Modal状态
-  const [reportingModalVisible, setReportingModalVisible] = useState(false);
   const formRef = useRef<any>(null);
 
   const {
@@ -582,7 +606,7 @@ const ReportingPage: React.FC = () => {
   } = useCustomFields({
     tableName: REPORTING_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: reportingModalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -637,23 +661,36 @@ const ReportingPage: React.FC = () => {
   const correctModalProxyWorkerRef = useRef<Pick<User, 'id' | 'full_name' | 'username'> | null>(null);
   const correctModalTeamRef = useRef<{ id: number; name: string } | null>(null);
 
+  const primeReportingCreateForm = useCallback((workOrder: any, operations: any[], operation: any) => {
+    if (!workOrder?.id || !operation?.operation_id) return;
+    formRef.current?.resetFields();
+    resetReportingFormFieldValues();
+    setReportWorkOrders([workOrder]);
+    setReportWorkOrderId(Number(workOrder.id));
+    setReportOperations(operations);
+    setReportOperationId(Number(operation.operation_id));
+    setCreateFormDefectOptions([]);
+    setDefectQuickAddOpen(false);
+  }, [resetReportingFormFieldValues]);
+
   const openReportingCreateFromPullContext = useCallback(
     (workOrder: any, operations: any[], operation: any) => {
       if (!workOrder?.id || !operation?.operation_id) return;
-      formRef.current?.resetFields();
-      setReportWorkOrders([workOrder]);
-      setReportWorkOrderId(Number(workOrder.id));
-      setReportOperations(operations);
-      setReportOperationId(Number(operation.operation_id));
-      setReportingModalVisible(true);
-      // 表单字段在 Modal 挂载后的 effect 中写入，避免 formRef 尚未就绪
+      if (!isFormPage) {
+        navigate(
+          reportingCreatePath(Number(workOrder.id), Number(operation.operation_id)),
+        );
+        return;
+      }
+      primeReportingCreateForm(workOrder, operations, operation);
     },
-    [],
+    [isFormPage, navigate, primeReportingCreateForm],
   );
 
-  const openReportingCreateFromSource = useCallback(
+  const loadReportingCreateContext = useCallback(
     async (workOrderId: number, operationId: number) => {
-      if (!workOrderId || !operationId) return;
+      if (!workOrderId || !operationId) return null;
+      setFormPageLoading(true);
       try {
         const [workOrder, operationsRes] = await Promise.all([
           workOrderApi.get(workOrderId.toString()),
@@ -664,13 +701,13 @@ const ReportingPage: React.FC = () => {
           : (operationsRes as any)?.data ?? (operationsRes as any)?.items ?? [];
         if (!Array.isArray(operations) || operations.length === 0) {
           messageApi.warning(t('app.kuaizhizao.workReporting.workOrderOrOperationMissing'));
-          return;
+          return null;
         }
         const operation =
           operations.find((op: any) => Number(op.operation_id) === Number(operationId)) ?? null;
         if (!operation) {
           messageApi.warning(t('app.kuaizhizao.workReporting.workOrderOrOperationMissing'));
-          return;
+          return null;
         }
         const remaining = getRemainingReportableQuantity(
           operation,
@@ -678,15 +715,63 @@ const ReportingPage: React.FC = () => {
         );
         if (!(Number(remaining) > 0)) {
           messageApi.warning(t('app.kuaizhizao.workReporting.pullPreviewBlocked'));
-          return;
+          return null;
         }
-        openReportingCreateFromPullContext(workOrder, operations, operation);
+        return { workOrder, operations, operation };
       } catch (error: unknown) {
         messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.workReporting.pullPreviewFailed')));
+        return null;
+      } finally {
+        setFormPageLoading(false);
       }
     },
-    [messageApi, openReportingCreateFromPullContext, t],
+    [messageApi, t],
   );
+
+  const openReportingCreateFromSource = useCallback(
+    async (workOrderId: number, operationId: number) => {
+      const ctx = await loadReportingCreateContext(workOrderId, operationId);
+      if (!ctx) return;
+      if (!isFormPage) {
+        navigate(reportingCreatePath(workOrderId, operationId));
+        return;
+      }
+      primeReportingCreateForm(ctx.workOrder, ctx.operations, ctx.operation);
+    },
+    [isFormPage, loadReportingCreateContext, navigate, primeReportingCreateForm],
+  );
+
+  useEffect(() => {
+    if (!isCreatePage) {
+      reportingCreateInitRef.current = null;
+      return;
+    }
+    const workOrderId = Number(searchParams.get('work_order_id'));
+    const operationId = Number(searchParams.get('operation_id'));
+    if (!Number.isFinite(workOrderId) || !Number.isFinite(operationId) || workOrderId <= 0 || operationId <= 0) {
+      messageApi.warning(t('app.kuaizhizao.workReporting.workOrderOrOperationMissing'));
+      leaveReportingFormPage();
+      return;
+    }
+    const initKey = `${workOrderId}-${operationId}`;
+    if (reportingCreateInitRef.current === initKey) return;
+    reportingCreateInitRef.current = initKey;
+    void loadReportingCreateContext(workOrderId, operationId).then((ctx) => {
+      if (ctx) {
+        primeReportingCreateForm(ctx.workOrder, ctx.operations, ctx.operation);
+      } else {
+        leaveReportingFormPage();
+      }
+    });
+  }, [
+    isCreatePage,
+    searchParams,
+    loadReportingCreateContext,
+    primeReportingCreateForm,
+    messageApi,
+    leaveReportingFormPage,
+    t,
+  ]);
 
   const pullFromWorkOrderScopeOptions = useMemo(
     () => [
@@ -748,7 +833,7 @@ const ReportingPage: React.FC = () => {
   });
 
   useEffect(() => {
-    if (!reportingModalVisible || !canProxyReporting) {
+    if (!isFormPage || !canProxyReporting) {
       createModalProxyWorkerRef.current = null;
       createModalTeamRef.current = null;
       return;
@@ -777,7 +862,7 @@ const ReportingPage: React.FC = () => {
       producer_mode: 'worker',
       report_team_id: undefined,
     });
-  }, [reportingModalVisible, canProxyReporting, reportOperationId, reportOperations, t]);
+  }, [isFormPage, canProxyReporting, reportOperationId, reportOperations, t]);
 
   const reportSelectedOperation = useMemo(
     () =>
@@ -788,12 +873,12 @@ const ReportingPage: React.FC = () => {
   );
 
   useEffect(() => {
-    if (!reportingModalVisible || !reportSelectedOperation) {
+    if (!isFormPage || !reportSelectedOperation) {
       setCreateFormDefectOptions([]);
       return;
     }
     setCreateFormDefectOptions(getOperationDefectTypeOptions(reportSelectedOperation));
-  }, [reportingModalVisible, reportSelectedOperation]);
+  }, [isFormPage, reportSelectedOperation]);
 
   const handleDefectTypeQuickCreated = useCallback(
     async (created: DefectType) => {
@@ -878,7 +963,7 @@ const ReportingPage: React.FC = () => {
   }, [reportIsLastOperation, executionConfig, t]);
 
   useEffect(() => {
-    if (!reportingModalVisible || !reportIsLastOperation || !reportWorkOrderId) return;
+    if (!isFormPage || !reportIsLastOperation || !reportWorkOrderId) return;
     let cancelled = false;
     workOrderApi
       .getDefaultInboundWarehouse(String(reportWorkOrderId))
@@ -893,7 +978,7 @@ const ReportingPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [reportingModalVisible, reportIsLastOperation, reportWorkOrderId]);
+  }, [isFormPage, reportIsLastOperation, reportWorkOrderId]);
 
   /**
    * 处理新建报工（打开加载选源）
@@ -902,7 +987,9 @@ const ReportingPage: React.FC = () => {
     pullFromWorkOrderQuery.openModal();
   };
   useNewShortcut(() => {
-    void handleNewReporting();
+    if (!isFormPage) {
+      void handleNewReporting();
+    }
   });
   const createButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t('app.kuaizhizao.workReporting.createButton')),
@@ -918,7 +1005,7 @@ const ReportingPage: React.FC = () => {
   );
 
   useEffect(() => {
-    if (!reportingModalVisible || !reportOperationId || !reportWorkOrderId) return;
+    if (!isFormPage || !reportOperationId || !reportWorkOrderId) return;
     const operation = (Array.isArray(reportOperations) ? reportOperations : []).find(
       (op: any) => Number(op.operation_id) === Number(reportOperationId),
     );
@@ -955,7 +1042,7 @@ const ReportingPage: React.FC = () => {
     }
     formRef.current?.setFieldsValue(autoFillValues);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reportingModalVisible, reportOperationId, reportWorkOrderId, reportOperations, reportWorkOrders, executionConfig?.default_reporting_quantity_mode]);
+  }, [isFormPage, reportOperationId, reportWorkOrderId, reportOperations, reportWorkOrders, executionConfig?.default_reporting_quantity_mode]);
 
   /**
    * 处理报工提交
@@ -1112,7 +1199,6 @@ const ReportingPage: React.FC = () => {
       }
       messageApi.success(t('app.kuaizhizao.workReporting.createSuccess'));
       showReportingPostActionNotices(messageApi, t, created);
-      setReportingModalVisible(false);
       formRef.current?.resetFields();
       resetReportingFormFieldValues();
       setReportWorkOrders([]);
@@ -1122,8 +1208,11 @@ const ReportingPage: React.FC = () => {
       setCreateFormDefectOptions([]);
       setDefectQuickAddOpen(false);
       invalidateMenuBadgeCounts();
-
-      actionRef.current?.reload();
+      if (isFormPage) {
+        leaveReportingFormPage();
+      } else {
+        actionRef.current?.reload();
+      }
     } catch (error: any) {
       messageApi.error(error.message || t('app.kuaizhizao.workReporting.createFailed'));
       throw error;
@@ -1879,212 +1968,35 @@ const ReportingPage: React.FC = () => {
     'reporting',
   );
 
-  return (
+  useSubmitShortcut(() => void formRef.current?.submit?.(), isFormPage);
+
+  const reportingFormPageHeader = (
     <>
-      <ListPageTemplate statCards={statCards}>
-      <UniTable
-        headerTitle={t('app.kuaizhizao.menu.production-execution.reporting')}
-        viewTypes={['table', 'help']}
-          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.reporting)}
-        columnPersistenceId="apps.kuaizhizao.pages.production-execution.reporting-width-v4"
-        actionRef={actionRef}
-        rowKey="id"
-        columns={alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK)}
-        showAdvancedSearch={true}
-        skipFuzzyPinyinClientFilter
-        pinnedTabsField="status"
-        pinnedTabsValueEnum={reportingStatusValueEnum}
-        request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
-          try {
-            const statusParams = resolveReportingListStatusParams(searchFormValues);
-            const { sortBy, sortOrder } = extractProTableSort(sort);
-            const orderBy =
-              sortBy && sortOrder ? (sortOrder === 'desc' ? `-${sortBy}` : sortBy) : undefined;
-            const fuzzyKeyword = pickListSearchKeyword(searchFormValues);
-
-            const apiParams: Parameters<typeof reportingApi.list>[0] = {
-              skip: ((params.current ?? 1) - 1) * (params.pageSize ?? 20),
-              limit: params.pageSize ?? 20,
-              ...statusParams,
-              order_by: orderBy,
-              operation_name: pickSearchString(searchFormValues, 'operation_name'),
-              worker_name: pickSearchString(searchFormValues, 'worker_name'),
-            };
-
-            if (fuzzyKeyword) {
-              apiParams.keyword = fuzzyKeyword;
-            } else {
-              const workOrderCode = pickSearchString(searchFormValues, 'work_order_code');
-              const workOrderName = pickSearchString(searchFormValues, 'work_order_name');
-              if (workOrderCode) apiParams.work_order_code = workOrderCode;
-              if (workOrderName) apiParams.work_order_name = workOrderName;
-            }
-
-            const { from: reportedAtStart, to: reportedAtEnd } = pickSearchDateTimeRange(
-              searchFormValues,
-              'reported_at_start',
-              'reported_at_end',
-              'reported_at_range',
-            );
-            if (reportedAtStart) {
-              apiParams.reported_at_start = reportedAtStart;
-              apiParams.reported_at_end = reportedAtEnd;
-            }
-
-            const result = await reportingApi.list(apiParams);
-            const raw = (result.data || []) as ReportingRecord[];
-            const data = meta?.purpose === 'prefetch'
-              ? raw
-              : await enrichReportingRecordsWithCustomFields(raw);
-            return {
-              data,
-              success: result.success,
-              total: result.total || 0,
-            };
-          } catch (error: any) {
-            messageApi.error(error.message || t('app.kuaizhizao.workReporting.listLoadFailed'));
-            return { data: [], success: false, total: 0 };
-          }
-        }}
-        onTableDataChange={(rows) => {
-          tableRowsRef.current = rows;
-        }}
-        enableRowSelection={true}
-        selectedRowKeys={selectedRowKeys}
-        onRowSelectionChange={setSelectedRowKeys}
-        showCreateButton={false}
-        showSyncButton={toolbarSyncPush.hubVisible}
-        onSync={() => undefined}
-        syncToolbarExtra={
-          toolbarSyncPush.hubVisible
-            ? () => (
-                <SyncPushHubButton
-                  syncEnabled={toolbarSyncPush.syncEnabled}
-                  pushEnabled={toolbarSyncPush.pushEnabled}
-                  historySourceType="reporting_record"
-                  historyTargetProfiles={['kingdee_prd_morpt']}
-                  size="middle"
-                  wrapButton={(hubButton) => (
-                    <SyncFreshnessBadge
-                      getBinding={loadReportingSyncBinding}
-                      refreshKey={syncFreshnessKey}
-                    >
-                      {hubButton}
-                    </SyncFreshnessBadge>
-                  )}
-                  renderSyncPanel={({ active, close }) => (
-                    <ReportingSyncFromSourceModal
-                      contentOnly
-                      open={active}
-                      onClose={close}
-                      onComplete={() => {
-                        handleSyncComplete();
-                        close();
-                      }}
-                    />
-                  )}
-                  renderPushPanel={({ active, close }) => (
-                    <ReportingPushBatchModal
-                      embedded
-                      open={active}
-                      onClose={close}
-                      reportingIds={selectedReportingIds}
-                      onComplete={() => {
-                        handleSyncComplete();
-                        close();
-                      }}
-                    />
-                  )}
-                />
-              )
-            : undefined
-        }
-        showDeleteButton={true}
-        deleteButtonText={t('common.delete')}
-        onDelete={async (keys) => {
-          try {
-            for (const id of keys) {
-              await reportingApi.delete(String(id));
-            }
-    messageApi.success(t('common.batchDeleteSuccess', { count: keys.length }));
-            setSelectedRowKeys([]);
-            if (reportingDetail?.id != null && keys.includes(reportingDetail.id)) {
-              setDetailDrawerVisible(false);
-              setReportingDetail(null);
-            }
-            invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
-            invalidateStatistics();
-          } catch (error: any) {
-            messageApi.error(error.message || t('common.deleteFailed'));
-          }
-        }}
-        deleteConfirmTitle={(count) => t('app.kuaizhizao.workReporting.deleteSelectedConfirm', { count })}
-        onRow={(record) => ({
-          onClick: () => void handleDetail(record),
-          style: { cursor: 'pointer' },
-        })}
-        toolBarRender={() => [
-          <UniPullCreateToolbar
-            key="create-reporting-with-pull"
-            compactKey="create-reporting-with-pull"
-            createLabel={createButtonLabel}
-            onCreate={handleNewReporting}
-            menuItems={[
-              { type: 'divider', key: 'copy-selected-divider' },
-              {
-                key: 'copy-selected',
-                label: t('app.kuaizhizao.workReporting.copySelectedCreate'),
-                disabled: selectedRecordsForBatch.length !== 1,
-                onClick: () => {
-                  const row = selectedRecordsForBatch[0];
-                  const woId = Number(row?.work_order_id);
-                  const opId = Number((row as { operation_id?: number })?.operation_id);
-                  if (!Number.isFinite(woId) || !Number.isFinite(opId)) {
-                    messageApi.warning(t('app.kuaizhizao.workReporting.workOrderOrOperationMissing'));
-                    return;
-                  }
-                  void openReportingCreateFromSource(woId, opId);
-                },
-              },
-            ]}
-          />,
-          <UniBatchMenuButton
-            key="reporting-submit"
-            selectedRowKeys={selectedRowKeys}
-            menuItems={reportingToolbarAuditMenus.submitItems}
-            buttonText={t('common.submit')}
-          />,
-          <UniBatchMenuButton
-            key="reporting-audit"
-            selectedRowKeys={selectedRowKeys}
-            menuItems={reportingToolbarAuditMenus.auditItems}
-            buttonText={t('components.uniAction.audit')}
-          />,
-        ]}
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveReportingFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {t('app.kuaizhizao.menu.production-execution.reporting.new')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveReportingFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage
+        showSaveDraft={false}
+        showCommitSubmit={false}
       />
+    </>
+  );
 
-      <FormModalTemplate
-        title={t('app.kuaizhizao.workReporting.createModalTitle')}
-        open={reportingModalVisible}
-        onClose={() => {
-          setReportingModalVisible(false);
-          formRef.current?.resetFields();
-          resetReportingFormFieldValues();
-          setReportWorkOrders([]);
-          setReportOperations([]);
-          setReportWorkOrderId(null);
-          setReportOperationId(null);
-          setCreateFormDefectOptions([]);
-          setDefectQuickAddOpen(false);
-        }}
-        onFinish={handleReportingSubmit}
-        isEdit={false}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-        formRef={formRef}
-        grid={true}
-      >
-        {!!reportLastInboundHint && (
+  const reportingCreateFormInner = (
+    <>
+{!!reportLastInboundHint && (
           <Col span={24} style={{ marginBottom: 12 }}>
             <Alert type="info" showIcon title={reportLastInboundHint} />
           </Col>
@@ -2281,19 +2193,243 @@ const ReportingPage: React.FC = () => {
           customFieldValues={reportingFormCustomFieldValues}
           gridColumns={3}
         />
-      </FormModalTemplate>
+    </>
+  );
 
-      {defectQuickAddOpen ? (
-        <DefectTypeFormModal
-          open
-          onClose={() => setDefectQuickAddOpen(false)}
-          editUuid={null}
-          onSuccess={(created) => {
-            void handleDefectTypeQuickCreated(created);
-          }}
-          zIndex={1000 + MODAL_NESTED_ABOVE_PARENT_OFFSET}
-        />
-      ) : null}
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout header={reportingFormPageHeader}>
+          <Spin spinning={formPageLoading}>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={formRef}
+                onFinish={handleReportingSubmit}
+                onFinishFailed={({ errorFields }) => {
+                  const first = errorFields?.[0];
+                  const errText = first?.errors?.filter(Boolean)[0];
+                  messageApi.error(errText || t('components.layoutTemplates.formModal.checkFormHint'));
+                }}
+                scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+                layout="vertical"
+                grid
+                rowProps={{ gutter: FORM_LAYOUT.GRID_GUTTER }}
+                submitter={false}
+              >
+                {reportingCreateFormInner}
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+        {defectQuickAddOpen ? (
+          <DefectTypeFormModal
+            open
+            onClose={() => setDefectQuickAddOpen(false)}
+            editUuid={null}
+            onSuccess={(created) => {
+              void handleDefectTypeQuickCreated(created);
+            }}
+            zIndex={1000 + MODAL_NESTED_ABOVE_PARENT_OFFSET}
+          />
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <ListPageTemplate statCards={statCards}>
+      <UniTable
+        headerTitle={t('app.kuaizhizao.menu.production-execution.reporting')}
+        viewTypes={['table', 'help']}
+          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.reporting)}
+        columnPersistenceId="apps.kuaizhizao.pages.production-execution.reporting-width-v4"
+        actionRef={actionRef}
+        rowKey="id"
+        columns={alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK)}
+        showAdvancedSearch={true}
+        skipFuzzyPinyinClientFilter
+        pinnedTabsField="status"
+        pinnedTabsValueEnum={reportingStatusValueEnum}
+        request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
+          try {
+            const statusParams = resolveReportingListStatusParams(searchFormValues);
+            const { sortBy, sortOrder } = extractProTableSort(sort);
+            const orderBy =
+              sortBy && sortOrder ? (sortOrder === 'desc' ? `-${sortBy}` : sortBy) : undefined;
+            const fuzzyKeyword = pickListSearchKeyword(searchFormValues);
+
+            const apiParams: Parameters<typeof reportingApi.list>[0] = {
+              skip: ((params.current ?? 1) - 1) * (params.pageSize ?? 20),
+              limit: params.pageSize ?? 20,
+              ...statusParams,
+              order_by: orderBy,
+              operation_name: pickSearchString(searchFormValues, 'operation_name'),
+              worker_name: pickSearchString(searchFormValues, 'worker_name'),
+            };
+
+            if (fuzzyKeyword) {
+              apiParams.keyword = fuzzyKeyword;
+            } else {
+              const workOrderCode = pickSearchString(searchFormValues, 'work_order_code');
+              const workOrderName = pickSearchString(searchFormValues, 'work_order_name');
+              if (workOrderCode) apiParams.work_order_code = workOrderCode;
+              if (workOrderName) apiParams.work_order_name = workOrderName;
+            }
+
+            const { from: reportedAtStart, to: reportedAtEnd } = pickSearchDateTimeRange(
+              searchFormValues,
+              'reported_at_start',
+              'reported_at_end',
+              'reported_at_range',
+            );
+            if (reportedAtStart) {
+              apiParams.reported_at_start = reportedAtStart;
+              apiParams.reported_at_end = reportedAtEnd;
+            }
+
+            const result = await reportingApi.list(apiParams);
+            const raw = (result.data || []) as ReportingRecord[];
+            const data = meta?.purpose === 'prefetch'
+              ? raw
+              : await enrichReportingRecordsWithCustomFields(raw);
+            return {
+              data,
+              success: result.success,
+              total: result.total || 0,
+            };
+          } catch (error: any) {
+            messageApi.error(error.message || t('app.kuaizhizao.workReporting.listLoadFailed'));
+            return { data: [], success: false, total: 0 };
+          }
+        }}
+        onTableDataChange={(rows) => {
+          tableRowsRef.current = rows;
+        }}
+        enableRowSelection={true}
+        selectedRowKeys={selectedRowKeys}
+        onRowSelectionChange={setSelectedRowKeys}
+        showCreateButton={false}
+        showSyncButton={toolbarSyncPush.hubVisible}
+        onSync={() => undefined}
+        syncToolbarExtra={
+          toolbarSyncPush.hubVisible
+            ? () => (
+                <SyncPushHubButton
+                  syncEnabled={toolbarSyncPush.syncEnabled}
+                  pushEnabled={toolbarSyncPush.pushEnabled}
+                  historySourceType="reporting_record"
+                  historyTargetProfiles={['kingdee_prd_morpt']}
+                  size="middle"
+                  wrapButton={(hubButton) => (
+                    <SyncFreshnessBadge
+                      getBinding={loadReportingSyncBinding}
+                      refreshKey={syncFreshnessKey}
+                    >
+                      {hubButton}
+                    </SyncFreshnessBadge>
+                  )}
+                  renderSyncPanel={({ active, close }) => (
+                    <ReportingSyncFromSourceModal
+                      contentOnly
+                      open={active}
+                      onClose={close}
+                      onComplete={() => {
+                        handleSyncComplete();
+                        close();
+                      }}
+                    />
+                  )}
+                  renderPushPanel={({ active, close }) => (
+                    <ReportingPushBatchModal
+                      embedded
+                      open={active}
+                      onClose={close}
+                      reportingIds={selectedReportingIds}
+                      onComplete={() => {
+                        handleSyncComplete();
+                        close();
+                      }}
+                    />
+                  )}
+                />
+              )
+            : undefined
+        }
+        showDeleteButton={true}
+        deleteButtonText={t('common.delete')}
+        onDelete={async (keys) => {
+          try {
+            for (const id of keys) {
+              await reportingApi.delete(String(id));
+            }
+    messageApi.success(t('common.batchDeleteSuccess', { count: keys.length }));
+            setSelectedRowKeys([]);
+            if (reportingDetail?.id != null && keys.includes(reportingDetail.id)) {
+              setDetailDrawerVisible(false);
+              setReportingDetail(null);
+            }
+            invalidateMenuBadgeCounts();
+    actionRef.current?.reload();
+            invalidateStatistics();
+          } catch (error: any) {
+            messageApi.error(error.message || t('common.deleteFailed'));
+          }
+        }}
+        deleteConfirmTitle={(count) => t('app.kuaizhizao.workReporting.deleteSelectedConfirm', { count })}
+        toolBarActionsAfterBatch={[
+          <UniBatchMenuButton
+            key="reporting-batch-actions"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={reportingToolbarBatchMenuItems}
+            buttonText={t('components.uniBatch.batchActions')}
+            appendAuditDetail={false}
+          />,
+        ]}
+        onRow={(record) => ({
+          onClick: () => void handleDetail(record),
+          style: { cursor: 'pointer' },
+        })}
+        toolBarRender={() => [
+          <UniPullCreateToolbar
+            key="create-reporting-with-pull"
+            compactKey="create-reporting-with-pull"
+            createLabel={createButtonLabel}
+            onCreate={handleNewReporting}
+            menuItems={[
+              { type: 'divider', key: 'copy-selected-divider' },
+              {
+                key: 'copy-selected',
+                label: t('app.kuaizhizao.workReporting.copySelectedCreate'),
+                disabled: selectedRecordsForBatch.length !== 1,
+                onClick: () => {
+                  const row = selectedRecordsForBatch[0];
+                  const woId = Number(row?.work_order_id);
+                  const opId = Number((row as { operation_id?: number })?.operation_id);
+                  if (!Number.isFinite(woId) || !Number.isFinite(opId)) {
+                    messageApi.warning(t('app.kuaizhizao.workReporting.workOrderOrOperationMissing'));
+                    return;
+                  }
+                  navigate(reportingCreatePath(woId, opId));
+                },
+              },
+            ]}
+          />,
+          <UniBatchMenuButton
+            key="reporting-submit"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={reportingToolbarAuditMenus.submitItems}
+            buttonText={t('common.submit')}
+          />,
+          <UniBatchMenuButton
+            key="reporting-audit"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={reportingToolbarAuditMenus.auditItems}
+            buttonText={t('components.uniAction.audit')}
+          />,
+        ]}
+      />
 
       <UniPullQueryModal<PullReportingOperationCandidate>
         open={pullFromWorkOrderQuery.open}

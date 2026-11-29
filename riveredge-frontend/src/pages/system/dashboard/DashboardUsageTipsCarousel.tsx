@@ -1,5 +1,5 @@
 /**
- * 工作台右栏：系统使用小提示 + 版本信息（单卡，上蓝渐变下浅 3:2）
+ * 工作台右栏：系统使用小提示 + 版本信息（单卡，上提示区下版本区，高度随文案换行）
  */
 
 import React, { useEffect, useMemo, useState } from 'react';

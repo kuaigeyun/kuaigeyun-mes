@@ -4451,6 +4451,7 @@ const MaterialsManagementPage: React.FC = () => {
         minWidth: 88,
         uniTableKeepWidth: true,
         resizable: false,
+        fixed: 'right',
         valueType: 'select',
         hideInSearch: true,
         valueEnum: materialActiveValueEnum,
@@ -4755,7 +4756,7 @@ const MaterialsManagementPage: React.FC = () => {
               }}
             >
               <UniTable<Material>
-                columnPersistenceId="apps.master-data.pages.materials.management.list-v4"
+                columnPersistenceId="apps.master-data.pages.materials.management.list-v5"
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('masterData.materials')}
                 tanstackQuery={{ queryKeyPrefix: ['apps.master-data.pages.materials.management', String(selectedGroupKeys[0] ?? 'all')] }}

@@ -52,8 +52,10 @@ class SalesReview(BaseModel):
     sales_order_id = fields.IntField(null=True, description="下推销售订单ID")
     sales_order_code = fields.CharField(max_length=50, null=True, description="下推销售订单编码")
 
-    salesman_id = fields.IntField(null=True, description="业务员ID")
-    salesman_name = fields.CharField(max_length=100, null=True, description="业务员姓名")
+    salesman_id = fields.IntField(null=True, description="评审发起人用户ID（销售侧业务员）")
+    salesman_name = fields.CharField(max_length=100, null=True, description="评审发起人姓名")
+    department_id = fields.IntField(null=True, description="发起部门ID")
+    department_name = fields.CharField(max_length=200, null=True, description="发起部门名称")
 
     total_quantity = fields.DecimalField(max_digits=14, decimal_places=4, default=0, description="明细总数量")
     total_amount = fields.DecimalField(max_digits=16, decimal_places=4, default=0, description="明细总金额")

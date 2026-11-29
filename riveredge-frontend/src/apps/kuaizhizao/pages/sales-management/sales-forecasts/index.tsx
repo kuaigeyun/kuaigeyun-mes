@@ -1781,6 +1781,15 @@ export default function SalesForecastsPage() {
     t,
   ]);
 
+  const salesForecastToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
+    if (viewTypeState === 'detailTable') return [];
+    return [
+      ...salesForecastToolbarAuditMenus.submit,
+      { key: 'sales-forecast-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...salesForecastToolbarAuditMenus.audit,
+    ];
+  }, [salesForecastToolbarAuditMenus.audit, salesForecastToolbarAuditMenus.submit, viewTypeState]);
+
   async function handleCopySelectedSalesForecast() {
     const record = selectedForecastForToolbar;
     if (!record?.id) {
@@ -2102,7 +2111,12 @@ export default function SalesForecastsPage() {
           tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
         />
         <SalesForecastFormSummary />
-        <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('app.kuaizhizao.salesForecast.notesPlaceholder')} />
+        <ProFormTextArea
+          name="notes"
+          label={t('common.remark')}
+          placeholder={t('app.kuaizhizao.salesForecast.notesPlaceholder')}
+          fieldProps={{ rows: 3 }}
+        />
         <CustomFieldsFormSection
           customFields={salesForecastFormCustomFields}
           customFieldValues={salesForecastFormCustomFieldValues}
@@ -2395,6 +2409,19 @@ export default function SalesForecastsPage() {
           onDelete={executeDeleteByKeys}
           deleteConfirmTitle={(count) => t('common.confirmBatchDeleteContent', { count })}
           toolBarActionsAfterDelete={[]}
+          toolBarActionsAfterBatch={
+            viewTypeState !== 'detailTable'
+              ? [
+                  <UniBatchMenuButton
+                    key="sales-forecast-batch-actions"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={salesForecastToolbarBatchMenuItems}
+                    buttonText={t('components.uniBatch.batchActions')}
+                    appendAuditDetail={false}
+                  />,
+                ]
+              : []
+          }
           toolBarRender={() => [
             <UniPullCreateToolbar
               key="create-sales-forecast"
@@ -2676,12 +2703,28 @@ export default function SalesForecastsPage() {
  */
 const SalesForecastFormSummary: React.FC = () => {
   const { t } = useTranslation();
+  const { token } = AntdTheme.useToken();
   const items = AntForm.useWatch('items');
   const totalQuantity = items?.reduce((sum: number, it: any) => sum + (Number(it?.forecast_quantity) || 0), 0) || 0;
 
   return (
-    <div style={{ marginTop: 12, padding: '12px', background: '#fafafa', borderRadius: '4px', display: 'flex', justifyContent: 'flex-end' }}>
-      <span>{t('app.kuaizhizao.salesForecast.totalForecastQuantity')}: <Typography.Text strong>{formatQuantity(totalQuantity)}</Typography.Text></span>
+    <div
+      className="document-amount-summary"
+      style={{
+        marginTop: 12,
+        marginBottom: 24,
+        padding: '12px 16px',
+        background: token.colorFillAlter,
+        borderRadius: token.borderRadiusLG,
+        border: `1px solid ${token.colorBorderSecondary}`,
+      }}
+    >
+      <div style={{ maxWidth: 320, marginLeft: 'auto', textAlign: 'right' }}>
+        <span>
+          {t('app.kuaizhizao.salesForecast.totalForecastQuantity')}:{' '}
+          <Typography.Text strong>{formatQuantity(totalQuantity)}</Typography.Text>
+        </span>
+      </div>
     </div>
   );
 };

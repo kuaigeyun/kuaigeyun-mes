@@ -65,7 +65,8 @@ import {
   type EquipmentTraceData,
 } from '../equipmentTraceTabs';
 import { KUAIZHIZAO_EQUIPMENT_LIST_PATH } from '../equipmentPaths';
-import { useLeaveFormTab, navigateClosingTab, uniTabKey } from '../../../../../../components/uni-tabs/navigateClosingTab';
+import { useLeaveFormTab } from '../../../../../../components/uni-tabs/navigateClosingTab';
+import { equipmentEditPath } from '../equipmentPaths';
 
 const EQUIPMENT_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_equipment';
 
@@ -658,14 +659,7 @@ const EquipmentDetailPage: React.FC = () => {
                 <Button
                   type="primary"
                   icon={<EditOutlined />}
-                  onClick={() =>
-                    navigateClosingTab(
-                      navigate,
-                      KUAIZHIZAO_EQUIPMENT_LIST_PATH,
-                      uniTabKey(location.pathname, location.search),
-                      { openEditUuid: equipment.uuid },
-                    )
-                  }
+                  onClick={() => navigate(equipmentEditPath(equipment.uuid))}
                 >
                   {t('common.edit')}
                 </Button>

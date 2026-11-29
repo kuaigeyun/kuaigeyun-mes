@@ -1,9 +1,10 @@
 import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
   ProColumns,
+  ProForm,
   ProFormDatePicker,
   ProFormSelect,
   ProFormTextArea,
@@ -12,11 +13,24 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { EquipmentPersonSelect, resolveUserUuidById } from '../../../components/EquipmentPersonSelect';
 import { EQUIPMENT_DATE_FIELD_PROPS } from '../../../utils/equipmentFormFieldProps';
-import { App, Button, Modal, Row, Col, Table, Switch, Input, Space, Typography } from 'antd';
+import { App, Button, Col, Input, Modal, Row, Space, Spin, Switch, Table, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import { MarkerTag } from '../../../../../constants/statusBadges';
 import dayjs from 'dayjs';
 import { UniTable } from '../../../../../components/uni-table';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  ROUTE_PATROL_LIST_PATH,
+  routePatrolCreatePath,
+  routePatrolEditPath,
+} from './routePatrolPaths';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
@@ -103,7 +117,18 @@ interface RoutePatrol {
 
 const RoutePatrolsPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
+  const editRouteMatch = location.pathname.match(/\/route-patrols\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/route-patrols/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveRoutePatrolFormPage = useLeaveFormTab(ROUTE_PATROL_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
@@ -111,13 +136,10 @@ const RoutePatrolsPage: React.FC = () => {
   const urlUuidRef = useRef<string | undefined>(undefined);
   const deepLinkOpenedRef = useRef(false);
   const formRef = useRef<any>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [current, setCurrent] = useState<RoutePatrol | null>(null);
-  const [formInitialValues, setFormInitialValues] = useState<Record<string, unknown> | undefined>(
-    undefined,
-  );
-  const [submitting, setSubmitting] = useState(false);
   const [previewLines, setPreviewLines] = useState<RoutePatrolLine[]>([]);
   const [routeOptions, setRouteOptions] = useState<{ label: string; value: number }[]>([]);
   const { open: detailVisible, loading: detailLoading, detail, openDetail, closeDetail } =
@@ -205,47 +227,89 @@ const RoutePatrolsPage: React.FC = () => {
     }
   };
 
-  const handleCreate = () => {
-    setIsEdit(false);
-    setCurrent(null);
-    setPreviewLines([]);
-    setFormInitialValues({ patrol_date: dayjs() });
-    setModalVisible(true);
-    void loadRouteOptions();
-  };
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(routePatrolCreatePath());
+  }, [navigate]);
 
-  const handleEdit = async (record: RoutePatrol) => {
-    if (!record.id) return;
-    try {
-      const detail = await routePatrolsApi.get(record.id);
-      const inspectorUuid = await resolveUserUuidById(detail.inspector_id);
-      setIsEdit(true);
-      setCurrent(detail);
-      setPreviewLines(
-        (detail.lines ?? []).map((l: RoutePatrolLine) => {
-          const mode = String(l.capture_mode || 'A').toUpperCase();
-          return {
-            ...l,
-            capture_mode: mode,
-            photo_required: Boolean(l.photo_required) || mode === 'B',
-          };
-        }),
-      );
-      setFormInitialValues({
-        route_id: detail.route_id,
-        patrol_date: detail.patrol_date ? dayjs(detail.patrol_date) : dayjs(),
-        inspector_uuid: inspectorUuid,
-        inspector_id: detail.inspector_id,
-        inspector_name: detail.inspector_name,
-        remark: detail.remark,
-      });
-      setModalVisible(true);
-      void loadRouteOptions();
-    } catch (error: unknown) {
-      messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
+
+  const handleEdit = useCallback(
+    (record: RoutePatrol) => {
+      if (!record.id) return;
+      navigate(routePatrolEditPath(record.id));
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
     }
-  };
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setCurrent(null);
+      setPreviewLines([]);
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({ patrol_date: dayjs() });
+      void loadRouteOptions();
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const detail = await routePatrolsApi.get(editRouteId);
+        const inspectorUuid = await resolveUserUuidById(detail.inspector_id);
+        setCurrent(detail);
+        setPreviewLines(
+          (detail.lines ?? []).map((l: RoutePatrolLine) => {
+            const mode = String(l.capture_mode || 'A').toUpperCase();
+            return {
+              ...l,
+              capture_mode: mode,
+              photo_required: Boolean(l.photo_required) || mode === 'B',
+            };
+          }),
+        );
+        await loadRouteOptions();
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          route_id: detail.route_id,
+          patrol_date: detail.patrol_date ? dayjs(detail.patrol_date) : dayjs(),
+          inspector_uuid: inspectorUuid,
+          inspector_id: detail.inspector_id,
+          inspector_name: detail.inspector_name,
+          remark: detail.remark,
+        });
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+        leaveRoutePatrolFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveRoutePatrolFormPage,
+    location.key,
+    messageApi,
+    t,
+  ]);
 
   const handleDelete = async (keys: React.Key[]) => {
     for (const id of keys) {
@@ -303,11 +367,11 @@ const RoutePatrolsPage: React.FC = () => {
         attachments: l.attachments?.length ? l.attachments : undefined,
       })),
     };
-    setSubmitting(true);
+    setFormSubmitting(true);
     try {
       let saved: RoutePatrol | null = null;
-      if (isEdit && current?.id) {
-        saved = (await routePatrolsApi.update(current.id, payload)) as RoutePatrol;
+      if (isEditPage && editRouteId) {
+        saved = (await routePatrolsApi.update(editRouteId, payload)) as RoutePatrol;
         messageApi.success(t('common.updateSuccess'));
       } else {
         saved = (await routePatrolsApi.create(payload)) as RoutePatrol;
@@ -319,17 +383,15 @@ const RoutePatrolsPage: React.FC = () => {
       if (abnormal) {
         messageApi.info(t(`${P}.faultAutoCreated`));
       }
-      setModalVisible(false);
-      setFormInitialValues(undefined);
-      setPreviewLines([]);
       actionRef.current?.reload();
-      if (detailVisible && detail?.id === current?.id && current?.id) {
-        void handleDetail({ id: current.id });
+      if (detailVisible && detail?.id === editRouteId && editRouteId) {
+        void handleDetail({ id: editRouteId });
       }
+      leaveRoutePatrolFormPage();
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t(`${P}.submitFailed`)));
     } finally {
-      setSubmitting(false);
+      setFormSubmitting(false);
     }
   };
 
@@ -711,7 +773,7 @@ const RoutePatrolsPage: React.FC = () => {
               void handleDetail(row);
             },
             onEdit: (row) => {
-              void handleEdit(row);
+              handleEdit(row);
             },
             onDelete: (row) => {
               if (row.id != null) {
@@ -721,8 +783,116 @@ const RoutePatrolsPage: React.FC = () => {
           }),
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, perms, routePatrolStatusValueEnum, abnormalityValueEnum, handleDetail],
+    [t, perms, routePatrolStatusValueEnum, abnormalityValueEnum, handleDetail, handleEdit],
   );
+
+  const routePatrolFormPageTitle = isCreatePage ? t(`${P}.createModal`) : t(`${P}.editModal`);
+
+  const routePatrolFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveRoutePatrolFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {routePatrolFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveRoutePatrolFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderRoutePatrolFormFields = () => (
+    <>
+      <Row gutter={16}>
+        <Col span={12}>
+          <ProFormSelect
+            name="route_id"
+            label={t(`${P}.form.route`)}
+            options={routeOptions}
+            rules={[{ required: true }]}
+            showSearch
+            fieldProps={{
+              onChange: (val: number) => void handlePreview(val),
+            }}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormDatePicker
+            name="patrol_date"
+            label={t(`${P}.col.patrolDate`)}
+            rules={[{ required: true }]}
+            fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
+          />
+        </Col>
+        <Col span={12}>
+          <EquipmentPersonSelect
+            uuidFieldName="inspector_uuid"
+            idFieldName="inspector_id"
+            nameFieldName="inspector_name"
+            label={t(`${P}.col.inspector`)}
+            formRef={formRef}
+          />
+        </Col>
+      </Row>
+      {previewLines.length > 0 && (
+        <FormModalLinesTableScroll style={{ marginTop: 16 }}>
+          <Table
+            size="small"
+            rowKey={(r) => `${r.step_no ?? ''}-${r.equipment_id ?? ''}-${r.item_id ?? ''}`}
+            columns={lineColumns}
+            dataSource={previewLines}
+            pagination={false}
+            scroll={{ x: 'max-content' }}
+          />
+        </FormModalLinesTableScroll>
+      )}
+      <Row gutter={16} style={{ marginTop: 16 }}>
+        <Col span={24}>
+          <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+        </Col>
+      </Row>
+    </>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={routePatrolFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderRoutePatrolFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
@@ -789,75 +959,9 @@ const RoutePatrolsPage: React.FC = () => {
         extra={buildDetailDrawerEditExtra(t, Boolean(detail && perms.canUpdate), () => {
           if (!detail) return;
           closeDetail();
-          void handleEdit(detail);
+          handleEdit(detail);
         })}
       />
-
-      <FormModalTemplate
-        title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setFormInitialValues(undefined);
-          setPreviewLines([]);
-        }}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        loading={submitting}
-        width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
-        formRef={formRef}
-        initialValues={formInitialValues}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <ProFormSelect
-              name="route_id"
-              label={t(`${P}.form.route`)}
-              options={routeOptions}
-              rules={[{ required: true }]}
-              showSearch
-              fieldProps={{
-                onChange: (val: number) => void handlePreview(val),
-              }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="patrol_date"
-              label={t(`${P}.col.patrolDate`)}
-              rules={[{ required: true }]}
-              fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
-            />
-          </Col>
-          <Col span={12}>
-            <EquipmentPersonSelect
-              uuidFieldName="inspector_uuid"
-              idFieldName="inspector_id"
-              nameFieldName="inspector_name"
-              label={t(`${P}.col.inspector`)}
-              formRef={formRef}
-            />
-          </Col>
-        </Row>
-        {previewLines.length > 0 && (
-          <FormModalLinesTableScroll style={{ marginTop: 16 }}>
-            <Table
-              size="small"
-              rowKey={(r) => `${r.step_no ?? ''}-${r.equipment_id ?? ''}-${r.item_id ?? ''}`}
-              columns={lineColumns}
-              dataSource={previewLines}
-              pagination={false}
-              scroll={{ x: 'max-content' }}
-            />
-          </FormModalLinesTableScroll>
-        )}
-        <Row gutter={16} style={{ marginTop: 16 }}>
-          <Col span={24}>
-            <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
-          </Col>
-        </Row>
-      </FormModalTemplate>
     </>
   );
 };

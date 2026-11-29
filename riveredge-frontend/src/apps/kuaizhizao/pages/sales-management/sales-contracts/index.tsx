@@ -2069,6 +2069,15 @@ const SalesContractsPage: React.FC = () => {
     t,
   ]);
 
+  const salesContractToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
+    if (viewTypeState === 'detailTable') return [];
+    return [
+      ...salesContractToolbarAuditMenus.submit,
+      { key: 'sales-contract-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...salesContractToolbarAuditMenus.audit,
+    ];
+  }, [salesContractToolbarAuditMenus.audit, salesContractToolbarAuditMenus.submit, viewTypeState]);
+
   async function handleCopySelectedSalesContract() {
     const record = selectedContractForPush;
     if (!record?.id) {
@@ -2926,6 +2935,19 @@ const SalesContractsPage: React.FC = () => {
         onDelete={handleBatchDeleteDrafts}
         deleteConfirmTitle={(count) => t('app.kuaizhizao.salesContract.batchDeleteConfirm', { count })}
         toolBarActionsAfterDelete={[]}
+        toolBarActionsAfterBatch={
+          viewTypeState !== 'detailTable'
+            ? [
+                <UniBatchMenuButton
+                  key="sales-contract-batch-actions"
+                  selectedRowKeys={selectedRowKeys}
+                  menuItems={salesContractToolbarBatchMenuItems}
+                  buttonText={t('components.uniBatch.batchActions')}
+                  appendAuditDetail={false}
+                />,
+              ]
+            : []
+        }
         rightToolBarActionsBeforeExport={
           contractPerms.canPrint
             ? [

@@ -9,20 +9,45 @@
 
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { isInboundEditable, type InboundHubOrder } from '../inbound/inboundHubTypes';
-import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormItem, ProFormTextArea } from '@ant-design/pro-components';
-import { App, Button, Col, Descriptions, Form, InputNumber, Modal, Row, Select, Table, Tag, Typography } from 'antd';
-import { EyeOutlined, CheckCircleOutlined, DeleteOutlined } from '@ant-design/icons';
+import {
+  ActionType,
+  ProColumns,
+  ProDescriptionsItemProps,
+  ProForm,
+  ProFormItem,
+  ProFormTextArea,
+  type ProFormInstance,
+} from '@ant-design/pro-components';
+import { App, Button, Col, Descriptions, Form, InputNumber, Modal, Row, Select, Space, Spin, Table, Tag, Typography } from 'antd';
+import { ArrowLeftOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import { UniUserSelect } from '../../../../../components/uni-user-select';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
 import CodeField from '../../../../../components/code-field';
-import {   useDetailDrawerDescriptionItems, detailDrawerBasicColumn, DetailDrawerTemplate, DRAWER_CONFIG, FormModalTemplate, ListPageTemplate, MODAL_CONFIG, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  useDetailDrawerDescriptionItems,
+  detailDrawerBasicColumn,
+  DetailDrawerTemplate,
+  DRAWER_CONFIG,
+  ListPageTemplate,
+  WAREHOUSE_DETAIL_TABLE_STYLES,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  MATERIAL_RETURN_LIST_PATH,
+  materialReturnCreatePath,
+  materialReturnEditPath,
+} from './materialReturnPaths';
 import { warehouseApi } from '../../../services/production';
 import { UniLifecycle, UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
 import { getMaterialReturnLifecycle } from '../../../utils/materialReturnLifecycle';
@@ -151,6 +176,17 @@ type ReturnLineTrackingDraft = {
 const MaterialReturnsPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/material-returns\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/material-returns/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const editingReturnId = isEditPage ? editRouteId : null;
+  const leaveMaterialReturnFormPage = useLeaveFormTab(MATERIAL_RETURN_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const editLoadGenRef = useRef(0);
   const [searchParams, setSearchParams] = useSearchParams();
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const { message: messageApi } = App.useApp();
@@ -159,14 +195,12 @@ const MaterialReturnsPage: React.FC = () => {
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
   const returnPerms = useResourcePermissions('kuaizhizao:material-return');
   const canUpdateReturn = returnPerms.canUpdate ?? false;
-  const [editReturnId, setEditReturnId] = useState<number | null>(null);
   const [detailDrawerVisible, setDetailDrawerVisible] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [returnDetail, setReturnDetail] = useState<MaterialReturnDetail | null>(null);
 
-  const [createModalVisible, setCreateModalVisible] = useState(false);
   const [createSubmitting, setCreateSubmitting] = useState(false);
-  const formRef = useRef<any>(null);
+  const formRef = useRef<ProFormInstance | undefined>(undefined);
   const [borrowList, setBorrowList] = useState<any[]>([]);
   const [borrowLoading, setBorrowLoading] = useState(false);
   const [selectedBorrowDetail, setSelectedBorrowDetail] = useState<{ borrow_id: number; borrow_code: string; warehouse_id: number; warehouse_name: string; items: BorrowItemForReturn[] } | null>(null);
@@ -190,7 +224,7 @@ const MaterialReturnsPage: React.FC = () => {
   } = useCustomFields({
     tableName: MATERIAL_RETURN_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: createModalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -206,7 +240,7 @@ const MaterialReturnsPage: React.FC = () => {
 
   useEffect(() => {
     const load = async () => {
-      if (!createModalVisible) return;
+      if (!isFormPage) return;
       setBorrowLoading(true);
       try {
         const chunkSize = 100;
@@ -229,7 +263,7 @@ const MaterialReturnsPage: React.FC = () => {
       }
     };
     load();
-  }, [createModalVisible]);
+  }, [isFormPage]);
 
   const resolveBorrowItemBatchManaged = useCallback(
     async (materialId: number) => {
@@ -247,7 +281,7 @@ const MaterialReturnsPage: React.FC = () => {
     [trackingFlags],
   );
 
-  const onBorrowSelect = async (borrowId: number) => {
+  const onBorrowSelect = useCallback(async (borrowId: number) => {
     if (!borrowId) {
       setSelectedBorrowDetail(null);
       setReturnQuantities({});
@@ -325,7 +359,15 @@ const MaterialReturnsPage: React.FC = () => {
       setReturnLineTracking({});
       resetSelectedWarehouseId();
     }
-  };
+  }, [
+    messageApi,
+    resetSelectedWarehouseId,
+    resolveBorrowItemBatchManaged,
+    resolveBorrowItemSerialManaged,
+    t,
+    trackingFlags,
+    updateSelectedWarehouseId,
+  ]);
 
   const handleDetail = async (record: MaterialReturn) => {
     setDetailDrawerVisible(true);
@@ -414,81 +456,109 @@ const MaterialReturnsPage: React.FC = () => {
     openPrint({ documentType: 'material_return', documentId: record.id });
   };
 
-  const handleCreate = () => {
-    setEditReturnId(null);
-    resetMaterialReturnFormFieldValues();
-    setCreateModalVisible(true);
-    setSelectedBorrowDetail(null);
-    setReturnQuantities({});
-    setReturnLineTracking({});
-    resetSelectedWarehouseId();
-  };
 
-  const openEditReturn = async (record: MaterialReturn) => {
-    if (record.id == null) return;
-    setEditReturnId(record.id);
-    setCreateModalVisible(true);
-    setSelectedBorrowDetail(null);
-    setReturnQuantities({});
-    setReturnLineTracking({});
-    resetSelectedWarehouseId();
-    try {
-      const detail = (await warehouseApi.materialReturn.get(String(record.id))) as MaterialReturnDetail;
-      if (detail.status !== '待归还') {
-        messageApi.warning(t('app.kuaizhizao.warehouseMaterialReturn.msg.editPendingOnly'));
-        setCreateModalVisible(false);
-        setEditReturnId(null);
-        return;
-      }
-      await onBorrowSelect(Number(detail.borrow_id));
-      const qtyMap: Record<number, number> = {};
-      const trackMap: Record<number, ReturnLineTrackingDraft> = {};
-      for (const line of detail.items ?? []) {
-        const borrowItemId = line.borrow_item_id;
-        if (borrowItemId == null) continue;
-        qtyMap[borrowItemId] = Number(line.return_quantity ?? 0);
-        trackMap[borrowItemId] = {
-          location_id: line.location_id,
-          location_code: line.location_code,
-          batch_number: line.batch_number,
-        };
-      }
-      setReturnQuantities(qtyMap);
-      setReturnLineTracking(trackMap);
-      formRef.current?.setFieldsValue({
-        return_code: detail.return_code,
-        borrow_id: detail.borrow_id,
-        returner_id: detail.returner_id,
-        returner_name: detail.returner_name,
-        notes: detail.notes,
-        attachments: detail.attachments,
-      });
-      window.setTimeout(() => {
-        void loadMaterialReturnFormFieldValues(record.id!).then((fieldFormValues) => {
-          formRef.current?.setFieldsValue(fieldFormValues);
-        });
-      }, 100);
-    } catch {
-      messageApi.error(t('app.kuaizhizao.warehouseMaterialReturn.msg.loadDetailFailed'));
-      setCreateModalVisible(false);
-      setEditReturnId(null);
-    }
-  };
-
-  const handledDeepLinkEditIdRef = useRef<string | null>(null);
   useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    if (!isCreatePage) return;
+    const initKey = 'create';
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    resetMaterialReturnFormFieldValues();
+    formRef.current?.resetFields();
+    setSelectedBorrowDetail(null);
+    setReturnQuantities({});
+    setReturnLineTracking({});
+    resetSelectedWarehouseId();
+  }, [isCreatePage, isFormPage, resetMaterialReturnFormFieldValues, resetSelectedWarehouseId]);
+
+  const loadEditingReturnForm = useCallback(
+    async (returnId: number) => {
+      setSelectedBorrowDetail(null);
+      setReturnQuantities({});
+      setReturnLineTracking({});
+      resetSelectedWarehouseId();
+      try {
+        const detail = (await warehouseApi.materialReturn.get(String(returnId))) as MaterialReturnDetail;
+        if (detail.status !== '待归还') {
+          messageApi.warning(t('app.kuaizhizao.warehouseMaterialReturn.msg.editPendingOnly'));
+          leaveMaterialReturnFormPage();
+          return;
+        }
+        await onBorrowSelect(Number(detail.borrow_id));
+        const qtyMap: Record<number, number> = {};
+        const trackMap: Record<number, ReturnLineTrackingDraft> = {};
+        for (const line of detail.items ?? []) {
+          const borrowItemId = line.borrow_item_id;
+          if (borrowItemId == null) continue;
+          qtyMap[borrowItemId] = Number(line.return_quantity ?? 0);
+          trackMap[borrowItemId] = {
+            location_id: line.location_id,
+            location_code: line.location_code,
+            batch_number: line.batch_number,
+          };
+        }
+        setReturnQuantities(qtyMap);
+        setReturnLineTracking(trackMap);
+        formRef.current?.setFieldsValue({
+          return_code: detail.return_code,
+          borrow_id: detail.borrow_id,
+          returner_id: detail.returner_id,
+          returner_name: detail.returner_name,
+          notes: detail.notes,
+          attachments: detail.attachments,
+        });
+        const fieldFormValues = await loadMaterialReturnFormFieldValues(returnId);
+        formRef.current?.setFieldsValue(fieldFormValues);
+      } catch {
+        messageApi.error(t('app.kuaizhizao.warehouseMaterialReturn.msg.loadDetailFailed'));
+        leaveMaterialReturnFormPage();
+      }
+    },
+    [
+      leaveMaterialReturnFormPage,
+      loadMaterialReturnFormFieldValues,
+      messageApi,
+      onBorrowSelect,
+      resetSelectedWarehouseId,
+      t,
+    ],
+  );
+
+  const openEditReturn = (record: MaterialReturn) => {
+    const id = Number(record.id);
+    if (!(id > 0)) return;
+    navigate(materialReturnEditPath(id));
+  };
+
+  useEffect(() => {
+    if (!isEditPage || !editRouteId) return;
+    const gen = ++editLoadGenRef.current;
+    void (async () => {
+      await loadEditingReturnForm(editRouteId);
+      if (gen !== editLoadGenRef.current) return;
+    })();
+  }, [editRouteId, isEditPage, loadEditingReturnForm]);
+
+  const handleCreate = () => {
+    navigate(materialReturnCreatePath());
+  };
+
+  useEffect(() => {
+    if (isFormPage) return;
     const rawEditId = searchParams.get('editId');
-    if (!rawEditId || handledDeepLinkEditIdRef.current === rawEditId) return;
+    if (!rawEditId) return;
     const editId = Number(rawEditId);
     if (!Number.isFinite(editId) || editId <= 0) return;
-    handledDeepLinkEditIdRef.current = rawEditId;
-    void openEditReturn({ id: editId });
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete('editId');
       return next;
     }, { replace: true });
-  }, [searchParams, setSearchParams]);
+    navigate(materialReturnEditPath(editId), { replace: true });
+  }, [isFormPage, navigate, searchParams, setSearchParams]);
 
   useNewShortcut(handleCreate);
   const createButtonLabel = useMemo(
@@ -575,9 +645,9 @@ const MaterialReturnsPage: React.FC = () => {
         attachments: normalizeDocumentAttachments(standardValues.attachments),
         items: validItems,
       };
-      let recordId = editReturnId ?? 0;
-      if (editReturnId != null) {
-        await warehouseApi.materialReturn.update(String(editReturnId), payload);
+      let recordId = editingReturnId ?? 0;
+      if (editingReturnId != null) {
+        await warehouseApi.materialReturn.update(String(editingReturnId), payload);
         messageApi.success(t('common.saveSuccess'));
       } else {
         const created = await warehouseApi.materialReturn.create(payload, { autoConfirm: andConfirm });
@@ -592,14 +662,13 @@ const MaterialReturnsPage: React.FC = () => {
         await saveMaterialReturnCustomFieldValues(recordId, customData);
       }
       resetMaterialReturnFormFieldValues();
-      setCreateModalVisible(false);
-      setEditReturnId(null);
       invalidateMenuBadgeCounts();
       actionRef.current?.reload();
+      leaveMaterialReturnFormPage();
     } catch (error: any) {
       messageApi.error(
         error.message
-          || (editReturnId != null
+          || (editingReturnId != null
             ? t('common.saveFailed')
             : andConfirm
               ? t('app.kuaizhizao.warehouseMaterialReturn.msg.createAndConfirmFailed')
@@ -798,7 +867,7 @@ const MaterialReturnsPage: React.FC = () => {
                 key="edit"
                 onClick={(e) => {
                   e.stopPropagation();
-                  void openEditReturn(record);
+                  openEditReturn(record);
                 }}
               />,
             );
@@ -1052,6 +1121,157 @@ const MaterialReturnsPage: React.FC = () => {
     );
   }, [materialReturnDetailCustomFieldValues, materialReturnListCustomFields, returnDetail]);
 
+
+  const materialReturnFormPageHeader = (
+    <>
+      <Space align="center">
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveMaterialReturnFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaizhizao.menu.warehouse-management.material-returns.new')
+            : t('app.kuaizhizao.menu.warehouse-management.material-returns.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveMaterialReturnFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => {
+          if (isCreatePage) void handleCreateAndConfirm();
+          else void formRef.current?.submit?.();
+        }}
+        isCreatePage={isCreatePage}
+        showSaveDraft={true}
+        saveDraftLabel={t('common.save')}
+        showCommitSubmit={false}
+        primaryLoading={createSubmitting}
+        saveDraftLoading={createSubmitting}
+        primaryCreateLabel={t('app.kuaizhizao.warehouseMaterialReturn.action.saveAndConfirm')}
+        primarySaveLabel={t('common.save')}
+      />
+    </>
+  );
+
+  useSubmitShortcut(() => void formRef.current?.submit?.(), isFormPage);
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout header={materialReturnFormPageHeader}>
+          <Spin spinning={createSubmitting}>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={formRef}
+                layout="vertical"
+                grid={false}
+                submitter={false}
+                onFinish={async (values) => {
+                  await handleCreateSubmit(values);
+                }}
+                onFinishFailed={({ errorFields }) => {
+                  const first = errorFields?.[0];
+                  const errText = first?.errors?.filter(Boolean)[0];
+                  messageApi.error(
+                    errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                  );
+                }}
+                scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+              >
+        <Row gutter={16}>
+          <Col span={12}>
+            <CodeField
+              pageCode="kuaizhizao-warehouse-material-return"
+              name="return_code"
+              label={t('app.kuaizhizao.warehouseMaterialReturn.field.returnCode')}
+              autoGenerateOnCreate={editingReturnId == null}
+              showGenerateButton={false}
+              context={{}}
+            />
+          </Col>
+          <Col span={12}>
+            <ProFormItem
+              name="borrow_id"
+              label={t('app.kuaizhizao.warehouseMaterialReturn.field.borrow')}
+              rules={[{ required: true, message: t('app.kuaizhizao.warehouseMaterialReturn.field.selectBorrowRequired') }]}
+            >
+              <UniDropdown
+                placeholder={t('app.kuaizhizao.warehouseMaterialReturn.field.selectBorrowPlaceholder')}
+                showSearch
+                allowClear
+                disabled={editingReturnId != null}
+                loading={borrowLoading}
+                style={{ width: '100%' }}
+                options={borrowList.map((b: any) => ({
+                  value: b.id,
+                  label: `${b.borrow_code ?? b.borrowCode ?? ''} - ${b.warehouse_name ?? b.warehouseName ?? ''}`.trim() || String(b.id),
+                }))}
+                onChange={(v) => onBorrowSelect(v as number)}
+              />
+            </ProFormItem>
+          </Col>
+        </Row>
+        {selectedBorrowDetail && (
+          <>
+            <div className="uni-table-detail" style={{ width: '100%' }}>
+              <UniTableDetailHeader title={t('app.kuaizhizao.warehouseMaterialReturn.field.returnDetails')} />
+              <div style={{ width: '100%', minWidth: 0, boxSizing: 'border-box' }}>
+                <style>{WAREHOUSE_DETAIL_TABLE_STYLES}</style>
+                <Table
+                  className="warehouse-detail-table"
+                  size="small"
+                  rowKey="id"
+                  pagination={false}
+                  columns={createFormItemColumns}
+                  dataSource={selectedBorrowDetail.items}
+                />
+              </div>
+            </div>
+          </>
+        )}
+        <Form.Item name="returner_id" hidden />
+        <Row gutter={16}>
+          <Col span={12}>
+            <UniUserSelect
+              name="returner_uuid"
+              label={t('app.kuaizhizao.warehouseMaterialReturn.field.returner')}
+              placeholder={t('app.kuaizhizao.warehouseMaterialReturn.field.selectReturner')}
+              onChange={(_value: any, user: any) => {
+                const picked = Array.isArray(user) ? user[0] : user;
+                formRef.current?.setFieldsValue({
+                  returner_id: picked?.id,
+                  returner_name: picked?.full_name || picked?.username || undefined,
+                });
+              }}
+            />
+            <Form.Item name="returner_name" hidden />
+          </Col>
+          <Col span={12} />
+        </Row>
+        <CustomFieldsFormSection
+          customFields={materialReturnFormCustomFields}
+          customFieldValues={materialReturnFormCustomFieldValues}
+          gridColumns={2}
+        />
+        <DocumentAttachmentsField category="material_return_attachments" />
+        <ProFormTextArea
+          name="notes"
+          label={t('common.remark')}
+          placeholder={t('app.kuaizhizao.warehouseMaterialReturn.field.optional')}
+          fieldProps={{ rows: 2 }}
+        />
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+        {PrintModal}
+      </>
+    );
+  }
+
   return (
     <>
       <ListPageTemplate>
@@ -1207,130 +1427,7 @@ const MaterialReturnsPage: React.FC = () => {
         }
       />
 
-      <FormModalTemplate
-        title={
-          editReturnId != null
-            ? t('app.kuaizhizao.warehouseMaterialReturn.editModal')
-            : t('app.kuaizhizao.warehouseMaterialReturn.createModal')
-        }
-        open={createModalVisible}
-        onClose={() => {
-          setCreateModalVisible(false);
-          setEditReturnId(null);
-          resetMaterialReturnFormFieldValues();
-        }}
-        formRef={formRef}
-        onFinish={handleCreateSubmit}
-        loading={createSubmitting}
-        submitHidden
-        extraFooter={
-          <Button
-            loading={createSubmitting}
-            onClick={() => {
-              const inst = formRef.current;
-              if (!inst || typeof inst.submit !== 'function') {
-                messageApi.warning(t('components.layoutTemplates.formModal.formNotReady'));
-                return;
-              }
-              inst.submit();
-            }}
-          >
-            {t('common.save') + SUBMIT_SHORTCUT_HINT}
-          </Button>
-        }
-        extraFooterAfter={
-          editReturnId == null ? (
-            <Button type="primary" loading={createSubmitting} onClick={() => void handleCreateAndConfirm()}>
-              {t('app.kuaizhizao.warehouseMaterialReturn.action.saveAndConfirm')}
-            </Button>
-          ) : null
-        }
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <CodeField
-              pageCode="kuaizhizao-warehouse-material-return"
-              name="return_code"
-              label={t('app.kuaizhizao.warehouseMaterialReturn.field.returnCode')}
-              autoGenerateOnCreate={editReturnId == null}
-              showGenerateButton={false}
-              context={{}}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormItem
-              name="borrow_id"
-              label={t('app.kuaizhizao.warehouseMaterialReturn.field.borrow')}
-              rules={[{ required: true, message: t('app.kuaizhizao.warehouseMaterialReturn.field.selectBorrowRequired') }]}
-            >
-              <UniDropdown
-                placeholder={t('app.kuaizhizao.warehouseMaterialReturn.field.selectBorrowPlaceholder')}
-                showSearch
-                allowClear
-                disabled={editReturnId != null}
-                loading={borrowLoading}
-                style={{ width: '100%' }}
-                options={borrowList.map((b: any) => ({
-                  value: b.id,
-                  label: `${b.borrow_code ?? b.borrowCode ?? ''} - ${b.warehouse_name ?? b.warehouseName ?? ''}`.trim() || String(b.id),
-                }))}
-                onChange={(v) => onBorrowSelect(v as number)}
-              />
-            </ProFormItem>
-          </Col>
-        </Row>
-        {selectedBorrowDetail && (
-          <>
-            <div className="uni-table-detail" style={{ width: '100%' }}>
-              <UniTableDetailHeader title={t('app.kuaizhizao.warehouseMaterialReturn.field.returnDetails')} />
-              <div style={{ width: '100%', minWidth: 0, boxSizing: 'border-box' }}>
-                <style>{WAREHOUSE_DETAIL_TABLE_STYLES}</style>
-                <Table
-                  className="warehouse-detail-table"
-                  size="small"
-                  rowKey="id"
-                  pagination={false}
-                  columns={createFormItemColumns}
-                  dataSource={selectedBorrowDetail.items}
-                />
-              </div>
-            </div>
-          </>
-        )}
-        <Form.Item name="returner_id" hidden />
-        <Row gutter={16}>
-          <Col span={12}>
-            <UniUserSelect
-              name="returner_uuid"
-              label={t('app.kuaizhizao.warehouseMaterialReturn.field.returner')}
-              placeholder={t('app.kuaizhizao.warehouseMaterialReturn.field.selectReturner')}
-              onChange={(_value: any, user: any) => {
-                const picked = Array.isArray(user) ? user[0] : user;
-                formRef.current?.setFieldsValue({
-                  returner_id: picked?.id,
-                  returner_name: picked?.full_name || picked?.username || undefined,
-                });
-              }}
-            />
-            <Form.Item name="returner_name" hidden />
-          </Col>
-          <Col span={12} />
-        </Row>
-        <CustomFieldsFormSection
-          customFields={materialReturnFormCustomFields}
-          customFieldValues={materialReturnFormCustomFieldValues}
-          gridColumns={2}
-        />
-        <DocumentAttachmentsField category="material_return_attachments" />
-        <ProFormTextArea
-          name="notes"
-          label={t('common.remark')}
-          placeholder={t('app.kuaizhizao.warehouseMaterialReturn.field.optional')}
-          fieldProps={{ rows: 2 }}
-        />
-      </FormModalTemplate>
+
       {PrintModal}
     </>
   );

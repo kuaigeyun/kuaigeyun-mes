@@ -31,6 +31,7 @@ export function buildUniTableDetailDragIndexColumn(
     title: t('app.master-data.operationSequence.index'),
     key: '__uni_detail_drag_index',
     width: UNI_TABLE_DETAIL_DRAG_INDEX_COL_WIDTH,
+    uniTableUserResizable: false,
     fixed: 'left',
     onHeaderCell: () => ({ className: 'uni-detail-drag-index-header' }),
     onCell: () => ({ className: 'uni-detail-drag-index-cell' }),

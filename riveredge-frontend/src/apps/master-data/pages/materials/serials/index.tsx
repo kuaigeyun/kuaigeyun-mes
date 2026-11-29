@@ -6,7 +6,13 @@ import React, { useRef, useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActionType, ProColumns } from '@ant-design/pro-components';
 import { App, Popconfirm, Button } from 'antd';
-import { ProFormText, ProFormSelect, ProFormDatePicker } from '@ant-design/pro-components';
+import {
+  ProFormText,
+  ProFormTextArea,
+  ProFormSelect,
+  ProFormDatePicker,
+  ProFormRadio,
+} from '@ant-design/pro-components';
 import { UniTable } from '../../../../../components/uni-table';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { formatBusinessDateOnly } from '../../../../../utils/format';
@@ -218,6 +224,7 @@ const SerialsPage: React.FC = () => {
       title: t('common.status'),
       dataIndex: 'status',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       sorter: true,
       hideInSearch: true,
       valueEnum: serialStatusValueEnum,
@@ -259,7 +266,7 @@ const SerialsPage: React.FC = () => {
       hideInSearch: true,
       render: (_, r) => formatSerialDateCell(r.factoryDate),
     },
-    ...masterCrudCreatedUpdatedColumns<MaterialSerial>(t),
+    ...masterCrudCreatedUpdatedColumns<MaterialSerial>(t, { stackedAudit: false }),
     {
       title: t('common.actions'),
       key: 'action',
@@ -289,7 +296,7 @@ const SerialsPage: React.FC = () => {
       <UniTable<MaterialSerial>
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('masterData.serials')}
-        columnPersistenceId="apps.master-data.pages.materials.serials.list-v3"
+        columnPersistenceId="apps.master-data.pages.materials.serials.list-v5"
         headerTitle={t('app.master-data.menu.materials.serials')}
         actionRef={actionRef}
         rowKey="uuid"
@@ -317,7 +324,7 @@ const SerialsPage: React.FC = () => {
         skipFuzzyPinyinClientFilter
         pinnedTabsField={SERIAL_STATUS_PINNED_FIELD}
         showCreateButton
-        createButtonText={t('common.create')}
+        createButtonText={t('app.master-data.serials.createTitle')}
         onCreate={handleCreate}
         showDeleteButton
         onDelete={handleBatchDelete}
@@ -329,17 +336,14 @@ const SerialsPage: React.FC = () => {
       />
 
       <FormModalTemplate
-        title={
-          isEdit
-            ? `${t('common.edit')}${t('app.master-data.serials.serialNo')}`
-            : `${t('common.create')}${t('app.master-data.serials.serialNo')}`
-        }
+        title={isEdit ? t('app.master-data.serials.editTitle') : t('app.master-data.serials.createTitle')}
         open={modalVisible}
         onClose={() => setModalVisible(false)}
         onFinish={handleSubmit}
         isEdit={isEdit}
         width={MODAL_CONFIG.STANDARD_WIDTH}
         formRef={formRef}
+        grid
       >
         <ProFormSelect
           name="materialUuid"
@@ -355,6 +359,7 @@ const SerialsPage: React.FC = () => {
             }));
           }}
           colProps={{ span: 12 }}
+          fieldProps={{ style: { width: '100%' } }}
         />
         <ProFormText
           name="serialNo"
@@ -367,25 +372,28 @@ const SerialsPage: React.FC = () => {
           name="productionDate"
           label={t('app.master-data.serials.productionDate')}
           colProps={{ span: 12 }}
+          fieldProps={{ style: { width: '100%' } }}
         />
         <ProFormDatePicker
           name="factoryDate"
           label={t('app.master-data.serials.factoryDate')}
           colProps={{ span: 12 }}
+          fieldProps={{ style: { width: '100%' } }}
         />
         <ProFormText
           name="supplierSerialNo"
           label={t('app.master-data.serials.supplierSerialNo')}
           colProps={{ span: 12 }}
         />
-        <ProFormSelect
+        <ProFormTextArea name="remark" label={t('common.remark')} colProps={{ span: 24 }} fieldProps={{ rows: 3 }} />
+        <ProFormRadio.Group
           name="status"
           label={t('common.status')}
           options={serialStatusOptions}
           initialValue="in_stock"
-          colProps={{ span: 12 }}
+          colProps={{ span: 24 }}
+          fieldProps={{ optionType: 'button' }}
         />
-        <ProFormText name="remark" label={t('common.remark')} colProps={{ span: 24 }} />
       </FormModalTemplate>
     </ListPageTemplate>
   );

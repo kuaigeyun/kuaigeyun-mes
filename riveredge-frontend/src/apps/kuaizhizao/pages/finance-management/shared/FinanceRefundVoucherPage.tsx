@@ -783,6 +783,19 @@ const FinanceRefundVoucherPage: React.FC<Props> = ({ mode, columnPersistenceId }
     [NS, perms, t, mode],
   );
 
+  const refundToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...refundToolbarAuditMenus.submitItems,
+      { key: 'refund-batch-div-audit', label: '—', disabled: true, onClick: () => {} },
+      ...refundToolbarAuditMenus.auditItems,
+      ...(batchMenuItems.length > 0
+        ? [{ key: 'refund-batch-div-ops', label: '—', disabled: true, onClick: () => {} } as UniBatchMenuItem]
+        : []),
+      ...batchMenuItems,
+    ],
+    [batchMenuItems, refundToolbarAuditMenus.auditItems, refundToolbarAuditMenus.submitItems],
+  );
+
   const handleConfirm = (record: RefundVoucher) => {
     getAntdModal().confirm({
       title: t(`${NS}.confirmTitle`),
@@ -1170,7 +1183,8 @@ const FinanceRefundVoucherPage: React.FC<Props> = ({ mode, columnPersistenceId }
                   key="refund-batch-actions"
                   selectedRowKeys={selectedRowKeys}
                   buttonText={t('components.uniBatch.batchActions')}
-                  menuItems={batchMenuItems}
+                  menuItems={refundToolbarBatchMenuItems}
+                  appendAuditDetail={false}
                 />,
               ]
             : undefined

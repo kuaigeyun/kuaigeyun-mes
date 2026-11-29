@@ -66,7 +66,10 @@ import {
   DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
   DocumentFormPageHeaderActions,
   DocumentFormPageLayout,
+  DetailDrawerSection,
 } from '../../../../../components/layout-templates';
+import { DocumentDetailTableStyles } from '../../../components/document-detail-table/documentDetailTable';
+import { SALES_FORM_ROW_GUTTER, salesFormEqualColSpans } from '../../sales-management/shared/salesFormLayout';
 import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
@@ -190,6 +193,11 @@ const PAYMENT_APPLICATION_PINNED_TABS_FIELDS = ['approvalPhase', 'paymentSettlem
 const PAYMENT_APPLICATION_LIST_PATH = '/apps/kuaizhizao/purchase-management/payment-applications';
 const PAYMENT_APPLICATION_CREATE_PATH = `${PAYMENT_APPLICATION_LIST_PATH}/new`;
 const paymentApplicationEditPath = (id: number) => `${PAYMENT_APPLICATION_LIST_PATH}/${id}/edit`;
+
+const PAYMENT_APPLICATION_FORM_FIFTH_SPANS = salesFormEqualColSpans(5);
+const paymentApplicationFifthCol = (slotIndex: number) => ({
+  span: PAYMENT_APPLICATION_FORM_FIFTH_SPANS[slotIndex],
+});
 
 /** 详情明细列宽：来源类型最长「其他费用支出」，来源单号按采购单号整段展示 */
 const PAYMENT_APPLICATION_DETAIL_LINE_WIDTH = {
@@ -713,6 +721,15 @@ const PaymentApplicationsPage: React.FC = () => {
     selectedApplicationsForBatch,
     t,
   ]);
+
+  const paymentApplicationToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...paymentApplicationToolbarAuditMenus.submit,
+      { key: 'payment-application-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...paymentApplicationToolbarAuditMenus.audit,
+    ],
+    [paymentApplicationToolbarAuditMenus.audit, paymentApplicationToolbarAuditMenus.submit],
+  );
 
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState<PaymentApplication | null>(null);
@@ -1611,15 +1628,17 @@ const PaymentApplicationsPage: React.FC = () => {
                     messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
                   }
                 }}
+                scrollToFirstError
                 onValuesChange={handlePaymentFormValuesChange}
               >
         <PaymentApplicationLineItemsHeaderSync
           syncHeaderFromLines={syncHeaderRequestAmountFromLineItems}
         />
+        <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionBasic')}>
         <div className="document-form-untitled-groups">
           <div className="document-form-untitled-group">
-        <Row gutter={16} wrap={false}>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+          <Col {...paymentApplicationFifthCol(0)}>
             <ProFormSelect
               name="supplierId"
               label={t('app.kuaizhizao.paymentApplication.supplierName')}
@@ -1635,7 +1654,7 @@ const PaymentApplicationsPage: React.FC = () => {
               }}
             />
           </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <Col {...paymentApplicationFifthCol(1)}>
             <ProFormDatePicker
               name="applicationDate"
               label={t('app.kuaizhizao.paymentApplication.applicationDate')}
@@ -1643,21 +1662,21 @@ const PaymentApplicationsPage: React.FC = () => {
               fieldProps={{ style: { width: '100%' } }}
             />
           </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <Col {...paymentApplicationFifthCol(2)}>
             <ProFormDatePicker
               name="expectedPaymentDate"
               label={t('app.kuaizhizao.paymentApplication.expectedPaymentDate')}
               fieldProps={{ style: { width: '100%' } }}
             />
           </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <Col {...paymentApplicationFifthCol(3)}>
             <PurchaseDepartmentFormField
               required
               options={departmentOptions}
               loading={departmentOptionsLoading}
             />
           </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <Col {...paymentApplicationFifthCol(4)}>
             <ProFormSelect
               name="paymentMethod"
               label={t('app.kuaizhizao.paymentApplication.paymentMethod')}
@@ -1666,90 +1685,104 @@ const PaymentApplicationsPage: React.FC = () => {
             />
           </Col>
         </Row>
-        <Row gutter={16} wrap={false}>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
-            <ProFormSelect
-              name="invoiceStatus"
-              label={t('app.kuaizhizao.paymentApplication.invoiceStatus')}
-              rules={[{ required: true, message: t('common.required') }]}
-              options={invoiceStatusOptions}
-            />
-          </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
-            <ProFormDigit
-              name="headerRequestAmount"
-              label={t('app.kuaizhizao.paymentApplication.totalRequestAmount')}
-              min={0.01}
-              fieldProps={{ precision: 2, style: { width: '100%' }, readOnly: true }}
-            />
-          </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
-            <ProFormItem
-              name="applicationKind"
-              label={t('app.kuaizhizao.paymentApplication.applicationKind')}
-              initialValue="goods"
-              rules={[{ required: true }]}
-            >
-              <ThemedSegmented
-                className="form-field-segmented"
-                style={{ width: 'fit-content', maxWidth: '100%' }}
-                options={[
-                  {
-                    label: t('app.kuaizhizao.paymentApplication.applicationKind.goods'),
-                    value: 'goods',
-                  },
-                  {
-                    label: t('app.kuaizhizao.paymentApplication.applicationKind.prepayment'),
-                    value: 'prepayment',
-                  },
-                ]}
-                onChange={(next) => {
-                  const lineKind = lineKindFromApplicationKind(next);
-                  const items = normalizeFormListItems<Record<string, unknown>>(
-                    formRef.current?.getFieldValue('items'),
-                  );
-                  if (!itemsCompatibleWithApplicationKind(items, lineKind)) {
-                    formRef.current?.setFieldsValue({
-                      applicationKind: lineKind,
-                      items: [],
-                    });
-                    messageApi.info(t('app.kuaizhizao.paymentApplication.settlementTypeClearedLines'));
-                    return;
-                  }
-                  formRef.current?.setFieldsValue({
-                    applicationKind: lineKind,
-                    items: items.map((row) => ({ ...row, lineKind })),
-                  });
-                }}
-              />
-            </ProFormItem>
-          </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
-            <ProFormSwitch
-              name="requirePaymentVoucher"
-              label={t('app.kuaizhizao.paymentApplication.requirePaymentVoucher')}
-              tooltip={t('app.kuaizhizao.paymentApplication.requirePaymentVoucherHint')}
-            />
-          </Col>
-          <ProFormDependency name={['paymentMethod']}>
-            {({ paymentMethod: method }) =>
-              method === EMPLOYEE_ADVANCE_PAYMENT_METHOD ? (
-                <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <ProFormDependency name={['paymentMethod']}>
+          {({ paymentMethod: method }) => {
+            const hidePayee = hidesSupplierPayeeAccount(method);
+            const kindCol = hidePayee ? paymentApplicationFifthCol(2) : paymentApplicationFifthCol(3);
+            const voucherCol = hidePayee ? paymentApplicationFifthCol(3) : paymentApplicationFifthCol(4);
+            return (
+              <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+                <Col {...paymentApplicationFifthCol(0)}>
+                  <ProFormSelect
+                    name="invoiceStatus"
+                    label={t('app.kuaizhizao.paymentApplication.invoiceStatus')}
+                    rules={[{ required: true, message: t('common.required') }]}
+                    options={invoiceStatusOptions}
+                  />
+                </Col>
+                <Col {...paymentApplicationFifthCol(1)}>
+                  <ProFormDigit
+                    name="headerRequestAmount"
+                    label={t('app.kuaizhizao.paymentApplication.totalRequestAmount')}
+                    min={0.01}
+                    fieldProps={{ precision: 2, style: { width: '100%' }, readOnly: true }}
+                  />
+                </Col>
+                {!hidePayee ? (
+                  <Col {...paymentApplicationFifthCol(2)}>
+                    <PaymentApplicationSupplierPayeeSection />
+                  </Col>
+                ) : null}
+                <Col {...kindCol}>
+                  <ProFormItem
+                    name="applicationKind"
+                    label={t('app.kuaizhizao.paymentApplication.applicationKind')}
+                    initialValue="goods"
+                    rules={[{ required: true }]}
+                  >
+                    <ThemedSegmented
+                      className="form-field-segmented"
+                      style={{ width: 'fit-content', maxWidth: '100%' }}
+                      options={[
+                        {
+                          label: t('app.kuaizhizao.paymentApplication.applicationKind.goods'),
+                          value: 'goods',
+                        },
+                        {
+                          label: t('app.kuaizhizao.paymentApplication.applicationKind.prepayment'),
+                          value: 'prepayment',
+                        },
+                      ]}
+                      onChange={(next) => {
+                        const lineKind = lineKindFromApplicationKind(next);
+                        const items = normalizeFormListItems<Record<string, unknown>>(
+                          formRef.current?.getFieldValue('items'),
+                        );
+                        if (!itemsCompatibleWithApplicationKind(items, lineKind)) {
+                          formRef.current?.setFieldsValue({
+                            applicationKind: lineKind,
+                            items: [],
+                          });
+                          messageApi.info(t('app.kuaizhizao.paymentApplication.settlementTypeClearedLines'));
+                          return;
+                        }
+                        formRef.current?.setFieldsValue({
+                          applicationKind: lineKind,
+                          items: items.map((row) => ({ ...row, lineKind })),
+                        });
+                      }}
+                    />
+                  </ProFormItem>
+                </Col>
+                <Col {...voucherCol}>
+                  <ProFormSwitch
+                    name="requirePaymentVoucher"
+                    label={t('app.kuaizhizao.paymentApplication.requirePaymentVoucher')}
+                    tooltip={t('app.kuaizhizao.paymentApplication.requirePaymentVoucherHint')}
+                  />
+                </Col>
+              </Row>
+            );
+          }}
+        </ProFormDependency>
+        <ProFormDependency name={['paymentMethod']}>
+          {({ paymentMethod: method }) =>
+            method === EMPLOYEE_ADVANCE_PAYMENT_METHOD ? (
+              <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+                <Col {...paymentApplicationFifthCol(0)}>
                   <PaymentAdvancePayeeField
                     methodField="paymentMethod"
                     payeeIdField="advancePayeeId"
                     colProps={false}
                   />
                 </Col>
-              ) : (
-                <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-              )
-            }
-          </ProFormDependency>
-        </Row>
+              </Row>
+            ) : null
+          }
+        </ProFormDependency>
           </div>
           <div className="document-form-untitled-group">
-            <Row gutter={16}>
+            <Row gutter={SALES_FORM_ROW_GUTTER}>
               <Col span={24}>
                 <ProFormTextArea
                   name="paymentReason"
@@ -1760,7 +1793,11 @@ const PaymentApplicationsPage: React.FC = () => {
               </Col>
             </Row>
           </div>
-          <div className="document-form-untitled-group">
+        </div>
+        </DetailDrawerSection>
+
+        <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
+        <DocumentDetailTableStyles />
         <PaymentApplicationFormPayableMaterialPreviewsProvider>
         <UniTableDetail
           name="items"
@@ -1955,24 +1992,16 @@ const PaymentApplicationsPage: React.FC = () => {
           ]}
         />
         </PaymentApplicationFormPayableMaterialPreviewsProvider>
-          </div>
-        </div>
-        <PaymentApplicationSupplierPayeeSection />
-        <Row gutter={16}>
-          <Col span={24}>
-            <ProFormTextArea
-              name="notes"
-              label={t('app.kuaizhizao.paymentApplication.notes')}
-              fieldProps={{ rows: 2 }}
-            />
-          </Col>
-          <Col span={24}>
-            <DocumentAttachmentsField
-              category="payment_application_attachments"
-              label={t('app.kuaizhizao.paymentApplication.attachments')}
-            />
-          </Col>
-        </Row>
+        <ProFormTextArea
+          name="notes"
+          label={t('app.kuaizhizao.paymentApplication.notes')}
+          fieldProps={{ rows: 3 }}
+        />
+        </DetailDrawerSection>
+
+        <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionAttachments')} marginBottom={0}>
+          <DocumentAttachmentsField category="payment_application_attachments" label={false} />
+        </DetailDrawerSection>
               </ProForm>
             </div>
           </Spin>
@@ -2052,6 +2081,15 @@ const PaymentApplicationsPage: React.FC = () => {
             t('app.kuaizhizao.paymentApplication.confirmBatchDelete', { count })
           }
           toolBarActionsAfterDelete={[]}
+          toolBarActionsAfterBatch={[
+            <UniBatchMenuButton
+              key="payment-application-batch-actions"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={paymentApplicationToolbarBatchMenuItems}
+              buttonText={t('components.uniBatch.batchActions')}
+              appendAuditDetail={false}
+            />,
+          ]}
           rightToolBarActionsBeforeExport={[
             <UniCapabilityBatchButton
               key="payment-application-print"

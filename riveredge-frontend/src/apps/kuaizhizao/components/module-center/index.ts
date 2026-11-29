@@ -9,6 +9,8 @@ export { ModuleTodoList } from './ModuleTodoList';
 export { ModuleBroadcastList } from './ModuleBroadcastList';
 export type { ModuleBroadcastItem } from './ModuleBroadcastList';
 export { ModuleFeedList } from './ModuleFeedList';
+export { ModuleQueueList, mapModuleQueueRows } from './ModuleQueueList';
+export type { ModuleQueueRowMapper } from './ModuleQueueList';
 export type { ModuleFeedItem } from './ModuleFeedList';
 export { ModuleChartPanel, ModuleChartRow } from './ModuleChartPanel';
 export { ModuleChartMount } from './ModuleChartMount';

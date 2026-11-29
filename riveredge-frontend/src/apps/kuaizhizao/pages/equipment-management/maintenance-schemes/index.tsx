@@ -1,9 +1,11 @@
-import React, { useRef, useState, useMemo, useCallback } from 'react';
+import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormDependency,
   ProFormDigit,
   ProFormSelect,
@@ -11,10 +13,23 @@ import {
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Form, Input, Row, Col } from 'antd';
+import { App, Button, Col, Form, Input, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { UniTable } from '../../../../../components/uni-table';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  MAINTENANCE_SCHEME_LIST_PATH,
+  maintenanceSchemeCreatePath,
+  maintenanceSchemeEditPath,
+} from './maintenanceSchemePaths';
 import {
   FormListDetailTable,
   type FormListDetailTableHandle,
@@ -90,6 +105,18 @@ interface MaintenanceScheme {
 
 const MaintenanceSchemesPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/maintenance-schemes\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/maintenance-schemes/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveMaintenanceSchemeFormPage = useLeaveFormTab(MAINTENANCE_SCHEME_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
   const itemPerms = useResourcePermissions(ITEM_RESOURCE);
@@ -97,12 +124,10 @@ const MaintenanceSchemesPage: React.FC = () => {
   const formRef = useRef<any>(null);
   const linesTableRef = useRef<FormListDetailTableHandle>(null);
   const itemQuickCreateTargetRef = useRef<'bulk' | number | null>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [current, setCurrent] = useState<MaintenanceScheme | null>(null);
-  const [formInitialValues, setFormInitialValues] = useState<Record<string, unknown> | undefined>(
-    undefined,
-  );
   const [itemOptions, setItemOptions] = useState<ItemMeta[]>([]);
   const [itemQuickCreateOpen, setItemQuickCreateOpen] = useState(false);
   const [detailVisible, setDetailVisible] = useState(false);
@@ -172,23 +197,17 @@ const MaintenanceSchemesPage: React.FC = () => {
     );
   };
 
-  const handleCreate = () => {
-    setIsEdit(false);
-    setCurrent(null);
-    setCreateCodeSessionKey((k) => k + 1);
-    const defaultCycle = resolveMaintenanceTypeDefaultCycle('日常保养');
-    setFormInitialValues({
-      is_active: true,
-      maintenance_type: '日常保养',
-      cycle_type: '按时间',
-      cycle_value: defaultCycle?.cycle_value ?? 1,
-      cycle_unit: defaultCycle?.cycle_unit ?? '天',
-      lines: [{ sort_order: 0 }],
-    });
-    setModalVisible(true);
-    void loadItemOptions();
-  };
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(maintenanceSchemeCreatePath());
+  }, [navigate]);
+
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
 
   const applyCycleFromMaintenanceType = useCallback((maintenanceType: string) => {
     const cycleType = formRef.current?.getFieldValue('cycle_type');
@@ -221,26 +240,73 @@ const MaintenanceSchemesPage: React.FC = () => {
     });
   }, []);
 
-  const handleEdit = async (record: MaintenanceScheme) => {
-    if (!record.id) return;
-    try {
-      const loaded = await maintenanceSchemesApi.get(record.id);
-      setIsEdit(true);
-      setCurrent(loaded);
-      setFormInitialValues({
-        ...loaded,
-        lines: (loaded.lines ?? []).map((l: SchemeLine, i: number) => ({
-          item_id: l.item_id,
-          sort_order: l.sort_order ?? i,
-          remark: l.remark ?? '',
-        })),
-      });
-      setModalVisible(true);
-      void loadItemOptions();
-    } catch (error: unknown) {
-      messageApi.error(error instanceof Error ? error.message : t('common.loadFailed'));
+  const handleEdit = useCallback(
+    (record: MaintenanceScheme) => {
+      if (!record.id) return;
+      navigate(maintenanceSchemeEditPath(record.id));
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
     }
-  };
+    void loadItemOptions();
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setCurrent(null);
+      setCreateCodeSessionKey((k) => k + 1);
+      const defaultCycle = resolveMaintenanceTypeDefaultCycle('日常保养');
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({
+        is_active: true,
+        maintenance_type: '日常保养',
+        cycle_type: '按时间',
+        cycle_value: defaultCycle?.cycle_value ?? 1,
+        cycle_unit: defaultCycle?.cycle_unit ?? '天',
+        lines: [{ sort_order: 0 }],
+      });
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const loaded = await maintenanceSchemesApi.get(editRouteId);
+        setCurrent(loaded);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          ...loaded,
+          lines: (loaded.lines ?? []).map((l: SchemeLine, i: number) => ({
+            item_id: l.item_id,
+            sort_order: l.sort_order ?? i,
+            remark: l.remark ?? '',
+          })),
+        });
+      } catch (error: unknown) {
+        messageApi.error(error instanceof Error ? error.message : t('common.loadFailed'));
+        leaveMaintenanceSchemeFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveMaintenanceSchemeFormPage,
+    location.key,
+    messageApi,
+    t,
+  ]);
 
   const handleDetail = useCallback(async (record: MaintenanceScheme) => {
     if (!record.id) return;
@@ -272,37 +338,293 @@ const MaintenanceSchemesPage: React.FC = () => {
   };
 
   const handleSubmit = async (values: Record<string, unknown>) => {
-    const cycleType = String(values.cycle_type || '');
-    const timeBased = isTimeCycleType(cycleType);
-    const payload = {
-      ...values,
-      maintenance_type: timeBased ? values.maintenance_type : null,
-      cycle_unit: timeBased
-        ? values.cycle_unit
-        : cycleType === CYCLE_TYPE_COUNT
-          ? '次'
-          : cycleType === CYCLE_TYPE_RUNTIME
-            ? '小时'
-            : values.cycle_unit,
-      lines: ((values.lines as SchemeLine[]) ?? []).map((l, i) => ({
-        item_id: l.item_id,
-        sort_order: l.sort_order ?? i,
-        remark: l.remark != null ? String(l.remark) : undefined,
-      })),
-    };
-    if (isEdit && current?.id) {
-      await maintenanceSchemesApi.update(current.id, payload);
-      messageApi.success(t('common.updateSuccess'));
-    } else {
-      await maintenanceSchemesApi.create(payload);
-      messageApi.success(t('common.createSuccess'));
-    }
-    setModalVisible(false);
-    actionRef.current?.reload();
-    if (detailVisible && detail?.id === current?.id && current?.id) {
-      void handleDetail({ id: current.id });
+    setFormSubmitting(true);
+    try {
+      const cycleType = String(values.cycle_type || '');
+      const timeBased = isTimeCycleType(cycleType);
+      const payload = {
+        ...values,
+        maintenance_type: timeBased ? values.maintenance_type : null,
+        cycle_unit: timeBased
+          ? values.cycle_unit
+          : cycleType === CYCLE_TYPE_COUNT
+            ? '次'
+            : cycleType === CYCLE_TYPE_RUNTIME
+              ? '小时'
+              : values.cycle_unit,
+        lines: ((values.lines as SchemeLine[]) ?? []).map((l, i) => ({
+          item_id: l.item_id,
+          sort_order: l.sort_order ?? i,
+          remark: l.remark != null ? String(l.remark) : undefined,
+        })),
+      };
+      if (isEditPage && editRouteId) {
+        await maintenanceSchemesApi.update(editRouteId, payload);
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await maintenanceSchemesApi.create(payload);
+        messageApi.success(t('common.createSuccess'));
+      }
+      actionRef.current?.reload();
+      if (detailVisible && detail?.id === editRouteId && editRouteId) {
+        void handleDetail({ id: editRouteId });
+      }
+      leaveMaintenanceSchemeFormPage();
+    } finally {
+      setFormSubmitting(false);
     }
   };
+
+  const maintenanceSchemeFormPageTitle = isCreatePage
+    ? t(`${P}.createModal`)
+    : t(`${P}.editModal`);
+
+  const maintenanceSchemeFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveMaintenanceSchemeFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {maintenanceSchemeFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveMaintenanceSchemeFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderMaintenanceSchemeFormFields = () => (
+    <>
+      <Row gutter={16}>
+        <Col span={12}>
+          <CodeField
+            key={
+              isEditPage
+                ? `maintenance-scheme-code-edit-${current?.id ?? editRouteId ?? 'none'}`
+                : `maintenance-scheme-code-create-${createCodeSessionKey}`
+            }
+            pageCode="kuaizhizao-equipment-maintenance-scheme"
+            name="code"
+            label={t('common.code')}
+            required={false}
+            autoGenerateOnCreate={isCreatePage}
+            showGenerateButton={false}
+            documentId={isEditPage ? current?.id ?? editRouteId : undefined}
+            formRef={formRef}
+            generateSessionKey={createCodeSessionKey}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormText name="name" label={t('common.name')} rules={[{ required: true }]} />
+        </Col>
+      </Row>
+      <Row gutter={16}>
+        <Col span={12}>
+          <ProFormSelect
+            name="cycle_type"
+            label={t(`${P}.col.cycleType`)}
+            rules={[{ required: true, message: t(`${P}.form.cycleTypeRequired`) }]}
+            options={[
+              { label: t(`${P}.cycleType.byTime`), value: CYCLE_TYPE_TIME },
+              { label: t(`${P}.cycleType.byRuntime`), value: CYCLE_TYPE_RUNTIME },
+              { label: t(`${P}.cycleType.byCount`), value: CYCLE_TYPE_COUNT },
+            ]}
+            fieldProps={{
+              onChange: (value: string) => {
+                applySettingsFromCycleType(value);
+              },
+            }}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormDependency name={['cycle_type']}>
+            {({ cycle_type }) =>
+              isTimeCycleType(cycle_type) ? (
+                <ProFormSelect
+                  name="maintenance_type"
+                  label={t(`${P}.col.maintenanceType`)}
+                  rules={[
+                    { required: true, message: t(`${P}.form.maintenanceTypeRequired`) },
+                  ]}
+                  options={[
+                    { label: t(`${P}.maintenanceType.daily`), value: '日常保养' },
+                    { label: t(`${P}.maintenanceType.monthly`), value: '月度' },
+                    { label: t(`${P}.maintenanceType.quarterly`), value: '季度' },
+                    { label: t(`${P}.maintenanceType.semiAnnual`), value: '半年度' },
+                    { label: t(`${P}.maintenanceType.annual`), value: '年度' },
+                  ]}
+                  fieldProps={{
+                    onChange: (value: string) => {
+                      applyCycleFromMaintenanceType(value);
+                    },
+                  }}
+                />
+              ) : null
+            }
+          </ProFormDependency>
+        </Col>
+      </Row>
+      <ProFormDependency name={['cycle_type']}>
+        {({ cycle_type }) => {
+          const timeBased = isTimeCycleType(cycle_type);
+          const valueLabel =
+            cycle_type === CYCLE_TYPE_COUNT
+              ? t(`${P}.form.cycleValueCount`)
+              : cycle_type === CYCLE_TYPE_RUNTIME
+                ? t(`${P}.form.cycleValueRuntime`)
+                : t(`${P}.form.cycleValue`);
+          const unitOptions = timeBased
+            ? TIME_CYCLE_UNITS.map((unit) => ({
+                label: t(
+                  `${P}.cycleUnit.${
+                    unit === '天'
+                      ? 'day'
+                      : unit === '周'
+                        ? 'week'
+                        : unit === '月'
+                          ? 'month'
+                          : 'year'
+                  }`,
+                ),
+                value: unit,
+              }))
+            : cycle_type === CYCLE_TYPE_COUNT
+              ? [{ label: t(`${P}.cycleUnit.count`), value: '次' }]
+              : [{ label: t(`${P}.cycleUnit.hour`), value: '小时' }];
+          return (
+            <Row gutter={16}>
+              <Col span={12}>
+                <ProFormDigit
+                  name="cycle_value"
+                  label={valueLabel}
+                  min={1}
+                  rules={[{ required: true, message: t(`${P}.form.cycleValueRequired`) }]}
+                />
+              </Col>
+              <Col span={12}>
+                <ProFormSelect
+                  name="cycle_unit"
+                  label={t(`${P}.form.cycleUnit`)}
+                  rules={[{ required: true, message: t(`${P}.form.cycleUnitRequired`) }]}
+                  options={unitOptions}
+                  fieldProps={{ allowClear: timeBased }}
+                />
+              </Col>
+            </Row>
+          );
+        }}
+      </ProFormDependency>
+      <FormListDetailTable
+        ref={linesTableRef}
+        name="lines"
+        label={t(`${P}.form.lines`)}
+        addButtonText={t(`${P}.form.addLine`)}
+        defaultRow={{ sort_order: 0 }}
+        bulkAdd={{
+          title: t('common.bulkAddPickTitle', { item: t(`${P}.form.item`) }),
+          options: itemOptions,
+          valueField: 'item_id',
+          quickCreate: itemQuickCreateConfig,
+        }}
+        columns={[
+          {
+            title: t(`${P}.form.item`),
+            key: 'item_id',
+            width: 200,
+            render: (field) => (
+              <Form.Item
+                name={[field.name, 'item_id']}
+                rules={[{ required: true, message: t('common.required') }]}
+                noStyle
+              >
+                <UniDropdown
+                  options={itemOptions}
+                  showSearch
+                  optionFilterProp="label"
+                  style={{ width: '100%' }}
+                  placeholder={t('common.select')}
+                  onChange={(val) => {
+                    const itemId = Number(val);
+                    const currentRemark = formRef.current?.getFieldValue([
+                      'lines',
+                      field.name,
+                      'remark',
+                    ]);
+                    if (
+                      Number.isFinite(itemId) &&
+                      (currentRemark == null || String(currentRemark).trim() === '')
+                    ) {
+                      const fromItem = itemRemarkById.get(itemId);
+                      if (fromItem) {
+                        formRef.current?.setFieldValue(
+                          ['lines', field.name, 'remark'],
+                          fromItem,
+                        );
+                      }
+                    }
+                  }}
+                  quickCreate={
+                    itemPerms.canCreate
+                      ? {
+                          label: t(`${ITEM_P}.quickCreate`),
+                          onClick: () => openItemQuickCreate(field.name),
+                        }
+                      : undefined
+                  }
+                />
+              </Form.Item>
+            ),
+          },
+          {
+            title: t('common.remark'),
+            key: 'remark',
+            width: 280,
+            render: (field) => (
+              <Form.Item name={[field.name, 'remark']} noStyle>
+                <Input
+                  allowClear
+                  placeholder={t('common.enterField', { field: t('common.remark') })}
+                />
+              </Form.Item>
+            ),
+          },
+          {
+            title: t(`${P}.form.sortOrder`),
+            key: 'sort_order',
+            width: 88,
+            align: 'right',
+            render: (field) => (
+              <ProFormDigit
+                name={[field.name, 'sort_order']}
+                min={0}
+                formItemProps={{ noStyle: true }}
+                fieldProps={{ style: { width: '100%' } }}
+              />
+            ),
+          },
+        ]}
+      />
+      <Row gutter={16} style={{ marginTop: 16 }}>
+        <Col span={24}>
+          <ProFormTextArea name="description" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+        </Col>
+        <Col span={24}>
+          <ProFormSwitch name="is_active" label={t('common.enabled')} />
+        </Col>
+      </Row>
+    </>
+  );
 
   const activeStatusValueEnum = useMemo(() => buildActiveStatusValueEnum(t), [t]);
 
@@ -479,8 +801,46 @@ const MaintenanceSchemesPage: React.FC = () => {
           }),
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, perms, activeStatusValueEnum, handleDetail],
+    [t, perms, activeStatusValueEnum, handleDetail, handleEdit],
   );
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout header={maintenanceSchemeFormPageHeader}>
+          <Spin spinning={formPageLoading || formSubmitting}>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={formRef}
+                grid={false}
+                layout="vertical"
+                submitter={false}
+                onFinish={handleSubmit}
+                onFinishFailed={({ errorFields }) => {
+                  const first = errorFields?.[0];
+                  const errText = first?.errors?.filter(Boolean)[0];
+                  messageApi.error(
+                    errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                  );
+                }}
+                scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+              >
+                {renderMaintenanceSchemeFormFields()}
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+        <EquipmentMaintenanceItemQuickCreateModal
+          open={itemQuickCreateOpen}
+          onClose={() => {
+            setItemQuickCreateOpen(false);
+            itemQuickCreateTargetRef.current = null;
+          }}
+          onCreated={handleItemQuickCreated}
+        />
+      </>
+    );
+  }
 
   return (
     <>
@@ -544,248 +904,6 @@ const MaintenanceSchemesPage: React.FC = () => {
           closeDetail();
           void handleEdit(detail);
         })}
-      />
-
-      <FormModalTemplate
-        title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setFormInitialValues(undefined);
-        }}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        initialValues={formInitialValues}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        formRef={formRef}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <CodeField
-              key={
-                isEdit
-                  ? `maintenance-scheme-code-edit-${current?.id ?? 'none'}`
-                  : `maintenance-scheme-code-create-${createCodeSessionKey}`
-              }
-              pageCode="kuaizhizao-equipment-maintenance-scheme"
-              name="code"
-              label={t('common.code')}
-              required={false}
-              autoGenerateOnCreate={!isEdit}
-              showGenerateButton={false}
-              documentId={isEdit ? current?.id : undefined}
-              formRef={formRef}
-              generateSessionKey={createCodeSessionKey}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="name" label={t('common.name')} rules={[{ required: true }]} />
-          </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col span={12}>
-            <ProFormSelect
-              name="cycle_type"
-              label={t(`${P}.col.cycleType`)}
-              rules={[{ required: true, message: t(`${P}.form.cycleTypeRequired`) }]}
-              options={[
-                { label: t(`${P}.cycleType.byTime`), value: CYCLE_TYPE_TIME },
-                { label: t(`${P}.cycleType.byRuntime`), value: CYCLE_TYPE_RUNTIME },
-                { label: t(`${P}.cycleType.byCount`), value: CYCLE_TYPE_COUNT },
-              ]}
-              fieldProps={{
-                onChange: (value: string) => {
-                  applySettingsFromCycleType(value);
-                },
-              }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDependency name={['cycle_type']}>
-              {({ cycle_type }) =>
-                isTimeCycleType(cycle_type) ? (
-                  <ProFormSelect
-                    name="maintenance_type"
-                    label={t(`${P}.col.maintenanceType`)}
-                    rules={[
-                      { required: true, message: t(`${P}.form.maintenanceTypeRequired`) },
-                    ]}
-                    options={[
-                      { label: t(`${P}.maintenanceType.daily`), value: '日常保养' },
-                      { label: t(`${P}.maintenanceType.monthly`), value: '月度' },
-                      { label: t(`${P}.maintenanceType.quarterly`), value: '季度' },
-                      { label: t(`${P}.maintenanceType.semiAnnual`), value: '半年度' },
-                      { label: t(`${P}.maintenanceType.annual`), value: '年度' },
-                    ]}
-                    fieldProps={{
-                      onChange: (value: string) => {
-                        applyCycleFromMaintenanceType(value);
-                      },
-                    }}
-                  />
-                ) : null
-              }
-            </ProFormDependency>
-          </Col>
-        </Row>
-        <ProFormDependency name={['cycle_type']}>
-          {({ cycle_type }) => {
-            const timeBased = isTimeCycleType(cycle_type);
-            const valueLabel =
-              cycle_type === CYCLE_TYPE_COUNT
-                ? t(`${P}.form.cycleValueCount`)
-                : cycle_type === CYCLE_TYPE_RUNTIME
-                  ? t(`${P}.form.cycleValueRuntime`)
-                  : t(`${P}.form.cycleValue`);
-            const unitOptions = timeBased
-              ? TIME_CYCLE_UNITS.map((unit) => ({
-                  label: t(
-                    `${P}.cycleUnit.${
-                      unit === '天'
-                        ? 'day'
-                        : unit === '周'
-                          ? 'week'
-                          : unit === '月'
-                            ? 'month'
-                            : 'year'
-                    }`,
-                  ),
-                  value: unit,
-                }))
-              : cycle_type === CYCLE_TYPE_COUNT
-                ? [{ label: t(`${P}.cycleUnit.count`), value: '次' }]
-                : [{ label: t(`${P}.cycleUnit.hour`), value: '小时' }];
-            return (
-              <Row gutter={16}>
-                <Col span={12}>
-                  <ProFormDigit
-                    name="cycle_value"
-                    label={valueLabel}
-                    min={1}
-                    rules={[{ required: true, message: t(`${P}.form.cycleValueRequired`) }]}
-                  />
-                </Col>
-                <Col span={12}>
-                  <ProFormSelect
-                    name="cycle_unit"
-                    label={t(`${P}.form.cycleUnit`)}
-                    rules={[{ required: true, message: t(`${P}.form.cycleUnitRequired`) }]}
-                    options={unitOptions}
-                    fieldProps={{ allowClear: timeBased }}
-                  />
-                </Col>
-              </Row>
-            );
-          }}
-        </ProFormDependency>
-        <FormListDetailTable
-          ref={linesTableRef}
-          name="lines"
-          label={t(`${P}.form.lines`)}
-          addButtonText={t(`${P}.form.addLine`)}
-          defaultRow={{ sort_order: 0 }}
-          bulkAdd={{
-            title: t('common.bulkAddPickTitle', { item: t(`${P}.form.item`) }),
-            options: itemOptions,
-            valueField: 'item_id',
-            quickCreate: itemQuickCreateConfig,
-          }}
-          columns={[
-            {
-              title: t(`${P}.form.item`),
-              key: 'item_id',
-              width: 200,
-              render: (field) => (
-                <Form.Item
-                  name={[field.name, 'item_id']}
-                  rules={[{ required: true, message: t('common.required') }]}
-                  noStyle
-                >
-                  <UniDropdown
-                    options={itemOptions}
-                    showSearch
-                    optionFilterProp="label"
-                    style={{ width: '100%' }}
-                    placeholder={t('common.select')}
-                    onChange={(val) => {
-                      const itemId = Number(val);
-                      const currentRemark = formRef.current?.getFieldValue([
-                        'lines',
-                        field.name,
-                        'remark',
-                      ]);
-                      if (
-                        Number.isFinite(itemId) &&
-                        (currentRemark == null || String(currentRemark).trim() === '')
-                      ) {
-                        const fromItem = itemRemarkById.get(itemId);
-                        if (fromItem) {
-                          formRef.current?.setFieldValue(
-                            ['lines', field.name, 'remark'],
-                            fromItem,
-                          );
-                        }
-                      }
-                    }}
-                    quickCreate={
-                      itemPerms.canCreate
-                        ? {
-                            label: t(`${ITEM_P}.quickCreate`),
-                            onClick: () => openItemQuickCreate(field.name),
-                          }
-                        : undefined
-                    }
-                  />
-                </Form.Item>
-              ),
-            },
-            {
-              title: t('common.remark'),
-              key: 'remark',
-              width: 280,
-              render: (field) => (
-                <Form.Item name={[field.name, 'remark']} noStyle>
-                  <Input
-                    allowClear
-                    placeholder={t('common.enterField', { field: t('common.remark') })}
-                  />
-                </Form.Item>
-              ),
-            },
-            {
-              title: t(`${P}.form.sortOrder`),
-              key: 'sort_order',
-              width: 88,
-              align: 'right',
-              render: (field) => (
-                <ProFormDigit
-                  name={[field.name, 'sort_order']}
-                  min={0}
-                  formItemProps={{ noStyle: true }}
-                  fieldProps={{ style: { width: '100%' } }}
-                />
-              ),
-            },
-          ]}
-        />
-        <Row gutter={16} style={{ marginTop: 16 }}>
-          <Col span={24}>
-            <ProFormTextArea name="description" label={t('common.remark')} fieldProps={{ rows: 2 }} />
-          </Col>
-          <Col span={24}>
-            <ProFormSwitch name="is_active" label={t('common.enabled')} />
-          </Col>
-        </Row>
-      </FormModalTemplate>
-
-      <EquipmentMaintenanceItemQuickCreateModal
-        open={itemQuickCreateOpen}
-        onClose={() => {
-          setItemQuickCreateOpen(false);
-          itemQuickCreateTargetRef.current = null;
-        }}
-        onCreated={handleItemQuickCreated}
       />
     </>
   );

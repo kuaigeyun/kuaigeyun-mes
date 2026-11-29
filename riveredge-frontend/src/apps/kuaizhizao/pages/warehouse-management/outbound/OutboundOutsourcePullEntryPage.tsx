@@ -41,7 +41,7 @@ import {
   useOutboundOperatorSelect,
 } from './outboundEntryShared';
 import { getOutboundIssueTypeLabel } from './outboundHubTypes';
-import { OUTBOUND_LIST_PATH, outboundOutsourceEntryPath } from './outboundPaths';
+import { outboundOutsourceEntryPath, resolveOutboundListPath } from './outboundPaths';
 import { resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import {
   draftDayjs,
@@ -99,7 +99,9 @@ const OutboundOutsourcePullEntryPage: React.FC = () => {
     'kuaizhizao:outbound-outsource-pull',
   );
 
-  const pagePath = Number.isFinite(woId) && woId > 0 ? outboundOutsourceEntryPath(woId) : OUTBOUND_LIST_PATH;
+  const listPath = useMemo(() => resolveOutboundListPath(location.pathname), [location.pathname]);
+  const pagePath =
+    Number.isFinite(woId) && woId > 0 ? outboundOutsourceEntryPath(woId, listPath) : listPath;
   const woCode = String(workOrder?.code ?? '');
   const pageTitle = woCode
     ? `${pullFromOutsourceWorkOrderAction.label} — ${woCode}`
@@ -128,10 +130,10 @@ const OutboundOutsourcePullEntryPage: React.FC = () => {
     clearDraft();
     navigateLeavingPullEntry(
       navigate,
-      OUTBOUND_LIST_PATH,
+      listPath,
       pullEntryTabKey(location.pathname, location.search),
     );
-  }, [clearDraft, navigate, location.pathname, location.search]);
+  }, [clearDraft, listPath, navigate, location.pathname, location.search]);
 
   useEffect(() => {
     bindSnapshot(() => ({

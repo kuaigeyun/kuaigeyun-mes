@@ -223,8 +223,6 @@ const PurchaseInvoiceList: React.FC = () => {
   const pullFromPurchaseOrderOpenRef = useRef<(() => void) | null>(null);
   const pullFromPurchaseReceiptCloseRef = useRef<(() => void) | null>(null);
   const pullFromPurchaseReceiptOpenRef = useRef<(() => void) | null>(null);
-  const pullFromPayableCloseRef = useRef<(() => void) | null>(null);
-  const pullFromPayableOpenRef = useRef<(() => void) | null>(null);
   const pullFromPartnerStatementCloseRef = useRef<(() => void) | null>(null);
   const pullFromPartnerStatementOpenRef = useRef<(() => void) | null>(null);
   const pullPartnerStatementIdsRef = useRef<number[]>([]);
@@ -466,6 +464,15 @@ const PurchaseInvoiceList: React.FC = () => {
     selectedRecordsForBatch,
     t,
   ]);
+
+  const purchaseInvoiceToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...purchaseInvoiceToolbarAuditMenus.submitItems,
+      { key: 'purchase-detail-invoice-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...purchaseInvoiceToolbarAuditMenus.auditItems,
+    ],
+    [purchaseInvoiceToolbarAuditMenus.auditItems, purchaseInvoiceToolbarAuditMenus.submitItems],
+  );
 
   const executeDelete = async (record: PurchaseInvoice) => {
     try {
@@ -862,53 +869,6 @@ const PurchaseInvoiceList: React.FC = () => {
       t,
     ],
   );
-
-  const pullFromPayableQuery = useUniPullQuery<PurchaseInvoicePullCandidate>({
-    rowKey: 'id',
-    selectionType: 'checkbox',
-    scopeOptions: pullQueryScopeOptions,
-    defaultScope: 'pullable',
-    isRowDisabled: (record) => !isPullPurchaseInvoiceSelectable(record),
-    loadData: async (params) => {
-      try {
-        return await loadFinancePullCandidatePage(
-          params,
-          params.scope,
-          isPullPurchaseInvoiceSelectable,
-          (api) => purchaseInvoiceService.listPayablePullCandidates(api),
-        );
-      } catch (e: any) {
-        messageApi.error(
-          e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${P}.loadSourceFailed`),
-        );
-        return { data: [], total: 0 };
-      }
-    },
-    onConfirm: async (keys, rows) => {
-      const selectedIds = resolvePullConfirmNumericIds(keys, rows, 'id');
-      if (!selectedIds.length) {
-        messageApi.warning(t(`${P}.selectSource`, { label: pullFromPayableAction.sourceLabel }));
-        return;
-      }
-      const selectedIdSet = new Set(selectedIds);
-      const partnerKeys = new Set(
-        rows
-          .filter((x) => selectedIdSet.has(Number(x.id)))
-          .map((x) => resolvePullQueryPartnerKey(x))
-          .filter(Boolean),
-      );
-      if (partnerKeys.size > 1) {
-        messageApi.warning(t('app.kuaicaiwu.mergeFinance.sameSupplierRequired'));
-        return;
-      }
-      await openPullPreview('payable', selectedIds, {
-        closeSourceModal: () => pullFromPayableCloseRef.current?.(),
-        reopenSourceModal: () => pullFromPayableOpenRef.current?.(),
-      });
-    },
-  });
-  pullFromPayableCloseRef.current = pullFromPayableQuery.closeModal;
-  pullFromPayableOpenRef.current = pullFromPayableQuery.openModal;
 
   const pullFromPartnerStatementQuery = useUniPullQuery<PurchaseInvoicePullCandidate>({
     rowKey: 'id',
@@ -1660,61 +1620,6 @@ const PurchaseInvoiceList: React.FC = () => {
     [t],
   );
 
-  const pullPayableColumns = useMemo(
-    () => [
-      {
-        title: t('components.uniPullQuery.documentDateColumn'),
-        dataIndex: 'source_date',
-        width: 120,
-        render: (v: unknown) => (v ? formatDateTime(String(v), 'YYYY-MM-DD') : '-'),
-      },
-      {
-        title: t(`${P}.pull.col.payableCode`),
-        dataIndex: 'payable_code',
-        width: 168,
-        ellipsis: true,
-        render: (_: unknown, row: PurchaseInvoicePullCandidate) =>
-          row.payable_code || row.doc_code || row.code,
-      },
-      {
-        title: t('app.kuaicaiwu.payable.col.supplierName'),
-        dataIndex: 'supplier_name',
-        width: 160,
-        ellipsis: true,
-      },
-      {
-        title: t(`${P}.pull.col.detailLineCount`),
-        dataIndex: 'detail_line_count',
-        width: 88,
-        align: 'center' as const,
-        render: (v: unknown) => (v != null && Number(v) >= 0 ? Number(v) : '-'),
-      },
-      {
-        title: t(`${P}.pull.col.invoicedLineCount`),
-        dataIndex: 'invoiced_line_count',
-        width: 88,
-        align: 'center' as const,
-        render: (v: unknown) => (v != null && Number(v) >= 0 ? Number(v) : '-'),
-      },
-      {
-        title: t(`${P}.pull.col.invoiceableAmount`),
-        dataIndex: 'invoiceable_amount',
-        width: 120,
-        align: 'right' as const,
-        render: (_: unknown, row: PurchaseInvoicePullCandidate) =>
-          formatCurrencyAmount(row.invoiceable_amount ?? row.amount ?? 0),
-      },
-      {
-        title: t(`${P}.pull.col.invoicedAmount`),
-        dataIndex: 'invoiced_amount',
-        width: 120,
-        align: 'right' as const,
-        render: (v: unknown) => formatCurrencyAmount(v || 0),
-      },
-    ],
-    [t],
-  );
-
   const pullStatementColumns = useMemo(
     () => [
       {
@@ -1919,18 +1824,12 @@ const PurchaseInvoiceList: React.FC = () => {
 
   useEffect(() => {
     const state = (location.state ?? null) as {
-      pullPayableId?: number;
       openPurchaseInvoicePullFromPartnerStatement?: boolean;
     } | null;
     if (state?.openPurchaseInvoicePullFromPartnerStatement) {
       pullFromPartnerStatementQuery.openModal();
       navigate(location.pathname, { replace: true, state: null });
-      return;
     }
-    const pullPayableId = state?.pullPayableId;
-    if (!pullPayableId) return;
-    void openPullPreview('payable', pullPayableId);
-    navigate(location.pathname, { replace: true, state: null });
   }, [location.state, location.pathname, navigate, pullFromPartnerStatementQuery]);
 
   useEffect(() => {
@@ -2285,6 +2184,15 @@ const PurchaseInvoiceList: React.FC = () => {
             menuItems={purchaseInvoiceToolbarAuditMenus.auditItems}
           />,
         ]}
+        toolBarActionsAfterBatch={[
+          <UniBatchMenuButton
+            key="purchase-detail-invoice-batch-actions"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={purchaseInvoiceToolbarBatchMenuItems}
+            buttonText={t('components.uniBatch.batchActions')}
+            appendAuditDetail={false}
+          />,
+        ]}
         toolBarRender={() => [
           <UniPullCreateToolbar
             compactKey="create-purchase-detail-invoice-with-pull"
@@ -2301,11 +2209,6 @@ const PurchaseInvoiceList: React.FC = () => {
                 key: 'pull-from-statement',
                 actionKey: 'purchase_invoice.pull_from_partner_statement',
                 onClick: pullFromPartnerStatementQuery.openModal,
-              },
-              {
-                key: 'pull-from-payable',
-                actionKey: 'purchase_invoice.pull_from_payable',
-                onClick: pullFromPayableQuery.openModal,
               },
             ])}
           />,
@@ -2379,40 +2282,6 @@ const PurchaseInvoiceList: React.FC = () => {
         onScopeChange={pullFromPurchaseReceiptQuery.handleScopeChange}
         pullQuery={pullFromPurchaseReceiptQuery.pullQuery}
         okText={pullFromPurchaseReceiptAction.targetLabel}
-      />
-
-      <UniPullQueryModal<PurchaseInvoicePullCandidate>
-        open={pullFromPayableQuery.open}
-        title={pullFromPayableAction.label}
-        onCancel={pullFromPayableQuery.closeModal}
-        onOk={() => {
-          void pullFromPayableQuery.handleConfirm();
-        }}
-        rowKey="id"
-        columns={pullPayableColumns}
-        dataSource={pullFromPayableQuery.dataSource}
-        loading={pullFromPayableQuery.loading}
-        confirmLoading={pullFromPayableQuery.confirmLoading}
-        selectionType={pullFromPayableQuery.selectionType}
-        selectedRowKeys={pullFromPayableQuery.selectedRowKeys}
-        selectedRows={pullFromPayableQuery.selectedRows}
-        onSelectedRowKeysChange={pullFromPayableQuery.handleSelectedRowKeysChange}
-        isRowDisabled={pullFromPayableQuery.isRowDisabled}
-        searchDraft={pullFromPayableQuery.searchDraft}
-        onSearchDraftChange={pullFromPayableQuery.setSearchDraft}
-        onSearchApply={pullFromPayableQuery.handleSearchApply}
-        onSearchClear={pullFromPayableQuery.handleSearchClear}
-        appliedKeyword={pullFromPayableQuery.appliedKeyword}
-        searchPlaceholder={t(`${P}.pull.searchPlaceholder`)}
-        page={pullFromPayableQuery.page}
-        pageSize={pullFromPayableQuery.pageSize}
-        total={pullFromPayableQuery.total}
-        onPageChange={pullFromPayableQuery.handlePageChange}
-        scopeOptions={pullFromPayableQuery.scopeOptions}
-        scope={pullFromPayableQuery.scope}
-        onScopeChange={pullFromPayableQuery.handleScopeChange}
-        pullQuery={pullFromPayableQuery.pullQuery}
-        okText={pullFromPayableAction.targetLabel}
       />
 
       <UniPullQueryModal<PurchaseInvoicePullCandidate>

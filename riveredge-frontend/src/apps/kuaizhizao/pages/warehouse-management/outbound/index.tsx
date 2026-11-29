@@ -97,11 +97,12 @@ import type { EnsureOqcForSalesDeliveryResult } from '../../../services/warehous
 import { buildOutboundHubDetailLineColumns } from '../shared/warehouseLineDetailColumns';
 import { useWarehouseTrackingFlags } from '../shared/warehouseTrackingFlags';
 import {
+  productionPickingCreatePath,
+  productionPickingEditPath,
   resolveOutboundListPath,
   salesDeliveryCreatePath,
   salesDeliveryEditPath,
 } from './outboundPaths';
-import ProductionPickingCreateModal from './ProductionPickingCreateModal';
 import { formatBusinessDateOnly, formatQuantity, todaySiteDateString } from '../../../../../utils/format';
 import {
   enrichOutboundHubOrdersForExport,
@@ -336,7 +337,6 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   const [outboundTrackingRefreshKey, setOutboundTrackingRefreshKey] = useState(0);
   const detailRetryRecordRef = useRef<OutboundOrder | null>(null);
   const [editModalRecord, setEditModalRecord] = useState<OutboundOrder | null>(null);
-  const [productionPickingEditId, setProductionPickingEditId] = useState<number | null>(null);
   const outboundFormListPath = useMemo(
     () => resolveOutboundListPath(location.pathname),
     [location.pathname],
@@ -418,7 +418,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       record.id != null &&
       Number(record.id) > 0
     ) {
-      setProductionPickingEditId(Number(record.id));
+      navigate(productionPickingEditPath(Number(record.id), outboundFormListPath));
       return;
     }
     setEditModalRecord(record);
@@ -732,15 +732,14 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       ),
     [hubScopedOutboundTypes, requireShipmentNoticeBeforeDelivery, t],
   );
-  const [productionPickingCreateOpen, setProductionPickingCreateOpen] = useState(false);
   const enableSalesDeliveryBlankCreate =
     fixedOutboundType === 'sales_delivery' && outboundPerms.canCreate;
   const enableProductionPickingBlankCreate =
     fixedOutboundType === 'production_picking' && outboundPerms.canCreate;
-  /** 采购退货出库页：对齐销售退货入库，提供新建/取单入口（落到采购退货单页完整表单） */
-  const enablePurchaseReturnCreate =
-    fixedOutboundType === 'purchase_return' && purchaseReturnPerms.canCreate === true;
+  /** 采购退货出库：仅取单开单（单据维护在采购退货单页，与销售退货入库 Hub 分工一致） */
   const purchaseReturnsListPath = '/apps/kuaizhizao/purchase-management/purchase-returns';
+  const enablePurchaseReturnOutboundPull =
+    fixedOutboundType === 'purchase_return' && purchaseReturnPerms.canCreate === true;
 
   const handleCreate = useCallback(() => {
     if (enableSalesDeliveryBlankCreate) {
@@ -748,25 +747,19 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       return;
     }
     if (enableProductionPickingBlankCreate) {
-      setProductionPickingCreateOpen(true);
-      return;
-    }
-    if (enablePurchaseReturnCreate) {
-      navigate(`${purchaseReturnsListPath}?openCreate=1`);
+      navigate(productionPickingCreatePath(outboundFormListPath));
       return;
     }
     quickPullRef.current?.open(defaultOutboundQuickPullKey);
   }, [
     defaultOutboundQuickPullKey,
     enableProductionPickingBlankCreate,
-    enablePurchaseReturnCreate,
     enableSalesDeliveryBlankCreate,
     navigate,
     outboundFormListPath,
-    purchaseReturnsListPath,
   ]);
 
-  useNewShortcut(handleCreate);
+  useNewShortcut(fixedOutboundType === 'purchase_return' ? undefined : handleCreate);
 
   const salesDeliveryCreateButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t('app.kuaizhizao.warehouseOutbound.createSalesDelivery')),
@@ -776,13 +769,9 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     () => withSingleNewShortcutHint(t('app.kuaizhizao.warehouseOutbound.createProductionPicking')),
     [t],
   );
-  const purchaseReturnCreateButtonLabel = useMemo(
-    () => withSingleNewShortcutHint(t('app.kuaizhizao.purchaseReturn.create')),
-    [t],
-  );
   const purchaseReturnPullMenuItems = useMemo(
     () =>
-      enablePurchaseReturnCreate
+      enablePurchaseReturnOutboundPull
         ? buildKuaizhizaoPullCreateMenuItems(t, [
             {
               key: 'pull-from-purchase-receipt',
@@ -796,7 +785,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
             },
           ])
         : [],
-    [enablePurchaseReturnCreate, navigate, purchaseReturnsListPath, t],
+    [enablePurchaseReturnOutboundPull, navigate, purchaseReturnsListPath, t],
   );
   const pullLoadLabel = useMemo(
     () => withSingleNewShortcutHint(t('components.uniPull.loadFromDocument')),
@@ -1466,6 +1455,31 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     t,
   ]);
 
+  const outboundToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
+    const menus =
+      fixedOutboundType === 'sales_delivery'
+        ? salesDeliveryToolbarAuditMenus
+        : fixedOutboundType === 'purchase_return'
+          ? purchaseReturnToolbarAuditMenus
+          : fixedOutboundType === 'production_picking'
+            ? productionPickingToolbarAuditMenus
+            : { submitItems: [] as UniBatchMenuItem[], auditItems: [] as UniBatchMenuItem[] };
+    if (menus.submitItems.length === 0 && menus.auditItems.length === 0) return [];
+    return [
+      ...menus.submitItems,
+      { key: 'outbound-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...menus.auditItems,
+    ];
+  }, [
+    fixedOutboundType,
+    productionPickingToolbarAuditMenus.auditItems,
+    productionPickingToolbarAuditMenus.submitItems,
+    purchaseReturnToolbarAuditMenus.auditItems,
+    purchaseReturnToolbarAuditMenus.submitItems,
+    salesDeliveryToolbarAuditMenus.auditItems,
+    salesDeliveryToolbarAuditMenus.submitItems,
+  ]);
+
   /** 出入库统一：操作列只留详情、编辑（及装箱绑定）；确认/撤回进功能区 */
   const hideRowExecutionActions = true;
 
@@ -1511,14 +1525,8 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     return t('app.kuaizhizao.warehouseOutbound.action.withdrawOutbound');
   }, [fixedOutboundType, selectedOutboundForBatch, t]);
 
-  const outboundToolbarConfirmPerm =
-    fixedOutboundType === 'purchase_return'
-      ? purchaseReturnPerms.canAction?.('execute') ?? false
-      : outboundPerms.canAction?.('execute') ?? false;
-  const outboundToolbarWithdrawPerm =
-    fixedOutboundType === 'purchase_return'
-      ? purchaseReturnPerms.canAction?.('revoke') ?? false
-      : outboundPerms.canAction?.('revoke') ?? false;
+  const outboundToolbarConfirmPerm = outboundPerms.canAction?.('execute') ?? false;
+  const outboundToolbarWithdrawPerm = outboundPerms.canAction?.('revoke') ?? false;
 
   const outboundToolbarConfirmDisabledTitle = useMemo(() => {
     if (!outboundToolbarConfirmPerm) {
@@ -2433,11 +2441,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
               )
             : undefined
         }
-        showDeleteButton={
-          fixedOutboundType === 'purchase_return'
-            ? purchaseReturnPerms.canDelete
-            : outboundPerms.canDelete
-        }
+        showDeleteButton={outboundPerms.canDelete}
         deleteButtonText={t('common.delete')}
         rowSelectionGetCheckboxProps={(record) => ({
           disabled: !isOutboundDeletable(record) && !isOutboundPrintable(record),
@@ -2581,17 +2585,18 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         }}
         toolBarRender={() => {
           const items: React.ReactNode[] = [];
-          if (enablePurchaseReturnCreate) {
+          if (enablePurchaseReturnOutboundPull && purchaseReturnPullMenuItems.length) {
             items.push(
-              <UniPullCreateToolbar
-                key="outbound-purchase-return-create"
-                compactKey="outbound-purchase-return-create"
-                createIcon={<PlusOutlined />}
-                createLabel={purchaseReturnCreateButtonLabel}
-                onCreate={handleCreate}
+              <UniPullLoadButton
+                key="purchase-return-outbound-pull"
+                compactKey="purchase-return-outbound-pull"
+                label={pullLoadLabel}
+                type="primary"
+                variant="solid"
                 menuItems={purchaseReturnPullMenuItems}
               />,
             );
+            return items;
           }
           const pullMenuItems = buildKuaizhizaoPullCreateMenuItems(t, outboundPullMenuSpecs);
           const blankCreateEnabled =
@@ -2673,22 +2678,6 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
               />,
             );
           }
-          if (fixedOutboundType === 'purchase_return') {
-            items.push(
-              <UniBatchMenuButton
-                key="purchase-return-submit"
-                selectedRowKeys={selectedRowKeys}
-                menuItems={purchaseReturnToolbarAuditMenus.submitItems}
-                buttonText={t('common.submit')}
-              />,
-              <UniBatchMenuButton
-                key="purchase-return-audit"
-                selectedRowKeys={selectedRowKeys}
-                menuItems={purchaseReturnToolbarAuditMenus.auditItems}
-                buttonText={t('components.uniAction.audit')}
-              />,
-            );
-          }
           if (fixedOutboundType === 'production_picking') {
             items.push(
               <UniBatchMenuButton
@@ -2708,6 +2697,17 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
           return items;
         }}
         toolBarActionsAfterBatch={[
+          ...(outboundToolbarBatchMenuItems.length > 0
+            ? [
+                <UniBatchMenuButton
+                  key="outbound-batch-actions"
+                  selectedRowKeys={selectedRowKeys}
+                  menuItems={outboundToolbarBatchMenuItems}
+                  buttonText={t('components.uniBatch.batchActions')}
+                  appendAuditDetail={false}
+                />,
+              ]
+            : []),
           <UniCapabilityBatchButton
             key="outbound-hub-confirm"
             selectedRowKeys={selectedRowKeys}
@@ -2988,25 +2988,6 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         record={editModalRecord}
         onClose={handleEditModalClose}
         onSuccess={handleEditModalSuccess}
-      />
-      <ProductionPickingCreateModal
-        open={productionPickingCreateOpen || productionPickingEditId != null}
-        editingId={productionPickingEditId}
-        onClose={() => {
-          setProductionPickingCreateOpen(false);
-          setProductionPickingEditId(null);
-        }}
-        onSuccess={() => {
-          invalidateMenuBadgeCounts();
-          actionRef.current?.reload();
-          if (
-            productionPickingEditId != null &&
-            currentOrder?.id === productionPickingEditId &&
-            currentOrder.outbound_type === 'production_picking'
-          ) {
-            void handleDetail(currentOrder);
-          }
-        }}
       />
       <SalesDeliveryOqcReviewModal
         open={oqcReviewOpen}

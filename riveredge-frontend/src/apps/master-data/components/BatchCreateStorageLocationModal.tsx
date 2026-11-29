@@ -1,20 +1,20 @@
 /**
  * 批量建位弹窗
  *
- * 按库区/货架排数/货架层数/层数分区批量建立库位，层级详细程度可自定义。
- * 支持预览与二次确认，正式建立前可检查生成结果。
+ * 按仓库或库区 + 货架排数/层数/分区批量建立库位，支持预览与二次确认。
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Form, InputNumber, Select, Input, App, Table, Steps, Typography, Button, Space } from 'antd';
-import { storageLocationApi, storageAreaApi } from '../services/warehouse';
-import type { StorageLocationCreate, StorageArea } from '../types/warehouse';
+import { storageLocationApi, storageAreaApi, warehouseApi } from '../services/warehouse';
+import type { StorageLocationCreate, StorageArea, Warehouse } from '../types/warehouse';
 import { importInChunksViaPerItemCreate } from '../../../utils/chunkedBulkImport';
 
 /** 批量建位参数 */
 export interface BatchCreateStorageLocationParams {
-  storageAreaId: number;
+  warehouseId?: number | null;
+  storageAreaId?: number | null;
   codePrefix?: string;
   shelfRows: number;
   shelfLayers?: number;
@@ -25,7 +25,19 @@ export interface BatchCreateStorageLocationParams {
  * 根据参数生成库位列表（纯函数，便于复用与测试）
  */
 export function generateStorageLocations(params: BatchCreateStorageLocationParams): StorageLocationCreate[] {
-  const { storageAreaId, codePrefix = '', shelfRows = 1, shelfLayers = 0, layerPartitions = 0 } = params;
+  const {
+    warehouseId,
+    storageAreaId,
+    codePrefix = '',
+    shelfRows = 1,
+    shelfLayers = 0,
+    layerPartitions = 0,
+  } = params;
+
+  const areaId =
+    storageAreaId != null && Number.isFinite(Number(storageAreaId)) ? Number(storageAreaId) : null;
+  const whId =
+    warehouseId != null && Number.isFinite(Number(warehouseId)) ? Number(warehouseId) : null;
 
   const rows = Math.max(1, Number(shelfRows) || 1);
   const layers = Math.max(0, Number(shelfLayers) || 0);
@@ -47,12 +59,17 @@ export function generateStorageLocations(params: BatchCreateStorageLocationParam
         const suffix = parts.join('-');
         const code = prefix ? `${prefix}${sep}${suffix}` : suffix;
         const name = prefix ? `${prefix}-${suffix}` : suffix;
-        items.push({
+        const row: StorageLocationCreate = {
           code,
           name,
-          storageAreaId,
           isActive: true,
-        });
+        };
+        if (areaId != null) {
+          row.storageAreaId = areaId;
+        } else if (whId != null) {
+          row.warehouseId = whId;
+        }
+        items.push(row);
       }
     }
   }
@@ -81,23 +98,47 @@ export const BatchCreateStorageLocationModal: React.FC<BatchCreateStorageLocatio
   const [form] = Form.useForm();
   const [step, setStep] = useState(STEP_FORM);
   const [loading, setLoading] = useState(false);
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [storageAreas, setStorageAreas] = useState<StorageArea[]>([]);
+  const [selectedWarehouseId, setSelectedWarehouseId] = useState<number | null>(null);
   const [previewItems, setPreviewItems] = useState<StorageLocationCreate[]>([]);
 
   React.useEffect(() => {
     if (open) {
-      storageAreaApi.list({ limit: 1000, is_active: true }).then(res => setStorageAreas(res.items)).catch(() => {});
+      warehouseApi.list({ limit: 1000, is_active: true }).then((res) => setWarehouses(res.items)).catch(() => {});
+      storageAreaApi.list({ limit: 1000, is_active: true }).then((res) => setStorageAreas(res.items)).catch(() => {});
       form.resetFields();
+      setSelectedWarehouseId(null);
       setStep(STEP_FORM);
       setPreviewItems([]);
     }
   }, [open, form]);
 
+  const filteredStorageAreas = useMemo(() => {
+    if (selectedWarehouseId == null) return storageAreas;
+    return storageAreas.filter((s) => Number(s.warehouseId) === selectedWarehouseId);
+  }, [storageAreas, selectedWarehouseId]);
+
   const handlePreview = useCallback(async () => {
     try {
       const values = await form.validateFields();
+      const warehouseId =
+        values.warehouseId != null && Number(values.warehouseId) > 0
+          ? Number(values.warehouseId)
+          : null;
+      const storageAreaId =
+        values.storageAreaId != null && Number(values.storageAreaId) > 0
+          ? Number(values.storageAreaId)
+          : null;
+
+      if (warehouseId == null && storageAreaId == null) {
+        messageApi.warning(t('field.storageLocation.batchCreateAffiliationRequired'));
+        return;
+      }
+
       const params: BatchCreateStorageLocationParams = {
-        storageAreaId: values.storageAreaId,
+        warehouseId,
+        storageAreaId,
         codePrefix: values.codePrefix,
         shelfRows: values.shelfRows ?? 1,
         shelfLayers: values.shelfLayers ?? 0,
@@ -168,19 +209,32 @@ export const BatchCreateStorageLocationModal: React.FC<BatchCreateStorageLocatio
     onClose();
   }, [onClose]);
 
-  const getStorageAreaName = (id: number) => {
+  const getStorageAreaName = (id?: number | null) => {
+    if (id == null) return '—';
     const area = storageAreas.find((s) => s.id === id);
     return area ? `${area.code} - ${area.name}` : String(id);
+  };
+
+  const getWarehouseName = (id?: number | null) => {
+    if (id == null) return '—';
+    const wh = warehouses.find((w) => w.id === id);
+    return wh ? `${wh.code} - ${wh.name}` : String(id);
   };
 
   const previewColumns = [
     { title: t('app.master-data.storageLocations.code'), dataIndex: 'code', width: 120 },
     { title: t('app.master-data.storageLocations.name'), dataIndex: 'name', width: 120 },
     {
+      title: t('field.storageLocation.warehouseId'),
+      dataIndex: 'warehouseId',
+      width: 160,
+      render: (id: number | null | undefined) => getWarehouseName(id),
+    },
+    {
       title: t('field.storageLocation.storageAreaId'),
       dataIndex: 'storageAreaId',
-      width: 180,
-      render: (id: number) => getStorageAreaName(id),
+      width: 160,
+      render: (id: number | null | undefined) => getStorageAreaName(id),
     },
   ];
 
@@ -219,7 +273,7 @@ export const BatchCreateStorageLocationModal: React.FC<BatchCreateStorageLocatio
       open={open}
       onCancel={handleCancel}
       footer={renderFooter()}
-      width={step === STEP_FORM ? 480 : 560}
+      width={step === STEP_FORM ? 480 : 640}
       destroyOnHidden
       className="batch-create-storage-location-modal"
       styles={{ body: { maxHeight: 'none', overflow: 'visible' } }}
@@ -236,30 +290,79 @@ export const BatchCreateStorageLocationModal: React.FC<BatchCreateStorageLocatio
           form={form}
           layout="vertical"
           initialValues={{ shelfRows: 1, shelfLayers: 0, layerPartitions: 0 }}
-          onValuesChange={(changed) => {
-            if ('storageAreaId' in changed && changed.storageAreaId != null) {
-              const area = storageAreas.find((s) => s.id === changed.storageAreaId);
-              if (area?.code) {
-                form.setFieldValue('codePrefix', area.code);
+          onValuesChange={(changed, all) => {
+            if ('warehouseId' in changed) {
+              const nextWh =
+                changed.warehouseId != null && Number(changed.warehouseId) > 0
+                  ? Number(changed.warehouseId)
+                  : null;
+              setSelectedWarehouseId(nextWh);
+              const areaId = all.storageAreaId != null ? Number(all.storageAreaId) : null;
+              if (areaId != null) {
+                const area = storageAreas.find((s) => s.id === areaId);
+                if (!area || (nextWh != null && Number(area.warehouseId) !== nextWh)) {
+                  form.setFieldValue('storageAreaId', undefined);
+                }
+              }
+              if (nextWh != null && !all.storageAreaId) {
+                const wh = warehouses.find((w) => w.id === nextWh);
+                if (wh?.code && !all.codePrefix) {
+                  form.setFieldValue('codePrefix', wh.code);
+                }
+              }
+            }
+            if ('storageAreaId' in changed) {
+              const areaId =
+                changed.storageAreaId != null && Number(changed.storageAreaId) > 0
+                  ? Number(changed.storageAreaId)
+                  : null;
+              if (areaId != null) {
+                const area = storageAreas.find((s) => s.id === areaId);
+                if (area?.warehouseId != null) {
+                  const wh = Number(area.warehouseId);
+                  setSelectedWarehouseId(wh);
+                  form.setFieldValue('warehouseId', wh);
+                  if (area.code) {
+                    form.setFieldValue('codePrefix', area.code);
+                  }
+                }
               }
             }
           }}
         >
           <Form.Item
-            name="storageAreaId"
-            label={t('field.storageLocation.storageAreaId')}
-            rules={[{ required: true, message: t('field.storageLocation.storageAreaIdRequired') }]}
+            name="warehouseId"
+            label={t('field.storageLocation.warehouseId')}
+            rules={[{ required: true, message: t('field.storageLocation.batchCreateWarehouseRequired') }]}
           >
             <Select
-              placeholder={t('field.storageLocation.storageAreaIdPlaceholder')}
-              options={storageAreas.map((s) => ({ label: `${s.code} - ${s.name}`, value: s.id }))}
+              placeholder={t('field.storageLocation.warehouseIdPlaceholder')}
+              options={warehouses.map((w) => ({ label: `${w.code} - ${w.name}`, value: w.id }))}
               showSearch
-              filterOption={(input, opt) => (opt?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())}
+              allowClear
+              filterOption={(input, opt) =>
+                (opt?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
+              }
             />
           </Form.Item>
-          <Form.Item name="codePrefix" label={t('field.storageLocation.codePrefix')} extra={t('field.storageLocation.codePrefixExtra')}>
+          <Form.Item name="storageAreaId" label={t('field.storageLocation.storageAreaId')}>
+            <Select
+              placeholder={t('field.storageLocation.storageAreaIdPlaceholder')}
+              options={filteredStorageAreas.map((s) => ({ label: `${s.code} - ${s.name}`, value: s.id }))}
+              showSearch
+              allowClear
+              filterOption={(input, opt) =>
+                (opt?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
+              }
+            />
+          </Form.Item>
+          <Form.Item
+            name="codePrefix"
+            label={t('field.storageLocation.codePrefix')}
+            extra={t('field.storageLocation.codePrefixExtraBatch')}
+          >
             <Input
-              placeholder={t('field.storageLocation.codePrefixPlaceholder')}
+              placeholder={t('field.storageLocation.codePrefixPlaceholderBatch')}
               allowClear
               maxLength={20}
             />
@@ -276,7 +379,11 @@ export const BatchCreateStorageLocationModal: React.FC<BatchCreateStorageLocatio
               style={{ width: '100%' }}
             />
           </Form.Item>
-          <Form.Item name="shelfLayers" label={t('field.storageLocation.shelfLayers')} extra={t('field.storageLocation.shelfLayersExtra')}>
+          <Form.Item
+            name="shelfLayers"
+            label={t('field.storageLocation.shelfLayers')}
+            extra={t('field.storageLocation.shelfLayersExtra')}
+          >
             <InputNumber
               min={0}
               max={99}
@@ -284,7 +391,11 @@ export const BatchCreateStorageLocationModal: React.FC<BatchCreateStorageLocatio
               style={{ width: '100%' }}
             />
           </Form.Item>
-          <Form.Item name="layerPartitions" label={t('field.storageLocation.layerPartitions')} extra={t('field.storageLocation.layerPartitionsExtra')}>
+          <Form.Item
+            name="layerPartitions"
+            label={t('field.storageLocation.layerPartitions')}
+            extra={t('field.storageLocation.layerPartitionsExtra')}
+          >
             <InputNumber
               min={0}
               max={99}
@@ -306,6 +417,7 @@ export const BatchCreateStorageLocationModal: React.FC<BatchCreateStorageLocatio
             dataSource={displayItems}
             rowKey="code"
             pagination={false}
+            scroll={{ x: 'max-content' }}
           />
           {hasMore && (
             <Typography.Text type="secondary" style={{ display: 'block', marginTop: 8 }}>

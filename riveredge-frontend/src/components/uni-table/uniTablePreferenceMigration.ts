@@ -20,6 +20,10 @@ import {
 export type UniTableStoredPreference = {
   columns?: Record<string, Partial<ColumnsState>>
   columnsDetailTable?: Record<string, Partial<ColumnsState>>
+  columnsWidth?: Record<string, number>
+  columnsWidthDetailTable?: Record<string, number>
+  columnsWidthFormDetail?: Record<string, number>
+  columnsFormDetail?: Record<string, Partial<ColumnsState>>
   viewType?: string
 }
 
@@ -108,7 +112,37 @@ export function readTablePreferenceEntry(
   if (!isViewTypeEmpty(raw.viewType)) {
     out.viewType = String(raw.viewType)
   }
+  if (raw.columnsWidth && typeof raw.columnsWidth === 'object') {
+    const w: Record<string, number> = {}
+    for (const [k, v] of Object.entries(raw.columnsWidth as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) w[k] = Math.round(v)
+    }
+    if (Object.keys(w).length > 0) out.columnsWidth = w
+  }
+  if (raw.columnsWidthDetailTable && typeof raw.columnsWidthDetailTable === 'object') {
+    const w: Record<string, number> = {}
+    for (const [k, v] of Object.entries(raw.columnsWidthDetailTable as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) w[k] = Math.round(v)
+    }
+    if (Object.keys(w).length > 0) out.columnsWidthDetailTable = w
+  }
+  if (raw.columnsWidthFormDetail && typeof raw.columnsWidthFormDetail === 'object') {
+    const w: Record<string, number> = {}
+    for (const [k, v] of Object.entries(raw.columnsWidthFormDetail as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) w[k] = Math.round(v)
+    }
+    if (Object.keys(w).length > 0) out.columnsWidthFormDetail = w
+  }
+  if (!isColumnsPreferenceEmpty(raw.columnsFormDetail as Record<string, Partial<ColumnsState>>)) {
+    out.columnsFormDetail = raw.columnsFormDetail as Record<string, Partial<ColumnsState>>
+  }
   return Object.keys(out).length > 0 ? out : undefined
+}
+
+export function isColumnWidthPreferenceEmpty(
+  value: Record<string, number> | undefined | null,
+): boolean {
+  return !value || typeof value !== 'object' || Object.keys(value).length === 0
 }
 
 /** 在云端偏好中查找同 base 的旧版 table 条目（任字段非空即命中） */
@@ -169,25 +203,33 @@ export function resolveMigratedTablePreference(params: {
   const fields: Array<{
     field: keyof UniTableStoredPreference
     lsField: UniTableColumnsPreferenceField | 'viewType'
+    kind: 'columns' | 'width' | 'viewType'
   }> = [
-    { field: 'columns', lsField: 'columns' },
-    { field: 'columnsDetailTable', lsField: 'columnsDetailTable' },
-    { field: 'viewType', lsField: 'viewType' },
+    { field: 'columns', lsField: 'columns', kind: 'columns' },
+    { field: 'columnsDetailTable', lsField: 'columnsDetailTable', kind: 'columns' },
+    { field: 'columnsWidth', lsField: 'columns', kind: 'width' },
+    { field: 'columnsWidthDetailTable', lsField: 'columnsDetailTable', kind: 'width' },
+    { field: 'viewType', lsField: 'viewType', kind: 'viewType' },
   ]
 
-  for (const { field, lsField } of fields) {
+  for (const { field, lsField, kind } of fields) {
     const currentVal = currentRaw[field as string]
     const currentColumns =
-      field === 'columns' || field === 'columnsDetailTable'
+      kind === 'columns'
         ? (currentVal as Record<string, Partial<ColumnsState>> | undefined)
         : undefined
+    const currentWidth =
+      kind === 'width' ? (currentVal as Record<string, number> | undefined) : undefined
     const currentHasValue =
-      field === 'viewType'
+      kind === 'viewType'
         ? !isViewTypeEmpty(currentVal)
-        : !isColumnsPreferenceEmpty(currentColumns)
+        : kind === 'width'
+          ? !isColumnWidthPreferenceEmpty(currentWidth)
+          : !isColumnsPreferenceEmpty(currentColumns)
 
     if (currentHasValue) {
-      if (field === 'viewType') merged.viewType = String(currentVal)
+      if (kind === 'viewType') merged.viewType = String(currentVal)
+      else if (kind === 'width') merged[field] = currentWidth
       else merged[field] = currentColumns
       continue
     }
@@ -199,18 +241,24 @@ export function resolveMigratedTablePreference(params: {
       readLocal: (legacyTableId) =>
         lsField === 'viewType'
           ? readLocalViewType(legacyTableId)
-          : readLocalColumnsPreference(legacyTableId, lsField),
+          : kind === 'width'
+            ? readTablePreferenceEntry(preferences, legacyTableId)?.[field]
+            : readLocalColumnsPreference(legacyTableId, lsField as UniTableColumnsPreferenceField),
       hasValue: (value) =>
-        field === 'viewType'
+        kind === 'viewType'
           ? !isViewTypeEmpty(value)
-          : !isColumnsPreferenceEmpty(
-              value as Record<string, Partial<ColumnsState>> | undefined,
-            ),
+          : kind === 'width'
+            ? !isColumnWidthPreferenceEmpty(value as Record<string, number> | undefined)
+            : !isColumnsPreferenceEmpty(
+                value as Record<string, Partial<ColumnsState>> | undefined,
+              ),
     })
 
     if (legacyField) {
-      if (field === 'viewType') merged.viewType = legacyField.value as string
-      else {
+      if (kind === 'viewType') merged.viewType = legacyField.value as string
+      else if (kind === 'width') {
+        merged[field] = legacyField.value as Record<string, number>
+      } else {
         merged[field] = legacyField.value as Record<string, Partial<ColumnsState>>
       }
       if (!migratedFrom) migratedFrom = legacyField.legacyTableId
@@ -272,6 +320,20 @@ export function ensureUniTablePreferenceMigrated(tableId: string | undefined | n
     }
     if (isViewTypeEmpty(patch.viewType) && !isViewTypeEmpty(merged.viewType)) {
       patch.viewType = merged.viewType
+      needsCloudWrite = true
+    }
+    if (
+      isColumnWidthPreferenceEmpty(patch.columnsWidth) &&
+      !isColumnWidthPreferenceEmpty(merged.columnsWidth)
+    ) {
+      patch.columnsWidth = merged.columnsWidth
+      needsCloudWrite = true
+    }
+    if (
+      isColumnWidthPreferenceEmpty(patch.columnsWidthDetailTable) &&
+      !isColumnWidthPreferenceEmpty(merged.columnsWidthDetailTable)
+    ) {
+      patch.columnsWidthDetailTable = merged.columnsWidthDetailTable
       needsCloudWrite = true
     }
 

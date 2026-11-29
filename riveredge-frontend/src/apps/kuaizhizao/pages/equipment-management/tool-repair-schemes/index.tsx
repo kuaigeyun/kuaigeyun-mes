@@ -1,18 +1,33 @@
-import React, { useRef, useState, useMemo, useCallback } from 'react';
+import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormDigit,
   ProFormSwitch,
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Form, Row, Col } from 'antd';
+import { App, Button, Col, Form, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { UniTable } from '../../../../../components/uni-table';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  TOOL_REPAIR_SCHEME_LIST_PATH,
+  toolRepairSchemeCreatePath,
+  toolRepairSchemeEditPath,
+} from './toolRepairSchemePaths';
 import {
   FormListDetailTable,
   type FormListDetailTableHandle,
@@ -73,18 +88,28 @@ interface RepairScheme {
 
 const ToolRepairSchemesPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/tool-repair-schemes\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/tool-repair-schemes/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveToolRepairSchemeFormPage = useLeaveFormTab(TOOL_REPAIR_SCHEME_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
   const itemPerms = useResourcePermissions(ITEM_RESOURCE);
   const actionRef = useRef<ActionType>(null);
   const formRef = useRef<any>(null);
   const linesTableRef = useRef<FormListDetailTableHandle>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [current, setCurrent] = useState<RepairScheme | null>(null);
-  const [formInitialValues, setFormInitialValues] = useState<Record<string, unknown> | undefined>(
-    undefined,
-  );
   const [createCodeSessionKey, setCreateCodeSessionKey] = useState(0);
   const [itemOptions, setItemOptions] = useState<{ label: string; value: number }[]>([]);
   const [itemQuickCreateOpen, setItemQuickCreateOpen] = useState(false);
@@ -137,35 +162,79 @@ const ToolRepairSchemesPage: React.FC = () => {
     );
   };
 
-  const handleCreate = () => {
-    setIsEdit(false);
-    setCurrent(null);
-    setCreateCodeSessionKey((k) => k + 1);
-    setFormInitialValues({ is_active: true, lines: [{ sort_order: 0 }] });
-    setModalVisible(true);
-    void loadItemOptions();
-  };
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(toolRepairSchemeCreatePath());
+  }, [navigate]);
 
-  const handleEdit = async (record: RepairScheme) => {
-    if (!record.id) return;
-    try {
-      const loaded = await repairSchemesApi.get(record.id);
-      setIsEdit(true);
-      setCurrent(loaded);
-      setFormInitialValues({
-        ...loaded,
-        lines: (loaded.lines ?? []).map((l: SchemeLine, i: number) => ({
-          item_id: l.item_id,
-          sort_order: l.sort_order ?? i,
-        })),
-      });
-      setModalVisible(true);
-      void loadItemOptions();
-    } catch (error: unknown) {
-      messageApi.error(error instanceof Error ? error.message : t('common.loadFailed'));
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
+
+  const handleEdit = useCallback(
+    (record: RepairScheme) => {
+      if (!record.id) return;
+      navigate(toolRepairSchemeEditPath(record.id));
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
     }
-  };
+    void loadItemOptions();
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setCurrent(null);
+      setCreateCodeSessionKey((k) => k + 1);
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({
+        is_active: true,
+        lines: [{ sort_order: 0 }],
+      });
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const loaded = await repairSchemesApi.get(editRouteId);
+        setCurrent(loaded);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          ...loaded,
+          lines: (loaded.lines ?? []).map((l: SchemeLine, i: number) => ({
+            item_id: l.item_id,
+            sort_order: l.sort_order ?? i,
+          })),
+        });
+      } catch (error: unknown) {
+        messageApi.error(error instanceof Error ? error.message : t('common.loadFailed'));
+        leaveToolRepairSchemeFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveToolRepairSchemeFormPage,
+    location.key,
+    messageApi,
+    t,
+  ]);
 
   const handleDetail = useCallback(
     async (record: RepairScheme) => {
@@ -194,19 +263,145 @@ const ToolRepairSchemesPage: React.FC = () => {
         sort_order: l.sort_order ?? i,
       })),
     };
-    if (isEdit && current?.id) {
-      await repairSchemesApi.update(current.id, payload);
-      messageApi.success(t('common.updateSuccess'));
-    } else {
-      await repairSchemesApi.create(payload);
-      messageApi.success(t('common.createSuccess'));
-    }
-    setModalVisible(false);
-    actionRef.current?.reload();
-    if (detailVisible && detail?.id === current?.id && current?.id) {
-      void openDetail(() => repairSchemesApi.get(current.id));
+    setFormSubmitting(true);
+    try {
+      if (isEditPage && editRouteId) {
+        await repairSchemesApi.update(editRouteId, payload);
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await repairSchemesApi.create(payload);
+        messageApi.success(t('common.createSuccess'));
+      }
+      actionRef.current?.reload();
+      if (detailVisible && detail?.id === editRouteId && editRouteId) {
+        void openDetail(() => repairSchemesApi.get(editRouteId));
+      }
+      leaveToolRepairSchemeFormPage();
+    } finally {
+      setFormSubmitting(false);
     }
   };
+
+  const toolRepairSchemeFormPageTitle = isCreatePage
+    ? t(`${P}.createModal`)
+    : t(`${P}.editModal`);
+
+  const toolRepairSchemeFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveToolRepairSchemeFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {toolRepairSchemeFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveToolRepairSchemeFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderToolRepairSchemeFormFields = () => (
+    <>
+      <Row gutter={16}>
+        <Col span={12}>
+          <CodeField
+            key={
+              isEditPage
+                ? `tool-repair-scheme-code-edit-${current?.id ?? editRouteId ?? 'none'}`
+                : `tool-repair-scheme-code-create-${createCodeSessionKey}`
+            }
+            pageCode="kuaizhizao-tool-repair-scheme"
+            name="code"
+            label={t('common.code')}
+            required={false}
+            autoGenerateOnCreate={isCreatePage}
+            showGenerateButton={false}
+            documentId={isEditPage ? current?.id ?? editRouteId : undefined}
+            formRef={formRef}
+            generateSessionKey={createCodeSessionKey}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormText name="name" label={t('common.name')} rules={[{ required: true }]} />
+        </Col>
+      </Row>
+      <FormListDetailTable
+        ref={linesTableRef}
+        name="lines"
+        label={t(`${P}.form.lines`)}
+        addButtonText={t(`${P}.form.addLine`)}
+        defaultRow={{ sort_order: 0 }}
+        bulkAdd={{
+          title: t('common.bulkAddPickTitle', { item: t(`${P}.form.item`) }),
+          options: itemOptions,
+          valueField: 'item_id',
+          quickCreate: itemQuickCreateConfig,
+        }}
+        columns={[
+          {
+            title: t(`${P}.form.item`),
+            key: 'item_id',
+            render: (field) => (
+              <Form.Item
+                name={[field.name, 'item_id']}
+                rules={[{ required: true, message: t('common.required') }]}
+                noStyle
+              >
+                <UniDropdown
+                  options={itemOptions}
+                  showSearch
+                  optionFilterProp="label"
+                  style={{ width: '100%' }}
+                  placeholder={t('common.select')}
+                  quickCreate={
+                    itemPerms.canCreate
+                      ? {
+                          label: t(`${ITEM_P}.quickCreate`),
+                          onClick: () => openItemQuickCreate(field.name),
+                        }
+                      : undefined
+                  }
+                />
+              </Form.Item>
+            ),
+          },
+          {
+            title: t(`${P}.form.sortOrder`),
+            key: 'sort_order',
+            width: 100,
+            align: 'right',
+            render: (field) => (
+              <ProFormDigit
+                name={[field.name, 'sort_order']}
+                min={0}
+                formItemProps={{ noStyle: true }}
+                fieldProps={{ style: { width: '100%' } }}
+              />
+            ),
+          },
+        ]}
+      />
+      <Row gutter={16} style={{ marginTop: 16 }}>
+        <Col span={24}>
+          <ProFormTextArea name="description" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+        </Col>
+        <Col span={24}>
+          <ProFormSwitch name="is_active" label={t('common.enabled')} />
+        </Col>
+      </Row>
+    </>
+  );
 
   const activeStatusValueEnum = useMemo(() => buildActiveStatusValueEnum(t), [t]);
 
@@ -331,8 +526,47 @@ const ToolRepairSchemesPage: React.FC = () => {
           }),
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, perms, activeStatusValueEnum, handleDetail],
+    [t, perms, activeStatusValueEnum, handleDetail, handleEdit],
   );
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout header={toolRepairSchemeFormPageHeader}>
+          <Spin spinning={formPageLoading || formSubmitting}>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={formRef}
+                grid={false}
+                layout="vertical"
+                submitter={false}
+                onFinish={handleSubmit}
+                onFinishFailed={({ errorFields }) => {
+                  const first = errorFields?.[0];
+                  const errText = first?.errors?.filter(Boolean)[0];
+                  messageApi.error(
+                    errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                  );
+                }}
+                scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+              >
+                {renderToolRepairSchemeFormFields()}
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+        <ToolOpsItemQuickCreateModal
+          kind="repair"
+          open={itemQuickCreateOpen}
+          onClose={() => {
+            setItemQuickCreateOpen(false);
+            itemQuickCreateTargetRef.current = null;
+          }}
+          onCreated={handleItemQuickCreated}
+        />
+      </>
+    );
+  }
 
   return (
     <>
@@ -396,119 +630,6 @@ const ToolRepairSchemesPage: React.FC = () => {
           closeDetail();
           void handleEdit(detail);
         })}
-      />
-
-      <FormModalTemplate
-        title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setFormInitialValues(undefined);
-        }}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        initialValues={formInitialValues}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        formRef={formRef}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <CodeField
-              key={
-                isEdit
-                  ? `tool-repair-scheme-code-edit-${current?.id ?? 'none'}`
-                  : `tool-repair-scheme-code-create-${createCodeSessionKey}`
-              }
-              pageCode="kuaizhizao-tool-repair-scheme"
-              name="code"
-              label={t('common.code')}
-              required={false}
-              autoGenerateOnCreate={!isEdit}
-              showGenerateButton={false}
-              documentId={isEdit ? current?.id : undefined}
-              formRef={formRef}
-              generateSessionKey={createCodeSessionKey}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="name" label={t('common.name')} rules={[{ required: true }]} />
-          </Col>
-        </Row>
-        <FormListDetailTable
-          ref={linesTableRef}
-          name="lines"
-          label={t(`${P}.form.lines`)}
-          addButtonText={t(`${P}.form.addLine`)}
-          defaultRow={{ sort_order: 0 }}
-          bulkAdd={{
-            title: t('common.bulkAddPickTitle', { item: t(`${P}.form.item`) }),
-            options: itemOptions,
-            valueField: 'item_id',
-            quickCreate: itemQuickCreateConfig,
-          }}
-          columns={[
-            {
-              title: t(`${P}.form.item`),
-              key: 'item_id',
-              render: (field) => (
-                <Form.Item
-                  name={[field.name, 'item_id']}
-                  rules={[{ required: true, message: t('common.required') }]}
-                  noStyle
-                >
-                  <UniDropdown
-                    options={itemOptions}
-                    showSearch
-                    optionFilterProp="label"
-                    style={{ width: '100%' }}
-                    placeholder={t('common.select')}
-                    quickCreate={
-                      itemPerms.canCreate
-                        ? {
-                            label: t(`${ITEM_P}.quickCreate`),
-                            onClick: () => openItemQuickCreate(field.name),
-                          }
-                        : undefined
-                    }
-                  />
-                </Form.Item>
-              ),
-            },
-            {
-              title: t(`${P}.form.sortOrder`),
-              key: 'sort_order',
-              width: 100,
-              align: 'right',
-              render: (field) => (
-                <ProFormDigit
-                  name={[field.name, 'sort_order']}
-                  min={0}
-                  formItemProps={{ noStyle: true }}
-                  fieldProps={{ style: { width: '100%' } }}
-                />
-              ),
-            },
-          ]}
-        />
-        <Row gutter={16} style={{ marginTop: 16 }}>
-          <Col span={24}>
-            <ProFormTextArea name="description" label={t('common.remark')} fieldProps={{ rows: 2 }} />
-          </Col>
-          <Col span={24}>
-            <ProFormSwitch name="is_active" label={t('common.enabled')} />
-          </Col>
-        </Row>
-      </FormModalTemplate>
-
-      <ToolOpsItemQuickCreateModal
-        kind="repair"
-        open={itemQuickCreateOpen}
-        onClose={() => {
-          setItemQuickCreateOpen(false);
-          itemQuickCreateTargetRef.current = null;
-        }}
-        onCreated={handleItemQuickCreated}
       />
     </>
   );

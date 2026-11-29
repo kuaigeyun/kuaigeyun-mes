@@ -2,11 +2,13 @@
  * 备品备件管理：主数据 CRUD、库存列表、低库存预警
  */
 
-import React, { useRef, useState, useMemo, useCallback } from 'react';
+import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
   ProColumns,
+  ProForm,
   ProFormDigit,
   ProFormSelect,
   ProFormSwitch,
@@ -14,9 +16,21 @@ import {
   ProDescriptionsItemProps,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Badge, Button, Modal, Row, Col } from 'antd';
+import { App, Badge, Button, Col, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import { UniTable } from '../../../../../components/uni-table';
-import { FormModalTemplate, MODAL_CONFIG, MultiTabListPageTemplate } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  FormModalTemplate,
+  MODAL_CONFIG,
+  MultiTabListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { getApiErrorMessage } from '../../../../../utils/errorHandler';
+import { SPARE_PART_LIST_PATH, sparePartCreatePath, sparePartEditPath } from './sparePartPaths';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
@@ -34,6 +48,7 @@ import {
   resolveMasterDataListParams,
 } from '../../../utils/equipmentListCore';
 import {
+  buildDetailDrawerEditExtra,
   buildIsActiveDescriptionColumn,
   EquipmentMasterDetailDrawer,
   renderIsActiveTag,
@@ -80,17 +95,29 @@ interface SpareAlertRow {
 
 const SparePartsPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/spare-parts\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/spare-parts/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveSparePartFormPage = useLeaveFormTab(SPARE_PART_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
   const masterActionRef = useRef<ActionType>(null);
   const inventoryActionRef = useRef<ActionType>(null);
   const formRef = useRef<any>(null);
   const adjustFormRef = useRef<any>(null);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [activeTabKey, setActiveTabKey] = useState('master');
-  const [modalVisible, setModalVisible] = useState(false);
   const [adjustModalVisible, setAdjustModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
-  const [current, setCurrent] = useState<SparePart | null>(null);
   const [adjustTarget, setAdjustTarget] = useState<SparePart | null>(null);
   const {
     open: detailVisible,
@@ -100,27 +127,67 @@ const SparePartsPage: React.FC = () => {
     closeDetail,
   } = useEquipmentDetailDrawer<SparePart>();
 
-  const handleCreate = () => {
-    setIsEdit(false);
-    setCurrent(null);
-    setModalVisible(true);
-    formRef.current?.resetFields();
-    formRef.current?.setFieldsValue({ unit: '个', is_active: true, safety_stock: 0 });
-  };
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(sparePartCreatePath());
+  }, [navigate]);
 
-  const handleEdit = async (record: SparePart) => {
-    if (!record.id) return;
-    try {
-      const loaded = await sparePartApi.get(record.id);
-      setIsEdit(true);
-      setCurrent(loaded);
-      setModalVisible(true);
-      formRef.current?.setFieldsValue(loaded);
-    } catch (error: unknown) {
-      messageApi.error(error instanceof Error ? error.message : t('common.loadFailed'));
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
+
+  const handleEdit = useCallback(
+    (record: SparePart) => {
+      if (!record.id) return;
+      navigate(sparePartEditPath(record.id));
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
     }
-  };
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({ unit: '个', is_active: true, safety_stock: 0 });
+      setFormPageLoading(false);
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const loaded = await sparePartApi.get(editRouteId);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue(loaded);
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t('common.loadFailed')));
+        leaveSparePartFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveSparePartFormPage,
+    location.key,
+    messageApi,
+    t,
+  ]);
 
   const handleDetail = useCallback(
     async (record: SparePart) => {
@@ -139,15 +206,25 @@ const SparePartsPage: React.FC = () => {
   };
 
   const handleSubmit = async (values: Record<string, unknown>) => {
-    if (isEdit && current?.id) {
-      await sparePartApi.update(current.id, values);
-      messageApi.success(t('common.updateSuccess'));
-    } else {
-      await sparePartApi.create(values);
-      messageApi.success(t('common.createSuccess'));
+    setFormSubmitting(true);
+    try {
+      if (isEditPage && editRouteId) {
+        await sparePartApi.update(editRouteId, values);
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await sparePartApi.create(values);
+        messageApi.success(t('common.createSuccess'));
+      }
+      masterActionRef.current?.reload();
+      if (detailVisible && detail?.id === editRouteId && editRouteId) {
+        void handleDetail({ id: editRouteId });
+      }
+      leaveSparePartFormPage();
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
+    } finally {
+      setFormSubmitting(false);
     }
-    setModalVisible(false);
-    masterActionRef.current?.reload();
   };
 
   const handleStockAdjust = async (values: Record<string, unknown>) => {
@@ -322,7 +399,7 @@ const SparePartsPage: React.FC = () => {
         ],
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, perms, activeStatusValueEnum, handleDetail],
+    [t, perms, activeStatusValueEnum, handleDetail, handleEdit],
   );
 
   const inventoryColumns: ProColumns<SpareInventoryRow>[] = useMemo(
@@ -433,6 +510,99 @@ const SparePartsPage: React.FC = () => {
     [t],
   );
 
+  const sparePartFormPageTitle = isCreatePage ? t(`${P}.createModal`) : t(`${P}.editModal`);
+
+  const sparePartFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveSparePartFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {sparePartFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveSparePartFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderSparePartFormFields = () => (
+    <Row gutter={16}>
+      <Col span={12}>
+        <ProFormText name="part_no" label={t(`${P}.col.partNo`)} rules={[{ required: true }]} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="part_name" label={t(`${P}.col.partName`)} rules={[{ required: true }]} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="spec" label={t(`${P}.col.spec`)} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="category" label={t(`${P}.col.category`)} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="unit" label={t('common.unit')} rules={[{ required: true }]} />
+      </Col>
+      <Col span={12}>
+        <ProFormDigit name="safety_stock" label={t(`${P}.col.safetyStock`)} min={0} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="brand" label={t(`${P}.col.brand`)} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="supplier" label={t(`${P}.col.supplier`)} />
+      </Col>
+      <Col span={12}>
+        <ProFormDigit name="price" label={t(`${P}.col.price`)} min={0} />
+      </Col>
+      <Col span={24}>
+        <ProFormTextArea name="description" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+      </Col>
+      <Col span={24}>
+        <ProFormSwitch name="is_active" label={t('common.enabled')} />
+      </Col>
+    </Row>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={sparePartFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderSparePartFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
+
   return (
     <>
       <MultiTabListPageTemplate
@@ -447,7 +617,7 @@ const SparePartsPage: React.FC = () => {
               <UniTable<SparePart>
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.spareParts)}
-                columnPersistenceId="apps.kuaizhizao.pages.equipment-management.spare-parts.master-width-v3"
+                columnPersistenceId="apps.kuaizhizao.pages.equipment-management.spare-parts.master-width-v4"
                 actionRef={masterActionRef}
                 rowKey="id"
                 columns={masterColumns}
@@ -539,54 +709,12 @@ const SparePartsPage: React.FC = () => {
         title={`${t(`${P}.detailTitle`)}${detail?.part_no ? ` - ${detail.part_no}` : ''}`}
         onClose={closeDetail}
         basicColumns={detailBasicColumns}
+        extra={buildDetailDrawerEditExtra(t, Boolean(detail && perms.canUpdate), () => {
+          if (!detail?.id) return;
+          closeDetail();
+          handleEdit(detail);
+        })}
       />
-
-      <FormModalTemplate
-        title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
-        open={modalVisible}
-        onClose={() => setModalVisible(false)}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-        formRef={formRef}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <ProFormText name="part_no" label={t(`${P}.col.partNo`)} rules={[{ required: true }]} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="part_name" label={t(`${P}.col.partName`)} rules={[{ required: true }]} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="spec" label={t(`${P}.col.spec`)} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="category" label={t(`${P}.col.category`)} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="unit" label={t('common.unit')} rules={[{ required: true }]} />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit name="safety_stock" label={t(`${P}.col.safetyStock`)} min={0} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="brand" label={t(`${P}.col.brand`)} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="supplier" label={t(`${P}.col.supplier`)} />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit name="price" label={t(`${P}.col.price`)} min={0} />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea name="description" label={t('common.remark')} fieldProps={{ rows: 2 }} />
-          </Col>
-          <Col span={24}>
-            <ProFormSwitch name="is_active" label={t('common.enabled')} />
-          </Col>
-        </Row>
-      </FormModalTemplate>
 
       <FormModalTemplate
         title={t(`${P}.adjustModal`, { name: adjustTarget?.part_name ?? '' })}

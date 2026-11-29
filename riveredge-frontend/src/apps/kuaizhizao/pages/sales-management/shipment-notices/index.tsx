@@ -550,6 +550,15 @@ const ShipmentNoticesPage: React.FC = () => {
     return { submitItems, auditItems };
   }, [invalidateMenuBadgeCounts, messageApi, selectedNoticesForBatch, shipmentNoticePerms, t]);
 
+  const shipmentNoticeToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
+    if (viewTypeState === 'detailTable') return [];
+    return [
+      ...shipmentNoticeToolbarAuditMenus.submitItems,
+      { key: 'shipment-notice-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...shipmentNoticeToolbarAuditMenus.auditItems,
+    ];
+  }, [shipmentNoticeToolbarAuditMenus.auditItems, shipmentNoticeToolbarAuditMenus.submitItems, viewTypeState]);
+
   const {
     customFields: shipmentNoticeFormCustomFields,
     customFieldValues: shipmentNoticeFormCustomFieldValues,
@@ -2548,6 +2557,17 @@ const ShipmentNoticesPage: React.FC = () => {
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.shipmentNotice.confirmBatchDelete', { count })}
           toolBarActionsAfterBatch={[
+            ...(viewTypeState !== 'detailTable'
+              ? [
+                  <UniBatchMenuButton
+                    key="shipment-notice-batch-actions"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={shipmentNoticeToolbarBatchMenuItems}
+                    buttonText={t('components.uniBatch.batchActions')}
+                    appendAuditDetail={false}
+                  />,
+                ]
+              : []),
             <UniCapabilityBatchButton
               key="shipment-notice-withdraw"
               selectedRowKeys={selectedRowKeys}

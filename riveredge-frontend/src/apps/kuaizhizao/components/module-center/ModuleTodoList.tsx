@@ -5,16 +5,19 @@ import { useTranslation } from 'react-i18next';
 import type { ModuleTodoItem } from './types';
 import { localizeDashboardTodoItem } from '../../../../utils/dashboardTodoI18n';
 import { DashboardTodoListItem } from '../../../../components/dashboard/DashboardTodoList';
+import { useModuleCenterEmptyText } from './moduleCenterEmptyText';
 
 export function ModuleTodoList({
   items,
-  emptyText = '暂无待办',
+  emptyText,
 }: {
   items: ModuleTodoItem[];
+  /** 默认统一为 common.noData（暂无数据） */
   emptyText?: string;
 }) {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  const emptyDescription = useModuleCenterEmptyText(emptyText);
 
   const localizedItems = useMemo(
     () => items.map((item) => localizeDashboardTodoItem(item, t)),
@@ -22,7 +25,7 @@ export function ModuleTodoList({
   );
 
   if (!localizedItems.length) {
-    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />;
+    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyDescription} />;
   }
 
   return (

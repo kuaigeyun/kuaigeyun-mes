@@ -809,6 +809,15 @@ const SalesOrderChangesPage: React.FC = () => {
     t,
   ]);
 
+  const salesOrderChangeToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...salesOrderChangeToolbarAuditMenus.submit,
+      { key: 'sales-order-change-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...salesOrderChangeToolbarAuditMenus.audit,
+    ],
+    [salesOrderChangeToolbarAuditMenus.audit, salesOrderChangeToolbarAuditMenus.submit],
+  );
+
   async function handleCopySelectedSalesOrderChange() {
     const row = selectedChangeForToolbar;
     if (!row?.id) {
@@ -1324,6 +1333,15 @@ const SalesOrderChangesPage: React.FC = () => {
         onDelete={handleBatchDelete}
         deleteConfirmTitle={(count) => t('app.kuaizhizao.salesOrderChange.confirmBatchDelete', { count })}
         toolBarActionsAfterDelete={[]}
+        toolBarActionsAfterBatch={[
+          <UniBatchMenuButton
+            key="sales-order-change-batch-actions"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={salesOrderChangeToolbarBatchMenuItems}
+            buttonText={t('components.uniBatch.batchActions')}
+            appendAuditDetail={false}
+          />,
+        ]}
         rightToolBarActionsBeforeExport={[
           <UniCapabilityBatchButton
             key="sales-order-change-print"

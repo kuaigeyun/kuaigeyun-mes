@@ -47,6 +47,7 @@ export const UNI_TABLE_STACKED_BADGE_DATE_COLUMN_WIDTH = 196;
 export const UNI_TABLE_STACKED_BADGE_DATE_COLUMN_DEFAULTS = {
   width: UNI_TABLE_STACKED_BADGE_DATE_COLUMN_WIDTH,
   uniTableKeepWidth: true,
+  uniTableStackedBadgeDateColumn: true,
   resizable: false,
   ellipsis: false,
 } as const;
@@ -57,6 +58,7 @@ export const UNI_TABLE_STACKED_BADGE_DATETIME_COLUMN_WIDTH = 240;
 export const UNI_TABLE_STACKED_BADGE_DATETIME_COLUMN_DEFAULTS = {
   width: UNI_TABLE_STACKED_BADGE_DATETIME_COLUMN_WIDTH,
   uniTableKeepWidth: true,
+  uniTableStackedBadgeDateColumn: true,
   resizable: false,
   ellipsis: false,
 } as const;

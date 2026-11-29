@@ -545,9 +545,19 @@
             "permission": "kuaizhizao:production-execution-reporting:read"
           },
           {
+            "title": "app.kuaizhizao.menu.production-execution.production-inbound-notices",
+            "path": "/apps/kuaizhizao/production-execution/production-inbound-notices",
+            "sort_order": 4,
+            "meta": {
+              "module": "production",
+              "node": "production_inbound_notice"
+            },
+            "permission": "kuaizhizao:production-inbound-notice:read"
+          },
+          {
             "title": "app.kuaizhizao.menu.production-execution.inbound",
             "path": "/apps/kuaizhizao/production-execution/inbound",
-            "sort_order": 4,
+            "sort_order": 5,
             "meta": {
               "module": "production",
               "node": "finished_goods_receipt"
@@ -557,7 +567,7 @@
           {
             "title": "app.kuaizhizao.menu.production-execution.rework-orders",
             "path": "/apps/kuaizhizao/production-execution/rework-orders",
-            "sort_order": 5,
+            "sort_order": 6,
             "meta": {
               "module": "production",
               "node": "rework_order"
@@ -567,7 +577,7 @@
           {
             "title": "app.kuaizhizao.menu.production-execution.packing-binding",
             "path": "/apps/kuaizhizao/production-execution/packing-binding",
-            "sort_order": 6,
+            "sort_order": 7,
             "meta": {
               "module": "production",
               "node": "work_order"
@@ -2024,6 +2034,17 @@
       ],
       "data_scope_key": "kuaizhizao:receipt-notice"
     },
+    "production-inbound-notice": {
+      "permission_prefix": "kuaizhizao:production-inbound-notice",
+      "display_fields": [
+        "id",
+        "uuid",
+        "code",
+        "name",
+        "label"
+      ],
+      "data_scope_key": "kuaizhizao:production-inbound-notice"
+    },
     "demand": {
       "permission_prefix": "kuaizhizao:demand",
       "display_fields": [
@@ -2276,6 +2297,11 @@
     "customer-return-visit": [
       "master-data:supply-chain:customer"
     ],
+    "production-inbound-notice": [
+      "work-order",
+      "master-data:material",
+      "master-data:warehouse:warehouse"
+    ],
     "purchase-receipt": [
       "master-data:supply-chain:supplier",
       "master-data:material",
@@ -2289,7 +2315,9 @@
       "master-data:material",
       "master-data:warehouse:warehouse",
       "purchase-order",
-      "receipt-notice"
+      "receipt-notice",
+      "production-inbound-notice",
+      "work-order"
     ],
     "outbound": [
       "master-data:material",
@@ -3653,6 +3681,12 @@
     "kuaizhizao:quality-management-incoming-inspection:reject",
     "kuaizhizao:quality-management-incoming-inspection:print",
     "kuaizhizao:quality-management-incoming-inspection:execute",
+    "kuaizhizao:quality-management-inspection-items:read",
+    "kuaizhizao:quality-management-inspection-items:create",
+    "kuaizhizao:quality-management-inspection-items:delete",
+    "kuaizhizao:quality-management-inspection-items:update",
+    "kuaizhizao:quality-management-inspection-items:import",
+    "kuaizhizao:quality-management-inspection-items:export",
     "kuaizhizao:quality-management-inspection-plans:read",
     "kuaizhizao:quality-management-inspection-plans:create",
     "kuaizhizao:quality-management-inspection-plans:delete",
@@ -3846,6 +3880,18 @@
     "kuaizhizao:receipt-notice:audit",
     "kuaizhizao:receipt-notice:reject",
     "kuaizhizao:receipt-notice:print",
+    "kuaizhizao:production-inbound-notice:read",
+    "kuaizhizao:production-inbound-notice:create",
+    "kuaizhizao:production-inbound-notice:delete",
+    "kuaizhizao:production-inbound-notice:update",
+    "kuaizhizao:production-inbound-notice:import",
+    "kuaizhizao:production-inbound-notice:export",
+    "kuaizhizao:production-inbound-notice:submit",
+    "kuaizhizao:production-inbound-notice:revoke",
+    "kuaizhizao:production-inbound-notice:approve",
+    "kuaizhizao:production-inbound-notice:audit",
+    "kuaizhizao:production-inbound-notice:reject",
+    "kuaizhizao:production-inbound-notice:print",
     "kuaizhizao:repair-order:read",
     "kuaizhizao:repair-order:create",
     "kuaizhizao:repair-order:delete",

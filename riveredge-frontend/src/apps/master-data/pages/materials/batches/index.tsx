@@ -6,7 +6,14 @@ import React, { useRef, useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActionType, ProColumns } from '@ant-design/pro-components';
 import { App, Popconfirm, Button } from 'antd';
-import { ProFormText, ProFormSelect, ProFormDigit, ProFormDatePicker } from '@ant-design/pro-components';
+import {
+  ProFormText,
+  ProFormTextArea,
+  ProFormSelect,
+  ProFormDigit,
+  ProFormDatePicker,
+  ProFormRadio,
+} from '@ant-design/pro-components';
 import { UniTable } from '../../../../../components/uni-table';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { formatBusinessDateOnly } from '../../../../../utils/format';
@@ -227,6 +234,7 @@ const BatchesPage: React.FC = () => {
       title: t('common.status'),
       dataIndex: 'status',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       sorter: true,
       hideInSearch: true,
       valueEnum: batchStatusValueEnum,
@@ -279,7 +287,7 @@ const BatchesPage: React.FC = () => {
       hideInSearch: true,
       render: (_, r) => formatBatchDateCell(readBatchDateField(r, 'expiryDate')),
     },
-    ...masterCrudCreatedUpdatedColumns<MaterialBatch>(t),
+    ...masterCrudCreatedUpdatedColumns<MaterialBatch>(t, { stackedAudit: false }),
     {
       title: t('common.actions'),
       key: 'action',
@@ -309,7 +317,7 @@ const BatchesPage: React.FC = () => {
       <UniTable<MaterialBatch>
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('masterData.batches')}
-        columnPersistenceId="apps.master-data.pages.materials.batches.list-v3"
+        columnPersistenceId="apps.master-data.pages.materials.batches.list-v5"
         headerTitle={t('app.master-data.menu.materials.batches')}
         actionRef={actionRef}
         rowKey="uuid"
@@ -337,7 +345,7 @@ const BatchesPage: React.FC = () => {
         skipFuzzyPinyinClientFilter
         pinnedTabsField={BATCH_STATUS_PINNED_FIELD}
         showCreateButton
-        createButtonText={t('common.create')}
+        createButtonText={t('app.master-data.batches.createTitle')}
         onCreate={handleCreate}
         showDeleteButton
         onDelete={handleBatchDelete}
@@ -356,6 +364,7 @@ const BatchesPage: React.FC = () => {
         isEdit={isEdit}
         width={MODAL_CONFIG.STANDARD_WIDTH}
         formRef={formRef}
+        grid
       >
         <ProFormSelect
           name="materialUuid"
@@ -371,6 +380,7 @@ const BatchesPage: React.FC = () => {
             }));
           }}
           colProps={{ span: 12 }}
+          fieldProps={{ style: { width: '100%' } }}
         />
         <ProFormText
           name="batchNo"
@@ -383,17 +393,21 @@ const BatchesPage: React.FC = () => {
           name="productionDate"
           label={t('app.master-data.batches.productionDate')}
           colProps={{ span: 12 }}
+          fieldProps={{ style: { width: '100%' } }}
         />
         <ProFormDatePicker
           name="expiryDate"
           label={t('app.master-data.batches.expiryDate')}
           colProps={{ span: 12 }}
-          fieldProps={buildFutureDateShortcutFieldProps({
-            getForm: () => formRef.current,
-            fieldName: 'expiryDate',
-            baseFieldName: 'productionDate',
-            t,
-          })}
+          fieldProps={{
+            style: { width: '100%' },
+            ...buildFutureDateShortcutFieldProps({
+              getForm: () => formRef.current,
+              fieldName: 'expiryDate',
+              baseFieldName: 'productionDate',
+              t,
+            }),
+          }}
         />
         <ProFormText
           name="supplierBatchNo"
@@ -406,18 +420,21 @@ const BatchesPage: React.FC = () => {
           initialValue={0}
           min={0}
           colProps={{ span: 12 }}
+          fieldProps={{ style: { width: '100%' } }}
         />
-        <ProFormSelect
+        <ProFormTextArea
+          name="remark"
+          label={t('common.remark')}
+          colProps={{ span: 24 }}
+          fieldProps={{ rows: 3 }}
+        />
+        <ProFormRadio.Group
           name="status"
           label={t('common.status')}
           options={batchStatusOptions}
           initialValue="in_stock"
-          colProps={{ span: 12 }}
-        />
-        <ProFormText
-          name="remark"
-          label={t('common.remark')}
           colProps={{ span: 24 }}
+          fieldProps={{ optionType: 'button' }}
         />
       </FormModalTemplate>
     </ListPageTemplate>

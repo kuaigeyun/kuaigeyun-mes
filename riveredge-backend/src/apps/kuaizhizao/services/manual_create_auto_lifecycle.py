@@ -36,6 +36,7 @@ MANUAL_CREATE_LIFECYCLE_DOCS: Tuple[Dict[str, str], ...] = (
     {"node_key": "purchase_return", "category": "procurement", "name": "采购退货"},
     {"node_key": "receipt_notice", "category": "procurement", "name": "收货通知"},
     {"node_key": "purchase_receipt", "category": "procurement", "name": "采购入库"},
+    {"node_key": "production_inbound_notice", "category": "production", "name": "生产入库通知"},
     {"node_key": "work_order", "category": "production", "name": "生产工单"},
     {"node_key": "rework_order", "category": "production", "name": "返工单"},
     {"node_key": "reporting_record", "category": "production", "name": "报工记录"},
@@ -181,6 +182,13 @@ def _resolve_submitter(node_key: str) -> Optional[SubmitFn]:
 
         return await ReceiptNoticeService().submit_receipt_notice(tid, eid, oid)
 
+    async def _production_inbound_notice(tid: int, eid: int, oid: int) -> Any:
+        from apps.kuaizhizao.services.production_inbound_notice_service import (
+            ProductionInboundNoticeService,
+        )
+
+        return await ProductionInboundNoticeService().submit_notice(tid, eid, oid)
+
     async def _purchase_receipt(tid: int, eid: int, oid: int) -> Any:
         from apps.kuaizhizao.services.warehouse_service import PurchaseReceiptService
 
@@ -243,6 +251,7 @@ def _resolve_submitter(node_key: str) -> Optional[SubmitFn]:
         "purchase_inquiry": _purchase_inquiry,
         "purchase_return": _purchase_return,
         "receipt_notice": _receipt_notice,
+        "production_inbound_notice": _production_inbound_notice,
         "purchase_receipt": _purchase_receipt,
         "work_order": _work_order,
         "rework_order": _rework_order,

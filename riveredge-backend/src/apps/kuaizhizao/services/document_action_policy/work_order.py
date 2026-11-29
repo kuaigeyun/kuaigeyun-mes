@@ -146,6 +146,7 @@ def derive_work_order_capabilities(
             print=print_cap,
             push_production_picking=deny,
             push_finished_goods_receipt=deny,
+            push_production_inbound_notice=deny,
             push_production_return=deny,
             push_purchase_requisition=deny,
         )
@@ -344,6 +345,7 @@ def derive_work_order_capabilities(
     elif not push_inbound_allowed:
         push_inbound_reason = "work_order.push_finished_goods_receipt.not_allowed"
     push_inbound_cap = _cap(push_inbound_allowed, push_inbound_reason)
+    push_notice_cap = _cap(push_inbound_allowed, push_inbound_reason)
 
     push_return_allowed = (
         not is_frozen
@@ -395,6 +397,7 @@ def derive_work_order_capabilities(
         print=print_cap,
         push_production_picking=push_picking_cap,
         push_finished_goods_receipt=push_inbound_cap,
+        push_production_inbound_notice=push_notice_cap,
         push_production_return=push_return_cap,
         push_purchase_requisition=push_pr_cap,
     )
@@ -436,6 +439,7 @@ def assert_work_order_capability(
         "print": caps.print,
         "push_production_picking": caps.push_production_picking,
         "push_finished_goods_receipt": caps.push_finished_goods_receipt,
+        "push_production_inbound_notice": caps.push_production_inbound_notice,
         "push_production_return": caps.push_production_return,
     }
     cap = cap_map.get(action)

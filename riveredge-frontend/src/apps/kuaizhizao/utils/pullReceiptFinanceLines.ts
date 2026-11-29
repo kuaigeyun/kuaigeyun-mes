@@ -26,6 +26,7 @@ export type PullReceiptFinanceDetailLine = {
   material_spec?: string | null;
   unit: string;
   quantity: number;
+  invoiced_quantity?: number;
   unit_price: number;
   amount: number;
   gross_amount?: number;

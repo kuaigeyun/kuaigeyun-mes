@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useMemo, useState } from 'react';
-import { Table, Tag, Typography } from 'antd';
+import { Typography } from 'antd';
 import {
   ShoppingCartOutlined,
   InboxOutlined,
@@ -32,9 +32,11 @@ import {
   ModuleActionPanel,
   ModuleActionMasonry,
   ModuleTodoList,
+  ModuleQueueList,
   ModuleChartPanel,
   ModuleTrendLine,
 } from '../../../components/module-center';
+import type { ModuleQueueRowMapper } from '../../../components/module-center';
 import type { ModuleKpiDef, ModuleShortcutDef } from '../../../components/module-center';
 
 const { Text } = Typography;
@@ -165,86 +167,57 @@ const PurchaseDashboard: React.FC = () => {
     [t],
   );
 
-  const requisitionColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.purchaseDashboard.colRequisitionCode'),
-        dataIndex: 'requisition_code',
-        render: (text: string) => (
-          <a onClick={() => navigate('/apps/kuaizhizao/purchase-management/purchase-requisitions')}>{text}</a>
-        ),
-      },
-      {
-        title: t('common.status'),
-        dataIndex: 'status',
-        width: 80,
-        render: (status: string) => <Tag color="warning">{status}</Tag>,
-      },
-    ],
-    [navigate, t],
+  const pendingRequisitions = useMemo(
+    () =>
+      recentRequisitions.filter((r: { status?: string }) =>
+        ['待审核', '审批中', 'draft', 'pending'].includes(String(r.status)),
+      ),
+    [recentRequisitions],
   );
 
-  const orderColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.purchaseDashboard.colOrderCode'),
-        dataIndex: 'order_code',
-        ellipsis: true,
-        render: (text: string, record: PurchaseOrder) => (
-          <a onClick={() => openPurchaseOrder(Number(record.id))}>{text}</a>
-        ),
-      },
-      {
-        title: t('app.kuaizhizao.purchaseDashboard.colSupplier'),
-        dataIndex: 'supplier_name',
-        ellipsis: true,
-        render: (name: string | null | undefined) => name || '-',
-      },
-      {
-        title: t('app.kuaizhizao.purchaseDashboard.colAmount'),
-        dataIndex: 'total_amount',
-        align: 'right' as const,
-        width: 96,
-        render: (val: number | null) => (
-          <Text strong>
-            <AmountDisplay resource={PO} fieldName="total_amount" value={val != null ? Number(val) : null} />
-          </Text>
-        ),
-      },
-    ],
-    [openPurchaseOrder, t],
+  const requisitionQueueMapper = useMemo<ModuleQueueRowMapper<{ id: number; requisition_code?: string; status?: string }>>(
+    () => ({
+      id: (r) => r.id,
+      title: (r) => r.requisition_code ?? '-',
+      tag: (r) => (r.status ? { label: r.status, color: 'warning' } : null),
+      onClick: () => navigate('/apps/kuaizhizao/purchase-management/purchase-requisitions'),
+    }),
+    [navigate],
   );
 
-  const overdueColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.purchaseDashboard.colOrderCode'),
-        dataIndex: 'order_code',
-        ellipsis: true,
-        render: (text: string, record: PurchaseArrivalWarningRow) => (
-          <a onClick={() => openPurchaseOrder(Number(record.purchase_order_id))}>{text}</a>
-        ),
-      },
-      {
-        title: t('app.kuaizhizao.purchaseDashboard.colMaterial'),
-        dataIndex: 'material_name',
-        ellipsis: true,
-        render: (_: unknown, record: PurchaseArrivalWarningRow) =>
-          record.material_name || record.material_code || '-',
-      },
-      {
-        title: t('app.kuaizhizao.purchaseDashboard.colSupplier'),
-        dataIndex: 'supplier_name',
-        ellipsis: true,
-        render: (name: string | null | undefined) => name || '-',
-      },
-      {
-        title: t('app.kuaizhizao.purchaseDashboard.colDeliveryDate'),
-        dataIndex: 'required_date',
-        width: 72,
-        render: (date: string) => (date ? formatDateTime(date, 'MM-DD') : '-'),
-      },
-    ],
+  const orderQueueMapper = useMemo<ModuleQueueRowMapper<PurchaseOrder>>(
+    () => ({
+      id: (r) => Number(r.id),
+      title: (r) => r.order_code ?? '-',
+      subtitle: (r) => r.supplier_name || '-',
+      meta: (row) => (
+        <Text strong style={{ fontSize: 11 }}>
+          <AmountDisplay
+            resource={PO}
+            fieldName="total_amount"
+            value={row.total_amount != null ? Number(row.total_amount) : null}
+          />
+        </Text>
+      ),
+      onClick: (r) => openPurchaseOrder(Number(r.id)),
+    }),
+    [openPurchaseOrder],
+  );
+
+  const overdueQueueMapper = useMemo<ModuleQueueRowMapper<PurchaseArrivalWarningRow>>(
+    () => ({
+      id: (r, index) =>
+        String(r.purchase_order_item_id || r.id || `${r.purchase_order_id}-${r.material_code}-${index}`),
+      title: (r) => r.order_code ?? '-',
+      subtitle: (r) => r.material_name || r.material_code || '-',
+      meta: (row) => (
+        <Text type="secondary" style={{ fontSize: 10 }}>
+          {row.required_date ? formatDateTime(row.required_date, 'MM-DD') : '-'}
+        </Text>
+      ),
+      tag: () => ({ label: t('app.kuaizhizao.purchaseDashboard.kpi.overdue'), color: 'error' }),
+      onClick: (r) => openPurchaseOrder(Number(r.purchase_order_id)),
+    }),
     [openPurchaseOrder, t],
   );
 
@@ -282,7 +255,7 @@ const PurchaseDashboard: React.FC = () => {
             loading={todosLoading}
             extra={<a onClick={() => navigate('/apps/kuaizhizao/purchase-management/purchase-requisitions')}>{t('app.kuaizhizao.purchaseDashboard.viewAll')}</a>}
           >
-            <ModuleTodoList items={todos} emptyText={t('app.kuaizhizao.purchaseDashboard.noTodos')} />
+            <ModuleTodoList items={todos} />
           </ModuleActionPanel>
           <ModuleActionPanel
             layout="masonry"
@@ -290,16 +263,10 @@ const PurchaseDashboard: React.FC = () => {
             loading={requisitionsLoading}
             extra={<a onClick={() => navigate('/apps/kuaizhizao/purchase-management/purchase-requisitions')}>{t('app.kuaizhizao.purchaseDashboard.all')}</a>}
           >
-            <Table
-              size="small"
-              tableLayout="fixed"
-              dataSource={recentRequisitions.filter((r: { status?: string }) =>
-                ['待审核', '审批中', 'draft', 'pending'].includes(String(r.status)),
-              ).slice(0, 6)}
-              pagination={false}
-              rowKey="id"
-              columns={requisitionColumns}
-              locale={{ emptyText: t('app.kuaizhizao.purchaseDashboard.noPendingRequisitions') }}
+            <ModuleQueueList
+              rows={pendingRequisitions}
+              max={6}
+              mapper={requisitionQueueMapper}
             />
           </ModuleActionPanel>
           <ModuleActionPanel
@@ -308,14 +275,10 @@ const PurchaseDashboard: React.FC = () => {
             loading={ordersLoading}
             extra={<a onClick={() => navigate('/apps/kuaizhizao/purchase-management/purchase-orders')}>{t('app.kuaizhizao.purchaseDashboard.all')}</a>}
           >
-            <Table
-              size="small"
-              tableLayout="fixed"
-              dataSource={pendingReceiptOrders.slice(0, 6)}
-              pagination={false}
-              rowKey="id"
-              columns={orderColumns}
-              locale={{ emptyText: t('app.kuaizhizao.purchaseDashboard.noPendingOrders') }}
+            <ModuleQueueList
+              rows={pendingReceiptOrders}
+              max={6}
+              mapper={orderQueueMapper}
             />
           </ModuleActionPanel>
           <ModuleActionPanel
@@ -324,16 +287,10 @@ const PurchaseDashboard: React.FC = () => {
             loading={overdueLoading}
             extra={<a onClick={() => navigate('/apps/kuaizhizao/purchase-management/arrival-warnings')}>{t('app.kuaizhizao.purchaseDashboard.all')}</a>}
           >
-            <Table
-              size="small"
-              tableLayout="fixed"
-              dataSource={overdueReceiptOrders}
-              pagination={false}
-              rowKey={(r) =>
-                String(r.purchase_order_item_id || r.id || `${r.purchase_order_id}-${r.material_code}`)
-              }
-              columns={overdueColumns}
-              locale={{ emptyText: t('app.kuaizhizao.purchaseDashboard.noOverdueReceipts') }}
+            <ModuleQueueList
+              rows={overdueReceiptOrders}
+              max={8}
+              mapper={overdueQueueMapper}
             />
           </ModuleActionPanel>
           <ModuleChartPanel

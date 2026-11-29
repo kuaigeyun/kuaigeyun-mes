@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { disassemblyOrderApi } from '../../../services/disassembly-order';
 import { getDisassemblyOrderLifecycle } from '../../../utils/disassemblyOrderLifecycle';
 import { AssemblyDisassemblyOrdersPage } from '../shared/assemblyDisassemblyOrdersPage';
+import { DISASSEMBLY_ORDER_LIST_PATH } from './disassemblyOrderPaths';
 
 const DisassemblyOrdersPage: React.FC = () => {
   const { t } = useTranslation();
@@ -31,6 +32,10 @@ const DisassemblyOrdersPage: React.FC = () => {
       permissionResource: 'kuaizhizao:warehouse-management-disassembly-orders',
       stockConsumeKind: 'product' as const,
       customFieldTableName: 'apps_kuaizhizao_disassembly_orders',
+      listPath: DISASSEMBLY_ORDER_LIST_PATH,
+      routeSegment: 'disassembly-orders',
+      menuNewTitleKey: 'app.kuaizhizao.menu.warehouse-management.disassembly-orders.new',
+      menuEditTitleKey: 'app.kuaizhizao.menu.warehouse-management.disassembly-orders.edit',
     }),
     [t],
   );

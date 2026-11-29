@@ -405,6 +405,7 @@ export function resolveInboundHubOperator(record: InboundHubOrder): string {
 export type InboundHubQuickPullKey =
   | 'purchase_order'
   | 'receipt_notice'
+  | 'production_inbound_notice'
   | 'work_order'
   | 'production_return'
   | 'sales_return'
@@ -417,6 +418,7 @@ const INBOUND_PULL_ACTION_RECEIPT_TYPES: Partial<
 > = {
   'purchase_receipt.pull_from_purchase_order': ['purchase'],
   'purchase_receipt.pull_from_receipt_notice': ['purchase'],
+  'finished_goods_receipt.pull_from_production_inbound_notice': ['finished_goods', 'semi_finished_goods'],
   'inbound.pull_from_work_order': ['finished_goods', 'semi_finished_goods'],
   'inbound.pull_from_work_order_for_production_return': ['production_return'],
   'inbound.pull_from_sales_order': ['sales_return'],
@@ -435,6 +437,7 @@ const INBOUND_QUICK_PULL_KEY_RECEIPT_TYPES: Record<
 > = {
   purchase_order: ['purchase'],
   receipt_notice: ['purchase'],
+  production_inbound_notice: ['finished_goods', 'semi_finished_goods'],
   work_order: ['finished_goods', 'semi_finished_goods'],
   production_return: ['production_return'],
   sales_return: ['sales_return'],
@@ -475,6 +478,7 @@ export function resolveDefaultInboundQuickPullKey(
   const order: InboundHubQuickPullKey[] = [
     'purchase_order',
     'receipt_notice',
+    'production_inbound_notice',
     'incoming_inspection',
     'work_order',
     'finished_goods_inspection',

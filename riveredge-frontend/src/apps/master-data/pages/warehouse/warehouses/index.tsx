@@ -747,7 +747,7 @@ const WarehousesPage: React.FC = () => {
     // 插入自定义字段列
     ...customFieldColumns,
     ...buildMasterCrudActiveStatusColumn<Warehouse>(t, { activeValueEnum: warehouseActiveValueEnum }),
-    ...masterCrudCreatedUpdatedColumns<Warehouse>(t),
+    ...masterCrudCreatedUpdatedColumns<Warehouse>(t, { stackedAudit: false }),
     {
       title: t('common.actions'),
       key: 'action',
@@ -836,7 +836,7 @@ const WarehousesPage: React.FC = () => {
     <>
       <ListPageTemplate>
         <UniTable<Warehouse>
-        columnPersistenceId="apps.master-data.pages.warehouse.warehouses.list-v5"
+        columnPersistenceId="apps.master-data.pages.warehouse.warehouses.list-v7"
         actionRef={actionRef}
         columns={alignProColumns(columns, MASTER_DATA_LIST_FIELD_RANK)}
         request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {

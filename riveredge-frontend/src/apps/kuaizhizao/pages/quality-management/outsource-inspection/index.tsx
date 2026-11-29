@@ -4,16 +4,18 @@
  */
 import { rowActionKind } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormSelect,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Button, Space } from 'antd';
-import { EyeOutlined, PlusOutlined, RollbackOutlined } from '@ant-design/icons';
+import { App, Button, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined, EyeOutlined, PlusOutlined, RollbackOutlined } from '@ant-design/icons';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { UniTable } from '../../../../../components/uni-table';
 import {
@@ -39,7 +41,21 @@ import {
   buildQualityInspectionDetailPeopleColumns,
   buildQualityInspectionDetailQuantityStatusColumns,
 } from '../components/qualityDetailColumns';
-import { FormModalTemplate, ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+  MODAL_CONFIG,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  OUTSOURCE_INSPECTION_LIST_PATH,
+  outsourceInspectionConductPath,
+} from './outsourceInspectionPaths';
+import { getApiErrorMessage } from '../../../../../utils/errorHandler';
+import { formatApiErrorDetail } from '../../../../../services/api';
 import { qualityApi } from '../../../services/quality-execution';
 import InspectionTemplateConductFields from '../components/InspectionTemplateConductFields';
 import { InspectionConductInfoCard } from '../components/InspectionConductInfoCard';
@@ -102,6 +118,17 @@ const RESOURCE = 'kuaizhizao:quality-management-outsource-inspection';
 
 const OutsourceInspectionPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const conductRouteMatch = location.pathname.match(/\/outsource-inspection\/(\d+)\/conduct$/);
+  const conductRouteId = conductRouteMatch ? Number(conductRouteMatch[1]) : null;
+  const isConductPage =
+    conductRouteId != null && Number.isFinite(conductRouteId) && conductRouteId > 0;
+  const isFormPage = isConductPage;
+  const leaveOutsourceConductPage = useLeaveFormTab(OUTSOURCE_INSPECTION_LIST_PATH);
+  const conductFormInitRef = useRef<string | null>(null);
+  const [conductFormLoading, setConductFormLoading] = useState(false);
+  const conductFormRef = useRef<any>(null);
   const { message } = App.useApp();
   const actionRef = useRef<ActionType>();
   const tableRowsRef = useRef<OutsourceInspectionRow[]>([]);
@@ -110,9 +137,11 @@ const OutsourceInspectionPage: React.FC = () => {
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailRow, setDetailRow] = useState<OutsourceInspectionRow | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [conductOpen, setConductOpen] = useState(false);
   const [conductRow, setConductRow] = useState<OutsourceInspectionRow | null>(null);
   const [conductSubmitting, setConductSubmitting] = useState(false);
+  useSubmitShortcut(() => {
+    void conductFormRef.current?.submit?.();
+  }, isFormPage);
 
   const osqcPerms = useResourcePermissions(RESOURCE);
   const { canRead, canCreate, canDelete, canUpdate } = osqcPerms;
@@ -197,6 +226,69 @@ const OutsourceInspectionPage: React.FC = () => {
       /* keep current */
     }
   }, [detailRow?.id]);
+
+  const handleConductNavigate = useCallback(
+    (row: OutsourceInspectionRow) => {
+      const id = row.id != null ? Number(row.id) : NaN;
+      if (!Number.isFinite(id) || id <= 0) return;
+      navigate(outsourceInspectionConductPath(id));
+    },
+    [navigate],
+  );
+
+  const fillOutsourceConductForm = useCallback((row: OutsourceInspectionRow) => {
+    const templateSource = getInspectionTemplateSource(row);
+    conductFormRef.current?.resetFields();
+    conductFormRef.current?.setFieldsValue({
+      quality_status: '合格',
+      inspection_result: '合格',
+      qualified_quantity: row.inspection_quantity,
+      unqualified_quantity: 0,
+      ...(hasInspectionPlanSteps(row) ? buildConductStepResultDefaults(templateSource) : {}),
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isConductPage || conductRouteId == null) {
+      conductFormInitRef.current = null;
+      if (!isConductPage) {
+        setConductRow(null);
+      }
+      return;
+    }
+    const initKey = `conduct-${conductRouteId}`;
+    if (conductFormInitRef.current === initKey) return;
+    conductFormInitRef.current = initKey;
+    setConductFormLoading(true);
+    void (async () => {
+      try {
+        const row = (await qualityApi.outsourceInspection.get(conductRouteId)) as OutsourceInspectionRow;
+        const gates = qualityInspectionRowGates(row, osqcPerms, osqcPerms, t);
+        if (!gates.conduct.allowed) {
+          message.error(
+            gates.conduct.title || t('app.kuaizhizao.quality.common.messages.inspectFailed'),
+          );
+          leaveOutsourceConductPage();
+          return;
+        }
+        setConductRow(row);
+        fillOutsourceConductForm(row);
+      } catch (error: unknown) {
+        message.error(getApiErrorMessage(error, t('common.loadFailed')));
+        leaveOutsourceConductPage();
+      } finally {
+        setConductFormLoading(false);
+      }
+    })();
+  }, [
+    conductRouteId,
+    fillOutsourceConductForm,
+    isConductPage,
+    leaveOutsourceConductPage,
+    message,
+    osqcPerms,
+    t,
+  ]);
 
   const isPullSelectable = useCallback((row: ReceiptPullCandidate) => row.can_pull !== false, []);
 
@@ -372,10 +464,7 @@ const OutsourceInspectionPage: React.FC = () => {
                 size="small"
                 disabled={gates.conduct.disabled}
                 title={gates.conduct.title}
-                onClick={() => {
-                  setConductRow(row);
-                  setConductOpen(true);
-                }}
+                onClick={() => handleConductNavigate(row)}
               >
                 {t('app.kuaizhizao.quality.common.conduct', { defaultValue: '检验' })}
               </Button>,
@@ -431,38 +520,49 @@ const OutsourceInspectionPage: React.FC = () => {
   }, [
     t,
     auditCol,
+    handleConductNavigate,
     openDetail,
     osqcPerms,
     executeRevokeConduct,
-    message,
     reload,
     refreshDetailIfOpen,
   ]);
 
-  const handleConductSubmit = async (values: Record<string, any>) => {
-    if (!conductRow?.id) return;
-    setConductSubmitting(true);
-    try {
-      const normalized = await normalizeInspectionConductPayload(values, {
-        materialId: conductRow.material_id,
-        materialUnit: conductRow.material_unit,
-        scenario: 'purchase',
-      });
-      const extras = pickInspectionConductExtras(values);
-      await qualityApi.outsourceInspection.conduct(conductRow.id, {
-        ...normalized,
-        ...extras,
-        inspection_result: values.inspection_result || values.quality_status,
-        quality_status: values.quality_status,
-      });
-      message.success(t('common.success'));
-      setConductOpen(false);
-      setConductRow(null);
-      reload();
-    } finally {
-      setConductSubmitting(false);
-    }
-  };
+  const handleConductSubmit = useCallback(
+    async (values: Record<string, any>) => {
+      if (!conductRow?.id) return;
+      setConductSubmitting(true);
+      try {
+        const normalized = await normalizeInspectionConductPayload(values, {
+          materialId: conductRow.material_id,
+          materialUnit: conductRow.material_unit,
+          scenario: 'purchase',
+        });
+        const extras = pickInspectionConductExtras(values);
+        await qualityApi.outsourceInspection.conduct(conductRow.id, {
+          ...normalized,
+          ...extras,
+          inspection_result: values.inspection_result || values.quality_status,
+          quality_status: values.quality_status,
+        });
+        message.success(t('common.success'));
+        conductFormRef.current?.resetFields();
+        reload();
+        leaveOutsourceConductPage();
+      } catch (error: unknown) {
+        const err = error as { message?: string; response?: { data?: { detail?: unknown } } };
+        message.error(
+          formatApiErrorDetail(err?.response?.data?.detail) ||
+            err?.message ||
+            t('app.kuaizhizao.quality.common.messages.inspectFailed'),
+        );
+        throw error;
+      } finally {
+        setConductSubmitting(false);
+      }
+    },
+    [conductRow, leaveOutsourceConductPage, message, reload, t],
+  );
 
   if (!canRead) {
     return (
@@ -472,10 +572,107 @@ const OutsourceInspectionPage: React.FC = () => {
     );
   }
 
-  const templateSource = conductRow ? getInspectionTemplateSource(conductRow) : null;
   const pullLabel = t('app.kuaizhizao.quality.outsource.pullFromReceipt', {
     defaultValue: '从委外收货取单',
   });
+
+  const conductTemplateSource = conductRow ? getInspectionTemplateSource(conductRow) : null;
+
+  const outsourceConductFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveOutsourceConductPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {conductRow?.inspection_code
+            ? t('app.kuaizhizao.quality.outsource.modal.conductTitle', {
+                code: conductRow.inspection_code,
+              })
+            : t('app.kuaizhizao.quality.common.conduct', { defaultValue: '执行检验' })}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveOutsourceConductPage}
+        onSaveDraft={() => void conductFormRef.current?.submit?.()}
+        onPrimarySubmit={() => void conductFormRef.current?.submit?.()}
+        isCreatePage={false}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={conductSubmitting}
+        primarySubmitLabel={t('app.kuaizhizao.quality.common.conduct', { defaultValue: '检验' })}
+        canSubmitAfterSave
+      />
+    </>
+  );
+
+  const renderOutsourceConductFormFields = () =>
+    conductRow ? (
+      <>
+        <InspectionConductInfoCard inspection={conductRow as Record<string, unknown>} />
+        <InspectionConductQuantityFields
+          t={t}
+          scenario="purchase"
+          materialId={conductRow.material_id}
+          materialUnit={conductRow.material_unit}
+          inspectionQuantity={Number(conductRow.inspection_quantity || 0)}
+          inspection={conductRow}
+        />
+        <ProFormSelect
+          name="quality_status"
+          label={t('app.kuaizhizao.quality.common.qualityStatus', { defaultValue: '质量状态' })}
+          valueEnum={getQualityQualityStatusValueEnum(t)}
+          rules={[{ required: true }]}
+        />
+        <ProFormSelect
+          name="inspection_result"
+          label={t('app.kuaizhizao.quality.common.inspectionResult', { defaultValue: '检验结果' })}
+          valueEnum={getQualityInspectionResultValueEnum(t)}
+          rules={[{ required: true }]}
+        />
+        {hasInspectionPlanSteps(conductRow) ? (
+          <InspectionTemplateConductFields templateSource={conductTemplateSource} />
+        ) : null}
+        <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+      </>
+    ) : null;
+
+  if (isConductPage) {
+    return (
+      <DocumentFormPageLayout
+        header={outsourceConductFormPageHeader}
+        style={{
+          maxWidth: MODAL_CONFIG.LARGE_WIDTH,
+          margin: '0 auto',
+          width: '100%',
+        }}
+      >
+        <Spin spinning={conductFormLoading || conductSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={conductFormRef}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleConductSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                message.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderOutsourceConductFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <ListPageTemplate>
@@ -640,10 +837,7 @@ const OutsourceInspectionPage: React.FC = () => {
                         size="small"
                         disabled={gates.conduct.disabled}
                         title={gates.conduct.title}
-                        onClick={() => {
-                          setConductRow(detailRow);
-                          setConductOpen(true);
-                        }}
+                        onClick={() => handleConductNavigate(detailRow)}
                       >
                         {t('app.kuaizhizao.quality.common.conduct', { defaultValue: '检验' })}
                       </Button>
@@ -692,67 +886,6 @@ const OutsourceInspectionPage: React.FC = () => {
         basicColumns={detailBaseColumns}
       />
 
-      <FormModalTemplate
-        open={conductOpen}
-        title={
-          conductRow?.inspection_code
-            ? t('app.kuaizhizao.quality.outsource.modal.conductTitle', {
-                code: conductRow.inspection_code,
-              })
-            : t('app.kuaizhizao.quality.common.conduct', { defaultValue: '执行检验' })
-        }
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        grid={false}
-        onOpenChange={(open) => {
-          if (!open) {
-            setConductOpen(false);
-            setConductRow(null);
-          }
-        }}
-        onFinish={handleConductSubmit}
-        submitter={{
-          submitButtonProps: { loading: conductSubmitting },
-        }}
-        initialValues={{
-          quality_status: '合格',
-          inspection_result: '合格',
-          qualified_quantity: conductRow?.inspection_quantity,
-          unqualified_quantity: 0,
-          ...(conductRow && hasInspectionPlanSteps(conductRow)
-            ? buildConductStepResultDefaults(templateSource)
-            : {}),
-        }}
-      >
-        {conductRow ? (
-          <>
-            <InspectionConductInfoCard inspection={conductRow as Record<string, unknown>} />
-            <InspectionConductQuantityFields
-              t={t}
-              scenario="purchase"
-              materialId={conductRow.material_id}
-              materialUnit={conductRow.material_unit}
-              inspectionQuantity={Number(conductRow.inspection_quantity || 0)}
-              inspection={conductRow}
-            />
-            <ProFormSelect
-              name="quality_status"
-              label={t('app.kuaizhizao.quality.common.qualityStatus', { defaultValue: '质量状态' })}
-              valueEnum={getQualityQualityStatusValueEnum(t)}
-              rules={[{ required: true }]}
-            />
-            <ProFormSelect
-              name="inspection_result"
-              label={t('app.kuaizhizao.quality.common.inspectionResult', { defaultValue: '检验结果' })}
-              valueEnum={getQualityInspectionResultValueEnum(t)}
-              rules={[{ required: true }]}
-            />
-            {hasInspectionPlanSteps(conductRow) ? (
-              <InspectionTemplateConductFields templateSource={templateSource} />
-            ) : null}
-            <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 2 }} />
-          </>
-        ) : null}
-      </FormModalTemplate>
     </ListPageTemplate>
   );
 };

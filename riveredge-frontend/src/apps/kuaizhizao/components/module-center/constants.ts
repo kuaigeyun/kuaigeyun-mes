@@ -26,7 +26,23 @@ export const MODULE_KPI_CARD_BODY_STYLE: React.CSSProperties = {
   overflow: 'hidden',
 };
 
+/** 瀑布流事项卡（ModuleActionPanel masonry）正文槽位高度（固定，超出滚动） */
+export const MODULE_MASONRY_ACTION_BODY_MIN_HEIGHT = 220;
+
+/** ProCard 标题区含分隔线约占高度 */
+export const MODULE_PANEL_HEADER_BLOCK_HEIGHT = 49;
+
+/** 瀑布流事项卡外框最低高度 = 标题区 + 正文槽位 */
+export const MODULE_MASONRY_ACTION_CARD_MIN_HEIGHT =
+  MODULE_PANEL_HEADER_BLOCK_HEIGHT + MODULE_MASONRY_ACTION_BODY_MIN_HEIGHT;
+
+/** 图表卡（ModuleChartPanel）正文默认最小高度；fitContent 面板不应用 */
+export const MODULE_CHART_PANEL_BODY_MIN_HEIGHT = 280;
+
 export const MODULE_CENTER_GUTTER = 16;
+
+/** 模块中心事项卡空态统一 i18n key（zh-CN：暂无数据） */
+export const MODULE_CENTER_EMPTY_TEXT_KEY = 'common.noData';
 
 /** 模块看板 action / chart 面板标题统一字号 */
 export const MODULE_PANEL_TITLE_FONT_SIZE = 16;

@@ -1,6 +1,7 @@
 import React, { Children } from 'react';
 import { Col, Grid } from 'antd';
-import { MODULE_CENTER_GUTTER } from './constants';
+import { MODULE_CENTER_GUTTER, MODULE_MASONRY_ACTION_CARD_MIN_HEIGHT } from './constants';
+import './module-center.less';
 
 export interface ModuleActionMasonryProps {
   children: React.ReactNode;
@@ -8,17 +9,30 @@ export interface ModuleActionMasonryProps {
   columns?: number;
 }
 
-function distributeRoundRobin(items: React.ReactNode[], columnCount: number): React.ReactNode[][] {
-  const cols: React.ReactNode[][] = Array.from({ length: columnCount }, () => []);
-  items.forEach((child, index) => {
-    cols[index % columnCount].push(child);
-  });
-  return cols;
+function chunkPairs(items: React.ReactNode[]): React.ReactNode[][] {
+  const pairs: React.ReactNode[][] = [];
+  for (let i = 0; i < items.length; i += 2) {
+    pairs.push(items.slice(i, i + 2));
+  }
+  return pairs;
+}
+
+function MasonryStretchChild({ child }: { child: React.ReactNode }) {
+  return (
+    <div
+      className="module-action-masonry-pair__slot"
+      style={{
+        minHeight: MODULE_MASONRY_ACTION_CARD_MIN_HEIGHT,
+      }}
+    >
+      {child}
+    </div>
+  );
 }
 
 /**
- * 事项区瀑布流：固定列宽的独立纵列，按 JSX 声明序左右轮流入列。
- * 禁止 CSS grid 同行拉齐；禁止 CSS column-count（Table / 图表列宽振荡）。
+ * 事项区瀑布流：按 JSX 声明序左右成对；同行 flex 拉伸等高。小屏单列堆叠。
+ * 禁止 CSS column-count；禁止量 DOM 重排。
  */
 export function ModuleActionMasonry({
   children,
@@ -29,29 +43,45 @@ export function ModuleActionMasonry({
   if (items.length === 0) return null;
 
   const columnCount = screens.lg && items.length > 1 ? columns : 1;
-  const cols = distributeRoundRobin(items, columnCount);
+
+  if (columnCount === 1) {
+    return (
+      <Col span={24}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: MODULE_CENTER_GUTTER,
+          }}
+        >
+          {items.map((child, index) => (
+            <MasonryStretchChild key={index} child={child} />
+          ))}
+        </div>
+      </Col>
+    );
+  }
+
+  const pairs = chunkPairs(items);
 
   return (
     <Col span={24}>
       <div
         style={{
           display: 'flex',
-          alignItems: 'flex-start',
+          flexDirection: 'column',
           gap: MODULE_CENTER_GUTTER,
         }}
       >
-        {cols.map((colItems, colIndex) => (
+        {pairs.map((pair, pairIndex) => (
           <div
-            key={colIndex}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: MODULE_CENTER_GUTTER,
-            }}
+            key={pairIndex}
+            className="module-action-masonry-pair"
+            style={{ gap: MODULE_CENTER_GUTTER }}
           >
-            {colItems}
+            {pair.map((child, childIndex) => (
+              <MasonryStretchChild key={childIndex} child={child} />
+            ))}
           </div>
         ))}
       </div>
@@ -60,3 +90,4 @@ export function ModuleActionMasonry({
 }
 
 export default ModuleActionMasonry;
+ModuleActionMasonry.displayName = 'ModuleActionMasonry';

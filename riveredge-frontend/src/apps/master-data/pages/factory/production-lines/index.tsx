@@ -650,7 +650,7 @@ const ProductionLinesPage: React.FC = () => {
       activeValueEnum: productionLineActiveValueEnum,
       statusTitleKey: 'app.master-data.productionLines.statusLabel',
     }),
-    ...masterCrudCreatedUpdatedColumns<ProductionLine>(t),
+    ...masterCrudCreatedUpdatedColumns<ProductionLine>(t, { stackedAudit: false }),
     {
       title: t('common.actions'),
       key: 'action',
@@ -730,7 +730,7 @@ const ProductionLinesPage: React.FC = () => {
     <>
       <ListPageTemplate>
         <UniTable<ProductionLine>
-        columnPersistenceId="apps.master-data.pages.factory.production-lines.list-v3"
+        columnPersistenceId="apps.master-data.pages.factory.production-lines.list-v6"
         actionRef={actionRef}
         columns={alignProColumns(columns, MASTER_DATA_LIST_FIELD_RANK)}
         request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {

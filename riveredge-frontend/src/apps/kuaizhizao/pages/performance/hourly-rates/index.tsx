@@ -4,16 +4,34 @@
 
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormInstance } from '@ant-design/pro-components';
-import { App, Popconfirm, Button, theme as AntdTheme } from 'antd';
-import { ProFormSelect, ProFormDigit, ProFormSwitch } from '@ant-design/pro-components';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  ActionType,
+  ProColumns,
+  ProDescriptionsItemProps,
+  ProForm,
+  ProFormInstance,
+  ProFormSelect,
+  ProFormDigit,
+  ProFormSwitch,
+} from '@ant-design/pro-components';
+import { App, Button, Space, Spin, Typography, theme as AntdTheme } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import { UniTable } from '../../../../../components/uni-table';
 import { rowActionKind } from '../../../../../components/uni-action';
 import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
   ListPageTemplate,
-  FormModalTemplate,
-  MODAL_CONFIG,
 } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  HOURLY_RATE_LIST_PATH,
+  hourlyRateCreatePath,
+  hourlyRateEditPath,
+} from './hourlyRatePaths';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { buildDetailDrawerEditExtra } from '../../equipment-management/shared/equipmentMasterDataDetail';
 import { PerformanceConfigDetailDrawer } from '../shared/performanceConfigDetailDrawer';
@@ -35,14 +53,25 @@ const HOURLY_RATE_RESOURCE = 'kuaizhizao:performance-hourly-rates';
 
 const HourlyRatesPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/hourly-rates\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/hourly-rates/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveHourlyRateFormPage = useLeaveFormTab(HOURLY_RATE_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const formRef = useRef<ProFormInstance>();
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [editingForForm, setEditingForForm] = useState<HourlyRate | null>(null);
   const { token } = AntdTheme.useToken();
   const detailDrawerZIndex = token.zIndexPopupBase;
   const { message: messageApi } = App.useApp();
   const ratePerms = useResourcePermissions(HOURLY_RATE_RESOURCE);
   const actionRef = useRef<ActionType>(null);
-  const formRef = useRef<ProFormInstance>();
-  const [modalVisible, setModalVisible] = useState(false);
-  const [editId, setEditId] = useState<number | null>(null);
   const [departments, setDepartments] = useState<{ id: number; name: string }[]>([]);
   const [positions, setPositions] = useState<{ id: number; name: string }[]>([]);
   const [drawerVisible, setDrawerVisible] = useState(false);
@@ -61,21 +90,50 @@ const HourlyRatesPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!modalVisible) return;
-    formRef.current?.resetFields();
-    if (!editId) {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      setEditingForForm(null);
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = 'create';
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setEditingForForm(null);
+      formRef.current?.resetFields();
       formRef.current?.setFieldsValue({ is_active: true });
       return;
     }
-    employeePerformanceApi.getHourlyRate(editId).then((r) => {
-      formRef.current?.setFieldsValue({
-        department_id: r.department_id ?? '',
-        position_id: r.position_id ?? '',
-        rate: r.rate,
-        is_active: r.is_active !== false,
-      });
-    }).catch((e: any) => messageApi.error(e?.message || t('common.loadFailed')));
-  }, [modalVisible, editId, messageApi, t]);
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void employeePerformanceApi
+      .getHourlyRate(editRouteId)
+      .then((r) => {
+        setEditingForForm(r);
+        formRef.current?.setFieldsValue({
+          department_id: r.department_id ?? '',
+          position_id: r.position_id ?? '',
+          rate: r.rate,
+          is_active: r.is_active !== false,
+        });
+      })
+      .catch((e: unknown) => {
+        messageApi.error(getApiErrorMessage(e, t('common.loadFailed')));
+        leaveHourlyRateFormPage();
+      })
+      .finally(() => setFormPageLoading(false));
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveHourlyRateFormPage,
+    messageApi,
+    t,
+  ]);
 
   const detailColumns: ProDescriptionsItemProps<HourlyRate>[] = useMemo(
     () => [
@@ -93,14 +151,111 @@ const HourlyRatesPage: React.FC = () => {
     [t],
   );
 
-  const handleCreate = () => {
-    setEditId(null);
-    setModalVisible(true);
-  };
+  const handleCreate = () => navigate(hourlyRateCreatePath());
   const handleEdit = (r: HourlyRate) => {
-    setEditId(r.id);
-    setModalVisible(true);
+    if (r?.id == null) return;
+    navigate(hourlyRateEditPath(r.id));
   };
+
+  const handleFormFinish = async (values: Record<string, unknown>) => {
+    const deptId =
+      values.department_id == null || values.department_id === ''
+        ? null
+        : Number(values.department_id);
+    const posId =
+      values.position_id == null || values.position_id === ''
+        ? null
+        : Number(values.position_id);
+    const payload = {
+      department_id: deptId,
+      department_name: deptId
+        ? departments.find((d) => d.id === deptId)?.name ?? null
+        : null,
+      position_id: posId,
+      position_name: posId ? positions.find((p) => p.id === posId)?.name ?? null : null,
+      rate: values.rate,
+      is_active: values.is_active !== false,
+    };
+    try {
+      setFormSubmitting(true);
+      if (isEditPage && editingForForm?.id != null) {
+        await employeePerformanceApi.updateHourlyRate(editingForForm.id, payload);
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await employeePerformanceApi.createHourlyRate(payload);
+        messageApi.success(t('common.createSuccess'));
+      }
+      leaveHourlyRateFormPage();
+      actionRef.current?.reload();
+    } catch (e: unknown) {
+      messageApi.error(getApiErrorMessage(e, t('common.saveFailed')));
+    } finally {
+      setFormSubmitting(false);
+    }
+  };
+
+  useSubmitShortcut(() => void formRef.current?.submit?.(), isFormPage);
+
+  const hourlyRateFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveHourlyRateFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaioa.menu.hourly-rates.new')
+            : t('app.kuaioa.menu.hourly-rates.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveHourlyRateFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const hourlyRateFormFields = (
+    <>
+      <ProFormSelect
+        name="department_id"
+        label={t('app.kuaizhizao.performance.common.columns.department')}
+        options={[
+          { label: t('app.kuaizhizao.performance.common.form.notSpecified'), value: '' },
+          ...departments.map((d) => ({ label: d.name, value: d.id })),
+        ]}
+        fieldProps={{ allowClear: true }}
+        colProps={{ span: 12 }}
+      />
+      <ProFormSelect
+        name="position_id"
+        label={t('app.kuaizhizao.performance.common.columns.position')}
+        options={[
+          { label: t('app.kuaizhizao.performance.common.form.notSpecified'), value: '' },
+          ...positions.map((p) => ({ label: p.name, value: p.id })),
+        ]}
+        fieldProps={{ allowClear: true }}
+        colProps={{ span: 12 }}
+      />
+      <ProFormDigit
+        name="rate"
+        label={t('app.kuaizhizao.performance.hourlyRates.form.rate')}
+        rules={[{ required: true }]}
+        min={0}
+        fieldProps={{ precision: 2 }}
+        colProps={{ span: 12 }}
+      />
+      <ProFormSwitch name="is_active" label={t('common.enabled')} colProps={{ span: 12 }} />
+    </>
+  );
   const handleDelete = async (r: HourlyRate) => {
     try {
       await employeePerformanceApi.deleteHourlyRate(r.id);
@@ -209,8 +364,36 @@ const HourlyRatesPage: React.FC = () => {
         },
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, ratePerms],
+    [ratePerms, t],
   );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={hourlyRateFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid
+              layout="vertical"
+              submitter={false}
+              onFinish={handleFormFinish}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {hourlyRateFormFields}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
@@ -264,73 +447,6 @@ const HourlyRatesPage: React.FC = () => {
         />
       </ListPageTemplate>
 
-      <FormModalTemplate
-        title={editId ? t('app.kuaizhizao.performance.hourlyRates.modal.editTitle') : t('app.kuaizhizao.performance.hourlyRates.modal.createTitle')}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setEditId(null);
-        }}
-        formRef={formRef as React.RefObject<ProFormInstance>}
-        onFinish={async (values) => {
-          const deptId =
-            values.department_id == null || values.department_id === ''
-              ? null
-              : Number(values.department_id);
-          const posId =
-            values.position_id == null || values.position_id === ''
-              ? null
-              : Number(values.position_id);
-          const payload = {
-            department_id: deptId,
-            department_name: deptId
-              ? departments.find((d) => d.id === deptId)?.name ?? null
-              : null,
-            position_id: posId,
-            position_name: posId
-              ? positions.find((p) => p.id === posId)?.name ?? null
-              : null,
-            rate: values.rate,
-            is_active: values.is_active !== false,
-          };
-          if (editId) {
-            await employeePerformanceApi.updateHourlyRate(editId, payload);
-            messageApi.success(t('common.updateSuccess'));
-          } else {
-            await employeePerformanceApi.createHourlyRate(payload);
-            messageApi.success(t('common.createSuccess'));
-          }
-          setModalVisible(false);
-          setEditId(null);
-    actionRef.current?.reload();
-        }}
-        isEdit={!!editId}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-      >
-        <ProFormSelect
-          name="department_id"
-          label={t('app.kuaizhizao.performance.common.columns.department')}
-          options={[
-            { label: t('app.kuaizhizao.performance.common.form.notSpecified'), value: '' },
-            ...departments.map((d) => ({ label: d.name, value: d.id })),
-          ]}
-          fieldProps={{ allowClear: true }}
-          colProps={{ span: 12 }}
-        />
-        <ProFormSelect
-          name="position_id"
-          label={t('app.kuaizhizao.performance.common.columns.position')}
-          options={[
-            { label: t('app.kuaizhizao.performance.common.form.notSpecified'), value: '' },
-            ...positions.map((p) => ({ label: p.name, value: p.id })),
-          ]}
-          fieldProps={{ allowClear: true }}
-          colProps={{ span: 12 }}
-        />
-        <ProFormDigit name="rate" label={t('app.kuaizhizao.performance.hourlyRates.form.rate')} rules={[{ required: true }]} min={0} fieldProps={{ precision: 2 }} colProps={{ span: 12 }} />
-        <ProFormSwitch name="is_active" label={t('common.enabled')} colProps={{ span: 12 }} />
-      </FormModalTemplate>
-
       <PerformanceConfigDetailDrawer
         title={t('app.kuaizhizao.performance.hourlyRates.detailTitle')}
         open={drawerVisible}
@@ -346,8 +462,7 @@ const HourlyRatesPage: React.FC = () => {
         detailColumns={detailColumns}
         extra={buildDetailDrawerEditExtra(t, Boolean(detail && ratePerms.canUpdate), () => {
           if (!detail) return;
-          setEditId(detail.id);
-          setModalVisible(true);
+          handleEdit(detail);
         })}
       />
     </>

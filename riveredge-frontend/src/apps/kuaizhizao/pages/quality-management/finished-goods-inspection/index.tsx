@@ -10,11 +10,12 @@
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 import {
   ActionType,
   ProColumns,
+  ProForm,
   ProFormDigit,
   ProFormTextArea,
   ProFormSelect,
@@ -41,7 +42,14 @@ import {
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import { lineLocationSelectionRequired } from '../../../../../components/uni-wh-dropdown';
 import { getDataDictionaryList, getDictionaryItemList } from '../../../../../services/dataDictionary';
-import { CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, PrinterOutlined, RollbackOutlined } from '@ant-design/icons';
+import {
+  ArrowLeftOutlined,
+  CheckCircleOutlined,
+  CloseCircleOutlined,
+  EyeOutlined,
+  PrinterOutlined,
+  RollbackOutlined,
+} from '@ant-design/icons';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import {
   PurchaseInboundLineLocationCell,
@@ -76,7 +84,21 @@ import {
   buildFinishedWorkOrderPullColumns,
   type QualityPullCandidateBase,
 } from '../components/qualityPullQueryColumns';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+  MODAL_CONFIG,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  FINISHED_GOODS_INSPECTION_LIST_PATH,
+  finishedGoodsInspectionConductPath,
+} from './finishedGoodsInspectionPaths';
+import { getApiErrorMessage } from '../../../../../utils/errorHandler';
+import { formatApiErrorDetail } from '../../../../../services/api';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { useDocumentTracking } from '../../../../../components/document-tracking-panel';
@@ -100,6 +122,7 @@ import {
 } from '../components/InspectionDetailQualityActions';
 import {
   buildConductStepResultDefaults,
+  buildInspectionConductFormValues,
   getInspectionTemplateSource,
   hasInspectionPlanSteps,
   pickInspectionConductExtras,
@@ -219,6 +242,16 @@ interface FinishedGoodsInspection {
 
 const FinishedGoodsInspectionPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const conductRouteMatch = location.pathname.match(/\/finished-goods-inspection\/(\d+)\/conduct$/);
+  const conductRouteId = conductRouteMatch ? Number(conductRouteMatch[1]) : null;
+  const isConductPage =
+    conductRouteId != null && Number.isFinite(conductRouteId) && conductRouteId > 0;
+  const isFormPage = isConductPage;
+  const leaveFinishedConductPage = useLeaveFormTab(FINISHED_GOODS_INSPECTION_LIST_PATH);
+  const conductFormInitRef = useRef<string | null>(null);
+  const [conductFormLoading, setConductFormLoading] = useState(false);
+  const [conductFormSubmitting, setConductFormSubmitting] = useState(false);
   const [searchParams] = useSearchParams();
   const { t, i18n } = useTranslation();
   const pushToReworkAction = resolveKuaizhizaoDocumentAction(t, 'rework_order.pull_from_finished_goods_inspection');
@@ -362,10 +395,11 @@ const FinishedGoodsInspectionPage: React.FC = () => {
   const ncPerms = useResourcePermissions(NC_RESOURCE);
   const { canPrint: canPrintCertificate } = useResourcePermissions(FINISHED_RESOURCE);
   const { canRead: canReadNcLedger } = useResourcePermissions(NC_RESOURCE);
-  // 检验Modal状态
-  const [inspectionModalVisible, setInspectionModalVisible] = useState(false);
   const [currentInspection, setCurrentInspection] = useState<FinishedGoodsInspection | null>(null);
   const formRef = useRef<any>(null);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
 
   const {
     customFields: inspectionFormCustomFields,
@@ -377,7 +411,7 @@ const FinishedGoodsInspectionPage: React.FC = () => {
   } = useCustomFields({
     tableName: FINISHED_GOODS_INSPECTION_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: inspectionModalVisible,
+    open: isConductPage,
   });
 
   const {
@@ -476,27 +510,79 @@ const FinishedGoodsInspectionPage: React.FC = () => {
     }
   }, [searchParams, messageApi, t, loadInspectionFieldValuesForDetail]);
 
-  // 处理检验
-  const handleInspect = async (record: FinishedGoodsInspection) => {
-    setCurrentInspection(record);
-    setInspectionModalVisible(true);
+  const handleInspect = useCallback(
+    (record: FinishedGoodsInspection) => {
+      if (record.id == null) return;
+      navigate(finishedGoodsInspectionConductPath(record.id));
+    },
+    [navigate],
+  );
 
-    const baseValues = {
-      qualified_quantity: record.inspection_quantity || 0,
-      unqualified_quantity: 0,
-      notes: '',
-      attachments: mapAttachmentsToUploadList(record.attachments),
-    };
-    if (record.id != null) {
-      const customFormValues = await loadInspectionFormFieldValues(record.id);
-      formRef.current?.setFieldsValue({ ...baseValues, ...customFormValues });
-    } else {
-      formRef.current?.setFieldsValue(baseValues);
+  const fillInspectionConductForm = useCallback(
+    async (record: FinishedGoodsInspection) => {
+      const baseValues = {
+        ...buildInspectionConductFormValues(record as unknown as Record<string, unknown>),
+        attachments: mapAttachmentsToUploadList(record.attachments),
+      };
+      if (record.id != null) {
+        const customFormValues = await loadInspectionFormFieldValues(record.id);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({ ...baseValues, ...customFormValues });
+      } else {
+        formRef.current?.setFieldsValue(baseValues);
+      }
+    },
+    [loadInspectionFormFieldValues],
+  );
+
+  useEffect(() => {
+    if (!isConductPage || conductRouteId == null) {
+      conductFormInitRef.current = null;
+      if (!isConductPage) {
+        setCurrentInspection(null);
+      }
+      return;
     }
-  };
+    const initKey = `conduct-${conductRouteId}`;
+    if (conductFormInitRef.current === initKey) return;
+    conductFormInitRef.current = initKey;
+    setConductFormLoading(true);
+    void (async () => {
+      try {
+        const record = (await qualityApi.finishedGoodsInspection.get(
+          String(conductRouteId),
+        )) as FinishedGoodsInspection;
+        const gates = qualityInspectionRowGates(record, finishedPerms, ncPerms, t);
+        if (!gates.conduct.allowed) {
+          messageApi.error(
+            gates.conduct.title || t('app.kuaizhizao.quality.common.messages.inspectFailed'),
+          );
+          leaveFinishedConductPage();
+          return;
+        }
+        setCurrentInspection(record);
+        await fillInspectionConductForm(record);
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t('common.loadFailed')));
+        leaveFinishedConductPage();
+      } finally {
+        setConductFormLoading(false);
+      }
+    })();
+  }, [
+    conductRouteId,
+    fillInspectionConductForm,
+    finishedPerms,
+    isConductPage,
+    leaveFinishedConductPage,
+    messageApi,
+    ncPerms,
+    t,
+  ]);
 
   // 处理检验提交
   const handleInspectionSubmit = async (values: any) => {
+    setConductFormSubmitting(true);
     try {
       const normalized = await normalizeInspectionConductPayload(values, {
         materialId: currentInspection?.material_id,
@@ -519,7 +605,6 @@ const FinishedGoodsInspectionPage: React.FC = () => {
       }
 
       messageApi.success(t('app.kuaizhizao.quality.finished.messages.inspectSuccess'));
-      setInspectionModalVisible(false);
       formRef.current?.resetFields();
       resetInspectionFormFieldValues();
       invalidateStats();
@@ -527,9 +612,16 @@ const FinishedGoodsInspectionPage: React.FC = () => {
       if (inspectionDetail?.id === currentInspection?.id && currentInspection?.id != null) {
         await loadInspectionFieldValuesForDetail(currentInspection.id);
       }
+      leaveFinishedConductPage();
     } catch (error: any) {
-      messageApi.error(error.message || t('app.kuaizhizao.quality.common.messages.inspectFailed'));
+      messageApi.error(
+        formatApiErrorDetail(error?.response?.data?.detail) ||
+          error?.message ||
+          t('app.kuaizhizao.quality.common.messages.inspectFailed'),
+      );
       throw error;
+    } finally {
+      setConductFormSubmitting(false);
     }
   };
 
@@ -1263,6 +1355,122 @@ const FinishedGoodsInspectionPage: React.FC = () => {
   // 检验明细表格列定义 (当前未使用)
   // const detailColumns = [...];
 
+  const conductFormUsesLargeWidth = hasInspectionPlanSteps(
+    getInspectionTemplateSource(currentInspection as Record<string, unknown>),
+  );
+
+  const finishedConductFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveFinishedConductPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {t('app.kuaizhizao.quality.finished.modal.inspectTitle', {
+            code: currentInspection?.inspection_code || '',
+          })}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveFinishedConductPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={false}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={conductFormSubmitting}
+        primarySubmitLabel={t('app.kuaizhizao.quality.common.actions.inspect')}
+        canSubmitAfterSave
+      />
+    </>
+  );
+
+  const renderFinishedConductFormFields = () => (
+    <>
+      {currentInspection ? (
+        <Col span={24}>
+          <InspectionConductInfoCard
+            inspection={currentInspection as Record<string, unknown>}
+            colSpan={6}
+            leading={
+              <>
+                <Col span={6}>
+                  <strong>{t('app.kuaizhizao.quality.common.label.workOrderCode')}：</strong>
+                  {currentInspection.work_order_code}
+                </Col>
+              </>
+            }
+          />
+        </Col>
+      ) : null}
+      <InspectionTemplateConductFields
+        inspection={currentInspection as Record<string, unknown>}
+        photoCategory="finished_goods_inspection_attachments"
+        planSwitch={finishedConductPlanSwitch}
+      />
+      <InspectionConductQuantityFields
+        materialId={currentInspection?.material_id}
+        materialUnit={currentInspection?.material_unit}
+        scenario="production"
+        inspectionQuantity={Number(currentInspection?.inspection_quantity || 0)}
+        inspection={currentInspection as Record<string, unknown> | undefined}
+        t={t}
+      />
+      <InspectionNonconformanceReasonField t={t} />
+      <CustomFieldsFormSection
+        customFields={inspectionFormCustomFields}
+        customFieldValues={inspectionFormCustomFieldValues}
+        gridColumns={2}
+      />
+      <ProFormTextArea
+        name="notes"
+        label={t('app.kuaizhizao.quality.common.form.notes')}
+        placeholder={t('app.kuaizhizao.quality.common.placeholder.notes')}
+        fieldProps={{ rows: 2 }}
+        colProps={{ span: 24 }}
+      />
+      <DocumentAttachmentsField category="finished_goods_inspection_attachments" />
+    </>
+  );
+
+  if (isConductPage) {
+    return (
+      <DocumentFormPageLayout
+        header={finishedConductFormPageHeader}
+        style={
+          conductFormUsesLargeWidth
+            ? { maxWidth: MODAL_CONFIG.LARGE_WIDTH, margin: '0 auto', width: '100%' }
+            : undefined
+        }
+      >
+        <Spin spinning={conductFormLoading || conductFormSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid
+              layout="vertical"
+              submitter={false}
+              onFinish={handleInspectionSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderFinishedConductFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
+
   return (
     <ListPageTemplate
       statCards={[
@@ -1438,75 +1646,6 @@ const FinishedGoodsInspectionPage: React.FC = () => {
         ]}
         deleteConfirmTitle={(count) => t('app.kuaizhizao.quality.finished.messages.deleteConfirm', { count })}
       />
-
-      <FormModalTemplate
-        title={t('app.kuaizhizao.quality.finished.modal.inspectTitle', { code: currentInspection?.inspection_code || '' })}
-        open={inspectionModalVisible}
-        onClose={() => {
-          setInspectionModalVisible(false);
-          resetInspectionFormFieldValues();
-        }}
-        onFinish={handleInspectionSubmit}
-        isEdit={false}
-        initialValues={
-          currentInspection ? {
-            qualified_quantity: currentInspection.inspection_quantity || 0,
-            unqualified_quantity: 0,
-            notes: '',
-          } : {}
-        }
-        width={
-          hasInspectionPlanSteps(getInspectionTemplateSource(currentInspection as Record<string, unknown>))
-            ? MODAL_CONFIG.LARGE_WIDTH
-            : MODAL_CONFIG.STANDARD_WIDTH
-        }
-        grid
-        formRef={formRef}
-      >
-        {currentInspection ? (
-          <Col span={24}>
-            <InspectionConductInfoCard
-              inspection={currentInspection as Record<string, unknown>}
-              colSpan={6}
-              leading={
-                <>
-                  <Col span={6}>
-                    <strong>{t('app.kuaizhizao.quality.common.label.workOrderCode')}：</strong>
-                    {currentInspection.work_order_code}
-                  </Col>
-                </>
-              }
-            />
-          </Col>
-        ) : null}
-        <InspectionTemplateConductFields
-          inspection={currentInspection as Record<string, unknown>}
-          photoCategory="finished_goods_inspection_attachments"
-          planSwitch={finishedConductPlanSwitch}
-        />
-        <InspectionConductQuantityFields
-          materialId={currentInspection?.material_id}
-          materialUnit={currentInspection?.material_unit}
-          scenario="production"
-          inspectionQuantity={Number(currentInspection?.inspection_quantity || 0)}
-          inspection={currentInspection as Record<string, unknown> | undefined}
-          t={t}
-        />
-        <InspectionNonconformanceReasonField t={t} />
-        <CustomFieldsFormSection
-          customFields={inspectionFormCustomFields}
-          customFieldValues={inspectionFormCustomFieldValues}
-          gridColumns={2}
-        />
-        <ProFormTextArea
-          name="notes"
-          label={t('app.kuaizhizao.quality.common.form.notes')}
-          placeholder={t('app.kuaizhizao.quality.common.placeholder.notes')}
-          fieldProps={{ rows: 2 }}
-          colProps={{ span: 24 }}
-        />
-        <DocumentAttachmentsField category="finished_goods_inspection_attachments" />
-      </FormModalTemplate>
 
       <UniPullQueryModal<FinishedGoodsPullWorkOrderCandidate>
         open={pullFromWorkOrderQuery.open}

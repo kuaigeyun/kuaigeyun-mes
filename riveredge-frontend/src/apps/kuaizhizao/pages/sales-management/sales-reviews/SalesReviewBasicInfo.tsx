@@ -34,6 +34,7 @@ export const SALES_REVIEW_BASIC_FIELD_RANK = {
   customer_contact: 22,
   customer_phone: 23,
   salesman_name: 24,
+  department_name: 25,
   delivery_date: 30,
   settlement_method: 31,
   payment_cycle: 32,
@@ -71,7 +72,8 @@ export function buildSalesReviewBasicColumns(
     { title: t('app.kuaizhizao.salesReview.colProjectName'), dataIndex: 'project_name', render: (_, row) => dash(row.project_name) },
     { title: t('app.kuaizhizao.salesReview.fieldContact'), dataIndex: 'customer_contact', render: (_, row) => dash(row.customer_contact) },
     { title: t('app.kuaizhizao.salesReview.fieldPhone'), dataIndex: 'customer_phone', render: (_, row) => dash(row.customer_phone) },
-    { title: t('app.kuaizhizao.salesReview.colSalesman'), dataIndex: 'salesman_name', render: (_, row) => dash(row.salesman_name) },
+    { title: t('app.kuaizhizao.salesReview.fieldReviewInitiator'), dataIndex: 'salesman_name', render: (_, row) => dash(row.salesman_name) },
+    { title: t('app.kuaizhizao.salesReview.fieldInitiatorDepartment'), dataIndex: 'department_name', render: (_, row) => dash(row.department_name) },
     {
       title: t('app.kuaizhizao.salesReview.fieldDeliveryDate'),
       dataIndex: 'delivery_date',

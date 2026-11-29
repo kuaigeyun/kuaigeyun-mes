@@ -9,6 +9,7 @@ from typing import List, Optional
 import uuid
 
 from fastapi import APIRouter, Depends, Query, status as http_status, Path, HTTPException, Body
+from core.api.deps.access import require_permission_codes
 from fastapi.responses import JSONResponse
 from loguru import logger
 
@@ -30,6 +31,14 @@ from apps.kuaizhizao.services.inspection_plan_list_core import INSPECTION_PLAN_S
 from apps.kuaizhizao.services.inspection_plan_service import InspectionPlanService
 from apps.kuaizhizao.services.quality_service import FinishedGoodsInspectionService
 from apps.kuaizhizao.services.quality_standard_service import QualityStandardService
+from apps.kuaizhizao.schemas.quality_inspection_item import (
+    QualityInspectionItemCreate,
+    QualityInspectionItemUpdate,
+    QualityInspectionItemResponse,
+    QualityInspectionItemListEnvelope,
+    QualityInspectionItemFromStepCreate,
+)
+from apps.kuaizhizao.services.quality_inspection_item_service import QualityInspectionItemService
 from core.api.deps import get_current_user, get_current_tenant
 from infra.exceptions.exceptions import NotFoundError, ValidationError
 from infra.models.user import User
@@ -43,6 +52,13 @@ plans_router = APIRouter(
     tags=["App - Kuaige Zhizao - Quality Management Plans"],
     dependencies=[Depends(require_kuaizhizao_module_access("quality-management-inspection-plans"))],
 )
+
+quality_items_router = APIRouter(
+    tags=["App - Kuaige Zhizao - Quality Inspection Items"],
+    dependencies=[Depends(require_kuaizhizao_module_access("quality-management-inspection-items"))],
+)
+
+_quality_item_svc = QualityInspectionItemService()
 
 router = APIRouter()
 
@@ -397,5 +413,138 @@ async def get_inspection_plans_by_material(
         )
 
 
+@quality_items_router.post(
+    "/quality-inspection-items",
+    response_model=QualityInspectionItemResponse,
+    status_code=http_status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission_codes("kuaizhizao:quality-management-inspection-items:create"))],
+    summary="Create quality inspection item",
+)
+async def create_quality_inspection_item(
+    data: QualityInspectionItemCreate,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QualityInspectionItemResponse:
+    try:
+        row = await _quality_item_svc.create(tenant_id, data, current_user=current_user)
+        return QualityInspectionItemResponse.model_validate(row)
+    except ValidationError as e:
+        raise _http_exception_with_trace(400, str(e), "/quality-inspection-items", tenant_id)
+
+
+@quality_items_router.post(
+    "/quality-inspection-items/from-step",
+    response_model=QualityInspectionItemResponse,
+    status_code=http_status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission_codes("kuaizhizao:quality-management-inspection-items:create"))],
+    summary="Create quality inspection item from plan step fields",
+)
+async def create_quality_inspection_item_from_step(
+    data: QualityInspectionItemFromStepCreate,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QualityInspectionItemResponse:
+    try:
+        row = await _quality_item_svc.create_from_plan_step(tenant_id, data, current_user=current_user)
+        return QualityInspectionItemResponse.model_validate(row)
+    except ValidationError as e:
+        raise _http_exception_with_trace(400, str(e), "/quality-inspection-items/from-step", tenant_id)
+
+
+@quality_items_router.get(
+    "/quality-inspection-items",
+    response_model=QualityInspectionItemListEnvelope,
+    summary="List quality inspection items",
+)
+async def list_quality_inspection_items(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=1000),
+    search: Optional[str] = Query(None),
+    keyword: Optional[str] = Query(None, description="模糊搜索"),
+    is_active: Optional[bool] = Query(None),
+    order_by: Optional[str] = Query(None),
+    created_start_date: Optional[str] = Query(None),
+    created_end_date: Optional[str] = Query(None),
+    updated_start_date: Optional[str] = Query(None),
+    updated_end_date: Optional[str] = Query(None),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QualityInspectionItemListEnvelope:
+    rows, total = await _quality_item_svc._list(
+        tenant_id,
+        skip,
+        limit,
+        search=search,
+        keyword=keyword,
+        is_active=is_active,
+        order_by=order_by,
+        created_start_date=created_start_date,
+        created_end_date=created_end_date,
+        updated_start_date=updated_start_date,
+        updated_end_date=updated_end_date,
+    )
+    return QualityInspectionItemListEnvelope(
+        items=[QualityInspectionItemResponse.model_validate(r) for r in rows],
+        total=total,
+        skip=skip,
+        limit=limit,
+    )
+
+
+@quality_items_router.get(
+    "/quality-inspection-items/{row_id}",
+    response_model=QualityInspectionItemResponse,
+    summary="Get quality inspection item",
+)
+async def get_quality_inspection_item(
+    row_id: int = Path(...),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QualityInspectionItemResponse:
+    try:
+        row = await _quality_item_svc._get(tenant_id, row_id)
+        return QualityInspectionItemResponse.model_validate(row)
+    except NotFoundError as e:
+        raise _http_exception_with_trace(404, str(e), "/quality-inspection-items/{row_id}", tenant_id)
+
+
+@quality_items_router.put(
+    "/quality-inspection-items/{row_id}",
+    response_model=QualityInspectionItemResponse,
+    dependencies=[Depends(require_permission_codes("kuaizhizao:quality-management-inspection-items:update"))],
+    summary="Update quality inspection item",
+)
+async def update_quality_inspection_item(
+    row_id: int,
+    data: QualityInspectionItemUpdate,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QualityInspectionItemResponse:
+    try:
+        row = await _quality_item_svc.update(tenant_id, row_id, data, current_user=current_user)
+        return QualityInspectionItemResponse.model_validate(row)
+    except ValidationError as e:
+        raise _http_exception_with_trace(400, str(e), "/quality-inspection-items/{row_id}", tenant_id)
+    except NotFoundError as e:
+        raise _http_exception_with_trace(404, str(e), "/quality-inspection-items/{row_id}", tenant_id)
+
+
+@quality_items_router.delete(
+    "/quality-inspection-items/{row_id}",
+    status_code=http_status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_permission_codes("kuaizhizao:quality-management-inspection-items:delete"))],
+    summary="Delete quality inspection item",
+)
+async def delete_quality_inspection_item(
+    row_id: int,
+    tenant_id: int = Depends(get_current_tenant),
+):
+    try:
+        await _quality_item_svc._soft_delete(tenant_id, row_id)
+    except NotFoundError as e:
+        raise _http_exception_with_trace(404, str(e), "/quality-inspection-items/{row_id}", tenant_id)
+
+
 router.include_router(dashboard_router)
 router.include_router(plans_router)
+router.include_router(quality_items_router)

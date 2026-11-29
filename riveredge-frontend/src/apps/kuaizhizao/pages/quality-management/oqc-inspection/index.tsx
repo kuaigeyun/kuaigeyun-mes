@@ -1,11 +1,11 @@
 import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ActionType, ProColumns, ProFormSelect, ProFormTextArea } from '@ant-design/pro-components';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActionType, ProColumns, ProForm, ProFormSelect, ProFormTextArea } from '@ant-design/pro-components';
 import { Alert, App, Button, Card, Col, Empty, Modal, Row, Space, Spin, Table, Typography } from 'antd';
 import type { ProDescriptionsItemProps } from '@ant-design/pro-components';
-import { EyeOutlined, PlusOutlined, RollbackOutlined } from '@ant-design/icons';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeftOutlined, EyeOutlined, PlusOutlined, RollbackOutlined } from '@ant-design/icons';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { UniTable } from '../../../../../components/uni-table';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
@@ -34,7 +34,18 @@ import {
   buildQualityInspectionDetailPeopleColumns,
   buildQualityInspectionDetailQuantityStatusColumns,
 } from '../components/qualityDetailColumns';
-import { FormModalTemplate, ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+  MODAL_CONFIG,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { OQC_INSPECTION_LIST_PATH, oqcInspectionConductPath } from './oqcInspectionPaths';
+import { formatApiErrorDetail } from '../../../../../services/api';
+import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { OQCInspection, qualityImprovementApi } from '../../../services/quality-improvement';
 import type { DocumentPushPreview } from '../../../services/purchase-requisition';
 import InspectionTemplateConductFields from '../components/InspectionTemplateConductFields';
@@ -52,6 +63,7 @@ import { useDocumentTracking } from '../../../../../components/document-tracking
 import { WarehouseTraceBriefPrimaryActions } from '../../warehouse-management/WarehouseTraceBriefFooter';
 import {
   buildConductStepResultDefaults,
+  buildInspectionConductFormValues,
   getInspectionTemplateSource,
   hasInspectionPlanSteps,
   pickInspectionConductExtras,
@@ -125,6 +137,16 @@ type PullPreviewKind = 'shipment_notice' | 'sales_delivery';
 const OQCInspectionPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const conductRouteMatch = location.pathname.match(/\/oqc-inspection\/(\d+)\/conduct$/);
+  const conductRouteId = conductRouteMatch ? Number(conductRouteMatch[1]) : null;
+  const isConductPage =
+    conductRouteId != null && Number.isFinite(conductRouteId) && conductRouteId > 0;
+  const isFormPage = isConductPage;
+  const leaveOqcConductPage = useLeaveFormTab(OQC_INSPECTION_LIST_PATH);
+  const conductFormInitRef = useRef<string | null>(null);
+  const [conductFormLoading, setConductFormLoading] = useState(false);
+  const [conductFormSubmitting, setConductFormSubmitting] = useState(false);
   const [searchParams] = useSearchParams();
   const salesDeliveryIdFromQuery = searchParams.get('sales_delivery_id') || undefined;
   const oqcInspectionIdFromQuery = searchParams.get('oqc_inspection_id') || searchParams.get('id') || undefined;
@@ -149,8 +171,10 @@ const OQCInspectionPage: React.FC = () => {
   const actionRef = useRef<ActionType>(null);
   const tableRowsRef = useRef<OQCInspection[]>([]);
   const conductFormRef = useRef<any>(null);
-  const [conductVisible, setConductVisible] = useState(false);
   const [currentRow, setCurrentRow] = useState<OQCInspection | null>(null);
+  useSubmitShortcut(() => {
+    void conductFormRef.current?.submit?.();
+  }, isFormPage);
   const [detailDrawerVisible, setDetailDrawerVisible] = useState(false);
   const [detailRecord, setDetailRecord] = useState<OQCInspection | null>(null);
   const [oqcTrackingRefreshKey, setOqcTrackingRefreshKey] = useState(0);
@@ -165,7 +189,7 @@ const OQCInspectionPage: React.FC = () => {
   } = useCustomFields({
     tableName: OQC_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: conductVisible,
+    open: isConductPage,
   });
 
   const {
@@ -371,11 +395,18 @@ const OQCInspectionPage: React.FC = () => {
   });
   pullFromSalesDeliveryCloseRef.current = pullFromSalesDeliveryQuery.closeModal;
 
-  const openConductModal = useCallback((row: OQCInspection) => {
-    setCurrentRow(row);
-    setConductVisible(true);
-    void (async () => {
+  const handleConductNavigate = useCallback(
+    (row: OQCInspection) => {
+      if (row.id == null) return;
+      navigate(oqcInspectionConductPath(row.id));
+    },
+    [navigate],
+  );
+
+  const fillOqcConductForm = useCallback(
+    async (row: OQCInspection) => {
       const baseValues = {
+        ...buildInspectionConductFormValues(row as unknown as Record<string, unknown>),
         inspection_result: row.inspection_result || '合格',
         quality_status: row.quality_status || '合格',
         release_decision: row.release_decision || 'pending',
@@ -383,11 +414,99 @@ const OQCInspectionPage: React.FC = () => {
         unqualified_quantity: row.unqualified_quantity,
         attachments: mapAttachmentsToUploadList(row.attachments),
       };
-      const customFormValues =
-        row.id != null ? await loadOqcFormFieldValues(row.id) : {};
+      const customFormValues = row.id != null ? await loadOqcFormFieldValues(row.id) : {};
+      conductFormRef.current?.resetFields();
       conductFormRef.current?.setFieldsValue({ ...baseValues, ...customFormValues });
+    },
+    [loadOqcFormFieldValues],
+  );
+
+  useEffect(() => {
+    if (!isConductPage || conductRouteId == null) {
+      conductFormInitRef.current = null;
+      if (!isConductPage) {
+        setCurrentRow(null);
+      }
+      return;
+    }
+    const initKey = `conduct-${conductRouteId}`;
+    if (conductFormInitRef.current === initKey) return;
+    conductFormInitRef.current = initKey;
+    setConductFormLoading(true);
+    void (async () => {
+      try {
+        if (!canConduct) {
+          messageApi.error(t('app.kuaizhizao.quality.oqc.messages.noConductPermission'));
+          leaveOqcConductPage();
+          return;
+        }
+        const row = await qualityImprovementApi.oqc.get(conductRouteId);
+        const gates = oqcInspectionRowGates(row, oqcPerms, t);
+        if (!gates.conduct.allowed) {
+          messageApi.error(
+            gates.conduct.title || t('app.kuaizhizao.quality.oqc.messages.noConductPermission'),
+          );
+          leaveOqcConductPage();
+          return;
+        }
+        setCurrentRow(row);
+        await fillOqcConductForm(row);
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t('common.loadFailed')));
+        leaveOqcConductPage();
+      } finally {
+        setConductFormLoading(false);
+      }
     })();
-  }, [loadOqcFormFieldValues]);
+  }, [
+    canConduct,
+    conductRouteId,
+    fillOqcConductForm,
+    isConductPage,
+    leaveOqcConductPage,
+    messageApi,
+    oqcPerms,
+    t,
+  ]);
+
+  const handleConductSubmit = useCallback(
+    async (values: Record<string, unknown>) => {
+      if (!currentRow?.id) return;
+      if (!canConduct) {
+        messageApi.error(t('app.kuaizhizao.quality.oqc.messages.noConductPermission'));
+        return;
+      }
+      setConductFormSubmitting(true);
+      try {
+        const normalized = await normalizeInspectionConductPayload(values, {
+          materialId: currentRow.material_id,
+          materialUnit: currentRow.material_unit,
+          scenario: 'sale',
+        });
+        await qualityImprovementApi.oqc.conduct(currentRow.id, {
+          ...normalized,
+          attachments: normalizeDocumentAttachments(normalized.attachments),
+          ...pickInspectionConductExtras(normalized),
+        });
+        messageApi.success(t('app.kuaizhizao.quality.oqc.messages.conductSuccess'));
+        conductFormRef.current?.resetFields();
+        resetOqcFormFieldValues();
+        actionRef.current?.reload();
+        leaveOqcConductPage();
+      } catch (error: unknown) {
+        const err = error as { message?: string; response?: { data?: { detail?: unknown } } };
+        messageApi.error(
+          formatApiErrorDetail(err?.response?.data?.detail) ||
+            err?.message ||
+            t('app.kuaizhizao.quality.common.messages.inspectFailed'),
+        );
+        throw error;
+      } finally {
+        setConductFormSubmitting(false);
+      }
+    },
+    [canConduct, currentRow, leaveOqcConductPage, messageApi, resetOqcFormFieldValues, t],
+  );
 
   const handleDetail = useCallback((record: OQCInspection) => {
     setDetailRecord(record);
@@ -460,7 +579,7 @@ const OQCInspectionPage: React.FC = () => {
             title={gates.conduct.title}
             onClick={(e) => {
               e.stopPropagation();
-              openConductModal(record);
+              handleConductNavigate(record);
             }}
           >
             {t('app.kuaizhizao.quality.oqc.actions.conduct')}
@@ -506,7 +625,7 @@ const OQCInspectionPage: React.FC = () => {
       }
       return nodes;
     },
-    [executeRevokeConduct, handleDetail, oqcPerms, openConductModal, t],
+    [executeRevokeConduct, handleConductNavigate, handleDetail, oqcPerms, t],
   );
 
   const oqcDetailSupplement = useMemo(() => {
@@ -650,6 +769,134 @@ const OQCInspectionPage: React.FC = () => {
     inspectionQualityStatusValueEnum,
     renderOqcRowNodes,
   ]);
+
+  const conductFormUsesLargeWidth = hasInspectionPlanSteps(
+    getInspectionTemplateSource(currentRow as Record<string, unknown>),
+  );
+
+  const oqcConductFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveOqcConductPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {t('app.kuaizhizao.quality.oqc.modal.conductTitle', {
+            code: currentRow?.inspection_code || '',
+          })}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveOqcConductPage}
+        onSaveDraft={() => void conductFormRef.current?.submit?.()}
+        onPrimarySubmit={() => void conductFormRef.current?.submit?.()}
+        isCreatePage={false}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={conductFormSubmitting}
+        primarySubmitLabel={t('app.kuaizhizao.quality.oqc.actions.conduct')}
+        canSubmitAfterSave
+      />
+    </>
+  );
+
+  const renderOqcConductFormFields = () => (
+    <>
+      {currentRow ? (
+        <Col span={24}>
+          <InspectionConductInfoCard
+            inspection={currentRow as Record<string, unknown>}
+            showSectionTitle={false}
+          />
+        </Col>
+      ) : null}
+      <InspectionTemplateConductFields
+        inspection={currentRow as Record<string, unknown>}
+        photoCategory="oqc_inspection_attachments"
+        planSwitch={oqcConductPlanSwitch}
+      />
+      <InspectionConductQuantityFields
+        materialId={currentRow?.material_id}
+        materialUnit={currentRow?.material_unit}
+        scenario="sale"
+        inspectionQuantity={Number(currentRow?.inspection_quantity || 0)}
+        inspection={currentRow as Record<string, unknown> | undefined}
+        t={t}
+      />
+      <ProFormSelect
+        name="inspection_result"
+        label={t('app.kuaizhizao.quality.common.columns.inspectionResult')}
+        valueEnum={getQualityInspectionResultValueEnum(t)}
+        rules={[{ required: true }]}
+        colProps={{ span: 12 }}
+      />
+      <ProFormSelect
+        name="quality_status"
+        label={t('app.kuaizhizao.quality.common.columns.qualityStatus')}
+        valueEnum={getQualityQualityStatusValueEnum(t)}
+        rules={[{ required: true }]}
+        colProps={{ span: 12 }}
+      />
+      <ProFormSelect
+        name="release_decision"
+        label={t('app.kuaizhizao.quality.oqc.columns.releaseDecision')}
+        valueEnum={getQualityReleaseDecisionValueEnum(t)}
+        rules={[{ required: true }]}
+        colProps={{ span: 12 }}
+      />
+      <ProFormTextArea
+        name="release_note"
+        label={t('app.kuaizhizao.quality.oqc.form.releaseNote')}
+        colProps={{ span: 24 }}
+        fieldProps={{ rows: 2 }}
+      />
+      <ProFormTextArea
+        name="notes"
+        label={t('app.kuaizhizao.quality.common.form.notes')}
+        colProps={{ span: 24 }}
+        fieldProps={{ rows: 2 }}
+      />
+      <DocumentAttachmentsField category="oqc_inspection_attachments" />
+    </>
+  );
+
+  if (isConductPage) {
+    return (
+      <DocumentFormPageLayout
+        header={oqcConductFormPageHeader}
+        style={
+          conductFormUsesLargeWidth
+            ? { maxWidth: MODAL_CONFIG.LARGE_WIDTH, margin: '0 auto', width: '100%' }
+            : undefined
+        }
+      >
+        <Spin spinning={conductFormLoading || conductFormSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={conductFormRef}
+              grid
+              layout="vertical"
+              submitter={false}
+              onFinish={handleConductSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderOqcConductFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <PermissionGuard
@@ -1000,99 +1247,6 @@ const OQCInspectionPage: React.FC = () => {
           )}
         />
 
-        <FormModalTemplate
-          title={t('app.kuaizhizao.quality.oqc.modal.conductTitle', { code: currentRow?.inspection_code || '' })}
-          open={conductVisible}
-          width={
-            hasInspectionPlanSteps(getInspectionTemplateSource(currentRow as Record<string, unknown>))
-              ? MODAL_CONFIG.LARGE_WIDTH
-              : MODAL_CONFIG.STANDARD_WIDTH
-          }
-          grid
-          formRef={conductFormRef}
-          onClose={() => {
-            setConductVisible(false);
-            setCurrentRow(null);
-            conductFormRef.current?.resetFields();
-          }}
-          onFinish={async (values) => {
-            if (!currentRow?.id) return;
-            if (!canConduct) {
-              messageApi.error(t('app.kuaizhizao.quality.oqc.messages.noConductPermission'));
-              return false;
-            }
-            const normalized = await normalizeInspectionConductPayload(values, {
-              materialId: currentRow.material_id,
-              materialUnit: currentRow.material_unit,
-              scenario: 'sale',
-            });
-            await qualityImprovementApi.oqc.conduct(currentRow.id, {
-              ...normalized,
-              attachments: normalizeDocumentAttachments(normalized.attachments),
-              ...pickInspectionConductExtras(normalized),
-            });
-            messageApi.success(t('app.kuaizhizao.quality.oqc.messages.conductSuccess'));
-            setConductVisible(false);
-            setCurrentRow(null);
-    actionRef.current?.reload();
-          }}
-        >
-          {currentRow ? (
-            <Col span={24}>
-              <InspectionConductInfoCard
-                inspection={currentRow as Record<string, unknown>}
-                showSectionTitle={false}
-              />
-            </Col>
-          ) : null}
-          <InspectionTemplateConductFields
-            inspection={currentRow as Record<string, unknown>}
-            photoCategory="oqc_inspection_attachments"
-            planSwitch={oqcConductPlanSwitch}
-          />
-          <InspectionConductQuantityFields
-            materialId={currentRow?.material_id}
-            materialUnit={currentRow?.material_unit}
-            scenario="sale"
-            inspectionQuantity={Number(currentRow?.inspection_quantity || 0)}
-            inspection={currentRow as Record<string, unknown> | undefined}
-            t={t}
-          />
-          <ProFormSelect
-            name="inspection_result"
-            label={t('app.kuaizhizao.quality.common.columns.inspectionResult')}
-            valueEnum={getQualityInspectionResultValueEnum(t)}
-            rules={[{ required: true }]}
-            colProps={{ span: 12 }}
-          />
-          <ProFormSelect
-            name="quality_status"
-            label={t('app.kuaizhizao.quality.common.columns.qualityStatus')}
-            valueEnum={getQualityQualityStatusValueEnum(t)}
-            rules={[{ required: true }]}
-            colProps={{ span: 12 }}
-          />
-          <ProFormSelect
-            name="release_decision"
-            label={t('app.kuaizhizao.quality.oqc.columns.releaseDecision')}
-            valueEnum={getQualityReleaseDecisionValueEnum(t)}
-            rules={[{ required: true }]}
-            colProps={{ span: 12 }}
-          />
-          <ProFormTextArea
-            name="release_note"
-            label={t('app.kuaizhizao.quality.oqc.form.releaseNote')}
-            colProps={{ span: 24 }}
-            fieldProps={{ rows: 2 }}
-          />
-          <ProFormTextArea
-            name="notes"
-            label={t('app.kuaizhizao.quality.common.form.notes')}
-            colProps={{ span: 24 }}
-            fieldProps={{ rows: 2 }}
-          />
-          <DocumentAttachmentsField category="oqc_inspection_attachments" />
-        </FormModalTemplate>
       </ListPageTemplate>
     </PermissionGuard>
   );

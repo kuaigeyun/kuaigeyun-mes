@@ -21,17 +21,18 @@ import {
   CustomFieldsDetailSection,
   hasCustomFieldsDetailContent,
 } from '../../../../../components/custom-fields';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormItem,
   ProFormTextArea,
   type ProFormInstance,
 } from '@ant-design/pro-components';
-import { App, Button, Tag, Space, Modal, Table, Form as AntForm, InputNumber, Input, Row, Col, Select, Typography, Descriptions } from 'antd';
-import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, ThunderboltOutlined, ShoppingOutlined, RollbackOutlined } from '@ant-design/icons';
+import { App, Button, Tag, Space, Modal, Table, Form as AntForm, InputNumber, Input, Row, Col, Select, Typography, Descriptions, Spin } from 'antd';
+import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, ThunderboltOutlined, ShoppingOutlined, RollbackOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 import { UniCapabilityBatchButton } from '../../../../../components/uni-batch';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
@@ -67,7 +68,24 @@ import { UniDropdown } from '../../../../../components/uni-dropdown';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
 import CodeField from '../../../../../components/code-field';
 import { getDataDictionaryByCode, getDictionaryItemList } from '../../../../../services/dataDictionary';
-import {   useDetailDrawerDescriptionItems, detailDrawerBasicColumn, DetailDrawerTemplate, DRAWER_CONFIG, FormModalTemplate, ListPageTemplate, MODAL_CONFIG, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  useDetailDrawerDescriptionItems,
+  detailDrawerBasicColumn,
+  DetailDrawerTemplate,
+  DRAWER_CONFIG,
+  ListPageTemplate,
+  WAREHOUSE_DETAIL_TABLE_STYLES,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  OTHER_INBOUND_LIST_PATH,
+  otherInboundCreatePath,
+  otherInboundEditPath,
+} from './otherInboundPaths';
 import { warehouseApi } from '../../../services/production';
 import { getOtherInboundLifecycle } from '../../../utils/otherInboundLifecycle';
 import { UniLifecycle, UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
@@ -364,6 +382,20 @@ const OtherInboundPage: React.FC = () => {
   const { quantity: quantityDecimals, price: priceDecimals } = useNumericPrecision();
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/other-inbound\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/other-inbound/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveOtherInboundFormPage = useLeaveFormTab(OTHER_INBOUND_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const editPrimarySubmitRef = useRef<(() => void) | null>(null);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const bindEditPrimarySubmit = useCallback((fn: (() => void) | null) => {
+    editPrimarySubmitRef.current = fn;
+  }, []);
   const { message: messageApi } = App.useApp();
   const actionRef = useRef<ActionType>(null);
 
@@ -371,13 +403,11 @@ const OtherInboundPage: React.FC = () => {
   const toolbarSyncPush = useToolbarSyncPushFlags('kuaizhizao:other-inbound');
   const inboundPerms = useResourcePermissions('kuaizhizao:other-inbound');
   const canUpdateInbound = inboundPerms.canUpdate ?? false;
-  const [editModalRecord, setEditModalRecord] = useState<InboundHubOrder | null>(null);
   const [detailDrawerVisible, setDetailDrawerVisible] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [inboundDetail, setInboundDetail] = useState<OtherInboundDetail | null>(null);
 
-  const [createModalVisible, setCreateModalVisible] = useState(false);
-  const formRef = useRef<any>(null);
+  const formRef = useRef<ProFormInstance | undefined>(undefined);
 
   const {
     customFields: otherInboundFormCustomFields,
@@ -388,7 +418,7 @@ const OtherInboundPage: React.FC = () => {
   } = useCustomFields({
     tableName: OTHER_INBOUND_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: createModalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -639,7 +669,8 @@ const OtherInboundPage: React.FC = () => {
                 {...rowActionKind('update')}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setEditModalRecord(hubRecord);
+                  if (record.id == null) return;
+                  navigate(otherInboundEditPath(record.id));
                 }}
               />,
             );
@@ -826,13 +857,22 @@ const OtherInboundPage: React.FC = () => {
     [messageApi, t, trackingFlags],
   );
 
-  /** 参考销售订单：先打开弹窗，再让 CodeField 自动生成编号 */
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    if (!isCreatePage) return;
+    const initKey = 'create';
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    resetOtherInboundFormFieldValues();
+    formRef.current?.resetFields();
+    formRef.current?.setFieldsValue({ reason_type: '其他', items: [defaultInboundItem] });
+  }, [isCreatePage, isFormPage, resetOtherInboundFormFieldValues]);
+
   const handleCreate = () => {
-    setCreateModalVisible(true);
-    setTimeout(() => {
-      formRef.current?.resetFields();
-      formRef.current?.setFieldsValue({ items: [defaultInboundItem] });
-    }, 0);
+    navigate(otherInboundCreatePath());
   };
   useNewShortcut(handleCreate);
   const createButtonLabel = useMemo(
@@ -934,9 +974,8 @@ const OtherInboundPage: React.FC = () => {
       }
       messageApi.success(t('common.createSuccess'));
       resetOtherInboundFormFieldValues();
-      setCreateModalVisible(false);
       invalidateMenuBadgeCounts();
-
+      leaveOtherInboundFormPage();
       actionRef.current?.reload();
     } catch (error: any) {
       if (error.message !== t('app.kuaizhizao.warehouseOtherInbound.msg.needValidLine')) {
@@ -1174,255 +1213,90 @@ const OtherInboundPage: React.FC = () => {
     return <>{nodes}</>;
   }, [detailNotesColumn, inboundDetail, otherInboundDetailCustomFieldValues, otherInboundListCustomFields, timeconfigBasicItems0]);
 
-  return (
+  const otherInboundFormPageHeader = (
     <>
-      <ListPageTemplate>
-        <UniTable
-          headerTitle={t('app.kuaizhizao.warehouseOtherInbound.title')}
-        viewTypes={['table', 'help']}
-          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.otherInbound)}
-          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.other-inbound-width-v5"
-          actionRef={actionRef}
-          rowKey="id"
-          columns={columns}
-          showAdvancedSearch
-          pinnedTabsField={WAREHOUSE_DOC_PINNED_STATUS_FIELD}
-          skipFuzzyPinyinClientFilter
-          showCreateButton
-          createButtonText={createButtonLabel}
-          onCreate={handleCreate}
-          enableRowSelection
-          onTableDataChange={(rows) => {
-            const next = new Map<string, OtherInbound>();
-            for (const row of rows) {
-              if (row.id != null) next.set(String(row.id), row);
-            }
-            listRowsRef.current = next;
-          }}
-          selectedRowKeys={selectedRowKeys}
-          onRowSelectionChange={setSelectedRowKeys}
-          showSyncButton={toolbarSyncPush.hubVisible && toolbarSyncPush.pushEnabled}
-          onSync={() => undefined}
-          syncToolbarExtra={
-            toolbarSyncPush.hubVisible && toolbarSyncPush.pushEnabled
-              ? () => (
-                  <SyncPushHubButton
-                    syncEnabled={false}
-                    pushEnabled={toolbarSyncPush.pushEnabled}
-                    historySourceType="other_inbound"
-                    historyTargetProfiles={['kingdee_im_otherinbill']}
-                    getReconcileDocumentIds={getOtherInboundReconcileDocumentIds}
-                    size="middle"
-                    renderPushPanel={({ active, close }) => (
-                      <OtherInboundDocumentPushPanel
-                        embedded
-                        open={active}
-                        onClose={close}
-                        inboundIds={selectedOtherInboundIdsForDocumentPush}
-                        onComplete={() => {
-                          actionRef.current?.reload?.();
-                          close();
-                        }}
-                      />
-                    )}
-                  />
-                )
-              : undefined
-          }
-          showDeleteButton
-          deleteButtonText={t('common.delete')}
-          toolBarActionsAfterBatch={[
-            <UniCapabilityBatchButton
-              key="other-inbound-confirm"
-              selectedRowKeys={selectedRowKeys}
-              selectedRecords={selectedOtherInboundCapabilityRows}
-              capabilityKey="confirm"
-              permAllowed={inboundPerms.canAction?.('execute') ?? false}
-              onRun={async (id) => {
-                const row = selectedOtherInboundForBatch.find((r) => Number(r.id) === id);
-                if (!row) {
-                  throw new Error(t('app.kuaizhizao.warehouseInbound.msg.notConfirmable'));
-                }
-                await runInboundHubConfirmFromRecord({
-                  t,
-                  record: { id: row.id, receipt_type: 'other_inbound' },
-                  trackingFlags,
-                });
-              }}
-              onSuccess={reloadOtherInboundAfterCapability}
-              requireConfirm
-              labels={{
-                single: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
-                batch: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
-                singleConfirmTitle: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
-              }}
-              icon={<CheckCircleOutlined />}
-              size="medium"
-              color="green"
-              variant="solid"
-            />,
-            <UniCapabilityBatchButton
-              key="other-inbound-withdraw"
-              selectedRowKeys={selectedRowKeys}
-              selectedRecords={selectedOtherInboundCapabilityRows}
-              capabilityKey="withdraw"
-              permAllowed={inboundPerms.canAction?.('revoke') ?? false}
-              onRun={async (id) => {
-                await warehouseApi.otherInbound.withdraw(String(id));
-              }}
-              onSuccess={reloadOtherInboundAfterCapability}
-              requireConfirm
-              labels={{
-                single: t('app.kuaizhizao.warehouseOtherInbound.action.withdrawInbound'),
-                batch: t('app.kuaizhizao.warehouseOtherInbound.action.withdrawInbound'),
-                singleConfirmTitle: t('app.kuaizhizao.warehouseOtherInbound.confirm.withdrawTitle'),
-              }}
-              icon={<RollbackOutlined />}
-              size="medium"
-              color="orange"
-              variant="solid"
-            />,
-          ]}
-          rowSelectionGetCheckboxProps={(record) => ({
-            disabled: !isOtherInboundDeletable(record) && !isOtherInboundPrintable(record),
-          })}
-          onDelete={handleBatchDelete}
-          deleteConfirmTitle={(count) =>
-            t('app.kuaizhizao.warehouseCommon.batchDeleteConfirm', {
-              count,
-              noun: t('app.kuaizhizao.warehouseOtherInbound.title'),
-            })
-          }
-          showExportButton
-          onExport={async (type, keys, pageData) => {
-            try {
-              const loadAll = async () => {
-                const searchFormValues: Record<string, unknown> = {};
-                const listParams = resolveWarehouseDocListParams(searchFormValues, undefined, {
-                  docDateParamPrefix: 'receipt',
-                });
-                const rows = await fetchAllListItems((p) =>
-                  warehouseApi.otherInbound.list({ ...listParams, ...p }),
-                );
-                return enrichOtherInboundRecordsWithCustomFields(rows);
-              };
-              const headers = await resolveWarehouseListExportHeaders(
-                type,
-                keys,
-                pageData as OtherInbound[] | undefined,
-                listRowsRef.current,
-                loadAll,
-              );
-              if (headers.length === 0) {
-                messageApi.warning(t('common.exportNoData'));
-                return;
-              }
-              const enriched = await enrichStandaloneDocsWithDetail(headers, (id) =>
-                warehouseApi.otherInbound.get(String(id)),
-              );
-              let flatRows = flattenStandaloneWarehouseDocsForExport(enriched, {
-                docCodeField: 'inbound_code',
-                docTypeLabel: t('app.kuaizhizao.warehouseInbound.receiptType.other_inbound'),
-                dateFields: ['receipt_time'],
-                operatorFields: ['receiver_name'],
-              });
-              if (type === 'selected' && keys?.length) {
-                flatRows = filterWarehouseFlatRowsByExportKeys(flatRows, keys);
-              }
-              await exportWarehouseDocLinesXlsx(
-                flatRows,
-                `other-inbound-lines-${todaySiteDateString()}.xlsx`,
-                {
-                  t,
-                  sheetName: t('app.kuaizhizao.warehouseOtherInbound.title'),
-                  includeDocTypeColumn: false,
-                  direction: 'standalone',
-                },
-              );
-              messageApi.success(t('common.exportSuccess', { count: flatRows.length }));
-            } catch (error: unknown) {
-              messageApi.error((error as { message?: string })?.message || t('common.exportFailed'));
-            }
-          }}
-          request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
-            try {
-              const listParams = resolveWarehouseDocListParams(searchFormValues, sort, {
-                docDateParamPrefix: 'receipt',
-              });
-              const response = await warehouseApi.otherInbound.list({
-                skip: ((params.current || 1) - 1) * (params.pageSize || 20),
-                limit: params.pageSize || 20,
-                ...listParams,
-              });
-              const { data: raw, total } = normalizeWarehouseListResponse(response);
-              const data = meta?.purpose === 'prefetch'
-                ? raw
-                : await enrichOtherInboundRecordsWithCustomFields(raw);
-              return { data, success: true, total };
-            } catch {
-              messageApi.error(t('app.kuaizhizao.warehouseOtherInbound.msg.loadListFailed'));
-              return { data: [], success: false, total: 0 };
-            }
-          }}
-          showPrintButton
-          printButtonDisabled={!canToolbarPrint}
-          printButtonText={t('components.uniAction.print')}
-          onPrint={() => {
-            const row = selectedOtherInboundForBatch[0];
-            if (row) handlePrint(row);
-          }}
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveOtherInboundFormPage}
         />
-      </ListPageTemplate>
-
-      <DetailDrawerTemplate
-        title={`${t('app.kuaizhizao.warehouseOtherInbound.detailTitle')}${inboundDetail?.inbound_code ? ` - ${inboundDetail.inbound_code}` : ''}`}
-        open={detailDrawerVisible}
-        loading={detailLoading}
-        onClose={() => {
-          setDetailDrawerVisible(false);
-          setInboundDetail(null);
-          resetOtherInboundDetailFieldValues();
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaizhizao.menu.warehouse-management.other-inbound.new')
+            : t('app.kuaizhizao.menu.warehouse-management.other-inbound.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveOtherInboundFormPage}
+        onSaveDraft={() => {
+          if (isEditPage) editPrimarySubmitRef.current?.();
+          else void formRef.current?.submit?.();
         }}
-        size={DRAWER_CONFIG.HALF_WIDTH}
-        basic={
-          inboundDetail ? (
-            <Descriptions column={detailDrawerBasicColumn(false)} size="small" items={timeconfigBasicItems1} />
-          ) : undefined
-        }
-        collaboration={detailCollaboration}
-        supplementary={detailSupplementary}
-        linesTitle={t('app.kuaizhizao.warehouseOtherInbound.field.lines')}
-        lines={
-          inboundDetail?.items && inboundDetail.items.length > 0 ? (
-            <>
-              <style>{WAREHOUSE_DETAIL_TABLE_STYLES}</style>
-              <Table
-                className="warehouse-detail-table"
-                size="small"
-                rowKey="id"
-                columns={detailItemColumns}
-                dataSource={inboundDetail.items}
-                pagination={false}
-              />
-            </>
-          ) : undefined
-        }
+        onPrimarySubmit={() => {
+          if (isEditPage) editPrimarySubmitRef.current?.();
+          else void formRef.current?.submit?.();
+        }}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+        primaryCreateLabel={t('app.kuaizhizao.warehouseOtherInbound.action.saveDraft')}
+        primarySaveLabel={t('components.layoutTemplates.formModal.submitUpdate')}
       />
+    </>
+  );
 
-      <FormModalTemplate
-        title={t('app.kuaizhizao.warehouseOtherInbound.createModal')}
-        open={createModalVisible}
-        onClose={() => {
-          setCreateModalVisible(false);
-          resetOtherInboundFormFieldValues();
-        }}
-        formRef={formRef}
-        onFinish={handleCreateSubmit}
-        submitText={t('app.kuaizhizao.warehouseOtherInbound.action.saveDraft')}
-        width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
-        initialValues={{ reason_type: '其他' }}
-        grid={false}
-      >
+  useSubmitShortcut(() => {
+    if (isEditPage) editPrimarySubmitRef.current?.();
+    else void formRef.current?.submit?.();
+  }, isFormPage);
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout header={otherInboundFormPageHeader}>
+          <Spin spinning={formSubmitting}>
+            <div className="form-modal-content-inner">
+              {isEditPage ? (
+                <OtherInboundEditModal
+                  embedded
+                  open
+                  record={{ id: editRouteId!, receipt_type: 'other_inbound' }}
+                  onClose={leaveOtherInboundFormPage}
+                  onSuccess={() => {
+                    invalidateMenuBadgeCounts();
+                    actionRef.current?.reload();
+                    leaveOtherInboundFormPage();
+                  }}
+                  bindPrimarySubmit={bindEditPrimarySubmit}
+                  onSubmittingChange={setFormSubmitting}
+                />
+              ) : (
+                <ProForm
+                  formRef={formRef}
+                  layout="vertical"
+                  grid={false}
+                  submitter={false}
+                  initialValues={{ reason_type: '其他' }}
+                  onFinish={async (values) => {
+                    setFormSubmitting(true);
+                    try {
+                      await handleCreateSubmit(values);
+                    } finally {
+                      setFormSubmitting(false);
+                    }
+                  }}
+                  onFinishFailed={({ errorFields }) => {
+                    const first = errorFields?.[0];
+                    const errText = first?.errors?.filter(Boolean)[0];
+                    messageApi.error(
+                      errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                    );
+                  }}
+                  scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+                >
         <Row gutter={16}>
           <Col span={12}>
             <CodeField
@@ -1685,22 +1559,255 @@ const OtherInboundPage: React.FC = () => {
         </div>
         <DocumentAttachmentsField category="other_inbound_attachments" />
         <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('app.kuaizhizao.warehouseOtherInbound.field.optional')} fieldProps={{ rows: 2 }} />
-      </FormModalTemplate>
+                </ProForm>
+              )}
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+        {isCreatePage ? (
+          <UniMaterialBatchPicker
+            open={materialPickerOpen}
+            onCancel={() => setMaterialPickerOpen(false)}
+            onConfirm={appendOtherInboundItemsFromMaterials}
+          />
+        ) : null}
+      </>
+    );
+  }
 
-      <UniMaterialBatchPicker
-        open={materialPickerOpen}
-        onCancel={() => setMaterialPickerOpen(false)}
-        onConfirm={appendOtherInboundItemsFromMaterials}
-      />
-      <OtherInboundEditModal
-        open={editModalRecord != null}
-        record={editModalRecord}
-        onClose={() => setEditModalRecord(null)}
-        onSuccess={() => {
-          invalidateMenuBadgeCounts();
-          actionRef.current?.reload();
-          setEditModalRecord(null);
+  return (
+    <>
+      <ListPageTemplate>
+        <UniTable
+          headerTitle={t('app.kuaizhizao.warehouseOtherInbound.title')}
+        viewTypes={['table', 'help']}
+          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.otherInbound)}
+          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.other-inbound-width-v5"
+          actionRef={actionRef}
+          rowKey="id"
+          columns={columns}
+          showAdvancedSearch
+          pinnedTabsField={WAREHOUSE_DOC_PINNED_STATUS_FIELD}
+          skipFuzzyPinyinClientFilter
+          showCreateButton
+          createButtonText={createButtonLabel}
+          onCreate={handleCreate}
+          enableRowSelection
+          onTableDataChange={(rows) => {
+            const next = new Map<string, OtherInbound>();
+            for (const row of rows) {
+              if (row.id != null) next.set(String(row.id), row);
+            }
+            listRowsRef.current = next;
+          }}
+          selectedRowKeys={selectedRowKeys}
+          onRowSelectionChange={setSelectedRowKeys}
+          showSyncButton={toolbarSyncPush.hubVisible && toolbarSyncPush.pushEnabled}
+          onSync={() => undefined}
+          syncToolbarExtra={
+            toolbarSyncPush.hubVisible && toolbarSyncPush.pushEnabled
+              ? () => (
+                  <SyncPushHubButton
+                    syncEnabled={false}
+                    pushEnabled={toolbarSyncPush.pushEnabled}
+                    historySourceType="other_inbound"
+                    historyTargetProfiles={['kingdee_im_otherinbill']}
+                    getReconcileDocumentIds={getOtherInboundReconcileDocumentIds}
+                    size="middle"
+                    renderPushPanel={({ active, close }) => (
+                      <OtherInboundDocumentPushPanel
+                        embedded
+                        open={active}
+                        onClose={close}
+                        inboundIds={selectedOtherInboundIdsForDocumentPush}
+                        onComplete={() => {
+                          actionRef.current?.reload?.();
+                          close();
+                        }}
+                      />
+                    )}
+                  />
+                )
+              : undefined
+          }
+          showDeleteButton
+          deleteButtonText={t('common.delete')}
+          toolBarActionsAfterBatch={[
+            <UniCapabilityBatchButton
+              key="other-inbound-confirm"
+              selectedRowKeys={selectedRowKeys}
+              selectedRecords={selectedOtherInboundCapabilityRows}
+              capabilityKey="confirm"
+              permAllowed={inboundPerms.canAction?.('execute') ?? false}
+              onRun={async (id) => {
+                const row = selectedOtherInboundForBatch.find((r) => Number(r.id) === id);
+                if (!row) {
+                  throw new Error(t('app.kuaizhizao.warehouseInbound.msg.notConfirmable'));
+                }
+                await runInboundHubConfirmFromRecord({
+                  t,
+                  record: { id: row.id, receipt_type: 'other_inbound' },
+                  trackingFlags,
+                });
+              }}
+              onSuccess={reloadOtherInboundAfterCapability}
+              requireConfirm
+              labels={{
+                single: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
+                batch: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
+                singleConfirmTitle: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
+              }}
+              icon={<CheckCircleOutlined />}
+              size="medium"
+              color="green"
+              variant="solid"
+            />,
+            <UniCapabilityBatchButton
+              key="other-inbound-withdraw"
+              selectedRowKeys={selectedRowKeys}
+              selectedRecords={selectedOtherInboundCapabilityRows}
+              capabilityKey="withdraw"
+              permAllowed={inboundPerms.canAction?.('revoke') ?? false}
+              onRun={async (id) => {
+                await warehouseApi.otherInbound.withdraw(String(id));
+              }}
+              onSuccess={reloadOtherInboundAfterCapability}
+              requireConfirm
+              labels={{
+                single: t('app.kuaizhizao.warehouseOtherInbound.action.withdrawInbound'),
+                batch: t('app.kuaizhizao.warehouseOtherInbound.action.withdrawInbound'),
+                singleConfirmTitle: t('app.kuaizhizao.warehouseOtherInbound.confirm.withdrawTitle'),
+              }}
+              icon={<RollbackOutlined />}
+              size="medium"
+              color="orange"
+              variant="solid"
+            />,
+          ]}
+          rowSelectionGetCheckboxProps={(record) => ({
+            disabled: !isOtherInboundDeletable(record) && !isOtherInboundPrintable(record),
+          })}
+          onDelete={handleBatchDelete}
+          deleteConfirmTitle={(count) =>
+            t('app.kuaizhizao.warehouseCommon.batchDeleteConfirm', {
+              count,
+              noun: t('app.kuaizhizao.warehouseOtherInbound.title'),
+            })
+          }
+          showExportButton
+          onExport={async (type, keys, pageData) => {
+            try {
+              const loadAll = async () => {
+                const searchFormValues: Record<string, unknown> = {};
+                const listParams = resolveWarehouseDocListParams(searchFormValues, undefined, {
+                  docDateParamPrefix: 'receipt',
+                });
+                const rows = await fetchAllListItems((p) =>
+                  warehouseApi.otherInbound.list({ ...listParams, ...p }),
+                );
+                return enrichOtherInboundRecordsWithCustomFields(rows);
+              };
+              const headers = await resolveWarehouseListExportHeaders(
+                type,
+                keys,
+                pageData as OtherInbound[] | undefined,
+                listRowsRef.current,
+                loadAll,
+              );
+              if (headers.length === 0) {
+                messageApi.warning(t('common.exportNoData'));
+                return;
+              }
+              const enriched = await enrichStandaloneDocsWithDetail(headers, (id) =>
+                warehouseApi.otherInbound.get(String(id)),
+              );
+              let flatRows = flattenStandaloneWarehouseDocsForExport(enriched, {
+                docCodeField: 'inbound_code',
+                docTypeLabel: t('app.kuaizhizao.warehouseInbound.receiptType.other_inbound'),
+                dateFields: ['receipt_time'],
+                operatorFields: ['receiver_name'],
+              });
+              if (type === 'selected' && keys?.length) {
+                flatRows = filterWarehouseFlatRowsByExportKeys(flatRows, keys);
+              }
+              await exportWarehouseDocLinesXlsx(
+                flatRows,
+                `other-inbound-lines-${todaySiteDateString()}.xlsx`,
+                {
+                  t,
+                  sheetName: t('app.kuaizhizao.warehouseOtherInbound.title'),
+                  includeDocTypeColumn: false,
+                  direction: 'standalone',
+                },
+              );
+              messageApi.success(t('common.exportSuccess', { count: flatRows.length }));
+            } catch (error: unknown) {
+              messageApi.error((error as { message?: string })?.message || t('common.exportFailed'));
+            }
+          }}
+          request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
+            try {
+              const listParams = resolveWarehouseDocListParams(searchFormValues, sort, {
+                docDateParamPrefix: 'receipt',
+              });
+              const response = await warehouseApi.otherInbound.list({
+                skip: ((params.current || 1) - 1) * (params.pageSize || 20),
+                limit: params.pageSize || 20,
+                ...listParams,
+              });
+              const { data: raw, total } = normalizeWarehouseListResponse(response);
+              const data = meta?.purpose === 'prefetch'
+                ? raw
+                : await enrichOtherInboundRecordsWithCustomFields(raw);
+              return { data, success: true, total };
+            } catch {
+              messageApi.error(t('app.kuaizhizao.warehouseOtherInbound.msg.loadListFailed'));
+              return { data: [], success: false, total: 0 };
+            }
+          }}
+          showPrintButton
+          printButtonDisabled={!canToolbarPrint}
+          printButtonText={t('components.uniAction.print')}
+          onPrint={() => {
+            const row = selectedOtherInboundForBatch[0];
+            if (row) handlePrint(row);
+          }}
+        />
+      </ListPageTemplate>
+
+      <DetailDrawerTemplate
+        title={`${t('app.kuaizhizao.warehouseOtherInbound.detailTitle')}${inboundDetail?.inbound_code ? ` - ${inboundDetail.inbound_code}` : ''}`}
+        open={detailDrawerVisible}
+        loading={detailLoading}
+        onClose={() => {
+          setDetailDrawerVisible(false);
+          setInboundDetail(null);
+          resetOtherInboundDetailFieldValues();
         }}
+        size={DRAWER_CONFIG.HALF_WIDTH}
+        basic={
+          inboundDetail ? (
+            <Descriptions column={detailDrawerBasicColumn(false)} size="small" items={timeconfigBasicItems1} />
+          ) : undefined
+        }
+        collaboration={detailCollaboration}
+        supplementary={detailSupplementary}
+        linesTitle={t('app.kuaizhizao.warehouseOtherInbound.field.lines')}
+        lines={
+          inboundDetail?.items && inboundDetail.items.length > 0 ? (
+            <>
+              <style>{WAREHOUSE_DETAIL_TABLE_STYLES}</style>
+              <Table
+                className="warehouse-detail-table"
+                size="small"
+                rowKey="id"
+                columns={detailItemColumns}
+                dataSource={inboundDetail.items}
+                pagination={false}
+              />
+            </>
+          ) : undefined
+        }
       />
 
       {PrintModal}

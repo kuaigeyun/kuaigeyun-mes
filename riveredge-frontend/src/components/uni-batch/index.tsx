@@ -181,6 +181,11 @@ export interface UniBatchMenuButtonProps<T extends { id?: number } = { id?: numb
    * 合一步文案/次序只认 uni-batch 真源，页面禁止手写该项。
    */
   documentCommitAndSubmitReview?: UniBatchDocumentCommitAndSubmitReviewProp<T>;
+  /**
+   * 是否在审核类菜单末尾自动追加「审核详情」。默认 true（专用于「审核」工具栏下拉）。
+   * 汇总型「批量操作」菜单应传 false，与独立「审核」按钮分工。
+   */
+  appendAuditDetail?: boolean;
 }
 
 /** 批量操作下拉：与 `UniBatchDeleteButton` 并列，承载除删除外的批量能力 */
@@ -191,6 +196,7 @@ export const UniBatchMenuButton = <T extends { id?: number } = { id?: number }>(
   buttonText,
   disabled: disabledProp,
   documentCommitAndSubmitReview,
+  appendAuditDetail = true,
 }: UniBatchMenuButtonProps<T>) => {
   const { t } = useTranslation();
   const { message } = App.useApp();
@@ -212,7 +218,11 @@ export const UniBatchMenuButton = <T extends { id?: number } = { id?: number }>(
       }
     }
     // 审核工具栏：组件级追加「审核详情」（查看整体流程进度），页面禁止手写平行项
-    if (isAuditToolbarMenu(items) && !items.some((it) => it.key === 'audit-detail')) {
+    if (
+      appendAuditDetail
+      && isAuditToolbarMenu(items)
+      && !items.some((it) => it.key === 'audit-detail')
+    ) {
       items = [
         ...items,
         {
@@ -231,7 +241,7 @@ export const UniBatchMenuButton = <T extends { id?: number } = { id?: number }>(
       ];
     }
     return items;
-  }, [documentCommitAndSubmitReview, menuItems, message, selectedRowKeys.length, t]);
+  }, [appendAuditDetail, documentCommitAndSubmitReview, menuItems, message, selectedRowKeys.length, t]);
 
   const count = selectedRowKeys.length;
   const batchEmpty = count === 0;

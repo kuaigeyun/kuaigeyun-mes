@@ -423,6 +423,15 @@ const PurchaseInvoiceList: React.FC = () => {
     t,
   ]);
 
+  const purchaseInvoiceToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...purchaseInvoiceToolbarAuditMenus.submitItems,
+      { key: 'purchase-invoice-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...purchaseInvoiceToolbarAuditMenus.auditItems,
+    ],
+    [purchaseInvoiceToolbarAuditMenus.auditItems, purchaseInvoiceToolbarAuditMenus.submitItems],
+  );
+
   const executeDelete = async (record: PurchaseInvoice) => {
     try {
       await purchaseInvoiceService.delete(Number(record.id));
@@ -1891,6 +1900,15 @@ const PurchaseInvoiceList: React.FC = () => {
             selectedRowKeys={selectedRowKeys}
             buttonText={t('components.uniAction.audit')}
             menuItems={purchaseInvoiceToolbarAuditMenus.auditItems}
+          />,
+        ]}
+        toolBarActionsAfterBatch={[
+          <UniBatchMenuButton
+            key="purchase-invoice-batch-actions"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={purchaseInvoiceToolbarBatchMenuItems}
+            buttonText={t('components.uniBatch.batchActions')}
+            appendAuditDetail={false}
           />,
         ]}
         toolBarRender={() => [

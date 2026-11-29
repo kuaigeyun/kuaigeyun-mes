@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useMemo, useState } from 'react';
-import { Table, Tag } from 'antd';
+import { Typography } from 'antd';
 import {
   FormOutlined,
   InteractionOutlined,
@@ -16,7 +16,6 @@ import { mesDashboardService } from '../../../services/dashboard';
 import { workOrderApi } from '../../../services/work-order';
 import { useDashboardRequest } from '../../../utils/dashboardRequestOptions';
 import { formatDateTime } from '../../../../../utils/format';
-import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import {
   ModuleCenterLayout,
   ModuleKpiRow,
@@ -24,6 +23,7 @@ import {
   ModuleActionPanel,
   ModuleActionMasonry,
   ModuleTodoList,
+  ModuleQueueList,
   ModuleBroadcastList,
   ModuleChartPanel,
   ModuleChartMount,
@@ -35,8 +35,11 @@ import {
 import type {
   ModuleBroadcastItem,
   ModuleKpiDef,
+  ModuleQueueRowMapper,
   ModuleShortcutDef,
 } from '../../../components/module-center';
+
+const { Text } = Typography;
 import { translateWorkOrderLifecycleStatus, normalizeWorkOrderStatusKey } from '../../../utils/workOrderLifecycle';
 
 const MfgStatusPie = lazy(async () => {
@@ -70,23 +73,6 @@ function unwrapWorkOrderList(res: unknown): WorkOrderRow[] {
 function isDashboardWorkOrderRow(row: WorkOrderRow): boolean {
   const kind = row.row_kind;
   return !kind || kind === 'work_order';
-}
-
-function renderDashboardWorkOrderStackedCell(
-  record: WorkOrderRow,
-  onOpen: (id: number) => void,
-) {
-  return (
-    <div
-      style={{ cursor: 'pointer', minWidth: 0 }}
-      onClick={() => onOpen(record.id)}
-    >
-      <UniTableStackedPrimaryCell
-        primary={String(record.product_name ?? record.product_code ?? '').trim() || '-'}
-        secondary={String(record.code ?? '').trim() || '-'}
-      />
-    </div>
-  );
 }
 
 function isWipWorkOrder(row: WorkOrderRow): boolean {
@@ -292,58 +278,47 @@ const ManufacturingDashboard: React.FC = () => {
     [navigate],
   );
 
-  const workOrderStackedColumn = useMemo(
+  const workOrderQueueMapper = useMemo<ModuleQueueRowMapper<WorkOrderRow>>(
     () => ({
-      title: t('app.kuaizhizao.workOrder.colProductWorkOrderCode'),
-      key: 'workOrderStacked',
-      ellipsis: true,
-      render: (_: unknown, record: WorkOrderRow) =>
-        renderDashboardWorkOrderStackedCell(record, openWorkOrder),
+      id: (row) => row.id,
+      title: (row) => row.code ?? '-',
+      subtitle: (row) => String(row.product_name ?? row.product_code ?? '').trim() || '-',
+      meta: (row) => (
+        <Text type="secondary" style={{ fontSize: 10 }}>
+          {t('app.kuaizhizao.productionExecutionDashboard.colProgress')}{' '}
+          {row.completed_quantity ?? 0}/{row.quantity ?? 0}
+        </Text>
+      ),
+      tag: (row) => ({
+        label: translateWorkOrderLifecycleStatus(t, String(row.status ?? '')),
+        color: 'processing',
+      }),
+      onClick: (row) => openWorkOrder(row.id),
     }),
     [openWorkOrder, t],
   );
 
-  const orderColumns = useMemo(
-    () => [
-      workOrderStackedColumn,
-      {
-        title: t('app.kuaizhizao.productionExecutionDashboard.colProgress'),
-        width: 96,
-        render: (_: unknown, r: WorkOrderRow) =>
-          `${r.completed_quantity ?? 0}/${r.quantity ?? 0}`,
+  const overdueWorkOrderQueueMapper = useMemo<ModuleQueueRowMapper<WorkOrderRow>>(
+    () => ({
+      id: (row) => row.id,
+      title: (row) => row.code ?? '-',
+      subtitle: (row) => String(row.product_name ?? row.product_code ?? '').trim() || '-',
+      meta: (row) => {
+        if (!row.planned_end_date) return null;
+        const days = dayjs().startOf('day').diff(dayjs(row.planned_end_date).startOf('day'), 'day');
+        return (
+          <Text type="secondary" style={{ fontSize: 10 }}>
+            {formatDateTime(row.planned_end_date, 'MM-DD')}
+            {days > 0
+              ? ` ${t('app.kuaizhizao.productionExecutionDashboard.overdueDays', { days })}`
+              : ''}
+          </Text>
+        );
       },
-      {
-        title: t('common.status'),
-        dataIndex: 'status',
-        width: 88,
-        render: (status: string) => (
-          <Tag color="processing">{translateWorkOrderLifecycleStatus(t, status)}</Tag>
-        ),
-      },
-    ],
-    [t, workOrderStackedColumn],
-  );
-
-  const overdueColumns = useMemo(
-    () => [
-      workOrderStackedColumn,
-      {
-        title: t('app.kuaizhizao.productionExecutionDashboard.colPlannedEnd'),
-        dataIndex: 'planned_end_date',
-        width: 100,
-        render: (value: string) => (value ? formatDateTime(value, 'MM-DD') : '-'),
-      },
-      {
-        title: t('app.kuaizhizao.productionExecutionDashboard.colOverdueDays'),
-        width: 72,
-        render: (_: unknown, r: WorkOrderRow) => {
-          if (!r.planned_end_date) return '-';
-          const days = dayjs().startOf('day').diff(dayjs(r.planned_end_date).startOf('day'), 'day');
-          return days > 0 ? t('app.kuaizhizao.productionExecutionDashboard.overdueDays', { days }) : '-';
-        },
-      },
-    ],
-    [t, workOrderStackedColumn],
+      tag: () => ({ label: t('app.kuaizhizao.productionExecutionDashboard.colOverdueDays'), color: 'error' }),
+      onClick: (row) => openWorkOrder(row.id),
+    }),
+    [openWorkOrder, t],
   );
 
   const masonryLoading =
@@ -367,7 +342,7 @@ const ManufacturingDashboard: React.FC = () => {
         <ModuleActionMasonry>
           {showMasonryCard(todosLoading, todos.length > 0, masonryEmptyFallback) ? (
             <ModuleActionPanel layout="masonry" title={t('app.kuaizhizao.productionExecutionDashboard.todosTitle')} loading={todosLoading} masonryWeight={masonryWeightFromRows(todos.length)}>
-              <ModuleTodoList items={todos} emptyText={t('app.kuaizhizao.productionExecutionDashboard.noTodos')} />
+              <ModuleTodoList items={todos} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(ordersLoading, pendingSchedulingOrders.length > 0, masonryEmptyFallback) ? (
@@ -382,7 +357,11 @@ const ManufacturingDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table tableLayout="fixed" size="small" dataSource={pendingSchedulingOrders} pagination={false} rowKey="id" columns={orderColumns} />
+              <ModuleQueueList
+                rows={pendingSchedulingOrders}
+                mapper={workOrderQueueMapper}
+                emptyText={t('common.noData')}
+              />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(ordersLoading, wipOrders.length > 0, masonryEmptyFallback) ? (
@@ -397,7 +376,11 @@ const ManufacturingDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table tableLayout="fixed" size="small" dataSource={wipOrders} pagination={false} rowKey="id" columns={orderColumns} />
+              <ModuleQueueList
+                rows={wipOrders}
+                mapper={workOrderQueueMapper}
+                emptyText={t('common.noData')}
+              />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(ordersLoading, overdueOrders.length > 0, masonryEmptyFallback) ? (
@@ -412,7 +395,11 @@ const ManufacturingDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table tableLayout="fixed" size="small" dataSource={overdueOrders} pagination={false} rowKey="id" columns={overdueColumns} />
+              <ModuleQueueList
+                rows={overdueOrders}
+                mapper={overdueWorkOrderQueueMapper}
+                emptyText={t('common.noData')}
+              />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(broadcastLoading, recentBroadcast.length > 0, masonryEmptyFallback) ? (
@@ -429,7 +416,6 @@ const ManufacturingDashboard: React.FC = () => {
             >
               <ModuleBroadcastList
                 items={recentBroadcast}
-                emptyText={t('app.kuaizhizao.productionExecutionDashboard.emptyBroadcast')}
                 onItemClick={(item) => {
                   const workOrder = (item.work_order_no || '').trim();
                   navigate(

@@ -1,11 +1,11 @@
 /**
  * 从工单创建返工单（工单页 / 返工单页共用）
  *
- * 字段须作为 FormModalTemplate 的直接子节点参与 grid；不可外包 Fragment 或单层包装组件。
+ * 列表 Modal 或返工页 UniTab（`embedded`）内 ProForm grid；字段须为表单直接子节点参与 grid。
  * 全宽工序表对齐方式同 master-data RouteFormModal（operation-sequence-form-item）。
  */
 import React, { useMemo } from 'react';
-import { Form, theme } from 'antd';
+import { App, Form, theme } from 'antd';
 import {
   ProForm,
   ProFormDatePicker,
@@ -14,6 +14,7 @@ import {
   ProFormSelect,
   ProFormText,
   ProFormTextArea,
+  type ProFormInstance,
 } from '@ant-design/pro-components';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -27,8 +28,11 @@ import ReworkPredefinedRouteEditor, { type ReworkRouteOperationRow } from './Rew
 export type ReworkTypeOption = { label: string; value: string };
 
 export type ReworkOrderCreateModalProps = {
-  open: boolean;
-  title: string;
+  /** UniTab 页：只渲染 ProForm，操作区由 DocumentFormPageLayout 提供 */
+  embedded?: boolean;
+  formRef?: React.MutableRefObject<ProFormInstance | undefined>;
+  open?: boolean;
+  title?: string;
   loading?: boolean;
   initialValues?: Record<string, unknown>;
   workOrderCode?: string;
@@ -38,7 +42,7 @@ export type ReworkOrderCreateModalProps = {
   reworkTypeOptions?: ReworkTypeOption[];
   reworkTypeLoading?: boolean;
   formatOperationOption?: (op: ReworkRouteOperationRow) => { label: string; value: number };
-  onClose: () => void;
+  onClose?: () => void;
   onFinish: (values: Record<string, unknown>) => Promise<void>;
   /** 动态路线起始工序变化时刷新可返工数量（由父组件调 preview API） */
   onStartOperationChange?: (startWorkOrderOperationId?: number) => void;
@@ -58,7 +62,9 @@ const defaultFormatOperationOption = (op: ReworkRouteOperationRow) => ({
 });
 
 const ReworkOrderCreateModal: React.FC<ReworkOrderCreateModalProps> = ({
-  open,
+  embedded = false,
+  formRef,
+  open = false,
   title,
   loading,
   initialValues,
@@ -75,20 +81,22 @@ const ReworkOrderCreateModal: React.FC<ReworkOrderCreateModalProps> = ({
   onAssigneesChange,
 }) => {
   const { t } = useTranslation();
+  const { message: messageApi } = App.useApp();
   const { token } = theme.useToken();
   const [form] = Form.useForm();
   const routingMode = Form.useWatch('routing_mode', form);
   const startOperationId = Form.useWatch('start_work_order_operation_id', form);
   const typeOptions = reworkTypeOptions ?? defaultReworkTypeOptions(t);
+  const formActive = embedded || open;
 
   React.useEffect(() => {
-    if (!open || routingMode !== 'DYNAMIC') return;
+    if (!formActive || routingMode !== 'DYNAMIC') return;
     onStartOperationChange?.(
       startOperationId != null && startOperationId !== ''
         ? Number(startOperationId)
         : undefined,
     );
-  }, [open, routingMode, startOperationId, onStartOperationChange]);
+  }, [formActive, routingMode, startOperationId, onStartOperationChange]);
 
   const operationSelectOptions = useMemo(
     () => operations.map((op) => formatOperationOption(op)),
@@ -97,20 +105,8 @@ const ReworkOrderCreateModal: React.FC<ReworkOrderCreateModalProps> = ({
 
   const mergedInitialValues = useMemo(() => initialValues, [initialValues]);
 
-  return (
-    <FormModalTemplate
-      title={title}
-      open={open}
-      width={MODAL_CONFIG.STANDARD_WIDTH}
-      grid
-      loading={loading}
-      form={form}
-      initialValues={mergedInitialValues}
-      onClose={onClose}
-      onFinish={onFinish}
-      className="rework-order-create-modal"
-    >
-      <style>{`
+  const modalScopeStyle = (
+    <style>{`
         .rework-order-create-modal .rework-route-operation-form-item .ant-form-item-control-input {
           padding-left: 8px;
           padding-right: 8px;
@@ -142,6 +138,11 @@ const ReworkOrderCreateModal: React.FC<ReworkOrderCreateModalProps> = ({
           word-break: break-word;
         }
       `}</style>
+  );
+
+  const formFields = (
+    <>
+      {modalScopeStyle}
       <ProFormGroup
         colProps={{
           span: 24,
@@ -341,6 +342,46 @@ const ReworkOrderCreateModal: React.FC<ReworkOrderCreateModalProps> = ({
         fieldProps={{ rows: 2 }}
         colProps={{ span: 24 }}
       />
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div className="form-modal-content-inner rework-order-create-modal">
+        <ProForm
+          form={form}
+          formRef={formRef}
+          grid
+          initialValues={mergedInitialValues}
+          onFinish={onFinish}
+          onFinishFailed={({ errorFields }) => {
+            const first = errorFields?.[0];
+            const errText = first?.errors?.filter(Boolean)[0];
+            messageApi.error(errText || t('components.layoutTemplates.formModal.checkFormHint'));
+          }}
+          scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+          submitter={false}
+        >
+          {formFields}
+        </ProForm>
+      </div>
+    );
+  }
+
+  return (
+    <FormModalTemplate
+      title={title ?? t('app.kuaizhizao.reworkOrder.createButton')}
+      open={open}
+      width={MODAL_CONFIG.STANDARD_WIDTH}
+      grid
+      loading={loading}
+      form={form}
+      initialValues={mergedInitialValues}
+      onClose={onClose}
+      onFinish={onFinish}
+      className="rework-order-create-modal"
+    >
+      {formFields}
     </FormModalTemplate>
   );
 };

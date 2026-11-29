@@ -13,9 +13,9 @@ import {
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { ActionType, ProColumns } from '@ant-design/pro-components';
 import type { ProFormInstance } from '@ant-design/pro-components';
-import { App, Button, Modal, Form, theme } from 'antd';
+import { App, Button, Modal, Form, Space, Spin, Typography, theme } from 'antd';
 import { ModalForm, ProForm, ProFormDatePicker, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
-import { PlusOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, PlusOutlined } from '@ant-design/icons';
 import { apiRequest } from '../../../../../services/api';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -33,12 +33,21 @@ import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
 import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
   DetailDrawerActions,
-  FormModalTemplate,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
   ListPageTemplate,
   MODAL_CONFIG,
   MODAL_NESTED_ABOVE_PARENT_OFFSET,
 } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import {
+  RECEIPT_LIST_PATH,
+  receiptCreatePath,
+  receiptEditPath,
+  type ReceiptCopySeedState,
+} from './receiptPaths';
 import { resolveFormListFieldForSubmit } from '../../../../../utils/formListItems';
 import { ReceiptVoucherFormBody } from '../shared/ReceiptVoucherFormBody';
 import {
@@ -144,21 +153,31 @@ function receiptReviewApproved(record: ReceiptVoucher): boolean {
 }
 
 const ReceiptsPage: React.FC = () => {
+  const { message: messageApi } = App.useApp();
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
   const actionRef = useRef<ActionType>();
   const lastListParamsRef = useRef<Record<string, string | number | boolean | undefined>>({});
-  const [createModalVisible, setCreateModalVisible] = useState(false);
-  const [createSeed, setCreateSeed] = useState<Record<string, unknown> | undefined>();
-  const [editingRecord, setEditingRecord] = useState<ReceiptVoucher | null>(null);
+  const editRouteMatch = location.pathname.match(/\/receipts\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/receipts/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveReceiptFormPage = useLeaveFormTab(RECEIPT_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [editingForForm, setEditingForForm] = useState<ReceiptVoucher | null>(null);
   const commitAfterSaveRef = useRef(false);
-  const createReceiptFormRef = useRef<ProFormInstance>();
-  const editReceiptFormRef = useRef<ProFormInstance>();
-  const createLinePull = useReceiptVoucherFormLinePull({ formRef: createReceiptFormRef });
-  const editLinePull = useReceiptVoucherFormLinePull({ formRef: editReceiptFormRef });
+  const receiptFormRef = useRef<ProFormInstance>();
+
+  const receiptFormLinePull = useReceiptVoucherFormLinePull({ formRef: receiptFormRef });
   useSubmitShortcut(() => {
     commitAfterSaveRef.current = false;
-    if (createModalVisible) createReceiptFormRef.current?.submit();
-    else editReceiptFormRef.current?.submit();
-  }, createModalVisible || Boolean(editingRecord));
+    receiptFormRef.current?.submit();
+  }, isFormPage);
   const [pullPreviewOpen, setPullPreviewOpen] = useState(false);
   const [pullPreviewLoading, setPullPreviewLoading] = useState(false);
   const [pullPreviewData, setPullPreviewData] = useState<ReceiptPullPreview | null>(null);
@@ -179,10 +198,6 @@ const ReceiptsPage: React.FC = () => {
   const [remediationVoucher, setRemediationVoucher] = useState<RemediationVoucherSnapshot | null>(null);
   const [linkedNote, setLinkedNote] = useState<FinanceNote | null>(null);
   const detailRetryIdRef = useRef<number | null>(null);
-  const { message: messageApi } = App.useApp();
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const location = useLocation();
   const pullFromReceivableAction = getKuaicaiwuDocumentAction('receipt.pull_from_receivable');
   const receiptPerms = useResourcePermissions(RECEIPT_RESOURCE);
   const receiptAuditEnabled = useAuditRequired('receipt', false);
@@ -318,7 +333,7 @@ const ReceiptsPage: React.FC = () => {
     let formValues = {
       ...(values as Record<string, unknown>),
       pull_lines: resolveFormListFieldForSubmit(
-        createReceiptFormRef,
+        receiptFormRef,
         values as Record<string, unknown>,
         'pull_lines',
       ),
@@ -384,16 +399,14 @@ const ReceiptsPage: React.FC = () => {
           messageApi.success(t(`${R}.toolbar.submitted`));
         } catch (commitError) {
           messageApi.error(getApiErrorMessage(commitError, t('common.operationFailed')));
-          setCreateModalVisible(false);
-          setCreateSeed(undefined);
+          leaveReceiptFormPage();
           actionRef.current?.reload();
           return false;
         }
       } else {
         messageApi.success(t(`${R}.createSuccess`));
       }
-      setCreateModalVisible(false);
-      setCreateSeed(undefined);
+      leaveReceiptFormPage();
       actionRef.current?.reload();
     } catch (error) {
       messageApi.error(getApiErrorMessage(error, t('common.createFailed')));
@@ -701,21 +714,18 @@ const ReceiptsPage: React.FC = () => {
         }
   };
 
-  const openEdit = async (record: ReceiptVoucher) => {
-    try {
-      const full = await receiptService.getReceipt(record.id);
-      setEditingRecord(full);
-    } catch (e) {
-      messageApi.error(getApiErrorMessage(e, t('common.operationFailed')));
-    }
+  const openEdit = (record: ReceiptVoucher) => {
+    const id = Number(record.id);
+    if (!(id > 0)) return;
+    navigate(receiptEditPath(id));
   };
 
   const handleUpdate = async (values: any) => {
-    if (!editingRecord) return false;
+    if (!editingForForm) return false;
     let formValues = {
       ...(values as Record<string, unknown>),
       pull_lines: resolveFormListFieldForSubmit(
-        editReceiptFormRef,
+        receiptFormRef,
         values as Record<string, unknown>,
         'pull_lines',
       ),
@@ -731,7 +741,7 @@ const ReceiptsPage: React.FC = () => {
       messageApi.warning((e as Error).message);
       return false;
     }
-    if (editingRecord.status === 'Draft') {
+    if (editingForForm.status === 'Draft') {
       const pullLineError = requireReceiptPullLinesForNormalSettlement(
         formValues.settlement_type,
         formValues.pull_lines,
@@ -744,11 +754,11 @@ const ReceiptsPage: React.FC = () => {
       }
     }
   const pull_lines =
-      editingRecord.status === 'Draft'
+      editingForForm.status === 'Draft'
         ? mapFormPullLinesToApi(formValues.pull_lines)
         : undefined;
     try {
-      await receiptService.updateReceipt(editingRecord.id, {
+      await receiptService.updateReceipt(editingForForm.id, {
         customer_id: formValues.customer_id,
         customer_name: customerOptions.find((o) => o.value === formValues.customer_id)?.label || '',
         total_amount: formValues.total_amount,
@@ -768,12 +778,12 @@ const ReceiptsPage: React.FC = () => {
         attachments: normalizeDocumentAttachments(formValues.attachments),
       });
       if (commitAfterSaveRef.current) {
-        await receiptService.commitReceipt(editingRecord.id);
+        await receiptService.commitReceipt(editingForForm.id);
         messageApi.success(t(`${R}.toolbar.submitted`));
       } else {
         messageApi.success(t('common.updateSuccess'));
       }
-      setEditingRecord(null);
+      leaveReceiptFormPage();
       actionRef.current?.reload();
       refreshOpenDetail();
       return true;
@@ -1081,6 +1091,17 @@ const ReceiptsPage: React.FC = () => {
     },
   ], [t, receiptRefundPerms.canCreate]);
 
+  const receiptToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...receiptToolbarAuditMenus.submitItems,
+      { key: 'receipt-batch-div-audit', label: '—', disabled: true, onClick: () => {} },
+      ...receiptToolbarAuditMenus.auditItems,
+      { key: 'receipt-batch-div-ops', label: '—', disabled: true, onClick: () => {} },
+      ...batchMenuItems,
+    ],
+    [batchMenuItems, receiptToolbarAuditMenus.auditItems, receiptToolbarAuditMenus.submitItems],
+  );
+
   const columns: ProColumns<ReceiptVoucher>[] = useMemo(() => [
     ...financeDocCodePartnerSearchColumns({
       docCodeLabel: t(`${R}.col.code`),
@@ -1370,6 +1391,184 @@ const ReceiptsPage: React.FC = () => {
   ], [t, customerOptions, receiptPerms, receiptRefundPerms, navigate, openDetail, handleConfirm, handleCancel, handleDelete, receiptSettlementTypeOptions]);
 
 
+
+  const buildReceiptFormInitialValues = (detail: ReceiptVoucher) => ({
+    customer_id: detail.customer_id,
+    total_amount: detail.total_amount,
+    receipt_date: detail.receipt_date ? dayjs(detail.receipt_date) : dayjs(),
+    payment_method: detail.payment_method,
+    settlement_type: detail.settlement_type || 'normal',
+    bank_account_id: detail.bank_account_id,
+    bank_account: detail.bank_account,
+    counterparty_account_name: detail.counterparty_account_name,
+    counterparty_bank_name: detail.counterparty_bank_name,
+    counterparty_bank_account: detail.counterparty_bank_account,
+    notes: detail.notes,
+    attachments: mapAttachmentsToUploadList(
+      detail.attachments as Parameters<typeof mapAttachmentsToUploadList>[0],
+    ),
+    pull_lines: (detail.pull_lines ?? []).map((line) => ({
+      sourceType: line.source_type,
+      sourceId: line.source_id,
+      sourceCode: line.source_code,
+      receiptAmount: line.amount,
+      maxAmount: line.max_amount,
+    })),
+  });
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      setEditingForForm(null);
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setEditingForForm(null);
+      const copyState = location.state as ReceiptCopySeedState | null;
+      const seed = copyState?.receiptCopySeed;
+      const base = {
+        receipt_date: dayjs(),
+        payment_method: BANK_TRANSFER_PAYMENT_METHOD,
+        settlement_type: 'normal',
+      };
+      receiptFormRef.current?.resetFields();
+      receiptFormRef.current?.setFieldsValue(seed ? { ...base, ...seed } : base);
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void receiptService
+      .getReceipt(editRouteId)
+      .then((detail) => {
+        if (detail.status !== 'Draft' || !receiptReviewEditable(detail)) {
+          messageApi.error(t(`${R}.editDraftOnly`));
+          leaveReceiptFormPage();
+          return;
+        }
+        setEditingForForm(detail);
+        receiptFormRef.current?.resetFields();
+        receiptFormRef.current?.setFieldsValue(buildReceiptFormInitialValues(detail));
+      })
+      .catch((e) => {
+        messageApi.error(getApiErrorMessage(e, t('common.operationFailed')));
+        leaveReceiptFormPage();
+      })
+      .finally(() => setFormPageLoading(false));
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveReceiptFormPage,
+    location.key,
+    location.state,
+    messageApi,
+    t,
+  ]);
+
+  const receiptFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveReceiptFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaizhizao.menu.finance-management.receipts.new')
+            : t('app.kuaizhizao.menu.finance-management.receipts.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveReceiptFormPage}
+        onSaveDraft={() => {
+          commitAfterSaveRef.current = false;
+          void receiptFormRef.current?.submit?.();
+        }}
+        onPrimarySubmit={() => {
+          commitAfterSaveRef.current = true;
+          void receiptFormRef.current?.submit?.();
+        }}
+        isCreatePage={isCreatePage}
+        showSaveDraft
+        saveDraftLabel={t('common.save')}
+        primaryCreateLabel={t('common.submit')}
+        primarySaveLabel={t('common.submit')}
+        primaryLoading={formSubmitting}
+        saveDraftLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const handleReceiptFormFinish = async (values: Record<string, unknown>) => {
+    setFormSubmitting(true);
+    try {
+      if (isCreatePage) {
+        await handleCreate(values);
+      } else {
+        await handleUpdate(values);
+      }
+    } finally {
+      setFormSubmitting(false);
+    }
+  };
+
+  if (isFormPage) {
+    const showPullLines = isCreatePage || editingForForm?.status === 'Draft';
+    return (
+      <>
+        <DocumentFormPageLayout header={receiptFormPageHeader}>
+          <Spin spinning={formPageLoading || formSubmitting}>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={receiptFormRef}
+                grid={false}
+                layout="vertical"
+                submitter={false}
+                onFinish={handleReceiptFormFinish}
+                onValuesChange={(changedValues, allValues) => {
+                  handleReceiptVoucherFormValuesChange(
+                    receiptFormRef,
+                    changedValues as Record<string, unknown>,
+                    allValues as Record<string, unknown>,
+                  );
+                }}
+                onFinishFailed={({ errorFields }) => {
+                  const first = errorFields?.[0];
+                  const errText = first?.errors?.filter(Boolean)[0];
+                  messageApi.error(
+                    errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                  );
+                }}
+                scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+              >
+                <ReceiptVoucherFormBody
+                  mode={isCreatePage ? 'create' : 'edit'}
+                  bankAccounts={bankAccounts}
+                  customerOptions={customerOptions}
+                  paymentMethodOptions={paymentMethodOptions}
+                  settlementTypeOptions={receiptSettlementTypeOptions}
+                  showPullLines={showPullLines}
+                  pullLineColumns={receiptFormLinePull.pullLineColumns}
+                  pullLineHeaderExtra={receiptFormLinePull.renderPullLineHeaderActions()}
+                />
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+        {showPullLines ? receiptFormLinePull.renderPullModals() : null}
+      </>
+    );
+  }
+
   return (
     <>
     <ListPageTemplate>
@@ -1389,7 +1588,7 @@ const ReceiptsPage: React.FC = () => {
         showAdvancedSearch
         showCreateButton={false}
         createButtonText={t(`${R}.createTitle`)}
-        onCreate={() => setCreateModalVisible(true)}
+        onCreate={() => navigate(receiptCreatePath())}
         showDeleteButton
         deleteButtonText={t('common.delete')}
         onDelete={handleBatchDelete}
@@ -1414,7 +1613,8 @@ const ReceiptsPage: React.FC = () => {
             key="receipt-batch-actions"
             selectedRowKeys={selectedRowKeys}
             buttonText={t('components.uniBatch.batchActions')}
-            menuItems={batchMenuItems}
+            menuItems={receiptToolbarBatchMenuItems}
+            appendAuditDetail={false}
           />,
         ]}
         toolBarRender={() => [
@@ -1422,10 +1622,7 @@ const ReceiptsPage: React.FC = () => {
             compactKey="create-receipt-with-pull"
             createIcon={<PlusOutlined />}
             createLabel={t(`${R}.createTitle`)}
-            onCreate={() => {
-              setCreateSeed(undefined);
-              setCreateModalVisible(true);
-            }}
+onCreate={() => navigate(receiptCreatePath())}
             menuItems={[
               ...buildKuaicaiwuPullCreateMenuItems([
                 {
@@ -1442,20 +1639,23 @@ const ReceiptsPage: React.FC = () => {
                 onClick: () => {
                   const row = tableRowsRef.current.find((item) => selectedRowKeys.includes(item.id));
                   if (!row) return;
-                  setCreateSeed({
-                    customer_id: row.customer_id,
-                    total_amount: row.total_amount,
-                    receipt_date: dayjs(),
-                    payment_method: row.payment_method,
-                    settlement_type: row.settlement_type || 'normal',
-                    bank_account_id: row.bank_account_id,
-                    bank_account: row.bank_account,
-                    counterparty_account_name: row.counterparty_account_name,
-                    counterparty_bank_name: row.counterparty_bank_name,
-                    counterparty_bank_account: row.counterparty_bank_account,
-                    notes: row.notes,
+                  navigate(receiptCreatePath(), {
+                    state: {
+                      receiptCopySeed: {
+                        customer_id: row.customer_id,
+                        total_amount: row.total_amount,
+                        receipt_date: dayjs(),
+                        payment_method: row.payment_method,
+                        settlement_type: row.settlement_type || 'normal',
+                        bank_account_id: row.bank_account_id,
+                        bank_account: row.bank_account,
+                        counterparty_account_name: row.counterparty_account_name,
+                        counterparty_bank_name: row.counterparty_bank_name,
+                        counterparty_bank_account: row.counterparty_bank_account,
+                        notes: row.notes,
+                      },
+                    } satisfies ReceiptCopySeedState,
                   });
-                  setCreateModalVisible(true);
                 },
               },
             ]}
@@ -1584,134 +1784,6 @@ const ReceiptsPage: React.FC = () => {
               </ProForm>
         ) : null}
       </Modal>
-
-      <FormModalTemplate
-        key={createSeed ? 'create-receipt-copy' : 'create-receipt'}
-        title={t(`${R}.createTitle`)}
-        open={createModalVisible}
-        onOpenChange={(open) => {
-          setCreateModalVisible(open);
-          if (!open) setCreateSeed(undefined);
-        }}
-        onFinish={handleCreate}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        grid={false}
-        formRef={createReceiptFormRef}
-        initialValues={createSeed}
-        afterOpenChange={(open) => {
-          if (!open) {
-            createReceiptFormRef.current?.resetFields();
-            return;
-          }
-          createReceiptFormRef.current?.setFieldsValue({
-            receipt_date: dayjs(),
-            payment_method: BANK_TRANSFER_PAYMENT_METHOD,
-            settlement_type: 'normal',
-            ...(createSeed || {}),
-          });
-        }}
-        extraFooter={
-          <Button
-            onClick={() => {
-              commitAfterSaveRef.current = true;
-              createReceiptFormRef.current?.submit();
-            }}
-          >
-            {t('common.submit')}
-          </Button>
-        }
-        onValuesChange={(changedValues, allValues) => {
-          handleReceiptVoucherFormValuesChange(
-            createReceiptFormRef,
-            changedValues as Record<string, unknown>,
-            allValues as Record<string, unknown>,
-          );
-        }}
-      >
-        <ReceiptVoucherFormBody
-          mode="create"
-          bankAccounts={bankAccounts}
-          customerOptions={customerOptions}
-          paymentMethodOptions={paymentMethodOptions}
-          settlementTypeOptions={receiptSettlementTypeOptions}
-          showPullLines
-          pullLineColumns={createLinePull.pullLineColumns}
-          pullLineHeaderExtra={createLinePull.renderPullLineHeaderActions()}
-        />
-        {createLinePull.renderPullModals()}
-      </FormModalTemplate>
-
-      <FormModalTemplate
-        key={editingRecord ? `edit-receipt-${editingRecord.id}` : 'edit-receipt'}
-        title={t(`${R}.editTitle`)}
-        open={Boolean(editingRecord)}
-        onOpenChange={(open) => {
-          if (!open) setEditingRecord(null);
-        }}
-        isEdit
-        initialValues={
-          editingRecord
-            ? {
-                customer_id: editingRecord.customer_id,
-                total_amount: editingRecord.total_amount,
-                receipt_date: editingRecord.receipt_date ? dayjs(editingRecord.receipt_date) : dayjs(),
-                payment_method: editingRecord.payment_method,
-                settlement_type: editingRecord.settlement_type || 'normal',
-                bank_account_id: editingRecord.bank_account_id,
-                bank_account: editingRecord.bank_account,
-                counterparty_account_name: editingRecord.counterparty_account_name,
-                counterparty_bank_name: editingRecord.counterparty_bank_name,
-                counterparty_bank_account: editingRecord.counterparty_bank_account,
-                notes: editingRecord.notes,
-                attachments: mapAttachmentsToUploadList(
-                  editingRecord.attachments as Parameters<typeof mapAttachmentsToUploadList>[0],
-                ),
-                pull_lines: (editingRecord.pull_lines ?? []).map((line) => ({
-                  sourceType: line.source_type,
-                  sourceId: line.source_id,
-                  sourceCode: line.source_code,
-                  receiptAmount: line.amount,
-                  maxAmount: line.max_amount,
-                })),
-              }
-            : undefined
-        }
-        extraFooter={
-          editingRecord?.status === 'Draft' ? (
-            <Button
-              onClick={() => {
-                commitAfterSaveRef.current = true;
-                editReceiptFormRef.current?.submit();
-              }}
-            >
-              {t('common.submit')}
-            </Button>
-          ) : null
-        }
-        onFinish={handleUpdate}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        grid={false}
-        formRef={editReceiptFormRef}
-        onValuesChange={(changedValues, allValues) => {
-          handleReceiptVoucherFormValuesChange(
-            editReceiptFormRef,
-            changedValues as Record<string, unknown>,
-            allValues as Record<string, unknown>,
-          );
-        }}
-      >
-        <ReceiptVoucherFormBody
-          mode="edit"
-          bankAccounts={bankAccounts}
-          customerOptions={customerOptions}
-          paymentMethodOptions={paymentMethodOptions}
-          settlementTypeOptions={receiptSettlementTypeOptions}
-          showPullLines={editingRecord?.status === 'Draft'}
-          pullLineColumns={editLinePull.pullLineColumns}
-          pullLineHeaderExtra={editLinePull.renderPullLineHeaderActions()}
-        />
-        {editingRecord?.status === 'Draft' ? editLinePull.renderPullModals() : null}
-      </FormModalTemplate>
 
       <FinanceVoucherDetailDrawer
         kind="receipt"

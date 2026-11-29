@@ -905,7 +905,7 @@ const SalesReviewsPage: React.FC = () => {
             render: (_, row) => renderSalesReviewStatusTag(t, row.status),
           },
           {
-            title: t('app.kuaizhizao.salesReview.colSalesman'),
+            title: t('app.kuaizhizao.salesReview.fieldReviewInitiator'),
             dataIndex: 'salesman_name',
             hideInSearch: true,
             width: 100,

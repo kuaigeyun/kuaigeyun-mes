@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ActionType,
   ProColumns,
+  ProForm,
   ProFormInstance,
   ProFormText,
   ProFormDatePicker,
@@ -30,6 +31,8 @@ import {
   Modal,
   Row,
   Col,
+  Space,
+  Spin,
   Tabs,
   Typography,
   Upload,
@@ -42,14 +45,26 @@ import { SecureImage } from '../../../../../components/secure-image';
 import { DictionarySelect } from '../../../../../components/dictionary-select';
 import { EquipmentPersonSelect, resolveUserUuidById } from '../../../components/EquipmentPersonSelect';
 import { searchUserDisplay, type UserDisplayItem } from '../../../../../services/user';
-import { EditOutlined, EyeOutlined, HistoryOutlined, QrcodeOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, EditOutlined, EyeOutlined, HistoryOutlined, QrcodeOutlined } from '@ant-design/icons';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import CodeField from '../../../../../components/code-field';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import { equipmentApi } from '../../../services/equipment';
-import { buildEquipmentDetailPath } from './equipmentPaths';
+import {
+  buildEquipmentDetailPath,
+  equipmentCreatePath,
+  equipmentEditPath,
+  KUAIZHIZAO_EQUIPMENT_LIST_PATH,
+} from './equipmentPaths';
 import { MEASURING_INSTRUMENT_NATURE } from '../measuring-instruments/measuringInstrumentConstants';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
@@ -180,6 +195,16 @@ const EQUIPMENT_IMPORT_IS_ACTIVE_OPTIONS = ['是', '否'] as const;
 const EquipmentPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/equipment\/([^/]+)\/edit$/);
+  const editRouteUuid = editRouteMatch ? decodeURIComponent(editRouteMatch[1]) : null;
+  const isEditPage = Boolean(editRouteUuid?.trim());
+  const isCreatePage = location.pathname.endsWith('/equipment/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveEquipmentFormPage = useLeaveFormTab(KUAIZHIZAO_EQUIPMENT_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [editEquipmentId, setEditEquipmentId] = useState<number | undefined>();
   const { t, i18n } = useTranslation();
 
   const equipmentDictOptions = useImportDictionaryOptions([
@@ -345,20 +370,18 @@ const EquipmentPage: React.FC = () => {
   const [workshopGroupOptions, setWorkshopGroupOptions] = useState<Array<{ id: number; name: string }>>([]);
   const [productionLineGroupOptions, setProductionLineGroupOptions] = useState<Array<{ id: number; name: string; code?: string }>>([]);
 
-  // Modal 相关状态（创建/编辑设备）
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
   const [formActiveTab, setFormActiveTab] = useState('basic');
-  const [currentEquipment, setCurrentEquipment] = useState<Equipment | null>(null);
-  const [formInitialValues, setFormInitialValues] = useState<Record<string, any> | undefined>(undefined);
   const [createCodeSessionKey, setCreateCodeSessionKey] = useState(0);
   const formRef = useRef<any>(null);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
 
   useEffect(() => {
-    if (modalVisible) {
+    if (isFormPage) {
       setFormActiveTab('basic');
     }
-  }, [modalVisible]);
+  }, [isFormPage, isCreatePage, editRouteUuid]);
 
   const {
     customFields: equipmentFormCustomFields,
@@ -367,7 +390,7 @@ const EquipmentPage: React.FC = () => {
     extractFormValues: extractEquipmentFormValues,
     saveCustomFieldValues: saveEquipmentCustomFieldValues,
     resetFieldValues: resetEquipmentFormFieldValues,
-  } = useCustomFields({ tableName: EQUIPMENT_CUSTOM_FIELD_TABLE, loadWhenOpen: true, open: modalVisible });
+  } = useCustomFields({ tableName: EQUIPMENT_CUSTOM_FIELD_TABLE, loadWhenOpen: true, open: isFormPage });
 
   const {
     customFields: equipmentListCustomFields,
@@ -405,100 +428,137 @@ const EquipmentPage: React.FC = () => {
   }, [ledgerGroupMode]);
 
   const handleCreate = () => {
-    setIsEdit(false);
-    setCurrentEquipment(null);
-    setFormInitialValues({
-      is_active: true,
-      status: '正常',
-      equipment_nature: DEFAULT_EQUIPMENT_LEDGER_NATURE,
-    });
-    resetEquipmentFormFieldValues();
-    setCreateCodeSessionKey((key) => key + 1);
-    setModalVisible(true);
+    navigate(equipmentCreatePath());
   };
-  useNewShortcut(handleCreate);
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (equipmentPerms.canCreate) handleCreate();
+        },
+  );
   const createButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t('app.kuaizhizao.equipment.create')),
     [t],
   );
 
-  /**
-   * 处理编辑设备
-   */
-  const handleEdit = async (record: Equipment) => {
-    try {
-      if (!record.uuid) {
-        messageApi.error(t('app.kuaizhizao.equipment.uuidNotFound'));
-        return;
-      }
-      const detail = await equipmentApi.get(record.uuid);
-      setIsEdit(true);
-      setCurrentEquipment(detail);
-      const [fieldFormValues, responsiblePersonUuid, spotCheckPersonUuid, photoList] = await Promise.all([
-        detail.id != null ? loadEquipmentFormFieldValues(detail.id) : Promise.resolve({}),
-        resolveUserUuidById(detail.responsible_person_id),
-        resolveUserUuidById(detail.spot_check_person_id),
-        photoUuidToUploadList(detail.photo_file_uuid),
-      ]);
-      setFormInitialValues({
-        code: detail.code,
-        name: detail.name,
-        type: detail.type,
-        category: detail.category,
-        brand: detail.brand,
-        model: detail.model,
-        serial_number: detail.serial_number,
-        manufacturer: detail.manufacturer,
-        supplier: detail.supplier,
-        qr_bind_code: detail.qr_bind_code,
-        purchase_date: detail.purchase_date ? dayjs(detail.purchase_date) : null,
-        installation_date: detail.installation_date ? dayjs(detail.installation_date) : null,
-        warranty_period: detail.warranty_period,
-        workshop_id: detail.workshop_id,
-        workshop_name: detail.workshop_name,
-        production_line_id: detail.production_line_id,
-        production_line_code: detail.production_line_code,
-        production_line_name: detail.production_line_name,
-        equipment_nature: detail.equipment_nature,
-        workstation_id: detail.workstation_id,
-        workstation_code: detail.workstation_code,
-        workstation_name: detail.workstation_name,
-        work_center_id: detail.work_center_id,
-        work_center_code: detail.work_center_code,
-        work_center_name: detail.work_center_name,
-        capable_operation_ids: Array.isArray(detail.capable_operation_ids)
-          ? detail.capable_operation_ids
-          : Array.isArray(detail.capable_operations)
-            ? detail.capable_operations
-                .map((op) => Number(op?.id))
-                .filter((id) => Number.isInteger(id) && id > 0)
-            : [],
-        responsible_person_uuid: responsiblePersonUuid,
-        responsible_person_id: detail.responsible_person_id,
-        responsible_person_name: detail.responsible_person_name,
-        spot_check_person_uuid: spotCheckPersonUuid,
-        spot_check_person_id: detail.spot_check_person_id,
-        spot_check_person_name: detail.spot_check_person_name,
-        status: detail.status,
-        is_active: detail.is_active,
-        description: detail.description,
-        photo: photoList,
-        attachments: mapAttachmentsToUploadList(detail.attachments),
-        ...fieldFormValues,
-      });
-      setModalVisible(true);
-    } catch (error) {
-      messageApi.error(t('app.kuaizhizao.equipment.getDetailFailed'));
+  const handleEdit = (record: Equipment) => {
+    if (!record.uuid) {
+      messageApi.error(t('app.kuaizhizao.equipment.uuidNotFound'));
+      return;
     }
+    navigate(equipmentEditPath(record.uuid));
   };
 
   useEffect(() => {
+    if (isFormPage) return;
     const openEditUuid = (location.state as { openEditUuid?: string } | null)?.openEditUuid;
     if (!openEditUuid) return;
-    navigate(location.pathname, { replace: true, state: null });
-    void handleEdit({ uuid: openEditUuid } as Equipment);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.state, location.pathname]);
+    navigate(equipmentEditPath(openEditUuid), { replace: true, state: null });
+  }, [isFormPage, location.state, navigate]);
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      setEditEquipmentId(undefined);
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      resetEquipmentFormFieldValues();
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({
+        is_active: true,
+        status: '正常',
+        equipment_nature: DEFAULT_EQUIPMENT_LEDGER_NATURE,
+      });
+      setCreateCodeSessionKey((key) => key + 1);
+      setFormPageLoading(false);
+      return;
+    }
+    if (!isEditPage || !editRouteUuid) return;
+    const initKey = `edit-${editRouteUuid}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const detail = await equipmentApi.get(editRouteUuid);
+        const [fieldFormValues, responsiblePersonUuid, spotCheckPersonUuid, photoList] = await Promise.all([
+          detail.id != null ? loadEquipmentFormFieldValues(detail.id) : Promise.resolve({}),
+          resolveUserUuidById(detail.responsible_person_id),
+          resolveUserUuidById(detail.spot_check_person_id),
+          photoUuidToUploadList(detail.photo_file_uuid),
+        ]);
+        setEditEquipmentId(detail.id);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          code: detail.code,
+          name: detail.name,
+          type: detail.type,
+          category: detail.category,
+          brand: detail.brand,
+          model: detail.model,
+          serial_number: detail.serial_number,
+          manufacturer: detail.manufacturer,
+          supplier: detail.supplier,
+          qr_bind_code: detail.qr_bind_code,
+          purchase_date: detail.purchase_date ? dayjs(detail.purchase_date) : null,
+          installation_date: detail.installation_date ? dayjs(detail.installation_date) : null,
+          warranty_period: detail.warranty_period,
+          workshop_id: detail.workshop_id,
+          workshop_name: detail.workshop_name,
+          production_line_id: detail.production_line_id,
+          production_line_code: detail.production_line_code,
+          production_line_name: detail.production_line_name,
+          equipment_nature: detail.equipment_nature,
+          workstation_id: detail.workstation_id,
+          workstation_code: detail.workstation_code,
+          workstation_name: detail.workstation_name,
+          work_center_id: detail.work_center_id,
+          work_center_code: detail.work_center_code,
+          work_center_name: detail.work_center_name,
+          capable_operation_ids: Array.isArray(detail.capable_operation_ids)
+            ? detail.capable_operation_ids
+            : Array.isArray(detail.capable_operations)
+              ? detail.capable_operations
+                  .map((op) => Number(op?.id))
+                  .filter((id) => Number.isInteger(id) && id > 0)
+              : [],
+          responsible_person_uuid: responsiblePersonUuid,
+          responsible_person_id: detail.responsible_person_id,
+          responsible_person_name: detail.responsible_person_name,
+          spot_check_person_uuid: spotCheckPersonUuid,
+          spot_check_person_id: detail.spot_check_person_id,
+          spot_check_person_name: detail.spot_check_person_name,
+          status: detail.status,
+          is_active: detail.is_active,
+          description: detail.description,
+          photo: photoList,
+          attachments: mapAttachmentsToUploadList(detail.attachments),
+          ...fieldFormValues,
+        });
+      } catch {
+        messageApi.error(t('app.kuaizhizao.equipment.getDetailFailed'));
+        leaveEquipmentFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteUuid,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveEquipmentFormPage,
+    loadEquipmentFormFieldValues,
+    location.key,
+    messageApi,
+    resetEquipmentFormFieldValues,
+    t,
+  ]);
 
   /**
    * 处理查看详情
@@ -561,6 +621,7 @@ const EquipmentPage: React.FC = () => {
    * 处理提交表单（创建/更新）
    */
   const handleSubmit = async (values: any): Promise<void> => {
+    setFormSubmitting(true);
     try {
       const { customData, standardValues } = extractEquipmentFormValues(values);
       const {
@@ -595,11 +656,10 @@ const EquipmentPage: React.FC = () => {
         throw new Error(t('app.kuaizhizao.equipment.measuringNatureUseMeasuringLedger'));
       }
 
-      const editedUuid = isEdit ? currentEquipment?.uuid : undefined;
-      if (isEdit && editedUuid) {
-        await equipmentApi.update(editedUuid, submitData);
+      if (isEditPage && editRouteUuid) {
+        await equipmentApi.update(editRouteUuid, submitData);
         messageApi.success(t('app.kuaizhizao.equipment.updateSuccess'));
-        const updated = await equipmentApi.get(editedUuid);
+        const updated = await equipmentApi.get(editRouteUuid);
         if (updated.id != null) {
           await saveEquipmentCustomFieldValues(updated.id, customData);
         }
@@ -634,20 +694,19 @@ const EquipmentPage: React.FC = () => {
         } else {
           actionRef.current?.reloadAndRest?.();
         }
-        setModalVisible(false);
-        setCurrentEquipment(null);
         formRef.current?.resetFields();
         resetEquipmentFormFieldValues();
+        leaveEquipmentFormPage();
         return;
       }
-      setModalVisible(false);
-      setCurrentEquipment(null);
       formRef.current?.resetFields();
       resetEquipmentFormFieldValues();
       actionRef.current?.reloadAndRest?.();
+      leaveEquipmentFormPage();
     } catch (error: any) {
       messageApi.error(error.message || t('common.operationFailed'));
-      throw error;
+    } finally {
+      setFormSubmitting(false);
     }
   };
 
@@ -672,7 +731,7 @@ const EquipmentPage: React.FC = () => {
         icon={<EditOutlined />}
         onClick={(e) => {
           e.stopPropagation();
-          void handleEdit(record);
+          handleEdit(record);
         }}
       >
         {t('common.edit')}
@@ -1031,6 +1090,348 @@ const EquipmentPage: React.FC = () => {
     productionLineTabsValueEnum,
   ]);
 
+  const equipmentFormTabs = (
+<Tabs
+          activeKey={formActiveTab}
+          onChange={setFormActiveTab}
+          destroyOnHidden={false}
+          style={{ width: '100%' }}
+          items={[
+            {
+              key: 'basic',
+              label: t('app.kuaizhizao.equipment.tabBasic'),
+              children: (
+                <Row gutter={16}>
+                  <Col span={12}>
+                    <CodeField
+                      key={isEditPage ? `equipment-code-edit-${editEquipmentId ?? 'none'}` : `equipment-code-create-${createCodeSessionKey}`}
+                      pageCode="kuaizhizao-equipment-management-equipment"
+                      name="code"
+                      label={t('app.kuaizhizao.equipment.fieldCode')}
+                      required={false}
+                      autoGenerateOnCreate={isCreatePage}
+                      showGenerateButton={false}
+                      documentId={isEditPage ? editEquipmentId : undefined}
+                      formRef={formRef}
+                      generateSessionKey={createCodeSessionKey}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <ProFormText
+                      name="name"
+                      label={t('app.kuaizhizao.equipment.fieldName')}
+                      placeholder={t('app.kuaizhizao.equipment.phName')}
+                      rules={[{ required: true, message: t('app.kuaizhizao.equipment.ruleNameRequired') }]}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <DictionarySelect
+                      dictionaryCode="EQUIPMENT_TYPE"
+                      name="type"
+                      label={t('app.kuaizhizao.equipment.fieldType')}
+                      placeholder={t('common.selectField', { field: t('app.kuaizhizao.equipment.fieldType') })}
+                      formRef={formRef}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <ProFormText
+                      name="category"
+                      label={t('app.kuaizhizao.equipment.fieldCategory')}
+                      placeholder={t('app.kuaizhizao.equipment.phCategory')}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <ProFormText
+                      name="brand"
+                      label={t('app.kuaizhizao.equipment.fieldBrand')}
+                      placeholder={t('app.kuaizhizao.equipment.phBrand')}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <ProFormText
+                      name="model"
+                      label={t('app.kuaizhizao.equipment.fieldModel')}
+                      placeholder={t('app.kuaizhizao.equipment.phModel')}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <ProFormText
+                      name="serial_number"
+                      label={t('app.kuaizhizao.equipment.fieldSerialNumber')}
+                      placeholder={t('app.kuaizhizao.equipment.phSerialNumber')}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <ProFormText
+                      name="manufacturer"
+                      label={t('app.kuaizhizao.equipment.fieldManufacturer')}
+                      placeholder={t('app.kuaizhizao.equipment.phManufacturer')}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <ProFormText
+                      name="supplier"
+                      label={t('app.kuaizhizao.equipment.fieldSupplier')}
+                      placeholder={t('app.kuaizhizao.equipment.phSupplier')}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <DictionarySelect
+                      dictionaryCode="EQUIPMENT_NATURE"
+                      name="equipment_nature"
+                      label={t('app.kuaizhizao.equipment.fieldEquipmentNature')}
+                      placeholder={t('common.selectField', {
+                        field: t('app.kuaizhizao.equipment.fieldEquipmentNature'),
+                      })}
+                      excludeValues={[MEASURING_INSTRUMENT_NATURE]}
+                      formRef={formRef}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <DictionarySelect
+                      dictionaryCode="EQUIPMENT_STATUS"
+                      name="status"
+                      label={t('app.kuaizhizao.equipment.fieldStatus')}
+                      placeholder={t('app.kuaizhizao.equipment.phStatus')}
+                      required={true}
+                      rules={[{ required: true, message: t('app.kuaizhizao.equipment.ruleStatusRequired') }]}
+                      formRef={formRef}
+                    />
+                  </Col>
+                </Row>
+              ),
+            },
+            {
+              key: 'factory',
+              label: t('app.kuaizhizao.equipment.tabFactory'),
+              children: (
+                <Row gutter={16}>
+                  <EquipmentFactoryBindingFields formRef={formRef} embedInParentRow />
+                  <Col span={24}>
+                    <ProFormSelect
+                      name="capable_operation_ids"
+                      label={t('app.kuaizhizao.equipment.fieldCapableOperations')}
+                      placeholder={t('app.kuaizhizao.equipment.phCapableOperations')}
+                      tooltip={t('app.kuaizhizao.equipment.tooltipCapableOperations')}
+                      mode="multiple"
+                      showSearch
+                      request={async () => {
+                        const ops = unwrapProcessPagedList(
+                          await operationApi.list({ isActive: true, limit: 1000 }),
+                        );
+                        return ops.map((op: { id?: number; code?: string; name?: string }) => ({
+                          label: `${op.code || ''} - ${op.name || ''}`.replace(/^\s*-\s*/, '').trim(),
+                          value: op.id,
+                        }));
+                      }}
+                      fieldProps={{
+                        style: { width: '100%' },
+                        allowClear: true,
+                        optionFilterProp: 'label',
+                        maxTagCount: 'responsive',
+                      }}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <EquipmentPersonSelect
+                      uuidFieldName="responsible_person_uuid"
+                      idFieldName="responsible_person_id"
+                      nameFieldName="responsible_person_name"
+                      label={t('app.kuaizhizao.equipment.fieldResponsiblePerson')}
+                      placeholder={t('app.kuaizhizao.equipment.phResponsiblePerson')}
+                      formRef={formRef}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <EquipmentPersonSelect
+                      uuidFieldName="spot_check_person_uuid"
+                      idFieldName="spot_check_person_id"
+                      nameFieldName="spot_check_person_name"
+                      label={t('app.kuaizhizao.equipment.fieldSpotCheckPerson')}
+                      placeholder={t('app.kuaizhizao.equipment.phSpotCheckPerson')}
+                      formRef={formRef}
+                    />
+                  </Col>
+                </Row>
+              ),
+            },
+            {
+              key: 'purchase',
+              label: t('app.kuaizhizao.equipment.tabPurchase'),
+              children: (
+                <Row gutter={16}>
+                  <Col span={12}>
+                    <ProFormDatePicker
+                      name="purchase_date"
+                      label={t('app.kuaizhizao.equipment.fieldPurchaseDate')}
+                      placeholder={t('app.kuaizhizao.equipment.phPurchaseDate')}
+                      formItemProps={formDateFormItemProps}
+                      fieldProps={{ style: { width: '100%' } }}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <ProFormDatePicker
+                      name="installation_date"
+                      label={t('app.kuaizhizao.equipment.fieldInstallationDate')}
+                      placeholder={t('app.kuaizhizao.equipment.phInstallationDate')}
+                      formItemProps={formDateFormItemProps}
+                      fieldProps={{ style: { width: '100%' } }}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <ProFormDigit
+                      name="warranty_period"
+                      label={t('app.kuaizhizao.equipment.fieldWarrantyPeriod')}
+                      placeholder={t('app.kuaizhizao.equipment.phWarrantyPeriod')}
+                      min={0}
+                    />
+                  </Col>
+                  <Col span={24}>
+                    <ProFormText
+                      name="qr_bind_code"
+                      label={t('app.kuaizhizao.equipment.fieldQrBindCode')}
+                      placeholder={t('app.kuaizhizao.equipment.phQrBindCode')}
+                      extra={t('app.kuaizhizao.equipment.fieldQrBindCodeHint')}
+                      fieldProps={{
+                        addonAfter: (
+                          <Button
+                            type="link"
+                            size="small"
+                            onClick={() => {
+                              const code = formRef.current?.getFieldValue?.('code');
+                              if (code) {
+                                formRef.current?.setFieldsValue?.({ qr_bind_code: String(code) });
+                              }
+                            }}
+                          >
+                            {t('app.kuaizhizao.equipment.fillQrBindFromCode')}
+                          </Button>
+                        ),
+                      }}
+                    />
+                  </Col>
+                </Row>
+              ),
+            },
+            {
+              key: 'attachments',
+              label: t('app.kuaizhizao.equipment.tabAttachments'),
+              children: (
+                <Row gutter={16}>
+                  <CustomFieldsFormSection
+                    customFields={equipmentFormCustomFields}
+                    customFieldValues={equipmentFormCustomFieldValues}
+                    gridColumns={2}
+                    embedInParentRow
+                  />
+                  <Col span={24}>
+                    <ProFormUploadButton
+                      name="photo"
+                      label={t('app.kuaizhizao.equipment.fieldPhoto')}
+                      max={1}
+                      extra={t('app.kuaizhizao.equipment.fieldPhotoHint')}
+                      fieldProps={{
+                        listType: 'picture-card',
+                        accept: '.jpg,.jpeg,.png,.gif,.webp',
+                        beforeUpload: (file) => {
+                          const isLt20M = (file.size ?? 0) / 1024 / 1024 < 20;
+                          if (!isLt20M) {
+                            messageApi.error(t('app.kuaizhizao.equipment.photoSizeLimit'));
+                            return Upload.LIST_IGNORE;
+                          }
+                          return true;
+                        },
+                        customRequest: async (options) => {
+                          try {
+                            const res = await uploadMultipleFiles([options.file as File], {
+                              category: 'equipment_photo',
+                            });
+                            options.onSuccess?.(res[0], options.file as any);
+                          } catch (err) {
+                            options.onError?.(err as Error);
+                          }
+                        },
+                      }}
+                    />
+                  </Col>
+                  <Col span={24}>
+                    <DocumentAttachmentsField category="equipment_attachments" />
+                  </Col>
+                  <Col span={24}>
+                    <ProFormTextArea
+                      name="description"
+                      label={t('common.remark')}
+                      placeholder={t('app.kuaizhizao.equipment.phDescription')}
+                      fieldProps={{ rows: 3 }}
+                    />
+                  </Col>
+                  <Col span={24}>
+                    <ProFormSwitch name="is_active" label={t('app.kuaizhizao.equipment.fieldIsActive')} />
+                  </Col>
+                </Row>
+              ),
+            },
+          ]}
+        />
+  );
+
+  const equipmentFormPageTitle = isCreatePage
+    ? t('app.kuaizhizao.equipment.create')
+    : t('app.kuaizhizao.equipment.edit');
+
+  const equipmentFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveEquipmentFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {equipmentFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveEquipmentFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={equipmentFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {equipmentFormTabs}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
+
   const equipmentCardToolbar = useMemo(
     () =>
       equipmentPerms.canPrint ? (
@@ -1319,306 +1720,6 @@ const EquipmentPage: React.FC = () => {
           toolbar={{ actions: [equipmentCardToolbar] }}
         />
       </ListPageTemplate>
-
-      {/* 创建/编辑设备 Modal（字段分 Tab，与客商/供应商表单一致：destroyOnHidden=false 保证跨 Tab 校验） */}
-      <FormModalTemplate
-        title={isEdit ? t('app.kuaizhizao.equipment.edit') : t('app.kuaizhizao.equipment.create')}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setCurrentEquipment(null);
-          resetEquipmentFormFieldValues();
-        }}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        formRef={formRef}
-        initialValues={formInitialValues}
-        grid={false}
-      >
-        <Tabs
-          activeKey={formActiveTab}
-          onChange={setFormActiveTab}
-          destroyOnHidden={false}
-          style={{ width: '100%' }}
-          items={[
-            {
-              key: 'basic',
-              label: t('app.kuaizhizao.equipment.tabBasic'),
-              children: (
-                <Row gutter={16}>
-                  <Col span={12}>
-                    <CodeField
-                      key={isEdit ? `equipment-code-edit-${currentEquipment?.id ?? 'none'}` : `equipment-code-create-${createCodeSessionKey}`}
-                      pageCode="kuaizhizao-equipment-management-equipment"
-                      name="code"
-                      label={t('app.kuaizhizao.equipment.fieldCode')}
-                      required={false}
-                      autoGenerateOnCreate={!isEdit}
-                      showGenerateButton={false}
-                      documentId={isEdit ? currentEquipment?.id : undefined}
-                      formRef={formRef}
-                      generateSessionKey={createCodeSessionKey}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <ProFormText
-                      name="name"
-                      label={t('app.kuaizhizao.equipment.fieldName')}
-                      placeholder={t('app.kuaizhizao.equipment.phName')}
-                      rules={[{ required: true, message: t('app.kuaizhizao.equipment.ruleNameRequired') }]}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <DictionarySelect
-                      dictionaryCode="EQUIPMENT_TYPE"
-                      name="type"
-                      label={t('app.kuaizhizao.equipment.fieldType')}
-                      placeholder={t('common.selectField', { field: t('app.kuaizhizao.equipment.fieldType') })}
-                      formRef={formRef}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <ProFormText
-                      name="category"
-                      label={t('app.kuaizhizao.equipment.fieldCategory')}
-                      placeholder={t('app.kuaizhizao.equipment.phCategory')}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <ProFormText
-                      name="brand"
-                      label={t('app.kuaizhizao.equipment.fieldBrand')}
-                      placeholder={t('app.kuaizhizao.equipment.phBrand')}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <ProFormText
-                      name="model"
-                      label={t('app.kuaizhizao.equipment.fieldModel')}
-                      placeholder={t('app.kuaizhizao.equipment.phModel')}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <ProFormText
-                      name="serial_number"
-                      label={t('app.kuaizhizao.equipment.fieldSerialNumber')}
-                      placeholder={t('app.kuaizhizao.equipment.phSerialNumber')}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <ProFormText
-                      name="manufacturer"
-                      label={t('app.kuaizhizao.equipment.fieldManufacturer')}
-                      placeholder={t('app.kuaizhizao.equipment.phManufacturer')}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <ProFormText
-                      name="supplier"
-                      label={t('app.kuaizhizao.equipment.fieldSupplier')}
-                      placeholder={t('app.kuaizhizao.equipment.phSupplier')}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <DictionarySelect
-                      dictionaryCode="EQUIPMENT_NATURE"
-                      name="equipment_nature"
-                      label={t('app.kuaizhizao.equipment.fieldEquipmentNature')}
-                      placeholder={t('common.selectField', {
-                        field: t('app.kuaizhizao.equipment.fieldEquipmentNature'),
-                      })}
-                      excludeValues={[MEASURING_INSTRUMENT_NATURE]}
-                      formRef={formRef}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <DictionarySelect
-                      dictionaryCode="EQUIPMENT_STATUS"
-                      name="status"
-                      label={t('app.kuaizhizao.equipment.fieldStatus')}
-                      placeholder={t('app.kuaizhizao.equipment.phStatus')}
-                      required={true}
-                      rules={[{ required: true, message: t('app.kuaizhizao.equipment.ruleStatusRequired') }]}
-                      formRef={formRef}
-                    />
-                  </Col>
-                </Row>
-              ),
-            },
-            {
-              key: 'factory',
-              label: t('app.kuaizhizao.equipment.tabFactory'),
-              children: (
-                <Row gutter={16}>
-                  <EquipmentFactoryBindingFields formRef={formRef} embedInParentRow />
-                  <Col span={24}>
-                    <ProFormSelect
-                      name="capable_operation_ids"
-                      label={t('app.kuaizhizao.equipment.fieldCapableOperations')}
-                      placeholder={t('app.kuaizhizao.equipment.phCapableOperations')}
-                      tooltip={t('app.kuaizhizao.equipment.tooltipCapableOperations')}
-                      mode="multiple"
-                      showSearch
-                      request={async () => {
-                        const ops = unwrapProcessPagedList(
-                          await operationApi.list({ isActive: true, limit: 1000 }),
-                        );
-                        return ops.map((op: { id?: number; code?: string; name?: string }) => ({
-                          label: `${op.code || ''} - ${op.name || ''}`.replace(/^\s*-\s*/, '').trim(),
-                          value: op.id,
-                        }));
-                      }}
-                      fieldProps={{
-                        style: { width: '100%' },
-                        allowClear: true,
-                        optionFilterProp: 'label',
-                        maxTagCount: 'responsive',
-                      }}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <EquipmentPersonSelect
-                      uuidFieldName="responsible_person_uuid"
-                      idFieldName="responsible_person_id"
-                      nameFieldName="responsible_person_name"
-                      label={t('app.kuaizhizao.equipment.fieldResponsiblePerson')}
-                      placeholder={t('app.kuaizhizao.equipment.phResponsiblePerson')}
-                      formRef={formRef}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <EquipmentPersonSelect
-                      uuidFieldName="spot_check_person_uuid"
-                      idFieldName="spot_check_person_id"
-                      nameFieldName="spot_check_person_name"
-                      label={t('app.kuaizhizao.equipment.fieldSpotCheckPerson')}
-                      placeholder={t('app.kuaizhizao.equipment.phSpotCheckPerson')}
-                      formRef={formRef}
-                    />
-                  </Col>
-                </Row>
-              ),
-            },
-            {
-              key: 'purchase',
-              label: t('app.kuaizhizao.equipment.tabPurchase'),
-              children: (
-                <Row gutter={16}>
-                  <Col span={12}>
-                    <ProFormDatePicker
-                      name="purchase_date"
-                      label={t('app.kuaizhizao.equipment.fieldPurchaseDate')}
-                      placeholder={t('app.kuaizhizao.equipment.phPurchaseDate')}
-                      formItemProps={formDateFormItemProps}
-                      fieldProps={{ style: { width: '100%' } }}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <ProFormDatePicker
-                      name="installation_date"
-                      label={t('app.kuaizhizao.equipment.fieldInstallationDate')}
-                      placeholder={t('app.kuaizhizao.equipment.phInstallationDate')}
-                      formItemProps={formDateFormItemProps}
-                      fieldProps={{ style: { width: '100%' } }}
-                    />
-                  </Col>
-                  <Col span={12}>
-                    <ProFormDigit
-                      name="warranty_period"
-                      label={t('app.kuaizhizao.equipment.fieldWarrantyPeriod')}
-                      placeholder={t('app.kuaizhizao.equipment.phWarrantyPeriod')}
-                      min={0}
-                    />
-                  </Col>
-                  <Col span={24}>
-                    <ProFormText
-                      name="qr_bind_code"
-                      label={t('app.kuaizhizao.equipment.fieldQrBindCode')}
-                      placeholder={t('app.kuaizhizao.equipment.phQrBindCode')}
-                      extra={t('app.kuaizhizao.equipment.fieldQrBindCodeHint')}
-                      fieldProps={{
-                        addonAfter: (
-                          <Button
-                            type="link"
-                            size="small"
-                            onClick={() => {
-                              const code = formRef.current?.getFieldValue?.('code');
-                              if (code) {
-                                formRef.current?.setFieldsValue?.({ qr_bind_code: String(code) });
-                              }
-                            }}
-                          >
-                            {t('app.kuaizhizao.equipment.fillQrBindFromCode')}
-                          </Button>
-                        ),
-                      }}
-                    />
-                  </Col>
-                </Row>
-              ),
-            },
-            {
-              key: 'attachments',
-              label: t('app.kuaizhizao.equipment.tabAttachments'),
-              children: (
-                <Row gutter={16}>
-                  <CustomFieldsFormSection
-                    customFields={equipmentFormCustomFields}
-                    customFieldValues={equipmentFormCustomFieldValues}
-                    gridColumns={2}
-                    embedInParentRow
-                  />
-                  <Col span={24}>
-                    <ProFormUploadButton
-                      name="photo"
-                      label={t('app.kuaizhizao.equipment.fieldPhoto')}
-                      max={1}
-                      extra={t('app.kuaizhizao.equipment.fieldPhotoHint')}
-                      fieldProps={{
-                        listType: 'picture-card',
-                        accept: '.jpg,.jpeg,.png,.gif,.webp',
-                        beforeUpload: (file) => {
-                          const isLt20M = (file.size ?? 0) / 1024 / 1024 < 20;
-                          if (!isLt20M) {
-                            messageApi.error(t('app.kuaizhizao.equipment.photoSizeLimit'));
-                            return Upload.LIST_IGNORE;
-                          }
-                          return true;
-                        },
-                        customRequest: async (options) => {
-                          try {
-                            const res = await uploadMultipleFiles([options.file as File], {
-                              category: 'equipment_photo',
-                            });
-                            options.onSuccess?.(res[0], options.file as any);
-                          } catch (err) {
-                            options.onError?.(err as Error);
-                          }
-                        },
-                      }}
-                    />
-                  </Col>
-                  <Col span={24}>
-                    <DocumentAttachmentsField category="equipment_attachments" />
-                  </Col>
-                  <Col span={24}>
-                    <ProFormTextArea
-                      name="description"
-                      label={t('common.remark')}
-                      placeholder={t('app.kuaizhizao.equipment.phDescription')}
-                      fieldProps={{ rows: 3 }}
-                    />
-                  </Col>
-                  <Col span={24}>
-                    <ProFormSwitch name="is_active" label={t('app.kuaizhizao.equipment.fieldIsActive')} />
-                  </Col>
-                </Row>
-              ),
-            },
-          ]}
-        />
-      </FormModalTemplate>
 
       {PrintModal}
     </>

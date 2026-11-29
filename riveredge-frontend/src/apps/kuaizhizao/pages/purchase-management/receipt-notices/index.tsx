@@ -76,9 +76,29 @@ import {
   DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
   DocumentFormPageHeaderActions,
   DocumentFormPageLayout,
+  DetailDrawerSection,
   useDetailDrawerDescriptionItems,
   type StatCard,
 } from '../../../../../components/layout-templates';
+import { SALES_FORM_ROW_GUTTER, salesFormEqualColSpans } from '../../sales-management/shared/salesFormLayout';
+import {
+  DOCUMENT_DETAIL_COL_WIDTH,
+  DOCUMENT_DETAIL_CONTROL_SIZE,
+  DOCUMENT_DETAIL_NUM_COL,
+  DOCUMENT_DETAIL_TABLE_PROPS,
+  DOCUMENT_DETAIL_TEXT_COL,
+  DocumentDetailTableStyles,
+} from '../../../components/document-detail-table/documentDetailTable';
+import {
+  buildDocumentDetailLineNotesFormColumn,
+  buildDocumentDetailPartnerMaterialFormColumns,
+  buildDocumentDetailSpecModelFormColumns,
+  withMaterialLineFillMapping,
+} from '../../sales-management/shared/materialLineFormDetail';
+import {
+  buildMaterialModelSpecColumns,
+  buildPartnerMaterialLineColumns,
+} from '../../sales-management/shared/materialLineColumns';
 import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
@@ -163,7 +183,10 @@ import {
 } from '../../../components/DocumentAttachmentsReadonly';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { formatBusinessDateOnly, formatDateTime, formatQuantity, formatPrice, formatAmount } from '../../../../../utils/format';
-import { QuantityWithUnitDisplay, buildDocumentLineDualQuantityFormColumns } from '../../../../../components/quantity-with-unit';
+import {
+  QuantityWithUnitDisplay,
+  buildDocumentLineDualQuantityPairColumns,
+} from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 interface ReceiptNoticeDetail extends ReceiptNotice {
@@ -207,6 +230,11 @@ const RECEIPT_NOTICE_RESOURCE = 'kuaizhizao:receipt-notice';
 const RECEIPT_NOTICE_LIST_PATH = '/apps/kuaizhizao/purchase-management/receipt-notices';
 const RECEIPT_NOTICE_CREATE_PATH = `${RECEIPT_NOTICE_LIST_PATH}/new`;
 const receiptNoticeEditPath = (id: number) => `${RECEIPT_NOTICE_LIST_PATH}/${id}/edit`;
+
+const RECEIPT_NOTICE_FORM_FIFTH_SPANS = salesFormEqualColSpans(5);
+const receiptNoticeFifthCol = (slotIndex: number) => ({
+  span: RECEIPT_NOTICE_FORM_FIFTH_SPANS[slotIndex],
+});
 
 const ReceiptNoticesPage: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -471,6 +499,15 @@ const ReceiptNoticesPage: React.FC = () => {
     return { submitItems, auditItems };
   }, [invalidateMenuBadgeCounts, messageApi, receiptNoticePerms, selectedNoticesForBatch, t]);
 
+  const receiptNoticeToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
+    if (viewTypeState === 'detailTable') return [];
+    return [
+      ...receiptNoticeToolbarAuditMenus.submitItems,
+      { key: 'receipt-notice-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...receiptNoticeToolbarAuditMenus.auditItems,
+    ];
+  }, [receiptNoticeToolbarAuditMenus.auditItems, receiptNoticeToolbarAuditMenus.submitItems, viewTypeState]);
+
   const handleCopySelectedReceiptNotice = useCallback(async () => {
     if (selectedNoticesForBatch.length !== 1 || !selectedNoticesForBatch[0]?.id) {
       messageApi.warning(t('app.kuaizhizao.receiptNotice.selectToCopy'));
@@ -518,10 +555,15 @@ const ReceiptNoticesPage: React.FC = () => {
               material_id: it.material_id,
               material_code: it.material_code || '',
               material_name: it.material_name || '',
+              material_spec: it.material_spec,
+              material_model: it.material_model,
               material_unit: it.material_unit || defaultUnit,
               notice_quantity: Number(it.notice_quantity) || 0,
               unit_price: Number(it.unit_price) || 0,
+              partner_material_code: it.partner_material_code,
+              partner_material_name: it.partner_material_name,
               purchase_order_item_id: it.purchase_order_item_id,
+              notes: it.notes,
             }))
           : [defaultReceiptItem],
       };
@@ -608,6 +650,8 @@ const ReceiptNoticesPage: React.FC = () => {
         material_id: m.id,
         material_code: m.mainCode ?? m.code ?? '',
         material_name: m.name ?? '',
+        material_spec: m.specification,
+        material_model: m.model,
         material_unit: m.baseUnit ?? defaultUnit,
         notice_quantity: 1,
         unit_price: 0,
@@ -660,14 +704,33 @@ const ReceiptNoticesPage: React.FC = () => {
       setFormPageLoading(true);
       try {
         const detail = (await receiptNoticeApi.get(String(id))) as ReceiptNoticeDetail;
-        const itemsForm = (detail.items || []).map((it: { material_id?: number; material_code?: string; material_name?: string; material_unit?: string; notice_quantity?: number; unit_price?: number }) => ({
-          material_id: it.material_id,
-          material_code: it.material_code || '',
-          material_name: it.material_name || '',
-          material_unit: it.material_unit || defaultUnit,
-          notice_quantity: Number(it.notice_quantity) || 0,
-          unit_price: Number(it.unit_price) || 0,
-        }));
+        const itemsForm = (detail.items || []).map(
+          (it: {
+            material_id?: number;
+            material_code?: string;
+            material_name?: string;
+            material_spec?: string;
+            material_model?: string;
+            material_unit?: string;
+            notice_quantity?: number;
+            unit_price?: number;
+            partner_material_code?: string;
+            partner_material_name?: string;
+            notes?: string;
+          }) => ({
+            material_id: it.material_id,
+            material_code: it.material_code || '',
+            material_name: it.material_name || '',
+            material_spec: it.material_spec,
+            material_model: it.material_model,
+            material_unit: it.material_unit || defaultUnit,
+            notice_quantity: Number(it.notice_quantity) || 0,
+            unit_price: Number(it.unit_price) || 0,
+            partner_material_code: it.partner_material_code,
+            partner_material_name: it.partner_material_name,
+            notes: it.notes,
+          }),
+        );
         setEditingId(id);
         setEditingBusinessStatus(String(detail.status || '待收货'));
         setEditingReviewStatus(String(detail.review_status || '草稿'));
@@ -1288,92 +1351,165 @@ const ReceiptNoticesPage: React.FC = () => {
     [t],
   );
 
-  const createItemColumns = useMemo(
+  const receiptNoticeFormItemColumns = useMemo(
     () => [
       {
         title: t('app.kuaizhizao.shipmentNotice.import.materialName'),
         dataIndex: 'material_id',
-        width: 220,
-        render: (_: any, __: any, index: number) => (
-          <AntForm.Item noStyle shouldUpdate={(prev: any, curr: any) => prev?.items?.[index] !== curr?.items?.[index]}>
-            {({ getFieldValue }: any) => {
-              const row = getFieldValue('items')?.[index];
+        width: DOCUMENT_DETAIL_COL_WIDTH.material,
+        ...DOCUMENT_DETAIL_TEXT_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <AntForm.Item
+            noStyle
+            shouldUpdate={(prev: Record<string, unknown>, curr: Record<string, unknown>) =>
+              prev?.items?.[index] !== curr?.items?.[index]
+            }
+          >
+            {({ getFieldValue }: { getFieldValue: (name?: unknown) => unknown }) => {
+              const row = (getFieldValue('items') as Record<string, unknown>[] | undefined)?.[index];
               const mid = row?.material_id ? Number(row.material_id) : null;
-              const fallback = mid && (row?.material_code || row?.material_name)
-                ? { value: mid, label: `${row.material_code || ''} - ${row.material_name || ''}`.trim() || String(mid) }
-                : undefined;
+              const fallback =
+                mid && (row?.material_code || row?.material_name)
+                  ? {
+                      value: mid,
+                      label:
+                        `${row.material_code || ''} - ${row.material_name || ''}`.trim() || String(mid),
+                    }
+                  : undefined;
               return (
-                <UniMaterialSelect
-                  name={[index, 'material_id']}
-                  label=""
-                  placeholder={t('common.selectMaterial')}
-                  required
-                  size="small"
-                  listFieldKey={index}
-                  listFieldName="items"
-                  fillMapping={{
-                    material_code: 'mainCode',
-                    material_name: 'name',
-                    material_unit: 'baseUnit',
-                  }}
-                  fallbackOption={fallback}
-                  formItemProps={{ style: { margin: 0 } }}
-                  showQuickCreate
-                  showAdvancedSearch
-                skipFuzzyPinyinClientFilter
-                />
+                <div
+                  className="uni-detail-material-cell quotation-material-cell"
+                  style={{ display: 'flex', alignItems: 'center', width: '100%', minWidth: 0 }}
+                >
+                  <div style={{ flex: 1, minWidth: 0, width: '100%' }}>
+                    <AntForm.Item name={[index, 'material_code']} hidden>
+                      <Input />
+                    </AntForm.Item>
+                    <AntForm.Item name={[index, 'material_name']} hidden>
+                      <Input />
+                    </AntForm.Item>
+                    <AntForm.Item name={[index, 'purchase_order_item_id']} hidden>
+                      <Input />
+                    </AntForm.Item>
+                    <UniMaterialSelect
+                      name={[index, 'material_id']}
+                      label=""
+                      placeholder={t('app.kuaizhizao.salesOrder.selectMaterial')}
+                      required
+                      size={DOCUMENT_DETAIL_CONTROL_SIZE}
+                      listFieldKey={index}
+                      listFieldName="items"
+                      hostResource={KUAIZHIZAO_DOC_HOST.receiptNotice}
+                      fillMapping={withMaterialLineFillMapping({ material_unit: 'baseUnit' })}
+                      fallbackOption={fallback}
+                      formItemProps={{ style: { margin: 0 } }}
+                      fieldProps={{ style: { width: '100%' } }}
+                      showQuickCreate
+                      showAdvancedSearch
+                      skipFuzzyPinyinClientFilter
+                    />
+                  </div>
+                </div>
               );
             }}
           </AntForm.Item>
         ),
       },
-      ...buildDocumentLineDualQuantityFormColumns({
+      ...buildDocumentDetailSpecModelFormColumns(t),
+      ...buildDocumentLineDualQuantityPairColumns({
         t,
         getForm: () => createFormRef.current,
         quantityField: 'notice_quantity',
         unitField: 'material_unit',
         scenario: 'purchase',
-        quantityDecimals,
-        unitWidth: 80,
-        quantityWidth: 180,
-        controlSize: 'small',
+        quantityPrecision: quantityDecimals,
+        columnSpread: DOCUMENT_DETAIL_NUM_COL,
       }),
       {
         title: t('app.kuaizhizao.shipmentNotice.import.unitPrice'),
         dataIndex: 'unit_price',
-        width: 100,
-        align: 'right' as const,
-        render: (_: any, __: any, index: number) => (
+        width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
+        ...DOCUMENT_DETAIL_NUM_COL,
+        render: (_: unknown, __: unknown, index: number) => (
           <AntForm.Item name={[index, 'unit_price']} style={{ margin: 0 }}>
-            <InputNumber placeholder="0" min={0} precision={priceDecimals} style={{ width: '100%' }} size="small" />
+            <InputNumber
+              placeholder="0"
+              min={0}
+              precision={priceDecimals}
+              style={{ width: '100%' }}
+              size={DOCUMENT_DETAIL_CONTROL_SIZE}
+            />
           </AntForm.Item>
         ),
       },
+      ...buildDocumentDetailPartnerMaterialFormColumns(t, 'supplier'),
+      buildDocumentDetailLineNotesFormColumn(t),
     ],
-    [t, i18n.language],
+    [quantityDecimals, priceDecimals, t],
   );
 
-  const editItemColumns = useMemo(
+  const receiptNoticeReadonlyItemColumns = useMemo(
     () => [
-      { title: t('app.kuaizhizao.shipmentNotice.import.materialCode'), dataIndex: 'material_code', width: 120 },
-      { title: t('app.kuaizhizao.shipmentNotice.import.materialName'), dataIndex: 'material_name', width: 150 },
-      { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
-      { title: t('common.quantity'), dataIndex: 'notice_quantity', width: 90, align: 'right' as const, render: formatQuantity },
-      { title: t('app.kuaizhizao.shipmentNotice.import.unitPrice'), dataIndex: 'unit_price', width: 90, align: 'right' as const },
+      {
+        title: t('app.kuaizhizao.shipmentNotice.import.materialCode'),
+        dataIndex: 'material_code',
+        width: DOCUMENT_DETAIL_COL_WIDTH.spec,
+        ellipsis: true,
+      },
+      {
+        title: t('app.kuaizhizao.shipmentNotice.import.materialName'),
+        dataIndex: 'material_name',
+        width: DOCUMENT_DETAIL_COL_WIDTH.material,
+        ellipsis: true,
+      },
+      ...buildMaterialModelSpecColumns(t, {
+        readOnly: true,
+        specWidth: DOCUMENT_DETAIL_COL_WIDTH.spec,
+        modelWidth: DOCUMENT_DETAIL_COL_WIDTH.spec,
+      }),
+      {
+        title: t('app.kuaizhizao.purchaseOrder.col.noticeQty'),
+        dataIndex: 'notice_quantity',
+        width: DOCUMENT_DETAIL_COL_WIDTH.quantity,
+        align: 'right' as const,
+        render: (val: unknown, record: { material_unit?: string }) => (
+          <QuantityWithUnitDisplay quantity={val} unit={record.material_unit} />
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.shipmentNotice.import.unitPrice'),
+        dataIndex: 'unit_price',
+        width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
+        align: 'right' as const,
+        render: (val: unknown) => formatPrice(val),
+      },
+      ...buildPartnerMaterialLineColumns(t, 'supplier', {
+        width: DOCUMENT_DETAIL_COL_WIDTH.spec,
+      }),
+      {
+        title: t('app.kuaizhizao.purchaseOrder.form.lineNotes'),
+        dataIndex: 'notes',
+        width: DOCUMENT_DETAIL_COL_WIDTH.notes,
+        ellipsis: true,
+      },
     ],
-    [t, i18n.language],
+    [t],
   );
+
+  const editItemColumns = receiptNoticeReadonlyItemColumns;
 
   const detailItemColumns = useMemo(
     () => [
-      { title: t('app.kuaizhizao.shipmentNotice.import.materialCode'), dataIndex: 'material_code', width: 120, ellipsis: true },
-      { title: t('app.kuaizhizao.shipmentNotice.import.materialName'), dataIndex: 'material_name', width: 150, ellipsis: true },
-      { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
-      { title: t('common.quantity'), dataIndex: 'notice_quantity', width: 90, align: 'right' as const, render: formatQuantity },
-      { title: t('app.kuaizhizao.shipmentNotice.import.unitPrice'), dataIndex: 'unit_price', width: 90, align: 'right' as const },
-      { title: t('app.kuaizhizao.shipmentNotice.amount'), dataIndex: 'total_amount', width: 100, align: 'right' as const },
+      ...receiptNoticeReadonlyItemColumns,
+      {
+        title: t('app.kuaizhizao.shipmentNotice.amount'),
+        dataIndex: 'total_amount',
+        width: DOCUMENT_DETAIL_COL_WIDTH.lineAmount,
+        align: 'right' as const,
+        render: (val: unknown) => formatAmount(val),
+      },
     ],
-    [t, i18n.language],
+    [receiptNoticeReadonlyItemColumns, t],
   );
 
   const initReceiptNoticeCreateForm = useCallback(async () => {
@@ -1542,9 +1678,15 @@ const ReceiptNoticesPage: React.FC = () => {
         material_id: it.material_id ?? it.materialId,
         material_code: it.material_code || it.materialCode || '',
         material_name: it.material_name || it.materialName || '',
+        material_spec: it.material_spec || it.materialSpec,
+        material_model: it.material_model || it.materialModel,
         material_unit: it.unit || it.material_unit || it.materialUnit || defaultUnit,
         notice_quantity: Number(it.ordered_quantity ?? it.quantity) || 0,
         unit_price: Number(it.unit_price ?? it.unitPrice) || 0,
+        partner_material_code: it.partner_material_code ?? it.partnerMaterialCode,
+        partner_material_name: it.partner_material_name ?? it.partnerMaterialName,
+        purchase_order_item_id: it.id ?? it.purchase_order_item_id,
+        notes: it.notes,
       }));
       createFormRef.current?.setFieldsValue({ items });
     }
@@ -1607,10 +1749,16 @@ const ReceiptNoticesPage: React.FC = () => {
           material_id: it.material_id,
           material_code: it.material_code,
           material_name: it.material_name,
+          material_spec: it.material_spec,
+          material_model: it.material_model,
           material_unit: it.material_unit || defaultUnit,
           ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
           notice_quantity: Number(it.notice_quantity) || 0,
           unit_price: it.unit_price || 0,
+          partner_material_code: it.partner_material_code,
+          partner_material_name: it.partner_material_name,
+          purchase_order_item_id: it.purchase_order_item_id,
+          notes: it.notes,
           total_amount: computeSimpleDocumentLineTotal(
             Number(it.notice_quantity) || 0,
             Number(it.unit_price) || 0,
@@ -1752,10 +1900,11 @@ const ReceiptNoticesPage: React.FC = () => {
 
   const renderCreateForm = () => (
     <>
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionBasic')}>
       <div className="document-form-untitled-groups">
         <div className="document-form-untitled-group">
-      <Row gutter={16} wrap={false}>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+      <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+        <Col {...receiptNoticeFifthCol(0)}>
           <ProFormText
             name="notice_code"
             label={t('app.kuaizhizao.shipmentNotice.noticeCode')}
@@ -1763,7 +1912,7 @@ const ReceiptNoticesPage: React.FC = () => {
             rules={[{ required: true, message: t('app.kuaizhizao.shipmentNotice.codeRequired') }]}
           />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Col {...receiptNoticeFifthCol(1)}>
           <ProForm.Item name="purchase_order_id" label={t('app.kuaizhizao.receiptNotice.purchaseOrder')} rules={[{ required: true, message: t('app.kuaizhizao.receiptNotice.selectPurchaseOrder') }]}>
             <Select
               placeholder={t('app.kuaizhizao.receiptNotice.selectPurchaseOrder')}
@@ -1777,21 +1926,21 @@ const ReceiptNoticesPage: React.FC = () => {
             />
           </ProForm.Item>
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Col {...receiptNoticeFifthCol(2)}>
           <ProFormText name="supplier_name" label={t('app.kuaizhizao.receiptNotice.supplier')} placeholder={t('app.kuaizhizao.receiptNotice.supplierPlaceholder')} rules={[{ required: true, message: t('app.kuaizhizao.receiptNotice.supplierRequired') }]} />
         </Col>
         <PurchaseSupplierPartnerDetailBridge
           supplierList={supplierList as unknown as Array<Record<string, unknown>>}
           hostResource={KUAIZHIZAO_DOC_HOST.receiptNotice}
         >
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <Col {...receiptNoticeFifthCol(3)}>
             <PurchaseSupplierContactFormField
               formRef={createFormRef}
               label={t('field.supplier.contactPerson')}
               placeholder={t('field.supplier.contactPersonPlaceholder')}
             />
           </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <Col {...receiptNoticeFifthCol(4)}>
             <PurchaseSupplierPhoneFormField
               label={t('field.supplier.phone')}
               placeholder={t('field.supplier.phonePlaceholder')}
@@ -1805,8 +1954,8 @@ const ReceiptNoticesPage: React.FC = () => {
         supplierList={supplierList as unknown as Array<Record<string, unknown>>}
         hostResource={KUAIZHIZAO_DOC_HOST.receiptNotice}
       >
-        <Row gutter={16} wrap={false}>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+          <Col {...receiptNoticeFifthCol(0)}>
             <UniWarehouseSelect
               name="warehouse_id"
               label={t('app.kuaizhizao.receiptNotice.inboundWarehouse')}
@@ -1814,22 +1963,24 @@ const ReceiptNoticesPage: React.FC = () => {
               onChange={(val, wh) => createFormRef.current?.setFieldsValue({ warehouse_name: wh?.name ?? '' })}
             />
           </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <Col {...receiptNoticeFifthCol(1)}>
             <ProFormDatePicker name="planned_receipt_date" label={t('app.kuaizhizao.receiptNotice.plannedReceiptDate')} fieldProps={buildFutureDateShortcutFieldProps({ getForm: () => createFormRef.current, fieldName: 'planned_receipt_date', t })} />
           </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <Col {...receiptNoticeFifthCol(2)}>
             <PurchaseDepartmentFormField
               options={departmentOptions}
               loading={departmentOptionsLoading}
             />
           </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-          <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
         </Row>
       </PurchaseSupplierPartnerDetailBridge>
       <ProFormText name="warehouse_name" hidden />
         </div>
       </div>
+      </DetailDrawerSection>
+
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
+      <DocumentDetailTableStyles />
       <UniTableDetail
         name="items"
         title={t('app.kuaizhizao.shipmentNotice.noticeItems')}
@@ -1864,50 +2015,52 @@ const ReceiptNoticesPage: React.FC = () => {
             </Button>
           </Space>
         )}
-        columns={createItemColumns}
+        columns={receiptNoticeFormItemColumns}
         disabledAdd
         minRows={1}
         initialValue={{ ...defaultReceiptItem }}
-        tableProps={{
-          size: 'small',
-          style: { width: '100%', margin: 0 },
-        }}
+        tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
       />
       <ReceiptNoticeFormSummary />
-      <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('common.remark')} fieldProps={{ rows: 2 }} colProps={{ span: 24 }} />
-      <DocumentAttachmentsField category="receipt_notice_attachments" />
+      <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('common.remark')} fieldProps={{ rows: 3 }} />
+      </DetailDrawerSection>
+
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionAttachments')} marginBottom={0}>
+        <DocumentAttachmentsField category="receipt_notice_attachments" label={false} />
+      </DetailDrawerSection>
     </>
   );
 
   const renderEditForm = () => (
     <>
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionBasic')}>
       <div className="document-form-untitled-groups">
         <div className="document-form-untitled-group">
-      <Row gutter={16} wrap={false}>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+      <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+        <Col {...receiptNoticeFifthCol(0)}>
           <ProFormText name="purchase_order_code" label={t('app.kuaizhizao.receiptNotice.purchaseOrderCode')} disabled />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Col {...receiptNoticeFifthCol(1)}>
           <ProFormText name="supplier_name" label={t('app.kuaizhizao.receiptNotice.supplier')} disabled />
         </Col>
         <PurchaseSupplierPartnerDetailBridge
           supplierList={supplierList as unknown as Array<Record<string, unknown>>}
           hostResource={KUAIZHIZAO_DOC_HOST.receiptNotice}
         >
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <Col {...receiptNoticeFifthCol(2)}>
             <PurchaseSupplierContactFormField
               formRef={editFormRef}
               label={t('field.supplier.contactPerson')}
               placeholder={t('field.supplier.contactPersonPlaceholder')}
             />
           </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <Col {...receiptNoticeFifthCol(3)}>
             <PurchaseSupplierPhoneFormField
               label={t('field.supplier.phone')}
               placeholder={t('field.supplier.phonePlaceholder')}
             />
           </Col>
-          <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <Col {...receiptNoticeFifthCol(4)}>
             <UniWarehouseSelect
               name="warehouse_id"
               label={t('app.kuaizhizao.receiptNotice.inboundWarehouse')}
@@ -1918,23 +2071,24 @@ const ReceiptNoticesPage: React.FC = () => {
         </PurchaseSupplierPartnerDetailBridge>
       </Row>
       <ProFormText name="supplier_id" hidden />
-      <Row gutter={16} wrap={false}>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+      <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+        <Col {...receiptNoticeFifthCol(0)}>
           <ProFormDatePicker name="planned_receipt_date" label={t('app.kuaizhizao.receiptNotice.plannedReceiptDate')} fieldProps={buildFutureDateShortcutFieldProps({ getForm: () => editFormRef.current, fieldName: 'planned_receipt_date', t })} />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+        <Col {...receiptNoticeFifthCol(1)}>
           <PurchaseDepartmentFormField
             options={departmentOptions}
             loading={departmentOptionsLoading}
           />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-        <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-        <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
       </Row>
       <ProFormText name="warehouse_name" hidden />
         </div>
       </div>
+      </DetailDrawerSection>
+
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
+      <DocumentDetailTableStyles />
       <div className="uni-table-detail" style={{ width: '100%' }}>
         <div style={{ fontWeight: 500, marginBottom: 8 }}>{t('app.kuaizhizao.shipmentNotice.noticeItems')}</div>
         <AntForm.Item noStyle shouldUpdate={(prev: any, curr: any) => prev?.items !== curr?.items}>
@@ -1953,8 +2107,12 @@ const ReceiptNoticesPage: React.FC = () => {
         </AntForm.Item>
       </div>
       <ReceiptNoticeFormSummary />
-      <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('common.remark')} fieldProps={{ rows: 2 }} colProps={{ span: 24 }} />
-      <DocumentAttachmentsField category="receipt_notice_attachments" />
+      <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('common.remark')} fieldProps={{ rows: 3 }} />
+      </DetailDrawerSection>
+
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionAttachments')} marginBottom={0}>
+        <DocumentAttachmentsField category="receipt_notice_attachments" label={false} />
+      </DetailDrawerSection>
     </>
   );
 
@@ -2057,15 +2215,18 @@ const ReceiptNoticesPage: React.FC = () => {
           }
         >
           <Spin spinning={formPageLoading}>
-            <ProForm
-              formRef={isCreatePage ? createFormRef : editFormRef}
-              layout="vertical"
-              submitter={false}
-              initialValues={isCreatePage ? { items: [defaultReceiptItem] } : undefined}
-              onFinish={isCreatePage ? handleCreateSubmit : handleEditSubmit}
-            >
-              {isCreatePage ? renderCreateForm() : renderEditForm()}
-            </ProForm>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={isCreatePage ? createFormRef : editFormRef}
+                layout="vertical"
+                submitter={false}
+                scrollToFirstError
+                initialValues={isCreatePage ? { items: [defaultReceiptItem] } : undefined}
+                onFinish={isCreatePage ? handleCreateSubmit : handleEditSubmit}
+              >
+                {isCreatePage ? renderCreateForm() : renderEditForm()}
+              </ProForm>
+            </div>
           </Spin>
         </DocumentFormPageLayout>
         {receiptNoticeInitiatorModal}
@@ -2163,6 +2324,17 @@ const ReceiptNoticesPage: React.FC = () => {
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.receiptNotice.confirmBatchDelete', { count })}
           toolBarActionsAfterBatch={[
+            ...(viewTypeState !== 'detailTable'
+              ? [
+                  <UniBatchMenuButton
+                    key="receipt-notice-batch-actions"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={receiptNoticeToolbarBatchMenuItems}
+                    buttonText={t('components.uniBatch.batchActions')}
+                    appendAuditDetail={false}
+                  />,
+                ]
+              : []),
             <UniCapabilityBatchButton
               key="receipt-notice-notify"
               selectedRowKeys={selectedRowKeys}

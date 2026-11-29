@@ -700,18 +700,6 @@ const PurchaseOrdersPage: React.FC = () => {
     [selectedRowKeys, tableOrders],
   );
 
-  const purchaseOrderHighlightOverdueToolbar = useMemo(
-    () => (
-      <UniTableToolbarSwitch
-        key="highlight-overdue-switch"
-        checked={highlightDeliveryOverdue}
-        onChange={setHighlightDeliveryOverdue}
-        label={t('app.kuaizhizao.purchaseOrder.highlightOverdue')}
-      />
-    ),
-    [highlightDeliveryOverdue, t],
-  );
-
   const purchaseOrderAuditBatchHandlers = useMemo(
     () => ({
       submit: (id: number) => submitPurchaseOrder(id),
@@ -833,6 +821,15 @@ const PurchaseOrdersPage: React.FC = () => {
     selectedOrdersForBatch,
     t,
   ]);
+
+  const purchaseOrderToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
+    if (viewTypeState === 'detailTable') return [];
+    return [
+      ...purchaseOrderToolbarAuditMenus.submit,
+      { key: 'purchase-order-batch-div-submit-audit', label: '—', disabled: true, onClick: () => {} },
+      ...purchaseOrderToolbarAuditMenus.audit,
+    ];
+  }, [purchaseOrderToolbarAuditMenus.audit, purchaseOrderToolbarAuditMenus.submit, viewTypeState]);
 
   const leavePurchaseOrderFormPage = useLeaveFormTab(PURCHASE_ORDER_LIST_PATH);
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
@@ -5478,6 +5475,17 @@ const PurchaseOrdersPage: React.FC = () => {
           }}
           detailTableColumns={detailTableColumns}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.purchaseOrder)}
+          options={{
+            setting: {
+              extra: (
+                <UniTableToolbarSwitch
+                  checked={highlightDeliveryOverdue}
+                  onChange={setHighlightDeliveryOverdue}
+                  label={t('app.kuaizhizao.purchaseOrder.highlightOverdue')}
+                />
+              ),
+            },
+          }}
           rowKey={dataViewMode === 'detail' ? '_rowKey' : 'id'}
           rowClassName={(record) => {
             if (!highlightDeliveryOverdue) return '';
@@ -5599,6 +5607,19 @@ const PurchaseOrdersPage: React.FC = () => {
           deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.purchaseOrder.confirmBatchDelete', { count })}
+          toolBarActionsAfterBatch={
+            viewTypeState !== 'detailTable'
+              ? [
+                  <UniBatchMenuButton
+                    key="purchase-order-batch-actions"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={purchaseOrderToolbarBatchMenuItems}
+                    buttonText={t('components.uniBatch.batchActions')}
+                    appendAuditDetail={false}
+                  />,
+                ]
+              : []
+          }
           rightToolBarActionsBeforeExport={[
             <UniCapabilityBatchButton
               key="purchase-order-print"
@@ -5754,7 +5775,6 @@ const PurchaseOrdersPage: React.FC = () => {
                 )
               : undefined
           }
-          toolBarActionsEnd={[purchaseOrderHighlightOverdueToolbar]}
           request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
             try {
               const apiParams = resolvePurchaseOrderListApiParams(params, sort, searchFormValues);

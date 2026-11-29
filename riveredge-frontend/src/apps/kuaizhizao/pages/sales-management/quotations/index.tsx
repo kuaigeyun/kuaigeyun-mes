@@ -2614,6 +2614,15 @@ const QuotationsPage: React.FC = () => {
     t,
   ]);
 
+  const quotationToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
+    if (viewTypeState === 'detailTable') return [];
+    return [
+      ...quotationToolbarAuditMenus.submit,
+      { key: 'quotation-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...quotationToolbarAuditMenus.audit,
+    ];
+  }, [quotationToolbarAuditMenus.audit, quotationToolbarAuditMenus.submit, viewTypeState]);
+
   const canToolbarBatchDelete = useMemo(
     () => quotationBatchDeleteAllowed(selectedQuotationsForToolbar, quotationPerms.canDelete),
     [selectedQuotationsForToolbar, quotationPerms.canDelete],
@@ -4473,6 +4482,17 @@ const QuotationsPage: React.FC = () => {
             ]),
           ]}
           toolBarActionsAfterBatch={[
+            ...(viewTypeState !== 'detailTable'
+              ? [
+                  <UniBatchMenuButton
+                    key="quotation-batch-actions"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={quotationToolbarBatchMenuItems}
+                    buttonText={t('components.uniBatch.batchActions')}
+                    appendAuditDetail={false}
+                  />,
+                ]
+              : []),
             <UniBatchButton
               key="quotation-confirm-customer"
               selectedRowKeys={selectedRowKeys}

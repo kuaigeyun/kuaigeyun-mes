@@ -1,6 +1,12 @@
 import React from 'react';
 import { Card, Col, Segmented, Spin, theme } from 'antd';
-import { MODULE_PANEL_TITLE_STYLE, modulePanelSurfaceStyle } from './constants';
+import {
+  MODULE_CHART_PANEL_BODY_MIN_HEIGHT,
+  MODULE_MASONRY_ACTION_CARD_MIN_HEIGHT,
+  MODULE_PANEL_TITLE_STYLE,
+  modulePanelSurfaceStyle,
+} from './constants';
+import './module-center.less';
 
 export interface ModuleChartPanelProps {
   title: React.ReactNode;
@@ -27,7 +33,7 @@ export function ModuleChartPanel({
   extra,
   segmented,
   loading,
-  height = 280,
+  height = MODULE_CHART_PANEL_BODY_MIN_HEIGHT,
   masonryWeight: _masonryWeight,
   fitContent = false,
   children,
@@ -95,9 +101,15 @@ export function ModuleChartPanel({
   if (layout === 'masonry') {
     return (
       <div
+        className="module-chart-panel--masonry-shell module-action-masonry-panel-host"
         style={{
           width: '100%',
           minWidth: 0,
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          minHeight: MODULE_MASONRY_ACTION_CARD_MIN_HEIGHT,
+          alignSelf: 'stretch',
         }}
       >
         {card}

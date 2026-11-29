@@ -205,7 +205,7 @@ const ReviewDeptPlanListBody: React.FC<ReviewDeptPlanListBodyProps> = ({ fields,
 export const ReviewDeptPlanFormItem: React.FC = () => {
   const { t } = useTranslation();
   return (
-    <Form.Item label={t('app.kuaizhizao.salesReview.deptPlanTitle')} required style={{ marginBottom: 16 }}>
+    <Form.Item label={t('app.kuaizhizao.salesReview.deptPlanTitle')} required style={{ marginBottom: 0 }}>
       <Form.List name="review_dept_plan_rows">
         {(fields, { add, remove }) => (
           <ReviewDeptPlanListBody fields={fields} add={add} remove={remove} />

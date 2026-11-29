@@ -67,6 +67,12 @@ export const UNI_TABLE_SITE_DATETIME_COLUMN_DEFAULTS = {
   valueType: 'dateTime' as const,
 } as const;
 
+/** 列表纯墙钟「更新时间」单列（非更新人+时间叠列） */
+export const UNI_TABLE_UPDATED_AT_FLAT_COLUMN_DEFAULTS = {
+  ...UNI_TABLE_SITE_DATETIME_COLUMN_DEFAULTS,
+  uniTableAuditStackedColumn: false,
+} as const;
+
 /**
  * 操作列宽度布局令牌（1280 视口 / small 表格 / type="link" + 图标，Playwright 实测）：
  * 单槽按**最宽单动作**预算——四字标签 92px（双字实测 64px），
@@ -312,13 +318,38 @@ export const UNI_TABLE_AUDIT_STACKED_COLUMN_WIDTH = 120;
 
 const AUDIT_STACKED_COLUMN_KEYS = new Set(['updated_at', 'updatedAt']);
 
+function resolveUniTableColumnDataIndexKey(col: { key?: unknown; dataIndex?: unknown }): string {
+  const dataIndex = Array.isArray(col.dataIndex)
+    ? col.dataIndex.join('.')
+    : String(col.dataIndex ?? '');
+  if (dataIndex) return dataIndex;
+  return String(col.key ?? '');
+}
+
+/** 纯墙钟「更新时间」单列（非 120px 人+时叠列） */
+export function isUniTableFlatAuditTimeColumn(col: unknown): boolean {
+  if (!col || typeof col !== 'object') return false;
+  if (isUniTableAuditStackedColumn(col)) return false;
+  const c = col as { key?: unknown; dataIndex?: unknown; hideInTable?: unknown };
+  if (c.hideInTable === true) return false;
+  return AUDIT_STACKED_COLUMN_KEYS.has(resolveUniTableColumnDataIndexKey(c));
+}
+
 /** 列表「更新时间」堆叠列：更新人+时间，SystemFixed 120px */
 export function isUniTableAuditStackedColumn(col: unknown): boolean {
   if (!col || typeof col !== 'object') return false;
-  const c = col as { key?: unknown; dataIndex?: unknown; uniTableAuditStackedColumn?: unknown };
+  const c = col as {
+    key?: unknown;
+    dataIndex?: unknown;
+    uniTableAuditStackedColumn?: unknown;
+    valueType?: unknown;
+    render?: unknown;
+  };
   // 纯墙钟「更新时间」（非人+时叠列）显式退出 SystemFixed 120
   if (c.uniTableAuditStackedColumn === false) return false;
   if (c.uniTableAuditStackedColumn === true) return true;
+  if (c.valueType === 'dateTime') return false;
+  if (typeof c.render === 'function') return false;
   const key = String(c.key ?? '');
   const dataIndex = Array.isArray(c.dataIndex)
     ? c.dataIndex.join('.')

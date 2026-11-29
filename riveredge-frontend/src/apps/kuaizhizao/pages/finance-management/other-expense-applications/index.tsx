@@ -6,8 +6,14 @@ import {
 } from '../../../services/finance/other-expense-application';
 import { KUAIZHIZAO_DOC_HOST } from '../../../../../utils/documentFormReferenceLoad';
 
+const OTHER_EXPENSE_APPLICATION_LIST_PATH =
+  '/apps/kuaizhizao/finance-management/other-expense-applications';
+
 const OtherExpenseApplicationsPage: React.FC = () => (
   <MiscVoucherListPage
+    listPath={OTHER_EXPENSE_APPLICATION_LIST_PATH}
+    formMenuNewTitleKey="app.kuaizhizao.menu.finance-management.other-expense-applications.new"
+    formMenuEditTitleKey="app.kuaizhizao.menu.finance-management.other-expense-applications.edit"
     kind="expense"
     documentVariant="expense_application"
     auditEntityType="other_expense_application"

@@ -1,6 +1,6 @@
 /**
  * 主数据列表展示：启用/是否/类型用 MarkerTag filled（无流程 lifecycle）。
- * 业务列不堆叠；审计叠列仍走 masterCrudCreatedUpdatedColumns。
+ * 业务列不堆叠；工厂数据等列表审计列可走 masterCrudCreatedUpdatedColumns({ stackedAudit: false })。
  */
 import type { TFunction } from 'i18next';
 import { MarkerTag } from '../../../constants/statusBadges';

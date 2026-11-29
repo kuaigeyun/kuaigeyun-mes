@@ -39,11 +39,15 @@ export const DOCUMENT_DETAIL_COL_WIDTH = {
   notes: 140,
 } as const;
 
-export const DOCUMENT_DETAIL_TEXT_COL = { align: 'left' as const };
+export const DOCUMENT_DETAIL_TEXT_COL = {
+  align: 'left' as const,
+  uniTableKeepWidth: true as const,
+};
 
 export const DOCUMENT_DETAIL_NUM_COL = {
   align: 'right' as const,
   onHeaderCell: () => ({ style: { textAlign: 'left' as const } }),
+  uniTableKeepWidth: true as const,
 };
 
 export const DOCUMENT_DETAIL_AMOUNT_STYLE: React.CSSProperties = {

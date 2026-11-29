@@ -1,5 +1,5 @@
-import React, { useRef, useState, useMemo, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import React, { useRef, useState, useMemo, useEffect, useCallback } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
@@ -7,24 +7,39 @@ import {
   ProDescriptionsItemProps,
   ProFormDatePicker,
   ProFormSelect,
+  ProForm,
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import { EquipmentPersonSelect, resolveUserUuidById } from '../../../components/EquipmentPersonSelect';
 import { EQUIPMENT_DATE_FIELD_PROPS } from '../../../utils/equipmentFormFieldProps';
-import { App, Button, Modal, Row, Col, Table, Input, Switch, DatePicker } from 'antd';
+import { App, Button, Col, DatePicker, Input, Modal, Row, Space, Spin, Switch, Table, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { ColumnsType } from 'antd/es/table';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
 import { UniTable } from '../../../../../components/uni-table';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+  MODAL_CONFIG,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  MOLD_REPAIR_LIST_PATH,
+  moldRepairCreatePath,
+  moldRepairEditPath,
+} from './moldRepairPaths';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { moldApi } from '../../../services/equipment';
 import { repairSchemesApi, repairsApi } from '../../../services/moldOps';
-import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
+import { formDateRangeFormItemProps, toApiDateString } from '../../../../../utils/formDate';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import {
@@ -37,6 +52,7 @@ import { isToolOpsCompletableStatus } from '../../../utils/equipmentLifecycle';
 import {
   buildDetailDrawerEditExtra,
   EquipmentMasterDetailDrawer,
+  FormModalLinesTableScroll,
   MasterDataLinesTable,
   useEquipmentDetailDrawer,
 } from '../shared/equipmentMasterDataDetail';
@@ -70,22 +86,34 @@ interface MoldRepair {
   status?: string;
   remark?: string;
   updated_at?: string;
-  lines?: RepairLine[];
+  lines?: MaintenanceLineView[];
 }
 
 
 const MoldRepairsPage: React.FC = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const editRouteMatch = location.pathname.match(/\/mold-repairs\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/mold-repairs/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveMoldRepairFormPage = useLeaveFormTab(MOLD_REPAIR_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const openCreateHandledRef = useRef<string | null>(null);
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const openCreateHandledRef = useRef<string | null>(null);
   const perms = useResourcePermissions(RESOURCE);
   const canAudit = perms.canAction?.('audit') ?? perms.canAction?.('approve') ?? false;
   const actionRef = useRef<ActionType>(null);
   const formRef = useRef<any>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
-  const [current, setCurrent] = useState<MoldRepair | null>(null);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [previewLines, setPreviewLines] = useState<MaintenanceLineView[]>([]);
   const [moldOptions, setMoldOptions] = useState<{ label: string; value: number }[]>([]);
   const [schemeOptions, setSchemeOptions] = useState<{ label: string; value: number }[]>([]);
@@ -99,12 +127,15 @@ const MoldRepairsPage: React.FC = () => {
   const { open: detailVisible, loading: detailLoading, detail, openDetail, closeDetail } =
     useEquipmentDetailDrawer<MoldRepair>();
 
-  const handleDetail = (record: MoldRepair) => {
-    if (!record.id) return;
-    void openDetail(() => repairsApi.get(record.id!), t(`${P}.listFailed`));
-  };
+  const handleDetail = useCallback(
+    (record: MoldRepair) => {
+      if (!record.id) return;
+      void openDetail(() => repairsApi.get(record.id!), t(`${P}.listFailed`));
+    },
+    [openDetail, t],
+  );
 
-  const loadOptions = async () => {
+  const loadOptions = useCallback(async () => {
     const [moldRes, schRes] = await Promise.all([
       moldApi.list({ limit: 1000 }),
       repairSchemesApi.list({ limit: 1000, is_active: true }),
@@ -121,9 +152,9 @@ const MoldRepairsPage: React.FC = () => {
         value: s.id,
       })),
     );
-  };
+  }, []);
 
-  const handlePreview = async (moldId?: number, schemeId?: number) => {
+  const handlePreview = useCallback(async (moldId?: number, schemeId?: number) => {
     if (!moldId) {
       setPreviewLines([]);
       return;
@@ -135,30 +166,31 @@ const MoldRepairsPage: React.FC = () => {
       messageApi.error(t(`${P}.previewFailed`));
       setPreviewLines([]);
     }
-  };
+  }, [messageApi, t]);
 
-  const beginCreate = (prefillMoldId?: number) => {
-    setIsEdit(false);
-    setCurrent(null);
-    setPreviewLines([]);
-    setModalVisible(true);
-    void loadOptions();
-    formRef.current?.resetFields();
-    formRef.current?.setFieldsValue({
-      repair_date: dayjs(),
-      ...(prefillMoldId != null ? { mold_id: prefillMoldId } : {}),
-    });
-    if (prefillMoldId != null) {
-      void handlePreview(prefillMoldId, undefined);
+  const buildMoldRepairCreateUrl = useCallback((prefillMoldId?: number) => {
+    if (prefillMoldId == null || !Number.isFinite(prefillMoldId)) {
+      return moldRepairCreatePath();
     }
-  };
+    const qs = new URLSearchParams();
+    qs.set('mold_id', String(prefillMoldId));
+    return `${moldRepairCreatePath()}?${qs.toString()}`;
+  }, []);
 
-  const handleCreate = () => {
-    beginCreate();
-  };
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(moldRepairCreatePath());
+  }, [navigate]);
+
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
 
   useEffect(() => {
+    if (isFormPage) return;
     const sig = openCreateQuerySignature(searchParams);
     if (!sig || !perms.canCreate) return;
     if (openCreateHandledRef.current === sig) return;
@@ -166,37 +198,110 @@ const MoldRepairsPage: React.FC = () => {
       let moldId = Number(searchParams.get('mold_id'));
       const moldUuid = searchParams.get('mold_uuid');
       if (!Number.isFinite(moldId) && moldUuid) {
-        const mold = await moldApi.get(moldUuid);
-        moldId = Number(mold.id);
+        try {
+          const mold = await moldApi.get(moldUuid);
+          moldId = Number(mold.id);
+        } catch (error: unknown) {
+          messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+          return;
+        }
       }
       if (!Number.isFinite(moldId)) return;
       openCreateHandledRef.current = sig;
       setSearchParams(clearOpsOpenCreateParams(searchParams), { replace: true });
-      beginCreate(moldId);
+      navigate(buildMoldRepairCreateUrl(moldId));
     })();
-  }, [searchParams, perms.canCreate, setSearchParams]);
+  }, [
+    buildMoldRepairCreateUrl,
+    isFormPage,
+    messageApi,
+    navigate,
+    perms.canCreate,
+    searchParams,
+    setSearchParams,
+    t,
+  ]);
 
-  const handleEdit = async (record: MoldRepair) => {
-    if (!record.id) return;
-    const detail = await repairsApi.get(record.id);
-    setIsEdit(true);
-    setCurrent(detail);
-    setPreviewLines(mapMaintenanceLinesFromApi(detail.lines as unknown[]));
-    setModalVisible(true);
-    void loadOptions();
-    const applicantUuid = await resolveUserUuidById(detail.applicant_id);
-    formRef.current?.setFieldsValue({
-      mold_id: detail.mold_id,
-      scheme_id: detail.scheme_id,
-      repair_date: detail.repair_date ? dayjs(detail.repair_date) : dayjs(),
-      fault_description: detail.fault_description,
-      urgency: detail.urgency,
-      applicant_uuid: applicantUuid,
-      applicant_id: detail.applicant_id,
-      applicant_name: detail.applicant_name,
-      remark: detail.remark,
-    });
-  };
+  const handleEdit = useCallback(
+    (record: MoldRepair) => {
+      if (!record.id) return;
+      navigate(moldRepairEditPath(record.id));
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      const urlMoldId = Number(searchParams.get('mold_id') || 0) || undefined;
+      setPreviewLines([]);
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({
+        repair_date: dayjs(),
+        ...(urlMoldId ? { mold_id: urlMoldId } : {}),
+      });
+      void (async () => {
+        setFormPageLoading(true);
+        try {
+          await loadOptions();
+          if (urlMoldId) {
+            await handlePreview(urlMoldId, undefined);
+          }
+        } finally {
+          setFormPageLoading(false);
+        }
+      })();
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const repairDetail = await repairsApi.get(editRouteId);
+        const applicantUuid = await resolveUserUuidById(repairDetail.applicant_id);
+        setPreviewLines(mapMaintenanceLinesFromApi(repairDetail.lines as unknown[]));
+        await loadOptions();
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          mold_id: repairDetail.mold_id,
+          scheme_id: repairDetail.scheme_id,
+          repair_date: repairDetail.repair_date ? dayjs(repairDetail.repair_date) : dayjs(),
+          fault_description: repairDetail.fault_description,
+          urgency: repairDetail.urgency,
+          applicant_uuid: applicantUuid,
+          applicant_id: repairDetail.applicant_id,
+          applicant_name: repairDetail.applicant_name,
+          remark: repairDetail.remark,
+        });
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+        leaveMoldRepairFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    handlePreview,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveMoldRepairFormPage,
+    loadOptions,
+    location.key,
+    messageApi,
+    searchParams,
+    t,
+  ]);
 
   const executeDelete = async (keys: React.Key[]) => {
     
@@ -212,7 +317,7 @@ const MoldRepairsPage: React.FC = () => {
     const payload = {
       mold_id: values.mold_id,
       scheme_id: values.scheme_id,
-      repair_date: (values.repair_date as dayjs.Dayjs)?.format('YYYY-MM-DD'),
+      repair_date: toApiDateString(values.repair_date),
       fault_description: values.fault_description,
       urgency: values.urgency,
       applicant_id: values.applicant_id,
@@ -220,15 +325,25 @@ const MoldRepairsPage: React.FC = () => {
       remark: values.remark,
       lines: previewLines.map((l) => toMaintenanceLinePayload({ ...l, is_done: false })),
     };
-    if (isEdit && current?.id) {
-      await repairsApi.update(current.id, payload);
-      messageApi.success(t('common.updateSuccess'));
-    } else {
-      await repairsApi.create(payload);
-      messageApi.success(t('common.createSuccess'));
+    setFormSubmitting(true);
+    try {
+      if (isEditPage && editRouteId) {
+        await repairsApi.update(editRouteId, payload);
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await repairsApi.create(payload);
+        messageApi.success(t('common.createSuccess'));
+      }
+      actionRef.current?.reload();
+      if (detailVisible && detail?.id === editRouteId && editRouteId) {
+        void handleDetail({ id: editRouteId });
+      }
+      leaveMoldRepairFormPage();
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
+    } finally {
+      setFormSubmitting(false);
     }
-    setModalVisible(false);
-    actionRef.current?.reload();
   };
 
   const handleSubmitDoc = async (record: MoldRepair) => {
@@ -508,7 +623,7 @@ const MoldRepairsPage: React.FC = () => {
                 size="small"
                 onClick={(e) => {
                   e.stopPropagation();
-                  void handleEdit(record);
+                  handleEdit(record);
                 }}
               >
                 {t('common.edit')}
@@ -573,8 +688,140 @@ const MoldRepairsPage: React.FC = () => {
         ),
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, perms, canAudit, workflowStatusValueEnum],
+    [t, perms, canAudit, workflowStatusValueEnum, handleDetail, handleEdit],
   );
+
+  const moldRepairFormPageTitle = isCreatePage ? t(`${P}.createModal`) : t(`${P}.editModal`);
+
+  const moldRepairFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveMoldRepairFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {moldRepairFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveMoldRepairFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderMoldRepairFormFields = () => (
+    <>
+      <Row gutter={16}>
+        <Col span={12}>
+          <ProFormSelect
+            name="mold_id"
+            label={t(`${P}.form.mold`)}
+            options={moldOptions}
+            rules={[{ required: true }]}
+            showSearch
+            disabled={isEditPage}
+            fieldProps={{
+              onChange: (val: number) => {
+                const schemeId = formRef.current?.getFieldValue('scheme_id');
+                void handlePreview(val, schemeId);
+              },
+            }}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormSelect
+            name="scheme_id"
+            label={t(`${P}.form.scheme`)}
+            options={schemeOptions}
+            showSearch
+            fieldProps={{
+              onChange: (val: number) => {
+                const moldId = formRef.current?.getFieldValue('mold_id');
+                void handlePreview(moldId, val);
+              },
+            }}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormDatePicker
+            name="repair_date"
+            label={t(`${P}.col.repairDate`)}
+            fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
+          />
+        </Col>
+        <Col span={12}>
+          <EquipmentPersonSelect
+            uuidFieldName="applicant_uuid"
+            idFieldName="applicant_id"
+            nameFieldName="applicant_name"
+            label={t(`${P}.col.executor`)}
+            formRef={formRef}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormText name="urgency" label={t(`${P}.col.urgency`)} />
+        </Col>
+        <Col span={24}>
+          <ProFormTextArea
+            name="fault_description"
+            label={t(`${P}.col.faultDescription`)}
+            fieldProps={{ rows: 2 }}
+          />
+        </Col>
+        <Col span={24}>
+          <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+        </Col>
+      </Row>
+      {previewLines.length > 0 && (
+        <FormModalLinesTableScroll style={{ marginTop: 16 }}>
+          <Table
+            size="small"
+            dataSource={previewLines}
+            rowKey={(r, i) => String(r.item_id ?? i)}
+            pagination={false}
+            columns={lineColumns}
+          />
+        </FormModalLinesTableScroll>
+      )}
+    </>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={moldRepairFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderMoldRepairFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
@@ -617,85 +864,6 @@ const MoldRepairsPage: React.FC = () => {
         />
       </ListPageTemplate>
 
-      <FormModalTemplate
-        title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
-        open={modalVisible}
-        onClose={() => setModalVisible(false)}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        formRef={formRef}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <ProFormSelect
-              name="mold_id"
-              label={t(`${P}.form.mold`)}
-              options={moldOptions}
-              rules={[{ required: true }]}
-              showSearch
-              disabled={isEdit}
-              fieldProps={{
-                onChange: (val: number) => {
-                  const schemeId = formRef.current?.getFieldValue('scheme_id');
-                  void handlePreview(val, schemeId);
-                },
-              }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormSelect
-              name="scheme_id"
-              label={t(`${P}.form.scheme`)}
-              options={schemeOptions}
-              showSearch
-              fieldProps={{
-                onChange: (val: number) => {
-                  const moldId = formRef.current?.getFieldValue('mold_id');
-                  void handlePreview(moldId, val);
-                },
-              }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="repair_date"
-              label={t(`${P}.col.repairDate`)}
-              fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
-            />
-          </Col>
-          <Col span={12}>
-            <EquipmentPersonSelect
-              uuidFieldName="applicant_uuid"
-              idFieldName="applicant_id"
-              nameFieldName="applicant_name"
-              label={t(`${P}.col.executor`)}
-              formRef={formRef}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="urgency" label={t(`${P}.col.urgency`)} />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea name="fault_description" label={t(`${P}.col.faultDescription`)} fieldProps={{ rows: 2 }} />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
-          </Col>
-        </Row>
-        {previewLines.length > 0 && (
-          <Table
-            size="small"
-            style={{ marginTop: 16 }}
-            dataSource={previewLines}
-            rowKey={(r, i) => String(r.item_id ?? i)}
-            pagination={false}
-            columns={lineColumns}
-          />
-        )}
-      </FormModalTemplate>
-
       <EquipmentMasterDetailDrawer
         open={detailVisible}
         loading={detailLoading}
@@ -707,9 +875,9 @@ const MoldRepairsPage: React.FC = () => {
           t,
           Boolean(detail && perms.canUpdate && (detail.status === '草稿' || detail.status === '已驳回')),
           () => {
-            if (!detail) return;
+            if (!detail?.id) return;
             closeDetail();
-            void handleEdit(detail);
+            handleEdit(detail);
           },
         )}
         lines={

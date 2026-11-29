@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useCallback } from 'react';
-import { Table, Typography, Progress, Button, Space, theme } from 'antd';
+import { Typography, Progress, Button, Space, theme } from 'antd';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 import {
   FileTextOutlined,
@@ -22,6 +22,7 @@ import { mesDashboardService } from '../../../services/dashboard';
 import { listSalesOrders } from '../../../services/sales-order';
 import { listQuotations } from '../../../services/quotation';
 import { customerFollowUpApi } from '../../../services/customer-follow-up';
+import { customerPoolApi } from '../../../services/customer-pool';
 import { isCustomerFollowUpRevisitOverdue } from '../../../utils/customerFollowUpLifecycle';
 import { getSalesTop10 } from '../../../../../services/dashboard';
 import { getSalesReport } from '../../../services/reports';
@@ -46,6 +47,7 @@ import {
   ModuleTodoList,
   ModuleChartPanel,
   ModuleFeedList,
+  ModuleQueueList,
   ModuleTrendLine,
   isModuleDashboardPlain,
   resolveModuleRankBadgeStyle,
@@ -53,7 +55,7 @@ import {
   masonryWeightFromRows,
   resolveMasonryEmptyFallback,
 } from '../../../components/module-center';
-import type { ModuleKpiDef, ModuleShortcutDef } from '../../../components/module-center';
+import type { ModuleKpiDef, ModuleShortcutDef, ModuleQueueRowMapper } from '../../../components/module-center';
 
 const { Text, Paragraph } = Typography;
 
@@ -124,6 +126,11 @@ const SalesDashboard: React.FC = () => {
     'kz:sales-dashboard:follow-ups',
   );
 
+  const { data: customerPoolPreview, loading: customerPoolPreviewLoading } = useDashboardRequest(
+    () => customerPoolApi.list({ limit: 6, skip: 0, poolStatus: 'owned' }),
+    'kz:sales-dashboard:customer-pool-preview',
+  );
+
   const { data: topProductsData, loading: topProductsLoading } = useDashboardRequest(
     () => getSalesTop10(),
     'kz:sales-dashboard:top-products',
@@ -151,11 +158,8 @@ const SalesDashboard: React.FC = () => {
   const overdueFollowUpCount = followUpStats?.overdue_customers ?? 0;
   const inactiveAlertDays = Math.max(1, Number(followUpStats?.inactive_alert_days) || 7);
   const inactiveCustomers = followUpStats?.inactive_customers ?? 0;
-  const followStatusPending = followUpStats?.follow_status_pending ?? 0;
-  const followStatusFollowed = followUpStats?.follow_status_followed ?? 0;
-  const followUpRecordsTotal = followUpStats?.follow_up_records_total ?? 0;
-  const levelCounts: Record<string, number> = followUpStats?.level_counts || {};
   const recentOrders = recentOrdersData?.data || [];
+  const customerPoolPreviewItems = customerPoolPreview?.items || [];
   const recentFollowUps = followUpsData?.items || [];
 
   const pendingQuotations = useMemo(
@@ -318,19 +322,31 @@ const SalesDashboard: React.FC = () => {
     ],
   );
 
-  const crmLevelItems = useMemo(() => {
-    const entries = Object.entries(levelCounts).sort((a, b) => b[1] - a[1]);
-    return entries.map(([code, count]) => ({
-      id: code,
-      title:
-        code === '_unset'
-          ? t('app.kuaizhizao.salesDashboard.crm.levelUnset')
-          : code,
-      meta: (
-        <Text style={{ fontSize: 14, fontWeight: 600 }}>{count}</Text>
-      ),
-    }));
-  }, [levelCounts, t]);
+  const crmCustomerFeedItems = useMemo(
+    () =>
+      customerPoolPreviewItems.map((item) => {
+        const status = String(item.follow_status ?? 'pending').trim().toLowerCase();
+        const isFollowed = status === 'followed';
+        return {
+          id: item.id,
+          title: item.name,
+          subtitle:
+            item.intent_material_name ||
+            item.region_text ||
+            item.salesman_name ||
+            item.code ||
+            '-',
+          tag: {
+            label: isFollowed
+              ? t('app.kuaizhizao.customerPool.followStatusFollowed')
+              : t('app.kuaizhizao.customerPool.followStatusPending'),
+            color: isFollowed ? 'success' : 'warning',
+          },
+          onClick: () => navigate('/apps/kuaizhizao/sales-management/customer-pool'),
+        };
+      }),
+  [customerPoolPreviewItems, navigate, t],
+  );
 
   const moduleShortcuts: ModuleShortcutDef[] = useMemo(
     () => [
@@ -374,89 +390,51 @@ const SalesDashboard: React.FC = () => {
     [t],
   );
 
-  const quotationColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.salesDashboard.colQuotationCode'),
-        dataIndex: 'quotation_code',
-        render: (text: string) => (
-          <a onClick={() => navigate('/apps/kuaizhizao/sales-management/quotations')}>{text}</a>
-        ),
-      },
-      {
-        title: t('app.kuaizhizao.salesDashboard.colCustomer'),
-        dataIndex: 'customer_name',
-        ellipsis: true,
-      },
-      {
-        title: t('common.status'),
-        dataIndex: 'status',
-        width: 80,
-        render: (status: string) => {
-          const { text, color } = getStatusDisplay(status);
-          return <StatusTag color={color}>{text}</StatusTag>;
-        },
-      },
-    ],
+  type DeliveryQueueRow = {
+    id: number;
+    order_code?: string;
+    customer_name?: string;
+    delivery_date?: string | null;
+    delivery_progress?: number | null;
+  };
+
+  const deliveryQueueMapper = useMemo<ModuleQueueRowMapper<DeliveryQueueRow>>(
+    () => ({
+      id: (row) => row.id,
+      title: (row) => row.order_code ?? '-',
+      subtitle: (row) => row.customer_name || '-',
+      meta: (row) => (
+        <Text type="secondary" style={{ fontSize: 10 }}>
+          {row.delivery_date
+            ? formatDateTime(row.delivery_date, 'MM-DD')
+            : t('app.kuaizhizao.salesDashboard.deliveryTbd')}
+          {' '}
+          {t('app.kuaizhizao.salesDashboard.deliveryProgress')} {Number(row.delivery_progress ?? 0)}%
+        </Text>
+      ),
+      tag: (row) =>
+        isDeliveryOverdue(row.delivery_date)
+          ? { label: t('app.kuaizhizao.salesDashboard.deliveryOverdue'), color: 'error' }
+          : null,
+      onClick: () => navigate('/apps/kuaizhizao/sales-management/sales-orders'),
+    }),
     [navigate, t],
   );
 
-  const deliveryColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.salesDashboard.colOrderCode'),
-        dataIndex: 'order_code',
-        width: 136,
-        ellipsis: true,
-        render: (text: string) => (
-          <a
-            style={{ whiteSpace: 'nowrap' }}
-            onClick={() => navigate('/apps/kuaizhizao/sales-management/sales-orders')}
-          >
-            {text}
-          </a>
-        ),
+  const quotationQueueMapper = useMemo<
+    ModuleQueueRowMapper<{ id: number; quotation_code?: string; customer_name?: string; status?: string }>
+  >(
+    () => ({
+      id: (row) => row.id,
+      title: (row) => row.quotation_code ?? '-',
+      subtitle: (row) => row.customer_name || '-',
+      meta: (row) => {
+        const { text, color } = getStatusDisplay(String(row.status ?? ''));
+        return <StatusTag color={color}>{text}</StatusTag>;
       },
-      {
-        title: t('app.kuaizhizao.salesDashboard.colCustomer'),
-        dataIndex: 'customer_name',
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.salesDashboard.colDeliveryDate'),
-        dataIndex: 'delivery_date',
-        width: 104,
-        render: (date: string | null, record: { delivery_date?: string | null }) =>
-          date ? (
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                columnGap: 4,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {formatDateTime(date, 'MM-DD')}
-              {isDeliveryOverdue(record.delivery_date) ? (
-                <MarkerTag color="error" style={{ marginInlineEnd: 0 }}>
-                  {t('app.kuaizhizao.salesDashboard.deliveryOverdue')}
-                </MarkerTag>
-              ) : null}
-            </span>
-          ) : (
-            t('app.kuaizhizao.salesDashboard.deliveryTbd')
-          ),
-      },
-      {
-        title: t('app.kuaizhizao.salesDashboard.deliveryProgress'),
-        dataIndex: 'delivery_progress',
-        width: 76,
-        render: (val: number | null) => (
-          <span style={{ whiteSpace: 'nowrap' }}>{`${Number(val ?? 0)}%`}</span>
-        ),
-      },
-    ],
-    [navigate, t],
+      onClick: () => navigate('/apps/kuaizhizao/sales-management/quotations'),
+    }),
+    [navigate],
   );
 
   const renderRankBadge = useCallback(
@@ -620,7 +598,7 @@ const SalesDashboard: React.FC = () => {
                 </a>
               }
             >
-              <ModuleTodoList items={todos} emptyText={t('app.kuaizhizao.salesDashboard.noTodos')} />
+              <ModuleTodoList items={todos} />
             </ModuleActionPanel>
           ) : null}
 
@@ -636,13 +614,11 @@ const SalesDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                size="small"
-                tableLayout="fixed"
-                dataSource={pendingDeliveryOrders.slice(0, 8)}
-                pagination={false}
-                rowKey="id"
-                columns={deliveryColumns}
+              <ModuleQueueList
+                rows={pendingDeliveryOrders}
+                max={8}
+                mapper={deliveryQueueMapper}
+                emptyText={t('common.noData')}
               />
             </ModuleActionPanel>
           ) : null}
@@ -659,13 +635,11 @@ const SalesDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                size="small"
-                tableLayout="fixed"
-                dataSource={overdueDeliveryOrders.slice(0, 8)}
-                pagination={false}
-                rowKey="id"
-                columns={deliveryColumns}
+              <ModuleQueueList
+                rows={overdueDeliveryOrders}
+                max={8}
+                mapper={deliveryQueueMapper}
+                emptyText={t('common.noData')}
               />
             </ModuleActionPanel>
           ) : null}
@@ -687,45 +661,22 @@ const SalesDashboard: React.FC = () => {
           ) : null}
 
           {showMasonryCard(
-            pendingFollowUpsLoading,
-            followUpRecordsTotal > 0 || followStatusPending > 0 || followStatusFollowed > 0,
+            customerPoolPreviewLoading,
+            crmCustomerFeedItems.length > 0,
             masonryEmptyFallback,
           ) ? (
             <ModuleActionPanel
               layout="masonry"
               title={t('app.kuaizhizao.salesDashboard.crm.statsTitle')}
-              loading={pendingFollowUpsLoading}
-              masonryWeight={masonryWeightFromRows(Math.max(crmLevelItems.length, 3))}
+              loading={customerPoolPreviewLoading}
+              masonryWeight={masonryWeightFromRows(crmCustomerFeedItems.length)}
               extra={
                 <a onClick={() => navigate('/apps/kuaizhizao/sales-management/customer-pool')}>
                   {t('app.kuaizhizao.salesDashboard.viewAll')}
                 </a>
               }
             >
-              <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-                <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-                  <Text type="secondary">
-                    {t('app.kuaizhizao.salesDashboard.crm.recordsTotal')}：
-                    <Text strong>{followUpRecordsTotal}</Text>
-                  </Text>
-                  <Text type="secondary">
-                    {t('app.kuaizhizao.customerPool.followStatusPending')}：
-                    <Text strong>{followStatusPending}</Text>
-                  </Text>
-                  <Text type="secondary">
-                    {t('app.kuaizhizao.customerPool.followStatusFollowed')}：
-                    <Text strong>{followStatusFollowed}</Text>
-                  </Text>
-                  <Text type="secondary">
-                    {t('app.kuaizhizao.salesDashboard.kpi.inactiveDays', { days: inactiveAlertDays })}：
-                    <Text strong>{inactiveCustomers}</Text>
-                  </Text>
-                </div>
-                <ModuleFeedList
-                  items={crmLevelItems}
-                  emptyText={t('app.kuaizhizao.salesDashboard.crm.levelEmpty')}
-                />
-              </Space>
+              <ModuleFeedList items={crmCustomerFeedItems} />
             </ModuleActionPanel>
           ) : null}
 
@@ -757,13 +708,11 @@ const SalesDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                size="small"
-                tableLayout="fixed"
-                dataSource={pendingQuotations.slice(0, 6)}
-                pagination={false}
-                rowKey="id"
-                columns={quotationColumns}
+              <ModuleQueueList
+                rows={pendingQuotations}
+                max={6}
+                mapper={quotationQueueMapper}
+                emptyText={t('common.noData')}
               />
             </ModuleActionPanel>
           ) : null}

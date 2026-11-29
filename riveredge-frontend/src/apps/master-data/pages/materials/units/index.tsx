@@ -735,6 +735,7 @@ const UnitsPage: React.FC = () => {
         title: t('common.status'),
         dataIndex: 'is_active',
         ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+        fixed: 'right',
         valueType: 'select',
         valueEnum: {
           true: { text: t('common.enabled') },
@@ -754,7 +755,7 @@ const UnitsPage: React.FC = () => {
         hideInSearch: true,
         render: (_, r) => r.description || '—',
       },
-      ...masterCrudCreatedUpdatedSnakeColumns<MaterialUnit>(t),
+      ...masterCrudCreatedUpdatedSnakeColumns<MaterialUnit>(t, { stackedAudit: false }),
       {
         title: t('common.actions'),
         key: 'action',
@@ -844,6 +845,7 @@ const UnitsPage: React.FC = () => {
         title: t('common.status'),
         dataIndex: 'is_active',
         ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+        fixed: 'right',
         valueType: 'select',
         valueEnum: {
           true: { text: t('common.enabled') },
@@ -863,7 +865,7 @@ const UnitsPage: React.FC = () => {
         hideInSearch: true,
         render: (_, r) => r.description || '—',
       },
-      ...masterCrudCreatedUpdatedSnakeColumns<MaterialUnitConversion>(t),
+      ...masterCrudCreatedUpdatedSnakeColumns<MaterialUnitConversion>(t, { stackedAudit: false }),
       {
         title: t('common.actions'),
         key: 'action',
@@ -928,7 +930,7 @@ const UnitsPage: React.FC = () => {
               <UniTable<MaterialUnit>
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('masterData.units')}
-                columnPersistenceId="apps.master-data.pages.materials.units.catalog.list-v4"
+                columnPersistenceId="apps.master-data.pages.materials.units.catalog.list-v6"
                 permissionResource="master-data:material-unit"
                 actionRef={unitActionRef}
                 rowKey="uuid"
@@ -1018,7 +1020,7 @@ const UnitsPage: React.FC = () => {
             label: t('app.master-data.units.tabConversions'),
             children: (
               <UniTable<MaterialUnitConversion>
-                columnPersistenceId="apps.master-data.pages.materials.units.conversions.list-v3"
+                columnPersistenceId="apps.master-data.pages.materials.units.conversions.list-v5"
                 permissionResource="master-data:material-unit"
                 actionRef={convActionRef}
                 rowKey="uuid"

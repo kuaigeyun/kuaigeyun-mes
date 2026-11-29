@@ -13,7 +13,12 @@ import {
 } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
+import { getBusinessConfig } from '../../../../../services/businessConfig';
+import {
+  TOOLBAR_SYNC_PUSH_FLAGS_QUERY_KEY,
+} from '../../../../../hooks/useToolbarSyncPushFlags';
 import { useNumericPrecisionPlaces } from '../../../../../hooks/useNumericPrecision';
 import { ActionType, ProColumns, ProForm, ProFormItem, type ProFormInstance } from '@ant-design/pro-components';
 import { App, Button, Col, DatePicker, Form, Tag, Space, Modal, Row, Table, InputNumber, Input, Typography, Select, Spin, Descriptions, Empty, Upload, theme as AntdTheme } from 'antd';
@@ -167,15 +172,17 @@ import {
 import { fetchPurchaseReceiptIqcEnsure } from './inboundPurchaseIqcGate';
 import { pullPaymentApplicationFromPurchaseReceipt } from '../../../services/payment-application';
 import { PurchaseReceiptIqcReviewModal } from './PurchaseReceiptIqcReviewModal';
-import FinishedGoodsReceiptCreateModal from './FinishedGoodsReceiptCreateModal';
 import OtherInboundEditModal from './OtherInboundEditModal';
 import { ROUTES } from '../../../constants/routes';
 import {
+  productionReceiptCreatePath,
+  productionReceiptEditPath,
   purchaseReceiptCopyCreatePath,
   purchaseReceiptCreatePath,
   purchaseReceiptEditPath,
   resolveInboundListPath,
 } from './inboundPaths';
+import { materialReturnEditPath } from '../material-returns/materialReturnPaths';
 import { fetchCustomerMaterialIqcEnsure } from './inboundCustomerMaterialIqcGate';
 import { CustomerMaterialIqcReviewModal } from './CustomerMaterialIqcReviewModal';
 import {
@@ -600,6 +607,14 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { t } = useTranslation();
+  const { data: businessConfig } = useQuery({
+    queryKey: TOOLBAR_SYNC_PUSH_FLAGS_QUERY_KEY,
+    queryFn: getBusinessConfig,
+    staleTime: 60_000,
+  });
+  const requireProductionInboundNoticeBeforeConfirm = Boolean(
+    businessConfig?.parameters?.production?.require_production_inbound_notice_before_confirm,
+  );
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
   const trackingFlags = useWarehouseTrackingFlags();
   const inboundAuditColumn = useMemo(
@@ -632,9 +647,17 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             onClick: () => quickPullRef.current?.open('receipt_notice'),
           },
           {
-            actionKey: 'inbound.pull_from_work_order',
-            onClick: () => quickPullRef.current?.open('work_order'),
+            actionKey: 'finished_goods_receipt.pull_from_production_inbound_notice',
+            onClick: () => quickPullRef.current?.open('production_inbound_notice'),
           },
+          ...(requireProductionInboundNoticeBeforeConfirm
+            ? []
+            : [
+                {
+                  actionKey: 'inbound.pull_from_work_order',
+                  onClick: () => quickPullRef.current?.open('work_order'),
+                },
+              ]),
           {
             actionKey: 'inbound.pull_from_work_order_for_production_return',
             onClick: () => quickPullRef.current?.open('production_return'),
@@ -658,7 +681,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         ],
         hubScopedReceiptTypes,
       ),
-    [hubScopedReceiptTypes],
+    [hubScopedReceiptTypes, requireProductionInboundNoticeBeforeConfirm],
   );
   const handleReceiptTypeFilterChange = useCallback((value: string) => {
     const next = value || 'all';
@@ -694,24 +717,12 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     [location.pathname],
   );
   const handledPoComposeKeyRef = useRef<string | null>(null);
-  const [finishedGoodsReceiptCreateOpen, setFinishedGoodsReceiptCreateOpen] = useState(false);
-  const [productionBlankReceiptKind, setProductionBlankReceiptKind] = useState<
-    'finished_goods' | 'semi_finished_goods'
-  >('finished_goods');
   const enablePurchaseBlankCreate = fixedReceiptType === 'purchase' && inboundPerms.canCreate;
   const enableFinishedGoodsBlankCreate =
     inboundPerms.canCreate &&
     (fixedReceiptType === 'finished_goods' ||
       fixedReceiptType === 'semi_finished_goods' ||
       isProductionInboundHubScope(hubScopedReceiptTypes));
-
-  useEffect(() => {
-    if (fixedReceiptType === 'semi_finished_goods') {
-      setProductionBlankReceiptKind('semi_finished_goods');
-    } else if (fixedReceiptType === 'finished_goods') {
-      setProductionBlankReceiptKind('finished_goods');
-    }
-  }, [fixedReceiptType]);
 
   const productionInboundDualBlankCreate = useMemo(
     () =>
@@ -721,23 +732,15 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     [enableFinishedGoodsBlankCreate, hubScopedReceiptTypes, fixedReceiptType],
   );
 
-  const openProductionBlankCreate = useCallback(
-    (kind: 'finished_goods' | 'semi_finished_goods') => {
-      setProductionBlankReceiptKind(kind);
-      setFinishedGoodsReceiptCreateOpen(true);
-    },
-    [],
-  );
-
   const handleCreate = useCallback(() => {
     if (enablePurchaseBlankCreate) {
       navigate(purchaseReceiptCreatePath(inboundFormListPath));
       return;
     }
     if (enableFinishedGoodsBlankCreate) {
-      openProductionBlankCreate(
-        fixedReceiptType === 'semi_finished_goods' ? 'semi_finished_goods' : 'finished_goods',
-      );
+      const kind =
+        fixedReceiptType === 'semi_finished_goods' ? 'semi_finished_goods' : 'finished_goods';
+      navigate(productionReceiptCreatePath(kind, inboundFormListPath));
       return;
     }
     quickPullRef.current?.open(defaultInboundQuickPullKey);
@@ -748,7 +751,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     fixedReceiptType,
     inboundFormListPath,
     navigate,
-    openProductionBlankCreate,
   ]);
   useNewShortcut(handleCreate);
 
@@ -991,11 +993,21 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
 
   const handleEdit = useCallback((record: InboundOrder) => {
     if (record.receipt_type === 'material_return' && record.id != null) {
-      navigate(`${ROUTES.WM_MATERIAL_RETURNS}?editId=${record.id}`);
+      navigate(materialReturnEditPath(Number(record.id)));
       return;
     }
     if (record.receipt_type === 'purchase' && record.id != null) {
       navigate(purchaseReceiptEditPath(Number(record.id), inboundFormListPath));
+      return;
+    }
+    if (
+      (record.receipt_type === 'finished_goods' || record.receipt_type === 'semi_finished_goods') &&
+      record.id != null &&
+      Number(record.id) > 0
+    ) {
+      navigate(
+        productionReceiptEditPath(record.receipt_type, Number(record.id), inboundFormListPath),
+      );
       return;
     }
     inboundDetailLoadSeqRef.current += 1;
@@ -1833,6 +1845,15 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     selectedInboundForBatch,
     t,
   ]);
+
+  const purchaseReceiptToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...purchaseReceiptToolbarAuditMenus.submitItems,
+      { key: 'purchase-receipt-inbound-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...purchaseReceiptToolbarAuditMenus.auditItems,
+    ],
+    [purchaseReceiptToolbarAuditMenus.auditItems, purchaseReceiptToolbarAuditMenus.submitItems],
+  );
 
   const handleCopySelectedPurchaseReceipt = useCallback(() => {
     if (selectedInboundForBatch.length !== 1) {
@@ -2736,7 +2757,10 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                   {
                     key: 'inbound-blank-semi-finished-goods',
                     label: t('app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceipt'),
-                    onClick: () => openProductionBlankCreate('semi_finished_goods'),
+                    onClick: () =>
+                      navigate(
+                        productionReceiptCreatePath('semi_finished_goods', inboundFormListPath),
+                      ),
                   },
                 ]
               : []),
@@ -2834,6 +2858,17 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
           ];
         }}
         toolBarActionsAfterBatch={[
+          ...(fixedReceiptType === 'purchase'
+            ? [
+                <UniBatchMenuButton
+                  key="purchase-receipt-inbound-batch-actions"
+                  selectedRowKeys={selectedRowKeys}
+                  menuItems={purchaseReceiptToolbarBatchMenuItems}
+                  buttonText={t('components.uniBatch.batchActions')}
+                  appendAuditDetail={false}
+                />,
+              ]
+            : []),
           <UniCapabilityBatchButton
             key="inbound-hub-confirm"
             selectedRowKeys={selectedRowKeys}
@@ -2907,6 +2942,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
 
       <InboundQuickPullModals
         ref={quickPullRef}
+        hubScopedReceiptTypes={hubScopedReceiptTypes}
         onSuccess={(result) => {
           if (result?.purchaseReceiptPoCompose?.purchaseOrderId) {
             navigate(purchaseReceiptCreatePath(inboundFormListPath), {
@@ -3105,50 +3141,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         navigate={navigate}
         onCancel={handleFqcReviewCancel}
         onContinue={() => void handleFqcReviewContinue()}
-      />
-      <FinishedGoodsReceiptCreateModal
-        open={
-          finishedGoodsReceiptCreateOpen ||
-          editModalRecord?.receipt_type === 'finished_goods' ||
-          editModalRecord?.receipt_type === 'semi_finished_goods'
-        }
-        receiptKind={
-          editModalRecord?.receipt_type === 'semi_finished_goods' ||
-          (!editModalRecord && productionBlankReceiptKind === 'semi_finished_goods')
-            ? 'semi_finished_goods'
-            : editModalRecord?.receipt_type === 'finished_goods'
-              ? 'finished_goods'
-              : productionBlankReceiptKind
-        }
-        receiptId={
-          finishedGoodsReceiptCreateOpen
-            ? null
-            : editModalRecord?.receipt_type === 'finished_goods' ||
-                editModalRecord?.receipt_type === 'semi_finished_goods'
-              ? editModalRecord.id ?? null
-              : null
-        }
-        onClose={() => {
-          setFinishedGoodsReceiptCreateOpen(false);
-          if (
-            editModalRecord?.receipt_type === 'finished_goods' ||
-            editModalRecord?.receipt_type === 'semi_finished_goods'
-          ) {
-            handleEditModalClose();
-          }
-        }}
-        onSuccess={() => {
-          if (
-            !finishedGoodsReceiptCreateOpen &&
-            (editModalRecord?.receipt_type === 'finished_goods' ||
-              editModalRecord?.receipt_type === 'semi_finished_goods')
-          ) {
-            handleEditModalSuccess();
-            return;
-          }
-          invalidateMenuBadgeCounts();
-          actionRef.current?.reload();
-        }}
       />
       <OtherInboundEditModal
         open={editModalRecord?.receipt_type === 'other_inbound'}

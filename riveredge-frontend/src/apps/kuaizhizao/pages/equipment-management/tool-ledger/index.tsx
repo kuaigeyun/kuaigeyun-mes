@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ActionType,
   ProColumns,
+  ProForm,
   ProFormText,
   ProFormDatePicker,
   ProFormDigit,
@@ -17,12 +18,20 @@ import {
   ProFormSwitch,
 } from '@ant-design/pro-components';
 import { DictionarySelect } from '../../../../../components/dictionary-select';
-import { App, Button, Modal, Row, Col } from 'antd';
+import { App, Button, Col, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import CodeField from '../../../../../components/code-field';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
@@ -65,7 +74,13 @@ import { MarkerTag } from '../../../../../constants/statusBadges';
 import {
   renderEquipmentMasterRowActions,
 } from '../shared/equipmentMasterDataDetail';
-import { buildToolLedgerDetailPath } from './toolLedgerPaths';
+import {
+  buildToolLedgerDetailPath,
+  KUAIZHIZAO_TOOL_LEDGER_LIST_PATH,
+  toolLedgerCreatePath,
+  toolLedgerEditPath,
+} from './toolLedgerPaths';
+import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { buildToolStatusValueEnum, toolStatusTag } from './toolLedgerStatus';
 import { todaySiteDateString } from '../../../../../utils/format';
 import { buildListPageHelpViewConfig } from '../../../../../components/page-help-wiki';
@@ -111,6 +126,16 @@ interface Tool {
 const ToolLedgerPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/tool-ledger\/([^/]+)\/edit$/);
+  const editRouteUuid = editRouteMatch ? decodeURIComponent(editRouteMatch[1]) : null;
+  const isEditPage = Boolean(editRouteUuid?.trim());
+  const isCreatePage = location.pathname.endsWith('/tool-ledger/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveToolLedgerFormPage = useLeaveFormTab(KUAIZHIZAO_TOOL_LEDGER_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [editToolId, setEditToolId] = useState<number | undefined>();
   const perms = useResourcePermissions('kuaizhizao:equipment-management-tool-ledger');
   const { t, i18n } = useTranslation();
   const toolDictOptions = useImportDictionaryOptions(['TOOL_TYPE', 'TOOL_STATUS']);
@@ -183,11 +208,10 @@ const ToolLedgerPage: React.FC = () => {
   const { message: messageApi } = App.useApp();
   const actionRef = useRef<ActionType>(null);
 
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
-  const [currentTool, setCurrentTool] = useState<Tool | null>(null);
-  const [formInitialValues, setFormInitialValues] = useState<Record<string, any> | undefined>(undefined);
   const formRef = useRef<any>(null);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
 
   const {
     customFields: toolFormCustomFields,
@@ -199,7 +223,7 @@ const ToolLedgerPage: React.FC = () => {
   } = useCustomFields({
     tableName: TOOL_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: modalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -209,67 +233,105 @@ const ToolLedgerPage: React.FC = () => {
 
   const toolCustomFieldColumns = generateToolCustomFieldColumns();
 
-  /** 参考销售订单：先打开弹窗，再让 CodeField 自动生成编号 */
   const handleCreate = () => {
-    setIsEdit(false);
-    setCurrentTool(null);
-    setFormInitialValues(undefined);
-    resetToolFormFieldValues();
-    setModalVisible(true);
+    navigate(toolLedgerCreatePath());
   };
-  useNewShortcut(handleCreate);
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
   const createButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t('app.kuaizhizao.toolLedger.create')),
     [t],
   );
 
-  const handleEdit = async (record: Tool) => {
-    try {
-      if (!record.uuid) {
-        messageApi.error(t('app.kuaizhizao.toolLedger.uuidNotFound'));
-        return;
-      }
-      const detail = await toolApi.get(record.uuid);
-      setIsEdit(true);
-      setCurrentTool(detail);
-      const fieldFormValues =
-        detail.id != null ? await loadToolFormFieldValues(detail.id) : {};
-      setFormInitialValues({
-        code: detail.code,
-        name: detail.name,
-        type: detail.type,
-        spec: detail.spec,
-        manufacturer: detail.manufacturer,
-        supplier: detail.supplier,
-        purchase_date: detail.purchase_date ? dayjs(detail.purchase_date) : null,
-        inbound_date: detail.inbound_date ? dayjs(detail.inbound_date) : null,
-        warranty_expiry: detail.warranty_expiry ? dayjs(detail.warranty_expiry) : null,
-        quantity: detail.quantity ?? 1,
-        custodian_name: detail.custodian_name,
-        product_model: detail.product_model,
-        storage_location: detail.storage_location,
-        status: detail.status,
-        is_active: detail.is_active,
-        maintenance_period: detail.maintenance_period,
-        needs_calibration: detail.needs_calibration,
-        calibration_period: detail.calibration_period,
-        description: detail.description,
-        attachments: mapAttachmentsToUploadList(detail.attachments),
-        ...fieldFormValues,
-      });
-      setModalVisible(true);
-    } catch (error) {
-      messageApi.error(t('app.kuaizhizao.toolLedger.getDetailFailed'));
+  const handleEdit = (record: Tool) => {
+    if (!record.uuid) {
+      messageApi.error(t('app.kuaizhizao.toolLedger.uuidNotFound'));
+      return;
     }
+    navigate(toolLedgerEditPath(record.uuid));
   };
 
   useEffect(() => {
+    if (isFormPage) return;
     const openEditUuid = (location.state as { openEditUuid?: string } | null)?.openEditUuid;
     if (!openEditUuid) return;
-    navigate(location.pathname, { replace: true, state: null });
-    void handleEdit({ uuid: openEditUuid } as Tool);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.state, location.pathname]);
+    navigate(toolLedgerEditPath(openEditUuid), { replace: true, state: null });
+  }, [isFormPage, location.state, navigate]);
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      setEditToolId(undefined);
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      resetToolFormFieldValues();
+      formRef.current?.resetFields();
+      setFormPageLoading(false);
+      return;
+    }
+    if (!isEditPage || !editRouteUuid) return;
+    const initKey = `edit-${editRouteUuid}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const detail = await toolApi.get(editRouteUuid);
+        const fieldFormValues =
+          detail.id != null ? await loadToolFormFieldValues(detail.id) : {};
+        setEditToolId(detail.id);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          code: detail.code,
+          name: detail.name,
+          type: detail.type,
+          spec: detail.spec,
+          manufacturer: detail.manufacturer,
+          supplier: detail.supplier,
+          purchase_date: detail.purchase_date ? dayjs(detail.purchase_date) : null,
+          inbound_date: detail.inbound_date ? dayjs(detail.inbound_date) : null,
+          warranty_expiry: detail.warranty_expiry ? dayjs(detail.warranty_expiry) : null,
+          quantity: detail.quantity ?? 1,
+          custodian_name: detail.custodian_name,
+          product_model: detail.product_model,
+          storage_location: detail.storage_location,
+          status: detail.status,
+          is_active: detail.is_active,
+          maintenance_period: detail.maintenance_period,
+          needs_calibration: detail.needs_calibration,
+          calibration_period: detail.calibration_period,
+          description: detail.description,
+          attachments: mapAttachmentsToUploadList(detail.attachments),
+          ...fieldFormValues,
+        });
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.toolLedger.getDetailFailed')));
+        leaveToolLedgerFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteUuid,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveToolLedgerFormPage,
+    loadToolFormFieldValues,
+    location.key,
+    messageApi,
+    resetToolFormFieldValues,
+    t,
+  ]);
 
   const handleDetail = (record: Tool) => {
     if (!record.uuid) {
@@ -294,6 +356,7 @@ const ToolLedgerPage: React.FC = () => {
   };
 
   const handleSubmit = async (values: any) => {
+    setFormSubmitting(true);
     try {
       const { customData, standardValues } = extractToolFormValues(values);
       const data = {
@@ -303,11 +366,10 @@ const ToolLedgerPage: React.FC = () => {
         warranty_expiry: toApiDateString(standardValues.warranty_expiry) ?? null,
         attachments: normalizeDocumentAttachments(standardValues.attachments),
       };
-      const editedUuid = isEdit ? currentTool?.uuid : undefined;
-      if (isEdit && editedUuid) {
-        await toolApi.update(editedUuid, data);
+      if (isEditPage && editRouteUuid) {
+        await toolApi.update(editRouteUuid, data);
         messageApi.success(t('app.kuaizhizao.toolLedger.updateSuccess'));
-        const updated = await toolApi.get(editedUuid);
+        const updated = await toolApi.get(editRouteUuid);
         if (updated?.id != null) {
           await saveToolCustomFieldValues(updated.id, customData);
         }
@@ -318,14 +380,14 @@ const ToolLedgerPage: React.FC = () => {
         }
         messageApi.success(t('app.kuaizhizao.toolLedger.createSuccess'));
       }
-      setModalVisible(false);
-      setCurrentTool(null);
       formRef.current?.resetFields();
       resetToolFormFieldValues();
       actionRef.current?.reload();
-    } catch (error: any) {
-      messageApi.error(error.message || t('common.operationFailed'));
-      throw error;
+      leaveToolLedgerFormPage();
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
+    } finally {
+      setFormSubmitting(false);
     }
   };
 
@@ -537,8 +599,190 @@ const ToolLedgerPage: React.FC = () => {
         }),
     },
   ], SALES_DOC_LIST_FIELD_RANK),
-  [t, activeStatusValueEnum, toolStatusValueEnum, perms, handleDetail, toolCustomFieldColumns],
+  [t, activeStatusValueEnum, toolStatusValueEnum, perms, handleDetail, handleEdit, toolCustomFieldColumns],
   );
+
+  const toolLedgerFormPageTitle = isCreatePage
+    ? t('app.kuaizhizao.toolLedger.create')
+    : t('app.kuaizhizao.toolLedger.edit');
+
+  const toolLedgerFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveToolLedgerFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {toolLedgerFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveToolLedgerFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderToolLedgerFormFields = () => (
+    <Row gutter={16}>
+      <Col span={12}>
+        <CodeField
+          pageCode="kuaizhizao-equipment-management-tool"
+          name="code"
+          label={t('app.kuaizhizao.toolLedger.fieldCode')}
+          required={false}
+          autoGenerateOnCreate={isCreatePage}
+          showGenerateButton={false}
+          documentId={isEditPage ? editToolId : undefined}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormText
+          name="name"
+          label={t('app.kuaizhizao.toolLedger.fieldName')}
+          placeholder={t('app.kuaizhizao.toolLedger.phName')}
+          rules={[{ required: true, message: t('app.kuaizhizao.toolLedger.ruleNameRequired') }]}
+        />
+      </Col>
+      <Col span={12}>
+        <DictionarySelect
+          dictionaryCode="TOOL_TYPE"
+          name="type"
+          label={t('app.kuaizhizao.toolLedger.fieldType')}
+          placeholder={t('common.selectField', { field: t('app.kuaizhizao.toolLedger.fieldType') })}
+          formRef={formRef}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="spec" label={t('app.kuaizhizao.toolLedger.fieldSpec')} placeholder={t('app.kuaizhizao.toolLedger.phSpec')} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="manufacturer" label={t('app.kuaizhizao.toolLedger.fieldManufacturer')} placeholder={t('app.kuaizhizao.toolLedger.phManufacturer')} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="supplier" label={t('app.kuaizhizao.toolLedger.fieldSupplier')} placeholder={t('app.kuaizhizao.toolLedger.phSupplier')} />
+      </Col>
+      <Col span={12}>
+        <ProFormText
+          name="product_model"
+          label={t('app.kuaizhizao.toolLedger.fieldProductModel')}
+          placeholder={t('app.kuaizhizao.toolLedger.phProductModel')}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDigit
+          name="quantity"
+          label={t('app.kuaizhizao.toolLedger.fieldQuantity')}
+          min={1}
+          fieldProps={{ precision: 0 }}
+          initialValue={1}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormText
+          name="custodian_name"
+          label={t('app.kuaizhizao.toolLedger.fieldCustodian')}
+          placeholder={t('app.kuaizhizao.toolLedger.phCustodian')}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDatePicker
+          name="inbound_date"
+          label={t('app.kuaizhizao.toolLedger.fieldInboundDate')}
+          formItemProps={formDateFormItemProps}
+          fieldProps={{ style: { width: '100%' } }}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDatePicker
+          name="purchase_date"
+          label={t('app.kuaizhizao.toolLedger.fieldPurchaseDate')}
+          formItemProps={formDateFormItemProps}
+          fieldProps={{ style: { width: '100%' } }}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDatePicker
+          name="warranty_expiry"
+          label={t('app.kuaizhizao.toolLedger.fieldWarrantyExpiry')}
+          formItemProps={formDateFormItemProps}
+          fieldProps={buildFutureDateShortcutFieldProps({
+            getForm: () => formRef.current,
+            fieldName: 'warranty_expiry',
+            baseFieldName: 'purchase_date',
+            t,
+            fieldProps: { style: { width: '100%' } },
+          })}
+        />
+      </Col>
+      <Col span={12}>
+        <DictionarySelect
+          dictionaryCode="TOOL_STATUS"
+          name="status"
+          label={t('app.kuaizhizao.toolLedger.fieldStatus')}
+          placeholder={t('app.kuaizhizao.toolLedger.phStatus')}
+          formRef={formRef}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDigit name="maintenance_period" label={t('app.kuaizhizao.toolLedger.fieldMaintenancePeriod')} placeholder={t('app.kuaizhizao.toolLedger.phMaintenancePeriod')} />
+      </Col>
+      <Col span={12}>
+        <ProFormDigit name="calibration_period" label={t('app.kuaizhizao.toolLedger.fieldCalibrationPeriod')} placeholder={t('app.kuaizhizao.toolLedger.phCalibrationPeriod')} />
+      </Col>
+      <Col span={24}>
+        <DocumentAttachmentsField category="tool_ledger_attachments" />
+      </Col>
+      <CustomFieldsFormSection
+        customFields={toolFormCustomFields}
+        customFieldValues={toolFormCustomFieldValues}
+        gridColumns={2}
+        embedInParentRow
+      />
+      <Col span={24}>
+        <ProFormTextArea name="description" label={t('common.remark')} placeholder={t('app.kuaizhizao.toolLedger.phDescription')} fieldProps={{ rows: 2 }} />
+      </Col>
+      <Col span={24}>
+        <ProFormSwitch name="is_active" label={t('app.kuaizhizao.toolLedger.fieldIsActive')} />
+      </Col>
+    </Row>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={toolLedgerFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderToolLedgerFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
@@ -728,148 +972,6 @@ const ToolLedgerPage: React.FC = () => {
           }}
         />
       </ListPageTemplate>
-
-      <FormModalTemplate
-        title={isEdit ? t('app.kuaizhizao.toolLedger.edit') : t('app.kuaizhizao.toolLedger.create')}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setCurrentTool(null);
-          resetToolFormFieldValues();
-        }}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        formRef={formRef}
-        initialValues={formInitialValues}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <CodeField
-              pageCode="kuaizhizao-equipment-management-tool"
-              name="code"
-              label={t('app.kuaizhizao.toolLedger.fieldCode')}
-              required={false}
-              autoGenerateOnCreate={!isEdit}
-              showGenerateButton={false}
-              documentId={isEdit ? currentTool?.id : undefined}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormText
-              name="name"
-              label={t('app.kuaizhizao.toolLedger.fieldName')}
-              placeholder={t('app.kuaizhizao.toolLedger.phName')}
-              rules={[{ required: true, message: t('app.kuaizhizao.toolLedger.ruleNameRequired') }]}
-            />
-          </Col>
-          <Col span={12}>
-            <DictionarySelect
-              dictionaryCode="TOOL_TYPE"
-              name="type"
-              label={t('app.kuaizhizao.toolLedger.fieldType')}
-              placeholder={t('common.selectField', { field: t('app.kuaizhizao.toolLedger.fieldType') })}
-              formRef={formRef}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="spec" label={t('app.kuaizhizao.toolLedger.fieldSpec')} placeholder={t('app.kuaizhizao.toolLedger.phSpec')} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="manufacturer" label={t('app.kuaizhizao.toolLedger.fieldManufacturer')} placeholder={t('app.kuaizhizao.toolLedger.phManufacturer')} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="supplier" label={t('app.kuaizhizao.toolLedger.fieldSupplier')} placeholder={t('app.kuaizhizao.toolLedger.phSupplier')} />
-          </Col>
-          <Col span={12}>
-            <ProFormText
-              name="product_model"
-              label={t('app.kuaizhizao.toolLedger.fieldProductModel')}
-              placeholder={t('app.kuaizhizao.toolLedger.phProductModel')}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit
-              name="quantity"
-              label={t('app.kuaizhizao.toolLedger.fieldQuantity')}
-              min={1}
-              fieldProps={{ precision: 0 }}
-              initialValue={1}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormText
-              name="custodian_name"
-              label={t('app.kuaizhizao.toolLedger.fieldCustodian')}
-              placeholder={t('app.kuaizhizao.toolLedger.phCustodian')}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="inbound_date"
-              label={t('app.kuaizhizao.toolLedger.fieldInboundDate')}
-              formItemProps={formDateFormItemProps}
-              fieldProps={{ style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="purchase_date"
-              label={t('app.kuaizhizao.toolLedger.fieldPurchaseDate')}
-              formItemProps={formDateFormItemProps}
-              fieldProps={{ style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="warranty_expiry"
-              label={t('app.kuaizhizao.toolLedger.fieldWarrantyExpiry')}
-              formItemProps={formDateFormItemProps}
-              fieldProps={buildFutureDateShortcutFieldProps({
-                getForm: () => formRef.current,
-                fieldName: 'warranty_expiry',
-                baseFieldName: 'purchase_date',
-                t,
-                fieldProps: { style: { width: '100%' } },
-              })}
-            />
-          </Col>
-          <Col span={12}>
-            <DictionarySelect
-              dictionaryCode="TOOL_STATUS"
-              name="status"
-              label={t('app.kuaizhizao.toolLedger.fieldStatus')}
-              placeholder={t('app.kuaizhizao.toolLedger.phStatus')}
-              formRef={formRef}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit name="maintenance_period" label={t('app.kuaizhizao.toolLedger.fieldMaintenancePeriod')} placeholder={t('app.kuaizhizao.toolLedger.phMaintenancePeriod')} />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit name="calibration_period" label={t('app.kuaizhizao.toolLedger.fieldCalibrationPeriod')} placeholder={t('app.kuaizhizao.toolLedger.phCalibrationPeriod')} />
-          </Col>
-          <Col span={24}>
-            <DocumentAttachmentsField category="tool_ledger_attachments" />
-          </Col>
-          <CustomFieldsFormSection
-            customFields={toolFormCustomFields}
-            customFieldValues={toolFormCustomFieldValues}
-            gridColumns={2}
-            embedInParentRow
-          />
-          <Col span={24}>
-            <ProFormTextArea name="description" label={t('common.remark')} placeholder={t('app.kuaizhizao.toolLedger.phDescription')} fieldProps={{ rows: 2 }} />
-          </Col>
-          <Col span={24}>
-            <ProFormSwitch name="is_active" label={t('app.kuaizhizao.toolLedger.fieldIsActive')} />
-          </Col>
-        </Row>
-      </FormModalTemplate>
-
-
-
     </>
   );
 };

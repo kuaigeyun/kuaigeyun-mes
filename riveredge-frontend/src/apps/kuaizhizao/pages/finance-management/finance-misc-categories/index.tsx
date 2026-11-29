@@ -1,40 +1,181 @@
-import React, { useMemo, useRef, useState } from 'react';
-import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { ProFormSwitch, ProFormText } from '@ant-design/pro-components';
-import { App, Button, Popconfirm } from 'antd';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { ActionType, ProColumns, ProFormInstance } from '@ant-design/pro-components';
+import { ProForm, ProFormSwitch, ProFormText } from '@ant-design/pro-components';
+import { App, Button, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { FormModalTemplate, ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
 import { UniTable } from '../../../../../components/uni-table';
 import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import { UniBatchMenuButton } from '../../../../../components/uni-batch';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { MarkerTag } from '../../../../../constants/statusBadges';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import {
   financeMiscCategoryService,
   type MiscCategory,
   type MiscCategoryKind,
 } from '../../../services/finance/finance-misc-category';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
+import {
+  FINANCE_MISC_CATEGORY_LIST_PATH,
+  financeMiscCategoryCreatePath,
+  financeMiscCategoryEditPath,
+  parseMiscCategoryKind,
+} from './financeMiscCategoryPaths';
 
 const RESOURCE = 'kuaicaiwu:finance-misc-category';
 const NS = 'app.kuaicaiwu.miscCategory';
 
 const FinanceMiscCategoriesPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/finance-misc-categories\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/finance-misc-categories/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const kindFromRoute = parseMiscCategoryKind(new URLSearchParams(location.search).get('kind'));
+  const leaveMiscCategoryFormPage = useLeaveFormTab(FINANCE_MISC_CATEGORY_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const miscCategoryFormRef = useRef<ProFormInstance>();
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [editingForForm, setEditingForForm] = useState<MiscCategory | null>(null);
+  const [formKind, setFormKind] = useState<MiscCategoryKind | null>(null);
   const { message: messageApi } = App.useApp();
   const actionRef = useRef<ActionType>();
   const tableRowsRef = useRef<MiscCategory[]>([]);
   const perms = useResourcePermissions(RESOURCE);
   const [kind, setKind] = useState<MiscCategoryKind>('income');
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<MiscCategory | null>(null);
 
-  const openCreate = () => {
-    setEditing(null);
-    setModalOpen(true);
+  const openCreate = () => navigate(financeMiscCategoryCreatePath(kind));
+
+  const openEdit = (record: MiscCategory) => {
+    if (record?.id == null) return;
+    navigate(financeMiscCategoryEditPath(kind, record.id));
   };
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      setEditingForForm(null);
+      setFormKind(null);
+      return;
+    }
+    if (kindFromRoute == null) {
+      messageApi.warning(t(`${NS}.kindRequired`));
+      leaveMiscCategoryFormPage();
+      return;
+    }
+    setFormKind(kindFromRoute);
+    if (isCreatePage) {
+      const initKey = `create-${kindFromRoute}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setEditingForForm(null);
+      miscCategoryFormRef.current?.resetFields();
+      miscCategoryFormRef.current?.setFieldsValue({ is_active: true });
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${kindFromRoute}-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void financeMiscCategoryService
+      .list(kindFromRoute, { ensure_defaults: true })
+      .then((rows) => {
+        const list = Array.isArray(rows) ? rows : [];
+        const detail = list.find((row) => Number(row.id) === editRouteId) ?? null;
+        if (!detail) {
+          messageApi.error(t('common.loadFailed'));
+          leaveMiscCategoryFormPage();
+          return;
+        }
+        setEditingForForm(detail);
+        miscCategoryFormRef.current?.setFieldsValue({
+          name: detail.name,
+          default_gl_account_code: detail.default_gl_account_code ?? undefined,
+          is_active: detail.is_active,
+        });
+      })
+      .catch((e) => {
+        messageApi.error(getApiErrorMessage(e, t('common.loadFailed')));
+        leaveMiscCategoryFormPage();
+      })
+      .finally(() => setFormPageLoading(false));
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    kindFromRoute,
+    leaveMiscCategoryFormPage,
+    messageApi,
+    t,
+  ]);
+
+  const handleFormFinish = async (values: Record<string, unknown>) => {
+    const activeKind = formKind ?? kindFromRoute;
+    if (!activeKind) return;
+    try {
+      setFormSubmitting(true);
+      if (isEditPage && editingForForm) {
+        await financeMiscCategoryService.update(activeKind, editingForForm.id, values);
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await financeMiscCategoryService.create(activeKind, values);
+        messageApi.success(t('common.createSuccess'));
+      }
+      leaveMiscCategoryFormPage();
+      actionRef.current?.reload();
+    } catch (e) {
+      messageApi.error(getApiErrorMessage(e, t('common.saveFailed')));
+    } finally {
+      setFormSubmitting(false);
+    }
+  };
+
+  useSubmitShortcut(() => void miscCategoryFormRef.current?.submit?.(), isFormPage);
+
+  const miscCategoryFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveMiscCategoryFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaizhizao.menu.finance-management.finance-misc-categories.new')
+            : t('app.kuaizhizao.menu.finance-management.finance-misc-categories.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveMiscCategoryFormPage}
+        onSaveDraft={() => void miscCategoryFormRef.current?.submit?.()}
+        onPrimarySubmit={() => void miscCategoryFormRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
 
   const handleBatchDelete = async (keys: React.Key[]) => {
     for (const key of keys) {
@@ -103,10 +244,7 @@ const FinanceMiscCategoriesPage: React.FC = () => {
                 type="link"
                 size="small"
                 {...rowActionKind('update')}
-                onClick={() => {
-                  setEditing(record);
-                  setModalOpen(true);
-                }}
+                onClick={() => openEdit(record)}
               />,
             );
           }
@@ -114,7 +252,7 @@ const FinanceMiscCategoriesPage: React.FC = () => {
         },
       },
     ],
-    [kind, messageApi, perms.canDelete, perms.canUpdate, t],
+    [perms.canUpdate, t],
   );
 
   const kindSegment = useMemo(
@@ -135,16 +273,38 @@ const FinanceMiscCategoriesPage: React.FC = () => {
     [kind, t],
   );
 
-  const modalInitialValues = useMemo(() => {
-    if (!editing) {
-      return { is_active: true };
-    }
-    return {
-      name: editing.name,
-      default_gl_account_code: editing.default_gl_account_code ?? undefined,
-      is_active: editing.is_active,
-    };
-  }, [editing]);
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={miscCategoryFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={miscCategoryFormRef}
+              layout="vertical"
+              submitter={false}
+              initialValues={{ is_active: true }}
+              onFinish={handleFormFinish}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {isCreatePage ? (
+                <ProFormText name="code" label={t(`${NS}.col.code`)} rules={[{ required: true }]} />
+              ) : null}
+              <ProFormText name="name" label={t(`${NS}.col.name`)} rules={[{ required: true }]} />
+              <ProFormText name="default_gl_account_code" label={t(`${NS}.col.glAccount`)} />
+              <ProFormSwitch name="is_active" label={t(`${NS}.col.active`)} />
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <ListPageTemplate>
@@ -202,40 +362,6 @@ const FinanceMiscCategoriesPage: React.FC = () => {
           return { data: list, success: true, total: list.length };
         }}
       />
-      <FormModalTemplate
-        open={modalOpen}
-        title={editing ? t(`${NS}.editTitle`) : t(`${NS}.createTitle`)}
-        onCancel={() => setModalOpen(false)}
-        initialValues={modalInitialValues}
-        modalProps={{
-          destroyOnHidden: true,
-        }}
-        onFinish={async (values) => {
-          try {
-            if (editing) {
-              await financeMiscCategoryService.update(kind, editing.id, values);
-              messageApi.success(t('common.updateSuccess'));
-            } else {
-              await financeMiscCategoryService.create(kind, values);
-              messageApi.success(t('common.createSuccess'));
-            }
-            setModalOpen(false);
-            actionRef.current?.reload();
-            return true;
-          } catch (e) {
-            messageApi.error(getApiErrorMessage(e, t('common.saveFailed')));
-            return false;
-          }
-        }}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-      >
-        {!editing && (
-          <ProFormText name="code" label={t(`${NS}.col.code`)} rules={[{ required: true }]} />
-        )}
-        <ProFormText name="name" label={t(`${NS}.col.name`)} rules={[{ required: true }]} />
-        <ProFormText name="default_gl_account_code" label={t(`${NS}.col.glAccount`)} />
-        <ProFormSwitch name="is_active" label={t(`${NS}.col.active`)} />
-      </FormModalTemplate>
     </ListPageTemplate>
   );
 };

@@ -5,6 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  ProForm,
   ProFormDigit,
   ProFormInstance,
   ProFormSwitch,
@@ -24,10 +25,13 @@ import {
 } from '../utils/performanceFormLayout';
 
 export interface ShiftFormModalProps {
+  embedded?: boolean;
   open: boolean;
+  formRef?: React.MutableRefObject<ProFormInstance | undefined>;
   onClose: () => void;
   editUuid: string | null;
   onSuccess: () => void;
+  onSubmittingChange?: (loading: boolean) => void;
 }
 
 function toClockDayjs(value?: string | null) {
@@ -37,19 +41,29 @@ function toClockDayjs(value?: string | null) {
 }
 
 export const ShiftFormModal: React.FC<ShiftFormModalProps> = ({
+  embedded = false,
   open,
+  formRef: formRefProp,
   onClose,
   editUuid,
   onSuccess,
+  onSubmittingChange,
 }) => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
-  const formRef = useRef<ProFormInstance>();
+  const innerFormRef = useRef<ProFormInstance>();
+  const formRef = formRefProp ?? innerFormRef;
+  const formActive = embedded || open;
   const [loading, setLoading] = useState(false);
   const isEdit = Boolean(editUuid);
 
+  const setLoadingState = (next: boolean) => {
+    setLoading(next);
+    onSubmittingChange?.(next);
+  };
+
   useEffect(() => {
-    if (!open) return;
+    if (!formActive) return;
     formRef.current?.resetFields();
     formRef.current?.setFieldsValue({
       isActive: true,
@@ -77,11 +91,11 @@ export const ShiftFormModal: React.FC<ShiftFormModalProps> = ({
       .catch((err: any) =>
         messageApi.error(err?.message || t('app.kuaizhizao.performance.shifts.messages.loadFailed')),
       );
-  }, [open, editUuid, messageApi, t]);
+  }, [editUuid, formActive, messageApi, t]);
 
   const handleSubmit = async (values: Record<string, unknown>) => {
     try {
-      setLoading(true);
+      setLoadingState(true);
       const breakStart = dayjs.isDayjs(values.breakStart)
         ? values.breakStart.format('HH:mm:ss')
         : values.breakStart || null;
@@ -119,28 +133,12 @@ export const ShiftFormModal: React.FC<ShiftFormModalProps> = ({
         err?.message || (isEdit ? t('common.updateFailed') : t('common.createFailed')),
       );
     } finally {
-      setLoading(false);
+      setLoadingState(false);
     }
   };
 
-  return (
-    <FormModalTemplate
-      title={
-        isEdit
-          ? t('app.kuaizhizao.performance.shifts.modal.editTitle')
-          : t('app.kuaizhizao.performance.shifts.modal.createTitle')
-      }
-      open={open}
-      onClose={onClose}
-      onFinish={handleSubmit}
-      isEdit={isEdit}
-      loading={loading}
-      width={MODAL_CONFIG.STANDARD_WIDTH}
-      className={PERFORMANCE_FORM_MODAL_CLASS}
-      formRef={formRef}
-      layout="vertical"
-      grid={false}
-    >
+  const formBody = (
+    <>
       <ProFormText
         name="code"
         label={t('app.kuaizhizao.performance.shifts.form.code')}
@@ -198,6 +196,50 @@ export const ShiftFormModal: React.FC<ShiftFormModalProps> = ({
         label={t('common.enabled')}
         formItemProps={modalFieldLayoutFromColSpan(12)}
       />
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <ProForm
+        formRef={formRef}
+        layout="vertical"
+        grid={false}
+        submitter={false}
+        loading={loading}
+        onFinish={handleSubmit}
+        className={PERFORMANCE_FORM_MODAL_CLASS}
+        onFinishFailed={({ errorFields }) => {
+          const first = errorFields?.[0];
+          const errText = first?.errors?.filter(Boolean)[0];
+          messageApi.error(errText || t('components.layoutTemplates.formModal.checkFormHint'));
+        }}
+        scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+      >
+        {formBody}
+      </ProForm>
+    );
+  }
+
+  return (
+    <FormModalTemplate
+      title={
+        isEdit
+          ? t('app.kuaizhizao.performance.shifts.modal.editTitle')
+          : t('app.kuaizhizao.performance.shifts.modal.createTitle')
+      }
+      open={open}
+      onClose={onClose}
+      onFinish={handleSubmit}
+      isEdit={isEdit}
+      loading={loading}
+      width={MODAL_CONFIG.STANDARD_WIDTH}
+      className={PERFORMANCE_FORM_MODAL_CLASS}
+      formRef={formRef as React.RefObject<ProFormInstance>}
+      layout="vertical"
+      grid={false}
+    >
+      {formBody}
     </FormModalTemplate>
   );
 };

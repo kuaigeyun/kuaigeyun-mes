@@ -4,8 +4,9 @@
  * 支持普通登记与扫码登记，确认后写入客供库存。
  */
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useNumericPrecisionPlaces } from '../../../../../hooks/useNumericPrecision';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import {
@@ -18,11 +19,29 @@ import {
   ProFormSelect,
   ProFormDatePicker,
   ProForm,
+  type ProFormInstance,
 } from '@ant-design/pro-components';
-import { App, Button, Space, Popconfirm, Row, Col, Typography, Segmented, Input, InputNumber, Form as AntForm, Table, Descriptions, Tag } from 'antd';
-import { EyeOutlined, CheckCircleOutlined, CloseCircleOutlined, ScanOutlined, RollbackOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { App, Button, Space, Popconfirm, Row, Col, Spin, Typography, Segmented, Input, InputNumber, Form as AntForm, Table, Descriptions, Tag } from 'antd';
+import { ArrowLeftOutlined, EyeOutlined, CheckCircleOutlined, CloseCircleOutlined, ScanOutlined, RollbackOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
-import { ListPageTemplate, FormModalTemplate, DetailDrawerTemplate,   useDetailDrawerDescriptionItems, detailDrawerBasicColumn, MODAL_CONFIG, DRAWER_CONFIG, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+  DetailDrawerTemplate,
+  useDetailDrawerDescriptionItems,
+  detailDrawerBasicColumn,
+  MODAL_CONFIG,
+  DRAWER_CONFIG,
+  WAREHOUSE_DETAIL_TABLE_STYLES,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  CUSTOMER_MATERIAL_REGISTRATION_LIST_PATH,
+  customerMaterialRegistrationCreatePath,
+} from './customerMaterialRegistrationPaths';
 import { customerMaterialRegistrationApi } from '../../../services/customer-material-registration';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
@@ -156,14 +175,21 @@ interface CustomerMaterialRegistration {
 
 const CustomerMaterialRegistrationPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isCreatePage = location.pathname.endsWith('/customer-material-registration/new');
+  const isFormPage = isCreatePage;
+  const leaveCustomerMaterialRegistrationFormPage = useLeaveFormTab(
+    CUSTOMER_MATERIAL_REGISTRATION_LIST_PATH,
+  );
+  const formPageInitRef = useRef<string | null>(null);
   const trackingFlags = useWarehouseTrackingFlags();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
   const { message: messageApi } = App.useApp();
   const actionRef = useRef<ActionType>(null);
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
-  const [createModalVisible, setCreateModalVisible] = useState(false);
   const [entryMode, setEntryMode] = useState<'scan' | 'document'>('document');
-  const formRef = useRef<any>(null);
+  const formRef = useRef<ProFormInstance | undefined>(undefined);
   const [detailDrawerVisible, setDetailDrawerVisible] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [currentRegistration, setCurrentRegistration] = useState<CustomerMaterialRegistration | null>(null);
@@ -193,7 +219,7 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
   } = useCustomFields({
     tableName: CUSTOMER_MATERIAL_REGISTRATION_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: createModalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -529,22 +555,43 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
     return payload;
   };
 
-  const handleCreate = async () => {
+  const resetCustomerMaterialRegistrationFormState = () => {
     resetCustomerMaterialFormFieldValues();
-    setCreateModalVisible(true);
+    formRef.current?.resetFields();
     setEntryMode('document');
     setScanMaterialUuid(undefined);
     setScanBatchManaged(false);
     setScanSerialManaged(false);
-    setTimeout(() => {
-      formRef.current?.resetFields();
-      formRef.current?.setFieldsValue({
-        registration_date: dayjs(),
-        barcode_type: '1d',
-        items: [{ ...defaultRegistrationItem }],
-      });
-    }, 0);
   };
+
+  const hydrateCustomerMaterialRegistrationCreateForm = () => {
+    resetCustomerMaterialFormFieldValues();
+    setEntryMode('document');
+    setScanMaterialUuid(undefined);
+    setScanBatchManaged(false);
+    setScanSerialManaged(false);
+    formRef.current?.resetFields();
+    formRef.current?.setFieldsValue({
+      registration_date: dayjs(),
+      barcode_type: '1d',
+      items: [{ ...defaultRegistrationItem }],
+    });
+  };
+
+  const handleCreate = () => {
+    navigate(customerMaterialRegistrationCreatePath());
+  };
+
+  useEffect(() => {
+    if (!isCreatePage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    const initKey = 'create';
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    hydrateCustomerMaterialRegistrationCreateForm();
+  }, [isCreatePage]);
   useNewShortcut(() => {
     void handleCreate();
   });
@@ -589,11 +636,10 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
       }
       await saveCustomerMaterialCustomFieldValues(created.id, customData);
       messageApi.success(t('app.kuaizhizao.customerMaterialRegistration.draftSaved'));
-      resetCustomerMaterialFormFieldValues();
-      setCreateModalVisible(false);
-      formRef.current?.resetFields();
+      resetCustomerMaterialRegistrationFormState();
       invalidateMenuBadgeCounts();
       actionRef.current?.reload();
+      if (isFormPage) leaveCustomerMaterialRegistrationFormPage();
     } catch (error: any) {
       if (
         error?.message !== 'no items' &&
@@ -637,11 +683,10 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
       if (result.warnings?.length) {
         messageApi.warning(result.warnings.join('；'));
       }
-      resetCustomerMaterialFormFieldValues();
-      setCreateModalVisible(false);
-      formRef.current?.resetFields();
+      resetCustomerMaterialRegistrationFormState();
       invalidateMenuBadgeCounts();
       actionRef.current?.reload();
+      if (isFormPage) leaveCustomerMaterialRegistrationFormPage();
     } catch (error: any) {
       if (error?.message !== 'no items' && error?.message !== 'no material' && error?.message !== 'no customer') {
         messageApi.error(error.message || t('app.kuaizhizao.customerMaterialRegistration.startProductionFailed'));
@@ -1135,130 +1180,69 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
     'customer_material_registration',
   );
 
-  return (
-    <ListPageTemplate>
-      <UniTable
-        headerTitle={t('app.kuaizhizao.customerMaterialRegistration.headerTitle')}
-        actionRef={actionRef}
-        rowKey="id"
-        columns={columns}
-        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.customer-material-registration-width-v4"
-        viewTypes={['table', 'help']}
-          helpViewConfig={buildListPageHelpViewConfig('kuaizhizao.customerMaterialRegistration')}
-        showAdvancedSearch
-        pinnedTabsField={WAREHOUSE_DOC_PINNED_STATUS_FIELD}
-        skipFuzzyPinyinClientFilter
-        showCreateButton
-        createButtonText={createButtonLabel}
-        onCreate={handleCreate}
-        onTableDataChange={(rows) => {
-          const next = new Map<string, CustomerMaterialRegistration>();
-          for (const row of rows) {
-            if (row.id != null) next.set(String(row.id), row);
-          }
-          listRowsRef.current = next;
-        }}
-        enableRowSelection={resourcePerms.canDelete}
-        showDeleteButton={resourcePerms.canDelete}
-        deleteButtonText={t('common.delete')}
-        rowSelectionGetCheckboxProps={(record) => ({
-          disabled: !isCustomerMaterialDeletable(record),
-        })}
-        onDelete={handleBatchDelete}
-        deleteConfirmTitle={(count) =>
-          t('app.kuaizhizao.warehouseCommon.batchDeleteConfirm', {
-            count,
-            noun: t('app.kuaizhizao.customerMaterialRegistration.headerTitle'),
-          })
-        }
-        showExportButton
-        onExport={async (type, keys, pageData) => {
-          try {
-            const loadAll = async () => {
-              const listParams = resolveCustomerMaterialRegistrationListParams({}, undefined);
-              const rows = await fetchAllListItems((p) =>
-                customerMaterialRegistrationApi.list({ ...listParams, ...p }),
-              );
-              return enrichCustomerMaterialRecordsWithCustomFields(rows);
-            };
-            const headers = await resolveWarehouseListExportHeaders(
-              type,
-              keys,
-              pageData as CustomerMaterialRegistration[] | undefined,
-              listRowsRef.current,
-              loadAll,
-            );
-            if (headers.length === 0) {
-              messageApi.warning(t('common.exportNoData'));
-              return;
-            }
-            const enriched = await enrichStandaloneDocsWithDetail(headers, (id) =>
-              customerMaterialRegistrationApi.get(String(id)),
-            );
-            let flatRows = flattenStandaloneWarehouseDocsForExport(enriched, {
-              docCodeField: 'registration_code',
-              docTypeLabel: t('app.kuaizhizao.warehouseInbound.receiptType.customer_material'),
-              partnerField: 'customer_name',
-              dateFields: ['registration_date', 'processed_at'],
-              operatorFields: ['registered_by_name', 'processed_by_name'],
-            });
-            if (type === 'selected' && keys?.length) {
-              flatRows = filterWarehouseFlatRowsByExportKeys(flatRows, keys);
-            }
-            await exportWarehouseDocLinesXlsx(
-              flatRows,
-              `customer-material-lines-${todaySiteDateString()}.xlsx`,
-              {
-                t,
-                sheetName: t('app.kuaizhizao.customerMaterialRegistration.headerTitle'),
-                includeDocTypeColumn: false,
-                direction: 'standalone',
-              },
-            );
-            messageApi.success(t('common.exportSuccess', { count: flatRows.length }));
-          } catch (error: unknown) {
-            messageApi.error((error as { message?: string })?.message || t('common.exportFailed'));
-          }
-        }}
-        request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
-          const pageSize = params.pageSize || 20;
-          const skip = ((params.current ?? 1) - 1) * pageSize;
-          const listParams = resolveCustomerMaterialRegistrationListParams(searchFormValues, sort);
-          const result = await customerMaterialRegistrationApi.list({
-            skip,
-            limit: pageSize,
-            ...listParams,
-          });
-          const { data: raw, total } = normalizeWarehouseListResponse(result);
-          const data = meta?.purpose === 'prefetch'
-            ? raw
-            : await enrichCustomerMaterialRecordsWithCustomFields(raw);
-          return { data, success: true, total };
-        }}
-      />
 
-      <FormModalTemplate
-        title={t('app.kuaizhizao.customerMaterialRegistration.modalTitle')}
-        open={createModalVisible}
-        onClose={() => {
-          setCreateModalVisible(false);
-          resetCustomerMaterialFormFieldValues();
-          formRef.current?.resetFields();
+  const customerMaterialRegistrationFormPageHeader = (
+    <>
+      <Space align="center">
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={() => {
+            resetCustomerMaterialRegistrationFormState();
+            leaveCustomerMaterialRegistrationFormPage();
+          }}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {t('app.kuaizhizao.menu.warehouse-management.customer-material-registration.new')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={() => {
+          resetCustomerMaterialRegistrationFormState();
+          leaveCustomerMaterialRegistrationFormPage();
         }}
-        onFinish={handleCreateSubmit}
-        formRef={formRef}
-        width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
-        grid={false}
-        loading={submitLoading || startProductionLoading}
-        submitText={t('app.kuaizhizao.customerMaterialRegistration.submitDraft')}
-        extraFooter={
-          canStartProduction ? (
-            <Button type="default" loading={startProductionLoading} onClick={() => void handleStartProduction()}>
-              {t('app.kuaizhizao.customerMaterialRegistration.startProduction')}
-            </Button>
-          ) : null
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void (canStartProduction ? handleStartProduction() : formRef.current?.submit?.())}
+        isCreatePage
+        showSaveDraft={canStartProduction}
+        saveDraftLabel={t('app.kuaizhizao.customerMaterialRegistration.submitDraft')}
+        saveDraftLoading={submitLoading}
+        primaryLoading={canStartProduction ? startProductionLoading : submitLoading}
+        primaryCreateLabel={
+          canStartProduction
+            ? t('app.kuaizhizao.customerMaterialRegistration.startProduction')
+            : t('app.kuaizhizao.customerMaterialRegistration.submitDraft')
         }
-      >
+      />
+    </>
+  );
+
+  useSubmitShortcut(() => void formRef.current?.submit?.(), isFormPage);
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout header={customerMaterialRegistrationFormPageHeader}>
+          <Spin spinning={submitLoading || startProductionLoading}>
+            <div className="form-modal-content-inner" style={{ maxWidth: MODAL_CONFIG.EXTRA_LARGE_WIDTH }}>
+              <ProForm
+                formRef={formRef}
+                layout="vertical"
+                grid={false}
+                submitter={false}
+                onFinish={async (values) => {
+                  await handleCreateSubmit(values);
+                }}
+                onFinishFailed={({ errorFields }) => {
+                  const first = errorFields?.[0];
+                  const errText = first?.errors?.filter(Boolean)[0];
+                  messageApi.error(
+                    errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                  );
+                }}
+                scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+              >
         <Segmented
           options={[
             { label: t('app.kuaizhizao.customerMaterialRegistration.entryDocument'), value: 'document' },
@@ -1419,7 +1403,123 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
         />
         <DocumentAttachmentsField category="customer_material_registration_attachments" />
         <ProFormTextArea name="remarks" label={t('common.remark')} fieldProps={{ rows: 2 }} />
-      </FormModalTemplate>
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+        <UniMaterialBatchPicker
+          open={materialPickerOpen}
+          onCancel={() => setMaterialPickerOpen(false)}
+          onConfirm={appendItemsFromMaterials}
+          hostResource="kuaizhizao:warehouse-management-customer-material-registration"
+        />
+      </>
+    );
+  }
+
+  return (
+    <ListPageTemplate>
+      <UniTable
+        headerTitle={t('app.kuaizhizao.customerMaterialRegistration.headerTitle')}
+        actionRef={actionRef}
+        rowKey="id"
+        columns={columns}
+        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.customer-material-registration-width-v4"
+        viewTypes={['table', 'help']}
+          helpViewConfig={buildListPageHelpViewConfig('kuaizhizao.customerMaterialRegistration')}
+        showAdvancedSearch
+        pinnedTabsField={WAREHOUSE_DOC_PINNED_STATUS_FIELD}
+        skipFuzzyPinyinClientFilter
+        showCreateButton
+        createButtonText={createButtonLabel}
+        onCreate={handleCreate}
+        onTableDataChange={(rows) => {
+          const next = new Map<string, CustomerMaterialRegistration>();
+          for (const row of rows) {
+            if (row.id != null) next.set(String(row.id), row);
+          }
+          listRowsRef.current = next;
+        }}
+        enableRowSelection={resourcePerms.canDelete}
+        showDeleteButton={resourcePerms.canDelete}
+        deleteButtonText={t('common.delete')}
+        rowSelectionGetCheckboxProps={(record) => ({
+          disabled: !isCustomerMaterialDeletable(record),
+        })}
+        onDelete={handleBatchDelete}
+        deleteConfirmTitle={(count) =>
+          t('app.kuaizhizao.warehouseCommon.batchDeleteConfirm', {
+            count,
+            noun: t('app.kuaizhizao.customerMaterialRegistration.headerTitle'),
+          })
+        }
+        showExportButton
+        onExport={async (type, keys, pageData) => {
+          try {
+            const loadAll = async () => {
+              const listParams = resolveCustomerMaterialRegistrationListParams({}, undefined);
+              const rows = await fetchAllListItems((p) =>
+                customerMaterialRegistrationApi.list({ ...listParams, ...p }),
+              );
+              return enrichCustomerMaterialRecordsWithCustomFields(rows);
+            };
+            const headers = await resolveWarehouseListExportHeaders(
+              type,
+              keys,
+              pageData as CustomerMaterialRegistration[] | undefined,
+              listRowsRef.current,
+              loadAll,
+            );
+            if (headers.length === 0) {
+              messageApi.warning(t('common.exportNoData'));
+              return;
+            }
+            const enriched = await enrichStandaloneDocsWithDetail(headers, (id) =>
+              customerMaterialRegistrationApi.get(String(id)),
+            );
+            let flatRows = flattenStandaloneWarehouseDocsForExport(enriched, {
+              docCodeField: 'registration_code',
+              docTypeLabel: t('app.kuaizhizao.warehouseInbound.receiptType.customer_material'),
+              partnerField: 'customer_name',
+              dateFields: ['registration_date', 'processed_at'],
+              operatorFields: ['registered_by_name', 'processed_by_name'],
+            });
+            if (type === 'selected' && keys?.length) {
+              flatRows = filterWarehouseFlatRowsByExportKeys(flatRows, keys);
+            }
+            await exportWarehouseDocLinesXlsx(
+              flatRows,
+              `customer-material-lines-${todaySiteDateString()}.xlsx`,
+              {
+                t,
+                sheetName: t('app.kuaizhizao.customerMaterialRegistration.headerTitle'),
+                includeDocTypeColumn: false,
+                direction: 'standalone',
+              },
+            );
+            messageApi.success(t('common.exportSuccess', { count: flatRows.length }));
+          } catch (error: unknown) {
+            messageApi.error((error as { message?: string })?.message || t('common.exportFailed'));
+          }
+        }}
+        request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
+          const pageSize = params.pageSize || 20;
+          const skip = ((params.current ?? 1) - 1) * pageSize;
+          const listParams = resolveCustomerMaterialRegistrationListParams(searchFormValues, sort);
+          const result = await customerMaterialRegistrationApi.list({
+            skip,
+            limit: pageSize,
+            ...listParams,
+          });
+          const { data: raw, total } = normalizeWarehouseListResponse(result);
+          const data = meta?.purpose === 'prefetch'
+            ? raw
+            : await enrichCustomerMaterialRecordsWithCustomFields(raw);
+          return { data, success: true, total };
+        }}
+      />
+
+
 
       <UniMaterialBatchPicker
         open={materialPickerOpen}

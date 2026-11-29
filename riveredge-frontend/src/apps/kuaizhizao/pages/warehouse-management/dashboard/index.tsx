@@ -1,5 +1,5 @@
 import React, { useMemo, useCallback } from 'react';
-import { App, Table } from 'antd';
+import { App, Typography } from 'antd';
 import {
   InboxOutlined,
   AlertOutlined,
@@ -28,13 +28,16 @@ import {
   ModuleActionPanel,
   ModuleActionMasonry,
   ModuleTodoList,
+  ModuleQueueList,
   ModuleChartPanel,
   ModuleTrendLine,
   showMasonryCard,
   masonryWeightFromRows,
   resolveMasonryEmptyFallback,
 } from '../../../components/module-center';
-import type { ModuleKpiDef, ModuleShortcutDef } from '../../../components/module-center';
+import type { ModuleKpiDef, ModuleQueueRowMapper, ModuleShortcutDef } from '../../../components/module-center';
+
+const { Text } = Typography;
 import { inventoryAlertLevelLabel, inventoryAlertLevelTagColor } from '../../../utils/warehouseListCore';
 import { MarkerTag } from '../../../../../constants/statusBadges';
 
@@ -250,28 +253,20 @@ const WarehouseDashboard: React.FC = () => {
     return d.isValid() ? d.format('MM-DD HH:mm') : '—';
   }, []);
 
-  const queueColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.warehouseDashboard.colDocCode'),
-        dataIndex: 'doc_code',
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.warehouseDashboard.colMaterial'),
-        dataIndex: 'material_name',
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.warehouseDashboard.colTime'),
-        dataIndex: 'time',
-        width: 112,
-        render: (value: string) => (
-          <span style={{ whiteSpace: 'nowrap' }}>{formatTime(value)}</span>
-        ),
-      },
-    ],
-    [formatTime, t],
+  const warehouseQueueMapper = useMemo<
+    ModuleQueueRowMapper<{ doc_type?: string; doc_code?: string; material_name?: string; time?: string }>
+  >(
+    () => ({
+      id: (row, index) => `${row.doc_type ?? 'doc'}-${row.doc_code ?? index}`,
+      title: (row) => row.doc_code ?? '-',
+      subtitle: (row) => row.material_name || '-',
+      meta: (row) => (
+        <Text type="secondary" style={{ fontSize: 10 }}>
+          {formatTime(row.time)}
+        </Text>
+      ),
+    }),
+    [formatTime],
   );
 
   const stockStructureRows = useMemo(
@@ -304,43 +299,39 @@ const WarehouseDashboard: React.FC = () => {
     [s, t],
   );
 
-  const stockStructureColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.warehouseDashboard.colStockStatus'),
-        dataIndex: 'label',
-        render: (label: string, row: { tone: 'success' | 'warning' | 'error' | 'processing' }) => (
-          <MarkerTag color={row.tone}>{label}</MarkerTag>
-        ),
-      },
-      {
-        title: t('app.kuaizhizao.warehouseDashboard.colSkuCount'),
-        dataIndex: 'count',
-        width: 88,
-      },
-    ],
-    [t],
+  const stockStructureMapper = useMemo<
+    ModuleQueueRowMapper<{ key: string; label: string; count: number; tone: 'success' | 'warning' | 'error' | 'processing' }>
+  >(
+    () => ({
+      id: (row) => row.key,
+      title: (row) => row.label,
+      meta: (row) => (
+        <Text type="secondary" style={{ fontSize: 10 }}>
+          {t('app.kuaizhizao.warehouseDashboard.colSkuCount')} {row.count}
+        </Text>
+      ),
+      tag: (row) => ({ label: row.label, color: row.tone }),
+      onClick: () => navigate('/apps/kuaizhizao/warehouse-management/inventory'),
+    }),
+    [navigate, t],
   );
 
-  const alertColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.warehouseDashboard.colMaterial'),
-        dataIndex: 'material_name',
-        ellipsis: true,
+  const alertQueueMapper = useMemo<
+    ModuleQueueRowMapper<{ id?: unknown; uuid?: unknown; material_id?: number; warehouse_id?: number; material_name?: string; alert_level?: string }>
+  >(
+    () => ({
+      id: (row, index) =>
+        String(row.id ?? row.uuid ?? `${row.material_id}-${row.warehouse_id}-${index}`),
+      title: (row) => String(row.material_name ?? '-'),
+      tag: (row) => {
+        const level = String(row.alert_level ?? '');
+        return level
+          ? { label: inventoryAlertLevelLabel(level, t), color: inventoryAlertLevelTagColor(level) }
+          : null;
       },
-      {
-        title: t('app.kuaizhizao.warehouseDashboard.colAlertLevel'),
-        dataIndex: 'alert_level',
-        width: 72,
-        render: (level: string) => (
-          <MarkerTag color={inventoryAlertLevelTagColor(level)}>
-            {inventoryAlertLevelLabel(level, t)}
-          </MarkerTag>
-        ),
-      },
-    ],
-    [t],
+      onClick: () => navigate('/apps/kuaizhizao/warehouse-management/inventory-alert'),
+    }),
+    [navigate, t],
   );
 
   const alertList = (alertRows as Record<string, unknown>[]) ?? [];
@@ -368,7 +359,7 @@ const WarehouseDashboard: React.FC = () => {
         <ModuleActionMasonry>
           {showMasonryCard(todosLoading, todos.length > 0, masonryEmptyFallback) ? (
             <ModuleActionPanel layout="masonry" title={t('app.kuaizhizao.warehouseDashboard.todosTitle')} loading={todosLoading} masonryWeight={masonryWeightFromRows(todos.length)}>
-              <ModuleTodoList items={todos} emptyText={t('app.kuaizhizao.warehouseDashboard.noTodos')} />
+              <ModuleTodoList items={todos} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(alertsLoading, alertList.length > 0, masonryEmptyFallback) ? (
@@ -379,7 +370,12 @@ const WarehouseDashboard: React.FC = () => {
               masonryWeight={masonryWeightFromRows(Math.min(alertList.length, 6))}
               extra={<a onClick={() => navigate('/apps/kuaizhizao/warehouse-management/inventory-alert')}>{t('common.more')}</a>}
             >
-              <Table tableLayout="fixed" size="small" dataSource={alertList} pagination={false} rowKey={(r) => String(r.id ?? r.uuid ?? `${r.material_id}-${r.warehouse_id}`)} columns={alertColumns} />
+              <ModuleQueueList
+                rows={alertList}
+                max={6}
+                mapper={alertQueueMapper}
+                emptyText={t('common.noData')}
+              />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(false, pendingOutbound.length > 0, masonryEmptyFallback) ? (
@@ -389,7 +385,7 @@ const WarehouseDashboard: React.FC = () => {
               masonryWeight={masonryWeightFromRows(pendingOutbound.length)}
               extra={<a onClick={() => navigate('/apps/kuaizhizao/warehouse-management/outbound')}>{t('common.more')}</a>}
             >
-              <Table tableLayout="fixed" size="small" dataSource={pendingOutbound} pagination={false} rowKey={(r) => `${r.doc_type}-${r.doc_code}`} columns={queueColumns} />
+              <ModuleQueueList rows={pendingOutbound} mapper={warehouseQueueMapper} emptyText={t('common.noData')} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(false, pendingInbound.length > 0, masonryEmptyFallback) ? (
@@ -399,7 +395,7 @@ const WarehouseDashboard: React.FC = () => {
               masonryWeight={masonryWeightFromRows(pendingInbound.length)}
               extra={<a onClick={() => navigate('/apps/kuaizhizao/warehouse-management/inbound')}>{t('common.more')}</a>}
             >
-              <Table tableLayout="fixed" size="small" dataSource={pendingInbound} pagination={false} rowKey={(r) => `${r.doc_type}-${r.doc_code}`} columns={queueColumns} />
+              <ModuleQueueList rows={pendingInbound} mapper={warehouseQueueMapper} emptyText={t('common.noData')} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(trendLoading, hasTrendData, masonryEmptyFallback) ? (
@@ -414,7 +410,11 @@ const WarehouseDashboard: React.FC = () => {
               masonryWeight={masonryWeightFromRows(stockStructureRows.filter((row) => row.count > 0).length)}
               extra={<a onClick={() => navigate('/apps/kuaizhizao/warehouse-management/inventory')}>{t('common.more')}</a>}
             >
-              <Table tableLayout="fixed" size="small" dataSource={stockStructureRows.filter((row) => row.count > 0)} pagination={false} rowKey="key" columns={stockStructureColumns} />
+              <ModuleQueueList
+                rows={stockStructureRows.filter((row) => row.count > 0)}
+                mapper={stockStructureMapper}
+                emptyText={t('common.noData')}
+              />
             </ModuleActionPanel>
           ) : null}
         </ModuleActionMasonry>

@@ -4,7 +4,7 @@
 
 import React, { useRef, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ProFormInstance } from '@ant-design/pro-components';
+import { ProForm, ProFormInstance } from '@ant-design/pro-components';
 import { App } from 'antd';
 import { FormModalTemplate } from '../../../components/layout-templates';
 import { MODAL_CONFIG } from '../../../components/layout-templates/constants';
@@ -19,22 +19,35 @@ import { PERFORMANCE_FORM_MODAL_CLASS } from '../utils/performanceFormLayout';
 const CUSTOM_FIELD_TABLE = 'master_data_skills';
 
 export interface SkillFormModalProps {
+  embedded?: boolean;
   open: boolean;
+  formRef?: React.MutableRefObject<ProFormInstance | undefined>;
   onClose: () => void;
   editUuid: string | null;
   onSuccess: (skill: Skill) => void;
+  onSubmittingChange?: (loading: boolean) => void;
 }
 
 export const SkillFormModal: React.FC<SkillFormModalProps> = ({
+  embedded = false,
   open,
+  formRef: formRefProp,
   onClose,
   editUuid,
   onSuccess,
+  onSubmittingChange,
 }) => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
-  const formRef = useRef<ProFormInstance>();
+  const innerFormRef = useRef<ProFormInstance>();
+  const formRef = formRefProp ?? innerFormRef;
+  const formActive = embedded || open;
   const [formLoading, setFormLoading] = useState(false);
+
+  const setLoadingState = (next: boolean) => {
+    setFormLoading(next);
+    onSubmittingChange?.(next);
+  };
 
   const {
     customFields,
@@ -43,12 +56,16 @@ export const SkillFormModal: React.FC<SkillFormModalProps> = ({
     extractFormValues,
     saveCustomFieldValues,
     resetFieldValues,
-  } = useCustomFields({ tableName: CUSTOM_FIELD_TABLE, loadWhenOpen: true, open });
+  } = useCustomFields({
+    tableName: CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open: formActive,
+  });
 
   const isEdit = Boolean(editUuid);
 
   useEffect(() => {
-    if (!open) return;
+    if (!formActive) return;
     formRef.current?.resetFields();
     formRef.current?.setFieldsValue({ isActive: true });
     resetFieldValues();
@@ -66,14 +83,14 @@ export const SkillFormModal: React.FC<SkillFormModalProps> = ({
         const fieldFormValues = await loadFieldValues(detail.id);
         formRef.current?.setFieldsValue(fieldFormValues);
       })
-      .catch((err: any) => {
+      .catch((err: { message?: string }) => {
         messageApi.error(err?.message || t('app.master-data.skills.getDetailFailed'));
       });
-  }, [open, editUuid]);
+  }, [editUuid, formActive, messageApi, t]);
 
-  const handleSubmit = async (values: any) => {
+  const handleSubmit = async (values: Record<string, unknown>) => {
     try {
-      setFormLoading(true);
+      setLoadingState(true);
       const { customData, standardValues } = extractFormValues(values);
       if (isEdit && editUuid) {
         await skillApi.update(editUuid, standardValues as SkillUpdate);
@@ -93,10 +110,11 @@ export const SkillFormModal: React.FC<SkillFormModalProps> = ({
       onClose();
       formRef.current?.resetFields();
       resetFieldValues();
-    } catch (error: any) {
-      messageApi.error(error?.message || (isEdit ? t('common.updateFailed') : t('common.createFailed')));
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      messageApi.error(err?.message || (isEdit ? t('common.updateFailed') : t('common.createFailed')));
     } finally {
-      setFormLoading(false);
+      setLoadingState(false);
     }
   };
 
@@ -105,6 +123,47 @@ export const SkillFormModal: React.FC<SkillFormModalProps> = ({
     formRef.current?.resetFields();
     resetFieldValues();
   };
+
+  const formBody = (
+    <SchemaFormRenderer
+      schema={skillFormSchema}
+      codeField="code"
+      isEdit={isEdit}
+      modalHalfWidthLayout
+      slots={{
+        customFields: (
+          <CustomFieldsFormSection
+            customFields={customFields}
+            customFieldValues={customFieldValues}
+            gridColumns={2}
+          />
+        ),
+      }}
+    />
+  );
+
+  if (embedded) {
+    return (
+      <ProForm
+        formRef={formRef}
+        layout="vertical"
+        grid={false}
+        submitter={false}
+        loading={formLoading}
+        initialValues={{ isActive: true }}
+        onFinish={handleSubmit}
+        className={PERFORMANCE_FORM_MODAL_CLASS}
+        onFinishFailed={({ errorFields }) => {
+          const first = errorFields?.[0];
+          const errText = first?.errors?.filter(Boolean)[0];
+          messageApi.error(errText || t('components.layoutTemplates.formModal.checkFormHint'));
+        }}
+        scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+      >
+        {formBody}
+      </ProForm>
+    );
+  }
 
   return (
     <FormModalTemplate
@@ -121,17 +180,7 @@ export const SkillFormModal: React.FC<SkillFormModalProps> = ({
       layout="vertical"
       grid={false}
     >
-      <SchemaFormRenderer
-        schema={skillFormSchema}
-        codeField="code"
-        isEdit={isEdit}
-        modalHalfWidthLayout
-        slots={{
-          customFields: (
-            <CustomFieldsFormSection customFields={customFields} customFieldValues={customFieldValues} gridColumns={2} />
-          ),
-        }}
-      />
+      {formBody}
     </FormModalTemplate>
   );
 };

@@ -153,6 +153,7 @@ async def build_purchase_receipt_finance_detail_lines(
         line_excl = line_excl_by_id[item_id]
         line_gross = line_gross_by_id[item_id]
         occ = occupied.get(item_id, Decimal("0"))
+        occ_qty = _q_qty(occupied_qty.get(item_id, Decimal("0")))
         max_push = _q_money(line_gross - occ)
         if max_push <= 0:
             continue
@@ -180,7 +181,7 @@ async def build_purchase_receipt_finance_detail_lines(
             line_gross,
             max_push,
             line_qty,
-            invoiced_qty=occupied_qty.get(item_id),
+            invoiced_qty=occ_qty,
         )
 
         gross_f = float(line_gross)
@@ -203,6 +204,7 @@ async def build_purchase_receipt_finance_detail_lines(
                 "material_spec": getattr(item, "material_spec", None),
                 "unit": str(item.material_unit or ""),
                 "quantity": float(line_qty),
+                "invoiced_quantity": float(occ_qty),
                 **inv,
                 "gross_amount": gross_f,
                 "source_unit_price_incl": unit_incl,

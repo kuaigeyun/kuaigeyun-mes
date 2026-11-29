@@ -71,7 +71,14 @@ import {
   DOCUMENT_DETAIL_CONTROL_SIZE,
   DOCUMENT_DETAIL_DATE_PICKER_STYLE,
   DOCUMENT_DETAIL_TABLE_PROPS,
+  DocumentDetailTableStyles,
 } from '../../../components/document-detail-table/documentDetailTable';
+import { SALES_FORM_ROW_GUTTER, salesFormEqualColSpans } from '../../sales-management/shared/salesFormLayout';
+
+const PURCHASE_REQUISITION_FORM_FIFTH_SPANS = salesFormEqualColSpans(5);
+const purchaseRequisitionFifthCol = (slotIndex: number) => ({
+  span: PURCHASE_REQUISITION_FORM_FIFTH_SPANS[slotIndex],
+});
 import {
   buildDocumentDetailPartnerMaterialFormColumns,
   buildDocumentDetailSpecModelFormColumns,
@@ -716,6 +723,16 @@ const PurchaseRequisitionsPage: React.FC = () => {
     selectedRequisitionsForBatch,
     t,
   ]);
+
+  const purchaseRequisitionToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
+    if (viewTypeState === 'detailTable') return [];
+    return [
+      ...purchaseRequisitionToolbarAuditMenus.submit,
+      { key: 'purchase-requisition-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...purchaseRequisitionToolbarAuditMenus.audit,
+    ];
+  }, [purchaseRequisitionToolbarAuditMenus.audit, purchaseRequisitionToolbarAuditMenus.submit, viewTypeState]);
+
   const leavePurchaseRequisitionFormPage = useLeaveFormTab(PURCHASE_REQUISITION_LIST_PATH);
 
   const {
@@ -2997,8 +3014,8 @@ const PurchaseRequisitionsPage: React.FC = () => {
       >
         <div className="document-form-untitled-groups">
           <div className="document-form-untitled-group">
-            <Row gutter={16} wrap={false}>
-              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+              <Col {...purchaseRequisitionFifthCol(0)}>
                 <ProFormText
                   name="requisition_code"
                   label={t('app.kuaizhizao.purchaseRequisition.form.code')}
@@ -3018,7 +3035,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
                   rules={[{ required: true, message: t('app.kuaizhizao.purchaseRequisition.form.codeManual') }]}
                 />
               </Col>
-              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+              <Col {...purchaseRequisitionFifthCol(1)}>
                 <ProForm.Item
                   name="order_type"
                   label={t('app.kuaizhizao.purchaseRequisition.form.orderType')}
@@ -3031,7 +3048,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
                   />
                 </ProForm.Item>
               </Col>
-              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+              <Col {...purchaseRequisitionFifthCol(2)}>
                 <EquipmentPersonSelect
                   uuidFieldName="applicant_uuid"
                   idFieldName="applicant_id"
@@ -3042,13 +3059,13 @@ const PurchaseRequisitionsPage: React.FC = () => {
                   onUserChange={applyDepartmentFromApplicantUser}
                 />
               </Col>
-              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+              <Col {...purchaseRequisitionFifthCol(3)}>
                 <PurchaseDepartmentFormField
                   options={departmentOptions}
                   loading={departmentOptionsLoading}
                 />
               </Col>
-              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+              <Col {...purchaseRequisitionFifthCol(4)}>
                 <ProFormDatePicker
                   name="requisition_date"
                   label={t('app.kuaizhizao.purchaseRequisition.form.date')}
@@ -3069,8 +3086,8 @@ const PurchaseRequisitionsPage: React.FC = () => {
                 />
               </Col>
             </Row>
-            <Row gutter={16} wrap={false}>
-              <Col flex="1 1 0" style={{ minWidth: 0 }}>
+            <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+              <Col {...purchaseRequisitionFifthCol(0)}>
                 <ProFormDatePicker
                   name="required_date"
                   label={t('app.kuaizhizao.purchaseRequisition.form.requiredDate')}
@@ -3098,15 +3115,11 @@ const PurchaseRequisitionsPage: React.FC = () => {
                   })}
                 />
               </Col>
-              <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-              <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-              <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
-              <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
             </Row>
           </div>
           {showRequisitionNameField ? (
             <div className="document-form-untitled-group">
-              <Row gutter={16}>
+              <Row gutter={SALES_FORM_ROW_GUTTER}>
                 <Col span={12}>
                   <ProFormText
                     name="requisition_name"
@@ -3121,6 +3134,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
       </DetailDrawerSection>
 
       <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
+        <DocumentDetailTableStyles />
         <UniTableDetail
           name="items"
           title={t('app.kuaizhizao.purchaseRequisition.form.itemsTitle')}
@@ -3389,7 +3403,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
           initialValue={{ ...INITIAL_PR_FORM_ITEM_ROW }}
           tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
         />
-        <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('common.remark')} />
+        <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('common.remark')} fieldProps={{ rows: 3 }} />
       </DetailDrawerSection>
 
       <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionAttachments')} marginBottom={0}>
@@ -3694,6 +3708,19 @@ const PurchaseRequisitionsPage: React.FC = () => {
             })
           }
           toolBarActionsAfterDelete={[]}
+          toolBarActionsAfterBatch={
+            viewTypeState !== 'detailTable'
+              ? [
+                  <UniBatchMenuButton
+                    key="purchase-requisition-batch-actions"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={purchaseRequisitionToolbarBatchMenuItems}
+                    buttonText={t('components.uniBatch.batchActions')}
+                    appendAuditDetail={false}
+                  />,
+                ]
+              : []
+          }
           rightToolBarActionsBeforeExport={[
             <UniCapabilityBatchButton
               key="purchase-requisition-print"

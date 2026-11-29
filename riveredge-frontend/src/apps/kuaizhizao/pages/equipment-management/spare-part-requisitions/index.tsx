@@ -1,19 +1,32 @@
-import React, { useRef, useState, useMemo, useCallback } from 'react';
+import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
   ProColumns,
+  ProForm,
   ProFormSelect,
   ProFormTextArea,
   ProDescriptionsItemProps,
 } from '@ant-design/pro-components';
 import type { ColumnsType } from 'antd/es/table';
-import { App, Button, Modal, Row, Col, Input, Table, InputNumber, Select } from 'antd';
-import { StatusTag } from '../../../../../constants/statusBadges';
+import { App, Button, Col, Input, InputNumber, Modal, Row, Select, Space, Spin, Table, Typography } from 'antd';
+import { ArrowLeftOutlined, PlusOutlined } from '@ant-design/icons';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
-import { PlusOutlined } from '@ant-design/icons';
 import { UniTable } from '../../../../../components/uni-table';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  SPARE_PART_REQUISITION_LIST_PATH,
+  sparePartRequisitionCreatePath,
+  sparePartRequisitionEditPath,
+} from './sparePartRequisitionPaths';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
@@ -66,13 +79,25 @@ interface SparePartRequisition {
 
 const SparePartRequisitionsPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/spare-part-requisitions\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/spare-part-requisitions/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveRequisitionFormPage = useLeaveFormTab(SPARE_PART_REQUISITION_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
   const actionRef = useRef<ActionType>(null);
   const formRef = useRef<any>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
-  const [current, setCurrent] = useState<SparePartRequisition | null>(null);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [equipmentOptions, setEquipmentOptions] = useState<{ label: string; value: number }[]>([]);
   const [sparePartOptions, setSparePartOptions] = useState<{ label: string; value: number }[]>([]);
   const [lines, setLines] = useState<RequisitionLine[]>([{ quantity: 1, warehouse_location: '默认库位' }]);
@@ -90,7 +115,7 @@ const SparePartRequisitionsPage: React.FC = () => {
     [openDetail],
   );
 
-  const loadOptions = async () => {
+  const loadOptions = useCallback(async () => {
     const [eqRes, partRes] = await Promise.all([
       equipmentApi.list({ limit: 1000 }),
       sparePartApi.list({ limit: 1000, is_active: true }),
@@ -108,44 +133,91 @@ const SparePartRequisitionsPage: React.FC = () => {
         value: p.id,
       })),
     );
-  };
+  }, []);
 
-  const handleCreate = () => {
-    setIsEdit(false);
-    setCurrent(null);
-    setLines([{ quantity: 1, warehouse_location: '默认库位' }]);
-    setModalVisible(true);
-    void loadOptions();
-    formRef.current?.resetFields();
-  };
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(sparePartRequisitionCreatePath());
+  }, [navigate]);
 
-  const handleEdit = async (record: SparePartRequisition) => {
-    if (!record.id) return;
-    try {
-      const loaded = await sparePartRequisitionsApi.get(record.id);
-      setIsEdit(true);
-      setCurrent(loaded);
-      setLines(
-        (loaded.lines ?? []).length > 0
-          ? loaded.lines!.map((l) => ({
-              spare_part_id: l.spare_part_id,
-              quantity: l.quantity,
-              warehouse_location: l.warehouse_location,
-            }))
-          : [{ quantity: 1, warehouse_location: '默认库位' }],
-      );
-      setModalVisible(true);
-      void loadOptions();
-      formRef.current?.setFieldsValue({
-        equipment_id: loaded.equipment_id,
-        purpose: loaded.purpose,
-        remark: loaded.remark,
-      });
-    } catch (error: unknown) {
-      messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
+
+  const handleEdit = useCallback(
+    (record: SparePartRequisition) => {
+      if (!record.id) return;
+      navigate(sparePartRequisitionEditPath(record.id));
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
     }
-  };
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setLines([{ quantity: 1, warehouse_location: '默认库位' }]);
+      formRef.current?.resetFields();
+      void (async () => {
+        setFormPageLoading(true);
+        try {
+          await loadOptions();
+        } finally {
+          setFormPageLoading(false);
+        }
+      })();
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const loaded = await sparePartRequisitionsApi.get(editRouteId);
+        await loadOptions();
+        setLines(
+          (loaded.lines ?? []).length > 0
+            ? loaded.lines!.map((l) => ({
+                spare_part_id: l.spare_part_id,
+                quantity: l.quantity,
+                warehouse_location: l.warehouse_location,
+              }))
+            : [{ quantity: 1, warehouse_location: '默认库位' }],
+        );
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          equipment_id: loaded.equipment_id,
+          purpose: loaded.purpose,
+          remark: loaded.remark,
+        });
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+        leaveRequisitionFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveRequisitionFormPage,
+    loadOptions,
+    location.key,
+    messageApi,
+    t,
+  ]);
 
   const handleDelete = async (keys: React.Key[]) => {
     for (const id of keys) {
@@ -171,17 +243,24 @@ const SparePartRequisitionsPage: React.FC = () => {
         warehouse_location: l.warehouse_location || '默认库位',
       })),
     };
-    if (isEdit && current?.id) {
-      await sparePartRequisitionsApi.update(current.id, payload);
-      messageApi.success(t('common.updateSuccess'));
-    } else {
-      await sparePartRequisitionsApi.create(payload);
-      messageApi.success(t('common.createSuccess'));
-    }
-    setModalVisible(false);
-    actionRef.current?.reload();
-    if (detailVisible && detail?.id === current?.id && current?.id) {
-      void handleDetail({ id: current.id });
+    setFormSubmitting(true);
+    try {
+      if (isEditPage && editRouteId) {
+        await sparePartRequisitionsApi.update(editRouteId, payload);
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await sparePartRequisitionsApi.create(payload);
+        messageApi.success(t('common.createSuccess'));
+      }
+      actionRef.current?.reload();
+      if (detailVisible && detail?.id === editRouteId && editRouteId) {
+        void handleDetail({ id: editRouteId });
+      }
+      leaveRequisitionFormPage();
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
+    } finally {
+      setFormSubmitting(false);
     }
   };
 
@@ -364,8 +443,143 @@ const SparePartRequisitionsPage: React.FC = () => {
         ],
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, perms, messageApi, approvalStatusValueEnum, handleDetail],
+    [t, perms, messageApi, approvalStatusValueEnum, handleDetail, handleEdit],
   );
+
+  const requisitionFormPageTitle = isCreatePage ? t(`${P}.createModal`) : t(`${P}.editModal`);
+
+  const requisitionFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveRequisitionFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {requisitionFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveRequisitionFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderRequisitionLinesEditor = () => (
+    <>
+      <div style={{ marginBottom: 8, fontWeight: 500 }}>{t(`${P}.form.lines`)}</div>
+      <Table
+        size="small"
+        pagination={false}
+        dataSource={lines.map((l, i) => ({ ...l, key: i }))}
+        columns={[
+          {
+            title: t(`${P}.line.part`),
+            render: (_, __, index) => (
+              <Select
+                value={lines[index]?.spare_part_id}
+                options={sparePartOptions}
+                showSearch
+                optionFilterProp="label"
+                style={{ width: '100%' }}
+                onChange={(val: number) => {
+                  const next = [...lines];
+                  next[index] = { ...next[index], spare_part_id: val };
+                  setLines(next);
+                }}
+              />
+            ),
+          },
+          {
+            title: t('common.quantity'),
+            width: 100,
+            render: (_, __, index) => (
+              <InputNumber
+                min={1}
+                value={lines[index]?.quantity}
+                onChange={(val) => {
+                  const next = [...lines];
+                  next[index] = { ...next[index], quantity: Number(val) || 1 };
+                  setLines(next);
+                }}
+              />
+            ),
+          },
+          {
+            title: t(`${P}.line.location`),
+            render: (_, __, index) => (
+              <Input
+                value={lines[index]?.warehouse_location}
+                onChange={(e) => {
+                  const next = [...lines];
+                  next[index] = { ...next[index], warehouse_location: e.target.value };
+                  setLines(next);
+                }}
+              />
+            ),
+          },
+        ]}
+      />
+      <Button
+        type="dashed"
+        icon={<PlusOutlined />}
+        style={{ marginTop: 8 }}
+        onClick={() => setLines([...lines, { quantity: 1, warehouse_location: '默认库位' }])}
+      >
+        {t(`${P}.form.addLine`)}
+      </Button>
+    </>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={requisitionFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              <Row gutter={16}>
+                <Col span={12}>
+                  <ProFormSelect
+                    name="equipment_id"
+                    label={t(`${P}.form.equipment`)}
+                    options={equipmentOptions}
+                    showSearch
+                    allowClear
+                  />
+                </Col>
+                <Col span={24}>
+                  <ProFormTextArea name="purpose" label={t(`${P}.form.purpose`)} />
+                </Col>
+                <Col span={24}>{renderRequisitionLinesEditor()}</Col>
+              </Row>
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
@@ -374,7 +588,7 @@ const SparePartRequisitionsPage: React.FC = () => {
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.sparePartRequisitions)}
           headerTitle={t(`${P}.title`)}
-          columnPersistenceId="apps.kuaizhizao.pages.equipment-management.spare-part-requisitions-width-v2"
+          columnPersistenceId="apps.kuaizhizao.pages.equipment-management.spare-part-requisitions-width-v3"
           actionRef={actionRef}
           rowKey="id"
           columns={columns}
@@ -434,93 +648,10 @@ const SparePartRequisitionsPage: React.FC = () => {
           () => {
             if (!detail) return;
             closeDetail();
-            void handleEdit(detail);
+            handleEdit(detail);
           },
         )}
       />
-
-      <FormModalTemplate
-        title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
-        open={modalVisible}
-        onClose={() => setModalVisible(false)}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        formRef={formRef}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <ProFormSelect name="equipment_id" label={t(`${P}.form.equipment`)} options={equipmentOptions} showSearch allowClear />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea name="purpose" label={t(`${P}.form.purpose`)} />
-          </Col>
-          <Col span={24}>
-            <div style={{ marginBottom: 8, fontWeight: 500 }}>{t(`${P}.form.lines`)}</div>
-            <Table
-              size="small"
-              pagination={false}
-              dataSource={lines.map((l, i) => ({ ...l, key: i }))}
-              columns={[
-                {
-                  title: t(`${P}.line.part`),
-                  render: (_, __, index) => (
-                    <Select
-                      value={lines[index]?.spare_part_id}
-                      options={sparePartOptions}
-                      showSearch
-                      optionFilterProp="label"
-                      style={{ width: '100%' }}
-                      onChange={(val: number) => {
-                        const next = [...lines];
-                        next[index] = { ...next[index], spare_part_id: val };
-                        setLines(next);
-                      }}
-                    />
-                  ),
-                },
-                {
-                  title: t('common.quantity'),
-                  width: 100,
-                  render: (_, __, index) => (
-                    <InputNumber
-                      min={1}
-                      value={lines[index]?.quantity}
-                      onChange={(val) => {
-                        const next = [...lines];
-                        next[index] = { ...next[index], quantity: Number(val) || 1 };
-                        setLines(next);
-                      }}
-                    />
-                  ),
-                },
-                {
-                  title: t(`${P}.line.location`),
-                  render: (_, __, index) => (
-                    <Input
-                      value={lines[index]?.warehouse_location}
-                      onChange={(e) => {
-                        const next = [...lines];
-                        next[index] = { ...next[index], warehouse_location: e.target.value };
-                        setLines(next);
-                      }}
-                    />
-                  ),
-                },
-              ]}
-            />
-            <Button
-              type="dashed"
-              icon={<PlusOutlined />}
-              style={{ marginTop: 8 }}
-              onClick={() => setLines([...lines, { quantity: 1, warehouse_location: '默认库位' }])}
-            >
-              {t(`${P}.form.addLine`)}
-            </Button>
-          </Col>
-        </Row>
-      </FormModalTemplate>
 
       <Modal
         title={t(`${P}.rejectModal`)}

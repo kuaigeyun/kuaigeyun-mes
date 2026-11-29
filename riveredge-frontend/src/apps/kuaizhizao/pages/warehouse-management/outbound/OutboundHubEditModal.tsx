@@ -112,6 +112,10 @@ export type OutboundHubEditModalProps = {
   record: { id?: number; outbound_type?: OutboundIssueType | string } | null;
   onClose: () => void;
   onSuccess?: () => void;
+  /** UniTab 编辑页：只渲染表单体，保存由页头触发 */
+  embedded?: boolean;
+  onSubmittingChange?: (loading: boolean) => void;
+  bindPrimarySubmit?: (fn: (() => void) | null) => void;
 };
 
 export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
@@ -119,6 +123,9 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
   record,
   onClose,
   onSuccess,
+  embedded = false,
+  onSubmittingChange,
+  bindPrimarySubmit,
 }) => {
   const { t } = useTranslation();
   const trackingFlags = useWarehouseTrackingFlags();
@@ -126,7 +133,8 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
   const priceDecimals = useNumericPrecisionPlaces('price');
   const { message: messageApi } = App.useApp();
   const operatorHook = useOutboundOperatorSelect();
-  const pickDepartmentHook = useOutboundPickDepartmentSelect(open);
+  const modalActive = embedded ? Boolean(record?.id) : open;
+  const pickDepartmentHook = useOutboundPickDepartmentSelect(modalActive);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [detail, setDetail] = useState<OutboundEditDetail | null>(null);
@@ -191,7 +199,7 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
   onCloseRef.current = onClose;
 
   const loadKey =
-    open && record?.id && (isPicking || isDeliveryLike)
+    modalActive && record?.id && (isPicking || isDeliveryLike)
       ? `${outboundType}:${record.id}`
       : null;
 
@@ -450,11 +458,11 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
   );
 
   useEffect(() => {
-    if (!open) {
+    if (!embedded && !open) {
       resetState();
       setLoading(false);
     }
-  }, [open, resetState]);
+  }, [embedded, open, resetState]);
 
   useEffect(() => {
     if (!loadKey) return;
@@ -1209,6 +1217,19 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
     }
   };
 
+  const handleSubmitRef = useRef(handleSubmit);
+  handleSubmitRef.current = handleSubmit;
+
+  useEffect(() => {
+    onSubmittingChange?.(saving);
+  }, [onSubmittingChange, saving]);
+
+  useEffect(() => {
+    if (!embedded || !bindPrimarySubmit) return;
+    bindPrimarySubmit(() => void handleSubmitRef.current());
+    return () => bindPrimarySubmit(null);
+  }, [bindPrimarySubmit, embedded]);
+
   const modalTitle = useMemo(() => {
     const code = detail
       ? outboundDocumentCode(detail)
@@ -1606,17 +1627,8 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
     return null;
   }
 
-  return (
-    <FormModalTemplate
-      title={modalTitle}
-      open={open}
-      onClose={handleClose}
-      onFinish={handleSubmit}
-      isEdit
-      loading={saving}
-      width={MODAL_CONFIG.LARGE_WIDTH}
-      grid={false}
-    >
+  const formBody = (
+    <>
       {isPicking ? (
         <Row gutter={16}>
           <Col span={8}>
@@ -1715,6 +1727,26 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
           />
         </Col>
       </Row>
+    </>
+  );
+
+  if (embedded) {
+    if (!modalActive) return null;
+    return formBody;
+  }
+
+  return (
+    <FormModalTemplate
+      title={modalTitle}
+      open={open}
+      onClose={handleClose}
+      onFinish={handleSubmit}
+      isEdit
+      loading={saving}
+      width={MODAL_CONFIG.LARGE_WIDTH}
+      grid={false}
+    >
+      {formBody}
     </FormModalTemplate>
   );
 };

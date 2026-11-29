@@ -117,7 +117,16 @@ def test_scale_line_push_caps_to_header_for_statement_invoice():
 def test_apply_invoice_budget_expands_preview_when_statement_cap_exceeds_items():
     preview = {
         "items": [{"max_push_quantity": 2500}],
-        "detail_lines": [{"max_push_amount": 1500}, {"max_push_amount": 1000}],
+        "detail_lines": [
+            {
+                "max_push_amount": 1500,
+                "max_push_quantity": 4,
+                "quantity": 10,
+                "invoiced_quantity": 6,
+                "gross_amount": 1500,
+            },
+            {"max_push_amount": 1000, "max_push_quantity": 10, "quantity": 10, "invoiced_quantity": 0},
+        ],
         "max_push_total": 2500.0,
     }
     budget = PartnerStatementInvoiceBudget(
@@ -131,12 +140,23 @@ def test_apply_invoice_budget_expands_preview_when_statement_cap_exceeds_items()
     assert preview["items"][0]["max_push_quantity"] == 2580.0
     assert preview["detail_lines"][0]["max_push_amount"] == 1548.0
     assert preview["detail_lines"][1]["max_push_amount"] == 1032.0
+    assert preview["detail_lines"][0]["max_push_quantity"] == 4.0
+    assert preview["detail_lines"][1]["max_push_quantity"] == 10.0
 
 
 def test_apply_invoice_budget_scales_preview():
     preview = {
         "items": [{"max_push_quantity": 1500}, {"max_push_quantity": 1080}],
-        "detail_lines": [{"max_push_amount": 1500}],
+        "detail_lines": [
+            {
+                "max_push_amount": 1500,
+                "max_push_quantity": 4,
+                "quantity": 10,
+                "invoiced_quantity": 6,
+                "gross_amount": 1500,
+                "occupied_amount": 900,
+            }
+        ],
         "max_push_total": 2580.0,
     }
     budget = PartnerStatementInvoiceBudget(
@@ -149,19 +169,41 @@ def test_apply_invoice_budget_scales_preview():
     assert preview["max_push_total"] == 2500.0
     assert preview["partner_statement_invoice_budget"] == 2500.0
     assert resolve_pull_preview_invoice_cap(preview) == Decimal("2500")
+    scaled_amt = preview["detail_lines"][0]["max_push_amount"]
+    assert scaled_amt < 1500.0
+    assert preview["detail_lines"][0]["max_push_quantity"] == 4.0
+
+
+@pytest.mark.asyncio
+async def test_sum_statement_source_invoiced_prefers_occupancy(monkeypatch):
+    from apps.kuaizhizao.finance.services import partner_statement_invoice_pull as mod
+
+    async def fake_occ(_tenant_id, _ids):
+        return {1: Decimal("600")}
+
+    async def fake_pushed(_tenant_id, _source_type, source_ids):
+        return {int(i): Decimal("900") for i in source_ids}
+
+    monkeypatch.setattr(
+        "apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines.batch_purchase_receipt_invoice_occupied_incl_totals",
+        fake_occ,
+    )
+    monkeypatch.setattr(mod, "sum_pushed_by_source_type", fake_pushed)
+    total = await mod.sum_statement_source_invoiced_amount(1, "purchase_receipt", [1])
+    assert total == Decimal("600")
 
 
 @pytest.mark.asyncio
 async def test_invoice_pull_metrics_single_caliber(monkeypatch):
     from apps.kuaizhizao.finance.services import partner_statement_invoice_pull as mod
 
-    async def fake_sum_pushed(_tenant_id, _source_type, source_ids):
-        return {int(source_ids[0]): Decimal("0")}
+    async def fake_invoiced(_tenant_id, _source_type, _source_ids):
+        return Decimal("0")
 
     async def fake_source_pushable(_tenant_id, _source_type, _source_ids):
         return Decimal("2500")
 
-    monkeypatch.setattr(mod, "sum_pushed_by_source_type", fake_sum_pushed)
+    monkeypatch.setattr(mod, "sum_statement_source_invoiced_amount", fake_invoiced)
     monkeypatch.setattr(mod, "sum_source_invoice_pushable_remaining", fake_source_pushable)
 
     budget = await mod.resolve_partner_statement_invoice_budget(

@@ -1,26 +1,42 @@
-import React, { useRef, useState, useMemo } from 'react';
+import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormDatePicker,
   ProFormSelect,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Button, Modal, Row, Col, Input } from 'antd';
+import { App, Button, Col, Input, Modal, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { EQUIPMENT_DATE_FIELD_PROPS } from '../../../utils/equipmentFormFieldProps';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
 import { UniTable } from '../../../../../components/uni-table';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  MOLD_SCRAP_APPLICATION_LIST_PATH,
+  moldScrapApplicationCreatePath,
+  moldScrapApplicationEditPath,
+} from './moldScrapApplicationPaths';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { moldApi } from '../../../services/equipment';
 import { scrapApplicationsApi } from '../../../services/moldOps';
-import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
+import { formDateRangeFormItemProps, toApiDateString } from '../../../../../utils/formDate';
+import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import {
@@ -55,15 +71,27 @@ interface MoldScrapApplication {
 
 
 const MoldScrapApplicationsPage: React.FC = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/mold-scrap-applications\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/mold-scrap-applications/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveMoldScrapFormPage = useLeaveFormTab(MOLD_SCRAP_APPLICATION_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
   const canAudit = perms.canAction?.('audit') ?? perms.canAction?.('approve') ?? false;
   const actionRef = useRef<ActionType>(null);
   const formRef = useRef<any>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
-  const [current, setCurrent] = useState<MoldScrapApplication | null>(null);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [moldOptions, setMoldOptions] = useState<{ label: string; value: number }[]>([]);
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
   const [rejectTarget, setRejectTarget] = useState<MoldScrapApplication | null>(null);
@@ -71,12 +99,15 @@ const MoldScrapApplicationsPage: React.FC = () => {
   const { open: detailVisible, loading: detailLoading, detail, openDetail, closeDetail } =
     useEquipmentDetailDrawer<MoldScrapApplication>();
 
-  const handleDetail = (record: MoldScrapApplication) => {
-    if (!record.id) return;
-    void openDetail(() => scrapApplicationsApi.get(record.id!), t(`${P}.listFailed`));
-  };
+  const handleDetail = useCallback(
+    (record: MoldScrapApplication) => {
+      if (!record.id) return;
+      void openDetail(() => scrapApplicationsApi.get(record.id!), t(`${P}.listFailed`));
+    },
+    [openDetail, t],
+  );
 
-  const loadMoldOptions = async () => {
+  const loadMoldOptions = useCallback(async () => {
     const res = await moldApi.list({ limit: 1000 });
     setMoldOptions(
       (res.items ?? []).map((m: { id: number; code: string; name: string }) => ({
@@ -84,32 +115,83 @@ const MoldScrapApplicationsPage: React.FC = () => {
         value: m.id,
       })),
     );
-  };
+  }, []);
 
-  const handleCreate = () => {
-    setIsEdit(false);
-    setCurrent(null);
-    setModalVisible(true);
-    void loadMoldOptions();
-    formRef.current?.resetFields();
-    formRef.current?.setFieldsValue({ scrap_date: dayjs() });
-  };
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(moldScrapApplicationCreatePath());
+  }, [navigate]);
 
-  const handleEdit = async (record: MoldScrapApplication) => {
-    if (!record.id) return;
-    const detail = await scrapApplicationsApi.get(record.id);
-    setIsEdit(true);
-    setCurrent(detail);
-    setModalVisible(true);
-    void loadMoldOptions();
-    formRef.current?.setFieldsValue({
-      mold_id: detail.mold_id,
-      reason: detail.reason,
-      scrap_date: detail.scrap_date ? dayjs(detail.scrap_date) : dayjs(),
-      remark: detail.remark,
-    });
-  };
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
+
+  const handleEdit = useCallback(
+    (record: MoldScrapApplication) => {
+      if (!record.id) return;
+      navigate(moldScrapApplicationEditPath(record.id));
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({ scrap_date: dayjs() });
+      void (async () => {
+        setFormPageLoading(true);
+        try {
+          await loadMoldOptions();
+        } finally {
+          setFormPageLoading(false);
+        }
+      })();
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const scrapDetail = await scrapApplicationsApi.get(editRouteId);
+        await loadMoldOptions();
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          mold_id: scrapDetail.mold_id,
+          reason: scrapDetail.reason,
+          scrap_date: scrapDetail.scrap_date ? dayjs(scrapDetail.scrap_date) : dayjs(),
+          remark: scrapDetail.remark,
+        });
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+        leaveMoldScrapFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveMoldScrapFormPage,
+    loadMoldOptions,
+    location.key,
+    messageApi,
+    t,
+  ]);
 
   const executeDelete = async (keys: React.Key[]) => {
     
@@ -125,18 +207,28 @@ const MoldScrapApplicationsPage: React.FC = () => {
     const payload = {
       mold_id: values.mold_id,
       reason: values.reason,
-      scrap_date: (values.scrap_date as dayjs.Dayjs)?.format('YYYY-MM-DD'),
+      scrap_date: toApiDateString(values.scrap_date),
       remark: values.remark,
     };
-    if (isEdit && current?.id) {
-      await scrapApplicationsApi.update(current.id, payload);
-      messageApi.success(t('common.updateSuccess'));
-    } else {
-      await scrapApplicationsApi.create(payload);
-      messageApi.success(t('common.createSuccess'));
+    setFormSubmitting(true);
+    try {
+      if (isEditPage && editRouteId) {
+        await scrapApplicationsApi.update(editRouteId, payload);
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await scrapApplicationsApi.create(payload);
+        messageApi.success(t('common.createSuccess'));
+      }
+      actionRef.current?.reload();
+      if (detailVisible && detail?.id === editRouteId && editRouteId) {
+        void handleDetail({ id: editRouteId });
+      }
+      leaveMoldScrapFormPage();
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
+    } finally {
+      setFormSubmitting(false);
     }
-    setModalVisible(false);
-    actionRef.current?.reload();
   };
 
   const handleSubmitDoc = async (record: MoldScrapApplication) => {
@@ -302,7 +394,7 @@ const MoldScrapApplicationsPage: React.FC = () => {
                 size="small"
                 onClick={(e) => {
                   e.stopPropagation();
-                  void handleEdit(record);
+                  handleEdit(record);
                 }}
               >
                 {t('common.edit')}
@@ -354,8 +446,96 @@ const MoldScrapApplicationsPage: React.FC = () => {
         ),
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, perms, canAudit, approvalStatusValueEnum],
+    [t, perms, canAudit, approvalStatusValueEnum, handleDetail, handleEdit],
   );
+
+  const moldScrapFormPageTitle = isCreatePage ? t(`${P}.createModal`) : t(`${P}.editModal`);
+
+  const moldScrapFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveMoldScrapFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {moldScrapFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveMoldScrapFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderMoldScrapFormFields = () => (
+    <Row gutter={16}>
+      <Col span={24}>
+        <ProFormSelect
+          name="mold_id"
+          label={t(`${P}.form.mold`)}
+          options={moldOptions}
+          rules={[{ required: true }]}
+          showSearch
+          disabled={isEditPage}
+        />
+      </Col>
+      <Col span={24}>
+        <ProFormTextArea
+          name="reason"
+          label={t(`${P}.col.reason`)}
+          rules={[{ required: true }]}
+          fieldProps={{ rows: 3 }}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDatePicker
+          name="scrap_date"
+          label={t(`${P}.col.scrapDate`)}
+          fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
+        />
+      </Col>
+      <Col span={24}>
+        <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+      </Col>
+    </Row>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={moldScrapFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderMoldScrapFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
@@ -401,43 +581,6 @@ const MoldScrapApplicationsPage: React.FC = () => {
         />
       </ListPageTemplate>
 
-      <FormModalTemplate
-        title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
-        open={modalVisible}
-        onClose={() => setModalVisible(false)}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-        formRef={formRef}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={24}>
-            <ProFormSelect
-              name="mold_id"
-              label={t(`${P}.form.mold`)}
-              options={moldOptions}
-              rules={[{ required: true }]}
-              showSearch
-              disabled={isEdit}
-            />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea name="reason" label={t(`${P}.col.reason`)} rules={[{ required: true }]} fieldProps={{ rows: 3 }} />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="scrap_date"
-              label={t(`${P}.col.scrapDate`)}
-              fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
-            />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
-          </Col>
-        </Row>
-      </FormModalTemplate>
-
       <EquipmentMasterDetailDrawer
         open={detailVisible}
         loading={detailLoading}
@@ -449,9 +592,9 @@ const MoldScrapApplicationsPage: React.FC = () => {
           t,
           Boolean(detail && perms.canUpdate && detail.status === '草稿'),
           () => {
-            if (!detail) return;
+            if (!detail?.id) return;
             closeDetail();
-            void handleEdit(detail);
+            handleEdit(detail);
           },
         )}
       />

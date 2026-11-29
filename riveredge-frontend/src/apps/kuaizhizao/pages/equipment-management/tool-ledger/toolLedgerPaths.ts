@@ -1,5 +1,10 @@
 export const KUAIZHIZAO_TOOL_LEDGER_LIST_PATH = '/apps/kuaizhizao/equipment-management/tool-ledger';
 
+export const toolLedgerCreatePath = () => `${KUAIZHIZAO_TOOL_LEDGER_LIST_PATH}/new`;
+
+export const toolLedgerEditPath = (uuid: string) =>
+  `${KUAIZHIZAO_TOOL_LEDGER_LIST_PATH}/${encodeURIComponent(uuid)}/edit`;
+
 export const KUAIZHIZAO_TOOL_LEDGER_DETAIL_PATH = `${KUAIZHIZAO_TOOL_LEDGER_LIST_PATH}/:uuid`;
 
 export function buildToolLedgerDetailPath(uuid: string, tab?: string): string {

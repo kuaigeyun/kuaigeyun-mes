@@ -295,6 +295,15 @@ const ReceivableList: React.FC = () => {
         return { submitItems, auditItems };
     }, [messageApi, receivablePerms, receivableAuditEnabled, runReceivableAuditBatch, selectedRecordsForBatch, t]);
 
+    const receivableToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+        () => [
+            ...receivableToolbarAuditMenus.submitItems,
+            { key: 'receivable-batch-div', label: '—', disabled: true, onClick: () => {} },
+            ...receivableToolbarAuditMenus.auditItems,
+        ],
+        [receivableToolbarAuditMenus.auditItems, receivableToolbarAuditMenus.submitItems],
+    );
+
     useSubmitShortcut(() => {
         commitAfterSaveRef.current = false;
         if (createModalVisible) createFormRef.current?.submit?.();
@@ -1440,6 +1449,15 @@ const ReceivableList: React.FC = () => {
                     >
                         {t('app.kuaicaiwu.mergeFinance.mergeSalesInvoice')}
                     </Button>,
+                ]}
+                toolBarActionsAfterBatch={[
+                    <UniBatchMenuButton
+                        key="receivable-batch-actions"
+                        selectedRowKeys={selectedRowKeys}
+                        menuItems={receivableToolbarBatchMenuItems}
+                        buttonText={t('components.uniBatch.batchActions')}
+                        appendAuditDetail={false}
+                    />,
                 ]}
                 showAdvancedSearch={true}
                 showImportButton

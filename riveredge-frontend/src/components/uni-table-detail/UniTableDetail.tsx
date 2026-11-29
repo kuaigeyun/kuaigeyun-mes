@@ -1,15 +1,21 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import type { FormListFieldData, FormListOperation } from 'antd/es/form/FormList';
 import { Table, Form as AntForm, Button, Space, Tooltip, theme } from 'antd';
 import type { TableProps, ColumnsType } from 'antd/es/table';
 import { PlusOutlined, ImportOutlined, DeleteOutlined, AppstoreAddOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { hasFormListItems } from '../../utils/formListItems';
 import {
-  UNI_TABLE_DETAIL_DRAG_INDEX_COL_WIDTH,
   UniTableDetailSortableTable,
   buildUniTableDetailDragIndexColumn,
   uniTableDetailSortableComponents,
 } from './sortableFormListTable';
+import { UniTableDetailColumnSetting } from './UniTableDetailColumnSetting';
+import { applyColumnsStateToAntdColumns } from './uniTableDetailColumnState';
+import { useUniTableDetailColumnsState } from './useUniTableDetailColumnsState';
+import { useUniTableDetailResizableColumns } from './useUniTableDetailResizableColumns';
+import { resolveUniTableDetailColumnPersistenceId } from './uniTableDetailPersistence';
 import './index.less';
 
 export interface UniTableDetailProps<RecordType = any> {
@@ -59,6 +65,15 @@ export interface UniTableDetailProps<RecordType = any> {
   addPlacement?: 'header' | 'footer';
   /** 明细行左侧拖拽排序（Form.List move） */
   enableRowDragSort?: boolean;
+  /**
+   * 可选：覆盖组件自动 persistence id（默认同路由 path + Form.List name）。
+   * 列设置 / 列宽默认开启，写入 `columnsFormDetail` / `columnsWidthFormDetail`。
+   */
+  columnPersistenceId?: string;
+  /** 无 columnPersistenceId 时，用该 scope 代替路由 path（同一路由多明细表时） */
+  columnPersistenceScope?: string;
+  /** 默认 true；关闭后不展示列设置、不拖宽落库 */
+  enableColumnPreferences?: boolean;
 }
 
 export interface UniTableDetailHeaderProps {
@@ -83,6 +98,8 @@ export interface UniTableDetailHeaderProps {
   }>;
   /** 标题右侧自定义内容（兼容旧用法） */
   headerExtra?: React.ReactNode;
+  /** 标题栏操作区最右侧（列设置等） */
+  trailingExtra?: React.ReactNode;
   /** 导入按钮点击事件 */
   onImport?: () => void;
   /** 导入按钮文案 */
@@ -121,8 +138,15 @@ export const AdaptiveScrollDetailTable: React.FC<
         ? { y: mergedUserScroll.y }
         : undefined;
 
+  const scrollWrapClass = [
+    'uni-table-detail-scroll',
+    scrollX != null ? 'uni-table-detail-has-scroll-x' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <div ref={wrapRef} className="uni-table-detail-scroll">
+    <div ref={wrapRef} className={scrollWrapClass}>
       <Table
         {...tableProps}
         tableLayout={scrollX != null ? 'fixed' : tableProps.tableLayout}
@@ -138,6 +162,7 @@ export const UniTableDetailHeader: React.FC<UniTableDetailHeaderProps> = ({
   leftExtra,
   actions,
   headerExtra,
+  trailingExtra,
   onImport,
   importText,
 }) => {
@@ -226,6 +251,7 @@ export const UniTableDetailHeader: React.FC<UniTableDetailHeaderProps> = ({
             {action.label}
           </Button>
         ))}
+        {trailingExtra}
       </div>
     </div>
   );
@@ -264,10 +290,10 @@ export const UniTableDetail: React.FC<UniTableDetailProps> = ({
   requiredMessage,
   addPlacement = 'header',
   enableRowDragSort = false,
+  columnPersistenceId,
+  columnPersistenceScope,
+  enableColumnPreferences = true,
 }) => {
-  const { t } = useTranslation();
-  const { token } = theme.useToken();
-
   return (
     <div className="uni-table-detail" style={containerStyle}>
       <AntForm.List
@@ -282,164 +308,298 @@ export const UniTableDetail: React.FC<UniTableDetailProps> = ({
           },
         ]}
       >
-        {(fields, { add, remove, move }) => {
-          const handleAdd = () => {
-            const row = typeof initialValue === 'function' ? initialValue() : initialValue;
-            add(row);
-          };
-
-          const headerActions: NonNullable<UniTableDetailHeaderProps['actions']> = [];
-          if (!disabledAdd && addPlacement === 'header') {
-            headerActions.push({
-              key: 'add',
-              label: addText || t('common.addDetail'),
-              icon: <PlusOutlined />,
-              color: 'primary',
-              className: 'uni-detail-action-add',
-              onClick: handleAdd,
-            });
-          }
-          if (onBatchSelect && addPlacement === 'header') {
-            headerActions.push({
-              key: 'batch-select',
-              label: batchSelectText || t('app.kuaizhizao.common.materialBatchSelect'),
-              icon: <AppstoreAddOutlined />,
-              color: 'primary',
-              className: 'uni-detail-action-batch',
-              onClick: onBatchSelect,
-            });
-          }
-
-          const showFooter =
-            Boolean(footerExtra) ||
-            (!disabledAdd && addPlacement === 'footer') ||
-            (Boolean(onBatchSelect) && addPlacement === 'footer');
-
-          const dragSortActive = enableRowDragSort && fields.length > 0;
-          const dragColWidth = dragSortActive ? UNI_TABLE_DETAIL_DRAG_INDEX_COL_WIDTH : 0;
-          // 计算列总宽度（用于横向滚动）
-          const totalWidth =
-            columns.reduce((s, c) => s + (Number(c.width) || 0), 0) +
-            dragColWidth +
-            (hideOperation ? 0 : 48);
-
-          const finalColumns: ColumnsType<any> = [...columns];
-          if (dragSortActive) {
-            finalColumns.unshift(buildUniTableDetailDragIndexColumn(t, token));
-          }
-          if (!hideOperation && !disabledRemove) {
-            finalColumns.push({
-              title: t('common.actions'),
-              key: 'operation',
-              width: 48,
-              align: 'center',
-              fixed: 'right',
-              onHeaderCell: () => ({ className: 'uni-detail-fixed-op-header' }),
-              render: (_, __, index) => {
-                const deleteDisabled = minRows != null && fields.length <= minRows;
-                return (
-                  <Button
-                    type="link"
-                    danger
-                    size="small"
-                    icon={<DeleteOutlined />}
-                    disabled={deleteDisabled}
-                    aria-label={t('common.delete')}
-                    onClick={() => remove(index)}
-                  />
-                );
-              },
-            });
-          }
-
-          return (
-            <>
-              <UniTableDetailHeader
-                title={title}
-                required={required}
-                leftExtra={leftExtra}
-                actions={headerActions}
-                headerExtra={headerExtra}
-                onImport={onImport}
-                importText={importText}
-              />
-              <div className="uni-table-detail-body">
-                {(() => {
-                  const tableEl = (
-                    <AdaptiveScrollDetailTable
-                      totalWidth={totalWidth}
-                      rowCount={fields.length}
-                      dataSource={fields.map((f, i) => ({ ...f, key: f.key ?? i }))}
-                      columns={finalColumns}
-                      pagination={false}
-                      size="small"
-                      bordered={false}
-                      rowKey="key"
-                      {...tableProps}
-                      components={
-                        dragSortActive
-                          ? {
-                              ...tableProps?.components,
-                              ...uniTableDetailSortableComponents,
-                              body: {
-                                ...(tableProps?.components as { body?: Record<string, unknown> } | undefined)?.body,
-                                ...uniTableDetailSortableComponents.body,
-                              },
-                            }
-                          : tableProps?.components
-                      }
-                      // uni-detail-table 必须始终存在（固定列不透明背景 CSS 依赖它）；
-                      // 与调用方自定义 className 合并，避免被 tableProps 覆盖丢失。
-                      className={['uni-detail-table', tableProps?.className].filter(Boolean).join(' ')}
-                      style={{ width: '100%', margin: 0, ...tableProps?.style }}
-                      summary={summary}
-                      footer={
-                        showFooter
-                          ? () => (
-                              <div className="detail-table-footer">
-                                <Space style={{ width: '100%' }} wrap>
-                                  {!disabledAdd && addPlacement === 'footer' && (
-                                    <Button
-                                      type="dashed"
-                                      icon={<PlusOutlined />}
-                                      onClick={handleAdd}
-                                      style={{ flex: 1, minWidth: 120 }}
-                                    >
-                                      {addText || t('common.addDetail')}
-                                    </Button>
-                                  )}
-                                  {onBatchSelect && addPlacement === 'footer' && (
-                                    <Button
-                                      type="default"
-                                      icon={<AppstoreAddOutlined />}
-                                      onClick={onBatchSelect}
-                                      style={{ flex: 1, minWidth: 120 }}
-                                    >
-                                      {batchSelectText || t('app.kuaizhizao.common.materialBatchSelect')}
-                                    </Button>
-                                  )}
-                                  {footerExtra}
-                                </Space>
-                              </div>
-                            )
-                          : undefined
-                      }
-                    />
-                  );
-                  if (!dragSortActive) return tableEl;
-                  return (
-                    <UniTableDetailSortableTable fields={fields} move={move}>
-                      {tableEl}
-                    </UniTableDetailSortableTable>
-                  );
-                })()}
-              </div>
-            </>
-          );
-        }}
+        {(fields, listOps) => (
+          <UniTableDetailFormListTable
+            fields={fields}
+            listOps={listOps}
+            columns={columns}
+            title={title}
+            required={required}
+            disabledAdd={disabledAdd}
+            disabledRemove={disabledRemove}
+            addText={addText}
+            initialValue={initialValue}
+            headerExtra={headerExtra}
+            leftExtra={leftExtra}
+            footerExtra={footerExtra}
+            summary={summary}
+            tableProps={tableProps}
+            hideOperation={hideOperation}
+            minRows={minRows}
+            onImport={onImport}
+            importText={importText}
+            onBatchSelect={onBatchSelect}
+            batchSelectText={batchSelectText}
+            requiredMessage={requiredMessage}
+            addPlacement={addPlacement}
+            enableRowDragSort={enableRowDragSort}
+            formListName={name}
+            columnPersistenceId={columnPersistenceId}
+            columnPersistenceScope={columnPersistenceScope}
+            enableColumnPreferences={enableColumnPreferences}
+          />
+        )}
       </AntForm.List>
     </div>
   );
 };
+
+type UniTableDetailFormListTableProps<RecordType = any> = Omit<
+  UniTableDetailProps<RecordType>,
+  'name' | 'containerStyle'
+> & {
+  fields: FormListFieldData[];
+  listOps: FormListOperation;
+  formListName: UniTableDetailProps<RecordType>['name'];
+};
+
+function UniTableDetailFormListTable<RecordType = any>({
+  fields,
+  listOps,
+  columns,
+  title,
+  required = true,
+  disabledAdd,
+  disabledRemove,
+  addText,
+  initialValue = {},
+  headerExtra,
+  leftExtra,
+  footerExtra,
+  summary,
+  tableProps,
+  hideOperation,
+  minRows,
+  onImport,
+  importText,
+  onBatchSelect,
+  batchSelectText,
+  addPlacement = 'header',
+  enableRowDragSort = false,
+  formListName,
+  columnPersistenceId,
+  columnPersistenceScope,
+  enableColumnPreferences = true,
+}: UniTableDetailFormListTableProps<RecordType>) {
+  const { t } = useTranslation();
+  const { token } = theme.useToken();
+  const { pathname } = useLocation();
+  const { add, remove, move } = listOps;
+
+  const resolvedColumnPersistenceId = useMemo(() => {
+    if (!enableColumnPreferences) return undefined;
+    return resolveUniTableDetailColumnPersistenceId({
+      columnPersistenceId,
+      columnPersistenceScope,
+      pathname,
+      formListName,
+    });
+  }, [
+    columnPersistenceId,
+    columnPersistenceScope,
+    enableColumnPreferences,
+    formListName,
+    pathname,
+  ]);
+
+  const handleAdd = () => {
+    const row = typeof initialValue === 'function' ? initialValue() : initialValue;
+    add(row);
+  };
+
+  const headerActions: NonNullable<UniTableDetailHeaderProps['actions']> = [];
+  if (!disabledAdd && addPlacement === 'header') {
+    headerActions.push({
+      key: 'add',
+      label: addText || t('common.addDetail'),
+      icon: <PlusOutlined />,
+      color: 'primary',
+      className: 'uni-detail-action-add',
+      onClick: handleAdd,
+    });
+  }
+  if (onBatchSelect && addPlacement === 'header') {
+    headerActions.push({
+      key: 'batch-select',
+      label: batchSelectText || t('app.kuaizhizao.common.materialBatchSelect'),
+      icon: <AppstoreAddOutlined />,
+      color: 'primary',
+      className: 'uni-detail-action-batch',
+      onClick: onBatchSelect,
+    });
+  }
+
+  const showFooter =
+    Boolean(footerExtra) ||
+    (!disabledAdd && addPlacement === 'footer') ||
+    (Boolean(onBatchSelect) && addPlacement === 'footer');
+
+  const dragSortActive = enableRowDragSort && fields.length > 0;
+
+  const baseColumns = useMemo(() => {
+    const next: ColumnsType<any> = [...columns];
+    if (dragSortActive) {
+      next.unshift(buildUniTableDetailDragIndexColumn(t, token));
+    }
+    if (!hideOperation && !disabledRemove) {
+      next.push({
+        title: t('common.actions'),
+        key: 'operation',
+        width: 48,
+        align: 'center',
+        fixed: 'right',
+        onHeaderCell: () => ({ className: 'uni-detail-fixed-op-header' }),
+        render: (_, __, index) => {
+          const deleteDisabled = minRows != null && fields.length <= minRows;
+          return (
+            <Button
+              type="link"
+              danger
+              size="small"
+              icon={<DeleteOutlined />}
+              disabled={deleteDisabled}
+              aria-label={t('common.delete')}
+              onClick={() => remove(index)}
+            />
+          );
+        },
+      });
+    }
+    return next;
+  }, [
+    columns,
+    disabledRemove,
+    dragSortActive,
+    fields.length,
+    hideOperation,
+    minRows,
+    remove,
+    t,
+    token,
+  ]);
+
+  const columnPreferencesActive = enableColumnPreferences && Boolean(resolvedColumnPersistenceId);
+
+  const { columnsStateForContainer, resetColumnsState } = useUniTableDetailColumnsState({
+    columnPersistenceId: resolvedColumnPersistenceId,
+    columns: baseColumns,
+  });
+
+  const columnsForTable = useMemo(
+    () =>
+      columnPreferencesActive
+        ? applyColumnsStateToAntdColumns(baseColumns, columnsStateForContainer.value)
+        : baseColumns,
+    [baseColumns, columnPreferencesActive, columnsStateForContainer.value],
+  );
+
+  const { displayColumns, resizeComponents, totalWidth, resetColumnWidths } =
+    useUniTableDetailResizableColumns({
+      columnPersistenceId: resolvedColumnPersistenceId,
+      columns: columnsForTable,
+    });
+
+  const handleResetColumnPreferences = () => {
+    resetColumnsState()
+    resetColumnWidths()
+  }
+
+  const columnSettingTrailing = columnPreferencesActive ? (
+    <UniTableDetailColumnSetting
+      remountKey={resolvedColumnPersistenceId}
+      columns={baseColumns}
+      columnsStateForContainer={columnsStateForContainer}
+      onResetAll={handleResetColumnPreferences}
+    />
+  ) : null;
+
+  const mergedComponents = useMemo(() => {
+    if (!resizeComponents && !dragSortActive) return tableProps?.components;
+    const base = (tableProps?.components ?? {}) as Record<string, unknown>;
+    const merged: Record<string, unknown> = { ...base, ...resizeComponents };
+    if (dragSortActive) {
+      Object.assign(merged, uniTableDetailSortableComponents);
+      merged.body = {
+        ...(base.body as Record<string, unknown> | undefined),
+        ...(resizeComponents?.body as Record<string, unknown> | undefined),
+        ...uniTableDetailSortableComponents.body,
+      };
+    }
+    return merged as TableProps<RecordType>['components'];
+  }, [dragSortActive, resizeComponents, tableProps?.components]);
+
+  const tableEl = (
+    <AdaptiveScrollDetailTable
+      totalWidth={totalWidth}
+      rowCount={fields.length}
+      dataSource={fields.map((f, i) => ({ ...f, key: f.key ?? i }))}
+      columns={displayColumns}
+      pagination={false}
+      size="small"
+      bordered={false}
+      rowKey="key"
+      {...tableProps}
+      components={mergedComponents}
+      className={['uni-detail-table', tableProps?.className].filter(Boolean).join(' ')}
+      style={{ width: '100%', margin: 0, ...tableProps?.style }}
+      summary={summary}
+      footer={
+        showFooter
+          ? () => (
+              <div className="detail-table-footer">
+                <Space style={{ width: '100%' }} wrap>
+                  {!disabledAdd && addPlacement === 'footer' && (
+                    <Button
+                      type="dashed"
+                      icon={<PlusOutlined />}
+                      onClick={handleAdd}
+                      style={{ flex: 1, minWidth: 120 }}
+                    >
+                      {addText || t('common.addDetail')}
+                    </Button>
+                  )}
+                  {onBatchSelect && addPlacement === 'footer' && (
+                    <Button
+                      type="default"
+                      icon={<AppstoreAddOutlined />}
+                      onClick={onBatchSelect}
+                      style={{ flex: 1, minWidth: 120 }}
+                    >
+                      {batchSelectText || t('app.kuaizhizao.common.materialBatchSelect')}
+                    </Button>
+                  )}
+                  {footerExtra}
+                </Space>
+              </div>
+            )
+          : undefined
+      }
+    />
+  );
+
+  return (
+    <>
+      <UniTableDetailHeader
+        title={title}
+        required={required}
+        leftExtra={leftExtra}
+        actions={headerActions}
+        headerExtra={headerExtra}
+        trailingExtra={columnSettingTrailing}
+        onImport={onImport}
+        importText={importText}
+      />
+      <div className="uni-table-detail-body">
+        {dragSortActive ? (
+          <UniTableDetailSortableTable fields={fields} move={move}>
+            {tableEl}
+          </UniTableDetailSortableTable>
+        ) : (
+          tableEl
+        )}
+      </div>
+    </>
+  );
+}
 
 export default UniTableDetail;

@@ -821,11 +821,12 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   master_ref_warehouse: 15.4,
   master_ref_storage_area: 15.5,
   master_work_group_members: 34.6,
-  master_warehouse_type: 20.31,
+  /** 仓库管理列表：名称后依次为类型、库区数、库位数，再车间/工作中心 */
+  master_warehouse_type: 10.41,
+  master_warehouse_storage_area_count: 10.42,
+  master_warehouse_storage_location_count: 10.43,
   master_warehouse_workshop_name: 15.21,
   master_warehouse_work_center_name: 15.22,
-  master_warehouse_storage_area_count: 15.23,
-  master_warehouse_storage_location_count: 15.24,
   /** 轻财务收/付款：退款执行态 Marker */
   refund_execution_status: 34.35,
   /** 工单委外：已发料数量（紧接金额；下推进度 50 须排在其后） */

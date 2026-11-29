@@ -15,6 +15,7 @@ import {
   Table,
   DatePicker,
   Divider,
+  Input,
 } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -51,6 +52,7 @@ import {
 } from '../../../utils/partnerStatementAmountUtils';
 import { apiRequest } from '../../../../../services/api';
 import { formatDateTime, formatCurrencyAmount } from '../../../../../utils/format';
+import { matchPinyinInitials } from '../../../../../utils/pinyin';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import {
   FINANCE_DOC_PINNED_STATUS_FIELD,
@@ -138,15 +140,14 @@ const PartnerStatementsPage: React.FC = () => {
       partner_name: string;
       partner_code: string;
       pending_line_count: number;
-      opening_balance: number;
-      debit_total: number;
-      credit_total: number;
-      closing_balance: number;
+      reconciled_line_count: number;
       pending_statement_amount: number;
+      reconciled_statement_amount: number;
       existing_period_statement_code?: string | null;
     }>
   >([]);
   const [eligiblePartnersLoading, setEligiblePartnersLoading] = useState(false);
+  const [eligiblePartnerKeyword, setEligiblePartnerKeyword] = useState('');
   const { message: messageApi } = App.useApp();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -409,6 +410,24 @@ const PartnerStatementsPage: React.FC = () => {
     [buildPartnerStatementToolbarAuditMenus, supplierSelectedRecordsForBatch],
   );
 
+  const customerToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...customerToolbarAuditMenus.submitItems,
+      { key: 'customer-partner-statement-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...customerToolbarAuditMenus.auditItems,
+    ],
+    [customerToolbarAuditMenus.auditItems, customerToolbarAuditMenus.submitItems],
+  );
+
+  const supplierToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...supplierToolbarAuditMenus.submitItems,
+      { key: 'supplier-partner-statement-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...supplierToolbarAuditMenus.auditItems,
+    ],
+    [supplierToolbarAuditMenus.auditItems, supplierToolbarAuditMenus.submitItems],
+  );
+
   const partnerType = activeTab;
 
   useEffect(() => {
@@ -499,11 +518,9 @@ const PartnerStatementsPage: React.FC = () => {
           partner_name: String(row.partner_name || '').trim(),
           partner_code: String(row.partner_code || '').trim(),
           pending_line_count: Number(row.pending_line_count) || 0,
-          opening_balance: Number(row.opening_balance) || 0,
-          debit_total: Number(row.debit_total) || 0,
-          credit_total: Number(row.credit_total) || 0,
-          closing_balance: Number(row.closing_balance) || 0,
+          reconciled_line_count: Number(row.reconciled_line_count) || 0,
           pending_statement_amount: Number(row.pending_statement_amount) || 0,
+          reconciled_statement_amount: Number(row.reconciled_statement_amount) || 0,
           existing_period_statement_code: row.existing_period_statement_code ?? null,
         }));
         if (cancelled) return;
@@ -539,9 +556,23 @@ const PartnerStatementsPage: React.FC = () => {
     return { start, end, label: start.format('YYYY-MM') };
   }, [dateRange]);
 
+  const filteredEligiblePartnerRows = useMemo(() => {
+    const kw = eligiblePartnerKeyword.trim();
+    if (!kw) return eligiblePartnerRows;
+    const lower = kw.toLowerCase();
+    const upper = kw.toUpperCase();
+    return eligiblePartnerRows.filter((row) => {
+      const code = row.partner_code.toLowerCase();
+      const name = row.partner_name.toLowerCase();
+      if (code.includes(lower) || name.includes(lower)) return true;
+      return matchPinyinInitials(row.partner_name, upper) || matchPinyinInitials(row.partner_code, upper);
+    });
+  }, [eligiblePartnerRows, eligiblePartnerKeyword]);
+
   const resetCreate = () => {
     clearCreatePartnerSelection();
     setEligiblePartnerRows([]);
+    setEligiblePartnerKeyword('');
     setDateRange(defaultPartnerStatementPeriodRange());
   };
 
@@ -797,41 +828,24 @@ const PartnerStatementsPage: React.FC = () => {
         align: 'right' as const,
       },
       {
-        title: t(`${PS}.col.openingBalance`),
-        dataIndex: 'opening_balance',
-        key: 'opening_balance',
-        width: 112,
+        title: t(`${PS}.createEligibleReconciledLines`),
+        dataIndex: 'reconciled_line_count',
+        key: 'reconciled_line_count',
+        width: 96,
         align: 'right' as const,
-        render: (v: number) => formatCurrencyAmount(v ?? 0),
-      },
-      {
-        title: t(`${PS}.col.debitTotal`),
-        dataIndex: 'debit_total',
-        key: 'debit_total',
-        width: 112,
-        align: 'right' as const,
-        render: (v: number) => formatCurrencyAmount(v ?? 0),
-      },
-      {
-        title: t(`${PS}.col.creditTotal`),
-        dataIndex: 'credit_total',
-        key: 'credit_total',
-        width: 112,
-        align: 'right' as const,
-        render: (v: number) => formatCurrencyAmount(v ?? 0),
       },
       {
         title: t(`${PS}.createEligiblePendingAmount`),
         dataIndex: 'pending_statement_amount',
         key: 'pending_statement_amount',
-        width: 120,
+        width: 112,
         align: 'right' as const,
         render: (v: number) => formatCurrencyAmount(v ?? 0),
       },
       {
-        title: t(`${PS}.col.closingBalance`),
-        dataIndex: 'closing_balance',
-        key: 'closing_balance',
+        title: t(`${PS}.createEligibleReconciledAmount`),
+        dataIndex: 'reconciled_statement_amount',
+        key: 'reconciled_statement_amount',
         width: 112,
         align: 'right' as const,
         render: (v: number) => formatCurrencyAmount(v ?? 0),
@@ -956,6 +970,15 @@ const PartnerStatementsPage: React.FC = () => {
           buttonText={t('components.uniAction.audit')}
         />,
       ]}
+      toolBarActionsAfterBatch={[
+        <UniBatchMenuButton
+          key="customer-partner-statement-batch-actions"
+          selectedRowKeys={customerSelectedRowKeys}
+          menuItems={customerToolbarBatchMenuItems}
+          buttonText={t('components.uniBatch.batchActions')}
+          appendAuditDetail={false}
+        />,
+      ]}
       request={tableRequest('Customer')}
       columns={alignProColumns(buildColumns('Customer'), SALES_DOC_LIST_FIELD_RANK)}
     />
@@ -1012,6 +1035,15 @@ const PartnerStatementsPage: React.FC = () => {
           selectedRowKeys={supplierSelectedRowKeys}
           menuItems={supplierToolbarAuditMenus.auditItems}
           buttonText={t('components.uniAction.audit')}
+        />,
+      ]}
+      toolBarActionsAfterBatch={[
+        <UniBatchMenuButton
+          key="supplier-partner-statement-batch-actions"
+          selectedRowKeys={supplierSelectedRowKeys}
+          menuItems={supplierToolbarBatchMenuItems}
+          buttonText={t('components.uniBatch.batchActions')}
+          appendAuditDetail={false}
         />,
       ]}
       request={tableRequest('Supplier')}
@@ -1086,27 +1118,50 @@ const PartnerStatementsPage: React.FC = () => {
       >
         <Space orientation="vertical" size={16} style={{ width: '100%' }}>
           <Typography.Text type="secondary">{t(`${PS}.previewHint`)}</Typography.Text>
-          <PartnerStatementPeriodQuickSelect
-            value={dateRange}
-            startPlaceholder={t(`${PS}.startDate`)}
-            endPlaceholder={t(`${PS}.endDate`)}
-            onPeriodCleared={() => {
-              clearCreatePartnerSelection();
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+              width: '100%',
             }}
-            onChange={(next) => {
-              setDateRange(next);
-              clearCreatePartnerSelection();
-            }}
-          />
+          >
+            <PartnerStatementPeriodQuickSelect
+              value={dateRange}
+              startPlaceholder={t(`${PS}.startDate`)}
+              endPlaceholder={t(`${PS}.endDate`)}
+              onPeriodCleared={() => {
+                clearCreatePartnerSelection();
+              }}
+              onChange={(next) => {
+                setDateRange(next);
+                clearCreatePartnerSelection();
+              }}
+            />
+            <Input
+              allowClear
+              size="middle"
+              style={{ width: 220, flex: '1 1 200px', maxWidth: 280, marginLeft: 'auto' }}
+              placeholder={t('components.uniSearch.fuzzySearch')}
+              value={eligiblePartnerKeyword}
+              onChange={(e) => setEligiblePartnerKeyword(e.target.value)}
+            />
+          </div>
           <DetailDrawerSection title={t(`${PS}.createEligibleSection`)} embedTable>
             <Table
               size="small"
               rowKey="partner_id"
               loading={eligiblePartnersLoading}
               pagination={{ pageSize: 8, hideOnSinglePage: true }}
-              scroll={{ x: 1020, y: 280 }}
-              locale={{ emptyText: t(`${PS}.noEligiblePartnersInPeriod`) }}
-              dataSource={eligiblePartnerRows}
+              scroll={{ x: 880, y: 280 }}
+              locale={{
+                emptyText: eligiblePartnerKeyword.trim()
+                  ? t(`${PS}.noEligiblePartnersMatchSearch`)
+                  : t(`${PS}.noEligiblePartnersInPeriod`),
+              }}
+              dataSource={filteredEligiblePartnerRows}
               rowSelection={createPartnerRowSelection}
               columns={eligiblePartnerColumns}
             />

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Button, Segmented, Space, Table } from 'antd';
+import { Segmented, Space, Typography } from 'antd';
 import { ProjectOutlined, ClockCircleOutlined, ExclamationCircleOutlined, FileTextOutlined, FormOutlined, AuditOutlined, CalendarOutlined, BugOutlined, BarChartOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -9,13 +9,17 @@ import {
   ModuleCenterLayout,
   ModuleChartPanel,
   ModuleFeedList,
+  ModuleQueueList,
   ModuleKpiRow,
   ModuleShortcutGrid,
   masonryWeightFromRows,
   type ModuleFeedItem,
   type ModuleKpiDef,
+  type ModuleQueueRowMapper,
   type ModuleShortcutDef,
 } from '../../../components/module-center';
+
+const { Text } = Typography;
 import { useDashboardRequest } from '../../../utils/dashboardRequestOptions';
 import {
   deliveryProjectApi,
@@ -161,6 +165,90 @@ const DeliveryProjectDashboard: React.FC = () => {
   const openIssues = (openIssuesData ?? []) as DeliveryIssue[];
   const pendingReports = (pendingReportsData ?? []) as DeliveryNodeReport[];
 
+  const deliveryAlertQueueMapper = useMemo<
+    ModuleQueueRowMapper<{
+      project_id: number;
+      node_id?: number;
+      alert_kind?: string;
+      project_code?: string;
+      node_name?: string;
+      planned_end_date?: string;
+    }>
+  >(
+    () => ({
+      id: (row) => `${row.project_id}-${row.node_id}-${row.alert_kind}`,
+      title: (row) => row.project_code ?? '-',
+      subtitle: (row) => row.node_name || '-',
+      tag: (row) => ({
+        label: DELIVERY_ALERT_KIND[row.alert_kind ?? ''] ?? row.alert_kind ?? '-',
+        color: 'warning',
+      }),
+      meta: (row) => (
+        <Text type="secondary" style={{ fontSize: 10 }}>
+          {formatBusinessDateOnly(row.planned_end_date) ?? '-'}
+        </Text>
+      ),
+      onClick: (row) => openWorkbench(row.project_id),
+    }),
+    [openWorkbench],
+  );
+
+  const overdueNodeQueueMapper = useMemo<
+    ModuleQueueRowMapper<{
+      project_id: number;
+      node_id?: number;
+      project_code?: string;
+      node_name?: string;
+      planned_end_date?: string;
+    }>
+  >(
+    () => ({
+      id: (row) => `${row.project_id}-${row.node_id}`,
+      title: (row) => row.project_code ?? '-',
+      subtitle: (row) => row.node_name || '-',
+      meta: (row) => (
+        <Text type="secondary" style={{ fontSize: 10 }}>
+          {formatBusinessDateOnly(row.planned_end_date) ?? '-'}
+        </Text>
+      ),
+      onClick: (row) => openWorkbench(row.project_id),
+    }),
+    [openWorkbench],
+  );
+
+  const openIssueQueueMapper = useMemo<ModuleQueueRowMapper<DeliveryIssue>>(
+    () => ({
+      id: (row) => row.id,
+      title: (row) => row.issue_code ?? '-',
+      subtitle: (row) => row.project_code || '-',
+      tag: (row) => ({
+        label: DELIVERY_ISSUE_STATUS[row.status] ?? row.status ?? '-',
+        color: 'warning',
+      }),
+      meta: (row) => (
+        <Text type="secondary" style={{ fontSize: 10 }}>
+          {DELIVERY_ISSUE_PRIORITY[row.priority] ?? row.priority ?? '-'}
+        </Text>
+      ),
+      onClick: () => navigate('/apps/kuaizhizao/delivery-project/issues'),
+    }),
+    [navigate],
+  );
+
+  const pendingReportQueueMapper = useMemo<ModuleQueueRowMapper<DeliveryNodeReport>>(
+    () => ({
+      id: (row) => row.id,
+      title: (row) => row.report_code ?? '-',
+      subtitle: (row) => row.node_name || '-',
+      tag: (row) => ({
+        label: DELIVERY_NODE_REPORT_STATUS[row.status] ?? row.status ?? '-',
+        color: 'processing',
+      }),
+      onClick: () => navigate('/apps/kuaizhizao/delivery-project/node-reports'),
+    }),
+    [navigate],
+  );
+
   const alertListPanel = (
     <ModuleActionPanel
       layout="masonry"
@@ -173,46 +261,10 @@ const DeliveryProjectDashboard: React.FC = () => {
         </a>
       }
     >
-      <Table
-        size="small"
-        tableLayout="fixed"
-        pagination={false}
-        rowKey={(r) => `${r.project_id}-${r.node_id}-${r.alert_kind}`}
-        dataSource={alertRows}
-        locale={{ emptyText: t('common.noData') }}
-        columns={[
-          {
-            title: t('app.kuaizhizao.deliveryProject.dashboard.alertKind'),
-            dataIndex: 'alert_kind',
-            width: 96,
-            render: (v: string) => DELIVERY_ALERT_KIND[v] ?? v,
-          },
-          {
-            title: t('app.kuaizhizao.deliveryProject.fields.projectCode'),
-            dataIndex: 'project_code',
-            ellipsis: true,
-          },
-          {
-            title: t('app.kuaizhizao.deliveryProject.fields.nodeName'),
-            dataIndex: 'node_name',
-            ellipsis: true,
-          },
-          {
-            title: t('app.kuaizhizao.deliveryProject.fields.plannedEndDate'),
-            dataIndex: 'planned_end_date',
-            width: 110,
-            render: (v) => formatBusinessDateOnly(v),
-          },
-          {
-            title: t('common.action'),
-            width: 72,
-            render: (_, r) => (
-              <Button type="link" size="small" onClick={() => openWorkbench(r.project_id)}>
-                {t('common.view')}
-              </Button>
-            ),
-          },
-        ]}
+      <ModuleQueueList
+        rows={alertRows}
+        mapper={deliveryAlertQueueMapper}
+        emptyText={t('common.noData')}
       />
     </ModuleActionPanel>
   );
@@ -261,44 +313,10 @@ const DeliveryProjectDashboard: React.FC = () => {
               </a>
             }
           >
-            <Table
-              size="small"
-              tableLayout="fixed"
-              pagination={false}
-              rowKey={(r) => `${r.project_id}-${r.node_id}`}
-              dataSource={overdueNodes}
-              locale={{ emptyText: t('common.noData') }}
-              columns={[
-                {
-                  title: t('app.kuaizhizao.deliveryProject.fields.projectCode'),
-                  dataIndex: 'project_code',
-                  ellipsis: true,
-                },
-                {
-                  title: t('app.kuaizhizao.deliveryProject.fields.nodeName'),
-                  dataIndex: 'node_name',
-                  ellipsis: true,
-                },
-                {
-                  title: t('app.kuaizhizao.deliveryProject.fields.plannedEndDate'),
-                  dataIndex: 'planned_end_date',
-                  width: 110,
-                  render: (v) => formatBusinessDateOnly(v),
-                },
-                {
-                  title: t('common.action'),
-                  width: 72,
-                  render: (_, r) => (
-                    <Button
-                      type="link"
-                      size="small"
-                      onClick={() => openWorkbench(r.project_id)}
-                    >
-                      {t('common.view')}
-                    </Button>
-                  ),
-                },
-              ]}
+            <ModuleQueueList
+              rows={overdueNodes}
+              mapper={overdueNodeQueueMapper}
+              emptyText={t('common.noData')}
             />
           </ModuleActionPanel>
 
@@ -313,37 +331,10 @@ const DeliveryProjectDashboard: React.FC = () => {
               </a>
             }
           >
-            <Table
-              size="small"
-              tableLayout="fixed"
-              pagination={false}
-              rowKey={(r) => String(r.id)}
-              dataSource={openIssues}
-              locale={{ emptyText: t('common.noData') }}
-              columns={[
-                {
-                  title: t('app.kuaizhizao.deliveryProject.fields.issueCode'),
-                  dataIndex: 'issue_code',
-                  ellipsis: true,
-                },
-                {
-                  title: t('app.kuaizhizao.deliveryProject.fields.projectCode'),
-                  dataIndex: 'project_code',
-                  ellipsis: true,
-                },
-                {
-                  title: t('common.status'),
-                  dataIndex: 'status',
-                  width: 88,
-                  render: (v: string) => DELIVERY_ISSUE_STATUS[v] ?? v,
-                },
-                {
-                  title: t('app.kuaizhizao.deliveryProject.fields.priority'),
-                  dataIndex: 'priority',
-                  width: 72,
-                  render: (v: string) => DELIVERY_ISSUE_PRIORITY[v] ?? v,
-                },
-              ]}
+            <ModuleQueueList
+              rows={openIssues}
+              mapper={openIssueQueueMapper}
+              emptyText={t('common.noData')}
             />
           </ModuleActionPanel>
 
@@ -360,7 +351,6 @@ const DeliveryProjectDashboard: React.FC = () => {
           >
             <ModuleFeedList
               items={recentProjectItems}
-              emptyText={t('app.kuaizhizao.deliveryProject.dashboard.noProjects')}
             />
           </ModuleActionPanel>
 
@@ -375,31 +365,10 @@ const DeliveryProjectDashboard: React.FC = () => {
               </a>
             }
           >
-            <Table
-              size="small"
-              tableLayout="fixed"
-              pagination={false}
-              rowKey={(r) => String(r.id)}
-              dataSource={pendingReports}
-              locale={{ emptyText: t('common.noData') }}
-              columns={[
-                {
-                  title: t('app.kuaizhizao.deliveryProject.fields.reportCode'),
-                  dataIndex: 'report_code',
-                  ellipsis: true,
-                },
-                {
-                  title: t('app.kuaizhizao.deliveryProject.fields.nodeName'),
-                  dataIndex: 'node_name',
-                  ellipsis: true,
-                },
-                {
-                  title: t('common.status'),
-                  dataIndex: 'status',
-                  width: 88,
-                  render: (v: string) => DELIVERY_NODE_REPORT_STATUS[v] ?? v,
-                },
-              ]}
+            <ModuleQueueList
+              rows={pendingReports}
+              mapper={pendingReportQueueMapper}
+              emptyText={t('common.noData')}
             />
           </ModuleActionPanel>
         </ModuleActionMasonry>

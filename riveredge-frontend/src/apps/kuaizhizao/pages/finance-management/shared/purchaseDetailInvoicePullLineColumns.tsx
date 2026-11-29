@@ -131,6 +131,13 @@ export function buildPurchaseDetailInvoicePullLineColumns(
       render: (v: number) => formatQty(v),
     },
     {
+      title: t(`${PAGE}.pull.col.invoicedQuantity`),
+      dataIndex: 'invoiced_quantity',
+      width: 88,
+      align: 'right',
+      render: (v: number | undefined) => formatQty(v),
+    },
+    {
       title: t(`${PAGE}.pull.col.receivableQuantity`),
       dataIndex: 'max_push_quantity',
       width: 88,

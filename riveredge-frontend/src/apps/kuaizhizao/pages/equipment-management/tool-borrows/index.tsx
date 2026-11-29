@@ -1,5 +1,5 @@
-import React, { useRef, useState, useMemo, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useRef, useState, useMemo, useEffect, useCallback } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
@@ -8,15 +8,29 @@ import {
   ProFormDatePicker,
   ProFormDigit,
   ProFormSelect,
+  ProForm,
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import { EquipmentPersonSelect, resolveUserUuidById } from '../../../components/EquipmentPersonSelect';
 import { EQUIPMENT_DATE_FIELD_PROPS } from '../../../utils/equipmentFormFieldProps';
-import { App, Button, Modal, Row, Col } from 'antd';
+import { App, Button, Col, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { UniTable } from '../../../../../components/uni-table';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  TOOL_BORROW_LIST_PATH,
+  toolBorrowCreatePath,
+  toolBorrowEditPath,
+} from './toolBorrowPaths';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
@@ -40,7 +54,6 @@ import {
   EquipmentMasterDetailDrawer,
   useEquipmentDetailDrawer,
 } from '../shared/equipmentMasterDataDetail';
-import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import {
   clearOpsOpenCreateParams,
@@ -116,27 +129,34 @@ interface ToolBorrow {
 }
 
 const ToolBorrowsPage: React.FC = () => {
-  const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const editRouteMatch = location.pathname.match(/\/tool-borrows\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/tool-borrows/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveToolBorrowFormPage = useLeaveFormTab(TOOL_BORROW_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const openCreateHandledRef = useRef<string | null>(null);
+  const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
   const returnPerms = useResourcePermissions('kuaizhizao:tool-return');
   const actionRef = useRef<ActionType>(null);
   const formRef = useRef<any>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
-  const [current, setCurrent] = useState<ToolBorrow | null>(null);
-  const [formInitialValues, setFormInitialValues] = useState<Record<string, unknown> | undefined>(
-    undefined,
-  );
-  const [submitting, setSubmitting] = useState(false);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [toolOptions, setToolOptions] = useState<{ label: string; value: number }[]>([]);
   const { open: detailVisible, loading: detailLoading, detail, openDetail, closeDetail } =
     useEquipmentDetailDrawer<ToolBorrow>();
 
-  const loadToolOptions = async () => {
+  const loadToolOptions = useCallback(async () => {
     const res = await toolApi.list({ limit: 1000 });
     setToolOptions(
       (res.items ?? []).map((m: { id: number; code: string; name: string }) => ({
@@ -144,25 +164,31 @@ const ToolBorrowsPage: React.FC = () => {
         value: m.id,
       })),
     );
-  };
+  }, []);
 
-  const beginCreate = (prefillToolId?: number) => {
-    setIsEdit(false);
-    setCurrent(null);
-    setFormInitialValues({
-      borrow_date: dayjs(),
-      ...(prefillToolId != null ? { tool_id: prefillToolId } : {}),
-    });
-    setModalVisible(true);
-    void loadToolOptions();
-  };
+  const buildToolBorrowCreateUrl = useCallback((prefillToolId?: number) => {
+    if (prefillToolId == null || !Number.isFinite(prefillToolId)) {
+      return toolBorrowCreatePath();
+    }
+    const qs = new URLSearchParams();
+    qs.set('tool_id', String(prefillToolId));
+    return `${toolBorrowCreatePath()}?${qs.toString()}`;
+  }, []);
 
-  const handleCreate = () => {
-    beginCreate();
-  };
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(toolBorrowCreatePath());
+  }, [navigate]);
+
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
 
   useEffect(() => {
+    if (isFormPage) return;
     const sig = openCreateQuerySignature(searchParams);
     if (!sig || !perms.canCreate) return;
     if (openCreateHandledRef.current === sig) return;
@@ -170,46 +196,113 @@ const ToolBorrowsPage: React.FC = () => {
       let toolId = Number(searchParams.get('tool_id'));
       const toolUuid = searchParams.get('tool_uuid');
       if (!Number.isFinite(toolId) && toolUuid) {
-        const tool = await toolApi.get(toolUuid);
-        toolId = Number(tool.id);
+        try {
+          const tool = await toolApi.get(toolUuid);
+          toolId = Number(tool.id);
+        } catch (error: unknown) {
+          messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+          return;
+        }
       }
       if (!Number.isFinite(toolId)) return;
       openCreateHandledRef.current = sig;
       setSearchParams(clearOpsOpenCreateParams(searchParams), { replace: true });
-      beginCreate(toolId);
+      navigate(buildToolBorrowCreateUrl(toolId));
     })();
-  }, [searchParams, perms.canCreate, setSearchParams]);
+  }, [
+    buildToolBorrowCreateUrl,
+    isFormPage,
+    messageApi,
+    navigate,
+    perms.canCreate,
+    searchParams,
+    setSearchParams,
+    t,
+  ]);
 
-  const handleDetail = (record: ToolBorrow) => {
-    if (!record.id) return;
-    void openDetail(() => borrowsApi.get(record.id!) as Promise<ToolBorrow>, t(`${P}.listFailed`));
-  };
+  const handleDetail = useCallback(
+    (record: ToolBorrow) => {
+      if (!record.id) return;
+      void openDetail(() => borrowsApi.get(record.id!) as Promise<ToolBorrow>, t(`${P}.listFailed`));
+    },
+    [openDetail, t],
+  );
 
-  const handleEdit = async (record: ToolBorrow) => {
-    if (!record.id) return;
-    try {
-      const detail = await borrowsApi.get(record.id);
-      const borrowerUuid = await resolveUserUuidById(detail.borrower_id);
-      setIsEdit(true);
-      setCurrent(detail);
-      setFormInitialValues({
-        tool_id: detail.tool_id,
-        work_order_id: detail.source_id,
-        work_order_no: detail.source_no ?? detail.work_order_no,
-        department: detail.department_name ?? detail.department,
-        borrower_uuid: borrowerUuid,
-        borrower_id: detail.borrower_id,
-        borrower_name: detail.borrower_name,
-        borrow_date: detail.borrow_date ? dayjs(detail.borrow_date) : dayjs(),
-        planned_qty: detail.planned_qty,
-        remark: detail.remark,
-      });
-      setModalVisible(true);
-      void loadToolOptions();
-    } catch (error: unknown) {
-      messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+  const handleEdit = useCallback(
+    (record: ToolBorrow) => {
+      if (!record.id) return;
+      navigate(toolBorrowEditPath(record.id));
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
     }
-  };
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      const urlToolId = Number(searchParams.get('tool_id') || 0) || undefined;
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({
+        borrow_date: dayjs(),
+        ...(urlToolId ? { tool_id: urlToolId } : {}),
+      });
+      void (async () => {
+        setFormPageLoading(true);
+        try {
+          await loadToolOptions();
+        } finally {
+          setFormPageLoading(false);
+        }
+      })();
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const borrowDetail = await borrowsApi.get(editRouteId);
+        const borrowerUuid = await resolveUserUuidById(borrowDetail.borrower_id);
+        await loadToolOptions();
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          tool_id: borrowDetail.tool_id,
+          work_order_id: borrowDetail.source_id,
+          work_order_no: borrowDetail.source_no ?? borrowDetail.work_order_no,
+          department: borrowDetail.department_name ?? borrowDetail.department,
+          borrower_uuid: borrowerUuid,
+          borrower_id: borrowDetail.borrower_id,
+          borrower_name: borrowDetail.borrower_name,
+          borrow_date: borrowDetail.borrow_date ? dayjs(borrowDetail.borrow_date) : dayjs(),
+          planned_qty: borrowDetail.planned_qty,
+          remark: borrowDetail.remark,
+        });
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+        leaveToolBorrowFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveToolBorrowFormPage,
+    loadToolOptions,
+    location.key,
+    messageApi,
+    searchParams,
+    t,
+  ]);
 
   const handleDelete = async (keys: React.Key[]) => {
     for (const id of keys) {
@@ -228,22 +321,24 @@ const ToolBorrowsPage: React.FC = () => {
 
   const handleSubmit = async (values: Record<string, unknown>) => {
     const payload = buildToolBorrowSubmitPayload(values);
-    setSubmitting(true);
+    setFormSubmitting(true);
     try {
-      if (isEdit && current?.id) {
-        await borrowsApi.update(current.id, payload);
+      if (isEditPage && editRouteId) {
+        await borrowsApi.update(editRouteId, payload);
         messageApi.success(t('common.updateSuccess'));
       } else {
         await borrowsApi.create(payload);
         messageApi.success(t('common.createSuccess'));
       }
-      setModalVisible(false);
-      setFormInitialValues(undefined);
       actionRef.current?.reload();
+      if (detailVisible && detail?.id === editRouteId && editRouteId) {
+        void handleDetail({ id: editRouteId });
+      }
+      leaveToolBorrowFormPage();
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t(`${P}.submitFailed`)));
     } finally {
-      setSubmitting(false);
+      setFormSubmitting(false);
     }
   };
 
@@ -427,7 +522,7 @@ const ToolBorrowsPage: React.FC = () => {
                 size="small"
                 onClick={(e) => {
                   e.stopPropagation();
-                  void handleEdit(record);
+                  handleEdit(record);
                 }}
               >
                 {t('common.edit')}
@@ -451,8 +546,138 @@ const ToolBorrowsPage: React.FC = () => {
         ),
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, perms, returnPerms, borrowStatusValueEnum],
+    [t, perms, returnPerms, borrowStatusValueEnum, handleDetail, handleEdit],
   );
+
+  const toolBorrowFormPageTitle = isCreatePage ? t(`${P}.createModal`) : t(`${P}.editModal`);
+
+  const toolBorrowFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveToolBorrowFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {toolBorrowFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveToolBorrowFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderToolBorrowFormFields = () => (
+    <Row gutter={16}>
+      <Col span={24}>
+        <ProFormSelect
+          name="tool_id"
+          label={t(`${P}.form.tool`)}
+          options={toolOptions}
+          rules={[{ required: true }]}
+          showSearch
+          disabled={isEditPage}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormSelect
+          name="work_order_id"
+          label={t(`${P}.col.workOrderNo`)}
+          showSearch
+          fieldProps={{
+            allowClear: true,
+            filterOption: false,
+            onChange: (_value, option) => {
+              const opt = Array.isArray(option) ? option[0] : option;
+              const code =
+                opt && typeof opt === 'object' && 'workOrderCode' in opt
+                  ? String((opt as { workOrderCode?: string }).workOrderCode || '')
+                  : '';
+              formRef.current?.setFieldsValue({ work_order_no: code || undefined });
+            },
+          }}
+          request={async () => {
+            const res = await workOrderApi.list({ limit: 300 });
+            const items = res?.items ?? res?.data ?? (Array.isArray(res) ? res : []);
+            return items
+              .filter((wo: { status?: string }) =>
+                IN_PROGRESS_WO_STATUSES.has(String(wo.status || '')),
+              )
+              .map((wo: { id: number; code?: string; name?: string; product_name?: string }) => ({
+                label: `${wo.code || ''} - ${wo.name || wo.product_name || ''}`.trim(),
+                value: wo.id,
+                workOrderCode: wo.code,
+              }));
+          }}
+        />
+        <ProFormText name="work_order_no" hidden />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="department" label={t(`${P}.col.department`)} />
+      </Col>
+      <Col span={12}>
+        <EquipmentPersonSelect
+          uuidFieldName="borrower_uuid"
+          idFieldName="borrower_id"
+          nameFieldName="borrower_name"
+          label={t(`${P}.col.borrower`)}
+          formRef={formRef}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDatePicker
+          name="borrow_date"
+          label={t(`${P}.col.borrowDate`)}
+          rules={[{ required: true }]}
+          formItemProps={formDateFormItemProps}
+          fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDigit name="planned_qty" label={t(`${P}.col.plannedQty`)} min={0} />
+      </Col>
+      <Col span={24}>
+        <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+      </Col>
+    </Row>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={toolBorrowFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderToolBorrowFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
@@ -511,7 +736,7 @@ const ToolBorrowsPage: React.FC = () => {
                 Boolean(perms.canUpdate && detail.status === '领用中'),
                 () => {
                   closeDetail();
-                  void handleEdit(detail);
+                  handleEdit(detail);
                 },
               )}
               {returnPerms.canCreate && detail.status === '领用中' && detail.id ? (
@@ -531,94 +756,6 @@ const ToolBorrowsPage: React.FC = () => {
         }
       />
 
-      <FormModalTemplate
-        title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setFormInitialValues(undefined);
-        }}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        loading={submitting}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-        formRef={formRef}
-        initialValues={formInitialValues}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={24}>
-            <ProFormSelect
-              name="tool_id"
-              label={t(`${P}.form.tool`)}
-              options={toolOptions}
-              rules={[{ required: true }]}
-              showSearch
-              disabled={isEdit}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormSelect
-              name="work_order_id"
-              label={t(`${P}.col.workOrderNo`)}
-              showSearch
-              fieldProps={{
-                allowClear: true,
-                filterOption: false,
-                onChange: (_value, option) => {
-                  const opt = Array.isArray(option) ? option[0] : option;
-                  const code =
-                    opt && typeof opt === 'object' && 'workOrderCode' in opt
-                      ? String((opt as { workOrderCode?: string }).workOrderCode || '')
-                      : '';
-                  formRef.current?.setFieldsValue({ work_order_no: code || undefined });
-                },
-              }}
-              request={async () => {
-                const res = await workOrderApi.list({ limit: 300 });
-                const items = res?.items ?? res?.data ?? (Array.isArray(res) ? res : []);
-                return items
-                  .filter((wo: { status?: string }) =>
-                    IN_PROGRESS_WO_STATUSES.has(String(wo.status || '')),
-                  )
-                  .map((wo: { id: number; code?: string; name?: string; product_name?: string }) => ({
-                    label: `${wo.code || ''} - ${wo.name || wo.product_name || ''}`.trim(),
-                    value: wo.id,
-                    workOrderCode: wo.code,
-                  }));
-              }}
-            />
-            <ProFormText name="work_order_no" hidden />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="department" label={t(`${P}.col.department`)} />
-          </Col>
-          <Col span={12}>
-            <EquipmentPersonSelect
-              uuidFieldName="borrower_uuid"
-              idFieldName="borrower_id"
-              nameFieldName="borrower_name"
-              label={t(`${P}.col.borrower`)}
-              formRef={formRef}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="borrow_date"
-              label={t(`${P}.col.borrowDate`)}
-              rules={[{ required: true }]}
-              formItemProps={formDateFormItemProps}
-              fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit name="planned_qty" label={t(`${P}.col.plannedQty`)} min={0} />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
-          </Col>
-        </Row>
-      </FormModalTemplate>
     </>
   );
 };

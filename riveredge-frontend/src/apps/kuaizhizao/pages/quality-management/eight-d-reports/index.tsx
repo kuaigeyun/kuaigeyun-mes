@@ -1,12 +1,35 @@
 import { rowActionKind, rowActionLabelKeep, rowActionOpenWorkbench } from '../../../../../components/uni-action';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ActionType, ProColumns, ProFormDateTimePicker, ProFormSelect, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
-import { App, Button, Empty } from 'antd';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActionType,
+  ProColumns,
+  ProForm,
+  ProFormDateTimePicker,
+  ProFormSelect,
+  ProFormText,
+  ProFormTextArea,
+} from '@ant-design/pro-components';
+import { App, Button, Empty, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { stackedPrimarySecondaryColumn } from '../components/qualityTableColumns';
 import { UniTable } from '../../../../../components/uni-table';
 import { UniUserSelect } from '../../../../../components/uni-user-select';
-import { FormModalTemplate, ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
+import {
+  EIGHT_D_REPORT_LIST_PATH,
+  eightDReportCreatePath,
+  eightDReportEditPath,
+  eightDReportWorkbenchPath,
+} from './eightDReportPaths';
 import { MarkerTag } from '../../../../../constants/statusBadges';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
@@ -27,7 +50,7 @@ import {
   resolveEightDSourceDisplay,
   stripEightDHtml,
 } from './components/eightDMeta';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { buildFutureDateShortcutFieldProps } from '../../../../../utils/futureDatePickerShortcuts';
 import { formDateRangeFormItemProps, toApiDateTimeString } from '../../../../../utils/formDate';
@@ -49,22 +72,31 @@ import { CustomFieldsFormSection } from '../../../../../components/custom-fields
 
 const EIGHT_D_RESOURCE = 'kuaizhizao:quality-management-eight-d-reports';
 const EIGHT_D_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_quality_8d_reports';
-const WORKBENCH_PATH = '/apps/kuaizhizao/quality-management/eight-d-reports';
 
 const EightDReportsPage: React.FC = () => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
+  const editRouteMatch = location.pathname.match(/\/eight-d-reports\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/eight-d-reports/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveEightDFormPage = useLeaveFormTab(EIGHT_D_REPORT_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const currentUser = useCurrentUser();
   const actionRef = useRef<ActionType>(null);
-  const createFormRef = useRef<any>(null);
-  const editFormRef = useRef<any>(null);
+  const formRef = useRef<any>(null);
   const editOwnerRef = useRef<{ id?: number; name?: string }>({});
-  const [createVisible, setCreateVisible] = useState(false);
-  const [editVisible, setEditVisible] = useState(false);
-  const [editingReportId, setEditingReportId] = useState<number>();
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const { canCreate, canUpdate, canDelete, canPrint } = useResourcePermissions(EIGHT_D_RESOURCE);
   const canClose = hasModulePermission(currentUser ?? undefined, EIGHT_D_RESOURCE, 'close');
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
@@ -81,7 +113,7 @@ const EightDReportsPage: React.FC = () => {
   } = useCustomFields({
     tableName: EIGHT_D_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: createVisible || editVisible,
+    open: isFormPage,
   });
 
   const {
@@ -93,61 +125,257 @@ const EightDReportsPage: React.FC = () => {
   const openWorkbench = useCallback(
     (row: Quality8DReport) => {
       if (!row.id) return;
-      navigate(`${WORKBENCH_PATH}/${row.id}`);
+      navigate(eightDReportWorkbenchPath(row.id));
     },
     [navigate],
   );
 
-  const openEdit = useCallback(async (row: Quality8DReport) => {
-    if (!row.id) return;
-    try {
-      const detail = await qualityImprovementApi.eightD.getById(row.id);
-      setEditingReportId(row.id);
-      editOwnerRef.current = {
-        id: detail.owner_id ?? undefined,
-        name: detail.owner_name ?? undefined,
-      };
-      setEditVisible(true);
+  const openEdit = useCallback(
+    (row: Quality8DReport) => {
+      if (!row.id) return;
+      navigate(eightDReportEditPath(row.id));
+    },
+    [navigate],
+  );
 
-      let ownerUuid: string | undefined;
-      if (detail.owner_id) {
-        try {
-          const resolved = await resolveUserDisplay({ user_ids: [detail.owner_id] });
-          ownerUuid = resolved[0]?.uuid;
-          if (resolved[0]) {
-            editOwnerRef.current = {
-              id: resolved[0].id,
-              name: resolved[0].full_name || resolved[0].username || detail.owner_name || '',
-            };
-          }
-        } catch {
-          ownerUuid = undefined;
-        }
-      }
+  const handleCreate = useCallback(() => {
+    navigate(eightDReportCreatePath());
+  }, [navigate]);
 
-      const customFormValues =
-        detail.id != null ? await loadEightDFormFieldValues(detail.id) : {};
-      editFormRef.current?.setFieldsValue({
-        title: detail.title,
-        severity: detail.severity,
-        owner_uuid: ownerUuid,
-        owner_id: detail.owner_id ?? undefined,
-        owner_name: detail.owner_name ?? undefined,
-        due_date: detail.due_date ? dayjs(detail.due_date) : undefined,
-        attachments: mapAttachmentsToUploadList(detail.attachments),
-        ...customFormValues,
-      });
-    } catch (e: unknown) {
-      messageApi.error((e as Error)?.message || t('common.loadFailed'));
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (canCreate) handleCreate();
+        },
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
     }
-  }, [loadEightDFormFieldValues, messageApi, t]);
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      editOwnerRef.current = {};
+      resetEightDFormFieldValues();
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({
+        severity: 'major',
+        status: 'd0_prepare',
+      });
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const detail = await qualityImprovementApi.eightD.getById(editRouteId);
+        editOwnerRef.current = {
+          id: detail.owner_id ?? undefined,
+          name: detail.owner_name ?? undefined,
+        };
+        let ownerUuid: string | undefined;
+        if (detail.owner_id) {
+          try {
+            const resolved = await resolveUserDisplay({ user_ids: [detail.owner_id] });
+            ownerUuid = resolved[0]?.uuid;
+            if (resolved[0]) {
+              editOwnerRef.current = {
+                id: resolved[0].id,
+                name: resolved[0].full_name || resolved[0].username || detail.owner_name || '',
+              };
+            }
+          } catch {
+            ownerUuid = undefined;
+          }
+        }
+        const customFormValues = await loadEightDFormFieldValues(editRouteId);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          title: detail.title,
+          severity: detail.severity,
+          owner_uuid: ownerUuid,
+          owner_id: detail.owner_id ?? undefined,
+          owner_name: detail.owner_name ?? undefined,
+          due_date: detail.due_date ? dayjs(detail.due_date) : undefined,
+          attachments: mapAttachmentsToUploadList(detail.attachments),
+          ...customFormValues,
+        });
+      } catch (e: unknown) {
+        messageApi.error((e as Error)?.message || t('app.kuaizhizao.eightD.loadDetailFailed'));
+        leaveEightDFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveEightDFormPage,
+    loadEightDFormFieldValues,
+    location.key,
+    messageApi,
+    resetEightDFormFieldValues,
+    t,
+  ]);
+
+  const handleEightDFormFinish = async (values: Record<string, unknown>) => {
+    setFormSubmitting(true);
+    try {
+      const { customData, standardValues } = extractEightDFormValues(values);
+      if (isCreatePage) {
+        const payload = {
+          ...standardValues,
+          status: 'd0_prepare',
+          owner_id: standardValues.owner_id ?? null,
+          owner_name: standardValues.owner_name ?? null,
+          attachments: normalizeDocumentAttachments(standardValues.attachments),
+        } as Record<string, unknown>;
+        delete payload.owner_uuid;
+        const created = await qualityImprovementApi.eightD.create(payload);
+        if (created?.id != null) {
+          await saveEightDCustomFieldValues(created.id, customData);
+        }
+        messageApi.success(t('app.kuaizhizao.eightD.createSuccess'));
+        resetEightDFormFieldValues();
+        actionRef.current?.reload();
+        if (created.id) {
+          navigate(eightDReportWorkbenchPath(created.id));
+        }
+        return;
+      }
+      if (!editRouteId) return;
+      await qualityImprovementApi.eightD.update(editRouteId, {
+        title: standardValues.title,
+        severity: standardValues.severity,
+        owner_id: editOwnerRef.current.id ?? standardValues.owner_id ?? null,
+        owner_name: editOwnerRef.current.name ?? standardValues.owner_name ?? null,
+        due_date: standardValues.due_date ? toApiDateTimeString(standardValues.due_date) : null,
+        attachments: normalizeDocumentAttachments(standardValues.attachments),
+      });
+      await saveEightDCustomFieldValues(editRouteId, customData);
+      messageApi.success(t('common.saveSuccess'));
+      resetEightDFormFieldValues();
+      actionRef.current?.reload();
+      leaveEightDFormPage();
+    } catch (e: unknown) {
+      messageApi.error((e as Error)?.message || t('common.saveFailed'));
+    } finally {
+      setFormSubmitting(false);
+    }
+  };
+
+  const eightDFormPageTitle = isCreatePage
+    ? t('app.kuaizhizao.eightD.createTitle')
+    : t('app.kuaizhizao.eightD.editTitle');
+
+  const eightDFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveEightDFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {eightDFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveEightDFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+        primaryCreateLabel={t('common.save')}
+      />
+    </>
+  );
+
+  const renderEightDFormFields = () => (
+    <>
+      <ProFormText
+        name="title"
+        label={t('app.kuaizhizao.eightD.columns.title')}
+        rules={[{ required: true }]}
+        colProps={{ span: 24 }}
+      />
+      <ProFormSelect
+        name="severity"
+        label={t('app.kuaizhizao.eightD.columns.severity')}
+        valueEnum={{
+          minor: t('app.kuaizhizao.eightD.severity.minor'),
+          major: t('app.kuaizhizao.eightD.severity.major'),
+          critical: t('app.kuaizhizao.eightD.severity.critical'),
+        }}
+        initialValue="major"
+        colProps={{ span: 8 }}
+      />
+      <UniUserSelect
+        name="owner_uuid"
+        label={t('app.kuaizhizao.eightD.columns.owner')}
+        colProps={{ span: 8 }}
+        onChange={(_value, user) => {
+          const picked = Array.isArray(user) ? user[0] : user;
+          editOwnerRef.current = {
+            id: picked?.id,
+            name: picked?.full_name || picked?.username || '',
+          };
+          formRef.current?.setFieldsValue?.({
+            owner_id: picked?.id ?? undefined,
+            owner_name: picked?.full_name || picked?.username || undefined,
+          });
+        }}
+      />
+      <ProFormDateTimePicker
+        name="due_date"
+        label={t('app.kuaizhizao.eightD.columns.dueDate')}
+        colProps={{ span: 8 }}
+        fieldProps={buildFutureDateShortcutFieldProps({
+          getForm: () => formRef.current,
+          fieldName: 'due_date',
+          t,
+          fieldProps: { style: { width: '100%' } },
+        })}
+      />
+      <ProFormText name="owner_name" hidden />
+      <ProFormText name="owner_id" hidden />
+      {isCreatePage ? (
+        <>
+          <ProFormText name="status" hidden initialValue="d0_prepare" />
+          <ProFormTextArea
+            name="d0_prepare"
+            label={t('app.kuaizhizao.eightD.status.d0_prepare')}
+            colProps={{ span: 24 }}
+          />
+        </>
+      ) : null}
+      <CustomFieldsFormSection
+        customFields={eightDFormCustomFields}
+        customFieldValues={eightDFormCustomFieldValues}
+        gridColumns={2}
+      />
+      <DocumentAttachmentsField category="quality_8d_report_attachments" />
+    </>
+  );
 
   // 旧抽屉深链 ?report_id=：只 replace 到工作台路径（path 变化会自然丢掉 query）。
   // 禁止再 setSearchParams：相对 navigate('?') 会在绝对跳转未落地前抢回列表。
   React.useEffect(() => {
     const reportId = Number(searchParams.get('report_id'));
     if (!Number.isFinite(reportId) || reportId <= 0) return;
-    navigate(`${WORKBENCH_PATH}/${reportId}`, { replace: true });
+    navigate(eightDReportWorkbenchPath(reportId), { replace: true });
   }, [searchParams, navigate]);
 
   const columns: ProColumns<Quality8DReport>[] = useMemo(() => {
@@ -421,6 +649,34 @@ const EightDReportsPage: React.FC = () => {
     openWorkbench,
   ]);
 
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={eightDFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid
+              layout="vertical"
+              submitter={false}
+              onFinish={handleEightDFormFinish}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderEightDFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
+
   return (
     <PermissionGuard
       permission="kuaizhizao:quality-management-eight-d-reports:read"
@@ -443,10 +699,7 @@ const EightDReportsPage: React.FC = () => {
           skipFuzzyPinyinClientFilter
           showCreateButton={canCreate}
           createButtonText={t('app.kuaizhizao.eightD.createButton')}
-          onCreate={() => {
-            resetEightDFormFieldValues();
-            setCreateVisible(true);
-          }}
+          onCreate={handleCreate}
           showDeleteButton={canDelete}
           deleteButtonText={t('common.delete')}
           onDelete={async (keys) => {
@@ -484,181 +737,6 @@ const EightDReportsPage: React.FC = () => {
             };
           }}
         />
-
-        <FormModalTemplate
-          title={t('app.kuaizhizao.eightD.createTitle')}
-          open={createVisible}
-          width={MODAL_CONFIG.LARGE_WIDTH}
-          grid
-          onClose={() => {
-            setCreateVisible(false);
-            createFormRef.current?.resetFields();
-            resetEightDFormFieldValues();
-          }}
-          formRef={createFormRef}
-          onFinish={async (values) => {
-            const { customData, standardValues } = extractEightDFormValues(values);
-            const payload = {
-              ...standardValues,
-              status: 'd0_prepare',
-              owner_id: standardValues.owner_id ?? null,
-              owner_name: standardValues.owner_name ?? null,
-              attachments: normalizeDocumentAttachments(standardValues.attachments),
-            } as Record<string, unknown>;
-            delete payload.owner_uuid;
-            const created = await qualityImprovementApi.eightD.create(payload);
-            if (created?.id != null) {
-              await saveEightDCustomFieldValues(created.id, customData);
-            }
-            messageApi.success(t('app.kuaizhizao.eightD.createSuccess'));
-            setCreateVisible(false);
-            resetEightDFormFieldValues();
-            actionRef.current?.reload();
-            if (created.id) {
-              navigate(`${WORKBENCH_PATH}/${created.id}`);
-            }
-          }}
-        >
-          <ProFormText
-            name="title"
-            label={t('app.kuaizhizao.eightD.columns.title')}
-            rules={[{ required: true }]}
-            colProps={{ span: 24 }}
-          />
-          <ProFormSelect
-            name="severity"
-            label={t('app.kuaizhizao.eightD.columns.severity')}
-            valueEnum={{
-              minor: t('app.kuaizhizao.eightD.severity.minor'),
-              major: t('app.kuaizhizao.eightD.severity.major'),
-              critical: t('app.kuaizhizao.eightD.severity.critical'),
-            }}
-            initialValue="major"
-            colProps={{ span: 8 }}
-          />
-          <UniUserSelect
-            name="owner_uuid"
-            label={t('app.kuaizhizao.eightD.columns.owner')}
-            colProps={{ span: 8 }}
-            onChange={(_value, user) => {
-              const picked = Array.isArray(user) ? user[0] : user;
-              createFormRef.current?.setFieldsValue?.({
-                owner_id: picked?.id ?? undefined,
-                owner_name: picked?.full_name || picked?.username || undefined,
-              });
-            }}
-          />
-          <ProFormDateTimePicker
-            name="due_date"
-            label={t('app.kuaizhizao.eightD.columns.dueDate')}
-            colProps={{ span: 8 }}
-            fieldProps={buildFutureDateShortcutFieldProps({
-              getForm: () => createFormRef.current,
-              fieldName: 'due_date',
-              t,
-              fieldProps: { style: { width: '100%' } },
-            })}
-          />
-          <ProFormText name="owner_name" hidden />
-          <ProFormText name="owner_id" hidden />
-          <ProFormText name="status" hidden initialValue="d0_prepare" />
-          <ProFormTextArea
-            name="d0_prepare"
-            label={t('app.kuaizhizao.eightD.status.d0_prepare')}
-            colProps={{ span: 24 }}
-          />
-          <CustomFieldsFormSection
-            customFields={eightDFormCustomFields}
-            customFieldValues={eightDFormCustomFieldValues}
-            gridColumns={2}
-          />
-          <DocumentAttachmentsField category="quality_8d_report_attachments" />
-        </FormModalTemplate>
-
-        <FormModalTemplate
-          title={t('app.kuaizhizao.eightD.editTitle')}
-          open={editVisible}
-          width={MODAL_CONFIG.LARGE_WIDTH}
-          grid
-          onClose={() => {
-            setEditVisible(false);
-            setEditingReportId(undefined);
-            editFormRef.current?.resetFields();
-            editOwnerRef.current = {};
-            resetEightDFormFieldValues();
-          }}
-          formRef={editFormRef}
-          onFinish={async (values) => {
-            if (!editingReportId) return;
-            const { customData, standardValues } = extractEightDFormValues(values);
-            await qualityImprovementApi.eightD.update(editingReportId, {
-              title: standardValues.title,
-              severity: standardValues.severity,
-              owner_id: editOwnerRef.current.id ?? standardValues.owner_id ?? null,
-              owner_name: editOwnerRef.current.name ?? standardValues.owner_name ?? null,
-              due_date: standardValues.due_date ? toApiDateTimeString(standardValues.due_date) : null,
-              attachments: normalizeDocumentAttachments(standardValues.attachments),
-            });
-            await saveEightDCustomFieldValues(editingReportId, customData);
-            messageApi.success(t('common.saveSuccess'));
-            setEditVisible(false);
-            setEditingReportId(undefined);
-            resetEightDFormFieldValues();
-            actionRef.current?.reload();
-          }}
-        >
-          <ProFormText
-            name="title"
-            label={t('app.kuaizhizao.eightD.columns.title')}
-            rules={[{ required: true }]}
-            colProps={{ span: 24 }}
-          />
-          <ProFormSelect
-            name="severity"
-            label={t('app.kuaizhizao.eightD.columns.severity')}
-            valueEnum={{
-              minor: t('app.kuaizhizao.eightD.severity.minor'),
-              major: t('app.kuaizhizao.eightD.severity.major'),
-              critical: t('app.kuaizhizao.eightD.severity.critical'),
-            }}
-            colProps={{ span: 8 }}
-          />
-          <UniUserSelect
-            name="owner_uuid"
-            label={t('app.kuaizhizao.eightD.columns.owner')}
-            colProps={{ span: 8 }}
-            onChange={(_value, user) => {
-              const picked = Array.isArray(user) ? user[0] : user;
-              editOwnerRef.current = {
-                id: picked?.id,
-                name: picked?.full_name || picked?.username || '',
-              };
-              editFormRef.current?.setFieldsValue?.({
-                owner_id: picked?.id ?? undefined,
-                owner_name: picked?.full_name || picked?.username || undefined,
-              });
-            }}
-          />
-          <ProFormDateTimePicker
-            name="due_date"
-            label={t('app.kuaizhizao.eightD.columns.dueDate')}
-            colProps={{ span: 8 }}
-            fieldProps={buildFutureDateShortcutFieldProps({
-              getForm: () => editFormRef.current,
-              fieldName: 'due_date',
-              t,
-              fieldProps: { style: { width: '100%' } },
-            })}
-          />
-          <ProFormText name="owner_name" hidden />
-          <ProFormText name="owner_id" hidden />
-          <CustomFieldsFormSection
-            customFields={eightDFormCustomFields}
-            customFieldValues={eightDFormCustomFieldValues}
-            gridColumns={2}
-          />
-          <DocumentAttachmentsField category="quality_8d_report_attachments" />
-        </FormModalTemplate>
         {PrintModal}
       </ListPageTemplate>
     </PermissionGuard>

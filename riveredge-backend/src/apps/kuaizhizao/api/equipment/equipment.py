@@ -263,6 +263,34 @@ async def list_equipment_calibrations(
     return EquipmentCalibrationListResponse(items=resp_items, total=total, skip=skip, limit=limit)
 
 
+@router.get(
+    "/calibrations/{calib_uuid}",
+    response_model=EquipmentCalibrationResponse,
+    dependencies=[
+        Depends(
+            require_permission_codes(
+                "kuaizhizao:equipment-calibration:read",
+                "kuaizhizao:measuring-instrument-calibration:read",
+            )
+        )
+    ],
+)
+async def get_equipment_calibration_record(
+    calib_uuid: str,
+    tenant_id: int = Depends(get_current_tenant),
+):
+    """按 UUID 获取单条设备校验记录（量具校准编辑 Tab 取数）"""
+    try:
+        calib = await EquipmentService.get_equipment_calibration_by_uuid(tenant_id, calib_uuid)
+        equipment = await EquipmentService.get_equipment_by_uuid(tenant_id, calib.equipment_uuid)
+        resp = EquipmentCalibrationResponse.model_validate(calib)
+        resp.equipment_code = equipment.code
+        resp.equipment_name = equipment.name
+        return resp
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
 @router.post(
     "/calibrations",
     response_model=EquipmentCalibrationResponse,

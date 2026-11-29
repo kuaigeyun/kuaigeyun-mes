@@ -30,15 +30,45 @@ import {
   type OutboundBatchAllocation,
 } from '../outbound/outboundBatchAllocation';
 import { useNumericPrecisionPlaces, buildNumericInputNumberProps, buildNumericFormRules } from '../../../../../hooks/useNumericPrecision';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
-import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormSelect, ProFormText, ProFormDatePicker, ProFormTextArea, ProFormDigit } from '@ant-design/pro-components';
-import { App, Button, Space, Modal, message, Table, Row, Col, Typography, Tag, Form as AntForm, Input, InputNumber, Select, Descriptions } from 'antd';
-import { PlusOutlined, EyeOutlined, PlayCircleOutlined, DeleteOutlined } from '@ant-design/icons';
+import {
+  ActionType,
+  ProColumns,
+  ProDescriptionsItemProps,
+  ProForm,
+  ProFormSelect,
+  ProFormText,
+  ProFormDatePicker,
+  ProFormTextArea,
+  ProFormDigit,
+  type ProFormInstance,
+} from '@ant-design/pro-components';
+import { App, Button, Space, Modal, Spin, message, Table, Row, Col, Typography, Tag, Form as AntForm, Input, InputNumber, Select, Descriptions } from 'antd';
+import { ArrowLeftOutlined, PlusOutlined, EyeOutlined, PlayCircleOutlined, DeleteOutlined } from '@ant-design/icons';
 import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-select';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
-import { ListPageTemplate, FormModalTemplate, DetailDrawerTemplate,   useDetailDrawerDescriptionItems, detailDrawerBasicColumn, MODAL_CONFIG, DRAWER_CONFIG, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+  FormModalTemplate,
+  DetailDrawerTemplate,
+  useDetailDrawerDescriptionItems,
+  detailDrawerBasicColumn,
+  MODAL_CONFIG,
+  DRAWER_CONFIG,
+  WAREHOUSE_DETAIL_TABLE_STYLES,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  INVENTORY_TRANSFER_LIST_PATH,
+  inventoryTransferCreatePath,
+  inventoryTransferEditPath,
+} from './inventoryTransferPaths';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
 import { inventoryTransferApi } from '../../../services/inventory-transfer';
 import { getInventoryTransferLifecycle } from '../../../utils/inventoryTransferLifecycle';
@@ -184,6 +214,19 @@ const INVENTORY_TRANSFER_RESOURCE = 'kuaizhizao:warehouse-management-inventory-t
 
 const InventoryTransferPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/inventory-transfer\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/inventory-transfer/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const editingTransferId = isEditPage ? editRouteId : null;
+  const leaveInventoryTransferFormPage = useLeaveFormTab(INVENTORY_TRANSFER_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const editLoadGenRef = useRef(0);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const trackingFlags = useWarehouseTrackingFlags();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
   const transferPerms = useResourcePermissions(INVENTORY_TRANSFER_RESOURCE);
@@ -196,10 +239,6 @@ const InventoryTransferPage: React.FC = () => {
 
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
   // Modal 相关状态
-  const [createModalVisible, setCreateModalVisible] = useState(false);
-  const [isEditMode, setIsEditMode] = useState(false);
-  const [editingTransferId, setEditingTransferId] = useState<number | null>(null);
-
   const {
     customFields: inventoryTransferFormCustomFields,
     customFieldValues: inventoryTransferFormCustomFieldValues,
@@ -210,7 +249,7 @@ const InventoryTransferPage: React.FC = () => {
   } = useCustomFields({
     tableName: INVENTORY_TRANSFER_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: createModalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -224,16 +263,11 @@ const InventoryTransferPage: React.FC = () => {
 
   const inventoryTransferCustomFieldColumns = generateInventoryTransferCustomFieldColumns();
   const editOriginalItemsRef = useRef<InventoryTransferItem[]>([]);
-  const pendingModalHydrationRef = useRef<
-    | { kind: 'create' }
-    | { kind: 'edit'; detail: InventoryTransfer; items: InventoryTransferItem[] }
-    | null
-  >(null);
   const suppressWarehouseItemClearRef = useRef(false);
   const createFromWarehouseRef = useRef<number | undefined>(undefined);
   const [itemModalVisible, setItemModalVisible] = useState(false);
   const [createTransferMode, setCreateTransferMode] = useState<'transfer' | 'bin_relocation'>('transfer');
-  const formRef = useRef<any>(null);
+  const formRef = useRef<ProFormInstance | undefined>(undefined);
   const itemFormRef = useRef<any>(null);
   const [rowBatchOptions, setRowBatchOptions] = useState<Record<number, InventoryPickOption[]>>({});
   const [rowBatchAllocs, setRowBatchAllocs] = useState<Record<number, OutboundBatchAllocation[]>>({});
@@ -481,12 +515,8 @@ const InventoryTransferPage: React.FC = () => {
     setRowSerialOptionsLoading({});
   };
 
-  const resetCreateModalState = () => {
-    setCreateModalVisible(false);
-    setIsEditMode(false);
-    setEditingTransferId(null);
+  const resetInventoryTransferFormState = () => {
     editOriginalItemsRef.current = [];
-    pendingModalHydrationRef.current = null;
     suppressWarehouseItemClearRef.current = false;
     createFromWarehouseRef.current = undefined;
     setSelectedCreateWarehouseId(undefined);
@@ -581,14 +611,6 @@ const InventoryTransferPage: React.FC = () => {
     }
     suppressWarehouseItemClearRef.current = false;
   };
-
-  const handleModalAfterOpenChange = useCallback((open: boolean) => {
-    if (!open) return;
-    const pending = pendingModalHydrationRef.current;
-    if (!pending) return;
-    pendingModalHydrationRef.current = null;
-    void hydrateCreateModalForm(pending);
-  }, []);
 
   const buildItemPayload = (
     it: Record<string, unknown>,
@@ -718,7 +740,7 @@ const InventoryTransferPage: React.FC = () => {
   // 加载仓库逻辑移除
 
   useEffect(() => {
-    if (!createModalVisible && !itemModalVisible) return;
+    if (!isFormPage && !itemModalVisible) return;
     const loadStorageMetadata = async () => {
       const [areas, locations] = await Promise.all([
         storageAreaApi.list({ limit: 1000, is_active: true }),
@@ -728,37 +750,57 @@ const InventoryTransferPage: React.FC = () => {
       setStorageLocationList(locations?.items || []);
     };
     loadStorageMetadata();
-  }, [createModalVisible, itemModalVisible]);
+  }, [isFormPage, itemModalVisible]);
 
   /**
    * 处理创建调拨单
    */
   const handleCreate = () => {
-    setIsEditMode(false);
-    setEditingTransferId(null);
-    editOriginalItemsRef.current = [];
-    pendingModalHydrationRef.current = { kind: 'create' };
-    setCreateModalVisible(true);
+    navigate(inventoryTransferCreatePath());
   };
 
-  const handleEdit = async (record: InventoryTransfer) => {
-    if (record.id == null) return;
-    try {
-      const detail = await inventoryTransferApi.get(record.id.toString());
-      if (detail.status !== 'draft') {
-        messageApi.error(t('app.kuaizhizao.inventoryTransfer.msgEditDraftOnly'));
-        return;
-      }
-      const detailItems: InventoryTransferItem[] = Array.isArray(detail.items) ? detail.items : [];
-      setIsEditMode(true);
-      setEditingTransferId(detail.id ?? null);
-      editOriginalItemsRef.current = detailItems;
-      pendingModalHydrationRef.current = { kind: 'edit', detail, items: detailItems };
-      setCreateModalVisible(true);
-    } catch (error: any) {
-      messageApi.error(error.message || t('app.kuaizhizao.inventoryTransfer.msgGetDetailFailed'));
-    }
+  const handleEdit = (record: InventoryTransfer) => {
+    const id = Number(record.id);
+    if (!(id > 0)) return;
+    navigate(inventoryTransferEditPath(id));
   };
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    if (!isCreatePage) return;
+    const initKey = 'create';
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    editOriginalItemsRef.current = [];
+    void hydrateCreateModalForm({ kind: 'create' });
+  }, [isCreatePage, isFormPage]);
+
+  useEffect(() => {
+    if (!isEditPage || !editRouteId) return;
+    const gen = ++editLoadGenRef.current;
+    void (async () => {
+      try {
+        const detail = await inventoryTransferApi.get(String(editRouteId));
+        if (detail.status !== 'draft') {
+          messageApi.error(t('app.kuaizhizao.inventoryTransfer.msgEditDraftOnly'));
+          if (gen === editLoadGenRef.current) leaveInventoryTransferFormPage();
+          return;
+        }
+        const detailItems: InventoryTransferItem[] = Array.isArray(detail.items) ? detail.items : [];
+        if (gen !== editLoadGenRef.current) return;
+        editOriginalItemsRef.current = detailItems;
+        await hydrateCreateModalForm({ kind: 'edit', detail, items: detailItems });
+      } catch (error: unknown) {
+        if (gen !== editLoadGenRef.current) return;
+        const err = error as { message?: string };
+        messageApi.error(err.message || t('app.kuaizhizao.inventoryTransfer.msgGetDetailFailed'));
+        leaveInventoryTransferFormPage();
+      }
+    })();
+  }, [editRouteId, isEditPage, leaveInventoryTransferFormPage, messageApi, t]);
   useNewShortcut(handleCreate);
   const createButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t('app.kuaizhizao.inventoryTransfer.createButton')),
@@ -804,7 +846,7 @@ const InventoryTransferPage: React.FC = () => {
         to_warehouse_id: standardValues.to_warehouse_id,
       };
 
-      if (isEditMode && editingTransferId) {
+      if (isEditPage && editingTransferId) {
         await inventoryTransferApi.update(editingTransferId.toString(), {
           from_warehouse_id: standardValues.from_warehouse_id,
           from_warehouse_name: standardValues._from_warehouse_name || '',
@@ -852,9 +894,10 @@ const InventoryTransferPage: React.FC = () => {
         }
         await saveInventoryTransferCustomFieldValues(editingTransferId, customData);
         messageApi.success(t('app.kuaizhizao.inventoryTransfer.msgUpdateSuccess'));
-        resetCreateModalState();
+        resetInventoryTransferFormState();
         invalidateMenuBadgeCounts();
         actionRef.current?.reload();
+        leaveInventoryTransferFormPage();
         return;
       }
 
@@ -883,10 +926,10 @@ const InventoryTransferPage: React.FC = () => {
           ? t('app.kuaizhizao.inventoryTransfer.msgBinCreateSuccess')
           : t('app.kuaizhizao.inventoryTransfer.msgCreateSuccess'),
       );
-      resetCreateModalState();
+      resetInventoryTransferFormState();
       invalidateMenuBadgeCounts();
-
       actionRef.current?.reload();
+      leaveInventoryTransferFormPage();
     } catch (error: any) {
       if (
         error.message !== '跨仓调拨时，调出仓库和调入仓库不能相同' &&
@@ -899,7 +942,7 @@ const InventoryTransferPage: React.FC = () => {
       ) {
         messageApi.error(
           error.message ||
-            (isEditMode
+            (isEditPage
               ? t('app.kuaizhizao.inventoryTransfer.msgUpdateFailed')
               : t('app.kuaizhizao.inventoryTransfer.msgCreateFailed')),
         );
@@ -1449,88 +1492,74 @@ const InventoryTransferPage: React.FC = () => {
     'inventory_transfer',
   );
 
-  return (
-    <ListPageTemplate>
-      <UniTable
-        headerTitle={t('app.kuaizhizao.inventoryTransfer.headerTitle')}
-        viewTypes={['table', 'help']}
-          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.inventoryTransfer)}
-        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.inventory-transfer-width-v3"
-        actionRef={actionRef}
-        rowKey="id"
-        columns={columns}
-        showAdvancedSearch={true}
-        pinnedTabsField={WAREHOUSE_DOC_PINNED_STATUS_FIELD}
-        skipFuzzyPinyinClientFilter
-        showCreateButton={true}
-        createButtonText={createButtonLabel}
-        onCreate={handleCreate}
-        request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
-          try {
-            const lifecycleStage = resolveListLifecycleStageFromSearch(searchFormValues, params);
-            const listParams = resolveInventoryTransferListParams(searchFormValues, sort);
-            const result = await inventoryTransferApi.list({
-              skip: (params.current! - 1) * params.pageSize!,
-              limit: params.pageSize,
-              ...listParams,
-              status: lifecycleStage ?? listParams.status,
-            });
-            const { data, total } = normalizeWarehouseListResponse(result);
-            const deepLink = deepLinkFilterRef.current;
-            let rows = data;
-            if (deepLink.id) {
-              rows = rows.filter((row) => row.id === deepLink.id);
-            } else if (deepLink.uuid) {
-              rows = rows.filter((row) => String(row.uuid) === deepLink.uuid);
-            }
-            const enriched =
-              meta?.purpose === 'prefetch'
-                ? rows
-                : await enrichInventoryTransferRecordsWithCustomFields(rows);
-            return {
-              data: enriched,
-              success: true,
-              total: deepLink.id || deepLink.uuid ? enriched.length : total,
-            };
-          } catch {
-            return { data: [], success: false, total: 0 };
-          }
-        }}
-        enableRowSelection={true}
-        showDeleteButton={true}
-        deleteButtonText={t('common.delete')}
-        onDelete={async (keys) => {
-          try {
-            for (const id of keys) {
-              await inventoryTransferApi.delete(String(id));
-            }
-            messageApi.success(t('app.kuaizhizao.warehouseCommon.deleteSuccess', { count: keys.length }));
-            invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
-          } catch (error: any) {
-            messageApi.error(error.message || t('common.deleteFailed'));
-          }
-        }}
-        deleteConfirmTitle={(count) => t('app.kuaizhizao.inventoryTransfer.deleteConfirm', { count })}
-      />
 
-      {/* 创建调拨单Modal */}
-      <FormModalTemplate
-        title={
-          isEditMode
-            ? t('app.kuaizhizao.inventoryTransfer.modalEdit')
-            : t('app.kuaizhizao.inventoryTransfer.modalCreate')
-        }
-        open={createModalVisible}
-        onClose={resetCreateModalState}
-        onFinish={handleCreateSubmit}
-        afterOpenChange={handleModalAfterOpenChange}
-        formRef={formRef}
-        grid={false}
-        isEdit={isEditMode}
-        width={createTransferMode === 'bin_relocation' ? MODAL_CONFIG.EXTRA_LARGE_WIDTH : MODAL_CONFIG.LARGE_WIDTH}
-        {...MODAL_CONFIG}
-      >
+  const inventoryTransferFormPageHeader = (
+    <>
+      <Space align="center">
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={() => {
+            resetInventoryTransferFormState();
+            leaveInventoryTransferFormPage();
+          }}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaizhizao.menu.warehouse-management.inventory-transfer.new')
+            : t('app.kuaizhizao.menu.warehouse-management.inventory-transfer.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={() => {
+          resetInventoryTransferFormState();
+          leaveInventoryTransferFormPage();
+        }}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+        primaryCreateLabel={t('app.kuaizhizao.inventoryTransfer.createButton')}
+        primarySaveLabel={t('components.layoutTemplates.formModal.submitUpdate')}
+      />
+    </>
+  );
+
+  useSubmitShortcut(() => void formRef.current?.submit?.(), isFormPage);
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={inventoryTransferFormPageHeader}>
+        <Spin spinning={formSubmitting}>
+          <div
+            className="form-modal-content-inner"
+            style={{ maxWidth: createTransferMode === 'bin_relocation' ? 1200 : undefined }}
+          >
+            <ProForm
+              formRef={formRef}
+              layout="vertical"
+              grid={false}
+              submitter={false}
+              onFinish={async (values) => {
+                setFormSubmitting(true);
+                try {
+                  await handleCreateSubmit(values);
+                } finally {
+                  setFormSubmitting(false);
+                }
+              }}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
         <ProFormSelect
           name="transfer_mode"
           label={t('app.kuaizhizao.inventoryTransfer.formTransferMode')}
@@ -1541,7 +1570,7 @@ const InventoryTransferPage: React.FC = () => {
             { label: t('app.kuaizhizao.inventoryTransfer.transferModeBinRelocationSame'), value: 'bin_relocation' },
           ]}
           fieldProps={{
-            disabled: isEditMode,
+            disabled: isEditPage,
             onChange: (v: 'transfer' | 'bin_relocation') => {
               setCreateTransferMode(v);
               if (v === 'bin_relocation') {
@@ -1958,7 +1987,79 @@ const InventoryTransferPage: React.FC = () => {
           placeholder={t('app.kuaizhizao.warehouseCommon.placeholderRemarks')}
           fieldProps={{ rows: 3 }}
         />
-      </FormModalTemplate>
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
+
+  return (
+    <ListPageTemplate>
+      <UniTable
+        headerTitle={t('app.kuaizhizao.inventoryTransfer.headerTitle')}
+        viewTypes={['table', 'help']}
+          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.inventoryTransfer)}
+        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.inventory-transfer-width-v3"
+        actionRef={actionRef}
+        rowKey="id"
+        columns={columns}
+        showAdvancedSearch={true}
+        pinnedTabsField={WAREHOUSE_DOC_PINNED_STATUS_FIELD}
+        skipFuzzyPinyinClientFilter
+        showCreateButton={true}
+        createButtonText={createButtonLabel}
+        onCreate={handleCreate}
+        request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
+          try {
+            const lifecycleStage = resolveListLifecycleStageFromSearch(searchFormValues, params);
+            const listParams = resolveInventoryTransferListParams(searchFormValues, sort);
+            const result = await inventoryTransferApi.list({
+              skip: (params.current! - 1) * params.pageSize!,
+              limit: params.pageSize,
+              ...listParams,
+              status: lifecycleStage ?? listParams.status,
+            });
+            const { data, total } = normalizeWarehouseListResponse(result);
+            const deepLink = deepLinkFilterRef.current;
+            let rows = data;
+            if (deepLink.id) {
+              rows = rows.filter((row) => row.id === deepLink.id);
+            } else if (deepLink.uuid) {
+              rows = rows.filter((row) => String(row.uuid) === deepLink.uuid);
+            }
+            const enriched =
+              meta?.purpose === 'prefetch'
+                ? rows
+                : await enrichInventoryTransferRecordsWithCustomFields(rows);
+            return {
+              data: enriched,
+              success: true,
+              total: deepLink.id || deepLink.uuid ? enriched.length : total,
+            };
+          } catch {
+            return { data: [], success: false, total: 0 };
+          }
+        }}
+        enableRowSelection={true}
+        showDeleteButton={true}
+        deleteButtonText={t('common.delete')}
+        onDelete={async (keys) => {
+          try {
+            for (const id of keys) {
+              await inventoryTransferApi.delete(String(id));
+            }
+            messageApi.success(t('app.kuaizhizao.warehouseCommon.deleteSuccess', { count: keys.length }));
+            invalidateMenuBadgeCounts();
+    actionRef.current?.reload();
+          } catch (error: any) {
+            messageApi.error(error.message || t('common.deleteFailed'));
+          }
+        }}
+        deleteConfirmTitle={(count) => t('app.kuaizhizao.inventoryTransfer.deleteConfirm', { count })}
+      />
+
+
 
       {/* 添加调拨明细Modal */}
       <FormModalTemplate

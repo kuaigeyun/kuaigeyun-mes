@@ -66,6 +66,9 @@ from .sales_contracts.sales_contract_terms import router as sales_contract_terms
 from .delivery_notices.delivery_notices import router as delivery_notice_router
 from .shipment_notices.shipment_notices import router as shipment_notice_router
 from .receipt_notices.receipt_notices import router as receipt_notice_router
+from .production_inbound_notices.production_inbound_notices import (
+    router as production_inbound_notice_router,
+)
 from .customer_follow_ups.customer_follow_ups import router as customer_follow_up_router
 from .delivery_projects.delivery_projects import router as delivery_project_router
 from .delivery_process_templates.delivery_process_templates import router as delivery_process_template_router
@@ -152,6 +155,7 @@ router.include_router(print_router)  # 打印预设加载
 router.include_router(config_router)  # 消息提醒规则预设等
 router.include_router(shipment_notice_router)  # 发货通知单管理
 router.include_router(receipt_notice_router)  # 收货通知单管理
+router.include_router(production_inbound_notice_router)  # 生产入库通知
 router.include_router(customer_follow_up_router)  # 客户跟进（销售极简 CRM）
 router.include_router(delivery_dashboard_router)  # 交付中心
 router.include_router(delivery_project_router)  # 交付项目

@@ -2205,6 +2205,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         """供应商往来对账单 → 采购发票头表取单候选。"""
         from apps.kuaizhizao.finance.models.partner_statement import PartnerStatement
         from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
+            aggregate_purchase_statement_pull_line_stats,
             compute_statement_invoice_pull_metrics,
             resolve_statement_amount_basis,
             resolve_statement_invoice_source_ids,
@@ -2262,6 +2263,14 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             label = f"{code} - {name}" if name else code
             period = float(period_amt)
             id_fields = snapshot_ids_for_api(snapshot)
+            detail_line_count = 0
+            invoiced_line_count = 0
+            if snapshot.ledger_posting_mode == "by_invoice" and (
+                snapshot.purchase_receipt_ids or snapshot.outsource_order_receipt_ids
+            ):
+                detail_line_count, invoiced_line_count = (
+                    await aggregate_purchase_statement_pull_line_stats(tenant_id, snapshot)
+                )
             rows.append(
                 {
                     "id": sid,
@@ -2278,6 +2287,8 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                     "closing_balance": float(stmt.closing_balance or 0),
                     "invoiceable_amount": max(0.0, remaining),
                     "invoiced_amount": invoiced,
+                    "detail_line_count": detail_line_count,
+                    "invoiced_line_count": invoiced_line_count,
                     "amount_basis": resolve_statement_amount_basis(stmt.transaction_details),
                     "ledger_posting_mode": snapshot.ledger_posting_mode,
                     **id_fields,

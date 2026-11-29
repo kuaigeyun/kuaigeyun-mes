@@ -4,24 +4,36 @@
  * 展示全量模具校准记录，支持新建校准记录。
  */
 
-import React, { useRef, useState, useMemo, useCallback } from 'react';
+import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ActionType, ProColumns, ProFormSelect, ProFormText, ProFormDatePicker, ProDescriptionsItemProps } from '@ant-design/pro-components';
-import { App, Button, Descriptions, Typography } from 'antd';
+import {
+  ActionType,
+  ProColumns,
+  ProForm,
+  ProFormSelect,
+  ProFormText,
+  ProFormDatePicker,
+  ProDescriptionsItemProps,
+} from '@ant-design/pro-components';
+import { App, Button, Descriptions, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined, PlusOutlined } from '@ant-design/icons';
 import { EQUIPMENT_DATE_FIELD_PROPS } from '../../../utils/equipmentFormFieldProps';
-import { PlusOutlined } from '@ant-design/icons';
 import { MarkerTag } from '../../../../../constants/statusBadges';
 import { UniTable } from '../../../../../components/uni-table';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { NEW_SHORTCUT_HINT } from '../../../../../utils/globalNewShortcut';
 import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
   ListPageTemplate,
-  FormModalTemplate,
   DetailDrawerTemplate,
-  MODAL_CONFIG,
   DRAWER_CONFIG,
   useDetailDrawerDescriptionItems,
 } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
@@ -41,6 +53,8 @@ import {
   normalizeEquipmentListResponse,
   resolveAssetWorkflowListParams,
 } from '../../../utils/equipmentListCore';
+import { MOLD_CALIBRATION_LIST_PATH, moldCalibrationCreatePath } from './moldCalibrationPaths';
+import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 
 const RESOURCE = 'kuaizhizao:mold-calibration';
 const P = 'app.kuaizhizao.moldCalibration';
@@ -67,29 +81,65 @@ const CALIBRATION_RESULT_LABEL_KEYS: Record<string, string> = {
 
 const MoldCalibrationsPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isCreatePage = location.pathname.endsWith('/mold-calibrations/new');
+  const isFormPage = isCreatePage;
+  const leaveMoldCalibrationFormPage = useLeaveFormTab(MOLD_CALIBRATION_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
   const actionRef = useRef<ActionType>(null);
+  const formRef = useRef<any>(null);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const { open: drawerVisible, loading: detailLoading, detail, openDetail, closeDetail } =
     useEquipmentDetailDrawer<MoldCalibration>();
-  const [modalVisible, setModalVisible] = useState(false);
-  const formRef = useRef<any>(null);
   const [moldOptions, setMoldOptions] = useState<{ label: string; value: string }[]>([]);
 
-  React.useEffect(() => {
-    moldApi.list({ limit: 500 }).then((res: any) => {
-      setMoldOptions((res.items || []).map((m: any) => ({ label: `${m.code} - ${m.name}`, value: m.uuid })));
-    }).catch(() => {});
+  const loadMoldOptions = useCallback(() => {
+    return moldApi.list({ limit: 500 }).then((res: { items?: Array<{ code?: string; name?: string; uuid?: string }> }) => {
+      setMoldOptions(
+        (res.items || []).map((m) => ({ label: `${m.code} - ${m.name}`, value: m.uuid ?? '' })),
+      );
+    });
   }, []);
 
-  const handleCreate = () => {
-    setModalVisible(true);
+  useEffect(() => {
+    if (!isFormPage) return;
+    setFormPageLoading(true);
+    void loadMoldOptions()
+      .catch(() => {})
+      .finally(() => setFormPageLoading(false));
+  }, [isFormPage, loadMoldOptions]);
+
+  useEffect(() => {
+    if (!isCreatePage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    const initKey = `create-${location.key}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
     formRef.current?.resetFields();
     formRef.current?.setFieldsValue({ calibration_date: dayjs(), result: '合格' });
-  };
+  }, [isCreatePage, location.key]);
 
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(moldCalibrationCreatePath());
+  }, [navigate]);
+
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
 
   const handleDetail = useCallback(
     (record: MoldCalibration) => {
@@ -99,23 +149,29 @@ const MoldCalibrationsPage: React.FC = () => {
     [openDetail],
   );
 
-  const handleSubmit = async (values: any) => {
+  const handleSubmit = async (values: Record<string, unknown>) => {
+    setFormSubmitting(true);
     try {
       await moldApi.createCalibration({
         mold_uuid: values.mold_uuid,
-        calibration_date: values.calibration_date?.format?.('YYYY-MM-DD') || values.calibration_date,
+        calibration_date:
+          (values.calibration_date as { format?: (f: string) => string })?.format?.('YYYY-MM-DD') ||
+          (values.calibration_date as string),
         result: values.result,
         certificate_no: values.certificate_no,
-        expiry_date: values.expiry_date?.format?.('YYYY-MM-DD') || values.expiry_date,
+        expiry_date:
+          (values.expiry_date as { format?: (f: string) => string })?.format?.('YYYY-MM-DD') ||
+          (values.expiry_date as string | undefined),
         remark: values.remark,
         attachments: normalizeDocumentAttachments(values.attachments),
       });
       messageApi.success(t(`${P}.saveSuccess`));
-      setModalVisible(false);
       actionRef.current?.reload();
-    } catch (e: any) {
-      messageApi.error(e?.message || t('common.saveFailed'));
-      throw e;
+      leaveMoldCalibrationFormPage();
+    } catch (e: unknown) {
+      messageApi.error(getApiErrorMessage(e, t('common.saveFailed')));
+    } finally {
+      setFormSubmitting(false);
     }
   };
 
@@ -278,102 +334,146 @@ const MoldCalibrationsPage: React.FC = () => {
     [t, perms.canRead, handleDetail],
   );
 
-  if (!perms.canRead) return null;
-
   const timeconfigBasicItems = useDetailDrawerDescriptionItems(
     detailColumns,
     detail,
     'mold_calibration',
   );
 
+  const moldCalibrationFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveMoldCalibrationFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {t(`${P}.createModalTitle`)}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveMoldCalibrationFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderMoldCalibrationFormFields = () => (
+    <>
+      <ProFormSelect
+        name="mold_uuid"
+        label={t(`${P}.formMold`)}
+        options={moldOptions}
+        placeholder={t(`${P}.formSelectMold`)}
+        rules={[{ required: true, message: t(`${P}.formSelectMoldRequired`) }]}
+        showSearch
+      />
+      <ProFormDatePicker
+        name="calibration_date"
+        label={t(`${P}.formCalibrationDate`)}
+        rules={[{ required: true, message: t(`${P}.formSelectCalibrationDateRequired`) }]}
+        fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
+      />
+      <ProFormSelect
+        name="result"
+        label={t(`${P}.formResult`)}
+        options={resultOptions}
+        rules={[{ required: true, message: t(`${P}.formSelectResultRequired`) }]}
+      />
+      <ProFormText name="certificate_no" label={t(`${P}.formCertificateNo`)} />
+      <ProFormDatePicker
+        name="expiry_date"
+        label={t(`${P}.formExpiryDate`)}
+        fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
+      />
+      <DocumentAttachmentsField category="mold_calibration_attachments" />
+      <ProFormText name="remark" label={t('common.remark')} />
+    </>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={moldCalibrationFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderMoldCalibrationFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
+
+  if (!perms.canRead) return null;
+
   return (
     <>
-    <ListPageTemplate>
-      <UniTable<MoldCalibration>
-        viewTypes={['table', 'help']}
+      <ListPageTemplate>
+        <UniTable<MoldCalibration>
+          viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.moldCalibrations)}
-        headerTitle={t(`${P}.title`)}
-        columnPersistenceId="apps.kuaizhizao.pages.equipment-management.mold-calibrations-width-v3"
-        actionRef={actionRef}
-        enableRowSelection
-        selectedRowKeys={selectedRowKeys}
-        onRowSelectionChange={setSelectedRowKeys}
-        rowKey="uuid"
-        columns={alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK)}
-        showAdvancedSearch
-        skipFuzzyPinyinClientFilter
-        onRow={(record) => ({
-          onClick: () => perms.canRead && handleDetail(record),
-          style: { cursor: perms.canRead ? 'pointer' : undefined },
-        })}
-        request={async (params, sort, _filter, searchFormValues) => {
-          const listParams = resolveAssetWorkflowListParams(searchFormValues, sort, {
-            docDateRangeKeys: ['calibration_date_range', 'calibrationDateRange'],
-            docDateParamPrefix: 'calibration',
-          });
-          const res = await moldApi.listCalibrations({
-            skip: ((params.current || 1) - 1) * (params.pageSize || 20),
-            limit: params.pageSize || 20,
-            mold_uuid: params.mold_uuid,
-            ...listParams,
-          });
-          const { data, total } = normalizeEquipmentListResponse(res);
-          return { data: data as MoldCalibration[], success: true, total };
-        }}
-        toolBarRender={() =>
-          perms.canCreate
-            ? [
-                <Button key="create" type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
-                  {t(`${P}.createCalibration`) + NEW_SHORTCUT_HINT}
-                </Button>,
-              ]
-            : []
-        }
-        pagination={{ defaultPageSize: 20 }}
-      />
-    </ListPageTemplate>
-
-      <FormModalTemplate
-        open={modalVisible}
-        onClose={() => setModalVisible(false)}
-        title={t(`${P}.createModalTitle`)}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-        formRef={formRef}
-        onFinish={handleSubmit}
-        grid
-      >
-        <ProFormSelect
-          name="mold_uuid"
-          label={t(`${P}.formMold`)}
-          options={moldOptions}
-          placeholder={t(`${P}.formSelectMold`)}
-          rules={[{ required: true, message: t(`${P}.formSelectMoldRequired`) }]}
-          colProps={{ span: 12 }}
+          headerTitle={t(`${P}.title`)}
+          columnPersistenceId="apps.kuaizhizao.pages.equipment-management.mold-calibrations-width-v4"
+          actionRef={actionRef}
+          enableRowSelection
+          selectedRowKeys={selectedRowKeys}
+          onRowSelectionChange={setSelectedRowKeys}
+          rowKey="uuid"
+          columns={alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK)}
+          showAdvancedSearch
+          skipFuzzyPinyinClientFilter
+          onRow={(record) => ({
+            onClick: () => perms.canRead && handleDetail(record),
+            style: { cursor: perms.canRead ? 'pointer' : undefined },
+          })}
+          request={async (params, sort, _filter, searchFormValues) => {
+            const listParams = resolveAssetWorkflowListParams(searchFormValues, sort, {
+              docDateRangeKeys: ['calibration_date_range', 'calibrationDateRange'],
+              docDateParamPrefix: 'calibration',
+            });
+            const res = await moldApi.listCalibrations({
+              skip: ((params.current || 1) - 1) * (params.pageSize || 20),
+              limit: params.pageSize || 20,
+              mold_uuid: params.mold_uuid as string | undefined,
+              ...listParams,
+            });
+            const { data, total } = normalizeEquipmentListResponse(res);
+            return { data: data as MoldCalibration[], success: true, total };
+          }}
+          toolBarRender={() =>
+            perms.canCreate
+              ? [
+                  <Button key="create" type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
+                    {t(`${P}.createCalibration`) + NEW_SHORTCUT_HINT}
+                  </Button>,
+                ]
+              : []
+          }
+          pagination={{ defaultPageSize: 20 }}
         />
-        <ProFormDatePicker
-          name="calibration_date"
-          label={t(`${P}.formCalibrationDate`)}
-          rules={[{ required: true, message: t(`${P}.formSelectCalibrationDateRequired`) }]}
-          colProps={{ span: 12 }}
-          fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
-        />
-        <ProFormSelect
-          name="result"
-          label={t(`${P}.formResult`)}
-          options={resultOptions}
-          rules={[{ required: true, message: t(`${P}.formSelectResultRequired`) }]}
-          colProps={{ span: 12 }}
-        />
-        <ProFormText name="certificate_no" label={t(`${P}.formCertificateNo`)} colProps={{ span: 12 }} />
-        <ProFormDatePicker
-          name="expiry_date"
-          label={t(`${P}.formExpiryDate`)}
-          colProps={{ span: 12 }}
-          fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
-        />
-        <DocumentAttachmentsField category="mold_calibration_attachments" />
-        <ProFormText name="remark" label={t('common.remark')} colProps={{ span: 24 }} />
-      </FormModalTemplate>
+      </ListPageTemplate>
 
       <DetailDrawerTemplate
         title={`${t(`${P}.detailTitle`, { defaultValue: t('common.detail') })}${detail?.mold_code ? ` - ${detail.mold_code}` : ''}`}
@@ -383,11 +483,7 @@ const MoldCalibrationsPage: React.FC = () => {
         size={DRAWER_CONFIG.STANDARD_WIDTH}
         basic={
           detail ? (
-            <Descriptions
-              column={2}
-              size="small"
-              items={timeconfigBasicItems}
-            />
+            <Descriptions column={2} size="small" items={timeconfigBasicItems} />
           ) : undefined
         }
         supplementary={

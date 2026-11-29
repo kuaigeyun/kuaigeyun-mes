@@ -3,10 +3,18 @@
  * 支持拖拽排序、添加、编辑、删除步骤
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Table, Empty, Modal, Form, Input, Select, message, theme, Space, Tag, Row, Col } from 'antd';
-import { PlusOutlined, DeleteOutlined, EditOutlined, HolderOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, EditOutlined, HolderOutlined, DatabaseOutlined } from '@ant-design/icons';
+import { UniPullQueryModal } from '../../../components/uni-pull-query';
+import { useUniPullQuery } from '../../../components/uni-pull-query/useUniPullQuery';
+import { useResourcePermissions } from '../../../hooks/useResourcePermissions';
+import { qualityInspectionItemsApi } from '../services/quality-execution';
+import {
+  mapQualityInspectionItemToStep,
+  type QualityInspectionItemRecord,
+} from '../utils/qualityInspectionItemSnapshot';
 import { SequenceIndexCell, StepDragHandleContext, getSequenceIndexBadgeStyle } from '../../../components/sequence-index-cell';
 import {
   MODAL_ABOVE_DETAIL_SIDECHAIN_OFFSET,
@@ -143,6 +151,9 @@ export const InspectionPlanStepEditor: React.FC<InspectionPlanStepEditorProps> =
   const [stepModalVisible, setStepModalVisible] = useState(false);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [stepForm] = Form.useForm();
+  const linkedQualityItemIdRef = useRef<number | undefined>(undefined);
+  const [saveAsItemLoading, setSaveAsItemLoading] = useState(false);
+  const qualityItemPerms = useResourcePermissions('kuaizhizao:quality-management-inspection-items');
   const watchedValueType = Form.useWatch('value_type', stepForm) || 'boolean';
   const watchedSamplingType = Form.useWatch('sampling_type', stepForm) || 'full';
   const watchedValueSpec = Form.useWatch('value_spec', stepForm);
@@ -211,8 +222,36 @@ export const InspectionPlanStepEditor: React.FC<InspectionPlanStepEditorProps> =
     setStepModalVisible(false);
   };
 
+  const qualityItemPull = useUniPullQuery<QualityInspectionItemRecord>({
+    rowKey: 'id',
+    selectionType: 'checkbox',
+    enableDateFilter: false,
+    pageSize: 20,
+    loadData: async ({ keyword, page, pageSize }) => {
+      const res = await qualityInspectionItemsApi.list({
+        skip: (page - 1) * pageSize,
+        limit: pageSize,
+        keyword: keyword || undefined,
+        is_active: true,
+      });
+      const items = (res.items || []) as QualityInspectionItemRecord[];
+      return { data: items, total: res.total ?? items.length };
+    },
+    onConfirm: async (_keys, rows) => {
+      const baseLen = steps.length;
+      const appended = rows.map((item, offset) => ({
+        ...mapQualityInspectionItemToStep(item, t),
+        sequence: baseLen + offset,
+      }));
+      const merged = [...steps, ...appended].map((s, i) => ({ ...s, sequence: i }));
+      syncChange(merged);
+      message.success(t('app.kuaizhizao.quality.inspectionItem.pullAdded', { count: rows.length }));
+    },
+  });
+
   const openAddModal = () => {
     setEditingIndex(null);
+    linkedQualityItemIdRef.current = undefined;
     stepForm.resetFields();
     stepForm.setFieldsValue({
       value_type: 'boolean',
@@ -227,6 +266,7 @@ export const InspectionPlanStepEditor: React.FC<InspectionPlanStepEditorProps> =
     const step = steps[index];
     if (!step) return;
     const vt = normalizeValueType(step.value_type);
+    linkedQualityItemIdRef.current = step.quality_inspection_item_id;
     setEditingIndex(index);
     stepForm.resetFields();
     stepForm.setFieldsValue({
@@ -273,8 +313,36 @@ export const InspectionPlanStepEditor: React.FC<InspectionPlanStepEditorProps> =
       value_spec: spec,
       sampling_type: samplingType,
       quality_standard_id: existing?.quality_standard_id,
+      quality_inspection_item_id:
+        linkedQualityItemIdRef.current ?? existing?.quality_inspection_item_id,
       remarks: vals.remarks as string | undefined,
     };
+  };
+
+  const handleSaveStepAsQualityItem = async () => {
+    if (!qualityItemPerms.canCreate) return;
+    setSaveAsItemLoading(true);
+    try {
+      const vals = await stepForm.validateFields();
+      const step = buildStepFromForm(vals, editingIndex !== null ? steps[editingIndex] : undefined);
+      const created = (await qualityInspectionItemsApi.createFromStep({
+        item_name: step.inspection_item,
+        inspection_method: step.inspection_method,
+        acceptance_criteria: step.acceptance_criteria,
+        value_type: step.value_type,
+        value_spec: step.value_spec,
+        sampling_type: step.sampling_type,
+        remarks: step.remarks,
+      })) as QualityInspectionItemRecord;
+      linkedQualityItemIdRef.current = created.id;
+      message.success(t('app.kuaizhizao.quality.inspectionItem.saveAsSuccess'));
+    } catch (err: unknown) {
+      const errorFields = (err as { errorFields?: Array<{ errors?: string[] }> })?.errorFields;
+      const first = errorFields?.[0]?.errors?.filter(Boolean)[0];
+      message.error(first || t('common.operationFailed'));
+    } finally {
+      setSaveAsItemLoading(false);
+    }
   };
 
   const handleSaveStep = async () => {
@@ -410,10 +478,24 @@ export const InspectionPlanStepEditor: React.FC<InspectionPlanStepEditorProps> =
         <span style={{ color: token.colorTextSecondary, fontSize: 12 }}>
           {t('app.kuaizhizao.quality.plans.stepEditor.dragHint')}
         </span>
-        {!disabled && steps.length > 0 ? (
-          <Button type="dashed" icon={<PlusOutlined />} onClick={openAddModal} size="small">
-            {t('app.kuaizhizao.quality.plans.stepEditor.addStep')}
-          </Button>
+        {!disabled ? (
+          <Space size={8}>
+            {qualityItemPerms.canRead ? (
+              <Button
+                type="dashed"
+                icon={<DatabaseOutlined />}
+                onClick={() => qualityItemPull.openModal()}
+                size="small"
+              >
+                {t('app.kuaizhizao.quality.inspectionItem.pickFromLibrary')}
+              </Button>
+            ) : null}
+            {steps.length > 0 ? (
+              <Button type="dashed" icon={<PlusOutlined />} onClick={openAddModal} size="small">
+                {t('app.kuaizhizao.quality.plans.stepEditor.addStep')}
+              </Button>
+            ) : null}
+          </Space>
         ) : null}
       </div>
       {steps.length > 0 ? (
@@ -516,12 +598,65 @@ export const InspectionPlanStepEditor: React.FC<InspectionPlanStepEditorProps> =
             description={t('app.kuaizhizao.quality.plans.stepEditor.emptyHint')}
           />
           {!disabled && (
-            <Button type="primary" ghost icon={<PlusOutlined />} onClick={openAddModal} style={{ marginTop: 12 }}>
-              {t('app.kuaizhizao.quality.plans.stepEditor.addStep')}
-            </Button>
+            <Space style={{ marginTop: 12 }}>
+              {qualityItemPerms.canRead ? (
+                <Button type="primary" ghost icon={<DatabaseOutlined />} onClick={() => qualityItemPull.openModal()}>
+                  {t('app.kuaizhizao.quality.inspectionItem.pickFromLibrary')}
+                </Button>
+              ) : null}
+              <Button type="primary" ghost icon={<PlusOutlined />} onClick={openAddModal}>
+                {t('app.kuaizhizao.quality.plans.stepEditor.addStep')}
+              </Button>
+            </Space>
           )}
         </div>
       )}
+      <UniPullQueryModal<QualityInspectionItemRecord>
+        open={qualityItemPull.open}
+        title={t('app.kuaizhizao.quality.inspectionItem.pullTitle')}
+        onCancel={qualityItemPull.closeModal}
+        onOk={() => void qualityItemPull.handleConfirm()}
+        rowKey="id"
+        columns={[
+          { title: t('app.kuaizhizao.quality.inspectionItem.col.code'), dataIndex: 'item_code', width: 140, ellipsis: true },
+          { title: t('app.kuaizhizao.quality.inspectionItem.col.name'), dataIndex: 'item_name', ellipsis: true },
+          {
+            title: t('app.kuaizhizao.quality.plans.stepSpec.valueType'),
+            dataIndex: 'value_type',
+            width: 100,
+            render: (v: string) => (
+              <InspectionValueTypeTag
+                valueType={v}
+                label={typeLabelMap[normalizeValueType(v)] || v}
+              />
+            ),
+          },
+          {
+            title: t('app.kuaizhizao.quality.plans.step.samplingType'),
+            dataIndex: 'sampling_type',
+            width: 88,
+            render: (v: string) => <InspectionSamplingTypeTag samplingType={v} t={t} />,
+          },
+        ]}
+        dataSource={qualityItemPull.dataSource}
+        loading={qualityItemPull.loading}
+        confirmLoading={qualityItemPull.confirmLoading}
+        selectionType={qualityItemPull.selectionType}
+        selectedRowKeys={qualityItemPull.selectedRowKeys}
+        onSelectedRowKeysChange={qualityItemPull.handleSelectedRowKeysChange}
+        searchDraft={qualityItemPull.searchDraft}
+        onSearchDraftChange={qualityItemPull.setSearchDraft}
+        onSearchApply={qualityItemPull.handleSearchApply}
+        onSearchClear={qualityItemPull.handleSearchClear}
+        appliedKeyword={qualityItemPull.appliedKeyword}
+        searchPlaceholder={t('app.kuaizhizao.quality.inspectionItem.pullSearchPlaceholder')}
+        page={qualityItemPull.page}
+        pageSize={qualityItemPull.pageSize}
+        total={qualityItemPull.total}
+        onPageChange={qualityItemPull.handlePageChange}
+        pullQuery={qualityItemPull.pullQuery}
+        okText={t('app.kuaizhizao.quality.inspectionItem.pullConfirm')}
+      />
       <Modal
         title={
           editingIndex !== null
@@ -529,13 +664,29 @@ export const InspectionPlanStepEditor: React.FC<InspectionPlanStepEditorProps> =
             : t('app.kuaizhizao.quality.plans.stepEditor.modalTitle')
         }
         open={stepModalVisible}
-        onOk={handleSaveStep}
         onCancel={closeStepModal}
         destroyOnHidden
         width={560}
         zIndex={stepModalZIndex}
         maskProps={{ ...MODAL_ISOLATE_POINTER_PROPS }}
         wrapProps={{ ...MODAL_ISOLATE_POINTER_PROPS }}
+        footer={[
+          qualityItemPerms.canCreate ? (
+            <Button
+              key="save-as-item"
+              loading={saveAsItemLoading}
+              onClick={() => void handleSaveStepAsQualityItem()}
+            >
+              {t('app.kuaizhizao.quality.inspectionItem.saveAsItem')}
+            </Button>
+          ) : null,
+          <Button key="cancel" onClick={closeStepModal}>
+            {t('common.cancel')}
+          </Button>,
+          <Button key="ok" type="primary" onClick={() => void handleSaveStep()}>
+            {t('common.confirm')}
+          </Button>,
+        ]}
       >
         <Form form={stepForm} layout="vertical" initialValues={{ sampling_type: 'full', value_type: 'boolean' }}>
           <Form.Item

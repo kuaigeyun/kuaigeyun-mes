@@ -245,6 +245,18 @@ class ReceiptNoticeCapabilities(BaseModel):
     revoke_approval: ActionCapability
 
 
+class ProductionInboundNoticeCapabilities(BaseModel):
+    update: ActionCapability
+    delete: ActionCapability
+    notify: ActionCapability
+    withdraw: ActionCapability
+    print: ActionCapability
+    submit: ActionCapability
+    withdraw_submit: ActionCapability
+    approve: ActionCapability
+    revoke_approval: ActionCapability
+
+
 class PurchaseReturnCapabilities(BaseModel):
     update: ActionCapability
     delete: ActionCapability
@@ -275,6 +287,7 @@ class WorkOrderCapabilities(BaseModel):
     print: ActionCapability
     push_production_picking: ActionCapability
     push_finished_goods_receipt: ActionCapability
+    push_production_inbound_notice: ActionCapability
     push_production_return: ActionCapability
     push_purchase_requisition: ActionCapability
 
@@ -783,6 +796,17 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "receipt_notice.update.submitted": "已提交的收货通知单不可编辑，请先撤销提交",
     "receipt_notice.update.not_draft": "当前审核状态不可编辑",
     "receipt_notice.delete.submitted": "已提交的收货通知单不可删除，请先撤销提交",
+    "production_inbound_notice.update.not_pending": "只能更新待入库状态的生产入库通知",
+    "production_inbound_notice.update.submitted": "已提交的生产入库通知不可编辑，请先撤销提交",
+    "production_inbound_notice.update.not_draft": "当前审核状态不可编辑",
+    "production_inbound_notice.delete.not_allowed": "当前状态不可删除生产入库通知",
+    "production_inbound_notice.notify.not_approved": "生产入库通知须审核通过后才能通知仓库",
+    "production_inbound_notice.notify.not_allowed": "当前状态不可通知仓库",
+    "production_inbound_notice.withdraw.not_allowed": "只有已通知状态的生产入库通知才能撤回",
+    "production_inbound_notice.submit.not_allowed": "只有草稿或已驳回的生产入库通知才能提交",
+    "production_inbound_notice.withdraw_submit.not_allowed": "当前审核状态不可撤销提交或撤回审核",
+    "production_inbound_notice.approve.not_allowed": "只有待审核的生产入库通知才能审核",
+    "production_inbound_notice.revoke_approval.not_allowed": "当前状态不可反审核",
     "purchase_return.update.not_pending": "只有待退货状态的采购退货单可编辑",
     "purchase_return.delete.not_pending": "只有待退货状态的采购退货单才能删除",
     "purchase_return.confirm.not_pending": "只有待退货状态的采购退货单才能确认退货",

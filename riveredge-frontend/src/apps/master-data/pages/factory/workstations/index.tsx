@@ -659,7 +659,7 @@ const WorkstationsPage: React.FC = () => {
       activeValueEnum: workstationActiveValueEnum,
       statusTitleKey: 'app.master-data.workstations.statusLabel',
     }),
-    ...masterCrudCreatedUpdatedColumns<Workstation>(t),
+    ...masterCrudCreatedUpdatedColumns<Workstation>(t, { stackedAudit: false }),
     {
       title: t('common.actions'),
       key: 'action',
@@ -737,7 +737,7 @@ const WorkstationsPage: React.FC = () => {
     <>
       <ListPageTemplate>
         <UniTable<Workstation>
-        columnPersistenceId="apps.master-data.pages.factory.workstations.list-v3"
+        columnPersistenceId="apps.master-data.pages.factory.workstations.list-v6"
         actionRef={actionRef}
         columns={alignProColumns(columns, MASTER_DATA_LIST_FIELD_RANK)}
         request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {

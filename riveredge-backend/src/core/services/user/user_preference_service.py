@@ -34,7 +34,15 @@ _REPLACE_TOP_LEVEL_KEYS: FrozenSet[str] = frozenset({"theme_config", "uni_tabs_s
 
 # 任意层级整段替换：表格列偏好是完整快照，深合并会导致隐藏列无法真正覆盖/重置
 _REPLACE_DICT_KEYS: FrozenSet[str] = frozenset(
-    {"theme_config", "columns", "columnsDetailTable", "columnsWidth"}
+    {
+        "theme_config",
+        "columns",
+        "columnsDetailTable",
+        "columnsWidth",
+        "columnsWidthDetailTable",
+        "columnsWidthFormDetail",
+        "columnsFormDetail",
+    }
 )
 
 

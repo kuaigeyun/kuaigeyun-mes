@@ -44,11 +44,1309 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'partner-statement-eligible-reconcile-columns-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-eligible-reconcile-columns-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-eligible-reconcile-columns-r01.description',
+  },
+  {
+    id: 'partner-statement-create-eligible-search-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-create-eligible-search-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.partner-statement-create-eligible-search-r01.description',
+  },
+  {
+    id: 'quality-inspection-item-list-layout-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-inspection-item-list-layout-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.quality-inspection-item-list-layout-r01.description',
+  },
+  {
+    id: 'quality-plans-inspection-items-toolbar-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-plans-inspection-items-toolbar-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.quality-plans-inspection-items-toolbar-r01.description',
+  },
+  {
+    id: 'quality-inspection-item-library-r01',
+    date: '2026-11-29',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-inspection-item-library-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.quality-inspection-item-library-r01.description',
+  },
+  {
+    id: 'inspection-plans-arrow-left-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inspection-plans-arrow-left-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.inspection-plans-arrow-left-r01.description',
+  },
+  {
+    id: 'quality-patrol-inspection-plan-all-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-patrol-inspection-plan-all-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.quality-patrol-inspection-plan-all-r01.description',
+  },
+  {
+    id: 'quality-patrol-conduct-submit-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-patrol-conduct-submit-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.quality-patrol-conduct-submit-r01.description',
+  },
+  {
+    id: 'doc-list-toolbar-batch-actions-r02',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.doc-list-toolbar-batch-actions-r02.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.doc-list-toolbar-batch-actions-r02.description',
+  },
+  {
+    id: 'doc-list-toolbar-batch-actions-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.doc-list-toolbar-batch-actions-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.doc-list-toolbar-batch-actions-r01.description',
+  },
+  {
+    id: 'batch-menu-no-audit-detail-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.batch-menu-no-audit-detail-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.batch-menu-no-audit-detail-r01.description',
+  },
+  {
+    id: 'sales-purchase-order-toolbar-batch-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-purchase-order-toolbar-batch-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-purchase-order-toolbar-batch-r01.description',
+  },
+  {
+    id: 'production-inbound-notice-r02',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.production-inbound-notice-r02.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.production-inbound-notice-r02.description',
+  },
+  {
+    id: 'warehouse-mobile-field-mask-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-mobile-field-mask-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.warehouse-mobile-field-mask-r01.description',
+  },
+  {
+    id: 'production-inbound-notice-r01',
+    date: '2026-11-29',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.production-inbound-notice-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.production-inbound-notice-r01.description',
+  },
+  {
+    id: 'sales-delivery-document-date-edit-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-document-date-edit-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-delivery-document-date-edit-r01.description',
+  },
+  {
+    id: 'unitable-toolbar-more-label-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-toolbar-more-label-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.unitable-toolbar-more-label-r01.description',
+  },
+  {
+    id: 'outsource-hub-entry-list-path-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-hub-entry-list-path-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.outsource-hub-entry-list-path-r01.description',
+  },
+  {
+    id: 'quality-patrol-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-patrol-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.quality-patrol-form-unitab-r01.description',
+  },
+  {
+    id: 'outsource-inspection-conduct-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-inspection-conduct-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-inspection-conduct-unitab-r01.description',
+  },
+  {
+    id: 'oqc-inspection-conduct-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.oqc-inspection-conduct-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.oqc-inspection-conduct-unitab-r01.description',
+  },
+  {
+    id: 'finished-goods-inspection-conduct-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finished-goods-inspection-conduct-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finished-goods-inspection-conduct-unitab-r01.description',
+  },
+  {
+    id: 'process-inspection-conduct-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.process-inspection-conduct-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.process-inspection-conduct-unitab-r01.description',
+  },
+  {
+    id: 'incoming-inspection-conduct-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.incoming-inspection-conduct-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.incoming-inspection-conduct-unitab-r01.description',
+  },
+  {
+    id: 'maintenance-reminders-handle-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.maintenance-reminders-handle-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.maintenance-reminders-handle-unitab-r01.description',
+  },
+  {
+    id: 'spare-part-requisitions-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.spare-part-requisitions-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.spare-part-requisitions-form-unitab-r01.description',
+  },
+  {
+    id: 'spare-parts-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.spare-parts-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.spare-parts-form-unitab-r01.description',
+  },
+  {
+    id: 'mold-calibrations-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mold-calibrations-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.mold-calibrations-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-line-rebinds-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-line-rebinds-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-line-rebinds-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-acceptances-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-acceptances-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-acceptances-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-status-update-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-status-update-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.equipment-status-update-unitab-r01.description',
+  },
+  {
+    id: 'equipment-calibrations-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-calibrations-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.equipment-calibrations-form-unitab-r01.description',
+  },
+  {
+    id: 'measuring-instrument-calibrations-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.measuring-instrument-calibrations-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.measuring-instrument-calibrations-form-unitab-r01.description',
+  },
+  {
+    id: 'measuring-instruments-ledger-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.measuring-instruments-ledger-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.measuring-instruments-ledger-form-unitab-r01.description',
+  },
+  {
+    id: 'molds-ledger-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.molds-ledger-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.molds-ledger-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-ledger-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-ledger-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.equipment-ledger-form-unitab-r01.description',
+  },
+  {
+    id: 'tool-ledger-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.tool-ledger-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.tool-ledger-form-unitab-r01.description',
+  },
+  {
+    id: 'purchase-detail-invoice-no-payable-pull-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-detail-invoice-no-payable-pull-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-detail-invoice-no-payable-pull-r01.description',
+  },
+  {
+    id: 'tool-scrap-applications-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.tool-scrap-applications-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.tool-scrap-applications-form-unitab-r01.description',
+  },
+  {
+    id: 'tool-calibrations-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.tool-calibrations-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.tool-calibrations-form-unitab-r01.description',
+  },
+  {
+    id: 'tool-repairs-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.tool-repairs-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.tool-repairs-form-unitab-r01.description',
+  },
+  {
+    id: 'tool-maintenances-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.tool-maintenances-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.tool-maintenances-form-unitab-r01.description',
+  },
+  {
+    id: 'tool-returns-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.tool-returns-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.tool-returns-form-unitab-r01.description',
+  },
+  {
+    id: 'tool-borrows-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.tool-borrows-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.tool-borrows-form-unitab-r01.description',
+  },
+  {
+    id: 'mold-scrap-applications-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mold-scrap-applications-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mold-scrap-applications-form-unitab-r01.description',
+  },
+  {
+    id: 'mold-repairs-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mold-repairs-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.mold-repairs-form-unitab-r01.description',
+  },
+  {
+    id: 'mold-maintenances-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mold-maintenances-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mold-maintenances-form-unitab-r01.description',
+  },
+  {
+    id: 'mold-returns-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mold-returns-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.mold-returns-form-unitab-r01.description',
+  },
+  {
+    id: 'mold-borrows-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mold-borrows-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.mold-borrows-form-unitab-r01.description',
+  },
+  {
+    id: 'mold-trials-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mold-trials-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.mold-trials-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-transfers-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-transfers-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-transfers-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-scrap-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-scrap-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.equipment-scrap-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-maintenance-plans-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-maintenance-plans-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-maintenance-plans-form-unitab-r01.description',
+  },
+  {
+    id: 'partner-statement-detail-invoice-invoiced-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.description',
+  },
+  {
+    id: 'equipment-faults-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-faults-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.equipment-faults-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-route-patrols-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-route-patrols-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-route-patrols-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-spot-checks-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-spot-checks-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-spot-checks-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-tool-repair-schemes-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-tool-repair-schemes-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-tool-repair-schemes-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-tool-repair-items-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-tool-repair-items-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-tool-repair-items-form-unitab-r01.description',
+  },
+  {
+    id: 'master-data-process-menu-drawing-before-bom-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-process-menu-drawing-before-bom-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-process-menu-drawing-before-bom-r01.description',
+  },
+  {
+    id: 'master-data-material-menu-drop-ledger-dup-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-material-menu-drop-ledger-dup-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-material-menu-drop-ledger-dup-r01.description',
+  },
+  {
+    id: 'master-data-batch-serial-ledger-status-buttons-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-batch-serial-ledger-status-buttons-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-batch-serial-ledger-status-buttons-r01.description',
+  },
+  {
+    id: 'master-data-batch-serial-ledger-modal-grid-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-batch-serial-ledger-modal-grid-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-batch-serial-ledger-modal-grid-r01.description',
+  },
+  {
+    id: 'master-data-batch-serial-rule-audit-name-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-batch-serial-rule-audit-name-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-batch-serial-rule-audit-name-r01.description',
+  },
+  {
+    id: 'equipment-tool-maintenance-schemes-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-tool-maintenance-schemes-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-tool-maintenance-schemes-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-tool-maintenance-items-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-tool-maintenance-items-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-tool-maintenance-items-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-mold-repair-schemes-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-mold-repair-schemes-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-mold-repair-schemes-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-mold-repair-items-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-mold-repair-items-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-mold-repair-items-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-mold-maintenance-schemes-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-mold-maintenance-schemes-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-mold-maintenance-schemes-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-mold-maintenance-items-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-mold-maintenance-items-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-mold-maintenance-items-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-patrol-routes-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-patrol-routes-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-patrol-routes-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-inspection-schemes-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-inspection-schemes-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-inspection-schemes-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-maintenance-schemes-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-maintenance-schemes-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-maintenance-schemes-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-inspection-items-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-inspection-items-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-inspection-items-form-unitab-r01.description',
+  },
+  {
+    id: 'equipment-maintenance-items-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-maintenance-items-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-maintenance-items-form-unitab-r01.description',
+  },
+  {
+    id: 'quality-supplier-evaluations-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-supplier-evaluations-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-supplier-evaluations-form-unitab-r01.description',
+  },
+  {
+    id: 'quality-eight-d-reports-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-eight-d-reports-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-eight-d-reports-form-unitab-r01.description',
+  },
+  {
+    id: 'quality-fai-orders-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-fai-orders-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-fai-orders-form-unitab-r01.description',
+  },
+  {
+    id: 'quality-complaints-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-complaints-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-complaints-form-unitab-r01.description',
+  },
+  {
+    id: 'quality-inspection-plans-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-inspection-plans-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-inspection-plans-form-unitab-r01.description',
+  },
+  {
+    id: 'master-data-warehouse-list-unstack-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-warehouse-list-unstack-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-warehouse-list-unstack-r01.description',
+  },
+  {
+    id: 'master-data-material-status-fixed-right-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-material-status-fixed-right-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-material-status-fixed-right-r01.description',
+  },
+  {
+    id: 'master-data-material-subpages-list-unstack-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-material-subpages-list-unstack-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-material-subpages-list-unstack-r01.description',
+  },
+  {
+    id: 'master-data-warehouse-list-column-order-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-warehouse-list-column-order-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-warehouse-list-column-order-r01.description',
+  },
+  {
+    id: 'storage-location-batch-create-warehouse-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.storage-location-batch-create-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.storage-location-batch-create-warehouse-r01.description',
+  },
+  {
+    id: 'master-data-factory-status-fixed-right-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-factory-status-fixed-right-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-factory-status-fixed-right-r01.description',
+  },
+  {
+    id: 'unitable-updated-at-flat-width-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-updated-at-flat-width-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitable-updated-at-flat-width-r01.description',
+  },
+  {
+    id: 'finance-misc-voucher-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-misc-voucher-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-misc-voucher-form-unitab-r01.description',
+  },
+  {
+    id: 'master-data-factory-list-unstack-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-factory-list-unstack-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-factory-list-unstack-r01.description',
+  },
+  {
+    id: 'finance-payments-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-payments-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.finance-payments-form-unitab-r01.description',
+  },
+  {
+    id: 'finance-receipts-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-receipts-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.finance-receipts-form-unitab-r01.description',
+  },
+  {
+    id: 'kuaioa-skills-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-skills-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kuaioa-skills-form-unitab-r01.description',
+  },
+  {
+    id: 'warehouse-customer-material-registration-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.warehouse-customer-material-registration-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-customer-material-registration-form-unitab-r01.description',
+  },
+  {
+    id: 'warehouse-assembly-disassembly-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.warehouse-assembly-disassembly-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-assembly-disassembly-form-unitab-r01.description',
+  },
+  {
+    id: 'warehouse-inventory-transfer-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.warehouse-inventory-transfer-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-inventory-transfer-form-unitab-r01.description',
+  },
+  {
+    id: 'warehouse-stocktaking-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-stocktaking-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-stocktaking-form-unitab-r01.description',
+  },
+  {
+    id: 'warehouse-delivery-note-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-delivery-note-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-delivery-note-form-unitab-r01.description',
+  },
+  {
+    id: 'warehouse-material-return-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-material-return-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-material-return-form-unitab-r01.description',
+  },
+  {
+    id: 'warehouse-material-borrow-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-material-borrow-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-material-borrow-form-unitab-r01.description',
+  },
+  {
+    id: 'unitable-column-width-hint-tooltip-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-column-width-hint-tooltip-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitable-column-width-hint-tooltip-r01.description',
+  },
+  {
+    id: 'dashboard-usage-tips-narrow-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.dashboard-usage-tips-narrow-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.dashboard-usage-tips-narrow-r01.description',
+  },
+  {
+    id: 'warehouse-other-outbound-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-other-outbound-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-other-outbound-form-unitab-r01.description',
+  },
+  {
+    id: 'warehouse-other-inbound-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-other-inbound-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-other-inbound-form-unitab-r01.description',
+  },
+  {
+    id: 'kuaioa-hr-employee-configs-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-hr-employee-configs-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-hr-employee-configs-form-unitab-r01.description',
+  },
+  {
+    id: 'kuaioa-hr-kpi-hourly-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-hr-kpi-hourly-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-hr-kpi-hourly-form-unitab-r01.description',
+  },
+  {
+    id: 'finance-fund-transfers-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-fund-transfers-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-fund-transfers-form-unitab-r01.description',
+  },
+  {
+    id: 'finance-bank-accounts-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-bank-accounts-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-bank-accounts-form-unitab-r01.description',
+  },
+  {
+    id: 'finance-misc-categories-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-misc-categories-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-misc-categories-form-unitab-r01.description',
+  },
+  {
+    id: 'finance-exchange-rates-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-exchange-rates-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-exchange-rates-form-unitab-r01.description',
+  },
+  {
+    id: 'performance-shifts-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.performance-shifts-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.performance-shifts-form-unitab-r01.description',
+  },
+  {
+    id: 'outsource-settlement-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-settlement-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-settlement-form-unitab-r01.description',
+  },
+  {
+    id: 'performance-holidays-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.performance-holidays-form-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.performance-holidays-form-unitab-r01.description',
+  },
+  {
+    id: 'sales-forecast-form-summary-spacing-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-forecast-form-summary-spacing-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-forecast-form-summary-spacing-r01.description',
+  },
+  {
+    id: 'sales-forecast-form-summary-dark-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-forecast-form-summary-dark-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-forecast-form-summary-dark-r01.description',
+  },
+  {
+    id: 'customer-follow-up-side-stretch-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.customer-follow-up-side-stretch-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.customer-follow-up-side-stretch-r01.description',
+  },
+  {
+    id: 'outsource-order-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.outsource-order-form-unitab-r01.description',
+  },
+  {
+    id: 'outsource-work-order-form-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-work-order-form-unitab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.outsource-work-order-form-unitab-r01.description',
+  },
+  {
+    id: 'production-execution-rework-create-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.production-execution-rework-create-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-execution-rework-create-unitab-r01.description',
+  },
+  {
+    id: 'production-execution-unitab-skill-align-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.production-execution-unitab-skill-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-execution-unitab-skill-align-r01.description',
+  },
+  {
+    id: 'production-execution-inbound-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.production-execution-inbound-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-execution-inbound-unitab-r01.description',
+  },
+  {
+    id: 'customer-follow-up-attachments-dragger-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.customer-follow-up-attachments-dragger-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.customer-follow-up-attachments-dragger-r01.description',
+  },
+  {
+    id: 'production-execution-reporting-packing-unitab-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.production-execution-reporting-packing-unitab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-execution-reporting-packing-unitab-r01.description',
+  },
+  {
+    id: 'production-execution-rework-unitab-edit-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.production-execution-rework-unitab-edit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-execution-rework-unitab-edit-r01.description',
+  },
+  {
+    id: 'customer-follow-up-region-intent-row-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.customer-follow-up-region-intent-row-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.customer-follow-up-region-intent-row-r01.description',
+  },
+  {
+    id: 'unitable-form-detail-column-prefs-default-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-form-detail-column-prefs-default-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitable-form-detail-column-prefs-default-r01.description',
+  },
+  {
+    id: 'unitable-form-detail-column-setting-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-form-detail-column-setting-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitable-form-detail-column-setting-r01.description',
+  },
+  {
+    id: 'unitable-form-detail-column-width-r01',
+    date: '2026-11-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-form-detail-column-width-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitable-form-detail-column-width-r01.description',
+  },
+  {
+    id: 'purchase-return-outbound-hub-align-sales-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-outbound-hub-align-sales-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-return-outbound-hub-align-sales-r01.description',
+  },
+  {
+    id: 'purchase-return-form-default-line-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-form-default-line-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-return-form-default-line-r01.description',
+  },
+  {
+    id: 'purchase-return-detail-table-skill-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-detail-table-skill-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-return-detail-table-skill-r01.description',
+  },
+  {
+    id: 'purchase-return-basic-form-fifth-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-basic-form-fifth-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-return-basic-form-fifth-r01.description',
+  },
+  {
+    id: 'app-load-error-dark-mode-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.app-load-error-dark-mode-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.app-load-error-dark-mode-r01.description',
+  },
+  {
+    id: 'purchase-return-spin-import-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-spin-import-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-return-spin-import-r01.description',
+  },
+  {
+    id: 'receipt-notice-detail-table-skill-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.receipt-notice-detail-table-skill-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.receipt-notice-detail-table-skill-r01.description',
+  },
+  {
+    id: 'receipt-notice-basic-form-fifth-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.receipt-notice-basic-form-fifth-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.receipt-notice-basic-form-fifth-r01.description',
+  },
+  {
+    id: 'payment-application-basic-form-fifth-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-basic-form-fifth-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.payment-application-basic-form-fifth-r01.description',
+  },
+  {
+    id: 'unitable-column-width-resize-rule-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-column-width-resize-rule-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.unitable-column-width-resize-rule-r01.description',
+  },
+  {
+    id: 'unitable-column-width-resize-mature-lib-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-column-width-resize-mature-lib-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.unitable-column-width-resize-mature-lib-r01.description',
+  },
+  {
+    id: 'unitable-column-width-resize-eligible-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-column-width-resize-eligible-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.unitable-column-width-resize-eligible-r01.description',
+  },
+  {
+    id: 'unitable-column-width-resize-handle-viz-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-column-width-resize-handle-viz-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.unitable-column-width-resize-handle-viz-r01.description',
+  },
+  {
+    id: 'unitable-column-width-resize-key-fix-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-column-width-resize-key-fix-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.unitable-column-width-resize-key-fix-r01.description',
+  },
+  {
+    id: 'unitable-column-width-drag-cloud-r01',
+    date: '2026-11-28',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-column-width-drag-cloud-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.unitable-column-width-drag-cloud-r01.description',
+  },
+  {
+    id: 'purchase-inquiry-detail-material-col-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-inquiry-detail-material-col-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-inquiry-detail-material-col-r01.description',
+  },
+  {
+    id: 'purchase-inquiry-detail-table-unify-r02',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-inquiry-detail-table-unify-r02.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-inquiry-detail-table-unify-r02.description',
+  },
+  {
+    id: 'purchase-inquiry-detail-default-row-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-inquiry-detail-default-row-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-inquiry-detail-default-row-r01.description',
+  },
+  {
+    id: 'purchase-inquiry-basic-form-layout-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-inquiry-basic-form-layout-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-inquiry-basic-form-layout-r01.description',
+  },
+  {
+    id: 'purchase-inquiry-unitab-detail-table-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-inquiry-unitab-detail-table-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-inquiry-unitab-detail-table-r01.description',
+  },
+  {
+    id: 'purchase-requisition-required-date-span-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-required-date-span-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-requisition-required-date-span-r01.description',
+  },
+  {
+    id: 'purchase-requisition-form-layout-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-form-layout-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-requisition-form-layout-r01.description',
+  },
+  {
+    id: 'receipt-notice-unitab-sections-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.receipt-notice-unitab-sections-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.receipt-notice-unitab-sections-r01.description',
+  },
+  {
+    id: 'purchase-return-unitab-sections-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-unitab-sections-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-return-unitab-sections-r01.description',
+  },
+  {
+    id: 'sales-dashboard-crm-card-feed-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-dashboard-crm-card-feed-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-dashboard-crm-card-feed-r01.description',
+  },
+  {
+    id: 'module-center-empty-no-data-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.module-center-empty-no-data-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.module-center-empty-no-data-r01.description',
+  },
+  {
+    id: 'module-center-queue-list-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.module-center-queue-list-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.module-center-queue-list-r01.description',
+  },
+  {
+    id: 'module-center-masonry-fixed-slot-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.module-center-masonry-fixed-slot-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.module-center-masonry-fixed-slot-r01.description',
+  },
+  {
+    id: 'module-center-table-body-padding-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.module-center-table-body-padding-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.module-center-table-body-padding-r01.description',
+  },
+  {
+    id: 'module-center-masonry-pair-stretch-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.module-center-masonry-pair-stretch-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.module-center-masonry-pair-stretch-r01.description',
+  },
+  {
+    id: 'module-center-masonry-minheight-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.module-center-masonry-minheight-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.module-center-masonry-minheight-r01.description',
+  },
+  {
+    id: 'purchase-order-change-unitab-sections-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-change-unitab-sections-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-order-change-unitab-sections-r01.description',
+  },
+  {
+    id: 'payment-application-unitab-sections-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-unitab-sections-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.payment-application-unitab-sections-r01.description',
+  },
+  {
+    id: 'purchase-inquiry-unitab-sections-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-inquiry-unitab-sections-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-inquiry-unitab-sections-r01.description',
+  },
+  {
+    id: 'plan-control-tower-drop-human-machine-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.plan-control-tower-drop-human-machine-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.plan-control-tower-drop-human-machine-r01.description',
+  },
+  {
+    id: 'demand-plan-unitab-form-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.demand-plan-unitab-form-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.demand-plan-unitab-form-r01.description',
+  },
+  {
+    id: 'sales-return-unitab-form-layout-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-return-unitab-form-layout-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-return-unitab-form-layout-r01.description',
+  },
+  {
+    id: 'sales-review-dept-plan-spacing-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-review-dept-plan-spacing-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-review-dept-plan-spacing-r01.description',
+  },
+  {
+    id: 'sales-review-items-table-title-r01',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-review-items-table-title-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-review-items-table-title-r01.description',
+  },
+  {
     id: 'kuaizhizao-finance-import-syntax-r02',
     date: '2026-11-28',
     type: 'fix',
     titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-finance-import-syntax-r02.title',
     descriptionKey: 'pages.dashboard.updateLog.entries.kuaizhizao-finance-import-syntax-r02.description',
+  },
+  {
+    id: 'sales-review-initiator-department-r01',
+    date: '2026-11-28',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-review-initiator-department-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-review-initiator-department-r01.description',
+  },
+  {
+    id: 'sales-review-segmented-large-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-review-segmented-large-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-review-segmented-large-r01.description',
+  },
+  {
+    id: 'sales-review-urgency-risk-separate-cols-r03',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-review-urgency-risk-separate-cols-r03.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-review-urgency-risk-separate-cols-r03.description',
+  },
+  {
+    id: 'sales-review-basic-five-cols-r02',
+    date: '2026-11-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-review-basic-five-cols-r02.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-review-basic-five-cols-r02.description',
+  },
+  {
+    id: 'sales-review-tier-fields-normal-row-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-review-tier-fields-normal-row-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-review-tier-fields-normal-row-r01.description',
+  },
+  {
+    id: 'sales-review-tier-segmented-three-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-review-tier-segmented-three-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-review-tier-segmented-three-r01.description',
+  },
+  {
+    id: 'sales-review-urgency-risk-one-col-r01',
+    date: '2026-11-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-review-urgency-risk-one-col-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-review-urgency-risk-one-col-r01.description',
   },
   {
     id: 'shipment-notice-detail-control-size-r01',

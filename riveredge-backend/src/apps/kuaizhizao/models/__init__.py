@@ -154,6 +154,7 @@ from .process_inspection import ProcessInspection
 from .finished_goods_inspection import FinishedGoodsInspection
 from .quality_standard import QualityStandard
 from .inspection_plan import InspectionPlan, InspectionPlanStep
+from .quality_inspection_item import QualityInspectionItem
 
 # 财务协同模块（Payable, PurchaseInvoice, Receivable, Invoice 已迁移至 kuaicaiwu）
 
@@ -427,6 +428,7 @@ __all__ = [
     'QualityStandard',
     'InspectionPlan',
     'InspectionPlanStep',
+    'QualityInspectionItem',
 
     # 销售管理模块
     'SalesForecast',

@@ -358,7 +358,7 @@ const MarketPricesPage: React.FC = () => {
           </MarkerTag>
         ),
       },
-      ...masterCrudCreatedUpdatedColumns<MaterialMarketPrice>(t),
+      ...masterCrudCreatedUpdatedColumns<MaterialMarketPrice>(t, { stackedAudit: false }),
       {
         title: t('common.actions'),
         key: 'action',
@@ -411,7 +411,7 @@ const MarketPricesPage: React.FC = () => {
       <UniTable<MaterialMarketPrice>
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('masterData.marketPrices')}
-        columnPersistenceId="apps.master-data.pages.materials.market-prices.list-v8"
+        columnPersistenceId="apps.master-data.pages.materials.market-prices.list-v9"
         showAdvancedSearch
         searchResetSeed={() => ({ priceDate: today })}
         headerTitle={t('app.master-data.menu.materials.market-prices')}

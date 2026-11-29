@@ -1,0 +1,135 @@
+/* 模块中心：瀑布流事项卡拉伸与表格贴边 */
+
+.module-action-masonry-pair {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+}
+
+.module-action-masonry-pair__slot {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+}
+
+.module-action-masonry-panel-host {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.module-action-panel--masonry.ant-pro-card {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  height: auto;
+
+  .ant-pro-card-body {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+}
+
+.module-action-panel__body-inner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+}
+
+.module-action-panel--masonry:not(.module-action-panel--table-body) .module-action-panel__body-inner {
+  .ant-empty {
+    margin: auto;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+}
+
+/* 覆盖 global.less「ProCard body padding-inline: 16px !important」 */
+.module-action-panel--table-body.ant-pro-card > .ant-pro-card-body,
+.module-action-panel--masonry.ant-pro-card:has(.module-action-panel__body-inner > .ant-table-wrapper) > .ant-pro-card-body {
+  padding: 0 !important;
+}
+
+.module-action-panel--table-body,
+.module-action-panel--masonry.ant-pro-card:has(.module-action-panel__body-inner > .ant-table-wrapper) {
+  .module-action-panel__body-inner {
+    height: 100%;
+    min-height: 100%;
+
+    .ant-table-wrapper {
+      width: 100%;
+      margin: 0;
+      height: 100%;
+      min-height: 100%;
+    }
+
+    .ant-spin-nested-loading,
+    .ant-spin-container {
+      height: 100%;
+      min-height: 100%;
+    }
+
+    .ant-table {
+      border-radius: 0;
+    }
+
+    .ant-table-container {
+      border-inline-start: none;
+      border-inline-end: none;
+    }
+
+    .ant-table-thead > tr > th,
+    .ant-table-thead > tr > td {
+      text-align: center;
+    }
+
+    .ant-table-container table > thead > tr:first-child > *:first-child {
+      border-start-start-radius: 0;
+    }
+
+    .ant-table-container table > thead > tr:first-child > *:last-child {
+      border-start-end-radius: 0;
+    }
+
+    .ant-table-container table > tbody > tr:last-child > *:first-child {
+      border-end-start-radius: 0;
+    }
+
+    .ant-table-container table > tbody > tr:last-child > *:last-child {
+      border-end-end-radius: 0;
+    }
+
+    .ant-table-placeholder > .ant-table-cell {
+      padding-block: 48px;
+    }
+  }
+}
+
+.module-chart-panel--masonry-shell {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+
+  .module-chart-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+
+    .ant-card-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+  }
+}

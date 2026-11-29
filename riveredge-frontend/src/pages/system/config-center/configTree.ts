@@ -1074,6 +1074,24 @@ export const AUTOMATION_CATEGORIES: ConfigCategory[] = createCategories({
       ],
     },
     {
+      key: 'production.require_production_inbound_notice_before_confirm',
+      nameKey: 'pages.system.configCenter.param.production_require_production_inbound_notice_before_confirm',
+      descriptionKey:
+        'pages.system.configCenter.param.production_require_production_inbound_notice_before_confirm_desc',
+      source: 'business_config',
+      sourcePath: 'parameters.production.require_production_inbound_notice_before_confirm',
+      type: 'boolean',
+    },
+    {
+      key: 'production.auto_notify_warehouse_on_production_inbound_notice',
+      nameKey: 'pages.system.configCenter.param.production_auto_notify_warehouse_on_production_inbound_notice',
+      descriptionKey:
+        'pages.system.configCenter.param.production_auto_notify_warehouse_on_production_inbound_notice_desc',
+      source: 'business_config',
+      sourcePath: 'parameters.production.auto_notify_warehouse_on_production_inbound_notice',
+      type: 'boolean',
+    },
+    {
       key: 'production.output_basis',
       nameKey: 'pages.system.configCenter.param.production_output_basis',
       descriptionKey: 'pages.system.configCenter.param.production_output_basis_desc',

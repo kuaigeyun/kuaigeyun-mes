@@ -15,9 +15,16 @@ import { ActionConfirmPopconfirm } from '../../../../../components/action-confir
 
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { inboundOutsourceEntryPath } from '../../warehouse-management/inbound/inboundPaths';
-import { outboundOutsourceEntryPath } from '../../warehouse-management/outbound/outboundPaths';
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import {
+  OUTSOURCE_RECEIPT_LIST_PATH,
+  inboundOutsourceEntryPath,
+} from '../../warehouse-management/inbound/inboundPaths';
+import {
+  OUTSOURCE_ISSUE_LIST_PATH,
+  outboundOutsourceEntryPath,
+} from '../../warehouse-management/outbound/outboundPaths';
 import {
   ActionType,
   ProColumns,
@@ -47,7 +54,15 @@ import {
   theme as AntdTheme,
 } from 'antd';
 import { MarkerTag } from '../../../../../constants/statusBadges';
-import { EditOutlined, EyeOutlined, SendOutlined, StopOutlined, CloseCircleOutlined, PrinterOutlined } from '@ant-design/icons';
+import {
+  ArrowLeftOutlined,
+  EditOutlined,
+  EyeOutlined,
+  SendOutlined,
+  StopOutlined,
+  CloseCircleOutlined,
+  PrinterOutlined,
+} from '@ant-design/icons';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
@@ -62,13 +77,16 @@ import { mapSystemDictionaryItemOptions } from '../../../../../utils/systemDicti
 import { buildFutureDateShortcutFieldProps } from '../../../../../utils/futureDatePickerShortcuts';
 import {
   ListPageTemplate,
-  FormModalTemplate,
   DetailDrawerTemplate,
   MODAL_CONFIG,
   DRAWER_CONFIG,
+  DocumentFormPageLayout,
+  DocumentFormPageHeaderActions,
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
   useDetailDrawerDescriptionItems,
   type StatCard,
 } from '../../../../../components/layout-templates';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { SimpleSparkline } from '../../../../../components';
 import { outsourceWorkOrderApi } from '../../../services/production';
 import { outsourceMaterialIssueApi, outsourceMaterialReceiptApi } from '../../../services/production';
@@ -98,6 +116,11 @@ import {
   hasCustomFieldsDetailContent,
 } from '../../../../../components/custom-fields';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
+import {
+  OUTSOURCE_WORK_ORDER_LIST_PATH,
+  outsourceWorkOrderCreatePath,
+  outsourceWorkOrderEditPath,
+} from './outsourceWorkOrderPaths';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { computeSimpleDocumentLineTotal } from '../../../utils/documentLineAmounts';
 import { resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
@@ -256,7 +279,17 @@ const OWO_STAT_SPARK_3 = [3, 4, 5, 6, 5, 7, 8];
 
 export const OutsourceWorkOrdersTable: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
+  const editRouteMatch = location.pathname.match(/\/outsource-work-orders\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/outsource-work-orders/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveOutsourceWorkOrderFormPage = useLeaveFormTab(OUTSOURCE_WORK_ORDER_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
   const highlightOpenedRef = useRef(false);
   const { t } = useTranslation();
   const { quantity: quantityDecimals, price: priceDecimals } = useNumericPrecision();
@@ -308,8 +341,6 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
   const [priorityOptions, setPriorityOptions] = useState<Array<{ label: string; value: string }>>([]);
   const [priorityLoading, setPriorityLoading] = useState(false);
 
-  // Modal 相关状态（创建/编辑工单委外）
-  const [modalVisible, setModalVisible] = useState(false);
   const [isEdit, setIsEdit] = useState(false);
   const [currentWorkOrder, setCurrentWorkOrder] = useState<OutsourceWorkOrder | null>(null);
   const formRef = useRef<any>(null);
@@ -325,7 +356,7 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
     tableName: OUTSOURCE_WORK_ORDER_CUSTOM_FIELD_TABLE,
     hostResource: OUTSOURCE_WORK_ORDER_HOST_RESOURCE,
     loadWhenOpen: true,
-    open: modalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -448,10 +479,10 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
   }, [loadFormReferenceData]);
 
   useEffect(() => {
-    if (modalVisible) {
+    if (isFormPage) {
       void loadFormReferenceData();
     }
-  }, [modalVisible, loadFormReferenceData]);
+  }, [isFormPage, loadFormReferenceData]);
 
   useEffect(() => {
     const loadPriority = async () => {
@@ -752,54 +783,98 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
     }
   };
 
-  /** 参考销售订单：先打开弹窗，再让 CodeField 自动生成编号 */
   const handleCreate = () => {
-    setIsEdit(false);
-    setCurrentWorkOrder(null);
-    setSelectedMaterialSourceInfo(null);
-    resetOwoFormFieldValues();
-    setModalVisible(true);
-    // FormModalTemplate 设置了 destroyOnHidden，ProForm 每次打开都是全新挂载，无需 setTimeout + resetFields
+    navigate(outsourceWorkOrderCreatePath());
   };
-  useNewShortcut(handleCreate);
+  useNewShortcut(() => {
+    if (!isFormPage) handleCreate();
+  });
   const createButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t('app.kuaizhizao.outsourceWorkOrder.createButton')),
     [t],
   );
 
-  /**
-   * 处理编辑工单委外
-   */
-  const handleEdit = async (record: OutsourceWorkOrder) => {
-    try {
-      const detail = await outsourceWorkOrderApi.get(record.id!.toString());
+  const loadOutsourceWorkOrderIntoForm = useCallback(
+    async (detail: OutsourceWorkOrder) => {
       setIsEdit(true);
       setCurrentWorkOrder(detail);
-      setModalVisible(true);
-      window.setTimeout(() => {
-        formRef.current?.setFieldsValue({
-          name: detail.name,
-          productId: detail.productId || detail.product_id,
-          quantity: detail.quantity,
-          supplierId: detail.supplierId || detail.supplier_id,
-          outsourceOperation: detail.outsourceOperation || detail.outsource_operation,
-          unitPrice: detail.unitPrice || detail.unit_price,
-          priority: detail.priority,
-          plannedStartDate: (detail.plannedStartDate || detail.planned_start_date) ? dayjs(detail.plannedStartDate || detail.planned_start_date) : undefined,
-          plannedEndDate: (detail.plannedEndDate || detail.planned_end_date) ? dayjs(detail.plannedEndDate || detail.planned_end_date) : undefined,
-          remarks: detail.remarks,
-          attachments: mapAttachmentsToUploadList((detail as any).attachments),
-        });
-        if (detail.id != null) {
-          loadOwoFormFieldValues(detail.id).then((fieldFormValues) => {
-            formRef.current?.setFieldsValue(fieldFormValues);
-          });
-        }
-      }, 100);
-    } catch (error) {
-      messageApi.error(t('app.kuaizhizao.outsourceWorkOrder.fetchDetailFailed'));
+      const productId = detail.productId ?? detail.product_id;
+      if (productId != null) {
+        await handleProductChange(productId);
+      } else {
+        setSelectedMaterialSourceInfo(null);
+      }
+      const fieldFormValues =
+        detail.id != null ? await loadOwoFormFieldValues(detail.id) : {};
+      formRef.current?.setFieldsValue({
+        code: detail.code,
+        name: detail.name,
+        productId,
+        quantity: detail.quantity,
+        supplierId: detail.supplierId ?? detail.supplier_id,
+        payable_recognition: (detail as { payable_recognition?: string }).payable_recognition,
+        outsourceOperation: detail.outsourceOperation ?? detail.outsource_operation,
+        unitPrice: detail.unitPrice ?? detail.unit_price,
+        priority: detail.priority,
+        plannedStartDate:
+          detail.plannedStartDate || detail.planned_start_date
+            ? dayjs(detail.plannedStartDate || detail.planned_start_date)
+            : undefined,
+        plannedEndDate:
+          detail.plannedEndDate || detail.planned_end_date
+            ? dayjs(detail.plannedEndDate || detail.planned_end_date)
+            : undefined,
+        remarks: detail.remarks,
+        attachments: mapAttachmentsToUploadList((detail as { attachments?: unknown }).attachments),
+        ...fieldFormValues,
+      });
+    },
+    [handleProductChange, loadOwoFormFieldValues],
+  );
+
+  const handleEdit = (record: OutsourceWorkOrder) => {
+    if (record?.id == null) return;
+    if (!isFormPage) {
+      navigate(outsourceWorkOrderEditPath(record.id));
+      return;
     }
+    void loadOutsourceWorkOrderIntoForm(record);
   };
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = 'create';
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setIsEdit(false);
+      setCurrentWorkOrder(null);
+      setSelectedMaterialSourceInfo(null);
+      resetOwoFormFieldValues();
+      formRef.current?.resetFields?.();
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const detail = await outsourceWorkOrderApi.get(String(editRouteId));
+        await loadOutsourceWorkOrderIntoForm(detail);
+      } catch {
+        messageApi.error(t('app.kuaizhizao.outsourceWorkOrder.fetchDetailFailed'));
+        leaveOutsourceWorkOrderFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFormPage, isCreatePage, isEditPage, editRouteId]);
 
   /**
    * 下达委外工单（draft → released）
@@ -1060,11 +1135,13 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
         await saveOwoCustomFieldValues(recordId, customData);
       }
 
-      setModalVisible(false);
       resetOwoFormFieldValues();
       setSelectedMaterialSourceInfo(null);
       invalidateMenuBadgeCounts();
 
+      if (isFormPage) {
+        leaveOutsourceWorkOrderFormPage();
+      }
       actionRef.current?.reload();
       setStatsVersion((v) => v + 1);
       if (recordId && workOrderDetail?.id === recordId) {
@@ -1240,7 +1317,7 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
       selectedIds.forEach((id) => {
         issueQuantities[id] = Number(rowById.get(id)?.max_push_quantity ?? 0);
       });
-      const entryPath = outboundOutsourceEntryPath(pushPreviewWorkOrderId);
+      const entryPath = outboundOutsourceEntryPath(pushPreviewWorkOrderId, OUTSOURCE_ISSUE_LIST_PATH);
       const draftKey = buildDocumentCreateDraftKey('kuaizhizao:outbound-outsource-pull', entryPath, '');
       if (selectedIds.length) {
         setDocumentFormDraft(draftKey, { issueQuantities });
@@ -1287,7 +1364,11 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
         }
         const firstLine = mapped.items?.[0];
         const qty = Number(firstLine?.max_push_quantity ?? 0);
-        const entryPath = inboundOutsourceEntryPath(record.id, 'outsource_receipt');
+        const entryPath = inboundOutsourceEntryPath(
+          record.id,
+          'outsource_receipt',
+          OUTSOURCE_RECEIPT_LIST_PATH,
+        );
         const draftKey = buildDocumentCreateDraftKey('kuaizhizao:inbound-outsource-pull', entryPath, '');
         setDocumentFormDraft(draftKey, {
           receiptLine: {
@@ -1891,8 +1972,252 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
     'outsource_work_order',
   );
 
+  useSubmitShortcut(() => void formRef.current?.submit?.(), isFormPage);
+
+  const outsourceWorkOrderFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveOutsourceWorkOrderFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaizhizao.menu.outsource-management.outsource-work-orders.new')
+            : t('app.kuaizhizao.menu.outsource-management.outsource-work-orders.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveOutsourceWorkOrderFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+      />
+    </>
+  );
+
+  const outsourceWorkOrderFormFields = (
+    <>
+      <CodeField
+        pageCode="kuaizhizao-production-outsource-work-order"
+        name="code"
+        label={t('app.kuaizhizao.outsourceWorkOrder.fieldCode')}
+        autoGenerateOnCreate={!isEdit}
+        showGenerateButton={false}
+        documentId={isEdit ? currentWorkOrder?.id : undefined}
+        context={{}}
+        colProps={{ span: 12 }}
+      />
+      <ProFormText
+        name="name"
+        label={t('app.kuaizhizao.outsourceWorkOrder.fieldName')}
+        placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderName')}
+        disabled={isEdit}
+        colProps={{ span: isEdit ? 24 : 12 }}
+      />
+      <ProFormSelect
+        name="productId"
+        label={t('app.kuaizhizao.outsourceWorkOrder.fieldProduct')}
+        placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderProduct')}
+        rules={[{ required: true, message: t('app.kuaizhizao.outsourceWorkOrder.ruleSelectProduct') }]}
+        colProps={{ span: 12 }}
+        options={productList.map((product: any) => ({
+          label: `${product.code || product.mainCode || ''} - ${product.name || ''}`.trim() || String(product.id),
+          value: product.id,
+        }))}
+        fieldProps={{
+          showSearch: true,
+          allowClear: true,
+          disabled: isEdit,
+          optionFilterProp: 'label',
+          onChange: (value) => void handleProductChange(value as number | undefined),
+          style: { width: '100%' },
+        }}
+      />
+      <ProFormSelect
+        name="supplierId"
+        label={t('app.kuaizhizao.outsourceWorkOrder.fieldSupplier')}
+        placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderSupplier')}
+        rules={[{ required: true, message: t('app.kuaizhizao.outsourceWorkOrder.ruleSelectSupplier') }]}
+        colProps={{ span: 12 }}
+        options={supplierList.map((supplier: any) => ({
+          label: `${supplier.code ?? supplier.supplier_code ?? ''} - ${supplier.name ?? supplier.supplier_name ?? ''}`.trim() || String(supplier.id),
+          value: supplier.id,
+        }))}
+        fieldProps={{
+          showSearch: true,
+          allowClear: true,
+          disabled: isEdit,
+          optionFilterProp: 'label',
+          style: { width: '100%' },
+          onChange: (value: number) => {
+            const sup = supplierList.find((s) => Number(s.id) === Number(value));
+            if (sup) {
+              formRef.current?.setFieldValue(
+                'payable_recognition',
+                resolvePayableRecognitionFromPartner(sup as Record<string, unknown>, orgPayableDefault),
+              );
+            }
+          },
+        }}
+      />
+      <ProFormSelect
+        name="payable_recognition"
+        label={t('field.document.ledgerRecognition')}
+        colProps={{ span: 12 }}
+        options={payableLedgerRecognitionOptions}
+        initialValue={orgPayableDefault}
+        rules={[{ required: true, message: t('field.document.ledgerRecognitionRequired') }]}
+        fieldProps={{ style: { width: '100%' } }}
+      />
+      {selectedMaterialSourceInfo ? (
+        <Col span={24}>
+          <div
+            style={{
+              padding: 12,
+              marginBottom: 24,
+              background: token.colorFillAlter,
+              borderRadius: token.borderRadius,
+              border: `1px solid ${token.colorBorderSecondary}`,
+            }}
+          >
+            <div style={{ marginBottom: 8 }}>
+              <span style={{ fontWeight: 600 }}>{t('app.kuaizhizao.outsourceWorkOrder.materialSourceType')}</span>
+              <Tag color="cyan" style={{ marginInlineStart: 8 }}>
+                {selectedMaterialSourceInfo.sourceTypeName ||
+                  selectedMaterialSourceInfo.sourceType ||
+                  t('app.kuaizhizao.outsourceWorkOrder.materialSourceNotConfigured')}
+              </Tag>
+            </div>
+            {selectedMaterialSourceInfo.validationErrors &&
+            selectedMaterialSourceInfo.validationErrors.length > 0
+              ? selectedMaterialSourceInfo.validationErrors.map((err, index) => (
+                  <div key={index} style={{ color: token.colorError, marginBottom: 4 }}>
+                    {'\u00D7 '}
+                    {err}
+                  </div>
+                ))
+              : null}
+            {selectedMaterialSourceInfo.canCreateWorkOrder === false ? (
+              <div style={{ marginTop: 8, color: token.colorError, fontWeight: 600 }}>
+                {t('app.kuaizhizao.outsourceWorkOrder.materialSourceNotAllowedHint')}
+              </div>
+            ) : null}
+            {selectedMaterialSourceInfo.canCreateWorkOrder ? (
+              <div style={{ marginTop: 8, color: token.colorSuccess }}>
+                {t('app.kuaizhizao.outsourceWorkOrder.materialSourceValidationPass')}
+                {selectedMaterialSourceInfo.supplierName ? (
+                  <span style={{ marginInlineStart: 16 }}>
+                    {t('app.kuaizhizao.outsourceWorkOrder.defaultSupplier')}
+                    {selectedMaterialSourceInfo.supplierName}
+                  </span>
+                ) : null}
+                {selectedMaterialSourceInfo.outsourceOperation ? (
+                  <span style={{ marginInlineStart: 16 }}>
+                    {t('app.kuaizhizao.outsourceWorkOrder.outsourceOperationLabel')}
+                    {selectedMaterialSourceInfo.outsourceOperationName ||
+                      selectedMaterialSourceInfo.outsourceOperation}
+                  </span>
+                ) : null}
+                {selectedMaterialSourceInfo.unitPrice != null ? (
+                  <span style={{ marginInlineStart: 16 }}>
+                    {t('app.kuaizhizao.outsourceWorkOrder.fieldUnitPrice')}：
+                    <AmountDisplay
+                      resource={OO}
+                      fieldName="unit_price"
+                      value={Number(selectedMaterialSourceInfo.unitPrice)}
+                    />
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </Col>
+      ) : null}
+      <ProFormDigit
+        name="quantity"
+        label={t('app.kuaizhizao.outsourceWorkOrder.fieldQuantity')}
+        placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderQuantity')}
+        min={0}
+        precision={quantityDecimals}
+        rules={[{ required: true, message: t('app.kuaizhizao.outsourceWorkOrder.ruleEnterQuantity') }]}
+        fieldProps={{ style: { width: '100%' } }}
+        colProps={{ span: 6 }}
+      />
+      <ProFormDigit
+        name="unitPrice"
+        label={t('app.kuaizhizao.outsourceWorkOrder.fieldUnitPrice')}
+        placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderUnitPrice')}
+        min={0}
+        precision={priceDecimals}
+        fieldProps={{ style: { width: '100%' } }}
+        colProps={{ span: 6 }}
+      />
+      <Col span={6}>
+        <Form.Item label={t('app.kuaizhizao.outsourceWorkOrder.fieldTotalAmount')}>
+          <OutsourceTotalAmountReadonly />
+        </Form.Item>
+      </Col>
+      <ProFormSelect
+        name="priority"
+        label={t('app.kuaizhizao.outsourceWorkOrder.fieldPriority')}
+        initialValue="normal"
+        placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderPriority')}
+        colProps={{ span: 6 }}
+        options={priorityOptions}
+        fieldProps={{
+          showSearch: true,
+          allowClear: true,
+          loading: priorityLoading,
+          optionFilterProp: 'label',
+          style: { width: '100%' },
+        }}
+      />
+      <ProFormDatePicker
+        name="plannedStartDate"
+        label={t('app.kuaizhizao.outsourceWorkOrder.fieldPlannedStart')}
+        placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderPlannedStart')}
+        formItemProps={formDateFormItemProps}
+        fieldProps={{ style: { width: '100%' } }}
+        colProps={{ span: 12 }}
+      />
+      <ProFormDatePicker
+        name="plannedEndDate"
+        label={t('app.kuaizhizao.outsourceWorkOrder.fieldPlannedEnd')}
+        placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderPlannedEnd')}
+        formItemProps={formDateFormItemProps}
+        fieldProps={buildFutureDateShortcutFieldProps({
+          getForm: () => formRef.current,
+          fieldName: 'plannedEndDate',
+          baseFieldName: 'plannedStartDate',
+          t,
+          fieldProps: { style: { width: '100%' } },
+        })}
+        colProps={{ span: 12 }}
+      />
+      <CustomFieldsFormSection
+        customFields={owoFormCustomFields}
+        customFieldValues={owoFormCustomFieldValues}
+        gridColumns={2}
+      />
+      <DocumentAttachmentsField category="outsource_work_order_attachments" />
+      <ProFormTextArea
+        name="remarks"
+        label={t('common.remark')}
+        placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderRemarks')}
+        fieldProps={{ rows: 4 }}
+        colProps={{ span: 24 }}
+      />
+    </>
+  );
+
   return (
     <>
+      {!isFormPage ? (
       <ListPageTemplate statCards={statCards}>
         <UniTable<OutsourceWorkOrder>
           headerTitle={t('app.kuaizhizao.outsourceWorkOrder.title')}
@@ -1946,240 +2271,36 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
           }}
         />
       </ListPageTemplate>
+      ) : null}
 
-      {/* 创建/编辑工单委外：产品+供应商 12+12；数量/单价/金额/优先级 6+6+6+6 */}
-      <FormModalTemplate
-        title={isEdit ? t('app.kuaizhizao.outsourceWorkOrder.editTitle') : t('app.kuaizhizao.outsourceWorkOrder.createTitle')}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setCurrentWorkOrder(null);
-          setSelectedMaterialSourceInfo(null);
-          resetOwoFormFieldValues();
-          formRef.current?.resetFields();
-        }}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        initialValues={isEdit && currentWorkOrder ? { ...currentWorkOrder, productId: currentWorkOrder.productId ?? currentWorkOrder.product_id, supplierId: currentWorkOrder.supplierId ?? currentWorkOrder.supplier_id } : undefined}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        grid={true}
-        formRef={formRef}
-      >
-        <CodeField
-          pageCode="kuaizhizao-production-outsource-work-order"
-          name="code"
-          label={t('app.kuaizhizao.outsourceWorkOrder.fieldCode')}
-          autoGenerateOnCreate={!isEdit}
-          showGenerateButton={false}
-          documentId={isEdit ? currentWorkOrder?.id : undefined}
-          context={{}}
-          colProps={{ span: 12 }}
-        />
-        <ProFormText
-          name="name"
-          label={t('app.kuaizhizao.outsourceWorkOrder.fieldName')}
-          placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderName')}
-          disabled={isEdit}
-          colProps={{ span: isEdit ? 24 : 12 }}
-        />
-        <ProFormSelect
-          name="productId"
-          label={t('app.kuaizhizao.outsourceWorkOrder.fieldProduct')}
-          placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderProduct')}
-          rules={[{ required: true, message: t('app.kuaizhizao.outsourceWorkOrder.ruleSelectProduct') }]}
-          colProps={{ span: 12 }}
-          options={productList.map((product: any) => ({
-            label: `${product.code || product.mainCode || ''} - ${product.name || ''}`.trim() || String(product.id),
-            value: product.id,
-          }))}
-          fieldProps={{
-            showSearch: true,
-            allowClear: true,
-            disabled: isEdit,
-            optionFilterProp: 'label',
-            onChange: (value) => handleProductChange(value),
-            style: { width: '100%' },
-          }}
-        />
-        <ProFormSelect
-          name="supplierId"
-          label={t('app.kuaizhizao.outsourceWorkOrder.fieldSupplier')}
-          placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderSupplier')}
-          rules={[{ required: true, message: t('app.kuaizhizao.outsourceWorkOrder.ruleSelectSupplier') }]}
-          colProps={{ span: 12 }}
-          options={supplierList.map((supplier: any) => ({
-            label: `${supplier.code ?? supplier.supplier_code ?? ''} - ${supplier.name ?? supplier.supplier_name ?? ''}`.trim() || String(supplier.id),
-            value: supplier.id,
-          }))}
-          fieldProps={{
-            showSearch: true,
-            allowClear: true,
-            disabled: isEdit,
-            optionFilterProp: 'label',
-            style: { width: '100%' },
-            onChange: (value: number) => {
-              const sup = supplierList.find((s) => Number(s.id) === Number(value));
-              if (sup) {
-                formRef.current?.setFieldValue(
-                  'payable_recognition',
-                  resolvePayableRecognitionFromPartner(sup as Record<string, unknown>, orgPayableDefault),
-                );
-              }
-            },
-          }}
-        />
-        <ProFormSelect
-          name="payable_recognition"
-          label={t('field.document.ledgerRecognition')}
-          colProps={{ span: 12 }}
-          options={payableLedgerRecognitionOptions}
-          initialValue={orgPayableDefault}
-          rules={[{ required: true, message: t('field.document.ledgerRecognitionRequired') }]}
-          fieldProps={{ style: { width: '100%' } }}
-        />
-        {selectedMaterialSourceInfo && (
-          /* 裸 Col：避免 ProFormItem colProps 与栅格行错位导致左侧裁切 */
-          <Col span={24}>
-            <div
-              style={{
-                padding: 12,
-                marginBottom: 24,
-                background: token.colorFillAlter,
-                borderRadius: token.borderRadius,
-                border: `1px solid ${token.colorBorderSecondary}`,
-              }}
-            >
-              <div style={{ marginBottom: 8 }}>
-                <span style={{ fontWeight: 600 }}>{t('app.kuaizhizao.outsourceWorkOrder.materialSourceType')}</span>
-                <Tag color="cyan" style={{ marginInlineStart: 8 }}>
-                  {selectedMaterialSourceInfo.sourceTypeName || selectedMaterialSourceInfo.sourceType || t('app.kuaizhizao.outsourceWorkOrder.materialSourceNotConfigured')}
-                </Tag>
-              </div>
-              {selectedMaterialSourceInfo.validationErrors && selectedMaterialSourceInfo.validationErrors.length > 0 && (
-                <div style={{ marginTop: 8 }}>
-                  {selectedMaterialSourceInfo.validationErrors.map((err, index) => (
-                    <div key={index} style={{ color: token.colorError, marginBottom: 4 }}>
-                      {'\u00D7 '}{err}
-                    </div>
-                  ))}
-                </div>
-              )}
-              {selectedMaterialSourceInfo.canCreateWorkOrder === false && (
-                <div style={{ marginTop: 8, color: token.colorError, fontWeight: 600 }}>
-                  {t('app.kuaizhizao.outsourceWorkOrder.materialSourceNotAllowedHint')}
-                </div>
-              )}
-              {selectedMaterialSourceInfo.canCreateWorkOrder && (
-                <div style={{ marginTop: 8, color: token.colorSuccess }}>
-                  {t('app.kuaizhizao.outsourceWorkOrder.materialSourceValidationPass')}
-                  {selectedMaterialSourceInfo.supplierName && (
-                    <span style={{ marginInlineStart: 16 }}>
-                      {t('app.kuaizhizao.outsourceWorkOrder.defaultSupplier')}{selectedMaterialSourceInfo.supplierName}
-                    </span>
-                  )}
-                  {selectedMaterialSourceInfo.outsourceOperation && (
-                    <span style={{ marginInlineStart: 16 }}>
-                      {t('app.kuaizhizao.outsourceWorkOrder.outsourceOperationLabel')}
-                      {selectedMaterialSourceInfo.outsourceOperationName
-                        || selectedMaterialSourceInfo.outsourceOperation}
-                    </span>
-                  )}
-                  {selectedMaterialSourceInfo.unitPrice != null && (
-                    <span style={{ marginInlineStart: 16 }}>
-                      {t('app.kuaizhizao.outsourceWorkOrder.fieldUnitPrice')}：
-                      <AmountDisplay resource={OO} fieldName="unit_price" value={Number(selectedMaterialSourceInfo.unitPrice)} />
-                    </span>
-                  )}
-                </div>
-              )}
+      {isFormPage ? (
+        <DocumentFormPageLayout header={outsourceWorkOrderFormPageHeader}>
+          <Spin spinning={formPageLoading}>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={formRef}
+                grid
+                submitter={false}
+                onFinish={handleSubmit}
+                onFinishFailed={({ errorFields }) => {
+                  const first = errorFields?.[0];
+                  const errText = first?.errors?.filter(Boolean)[0];
+                  messageApi.error(
+                    errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                  );
+                }}
+                scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+                layout="vertical"
+              >
+                {outsourceWorkOrderFormFields}
+              </ProForm>
             </div>
-          </Col>
-        )}
-        <ProFormDigit
-          name="quantity"
-          label={t('app.kuaizhizao.outsourceWorkOrder.fieldQuantity')}
-          placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderQuantity')}
-          min={0}
-          precision={quantityDecimals}
-          rules={[{ required: true, message: t('app.kuaizhizao.outsourceWorkOrder.ruleEnterQuantity') }]}
-          fieldProps={{
-            style: { width: '100%' },
-          }}
-          colProps={{ span: 6 }}
-        />
-        <ProFormDigit
-          name="unitPrice"
-          label={t('app.kuaizhizao.outsourceWorkOrder.fieldUnitPrice')}
-          placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderUnitPrice')}
-          min={0}
-          precision={priceDecimals}
-          fieldProps={{
-            style: { width: '100%' },
-          }}
-          colProps={{ span: 6 }}
-        />
-        <Col span={6}>
-          <Form.Item label={t('app.kuaizhizao.outsourceWorkOrder.fieldTotalAmount')}>
-            <OutsourceTotalAmountReadonly />
-          </Form.Item>
-        </Col>
-        <ProFormSelect
-          name="priority"
-          label={t('app.kuaizhizao.outsourceWorkOrder.fieldPriority')}
-          initialValue="normal"
-          placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderPriority')}
-          colProps={{ span: 6 }}
-          options={priorityOptions}
-          fieldProps={{
-            showSearch: true,
-            allowClear: true,
-            loading: priorityLoading,
-            optionFilterProp: 'label',
-            style: { width: '100%' },
-          }}
-        />
-        <ProFormDatePicker
-          name="plannedStartDate"
-          label={t('app.kuaizhizao.outsourceWorkOrder.fieldPlannedStart')}
-          placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderPlannedStart')}
-          formItemProps={formDateFormItemProps}
-          fieldProps={{ style: { width: '100%' } }}
-          colProps={{ span: 12 }}
-        />
-        <ProFormDatePicker
-          name="plannedEndDate"
-          label={t('app.kuaizhizao.outsourceWorkOrder.fieldPlannedEnd')}
-          placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderPlannedEnd')}
-          formItemProps={formDateFormItemProps}
-          fieldProps={buildFutureDateShortcutFieldProps({
-            getForm: () => formRef.current,
-            fieldName: 'plannedEndDate',
-            baseFieldName: 'plannedStartDate',
-            t,
-            fieldProps: { style: { width: '100%' } },
-          })}
-          colProps={{ span: 12 }}
-        />
+          </Spin>
+        </DocumentFormPageLayout>
+      ) : null}
 
-        <CustomFieldsFormSection
-          customFields={owoFormCustomFields}
-          customFieldValues={owoFormCustomFieldValues}
-          gridColumns={2}
-        />
-
-        <DocumentAttachmentsField category="outsource_work_order_attachments" />
-
-        <ProFormTextArea
-          name="remarks"
-          label={t('common.remark')}
-          placeholder={t('app.kuaizhizao.outsourceWorkOrder.placeholderRemarks')}
-          fieldProps={{
-            rows: 4,
-          }}
-          colProps={{ span: 24 }}
-        />
-      </FormModalTemplate>
-
+      {!isFormPage ? (
+      <>
       <DetailDrawerTemplate
         title={`${t('app.kuaizhizao.outsourceWorkOrder.detailTitle')}${workOrderDetail?.code ? ` - ${workOrderDetail.code}` : ''}`}
         open={drawerVisible}
@@ -2411,6 +2532,8 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
           placeholder={t('app.kuaizhizao.outsourceWorkOrder.closeReasonPlaceholder')}
         />
       </Modal>
+      </>
+      ) : null}
       {PrintModal}
     </>
   );

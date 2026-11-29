@@ -1,10 +1,30 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import type { ActionType, ProColumns } from '@ant-design/pro-components';
-import { App, Button, Input, Modal } from 'antd';
-import { CheckOutlined, CloseOutlined, RollbackOutlined, SendOutlined } from '@ant-design/icons';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ActionType, ProColumns, ProFormInstance } from '@ant-design/pro-components';
+import { App, Button, Input, Modal, Space, Spin, Typography } from 'antd';
+import {
+  ArrowLeftOutlined,
+  CheckOutlined,
+  CloseOutlined,
+  RollbackOutlined,
+  SendOutlined,
+} from '@ant-design/icons';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { DetailDrawerActions, ListPageTemplate } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  DetailDrawerActions,
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import {
+  OUTSOURCE_SETTLEMENT_LIST_PATH,
+  outsourceSettlementCreatePath,
+  outsourceSettlementEditPath,
+} from './outsourceSettlementPaths';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { UniTable } from '../../../../../components/uni-table';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
@@ -36,14 +56,26 @@ const REVIEW_STATUS_COLOR: Record<string, string> = {
 const OutsourceSettlementsPage: React.FC = () => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/settlements\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/settlements/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveSettlementFormPage = useLeaveFormTab(OUTSOURCE_SETTLEMENT_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const settlementFormRef = useRef<ProFormInstance>();
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [editingForForm, setEditingForForm] = useState<OutsourceSettlement | null>(null);
   const perms = useResourcePermissions(RESOURCE);
   const currentUser = useCurrentUser();
   const canReview = hasReviewPermission(currentUser ?? undefined, RESOURCE);
   const actionRef = useRef<ActionType>();
   const tableRowsRef = useRef<OutsourceSettlement[]>([]);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<OutsourceSettlement | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState<OutsourceSettlement | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -87,10 +119,75 @@ const OutsourceSettlementsPage: React.FC = () => {
     actionRef.current?.reload();
   };
 
-  const openEdit = async (row: OutsourceSettlement) => {
-    setEditing(await outsourceSettlementApi.get(row.id));
-    setModalOpen(true);
+  const openEdit = (row: OutsourceSettlement) => {
+    if (row?.id == null) return;
+    navigate(outsourceSettlementEditPath(row.id));
   };
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      setEditingForForm(null);
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = 'create';
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setEditingForForm(null);
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void outsourceSettlementApi
+      .get(editRouteId)
+      .then((detail) => setEditingForForm(detail))
+      .catch(() => {
+        messageApi.error(t('common.loadFailed'));
+        leaveSettlementFormPage();
+      })
+      .finally(() => setFormPageLoading(false));
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveSettlementFormPage,
+    messageApi,
+    t,
+  ]);
+
+  useSubmitShortcut(() => void settlementFormRef.current?.submit?.(), isFormPage);
+
+  const settlementFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveSettlementFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaizhizao.menu.outsource-management.settlements.new')
+            : t('app.kuaizhizao.menu.outsource-management.settlements.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveSettlementFormPage}
+        onSaveDraft={() => void settlementFormRef.current?.submit?.()}
+        onPrimarySubmit={() => void settlementFormRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
 
   const handleBatchDelete = async (keys: React.Key[]) => {
     if (!keys.length) return;
@@ -255,6 +352,26 @@ const OutsourceSettlementsPage: React.FC = () => {
     [messageApi, perms, settlementStatusValueEnum, t],
   );
 
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={settlementFormPageHeader}>
+        <Spin spinning={formPageLoading || (isEditPage && editingForForm == null && !formPageLoading)}>
+          <div className="form-modal-content-inner">
+            <OutsourceSettlementFormModal
+              embedded
+              open
+              formRef={settlementFormRef}
+              editing={isCreatePage ? null : editingForForm}
+              onSubmittingChange={setFormSubmitting}
+              onClose={leaveSettlementFormPage}
+              onSuccess={leaveSettlementFormPage}
+            />
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
+
   return (
     <ListPageTemplate>
       <UniTable<OutsourceSettlement>
@@ -287,31 +404,13 @@ const OutsourceSettlementsPage: React.FC = () => {
         }}
         showCreateButton={perms.canCreate}
         createButtonText={t('app.kuaizhizao.outsourceManagement.settlement.createTitle')}
-        onCreate={() => {
-          setEditing(null);
-          setModalOpen(true);
-        }}
+        onCreate={() => navigate(outsourceSettlementCreatePath())}
         showDeleteButton={perms.canDelete}
         deleteButtonText={t('common.delete')}
         onDelete={handleBatchDelete}
         deleteConfirmTitle={(count) =>
           t('app.kuaizhizao.outsourceManagement.settlement.confirmBatchDelete', { count })
         }
-      />
-
-      <OutsourceSettlementFormModal
-        open={modalOpen}
-        editing={editing}
-        onClose={() => {
-          setModalOpen(false);
-          setEditing(null);
-        }}
-        onSuccess={() => {
-          actionRef.current?.reload();
-          if (editing && detail?.id === editing.id) {
-            void refreshDetail(editing.id);
-          }
-        }}
       />
 
       <OutsourceSettlementDetailDrawer
@@ -338,7 +437,7 @@ const OutsourceSettlementsPage: React.FC = () => {
                   <Button
                     onClick={() => {
                       if (!detail) return;
-                      void openEdit(detail);
+                      openEdit(detail);
                     }}
                   >
                     {t('common.edit')}

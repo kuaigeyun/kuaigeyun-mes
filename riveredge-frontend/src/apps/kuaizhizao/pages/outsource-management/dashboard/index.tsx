@@ -1,5 +1,5 @@
 import React, { useMemo, useCallback } from 'react';
-import { App, Table } from 'antd';
+import { App, Typography } from 'antd';
 import {
   UnorderedListOutlined,
   PartitionOutlined,
@@ -34,8 +34,11 @@ import {
   showMasonryCard,
   masonryWeightFromRows,
   resolveMasonryEmptyFallback,
+  ModuleQueueList,
 } from '../../../components/module-center';
-import type { ModuleKpiDef, ModuleShortcutDef } from '../../../components/module-center';
+import type { ModuleKpiDef, ModuleQueueRowMapper, ModuleShortcutDef } from '../../../components/module-center';
+
+const { Text } = Typography;
 
 const BASE = '/apps/kuaizhizao/outsource-management';
 
@@ -406,185 +409,107 @@ const OutsourceDashboard: React.FC = () => {
     return d.isValid() ? formatDateTime(raw, 'MM-DD') : '—';
   }, []);
 
-  const woColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.outsourceDashboard.colCode'),
-        dataIndex: 'code',
-        width: 128,
-        ellipsis: true,
-        render: (_: unknown, record: OutsourceRow) => (
-          <a onClick={() => navigate(`${BASE}/outsource-work-orders`)}>{rowCode(record)}</a>
-        ),
-      },
-      {
-        title: t('app.kuaizhizao.outsourceDashboard.colProduct'),
-        dataIndex: 'product_name',
-        ellipsis: true,
-        render: (_: unknown, record: OutsourceRow) => productName(record),
-      },
-      {
-        title: t('app.kuaizhizao.outsourceDashboard.colSupplier'),
-        dataIndex: 'supplier_name',
-        ellipsis: true,
-        render: (_: unknown, record: OutsourceRow) => supplierName(record),
-      },
-      {
-        title: t('common.status'),
-        dataIndex: 'status',
-        width: 80,
-        render: (status: string) => (
-          <StatusTag color={statusTagColor(status)}>
-            {translateOutsourceWorkOrderLifecycleStatus(t, status)}
-          </StatusTag>
-        ),
-      },
-    ],
+  const woQueueMapper = useMemo<ModuleQueueRowMapper<OutsourceRow>>(
+    () => ({
+      id: (row) => String(row.id ?? row.uuid ?? row.code ?? ''),
+      title: (row) => rowCode(row),
+      subtitle: (row) => `${productName(row)} ${supplierName(row)}`,
+      meta: (row) => (
+        <StatusTag color={statusTagColor(String(row.status ?? ''))}>
+          {translateOutsourceWorkOrderLifecycleStatus(t, String(row.status ?? ''))}
+        </StatusTag>
+      ),
+      onClick: () => navigate(`${BASE}/outsource-work-orders`),
+    }),
     [navigate, t],
   );
 
-  const overdueColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.outsourceDashboard.colCode'),
-        dataIndex: 'code',
-        width: 128,
-        ellipsis: true,
-        render: (_: unknown, record: OutsourceRow) => (
-          <a onClick={() => navigate(`${BASE}/outsource-work-orders`)}>{rowCode(record)}</a>
-        ),
-      },
-      {
-        title: t('app.kuaizhizao.outsourceDashboard.colSupplier'),
-        dataIndex: 'supplier_name',
-        ellipsis: true,
-        render: (_: unknown, record: OutsourceRow) => supplierName(record),
-      },
-      {
-        title: t('app.kuaizhizao.outsourceDashboard.colDueDate'),
-        dataIndex: 'planned_end_date',
-        width: 72,
-        render: (_: unknown, record: OutsourceRow) => (
-          <span style={{ whiteSpace: 'nowrap', color: '#ff4d4f' }}>
-            {formatEnd(plannedEndRaw(record))}
-          </span>
-        ),
-      },
-    ],
+  const overdueQueueMapper = useMemo<ModuleQueueRowMapper<OutsourceRow>>(
+    () => ({
+      id: (row) => String(row.id ?? row.uuid ?? row.code ?? ''),
+      title: (row) => rowCode(row),
+      subtitle: (row) => supplierName(row),
+      meta: (row) => (
+        <Text type="danger" style={{ fontSize: 10 }}>
+          {formatEnd(plannedEndRaw(row))}
+        </Text>
+      ),
+      tag: () => ({ label: t('app.kuaizhizao.outsourceDashboard.overdueTitle'), color: 'error' }),
+      onClick: () => navigate(`${BASE}/outsource-work-orders`),
+    }),
     [formatEnd, navigate, t],
   );
 
-  const processColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.outsourceDashboard.colCode'),
-        dataIndex: 'code',
-        width: 128,
-        ellipsis: true,
-        render: (_: unknown, record: OutsourceRow) => (
-          <a onClick={() => navigate(`${BASE}/outsource-orders`)}>{rowCode(record)}</a>
-        ),
-      },
-      {
-        title: t('app.kuaizhizao.outsourceDashboard.colSupplier'),
-        dataIndex: 'supplier_name',
-        ellipsis: true,
-        render: (_: unknown, record: OutsourceRow) => supplierName(record),
-      },
-      {
-        title: t('common.status'),
-        dataIndex: 'status',
-        width: 80,
-        render: (status: string) => (
-          <StatusTag color={statusTagColor(status)}>
-            {translateProcessOrderStatus(t, status)}
-          </StatusTag>
-        ),
-      },
-    ],
+  const processQueueMapper = useMemo<ModuleQueueRowMapper<OutsourceRow>>(
+    () => ({
+      id: (row) => String(row.id ?? row.uuid ?? row.code ?? ''),
+      title: (row) => rowCode(row),
+      subtitle: (row) => supplierName(row),
+      meta: (row) => (
+        <StatusTag color={statusTagColor(String(row.status ?? ''))}>
+          {translateProcessOrderStatus(t, String(row.status ?? ''))}
+        </StatusTag>
+      ),
+      onClick: () => navigate(`${BASE}/outsource-orders`),
+    }),
     [navigate, t],
   );
 
-  const issueColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.outsourceDashboard.colIssueCode'),
-        dataIndex: 'code',
-        ellipsis: true,
-        render: (_: unknown, record: OutsourceRow) => (
-          <a onClick={() => navigate(`${BASE}/outsource-issue`)}>{rowCode(record)}</a>
-        ),
+  const issueQueueMapper = useMemo<ModuleQueueRowMapper<OutsourceRow>>(
+    () => ({
+      id: (row) => String(row.id ?? row.uuid ?? row.code ?? ''),
+      title: (row) => rowCode(row),
+      subtitle: (row) =>
+        String(row.outsource_work_order_code ?? row.outsourceWorkOrderCode ?? '').trim() || '—',
+      meta: (row) => {
+        const raw = String(row.issued_at ?? row.issuedAt ?? row.created_at ?? '');
+        if (!raw) return null;
+        return (
+          <Text type="secondary" style={{ fontSize: 10 }}>
+            {formatDateTime(raw, 'MM-DD HH:mm')}
+          </Text>
+        );
       },
-      {
-        title: t('app.kuaizhizao.outsourceDashboard.colWoCode'),
-        dataIndex: 'outsource_work_order_code',
-        ellipsis: true,
-        render: (_: unknown, record: OutsourceRow) =>
-          String(record.outsource_work_order_code ?? record.outsourceWorkOrderCode ?? '').trim() ||
-          '—',
-      },
-      {
-        title: t('app.kuaizhizao.outsourceDashboard.colTime'),
-        dataIndex: 'issued_at',
-        width: 96,
-        render: (_: unknown, record: OutsourceRow) => {
-          const raw = String(record.issued_at ?? record.issuedAt ?? record.created_at ?? '');
-          if (!raw) return '—';
-          return <span style={{ whiteSpace: 'nowrap' }}>{formatDateTime(raw, 'MM-DD HH:mm')}</span>;
-        },
-      },
-    ],
-    [navigate, t],
+      onClick: () => navigate(`${BASE}/outsource-issue`),
+    }),
+    [navigate],
   );
 
-  const receiptColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.outsourceDashboard.colReceiptCode'),
-        dataIndex: 'code',
-        ellipsis: true,
-        render: (_: unknown, record: OutsourceRow) => (
-          <a onClick={() => navigate(`${BASE}/outsource-receipt`)}>{rowCode(record)}</a>
-        ),
+  const receiptQueueMapper = useMemo<ModuleQueueRowMapper<OutsourceRow>>(
+    () => ({
+      id: (row) => String(row.id ?? row.uuid ?? row.code ?? ''),
+      title: (row) => rowCode(row),
+      subtitle: (row) =>
+        String(row.outsource_work_order_code ?? row.outsourceWorkOrderCode ?? '').trim() || '—',
+      meta: (row) => {
+        const raw = String(row.received_at ?? row.receivedAt ?? row.created_at ?? '');
+        if (!raw) return null;
+        return (
+          <Text type="secondary" style={{ fontSize: 10 }}>
+            {formatDateTime(raw, 'MM-DD HH:mm')}
+          </Text>
+        );
       },
-      {
-        title: t('app.kuaizhizao.outsourceDashboard.colWoCode'),
-        dataIndex: 'outsource_work_order_code',
-        ellipsis: true,
-        render: (_: unknown, record: OutsourceRow) =>
-          String(record.outsource_work_order_code ?? record.outsourceWorkOrderCode ?? '').trim() ||
-          '—',
-      },
-      {
-        title: t('app.kuaizhizao.outsourceDashboard.colTime'),
-        dataIndex: 'received_at',
-        width: 96,
-        render: (_: unknown, record: OutsourceRow) => {
-          const raw = String(record.received_at ?? record.receivedAt ?? record.created_at ?? '');
-          if (!raw) return '—';
-          return <span style={{ whiteSpace: 'nowrap' }}>{formatDateTime(raw, 'MM-DD HH:mm')}</span>;
-        },
-      },
-    ],
-    [navigate, t],
+      onClick: () => navigate(`${BASE}/outsource-receipt`),
+    }),
+    [navigate],
   );
 
-  const statusStructureColumns = useMemo(
-    () => [
-      {
-        title: t('common.status'),
-        dataIndex: 'label',
-        render: (label: string, row: { tone: 'default' | 'processing' | 'success' | 'error' | 'warning' }) => (
-          <MarkerTag color={row.tone}>{label}</MarkerTag>
-        ),
-      },
-      {
-        title: t('app.kuaizhizao.outsourceDashboard.colCount'),
-        dataIndex: 'count',
-        width: 72,
-      },
-    ],
-    [t],
+  const statusStructureQueueMapper = useMemo<
+    ModuleQueueRowMapper<{ key: string; label: string; count: number; tone: 'default' | 'processing' | 'success' | 'error' | 'warning' }>
+  >(
+    () => ({
+      id: (row) => row.key,
+      title: (row) => row.label,
+      meta: (row) => (
+        <Text type="secondary" style={{ fontSize: 10 }}>
+          {t('app.kuaizhizao.outsourceDashboard.colCount')} {row.count}
+        </Text>
+      ),
+      tag: (row) => ({ label: row.label, color: row.tone }),
+      onClick: () => navigate(`${BASE}/outsource-work-orders`),
+    }),
+    [navigate, t],
   );
 
   const masonryLoading = woLoading || orderLoading || issueLoading || receiptLoading;
@@ -619,15 +544,7 @@ const OutsourceDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                size="small"
-                tableLayout="fixed"
-                pagination={false}
-                rowKey={(r) => String(r.id ?? r.uuid ?? r.code)}
-                dataSource={overdueWorkOrders}
-                columns={overdueColumns}
-                locale={{ emptyText: t('common.noData') }}
-              />
+              <ModuleQueueList rows={overdueWorkOrders} mapper={overdueQueueMapper} emptyText={t('common.noData')} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(woLoading, openWorkOrders.length > 0, masonryEmptyFallback) ? (
@@ -642,15 +559,7 @@ const OutsourceDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                size="small"
-                tableLayout="fixed"
-                pagination={false}
-                rowKey={(r) => String(r.id ?? r.uuid ?? r.code)}
-                dataSource={openWorkOrders}
-                columns={woColumns}
-                locale={{ emptyText: t('common.noData') }}
-              />
+              <ModuleQueueList rows={openWorkOrders} mapper={woQueueMapper} emptyText={t('common.noData')} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(orderLoading, openProcessOrders.length > 0, masonryEmptyFallback) ? (
@@ -665,15 +574,7 @@ const OutsourceDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                size="small"
-                tableLayout="fixed"
-                pagination={false}
-                rowKey={(r) => String(r.id ?? r.uuid ?? r.code)}
-                dataSource={openProcessOrders}
-                columns={processColumns}
-                locale={{ emptyText: t('common.noData') }}
-              />
+              <ModuleQueueList rows={openProcessOrders} mapper={processQueueMapper} emptyText={t('common.noData')} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(woLoading, pendingIssueRows.length > 0, masonryEmptyFallback) ? (
@@ -688,15 +589,7 @@ const OutsourceDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                size="small"
-                tableLayout="fixed"
-                pagination={false}
-                rowKey={(r) => String(r.id ?? r.uuid ?? r.code)}
-                dataSource={pendingIssueRows}
-                columns={woColumns}
-                locale={{ emptyText: t('common.noData') }}
-              />
+              <ModuleQueueList rows={pendingIssueRows} mapper={woQueueMapper} emptyText={t('common.noData')} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(woLoading, pendingReceiptRows.length > 0, masonryEmptyFallback) ? (
@@ -711,15 +604,7 @@ const OutsourceDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                size="small"
-                tableLayout="fixed"
-                pagination={false}
-                rowKey={(r) => String(r.id ?? r.uuid ?? r.code)}
-                dataSource={pendingReceiptRows}
-                columns={woColumns}
-                locale={{ emptyText: t('common.noData') }}
-              />
+              <ModuleQueueList rows={pendingReceiptRows} mapper={woQueueMapper} emptyText={t('common.noData')} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(woLoading, draftWorkOrders.length > 0, masonryEmptyFallback) ? (
@@ -734,15 +619,7 @@ const OutsourceDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                size="small"
-                tableLayout="fixed"
-                pagination={false}
-                rowKey={(r) => String(r.id ?? r.uuid ?? r.code)}
-                dataSource={draftWorkOrders}
-                columns={woColumns}
-                locale={{ emptyText: t('common.noData') }}
-              />
+              <ModuleQueueList rows={draftWorkOrders} mapper={woQueueMapper} emptyText={t('common.noData')} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(issueLoading, recentIssues.length > 0, masonryEmptyFallback) ? (
@@ -757,15 +634,7 @@ const OutsourceDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                size="small"
-                tableLayout="fixed"
-                pagination={false}
-                rowKey={(r) => String(r.id ?? r.uuid ?? r.code)}
-                dataSource={recentIssues}
-                columns={issueColumns}
-                locale={{ emptyText: t('common.noData') }}
-              />
+              <ModuleQueueList rows={recentIssues} mapper={issueQueueMapper} emptyText={t('common.noData')} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(receiptLoading, recentReceipts.length > 0, masonryEmptyFallback) ? (
@@ -780,15 +649,7 @@ const OutsourceDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                size="small"
-                tableLayout="fixed"
-                pagination={false}
-                rowKey={(r) => String(r.id ?? r.uuid ?? r.code)}
-                dataSource={recentReceipts}
-                columns={receiptColumns}
-                locale={{ emptyText: t('common.noData') }}
-              />
+              <ModuleQueueList rows={recentReceipts} mapper={receiptQueueMapper} emptyText={t('common.noData')} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(woLoading, statusStructureRows.length > 0, masonryEmptyFallback) ? (
@@ -803,15 +664,7 @@ const OutsourceDashboard: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                size="small"
-                tableLayout="fixed"
-                pagination={false}
-                rowKey="key"
-                dataSource={statusStructureRows}
-                columns={statusStructureColumns}
-                locale={{ emptyText: t('common.noData') }}
-              />
+              <ModuleQueueList rows={statusStructureRows} mapper={statusStructureQueueMapper} emptyText={t('common.noData')} />
             </ModuleActionPanel>
           ) : null}
         </ModuleActionMasonry>

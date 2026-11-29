@@ -2,12 +2,14 @@
  * 设备工装验收目录与履历（R-10 WP-10.3）
  */
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormDatePicker,
   ProFormDateTimePicker,
   ProFormDependency,
@@ -15,11 +17,19 @@ import {
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Button, Col, Input, Modal, Row } from 'antd';
+import { App, Button, Col, Input, Modal, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { UniTable } from '../../../../../components/uni-table';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { rowActionKind } from '../../../../../components/uni-action';
@@ -34,6 +44,7 @@ import { todaySiteDateString } from '../../../../../utils/format';
 import { downloadRecordsAsXlsx } from '../../../../../utils/exportRecordsXlsx';
 import { fetchAllListItems } from '../../../../../utils/fetchAllListPages';
 import { pickSearchString } from '../../../../../utils/tableQueryKey';
+import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import {
@@ -50,6 +61,11 @@ import {
 } from '../shared/equipmentMasterDataDetail';
 import { equipmentApi, toolApi } from '../../../services/equipment';
 import { equipmentAcceptanceApi } from '../../../services/equipmentAcceptance';
+import {
+  EQUIPMENT_ACCEPTANCE_LIST_PATH,
+  equipmentAcceptanceCreatePath,
+  equipmentAcceptanceEditPath,
+} from './equipmentAcceptancePaths';
 
 const P = 'app.kuaizhizao.equipmentAcceptance';
 const RESOURCE = 'kuaizhizao:equipment-acceptance';
@@ -77,15 +93,27 @@ interface EquipmentAcceptanceRow {
 }
 
 const EquipmentAcceptancesPage: React.FC = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/equipment-acceptances\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/equipment-acceptances/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveAcceptanceFormPage = useLeaveFormTab(EQUIPMENT_ACCEPTANCE_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
   const canAudit = perms.canAction?.('approve') ?? false;
   const actionRef = useRef<ActionType>(null);
   const formRef = useRef<any>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
-  const [current, setCurrent] = useState<EquipmentAcceptanceRow | null>(null);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [targetOptions, setTargetOptions] = useState<{ label: string; value: number }[]>([]);
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
   const [rejectTarget, setRejectTarget] = useState<EquipmentAcceptanceRow | null>(null);
@@ -93,7 +121,7 @@ const EquipmentAcceptancesPage: React.FC = () => {
   const { open: detailVisible, loading: detailLoading, detail, openDetail, closeDetail } =
     useEquipmentDetailDrawer<EquipmentAcceptanceRow>();
 
-  const loadTargetOptions = async (targetType: string) => {
+  const loadTargetOptions = useCallback(async (targetType: string) => {
     if (targetType === 'tool') {
       const res = await toolApi.list({ limit: 1000 });
       setTargetOptions(
@@ -111,51 +139,106 @@ const EquipmentAcceptancesPage: React.FC = () => {
         value: row.id,
       })),
     );
-  };
+  }, []);
 
-  const handleCreate = () => {
-    setIsEdit(false);
-    setCurrent(null);
-    setModalVisible(true);
-    void loadTargetOptions('equipment');
-    formRef.current?.resetFields();
-    formRef.current?.setFieldsValue({
-      target_type: 'equipment',
-      due_date: dayjs(todaySiteDateString()).add(7, 'day'),
-      result: '合格',
-    });
-  };
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(equipmentAcceptanceCreatePath());
+  }, [navigate]);
 
-  const handleDetail = (record: EquipmentAcceptanceRow) => {
-    if (!record.id) return;
-    void openDetail(
-      () => equipmentAcceptanceApi.get(record.id!) as Promise<EquipmentAcceptanceRow>,
-      t(`${P}.listFailed`),
-    );
-  };
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
 
-  const handleEdit = async (record: EquipmentAcceptanceRow) => {
-    if (!record.id) return;
-    const detailRow = (await equipmentAcceptanceApi.get(record.id)) as EquipmentAcceptanceRow;
-    setIsEdit(true);
-    setCurrent(detailRow);
-    setModalVisible(true);
-    await loadTargetOptions(detailRow.target_type || 'equipment');
-    formRef.current?.setFieldsValue({
-      target_type: detailRow.target_type,
-      target_id: detailRow.target_id,
-      category: detailRow.category,
-      due_date: detailRow.due_date ? dayjs(detailRow.due_date) : null,
-      accepted_at: detailRow.accepted_at ? dayjs(detailRow.accepted_at) : null,
-      result: detailRow.result,
-      exception_problem: detailRow.exception_problem,
-      solution: detailRow.solution,
-      handled_at: detailRow.handled_at ? dayjs(detailRow.handled_at) : null,
-      attachments: mapAttachmentsToUploadList(detailRow.attachments),
-      remark: detailRow.remark,
-    });
-  };
+  const handleDetail = useCallback(
+    (record: EquipmentAcceptanceRow) => {
+      if (!record.id) return;
+      void openDetail(
+        () => equipmentAcceptanceApi.get(record.id!) as Promise<EquipmentAcceptanceRow>,
+        t(`${P}.listFailed`),
+      );
+    },
+    [openDetail, t],
+  );
+
+  const handleEdit = useCallback(
+    (record: EquipmentAcceptanceRow) => {
+      if (!record.id) return;
+      navigate(equipmentAcceptanceEditPath(record.id));
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({
+        target_type: 'equipment',
+        due_date: dayjs(todaySiteDateString()).add(7, 'day'),
+        result: '合格',
+        attachments: [],
+      });
+      void (async () => {
+        setFormPageLoading(true);
+        try {
+          await loadTargetOptions('equipment');
+        } finally {
+          setFormPageLoading(false);
+        }
+      })();
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const detailRow = (await equipmentAcceptanceApi.get(editRouteId)) as EquipmentAcceptanceRow;
+        await loadTargetOptions(detailRow.target_type || 'equipment');
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          target_type: detailRow.target_type,
+          target_id: detailRow.target_id,
+          category: detailRow.category,
+          due_date: detailRow.due_date ? dayjs(detailRow.due_date) : null,
+          accepted_at: detailRow.accepted_at ? dayjs(detailRow.accepted_at) : null,
+          result: detailRow.result,
+          exception_problem: detailRow.exception_problem,
+          solution: detailRow.solution,
+          handled_at: detailRow.handled_at ? dayjs(detailRow.handled_at) : null,
+          attachments: mapAttachmentsToUploadList(detailRow.attachments),
+          remark: detailRow.remark,
+        });
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+        leaveAcceptanceFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveAcceptanceFormPage,
+    loadTargetOptions,
+    location.key,
+    messageApi,
+    t,
+  ]);
 
   const executeDelete = async (keys: React.Key[]) => {
     for (const id of keys) {
@@ -179,16 +262,26 @@ const EquipmentAcceptancesPage: React.FC = () => {
       attachments: normalizeDocumentAttachments(values.attachments),
       remark: values.remark,
     };
-    if (isEdit && current?.id) {
-      const { target_type: _tt, target_id: _ti, ...updatePayload } = payload;
-      await equipmentAcceptanceApi.update(current.id, updatePayload);
-      messageApi.success(t('common.updateSuccess'));
-    } else {
-      await equipmentAcceptanceApi.create(payload);
-      messageApi.success(t('common.createSuccess'));
+    setFormSubmitting(true);
+    try {
+      if (isEditPage && editRouteId) {
+        const { target_type: _tt, target_id: _ti, ...updatePayload } = payload;
+        await equipmentAcceptanceApi.update(editRouteId, updatePayload);
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await equipmentAcceptanceApi.create(payload);
+        messageApi.success(t('common.createSuccess'));
+      }
+      actionRef.current?.reload();
+      if (detailVisible && detail?.id === editRouteId && editRouteId) {
+        void handleDetail({ id: editRouteId });
+      }
+      leaveAcceptanceFormPage();
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
+    } finally {
+      setFormSubmitting(false);
     }
-    setModalVisible(false);
-    actionRef.current?.reload();
   };
 
   const handleSubmitDoc = async (record: EquipmentAcceptanceRow) => {
@@ -399,7 +492,7 @@ const EquipmentAcceptancesPage: React.FC = () => {
                     {...rowActionKind('update')}
                     onClick={(e) => {
                       e.stopPropagation();
-                      void handleEdit(record);
+                      handleEdit(record);
                     }}
                   >
                     {t('common.edit')}
@@ -447,15 +540,165 @@ const EquipmentAcceptancesPage: React.FC = () => {
         ],
         SALES_DOC_LIST_FIELD_RANK,
       ),
-    [t, perms, canAudit, approvalStatusValueEnum],
+    [t, perms, canAudit, approvalStatusValueEnum, handleDetail, handleEdit],
   );
+
+  const acceptanceFormPageTitle = isCreatePage ? t(`${P}.createModal`) : t(`${P}.editModal`);
+
+  const acceptanceFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveAcceptanceFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {acceptanceFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveAcceptanceFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderAcceptanceFormFields = () => (
+    <Row gutter={16}>
+      <Col span={12}>
+        <ProFormSelect
+          name="target_type"
+          label={t(`${P}.col.targetType`)}
+          options={[
+            { label: t(`${P}.targetType.equipment`), value: 'equipment' },
+            { label: t(`${P}.targetType.tool`), value: 'tool' },
+          ]}
+          rules={[{ required: true }]}
+          disabled={isEditPage}
+          fieldProps={{
+            onChange: (v: string) => {
+              formRef.current?.setFieldsValue({ target_id: undefined });
+              void loadTargetOptions(v);
+            },
+          }}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDependency name={['target_type']}>
+          {() => (
+            <ProFormSelect
+              name="target_id"
+              label={t(`${P}.col.target`)}
+              options={targetOptions}
+              rules={[{ required: true }]}
+              showSearch
+              disabled={isEditPage}
+            />
+          )}
+        </ProFormDependency>
+      </Col>
+      <Col span={12}>
+        <ProFormText name="category" label={t(`${P}.col.category`)} />
+      </Col>
+      <Col span={12}>
+        <ProFormDatePicker
+          name="due_date"
+          label={t(`${P}.col.dueDate`)}
+          rules={[{ required: true, message: t(`${P}.rule.dueDateRequired`) }]}
+          formItemProps={formDateFormItemProps}
+          fieldProps={{ ...EQUIPMENT_DATE_FIELD_PROPS, style: { width: '100%' } }}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDatePicker
+          name="accepted_at"
+          label={t(`${P}.col.acceptedAt`)}
+          formItemProps={formDateFormItemProps}
+          fieldProps={{ ...EQUIPMENT_DATE_FIELD_PROPS, style: { width: '100%' } }}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormSelect
+          name="result"
+          label={t(`${P}.col.result`)}
+          options={[
+            { label: t(`${P}.result.pass`), value: '合格' },
+            { label: t(`${P}.result.fail`), value: '不合格' },
+            { label: t(`${P}.result.delayed`), value: '延期异常' },
+          ]}
+        />
+      </Col>
+      <Col span={24}>
+        <ProFormTextArea
+          name="exception_problem"
+          label={t(`${P}.col.exceptionProblem`)}
+          fieldProps={{ rows: 2 }}
+        />
+      </Col>
+      <Col span={24}>
+        <ProFormTextArea name="solution" label={t(`${P}.col.solution`)} fieldProps={{ rows: 2 }} />
+      </Col>
+      <Col span={12}>
+        <ProFormDateTimePicker
+          name="handled_at"
+          label={t(`${P}.col.handledAt`)}
+          fieldProps={{ style: { width: '100%' } }}
+        />
+      </Col>
+      <Col span={24}>
+        <DocumentAttachmentsField
+          name="attachments"
+          category="equipment_acceptance_attachments"
+          label={t(`${P}.col.attachments`)}
+        />
+      </Col>
+      <Col span={24}>
+        <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+      </Col>
+    </Row>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={acceptanceFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderAcceptanceFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
       <ListPageTemplate>
         <UniTable<EquipmentAcceptanceRow>
           headerTitle={t(`${P}.title`)}
-          columnPersistenceId="apps.kuaizhizao.pages.equipment-management.equipment-acceptances-r10-v2"
+          columnPersistenceId="apps.kuaizhizao.pages.equipment-management.equipment-acceptances-r10-v3"
           actionRef={actionRef}
           rowKey="id"
           columns={columns}
@@ -527,8 +770,9 @@ const EquipmentAcceptancesPage: React.FC = () => {
                 },
               );
               messageApi.success(t('common.exportCountSuccess', { count: items.length }));
-            } catch (error: any) {
-              messageApi.error(error?.message || t('common.exportFailed'));
+            } catch (error: unknown) {
+              const err = error as { message?: string };
+              messageApi.error(err?.message || t('common.exportFailed'));
             }
           }}
         />
@@ -545,116 +789,12 @@ const EquipmentAcceptancesPage: React.FC = () => {
           t,
           Boolean(detail && perms.canUpdate && detail.status === '草稿'),
           () => {
-            if (!detail) return;
+            if (!detail?.id) return;
             closeDetail();
-            void handleEdit(detail);
+            handleEdit(detail);
           },
         )}
       />
-
-      <FormModalTemplate
-        title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
-        open={modalVisible}
-        onClose={() => setModalVisible(false)}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        formRef={formRef}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <ProFormSelect
-              name="target_type"
-              label={t(`${P}.col.targetType`)}
-              options={[
-                { label: t(`${P}.targetType.equipment`), value: 'equipment' },
-                { label: t(`${P}.targetType.tool`), value: 'tool' },
-              ]}
-              rules={[{ required: true }]}
-              disabled={isEdit}
-              fieldProps={{
-                onChange: (v: string) => {
-                  formRef.current?.setFieldsValue({ target_id: undefined });
-                  void loadTargetOptions(v);
-                },
-              }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDependency name={['target_type']}>
-              {() => (
-                <ProFormSelect
-                  name="target_id"
-                  label={t(`${P}.col.target`)}
-                  options={targetOptions}
-                  rules={[{ required: true }]}
-                  showSearch
-                  disabled={isEdit}
-                />
-              )}
-            </ProFormDependency>
-          </Col>
-          <Col span={12}>
-            <ProFormText name="category" label={t(`${P}.col.category`)} />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="due_date"
-              label={t(`${P}.col.dueDate`)}
-              rules={[{ required: true, message: t(`${P}.rule.dueDateRequired`) }]}
-              formItemProps={formDateFormItemProps}
-              fieldProps={{ ...EQUIPMENT_DATE_FIELD_PROPS, style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="accepted_at"
-              label={t(`${P}.col.acceptedAt`)}
-              formItemProps={formDateFormItemProps}
-              fieldProps={{ ...EQUIPMENT_DATE_FIELD_PROPS, style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormSelect
-              name="result"
-              label={t(`${P}.col.result`)}
-              options={[
-                { label: t(`${P}.result.pass`), value: '合格' },
-                { label: t(`${P}.result.fail`), value: '不合格' },
-                { label: t(`${P}.result.delayed`), value: '延期异常' },
-              ]}
-            />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea
-              name="exception_problem"
-              label={t(`${P}.col.exceptionProblem`)}
-              fieldProps={{ rows: 2 }}
-            />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea name="solution" label={t(`${P}.col.solution`)} fieldProps={{ rows: 2 }} />
-          </Col>
-          <Col span={12}>
-            <ProFormDateTimePicker
-              name="handled_at"
-              label={t(`${P}.col.handledAt`)}
-              fieldProps={{ style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={24}>
-            <DocumentAttachmentsField
-              name="attachments"
-              category="equipment_acceptance_attachments"
-              label={t(`${P}.col.attachments`)}
-            />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
-          </Col>
-        </Row>
-      </FormModalTemplate>
 
       <Modal
         title={t(`${P}.rejectModal`)}

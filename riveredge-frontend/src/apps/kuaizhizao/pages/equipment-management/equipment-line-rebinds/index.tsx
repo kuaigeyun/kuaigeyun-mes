@@ -1,20 +1,29 @@
 /**
  * 设备换线绑定（R-10 WP-10.7）：选定目标产线 → 纳入设备 → 完成换线并强制初检
  */
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormDigit,
   ProFormSelect,
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import type { ColumnsType } from 'antd/es/table';
-import { App, Button, Col, Input, Row, Space } from 'antd';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import { App, Button, Col, Input, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { UniTable } from '../../../../../components/uni-table';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
@@ -38,6 +47,11 @@ import { productionLineApi, factoryListItems } from '../../../../master-data/ser
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { ROUTES } from '../../../constants/routes';
 import { normalizeEquipmentListResponse } from '../../../utils/equipmentListCore';
+import {
+  EQUIPMENT_LINE_REBIND_LIST_PATH,
+  equipmentLineRebindContinuePath,
+  equipmentLineRebindCreatePath,
+} from './equipmentLineRebindPaths';
 
 const P = 'app.kuaizhizao.equipmentLineRebind';
 const RESOURCE = 'kuaizhizao:equipment-line-rebind';
@@ -70,11 +84,24 @@ interface LineRebindRow {
 const EquipmentLineRebindsPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const continueRouteMatch = location.pathname.match(/\/equipment-line-rebinds\/(\d+)\/continue$/);
+  const continueRouteId = continueRouteMatch ? Number(continueRouteMatch[1]) : null;
+  const isContinuePage =
+    continueRouteId != null && Number.isFinite(continueRouteId) && continueRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/equipment-line-rebinds/new');
+  const isFormPage = isCreatePage || isContinuePage;
+  const leaveLineRebindFormPage = useLeaveFormTab(EQUIPMENT_LINE_REBIND_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
   const actionRef = useRef<ActionType>(null);
   const formRef = useRef<any>(null);
-  const [modalVisible, setModalVisible] = useState(false);
+  useSubmitShortcut(() => {
+    if (isCreatePage) void formRef.current?.submit?.();
+  }, isFormPage);
   const [lineOptions, setLineOptions] = useState<{ label: string; value: number }[]>([]);
   const [equipmentOptions, setEquipmentOptions] = useState<{ label: string; value: number }[]>([]);
   const [scanCode, setScanCode] = useState('');
@@ -83,7 +110,7 @@ const EquipmentLineRebindsPage: React.FC = () => {
   const { open: detailVisible, loading: detailLoading, detail, openDetail, closeDetail } =
     useEquipmentDetailDrawer<LineRebindRow>();
 
-  const loadOptions = async () => {
+  const loadOptions = useCallback(async () => {
     const [linesRes, eqRes] = await Promise.all([
       productionLineApi.list({ limit: 1000, is_active: true }),
       equipmentApi.list({ limit: 1000, is_active: true }),
@@ -101,25 +128,26 @@ const EquipmentLineRebindsPage: React.FC = () => {
         value: row.id,
       })),
     );
-  };
+  }, []);
 
-  const refreshActive = async (id: number) => {
+  const refreshActive = useCallback(async (id: number) => {
     const loaded = (await equipmentLineRebindApi.get(id)) as LineRebindRow;
     setActiveHeader(loaded);
     setWorkingItems(loaded.items ?? []);
     return loaded;
-  };
+  }, []);
 
-  const handleCreate = () => {
-    setActiveHeader(null);
-    setWorkingItems([]);
-    setScanCode('');
-    setModalVisible(true);
-    void loadOptions();
-    formRef.current?.resetFields();
-    formRef.current?.setFieldsValue({ force_spot_overdue_hours: 4 });
-  };
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(equipmentLineRebindCreatePath());
+  }, [navigate]);
+
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
 
   const handleDetail = useCallback(
     (record: LineRebindRow) => {
@@ -129,42 +157,113 @@ const EquipmentLineRebindsPage: React.FC = () => {
     [openDetail],
   );
 
-  const handleContinue = async (record: LineRebindRow) => {
-    if (!record.id || record.status !== '进行中') return;
-    const loaded = await refreshActive(record.id);
-    setModalVisible(true);
-    await loadOptions();
-    formRef.current?.setFieldsValue({
-      production_line_id: loaded.production_line_id,
-      force_spot_overdue_hours: loaded.force_spot_overdue_hours ?? 4,
-      remark: loaded.remark,
-    });
-  };
+  const handleContinue = useCallback(
+    (record: LineRebindRow) => {
+      if (!record.id || record.status !== '进行中') return;
+      navigate(equipmentLineRebindContinuePath(record.id));
+    },
+    [navigate],
+  );
 
-  const handleCreateSubmit = async (values: Record<string, unknown>) => {
-    if (activeHeader?.id) {
-      messageApi.success(t('common.updateSuccess'));
-      setModalVisible(false);
-      actionRef.current?.reload();
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      setActiveHeader(null);
+      setWorkingItems([]);
+      setScanCode('');
       return;
     }
-    const created = (await equipmentLineRebindApi.create({
-      production_line_id: values.production_line_id,
-      force_spot_overdue_hours: Number(values.force_spot_overdue_hours ?? 4),
-      remark: values.remark,
-      equipment_ids: (values.equipment_ids as number[]) || [],
-    })) as LineRebindRow;
-    messageApi.success(t('common.createSuccess'));
-    await refreshActive(created.id!);
-    actionRef.current?.reload();
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setActiveHeader(null);
+      setWorkingItems([]);
+      setScanCode('');
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({ force_spot_overdue_hours: 4 });
+      void (async () => {
+        setFormPageLoading(true);
+        try {
+          await loadOptions();
+        } finally {
+          setFormPageLoading(false);
+        }
+      })();
+      return;
+    }
+    if (!isContinuePage || continueRouteId == null) return;
+    const initKey = `continue-${continueRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        await loadOptions();
+        const loaded = await refreshActive(continueRouteId);
+        if (loaded.status !== '进行中') {
+          messageApi.warning(t(`${P}.listFailed`));
+          leaveLineRebindFormPage();
+          return;
+        }
+        formRef.current?.setFieldsValue({
+          production_line_id: loaded.production_line_id,
+          force_spot_overdue_hours: loaded.force_spot_overdue_hours ?? 4,
+          remark: loaded.remark,
+        });
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+        leaveLineRebindFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    continueRouteId,
+    isContinuePage,
+    isCreatePage,
+    isFormPage,
+    leaveLineRebindFormPage,
+    loadOptions,
+    location.key,
+    messageApi,
+    refreshActive,
+    t,
+  ]);
+
+  const handleCreateSubmit = async (values: Record<string, unknown>) => {
+    if (activeHeader?.id || isContinuePage) {
+      return;
+    }
+    setFormSubmitting(true);
+    try {
+      const created = (await equipmentLineRebindApi.create({
+        production_line_id: values.production_line_id,
+        force_spot_overdue_hours: Number(values.force_spot_overdue_hours ?? 4),
+        remark: values.remark,
+        equipment_ids: (values.equipment_ids as number[]) || [],
+      })) as LineRebindRow;
+      messageApi.success(t('common.createSuccess'));
+      actionRef.current?.reload();
+      if (created.id) {
+        navigate(equipmentLineRebindContinuePath(created.id));
+      } else {
+        leaveLineRebindFormPage();
+      }
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
+    } finally {
+      setFormSubmitting(false);
+    }
   };
 
   const handleScan = async () => {
-    if (!activeHeader?.id || !scanCode.trim()) return;
+    const headerId = activeHeader?.id ?? continueRouteId;
+    if (!headerId || !scanCode.trim()) return;
     try {
-      await equipmentLineRebindApi.scan(activeHeader.id, { scan_code: scanCode.trim() });
+      await equipmentLineRebindApi.scan(headerId, { scan_code: scanCode.trim() });
       setScanCode('');
-      await refreshActive(activeHeader.id);
+      await refreshActive(headerId);
       messageApi.success(t(`${P}.scanOk`));
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t(`${P}.scanFailed`)));
@@ -172,19 +271,21 @@ const EquipmentLineRebindsPage: React.FC = () => {
   };
 
   const handleAddEquipment = async (equipmentId: number) => {
-    if (!activeHeader?.id) return;
+    const headerId = activeHeader?.id ?? continueRouteId;
+    if (!headerId) return;
     try {
-      await equipmentLineRebindApi.addItem(activeHeader.id, { equipment_id: equipmentId });
-      await refreshActive(activeHeader.id);
+      await equipmentLineRebindApi.addItem(headerId, { equipment_id: equipmentId });
+      await refreshActive(headerId);
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t(`${P}.addFailed`)));
     }
   };
 
   const handleRemoveItem = async (itemId: number) => {
-    if (!activeHeader?.id) return;
-    await equipmentLineRebindApi.removeItem(activeHeader.id, itemId);
-    await refreshActive(activeHeader.id);
+    const headerId = activeHeader?.id ?? continueRouteId;
+    if (!headerId) return;
+    await equipmentLineRebindApi.removeItem(headerId, itemId);
+    await refreshActive(headerId);
   };
 
   const handleComplete = async (record: LineRebindRow) => {
@@ -192,9 +293,10 @@ const EquipmentLineRebindsPage: React.FC = () => {
     try {
       await equipmentLineRebindApi.complete(record.id);
       messageApi.success(t(`${P}.completeSuccess`));
-      setModalVisible(false);
       setActiveHeader(null);
+      setWorkingItems([]);
       actionRef.current?.reload();
+      leaveLineRebindFormPage();
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t(`${P}.completeFailed`)));
     }
@@ -348,7 +450,7 @@ const EquipmentLineRebindsPage: React.FC = () => {
                     {...rowActionKind('update')}
                     onClick={(e) => {
                       e.stopPropagation();
-                      void handleContinue(record);
+                      handleContinue(record);
                     }}
                   >
                     {t(`${P}.action.continue`)}
@@ -382,15 +484,207 @@ const EquipmentLineRebindsPage: React.FC = () => {
         ],
         SALES_DOC_LIST_FIELD_RANK,
       ),
-    [t, perms, statusEnum, handleDetail],
+    [t, perms, statusEnum, handleDetail, handleContinue],
   );
+
+  const lineRebindFormPageTitle = isCreatePage
+    ? t(`${P}.createModal`)
+    : t(`${P}.continueModal`, { no: activeHeader?.document_no ?? '' });
+
+  const lineRebindFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveLineRebindFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {lineRebindFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveLineRebindFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => {
+          if (isCreatePage) {
+            void formRef.current?.submit?.();
+            return;
+          }
+          if (activeHeader) void handleComplete(activeHeader);
+        }}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+        primarySubmitLabel={t(`${P}.action.complete`)}
+        canSubmitAfterSave={isContinuePage}
+      />
+    </>
+  );
+
+  const renderCreateFormFields = () => (
+    <Row gutter={16}>
+      <Col span={12}>
+        <ProFormSelect
+          name="production_line_id"
+          label={t(`${P}.form.productionLine`)}
+          options={lineOptions}
+          rules={[{ required: true }]}
+          showSearch
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDigit
+          name="force_spot_overdue_hours"
+          label={t(`${P}.col.overdueHours`)}
+          min={1}
+          max={720}
+          rules={[{ required: true }]}
+          fieldProps={{ precision: 0, style: { width: '100%' } }}
+        />
+      </Col>
+      <Col span={24}>
+        <ProFormSelect
+          name="equipment_ids"
+          label={t(`${P}.form.equipmentIds`)}
+          options={equipmentOptions}
+          mode="multiple"
+          showSearch
+          fieldProps={{ maxTagCount: 'responsive' }}
+        />
+      </Col>
+      <Col span={24}>
+        <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+      </Col>
+    </Row>
+  );
+
+  const renderContinueFormFields = () => (
+    <>
+      <Row gutter={16}>
+        <Col span={12}>
+          <ProFormSelect
+            name="production_line_id"
+            label={t(`${P}.form.productionLine`)}
+            options={lineOptions}
+            rules={[{ required: true }]}
+            showSearch
+            disabled
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormDigit
+            name="force_spot_overdue_hours"
+            label={t(`${P}.col.overdueHours`)}
+            min={1}
+            max={720}
+            rules={[{ required: true }]}
+            disabled
+            fieldProps={{ precision: 0, style: { width: '100%' } }}
+          />
+        </Col>
+        <Col span={24}>
+          <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} disabled />
+        </Col>
+      </Row>
+      <div style={{ marginTop: 16 }}>
+        <Space.Compact style={{ width: '100%', marginBottom: 12 }}>
+          <Input
+            value={scanCode}
+            onChange={(e) => setScanCode(e.target.value)}
+            placeholder={t(`${P}.scanPlaceholder`)}
+            onPressEnter={() => void handleScan()}
+          />
+          <Button type="primary" onClick={() => void handleScan()}>
+            {t(`${P}.action.scan`)}
+          </Button>
+        </Space.Compact>
+        <ProFormSelect
+          name="_add_equipment"
+          label={t(`${P}.form.addEquipment`)}
+          options={equipmentOptions}
+          showSearch
+          fieldProps={{
+            onChange: (val: number) => {
+              if (val) void handleAddEquipment(val);
+            },
+            value: undefined,
+          }}
+        />
+        <MasterDataLinesTable
+          rows={workingItems}
+          columns={[
+            ...detailLineColumns,
+            {
+              title: t('common.actions'),
+              key: 'op',
+              width: 80,
+              render: (_, row) =>
+                row.id ? (
+                  <Button
+                    type="link"
+                    danger
+                    size="small"
+                    onClick={() => void handleRemoveItem(row.id!)}
+                  >
+                    {t('common.remove')}
+                  </Button>
+                ) : null,
+            },
+          ]}
+          rowKey={(row) => String(row.id ?? row.equipment_id ?? '')}
+          emptyDescription={t(`${P}.noItems`)}
+        />
+        <Space style={{ marginTop: 12 }}>
+          {perms.canAction?.('submit') && activeHeader ? (
+            <Button type="primary" onClick={() => void handleComplete(activeHeader)}>
+              {t(`${P}.action.complete`)}
+            </Button>
+          ) : null}
+          <Button type="link" onClick={() => navigate(ROUTES.EQUIPMENT_SPOT_CHECKS)}>
+            {t(`${P}.gotoSpotChecks`)}
+          </Button>
+        </Space>
+      </div>
+    </>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={lineRebindFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleCreateSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {isCreatePage ? renderCreateFormFields() : renderContinueFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
       <ListPageTemplate>
         <UniTable<LineRebindRow>
           headerTitle={t(`${P}.title`)}
-          columnPersistenceId="apps.kuaizhizao.pages.equipment-management.equipment-line-rebinds-r10-v2"
+          columnPersistenceId="apps.kuaizhizao.pages.equipment-management.equipment-line-rebinds-r10-v3"
           actionRef={actionRef}
           rowKey="id"
           columns={columns}
@@ -450,137 +744,12 @@ const EquipmentLineRebindsPage: React.FC = () => {
           t,
           Boolean(detail && perms.canUpdate && detail.status === '进行中'),
           () => {
-            if (!detail) return;
+            if (!detail?.id) return;
             closeDetail();
-            void handleContinue(detail);
+            handleContinue(detail);
           },
         )}
       />
-
-      <FormModalTemplate
-        title={
-          activeHeader?.id
-            ? t(`${P}.continueModal`, { no: activeHeader.document_no })
-            : t(`${P}.createModal`)
-        }
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setActiveHeader(null);
-          setWorkingItems([]);
-        }}
-        onFinish={handleCreateSubmit}
-        isEdit={Boolean(activeHeader?.id)}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        formRef={formRef}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <ProFormSelect
-              name="production_line_id"
-              label={t(`${P}.form.productionLine`)}
-              options={lineOptions}
-              rules={[{ required: true }]}
-              showSearch
-              disabled={Boolean(activeHeader?.id)}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit
-              name="force_spot_overdue_hours"
-              label={t(`${P}.col.overdueHours`)}
-              min={1}
-              max={720}
-              rules={[{ required: true }]}
-              disabled={Boolean(activeHeader?.id)}
-              fieldProps={{ precision: 0, style: { width: '100%' } }}
-            />
-          </Col>
-          {!activeHeader?.id ? (
-            <Col span={24}>
-              <ProFormSelect
-                name="equipment_ids"
-                label={t(`${P}.form.equipmentIds`)}
-                options={equipmentOptions}
-                mode="multiple"
-                showSearch
-                fieldProps={{ maxTagCount: 'responsive' }}
-              />
-            </Col>
-          ) : null}
-          <Col span={24}>
-            <ProFormTextArea
-              name="remark"
-              label={t('common.remark')}
-              fieldProps={{ rows: 2 }}
-              disabled={Boolean(activeHeader?.id)}
-            />
-          </Col>
-        </Row>
-
-        {activeHeader?.id ? (
-          <div style={{ marginTop: 16 }}>
-            <Space.Compact style={{ width: '100%', marginBottom: 12 }}>
-              <Input
-                value={scanCode}
-                onChange={(e) => setScanCode(e.target.value)}
-                placeholder={t(`${P}.scanPlaceholder`)}
-                onPressEnter={() => void handleScan()}
-              />
-              <Button type="primary" onClick={() => void handleScan()}>
-                {t(`${P}.action.scan`)}
-              </Button>
-            </Space.Compact>
-            <ProFormSelect
-              name="_add_equipment"
-              label={t(`${P}.form.addEquipment`)}
-              options={equipmentOptions}
-              showSearch
-              fieldProps={{
-                onChange: (val: number) => {
-                  if (val) void handleAddEquipment(val);
-                },
-                value: undefined,
-              }}
-            />
-            <MasterDataLinesTable
-              rows={workingItems}
-              columns={[
-                ...detailLineColumns,
-                {
-                  title: t('common.actions'),
-                  key: 'op',
-                  width: 80,
-                  render: (_, row) =>
-                    row.id ? (
-                      <Button
-                        type="link"
-                        danger
-                        size="small"
-                        onClick={() => void handleRemoveItem(row.id!)}
-                      >
-                        {t('common.remove')}
-                      </Button>
-                    ) : null,
-                },
-              ]}
-              rowKey={(row) => String(row.id ?? row.equipment_id ?? '')}
-              emptyDescription={t(`${P}.noItems`)}
-            />
-            <Space style={{ marginTop: 12 }}>
-              {perms.canAction?.('submit') ? (
-                <Button type="primary" onClick={() => void handleComplete(activeHeader)}>
-                  {t(`${P}.action.complete`)}
-                </Button>
-              ) : null}
-              <Button type="link" onClick={() => navigate(ROUTES.EQUIPMENT_SPOT_CHECKS)}>
-                {t(`${P}.gotoSpotChecks`)}
-              </Button>
-            </Space>
-          </div>
-        ) : null}
-      </FormModalTemplate>
     </>
   );
 };

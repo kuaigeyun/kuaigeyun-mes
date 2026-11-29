@@ -3,17 +3,22 @@ import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormDatePicker,
   ProFormDigit,
   ProFormTextArea,
+  type ProFormInstance,
 } from '@ant-design/pro-components';
-import { App, Button, Col, Form as AntForm, Input, Modal, Row, Select, Space, Table, Tag, Typography, Descriptions } from 'antd';
-import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, PlayCircleOutlined, SnippetsOutlined } from '@ant-design/icons';
+import { App, Button, Col, Form as AntForm, Input, Modal, Row, Select, Space, Spin, Table, Tag, Typography, Descriptions } from 'antd';
+import { ArrowLeftOutlined, DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, PlayCircleOutlined, SnippetsOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-select';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
   DRAWER_CONFIG,
   DetailDrawerTemplate,
   FormModalTemplate,
@@ -23,6 +28,8 @@ import {
   useDetailDrawerDescriptionItems,
   detailDrawerBasicColumn,
 } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { useCustomFields } from '../../../../../hooks/useCustomFields';
 import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
 import {
@@ -44,6 +51,7 @@ import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleS
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { useTranslation } from 'react-i18next';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { formatQuantity, formatPrice, formatAmount } from '../../../../../utils/format';
 import { formDateRangeFormItemProps, toApiDateTimeString, nowSiteDateTimeString } from '../../../../../utils/formDate';
 import {
@@ -156,6 +164,12 @@ type PageConfig = {
   stockConsumeKind: 'product' | 'items';
   /** 自定义字段绑定表名（注册于 custom_field_pages） */
   customFieldTableName: string;
+  /** 列表菜单 path，用于关 Tab 与跳转 */
+  listPath: string;
+  /** URL 段，如 assembly-orders */
+  routeSegment: string;
+  menuNewTitleKey: string;
+  menuEditTitleKey: string;
 };
 
 const orderStatusKeys: Record<string, { key: string; color: string }> = {
@@ -176,9 +190,24 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
   config: PageConfig;
 }> = ({ api, config }) => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const routeSeg = config.routeSegment.replace(/\//g, '');
+  const editRouteMatch = location.pathname.match(
+    new RegExp(`/${routeSeg}/(\\d+)/edit$`),
+  );
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith(`/${routeSeg}/new`);
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveOrderFormPage = useLeaveFormTab(config.listPath);
+  const formPageInitRef = useRef<string | null>(null);
+  const editLoadGenRef = useRef(0);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { message: messageApi } = App.useApp();
   const actionRef = useRef<ActionType>(null);
-  const createFormRef = useRef<any>(null);
+  const createFormRef = useRef<ProFormInstance | undefined>(undefined);
   const itemFormRef = useRef<any>(null);
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
   const orderPerms = useResourcePermissions(
@@ -187,7 +216,6 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
   const canExecuteOrder = orderPerms.canAction?.('execute') ?? false;
   const canApplyTemplate = config.enableTemplateApply ? canExecuteOrder : false;
 
-  const [createModalVisible, setCreateModalVisible] = useState(false);
   const [itemModalVisible, setItemModalVisible] = useState(false);
   const [detailDrawerVisible, setDetailDrawerVisible] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -219,7 +247,7 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
   } = useCustomFields({
     tableName: config.customFieldTableName,
     loadWhenOpen: true,
-    open: createModalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -425,22 +453,101 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
     }
   };
 
-  const openCreateModal = () => {
+  const resetOrderFormPageState = () => {
     setEditingOrder(null);
     resetProductBatchUi();
     resetOrderFormFieldValues();
-    setCreateModalVisible(true);
-    setTimeout(() => {
-      createFormRef.current?.resetFields();
-      createFormRef.current?.setFieldsValue({
-        [config.dateField]: dayjs(),
-        total_quantity: 1,
-      });
-      if (config.enableTemplateApply) {
-        void loadTemplateOptions();
-      }
-    }, 0);
+    createFormRef.current?.resetFields();
   };
+
+  const hydrateOrderFormForCreate = () => {
+    setEditingOrder(null);
+    resetProductBatchUi();
+    resetOrderFormFieldValues();
+    createFormRef.current?.resetFields();
+    createFormRef.current?.setFieldsValue({
+      [config.dateField]: dayjs(),
+      total_quantity: 1,
+    });
+    if (config.enableTemplateApply) {
+      void loadTemplateOptions();
+    }
+  };
+
+  const hydrateOrderFormForEdit = async (order: OrderLike) => {
+    const fieldFormValues = order.id != null ? await loadOrderFormFieldValues(order.id) : {};
+    createFormRef.current?.resetFields();
+    createFormRef.current?.setFieldsValue({
+      warehouse_id: order.warehouse_id,
+      warehouse_name: order.warehouse_name,
+      _warehouse_name: order.warehouse_name,
+      [config.dateField]: order[config.dateField] ? dayjs(order[config.dateField]) : dayjs(),
+      product_material_id: order.product_material_id,
+      product_material_code: order.product_material_code,
+      product_material_name: order.product_material_name,
+      product_batch_number: order.product_batch_number,
+      total_quantity: order.total_quantity ?? 1,
+      assembly_template_id: order.assembly_template_id,
+      remarks: order.remarks,
+      attachments: mapAttachmentsToUploadList(order.attachments),
+      ...fieldFormValues,
+    });
+    if (config.enableTemplateApply) {
+      void loadTemplateOptions(order.product_material_id);
+    }
+    void syncProductOutboundBatch(
+      undefined,
+      order.product_material_id,
+      order.warehouse_id,
+      order.product_batch_number,
+    );
+  };
+
+  const openCreateModal = () => {
+    navigate(`${config.listPath}/new`);
+  };
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    if (!isCreatePage) return;
+    const initKey = 'create';
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    hydrateOrderFormForCreate();
+  }, [isCreatePage, isFormPage]);
+
+  useEffect(() => {
+    if (!isEditPage || !editRouteId) return;
+    const gen = ++editLoadGenRef.current;
+    void (async () => {
+      try {
+        const detail = (await api.get(String(editRouteId))) as OrderLike;
+        if (detail.status !== 'draft') {
+          messageApi.error(
+            t('app.kuaizhizao.warehouseCommon.msgEditDraftOnly', {
+              noun: config.actionNoun,
+            }),
+          );
+          if (gen === editLoadGenRef.current) leaveOrderFormPage();
+          return;
+        }
+        if (gen !== editLoadGenRef.current) return;
+        setEditingOrder(detail);
+        await hydrateOrderFormForEdit(detail);
+      } catch (error: unknown) {
+        if (gen !== editLoadGenRef.current) return;
+        const err = error as { message?: string };
+        messageApi.error(
+          err.message ||
+            t('app.kuaizhizao.warehouseCommon.detailLoadFailed', { noun: config.actionNoun }),
+        );
+        leaveOrderFormPage();
+      }
+    })();
+  }, [api, config.actionNoun, editRouteId, isEditPage, leaveOrderFormPage, messageApi, t]);
   useNewShortcut(openCreateModal);
   const createButtonLabel = useMemo(
     () => withSingleNewShortcutHint(config.createButtonText),
@@ -448,37 +555,9 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
   );
 
   const openEditOrderModal = (order: OrderLike) => {
-    setEditingOrder(order);
-    setCreateModalVisible(true);
-    void (async () => {
-      const fieldFormValues =
-        order.id != null ? await loadOrderFormFieldValues(order.id) : {};
-      createFormRef.current?.resetFields();
-      createFormRef.current?.setFieldsValue({
-        warehouse_id: order.warehouse_id,
-        warehouse_name: order.warehouse_name,
-        _warehouse_name: order.warehouse_name,
-        [config.dateField]: order[config.dateField] ? dayjs(order[config.dateField]) : dayjs(),
-        product_material_id: order.product_material_id,
-        product_material_code: order.product_material_code,
-        product_material_name: order.product_material_name,
-        product_batch_number: order.product_batch_number,
-        total_quantity: order.total_quantity ?? 1,
-        assembly_template_id: order.assembly_template_id,
-        remarks: order.remarks,
-        attachments: mapAttachmentsToUploadList(order.attachments),
-        ...fieldFormValues,
-      });
-      if (config.enableTemplateApply) {
-        void loadTemplateOptions(order.product_material_id);
-      }
-      void syncProductOutboundBatch(
-        undefined,
-        order.product_material_id,
-        order.warehouse_id,
-        order.product_batch_number,
-      );
-    })();
+    const id = Number(order.id);
+    if (!(id > 0)) return;
+    navigate(`${config.listPath}/${id}/edit`);
   };
 
   const submitCreateOrder = async (values: any) => {
@@ -500,9 +579,10 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
         remarks: standardValues.remarks,
         attachments: normalizeDocumentAttachments(standardValues.attachments),
       };
-      if (editingOrder?.id) {
-        await api.update(String(editingOrder.id), payload);
-        await saveOrderCustomFieldValues(editingOrder.id, customData);
+      const editingId = isEditPage && editRouteId ? editRouteId : editingOrder?.id;
+      if (editingId) {
+        await api.update(String(editingId), payload);
+        await saveOrderCustomFieldValues(editingId, customData);
         messageApi.success(config.updateSuccessText || t('app.kuaizhizao.warehouseCommon.updateSuccess', { noun: config.actionNoun }));
       } else {
         const created = await api.create(payload);
@@ -512,13 +592,13 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
         }
         messageApi.success(config.createSuccessText);
       }
-      setCreateModalVisible(false);
-      setEditingOrder(null);
-      createFormRef.current?.resetFields();
-      resetOrderFormFieldValues();
+      resetOrderFormPageState();
       invalidateMenuBadgeCounts();
       reloadList();
-      if (currentOrder?.id && editingOrder?.id === currentOrder.id) {
+      if (isFormPage) {
+        leaveOrderFormPage();
+      }
+      if (currentOrder?.id && editingId === currentOrder.id) {
         await refreshCurrentOrder(currentOrder.id);
       }
     } catch (error: any) {
@@ -1064,77 +1144,69 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
     'assembly_disassembly',
   );
 
-  return (
-    <ListPageTemplate>
-      <UniTable<OrderLike>
-        headerTitle={config.headerTitle}
-        columnPersistenceId={config.persistenceId}
-        actionRef={actionRef}
-        rowKey="id"
-        columns={columns}
-        showAdvancedSearch
-        pinnedTabsField={WAREHOUSE_DOC_PINNED_STATUS_FIELD}
-        skipFuzzyPinyinClientFilter
-        showCreateButton
-        createButtonText={createButtonLabel}
-        onCreate={openCreateModal}
-        enableRowSelection
-        showDeleteButton
-        deleteButtonText={t('common.delete')}
-        onDelete={async (keys) => {
-          getAntdModal().confirm({
-            title: t('app.kuaizhizao.warehouseCommon.batchDeleteTitle', { noun: config.actionNoun }),
-            content: t('app.kuaizhizao.warehouseCommon.batchDeleteConfirm', { count: keys.length, noun: config.actionNoun }),
-            onOk: async () => {
-              try {
-                for (const key of keys) {
-      await api.delete(String(key));
-                }
-                messageApi.success(t('app.kuaizhizao.warehouseCommon.deleteSuccess', { count: keys.length }));
-                invalidateMenuBadgeCounts();
-                reloadList();
-              } catch (error: any) {
-                messageApi.error(error?.message || t('common.deleteFailed'));
-              }
-            },
-          });
-        }}
-        request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
-          const lifecycleStage = resolveListLifecycleStageFromSearch(searchFormValues, params);
-          const listParams = resolveAssemblyDisassemblyOrderListParams(searchFormValues, sort, {
-            dateField: config.dateField as 'assembly_date' | 'disassembly_date',
-          });
-          const result = await api.list({
-            skip: (params.current! - 1) * params.pageSize!,
-            limit: params.pageSize,
-            ...listParams,
-            status: lifecycleStage ?? listParams.status,
-          });
-          const { data, total } = normalizeWarehouseListResponse(result);
-          const enriched =
-            meta?.purpose === 'prefetch'
-              ? data
-              : await enrichOrderRecordsWithCustomFields(data);
-          return { data: enriched, success: true, total };
-        }}
-        locale={{ emptyText: config.listEmptyText }}
-      />
 
-      <FormModalTemplate
-        title={editingOrder ? t('app.kuaizhizao.warehouseCommon.editOrderTitle', { noun: config.actionNoun }) : config.createModalTitle}
-        open={createModalVisible}
-        onClose={() => {
-          setCreateModalVisible(false);
-          setEditingOrder(null);
-          resetProductBatchUi();
-          createFormRef.current?.resetFields();
-          resetOrderFormFieldValues();
+  const orderFormPageHeader = (
+    <>
+      <Space align="center">
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={() => {
+            resetOrderFormPageState();
+            leaveOrderFormPage();
+          }}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage ? t(config.menuNewTitleKey) : t(config.menuEditTitleKey)}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={() => {
+          resetOrderFormPageState();
+          leaveOrderFormPage();
         }}
-        onFinish={submitCreateOrder}
-        formRef={createFormRef}
-        grid={false}
-        {...MODAL_CONFIG}
-      >
+        onSaveDraft={() => void createFormRef.current?.submit?.()}
+        onPrimarySubmit={() => void createFormRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+        primaryCreateLabel={config.createButtonText}
+        primarySaveLabel={t('components.layoutTemplates.formModal.submitUpdate')}
+      />
+    </>
+  );
+
+  useSubmitShortcut(() => void createFormRef.current?.submit?.(), isFormPage);
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={orderFormPageHeader}>
+        <Spin spinning={formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={createFormRef}
+              layout="vertical"
+              grid={false}
+              submitter={false}
+              onFinish={async (values) => {
+                setFormSubmitting(true);
+                try {
+                  await submitCreateOrder(values);
+                } finally {
+                  setFormSubmitting(false);
+                }
+              }}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
         <Row gutter={16}>
           <Col span={12}>
             <UniWarehouseSelect
@@ -1250,7 +1322,70 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
         <AntForm.Item name="warehouse_name" hidden />
         <AntForm.Item name="product_material_code" hidden />
         <AntForm.Item name="product_material_name" hidden />
-      </FormModalTemplate>
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
+
+  return (
+    <ListPageTemplate>
+      <UniTable<OrderLike>
+        headerTitle={config.headerTitle}
+        columnPersistenceId={config.persistenceId}
+        actionRef={actionRef}
+        rowKey="id"
+        columns={columns}
+        showAdvancedSearch
+        pinnedTabsField={WAREHOUSE_DOC_PINNED_STATUS_FIELD}
+        skipFuzzyPinyinClientFilter
+        showCreateButton
+        createButtonText={createButtonLabel}
+        onCreate={openCreateModal}
+        enableRowSelection
+        showDeleteButton
+        deleteButtonText={t('common.delete')}
+        onDelete={async (keys) => {
+          getAntdModal().confirm({
+            title: t('app.kuaizhizao.warehouseCommon.batchDeleteTitle', { noun: config.actionNoun }),
+            content: t('app.kuaizhizao.warehouseCommon.batchDeleteConfirm', { count: keys.length, noun: config.actionNoun }),
+            onOk: async () => {
+              try {
+                for (const key of keys) {
+      await api.delete(String(key));
+                }
+                messageApi.success(t('app.kuaizhizao.warehouseCommon.deleteSuccess', { count: keys.length }));
+                invalidateMenuBadgeCounts();
+                reloadList();
+              } catch (error: any) {
+                messageApi.error(error?.message || t('common.deleteFailed'));
+              }
+            },
+          });
+        }}
+        request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
+          const lifecycleStage = resolveListLifecycleStageFromSearch(searchFormValues, params);
+          const listParams = resolveAssemblyDisassemblyOrderListParams(searchFormValues, sort, {
+            dateField: config.dateField as 'assembly_date' | 'disassembly_date',
+          });
+          const result = await api.list({
+            skip: (params.current! - 1) * params.pageSize!,
+            limit: params.pageSize,
+            ...listParams,
+            status: lifecycleStage ?? listParams.status,
+          });
+          const { data, total } = normalizeWarehouseListResponse(result);
+          const enriched =
+            meta?.purpose === 'prefetch'
+              ? data
+              : await enrichOrderRecordsWithCustomFields(data);
+          return { data: enriched, success: true, total };
+        }}
+        locale={{ emptyText: config.listEmptyText }}
+      />
+
+
 
       <FormModalTemplate
         title={editingItem ? t('app.kuaizhizao.warehouseCommon.editItemTitle', { noun: config.actionNoun }) : t('app.kuaizhizao.warehouseCommon.addItemTitle', { noun: config.actionNoun })}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Empty, Typography, theme } from 'antd';
 import { MarkerTag } from '../../../../constants/statusBadges';
+import { useModuleCenterEmptyText } from './moduleCenterEmptyText';
 
 const { Text, Paragraph } = Typography;
 
@@ -19,13 +20,14 @@ export function ModuleFeedList({
   emptyText,
 }: {
   items: ModuleFeedItem[];
+  /** 默认统一为 common.noData（暂无数据） */
   emptyText?: string;
 }) {
   const { token } = theme.useToken();
+  const emptyDescription = useModuleCenterEmptyText(emptyText);
 
   if (!items.length) {
-    if (!emptyText) return null;
-    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />;
+    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyDescription} />;
   }
 
   return (

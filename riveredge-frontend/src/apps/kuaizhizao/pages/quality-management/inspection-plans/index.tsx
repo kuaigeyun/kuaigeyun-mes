@@ -9,7 +9,7 @@
  */
 
 import React, { useRef, useState, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ActionType,
   ProColumns,
@@ -23,21 +23,32 @@ import {
 } from '@ant-design/pro-components';
 import CodeField from '../../../../../components/code-field';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
-import { App, Button, Table, Modal, Row, Col, Descriptions, Typography, Empty, Result } from 'antd';
+import { ArrowLeftOutlined, DatabaseOutlined } from '@ant-design/icons';
+import { App, Button, Table, Modal, Row, Col, Descriptions, Typography, Empty, Result, Space, Spin } from 'antd';
 import { UniTable } from '../../../../../components/uni-table';
 import { rowActionCopyCreate, rowActionKind } from '../../../../../components/uni-action';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { stackedPrimarySecondaryColumn, buildInspectionPlanStepsColumn, buildInspectionPlanTypeColumn } from '../components/qualityTableColumns';
 import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
   ListPageTemplate,
-  FormModalTemplate,
   DetailDrawerTemplate,
   DetailDrawerActions,
   useDetailDrawerDescriptionItems,
-  MODAL_CONFIG,
   DRAWER_CONFIG,
 } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  INSPECTION_PLAN_LIST_PATH,
+  inspectionPlanCreatePath,
+  inspectionPlanEditPath,
+  type InspectionPlanFormSeedState,
+} from './inspectionPlanPaths';
+import QualityInspectionItemsManageModal from '../inspection-items/QualityInspectionItemsManageModal';
 import { inspectionPlanApi } from '../../../services/production';
 import { InspectionPlanStepEditor, type InspectionPlanStepItem } from '../../../components/InspectionPlanStepEditor';
 import { InspectionSamplingTypeTag, InspectionValueTypeTag } from '../../../components/inspectionStepTableBadges';
@@ -95,6 +106,7 @@ interface InspectionPlan {
 }
 
 const INSPECTION_PLAN_RESOURCE = 'kuaizhizao:quality-management-inspection-plans';
+const QUALITY_INSPECTION_ITEM_RESOURCE = 'kuaizhizao:quality-management-inspection-items';
 
 const mapDetailSteps = (detail: InspectionPlan): InspectionPlanStepItem[] =>
   (detail.steps || []).map((s) => ({
@@ -107,16 +119,31 @@ const mapDetailSteps = (detail: InspectionPlan): InspectionPlanStepItem[] =>
     value_spec: s.value_spec,
     sampling_type: (s.sampling_type as 'full' | 'sampling') || 'full',
     quality_standard_id: s.quality_standard_id,
+    quality_inspection_item_id: s.quality_inspection_item_id,
     remarks: s.remarks,
   }));
 
 const InspectionPlansPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const { message: messageApi } = App.useApp();
+  const editRouteMatch = location.pathname.match(/\/inspection-plans\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/inspection-plans/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveInspectionPlanFormPage = useLeaveFormTab(INSPECTION_PLAN_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { canCreate, canRead, canUpdate, canDelete } = useResourcePermissions(INSPECTION_PLAN_RESOURCE);
+  const qualityInspectionItemPerms = useResourcePermissions(QUALITY_INSPECTION_ITEM_RESOURCE);
   const actionRef = useRef<ActionType>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const [inspectionItemsManageOpen, setInspectionItemsManageOpen] = useState(false);
   const planTypeOptions = useMemo(() => getQualityPlanTypeFallback(t), [t]);
   const planTypeValueEnum = useMemo(() => buildInspectionPlanTypeValueEnum(t), [t]);
   const planActiveValueEnum = useMemo(() => buildInspectionPlanActiveValueEnum(t), [t]);
@@ -124,13 +151,15 @@ const InspectionPlansPage: React.FC = () => {
     return Object.fromEntries(valueTypeOptions(t).map((o) => [o.value, o.label]));
   }, [t]);
 
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
   const [isCopyCreate, setIsCopyCreate] = useState(false);
   const [currentPlan, setCurrentPlan] = useState<InspectionPlan | null>(null);
   const [steps, setSteps] = useState<InspectionPlanStepItem[]>([]);
   const [stepsBaseline, setStepsBaseline] = useState('');
   const formRef = useRef<any>(null);
+  const isEdit = isEditPage;
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
 
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [planDetail, setPlanDetail] = useState<InspectionPlan | null>(null);
@@ -148,7 +177,7 @@ const InspectionPlansPage: React.FC = () => {
   } = useCustomFields({
     tableName: INSPECTION_PLAN_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: modalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -160,82 +189,35 @@ const InspectionPlansPage: React.FC = () => {
     resetDetailFieldValues: resetPlanDetailFieldValues,
   } = useCustomFieldsForList<InspectionPlan>({ tableName: INSPECTION_PLAN_CUSTOM_FIELD_TABLE });
 
-  /** 当 URL 含 operationId 时，自动打开新建弹窗（仅首次） */
+  /** 列表页 URL 含 operationId 时跳转新建 Tab（仅首次） */
   const hasAutoOpenedRef = useRef(false);
   useEffect(() => {
-    if (hasAutoOpenedRef.current) return;
+    if (isFormPage || hasAutoOpenedRef.current) return;
     const operationId = searchParams.get('operationId');
     if (operationId) {
       hasAutoOpenedRef.current = true;
-      setIsEdit(false);
-      setIsCopyCreate(false);
-      setCurrentPlan(null);
-      setSteps([]);
-      resetPlanFormFieldValues();
-      setModalVisible(true);
-      setTimeout(() => {
-        formRef.current?.resetFields();
-        formRef.current?.setFieldsValue({
-          plan_type: 'process',
-          operation_id: parseInt(operationId, 10) || operationId,
-        });
-      }, 100);
+      navigate(
+        inspectionPlanCreatePath(
+          new URLSearchParams({ operationId }).toString(),
+        ),
+      );
     }
-  }, [searchParams, resetPlanFormFieldValues]);
+  }, [isFormPage, navigate, searchParams]);
 
-  /** 参考销售订单：先打开弹窗，再让 CodeField 自动生成编号。支持 URL 参数 operationId 预填过程检验 */
-  const handleCreate = async () => {
-    setIsEdit(false);
-    setIsCopyCreate(false);
-    setCurrentPlan(null);
-    setSteps([]);
-    resetPlanFormFieldValues();
-    setModalVisible(true);
-    const operationId = searchParams.get('operationId');
-    setTimeout(() => {
-      formRef.current?.resetFields();
-      if (operationId) {
-        formRef.current?.setFieldsValue({
-          plan_type: 'process',
-          operation_id: parseInt(operationId, 10) || operationId,
-        });
-      }
-    }, 0);
+  const handleCreate = () => {
+    navigate(inspectionPlanCreatePath());
   };
-  useNewShortcut(() => {
-    void handleCreate();
+  useNewShortcut(isFormPage ? undefined : () => {
+    handleCreate();
   });
   const createButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t('app.kuaizhizao.quality.plans.createButton')),
     [t],
   );
 
-  const handleEdit = async (record: InspectionPlan) => {
-    try {
-      const detail = await inspectionPlanApi.get(record.id!.toString());
-      setIsEdit(true);
-      setIsCopyCreate(false);
-      setCurrentPlan(detail);
-      const stepItems = mapDetailSteps(detail);
-      setSteps(stepItems);
-      setStepsBaseline(stepsFingerprint(stepItems));
-      const customFormValues =
-        detail.id != null ? await loadPlanFormFieldValues(detail.id) : {};
-      setModalVisible(true);
-      setTimeout(() => {
-        formRef.current?.setFieldsValue({
-          plan_code: detail.plan_code,
-          plan_name: detail.plan_name,
-          plan_type: detail.plan_type,
-          version: detail.version,
-          is_active: detail.is_active,
-          remarks: detail.remarks,
-          ...customFormValues,
-        });
-      }, 100);
-    } catch (error) {
-      messageApi.error(t('app.kuaizhizao.quality.plans.messages.loadDetailFailed'));
-    }
+  const handleEdit = (record: InspectionPlan) => {
+    if (record.id == null) return;
+    navigate(inspectionPlanEditPath(record.id));
   };
 
   const handleCopyCreate = async (record: InspectionPlan) => {
@@ -243,27 +225,23 @@ const InspectionPlansPage: React.FC = () => {
     try {
       const detail = await inspectionPlanApi.get(record.id.toString());
       const stepItems = mapDetailSteps(detail);
-      setIsEdit(false);
-      setIsCopyCreate(true);
-      setCurrentPlan(null);
-      setSteps(stepItems);
-      setStepsBaseline('');
-      resetPlanFormFieldValues();
-      setModalVisible(true);
       const copySuffix = t('app.kuaizhizao.quality.plans.copySuffix');
       const baseName = (detail.plan_name || '').trim();
       const copiedName = baseName.endsWith(copySuffix) ? baseName : `${baseName} ${copySuffix}`.trim();
-      setTimeout(() => {
-        formRef.current?.resetFields();
-        formRef.current?.setFieldsValue({
-          plan_name: copiedName,
-          plan_type: detail.plan_type,
-          version: '1.0',
-          is_active: detail.is_active,
-          remarks: detail.remarks,
-          operation_id: detail.operation_id,
-        });
-      }, 100);
+      navigate(inspectionPlanCreatePath(), {
+        state: {
+          isCopyCreate: true,
+          inspectionPlanCopySteps: stepItems,
+          inspectionPlanCopySeed: {
+            plan_name: copiedName,
+            plan_type: detail.plan_type,
+            version: '1.0',
+            is_active: detail.is_active,
+            remarks: detail.remarks,
+            operation_id: detail.operation_id,
+          },
+        } satisfies InspectionPlanFormSeedState,
+      });
     } catch (error) {
       messageApi.error(t('app.kuaizhizao.quality.plans.messages.loadDetailFailed'));
     }
@@ -307,7 +285,7 @@ const InspectionPlansPage: React.FC = () => {
       steps: steps.map((s, i) => ({ ...s, sequence: i })),
     };
 
-    if (isEdit && currentPlan?.id) {
+    if (isEditPage && currentPlan?.id) {
       await inspectionPlanApi.update(currentPlan.id.toString(), submitData);
       await savePlanCustomFieldValues(currentPlan.id, customData);
       messageApi.success(t('app.kuaizhizao.quality.plans.messages.updateSuccess'));
@@ -318,7 +296,7 @@ const InspectionPlansPage: React.FC = () => {
       }
       messageApi.success(t('app.kuaizhizao.quality.plans.messages.createSuccess'));
     }
-    setModalVisible(false);
+    leaveInspectionPlanFormPage();
     setIsCopyCreate(false);
     setCurrentPlan(null);
     setSteps([]);
@@ -330,7 +308,7 @@ const InspectionPlansPage: React.FC = () => {
 
   const handleSubmit = async (values: any): Promise<void> => {
     try {
-      const stepsChanged = isEdit && stepsFingerprint(steps) !== stepsBaseline;
+      const stepsChanged = isEditPage && stepsFingerprint(steps) !== stepsBaseline;
       if (stepsChanged) {
         const nextVersion = bumpPlanVersion(values.version || currentPlan?.version);
         getAntdModal().confirm({
@@ -557,103 +535,125 @@ const InspectionPlansPage: React.FC = () => {
     t,
   ]);
 
-  const timeconfigBasicItems = useDetailDrawerDescriptionItems(
-    detailBaseColumns, planDetail
+
+  const applyInspectionPlanCreateDefaults = () => {
+    formRef.current?.resetFields();
+    const operationId = searchParams.get('operationId');
+    if (operationId) {
+      formRef.current?.setFieldsValue({
+        plan_type: 'process',
+        operation_id: parseInt(operationId, 10) || operationId,
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setCurrentPlan(null);
+      setStepsBaseline('');
+      resetPlanFormFieldValues();
+      const copyState = location.state as InspectionPlanFormSeedState | null;
+      const isCopy = copyState?.isCopyCreate === true;
+      setIsCopyCreate(isCopy);
+      if (copyState?.inspectionPlanCopySteps) {
+        setSteps(copyState.inspectionPlanCopySteps);
+      } else {
+        setSteps([]);
+      }
+      const seed = copyState?.inspectionPlanCopySeed;
+      formRef.current?.resetFields();
+      if (seed) {
+        formRef.current?.setFieldsValue(seed);
+      } else {
+        applyInspectionPlanCreateDefaults();
+      }
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setIsCopyCreate(false);
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const detail = await inspectionPlanApi.get(editRouteId.toString());
+        setCurrentPlan(detail);
+        const stepItems = mapDetailSteps(detail);
+        setSteps(stepItems);
+        setStepsBaseline(stepsFingerprint(stepItems));
+        const customFormValues = await loadPlanFormFieldValues(editRouteId);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          plan_code: detail.plan_code,
+          plan_name: detail.plan_name,
+          plan_type: detail.plan_type,
+          version: detail.version,
+          is_active: detail.is_active,
+          remarks: detail.remarks,
+          ...customFormValues,
+        });
+      } catch {
+        messageApi.error(t('app.kuaizhizao.quality.plans.messages.loadDetailFailed'));
+        leaveInspectionPlanFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveInspectionPlanFormPage,
+    location.key,
+    location.state,
+    messageApi,
+    resetPlanFormFieldValues,
+    searchParams,
+    t,
+  ]);
+
+  const inspectionPlanFormTitle = isCreatePage
+    ? isCopyCreate
+      ? t('app.kuaizhizao.quality.plans.modal.copyCreateTitle')
+      : t('app.kuaizhizao.quality.plans.modal.createTitle')
+    : t('app.kuaizhizao.quality.plans.modal.editTitle');
+
+  const inspectionPlanFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveInspectionPlanFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {inspectionPlanFormTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveInspectionPlanFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
   );
 
-  return (
-    <ListPageTemplate>
-      <UniTable<InspectionPlan>
-        viewTypes={['table', 'help']}
-          helpViewConfig={buildListPageHelpViewConfig('kuaizhizao.inspectionPlans')}
-        headerTitle={t('app.kuaizhizao.quality.plans.pageTitle')}
-        columnPersistenceId="apps.kuaizhizao.pages.quality-management.inspection-plans-cf-v1"
-        showAdvancedSearch
-        skipFuzzyPinyinClientFilter
-        pinnedTabsField={INSPECTION_PLAN_PINNED_STATUS_FIELD}
-        actionRef={actionRef}
-        rowKey="id"
-        columns={columns}
-        request={async (params, sort, _filter, searchFormValues, meta) => {
-          try {
-            const pageSize = params.pageSize || 20;
-            const skip = ((params.current || 1) - 1) * pageSize;
-            const listParams = resolveInspectionPlanListParams(searchFormValues, sort);
-            const response = await inspectionPlanApi.list({
-              skip,
-              limit: pageSize,
-              include_steps: true,
-              ...listParams,
-            });
-            const { data, total } = normalizeQualityImprovementListResponse(response);
-            const rows = data as InspectionPlan[];
-            const enriched =
-              meta?.purpose === 'prefetch'
-                ? rows
-                : await enrichPlanRecordsWithCustomFields(rows);
-            return { data: enriched, success: true, total };
-          } catch {
-            messageApi.error(t('app.kuaizhizao.quality.plans.messages.loadListFailed'));
-            return { data: [], success: false, total: 0 };
-          }
-        }}
-        showCreateButton
-        createButtonText={createButtonLabel}
-        onCreate={handleCreate}
-        enableRowSelection={true}
-        onRowSelectionChange={setSelectedRowKeys}
-        onRow={(record) => ({
-          onClick: () => void handleDetail(record),
-          style: { cursor: 'pointer' },
-        })}
-        showDeleteButton={true}
-        deleteButtonText={t('common.delete')}
-        onDelete={async (keys) => {
-          try {
-            const ids = keys.map(Number);
-            for (const id of keys) {
-              await inspectionPlanApi.delete(String(id));
-            }
-            messageApi.success(t('app.kuaizhizao.quality.common.messages.deleteSuccess', { count: keys.length }));
-            setSelectedRowKeys([]);
-            if (planDetail?.id != null && ids.includes(planDetail.id)) {
-              setDrawerVisible(false);
-              setPlanDetail(null);
-              setDetailError(null);
-              setDetailPlanId(null);
-            }
-    actionRef.current?.reload();
-          } catch (error: any) {
-            messageApi.error(error.message || t('common.deleteFailed'));
-          }
-        }}
-        deleteConfirmTitle={(count) => t('app.kuaizhizao.quality.plans.messages.deleteConfirm', { count })}
-      />
-
-      <FormModalTemplate
-        title={
-          isEdit
-            ? t('app.kuaizhizao.quality.plans.modal.editTitle')
-            : isCopyCreate
-              ? t('app.kuaizhizao.quality.plans.modal.copyCreateTitle')
-              : t('app.kuaizhizao.quality.plans.modal.createTitle')
-        }
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setIsCopyCreate(false);
-          setCurrentPlan(null);
-          setSteps([]);
-          formRef.current?.resetFields();
-          resetPlanFormFieldValues();
-        }}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        formRef={formRef}
-        className="inspection-plan-modal"
-        grid={false}
-      >
+  const renderInspectionPlanFormFields = () => (
+    <>
         <ProFormItem name="operation_id" hidden>
           <input type="hidden" />
         </ProFormItem>
@@ -741,7 +741,136 @@ const InspectionPlansPage: React.FC = () => {
             <ProFormSwitch name="is_active" label={t('app.kuaizhizao.quality.plans.form.isActive')} initialValue={true} />
           </Col>
         </Row>
-      </FormModalTemplate>
+    </>
+  );
+
+  const handleInspectionPlanFormFinish = async (values: Record<string, unknown>) => {
+    setFormSubmitting(true);
+    try {
+      await handleSubmit(values);
+    } finally {
+      setFormSubmitting(false);
+    }
+  };
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout header={inspectionPlanFormPageHeader}>
+          <Spin spinning={formPageLoading || formSubmitting}>
+            <div className="form-modal-content-inner inspection-plan-modal">
+              <ProForm
+                formRef={formRef}
+                grid={false}
+                layout="vertical"
+                submitter={false}
+                onFinish={handleInspectionPlanFormFinish}
+                onFinishFailed={({ errorFields }) => {
+                  const first = errorFields?.[0];
+                  const errText = first?.errors?.filter(Boolean)[0];
+                  messageApi.error(
+                    errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                  );
+                }}
+                scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+              >
+                {renderInspectionPlanFormFields()}
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+      </>
+    );
+  }
+
+  const timeconfigBasicItems = useDetailDrawerDescriptionItems(
+    detailBaseColumns, planDetail
+  );
+
+  return (
+    <>
+    <ListPageTemplate>
+      <UniTable<InspectionPlan>
+        viewTypes={['table', 'help']}
+          helpViewConfig={buildListPageHelpViewConfig('kuaizhizao.inspectionPlans')}
+        headerTitle={t('app.kuaizhizao.quality.plans.pageTitle')}
+        columnPersistenceId="apps.kuaizhizao.pages.quality-management.inspection-plans-cf-v1"
+        showAdvancedSearch
+        skipFuzzyPinyinClientFilter
+        pinnedTabsField={INSPECTION_PLAN_PINNED_STATUS_FIELD}
+        actionRef={actionRef}
+        rowKey="id"
+        columns={columns}
+        request={async (params, sort, _filter, searchFormValues, meta) => {
+          try {
+            const pageSize = params.pageSize || 20;
+            const skip = ((params.current || 1) - 1) * pageSize;
+            const listParams = resolveInspectionPlanListParams(searchFormValues, sort);
+            const response = await inspectionPlanApi.list({
+              skip,
+              limit: pageSize,
+              include_steps: true,
+              ...listParams,
+            });
+            const { data, total } = normalizeQualityImprovementListResponse(response);
+            const rows = data as InspectionPlan[];
+            const enriched =
+              meta?.purpose === 'prefetch'
+                ? rows
+                : await enrichPlanRecordsWithCustomFields(rows);
+            return { data: enriched, success: true, total };
+          } catch {
+            messageApi.error(t('app.kuaizhizao.quality.plans.messages.loadListFailed'));
+            return { data: [], success: false, total: 0 };
+          }
+        }}
+        showCreateButton
+        createButtonText={createButtonLabel}
+        onCreate={handleCreate}
+        enableRowSelection={true}
+        onRowSelectionChange={setSelectedRowKeys}
+        onRow={(record) => ({
+          onClick: () => void handleDetail(record),
+          style: { cursor: 'pointer' },
+        })}
+        showDeleteButton={true}
+        deleteButtonText={t('common.delete')}
+        onDelete={async (keys) => {
+          try {
+            const ids = keys.map(Number);
+            for (const id of keys) {
+              await inspectionPlanApi.delete(String(id));
+            }
+            messageApi.success(t('app.kuaizhizao.quality.common.messages.deleteSuccess', { count: keys.length }));
+            setSelectedRowKeys([]);
+            if (planDetail?.id != null && ids.includes(planDetail.id)) {
+              setDrawerVisible(false);
+              setPlanDetail(null);
+              setDetailError(null);
+              setDetailPlanId(null);
+            }
+    actionRef.current?.reload();
+          } catch (error: any) {
+            messageApi.error(error.message || t('common.deleteFailed'));
+          }
+        }}
+        deleteConfirmTitle={(count) => t('app.kuaizhizao.quality.plans.messages.deleteConfirm', { count })}
+        toolBarActionsAfterDelete={
+          qualityInspectionItemPerms.canRead
+            ? [
+                <Button
+                  key="quality-inspection-items-manage"
+                  icon={<DatabaseOutlined />}
+                  onClick={() => setInspectionItemsManageOpen(true)}
+                >
+                  {t('app.kuaizhizao.quality.plans.manageInspectionItems')}
+                </Button>,
+              ]
+            : undefined
+        }
+      />
+
+
 
       <DetailDrawerTemplate
         title={t('app.kuaizhizao.quality.plans.modal.detailTitle')}
@@ -886,6 +1015,11 @@ const InspectionPlansPage: React.FC = () => {
         }
       />
     </ListPageTemplate>
+    <QualityInspectionItemsManageModal
+      open={inspectionItemsManageOpen}
+      onClose={() => setInspectionItemsManageOpen(false)}
+    />
+    </>
   );
 };
 

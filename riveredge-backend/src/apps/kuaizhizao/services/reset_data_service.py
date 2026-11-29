@@ -165,6 +165,8 @@ class ResetDataService:
             "apps_kuaizhizao_finished_goods_receipts",
             "apps_kuaizhizao_semi_finished_goods_receipt_items",
             "apps_kuaizhizao_semi_finished_goods_receipts",
+            "apps_kuaizhizao_production_inbound_notice_items",
+            "apps_kuaizhizao_production_inbound_notices",
             "apps_kuaizhizao_backflush_records",
             # 生产异常待办（工作台「待办事项」直读；漏清会残留缺料/延期）
             "apps_kuaizhizao_material_shortage_exceptions",
@@ -259,6 +261,7 @@ class ResetDataService:
             "apps_kuaizhizao_tools",
         ],
         MOD_MASTER_QUALITY: [
+            "apps_kuaizhizao_quality_inspection_items",
             "apps_kuaizhizao_inspection_plan_steps",
             "apps_kuaizhizao_inspection_plans",
             "apps_kuaizhizao_quality_standards",

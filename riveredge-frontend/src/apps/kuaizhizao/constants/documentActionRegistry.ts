@@ -30,6 +30,9 @@ export type KuaizhizaoDocumentActionKey =
   | 'purchase_return.pull_from_purchase_receipt'
   | 'receipt.pull_from_sales_order'
   | 'purchase_receipt.pull_from_receipt_notice'
+  | 'production_inbound_notice.pull_from_work_order'
+  | 'finished_goods_receipt.pull_from_production_inbound_notice'
+  | 'semi_finished_goods_receipt.pull_from_production_inbound_notice'
   | 'purchase_return.pull_from_incoming_inspection'
   | 'incoming_inspection.pull_from_purchase_order'
   | 'incoming_inspection.pull_from_purchase_receipt'
@@ -338,6 +341,30 @@ export const KUAIZHIZAO_DOCUMENT_ACTION_REGISTRY: Record<KuaizhizaoDocumentActio
     labelKey: documentActionI18n('purchase_receipt.pull_from_receipt_notice', 'label'),
     sourceLabelKey: documentActionI18n('purchase_receipt.pull_from_receipt_notice', 'source'),
     targetLabelKey: documentActionI18n('purchase_receipt.pull_from_receipt_notice', 'target'),
+  },
+  'production_inbound_notice.pull_from_work_order': {
+    key: 'production_inbound_notice.pull_from_work_order',
+    module: 'kuaizhizao',
+    kind: 'pull_create',
+    labelKey: documentActionI18n('production_inbound_notice.pull_from_work_order', 'label'),
+    sourceLabelKey: documentActionI18n('production_inbound_notice.pull_from_work_order', 'source'),
+    targetLabelKey: documentActionI18n('production_inbound_notice.pull_from_work_order', 'target'),
+  },
+  'finished_goods_receipt.pull_from_production_inbound_notice': {
+    key: 'finished_goods_receipt.pull_from_production_inbound_notice',
+    module: 'kuaizhizao',
+    kind: 'pull_create',
+    labelKey: documentActionI18n('finished_goods_receipt.pull_from_production_inbound_notice', 'label'),
+    sourceLabelKey: documentActionI18n('finished_goods_receipt.pull_from_production_inbound_notice', 'source'),
+    targetLabelKey: documentActionI18n('finished_goods_receipt.pull_from_production_inbound_notice', 'target'),
+  },
+  'semi_finished_goods_receipt.pull_from_production_inbound_notice': {
+    key: 'semi_finished_goods_receipt.pull_from_production_inbound_notice',
+    module: 'kuaizhizao',
+    kind: 'pull_create',
+    labelKey: documentActionI18n('semi_finished_goods_receipt.pull_from_production_inbound_notice', 'label'),
+    sourceLabelKey: documentActionI18n('semi_finished_goods_receipt.pull_from_production_inbound_notice', 'source'),
+    targetLabelKey: documentActionI18n('semi_finished_goods_receipt.pull_from_production_inbound_notice', 'target'),
   },
   'purchase_return.pull_from_incoming_inspection': {
     key: 'purchase_return.pull_from_incoming_inspection',

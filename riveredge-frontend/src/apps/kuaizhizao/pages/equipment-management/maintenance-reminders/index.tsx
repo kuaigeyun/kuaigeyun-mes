@@ -9,14 +9,29 @@ import { rowActionKind } from '../../../../../components/uni-action';
  */
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormInstance } from '@ant-design/pro-components';
+import { ActionType, ProColumns, ProDescriptionsItemProps, ProForm, ProFormInstance } from '@ant-design/pro-components';
 import { App, Button, Space, Tag, notification, Descriptions, Typography, Empty, Spin, theme as AntdTheme } from 'antd';
-import { ReloadOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons';
 import { UniTable } from '../../../../../components/uni-table';
 import { UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
-import { FormModalTemplate, DetailDrawerTemplate, DRAWER_CONFIG, MultiTabListPageTemplate,   useDetailDrawerDescriptionItems } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DetailDrawerTemplate,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  DRAWER_CONFIG,
+  MultiTabListPageTemplate,
+  useDetailDrawerDescriptionItems,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  MAINTENANCE_REMINDER_LIST_PATH,
+  maintenanceReminderHandlePath,
+} from './maintenanceReminderPaths';
+import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { useEquipmentDetailDrawer } from '../shared/equipmentMasterDataDetail';
 import { maintenanceReminderApi, equipmentApi } from '../../../services/equipment';
 import { ProFormTextArea } from '@ant-design/pro-components';
@@ -69,6 +84,16 @@ interface MaintenanceReminder {
 
 const MaintenanceRemindersPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const handleRouteMatch = location.pathname.match(/\/maintenance-reminders\/([^/]+)\/handle$/);
+  const handleRouteUuid = handleRouteMatch ? decodeURIComponent(handleRouteMatch[1]) : null;
+  const isHandlePage = Boolean(handleRouteUuid?.trim());
+  const isFormPage = isHandlePage;
+  const leaveMaintenanceReminderHandlePage = useLeaveFormTab(MAINTENANCE_REMINDER_LIST_PATH);
+  const handleFormInitRef = useRef<string | null>(null);
+  const [handleFormLoading, setHandleFormLoading] = useState(false);
+  const [handleFormSubmitting, setHandleFormSubmitting] = useState(false);
+  const [handleContext, setHandleContext] = useState<MaintenanceReminder | null>(null);
   const { t } = useTranslation();
   const { token } = AntdTheme.useToken();
   const reminderDetailDrawerZIndex = token.zIndexPopupBase;
@@ -81,8 +106,6 @@ const MaintenanceRemindersPage: React.FC = () => {
   const [selectedRows, setSelectedRows] = useState<MaintenanceReminder[]>([]);
   const { open: detailVisible, loading: detailLoading, detail, setDetail, openDetail, closeDetail } =
     useEquipmentDetailDrawer<MaintenanceReminder>();
-  const [handleTarget, setHandleTarget] = useState<MaintenanceReminder | null>(null);
-
   const [reminderTrackingRefreshKey, setReminderTrackingRefreshKey] = useState(0);
 
   const reminderTracking = useDocumentTracking(
@@ -91,9 +114,10 @@ const MaintenanceRemindersPage: React.FC = () => {
     reminderTrackingRefreshKey,
   );
 
-  // 处理Modal
-  const [handleModalVisible, setHandleModalVisible] = useState(false);
   const handleFormRef = useRef<ProFormInstance>();
+  useSubmitShortcut(() => {
+    void handleFormRef.current?.submit?.();
+  }, isFormPage);
 
   /**
    * 获取未读提醒数量
@@ -174,42 +198,84 @@ const MaintenanceRemindersPage: React.FC = () => {
   /**
    * 处理标记为已处理
    */
-  const handleMarkAsHandled = async (record: MaintenanceReminder) => {
-    setHandleTarget(record);
-    setHandleModalVisible(true);
-    setTimeout(() => {
-      handleFormRef.current?.resetFields();
-    }, 100);
-  };
+  const handleMarkAsHandled = useCallback(
+    (record: MaintenanceReminder) => {
+      if (!record.uuid) {
+        messageApi.error(t(`${P}.uuidNotFound`));
+        return;
+      }
+      navigate(maintenanceReminderHandlePath(record.uuid));
+    },
+    [messageApi, navigate, t],
+  );
+
+  useEffect(() => {
+    if (!isHandlePage || !handleRouteUuid) {
+      handleFormInitRef.current = null;
+      setHandleContext(null);
+      return;
+    }
+    const initKey = `handle-${handleRouteUuid}`;
+    if (handleFormInitRef.current === initKey) return;
+    handleFormInitRef.current = initKey;
+    setHandleFormLoading(true);
+    void (async () => {
+      try {
+        const res = await maintenanceReminderApi.list({ limit: 1000 });
+        const { data } = normalizeEquipmentListResponse(res);
+        const found = (data as MaintenanceReminder[]).find((row) => row.uuid === handleRouteUuid);
+        if (!found) {
+          messageApi.error(t(`${P}.uuidNotFound`));
+          leaveMaintenanceReminderHandlePage();
+          return;
+        }
+        if (found.is_handled) {
+          messageApi.warning(t(`${P}.markHandledSuccess`));
+          leaveMaintenanceReminderHandlePage();
+          return;
+        }
+        setHandleContext(found);
+        handleFormRef.current?.resetFields();
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t('common.loadFailed')));
+        leaveMaintenanceReminderHandlePage();
+      } finally {
+        setHandleFormLoading(false);
+      }
+    })();
+  }, [handleRouteUuid, isHandlePage, leaveMaintenanceReminderHandlePage, messageApi, t]);
 
   /**
    * 提交标记为已处理
    */
-  const handleMarkAsHandledSubmit = async (values: any) => {
+  const handleMarkAsHandledSubmit = async (values: Record<string, unknown>) => {
+    if (!handleRouteUuid) {
+      messageApi.error(t(`${P}.uuidNotFound`));
+      return;
+    }
+    setHandleFormSubmitting(true);
     try {
-      if (!handleTarget?.uuid) {
-        messageApi.error(t(`${P}.uuidNotFound`));
-        return;
-      }
-
-      const drawerUuid = handleTarget.uuid;
+      const drawerUuid = handleRouteUuid;
       const updated = (await maintenanceReminderApi.markAsHandled({
-        reminder_uuid: handleTarget.uuid,
-        remark: values.remark,
+        reminder_uuid: handleRouteUuid,
+        remark: values.remark as string | undefined,
         attachments: normalizeDocumentAttachments(values.attachments),
       })) as MaintenanceReminder;
 
       messageApi.success(t(`${P}.markHandledSuccess`));
-      setHandleModalVisible(false);
-      setHandleTarget(null);
       actionRef.current?.reload();
       fetchUnreadCount();
       if (detailVisible && updated?.uuid === drawerUuid) {
         setDetail(updated);
         setReminderTrackingRefreshKey((k) => k + 1);
       }
-    } catch (error: any) {
-      messageApi.error(t(`${P}.markHandledFailed`, { message: error.message || t('common.unknownError') }));
+      leaveMaintenanceReminderHandlePage();
+    } catch (error: unknown) {
+      messageApi.error(
+        getApiErrorMessage(error, t(`${P}.markHandledFailed`, { message: t('common.unknownError') })),
+      );
+    } finally {
+      setHandleFormSubmitting(false);
     }
   };
 
@@ -564,6 +630,70 @@ const MaintenanceRemindersPage: React.FC = () => {
     'maintenance_reminder',
   );
 
+  const maintenanceReminderHandlePageTitle = handleContext?.equipment_name
+    ? `${t(`${P}.handleModal`)} ${handleContext.equipment_code ?? ''} ${handleContext.equipment_name}`.trim()
+    : t(`${P}.handleModal`);
+
+  const maintenanceReminderHandlePageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveMaintenanceReminderHandlePage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {maintenanceReminderHandlePageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveMaintenanceReminderHandlePage}
+        onSaveDraft={() => void handleFormRef.current?.submit?.()}
+        onPrimarySubmit={() => void handleFormRef.current?.submit?.()}
+        isCreatePage={false}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={handleFormSubmitting}
+        primarySubmitLabel={t(`${P}.action.markHandled`)}
+        canSubmitAfterSave
+      />
+    </>
+  );
+
+  if (isHandlePage) {
+    return (
+      <DocumentFormPageLayout header={maintenanceReminderHandlePageHeader}>
+        <Spin spinning={handleFormLoading || handleFormSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={handleFormRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleMarkAsHandledSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              <DocumentAttachmentsField category="maintenance_reminder_attachments" />
+              <ProFormTextArea
+                name="remark"
+                label={t(`${P}.form.handleRemark`)}
+                placeholder={t(`${P}.form.handleRemarkPlaceholder`)}
+              />
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
+
   return (
     <>
       <MultiTabListPageTemplate
@@ -745,22 +875,6 @@ const MaintenanceRemindersPage: React.FC = () => {
         timelineTitle={t(`${P}.section.operationHistory`)}
       />
 
-      {/* 标记已处理Modal */}
-      <FormModalTemplate
-        title={t(`${P}.handleModal`)}
-        open={handleModalVisible}
-        onClose={() => setHandleModalVisible(false)}
-        formRef={handleFormRef}
-        layout="vertical"
-        onFinish={handleMarkAsHandledSubmit}
-      >
-        <DocumentAttachmentsField category="maintenance_reminder_attachments" />
-        <ProFormTextArea
-          name="remark"
-          label={t(`${P}.form.handleRemark`)}
-          placeholder={t(`${P}.form.handleRemarkPlaceholder`)}
-        />
-      </FormModalTemplate>
     </>
   );
 };

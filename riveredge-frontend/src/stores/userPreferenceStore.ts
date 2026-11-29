@@ -183,6 +183,9 @@ const PREFERENCE_REPLACE_KEYS = new Set([
   'columns',
   'columnsDetailTable',
   'columnsWidth',
+  'columnsWidthDetailTable',
+  'columnsWidthFormDetail',
+  'columnsFormDetail',
 ]);
 
 export function mergePreferencesPatch(

@@ -682,7 +682,7 @@ const StorageLocationsPage: React.FC = () => {
     ...buildMasterCrudActiveStatusColumn<StorageLocation>(t, {
       activeValueEnum: storageLocationActiveValueEnum,
     }),
-    ...masterCrudCreatedUpdatedColumns<StorageLocation>(t),
+    ...masterCrudCreatedUpdatedColumns<StorageLocation>(t, { stackedAudit: false }),
     {
       title: t('common.actions'),
       key: 'action',
@@ -760,7 +760,7 @@ const StorageLocationsPage: React.FC = () => {
     <>
       <ListPageTemplate>
         <UniTable<StorageLocation>
-        columnPersistenceId="apps.master-data.pages.warehouse.storage-locations.list-v4"
+        columnPersistenceId="apps.master-data.pages.warehouse.storage-locations.list-v5"
         actionRef={actionRef}
         columns={alignProColumns(columns, MASTER_DATA_LIST_FIELD_RANK)}
         request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {

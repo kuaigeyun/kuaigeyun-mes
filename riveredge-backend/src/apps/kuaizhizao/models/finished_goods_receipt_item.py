@@ -52,6 +52,10 @@ class FinishedGoodsReceiptItem(
     serial_numbers = fields.JSONField(null=True, description="序列号列表（JSON数组）")
     expiry_date = fields.DateField(null=True, description="到期日期")
 
+    production_inbound_notice_item_id = fields.IntField(
+        null=True, description="生产入库通知明细ID"
+    )
+
     # 质量信息
     quality_status = fields.CharField(max_length=20, default="合格", description="质量状态")
     quality_inspection_id = fields.IntField(null=True, description="质量检验单ID")

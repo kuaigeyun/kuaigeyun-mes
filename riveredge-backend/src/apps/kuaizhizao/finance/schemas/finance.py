@@ -1024,14 +1024,16 @@ class PartnerStatementEligiblePartnerItem(BaseSchema):
     partner_id: int
     partner_name: str
     partner_code: str = ""
-    pending_line_count: int = Field(0, description="本期仍有未对账明细行数")
-    opening_balance: float = Field(0, description="期初余额（与预览同口径）")
-    debit_total: float = Field(0, description="本期借方合计")
-    credit_total: float = Field(0, description="本期贷方合计")
-    closing_balance: float = Field(0, description="期末余额（与预览同口径）")
+    pending_line_count: int = Field(0, description="待对账单据笔数（本期仍可纳入）")
+    reconciled_line_count: int = Field(0, description="已对账单据笔数（期间内已对清）")
     pending_statement_amount: float = Field(
-        0, description="本期拟纳入对账金额合计（默认全额未对余额）"
+        0, description="待对账金额合计（未对余额默认拟全额纳入）"
     )
+    reconciled_statement_amount: float = Field(0, description="已对账金额合计（含分批已对）")
+    opening_balance: float = Field(0, description="期初余额（遗留字段，列表不再展示）")
+    debit_total: float = Field(0, description="本期借方合计（遗留字段，列表不再展示）")
+    credit_total: float = Field(0, description="本期贷方合计（遗留字段，列表不再展示）")
+    closing_balance: float = Field(0, description="期末余额（遗留字段，列表不再展示）")
     existing_period_statement_code: Optional[str] = Field(
         None, description="同月已有对账单号（提示用，不拦截）"
     )

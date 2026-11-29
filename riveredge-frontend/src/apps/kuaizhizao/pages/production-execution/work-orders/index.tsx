@@ -266,7 +266,6 @@ const WORK_ORDER_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_work_orders'
 import { qrcodeApi } from '../../../../../services/qrcode'
 import {
   workOrderApi,
-  reworkOrderApi,
   outsourceOrderApi,
   getWorkOrderStatistics,
   productionControlApi,
@@ -321,6 +320,7 @@ import { bomApi } from '../../../../master-data/services/material'
 import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-select'
 import { getDepartmentTree } from '../../../../../services/department'
 import { warehouseApi } from '../../../services/warehouse-execution'
+import { productionInboundNoticeApi } from '../../../services/production-inbound-notice'
 import {
   KUAIZHIZAO_DOC_HOST,
   loadMaterialFormReferenceList,
@@ -496,7 +496,7 @@ function isWorkOrderReleasedForStart(status?: string | null): boolean {
 }
 import { getFileDownloadUrl } from '../../../../../services/file'
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField'
-import ReworkOrderCreateModal from '../../../components/ReworkOrderCreateModal'
+import { reworkOrderCreatePath } from '../rework-orders/reworkOrderPaths'
 import { importInChunksViaPerItemCreate } from '../../../../../utils/chunkedBulkImport';
 import { buildFutureDateShortcutFieldProps } from '../../../../../utils/futureDatePickerShortcuts'
 import {
@@ -1967,6 +1967,10 @@ const WorkOrdersPage: React.FC = () => {
   const dcPullFromComputationDeepLinkRef = useRef<string | null>(null)
   const pushToOutboundAction = resolveKuaizhizaoDocumentAction(t, 'outbound.pull_from_work_order')
   const pushToInboundAction = resolveKuaizhizaoDocumentAction(t, 'inbound.pull_from_work_order')
+  const pushToProductionInboundNoticeAction = resolveKuaizhizaoDocumentAction(
+    t,
+    'production_inbound_notice.pull_from_work_order',
+  )
   const pushToFinishedGoodsInspectionAction = resolveKuaizhizaoDocumentAction(
     t,
     'finished_goods_inspection.pull_from_work_order',
@@ -2403,6 +2407,15 @@ const WorkOrdersPage: React.FC = () => {
     t,
     workOrderPerms,
   ])
+
+  const workOrderToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...workOrderToolbarAuditMenus.submitItems,
+      { key: 'work-order-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...workOrderToolbarAuditMenus.auditItems,
+    ],
+    [workOrderToolbarAuditMenus.auditItems, workOrderToolbarAuditMenus.submitItems],
+  )
 
   const {
     customFields: workOrderListCustomFields,
@@ -2943,7 +2956,7 @@ const WorkOrdersPage: React.FC = () => {
     extractFormValues: extractWorkOrderFormValues,
     saveCustomFieldValues: saveWorkOrderCustomFieldValues,
     resetFieldValues: resetWorkOrderFormFieldValues,
-  } = useCustomFields({ tableName: WORK_ORDER_CUSTOM_FIELD_TABLE, loadWhenOpen: true, open: modalVisible })
+  } = useCustomFields({ tableName: WORK_ORDER_CUSTOM_FIELD_TABLE, loadWhenOpen: true, open: isFormPage || modalVisible })
 
   // 从加载来源填充表单：当 productSourceData 有 items 且新建工单弹窗打开时，自动填充产品与数量
   useEffect(() => {
@@ -3150,12 +3163,6 @@ const WorkOrdersPage: React.FC = () => {
   loadingOperationsMapRef.current = loadingOperationsMap
 
   // 创建返工单相关状态
-  const [reworkModalVisible, setReworkModalVisible] = useState(false)
-  const [currentWorkOrderForRework, setCurrentWorkOrderForRework] = useState<WorkOrder | null>(null)
-  const [reworkModalOperations, setReworkModalOperations] = useState<any[]>([])
-  const [reworkableQuantity, setReworkableQuantity] = useState<number>(0)
-  const [reworkDefaultStartOpId, setReworkDefaultStartOpId] = useState<number | undefined>()
-  const [reworkSubmitLoading, setReworkSubmitLoading] = useState(false)
 
   // 创建工序委外相关状态
   const [outsourceModalVisible, setOutsourceModalVisible] = useState(false)
@@ -3289,21 +3296,6 @@ const WorkOrdersPage: React.FC = () => {
     quickReportingRouteOperations,
     executionConfig?.default_reporting_quantity_mode,
   ])
-
-  /** 创建返工单：通过 initialValues 在挂载时填入（避免 destroyOnHidden 下 setFieldsValue 时序问题） */
-  const reworkFormInitialValues = useMemo(() => {
-    if (!reworkModalVisible || !currentWorkOrderForRework) {
-      return undefined
-    }
-    const defaultQty = reworkableQuantity > 0 ? reworkableQuantity : undefined
-    return {
-      quantity: defaultQty,
-      rework_type: '返工',
-      routing_mode: 'DYNAMIC',
-      verification_required: false,
-      start_work_order_operation_id: reworkDefaultStartOpId,
-    }
-  }, [reworkModalVisible, currentWorkOrderForRework, reworkableQuantity, reworkDefaultStartOpId])
 
   /** 快速报工：解析路线工序列表（用于判断是否末道） */
   useEffect(() => {
@@ -3591,7 +3583,6 @@ const WorkOrdersPage: React.FC = () => {
     setFormProductMaterial(null) // 计划数量单位依赖此缓存，须与上次编辑/选料隔离
     setProductList([]) // 与上次弹窗选料缓存隔离；选料/编辑/来源单据时再按需 merge
     setBomFormLines([])
-    setModalVisible(true)
     // FormModalTemplate 设置了 destroyOnHidden，每次打开 ProForm 都会重新挂载为空，
     // 不需要用 setTimeout 等 ref 就绪再 resetFields
   }
@@ -4409,11 +4400,6 @@ const WorkOrdersPage: React.FC = () => {
         initialRouteId != null && initialRouteId !== ''
           ? Number(initialRouteId)
           : null
-      if (!isFormPage) {
-        setModalVisible(true)
-      } else {
-        setModalVisible(true)
-      }
       const bomFromDetail = (detail as { bom_lines?: unknown[] }).bom_lines
       if (Array.isArray(bomFromDetail) && bomFromDetail.length) {
         setBomFormLines(
@@ -7240,89 +7226,9 @@ const WorkOrdersPage: React.FC = () => {
     }
   }
 
-  /**
-   * 处理创建返工单
-   */
-  const refreshReworkablePreview = useCallback(
-    async (workOrderId: number, startWorkOrderOperationId?: number) => {
-      const preview = await reworkOrderApi.previewFromWorkOrder(String(workOrderId), {
-        start_work_order_operation_id: startWorkOrderOperationId,
-      })
-      setReworkableQuantity(Number(preview.reworkable_quantity) || 0)
-    },
-    [],
-  )
-
-  const handleCreateRework = async (record: WorkOrder) => {
-    try {
-      const detail = await workOrderApi.get(record.id!.toString())
-      const operations = await workOrderApi.getOperations(record.id!.toString())
-      setReworkModalOperations(operations || [])
-
-      const defaultStartOp = (operations || []).find(
-        (op: any) => getOperationQualityMetrics(op).unqualified > 0,
-      )
-      const defaultStartOpId =
-        defaultStartOp?.id != null ? Number(defaultStartOp.id) : undefined
-      setReworkDefaultStartOpId(defaultStartOpId)
-      await refreshReworkablePreview(record.id!, defaultStartOpId)
-
-      setCurrentWorkOrderForRework(detail)
-      setReworkModalVisible(true)
-    } catch (error) {
-      messageApi.error('获取工单详情失败')
-    }
-  }
-
-  /**
-   * 处理提交返工单表单
-   */
-  const handleSubmitRework = async (values: any): Promise<void> => {
-    setReworkSubmitLoading(true)
-    try {
-      if (!currentWorkOrderForRework?.id) {
-        throw new Error('原工单信息不存在')
-      }
-
-      const qty = Number(values.quantity)
-      if (!Number.isFinite(qty) || qty <= 0) {
-        throw new Error('返工数量必须大于 0')
-      }
-      if (qty > reworkableQuantity) {
-        throw new Error(`返工数量不能超过可返工数量（${reworkableQuantity}）`)
-      }
-
-      const submitData = {
-        rework_reason: values.rework_reason,
-        rework_type: values.rework_type,
-        business_type: values.business_type || 'simple_exec',
-        product_line_code: values.product_line_code || undefined,
-        routing_mode: values.routing_mode || 'DYNAMIC',
-        verification_required: Boolean(values.verification_required),
-        quantity: qty,
-        route_id: values.route_id || undefined,
-        work_center_id:
-          values.work_center_id || currentWorkOrderForRework.work_center_id || undefined,
-        start_work_order_operation_id: values.start_work_order_operation_id || undefined,
-        predefined_operation_ids: values.predefined_operation_ids || undefined,
-        planned_start_date: toApiDateTimeString(values.planned_start_date),
-        planned_end_date: toApiDateTimeString(values.planned_end_date),
-        remarks: values.remarks || undefined,
-      }
-      await reworkOrderApi.createFromWorkOrder(currentWorkOrderForRework.id.toString(), submitData)
-      messageApi.success('返工单创建成功')
-      setReworkModalVisible(false)
-      setCurrentWorkOrderForRework(null)
-      setReworkModalOperations([])
-      setReworkableQuantity(0)
-      setReworkDefaultStartOpId(undefined)
-      actionRef.current?.reload()
-    } catch (error: any) {
-      messageApi.error(error.message || '创建返工单失败')
-      throw error
-    } finally {
-      setReworkSubmitLoading(false)
-    }
+  const handleCreateRework = (record: WorkOrder) => {
+    if (record?.id == null) return
+    navigate(reworkOrderCreatePath(record.id))
   }
 
   /**
@@ -7686,6 +7592,20 @@ const WorkOrdersPage: React.FC = () => {
     void openToolbarPushPreview('finished_goods_inbound', record)
   }
 
+  const handlePushToProductionInboundNotice = (record: WorkOrder) => {
+    void (async () => {
+      if (!record.id) return
+      try {
+        await productionInboundNoticeApi.createFromWorkOrder({ work_order_id: record.id })
+        messageApi.success(t('app.kuaizhizao.productionInboundNotice.notify.success'))
+        navigate('/apps/kuaizhizao/production-execution/production-inbound-notices')
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e)
+        messageApi.error(msg || t('common.operationFailed'))
+      }
+    })()
+  }
+
   const handlePushToFinishedGoodsInspection = (record: WorkOrder) => {
     void openToolbarPushPreview('finished_goods_inspection', record)
   }
@@ -7786,6 +7706,13 @@ const WorkOrdersPage: React.FC = () => {
         onClick: () => handlePushToFinishedGoodsInbound(selectedWorkOrderForToolbarPush),
       },
       {
+        key: 'push-production-inbound-notice',
+        label: pushToProductionInboundNoticeAction.label,
+        disabled: !canPushInbound,
+        title: canPushInbound ? undefined : t('app.kuaizhizao.workOrder.push.inboundStatusBlocked'),
+        onClick: () => handlePushToProductionInboundNotice(selectedWorkOrderForToolbarPush),
+      },
+      {
         key: 'push-production-return-inbound',
         label: pushToProductionReturnInboundAction.label,
         disabled: !canPushInbound,
@@ -7798,6 +7725,7 @@ const WorkOrdersPage: React.FC = () => {
     pushToOutboundAction.label,
     pushToFinishedGoodsInspectionAction.label,
     pushToInboundAction.label,
+    pushToProductionInboundNoticeAction.label,
     pushToProductionReturnInboundAction.label,
     canCreateFinishedGoodsInspection,
     t,
@@ -10864,14 +10792,34 @@ const WorkOrdersPage: React.FC = () => {
       {isFormPage && createWorkOrderMode === 'normal' ? (
         <DocumentFormPageLayout header={workOrderFormPageHeader}>
           <Spin spinning={modalDataLoading}>
-            <FormModalTemplate
-              {...workOrderMainFormModalProps}
-              embedded
-              open
-              submitHidden
-            >
-              {workOrderMainModalChildren}
-            </FormModalTemplate>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={formRef}
+                onFinish={workOrderMainFormModalProps.onFinish}
+                onValuesChange={workOrderMainFormModalProps.onValuesChange}
+                onFinishFailed={({ errorFields }) => {
+                  const first = errorFields?.[0]
+                  const errText = first?.errors?.filter(Boolean)[0]
+                  const count = errorFields?.length ?? 0
+                  messageApi.error(
+                    errText
+                      ? count > 1
+                        ? t('components.layoutTemplates.formModal.checkFormHintWithCount', {
+                            message: errText,
+                            count,
+                          })
+                        : errText
+                      : t('components.layoutTemplates.formModal.checkFormHint'),
+                  )
+                }}
+                scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+                layout="vertical"
+                grid={false}
+                submitter={false}
+              >
+                {workOrderMainModalChildren}
+              </ProForm>
+            </div>
           </Spin>
         </DocumentFormPageLayout>
       ) : null}
@@ -11138,6 +11086,13 @@ const WorkOrdersPage: React.FC = () => {
           ]}
           toolBarActionsAfterDelete={workOrderToolBarActionsAfterDelete}
           toolBarActionsAfterBatch={[
+            <UniBatchMenuButton
+              key="work-order-batch-actions"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={workOrderToolbarBatchMenuItems}
+              buttonText={t('components.uniBatch.batchActions')}
+              appendAuditDetail={false}
+            />,
             <Button {...rowActionKind('release')}
               key="smartRelease"
               size="medium"
@@ -12518,41 +12473,6 @@ const WorkOrdersPage: React.FC = () => {
             />
           ) : null
         }
-      />
-
-      <ReworkOrderCreateModal
-        key={currentWorkOrderForRework?.id ? String(currentWorkOrderForRework.id) : 'rework-create-empty'}
-        open={reworkModalVisible}
-        title={t('app.kuaizhizao.reworkOrder.createFromWorkOrderModalTitle')}
-        loading={reworkSubmitLoading}
-        initialValues={reworkFormInitialValues}
-        workOrderCode={currentWorkOrderForRework?.code}
-        productName={currentWorkOrderForRework?.product_name}
-        reworkableQuantity={reworkableQuantity}
-        operations={reworkModalOperations.map((op: any) => ({
-          id: op.id,
-          sequence: op.sequence,
-          operation_code: op.operation_code,
-          operation_name: op.operation_name,
-          workshop_name: op.workshop_name,
-          standard_time: op.standard_time,
-        }))}
-        formatOperationOption={(op) => ({
-          label: `工序${op.sequence || ''} - ${op.operation_name || op.operation_code || op.id}`,
-          value: op.id,
-        })}
-        onClose={() => {
-          setReworkModalVisible(false)
-          setCurrentWorkOrderForRework(null)
-          setReworkModalOperations([])
-          setReworkableQuantity(0)
-          setReworkDefaultStartOpId(undefined)
-        }}
-        onStartOperationChange={(startOpId) => {
-          if (!currentWorkOrderForRework?.id) return
-          void refreshReworkablePreview(currentWorkOrderForRework.id, startOpId)
-        }}
-        onFinish={handleSubmitRework}
       />
 
       {/* 工序委外加载预览 */}

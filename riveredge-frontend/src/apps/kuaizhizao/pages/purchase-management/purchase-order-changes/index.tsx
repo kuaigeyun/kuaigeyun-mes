@@ -48,8 +48,10 @@ import {
   DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
   DocumentFormPageHeaderActions,
   DocumentFormPageLayout,
+  DetailDrawerSection,
   useDetailDrawerDescriptionItems,
 } from '../../../../../components/layout-templates';
+import { DocumentDetailTableStyles } from '../../../components/document-detail-table/documentDetailTable';
 import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { useDocumentFormCommitAndSubmitReview } from '../../../../../hooks/useDocumentFormCommitAndSubmitReview';
@@ -692,6 +694,15 @@ const PurchaseOrderChangesPage: React.FC = () => {
     t,
   ]);
 
+  const purchaseOrderChangeToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...purchaseOrderChangeToolbarAuditMenus.submit,
+      { key: 'purchase-order-change-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...purchaseOrderChangeToolbarAuditMenus.audit,
+    ],
+    [purchaseOrderChangeToolbarAuditMenus.audit, purchaseOrderChangeToolbarAuditMenus.submit],
+  );
+
   const orderChangeLifecycleValueEnum = useMemo(
     () => buildOrderChangeLifecycleValueEnum(t),
     [t],
@@ -1175,30 +1186,52 @@ const PurchaseOrderChangesPage: React.FC = () => {
           }
         >
           <Spin spinning={formPageLoading}>
-            <ProForm form={editForm} layout="vertical" submitter={false} onFinish={() => void handleSaveEdit()}>
-              <PurchaseOrderSourceOrderHeaderPanel
-                order={sourcePurchaseOrder}
-                loading={sourcePurchaseOrderLoading || formPageLoading}
-              />
-              {!editItemsHaveChangeContent ? (
-                <FormModalGridBlock style={{ marginBottom: 20 }}>
-                  <Alert type="info" title={t('app.kuaizhizao.purchaseOrderChange.submitNoChangesHint')} />
-                </FormModalGridBlock>
-              ) : null}
-              <OrderChangeItemsTable
-                items={editItems ?? []}
-                editable
-                onChange={setEditItems}
-                pricing={changePricing}
-              />
-              <ProFormTextArea
-                name="change_reason"
-                label={t('app.kuaizhizao.purchaseOrderChange.colChangeReason')}
-                rules={[{ required: true }]}
-              />
-              <ProFormTextArea name="notes" label={t('common.remark')} />
-              <DocumentAttachmentsField category="purchase_order_change_attachments" />
-            </ProForm>
+            <div className="form-modal-content-inner">
+              <ProForm
+                form={editForm}
+                layout="vertical"
+                submitter={false}
+                scrollToFirstError
+                onFinish={() => void handleSaveEdit()}
+              >
+                <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionBasic')}>
+                  <PurchaseOrderSourceOrderHeaderPanel
+                    order={sourcePurchaseOrder}
+                    loading={sourcePurchaseOrderLoading || formPageLoading}
+                  />
+                  {!editItemsHaveChangeContent ? (
+                    <FormModalGridBlock style={{ marginBottom: 0 }}>
+                      <Alert type="info" title={t('app.kuaizhizao.purchaseOrderChange.submitNoChangesHint')} />
+                    </FormModalGridBlock>
+                  ) : null}
+                  <ProFormTextArea
+                    name="change_reason"
+                    label={t('app.kuaizhizao.purchaseOrderChange.colChangeReason')}
+                    rules={[{ required: true }]}
+                    fieldProps={{ rows: 3 }}
+                  />
+                </DetailDrawerSection>
+
+                <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
+                  <DocumentDetailTableStyles />
+                  <OrderChangeItemsTable
+                    items={editItems ?? []}
+                    editable
+                    onChange={setEditItems}
+                    pricing={changePricing}
+                  />
+                  <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 3 }} />
+                </DetailDrawerSection>
+
+                <DetailDrawerSection
+                  titleAccent
+                  title={t('app.uniDetail.sectionAttachments')}
+                  marginBottom={0}
+                >
+                  <DocumentAttachmentsField category="purchase_order_change_attachments" label={false} />
+                </DetailDrawerSection>
+              </ProForm>
+            </div>
           </Spin>
         </DocumentFormPageLayout>
         {purchaseOrderChangeInitiatorModal}
@@ -1278,6 +1311,15 @@ const PurchaseOrderChangesPage: React.FC = () => {
         onDelete={handleBatchDelete}
         deleteConfirmTitle={(count) => t('app.kuaizhizao.purchaseOrderChange.confirmBatchDelete', { count })}
         toolBarActionsAfterDelete={[]}
+        toolBarActionsAfterBatch={[
+          <UniBatchMenuButton
+            key="purchase-order-change-batch-actions"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={purchaseOrderChangeToolbarBatchMenuItems}
+            buttonText={t('components.uniBatch.batchActions')}
+            appendAuditDetail={false}
+          />,
+        ]}
       />
 
       <UniPullQueryModal<PullPurchaseOrderCandidate>

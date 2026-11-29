@@ -12,11 +12,27 @@ import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react'
 import { rowActionKind, rowActionOpenWorkbench } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
-import { useNavigate } from 'react-router-dom';
-import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormText, ProFormSelect, ProFormDatePicker, ProFormDigit, ProFormTextArea, ProFormItem, ProFormDependency, ProFormSwitch, ProFormList, ProFormGroup } from '@ant-design/pro-components';
-import { App, Alert, Button, Card, Col, Descriptions, Empty, Form, Input, InputNumber, Modal, Row, Select, Spin, Table, Typography, message } from 'antd';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  ActionType,
+  ProColumns,
+  ProDescriptionsItemProps,
+  ProForm,
+  ProFormText,
+  ProFormSelect,
+  ProFormDatePicker,
+  ProFormDigit,
+  ProFormTextArea,
+  ProFormItem,
+  ProFormDependency,
+  ProFormSwitch,
+  ProFormList,
+  ProFormGroup,
+  type ProFormInstance,
+} from '@ant-design/pro-components';
+import { App, Alert, Button, Card, Col, Descriptions, Empty, Form, Input, InputNumber, Modal, Row, Select, Space, Spin, Table, Typography, message } from 'antd';
 import { MarkerTag } from '../../../../../constants/statusBadges';
-import { EditOutlined, DeleteOutlined, FormOutlined, PlusOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, EditOutlined, DeleteOutlined, FormOutlined, PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import {
@@ -44,7 +60,20 @@ import {
   renderPullQueryDocStatus,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
-import { DetailDrawerActions, DetailDrawerTemplate, DRAWER_CONFIG, FormModalTemplate, ListPageTemplate, MODAL_CONFIG,   useDetailDrawerDescriptionItems } from '../../../../../components/layout-templates';
+import {
+  DetailDrawerActions,
+  DetailDrawerTemplate,
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  DRAWER_CONFIG,
+  FormModalTemplate,
+  ListPageTemplate,
+  MODAL_CONFIG,
+  useDetailDrawerDescriptionItems,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import CodeField from '../../../../../components/code-field';
 import { getDataDictionaryList, getDictionaryItemList } from '../../../../../services/dataDictionary';
 import { qualityApi, reworkOrderApi, workOrderApi } from '../../../services/production';
@@ -98,6 +127,11 @@ import {
   inferProfileFieldType,
 } from '../../../utils/reworkOrderFormProfile';
 import { useTranslation } from 'react-i18next';
+import {
+  REWORK_ORDER_LIST_PATH,
+  reworkOrderCreatePath,
+  reworkOrderEditPath,
+} from './reworkOrderPaths';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
@@ -206,7 +240,6 @@ const REWORK_TYPE_FALLBACK = (translate: (key: string) => string) => [
   { label: translate('app.kuaizhizao.reworkOrder.typeScrap'), value: '报废' },
 ];
 
-
 const ReworkOrdersPage: React.FC = () => {
   const { t } = useTranslation();
   const pullFromFinishedGoodsInspectionAction = resolveKuaizhizaoDocumentAction(
@@ -218,6 +251,23 @@ const ReworkOrdersPage: React.FC = () => {
     'rework_order.pull_from_work_order',
   );
   const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/rework-orders\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/rework-orders/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const createWorkOrderIdFromRoute = (() => {
+    if (!isCreatePage) return null;
+    const raw = new URLSearchParams(location.search).get('work_order_id');
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  })();
+  const leaveReworkFormPage = useLeaveFormTab(REWORK_ORDER_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const createFormRef = useRef<ProFormInstance>();
+  const [formPageLoading, setFormPageLoading] = useState(false);
   const { message: messageApi } = App.useApp();
   const actionRef = useRef<ActionType>(null);
   const tableRowsRef = useRef<ReworkOrder[]>([]);
@@ -252,8 +302,6 @@ const ReworkOrdersPage: React.FC = () => {
     load();
   }, []);
 
-  // Modal 相关状态
-  const [modalVisible, setModalVisible] = useState(false);
   const [reworkFormProfile, setReworkFormProfile] = useState<ReworkOrderFormProfile | null>(null);
   const [applyPositionTemplateOpen, setApplyPositionTemplateOpen] = useState(false);
   const [applyPositionTemplateId, setApplyPositionTemplateId] = useState<number | undefined>();
@@ -285,7 +333,7 @@ const ReworkOrdersPage: React.FC = () => {
   );
 
   useEffect(() => {
-    if (!modalVisible && !detailDrawerVisible) return;
+    if (!isFormPage && !detailDrawerVisible) return;
     let cancelled = false;
     void reworkOrderApi
       .formProfile()
@@ -298,7 +346,7 @@ const ReworkOrdersPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [modalVisible, detailDrawerVisible]);
+  }, [isFormPage, detailDrawerVisible]);
 
   const [reportModalVisible, setReportModalVisible] = useState(false);
   const [reportSubmitLoading, setReportSubmitLoading] = useState(false);
@@ -443,13 +491,21 @@ const ReworkOrdersPage: React.FC = () => {
     return { submitItems, auditItems };
   }, [invalidateMenuBadgeCounts, messageApi, reworkPerms, selectedReworkOrdersForBatch, t]);
 
+  const reworkToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...reworkToolbarAuditMenus.submitItems,
+      { key: 'rework-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...reworkToolbarAuditMenus.auditItems,
+    ],
+    [reworkToolbarAuditMenus.auditItems, reworkToolbarAuditMenus.submitItems],
+  );
+
   const [pullPreviewOpen, setPullPreviewOpen] = useState(false);
   const [pullPreviewLoading, setPullPreviewLoading] = useState(false);
   const [pullPreviewConfirming, setPullPreviewConfirming] = useState(false);
   const [pullPreviewData, setPullPreviewData] = useState<PushPreviewResponse | null>(null);
   const [pullPreviewSourceId, setPullPreviewSourceId] = useState<number | null>(null);
   const [pullPreviewQuantity, setPullPreviewQuantity] = useState<number>(0);
-  const [createFromWorkOrderVisible, setCreateFromWorkOrderVisible] = useState(false);
   const [createFromWorkOrderLoading, setCreateFromWorkOrderLoading] = useState(false);
   const [createFromWorkOrderSubmitLoading, setCreateFromWorkOrderSubmitLoading] = useState(false);
   const [pullWorkOrderDetail, setPullWorkOrderDetail] = useState<Record<string, any> | null>(null);
@@ -464,7 +520,7 @@ const ReworkOrdersPage: React.FC = () => {
     extractFormValues: extractReworkFormValues,
     saveCustomFieldValues: saveReworkCustomFieldValues,
     resetFieldValues: resetReworkFormFieldValues,
-  } = useCustomFields({ tableName: REWORK_ORDER_CUSTOM_FIELD_TABLE, loadWhenOpen: true, open: modalVisible });
+  } = useCustomFields({ tableName: REWORK_ORDER_CUSTOM_FIELD_TABLE, loadWhenOpen: true, open: isEditPage });
 
   const {
     customFields: reworkListCustomFields,
@@ -1085,25 +1141,22 @@ const ReworkOrdersPage: React.FC = () => {
     }
   };
 
-  /**
-   * 处理编辑
-   */
-  const handleEdit = async (record: ReworkOrder) => {
+  const loadReworkIntoForm = async (record: ReworkOrder) => {
+    setFormPageLoading(true);
     try {
       const detail = await reworkOrderApi.get(record.id!.toString());
       setIsEdit(true);
       setCurrentReworkOrder(detail);
-      setModalVisible(true);
-      setTimeout(() => {
-        if (detail.original_work_order_id && detail.product_id) {
-          setWorkOrderProduct({
-            id: detail.product_id,
-            code: detail.product_code || '',
-            name: detail.product_name || '',
-          });
-        } else {
-          setWorkOrderProduct(null);
-        }
+      if (detail.original_work_order_id && detail.product_id) {
+        setWorkOrderProduct({
+          id: detail.product_id,
+          code: detail.product_code || '',
+          name: detail.product_name || '',
+        });
+      } else {
+        setWorkOrderProduct(null);
+      }
+      window.setTimeout(() => {
         formRef.current?.setFieldsValue({
           code: detail.code,
           original_work_order_id: detail.original_work_order_id,
@@ -1148,8 +1201,50 @@ const ReworkOrdersPage: React.FC = () => {
       }, 100);
     } catch (error) {
       messageApi.error(t('app.kuaizhizao.reworkOrder.loadDetailFailed'));
+      throw error;
+    } finally {
+      setFormPageLoading(false);
     }
   };
+
+  /**
+   * 处理编辑
+   */
+  const handleEdit = async (record: ReworkOrder) => {
+    if (record?.id == null) return;
+    if (!isFormPage) {
+      navigate(reworkOrderEditPath(record.id));
+      return;
+    }
+    await loadReworkIntoForm(record);
+  };
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    if (isCreatePage) {
+      const woId = createWorkOrderIdFromRoute;
+      if (woId == null) {
+        messageApi.warning(t('app.kuaizhizao.reworkOrder.formOriginalWorkOrderPlaceholder'));
+        leaveReworkFormPage();
+        return;
+      }
+      const initKey = `create-${woId}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      void loadCreateFromWorkOrderData(woId);
+      return;
+    }
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    if (!isEditPage || editRouteId == null) return;
+    formPageInitRef.current = initKey;
+    setIsEdit(true);
+    void loadReworkIntoForm({ id: editRouteId } as ReworkOrder);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFormPage, isCreatePage, isEditPage, editRouteId, createWorkOrderIdFromRoute]);
 
   const handleOpenReport = async (record: ReworkOrder) => {
     if (!record.id) return;
@@ -1519,8 +1614,7 @@ const ReworkOrdersPage: React.FC = () => {
     [reworkTypeOptions, pullWorkOrderDetail?.id, pullWorkOrderDefaultStartOpId, pullWorkOrderReworkableQty],
   );
 
-  const resetCreateFromWorkOrderModal = () => {
-    setCreateFromWorkOrderVisible(false);
+  const resetCreateFromWorkOrderState = useCallback(() => {
     setCreateFromWorkOrderLoading(false);
     setCreateFromWorkOrderSubmitLoading(false);
     setPullWorkOrderDetail(null);
@@ -1528,7 +1622,7 @@ const ReworkOrdersPage: React.FC = () => {
     setPullWorkOrderReworkableQty(0);
     setPullWorkOrderDefaultStartOpId(undefined);
     createFromWoAssigneesRef.current = [];
-  };
+  }, []);
 
   const refreshPullWorkOrderReworkPreview = useCallback(
     async (workOrderId: number, startWorkOrderOperationId?: number) => {
@@ -1540,34 +1634,47 @@ const ReworkOrdersPage: React.FC = () => {
     [],
   );
 
-  const openCreateFromWorkOrderModal = async (workOrderId: number) => {
-    setCreateFromWorkOrderVisible(true);
-    setCreateFromWorkOrderLoading(true);
-    setCreateFromWorkOrderSubmitLoading(false);
-    setPullWorkOrderDetail(null);
-    setPullWorkOrderOperations([]);
-    try {
-      const [detail, operationsRaw] = await Promise.all([
-        workOrderApi.get(String(workOrderId)),
-        workOrderApi.getOperations(String(workOrderId)),
-      ]);
-      const operations = Array.isArray(operationsRaw) ? operationsRaw : [];
-      setPullWorkOrderDetail(detail as Record<string, any>);
-      setPullWorkOrderOperations(operations as Array<Record<string, any>>);
-      const defaultStartOp = operations.find(
-        (op) => Number(op.unqualified_quantity ?? op.unqualifiedQuantity ?? 0) > 0,
-      );
-      const defaultStartOpId =
-        defaultStartOp?.id != null ? Number(defaultStartOp.id) : undefined;
-      setPullWorkOrderDefaultStartOpId(defaultStartOpId);
-      await refreshPullWorkOrderReworkPreview(workOrderId, defaultStartOpId);
-    } catch (error: any) {
-      messageApi.error(error?.message || t('app.kuaizhizao.reworkOrder.loadWorkOrderFailed'));
-      resetCreateFromWorkOrderModal();
-    } finally {
-      setCreateFromWorkOrderLoading(false);
-    }
-  };
+  const loadCreateFromWorkOrderData = useCallback(
+    async (workOrderId: number) => {
+      setCreateFromWorkOrderLoading(true);
+      setCreateFromWorkOrderSubmitLoading(false);
+      setPullWorkOrderDetail(null);
+      setPullWorkOrderOperations([]);
+      try {
+        const [detail, operationsRaw] = await Promise.all([
+          workOrderApi.get(String(workOrderId)),
+          workOrderApi.getOperations(String(workOrderId)),
+        ]);
+        const operations = Array.isArray(operationsRaw) ? operationsRaw : [];
+        setPullWorkOrderDetail(detail as Record<string, any>);
+        setPullWorkOrderOperations(operations as Array<Record<string, any>>);
+        const defaultStartOp = operations.find(
+          (op) => Number(op.unqualified_quantity ?? op.unqualifiedQuantity ?? 0) > 0,
+        );
+        const defaultStartOpId =
+          defaultStartOp?.id != null ? Number(defaultStartOp.id) : undefined;
+        setPullWorkOrderDefaultStartOpId(defaultStartOpId);
+        await refreshPullWorkOrderReworkPreview(workOrderId, defaultStartOpId);
+      } catch (error: any) {
+        messageApi.error(error?.message || t('app.kuaizhizao.reworkOrder.loadWorkOrderFailed'));
+        resetCreateFromWorkOrderState();
+        if (isCreatePage) {
+          leaveReworkFormPage();
+        }
+        throw error;
+      } finally {
+        setCreateFromWorkOrderLoading(false);
+      }
+    },
+    [
+      isCreatePage,
+      leaveReworkFormPage,
+      messageApi,
+      refreshPullWorkOrderReworkPreview,
+      resetCreateFromWorkOrderState,
+      t,
+    ],
+  );
 
   const handleSubmitFromWorkOrder = async (values: Record<string, any>): Promise<void> => {
     if (!pullWorkOrderDetail?.id) {
@@ -1601,10 +1708,13 @@ const ReworkOrdersPage: React.FC = () => {
           code: (created as { code?: string })?.code || '-',
         }),
       );
-      resetCreateFromWorkOrderModal();
+      resetCreateFromWorkOrderState();
       pullFromWorkOrderQuery.closeModal();
       invalidateMenuBadgeCounts();
       actionRef.current?.reload();
+      if (isCreatePage) {
+        leaveReworkFormPage();
+      }
     } catch (error: any) {
       messageApi.error(error?.message || t('common.operationFailed'));
       throw error;
@@ -1676,11 +1786,13 @@ const ReworkOrdersPage: React.FC = () => {
         messageApi.warning(pullFromFinishedGoodsInspectionAction.label);
         throw new Error('rework order create requires pull from finished goods inspection');
       }
-      setModalVisible(false);
       resetReworkFormFieldValues();
       invalidateMenuBadgeCounts();
-
-      actionRef.current?.reload();
+      if (isFormPage) {
+        leaveReworkFormPage();
+      } else {
+        actionRef.current?.reload();
+      }
     } catch (error: any) {
       messageApi.error(error.message || t('common.operationFailed'));
       throw error;
@@ -1945,7 +2057,7 @@ const ReworkOrdersPage: React.FC = () => {
       if (selectedIds.length > 1) {
         messageApi.info(t('components.uniPullQuery.multiSelectedFirstOnly'));
       }
-      await openCreateFromWorkOrderModal(selectedId);
+      navigate(reworkOrderCreatePath(selectedId));
     },
   });
   useNewShortcut(() => {
@@ -1964,8 +2076,72 @@ const ReworkOrdersPage: React.FC = () => {
     'rework_order',
   );
 
+  useSubmitShortcut(() => {
+    if (isCreatePage) {
+      void createFormRef.current?.submit?.();
+      return;
+    }
+    void formRef.current?.submit?.();
+  }, isFormPage);
+
+  const leaveCreateFormPage = useCallback(() => {
+    resetCreateFromWorkOrderState();
+    leaveReworkFormPage();
+  }, [leaveReworkFormPage, resetCreateFromWorkOrderState]);
+
+  const reworkCreateFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveCreateFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {t('app.kuaizhizao.menu.production-execution.rework-orders.new')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveCreateFormPage}
+        onSaveDraft={() => void createFormRef.current?.submit?.()}
+        onPrimarySubmit={() => void createFormRef.current?.submit?.()}
+        isCreatePage
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={createFromWorkOrderSubmitLoading}
+      />
+    </>
+  );
+
+  const reworkFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveReworkFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {t('app.kuaizhizao.menu.production-execution.rework-orders.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveReworkFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={false}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+      />
+    </>
+  );
+
   return (
-    <ListPageTemplate>
+    <>
+      {!isFormPage ? (
+        <ListPageTemplate>
       <UniTable<ReworkOrder>
         columnPersistenceId="apps.kuaizhizao.pages.production-execution.rework-orders-width-v2"
         viewTypes={['table', 'help']}
@@ -1983,6 +2159,15 @@ const ReworkOrdersPage: React.FC = () => {
         deleteButtonText={t('common.delete')}
         onDelete={handleDeleteFromSelection}
         deleteConfirmTitle={(count) => t('app.kuaizhizao.reworkOrder.deleteSelectedConfirm', { count })}
+        toolBarActionsAfterBatch={[
+          <UniBatchMenuButton
+            key="rework-batch-actions"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={reworkToolbarBatchMenuItems}
+            buttonText={t('components.uniBatch.batchActions')}
+            appendAuditDetail={false}
+          />,
+        ]}
         showAdvancedSearch={true}
         skipFuzzyPinyinClientFilter
         pinnedTabsField="status"
@@ -2024,7 +2209,7 @@ const ReworkOrdersPage: React.FC = () => {
                     messageApi.warning(t('app.kuaizhizao.reworkOrder.copyNeedsWorkOrder'));
                     return;
                   }
-                  void openCreateFromWorkOrderModal(woId);
+                  navigate(reworkOrderCreatePath(woId));
                 },
               },
             ]}
@@ -2043,7 +2228,11 @@ const ReworkOrdersPage: React.FC = () => {
           />,
         ]}
       />
+        </ListPageTemplate>
+      ) : null}
 
+      {!isFormPage ? (
+      <>
       <UniPullQueryModal<PullFinishedGoodsInspectionCandidate>
         open={pullFromFinishedGoodsQuery.open}
         title={pullFromFinishedGoodsInspectionAction.label}
@@ -2108,36 +2297,6 @@ const ReworkOrdersPage: React.FC = () => {
         scope={pullFromWorkOrderQuery.scope}
         onScopeChange={pullFromWorkOrderQuery.handleScopeChange}
         okText={t('common.next')}
-      />
-
-      <ReworkOrderCreateModal
-        key={pullWorkOrderDetail?.id ? String(pullWorkOrderDetail.id) : 'rework-create-empty'}
-        open={createFromWorkOrderVisible}
-        title={pullFromWorkOrderAction.label}
-        loading={createFromWorkOrderLoading || createFromWorkOrderSubmitLoading}
-        initialValues={createFromWorkOrderInitialValues}
-        workOrderCode={pullWorkOrderDetail?.code as string | undefined}
-        productName={pullWorkOrderDetail?.product_name as string | undefined}
-        reworkableQuantity={pullWorkOrderReworkableQty}
-        operations={pullWorkOrderOperations.map((op) => ({
-          id: op.id as number,
-          sequence: op.sequence as number | undefined,
-          operation_code: op.operation_code as string | undefined,
-          operation_name: op.operation_name as string | undefined,
-          workshop_name: op.workshop_name as string | undefined,
-          standard_time: op.standard_time as number | undefined,
-        }))}
-        reworkTypeOptions={reworkTypeOptions}
-        reworkTypeLoading={reworkTypeLoading}
-        onClose={resetCreateFromWorkOrderModal}
-        onStartOperationChange={(startOpId) => {
-          if (!pullWorkOrderDetail?.id) return;
-          void refreshPullWorkOrderReworkPreview(Number(pullWorkOrderDetail.id), startOpId);
-        }}
-        onAssigneesChange={(workers) => {
-          createFromWoAssigneesRef.current = workers;
-        }}
-        onFinish={handleSubmitFromWorkOrder}
       />
 
       <Modal
@@ -2214,20 +2373,62 @@ const ReworkOrdersPage: React.FC = () => {
           </div>
         ) : null}
       </Modal>
+      </>
+      ) : null}
 
-      {/* 表单Modal */}
-      <FormModalTemplate
-        title={isEdit ? t('app.kuaizhizao.reworkOrder.editModalTitle') : t('app.kuaizhizao.reworkOrder.createModalTitle')}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          resetReworkFormFieldValues();
-        }}
-        onFinish={handleSubmitForm}
-        formRef={formRef}
-        {...MODAL_CONFIG}
-        grid={false}
-      >
+      {isCreatePage ? (
+        <DocumentFormPageLayout header={reworkCreateFormPageHeader}>
+          <Spin spinning={createFromWorkOrderLoading || createFromWorkOrderSubmitLoading}>
+            {pullWorkOrderDetail ? (
+              <ReworkOrderCreateModal
+                embedded
+                key={String(pullWorkOrderDetail.id)}
+                formRef={createFormRef}
+                initialValues={createFromWorkOrderInitialValues}
+                workOrderCode={pullWorkOrderDetail.code as string | undefined}
+                productName={pullWorkOrderDetail.product_name as string | undefined}
+                reworkableQuantity={pullWorkOrderReworkableQty}
+                operations={pullWorkOrderOperations.map((op) => ({
+                  id: op.id as number,
+                  sequence: op.sequence as number | undefined,
+                  operation_code: op.operation_code as string | undefined,
+                  operation_name: op.operation_name as string | undefined,
+                  workshop_name: op.workshop_name as string | undefined,
+                  standard_time: op.standard_time as number | undefined,
+                }))}
+                reworkTypeOptions={reworkTypeOptions}
+                reworkTypeLoading={reworkTypeLoading}
+                onStartOperationChange={(startOpId) => {
+                  if (!pullWorkOrderDetail?.id) return;
+                  void refreshPullWorkOrderReworkPreview(Number(pullWorkOrderDetail.id), startOpId);
+                }}
+                onAssigneesChange={(workers) => {
+                  createFromWoAssigneesRef.current = workers;
+                }}
+                onFinish={handleSubmitFromWorkOrder}
+              />
+            ) : null}
+          </Spin>
+        </DocumentFormPageLayout>
+      ) : null}
+
+      {isEditPage ? (
+        <DocumentFormPageLayout header={reworkFormPageHeader}>
+          <Spin spinning={formPageLoading}>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={formRef}
+                onFinish={handleSubmitForm}
+                onFinishFailed={({ errorFields }) => {
+                  const first = errorFields?.[0];
+                  const errText = first?.errors?.filter(Boolean)[0];
+                  messageApi.error(errText || t('components.layoutTemplates.formModal.checkFormHint'));
+                }}
+                scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+                layout="vertical"
+                grid={false}
+                submitter={false}
+              >
         <Row gutter={16}>
           <Col span={12}>
             <CodeField
@@ -2653,7 +2854,11 @@ const ReworkOrdersPage: React.FC = () => {
           placeholder={t('app.kuaizhizao.workReporting.formRemarksPlaceholder')}
           fieldProps={{ rows: 3 }}
         />
-      </FormModalTemplate>
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+      ) : null}
 
       <Modal
         title={t('app.kuaizhizao.reworkOrder.applyPositionTemplateTitle')}
@@ -3216,7 +3421,7 @@ const ReworkOrdersPage: React.FC = () => {
           </>
         ) : null}
       </FormModalTemplate>
-    </ListPageTemplate>
+    </>
   );
 };
 

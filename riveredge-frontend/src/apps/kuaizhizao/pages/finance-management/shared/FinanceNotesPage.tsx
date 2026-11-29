@@ -331,6 +331,15 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
     notesAuditEnabled,
   ]);
 
+  const notesToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...notesToolbarAuditMenus.submitItems,
+      { key: 'finance-notes-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...notesToolbarAuditMenus.auditItems,
+    ],
+    [notesToolbarAuditMenus.auditItems, notesToolbarAuditMenus.submitItems],
+  );
+
   const handleBatchDelete = useCallback(
     async (keys: React.Key[]) => {
       if (!keys.length) return;
@@ -677,6 +686,19 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
         deleteButtonText={t('common.delete')}
         onDelete={handleBatchDelete}
         deleteConfirmTitle={(count) => t(`${NS}.batchDeleteConfirm`, { count })}
+        toolBarActionsAfterBatch={
+          notesSaveSubmitSplit
+            ? [
+                <UniBatchMenuButton
+                  key="finance-notes-batch-actions"
+                  selectedRowKeys={selectedRowKeys}
+                  menuItems={notesToolbarBatchMenuItems}
+                  buttonText={t('components.uniBatch.batchActions')}
+                  appendAuditDetail={false}
+                />,
+              ]
+            : undefined
+        }
         toolBarActions={
           notesSaveSubmitSplit
             ? [

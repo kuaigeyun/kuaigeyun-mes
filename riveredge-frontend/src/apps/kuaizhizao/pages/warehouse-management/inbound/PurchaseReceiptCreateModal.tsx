@@ -2133,6 +2133,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
       }
     >
       <Spin spinning={formLoading}>
+        <div className="form-modal-content-inner">
         <ProForm
           key={
             isCreatePage
@@ -2451,6 +2452,7 @@ export const PurchaseReceiptCreateModal: React.FC = () => {
         />
       </DetailDrawerSection>
         </ProForm>
+        </div>
       </Spin>
     </DocumentFormPageLayout>
     {purchaseReceiptInitiatorModal}

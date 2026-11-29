@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button, Col, DatePicker, Form, Input, InputNumber, Row, Select, Table } from 'antd';
-import type { ProFormInstance } from '@ant-design/pro-components';
+import { ProForm, type ProFormInstance } from '@ant-design/pro-components';
 import { useTranslation } from 'react-i18next';
 import { type Dayjs } from 'dayjs';
 import { FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
@@ -18,10 +18,14 @@ import {
 } from '../../../services/outsource-settlement';
 
 export type OutsourceSettlementFormModalProps = {
+  /** UniTab：只渲染 ProForm，壳由 DocumentFormPageLayout 提供 */
+  embedded?: boolean;
   open: boolean;
+  formRef?: React.MutableRefObject<ProFormInstance | undefined>;
   editing: OutsourceSettlement | null;
   onClose: () => void;
   onSuccess: () => void;
+  onSubmittingChange?: (loading: boolean) => void;
 };
 
 type LineForm = {
@@ -41,15 +45,25 @@ function supplierDisplayName(s: Supplier | null | undefined): string {
 }
 
 const OutsourceSettlementFormModal: React.FC<OutsourceSettlementFormModalProps> = ({
+  embedded = false,
   open,
+  formRef: formRefProp,
   editing,
   onClose,
   onSuccess,
+  onSubmittingChange,
 }) => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
-  const formRef = useRef<ProFormInstance>();
+  const innerFormRef = useRef<ProFormInstance>();
+  const formRef = formRefProp ?? innerFormRef;
+  const formActive = embedded || open;
   const [submitting, setSubmitting] = useState(false);
+
+  const setSubmittingState = (loading: boolean) => {
+    setSubmitting(loading);
+    onSubmittingChange?.(loading);
+  };
   const [supplierId, setSupplierId] = useState<number | undefined>();
   const [receiptOptions, setReceiptOptions] = useState<OutsourceSettleableReceipt[]>([]);
   const [receiptLoading, setReceiptLoading] = useState(false);
@@ -58,12 +72,12 @@ const OutsourceSettlementFormModal: React.FC<OutsourceSettlementFormModalProps> 
   const isCreditAuto = Boolean(editing?.settlement_kind === 'credit' && editing?.auto_generated);
 
   useEffect(() => {
-    if (!open) return;
+    if (!formActive) return;
     setSupplierId(editing?.supplier_id);
-  }, [editing?.supplier_id, open]);
+  }, [editing?.supplier_id, formActive]);
 
   useEffect(() => {
-    if (!open || !supplierId) {
+    if (!formActive || !supplierId) {
       setReceiptOptions([]);
       return;
     }
@@ -83,7 +97,7 @@ const OutsourceSettlementFormModal: React.FC<OutsourceSettlementFormModalProps> 
     return () => {
       cancelled = true;
     };
-  }, [editing?.id, open, supplierId]);
+  }, [editing?.id, formActive, supplierId]);
 
   const initialValues = useMemo(() => {
     if (editing) {
@@ -110,7 +124,7 @@ const OutsourceSettlementFormModal: React.FC<OutsourceSettlementFormModalProps> 
   }, [editing]);
 
   useEffect(() => {
-    if (!open) {
+    if (!formActive) {
       setDeductionLines([]);
       return;
     }
@@ -131,7 +145,7 @@ const OutsourceSettlementFormModal: React.FC<OutsourceSettlementFormModalProps> 
         }));
       setDeductionLines(rows);
     }
-  }, [editing, open]);
+  }, [editing, formActive]);
 
   const handleFinish = async (values: Record<string, unknown>) => {
     const items = ((values.items as LineForm[]) || []).filter(
@@ -167,7 +181,7 @@ const OutsourceSettlementFormModal: React.FC<OutsourceSettlementFormModalProps> 
       messageApi.error(t('app.kuaizhizao.outsourceManagement.settlement.linesRequired'));
       return;
     }
-    setSubmitting(true);
+    setSubmittingState(true);
     try {
       if (editing) {
         const updateBody = isCreditAuto
@@ -187,28 +201,12 @@ const OutsourceSettlementFormModal: React.FC<OutsourceSettlementFormModalProps> 
     } catch (error) {
       messageApi.error(formatApiErrorDetail(error) || t('common.saveFailed'));
     } finally {
-      setSubmitting(false);
+      setSubmittingState(false);
     }
   };
 
-  return (
-    <FormModalTemplate
-      key={editing?.id ?? 'create'}
-      formRef={formRef}
-      open={open}
-      onClose={onClose}
-      title={
-        editing
-          ? t('app.kuaizhizao.outsourceManagement.settlement.editTitle')
-          : t('app.kuaizhizao.outsourceManagement.settlement.createTitle')
-      }
-      width={MODAL_CONFIG.LARGE_WIDTH}
-      grid={false}
-      isEdit={Boolean(editing)}
-      loading={submitting}
-      initialValues={initialValues}
-      onFinish={handleFinish}
-    >
+  const formBody = (
+    <>
       <Row gutter={16}>
         <Col span={8}>
           <Form.Item name="supplier_name" hidden>
@@ -412,6 +410,51 @@ const OutsourceSettlementFormModal: React.FC<OutsourceSettlementFormModalProps> 
           />
         </>
       ) : null}
+    </>
+  );
+
+  if (embedded) {
+    if (!formActive) return null;
+    return (
+      <ProForm
+        key={editing?.id ?? 'create'}
+        formRef={formRef}
+        onFinish={handleFinish}
+        initialValues={initialValues}
+        submitter={false}
+        layout="vertical"
+        grid={false}
+        onFinishFailed={({ errorFields }) => {
+          const first = errorFields?.[0];
+          const errText = first?.errors?.filter(Boolean)[0];
+          messageApi.error(errText || t('components.layoutTemplates.formModal.checkFormHint'));
+        }}
+        scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+      >
+        {formBody}
+      </ProForm>
+    );
+  }
+
+  return (
+    <FormModalTemplate
+      key={editing?.id ?? 'create'}
+      formRef={formRef}
+      open={open}
+      onClose={onClose}
+      title={
+        editing
+          ? t('app.kuaizhizao.outsourceManagement.settlement.editTitle')
+          : t('app.kuaizhizao.outsourceManagement.settlement.createTitle')
+      }
+      width={MODAL_CONFIG.LARGE_WIDTH}
+      grid={false}
+      isEdit={Boolean(editing)}
+      loading={submitting}
+      initialValues={initialValues}
+      onFinish={handleFinish}
+    >
+      {formBody}
     </FormModalTemplate>
   );
 };

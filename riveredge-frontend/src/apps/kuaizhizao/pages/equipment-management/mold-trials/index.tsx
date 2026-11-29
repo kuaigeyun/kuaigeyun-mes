@@ -1,5 +1,5 @@
-import React, { useRef, useState, useMemo, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import React, { useRef, useState, useMemo, useEffect, useCallback } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
@@ -9,14 +9,28 @@ import {
   ProFormDigit,
   ProFormSelect,
   ProFormText,
+  ProForm,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Button, Modal, Row, Col, Input } from 'antd';
+import { App, Button, Col, Input, Modal, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { EQUIPMENT_DATE_FIELD_PROPS } from '../../../utils/equipmentFormFieldProps';
 import { MarkerTag } from '../../../../../constants/statusBadges';
 import { UniTable } from '../../../../../components/uni-table';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  MOLD_TRIAL_LIST_PATH,
+  moldTrialCreatePath,
+  moldTrialEditPath,
+} from './moldTrialPaths';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
@@ -80,21 +94,29 @@ function buildMoldTrialSubmitPayload(values: Record<string, unknown>) {
 }
 
 const MoldTrialsPage: React.FC = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const editRouteMatch = location.pathname.match(/\/mold-trials\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/mold-trials/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveMoldTrialFormPage = useLeaveFormTab(MOLD_TRIAL_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const openCreateHandledRef = useRef<string | null>(null);
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const openCreateHandledRef = useRef<string | null>(null);
   const perms = useResourcePermissions(RESOURCE);
   const canAudit = perms.canAction?.('audit') ?? perms.canAction?.('approve') ?? false;
   const actionRef = useRef<ActionType>(null);
   const formRef = useRef<any>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
-  const [current, setCurrent] = useState<MoldTrial | null>(null);
-  const [formInitialValues, setFormInitialValues] = useState<Record<string, unknown> | undefined>(
-    undefined,
-  );
-  const [submitting, setSubmitting] = useState(false);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [moldOptions, setMoldOptions] = useState<{ label: string; value: number }[]>([]);
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
@@ -115,10 +137,13 @@ const MoldTrialsPage: React.FC = () => {
   const canEditStatus = (status?: string) => status === '草稿' || status === '已驳回';
   const canApproveStatus = (status?: string) => status === '已提交' || status === '进行中';
 
-  const handleDetail = (record: MoldTrial) => {
-    if (!record.id) return;
-    void openDetail(() => trialsApi.get(record.id!), t(`${P}.listFailed`));
-  };
+  const handleDetail = useCallback(
+    (record: MoldTrial) => {
+      if (!record.id) return;
+      void openDetail(() => trialsApi.get(record.id!), t(`${P}.listFailed`));
+    },
+    [openDetail, t],
+  );
 
   const resultOptions = useMemo(
     () => [
@@ -129,7 +154,7 @@ const MoldTrialsPage: React.FC = () => {
     [t],
   );
 
-  const loadMoldOptions = async () => {
+  const loadMoldOptions = useCallback(async () => {
     const res = await moldApi.list({ limit: 1000 });
     setMoldOptions(
       (res.items ?? []).map((m: { id: number; code: string; name: string }) => ({
@@ -137,27 +162,34 @@ const MoldTrialsPage: React.FC = () => {
         value: m.id,
       })),
     );
-  };
+  }, []);
 
-  const beginCreate = (prefillMoldId?: number) => {
-    setIsEdit(false);
-    setCurrent(null);
-    setFormInitialValues({
-      trial_date: dayjs(),
-      trial_count: 1,
-      result: '合格',
-      ...(prefillMoldId != null ? { mold_id: prefillMoldId } : {}),
-    });
-    setModalVisible(true);
-    void loadMoldOptions();
-  };
+  const buildMoldTrialCreateUrl = useCallback(
+    (prefillMoldId?: number) => {
+      if (prefillMoldId == null || !Number.isFinite(prefillMoldId)) {
+        return moldTrialCreatePath();
+      }
+      const qs = new URLSearchParams();
+      qs.set('mold_id', String(prefillMoldId));
+      return `${moldTrialCreatePath()}?${qs.toString()}`;
+    },
+    [],
+  );
 
-  const handleCreate = () => {
-    beginCreate();
-  };
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(moldTrialCreatePath());
+  }, [navigate]);
+
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
 
   useEffect(() => {
+    if (isFormPage) return;
     const sig = openCreateQuerySignature(searchParams);
     if (!sig || !perms.canCreate) return;
     if (openCreateHandledRef.current === sig) return;
@@ -165,36 +197,102 @@ const MoldTrialsPage: React.FC = () => {
       let moldId = Number(searchParams.get('mold_id'));
       const moldUuid = searchParams.get('mold_uuid');
       if (!Number.isFinite(moldId) && moldUuid) {
-        const mold = await moldApi.get(moldUuid);
-        moldId = Number(mold.id);
+        try {
+          const mold = await moldApi.get(moldUuid);
+          moldId = Number(mold.id);
+        } catch (error: unknown) {
+          messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+          return;
+        }
       }
       if (!Number.isFinite(moldId)) return;
       openCreateHandledRef.current = sig;
       setSearchParams(clearOpsOpenCreateParams(searchParams), { replace: true });
-      beginCreate(moldId);
+      navigate(buildMoldTrialCreateUrl(moldId));
     })();
-  }, [searchParams, perms.canCreate, setSearchParams]);
+  }, [
+    buildMoldTrialCreateUrl,
+    isFormPage,
+    messageApi,
+    navigate,
+    perms.canCreate,
+    searchParams,
+    setSearchParams,
+    t,
+  ]);
 
-  const handleEdit = async (record: MoldTrial) => {
-    if (!record.id) return;
-    try {
-      const detail = await trialsApi.get(record.id);
-      setIsEdit(true);
-      setCurrent(detail);
-      setFormInitialValues({
-        mold_id: detail.mold_id,
-        trial_date: detail.trial_date ? dayjs(detail.trial_date) : dayjs(),
-        supplier: detail.supplier,
-        trial_count: detail.trial_count ?? 1,
-        result: detail.trial_result,
-        remark: detail.remark,
-      });
-      setModalVisible(true);
-      void loadMoldOptions();
-    } catch (error: unknown) {
-      messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+  const handleEdit = useCallback(
+    (record: MoldTrial) => {
+      if (!record.id) return;
+      navigate(moldTrialEditPath(record.id));
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
     }
-  };
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      const urlMoldId = Number(searchParams.get('mold_id') || 0) || undefined;
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({
+        trial_date: dayjs(),
+        trial_count: 1,
+        result: '合格',
+        ...(urlMoldId ? { mold_id: urlMoldId } : {}),
+      });
+      void (async () => {
+        setFormPageLoading(true);
+        try {
+          await loadMoldOptions();
+        } finally {
+          setFormPageLoading(false);
+        }
+      })();
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const trialDetail = await trialsApi.get(editRouteId);
+        await loadMoldOptions();
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          mold_id: trialDetail.mold_id,
+          trial_date: trialDetail.trial_date ? dayjs(trialDetail.trial_date) : dayjs(),
+          supplier: trialDetail.supplier,
+          trial_count: trialDetail.trial_count ?? 1,
+          result: trialDetail.trial_result,
+          remark: trialDetail.remark,
+        });
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+        leaveMoldTrialFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveMoldTrialFormPage,
+    loadMoldOptions,
+    location.key,
+    messageApi,
+    searchParams,
+    t,
+  ]);
 
   const executeDelete = async (keys: React.Key[]) => {
     try {
@@ -255,22 +353,24 @@ const MoldTrialsPage: React.FC = () => {
 
   const handleSubmit = async (values: Record<string, unknown>) => {
     const payload = buildMoldTrialSubmitPayload(values);
-    setSubmitting(true);
+    setFormSubmitting(true);
     try {
-      if (isEdit && current?.id) {
-        await trialsApi.update(current.id, payload);
+      if (isEditPage && editRouteId) {
+        await trialsApi.update(editRouteId, payload);
         messageApi.success(t('common.updateSuccess'));
       } else {
         await trialsApi.create(payload);
         messageApi.success(t('common.createSuccess'));
       }
-      setModalVisible(false);
-      setFormInitialValues(undefined);
       actionRef.current?.reload();
+      if (detailVisible && detail?.id === editRouteId && editRouteId) {
+        void handleDetail({ id: editRouteId });
+      }
+      leaveMoldTrialFormPage();
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t(`${P}.submitFailed`)));
     } finally {
-      setSubmitting(false);
+      setFormSubmitting(false);
     }
   };
 
@@ -436,7 +536,7 @@ const MoldTrialsPage: React.FC = () => {
                 size="small"
                 onClick={(e) => {
                   e.stopPropagation();
-                  void handleEdit(record);
+                  handleEdit(record);
                 }}
               >
                 {t('common.edit')}
@@ -485,8 +585,104 @@ const MoldTrialsPage: React.FC = () => {
         ),
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, perms, canAudit, approvalStatusValueEnum],
+    [t, perms, canAudit, approvalStatusValueEnum, handleDetail, handleEdit],
   );
+
+  const moldTrialFormPageTitle = isCreatePage ? t(`${P}.createModal`) : t(`${P}.editModal`);
+
+  const moldTrialFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveMoldTrialFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {moldTrialFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveMoldTrialFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderMoldTrialFormFields = () => (
+    <Row gutter={16}>
+      <Col span={24}>
+        <ProFormSelect
+          name="mold_id"
+          label={t(`${P}.form.mold`)}
+          options={moldOptions}
+          rules={[{ required: true }]}
+          showSearch
+          disabled={isEditPage}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDatePicker
+          name="trial_date"
+          label={t(`${P}.col.trialDate`)}
+          rules={[{ required: true }]}
+          formItemProps={formDateFormItemProps}
+          fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDigit name="trial_count" label={t(`${P}.col.trialCount`)} min={1} />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="supplier" label={t(`${P}.col.supplier`)} />
+      </Col>
+      <Col span={12}>
+        <ProFormSelect
+          name="result"
+          label={t(`${P}.col.result`)}
+          options={resultOptions}
+          rules={[{ required: true }]}
+        />
+      </Col>
+      <Col span={24}>
+        <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+      </Col>
+    </Row>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={moldTrialFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderMoldTrialFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
@@ -530,61 +726,6 @@ const MoldTrialsPage: React.FC = () => {
         />
       </ListPageTemplate>
 
-      <FormModalTemplate
-        title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setFormInitialValues(undefined);
-        }}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        loading={submitting}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-        formRef={formRef}
-        initialValues={formInitialValues}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={24}>
-            <ProFormSelect
-              name="mold_id"
-              label={t(`${P}.form.mold`)}
-              options={moldOptions}
-              rules={[{ required: true }]}
-              showSearch
-              disabled={isEdit}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="trial_date"
-              label={t(`${P}.col.trialDate`)}
-              rules={[{ required: true }]}
-              formItemProps={formDateFormItemProps}
-              fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDigit name="trial_count" label={t(`${P}.col.trialCount`)} min={1} />
-          </Col>
-          <Col span={12}>
-            <ProFormText name="supplier" label={t(`${P}.col.supplier`)} />
-          </Col>
-          <Col span={12}>
-            <ProFormSelect
-              name="result"
-              label={t(`${P}.col.result`)}
-              options={resultOptions}
-              rules={[{ required: true }]}
-            />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
-          </Col>
-        </Row>
-      </FormModalTemplate>
-
       <EquipmentMasterDetailDrawer
         open={detailVisible}
         loading={detailLoading}
@@ -596,9 +737,9 @@ const MoldTrialsPage: React.FC = () => {
           t,
           Boolean(detail && perms.canUpdate && canEditStatus(detail.status)),
           () => {
-            if (!detail) return;
+            if (!detail?.id) return;
             closeDetail();
-            void handleEdit(detail);
+            handleEdit(detail);
           },
         )}
       />

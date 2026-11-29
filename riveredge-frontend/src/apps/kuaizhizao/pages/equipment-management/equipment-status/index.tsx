@@ -8,13 +8,34 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Card, Badge, Button, Space, Timeline, Tag, Row, Col, Select, Input, App, Typography, Spin, Empty, theme as AntdTheme } from 'antd';
 import { ProDescriptions } from '@ant-design/pro-components';
 import type { ProDescriptionsItemProps } from '@ant-design/pro-components';
-import { ReloadOutlined, HistoryOutlined, EditOutlined, PlayCircleOutlined, PauseCircleOutlined, WarningOutlined } from '@ant-design/icons';
-import { ListPageTemplate, FormModalTemplate, DetailDrawerTemplate, DRAWER_CONFIG } from '../../../../../components/layout-templates';
+import {
+  ArrowLeftOutlined,
+  ReloadOutlined,
+  HistoryOutlined,
+  EditOutlined,
+  PlayCircleOutlined,
+  PauseCircleOutlined,
+  WarningOutlined,
+} from '@ant-design/icons';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+  DetailDrawerTemplate,
+  DRAWER_CONFIG,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  EQUIPMENT_STATUS_LIST_PATH,
+  equipmentStatusUpdatePath,
+} from './equipmentStatusPaths';
 import { equipmentStatusApi } from '../../../services/equipment';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import LineAttachmentsUpload from '../../../components/LineAttachmentsUpload';
@@ -22,7 +43,7 @@ import {
   normalizeDocumentAttachments,
   type DocumentAttachmentFile,
 } from '../../../utils/documentAttachments';
-import { ProFormSelect, ProFormTextArea } from '@ant-design/pro-components';
+import { ProForm, ProFormSelect, ProFormTextArea } from '@ant-design/pro-components';
 import dayjs from 'dayjs';
 import { DocumentTrackingTimelineBody, useDocumentTracking } from '../../../../../components/document-tracking-panel';
 import { EquipmentTraceBriefPrimaryActions } from '../EquipmentTraceBriefFooter';
@@ -91,6 +112,16 @@ function formatMetric(value: number | null | undefined, decimals: number, suffix
 
 const EquipmentStatusPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const updateRouteMatch = location.pathname.match(/\/equipment-status\/([^/]+)\/update$/);
+  const updateRouteUuid = updateRouteMatch ? decodeURIComponent(updateRouteMatch[1]) : null;
+  const isUpdatePage = Boolean(updateRouteUuid?.trim());
+  const isFormPage = isUpdatePage;
+  const leaveEquipmentStatusFormPage = useLeaveFormTab(EQUIPMENT_STATUS_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [formStatusContext, setFormStatusContext] = useState<EquipmentStatus | null>(null);
   const { t } = useTranslation();
   const { token } = AntdTheme.useToken();
   const equipmentStatusDrawerZIndex = token.zIndexPopupBase;
@@ -119,12 +150,10 @@ const EquipmentStatusPage: React.FC = () => {
     eqStatusTrackingRefreshKey,
   );
 
-  // 状态更新Modal
-  const [updateModalVisible, setUpdateModalVisible] = useState(false);
-  const [updateFormInitialValues, setUpdateFormInitialValues] = useState<
-    Record<string, unknown> | undefined
-  >(undefined);
-  const updateFormRef = useRef<any>(null);
+  const formRef = useRef<any>(null);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
 
   const translateStatus = (status: string) => {
     const key = STATUS_I18N[status];
@@ -143,12 +172,14 @@ const EquipmentStatusPage: React.FC = () => {
       { label: t(`${P}.status.scrapped`), value: '报废' },
     ];
     // 报废/停用/校验中仅展示当前值，不可在监控页改到其它态（须走报废/状态变更单据）
-    const current = String(currentEquipment?.status || '');
+    const current = String(
+      (isFormPage ? formStatusContext?.status : currentEquipment?.status) || '',
+    );
     if (STATUS_MONITOR_PROTECTED.has(current)) {
       return base.filter((opt) => opt.value === current);
     }
     return base.filter((opt) => !STATUS_MONITOR_PROTECTED.has(opt.value));
-  }, [t, currentEquipment?.status]);
+  }, [t, currentEquipment?.status, formStatusContext?.status, isFormPage]);
 
   const descriptionColumns: ProDescriptionsItemProps<Record<string, unknown>>[] = useMemo(
     () => [
@@ -260,24 +291,56 @@ const EquipmentStatusPage: React.FC = () => {
    * 处理更新状态
    */
   const handleUpdateStatus = (equipment: EquipmentStatus) => {
-    setCurrentEquipment(equipment);
-    // FormModal destroyOnHidden：须用 initialValues；勿 setTimeout + setFieldsValue
-    setUpdateFormInitialValues({
-      status: equipment.status,
-      is_online: equipment.is_online,
-    });
-    setUpdateModalVisible(true);
+    navigate(equipmentStatusUpdatePath(equipment.equipment.uuid));
   };
+
+  useEffect(() => {
+    if (!isFormPage || !updateRouteUuid) {
+      formPageInitRef.current = null;
+      setFormStatusContext(null);
+      return;
+    }
+    const initKey = `update-${updateRouteUuid}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const data = await equipmentStatusApi.getRealtimeStatus();
+        const found = (data || []).find(
+          (s: EquipmentStatus) => s.equipment.uuid === updateRouteUuid,
+        );
+        if (!found) {
+          messageApi.error(t(`${P}.updateFailed`, { message: t('common.loadFailed') }));
+          leaveEquipmentStatusFormPage();
+          return;
+        }
+        setFormStatusContext(found);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          status: found.status,
+          is_online: found.is_online,
+        });
+      } catch (error: unknown) {
+        const msg = error instanceof Error ? error.message : t('common.loadFailed');
+        messageApi.error(t(`${P}.updateFailed`, { message: msg }));
+        leaveEquipmentStatusFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [isFormPage, leaveEquipmentStatusFormPage, messageApi, t, updateRouteUuid]);
 
   /**
    * 提交状态更新
    */
   const handleUpdateStatusSubmit = async (values: Record<string, unknown>) => {
-    const targetUuid = currentEquipment?.equipment?.uuid;
+    const targetUuid = isFormPage ? updateRouteUuid : currentEquipment?.equipment?.uuid;
     if (!targetUuid) {
       messageApi.error(t(`${P}.updateFailed`, { message: t('common.loadFailed') }));
       return;
     }
+    setFormSubmitting(true);
     try {
       await equipmentStatusApi.updateStatus({
         equipment_uuid: targetUuid,
@@ -290,8 +353,10 @@ const EquipmentStatusPage: React.FC = () => {
         ),
       });
       messageApi.success(t(`${P}.updateSuccess`));
-      setUpdateModalVisible(false);
-      setUpdateFormInitialValues(undefined);
+      if (isFormPage) {
+        leaveEquipmentStatusFormPage();
+        return;
+      }
       await fetchStatusList();
       if (detailVisible && currentEquipment?.equipment?.uuid === targetUuid) {
         try {
@@ -312,6 +377,8 @@ const EquipmentStatusPage: React.FC = () => {
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : t('common.unknownError');
       messageApi.error(t(`${P}.updateFailed`, { message: msg }));
+    } finally {
+      setFormSubmitting(false);
     }
   };
 
@@ -402,6 +469,93 @@ const EquipmentStatusPage: React.FC = () => {
       return col;
     });
   }, [descriptionColumns, currentEquipment]);
+
+  const equipmentStatusFormPageTitle = formStatusContext?.equipment
+    ? `${t(`${P}.updateModal`)} ${formStatusContext.equipment.code} ${formStatusContext.equipment.name}`
+    : t(`${P}.updateModal`);
+
+  const equipmentStatusFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveEquipmentStatusFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {equipmentStatusFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveEquipmentStatusFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={false}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderEquipmentStatusUpdateFields = () => (
+    <>
+      <ProFormSelect
+        name="status"
+        label={t(`${P}.form.status`)}
+        options={statusFormOptions}
+        rules={[{ required: true, message: t(`${P}.form.selectStatus`) }]}
+      />
+      <ProFormSelect
+        name="is_online"
+        label={t(`${P}.form.onlineStatus`)}
+        options={[
+          { label: t(`${P}.online`), value: true },
+          { label: t(`${P}.offline`), value: false },
+        ]}
+      />
+      <ProFormTextArea
+        name="reason"
+        label={t(`${P}.form.changeReason`)}
+        placeholder={t(`${P}.form.changeReasonPlaceholder`)}
+      />
+      <DocumentAttachmentsField category="equipment_status_attachments" />
+      <ProFormTextArea
+        name="remark"
+        label={t('common.remark')}
+        placeholder={t(`${P}.form.remarkPlaceholder`)}
+      />
+    </>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={equipmentStatusFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleUpdateStatusSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderEquipmentStatusUpdateFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <ListPageTemplate>
@@ -690,47 +844,6 @@ const EquipmentStatusPage: React.FC = () => {
         }
         timelineTitle={t(`${P}.section.operationHistory`)}
       />
-
-      {/* 状态更新Modal */}
-      <FormModalTemplate
-        title={t(`${P}.updateModal`)}
-        open={updateModalVisible}
-        onClose={() => {
-          setUpdateModalVisible(false);
-          setUpdateFormInitialValues(undefined);
-        }}
-        formRef={updateFormRef}
-        onFinish={handleUpdateStatusSubmit}
-        isEdit
-        initialValues={updateFormInitialValues}
-        layout="vertical"
-      >
-        <ProFormSelect
-          name="status"
-          label={t(`${P}.form.status`)}
-          options={statusFormOptions}
-          rules={[{ required: true, message: t(`${P}.form.selectStatus`) }]}
-        />
-        <ProFormSelect
-          name="is_online"
-          label={t(`${P}.form.onlineStatus`)}
-          options={[
-            { label: t(`${P}.online`), value: true },
-            { label: t(`${P}.offline`), value: false },
-          ]}
-        />
-        <ProFormTextArea
-          name="reason"
-          label={t(`${P}.form.changeReason`)}
-          placeholder={t(`${P}.form.changeReasonPlaceholder`)}
-        />
-        <DocumentAttachmentsField category="equipment_status_attachments" />
-        <ProFormTextArea
-          name="remark"
-          label={t('common.remark')}
-          placeholder={t(`${P}.form.remarkPlaceholder`)}
-        />
-      </FormModalTemplate>
       </>
     </ListPageTemplate>
   );

@@ -81,6 +81,10 @@ export const equipmentApi = {
     return apiRequest('/apps/kuaizhizao/equipment/calibrations', { method: 'GET', params });
   },
 
+  getCalibrationRecord: async (calibUuid: string) => {
+    return apiRequest(`/apps/kuaizhizao/equipment/calibrations/${calibUuid}`, { method: 'GET' });
+  },
+
   // 创建设备校验记录（独立检定页）
   createCalibrationRecord: async (data: {
     equipment_uuid: string;
@@ -460,7 +464,11 @@ export const maintenanceReminderApi = {
   },
 
   // 标记提醒为已处理
-  markAsHandled: async (data: { reminder_uuid: string; remark?: string }) => {
+  markAsHandled: async (data: {
+    reminder_uuid: string;
+    remark?: string;
+    attachments?: Array<Record<string, unknown>>;
+  }) => {
     return apiRequest('/apps/kuaizhizao/maintenance-reminders/mark-handled', { method: 'POST', data });
   },
 

@@ -4,16 +4,36 @@
 
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormInstance } from '@ant-design/pro-components';
-import { App, Popconfirm, Button, theme as AntdTheme } from 'antd';
-import { ProFormText, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormTextArea } from '@ant-design/pro-components';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  ActionType,
+  ProColumns,
+  ProDescriptionsItemProps,
+  ProForm,
+  ProFormInstance,
+  ProFormText,
+  ProFormDigit,
+  ProFormSelect,
+  ProFormSwitch,
+  ProFormTextArea,
+} from '@ant-design/pro-components';
+import { App, Button, Space, Spin, Typography, theme as AntdTheme } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import { UniTable } from '../../../../../components/uni-table';
 import { rowActionKind } from '../../../../../components/uni-action';
 import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
   ListPageTemplate,
-  FormModalTemplate,
-  MODAL_CONFIG,
 } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  KPI_DEFINITION_LIST_PATH,
+  kpiDefinitionCreatePath,
+  kpiDefinitionEditPath,
+} from './kpiDefinitionPaths';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { buildDetailDrawerEditExtra } from '../../equipment-management/shared/equipmentMasterDataDetail';
 import { PerformanceConfigDetailDrawer } from '../shared/performanceConfigDetailDrawer';
@@ -41,14 +61,25 @@ const KPI_RESOURCE = 'kuaizhizao:performance-kpi-definitions';
 
 const KpiDefinitionsPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/kpi-definitions\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/kpi-definitions/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveKpiFormPage = useLeaveFormTab(KPI_DEFINITION_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const formRef = useRef<ProFormInstance>();
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [editingForForm, setEditingForForm] = useState<KPIDefinition | null>(null);
   const { token } = AntdTheme.useToken();
   const detailDrawerZIndex = token.zIndexPopupBase;
   const { message: messageApi } = App.useApp();
   const kpiPerms = useResourcePermissions(KPI_RESOURCE);
   const actionRef = useRef<ActionType>(null);
-  const formRef = useRef<ProFormInstance>();
-  const [modalVisible, setModalVisible] = useState(false);
-  const [editId, setEditId] = useState<number | null>(null);
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [detail, setDetail] = useState<KPIDefinition | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -58,23 +89,52 @@ const KpiDefinitionsPage: React.FC = () => {
   const calcTypeOptions = useMemo(() => getKpiCalcTypeOptions(t), [t]);
 
   useEffect(() => {
-    if (!modalVisible) return;
-    formRef.current?.resetFields();
-    if (!editId) {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      setEditingForForm(null);
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = 'create';
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setEditingForForm(null);
+      formRef.current?.resetFields();
       formRef.current?.setFieldsValue({ is_active: true, weight: 1 });
       return;
     }
-    employeePerformanceApi.getKpiDefinition(editId).then((r) => {
-      formRef.current?.setFieldsValue({
-        code: r.code,
-        name: r.name,
-        weight: r.weight,
-        calc_type: r.calc_type,
-        is_active: r.is_active !== false,
-        formula_json: r.formula_json ? JSON.stringify(r.formula_json, null, 2) : '',
-      });
-    }).catch((e: any) => messageApi.error(e?.message || t('common.loadFailed')));
-  }, [modalVisible, editId, messageApi, t]);
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void employeePerformanceApi
+      .getKpiDefinition(editRouteId)
+      .then((r) => {
+        setEditingForForm(r);
+        formRef.current?.setFieldsValue({
+          code: r.code,
+          name: r.name,
+          weight: r.weight,
+          calc_type: r.calc_type,
+          is_active: r.is_active !== false,
+          formula_json: r.formula_json ? JSON.stringify(r.formula_json, null, 2) : '',
+        });
+      })
+      .catch((e: { message?: string }) => {
+        messageApi.error(e?.message || t('common.loadFailed'));
+        leaveKpiFormPage();
+      })
+      .finally(() => setFormPageLoading(false));
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveKpiFormPage,
+    messageApi,
+    t,
+  ]);
 
   const detailColumns: ProDescriptionsItemProps<KPIDefinition>[] = useMemo(
     () => [
@@ -103,14 +163,111 @@ const KpiDefinitionsPage: React.FC = () => {
     [t],
   );
 
-  const handleCreate = () => {
-    setEditId(null);
-    setModalVisible(true);
-  };
+  const handleCreate = () => navigate(kpiDefinitionCreatePath());
   const handleEdit = (r: KPIDefinition) => {
-    setEditId(r.id);
-    setModalVisible(true);
+    if (r?.id == null) return;
+    navigate(kpiDefinitionEditPath(r.id));
   };
+
+  const handleFormFinish = async (values: Record<string, unknown>) => {
+    let formula_json: Record<string, unknown> | undefined;
+    if (values.formula_json) {
+      try {
+        formula_json = JSON.parse(String(values.formula_json));
+      } catch {
+        messageApi.error(t('app.kuaizhizao.performance.common.messages.invalidJson'));
+        return;
+      }
+    }
+    const payload = {
+      code: values.code,
+      name: values.name,
+      weight: values.weight || 1,
+      calc_type: values.calc_type,
+      is_active: values.is_active !== false,
+      formula_json,
+    };
+    try {
+      setFormSubmitting(true);
+      if (isEditPage && editingForForm?.id != null) {
+        await employeePerformanceApi.updateKpiDefinition(editingForForm.id, payload);
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await employeePerformanceApi.createKpiDefinition(payload);
+        messageApi.success(t('common.createSuccess'));
+      }
+      leaveKpiFormPage();
+      actionRef.current?.reload();
+    } catch (e: unknown) {
+      messageApi.error(getApiErrorMessage(e, t('common.saveFailed')));
+    } finally {
+      setFormSubmitting(false);
+    }
+  };
+
+  useSubmitShortcut(() => void formRef.current?.submit?.(), isFormPage);
+
+  const kpiFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveKpiFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaioa.menu.kpi-definitions.new')
+            : t('app.kuaioa.menu.kpi-definitions.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveKpiFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const kpiFormFields = (
+    <>
+      <ProFormText
+        name="code"
+        label={t('app.kuaizhizao.performance.common.columns.code')}
+        rules={[{ required: true }]}
+        colProps={{ span: 12 }}
+        disabled={isEditPage}
+      />
+      <ProFormText name="name" label={t('common.name')} rules={[{ required: true }]} colProps={{ span: 12 }} />
+      <ProFormDigit
+        name="weight"
+        label={t('app.kuaizhizao.performance.common.columns.weight')}
+        min={0}
+        fieldProps={{ precision: 2 }}
+        colProps={{ span: 12 }}
+      />
+      <ProFormSelect
+        name="calc_type"
+        label={t('app.kuaizhizao.performance.common.columns.calcType')}
+        rules={[{ required: true }]}
+        options={calcTypeOptions}
+        colProps={{ span: 12 }}
+      />
+      <ProFormTextArea
+        name="formula_json"
+        label={t('app.kuaizhizao.performance.kpi.form.formulaJson')}
+        colProps={{ span: 24 }}
+        fieldProps={{ rows: 4 }}
+        placeholder={t('app.kuaizhizao.performance.kpi.form.formulaPlaceholder')}
+      />
+      <ProFormSwitch name="is_active" label={t('common.enabled')} colProps={{ span: 12 }} />
+    </>
+  );
   const handleDelete = async (r: KPIDefinition) => {
     try {
       await employeePerformanceApi.deleteKpiDefinition(r.id);
@@ -233,8 +390,36 @@ const KpiDefinitionsPage: React.FC = () => {
         },
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, calcTypeOptions, kpiPerms],
+    [calcTypeOptions, kpiPerms, t],
   );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={kpiFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid
+              layout="vertical"
+              submitter={false}
+              onFinish={handleFormFinish}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {kpiFormFields}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
@@ -288,60 +473,6 @@ const KpiDefinitionsPage: React.FC = () => {
         />
       </ListPageTemplate>
 
-      <FormModalTemplate
-        title={editId ? t('app.kuaizhizao.performance.kpi.modal.editTitle') : t('app.kuaizhizao.performance.kpi.modal.createTitle')}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setEditId(null);
-        }}
-        formRef={formRef as React.RefObject<ProFormInstance>}
-        onFinish={async (values) => {
-          let formula_json: Record<string, unknown> | undefined;
-          if (values.formula_json) {
-            try {
-              formula_json = JSON.parse(values.formula_json);
-            } catch {
-              messageApi.error(t('app.kuaizhizao.performance.common.messages.invalidJson'));
-              return;
-            }
-          }
-          const payload = {
-            code: values.code,
-            name: values.name,
-            weight: values.weight || 1,
-            calc_type: values.calc_type,
-            is_active: values.is_active !== false,
-            formula_json,
-          };
-          if (editId) {
-            await employeePerformanceApi.updateKpiDefinition(editId, payload);
-            messageApi.success(t('common.updateSuccess'));
-          } else {
-            await employeePerformanceApi.createKpiDefinition(payload);
-            messageApi.success(t('common.createSuccess'));
-          }
-          setModalVisible(false);
-          setEditId(null);
-    actionRef.current?.reload();
-        }}
-        isEdit={!!editId}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-      >
-        <ProFormText name="code" label={t('app.kuaizhizao.performance.common.columns.code')} rules={[{ required: true }]} colProps={{ span: 12 }} disabled={!!editId} />
-        <ProFormText name="name" label={t('common.name')} rules={[{ required: true }]} colProps={{ span: 12 }} />
-        <ProFormDigit name="weight" label={t('app.kuaizhizao.performance.common.columns.weight')} min={0} fieldProps={{ precision: 2 }} colProps={{ span: 12 }} />
-        <ProFormSelect name="calc_type" label={t('app.kuaizhizao.performance.common.columns.calcType')} rules={[{ required: true }]} options={calcTypeOptions} colProps={{ span: 12 }} />
-        <ProFormTextArea
-          name="formula_json"
-          label={t('app.kuaizhizao.performance.kpi.form.formulaJson')}
-          colProps={{ span: 24 }}
-          fieldProps={{ rows: 4 }}
-          placeholder={t('app.kuaizhizao.performance.kpi.form.formulaPlaceholder')}
-        />
-        <ProFormSwitch name="is_active" label={t('common.enabled')} colProps={{ span: 12 }} />
-      </FormModalTemplate>
-
       <PerformanceConfigDetailDrawer
         title={t('app.kuaizhizao.performance.kpi.detailTitle')}
         open={drawerVisible}
@@ -357,8 +488,7 @@ const KpiDefinitionsPage: React.FC = () => {
         detailColumns={detailColumns}
         extra={buildDetailDrawerEditExtra(t, Boolean(detail && kpiPerms.canUpdate), () => {
           if (!detail) return;
-          setEditId(detail.id);
-          setModalVisible(true);
+          handleEdit(detail);
         })}
       />
     </>

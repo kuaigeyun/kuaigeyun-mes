@@ -628,6 +628,9 @@ class FinishedGoodsReceiptItemBase(DocumentLineDualQuantitySchemaMixin, BaseSche
     quality_inspection_id: Optional[int] = Field(None, description="质量检验单ID")
     status: str = Field("待入库", max_length=20, description="入库状态")
     receipt_time: Optional[datetime] = Field(None, description="实际入库时间")
+    production_inbound_notice_item_id: Optional[int] = Field(
+        None, description="生产入库通知明细ID"
+    )
     notes: Optional[str] = Field(None, description="备注")
 
 
@@ -749,6 +752,9 @@ class SemiFinishedGoodsReceiptItemBase(BaseSchema):
     quality_inspection_id: Optional[int] = Field(None, description="质量检验单ID")
     status: str = Field("待入库", max_length=20, description="入库状态")
     receipt_time: Optional[datetime] = Field(None, description="实际入库时间")
+    production_inbound_notice_item_id: Optional[int] = Field(
+        None, description="生产入库通知明细ID"
+    )
     notes: Optional[str] = Field(None, description="备注")
 
 

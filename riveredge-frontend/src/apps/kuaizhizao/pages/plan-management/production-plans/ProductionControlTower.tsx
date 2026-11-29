@@ -28,7 +28,6 @@ import type { ModuleKpiDef, ModuleShortcutDef } from '../../../components/module
 import { toApiDateTimeString } from '../../../../../utils/formDate';
 
 const CoordinationPipelinePanel = lazy(() => import('./CoordinationPipelinePanel'));
-const HumanMachineEfficiencyPanel = lazy(() => import('./HumanMachineEfficiencyPanel'));
 
 const { Text } = Typography;
 
@@ -212,7 +211,6 @@ const ProductionControlTower: React.FC = () => {
                 </div>
               }
             >
-              <HumanMachineEfficiencyPanel />
               <Card
                 style={{
                   borderRadius: token.borderRadiusLG,

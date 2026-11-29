@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ActionType,
   ProColumns,
+  ProForm,
   ProFormDigit,
   ProFormSelect,
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Button, Col, Empty, Form, Input, InputNumber, Row, Space, Table } from 'antd';
-import { DeleteOutlined, EyeOutlined, CheckOutlined, CloseOutlined, SendOutlined } from '@ant-design/icons';
+import { App, Button, Col, Empty, Form, Input, InputNumber, Row, Space, Spin, Table, Typography } from 'antd';
+import { ArrowLeftOutlined, DeleteOutlined, EyeOutlined, CheckOutlined, CloseOutlined, SendOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import CodeField from '../../../../../components/code-field';
 import { UniBatchMenuButton } from '../../../../../components/uni-batch';
@@ -17,7 +19,19 @@ import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import { UniPullQueryModal, useUniPullQuery } from '../../../../../components/uni-pull-query';
-import { FormModalTemplate, ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  FAI_ORDER_LIST_PATH,
+  faiOrderCreatePath,
+  faiOrderEditPath,
+} from './faiOrderPaths';
 import PermissionGuard from '../../../../../components/permission/PermissionGuard';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
@@ -101,13 +115,27 @@ function buildFaiFormValues(order: FaiOrder | null | undefined): Record<string, 
 
 const FaiOrdersPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/fai-orders\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/fai-orders/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveFaiOrderFormPage = useLeaveFormTab(FAI_ORDER_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { message: messageApi } = App.useApp();
   const actionRef = useRef<ActionType>(null);
   const tableRowsRef = useRef<FaiOrder[]>([]);
   const formRef = useRef<any>(null);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<FaiOrder | null>(null);
+  const [editingForForm, setEditingForForm] = useState<FaiOrder | null>(null);
   const [chars, setChars] = useState<FaiCharacteristic[]>([emptyChar(1)]);
   const [importPlanId, setImportPlanId] = useState<number | null>(null);
   const [workOrderOptions, setWorkOrderOptions] = useState<DropdownOption[]>([]);
@@ -124,7 +152,7 @@ const FaiOrdersPage: React.FC = () => {
   } = useCustomFields({
     tableName: FAI_ORDER_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open,
+    open: isFormPage,
   });
 
   const {
@@ -174,27 +202,27 @@ const FaiOrdersPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!isFormPage) return;
     void loadWorkOrderOptions().catch(() => setWorkOrderOptions([]));
     void loadPlanOptions().catch(() => setPlanOptions([]));
-  }, [open, loadPlanOptions, loadWorkOrderOptions]);
+  }, [isFormPage, loadPlanOptions, loadWorkOrderOptions]);
 
   useEffect(() => {
-    if (!open || !editing?.work_order_id) return;
-    const woId = Number(editing.work_order_id);
+    if (!isFormPage || !editingForForm?.work_order_id) return;
+    const woId = Number(editingForForm.work_order_id);
     if (!Number.isFinite(woId) || woId <= 0) return;
     setWorkOrderOptions((prev) => {
       if (prev.some((o) => o.value === woId)) return prev;
       return [
         {
           value: woId,
-          label: editing.work_order_code || String(woId),
-          meta: { code: editing.work_order_code },
+          label: editingForForm.work_order_code || String(woId),
+          meta: { code: editingForForm.work_order_code },
         },
         ...prev,
       ];
     });
-  }, [open, editing?.work_order_id, editing?.work_order_code]);
+  }, [isFormPage, editingForForm?.work_order_id, editingForForm?.work_order_code]);
   const balloonSheetPull = useUniPullQuery<DrawingBalloonSheet>({
     rowKey: 'id',
     selectionType: 'checkbox',
@@ -209,13 +237,13 @@ const FaiOrdersPage: React.FC = () => {
     },
     onConfirm: async (_keys, rows) => {
       const sheet = rows[0];
-      if (!sheet?.id || !editing?.id) {
+      if (!sheet?.id || !editingForForm?.id) {
         messageApi.warning(t('app.kuaizhizao.quality.fai.messages.selectBalloonSheet'));
         return;
       }
       try {
-        const updated = await faiOrderApi.importFromBalloonSheet(editing.id, sheet.id, true);
-        setEditing(updated);
+        const updated = await faiOrderApi.importFromBalloonSheet(editingForForm.id, sheet.id, true);
+        setEditingForForm(updated);
         setChars(updated.characteristics?.length ? updated.characteristics : [emptyChar(1)]);
         messageApi.success(t('app.kuaizhizao.quality.fai.messages.importBalloonSuccess'));
         balloonSheetPull.closeModal();
@@ -375,39 +403,163 @@ const FaiOrdersPage: React.FC = () => {
     [t],
   );
 
-  const editable = !editing || isFaiOrderEditable(editing.status);
+  const editable = !editingForForm || isFaiOrderEditable(editingForForm.status);
 
   const openCreate = useCallback(() => {
-    setEditing(null);
-    setChars([emptyChar(1)]);
-    setImportPlanId(null);
-    resetFaiFormFieldValues();
-    setOpen(true);
-  }, [resetFaiFormFieldValues]);
-  useNewShortcut(() => {
-    if (canCreate) openCreate();
-  });
+    navigate(faiOrderCreatePath());
+  }, [navigate]);
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (canCreate) openCreate();
+        },
+  );
 
-  const openEdit = async (row: FaiOrder) => {
-    const detail = await faiOrderApi.get(row.id);
-    setEditing(detail);
-    setChars(detail.characteristics?.length ? detail.characteristics : [emptyChar(1)]);
-    setImportPlanId(null);
-    setOpen(true);
+  const openEdit = useCallback(
+    (row: FaiOrder) => {
+      if (row.id == null) return;
+      navigate(faiOrderEditPath(row.id));
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setEditingForForm(null);
+      setChars([emptyChar(1)]);
+      setImportPlanId(null);
+      resetFaiFormFieldValues();
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue(buildFaiFormValues(null));
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const detail = await faiOrderApi.get(editRouteId);
+        setEditingForForm(detail);
+        setChars(detail.characteristics?.length ? detail.characteristics : [emptyChar(1)]);
+        setImportPlanId(null);
+        const customFormValues = await loadFaiFormFieldValues(editRouteId);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({ ...buildFaiFormValues(detail), ...customFormValues });
+      } catch (e: unknown) {
+        messageApi.error(
+          (e as { message?: string })?.message ||
+            t('app.kuaizhizao.quality.common.messages.loadDetailFailed'),
+        );
+        leaveFaiOrderFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveFaiOrderFormPage,
+    loadFaiFormFieldValues,
+    location.key,
+    messageApi,
+    resetFaiFormFieldValues,
+    t,
+  ]);
+
+  const persistFaiOrder = useCallback(
+    async (values: Record<string, unknown>) => {
+      try {
+        const { customData, standardValues } = extractFaiFormValues(values);
+        const payload = {
+          ...standardValues,
+          attachments: normalizeDocumentAttachments(standardValues.attachments),
+          characteristics: chars.filter((c) => (c.characteristic_name || '').trim()),
+        };
+        let saved: FaiOrder;
+        if (editingForForm?.id) {
+          saved = await faiOrderApi.update(editingForForm.id, payload);
+        } else {
+          saved = await faiOrderApi.create(payload);
+        }
+        if (saved?.id != null) {
+          await saveFaiCustomFieldValues(saved.id, customData);
+        }
+        messageApi.success(t('common.saveSuccess'));
+        setEditingForForm(saved);
+        setChars(saved.characteristics?.length ? saved.characteristics : chars);
+        invalidateMenuBadgeCounts();
+        actionRef.current?.reload();
+        if (!isEditPage && saved?.id) {
+          navigate(faiOrderEditPath(saved.id), { replace: true });
+        }
+        return true;
+      } catch (e: unknown) {
+        messageApi.error((e as { message?: string })?.message || t('common.saveFailed'));
+        return false;
+      }
+    },
+    [
+      chars,
+      editingForForm?.id,
+      extractFaiFormValues,
+      invalidateMenuBadgeCounts,
+      isEditPage,
+      messageApi,
+      navigate,
+      saveFaiCustomFieldValues,
+      t,
+    ],
+  );
+
+  const handleFaiFormFinish = async (values: Record<string, unknown>) => {
+    setFormSubmitting(true);
+    try {
+      await persistFaiOrder(values);
+    } finally {
+      setFormSubmitting(false);
+    }
   };
 
-  const fillFaiFormAfterOpen = useCallback(
-    (opened: boolean) => {
-      if (!opened) return;
-      // destroyOnHidden：须等 Modal 打开后 form 已挂载再写值；禁止 setTimeout 碰运气
-      void (async () => {
-        const base = buildFaiFormValues(editing);
-        const customFormValues =
-          editing?.id != null ? await loadFaiFormFieldValues(editing.id) : {};
-        formRef.current?.setFieldsValue({ ...base, ...customFormValues });
-      })();
-    },
-    [editing, loadFaiFormFieldValues],
+  const faiFormPageTitle = isCreatePage
+    ? t('app.kuaizhizao.quality.fai.createOrder')
+    : t('app.kuaizhizao.quality.fai.editOrder');
+
+  const faiFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveFaiOrderFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {faiFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveFaiOrderFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+        canSubmitAfterSave={editable}
+      />
+    </>
   );
 
   const handleSubmitRow = useCallback(
@@ -466,7 +618,7 @@ const FaiOrdersPage: React.FC = () => {
             icon={<EyeOutlined />}
             onClick={(e) => {
               e.stopPropagation();
-              void openEdit(row);
+              openEdit(row);
             }}
           >
             {t('common.detail')}
@@ -482,7 +634,7 @@ const FaiOrdersPage: React.FC = () => {
             type="link"
             onClick={(e) => {
               e.stopPropagation();
-              void openEdit(row);
+              openEdit(row);
             }}
           >
             {t('common.edit')}
@@ -562,6 +714,7 @@ const FaiOrdersPage: React.FC = () => {
       handleExportFairRow,
       handleRejectRow,
       handleSubmitRow,
+      openEdit,
       t,
     ],
   );
@@ -802,141 +955,8 @@ const FaiOrdersPage: React.FC = () => {
     },
   ];
 
-  return (
-    <PermissionGuard
-      permission="kuaizhizao:quality-management-fai-orders:read"
-      fallback={<Empty description={t('app.kuaizhizao.quality.fai.noPermission')} style={{ marginTop: 120 }} />}
-    >
-      <ListPageTemplate>
-        <UniTable<FaiOrder>
-        viewTypes={['table', 'help']}
-          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.faiOrder)}
-          headerTitle={t('app.kuaizhizao.menu.quality-management.fai-orders')}
-          actionRef={actionRef}
-          rowKey="id"
-          permissionResource={RESOURCE}
-          enableRowSelection
-          selectedRowKeys={selectedRowKeys}
-          onRowSelectionChange={setSelectedRowKeys}
-          columns={columns}
-          showAdvancedSearch
-          columnPersistenceId="apps.kuaizhizao.pages.quality-management.fai-orders-cf-v1"
-          skipFuzzyPinyinClientFilter
-          onTableDataChange={(rows) => {
-            tableRowsRef.current = rows;
-          }}
-          showDeleteButton={canDelete}
-          deleteButtonText={t('common.delete')}
-          onDelete={async (keys) => {
-            try {
-              const deletable = resolveSelectedRows(keys).filter((row) =>
-                FAI_BATCH_DELETABLE_STATUSES.has(row.status ?? ''),
-              );
-              if (!deletable.length) {
-                messageApi.warning(t('app.kuaizhizao.quality.fai.batch.deleteEmpty'));
-                return;
-              }
-              for (const row of deletable) {
-                await faiOrderApi.delete(row.id);
-              }
-              messageApi.success(
-                t('app.kuaizhizao.quality.common.messages.deleteSuccess', { count: deletable.length }),
-              );
-              setSelectedRowKeys([]);
-              invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
-            } catch (e: any) {
-              messageApi.error(e?.message || t('common.deleteFailed'));
-            }
-          }}
-          deleteConfirmTitle={(count) =>
-            t('app.kuaizhizao.quality.fai.batch.deleteConfirm', { count })
-          }
-          toolBarActionsAfterDelete={
-            batchMenuItems.length > 0
-              ? [
-                  <UniBatchMenuButton
-                    key="fai-batch-actions"
-                    selectedRowKeys={selectedRowKeys}
-                    menuItems={batchMenuItems}
-                  />,
-                ]
-              : undefined
-          }
-          toolBarRender={() =>
-            canCreate
-              ? [
-                  <Button key="add" type="primary" onClick={openCreate}>
-                    {withSingleNewShortcutHint(t('app.kuaizhizao.quality.fai.createOrder'))}
-                  </Button>,
-                ]
-              : []
-          }
-          request={async (params, _sort, _filter, searchFormValues, meta) => {
-            const pageSize = params.pageSize || 20;
-            const skip = ((params.current || 1) - 1) * pageSize;
-            const res = await faiOrderApi.list({
-              skip,
-              limit: pageSize,
-              keyword: pickListSearchKeyword(searchFormValues),
-              status: pickSearchString(searchFormValues, 'status'),
-            });
-            const rows = res.items || [];
-            const enriched =
-              meta?.purpose === 'prefetch'
-                ? rows
-                : await enrichFaiRecordsWithCustomFields(rows);
-            return { success: true, data: enriched, total: res.total || 0 };
-          }}
-        />
-
-        <FormModalTemplate
-          title={
-            editing
-              ? t('app.kuaizhizao.quality.fai.editOrder')
-              : t('app.kuaizhizao.quality.fai.createOrder')
-          }
-          open={open}
-          width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
-          grid={false}
-          formRef={formRef}
-          isEdit={Boolean(editing?.id)}
-          initialValues={buildFaiFormValues(editing)}
-          afterOpenChange={fillFaiFormAfterOpen}
-          onClose={() => {
-            setOpen(false);
-            setEditing(null);
-            resetFaiFormFieldValues();
-          }}
-          onFinish={async (values) => {
-            try {
-              const { customData, standardValues } = extractFaiFormValues(values);
-              const payload = {
-                ...standardValues,
-                attachments: normalizeDocumentAttachments(standardValues.attachments),
-                characteristics: chars.filter((c) => (c.characteristic_name || '').trim()),
-              };
-              let saved: FaiOrder;
-              if (editing?.id) {
-                saved = await faiOrderApi.update(editing.id, payload);
-              } else {
-                saved = await faiOrderApi.create(payload);
-              }
-              if (saved?.id != null) {
-                await saveFaiCustomFieldValues(saved.id, customData);
-              }
-              messageApi.success(t('common.saveSuccess'));
-              setEditing(saved);
-              setChars(saved.characteristics?.length ? saved.characteristics : chars);
-              invalidateMenuBadgeCounts();
-              actionRef.current?.reload();
-              return true;
-            } catch (e: any) {
-              messageApi.error(e?.message || t('common.saveFailed'));
-              return false;
-            }
-          }}
-        >
+  const renderFaiFormFields = () => (
+    <>
           {/* 表头三栏：与需求计划等单据一致，grid=false + Row/Col，明细表不进 ProForm grid */}
           <Row gutter={16}>
             <Col span={8}>
@@ -944,8 +964,8 @@ const FaiOrdersPage: React.FC = () => {
                 name="fai_code"
                 label={t('app.kuaizhizao.quality.fai.faiCode')}
                 pageCode="kuaizhizao-quality-fai-order"
-                documentId={editing?.id}
-                autoGenerateOnCreate={!editing?.id}
+                documentId={editingForForm?.id}
+                autoGenerateOnCreate={!editingForForm?.id}
               />
             </Col>
             <Col span={8}>
@@ -1044,7 +1064,7 @@ const FaiOrdersPage: React.FC = () => {
                   {t('app.kuaizhizao.quality.fai.addCharacteristic')}
                 </Button>
               ) : null}
-              {editable && editing?.id ? (
+              {editable && editingForForm?.id ? (
                 <>
                   <UniDropdown
                     allowClear
@@ -1064,15 +1084,15 @@ const FaiOrdersPage: React.FC = () => {
                   <Button
                     size="small"
                     onClick={async () => {
-                      if (!editing?.id || !importPlanId) {
+                      if (!editingForForm?.id || !importPlanId) {
                         messageApi.warning(t('app.kuaizhizao.quality.fai.messages.needPlanId'));
                         return;
                       }
                       try {
                         await inspectionPlanApi.get(String(importPlanId));
-                        const updated = await faiOrderApi.importFromPlan(editing.id, importPlanId);
+                        const updated = await faiOrderApi.importFromPlan(editingForForm.id, importPlanId);
                         setChars(updated.characteristics || []);
-                        setEditing(updated);
+                        setEditingForForm(updated);
                         messageApi.success(t('app.kuaizhizao.quality.fai.messages.importSuccess'));
                       } catch (e: any) {
                         messageApi.error(e?.message || t('app.kuaizhizao.quality.fai.messages.importFailed'));
@@ -1095,7 +1115,7 @@ const FaiOrdersPage: React.FC = () => {
               style={{ width: '100%', margin: 0 }}
             />
 
-            {editing?.id && isFaiOrderEditable(editing.status) ? (
+            {editingForForm?.id && isFaiOrderEditable(editingForForm.status) ? (
               <Space style={{ marginTop: 8 }}>
                 <Button type="default" onClick={() => balloonSheetPull.openModal()}>
                   {t('app.kuaizhizao.quality.fai.importFromBalloonSheet')}
@@ -1118,33 +1138,152 @@ const FaiOrdersPage: React.FC = () => {
               <DocumentAttachmentsField category="fai_order_attachments" />
             </Col>
           </Row>
-        </FormModalTemplate>
+    </>
+  );
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout header={faiFormPageHeader}>
+          <Spin spinning={formPageLoading || formSubmitting}>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={formRef}
+                grid={false}
+                layout="vertical"
+                submitter={false}
+                onFinish={handleFaiFormFinish}
+                onFinishFailed={({ errorFields }) => {
+                  const first = errorFields?.[0];
+                  const errText = first?.errors?.filter(Boolean)[0];
+                  messageApi.error(
+                    errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                  );
+                }}
+                scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+              >
+                {renderFaiFormFields()}
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+        <UniPullQueryModal<DrawingBalloonSheet>
+          open={balloonSheetPull.open}
+          title={t('app.kuaizhizao.quality.fai.importFromBalloonSheet')}
+          onCancel={balloonSheetPull.closeModal}
+          onOk={balloonSheetPull.handleConfirm}
+          rowKey="id"
+          columns={balloonPullColumns}
+          dataSource={balloonSheetPull.dataSource}
+          loading={balloonSheetPull.loading}
+          confirmLoading={balloonSheetPull.confirmLoading}
+          selectionType={balloonSheetPull.selectionType}
+          selectedRowKeys={balloonSheetPull.selectedRowKeys}
+          selectedRows={balloonSheetPull.selectedRows}
+          onSelectedRowKeysChange={balloonSheetPull.handleSelectedRowKeysChange}
+          searchDraft={balloonSheetPull.searchDraft}
+          onSearchDraftChange={balloonSheetPull.setSearchDraft}
+          onSearchApply={balloonSheetPull.handleSearchApply}
+          onSearchClear={balloonSheetPull.handleSearchClear}
+          appliedKeyword={balloonSheetPull.appliedKeyword}
+          page={balloonSheetPull.page}
+          pageSize={balloonSheetPull.pageSize}
+          total={balloonSheetPull.total}
+          onPageChange={balloonSheetPull.handlePageChange}
+        />
+      </>
+    );
+  }
+  return (
+    <PermissionGuard
+      permission="kuaizhizao:quality-management-fai-orders:read"
+      fallback={<Empty description={t('app.kuaizhizao.quality.fai.noPermission')} style={{ marginTop: 120 }} />}
+    >
+      <ListPageTemplate>
+        <UniTable<FaiOrder>
+        viewTypes={['table', 'help']}
+          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.faiOrder)}
+          headerTitle={t('app.kuaizhizao.menu.quality-management.fai-orders')}
+          actionRef={actionRef}
+          rowKey="id"
+          permissionResource={RESOURCE}
+          enableRowSelection
+          selectedRowKeys={selectedRowKeys}
+          onRowSelectionChange={setSelectedRowKeys}
+          columns={columns}
+          showAdvancedSearch
+          columnPersistenceId="apps.kuaizhizao.pages.quality-management.fai-orders-cf-v1"
+          skipFuzzyPinyinClientFilter
+          onTableDataChange={(rows) => {
+            tableRowsRef.current = rows;
+          }}
+          showDeleteButton={canDelete}
+          deleteButtonText={t('common.delete')}
+          onDelete={async (keys) => {
+            try {
+              const deletable = resolveSelectedRows(keys).filter((row) =>
+                FAI_BATCH_DELETABLE_STATUSES.has(row.status ?? ''),
+              );
+              if (!deletable.length) {
+                messageApi.warning(t('app.kuaizhizao.quality.fai.batch.deleteEmpty'));
+                return;
+              }
+              for (const row of deletable) {
+                await faiOrderApi.delete(row.id);
+              }
+              messageApi.success(
+                t('app.kuaizhizao.quality.common.messages.deleteSuccess', { count: deletable.length }),
+              );
+              setSelectedRowKeys([]);
+              invalidateMenuBadgeCounts();
+    actionRef.current?.reload();
+            } catch (e: any) {
+              messageApi.error(e?.message || t('common.deleteFailed'));
+            }
+          }}
+          deleteConfirmTitle={(count) =>
+            t('app.kuaizhizao.quality.fai.batch.deleteConfirm', { count })
+          }
+          toolBarActionsAfterDelete={
+            batchMenuItems.length > 0
+              ? [
+                  <UniBatchMenuButton
+                    key="fai-batch-actions"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={batchMenuItems}
+                  />,
+                ]
+              : undefined
+          }
+          toolBarRender={() =>
+            canCreate
+              ? [
+                  <Button key="add" type="primary" onClick={openCreate}>
+                    {withSingleNewShortcutHint(t('app.kuaizhizao.quality.fai.createOrder'))}
+                  </Button>,
+                ]
+              : []
+          }
+          request={async (params, _sort, _filter, searchFormValues, meta) => {
+            const pageSize = params.pageSize || 20;
+            const skip = ((params.current || 1) - 1) * pageSize;
+            const res = await faiOrderApi.list({
+              skip,
+              limit: pageSize,
+              keyword: pickListSearchKeyword(searchFormValues),
+              status: pickSearchString(searchFormValues, 'status'),
+            });
+            const rows = res.items || [];
+            const enriched =
+              meta?.purpose === 'prefetch'
+                ? rows
+                : await enrichFaiRecordsWithCustomFields(rows);
+            return { success: true, data: enriched, total: res.total || 0 };
+          }}
+        />
+
       </ListPageTemplate>
 
-      <UniPullQueryModal<DrawingBalloonSheet>
-        open={balloonSheetPull.open}
-        title={t('app.kuaizhizao.quality.fai.importFromBalloonSheet')}
-        onCancel={balloonSheetPull.closeModal}
-        onOk={balloonSheetPull.handleConfirm}
-        rowKey="id"
-        columns={balloonPullColumns}
-        dataSource={balloonSheetPull.dataSource}
-        loading={balloonSheetPull.loading}
-        confirmLoading={balloonSheetPull.confirmLoading}
-        selectionType={balloonSheetPull.selectionType}
-        selectedRowKeys={balloonSheetPull.selectedRowKeys}
-        selectedRows={balloonSheetPull.selectedRows}
-        onSelectedRowKeysChange={balloonSheetPull.handleSelectedRowKeysChange}
-        searchDraft={balloonSheetPull.searchDraft}
-        onSearchDraftChange={balloonSheetPull.setSearchDraft}
-        onSearchApply={balloonSheetPull.handleSearchApply}
-        onSearchClear={balloonSheetPull.handleSearchClear}
-        appliedKeyword={balloonSheetPull.appliedKeyword}
-        page={balloonSheetPull.page}
-        pageSize={balloonSheetPull.pageSize}
-        total={balloonSheetPull.total}
-        onPageChange={balloonSheetPull.handlePageChange}
-      />
     </PermissionGuard>
   );
 };

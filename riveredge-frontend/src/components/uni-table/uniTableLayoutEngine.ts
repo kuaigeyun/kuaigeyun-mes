@@ -105,7 +105,9 @@ function patchCodeOwnedFixedColumnState(
   }
 }
 
-function parseUniTableColumnWidthValue(width: unknown): number | undefined {
+export const UNI_TABLE_USER_COLUMN_WIDTH_MAX = 1200
+
+export function parseUniTableColumnWidthValue(width: unknown): number | undefined {
   if (typeof width === 'number' && Number.isFinite(width)) return width
   if (typeof width === 'string') {
     const n = parseInt(width, 10)
@@ -149,11 +151,59 @@ function isUniTableLayoutColumn(col: Record<string, unknown>): boolean {
     isUniTableFillerColumn(col) ||
     isUniTableOperationColumn(col) ||
     isUniTableAuditStackedColumn(col) ||
+    isUniTableAuditPhaseColumn(col) ||
+    isUniTablePaymentSettlementColumn(col) ||
+    col.uniTableStackedBadgeDateColumn === true ||
     isUniTableLifecycleColumn(col) ||
     isUniTableMarkerBadgeColumn(col) ||
     isUniTableProgressColumn(col) ||
     isUniTableDetailProgressColumn(col)
   )
+}
+
+/**
+ * 用户表头拖宽资格（唯一规则，与 use-antd-resizable-header 对齐）：
+ * - 须 `uniTableKeepWidth: true`（定宽业务列）
+ * - 不可拖：操作 / 状态 / 进度 / 余量列 / 主列 flex / filler / 显式 `uniTableUserResizable: false`
+ * - 审核状态、叠字日期、堆叠更新人等只要标了 keepWidth 也可拖（不再用布局列整段排除）
+ */
+export function isUniTableUserResizableColumn(col: Record<string, unknown>): boolean {
+  if (col.hideInTable === true) return false
+  if (col.uniTableUserResizable === false) return false
+  if (col.uniTableKeepWidth !== true) return false
+  if (col.uniTablePrimaryFlex === true) return false
+  if (col.uniTableRemainderFlex === true) return false
+  if (isUniTableFillerColumn(col)) return false
+  if (isUniTableOperationColumn(col)) return false
+  if (isUniTableLifecycleColumn(col)) return false
+  if (isUniTableProgressColumn(col)) return false
+  if (isUniTableDetailProgressColumn(col)) return false
+  return true
+}
+
+/** 个人列宽叠在布局引擎之前，仅改 width/minWidth */
+export function applyUserColumnWidthOverrides(
+  columns: Record<string, unknown>[],
+  widthMap: Record<string, number> | undefined | null,
+): Record<string, unknown>[] {
+  if (!widthMap || typeof widthMap !== 'object' || !Object.keys(widthMap).length) {
+    return columns
+  }
+  return columns.map((col, index) => {
+    if (!isUniTableUserResizableColumn(col)) return col
+    const stateKey = getProColumnStateKey(col, index)
+    const userW = widthMap[stateKey]
+    if (userW == null || !Number.isFinite(userW)) return col
+    const declaredMin =
+      parseUniTableColumnWidthValue(col.minWidth) ??
+      parseUniTableColumnWidthValue(col.width) ??
+      48
+    const clamped = Math.min(
+      UNI_TABLE_USER_COLUMN_WIDTH_MAX,
+      Math.max(declaredMin, Math.round(userW)),
+    )
+    return { ...col, width: clamped, minWidth: clamped }
+  })
 }
 
 /** 右固定组内顺序：其它 right → 下推进度 → 审核状态 → 执行状态 → 付款状态 → 余量吸收 → 操作 */

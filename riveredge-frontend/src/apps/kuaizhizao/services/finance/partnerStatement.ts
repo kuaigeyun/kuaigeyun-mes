@@ -180,11 +180,9 @@ export const partnerStatementService = {
         partner_name: string;
         partner_code: string;
         pending_line_count?: number;
-        opening_balance?: number;
-        debit_total?: number;
-        credit_total?: number;
-        closing_balance?: number;
+        reconciled_line_count?: number;
         pending_statement_amount?: number;
+        reconciled_statement_amount?: number;
         existing_period_statement_code?: string | null;
       }>;
     }>(

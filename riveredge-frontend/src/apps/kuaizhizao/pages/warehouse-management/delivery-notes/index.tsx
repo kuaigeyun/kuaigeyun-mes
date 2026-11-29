@@ -16,10 +16,12 @@ import {
   ProFormItem,
   ProFormTextArea,
   ProFormSelect,
+  ProForm,
   ProFormText,
+  type ProFormInstance,
 } from '@ant-design/pro-components';
-import { App, Button, Tag, Space, Table, Form as AntForm, Select, InputNumber, Input, DatePicker, Dropdown, Row, Col, Typography } from 'antd';
-import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, SendOutlined, CheckOutlined, MoreOutlined, ShoppingOutlined, DownOutlined } from '@ant-design/icons';
+import { App, Button, Tag, Space, Spin, Table, Form as AntForm, Select, InputNumber, Input, DatePicker, Dropdown, Row, Col, Typography } from 'antd';
+import { ArrowLeftOutlined, PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, SendOutlined, CheckOutlined, MoreOutlined, ShoppingOutlined, DownOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { LinkedDocumentCode } from '../../../../../components/linked-document-code';
@@ -32,7 +34,20 @@ import {
   renderDocumentLineMaterialsPreview,
 } from '../../sales-management/shared/documentLineMaterialsPreview';
 import SyncFromDatasetModal from '../../../../../components/sync-from-dataset-modal';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+  WAREHOUSE_DETAIL_TABLE_STYLES,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  DELIVERY_NOTE_LIST_PATH,
+  deliveryNoteCreatePath,
+  deliveryNoteEditPath,
+} from './deliveryNotePaths';
 import {
   DeliveryNoticeDetailDrawer,
   type DeliveryNoticeDetailRecord,
@@ -44,7 +59,7 @@ import { deliveryNoticeApi, type DeliveryNoticePullLine } from '../../../service
 import { getDeliveryNoticeLifecycle } from '../../../utils/deliveryNoticeLifecycle';
 import { useTranslation } from 'react-i18next';
 import { useNumericPrecision } from '../../../../../hooks/useNumericPrecision';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { FutureDatePicker } from '../../../../../utils/futureDatePickerShortcuts';
 import { warehouseApi } from '../../../services/production';
 import {
@@ -170,6 +185,18 @@ const DeliveryNotesPage: React.FC = () => {
   const { t } = useTranslation();
   const { quantity: quantityDecimals, price: priceDecimals } = useNumericPrecision();
   const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/delivery-notes\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/delivery-notes/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const editingDeliveryNoticeId = isEditPage ? editRouteId : null;
+  const leaveDeliveryNoteFormPage = useLeaveFormTab(DELIVERY_NOTE_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const editLoadGenRef = useRef(0);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const pullFromSalesDeliveryAction = resolveKuaizhizaoDocumentAction(t, 'delivery_note.pull_from_sales_delivery');
   const { message: messageApi } = App.useApp();
@@ -189,9 +216,6 @@ const DeliveryNotesPage: React.FC = () => {
     }
   }, [messageApi, navigate, noticeDetail?.id, t]);
 
-  const [createModalVisible, setCreateModalVisible] = useState(false);
-  const [editModalVisible, setEditModalVisible] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [syncModalVisible, setSyncModalVisible] = useState(false);
 
@@ -205,7 +229,7 @@ const DeliveryNotesPage: React.FC = () => {
   } = useCustomFields({
     tableName: DELIVERY_NOTICE_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: createModalVisible || editModalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -225,9 +249,7 @@ const DeliveryNotesPage: React.FC = () => {
     'kuaizhizao:quality-management-finished-goods-inspection',
   );
   const freightOrderPerms = useResourcePermissions('kuaizhizao:freight-order');
-  const createFormRef = useRef<any>(null);
-  const editFormRef = useRef<any>(null);
-  const [pendingEditFormValues, setPendingEditFormValues] = useState<Record<string, any> | null>(null);
+  const formRef = useRef<ProFormInstance | undefined>(undefined);
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
   const [customerList, setCustomerList] = useState<any[]>([]);
   const defaultDeliveryItem = { material_id: undefined, material_code: '', material_name: '', material_unit: '', notice_quantity: 1, unit_price: 0 };
@@ -239,15 +261,9 @@ const DeliveryNotesPage: React.FC = () => {
     void loadCustomerFormReferenceList(KUAIZHIZAO_DOC_HOST.salesDelivery).then(setCustomerList);
   }, []);
 
-  const getActiveFormRef = useCallback(
-    () => (editModalVisible ? editFormRef : createFormRef),
-    [editModalVisible],
-  );
-
   const appendDeliveryNoteItemsFromMaterials = useCallback(
     (selected: Material[]) => {
-      const activeFormRef = getActiveFormRef();
-      const current = activeFormRef.current?.getFieldValue('items') ?? [];
+      const current = formRef.current?.getFieldValue('items') ?? [];
       const newRows = selected.map((m) => ({
         material_id: m.id,
         material_code: m.mainCode ?? m.code ?? '',
@@ -256,10 +272,10 @@ const DeliveryNotesPage: React.FC = () => {
         notice_quantity: 1,
         unit_price: 0,
       }));
-      activeFormRef.current?.setFieldsValue({ items: [...current, ...newRows] });
+      formRef.current?.setFieldsValue({ items: [...current, ...newRows] });
       messageApi.success(t('app.kuaizhizao.common.materialBatchAdded', { count: selected.length }));
     },
-    [getActiveFormRef, messageApi, t],
+    [messageApi, t],
   );
 
   const columns: ProColumns<DeliveryNotice>[] = useMemo(() => alignProColumns<DeliveryNotice>([
@@ -488,44 +504,51 @@ const DeliveryNotesPage: React.FC = () => {
     }
   };
 
-  const handleEdit = async (record: DeliveryNotice) => {
-    try {
-      const detail = await deliveryNoticeApi.get(record.id!.toString()) as DeliveryNoticeDetail;
-      const items = (detail.items || []).map((it: any) => ({
-        material_id: it.material_id,
-        material_code: it.material_code || '',
-        material_name: it.material_name || '',
-        material_unit: it.material_unit || '',
-        ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
-        notice_quantity: Number(it.notice_quantity) || 0,
-        unit_price: Number(it.unit_price) || 0,
-      }));
-      const fieldFormValues = record.id != null
-        ? await loadDeliveryNoticeFormFieldValues(record.id)
-        : {};
-      setPendingEditFormValues({
-        sales_delivery_id: detail.sales_delivery_id,
-        sales_delivery_code: detail.sales_delivery_code,
-        sales_order_id: detail.sales_order_id,
-        sales_order_code: detail.sales_order_code,
-        customer_id: detail.customer_id,
-        customer_name: detail.customer_name,
-        customer_contact: detail.customer_contact,
-        customer_phone: detail.customer_phone,
-        planned_delivery_date: detail.planned_delivery_date ? dayjs(detail.planned_delivery_date) : undefined,
-        carrier: detail.carrier,
-        tracking_number: detail.tracking_number,
-        shipping_address: detail.shipping_address,
-        notes: detail.notes,
-        attachments: mapAttachmentsToUploadList(detail.attachments),
-        items: items.length > 0 ? items : [defaultDeliveryItem],
-        ...fieldFormValues,
-      });
-      setEditingId(record.id!);
-      setEditModalVisible(true);
-    } catch {
-      messageApi.error(t('app.kuaizhizao.deliveryNote.msg.loadEditFailed'));
-    }
+  const loadEditingDeliveryNoticeForm = useCallback(
+    async (noticeId: number) => {
+      try {
+        const detail = (await deliveryNoticeApi.get(String(noticeId))) as DeliveryNoticeDetail;
+        const items = (detail.items || []).map((it: any) => ({
+          material_id: it.material_id,
+          material_code: it.material_code || '',
+          material_name: it.material_name || '',
+          material_unit: it.material_unit || '',
+          ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
+          notice_quantity: Number(it.notice_quantity) || 0,
+          unit_price: Number(it.unit_price) || 0,
+          delivery_item_id: it.delivery_item_id,
+        }));
+        const fieldFormValues = await loadDeliveryNoticeFormFieldValues(noticeId);
+        formRef.current?.setFieldsValue({
+          sales_delivery_id: detail.sales_delivery_id,
+          sales_delivery_code: detail.sales_delivery_code,
+          sales_order_id: detail.sales_order_id,
+          sales_order_code: detail.sales_order_code,
+          customer_id: detail.customer_id,
+          customer_name: detail.customer_name,
+          customer_contact: detail.customer_contact,
+          customer_phone: detail.customer_phone,
+          planned_delivery_date: detail.planned_delivery_date ? dayjs(detail.planned_delivery_date) : undefined,
+          carrier: detail.carrier,
+          tracking_number: detail.tracking_number,
+          shipping_address: detail.shipping_address,
+          notes: detail.notes,
+          attachments: mapAttachmentsToUploadList(detail.attachments),
+          items: items.length > 0 ? items : [defaultDeliveryItem],
+          ...fieldFormValues,
+        });
+      } catch {
+        messageApi.error(t('app.kuaizhizao.deliveryNote.msg.loadEditFailed'));
+        leaveDeliveryNoteFormPage();
+      }
+    },
+    [leaveDeliveryNoteFormPage, loadDeliveryNoticeFormFieldValues, messageApi, t],
+  );
+
+  const handleEdit = (record: DeliveryNotice) => {
+    const id = Number(record.id);
+    if (!(id > 0)) return;
+    navigate(deliveryNoteEditPath(id));
   };
 
   const executeSend = async (record: DeliveryNotice) => {
@@ -752,14 +775,32 @@ const DeliveryNotesPage: React.FC = () => {
 
   /** 参考销售订单：先打开弹窗，再执行其他逻辑 */
   const handleCreate = () => {
-    resetDeliveryNoticeFormFieldValues();
-    setCreateModalVisible(true);
-    setEditingId(null);
-    setTimeout(() => {
-      createFormRef.current?.resetFields();
-      createFormRef.current?.setFieldsValue({ items: [defaultDeliveryItem] });
-    }, 0);
+    navigate(deliveryNoteCreatePath());
   };
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    if (!isCreatePage) return;
+    const initKey = 'create';
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    resetDeliveryNoticeFormFieldValues();
+    formRef.current?.resetFields();
+    formRef.current?.setFieldsValue({ items: [defaultDeliveryItem] });
+  }, [isCreatePage, isFormPage, resetDeliveryNoticeFormFieldValues]);
+
+  useEffect(() => {
+    if (!isEditPage || !editRouteId) return;
+    const gen = ++editLoadGenRef.current;
+    void (async () => {
+      await loadEditingDeliveryNoticeForm(editRouteId);
+      if (gen !== editLoadGenRef.current) return;
+    })();
+  }, [editRouteId, isEditPage, loadEditingDeliveryNoticeForm]);
+
   useNewShortcut(handleCreate);
   const createButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t('app.kuaizhizao.deliveryNote.create')),
@@ -903,10 +944,9 @@ const DeliveryNotesPage: React.FC = () => {
       }
       messageApi.success(t('common.createSuccess'));
       resetDeliveryNoticeFormFieldValues();
-      setCreateModalVisible(false);
       invalidateMenuBadgeCounts();
-
       actionRef.current?.reload();
+      leaveDeliveryNoteFormPage();
     } catch (error: any) {
       messageApi.error(error.message || t('common.createFailed'));
       throw error;
@@ -914,7 +954,7 @@ const DeliveryNotesPage: React.FC = () => {
   };
 
   const handleEditSubmit = async (values: any) => {
-    if (!editingId) return;
+    if (!editingDeliveryNoticeId) return;
     const { standardValues, customData } = extractDeliveryNoticeFormValues(values);
     const validItems = (standardValues.items ?? []).filter((it: any) => it.material_id && (Number(it.notice_quantity) || 0) > 0);
     if (!validItems.length) {
@@ -923,7 +963,7 @@ const DeliveryNotesPage: React.FC = () => {
     }
     const cust = customerList.find((c: any) => (c.id ?? c.customer_id) === standardValues.customer_id);
     try {
-      await deliveryNoticeApi.update(editingId.toString(), {
+      await deliveryNoticeApi.update(editingDeliveryNoticeId.toString(), {
         customer_id: standardValues.customer_id,
         customer_name: cust?.name || cust?.customer_name || standardValues.customer_name,
         customer_contact: standardValues.customer_contact,
@@ -955,13 +995,12 @@ const DeliveryNotesPage: React.FC = () => {
             : {}),
         })),
       });
-      await saveDeliveryNoticeCustomFieldValues(editingId, customData);
+      await saveDeliveryNoticeCustomFieldValues(editingDeliveryNoticeId, customData);
       messageApi.success(t('common.updateSuccess'));
       resetDeliveryNoticeFormFieldValues();
-      setEditModalVisible(false);
       invalidateMenuBadgeCounts();
-
       actionRef.current?.reload();
+      leaveDeliveryNoteFormPage();
     } catch (error: any) {
       messageApi.error(error.message || t('common.updateFailed'));
       throw error;
@@ -1267,8 +1306,6 @@ const DeliveryNotesPage: React.FC = () => {
                       size="small"
                       dataSource={fields.map((f, i) => ({ ...f, key: f.key ?? i }))}
                       rowKey="key"
-        viewTypes={['table', 'help']}
-          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.deliveryNote)}
                       pagination={false}
                       columns={cols}
                       scroll={fields.length > 0 ? { x: totalWidth } : undefined}
@@ -1306,6 +1343,81 @@ const DeliveryNotesPage: React.FC = () => {
       <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('app.kuaizhizao.warehouseOutbound.field.optional')} fieldProps={{ rows: 2 }} />
     </>
   );
+
+  const deliveryNoteFormPageHeader = (
+    <>
+      <Space align="center">
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveDeliveryNoteFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaizhizao.menu.warehouse-management.delivery-notes.new')
+            : t('app.kuaizhizao.menu.warehouse-management.delivery-notes.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveDeliveryNoteFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+        primaryCreateLabel={t('app.kuaizhizao.deliveryNote.create')}
+        primarySaveLabel={t('components.layoutTemplates.formModal.submitUpdate')}
+      />
+    </>
+  );
+
+  useSubmitShortcut(() => void formRef.current?.submit?.(), isFormPage);
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout header={deliveryNoteFormPageHeader}>
+          <Spin spinning={formSubmitting}>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={formRef}
+                layout="vertical"
+                grid={false}
+                submitter={false}
+                onFinish={async (values) => {
+                  setFormSubmitting(true);
+                  try {
+                    if (isCreatePage) await handleCreateSubmit(values);
+                    else await handleEditSubmit(values);
+                  } finally {
+                    setFormSubmitting(false);
+                  }
+                }}
+                onFinishFailed={({ errorFields }) => {
+                  const first = errorFields?.[0];
+                  const errText = first?.errors?.filter(Boolean)[0];
+                  messageApi.error(
+                    errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                  );
+                }}
+                scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+              >
+                {renderForm(formRef, isCreatePage ? handleCreateSubmit : handleEditSubmit)}
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+        <UniMaterialBatchPicker
+          open={materialPickerOpen}
+          onCancel={() => setMaterialPickerOpen(false)}
+          onConfirm={appendDeliveryNoteItemsFromMaterials}
+        />
+        {PrintModal}
+      </>
+    );
+  }
 
   return (
     <>
@@ -1532,53 +1644,7 @@ const DeliveryNotesPage: React.FC = () => {
         }
       />
 
-      <FormModalTemplate
-        title={t('app.kuaizhizao.deliveryNote.create')}
-        open={createModalVisible}
-        onClose={() => {
-          resetDeliveryNoticeFormFieldValues();
-          setCreateModalVisible(false);
-        }}
-        formRef={createFormRef}
-        onFinish={handleCreateSubmit}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        grid={false}
-        initialValues={{ items: [defaultDeliveryItem] }}
-      >
-        {renderForm(createFormRef, handleCreateSubmit)}
-      </FormModalTemplate>
 
-      <FormModalTemplate
-        title={t('app.kuaizhizao.deliveryNote.edit')}
-        open={editModalVisible}
-        isEdit
-        onClose={() => {
-          resetDeliveryNoticeFormFieldValues();
-          setEditModalVisible(false);
-        }}
-        afterOpenChange={(open) => {
-          if (open && pendingEditFormValues) {
-            editFormRef.current?.setFieldsValue(pendingEditFormValues);
-            return;
-          }
-          if (!open) {
-            setPendingEditFormValues(null);
-            editFormRef.current?.resetFields?.();
-          }
-        }}
-        formRef={editFormRef}
-        onFinish={handleEditSubmit}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        grid={false}
-      >
-        {renderForm(editFormRef, handleEditSubmit)}
-      </FormModalTemplate>
-
-      <UniMaterialBatchPicker
-        open={materialPickerOpen}
-        onCancel={() => setMaterialPickerOpen(false)}
-        onConfirm={appendDeliveryNoteItemsFromMaterials}
-      />
 
       <SyncFromDatasetModal
         open={syncModalVisible}

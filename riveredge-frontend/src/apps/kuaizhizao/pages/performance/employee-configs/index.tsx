@@ -4,17 +4,33 @@
 
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormInstance } from '@ant-design/pro-components';
-import { App, Popconfirm, Button, theme as AntdTheme } from 'antd';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  ActionType,
+  ProColumns,
+  ProDescriptionsItemProps,
+  ProForm,
+  ProFormInstance,
+} from '@ant-design/pro-components';
+import { App, Button, Space, Spin, Typography, theme as AntdTheme } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { ProFormSelect, ProFormDigit, ProFormSwitch, ProFormDatePicker, ProFormField } from '@ant-design/pro-components';
 import { UniTable } from '../../../../../components/uni-table';
 import { rowActionKind } from '../../../../../components/uni-action';
 import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
   ListPageTemplate,
-  FormModalTemplate,
-  MODAL_CONFIG,
 } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  EMPLOYEE_CONFIG_LIST_PATH,
+  employeeConfigCreatePath,
+  employeeConfigEditPath,
+} from './employeeConfigPaths';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { buildDetailDrawerEditExtra } from '../../equipment-management/shared/equipmentMasterDataDetail';
 import { PerformanceConfigDetailDrawer } from '../shared/performanceConfigDetailDrawer';
@@ -50,14 +66,25 @@ const CONFIG_RESOURCE = 'kuaizhizao:performance-employee-configs';
 
 const EmployeeConfigsPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/employee-configs\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/employee-configs/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveEmployeeConfigFormPage = useLeaveFormTab(EMPLOYEE_CONFIG_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const formRef = useRef<ProFormInstance>();
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [editingForForm, setEditingForForm] = useState<EmployeePerformanceConfig | null>(null);
   const { token } = AntdTheme.useToken();
   const detailDrawerZIndex = token.zIndexPopupBase;
   const { message: messageApi } = App.useApp();
   const configPerms = useResourcePermissions(CONFIG_RESOURCE);
   const actionRef = useRef<ActionType>(null);
-  const formRef = useRef<ProFormInstance>();
-  const [modalVisible, setModalVisible] = useState(false);
-  const [editId, setEditId] = useState<number | null>(null);
   const [employees, setEmployees] = useState<{ id: number; full_name: string }[]>([]);
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [detail, setDetail] = useState<EmployeePerformanceConfig | null>(null);
@@ -75,26 +102,55 @@ const EmployeeConfigsPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!modalVisible) return;
-    formRef.current?.resetFields();
-    if (!editId) {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      setEditingForForm(null);
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = 'create';
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setEditingForForm(null);
+      formRef.current?.resetFields();
       formRef.current?.setFieldsValue({ calc_mode: 'time', is_active: true });
       return;
     }
-    employeePerformanceApi.getConfig(editId).then((c) => {
-      formRef.current?.setFieldsValue({
-        employee_id: c.employee_id,
-        calc_mode: c.calc_mode || 'time',
-        piece_rate_mode: c.piece_rate_mode || 'operation',
-        hourly_rate: c.hourly_rate,
-        default_piece_rate: c.default_piece_rate,
-        base_salary: c.base_salary,
-        effective_from: c.effective_from ? dayjs(c.effective_from) : undefined,
-        effective_to: c.effective_to ? dayjs(c.effective_to) : undefined,
-        is_active: c.is_active !== false,
-      });
-    }).catch((e: any) => messageApi.error(e?.message || t('common.loadFailed')));
-  }, [modalVisible, editId, messageApi, t]);
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void employeePerformanceApi
+      .getConfig(editRouteId)
+      .then((c) => {
+        setEditingForForm(c);
+        formRef.current?.setFieldsValue({
+          employee_id: c.employee_id,
+          calc_mode: c.calc_mode || 'time',
+          piece_rate_mode: c.piece_rate_mode || 'operation',
+          hourly_rate: c.hourly_rate,
+          default_piece_rate: c.default_piece_rate,
+          base_salary: c.base_salary,
+          effective_from: c.effective_from ? dayjs(c.effective_from) : undefined,
+          effective_to: c.effective_to ? dayjs(c.effective_to) : undefined,
+          is_active: c.is_active !== false,
+        });
+      })
+      .catch((e: unknown) => {
+        messageApi.error(getApiErrorMessage(e, t('common.loadFailed')));
+        leaveEmployeeConfigFormPage();
+      })
+      .finally(() => setFormPageLoading(false));
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveEmployeeConfigFormPage,
+    messageApi,
+    t,
+  ]);
 
   const detailColumns: ProDescriptionsItemProps<EmployeePerformanceConfig>[] = useMemo(
     () => [
@@ -133,14 +189,157 @@ const EmployeeConfigsPage: React.FC = () => {
     [t],
   );
 
-  const handleCreate = () => {
-    setEditId(null);
-    setModalVisible(true);
-  };
+  const handleCreate = () => navigate(employeeConfigCreatePath());
   const handleEdit = (record: EmployeePerformanceConfig) => {
-    setEditId(record.id);
-    setModalVisible(true);
+    if (record?.id == null) return;
+    navigate(employeeConfigEditPath(record.id));
   };
+
+  const handleFormFinish = async (values: Record<string, unknown>) => {
+    let calcMode = (values.calc_mode as string) || 'time';
+    if (
+      calcMode === 'time' &&
+      values.default_piece_rate != null &&
+      Number(values.default_piece_rate) > 0
+    ) {
+      calcMode = 'mixed';
+    }
+    const effectiveFrom = values.effective_from as { format?: (f: string) => string } | string;
+    const effectiveTo = values.effective_to as { format?: (f: string) => string } | string;
+    const payload = {
+      employee_id: values.employee_id,
+      employee_name: employees.find((e) => e.id === values.employee_id)?.full_name,
+      calc_mode: calcMode,
+      piece_rate_mode:
+        (values.piece_rate_mode as string) || (calcMode === 'time' ? undefined : 'default'),
+      hourly_rate: values.hourly_rate,
+      default_piece_rate: values.default_piece_rate,
+      base_salary: values.base_salary,
+      effective_from:
+        typeof effectiveFrom === 'object' && effectiveFrom?.format
+          ? effectiveFrom.format('YYYY-MM-DD')
+          : effectiveFrom,
+      effective_to:
+        typeof effectiveTo === 'object' && effectiveTo?.format
+          ? effectiveTo.format('YYYY-MM-DD')
+          : effectiveTo,
+      is_active: values.is_active !== false,
+    };
+    try {
+      setFormSubmitting(true);
+      if (isEditPage && editingForForm?.id != null) {
+        await employeePerformanceApi.updateConfig(editingForForm.id, payload);
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await employeePerformanceApi.createConfig(payload);
+        messageApi.success(t('common.createSuccess'));
+      }
+      leaveEmployeeConfigFormPage();
+      actionRef.current?.reload();
+    } catch (e: unknown) {
+      messageApi.error(getApiErrorMessage(e, t('common.saveFailed')));
+    } finally {
+      setFormSubmitting(false);
+    }
+  };
+
+  useSubmitShortcut(() => void formRef.current?.submit?.(), isFormPage);
+
+  const employeeConfigFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveEmployeeConfigFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaioa.menu.employee-configs.new')
+            : t('app.kuaioa.menu.employee-configs.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveEmployeeConfigFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const employeeConfigFormFields = (
+    <>
+      <ProFormSelect
+        name="employee_id"
+        label={t('app.kuaizhizao.performance.common.columns.employee')}
+        rules={[{ required: true }]}
+        options={employees.map((e) => ({ label: e.full_name, value: e.id }))}
+        formItemProps={modalFieldLayoutFromColSpan(12)}
+        disabled={isEditPage}
+      />
+      <ProFormField
+        name="calc_mode"
+        label={t('app.kuaizhizao.performance.common.columns.calcMode')}
+        formItemProps={modalFieldLayoutFromColSpan(12)}
+        renderFormItem={(_, { value, onChange }) => (
+          <ThemedSegmented
+            block
+            className="form-field-segmented"
+            value={value ?? 'time'}
+            onChange={(v) => onChange?.(v)}
+            options={calcModeOptions}
+          />
+        )}
+      />
+      <ProFormSelect
+        name="piece_rate_mode"
+        label={t('app.kuaizhizao.performance.employeeConfigs.form.pieceRateMode')}
+        options={pieceRateModeOptions}
+        formItemProps={modalFieldLayoutFromColSpan(12)}
+      />
+      <ProFormDigit
+        name="hourly_rate"
+        label={t('app.kuaizhizao.performance.employeeConfigs.form.hourlyRate')}
+        min={0}
+        fieldProps={{ precision: 2 }}
+        formItemProps={modalFieldLayoutFromColSpan(12)}
+      />
+      <ProFormDigit
+        name="default_piece_rate"
+        label={t('app.kuaizhizao.performance.employeeConfigs.form.defaultPieceRate')}
+        min={0}
+        fieldProps={{ precision: 4 }}
+        formItemProps={modalFieldLayoutFromColSpan(12)}
+      />
+      <ProFormDigit
+        name="base_salary"
+        label={t('app.kuaizhizao.performance.employeeConfigs.form.baseSalary')}
+        min={0}
+        fieldProps={{ precision: 2 }}
+        formItemProps={modalFieldLayoutFromColSpan(12)}
+      />
+      <ProFormDatePicker
+        name="effective_from"
+        label={t('app.kuaizhizao.performance.employeeConfigs.form.effectiveFrom')}
+        {...modalDateFieldProps()}
+      />
+      <ProFormDatePicker
+        name="effective_to"
+        label={t('app.kuaizhizao.performance.employeeConfigs.form.effectiveTo')}
+        {...modalDateFieldProps()}
+      />
+      <ProFormSwitch
+        name="is_active"
+        label={t('common.enabled')}
+        formItemProps={modalFieldLayoutFromColSpan(12)}
+      />
+    </>
+  );
   const handleDelete = async (record: EmployeePerformanceConfig) => {
     try {
       await employeePerformanceApi.deleteConfig(record.id);
@@ -175,12 +374,6 @@ const EmployeeConfigsPage: React.FC = () => {
     setDrawerVisible(false);
     setDetail(null);
     setDetailError(null);
-  };
-
-  const handleModalSuccess = () => {
-    setModalVisible(false);
-    setEditId(null);
-    actionRef.current?.reload();
   };
 
   const columns: ProColumns<EmployeePerformanceConfig>[] = useMemo(
@@ -278,8 +471,36 @@ const EmployeeConfigsPage: React.FC = () => {
         },
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, calcModeOptions, configPerms],
+    [calcModeOptions, configPerms, t],
   );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={employeeConfigFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className={`form-modal-content-inner ${PERFORMANCE_FORM_MODAL_CLASS}`}>
+            <ProForm
+              formRef={formRef}
+              layout="vertical"
+              grid={false}
+              submitter={false}
+              onFinish={handleFormFinish}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {employeeConfigFormFields}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
@@ -333,82 +554,6 @@ const EmployeeConfigsPage: React.FC = () => {
         />
       </ListPageTemplate>
 
-      <FormModalTemplate
-        title={editId ? t('app.kuaizhizao.performance.employeeConfigs.modal.editTitle') : t('app.kuaizhizao.performance.employeeConfigs.modal.createTitle')}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setEditId(null);
-        }}
-        formRef={formRef as React.RefObject<ProFormInstance>}
-        onFinish={async (values) => {
-          let calcMode = values.calc_mode || 'time';
-          // 填了默认计件单价却仍为「计时」时，自动改为混合，避免计件金额算成 0
-          if (
-            calcMode === 'time' &&
-            values.default_piece_rate != null &&
-            Number(values.default_piece_rate) > 0
-          ) {
-            calcMode = 'mixed';
-          }
-          const payload = {
-            employee_id: values.employee_id,
-            employee_name: employees.find((e) => e.id === values.employee_id)?.full_name,
-            calc_mode: calcMode,
-            piece_rate_mode: values.piece_rate_mode || (calcMode === 'time' ? undefined : 'default'),
-            hourly_rate: values.hourly_rate,
-            default_piece_rate: values.default_piece_rate,
-            base_salary: values.base_salary,
-            effective_from: values.effective_from?.format?.('YYYY-MM-DD') ?? values.effective_from,
-            effective_to: values.effective_to?.format?.('YYYY-MM-DD') ?? values.effective_to,
-            is_active: values.is_active !== false,
-          };
-          if (editId) {
-            await employeePerformanceApi.updateConfig(editId, payload);
-            messageApi.success(t('common.updateSuccess'));
-          } else {
-            await employeePerformanceApi.createConfig(payload);
-            messageApi.success(t('common.createSuccess'));
-          }
-          handleModalSuccess();
-        }}
-        isEdit={!!editId}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-        className={PERFORMANCE_FORM_MODAL_CLASS}
-        layout="vertical"
-        grid={false}
-      >
-        <ProFormSelect
-          name="employee_id"
-          label={t('app.kuaizhizao.performance.common.columns.employee')}
-          rules={[{ required: true }]}
-          options={employees.map((e) => ({ label: e.full_name, value: e.id }))}
-          formItemProps={modalFieldLayoutFromColSpan(12)}
-          disabled={!!editId}
-        />
-        <ProFormField
-          name="calc_mode"
-          label={t('app.kuaizhizao.performance.common.columns.calcMode')}
-          formItemProps={modalFieldLayoutFromColSpan(12)}
-          renderFormItem={(_, { value, onChange }) => (
-            <ThemedSegmented
-              block
-              className="form-field-segmented"
-              value={value ?? 'time'}
-              onChange={(v) => onChange?.(v)}
-              options={calcModeOptions}
-            />
-          )}
-        />
-        <ProFormSelect name="piece_rate_mode" label={t('app.kuaizhizao.performance.employeeConfigs.form.pieceRateMode')} options={pieceRateModeOptions} formItemProps={modalFieldLayoutFromColSpan(12)} />
-        <ProFormDigit name="hourly_rate" label={t('app.kuaizhizao.performance.employeeConfigs.form.hourlyRate')} min={0} fieldProps={{ precision: 2 }} formItemProps={modalFieldLayoutFromColSpan(12)} />
-        <ProFormDigit name="default_piece_rate" label={t('app.kuaizhizao.performance.employeeConfigs.form.defaultPieceRate')} min={0} fieldProps={{ precision: 4 }} formItemProps={modalFieldLayoutFromColSpan(12)} />
-        <ProFormDigit name="base_salary" label={t('app.kuaizhizao.performance.employeeConfigs.form.baseSalary')} min={0} fieldProps={{ precision: 2 }} formItemProps={modalFieldLayoutFromColSpan(12)} />
-        <ProFormDatePicker name="effective_from" label={t('app.kuaizhizao.performance.employeeConfigs.form.effectiveFrom')} {...modalDateFieldProps()} />
-        <ProFormDatePicker name="effective_to" label={t('app.kuaizhizao.performance.employeeConfigs.form.effectiveTo')} {...modalDateFieldProps()} />
-        <ProFormSwitch name="is_active" label={t('common.enabled')} formItemProps={modalFieldLayoutFromColSpan(12)} />
-      </FormModalTemplate>
-
       <PerformanceConfigDetailDrawer
         title={t('app.kuaizhizao.performance.employeeConfigs.detailTitle')}
         open={drawerVisible}
@@ -424,8 +569,7 @@ const EmployeeConfigsPage: React.FC = () => {
         detailColumns={detailColumns}
         extra={buildDetailDrawerEditExtra(t, Boolean(detail && configPerms.canUpdate), () => {
           if (!detail) return;
-          setEditId(detail.id);
-          setModalVisible(true);
+          handleEdit(detail);
         })}
       />
     </>

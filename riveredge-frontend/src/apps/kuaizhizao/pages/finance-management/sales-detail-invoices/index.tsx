@@ -1182,6 +1182,15 @@ const SalesInvoicesPage: React.FC = () => {
     t,
   ]);
 
+  const salesInvoiceToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...salesInvoiceToolbarAuditMenus.submitItems,
+      { key: 'sales-detail-invoice-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...salesInvoiceToolbarAuditMenus.auditItems,
+    ],
+    [salesInvoiceToolbarAuditMenus.auditItems, salesInvoiceToolbarAuditMenus.submitItems],
+  );
+
   const openEditModal = (record: SalesInvoice) => {
     setEditingRecord(record);
     setEditVisible(true);
@@ -2044,6 +2053,15 @@ const SalesInvoicesPage: React.FC = () => {
         ]}
         deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
         deleteConfirmDescription={(count) => t(`${P}.batchDeleteConfirm`, { count })}
+        toolBarActionsAfterBatch={[
+          <UniBatchMenuButton
+            key="sales-detail-invoice-batch-actions"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={salesInvoiceToolbarBatchMenuItems}
+            buttonText={t('components.uniBatch.batchActions')}
+            appendAuditDetail={false}
+          />,
+        ]}
         toolBarRender={() => [
           <UniPullCreateToolbar
             compactKey="create-sales-detail-invoice-with-pull"

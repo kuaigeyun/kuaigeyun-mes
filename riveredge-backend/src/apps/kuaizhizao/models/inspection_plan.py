@@ -116,6 +116,10 @@ class InspectionPlanStep(BaseModel):
     value_spec = fields.JSONField(null=True, description="类型规格 JSON")
     sampling_type = fields.CharField(max_length=20, default="full", description="抽样方式（full/sampling）")
     quality_standard_id = fields.IntField(null=True, description="引用的质检标准ID（可选）")
+    quality_inspection_item_id = fields.IntField(
+        null=True,
+        description="引用的质检项主数据ID（可选，保存时仍展开为步骤字段快照）",
+    )
     remarks = fields.TextField(null=True, description="备注")
 
     def __str__(self):

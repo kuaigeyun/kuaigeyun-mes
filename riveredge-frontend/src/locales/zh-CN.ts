@@ -2288,6 +2288,10 @@ export default {
   'components.uniTable.viewStats': '统计',
   'components.uniTable.viewTouch': '触屏',
   'components.uniTable.viewHelp': '帮助',
+  'components.uniTable.columnSetting': '列设置',
+  'components.uniTable.columnWidthResizeHint':
+    '规则：标了定宽的业务列表头右缘有拖线可调宽。不能拖：勾选、操作、执行状态、进度条，以及主列余量自动伸缩列。列设置重置会一并清空列宽。',
+  'components.uniTable.columnWidthResizeHintAria': '列宽拖动规则说明',
   'components.uniImport.templateSuffix': '导入模板',
   'components.uniImport.downloadTemplate': '下载模板',
   'components.uniImport.downloadTemplateConfirmTitle': '下载导入模板',
@@ -2641,9 +2645,594 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.stepSourceEmptyContinue':
     '源端未返回分组行（拉取 0 条），本步完成；后续物料同步会按物料行补齐本地分组',
+  'pages.dashboard.updateLog.entries.module-center-empty-no-data-r01.title': '模块中心工作台空态统一',
+  'pages.dashboard.updateLog.entries.module-center-empty-no-data-r01.description':
+    '待办、队列、动态列表空态文案统一为「暂无数据」，不再使用各中心自定义提示。',
+  'pages.dashboard.updateLog.entries.module-center-queue-list-r01.title': '模块中心工作台队列改列表',
+  'pages.dashboard.updateLog.entries.module-center-queue-list-r01.description':
+    '各中心瀑布流事项卡中原紧凑表格统一为 ModuleQueueList 列表行，与待办、动态卡片视觉一致，同高拉伸更稳定。',
+  'pages.dashboard.updateLog.entries.module-center-masonry-fixed-slot-r01.title': '工作台成对事项卡等高槽位',
+  'pages.dashboard.updateLog.entries.module-center-masonry-fixed-slot-r01.description':
+    '事项卡正文统一 220px 起算槽位，同行左右拉伸同高；表格空态随槽位撑满，避免一侧待办高、一侧表格矮。',
+  'pages.dashboard.updateLog.entries.module-center-table-body-padding-r01.title': '模块中心表格事项卡贴边',
+  'pages.dashboard.updateLog.entries.module-center-table-body-padding-r01.description':
+    '覆盖全站 ProCard 正文左右 16px 强制内边距，工作台纯表格事项卡表头与卡片左右边框对齐。',
+  'pages.dashboard.updateLog.entries.module-center-masonry-pair-stretch-r01.title': '模块中心工作台成对卡片等高',
+  'pages.dashboard.updateLog.entries.module-center-masonry-pair-stretch-r01.description':
+    '瀑布流按左右成对拉伸等高；纯表格事项卡去掉正文内边距，表头与卡片边框对齐。',
+  'pages.dashboard.updateLog.entries.module-center-masonry-minheight-r01.title': '各模块中心工作台事项卡高度对齐',
+  'pages.dashboard.updateLog.entries.module-center-masonry-minheight-r01.description':
+    '销售、采购、仓储等中心瀑布流事项卡统一设置正文最小高度，空数据或短列表时左右列卡片视觉厚度更接近。',
+  'pages.dashboard.updateLog.entries.master-data-warehouse-list-unstack-r01.title': '仓库数据列表取消审计叠列',
+  'pages.dashboard.updateLog.entries.master-data-warehouse-list-unstack-r01.description':
+    '仓库管理、库区管理、库位管理列表的更新人、更新时间改为分列展示；启用状态列仍右固定。',
+  'pages.dashboard.updateLog.entries.master-data-material-status-fixed-right-r01.title': '物料数据列表启用状态右固定',
+  'pages.dashboard.updateLog.entries.master-data-material-status-fixed-right-r01.description':
+    '属性定义、单位、物料管理、批号/序列号规则与台账等列表的启用/状态列右固定，横滚时与操作列同屏可见。',
+  'pages.dashboard.updateLog.entries.master-data-material-subpages-list-unstack-r01.title': '物料数据子页列表取消审计叠列',
+  'pages.dashboard.updateLog.entries.master-data-material-subpages-list-unstack-r01.description':
+    '属性定义、单位、原料行情、批号/序列号规则与台账等列表的更新人、更新时间改为分列展示；物料管理主列表仍保留编码/规格等叠列。',
+  'pages.dashboard.updateLog.entries.master-data-process-menu-drawing-before-bom-r01.title': '工艺数据菜单图纸管理前移',
+  'pages.dashboard.updateLog.entries.master-data-process-menu-drawing-before-bom-r01.description':
+    '主数据「工艺数据」侧栏顺序调整为产品工艺之后、物料清单（BOM）之前展示图纸管理。',
+  'pages.dashboard.updateLog.entries.master-data-material-menu-drop-ledger-dup-r01.title': '物料数据菜单去掉台账重复项',
+  'pages.dashboard.updateLog.entries.master-data-material-menu-drop-ledger-dup-r01.description':
+    '批号台账、序列号台账仅从库存管理「批号查询」「序列号查询」进入，物料数据下保留批号/序列号规则；页面路径与权限不变。',
+  'pages.dashboard.updateLog.entries.master-data-batch-serial-ledger-status-buttons-r01.title': '批号与序列号台账状态按钮化',
+  'pages.dashboard.updateLog.entries.master-data-batch-serial-ledger-status-buttons-r01.description':
+    '新建编辑弹窗中库存状态改为按钮单选，并排在备注字段之后，与整单字段尾序规范一致。',
+  'pages.dashboard.updateLog.entries.master-data-batch-serial-ledger-modal-grid-r01.title': '批号与序列号台账弹窗双列布局',
+  'pages.dashboard.updateLog.entries.master-data-batch-serial-ledger-modal-grid-r01.description':
+    '批号台账、序列号台账新建编辑弹窗开启 FormModal 栅格双列，日期与下拉满宽，备注通栏多行；工具栏与标题统一为新建/编辑序列号文案。',
+  'pages.dashboard.updateLog.entries.master-data-batch-serial-rule-audit-name-r01.title': '批号与序列号规则列表恢复更新人',
+  'pages.dashboard.updateLog.entries.master-data-batch-serial-rule-audit-name-r01.description':
+    '列表 API 映射补全创建人、更新人姓名字段，分列「更新人」与接口数据一致，不再恒为横线。',
+  'pages.dashboard.updateLog.entries.master-data-warehouse-list-column-order-r01.title': '仓库列表列序调整',
+  'pages.dashboard.updateLog.entries.master-data-warehouse-list-column-order-r01.description':
+    '仓库管理列表在编码之后按「名称、类型、库区数量、库位数量」排列，车间与工作中心等字段顺延。',
+  'pages.dashboard.updateLog.entries.storage-location-batch-create-warehouse-r01.title': '库位批量建位支持直挂仓库',
+  'pages.dashboard.updateLog.entries.storage-location-batch-create-warehouse-r01.description':
+    '批量建位必选所属仓库，库区可选；不选库区时生成的库位直接归属仓库，编号前缀默认带出仓库编码。',
+  'pages.dashboard.updateLog.entries.master-data-factory-status-fixed-right-r01.title': '工厂数据启用状态右固定',
+  'pages.dashboard.updateLog.entries.master-data-factory-status-fixed-right-r01.description':
+    '厂区、车间、产线、工作中心、工位、班组列表的「启用/状态」列右固定，横滚时与更新时间、操作列同屏可见。',
+  'pages.dashboard.updateLog.entries.unitable-updated-at-flat-width-r01.title': '列表更新时间列加宽',
+  'pages.dashboard.updateLog.entries.unitable-updated-at-flat-width-r01.description':
+    '纯墙钟「更新时间」单列不再套用 120px 人+时叠列宽，统一按 200px 完整展示站点日期时间；人+时间叠列仍为 120px。',
+  'pages.dashboard.updateLog.entries.master-data-factory-list-unstack-r01.title': '工厂数据列表取消堆叠列',
+  'pages.dashboard.updateLog.entries.master-data-factory-list-unstack-r01.description':
+    '厂区、车间、产线、工作中心、工位、工作小组列表：更新人与更新时间分列展示；车间所属厂区改编码名称单行，不再双行堆叠。',
+  'pages.dashboard.updateLog.entries.unitable-column-width-hint-tooltip-r01.title': '列设置列宽规则改为图标提示',
+  'pages.dashboard.updateLog.entries.unitable-column-width-hint-tooltip-r01.description':
+    '列表与表单明细表列设置中，列宽拖动规则改为信息图标悬停 Tooltip，不再占用「列展示」标题栏整段文案。',
+  'pages.dashboard.updateLog.entries.dashboard-usage-tips-narrow-r01.title': '工作台使用提示窄屏不裁切',
+  'pages.dashboard.updateLog.entries.dashboard-usage-tips-narrow-r01.description':
+    '右栏使用提示与版本卡取消固定高度比，提示文案可多行撑高；窄屏下发布时间换行与更新日志分行，避免压住版本信息。',
+  'pages.dashboard.updateLog.entries.sales-forecast-form-summary-spacing-r01.title': '销售预测合计与备注间距对齐规范',
+  'pages.dashboard.updateLog.entries.sales-forecast-form-summary-spacing-r01.description':
+    '销售预测表单总预测数量合计条与整单备注间距对齐 DocumentAmountSummary（下边距 24px），与其它销售单据一致。',
+  'pages.dashboard.updateLog.entries.sales-forecast-form-summary-dark-r01.title': '销售预测明细汇总暗黑模式背景修复',
+  'pages.dashboard.updateLog.entries.sales-forecast-form-summary-dark-r01.description':
+    '新建编辑销售预测页明细合计条改用主题色填充与描边，暗黑模式下不再出现浅色块。',
+  'pages.dashboard.updateLog.entries.customer-follow-up-side-stretch-r01.title': '客户跟进弹窗侧栏跟进记录高度收敛',
+  'pages.dashboard.updateLog.entries.customer-follow-up-side-stretch-r01.description':
+    '新建编辑客户跟进弹窗右侧「关联单据跟进记录」固定约 360px 高度，多条记录在框内滚动；附件区仍在其下方。',
+  'pages.dashboard.updateLog.entries.customer-follow-up-region-intent-row-r01.title': '客户跟进地区与意向产品同一行',
+  'pages.dashboard.updateLog.entries.customer-follow-up-region-intent-row-r01.description':
+    '新建编辑客户跟进弹窗中，客户地区与意向产品（原意向物料文案）并排双列展示，布局与其上方关联单据字段一致。',
+  'pages.dashboard.updateLog.entries.customer-follow-up-attachments-dragger-r01.title': '客户跟进附件拖拽上传并右置',
+  'pages.dashboard.updateLog.entries.customer-follow-up-attachments-dragger-r01.description':
+    '新建编辑客户跟进弹窗右侧提供拖拽上传区，附件列表仍在该区域展示；左侧表单区不再占用附件行。',
+  'pages.dashboard.updateLog.entries.unitable-form-detail-column-prefs-default-r01.title': '全部明细表默认列设置与拖宽',
+  'pages.dashboard.updateLog.entries.unitable-form-detail-column-prefs-default-r01.description':
+    'UniTableDetail 组件级默认开启列设置与定宽列拖宽，按路由 path 与 Form.List 字段名自动生成偏好 key 并同步账号；可选 columnPersistenceId 覆盖。',
+  'pages.dashboard.updateLog.entries.unitable-form-detail-column-setting-r01.title': '单据明细表支持列设置',
+  'pages.dashboard.updateLog.entries.unitable-form-detail-column-setting-r01.description':
+    '新建编辑弹窗内 UniTableDetail 在标题栏最右侧提供列设置，可调整列显隐与顺序并同步账号 columnsFormDetail；重置一并恢复列宽。销售订单订单明细已试点。',
+  'pages.dashboard.updateLog.entries.unitable-form-detail-column-width-r01.title': '单据明细表支持表头拖宽',
+  'pages.dashboard.updateLog.entries.unitable-form-detail-column-width-r01.description':
+    '新建编辑弹窗内 UniTableDetail 定宽列可拖宽，偏好写入账号 columnsWidthFormDetail；序号与操作列固定。销售订单订单明细已试点。',
+  'pages.dashboard.updateLog.entries.unitable-column-width-resize-rule-r01.title': '列表表头拖宽规则统一',
+  'pages.dashboard.updateLog.entries.unitable-column-width-resize-rule-r01.description':
+    '定宽列拖宽规则收敛：凡 uniTableKeepWidth 的业务列（含审核状态、叠字日期）均可拖；仅操作、执行状态、进度、余量列固定；列设置补充说明。',
+  'pages.dashboard.updateLog.entries.unitable-column-width-resize-mature-lib-r01.title': '列表表头拖宽改用成熟组件',
+  'pages.dashboard.updateLog.entries.unitable-column-width-resize-mature-lib-r01.description':
+    'UniTable 定宽列拖宽接入 use-antd-resizable-header，替换自研表头 cell；列宽仍写入云端个人偏好。',
+  'pages.dashboard.updateLog.entries.unitable-column-width-resize-eligible-r01.title': '定宽列拖宽资格修复',
+  'pages.dashboard.updateLog.entries.unitable-column-width-resize-eligible-r01.description':
+    '列表表头拖宽不再误判 antd 列配置 resizable:false，带 uniTableKeepWidth 的定宽业务列均可出现拖宽把手；需禁用请设 uniTableUserResizable:false。',
+  'pages.dashboard.updateLog.entries.unitable-column-width-resize-handle-viz-r01.title': '列表表头拖宽把手可见性',
+  'pages.dashboard.updateLog.entries.unitable-column-width-resize-handle-viz-r01.description':
+    '定宽列表头右缘显示蓝色拖宽条并可拖动；表头写入可拖宽标记，避免列 key 未对齐时把手不渲染。',
+  'pages.dashboard.updateLog.entries.unitable-column-width-resize-key-fix-r01.title': '列表表头拖宽把手修复',
+  'pages.dashboard.updateLog.entries.unitable-column-width-resize-key-fix-r01.description':
+    '修复表头未注入列标识导致拖宽把手不出现的问题；定宽列右缘可拖，列设置内增加操作说明。',
+  'pages.dashboard.updateLog.entries.unitable-column-width-drag-cloud-r01.title': '列表表头拖宽并同步个人偏好',
+  'pages.dashboard.updateLog.entries.unitable-column-width-drag-cloud-r01.description':
+    'UniTable 定宽业务列支持表头拖动调整列宽，列表与明细表视图分别写入云端 columnsWidth 偏好，换端登录自动恢复；列设置重置一并清空。',
   'pages.dashboard.updateLog.entries.kuaizhizao-finance-import-syntax-r02.title': '修复快制造 API 因语法错误未注册',
   'pages.dashboard.updateLog.entries.kuaizhizao-finance-import-syntax-r02.description':
     '采购发票拉单服务函数签名重复关键字分隔符，进程加载快制造路由失败，财务与工作台角标等接口全部 404。已修正；生产须更新后端并重启 API。',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-detail-material-col-r01.title': '采购询价明细物料列宽统一',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-detail-material-col-r01.description':
+    '询价明细物料选择与采购申请等单据一致：占满列宽，空行与已选行同宽，不再随占位符或标签长短忽宽忽窄。',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-detail-table-unify-r02.title': '采购询价明细表展示统一',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-detail-table-unify-r02.description':
+    '询价新建表单一挂载即带默认明细行；复制恢复与灌单空明细同样补一行；受邀供应商表头与询价明细一致始终可添加。',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-detail-default-row-r01.title': '采购询价新建默认一行明细',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-detail-default-row-r01.description':
+    '询价明细与采购申请等单据一致：新建默认一行空白物料行，至少保留一行，不再出现空表。',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-basic-form-layout-r01.title': '采购询价基本信息布局与暗色空状态',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-basic-form-layout-r01.description':
+    '基本信息三行五格（单证、采购联络、结算税票）；受邀供应商移入明细信息区置顶，空状态随主题色。',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-unitab-detail-table-r01.title': '采购询价明细改用统一物料表',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-unitab-detail-table-r01.description':
+    '询价新建编辑页的询价明细改为 UniTableDetail 与 document-detail-table 列组，含规格型号、主副数量、交期与行备注，与采购申请等单据一致。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-required-date-span-r01.title': '采购申请要求到货日期不再拉宽',
+  'pages.dashboard.updateLog.entries.purchase-requisition-required-date-span-r01.description':
+    '要求到货日期改按五列栅格固定 span 占第一格，不再用 flex 占满整行；表头其它字段同步 span 对齐。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-form-layout-r01.title': '采购申请表头去掉占位列',
+  'pages.dashboard.updateLog.entries.purchase-requisition-form-layout-r01.description':
+    '采购申请新建编辑页需求日期单独成行，去掉四个空占位列；明细区补统一样式，表头栅格与其它采购单据一致。',
+  'pages.dashboard.updateLog.entries.app-load-error-dark-mode-r01.title': '应用加载错误页暗黑模式可读性',
+  'pages.dashboard.updateLog.entries.app-load-error-dark-mode-r01.description':
+    '应用崩溃/加载错误提示改用主题 token 设色，暗黑模式下正文与错误详情不再浅底白字难以辨认。',
+  'pages.dashboard.updateLog.entries.purchase-return-spin-import-r01.title': '采购退货表单 Spin 引用修复',
+  'pages.dashboard.updateLog.entries.purchase-return-spin-import-r01.description':
+    '采购退货新建编辑页补全 Spin 组件导入，避免进入表单时报 Spin is not defined 触发整应用加载错误。',
+  'pages.dashboard.updateLog.entries.receipt-notice-detail-table-skill-r01.title': '收货通知明细表列序对齐标准',
+  'pages.dashboard.updateLog.entries.receipt-notice-detail-table-skill-r01.description':
+    '新建明细走物料组、双数量、单价、供应商料号品名与行备注；表体 middle 与列宽常量一致；编辑与详情只读列序同步。',
+  'pages.dashboard.updateLog.entries.receipt-notice-basic-form-fifth-r01.title': '收货通知基本信息五列布局',
+  'pages.dashboard.updateLog.entries.receipt-notice-basic-form-fifth-r01.description':
+    '基本信息按每行五格 span 排版；首行单号至电话五字段等宽，次行仓库、计划收货日、部门各占一格。',
+  'pages.dashboard.updateLog.entries.receipt-notice-unitab-sections-r01.title': '收货通知单表单按 UniTab 三分区',
+  'pages.dashboard.updateLog.entries.receipt-notice-unitab-sections-r01.description':
+    '收货通知单新建编辑页拆成基本信息、明细信息、附件三区；去掉占位列，备注归入明细区，与采购订单等单据表单一致。',
+  'pages.dashboard.updateLog.entries.purchase-return-outbound-hub-align-sales-r01.title':
+    '采购退货出库对齐销售退货入库',
+  'pages.dashboard.updateLog.entries.purchase-return-outbound-hub-align-sales-r01.description':
+    '采购退货出库走出库 Hub：主入口改为从单据取单开退货单，功能区保留确认退货与撤回；提交审核留在采购退货单页，出库执行权限走出库模块。',
+  'pages.dashboard.updateLog.entries.outsource-order-form-unitab-r01.title': '工序委外取单后改独立 Tab 新建编辑',
+  'pages.dashboard.updateLog.entries.outsource-order-form-unitab-r01.description':
+    '工序委外列表取单「下一步」进入独立 Tab 录入；行编辑走编辑 Tab，不再叠创建/编辑弹窗。',
+  'pages.dashboard.updateLog.entries.kuaioa-skills-form-unitab-r01.title': '技能管理新建编辑改为独立页签',
+  'pages.dashboard.updateLog.entries.kuaioa-skills-form-unitab-r01.description': '轻办公人事技能管理列表新建与编辑进入独立页签，不再使用列表弹窗。',
+  'pages.dashboard.updateLog.entries.warehouse-customer-material-registration-form-unitab-r01.title': '代工来料新建改为独立页签',
+  'pages.dashboard.updateLog.entries.warehouse-customer-material-registration-form-unitab-r01.description': '代工来料列表新建进入独立页签；单据登记与扫码登记、保存草稿与开始生产仍在表单页；确认入库与详情在列表抽屉。',
+  'pages.dashboard.updateLog.entries.warehouse-assembly-disassembly-form-unitab-r01.title': '组装拆卸单新建编辑改为独立页签',
+  'pages.dashboard.updateLog.entries.warehouse-assembly-disassembly-form-unitab-r01.description': '组装单与拆卸单列表新建、草稿编辑进入独立页签；添加明细与执行仍留在列表与详情抽屉。',
+  'pages.dashboard.updateLog.entries.warehouse-inventory-transfer-form-unitab-r01.title': '调拨单新建编辑改为独立页签',
+  'pages.dashboard.updateLog.entries.warehouse-inventory-transfer-form-unitab-r01.description': '库存调拨列表新建与草稿编辑进入独立页签；跨仓与库内移位共用表单，添加明细行快捷弹窗仍在列表。',
+  'pages.dashboard.updateLog.entries.warehouse-stocktaking-form-unitab-r01.title': '盘点单新建改为独立页签',
+  'pages.dashboard.updateLog.entries.warehouse-stocktaking-form-unitab-r01.description': '库存盘点列表新建盘点单进入独立页签；盘点执行、加明细与选库存弹窗仍在列表与详情抽屉。',
+  'pages.dashboard.updateLog.entries.warehouse-delivery-note-form-unitab-r01.title': '送货单新建与编辑改为独立页签',
+  'pages.dashboard.updateLog.entries.warehouse-delivery-note-form-unitab-r01.description': '仓储送货单列表不再使用新建与编辑弹窗；在独立页签中维护客户、关联出库与明细行，列表侧由销售出库下推仍在位。',
+  'pages.dashboard.updateLog.entries.warehouse-material-return-form-unitab-r01.title': '还料单新建与编辑改为独立页签',
+  'pages.dashboard.updateLog.entries.warehouse-material-return-form-unitab-r01.description': '仓储还料单列表不再弹窗；新建与编辑在独立页签中完成，新建仍可保存或一步确认归还。入库 Hub 编辑跳转改为编辑页签路径。',
+  'pages.dashboard.updateLog.entries.warehouse-material-borrow-form-unitab-r01.title': '借料单新建与编辑改为独立页签',
+  'pages.dashboard.updateLog.entries.warehouse-material-borrow-form-unitab-r01.description': '仓储借料单列表不再弹窗；新建与编辑分别在独立页签中完成，保存后关闭页签并刷新列表。',
+  'pages.dashboard.updateLog.entries.warehouse-other-outbound-form-unitab-r01.title':
+    '其他出库单新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.warehouse-other-outbound-form-unitab-r01.description':
+    '其他出库单列表新建与可编辑单据行编辑进入独立 Tab，保留部门客户、批序号分配与编辑仅改原行明细约束。',
+  'pages.dashboard.updateLog.entries.warehouse-other-inbound-form-unitab-r01.title':
+    '其他入库单新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.warehouse-other-inbound-form-unitab-r01.description':
+    '其他入库单列表新建与可编辑单据行编辑进入独立 Tab，新建保留明细行与批序号规则，编辑页与入库 Hub 共用编辑表单。',
+  'pages.dashboard.updateLog.entries.kuaioa-hr-employee-configs-form-unitab-r01.title':
+    '员工绩效配置新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.kuaioa-hr-employee-configs-form-unitab-r01.description':
+    '轻办公人事中员工绩效配置列表新建、行编辑与详情编辑进入独立 Tab，计薪分段与生效日期布局与原先弹窗一致。',
+  'pages.dashboard.updateLog.entries.kuaioa-hr-kpi-hourly-form-unitab-r01.title':
+    'KPI指标与工时单价新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.kuaioa-hr-kpi-hourly-form-unitab-r01.description':
+    '轻办公人事中 KPI 指标定义与工时单价列表新建、行编辑与详情编辑进入独立 Tab，不再叠弹窗。',
+  'pages.dashboard.updateLog.entries.equipment-maintenance-plans-form-unitab-r01.title':
+    '保养计划新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-maintenance-plans-form-unitab-r01.description':
+    '设备管理保养计划列表的新建与编辑进入独立 Tab，方案绑定设备范围与附件保持不变；行内执行保养仍为列表弹窗。',
+  'pages.dashboard.updateLog.entries.equipment-faults-form-unitab-r01.title':
+    '设备故障新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-faults-form-unitab-r01.description':
+    '设备管理故障列表的新建与编辑进入独立 Tab，按 uuid 编辑；行内派修与转保养弹窗仍在列表。',
+  'pages.dashboard.updateLog.entries.equipment-route-patrols-form-unitab-r01.title':
+    '路线巡检单新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-route-patrols-form-unitab-r01.description':
+    '设备管理路线巡检单列表的新建与编辑进入独立 Tab，路线联动巡检项预览与行内录入保持不变。',
+  'pages.dashboard.updateLog.entries.equipment-status-update-unitab-r01.title':
+    '设备状态监控变更改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-status-update-unitab-r01.description':
+    '设备状态监控卡片上的状态变更进入独立 Tab，按设备 uuid 打开；监控看板、历史抽屉与报废停用校验中限制不变。',
+  'pages.dashboard.updateLog.entries.partner-statement-eligible-reconcile-columns-r01.title':
+    '新建对账单待选表改为对账笔数与金额',
+  'pages.dashboard.updateLog.entries.partner-statement-eligible-reconcile-columns-r01.description':
+    '待对账往来单位列展示待对账/已对账笔数与金额，去掉期初与借贷合计列；口径与预览分批对账一致。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-create-eligible-search-r01.title':
+    '新建对账单可筛选待对账往来单位',
+  'pages.dashboard.updateLog.entries.partner-statement-create-eligible-search-r01.description':
+    '客户/供应商对账单新建弹窗中，对账期间选择行右侧支持按编码、名称模糊搜索待对账往来单位（含拼音首字母），便于快速勾选。',
+  'pages.dashboard.updateLog.entries.quality-inspection-item-list-layout-r01.title':
+    '质检项列表列宽对齐三桶布局',
+  'pages.dashboard.updateLog.entries.quality-inspection-item-list-layout-r01.description':
+    '质检项库管理弹窗与质检项列表按 UniTable 三桶契约排列表头与列宽：编码与类型列为定宽，项目名称为余量列，启用与操作列走系统固定宽，避免稀疏列表横滚与表头裁切。',
+  'pages.dashboard.updateLog.entries.doc-list-toolbar-batch-actions-r02.title':
+    '单据列表批量操作入口全站铺开',
+  'pages.dashboard.updateLog.entries.doc-list-toolbar-batch-actions-r02.description':
+    '具备提交与审核工具栏的单据列表在删除后统一增加「批量操作」汇总入口；原提交、审核及各页确认、下推、合并等业务按钮不变；财务类已有批量操作的页面在同样入口内并入提交与审核项。',
+  'pages.dashboard.updateLog.entries.doc-list-toolbar-batch-actions-r01.title':
+    '多类单据列表增加批量操作入口',
+  'pages.dashboard.updateLog.entries.doc-list-toolbar-batch-actions-r01.description':
+    '发货通知、收货通知、报价单、销售退货与采购退货在删除后增加「批量操作」下拉（汇总提交与审核）；原有提交、审核及通知、确认、撤回等业务按钮保持不变。',
+  'pages.dashboard.updateLog.entries.batch-menu-no-audit-detail-r01.title':
+    '汇总批量操作不再附带审核详情',
+  'pages.dashboard.updateLog.entries.batch-menu-no-audit-detail-r01.description':
+    '销售订单与采购订单「批量操作」下拉不再自动追加「审核详情」；独立「审核」下拉仍可查看审核详情。',
+  'pages.dashboard.updateLog.entries.sales-purchase-order-toolbar-batch-r01.title':
+    '销售采购订单恢复批量操作入口',
+  'pages.dashboard.updateLog.entries.sales-purchase-order-toolbar-batch-r01.description':
+    '销售订单与采购订单在删除后恢复「批量操作」下拉（含提交、审核及销售订单原「更多」项）；采购订单「高亮逾期」迁入表格列设置面板，与销售订单一致。',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-r02.title': '入库 Hub 支持从生产入库通知取单',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-r02.description':
+    '仓储入库 Hub 可从已审核生产入库通知取单并通知仓库生成草稿入库单；开启「须先生产入库通知再确认入库」时隐藏工单直取成品入库入口。',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-r01.title': '生产入库通知',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-r01.description':
+    '新增与收货通知对称的生产入库通知：工单可下推或末道工序自动生成，审核后通知仓库生成草稿成品/半成品入库单；可选强制先通知再入库。',
+  'pages.dashboard.updateLog.entries.quality-plans-inspection-items-toolbar-r01.title': '质检方案列表增加质检项管理入口',
+  'pages.dashboard.updateLog.entries.quality-plans-inspection-items-toolbar-r01.description':
+    '质检方案列表工具栏在删除按钮后提供「质检项管理」，有质检项查看权限时在弹窗内维护质检项库，无需跳转独立菜单。',
+  'pages.dashboard.updateLog.entries.quality-inspection-item-library-r01.title': '质量管理支持质检项主数据复用',
+  'pages.dashboard.updateLog.entries.quality-inspection-item-library-r01.description':
+    '快质量基础数据新增质检项维护页，质检方案可从质检项库多选加入检验步骤，并支持将手工步骤另存为质检项，减少重复录入。',
+  'pages.dashboard.updateLog.entries.inspection-plans-arrow-left-r01.title':
+    '质检方案页返回按钮不再报错',
+  'pages.dashboard.updateLog.entries.inspection-plans-arrow-left-r01.description':
+    '质检方案新建/编辑页返回图标缺少 import 导致 ArrowLeftOutlined is not defined，已补全引用。',
+  'pages.dashboard.updateLog.entries.quality-patrol-inspection-plan-all-r01.title':
+    '质量巡检可选全部质检方案',
+  'pages.dashboard.updateLog.entries.quality-patrol-inspection-plan-all-r01.description':
+    '新建质量巡检时质检方案下拉加载全部启用方案，不再仅限巡检类型；后端建单与方案快照同样支持任意类型方案。',
+  'pages.dashboard.updateLog.entries.quality-patrol-conduct-submit-r01.title':
+    '质量巡检单可正常提交检验',
+  'pages.dashboard.updateLog.entries.quality-patrol-conduct-submit-r01.description':
+    '质量巡检开展页未填写质量状态时，提交检验会按合格/不合格数量自动带出质量状态与检验结果，不再误报 Field required。',
+  'pages.dashboard.updateLog.entries.warehouse-mobile-field-mask-r01.title':
+    '仓储单据字段权限手机与 PC 对齐',
+  'pages.dashboard.updateLog.entries.warehouse-mobile-field-mask-r01.description':
+    '仓储销售出库、采购入库等读接口按角色字段权限脱敏；手机仓储列表与详情拉取 field-masks 并按策略展示客户与供应商名称，与 PC 一致。',
+  'pages.dashboard.updateLog.entries.sales-delivery-document-date-edit-r01.title':
+    '销售出库编辑制单日期可保存',
+  'pages.dashboard.updateLog.entries.sales-delivery-document-date-edit-r01.description':
+    '编辑销售出库单时制单日期可正确保存；修复日期字段绑定导致点击保存无反应的问题。',
+  'pages.dashboard.updateLog.entries.unitable-toolbar-more-label-r01.title':
+    '列表工具栏「更多」显示正确操作名',
+  'pages.dashboard.updateLog.entries.unitable-toolbar-more-label-r01.description':
+    '窄屏时收入「更多」的确认出库、撤消出库、显示金额等按钮，菜单项不再统一显示为「操作」。',
+  'pages.dashboard.updateLog.entries.outsource-hub-entry-list-path-r01.title':
+    '委外收发料取单 Tab 对齐委外菜单',
+  'pages.dashboard.updateLog.entries.outsource-hub-entry-list-path-r01.description':
+    '委外发料、收货、退料与退货从工单下推或取单录入后，关闭 Tab 回到对应委外菜单列表，不再跳转到仓储出入库菜单。',
+  'pages.dashboard.updateLog.entries.quality-patrol-form-unitab-r01.title':
+    '质量巡检新建与检验执行改独立 Tab',
+  'pages.dashboard.updateLog.entries.quality-patrol-form-unitab-r01.description':
+    '质量巡检列表的新建与检验执行进入独立 Tab，车间产线工位与方案快速新建仍可在新建页使用。',
+  'pages.dashboard.updateLog.entries.outsource-inspection-conduct-unitab-r01.title':
+    '委外检验执行改独立 Tab',
+  'pages.dashboard.updateLog.entries.outsource-inspection-conduct-unitab-r01.description':
+    '委外检验列表的检验执行进入独立 Tab，从委外收货取单与详情抽屉不变。',
+  'pages.dashboard.updateLog.entries.oqc-inspection-conduct-unitab-r01.title':
+    'OQC 出货检验执行改独立 Tab',
+  'pages.dashboard.updateLog.entries.oqc-inspection-conduct-unitab-r01.description':
+    'OQC 列表的检验执行进入独立 Tab，发货通知与销货单取单新建、放行判定字段与详情抽屉不变。',
+  'pages.dashboard.updateLog.entries.finished-goods-inspection-conduct-unitab-r01.title':
+    '成品检验执行改独立 Tab',
+  'pages.dashboard.updateLog.entries.finished-goods-inspection-conduct-unitab-r01.description':
+    '成品检验列表的检验执行进入独立 Tab，工单取单、下推入库与返工、合格证打印及详情抽屉不变。',
+  'pages.dashboard.updateLog.entries.process-inspection-conduct-unitab-r01.title':
+    '工序检验执行改独立 Tab',
+  'pages.dashboard.updateLog.entries.process-inspection-conduct-unitab-r01.description':
+    '工序检验列表的检验执行进入独立 Tab，工单取单新建与详情抽屉、不合格登记弹窗不变。',
+  'pages.dashboard.updateLog.entries.incoming-inspection-conduct-unitab-r01.title':
+    '来料检验执行改独立 Tab',
+  'pages.dashboard.updateLog.entries.incoming-inspection-conduct-unitab-r01.description':
+    '来料检验列表的检验执行进入独立 Tab，取单新建与下推、详情抽屉及不合格登记弹窗不变。',
+  'pages.dashboard.updateLog.entries.maintenance-reminders-handle-unitab-r01.title':
+    '设备维护提醒标记已处理改独立 Tab',
+  'pages.dashboard.updateLog.entries.maintenance-reminders-handle-unitab-r01.description':
+    '设备维护提醒列表的标记已处理进入独立 Tab，保养与校准到期 Tab 及已读批量操作不变，附件与备注仍落库。',
+  'pages.dashboard.updateLog.entries.spare-part-requisitions-form-unitab-r01.title':
+    '备品备件领用单新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.spare-part-requisitions-form-unitab-r01.description':
+    '备品备件领用单的新建与草稿编辑进入独立 Tab，明细行编辑与提交审批仍在列表，驳回弹窗不变。',
+  'pages.dashboard.updateLog.entries.spare-parts-form-unitab-r01.title':
+    '备品备件主数据新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.spare-parts-form-unitab-r01.description':
+    '备品备件主数据列表的新建与编辑进入独立 Tab，库存与预警 Tab 及列表内库存调整弹窗不变。',
+  'pages.dashboard.updateLog.entries.mold-calibrations-form-unitab-r01.title':
+    '模具校准记录新建改独立 Tab',
+  'pages.dashboard.updateLog.entries.mold-calibrations-form-unitab-r01.description':
+    '模具校准记录列表的新建进入独立 Tab，列表仍为详情查看无行内编辑，字段与附件规则不变。',
+  'pages.dashboard.updateLog.entries.equipment-line-rebinds-form-unitab-r01.title':
+    '设备换线绑定新建继续改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-line-rebinds-form-unitab-r01.description':
+    '设备换线绑定的新建与进行中继续作业进入独立 Tab，扫码纳入设备与完成换线流程不变，列表仍可快速完成或取消。',
+  'pages.dashboard.updateLog.entries.equipment-acceptances-form-unitab-r01.title':
+    '设备工装验收新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-acceptances-form-unitab-r01.description':
+    '设备管理设备工装验收列表的新建与草稿编辑进入独立 Tab，提交审批仍在列表与详情抽屉，附件与验收字段规则不变。',
+  'pages.dashboard.updateLog.entries.equipment-calibrations-form-unitab-r01.title':
+    '设备校准记录新建改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-calibrations-form-unitab-r01.description':
+    '设备管理设备校准列表的新建进入独立 Tab，列表仍为详情查看无行内编辑，外检到期日校验规则不变。',
+  'pages.dashboard.updateLog.entries.measuring-instrument-calibrations-form-unitab-r01.title':
+    '量具校准记录新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.measuring-instrument-calibrations-form-unitab-r01.description':
+    '量具校准列表的新建与编辑进入独立 Tab，按记录 uuid 编辑；详情抽屉与导出不变，并补充单条校准记录按 uuid 读取接口供编辑页取数。',
+  'pages.dashboard.updateLog.entries.measuring-instruments-ledger-form-unitab-r01.title':
+    '量具台账新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.measuring-instruments-ledger-form-unitab-r01.description':
+    '设备管理量具台账列表的新建与编辑进入独立 Tab，按 uuid 编辑；新建带证书附件时仍自动建校准记录，导入导出与详情 Tab 不变。',
+  'pages.dashboard.updateLog.entries.molds-ledger-form-unitab-r01.title':
+    '模具台账新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.molds-ledger-form-unitab-r01.description':
+    '设备管理模具台账列表的新建与编辑进入独立 Tab，按 uuid 编辑；列表签回登记弹窗、导入导出与详情 Tab 不变。',
+  'pages.dashboard.updateLog.entries.equipment-ledger-form-unitab-r01.title':
+    '设备台账新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-ledger-form-unitab-r01.description':
+    '设备管理设备台账列表的新建与编辑进入独立 Tab，多 Tab 表单与厂区绑定不变；导入导出、设备卡片打印与详情 Tab 仍在列表与详情。',
+  'pages.dashboard.updateLog.entries.tool-ledger-form-unitab-r01.title':
+    '工装台账新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.tool-ledger-form-unitab-r01.description':
+    '设备管理工装台账列表的新建与编辑进入独立 Tab，按 uuid 编辑；自定义字段、导入导出与详情 Tab 不变，详情页编辑直达编辑 Tab。',
+  'pages.dashboard.updateLog.entries.tool-scrap-applications-form-unitab-r01.title':
+    '工装报废申请新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.tool-scrap-applications-form-unitab-r01.description':
+    '设备管理工装报废申请的新建与编辑进入独立 Tab，审批提交与驳回仍在列表；工装 open_create 深链改为打开新建 Tab。',
+  'pages.dashboard.updateLog.entries.tool-calibrations-form-unitab-r01.title':
+    '工装校准新建改独立 Tab',
+  'pages.dashboard.updateLog.entries.tool-calibrations-form-unitab-r01.description':
+    '设备管理工装校准记录的新建进入独立 Tab，校准结果、证书与附件字段不变；列表仍仅详情查看，工装 open_create 深链改为打开新建 Tab。',
+  'pages.dashboard.updateLog.entries.tool-repairs-form-unitab-r01.title':
+    '工装维修新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.tool-repairs-form-unitab-r01.description':
+    '设备管理工装维修的新建与编辑进入独立 Tab，维修方案预览行表、故障描述与工装 open_create 深链保持不变；列表提交审核、驳回与完工仍在列表操作。',
+  'pages.dashboard.updateLog.entries.tool-maintenances-form-unitab-r01.title':
+    '工装保养新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.tool-maintenances-form-unitab-r01.description':
+    '设备管理工装保养的新建与编辑进入独立 Tab，保养方案预览行表、执行人选择与工装 open_create 深链保持不变；列表提交审核、驳回与完工确认仍在列表操作。',
+  'pages.dashboard.updateLog.entries.tool-returns-form-unitab-r01.title':
+    '工装归还新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.tool-returns-form-unitab-r01.description':
+    '设备管理工装归还的新建与编辑进入独立 Tab；领用单选择与使用次数等字段不变，工装借出下推归还仍通过 borrow_id 深链打开新建 Tab。',
+  'pages.dashboard.updateLog.entries.tool-borrows-form-unitab-r01.title':
+    '工装借出新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.tool-borrows-form-unitab-r01.description':
+    '设备管理工装借出列表的新建与编辑进入独立 Tab，工单关联、计划数量与借用人选择保持不变；下推归还仍在列表与详情操作，open_create 深链改为新建 Tab 预填工装。',
+  'pages.dashboard.updateLog.entries.mold-scrap-applications-form-unitab-r01.title':
+    '模具报废申请新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.mold-scrap-applications-form-unitab-r01.description':
+    '设备管理模具报废申请列表的新建与编辑进入独立 Tab，模具、报废原因与报废日期录入保持不变，提交审核与驳回仍在列表操作。',
+  'pages.dashboard.updateLog.entries.mold-repairs-form-unitab-r01.title':
+    '模具维修新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.mold-repairs-form-unitab-r01.description':
+    '设备管理模具维修列表的新建与编辑进入独立 Tab，维修方案联动维修项预览、故障描述与紧急程度录入保持不变；列表完工与驳回仍在列表弹窗。',
+  'pages.dashboard.updateLog.entries.mold-maintenances-form-unitab-r01.title':
+    '模具保养新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.mold-maintenances-form-unitab-r01.description':
+    '设备管理模具保养列表的新建与编辑进入独立 Tab，模具方案联动保养项预览、执行人与明细备注编辑保持不变；列表完工确认与驳回仍在列表弹窗。',
+  'pages.dashboard.updateLog.entries.mold-returns-form-unitab-r01.title':
+    '模具归还新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.mold-returns-form-unitab-r01.description':
+    '设备管理模具归还列表的新建与编辑进入独立 Tab，关联借出单、用量预览与使用次数录入保持不变；借出列表下推 borrow_id 深链改为进入新建 Tab 并自动带出用量。',
+  'pages.dashboard.updateLog.entries.mold-borrows-form-unitab-r01.title':
+    '模具借出新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.mold-borrows-form-unitab-r01.description':
+    '设备管理模具借出列表的新建与编辑进入独立 Tab，工单关联、借用人选择与预计归还日期保持不变；下推归还仍在列表操作，open_create 深链改为新建 Tab 预填模具。',
+  'pages.dashboard.updateLog.entries.mold-trials-form-unitab-r01.title':
+    '模具试模新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.mold-trials-form-unitab-r01.description':
+    '设备管理模具试模列表的新建与编辑进入独立 Tab，试模日期、次数、结果与供应商录入保持不变；模具台账 open_create 深链改为进入新建 Tab 并预填模具。',
+  'pages.dashboard.updateLog.entries.equipment-transfers-form-unitab-r01.title':
+    '设备调拨申请新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-transfers-form-unitab-r01.description':
+    '设备管理设备调拨列表的新建与编辑进入独立 Tab，调入车间工位、调拨日期与调拨后状态录入保持不变，提交审核与驳回仍在列表操作。',
+  'pages.dashboard.updateLog.entries.equipment-scrap-form-unitab-r01.title':
+    '设备报废申请新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-scrap-form-unitab-r01.description':
+    '设备管理设备报废列表的新建与编辑进入独立 Tab，设备选择、报废原因与报废日期录入保持不变，列表提交审核与驳回流程不变。',
+  'pages.dashboard.updateLog.entries.equipment-spot-checks-form-unitab-r01.title':
+    '点检单新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-spot-checks-form-unitab-r01.description':
+    '设备管理点检单列表的新建与编辑进入独立 Tab，设备方案联动预览、采集模式与明细录入保持不变，列表深链 create 改为进入新建 Tab。',
+  'pages.dashboard.updateLog.entries.equipment-tool-repair-schemes-form-unitab-r01.title':
+    '工装维修方案新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-tool-repair-schemes-form-unitab-r01.description':
+    '设备管理工装维修方案列表的新建与编辑进入独立 Tab，维修项明细、批量添加与行内快速新建保持不变。',
+  'pages.dashboard.updateLog.entries.equipment-tool-repair-items-form-unitab-r01.title':
+    '工装维修项新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-tool-repair-items-form-unitab-r01.description':
+    '设备管理工装维修项列表的新建与编辑进入独立 Tab，故障类别与维修要求字段保持不变。',
+  'pages.dashboard.updateLog.entries.equipment-tool-maintenance-schemes-form-unitab-r01.title':
+    '工装保养方案新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-tool-maintenance-schemes-form-unitab-r01.description':
+    '设备管理工装保养方案列表的新建与编辑进入独立 Tab，触发间隔与保养项明细、行内快速新建保持不变。',
+  'pages.dashboard.updateLog.entries.equipment-tool-maintenance-items-form-unitab-r01.title':
+    '工装保养项新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-tool-maintenance-items-form-unitab-r01.description':
+    '设备管理工装保养项列表的新建与编辑进入独立 Tab，录入类型与导入导出保持不变。',
+  'pages.dashboard.updateLog.entries.equipment-mold-repair-schemes-form-unitab-r01.title':
+    '模具维修方案新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-mold-repair-schemes-form-unitab-r01.description':
+    '设备管理模具维修方案列表的新建与编辑进入独立 Tab，维修项明细与备注启用布局保持不变。',
+  'pages.dashboard.updateLog.entries.equipment-mold-repair-items-form-unitab-r01.title':
+    '模具维修项新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-mold-repair-items-form-unitab-r01.description':
+    '设备管理模具维修项列表的新建与编辑进入独立 Tab，故障类别与维修要求字段保持不变。',
+  'pages.dashboard.updateLog.entries.equipment-mold-maintenance-schemes-form-unitab-r01.title':
+    '模具保养方案新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-mold-maintenance-schemes-form-unitab-r01.description':
+    '设备管理模具保养方案列表的新建与编辑进入独立 Tab，按模次或天数触发与保养项明细保持不变。',
+  'pages.dashboard.updateLog.entries.equipment-mold-maintenance-items-form-unitab-r01.title':
+    '模具保养项新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-mold-maintenance-items-form-unitab-r01.description':
+    '设备管理模具保养项列表的新建与编辑进入独立 Tab，录入类型与导入导出保持不变。',
+  'pages.dashboard.updateLog.entries.equipment-patrol-routes-form-unitab-r01.title':
+    '巡检路线新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-patrol-routes-form-unitab-r01.description':
+    '设备管理巡检路线列表的新建与编辑进入独立 Tab，设备与点检方案步骤明细、详情抽屉保持不变。',
+  'pages.dashboard.updateLog.entries.equipment-inspection-schemes-form-unitab-r01.title':
+    '点检方案新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-inspection-schemes-form-unitab-r01.description':
+    '设备管理点检方案列表的新建与编辑进入独立 Tab，采集模式与点检项明细、复核人选择保持不变。',
+  'pages.dashboard.updateLog.entries.equipment-maintenance-schemes-form-unitab-r01.title':
+    '保养方案新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-maintenance-schemes-form-unitab-r01.description':
+    '设备管理保养方案列表的新建与编辑进入独立 Tab，周期类型与保养项明细表、行内快速新建保养项保持不变。',
+  'pages.dashboard.updateLog.entries.equipment-inspection-items-form-unitab-r01.title':
+    '点检项目新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-inspection-items-form-unitab-r01.description':
+    '设备管理点检项目列表的新建与编辑进入独立 Tab，数值型上下限联动与详情抽屉保持不变。',
+  'pages.dashboard.updateLog.entries.equipment-maintenance-items-form-unitab-r01.title':
+    '保养项目新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.equipment-maintenance-items-form-unitab-r01.description':
+    '设备管理保养项目列表的新建与编辑进入独立 Tab，详情抽屉仍保留只读与编辑入口。',
+  'pages.dashboard.updateLog.entries.quality-supplier-evaluations-form-unitab-r01.title':
+    '供应商评价新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.quality-supplier-evaluations-form-unitab-r01.description':
+    '供应商评价页内评价计划、评价记录、环保资料与评分模板的新建与编辑均改为独立 Tab，保存后回到对应分段列表。',
+  'pages.dashboard.updateLog.entries.quality-eight-d-reports-form-unitab-r01.title':
+    '8D 报告新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.quality-eight-d-reports-form-unitab-r01.description':
+    '8D 报告列表新建与表头编辑进入独立 Tab；新建保存后仍自动打开协同工作台。',
+  'pages.dashboard.updateLog.entries.quality-fai-orders-form-unitab-r01.title':
+    '首件检验新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.quality-fai-orders-form-unitab-r01.description':
+    '首件检验列表新建与编辑进入独立 Tab；保存后留在编辑页可继续从质检方案或图号气泡表导入特性行。',
+  'pages.dashboard.updateLog.entries.quality-complaints-form-unitab-r01.title':
+    '质量投诉新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.quality-complaints-form-unitab-r01.description':
+    '质量投诉列表新建与草稿或驳回态编辑进入独立 Tab，扩展字段与 8D 关联仍在表单内填写。',
+  'pages.dashboard.updateLog.entries.quality-inspection-plans-form-unitab-r01.title':
+    '质检方案新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.quality-inspection-plans-form-unitab-r01.description':
+    '质检方案列表新建、复制新建与编辑进入独立 Tab，检验步骤编辑与自定义字段仍在表单内；工艺跳转 operationId 改为打开新建 Tab。',
+  'pages.dashboard.updateLog.entries.finance-misc-voucher-form-unitab-r01.title':
+    '其他收支新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.finance-misc-voucher-form-unitab-r01.description':
+    '其他收入、其他支出与支出申请共用 MiscVoucherListPage，新建、复制、编辑与从申请下推均进入独立 Tab，关联入库与取单弹窗仍在表单内。',
+  'pages.dashboard.updateLog.entries.finance-payments-form-unitab-r01.title':
+    '付款单新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.finance-payments-form-unitab-r01.description':
+    '付款单列表新建、复制选中与草稿编辑进入独立 Tab，顶栏保留保存草稿与保存并审核，应付取单与预付款冲抵仍在表单内。',
+  'pages.dashboard.updateLog.entries.finance-receipts-form-unitab-r01.title':
+    '收款单新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.finance-receipts-form-unitab-r01.description':
+    '收款单列表新建、复制选中与草稿编辑进入独立 Tab，保存与提交仍在顶栏；应收取单弹窗留在表单内。',
+  'pages.dashboard.updateLog.entries.finance-fund-transfers-form-unitab-r01.title':
+    '资金调拨新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.finance-fund-transfers-form-unitab-r01.description':
+    '资金调拨列表新建、复制选中与详情编辑进入独立 Tab，不再叠创建编辑弹窗。',
+  'pages.dashboard.updateLog.entries.finance-bank-accounts-form-unitab-r01.title':
+    '银行账户主档新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.finance-bank-accounts-form-unitab-r01.description':
+    '财务管理银行账户列表新建与编辑进入独立 Tab；银行流水导入仍在列表弹窗。',
+  'pages.dashboard.updateLog.entries.finance-misc-categories-form-unitab-r01.title':
+    '杂项收支类别新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.finance-misc-categories-form-unitab-r01.description':
+    '财务管理其他收入与支出类别新建与编辑进入独立 Tab，URL 带 kind 区分收入支出。',
+  'pages.dashboard.updateLog.entries.finance-exchange-rates-form-unitab-r01.title': '汇率设置新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.finance-exchange-rates-form-unitab-r01.description':
+    '财务管理汇率设置列表新建与编辑进入独立 Tab 表单，不再叠弹窗。',
+  'pages.dashboard.updateLog.entries.performance-shifts-form-unitab-r01.title': '班次定义新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.performance-shifts-form-unitab-r01.description':
+    '排班管理班次定义列表新建与编辑进入独立 Tab 表单，不再叠弹窗。',
+  'pages.dashboard.updateLog.entries.outsource-settlement-form-unitab-r01.title': '委外结算新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.outsource-settlement-form-unitab-r01.description':
+    '委外结算列表新建与编辑进入独立 Tab 表单，不再叠创建编辑弹窗。',
+  'pages.dashboard.updateLog.entries.performance-holidays-form-unitab-r01.title': '假期设置新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.performance-holidays-form-unitab-r01.description':
+    '排班管理假期列表新建与编辑进入独立 Tab 表单，不再叠弹窗。',
+  'pages.dashboard.updateLog.entries.outsource-work-order-form-unitab-r01.title': '工单委外新建编辑改独立 Tab',
+  'pages.dashboard.updateLog.entries.outsource-work-order-form-unitab-r01.description':
+    '委外管理工单委外列表新建与编辑进入独立 Tab 表单，不再叠创建编辑弹窗；工序委外与仓储财务等按同一清单继续推进。',
+  'pages.dashboard.updateLog.entries.production-execution-rework-create-unitab-r01.title': '返工工单取单后改独立 Tab 新建',
+  'pages.dashboard.updateLog.entries.production-execution-rework-create-unitab-r01.description':
+    '从返工列表取单、复制选中或工单行「创建返工」均进入独立 Tab 填写并保存；创建表单与列表不再叠弹窗双路径。',
+  'pages.dashboard.updateLog.entries.production-execution-unitab-skill-align-r01.title': '生产执行 UniTab 表单对齐规范',
+  'pages.dashboard.updateLog.entries.production-execution-unitab-skill-align-r01.description':
+    '报工、装箱绑定、返工编辑等独立 Tab 表单页改为 DocumentFormPageLayout 内直接 ProForm，不再嵌套弹窗壳；工单与返工新建仍按清单逐步收尾。',
+  'pages.dashboard.updateLog.entries.production-execution-inbound-unitab-r01.title': '生产入库新建编辑改独立 Tab 表单',
+  'pages.dashboard.updateLog.entries.production-execution-inbound-unitab-r01.description':
+    '成品与半成品入库单新建、编辑进入独立 Tab 页保存；仓储入库 Hub 编辑同源路由，工单取单入库入口不变。',
+  'pages.dashboard.updateLog.entries.production-execution-picking-unitab-r01.title': '生产领料新建编辑改独立 Tab 表单',
+  'pages.dashboard.updateLog.entries.production-execution-picking-unitab-r01.description':
+    '生产领料列表新建与编辑进入独立 Tab 页保存；仓储出库 Hub 编辑生产领料单同样走路由，工单取料开单入口不变。',
+  'pages.dashboard.updateLog.entries.production-execution-reporting-packing-unitab-r01.title': '报工与装箱绑定改独立 Tab 表单',
+  'pages.dashboard.updateLog.entries.production-execution-reporting-packing-unitab-r01.description':
+    '报工选源后进独立 Tab 录入；装箱绑定从发货/入库取单或编辑箱记录在独立 Tab 完成，扫码会话与列表功能不变。',
+  'pages.dashboard.updateLog.entries.production-execution-rework-unitab-edit-r01.title': '返工工单编辑改独立 Tab 表单',
+  'pages.dashboard.updateLog.entries.production-execution-rework-unitab-edit-r01.description':
+    '列表与详情「编辑」进入独立 Tab 页保存返工单；新建仍从成品检验或工单取单，与工单 UniTab 契约一致。',
+  'pages.dashboard.updateLog.entries.purchase-return-form-default-line-r01.title': '采购退货单新建默认明细行',
+  'pages.dashboard.updateLog.entries.purchase-return-form-default-line-r01.description':
+    '新建与取单灌单时无明细不再出现 Empty，自动补一行默认退货数量与单价；保存时过滤未选物料的占位行。',
+  'pages.dashboard.updateLog.entries.purchase-return-detail-table-skill-r01.title': '采购退货单明细表列序规范化',
+  'pages.dashboard.updateLog.entries.purchase-return-detail-table-skill-r01.description':
+    '新建编辑明细按物料、规格型号、双数量、库位批号序列、单价、供应商料号品名、行备注排列；双数量与共享列宽控件尺寸与收货通知等采购单据一致。',
+  'pages.dashboard.updateLog.entries.purchase-return-basic-form-fifth-r01.title': '采购退货单基本信息五列布局',
+  'pages.dashboard.updateLog.entries.purchase-return-basic-form-fifth-r01.description':
+    '基本信息按每行五格 span 排版；首行供应商至退货类型五字段等宽，次行部门、发货方式、是否补货各占一格，部门不再被 flex 拉宽。',
+  'pages.dashboard.updateLog.entries.purchase-return-unitab-sections-r01.title': '采购退货单表单按 UniTab 三分区',
+  'pages.dashboard.updateLog.entries.purchase-return-unitab-sections-r01.description':
+    '采购退货新建编辑页补齐基本信息、明细信息、附件三分区，去掉第二行占位列，附件单独分区。',
+  'pages.dashboard.updateLog.entries.purchase-order-change-unitab-sections-r01.title': '采购变更单编辑页 UniTab 三分区',
+  'pages.dashboard.updateLog.entries.purchase-order-change-unitab-sections-r01.description':
+    '采购变更单编辑 Tab 按基本信息、变更明细、附件分区；来源订单与变更原因在基本信息，备注归入明细区。',
+  'pages.dashboard.updateLog.entries.payment-application-basic-form-fifth-r01.title': '付款申请基本信息五列布局',
+  'pages.dashboard.updateLog.entries.payment-application-basic-form-fifth-r01.description':
+    '基本信息按每行五格 span 排版；收款账户紧跟申请金额，不再单独占通栏；员工垫付收款人仍占一格。',
+  'pages.dashboard.updateLog.entries.payment-application-unitab-sections-r01.title': '付款申请表单按 UniTab 三分区',
+  'pages.dashboard.updateLog.entries.payment-application-unitab-sections-r01.description':
+    '付款申请新建编辑页拆成基本信息、明细信息、附件三区；员工备用收款人不再用占位列；附件区与表单分区一致。',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-unitab-sections-r01.title': '采购询价表单按 UniTab 三分区',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-unitab-sections-r01.description':
+    '采购询价新建编辑页补齐基本信息、明细信息、附件三分区，备注归入明细区，并去掉占位列。',
+  'pages.dashboard.updateLog.entries.plan-control-tower-drop-human-machine-r01.title': '计划中心去掉人机效同屏看板',
+  'pages.dashboard.updateLog.entries.plan-control-tower-drop-human-machine-r01.description':
+    '计划管理工作台（计划中心）不再展示人机效同屏区块，页面更聚焦计划协同与异常处理。',
+  'pages.dashboard.updateLog.entries.demand-plan-unitab-form-r01.title': '计划生产改独立 Tab 新建编辑',
+  'pages.dashboard.updateLog.entries.demand-plan-unitab-form-r01.description':
+    '计划生产列表新建与编辑改为独立浏览器 Tab 与 /new、/:id/edit 路由，表单按基本信息与明细信息分区，表头一行五格。',
+  'pages.dashboard.updateLog.entries.sales-return-unitab-form-layout-r01.title': '销售退货单新建编辑表单分区',
+  'pages.dashboard.updateLog.entries.sales-return-unitab-form-layout-r01.description':
+    '销售退货新建编辑页按单据 UniTab 契约拆成基本信息、明细信息、附件三区；表头五等分栅格，去掉占位列。',
+  'pages.dashboard.updateLog.entries.sales-review-dept-plan-spacing-r01.title': '订单评审评审部门区上间距',
+  'pages.dashboard.updateLog.entries.sales-review-dept-plan-spacing-r01.description':
+    '新建编辑页「评审部门与评审人」纳入基本信息无标题分组，与上行字段保持与其它分行一致的 16px 间距。',
+  'pages.dashboard.updateLog.entries.sales-review-items-table-title-r01.title': '订单评审明细表显示标题',
+  'pages.dashboard.updateLog.entries.sales-review-items-table-title-r01.description':
+    '订单评审新建编辑页明细信息区内表格增加「评审明细」标题，与销售订单等单据明细表一致。',
+  'pages.dashboard.updateLog.entries.sales-review-initiator-department-r01.title': '订单评审增加发起人与发起部门',
+  'pages.dashboard.updateLog.entries.sales-review-initiator-department-r01.description':
+    '订单评审新建编辑支持填写评审发起人与发起部门，默认当前用户及所属部门；详情与列表同步展示。',
+  'pages.dashboard.updateLog.entries.sales-review-segmented-large-r01.title': '订单评审分段选择器尺寸',
+  'pages.dashboard.updateLog.entries.sales-review-segmented-large-r01.description':
+    '订单评审新建编辑页紧急度与风险级次分段选择器使用 form-field-segmented，控件高度与输入框一致，而非放大字号。',
+  'pages.dashboard.updateLog.entries.sales-review-urgency-risk-separate-cols-r03.title': '订单评审账期回第二行',
+  'pages.dashboard.updateLog.entries.sales-review-urgency-risk-separate-cols-r03.description':
+    '订单评审修正：账期与结算同在第二行五格，紧急度占第五格；风险级次第三行五分之一宽，紧急与风险禁止叠在同一列。',
+  'pages.dashboard.updateLog.entries.sales-review-basic-five-cols-r02.title': '订单评审基本信息恢复一行五格',
+  'pages.dashboard.updateLog.entries.sales-review-basic-five-cols-r02.description':
+    '订单评审表单按 UniTab 契约每行五列：无关联报价时第二行补全紧急度与风险合占一格；有关联报价时第三行仅该合占格，去掉单独一行两列布局。',
+  'pages.dashboard.updateLog.entries.sales-review-tier-fields-normal-row-r01.title': '订单评审紧急度与风险分列展示',
+  'pages.dashboard.updateLog.entries.sales-review-tier-fields-normal-row-r01.description':
+    '订单评审基本信息中紧急程度与风险等级各占一列独立一行，恢复常规分段尺寸，不再挤在同一格。',
+  'pages.dashboard.updateLog.entries.sales-review-tier-segmented-three-r01.title': '订单评审紧急度与风险三档分段',
+  'pages.dashboard.updateLog.entries.sales-review-tier-segmented-three-r01.description':
+    '订单评审表单中紧急程度与风险等级均为低、中、高三档单行分段，去掉紧急第四档；历史「紧急」在编辑时归入高档。',
+  'pages.dashboard.updateLog.entries.sales-review-urgency-risk-one-col-r01.title': '订单评审紧急程度与风险等级合列',
+  'pages.dashboard.updateLog.entries.sales-review-urgency-risk-one-col-r01.description':
+    '新建与编辑订单评审时，紧急程度与风险等级在同一基本信息行内纵向叠放，合占一行五列中的一格，不再单独占第三行。',
   'pages.dashboard.updateLog.entries.shipment-notice-detail-control-size-r01.title': '发货通知明细表控件尺寸统一',
   'pages.dashboard.updateLog.entries.shipment-notice-detail-control-size-r01.description':
     '新建发货通知的通知明细表与销售订单一致，表格与行内输入统一为单据明细标准尺寸，不再混用小号产品选择与单价框。',
@@ -2709,6 +3298,14 @@ export default {
     '应付拉单已收票与已开行数对齐',
   'pages.dashboard.updateLog.entries.payable-pull-invoiced-amount-receipt-occupy-r01.description':
     '来源入库的应付单，已收票按入库行收票占用价税合计展示，与已开行数同源；从应付开票时写入应付与发票拉单关系。',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-no-payable-pull-r01.title':
+    '采购明细收票取消从应付单取单',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-no-payable-pull-r01.description':
+    '采购明细收票登记下拉不再提供「从应付单创建采购发票」；请从采购入库明细或对账单开票，即时过账对账单仍走对账单入口。',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.title':
+    '对账单明细收票已开数量与金额对齐入库占用',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.description':
+    '从往来对账单创建采购明细发票时，取单列表已收票金额与已开行数按入库行占用汇总；明细预览可开数量不再随对账预算按金额比例收缩，并展示已开数量列。',
   'pages.dashboard.updateLog.entries.purchase-detail-invoice-occupy-qty-sync-r01.title':
     '明细收票占用件数对齐发票行数量',
   'pages.dashboard.updateLog.entries.purchase-detail-invoice-occupy-qty-sync-r01.description':
@@ -5299,6 +5896,8 @@ export default {
   'app.kuaizhizao.menu.sales-management.sales-reviews.new': '新建订单评审',
   'app.kuaizhizao.menu.sales-management.sales-reviews.edit': '编辑订单评审',
   'app.kuaizhizao.menu.quality-management.fai-orders': '首件检验 (FAI)',
+  'app.kuaizhizao.menu.quality-management.fai-orders.new': '新建首件检验',
+  'app.kuaizhizao.menu.quality-management.fai-orders.edit': '编辑首件检验',
   'app.kuaizhizao.menu.quality-management.drawing-balloon-sheets': '气泡标注',
   'app.kuaizhizao.menu.quality-management.quality-system': '质量体系',
   'app.kuaizhizao.menu.quality-management.iso-clauses': '条款管理',
@@ -8408,10 +9007,18 @@ export default {
   'app.kuaioa.menu.minimum-wage': '最低工资配置',
   'app.kuaioa.menu.employee-movements': '入离职明细',
   'app.kuaioa.menu.skills': '技能管理',
+  'app.kuaioa.menu.skills.new': '新建技能',
+  'app.kuaioa.menu.skills.edit': '编辑技能',
   'app.kuaioa.menu.group.shopfloor-pay': '车间计薪',
   'app.kuaioa.menu.hourly-rates': '工时单价',
+  'app.kuaioa.menu.hourly-rates.new': '新建工时单价',
+  'app.kuaioa.menu.hourly-rates.edit': '编辑工时单价',
   'app.kuaioa.menu.kpi-definitions': 'KPI指标定义',
+  'app.kuaioa.menu.kpi-definitions.new': '新建KPI指标',
+  'app.kuaioa.menu.kpi-definitions.edit': '编辑KPI指标',
   'app.kuaioa.menu.employee-configs': '员工绩效配置',
+  'app.kuaioa.menu.employee-configs.new': '新建员工绩效配置',
+  'app.kuaioa.menu.employee-configs.edit': '编辑员工绩效配置',
   'app.kuaioa.menu.performance-summaries': '绩效汇总',
   'app.kuaioa.menu.group.performance-reports': '计薪报表',
   'app.kuaioa.menu.employee-efficiency-ranking': '员工效率排名',
@@ -9516,6 +10123,7 @@ export default {
   'app.kuaicaiwu.miscCategory.batchDisabled': '已停用 {{count}} 条',
   'app.kuaicaiwu.miscCategory.createTitle': '新建收支类别',
   'app.kuaicaiwu.miscCategory.editTitle': '编辑收支类别',
+  'app.kuaicaiwu.miscCategory.kindRequired': '请先在列表选择其他收入或其他支出类别',
   'app.kuaicaiwu.miscCategory.col.code': '编码',
   'app.kuaicaiwu.miscCategory.col.name': '名称',
   'app.kuaicaiwu.miscCategory.col.active': '启用',
@@ -13657,6 +14265,7 @@ export default {
   'app.kuaizhizao.menu.production-execution.work-orders.new': '新建工单',
   'app.kuaizhizao.menu.production-execution.work-orders.edit': '编辑工单',
   'app.kuaizhizao.menu.production-execution.reporting': '报工管理',
+  'app.kuaizhizao.menu.production-execution.reporting.new': '新建报工',
   'app.kuaizhizao.menu.production-execution.production-daily-reports': '生产日报',
   'app.kuaizhizao.menu.production-execution.production-daily-templates': '日报模板',
   'app.kuaizhizao.menu.reports.production-daily': '生产日报汇总',
@@ -14071,6 +14680,7 @@ export default {
   'app.kuaizhizao.qualityComplaint.title': '质量投诉',
   'app.kuaizhizao.qualityComplaint.createButton': '新建质量投诉',
   'app.kuaizhizao.qualityComplaint.createTitle': '新建质量投诉',
+  'app.kuaizhizao.qualityComplaint.editDraftOnly': '仅草稿或已驳回的质量投诉支持在此页编辑',
   'app.kuaizhizao.qualityComplaint.editTitle': '编辑质量投诉',
   'app.kuaizhizao.qualityComplaint.colCode': '投诉单号',
   'app.kuaizhizao.qualityComplaint.colTitle': '标题',
@@ -14460,6 +15070,8 @@ export default {
   'app.kuaizhizao.workOrder.lifecycleCancelled': '已取消',
   'app.kuaizhizao.workOrder.lifecycleSplit': '已拆分',
   'app.kuaizhizao.menu.production-execution.rework-orders': '返工工单',
+  'app.kuaizhizao.menu.production-execution.rework-orders.new': '新建返工工单',
+  'app.kuaizhizao.menu.production-execution.rework-orders.edit': '编辑返工工单',
   'app.kuaizhizao.menu.production-execution.rework-position-plan-templates': '返工策划',
   'app.kuaizhizao.reworkPositionPlanTemplate.colTemplate': '模板',
   'app.kuaizhizao.reworkPositionPlanTemplate.colCode': '模板编码',
@@ -14492,17 +15104,27 @@ export default {
   'app.kuaizhizao.menu.production-execution.outsource-management': '委外管理',
   'app.kuaizhizao.menu.production-execution.outsource-work-orders': '委外工单',
   'app.kuaizhizao.menu.production-execution.outbound': '生产领料',
+  'app.kuaizhizao.menu.production-execution.outbound.production-picking.new': '新建生产领料单',
+  'app.kuaizhizao.menu.production-execution.production-inbound-notices': '生产入库通知',
   'app.kuaizhizao.menu.production-execution.inbound': '生产入库',
+  'app.kuaizhizao.menu.production-execution.inbound.finished-goods.new': '新建成品入库单',
+  'app.kuaizhizao.menu.production-execution.inbound.semi-finished-goods.new': '新建半成品入库单',
   'app.kuaizhizao.menu.outsource-management': '委外管理',
   'app.kuaizhizao.menu.outsource-management.dashboard': '委外中心',
   'app.kuaizhizao.menu.outsource-management.outsource-work-orders': '工单委外',
+  'app.kuaizhizao.menu.outsource-management.outsource-work-orders.new': '新建工单委外',
+  'app.kuaizhizao.menu.outsource-management.outsource-work-orders.edit': '编辑工单委外',
   'app.kuaizhizao.menu.outsource-management.outsource-orders': '工序委外',
+  'app.kuaizhizao.menu.outsource-management.outsource-orders.new': '新建工序委外',
+  'app.kuaizhizao.menu.outsource-management.outsource-orders.edit': '编辑工序委外',
   'app.kuaizhizao.menu.outsource-management.outsource-issue': '委外发料',
   'app.kuaizhizao.menu.outsource-management.outsource-receipt': '委外收货',
   'app.kuaizhizao.menu.outsource-management.outsource-material-return': '委外退料',
   'app.kuaizhizao.menu.outsource-management.outsource-product-return': '委外退货',
   'app.kuaizhizao.menu.outsource-management.reports': '委外报表',
   'app.kuaizhizao.menu.outsource-management.settlements': '委外结算',
+  'app.kuaizhizao.menu.outsource-management.settlements.new': '新建委外结算',
+  'app.kuaizhizao.menu.outsource-management.settlements.edit': '编辑委外结算',
   'app.kuaizhizao.outsourceDashboard.loadFailed': '加载委外中心失败',
   'app.kuaizhizao.outsourceDashboard.kpi.openWorkOrders': '在制工单委外',
   'app.kuaizhizao.outsourceDashboard.kpi.openWorkOrdersSubtitle': '已下达与执行中',
@@ -14587,6 +15209,8 @@ export default {
   'app.kuaizhizao.menu.production-execution.wip-tracking': '在制品跟踪',
   'app.kuaizhizao.menu.production-execution.material-binding': '物料绑定',
   'app.kuaizhizao.menu.production-execution.packing-binding': '装箱绑定',
+  'app.kuaizhizao.menu.production-execution.packing-binding.new': '新建装箱绑定',
+  'app.kuaizhizao.menu.production-execution.packing-binding.edit': '编辑装箱绑定',
   'app.kuaizhizao.menu.after-sales-service': '售后服务',
   'app.kuaizhizao.menu.after-sales-service.dashboard': '售后中心',
   'app.kuaizhizao.menu.after-sales-service.tickets': '售后工单',
@@ -16216,12 +16840,14 @@ export default {
   'app.kuaizhizao.customerFollowUp.fieldActivityType': '跟进方式',
   'app.kuaizhizao.customerFollowUp.fieldContent': '跟进内容',
   'app.kuaizhizao.customerFollowUp.fieldAttachments': '附件',
+  'app.kuaizhizao.customerFollowUp.attachmentsDragSubHint': '支持多文件，可点击或拖拽到上方区域',
   'app.kuaizhizao.customerFollowUp.fieldOccurredAt': '跟进时间',
   'app.kuaizhizao.customerFollowUp.fieldNextFollowUp': '计划下次跟进',
   'app.kuaizhizao.customerFollowUp.fieldQuotationId': '关联报价单 ID',
   'app.kuaizhizao.customerFollowUp.fieldSalesOrderId': '关联销售订单 ID',
   'app.kuaizhizao.customerFollowUp.fieldLinkedQuotation': '关联报价单',
   'app.kuaizhizao.customerFollowUp.fieldLinkedSalesOrder': '关联销售订单',
+  'app.kuaizhizao.customerFollowUp.fieldIntentProduct': '意向产品',
   'app.kuaizhizao.salesOpportunity.sectionTitle': '销售商机',
   'app.kuaizhizao.salesOpportunity.linkedOpportunity': '关联商机',
   'app.kuaizhizao.salesOpportunity.selectOpportunity': '选择商机',
@@ -16260,7 +16886,27 @@ export default {
   'app.kuaizhizao.menu.quality-management.incoming-inspection': '来料检验 (IQC)',
   'app.kuaizhizao.menu.quality-management.outsource-inspection': '委外检验 (OSQC)',
   'app.kuaizhizao.menu.quality-management.traceability': '追溯管理',
+  'app.kuaizhizao.menu.quality-management.inspection-items': '质检项',
+  'app.kuaizhizao.menu.quality-management.inspection-items.new': '新建质检项',
+  'app.kuaizhizao.menu.quality-management.inspection-items.edit': '编辑质检项',
   'app.kuaizhizao.menu.quality-management.inspection-plans': '质检方案',
+  'app.kuaizhizao.menu.quality-management.inspection-plans.new': '新建质检方案',
+  'app.kuaizhizao.menu.quality-management.inspection-plans.edit': '编辑质检方案',
+  'app.kuaizhizao.quality.plans.manageInspectionItems': '质检项管理',
+  'app.kuaizhizao.quality.inspectionItem.title': '质检项',
+  'app.kuaizhizao.quality.inspectionItem.create': '新建质检项',
+  'app.kuaizhizao.quality.inspectionItem.edit': '编辑质检项',
+  'app.kuaizhizao.quality.inspectionItem.detailTitle': '质检项详情',
+  'app.kuaizhizao.quality.inspectionItem.listFailed': '获取质检项列表失败',
+  'app.kuaizhizao.quality.inspectionItem.col.code': '质检项编码',
+  'app.kuaizhizao.quality.inspectionItem.col.name': '检验项目名称',
+  'app.kuaizhizao.quality.inspectionItem.pickFromLibrary': '从质检项库选取',
+  'app.kuaizhizao.quality.inspectionItem.pullTitle': '选取质检项',
+  'app.kuaizhizao.quality.inspectionItem.pullSearchPlaceholder': '搜索编码或检验项目名称',
+  'app.kuaizhizao.quality.inspectionItem.pullConfirm': '加入方案',
+  'app.kuaizhizao.quality.inspectionItem.pullAdded': '已加入 {{count}} 条检验步骤',
+  'app.kuaizhizao.quality.inspectionItem.saveAsItem': '另存为质检项',
+  'app.kuaizhizao.quality.inspectionItem.saveAsSuccess': '已保存到质检项库',
   'app.kuaizhizao.menu.quality-management.process-inspection': '过程检验 (IPQC)',
   'app.kuaizhizao.menu.quality-management.finished-goods-inspection': '成品检验 (FQC)',
   'app.kuaizhizao.menu.quality-management.quality-patrol': '质量巡检',
@@ -16278,7 +16924,11 @@ export default {
     '确定要删除选中的 {{count}} 条委外检验单 (OSQC) 吗？',
   'app.kuaizhizao.menu.quality-management.nonconforming-ledger': '不良处理',
   'app.kuaizhizao.menu.quality-management.eight-d-reports': '8D报告',
+  'app.kuaizhizao.menu.quality-management.eight-d-reports.new': '新建8D报告',
+  'app.kuaizhizao.menu.quality-management.eight-d-reports.edit': '编辑8D报告',
   'app.kuaizhizao.menu.quality-management.quality-complaints': '质量投诉',
+  'app.kuaizhizao.menu.quality-management.quality-complaints.new': '新建质量投诉',
+  'app.kuaizhizao.menu.quality-management.quality-complaints.edit': '编辑质量投诉',
   'app.kuaizhizao.menu.quality-management.supplier-evaluations': '供应商评价',
   'app.kuaizhizao.eightD.noReadPermission': '暂无8D查看权限',
   'app.kuaizhizao.eightD.createTitle': '新建 8D 报告',
@@ -16489,9 +17139,13 @@ export default {
   'app.kuaizhizao.menu.equipment-management.equipment-ops': '设备运营',
   'app.kuaizhizao.menu.equipment-management.equipment-ops-master': '运营主数据',
   'app.kuaizhizao.menu.equipment-management.inspection-items': '点检项',
+  'app.kuaizhizao.menu.equipment-management.inspection-items.new': '新建点检项',
+  'app.kuaizhizao.menu.equipment-management.inspection-items.edit': '编辑点检项',
   'app.kuaizhizao.menu.equipment-management.inspection-schemes': '点检方案',
   'app.kuaizhizao.menu.equipment-management.patrol-routes': '巡检路线',
   'app.kuaizhizao.menu.equipment-management.maintenance-items': '保养项',
+  'app.kuaizhizao.menu.equipment-management.maintenance-items.new': '新建保养项',
+  'app.kuaizhizao.menu.equipment-management.maintenance-items.edit': '编辑保养项',
   'app.kuaizhizao.menu.equipment-management.maintenance-schemes': '保养方案',
   'app.kuaizhizao.menu.equipment-management.spot-checks': '设备点检',
   'app.kuaizhizao.menu.equipment-management.spot-check-plans': '点检计划',
@@ -16558,12 +17212,34 @@ export default {
   'app.kuaizhizao.menu.finance-management.purchase-detail-invoices': '采购明细收票',
   'app.kuaizhizao.menu.finance-management.sales-detail-invoices': '销售明细开票',
   'app.kuaizhizao.menu.finance-management.payments': '付款单',
+  'app.kuaizhizao.menu.finance-management.exchange-rates.new': '新建汇率',
+  'app.kuaizhizao.menu.finance-management.exchange-rates.edit': '编辑汇率',
+  'app.kuaizhizao.menu.finance-management.finance-misc-categories.new': '新建收支类别',
+  'app.kuaizhizao.menu.finance-management.finance-misc-categories.edit': '编辑收支类别',
+  'app.kuaizhizao.menu.finance-management.bank-accounts.new': '新建银行账户',
+  'app.kuaizhizao.menu.finance-management.bank-accounts.edit': '编辑银行账户',
+  'app.kuaizhizao.menu.finance-management.fund-transfers.new': '新建资金调拨',
+  'app.kuaizhizao.menu.finance-management.fund-transfers.edit': '编辑资金调拨',
+  'app.kuaizhizao.menu.finance-management.receipts.new': '新建收款单',
+  'app.kuaizhizao.menu.finance-management.receipts.edit': '编辑收款单',
+  'app.kuaizhizao.menu.finance-management.payments.new': '新建付款单',
+  'app.kuaizhizao.menu.finance-management.payments.edit': '编辑付款单',
+  'app.kuaizhizao.menu.finance-management.other-incomes.new': '新建其他费用收入',
+  'app.kuaizhizao.menu.finance-management.other-incomes.edit': '编辑其他费用收入',
+  'app.kuaizhizao.menu.finance-management.other-expenses.new': '新建其他费用支出',
+  'app.kuaizhizao.menu.finance-management.other-expenses.edit': '编辑其他费用支出',
+  'app.kuaizhizao.menu.finance-management.other-expense-applications.new': '新建其他费用支出申请',
+  'app.kuaizhizao.menu.finance-management.other-expense-applications.edit': '编辑其他费用支出申请',
   'app.kuaizhizao.menu.finance-management.invoice-library': '发票台账',
   'app.kuaizhizao.menu.finance-management.invoice-list': '发票列表',
   'app.kuaizhizao.menu.performance-management': '排班管理',
   'app.kuaizhizao.menu.performance-management.dashboard': '排班中心',
   'app.kuaizhizao.menu.performance-management.holidays': '假期设置',
+  'app.kuaizhizao.menu.performance-management.holidays.new': '新建假期',
+  'app.kuaizhizao.menu.performance-management.holidays.edit': '编辑假期',
   'app.kuaizhizao.menu.performance-management.shifts': '班次定义',
+  'app.kuaizhizao.menu.performance-management.shifts.new': '新建班次',
+  'app.kuaizhizao.menu.performance-management.shifts.edit': '编辑班次',
   'app.kuaizhizao.menu.performance-management.shift-rosters': '班次排班',
   'app.kuaizhizao.menu.performance-management.work-calendar': '工作日历',
   'app.kuaizhizao.menu.performance-management.skills': '技能管理',
@@ -17630,9 +18306,17 @@ export default {
   'app.kuaizhizao.menu.warehouse-management.inbound': '入库管理',
   'app.kuaizhizao.menu.warehouse-management.production-returns': '生产退料单',
   'app.kuaizhizao.menu.warehouse-management.other-inbound': '其他入库单',
+  'app.kuaizhizao.menu.warehouse-management.other-inbound.new': '新建其他入库单',
+  'app.kuaizhizao.menu.warehouse-management.other-inbound.edit': '编辑其他入库单',
   'app.kuaizhizao.menu.warehouse-management.other-outbound': '其他出库单',
+  'app.kuaizhizao.menu.warehouse-management.other-outbound.new': '新建其他出库单',
+  'app.kuaizhizao.menu.warehouse-management.other-outbound.edit': '编辑其他出库单',
   'app.kuaizhizao.menu.warehouse-management.material-borrows': '借料单',
+  'app.kuaizhizao.menu.warehouse-management.material-borrows.new': '新建借料单',
+  'app.kuaizhizao.menu.warehouse-management.material-borrows.edit': '编辑借料单',
   'app.kuaizhizao.menu.warehouse-management.material-returns': '还料单',
+  'app.kuaizhizao.menu.warehouse-management.material-returns.new': '新建还料单',
+  'app.kuaizhizao.menu.warehouse-management.material-returns.edit': '编辑还料单',
   'app.kuaizhizao.menu.warehouse-management.finished-goods-inventory': '成品入库',
   'app.kuaizhizao.menu.warehouse-management.sales-outbound': '销售出库',
   // 销售订单页面
@@ -22574,6 +23258,41 @@ export default {
   'app.kuaizhizao.documentAction.purchase_receipt.pull_from_receipt_notice.label': '从收货通知单创建采购入库单',
   'app.kuaizhizao.documentAction.purchase_receipt.pull_from_receipt_notice.source': '收货通知单',
   'app.kuaizhizao.documentAction.purchase_receipt.pull_from_receipt_notice.target': '采购入库单',
+  'app.kuaizhizao.documentAction.production_inbound_notice.pull_from_work_order.label':
+    '从工单下推生产入库通知',
+  'app.kuaizhizao.documentAction.production_inbound_notice.pull_from_work_order.source': '工单',
+  'app.kuaizhizao.documentAction.production_inbound_notice.pull_from_work_order.target': '生产入库通知',
+  'app.kuaizhizao.documentAction.finished_goods_receipt.pull_from_production_inbound_notice.label':
+    '从生产入库通知办理成品入库',
+  'app.kuaizhizao.documentAction.finished_goods_receipt.pull_from_production_inbound_notice.source':
+    '生产入库通知',
+  'app.kuaizhizao.documentAction.finished_goods_receipt.pull_from_production_inbound_notice.target':
+    '成品入库单',
+  'app.kuaizhizao.documentAction.semi_finished_goods_receipt.pull_from_production_inbound_notice.label':
+    '从生产入库通知办理半成品入库',
+  'app.kuaizhizao.documentAction.semi_finished_goods_receipt.pull_from_production_inbound_notice.source':
+    '生产入库通知',
+  'app.kuaizhizao.documentAction.semi_finished_goods_receipt.pull_from_production_inbound_notice.target':
+    '半成品入库单',
+  'app.kuaizhizao.productionInboundNotice.columns.noticeCode': '通知单号',
+  'app.kuaizhizao.productionInboundNotice.columns.workOrder': '工单',
+  'app.kuaizhizao.productionInboundNotice.columns.product': '产品',
+  'app.kuaizhizao.productionInboundNotice.columns.warehouse': '入库仓库',
+  'app.kuaizhizao.productionInboundNotice.columns.quantity': '通知数量',
+  'app.kuaizhizao.productionInboundNotice.columns.businessStatus': '通知状态',
+  'app.kuaizhizao.productionInboundNotice.actions.notify': '通知仓库',
+  'app.kuaizhizao.productionInboundNotice.notify.title': '通知仓库',
+  'app.kuaizhizao.productionInboundNotice.notify.confirm': '将按通知明细生成草稿入库单，是否继续？',
+  'app.kuaizhizao.productionInboundNotice.notify.success': '已通知仓库',
+  'app.kuaizhizao.productionInboundNotice.entityName': '生产入库通知',
+  'app.kuaizhizao.warehouseInbound.col.productionInboundNoticeCode': '生产入库通知单号',
+  'app.kuaizhizao.warehouseInbound.pull.productionInboundNotice.ok': '通知仓库并建草稿入库单',
+  'app.kuaizhizao.warehouseInbound.pull.productionInboundNotice.sourceDocPlaceholder': '按生产入库通知单筛选',
+  'app.kuaizhizao.warehouseInbound.pull.productionInboundNotice.loadSourceFailed': '加载生产入库通知单失败',
+  'app.kuaizhizao.warehouseInbound.pull.productionInboundNotice.loadFailed': '加载可取明细失败',
+  'app.kuaizhizao.warehouseInbound.pull.productionInboundNotice.selectLinesFirst': '请至少选择一条可通知明细',
+  'app.kuaizhizao.warehouseInbound.pull.productionInboundNotice.searchPlaceholder':
+    '按通知单号/工单/物料搜索',
   'app.kuaizhizao.documentAction.purchase_return.pull_from_incoming_inspection.label': '从来料检验创建采购退货单',
   'app.kuaizhizao.documentAction.purchase_return.pull_from_incoming_inspection.source': '来料检验',
   'app.kuaizhizao.documentAction.purchase_return.pull_from_incoming_inspection.target': '采购退货单',
@@ -23418,6 +24137,7 @@ export default {
   'app.kuaizhizao.warehouseCommon.required': '必填',
   'app.kuaizhizao.warehouseCommon.optional': '可选',
   'app.kuaizhizao.warehouseCommon.selectRequired': '必选',
+  'app.kuaizhizao.warehouseCommon.msgEditDraftOnly': '仅草稿状态{{noun}}可编辑',
   'app.kuaizhizao.warehouseCommon.addItem': '添加明细',
   'app.kuaizhizao.warehouseCommon.selectMaterial': '请选择物料',
   'app.kuaizhizao.warehouseCommon.batchOps': '批量操作',
@@ -28387,6 +29107,7 @@ export default {
   'app.kuaicaiwu.receipt.pageTitle': '收款单管理',
   'app.kuaicaiwu.receipt.entityName': '收款单',
   'app.kuaicaiwu.receipt.createTitle': '新建收款单',
+  'app.kuaicaiwu.receipt.editDraftOnly': '仅草稿状态且可编辑的收款单支持在此页修改',
   'app.kuaicaiwu.receipt.col.code': '收款单号',
   'app.kuaicaiwu.receipt.col.totalAmount': '收款总额',
   'app.kuaicaiwu.receipt.col.settledAmount': '已核销金额',
@@ -28585,6 +29306,7 @@ export default {
   'app.kuaicaiwu.payment.pageTitle': '付款单管理',
   'app.kuaicaiwu.payment.entityName': '付款单',
   'app.kuaicaiwu.payment.createTitle': '新建付款单',
+  'app.kuaicaiwu.payment.editDraftOnly': '仅草稿状态且可编辑的付款单支持在此页修改',
   'app.kuaicaiwu.payment.copySelectedCreate': '复制选中单据新建',
   'app.kuaicaiwu.payment.pullLines.sectionTitle': '付款明细',
   'app.kuaicaiwu.payment.pullLines.col.sourceType': '来源类型',
@@ -29039,6 +29761,7 @@ export default {
   'app.kuaicaiwu.purchaseDetailInvoice.pull.col.materialCode': '物料号',
   'app.kuaicaiwu.purchaseDetailInvoice.pull.col.materialName': '物料名称',
   'app.kuaicaiwu.purchaseDetailInvoice.pull.col.sourceQuantity': '来源数量',
+  'app.kuaicaiwu.purchaseDetailInvoice.pull.col.invoicedQuantity': '已开数量',
   'app.kuaicaiwu.purchaseDetailInvoice.pull.col.receivableQuantity': '应收数量',
   'app.kuaicaiwu.purchaseDetailInvoice.pull.col.invoiceQuantity': '发票数量',
   'app.kuaicaiwu.purchaseDetailInvoice.pull.col.sourceUnitPrice': '来源单价',
@@ -29420,12 +30143,15 @@ export default {
   'app.kuaicaiwu.partnerStatement.createEligibleSection': '待对账往来单位',
   'app.kuaicaiwu.partnerStatement.col.partnerCode': '编码',
   'app.kuaicaiwu.partnerStatement.createEligiblePendingLines': '待对账笔数',
-  'app.kuaicaiwu.partnerStatement.createEligiblePendingAmount': '本期拟对账额',
+  'app.kuaicaiwu.partnerStatement.createEligibleReconciledLines': '已对账笔数',
+  'app.kuaicaiwu.partnerStatement.createEligiblePendingAmount': '待对账金额',
+  'app.kuaicaiwu.partnerStatement.createEligibleReconciledAmount': '已对账金额',
   'app.kuaicaiwu.partnerStatement.createEligibleExistingStatement': '本月已有单号',
   'app.kuaicaiwu.partnerStatement.createGenerateDirectHint':
     '将默认纳入当前全部待对账明细行，生成后可进入详情调整金额与勾选。',
   'app.kuaicaiwu.partnerStatement.loadingEligiblePartners': '正在加载有待对账的往来单位…',
   'app.kuaicaiwu.partnerStatement.noEligiblePartnersInPeriod': '所选期间内暂无有待对账明细的往来单位',
+  'app.kuaicaiwu.partnerStatement.noEligiblePartnersMatchSearch': '无匹配的待对账往来单位',
   'app.kuaicaiwu.partnerStatement.provisionalPricingHint': '本期尚有 {{count}} 行订单待月结定价',
   'app.kuaicaiwu.partnerStatement.goPriceSettlement': '前往月结定价',
   'app.kuaicaiwu.partnerStatement.previewFooter': '对账单汇总已审核应收/应付与已确认收/付款；预览表可勾选本次纳入的单据并调整本次对账金额，汇总按已选行计算。同一单据可多次分批对账直至对清；已对清明细不再出现。确认生成后可导出 Excel/PDF 发送给对方核对。',
@@ -30467,17 +31193,27 @@ export default {
   'app.kuaizhizao.initialData.csvExample.ar.type': '应收',
   'app.kuaizhizao.initialData.csvExample.ar.source_type': '销售订单',
   'app.kuaizhizao.menu.warehouse-management.customer-material-registration': '代工来料',
+  'app.kuaizhizao.menu.warehouse-management.customer-material-registration.new': '新建代工来料',
   'app.kuaizhizao.menu.warehouse-management.barcode-mapping-rules': '条码映射规则',
   'app.kuaizhizao.menu.warehouse-management.document-timing': '单据节点耗时',
   'app.kuaizhizao.menu.warehouse-management.document-efficiency': '单据效率分析',
   'app.kuaizhizao.menu.warehouse-management.delivery-notes': '送货单',
+  'app.kuaizhizao.menu.warehouse-management.delivery-notes.new': '新建送货单',
+  'app.kuaizhizao.menu.warehouse-management.delivery-notes.edit': '编辑送货单',
   'app.kuaizhizao.menu.warehouse-management.batching-center': '物料中心',
   'app.kuaizhizao.menu.warehouse-management.material-calls': '补料监控',
   'app.kuaizhizao.menu.warehouse-management.stocktaking': '盘点单',
+  'app.kuaizhizao.menu.warehouse-management.stocktaking.new': '新建盘点单',
   'app.kuaizhizao.menu.warehouse-management.inventory-transfer': '调拨单',
+  'app.kuaizhizao.menu.warehouse-management.inventory-transfer.new': '新建调拨单',
+  'app.kuaizhizao.menu.warehouse-management.inventory-transfer.edit': '编辑调拨单',
   'app.kuaizhizao.menu.warehouse-management.assembly-orders': '组装单',
+  'app.kuaizhizao.menu.warehouse-management.assembly-orders.new': '新建组装单',
+  'app.kuaizhizao.menu.warehouse-management.assembly-orders.edit': '编辑组装单',
   'app.kuaizhizao.menu.warehouse-management.assembly-templates': '组装模板',
   'app.kuaizhizao.menu.warehouse-management.disassembly-orders': '拆卸单',
+  'app.kuaizhizao.menu.warehouse-management.disassembly-orders.new': '新建拆卸单',
+  'app.kuaizhizao.menu.warehouse-management.disassembly-orders.edit': '编辑拆卸单',
   'app.kuaizhizao.menu.warehouse-management.replenishment-suggestions': '补货建议',
   'app.kuaizhizao.menu.warehouse-management.batch-inventory-query': '批次库存查询',
   'app.kuaizhizao.menu.warehouse-management.batch-ledger-query': '批号查询',
@@ -31405,6 +32141,8 @@ export default {
   'app.master-data.plantCodeNotFound': '厂区编号 "{{code}}" 不存在，请检查厂区编号是否正确',
   'app.master-data.availablePlantsList': '当前可用的厂区列表：',
   'app.master-data.plantImportHint': '提示：所属厂区列仅支持填写厂区编号（如：{{code}}）',
+  'app.master-data.serials.createTitle': '新建序列号',
+  'app.master-data.serials.editTitle': '编辑序列号',
   'app.master-data.serials.serialNo': '序列号',
   'app.master-data.serials.material': '物料',
   'app.master-data.serials.materialName': '物料名称',
@@ -33542,7 +34280,12 @@ export default {
   'field.storageLocation.batchCreateTitle': '批量建位',
   'field.storageLocation.codePrefix': '编号前缀',
   'field.storageLocation.codePrefixPlaceholder': '默认使用库区编号，留空则无前缀',
+  'field.storageLocation.codePrefixPlaceholderBatch': '选库区用库区编号、仅选仓库用仓库编号，可改或留空',
   'field.storageLocation.codePrefixExtra': '选择库区后自动填充库区编号，可修改或留空',
+  'field.storageLocation.codePrefixExtraBatch':
+    '选择库区后自动填充库区编号；不选库区时按所选仓库编号填充，均可修改或留空。',
+  'field.storageLocation.batchCreateWarehouseRequired': '请选择所属仓库',
+  'field.storageLocation.batchCreateAffiliationRequired': '请选择所属仓库',
   'field.storageLocation.shelfRows': '货架排数',
   'field.storageLocation.shelfRowsPlaceholder': '1-99',
   'field.storageLocation.shelfLayers': '货架层数',
@@ -35244,7 +35987,15 @@ export default {
   'pages.system.configCenter.param.work_order_last_operation_auto_inbound_mode_desc':
     '末道工序每笔已审核报工按合格数量各建一张待入库单。开启成品检验时须检验合格并在入库管理中确认入库后，库存才会增加；「入库通知」仅建待入库单，「直接入库」将尝试自动确认。',
   'pages.system.configCenter.param.work_order_last_operation_auto_inbound_mode_opt_direct': '直接入库',
-  'pages.system.configCenter.param.work_order_last_operation_auto_inbound_mode_opt_notice': '入库通知（成品入库检验预留）',
+  'pages.system.configCenter.param.work_order_last_operation_auto_inbound_mode_opt_notice': '生产入库通知（审核后可通知仓库办理入库）',
+  'pages.system.configCenter.param.production_require_production_inbound_notice_before_confirm':
+    '成品入库前须生产入库通知',
+  'pages.system.configCenter.param.production_require_production_inbound_notice_before_confirm_desc':
+    '开启后，生产入库 Hub 不可再从工单直拉成品/半成品入库，须从已审核的生产入库通知取单。',
+  'pages.system.configCenter.param.production_auto_notify_warehouse_on_production_inbound_notice':
+    '生产入库通知审核通过后自动通知仓库',
+  'pages.system.configCenter.param.production_auto_notify_warehouse_on_production_inbound_notice_desc':
+    '开启后，生产入库通知审核通过（或免审创建）时自动生成草稿成品/半成品入库单。',
   'pages.system.configCenter.param.production_output_basis': '实现产能口径',
   'pages.system.configCenter.param.production_output_basis_desc':
     '看板产能达成与产量统计的合格分子口径。全部工序：历史默认会累加前序报工；末道报工合格 / 末道有效合格（过程检放行后）更贴近产线实现产能。',
@@ -54411,9 +55162,11 @@ export default {
   'apps.kuaizhizao.workOrder.quickReport.lastOpDirectInboundWithFqc':
     '末道工序：已开启「直接入库」且组织已启用成品检验。报工审核通过后将生成入库单；须先完成成品检验并在入库管理中确认入库，库存即时查询才会显示数量。',
   'apps.kuaizhizao.workOrder.quickReport.lastOpInboundNotice':
-    '末道工序：已开启「入库通知」。报工审核通过后将生成待入库单，须到入库管理确认入库后库存才会增加。',
+    '末道工序：已开启「生产入库通知」。报工审核通过后将生成生产入库通知，审核通过并通知仓库后可办理入库。',
   'apps.kuaizhizao.workOrder.quickReport.lastOpInboundNoticeWithFqc':
-    '末道工序：已开启「入库通知」且组织已启用成品检验。报工审核通过后将生成待入库单；须先完成成品检验，再在入库管理中确认入库，库存即时查询才会显示数量。',
+    '末道工序：已开启「生产入库通知」且组织已启用成品检验。须先完成成品检验，再在入库管理中确认入库。',
+  'app.kuaizhizao.workReporting.postAction.last_inbound_notice_created':
+    '已生成生产入库通知{{receiptLabel}}。审核通过并通知仓库后可办理入库。',
   'apps.kuaizhizao.workOrder.quickReport.lastOpNoAutoInbound':
     '末道工序：当前未开启自动入库。完工后请自行在仓储模块办理成品入库。',
   'app.kuaizhizao.workReporting.postAction.last_inbound_pending':
@@ -56644,12 +57397,12 @@ export default {
   'app.kuaizhizao.salesReview.colReviewedBy': '评审人',
   'app.kuaizhizao.salesReview.reviewerPlaceholder': '请选择评审人',
   'app.kuaizhizao.salesReview.reviewerRequired': '请选择评审人',
-  'app.kuaizhizao.salesReview.colRiskLevel': '风险级次',
+  'app.kuaizhizao.salesReview.colRiskLevel': '风险等级',
   'app.kuaizhizao.salesReview.colSalesOrder': '销售订单',
   'app.kuaizhizao.salesReview.colSalesman': '销售人员',
   'app.kuaizhizao.salesReview.colTotalAmount': '合计金额',
   'app.kuaizhizao.salesReview.colUnitPrice': '单价',
-  'app.kuaizhizao.salesReview.colUrgency': '紧急度',
+  'app.kuaizhizao.salesReview.colUrgency': '紧急程度',
   'app.kuaizhizao.salesReview.confirmBatchDelete': '确认删除选中的 {{count}} 条订单评审？',
   'app.kuaizhizao.salesReview.createButton': '新建订单评审',
   'app.kuaizhizao.salesReview.createTitle': '新建订单评审',
@@ -56686,16 +57439,19 @@ export default {
   'app.kuaizhizao.salesReview.fieldPhone': '联系电话',
   'app.kuaizhizao.salesReview.fieldProjectName': '项目名称',
   'app.kuaizhizao.salesReview.fieldReviewCode': '评审单号',
+  'app.kuaizhizao.salesReview.fieldReviewInitiator': '评审发起人',
+  'app.kuaizhizao.salesReview.fieldInitiatorDepartment': '发起部门',
+  'app.kuaizhizao.salesReview.initiatorDepartmentRequired': '请选择发起部门',
   'app.kuaizhizao.salesReview.fieldReviewDate': '评审日期',
-  'app.kuaizhizao.salesReview.fieldRiskLevel': '风险级次',
+  'app.kuaizhizao.salesReview.fieldRiskLevel': '风险等级',
   'app.kuaizhizao.salesReview.fieldSettlement': '结算方式',
-  'app.kuaizhizao.salesReview.fieldUrgency': '紧急度',
+  'app.kuaizhizao.salesReview.fieldUrgency': '紧急程度',
   'app.kuaizhizao.salesReview.generateCodeFailed': '生成评审单号失败',
   'app.kuaizhizao.salesReview.filterAll': '全部',
   'app.kuaizhizao.salesReview.issueSuccess': '已下达',
   'app.kuaizhizao.salesReview.itemsEmpty': '暂无明细',
   'app.kuaizhizao.salesReview.itemsRequired': '请至少添加一条明细',
-  'app.kuaizhizao.salesReview.itemsTitle': '明细',
+  'app.kuaizhizao.salesReview.itemsTitle': '评审明细',
   'app.kuaizhizao.salesReview.keywordPlaceholder': '评审单号 / 客户 / 项目',
   'app.kuaizhizao.salesReview.loadFailed': '加载订单评审失败',
   'app.kuaizhizao.salesReview.noExportData': '暂无可导出的订单评审',

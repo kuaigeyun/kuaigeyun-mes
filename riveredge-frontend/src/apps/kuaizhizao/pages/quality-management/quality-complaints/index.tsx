@@ -5,27 +5,37 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 import type { ActionType, ProColumns, ProDescriptionsItemProps, ProFormInstance } from '@ant-design/pro-components';
 import {
+  ProForm,
   ProFormDigit,
   ProFormSelect,
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { useNavigate } from 'react-router-dom';
-import { App, Button, Col, Descriptions, Form, Input, Modal, Result, Row, Typography } from 'antd';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { App, Button, Col, Descriptions, Form, Input, Modal, Result, Row, Space, Spin, Typography } from 'antd';
 import { UniTable } from '../../../../../components/uni-table';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
   DetailDrawerTemplate,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
   DRAWER_CONFIG,
-  FormModalTemplate,
   ListPageTemplate,
-  MODAL_CONFIG,
   detailDrawerBasicColumn,
   useDetailDrawerDescriptionItems,
 } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  QUALITY_COMPLAINT_LIST_PATH,
+  qualityComplaintCreatePath,
+  qualityComplaintEditPath,
+} from './qualityComplaintPaths';
 import { CustomerSelectDropdown } from '../../../../master-data/components/CustomerSelectDropdown';
 import { SupplierSelectDropdown } from '../../../../master-data/components/SupplierSelectDropdown';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
@@ -100,15 +110,28 @@ const EXPORT_COLUMNS: ExportXlsxColumn[] = [
 const QualityComplaintsPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/quality-complaints\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/quality-complaints/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveQualityComplaintFormPage = useLeaveFormTab(QUALITY_COMPLAINT_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
   const { canCreate: canCreateCa } = useResourcePermissions(CA_RESOURCE);
   const actionRef = useRef<ActionType>();
   const formRef = useRef<ProFormInstance>();
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const tableRowsRef = useRef<QualityComplaint[]>([]);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<QualityComplaint | null>(null);
+  const [editingForForm, setEditingForForm] = useState<QualityComplaint | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState<QualityComplaint | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -136,19 +159,19 @@ const QualityComplaintsPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!modalOpen) return;
+    if (!isFormPage) return;
     void loadEightDOptions().catch(() => setEightDOptions([]));
-  }, [modalOpen, loadEightDOptions]);
+  }, [isFormPage, loadEightDOptions]);
 
   useEffect(() => {
-    if (!modalOpen || !editing?.eight_d_report_id) return;
-    const id = Number(editing.eight_d_report_id);
+    if (!isFormPage || !editingForForm?.eight_d_report_id) return;
+    const id = Number(editingForForm.eight_d_report_id);
     if (!Number.isFinite(id) || id <= 0) return;
     setEightDOptions((prev) => {
       if (prev.some((o) => o.value === id)) return prev;
       return [{ value: id, label: String(id) }, ...prev];
     });
-  }, [modalOpen, editing?.eight_d_report_id]);
+  }, [isFormPage, editingForForm?.eight_d_report_id]);
 
   const statusEnum = useMemo(
     () =>
@@ -179,12 +202,13 @@ const QualityComplaintsPage: React.FC = () => {
     [t],
   );
 
-  useNewShortcut(() => {
-    if (perms.canCreate) {
-      setEditing(null);
-      setModalOpen(true);
-    }
-  });
+  useNewShortcut(
+    isFormPage || !perms.canCreate
+      ? undefined
+      : () => {
+          navigate(qualityComplaintCreatePath());
+        },
+  );
 
   const openDetail = async (record: QualityComplaint) => {
     if (!record.id) return;
@@ -316,8 +340,8 @@ const QualityComplaintsPage: React.FC = () => {
                   {...rowActionKind('update')}
                   disabled={!perms.canUpdate}
                   onClick={() => {
-                    setEditing(record);
-                    setModalOpen(true);
+                    if (record.id == null) return;
+                    navigate(qualityComplaintEditPath(record.id));
                   }}
                 >
                   {t('common.edit')}
@@ -533,131 +557,112 @@ const QualityComplaintsPage: React.FC = () => {
     [t, navigate],
   );
 
-  const detailItems = useDetailDrawerDescriptionItems(detailColumns, detail, 'quality_complaint');
 
-  return (
-    <ListPageTemplate>
-      <UniTable<QualityComplaint>
-        columnPersistenceId="apps.kuaizhizao.pages.quality-management.quality-complaints-width-v4"
-        showAdvancedSearch
-        skipFuzzyPinyinClientFilter
-        permissionResource={RESOURCE}
-        actionRef={actionRef}
-        columns={columns}
-        rowKey="id"
-        enableRowSelection
-        selectedRowKeys={selectedRowKeys}
-        onRowSelectionChange={setSelectedRowKeys}
-        onTableDataChange={(rows) => {
-          tableRowsRef.current = rows;
-        }}
-        showCreateButton={perms.canCreate}
-        createButtonText={t('app.kuaizhizao.qualityComplaint.createButton')}
-        onCreate={() => {
-          setEditing(null);
-          setModalOpen(true);
-        }}
-        showDeleteButton={perms.canDelete}
-        onDelete={async (keys) => {
-          for (const key of keys) {
-            await qualityComplaintApi.delete(String(key));
-          }
-          messageApi.success(t('common.deleteSuccess'));
-          setSelectedRowKeys([]);
-          actionRef.current?.reload();
-        }}
-        showExportButton={perms.canExport}
-        onExport={async () => {
-          try {
-            const items = await fetchAllListItems(async ({ skip, limit }) => {
-              const res = await qualityComplaintApi.list({
-                skip,
-                limit,
-                include_export_masked: false,
-              });
-              return { items: res.data || [], total: res.total || 0 };
-            });
-            const rows = items.map((row) => ({
-              ...row,
-              business_type_label: t(
-                `app.kuaizhizao.qualityComplaint.businessType.${row.business_type || 'iqc_incoming'}`,
-              ),
-              defect_category_label: row.defect_category
-                ? t(`app.kuaizhizao.qualityComplaint.defectCategory.${row.defect_category}`)
-                : '',
-              status_label: t(`app.kuaizhizao.qualityComplaint.status.${row.status || 'draft'}`),
-              due_at: formatDateTimeBySiteSetting(row.due_at),
-            }));
-            downloadRecordsAsXlsx(
-              rows,
-              EXPORT_COLUMNS,
-              `quality-complaints-${todaySiteDateString()}`,
-            );
-          } catch (e) {
-            messageApi.error(getApiErrorMessage(e, t('common.exportFailed')));
-          }
-        }}
-        request={async (params, _sort, _filter, searchFormValues) => {
-          const res = await qualityComplaintApi.list({
-            skip: ((params.current ?? 1) - 1) * (params.pageSize ?? 20),
-            limit: params.pageSize ?? 20,
-            keyword: pickListSearchKeyword(searchFormValues),
-            status: pickSearchString(searchFormValues, 'status'),
-            business_type: pickSearchString(searchFormValues, 'business_type'),
-            defect_category: pickSearchString(searchFormValues, 'defect_category'),
-          });
-          return { data: res.data || [], success: true, total: res.total || 0 };
-        }}
+  const persistComplaint = async (values: Record<string, unknown>) => {
+    const extension_payload = buildComplaintExtensionPayload(values);
+    const {
+      inspection_qty: _iq,
+      defect_qty: _dq,
+      defect_rate_pct: _dr,
+      used_qty: _uq,
+      root_cause_analysis: _rc,
+      corrective_action: _ca,
+      containment_action: _co,
+      ...payload
+    } = values;
+    const body = { ...payload, extension_payload };
+    if (isEditPage && editingForForm?.id) {
+      await qualityComplaintApi.update(editingForForm.id, body);
+      messageApi.success(t('common.updateSuccess'));
+    } else {
+      await qualityComplaintApi.create(body);
+      messageApi.success(t('common.createSuccess'));
+    }
+    leaveQualityComplaintFormPage();
+    actionRef.current?.reload();
+  };
+
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      setEditingForForm(null);
+      return;
+    }
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setEditingForForm(null);
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({
+        business_type: 'iqc_incoming',
+        sla_workdays: 5,
+      });
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void qualityComplaintApi
+      .get(editRouteId)
+      .then((row) => {
+        if (row.status !== 'draft' && row.status !== 'rejected') {
+          messageApi.error(t('app.kuaizhizao.qualityComplaint.editDraftOnly'));
+          leaveQualityComplaintFormPage();
+          return;
+        }
+        setEditingForForm(row);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue(flattenComplaintForForm(row));
+      })
+      .catch((e) => {
+        messageApi.error(getApiErrorMessage(e));
+        leaveQualityComplaintFormPage();
+      })
+      .finally(() => setFormPageLoading(false));
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveQualityComplaintFormPage,
+    location.key,
+    messageApi,
+    t,
+  ]);
+
+  const complaintFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveQualityComplaintFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaizhizao.menu.quality-management.quality-complaints.new')
+            : t('app.kuaizhizao.menu.quality-management.quality-complaints.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveQualityComplaintFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
       />
+    </>
+  );
 
-      <FormModalTemplate
-        title={
-          editing
-            ? t('app.kuaizhizao.qualityComplaint.editTitle')
-            : t('app.kuaizhizao.qualityComplaint.createTitle')
-        }
-        open={modalOpen}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-        grid={false}
-        formRef={formRef}
-        initialValues={
-          editing
-            ? flattenComplaintForForm(editing)
-            : {
-                business_type: 'iqc_incoming',
-                sla_workdays: 5,
-              }
-        }
-        onClose={() => setModalOpen(false)}
-        onFinish={async (values) => {
-          try {
-            const extension_payload = buildComplaintExtensionPayload(values);
-            const {
-              inspection_qty: _iq,
-              defect_qty: _dq,
-              defect_rate_pct: _dr,
-              used_qty: _uq,
-              root_cause_analysis: _rc,
-              corrective_action: _ca,
-              containment_action: _co,
-              ...payload
-            } = values;
-            const body = { ...payload, extension_payload };
-            if (editing?.id) {
-              await qualityComplaintApi.update(editing.id, body);
-              messageApi.success(t('common.updateSuccess'));
-            } else {
-              await qualityComplaintApi.create(body);
-              messageApi.success(t('common.createSuccess'));
-            }
-            setModalOpen(false);
-            actionRef.current?.reload();
-          } catch (e) {
-            messageApi.error(getApiErrorMessage(e));
-            throw e;
-          }
-        }}
-      >
+  const renderQualityComplaintFormFields = () => (
+    <>
         <Row gutter={16}>
           <Col span={12}>
             <ProFormText
@@ -672,7 +677,7 @@ const QualityComplaintsPage: React.FC = () => {
               label={t('app.kuaizhizao.qualityComplaint.colBusinessType')}
               options={typeOptions}
               rules={[{ required: true }]}
-              disabled={Boolean(editing && editing.status !== 'draft')}
+              disabled={Boolean(editingForForm && editingForForm.status !== 'draft')}
             />
           </Col>
         </Row>
@@ -801,14 +806,135 @@ const QualityComplaintsPage: React.FC = () => {
           name="containment_action"
           label={t('app.kuaizhizao.qualityComplaint.colContainmentAction')}
         />
-        {editing?.status === 'processing' ? (
+        {editingForForm?.status === 'processing' ? (
           <ProFormTextArea
             name="supplier_response"
             label={t('app.kuaizhizao.qualityComplaint.colSupplierResponse')}
           />
         ) : null}
         <ProFormTextArea name="remarks" label={t('common.remark')} />
-      </FormModalTemplate>
+    </>
+  );
+
+  const handleComplaintFormFinish = async (values: Record<string, unknown>) => {
+    setFormSubmitting(true);
+    try {
+      await persistComplaint(values);
+    } catch (e) {
+      messageApi.error(getApiErrorMessage(e));
+      throw e;
+    } finally {
+      setFormSubmitting(false);
+    }
+  };
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout header={complaintFormPageHeader}>
+          <Spin spinning={formPageLoading || formSubmitting}>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={formRef}
+                grid={false}
+                layout="vertical"
+                submitter={false}
+                onFinish={handleComplaintFormFinish}
+                onFinishFailed={({ errorFields }) => {
+                  const first = errorFields?.[0];
+                  const errText = first?.errors?.filter(Boolean)[0];
+                  messageApi.error(
+                    errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                  );
+                }}
+                scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+              >
+                {renderQualityComplaintFormFields()}
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+      </>
+    );
+  }
+
+  const detailItems = useDetailDrawerDescriptionItems(detailColumns, detail, 'quality_complaint');
+
+  return (
+    <ListPageTemplate>
+      <UniTable<QualityComplaint>
+        columnPersistenceId="apps.kuaizhizao.pages.quality-management.quality-complaints-width-v4"
+        showAdvancedSearch
+        skipFuzzyPinyinClientFilter
+        permissionResource={RESOURCE}
+        actionRef={actionRef}
+        columns={columns}
+        rowKey="id"
+        enableRowSelection
+        selectedRowKeys={selectedRowKeys}
+        onRowSelectionChange={setSelectedRowKeys}
+        onTableDataChange={(rows) => {
+          tableRowsRef.current = rows;
+        }}
+        showCreateButton={perms.canCreate}
+        createButtonText={t('app.kuaizhizao.qualityComplaint.createButton')}
+        onCreate={() => {
+          navigate(qualityComplaintCreatePath());
+        }}
+        showDeleteButton={perms.canDelete}
+        onDelete={async (keys) => {
+          for (const key of keys) {
+            await qualityComplaintApi.delete(String(key));
+          }
+          messageApi.success(t('common.deleteSuccess'));
+          setSelectedRowKeys([]);
+          actionRef.current?.reload();
+        }}
+        showExportButton={perms.canExport}
+        onExport={async () => {
+          try {
+            const items = await fetchAllListItems(async ({ skip, limit }) => {
+              const res = await qualityComplaintApi.list({
+                skip,
+                limit,
+                include_export_masked: false,
+              });
+              return { items: res.data || [], total: res.total || 0 };
+            });
+            const rows = items.map((row) => ({
+              ...row,
+              business_type_label: t(
+                `app.kuaizhizao.qualityComplaint.businessType.${row.business_type || 'iqc_incoming'}`,
+              ),
+              defect_category_label: row.defect_category
+                ? t(`app.kuaizhizao.qualityComplaint.defectCategory.${row.defect_category}`)
+                : '',
+              status_label: t(`app.kuaizhizao.qualityComplaint.status.${row.status || 'draft'}`),
+              due_at: formatDateTimeBySiteSetting(row.due_at),
+            }));
+            downloadRecordsAsXlsx(
+              rows,
+              EXPORT_COLUMNS,
+              `quality-complaints-${todaySiteDateString()}`,
+            );
+          } catch (e) {
+            messageApi.error(getApiErrorMessage(e, t('common.exportFailed')));
+          }
+        }}
+        request={async (params, _sort, _filter, searchFormValues) => {
+          const res = await qualityComplaintApi.list({
+            skip: ((params.current ?? 1) - 1) * (params.pageSize ?? 20),
+            limit: params.pageSize ?? 20,
+            keyword: pickListSearchKeyword(searchFormValues),
+            status: pickSearchString(searchFormValues, 'status'),
+            business_type: pickSearchString(searchFormValues, 'business_type'),
+            defect_category: pickSearchString(searchFormValues, 'defect_category'),
+          });
+          return { data: res.data || [], success: true, total: res.total || 0 };
+        }}
+      />
+
+
 
       <DetailDrawerTemplate
         title={detail?.code || t('app.kuaizhizao.qualityComplaint.title')}

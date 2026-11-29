@@ -39,7 +39,8 @@ import { useResourcePermissions } from '../../../../../../hooks/useResourcePermi
 import { MarkerTag } from '../../../../../../constants/statusBadges';
 import { formatDateBySiteSetting } from '../../../../../../utils/format';
 import { renderDocumentStatusTag } from '../../../../../../utils/documentLifecycleStatusTag';
-import { useLeaveFormTab, navigateClosingTab, uniTabKey } from '../../../../../../components/uni-tabs/navigateClosingTab';
+import { useLeaveFormTab } from '../../../../../../components/uni-tabs/navigateClosingTab';
+import { toolLedgerEditPath } from '../toolLedgerPaths';
 import {
   KUAIZHIZAO_TOOL_LEDGER_LIST_PATH,
   resolveToolLedgerDetailTabKey,
@@ -555,14 +556,7 @@ const ToolLedgerDetailPage: React.FC = () => {
               <Button
                 type="primary"
                 icon={<EditOutlined />}
-                onClick={() =>
-                  navigateClosingTab(
-                    navigate,
-                    KUAIZHIZAO_TOOL_LEDGER_LIST_PATH,
-                    uniTabKey(location.pathname, location.search),
-                    { openEditUuid: tool.uuid },
-                  )
-                }
+                onClick={() => navigate(toolLedgerEditPath(tool.uuid))}
               >
                 {t('common.edit')}
               </Button>

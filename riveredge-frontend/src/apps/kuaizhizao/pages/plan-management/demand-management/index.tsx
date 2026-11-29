@@ -9,15 +9,26 @@
  * @date 2025-01-14
  */
 
-import React, { useRef, useState, useCallback, useMemo } from 'react';
+import React, { useRef, useState, useCallback, useMemo, useEffect } from 'react';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ActionType, ProColumns, ProForm, ProFormSelect, ProFormText, ProFormDatePicker, ProFormTextArea, ProFormInstance } from '@ant-design/pro-components';
 import { App, Button, Space, Modal, Row, Col, Table, Input, InputNumber, Alert, Spin, Form as AntForm, DatePicker, Typography, Tooltip, Dropdown, Empty, theme as AntdTheme, Switch } from 'antd';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG, type StatCard } from '../../../../../components/layout-templates';
+import {
+  ListPageTemplate,
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  DetailDrawerSection,
+  type StatCard,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { SALES_FORM_ROW_GUTTER, salesFormEqualColSpans } from '../../sales-management/shared/salesFormLayout';
+import { DocumentDetailTableStyles } from '../../../components/document-detail-table/documentDetailTable';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import {
   listDemands,
@@ -50,6 +61,7 @@ import {
   EyeOutlined,
   EditOutlined,
   ArrowDownOutlined,
+  ArrowLeftOutlined,
   RollbackOutlined,
   DeleteOutlined,
   PlusOutlined,
@@ -120,6 +132,14 @@ import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../
 const DEMAND_RESOURCE = 'kuaizhizao:demand';
 /** 与 custom_field_pages.kuaizhizao-demand-plan.table_name 一致 */
 const DEMAND_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_demands';
+
+const DEMAND_PLAN_LIST_PATH = '/apps/kuaizhizao/plan-management/demand-management';
+const DEMAND_PLAN_CREATE_PATH = `${DEMAND_PLAN_LIST_PATH}/new`;
+const demandPlanEditPath = (id: number) => `${DEMAND_PLAN_LIST_PATH}/${Number(id)}/edit`;
+
+type DemandPlanCreateLocationState = {
+  demandPlanCopySeed?: Record<string, unknown>;
+};
 
 /** 统一状态判断（兼容枚举与中文） */
 function isDemandDraft(d: Demand): boolean {
@@ -196,13 +216,20 @@ const DemandManagementPage: React.FC = () => {
   );
 
   const navigate = useNavigate();
+  const location = useLocation();
+  const isCreatePage = location.pathname.endsWith('/demand-management/new');
+  const editRouteMatch = location.pathname.match(/\/demand-management\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveDemandPlanFormPage = useLeaveFormTab(DEMAND_PLAN_LIST_PATH);
   const queryClient = useQueryClient();
   const { token } = AntdTheme.useToken();
   const demandDetailDrawerZIndex = token.zIndexPopupBase;
   const actionRef = useRef<ActionType>(null);
   /** 列表当前页数据（唯一源：UniTable onTableDataChange，与表格展示一致） */
   const [tableDemands, setTableDemands] = useState<Demand[]>([]);
-  const formRef = useRef<any>(null);
   const tableSearchFormRef = useRef<any>(null);
 
   const invalidateStatistics = () => {
@@ -214,13 +241,11 @@ const DemandManagementPage: React.FC = () => {
     queryFn: getDemandStatistics,
   });
 
-  const [modalVisible, setModalVisible] = useState(false);
-  const [createPlanModalVisible, setCreatePlanModalVisible] = useState(false);
-  const [createPlanLoading, setCreatePlanLoading] = useState(false);
-  const createPlanFormRef = useRef<ProFormInstance>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formPageSubmitting, setFormPageSubmitting] = useState(false);
+  const demandPlanFormRef = useRef<ProFormInstance>(null);
+  const formPageInitKeyRef = useRef<string | null>(null);
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
-  const [currentId, setCurrentId] = useState<number | null>(null);
   const [isEditingDraft, setIsEditingDraft] = useState(false); // 当前编辑的需求是否为草稿（草稿可改更多字段）
 
   const [drawerVisible, setDrawerVisible] = useState(false);
@@ -238,7 +263,7 @@ const DemandManagementPage: React.FC = () => {
     tableName: DEMAND_CUSTOM_FIELD_TABLE,
     hostResource: DEMAND_RESOURCE,
     loadWhenOpen: true,
-    open: createPlanModalVisible || modalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -252,10 +277,14 @@ const DemandManagementPage: React.FC = () => {
   // 需求计划页仅管理手工需求计划（demand_plan）
   const demandType = 'demand_plan' as const;
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
-  const [createPlanSeed, setCreatePlanSeed] = useState<Record<string, unknown> | undefined>(undefined);
+  const demandPlanFormColSpans = useMemo(() => salesFormEqualColSpans(5), []);
+  const demandPlanFifthCol = useCallback(
+    (slotIndex: number) => ({ span: demandPlanFormColSpans[slotIndex] }),
+    [demandPlanFormColSpans],
+  );
+
   useNewShortcut(() => {
-    setCreatePlanSeed(undefined);
-    setCreatePlanModalVisible(true);
+    navigate(DEMAND_PLAN_CREATE_PATH);
   });
 
   const selectedDemandsForBatch = useMemo(
@@ -271,11 +300,11 @@ const DemandManagementPage: React.FC = () => {
   }, [selectedDemandsForBatch, selectedRowKeys.length]);
 
   const handleCreatePlanSubmit = async (values: any) => {
-    setCreatePlanLoading(true);
+    setFormPageSubmitting(true);
     try {
       const { customData, standardValues } = extractDemandFormValues(
         values,
-        createPlanFormRef.current ?? undefined,
+        demandPlanFormRef.current ?? undefined,
       );
       const rawBusinessMode = String(standardValues.business_mode ?? 'MTS').trim().toUpperCase();
       const createBusinessMode = rawBusinessMode === 'ATO' ? 'ATO' : 'MTS';
@@ -314,16 +343,15 @@ const DemandManagementPage: React.FC = () => {
         await saveDemandCustomFieldValues(Number(created.id), customData);
       }
       messageApi.success(t('app.kuaizhizao.demandManagement.planCreated'));
-      setCreatePlanModalVisible(false);
-      setCreatePlanSeed(undefined);
-      createPlanFormRef.current?.resetFields();
+      demandPlanFormRef.current?.resetFields();
       resetDemandFormFieldValues();
       invalidateStatistics();
       actionRef.current?.reload();
+      leaveDemandPlanFormPage();
     } catch (err: any) {
       messageApi.error(getApiErrorMessage(err) || t('app.kuaizhizao.demandManagement.submitFailed'));
     } finally {
-      setCreatePlanLoading(false);
+      setFormPageSubmitting(false);
     }
   };
 
@@ -335,7 +363,7 @@ const DemandManagementPage: React.FC = () => {
     }
     try {
       const data = await getDemand(Number(source.id), true, false);
-      setCreatePlanSeed({
+      const demandPlanCopySeed = {
         demand_name: data.demand_name,
         business_mode: data.business_mode || 'MTS',
         priority: data.priority ?? 5,
@@ -351,56 +379,120 @@ const DemandManagementPage: React.FC = () => {
           required_quantity: Number(it.required_quantity) || 0,
           delivery_date: it.delivery_date ? dayjs(it.delivery_date) : undefined,
         })),
-      });
-      setCreatePlanModalVisible(true);
+      };
+      navigate(DEMAND_PLAN_CREATE_PATH, { state: { demandPlanCopySeed } satisfies DemandPlanCreateLocationState });
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.demandManagement.detailFailed')));
     }
   };
 
   const openCreateDemandPlan = () => {
-    setCreatePlanSeed(undefined);
-    setCreatePlanModalVisible(true);
+    navigate(DEMAND_PLAN_CREATE_PATH);
   };
 
-  const handleEdit = async (keys: React.Key[]) => {
+  const initDemandPlanCreateForm = useCallback(() => {
+    const copySeed = (location.state as DemandPlanCreateLocationState | null)?.demandPlanCopySeed;
+    resetDemandFormFieldValues();
+    if (copySeed) {
+      demandPlanFormRef.current?.setFieldsValue(copySeed);
+      return;
+    }
+    demandPlanFormRef.current?.resetFields();
+    demandPlanFormRef.current?.setFieldsValue({
+      business_mode: 'MTS',
+      priority: 5,
+      start_date: dayjs(),
+      items: [],
+    });
+  }, [location.state, resetDemandFormFieldValues]);
+
+  useEffect(() => {
+    if (!isFormPage || !isCreatePage) {
+      return;
+    }
+    const initKey = `create:${location.key ?? location.pathname}`;
+    if (formPageInitKeyRef.current === initKey) {
+      return;
+    }
+    formPageInitKeyRef.current = initKey;
+    setIsEditingDraft(true);
+    initDemandPlanCreateForm();
+  }, [initDemandPlanCreateForm, isCreatePage, isFormPage, location.key, location.pathname]);
+
+  useEffect(() => {
+    if (!isEditPage || editRouteId == null) {
+      return;
+    }
+    const initKey = `edit:${editRouteId}`;
+    if (formPageInitKeyRef.current === initKey) {
+      return;
+    }
+    formPageInitKeyRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const data = await getDemand(editRouteId);
+        setIsEditingDraft(isDemandDraft(data));
+        demandPlanFormRef.current?.setFieldsValue({
+          ...data,
+          start_date: data.start_date ? dayjs(data.start_date) : undefined,
+          end_date: data.end_date ? dayjs(data.end_date) : undefined,
+          items: (data.items || []).map((it) => ({
+            ...it,
+            delivery_date: it.delivery_date ? dayjs(it.delivery_date) : undefined,
+          })),
+        });
+        const fieldFormValues = await loadDemandFormFieldValues(editRouteId);
+        demandPlanFormRef.current?.setFieldsValue(fieldFormValues);
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.demandManagement.detailFailed')));
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [editRouteId, isEditPage, loadDemandFormFieldValues, messageApi, t]);
+
+  const handleEdit = (keys: React.Key[]) => {
     if (keys.length === 1) {
       const id = Number(keys[0]);
-      setIsEdit(true);
-      setCurrentId(id);
-      setModalVisible(true);
-      try {
-        const data = await getDemand(id);
-        setIsEditingDraft(isDemandDraft(data));
-        formRef.current?.setFieldsValue(data);
-        const fieldFormValues = await loadDemandFormFieldValues(id);
-        formRef.current?.setFieldsValue(fieldFormValues);
-      } catch (error: any) {
-        messageApi.error(t('app.kuaizhizao.demandManagement.detailFailed'));
-      }
+      navigate(demandPlanEditPath(id));
     }
   };
 
   /**
    * 处理提交表单（仅用于编辑，如修改优先级）
    */
-  const handleSubmit = async (values: any) => {
-    if (!isEdit || !currentId) return;
+  const handleDemandPlanEditSubmit = async (values: any) => {
+    if (!isEditPage || editRouteId == null) {
+      return;
+    }
+    setFormPageSubmitting(true);
     try {
       const { customData, standardValues } = extractDemandFormValues(
         values,
-        formRef.current ?? undefined,
+        demandPlanFormRef.current ?? undefined,
       );
-      await updateDemand(currentId, standardValues);
-      await saveDemandCustomFieldValues(currentId, customData);
+      await updateDemand(editRouteId, standardValues);
+      await saveDemandCustomFieldValues(editRouteId, customData);
       messageApi.success(t('app.kuaizhizao.demandManagement.updated'));
-      setModalVisible(false);
       resetDemandFormFieldValues();
       invalidateStatistics();
       actionRef.current?.reload();
+      leaveDemandPlanFormPage();
     } catch (error: any) {
       messageApi.error(error.message || t('common.operationFailed'));
-      throw error;
+    } finally {
+      setFormPageSubmitting(false);
+    }
+  };
+
+  const onDemandPlanFormFinish = async (values: any) => {
+    if (isCreatePage) {
+      await handleCreatePlanSubmit(values);
+      return;
+    }
+    if (isEditPage) {
+      await handleDemandPlanEditSubmit(values);
     }
   };
 
@@ -721,6 +813,16 @@ const DemandManagementPage: React.FC = () => {
     selectedDemandsForBatch,
     t,
   ]);
+
+  const demandToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
+      ...demandToolbarAuditMenus.submitItems,
+      { key: 'demand-batch-div', label: '—', disabled: true, onClick: () => {} },
+      ...demandToolbarAuditMenus.auditItems,
+    ],
+    [demandToolbarAuditMenus.auditItems, demandToolbarAuditMenus.submitItems],
+  );
+
   const demandAuditColumn = useMemo(
     () => createListAuditPhaseColumn<Demand>({ t, auditEnabled: demandAuditEnabled }),
     [t, demandAuditEnabled],
@@ -986,7 +1088,7 @@ const DemandManagementPage: React.FC = () => {
  
   const appendDemandPlanItemsFromMaterials = useCallback(
     (selected: Material[]) => {
-      const current = createPlanFormRef.current?.getFieldValue('items') ?? [];
+      const current = demandPlanFormRef.current?.getFieldValue('items') ?? [];
       const newRows = selected.map((m) => ({
         material_id: m.id,
         material_code: m.mainCode ?? m.code ?? '',
@@ -995,7 +1097,7 @@ const DemandManagementPage: React.FC = () => {
         required_quantity: 1,
         delivery_date: dayjs(),
       }));
-      createPlanFormRef.current?.setFieldsValue({ items: [...current, ...newRows] });
+      demandPlanFormRef.current?.setFieldsValue({ items: [...current, ...newRows] });
       messageApi.success(t('app.kuaizhizao.common.materialBatchAdded', { count: selected.length }));
     },
     [messageApi, t]
@@ -1038,7 +1140,7 @@ const DemandManagementPage: React.FC = () => {
       },
       ...buildDocumentLineDualQuantityFormColumns({
         t,
-        getForm: () => createPlanFormRef.current,
+        getForm: () => demandPlanFormRef.current,
         quantityField: 'required_quantity',
         unitField: 'material_unit',
         scenario: 'sale',
@@ -1061,7 +1163,7 @@ const DemandManagementPage: React.FC = () => {
               size="small"
               style={{ width: '100%' }}
               format="YYYY-MM-DD"
-              getForm={() => createPlanFormRef.current}
+              getForm={() => demandPlanFormRef.current}
               baseFieldName="start_date"
               t={t}
             />
@@ -1069,6 +1171,226 @@ const DemandManagementPage: React.FC = () => {
         ),
       },
     ];
+
+  const submitDemandPlanForm = useCallback(() => {
+    void demandPlanFormRef.current?.submit?.();
+  }, []);
+  useSubmitShortcut(submitDemandPlanForm, isFormPage);
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitKeyRef.current = null;
+    }
+  }, [isFormPage]);
+
+  const showFullDemandPlanForm = isCreatePage || isEditingDraft;
+
+  const renderDemandPlanFormFields = () => (
+    <>
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionBasic')}>
+        <div className="document-form-untitled-groups">
+          <div className="document-form-untitled-group">
+            {showFullDemandPlanForm ? (
+              <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+                <Col {...demandPlanFifthCol(0)}>
+                  <ProFormText
+                    name="demand_name"
+                    label={t('app.kuaizhizao.salesOrder.planName')}
+                    placeholder={t('app.kuaizhizao.demandManagement.planNamePlaceholder')}
+                    rules={[{ required: true, message: t('app.kuaizhizao.demandManagement.planNameRequired') }]}
+                  />
+                </Col>
+                <Col {...demandPlanFifthCol(1)}>
+                  <ProFormDatePicker
+                    name="start_date"
+                    label={t('app.kuaizhizao.salesForecast.startDate')}
+                    rules={[{ required: true, message: t('app.kuaizhizao.demandManagement.startDateRequired') }]}
+                    fieldProps={{ style: { width: '100%' } }}
+                  />
+                </Col>
+                <Col {...demandPlanFifthCol(2)}>
+                  <ProFormDatePicker
+                    name="end_date"
+                    label={t('app.kuaizhizao.demandManagement.endDateOptional')}
+                    fieldProps={buildFutureDateShortcutFieldProps({
+                      getForm: () => demandPlanFormRef.current,
+                      fieldName: 'end_date',
+                      baseFieldName: 'start_date',
+                      t,
+                      fieldProps: { style: { width: '100%' } },
+                    })}
+                  />
+                </Col>
+                <Col {...demandPlanFifthCol(3)}>
+                  <ProFormSelect
+                    name="business_mode"
+                    label={
+                      <Space size={6} align="center">
+                        <span>{t('app.kuaizhizao.demandManagement.businessMode')}</span>
+                        <Tooltip title={t('app.kuaizhizao.demandManagement.businessModeTooltip')}>
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={<QuestionCircleOutlined />}
+                            aria-label={t('app.kuaizhizao.demandManagement.businessModeAriaLabel')}
+                            style={{ padding: 0, height: 'auto', color: 'var(--ant-color-text-tertiary)' }}
+                          />
+                        </Tooltip>
+                      </Space>
+                    }
+                    options={businessModeOptions}
+                    fieldProps={{ style: { width: '100%' } }}
+                  />
+                </Col>
+                <Col {...demandPlanFifthCol(4)}>
+                  <ProFormSelect
+                    name="priority"
+                    label={t('app.kuaizhizao.demandManagement.priority')}
+                    options={priorityOptions}
+                    fieldProps={{ style: { width: '100%' } }}
+                  />
+                </Col>
+              </Row>
+            ) : (
+              <Row gutter={SALES_FORM_ROW_GUTTER} wrap={false}>
+                <Col {...demandPlanFifthCol(0)}>
+                  <ProFormSelect
+                    name="priority"
+                    label={t('app.kuaizhizao.demandManagement.priority')}
+                    options={priorityOptions}
+                    fieldProps={{ style: { width: '100%' } }}
+                  />
+                </Col>
+              </Row>
+            )}
+            {isEditPage && isEditingDraft ? (
+              <ProFormSelect name="demand_type" hidden initialValue="demand_plan" />
+            ) : null}
+          </div>
+        </div>
+        <CustomFieldsFormSection
+          customFields={demandFormCustomFields}
+          customFieldValues={demandFormCustomFieldValues}
+          gridColumns={2}
+        />
+      </DetailDrawerSection>
+
+      {showFullDemandPlanForm ? (
+        <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
+          <DocumentDetailTableStyles />
+          <UniTableDetail
+            name="items"
+            title={t('app.kuaizhizao.demandManagement.planItems')}
+            required
+            requiredMessage={t('app.kuaizhizao.demandManagement.planItemsRequired')}
+            headerExtra={(
+              <Space size={8}>
+                <Button
+                  type="default"
+                  icon={<PlusOutlined />}
+                  onClick={() => {
+                    const items = [...(demandPlanFormRef.current?.getFieldValue('items') ?? [])];
+                    items.push({
+                      material_id: undefined,
+                      material_code: '',
+                      material_name: '',
+                      material_unit: '',
+                      required_quantity: 1,
+                      delivery_date: dayjs(),
+                    });
+                    demandPlanFormRef.current?.setFieldsValue({ items });
+                  }}
+                >
+                  {t('app.kuaizhizao.demandManagement.addPlanItem')}
+                </Button>
+                <Button
+                  type="default"
+                  icon={<AppstoreAddOutlined />}
+                  onClick={() => setMaterialPickerOpen(true)}
+                >
+                  {t('app.kuaizhizao.common.materialBatchSelect')}
+                </Button>
+              </Space>
+            )}
+            columns={createPlanItemColumns}
+            disabledAdd
+            initialValue={{
+              material_id: undefined,
+              material_code: '',
+              material_name: '',
+              material_unit: '',
+              required_quantity: 1,
+              delivery_date: dayjs(),
+            }}
+            tableProps={{
+              size: 'small',
+              style: { width: '100%', margin: 0 },
+            }}
+          />
+          <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 3 }} />
+        </DetailDrawerSection>
+      ) : (
+        <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
+          <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 3 }} />
+        </DetailDrawerSection>
+      )}
+    </>
+  );
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout
+          header={
+            <>
+              <Space align="center" size={8}>
+                <Button
+                  type="text"
+                  icon={<ArrowLeftOutlined />}
+                  aria-label={t('common.back')}
+                  onClick={leaveDemandPlanFormPage}
+                />
+                <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+                  {isCreatePage
+                    ? t('app.kuaizhizao.demandManagement.createPlanTitle')
+                    : t('app.kuaizhizao.demandManagement.editDemand')}
+                </Typography.Title>
+              </Space>
+              <DocumentFormPageHeaderActions
+                onCancel={leaveDemandPlanFormPage}
+                onSaveDraft={submitDemandPlanForm}
+                onPrimarySubmit={submitDemandPlanForm}
+                isCreatePage={isCreatePage}
+                showSaveDraft={false}
+                canSubmitAfterSave={false}
+                showCommitSubmit={false}
+                primaryLoading={formPageSubmitting}
+              />
+            </>
+          }
+        >
+          <Spin spinning={formPageLoading || formPageSubmitting}>
+            <div className="form-modal-content-inner">
+              <ProForm
+                formRef={demandPlanFormRef}
+                layout="vertical"
+                submitter={false}
+                scrollToFirstError
+                onFinish={(values) => void onDemandPlanFormFinish(values)}
+              >
+                {renderDemandPlanFormFields()}
+              </ProForm>
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+        <UniMaterialBatchPicker
+          open={materialPickerOpen}
+          onCancel={() => setMaterialPickerOpen(false)}
+          onConfirm={appendDemandPlanItemsFromMaterials}
+        />
+      </>
+    );
+  }
 
   return (
     <>
@@ -1195,6 +1517,15 @@ const DemandManagementPage: React.FC = () => {
           deleteButtonText={t('common.delete')}
           onDelete={handleDelete}
           toolBarActionsAfterDelete={[]}
+          toolBarActionsAfterBatch={[
+            <UniBatchMenuButton
+              key="demand-batch-actions"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={demandToolbarBatchMenuItems}
+              buttonText={t('components.uniBatch.batchActions')}
+              appendAuditDetail={false}
+            />,
+          ]}
           showImportButton={false}
           showExportButton
           onExport={async (type, keys, pageData) => {
@@ -1225,272 +1556,6 @@ const DemandManagementPage: React.FC = () => {
           onRowSelectionChange={setSelectedRowKeys}
         />
       </ListPageTemplate>
-
-      {/* 新建计划：FormModalTemplate + 两栏表头 + 销售订单式明细 Table */}
-      <FormModalTemplate
-        key={createPlanSeed ? 'create-demand-plan-copy' : 'create-demand-plan'}
-        title={t('app.kuaizhizao.demandManagement.createPlanTitle')}
-        open={createPlanModalVisible}
-        onClose={() => {
-          setCreatePlanModalVisible(false);
-          setCreatePlanSeed(undefined);
-          createPlanFormRef.current?.resetFields();
-          resetDemandFormFieldValues();
-        }}
-        onFinish={handleCreatePlanSubmit}
-        isEdit={false}
-        formRef={createPlanFormRef as React.RefObject<ProFormInstance>}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        loading={createPlanLoading}
-        grid={false}
-        initialValues={
-          createPlanSeed || { business_mode: 'MTS', priority: 5, items: [] }
-        }
-      >
-        <Row gutter={16}>
-          <Col span={24}>
-            <ProFormText
-              name="demand_name"
-              label={t('app.kuaizhizao.salesOrder.planName')}
-              placeholder={t('app.kuaizhizao.demandManagement.planNamePlaceholder')}
-              rules={[{ required: true, message: t('app.kuaizhizao.demandManagement.planNameRequired') }]}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="start_date"
-              label={t('app.kuaizhizao.salesForecast.startDate')}
-              rules={[{ required: true, message: t('app.kuaizhizao.demandManagement.startDateRequired') }]}
-              fieldProps={{ style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="end_date"
-              label={t('app.kuaizhizao.demandManagement.endDateOptional')}
-              fieldProps={buildFutureDateShortcutFieldProps({
-                getForm: () => createPlanFormRef.current,
-                fieldName: 'end_date',
-                baseFieldName: 'start_date',
-                t,
-                fieldProps: { style: { width: '100%' } },
-              })}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormSelect
-              name="business_mode"
-              label={
-                <Space size={6} align="center">
-                  <span>{t('app.kuaizhizao.demandManagement.businessMode')}</span>
-                  <Tooltip title={t('app.kuaizhizao.demandManagement.businessModeTooltip')}>
-                    <Button type="text" size="small" icon={<QuestionCircleOutlined />} aria-label={t('app.kuaizhizao.demandManagement.businessModeAriaLabel')} style={{ padding: 0, height: 'auto', color: 'var(--ant-color-text-tertiary)' }} />
-                  </Tooltip>
-                </Space>
-              }
-              options={businessModeOptions}
-              fieldProps={{ style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormSelect
-              name="priority"
-              label={t('app.kuaizhizao.demandManagement.priority')}
-              options={priorityOptions}
-              fieldProps={{ style: { width: '100%' } }}
-            />
-          </Col>
-        </Row>
-
-        <CustomFieldsFormSection
-          customFields={demandFormCustomFields}
-          customFieldValues={demandFormCustomFieldValues}
-          gridColumns={2}
-        />
-
-        <UniTableDetail
-          name="items"
-          title={t('app.kuaizhizao.demandManagement.planItems')}
-          required
-          requiredMessage={t('app.kuaizhizao.demandManagement.planItemsRequired')}
-          headerExtra={(
-            <Space size={8}>
-              <Button
-                type="dashed"
-                icon={<PlusOutlined />}
-                onClick={() => {
-                  const items = [...(createPlanFormRef.current?.getFieldValue('items') ?? [])];
-                  items.push({
-                    material_id: undefined,
-                    material_code: '',
-                    material_name: '',
-                    material_unit: '',
-                    required_quantity: 1,
-                    delivery_date: dayjs(),
-                  });
-                  createPlanFormRef.current?.setFieldsValue({ items });
-                }}
-              >
-                {t('app.kuaizhizao.demandManagement.addPlanItem')}
-              </Button>
-              <Button
-                type="default"
-                icon={<AppstoreAddOutlined />}
-                onClick={() => setMaterialPickerOpen(true)}
-              >
-                {t('app.kuaizhizao.common.materialBatchSelect')}
-              </Button>
-            </Space>
-          )}
-          columns={createPlanItemColumns}
-          disabledAdd
-          initialValue={{
-            material_id: undefined,
-            material_code: '',
-            material_name: '',
-            material_unit: '',
-            required_quantity: 1,
-            delivery_date: dayjs(),
-          }}
-          tableProps={{
-            size: 'small',
-            style: { width: '100%', margin: 0 },
-          }}
-        />
-
-        <Row gutter={16}>
-          <Col span={24}>
-            <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 2 }} />
-          </Col>
-        </Row>
-      </FormModalTemplate>
-
-      <UniMaterialBatchPicker
-        open={materialPickerOpen}
-        onCancel={() => setMaterialPickerOpen(false)}
-        onConfirm={appendDemandPlanItemsFromMaterials}
-      />
-
-      {/* 编辑需求 Modal：非草稿仅可改优先级和备注；草稿可改更多字段 */}
-      <Modal
-        open={modalVisible}
-        onCancel={() => {
-          setModalVisible(false);
-          resetDemandFormFieldValues();
-        }}
-        title={isEditingDraft ? t('app.kuaizhizao.demandManagement.editDemand') : t('app.kuaizhizao.demandManagement.modifyDemand')}
-        width={MODAL_CONFIG.SMALL_WIDTH}
-        footer={null}
-        destroyOnHidden
-      >
-        <ProForm
-          formRef={formRef}
-          onFinish={handleSubmit}
-          layout="vertical"
-          submitter={{
-            render: () => (
-              <div style={{ textAlign: 'right', marginTop: 16 }}>
-                <Space>
-                  <Button
-                    onClick={() => {
-                      setModalVisible(false);
-                      resetDemandFormFieldValues();
-                    }}
-                  >
-                    {t('common.cancel')}
-                  </Button>
-                  <Button type="primary" onClick={() => formRef.current?.submit()}>
-                    {t('app.kuaizhizao.demandManagement.update')}
-                  </Button>
-                </Space>
-              </div>
-            ),
-          }}
-        >
-          {/* 非草稿：仅可修改优先级（备注与自定义字段在下方统一） */}
-          {!isEditingDraft && (
-            <Row gutter={16}>
-              <Col span={24}>
-                <ProFormSelect
-                  name="priority"
-                  label={t('app.kuaizhizao.demandManagement.priority')}
-                  options={priorityOptions}
-                  fieldProps={{ style: { width: 200 } }}
-                />
-              </Col>
-            </Row>
-          )}
-          {/* 草稿：可编辑必要字段 */}
-          {isEditingDraft && (
-            <Row gutter={16}>
-              <Col span={12}>
-                <ProFormSelect
-                  name="priority"
-                  label={t('app.kuaizhizao.demandManagement.priority')}
-                  options={priorityOptions}
-                  fieldProps={{ style: { width: '100%' } }}
-                />
-              </Col>
-              <Col span={12}>
-                <ProFormSelect
-                  name="demand_type"
-                  label={t('app.kuaizhizao.demandManagement.demandType')}
-                  options={[
-                    { label: t('app.kuaizhizao.demandManagement.demandTypePlan'), value: 'demand_plan' },
-                  ]}
-                  rules={[{ required: true, message: t('app.kuaizhizao.demandManagement.selectDemandType') }]}
-                  fieldProps={{
-                    style: { width: '100%' },
-                  }}
-                />
-              </Col>
-              <Col span={12}>
-                <ProFormText
-                  name="demand_name"
-                  label={t('app.kuaizhizao.demandManagement.demandName')}
-                  placeholder={t('app.kuaizhizao.demandManagement.demandNamePlaceholder')}
-                  rules={[{ required: true, message: t('app.kuaizhizao.demandManagement.demandNameRequired') }]}
-                />
-              </Col>
-              <Col span={12}>
-                <ProFormDatePicker
-                  name="start_date"
-                  label={t('app.kuaizhizao.salesForecast.startDate')}
-                  rules={[{ required: true, message: t('app.kuaizhizao.demandManagement.startDateRequired') }]}
-                  width="100%"
-                />
-              </Col>
-              <Col span={12}>
-                <ProFormDatePicker
-                  name="end_date"
-                  label={t('app.kuaizhizao.salesForecast.endDate')}
-                  width="100%"
-                  fieldProps={buildFutureDateShortcutFieldProps({
-                    getForm: () => formRef.current,
-                    fieldName: 'end_date',
-                    baseFieldName: 'start_date',
-                    t,
-                  })}
-                />
-              </Col>
-            </Row>
-          )}
-          <CustomFieldsFormSection
-            customFields={demandFormCustomFields}
-            customFieldValues={demandFormCustomFieldValues}
-            gridColumns={2}
-          />
-          <Row gutter={16}>
-            <Col span={24}>
-              <ProFormTextArea
-                name="notes"
-                label={t('common.remark')}
-                fieldProps={{ rows: 3 }}
-              />
-            </Col>
-          </Row>
-        </ProForm>
-      </Modal>
 
       <DemandDetailDrawer
         open={drawerVisible}

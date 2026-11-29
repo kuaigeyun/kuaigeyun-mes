@@ -210,6 +210,20 @@ export function pickInspectionConductExtras(values: Record<string, unknown>): Re
   return extras;
 }
 
+/** 开展检验提交：无表单项时按合格/不合格数量推导质量状态（与成品/过程检验后端口径一致） */
+export function resolveInspectionConductStatuses(
+  values: Record<string, unknown>,
+  unqualifiedQty: number,
+): { quality_status: string; inspection_result: string } {
+  const derivedQuality = unqualifiedQty > 0 ? '不合格' : '合格';
+  const quality_status = String(values.quality_status ?? '').trim() || derivedQuality;
+  const inspection_result =
+    String(values.inspection_result ?? '').trim() ||
+    String(values.quality_status ?? '').trim() ||
+    derivedQuality;
+  return { quality_status, inspection_result };
+}
+
 const INSPECTION_SOURCE_PATH: Record<string, string> = {
   incoming_inspection: '/apps/kuaizhizao/quality-management/incoming-inspection',
   process_inspection: '/apps/kuaizhizao/quality-management/process-inspection',

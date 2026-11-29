@@ -83,7 +83,7 @@ import { PaymentMethodWithMixFormItems } from '../../../components/PaymentMethod
 import { validatePaymentMethodMix } from '../../../../master-data/utils/paymentMethodMix';
 import { warehouseApi } from '../../../services/production';
 import { useNumericPrecisionPlaces } from '../../../../../hooks/useNumericPrecision';
-import { toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
+import { formDateFormItemProps, toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
 import {
   buildDocumentDetailLineNotesFormColumn,
   buildDocumentDetailPartnerMaterialFormColumns,
@@ -1707,6 +1707,8 @@ export const SalesDeliveryCreateModal: React.FC = () => {
   };
 
   const handleFinish = async (values: Record<string, unknown>) => {
+    setFormLoading(true);
+    try {
     const items = (values.items as Record<string, unknown>[]) ?? [];
     const validItems: Record<string, unknown>[] = [];
     items.forEach((it, index) => {
@@ -1827,11 +1829,7 @@ export const SalesDeliveryCreateModal: React.FC = () => {
 
     const headerWhId = Number(validItems[0]?.warehouse_id) || 0;
     const headerWhName = String(validItems[0]?.warehouse_name ?? '').trim();
-    const deliveryTime =
-      values.delivery_time &&
-      typeof (values.delivery_time as { format?: unknown }).format === 'function'
-        ? toApiBusinessDocumentDateTime(values.delivery_time as dayjs.Dayjs)
-        : undefined;
+    const deliveryTime = toApiBusinessDocumentDateTime(values.delivery_time);
 
     const shouldCommit = commitAfterSaveRef.current;
     commitAfterSaveRef.current = false;
@@ -2034,7 +2032,15 @@ export const SalesDeliveryCreateModal: React.FC = () => {
           err?.message || (isEdit ? t('common.updateFailed') : t('common.createFailed')),
         );
       }
-      throw error;
+    }
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      const msg = err?.message;
+      if (msg && msg !== t(needValidLineKey)) {
+        messageApi.error(msg);
+      }
+    } finally {
+      setFormLoading(false);
     }
   };
 
@@ -2229,6 +2235,7 @@ export const SalesDeliveryCreateModal: React.FC = () => {
               name="delivery_time"
               label={t('app.kuaizhizao.warehouseOutbound.field.documentDate')}
               fieldProps={{ style: { width: '100%' } }}
+              formItemProps={formDateFormItemProps}
             />
           </Col>
           <Col flex="1 1 0" style={{ minWidth: 0 }}>

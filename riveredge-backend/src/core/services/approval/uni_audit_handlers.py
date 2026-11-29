@@ -359,6 +359,36 @@ async def _dispatch_receipt_notice(
     _unsupported("receipt_notice", action)
 
 
+async def _dispatch_production_inbound_notice(
+    action: str,
+    *,
+    tenant_id: int,
+    entity_id: int,
+    user_id: int,
+    reason: Optional[str],
+) -> Any:
+    from apps.kuaizhizao.services.production_inbound_notice_service import (
+        ProductionInboundNoticeService,
+    )
+
+    svc = ProductionInboundNoticeService()
+    if action == "submit":
+        return await svc.commit_notice(tenant_id, entity_id, user_id)
+    if action == "submit_review":
+        return await svc.submit_notice_for_review(tenant_id, entity_id, user_id)
+    if action == "approve":
+        return await svc.approve_notice(tenant_id, entity_id, user_id)
+    if action == "reject":
+        return await svc.reject_notice(
+            tenant_id, entity_id, user_id, rejection_reason=reason or "审批驳回"
+        )
+    if action == "withdraw":
+        return await svc.withdraw_notice_submit(tenant_id, entity_id, user_id)
+    if action == "revoke":
+        return await svc.revoke_notice_approval(tenant_id, entity_id, user_id)
+    _unsupported("production_inbound_notice", action)
+
+
 async def _dispatch_purchase_receipt(
     action: str,
     *,
@@ -2197,6 +2227,7 @@ HANDLERS: Dict[str, DispatchFn] = {
     "sales_return": _dispatch_sales_return,
     "purchase_return": _dispatch_purchase_return,
     "receipt_notice": _dispatch_receipt_notice,
+    "production_inbound_notice": _dispatch_production_inbound_notice,
     "purchase_receipt": _dispatch_purchase_receipt,
     "sales_contract_change": _dispatch_sales_contract_change,
     "demand": _dispatch_demand,

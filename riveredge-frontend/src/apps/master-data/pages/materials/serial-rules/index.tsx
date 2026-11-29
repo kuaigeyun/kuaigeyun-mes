@@ -256,12 +256,13 @@ const SerialRulesPage: React.FC = () => {
       title: t('common.status'),
       dataIndex: 'isActive',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       sorter: true,
       hideInSearch: true,
       valueEnum: ruleActiveValueEnum,
       render: (_, r) => renderMasterActiveTag(t, r.isActive, 'common.enabled', 'app.master-data.seqRules.disabled'),
     },
-    ...masterCrudCreatedUpdatedColumns<SerialRule>(t),
+    ...masterCrudCreatedUpdatedColumns<SerialRule>(t, { stackedAudit: false }),
     {
       title: t('common.actions'),
       key: 'action',
@@ -308,7 +309,7 @@ const SerialRulesPage: React.FC = () => {
       <UniTable<SerialRule>
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('masterData.serialRules')}
-        columnPersistenceId="apps.master-data.pages.materials.serial-rules.list-v3"
+        columnPersistenceId="apps.master-data.pages.materials.serial-rules.list-v5"
         headerTitle={t('app.master-data.serialRules.headerTitle')}
         actionRef={actionRef}
         rowKey="uuid"

@@ -668,7 +668,16 @@ class SemiFinishedGoodsReceiptService(AppBaseService[SemiFinishedGoodsReceipt]):
                 logger.error("半成品入库确认-更新库存失败: %s", inv_e)
                 raise
 
-            return await self.get_semi_finished_goods_receipt_by_id(tenant_id, receipt_id)
+        from apps.kuaizhizao.services.production_inbound_notice_service import (
+            sync_production_inbound_notice_status_from_receipt,
+        )
+
+        await sync_production_inbound_notice_status_from_receipt(
+            tenant_id,
+            semi_finished_goods_receipt_id=receipt_id,
+            updated_by=confirmed_by,
+        )
+        return await self.get_semi_finished_goods_receipt_by_id(tenant_id, receipt_id)
 
     @serialize_stock_document("semi_finished_goods_receipt", "receipt_id")
     async def withdraw_receipt_confirmation(

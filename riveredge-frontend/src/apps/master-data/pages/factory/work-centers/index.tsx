@@ -508,7 +508,7 @@ const WorkCentersPage: React.FC = () => {
       activeValueEnum: workCenterActiveValueEnum,
       statusTitleKey: 'common.enabled',
     }),
-    ...masterCrudCreatedUpdatedColumns<WorkCenter>(t),
+    ...masterCrudCreatedUpdatedColumns<WorkCenter>(t, { stackedAudit: false }),
     {
       title: t('common.actions'),
       key: 'action',
@@ -574,7 +574,7 @@ const WorkCentersPage: React.FC = () => {
     <>
       <ListPageTemplate>
         <UniTable<WorkCenter>
-          columnPersistenceId="apps.master-data.pages.factory.work-centers.list-v3"
+          columnPersistenceId="apps.master-data.pages.factory.work-centers.list-v6"
           actionRef={actionRef}
           columns={alignProColumns(columns, MASTER_DATA_LIST_FIELD_RANK)}
           viewTypes={['table', 'help']}

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from dataclasses import asdict, dataclass
@@ -25,7 +26,30 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_SRC = REPO_ROOT / "riveredge-backend" / "src"
 FRONTEND_SRC = REPO_ROOT / "riveredge-frontend" / "src"
-MOBILE_SRC = REPO_ROOT / "riveredge-adapt" / "haoli-go" / "mobile"
+def _resolve_mobile_src() -> Path:
+    env_path = os.environ.get("MOBILE_SRC", "").strip()
+    if env_path:
+        candidate = Path(env_path)
+        if candidate.is_dir():
+            return candidate
+    for candidate in (
+        REPO_ROOT / "riveredge-adapt" / "haoli-go" / "mobile",
+        REPO_ROOT.parent / "kuaigeyun-client" / "riveredge-app-mobile",
+        Path("F:/dev/kuaigeyun-client/riveredge-app-mobile"),
+    ):
+        if candidate.is_dir():
+            return candidate
+    return REPO_ROOT / "riveredge-adapt" / "haoli-go" / "mobile"
+
+
+MOBILE_SRC = _resolve_mobile_src()
+
+MOBILE_WMS_PARTY_RAW = re.compile(
+    r"subtitle:\s*[^,]*\.(customer_name|supplier_name)\s*\?",
+)
+MOBILE_WMS_PARTY_RAW_STRING = re.compile(
+    r"value:\s*String\([^)]*\.(customer_name|supplier_name)",
+)
 
 if str(BACKEND_SRC) not in sys.path:
     sys.path.insert(0, str(BACKEND_SRC))
@@ -717,6 +741,29 @@ def scan_mobile() -> list[Finding]:
                         snippet="hasPermission",
                     )
                 )
+
+        rel_norm = rel.replace("\\", "/")
+        if "/app/wms/" in rel_norm or rel_norm.startswith("app/wms/"):
+            mask_helpers = (
+                "useUserFieldMasks",
+                "displayPartyNameText",
+                "displayMaskedAmountText",
+            )
+            uses_mask_helper = any(h in text for h in mask_helpers)
+            if not uses_mask_helper:
+                for pat in (MOBILE_WMS_PARTY_RAW, MOBILE_WMS_PARTY_RAW_STRING):
+                    for match in pat.finditer(text):
+                        line = text[: match.start()].count("\n") + 1
+                        findings.append(
+                            Finding(
+                                rule_id="mobile_wms_bare_party_field",
+                                severity="medium",
+                                path=rel,
+                                line=line,
+                                message="仓储 H5 客户/供应商名称应走 displayPartyNameText + useUserFieldMasks",
+                                snippet=_line_snippet(text, line),
+                            )
+                        )
     return findings
 
 

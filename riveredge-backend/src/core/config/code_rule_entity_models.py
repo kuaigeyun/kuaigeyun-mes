@@ -212,6 +212,10 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
     "HAOLIGO_PATROL_HAZARD_REPORT_NO": ("apps.haoligo.models.patrol", "HaoligoHazardReport"),
     "INCOMING_INSPECTION_CODE": ("apps.kuaizhizao.models.incoming_inspection", "IncomingInspection"),
     "INSPECTION_PLAN_CODE": ("apps.kuaizhizao.models.inspection_plan", "InspectionPlan"),
+    "QUALITY_INSPECTION_ITEM_CODE": (
+        "apps.kuaizhizao.models.quality_inspection_item",
+        "QualityInspectionItem",
+    ),
     "INVENTORY_TRANSFER_CODE": ("apps.kuaizhizao.models.inventory_transfer", "InventoryTransfer"),
     "KUAIZHIZAO_SALES_CONTRACT": ("apps.kuaizhizao.models.sales_contract", "SalesContract"),
     "KUAIZHIZAO_SALES_CONTRACT_CHANGE": (

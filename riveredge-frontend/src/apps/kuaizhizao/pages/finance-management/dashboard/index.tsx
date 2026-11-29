@@ -358,32 +358,32 @@ const FinanceCenterDashboard: React.FC = () => {
         <ModuleActionMasonry>
           {showMasonryCard(loading, pendingReceiptTodos.length > 0, masonryEmptyFallback) ? (
             <ModuleActionPanel layout="masonry" title={t('app.kuaicaiwu.financeDashboard.panel.pendingReceipts')} masonryWeight={1} extra={<a onClick={() => navigate('/apps/kuaicaiwu/finance-management/receipts')}>{t('app.kuaicaiwu.financeDashboard.viewAll')}</a>}>
-              <ModuleTodoList items={pendingReceiptTodos} emptyText={t('app.kuaicaiwu.financeDashboard.noPendingReceipts')} />
+              <ModuleTodoList items={pendingReceiptTodos} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(loading, pendingPaymentTodos.length > 0, masonryEmptyFallback) ? (
             <ModuleActionPanel layout="masonry" title={t('app.kuaicaiwu.financeDashboard.panel.pendingPayments')} masonryWeight={1} extra={<a onClick={() => navigate('/apps/kuaicaiwu/finance-management/payments')}>{t('app.kuaicaiwu.financeDashboard.viewAll')}</a>}>
-              <ModuleTodoList items={pendingPaymentTodos} emptyText={t('app.kuaicaiwu.financeDashboard.noPendingPayments')} />
+              <ModuleTodoList items={pendingPaymentTodos} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(loading, overdueArTodos.length > 0, masonryEmptyFallback) ? (
             <ModuleActionPanel layout="masonry" title={t('app.kuaicaiwu.financeDashboard.panel.overdueReceivables')} masonryWeight={1} extra={<a onClick={() => navigate('/apps/kuaicaiwu/finance-management/receivables?overdue_only=true')}>{t('app.kuaicaiwu.financeDashboard.viewAll')}</a>}>
-              <ModuleTodoList items={overdueArTodos} emptyText={t('app.kuaicaiwu.financeDashboard.noOverdueReceivables')} />
+              <ModuleTodoList items={overdueArTodos} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(loading, expiringNotesTodos.length > 0, masonryEmptyFallback) ? (
             <ModuleActionPanel layout="masonry" title={t('app.kuaicaiwu.financeDashboard.panel.expiringNotes')} masonryWeight={1} extra={<a onClick={() => navigate('/apps/kuaicaiwu/finance-management/notes-receivable?expiring_within_days=30')}>{t('app.kuaicaiwu.financeDashboard.viewAll')}</a>}>
-              <ModuleTodoList items={expiringNotesTodos} emptyText={t('app.kuaicaiwu.financeDashboard.noExpiringNotes')} />
+              <ModuleTodoList items={expiringNotesTodos} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(costLoading, costTodos.length > 0, masonryEmptyFallback) ? (
             <ModuleActionPanel layout="masonry" title={t('app.kuaicaiwu.costDashboard.todoPanel')} masonryWeight={1} extra={<a onClick={() => navigate('/apps/kuaicaiwu/cost-management/cost-calculations')}>{t('app.kuaicaiwu.financeDashboard.viewAll')}</a>}>
-              <ModuleTodoList items={costTodos} emptyText={t('app.kuaicaiwu.costDashboard.emptyTodos')} />
+              <ModuleTodoList items={costTodos} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(loading, insightItems.length > 0, masonryEmptyFallback) ? (
             <ModuleActionPanel layout="masonry" title={t('app.kuaicaiwu.managementDashboard.actionPanelTitle', { days: PERIOD_DAYS })} masonryWeight={masonryWeightFromRows(insightItems.length)}>
-              <ModuleTodoList items={insightItems} emptyText={t('app.kuaicaiwu.managementDashboard.emptyInsights')} />
+              <ModuleTodoList items={insightItems} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(loadingArAging, hasReceivableAging, masonryEmptyFallback) ? (

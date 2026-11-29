@@ -11,9 +11,6 @@ import { ActionType, ProColumns, ProDescriptionsItemProps } from '@ant-design/pr
 import { App, Button, List, Modal, Popconfirm, Typography } from 'antd';
 import { downloadFile } from '../../../../../utils';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
-import {
-  UniTableStackedPrimaryCell,
-} from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { NEW_SHORTCUT_HINT } from '../../../../../utils/globalNewShortcut';
 import { ListPageTemplate } from '../../../../../components/layout-templates';
@@ -576,7 +573,7 @@ const WorkshopsPage: React.FC = () => {
   };
 
   /** 厂区名/编码堆叠；优先接口带出字段，避免厂区字典尚未加载时闪烁 */
-  const formatPlantDisplay = useCallback((record: Workshop): React.ReactNode => {
+  const formatPlantDisplay = useCallback((record: Workshop): string => {
     let code = String(record.plantCode ?? (record as { plant_code?: string }).plant_code ?? '').trim();
     let name = String(record.plantName ?? (record as { plant_name?: string }).plant_name ?? '').trim();
     if (!code || !name) {
@@ -586,14 +583,8 @@ const WorkshopsPage: React.FC = () => {
         name = String(plant.name ?? '').trim();
       }
     }
-    return (
-      <UniTableStackedPrimaryCell
-        primary={name}
-        secondary={code}
-        primaryBold={false}
-        skipLinkedDocumentLink
-      />
-    );
+    if (name && code) return `${code} - ${name}`;
+    return name || code || '—';
   }, [plants]);
 
   /**
@@ -639,7 +630,7 @@ const WorkshopsPage: React.FC = () => {
         title: t('app.master-data.workshops.plantName'),
         key: 'master_ref_plant',
         dataIndex: 'plantId',
-        // 厂区名/编码堆叠；KeepWidth，备注仍为唯一 RemainderFlex
+        // 厂区编码与名称单行展示；KeepWidth，备注仍为唯一 RemainderFlex
         width: 200,
         minWidth: 200,
         uniTableKeepWidth: true,
@@ -671,7 +662,7 @@ const WorkshopsPage: React.FC = () => {
         resolveActive: (record) => record?.isActive ?? (record as { is_active?: boolean }).is_active,
       }),
       ...customFieldColumns,
-      ...masterCrudCreatedUpdatedColumns<Workshop>(t),
+      ...masterCrudCreatedUpdatedColumns<Workshop>(t, { stackedAudit: false }),
       {
         title: t('common.actions'),
         key: 'action',
@@ -752,7 +743,7 @@ const WorkshopsPage: React.FC = () => {
       <ListPageTemplate>
         {customFieldsLoaded ? (
         <UniTable<Workshop>
-        columnPersistenceId="apps.master-data.pages.factory.workshops.list-v5"
+        columnPersistenceId="apps.master-data.pages.factory.workshops.list-v8"
         actionRef={actionRef}
         columns={alignProColumns(columns, MASTER_DATA_LIST_FIELD_RANK)}
         viewTypes={['table', 'help']}

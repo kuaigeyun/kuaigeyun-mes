@@ -566,7 +566,7 @@ const PlantsPage: React.FC = () => {
       },
       ...buildMasterCrudActiveStatusColumn<Plant>(t, { activeValueEnum: plantActiveValueEnum }),
       ...customFieldColumns,
-      ...masterCrudCreatedUpdatedColumns<Plant>(t),
+      ...masterCrudCreatedUpdatedColumns<Plant>(t, { stackedAudit: false }),
       {
         title: t('common.actions'),
         key: 'action',
@@ -623,7 +623,7 @@ const PlantsPage: React.FC = () => {
     <>
       <ListPageTemplate>
         <UniTable<Plant>
-          columnPersistenceId="apps.master-data.pages.factory.plants.list-v4"
+          columnPersistenceId="apps.master-data.pages.factory.plants.list-v7"
           actionRef={actionRef}
           columns={alignProColumns(columns, MASTER_DATA_LIST_FIELD_RANK)}
           viewTypes={['table', 'help']}

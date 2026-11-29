@@ -10,35 +10,62 @@ import { rowActionKind } from '../../../../../components/uni-action';
  */
 
 import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { ColumnsType } from 'antd/es/table';
 import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormText,
   ProFormSelect,
   ProFormDatePicker,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Button, Modal, Row, Col, Descriptions, Typography, Empty, Spin, theme as AntdTheme, Checkbox, Table, Select, InputNumber, Input } from 'antd';
+import {
+  App,
+  Button,
+  Checkbox,
+  Col,
+  Descriptions,
+  Empty,
+  Input,
+  InputNumber,
+  Modal,
+  Row,
+  Select,
+  Space,
+  Spin,
+  Table,
+  theme as AntdTheme,
+  Typography,
+} from 'antd';
 import { StatusTag } from '../../../../../constants/statusBadges';
 import { resolveDocumentStatusTagColor } from '../../../../../constants/documentStatusColors';
-import { PlusOutlined } from '@ant-design/icons';
-import { EditOutlined, EyeOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, EditOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import LineAttachmentsUpload from '../../../components/LineAttachmentsUpload';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { UniTable } from '../../../../../components/uni-table';
 import {
-  ListPageTemplate,
-  FormModalTemplate,
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
   DetailDrawerTemplate,
-  MODAL_CONFIG,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
   DRAWER_CONFIG,
+  FormModalTemplate,
+  ListPageTemplate,
+  MODAL_CONFIG,
   useDetailDrawerDescriptionItems,
 } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  MAINTENANCE_PLAN_LIST_PATH,
+  maintenancePlanCreatePath,
+  maintenancePlanEditPath,
+} from './maintenancePlanPaths';
 import { UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
 import { useEquipmentDetailDrawer } from '../shared/equipmentMasterDataDetail';
 import { ListUniLifecycleCell } from '../../sales-management/shared/ListUniLifecycleCell';
@@ -140,7 +167,17 @@ interface MaintenancePlan {
 
 const MaintenancePlansPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
+  const editRouteMatch = location.pathname.match(/\/maintenance-plans\/([^/]+)\/edit$/);
+  const editRouteUuid = editRouteMatch ? decodeURIComponent(editRouteMatch[1]) : null;
+  const isEditPage = Boolean(editRouteUuid?.trim());
+  const isCreatePage = location.pathname.endsWith('/maintenance-plans/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveMaintenancePlanFormPage = useLeaveFormTab(MAINTENANCE_PLAN_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { t } = useTranslation();
   const currentUser = useCurrentUser();
   const { message: messageApi } = App.useApp();
@@ -152,15 +189,11 @@ const MaintenancePlansPage: React.FC = () => {
   const urlEquipmentUuidRef = useRef<string | undefined>(undefined);
   const deepLinkOpenedRef = useRef(false);
 
-  // Modal 相关状态（创建/编辑维护计划）
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
   const [currentPlan, setCurrentPlan] = useState<MaintenancePlan | null>(null);
-  const [formInitialValues, setFormInitialValues] = useState<Record<string, unknown> | undefined>(
-    undefined,
-  );
-  const [submitting, setSubmitting] = useState(false);
   const formRef = useRef<any>(null);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
 
   const { open: detailVisible, loading: detailLoading, detail: planDetail, setDetail: setPlanDetail, openDetail, closeDetail } =
     useEquipmentDetailDrawer<MaintenancePlan>();
@@ -281,68 +314,112 @@ const MaintenancePlansPage: React.FC = () => {
     [t],
   );
 
-  const handleCreate = () => {
-    setIsEdit(false);
-    setCurrentPlan(null);
-    setSchemeParamPreview(undefined);
-    setSchemeEquipmentPool([]);
-    setSelectedEquipmentUuids([]);
-    setActiveSchemeId(undefined);
-    setFormInitialValues({
-      planned_start_date: dayjs(),
-      status: '草稿',
-    });
-    setModalVisible(true);
-    void ensureEquipmentCatalog();
-  };
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(maintenancePlanCreatePath());
+  }, [navigate]);
+
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          handleCreate();
+        },
+  );
   const createButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t(`${P}.create`)),
     [t],
   );
 
-  /**
-   * 处理编辑维护计划
-   */
-  const handleEdit = async (record: MaintenancePlan) => {
-    try {
+  const handleEdit = useCallback(
+    (record: MaintenancePlan) => {
       if (!record.uuid) {
         messageApi.error(t(`${P}.uuidNotFound`));
         return;
       }
-      const detail = await maintenancePlanApi.get(record.uuid);
-      setIsEdit(true);
-      setCurrentPlan(detail);
-      const cycleParts = [
-        detail.maintenance_type,
-        detail.cycle_type,
-        detail.cycle_value != null
-          ? `${detail.cycle_value}${detail.cycle_unit ?? ''}`
-          : undefined,
-      ].filter(Boolean);
-      setSchemeParamPreview(cycleParts.length ? cycleParts.join(' / ') : undefined);
-      setFormInitialValues({
-        plan_name: detail.plan_name,
-        plan_type: detail.plan_type,
-        maintenance_scheme_id: detail.maintenance_scheme_id,
-        planned_start_date: detail.planned_start_date ? dayjs(detail.planned_start_date) : dayjs(),
-        planned_end_date: detail.planned_end_date ? dayjs(detail.planned_end_date) : undefined,
-        status: detail.status,
-        attachments: mapAttachmentsToUploadList(detail.attachments),
-      });
-      const savedUuids = resolveMaintenancePlanEquipmentUuids(detail);
-      setActiveSchemeId(detail.maintenance_scheme_id);
-      if (detail.maintenance_scheme_id) {
-        await loadSchemeEquipment(detail.maintenance_scheme_id, savedUuids.length ? savedUuids : 'all');
-      } else {
-        setSchemeEquipmentPool([]);
-        setSelectedEquipmentUuids([]);
-      }
-      setModalVisible(true);
-    } catch (error) {
-      messageApi.error(t(`${P}.detailFailed`));
+      navigate(maintenancePlanEditPath(record.uuid));
+    },
+    [messageApi, navigate, t],
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
     }
-  };
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setCurrentPlan(null);
+      setSchemeParamPreview(undefined);
+      setSchemeEquipmentPool([]);
+      setSelectedEquipmentUuids([]);
+      setActiveSchemeId(undefined);
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({
+        planned_start_date: dayjs(),
+        status: '草稿',
+      });
+      void ensureEquipmentCatalog();
+      return;
+    }
+    if (!isEditPage || !editRouteUuid) return;
+    const initKey = `edit-${editRouteUuid}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const detail = await maintenancePlanApi.get(editRouteUuid);
+        setCurrentPlan(detail);
+        const cycleParts = [
+          detail.maintenance_type,
+          detail.cycle_type,
+          detail.cycle_value != null
+            ? `${detail.cycle_value}${detail.cycle_unit ?? ''}`
+            : undefined,
+        ].filter(Boolean);
+        setSchemeParamPreview(cycleParts.length ? cycleParts.join(' / ') : undefined);
+        const savedUuids = resolveMaintenancePlanEquipmentUuids(detail);
+        setActiveSchemeId(detail.maintenance_scheme_id);
+        if (detail.maintenance_scheme_id) {
+          await loadSchemeEquipment(
+            detail.maintenance_scheme_id,
+            savedUuids.length ? savedUuids : 'all',
+          );
+        } else {
+          setSchemeEquipmentPool([]);
+          setSelectedEquipmentUuids([]);
+        }
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          plan_name: detail.plan_name,
+          plan_type: detail.plan_type,
+          maintenance_scheme_id: detail.maintenance_scheme_id,
+          planned_start_date: detail.planned_start_date ? dayjs(detail.planned_start_date) : dayjs(),
+          planned_end_date: detail.planned_end_date ? dayjs(detail.planned_end_date) : undefined,
+          status: detail.status,
+          attachments: mapAttachmentsToUploadList(detail.attachments),
+        });
+      } catch {
+        messageApi.error(t(`${P}.detailFailed`));
+        leaveMaintenancePlanFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteUuid,
+    ensureEquipmentCatalog,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveMaintenancePlanFormPage,
+    loadSchemeEquipment,
+    location.key,
+    messageApi,
+    t,
+  ]);
 
   /**
    * 处理查看详情
@@ -419,24 +496,18 @@ const MaintenancePlansPage: React.FC = () => {
    * 处理提交表单（创建/更新）
    */
   const handleSubmit = async (values: any): Promise<void> => {
-    setSubmitting(true);
+    setFormSubmitting(true);
     try {
       const submitData = buildMaintenancePlanSubmitPayload(values, selectedEquipmentUuids);
 
-      const editedUuid = isEdit ? currentPlan?.uuid : undefined;
-      if (isEdit && editedUuid) {
+      const editedUuid = isEditPage ? editRouteUuid ?? undefined : undefined;
+      if (isEditPage && editedUuid) {
         await maintenancePlanApi.update(editedUuid, submitData);
         messageApi.success(t(`${P}.updateSuccess`));
       } else {
         await maintenancePlanApi.create(submitData);
         messageApi.success(t(`${P}.createSuccess`));
       }
-      setModalVisible(false);
-      setCurrentPlan(null);
-      setFormInitialValues(undefined);
-      setSchemeEquipmentPool([]);
-      setSelectedEquipmentUuids([]);
-      setActiveSchemeId(undefined);
       actionRef.current?.reload();
       if (editedUuid && planDetail?.uuid === editedUuid) {
         try {
@@ -447,11 +518,12 @@ const MaintenancePlansPage: React.FC = () => {
           /* ignore */
         }
       }
+      leaveMaintenancePlanFormPage();
     } catch (error: any) {
       messageApi.error(error.message || t('common.operationFailed'));
       throw error;
     } finally {
-      setSubmitting(false);
+      setFormSubmitting(false);
     }
   };
 
@@ -699,7 +771,7 @@ const MaintenancePlansPage: React.FC = () => {
         icon={<EditOutlined />}
         onClick={(e) => {
           e.stopPropagation();
-          void handleEdit(record);
+          handleEdit(record);
         }}
       >
         {t('common.edit')}
@@ -896,6 +968,235 @@ const MaintenancePlansPage: React.FC = () => {
     'maintenance_plan',
   );
 
+  const maintenancePlanFormPageTitle = isCreatePage ? t(`${P}.createModal`) : t(`${P}.editModal`);
+
+  const maintenancePlanFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveMaintenancePlanFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {maintenancePlanFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveMaintenancePlanFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderMaintenancePlanFormFields = () => (
+    <>
+      <Row gutter={16}>
+        <Col span={12}>
+          <ProFormText
+            name="plan_name"
+            label={t(`${P}.form.planName`)}
+            placeholder={t(`${P}.form.planNamePlaceholder`)}
+            rules={[{ required: true, message: t(`${P}.form.planNamePlaceholder`) }]}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormSelect
+            name="plan_type"
+            label={t(`${P}.form.planType`)}
+            placeholder={t(`${P}.form.selectPlanType`)}
+            options={[
+              { label: t(`${P}.planType.regular`), value: '定期维护' },
+              { label: t(`${P}.planType.preventive`), value: '预防性维护' },
+              { label: t(`${P}.planType.temporary`), value: '临时维护' },
+            ]}
+            rules={[{ required: true, message: t(`${P}.form.selectPlanType`) }]}
+          />
+        </Col>
+      </Row>
+      <Row gutter={16}>
+        <Col span={12}>
+          <ProFormSelect
+            name="maintenance_scheme_id"
+            label={t(`${P}.form.maintenanceScheme`)}
+            placeholder={t(`${P}.form.selectMaintenanceScheme`)}
+            showSearch
+            rules={[{ required: true, message: t(`${P}.form.selectMaintenanceScheme`) }]}
+            request={async () => {
+              try {
+                const res = await maintenanceSchemesApi.list({ limit: 1000, is_active: true });
+                return ((res as { items?: unknown[] }).items ?? []).map(
+                  (s: {
+                    id: number;
+                    code: string;
+                    name: string;
+                    maintenance_type?: string;
+                    cycle_type?: string;
+                    cycle_value?: number;
+                    cycle_unit?: string;
+                  }) => ({
+                    label: `${s.code} - ${s.name}`,
+                    value: s.id,
+                    maintenance_type: s.maintenance_type,
+                    cycle_type: s.cycle_type,
+                    cycle_value: s.cycle_value,
+                    cycle_unit: s.cycle_unit,
+                  }),
+                );
+              } catch {
+                return [];
+              }
+            }}
+            fieldProps={{
+              onChange: (val: number, option: Record<string, unknown>) => {
+                const parts = [
+                  option?.maintenance_type,
+                  option?.cycle_type,
+                  option?.cycle_value != null
+                    ? `${option.cycle_value}${option.cycle_unit ?? ''}`
+                    : undefined,
+                ].filter(Boolean);
+                setSchemeParamPreview(parts.length ? parts.join(' / ') : undefined);
+                setActiveSchemeId(val);
+                void loadSchemeEquipment(val, 'all');
+              },
+            }}
+            extra={
+              schemeParamPreview
+                ? t(`${P}.form.paramsFromScheme`, { params: schemeParamPreview })
+                : t(`${P}.form.paramsFromSchemeHint`)
+            }
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormSelect
+            name="status"
+            label={t('common.status')}
+            placeholder={t(`${P}.form.selectStatus`)}
+            options={[
+              { label: t(`${P}.status.draft`), value: '草稿' },
+              { label: t(`${P}.status.published`), value: '已发布' },
+              { label: t(`${P}.status.running`), value: '执行中' },
+              { label: t(`${P}.status.completed`), value: '已完成' },
+              { label: t(`${P}.status.cancelled`), value: '已取消' },
+            ]}
+            rules={[{ required: true, message: t(`${P}.form.selectStatus`) }]}
+          />
+        </Col>
+      </Row>
+      <Row gutter={16}>
+        <Col span={24}>
+          <Typography.Text strong>{t(`${P}.form.planEquipmentScope`)}</Typography.Text>
+          <Typography.Paragraph type="secondary" style={{ marginBottom: 8, marginTop: 4 }}>
+            {t(`${P}.form.planEquipmentScopeHint`)}
+          </Typography.Paragraph>
+          {!activeSchemeId ? (
+            <Typography.Text type="secondary">{t(`${P}.form.selectSchemeForEquipment`)}</Typography.Text>
+          ) : null}
+          {activeSchemeId && schemeEquipmentLoading ? <Spin /> : null}
+          {activeSchemeId && !schemeEquipmentLoading && schemeEquipmentPool.length === 0 ? (
+            <Typography.Text type="secondary">{t(`${P}.form.planEquipmentEmpty`)}</Typography.Text>
+          ) : null}
+          {activeSchemeId && !schemeEquipmentLoading && schemeEquipmentPool.length > 0 ? (
+            <Checkbox.Group
+              style={{ width: '100%' }}
+              value={selectedEquipmentUuids}
+              onChange={(vals) => setSelectedEquipmentUuids(vals as string[])}
+            >
+              <Row gutter={[8, 8]}>
+                {schemeEquipmentPool.map((item) => {
+                  const uuid = item.uuid;
+                  if (!uuid) return null;
+                  const label = item.code ? `${item.code} ${item.name ?? ''}`.trim() : String(item.name ?? uuid);
+                  return (
+                    <Col span={12} key={uuid}>
+                      <Checkbox value={uuid}>{label}</Checkbox>
+                    </Col>
+                  );
+                })}
+              </Row>
+            </Checkbox.Group>
+          ) : null}
+          <div style={{ marginTop: 8 }}>
+            <Button
+              size="small"
+              disabled={!activeSchemeId}
+              onClick={() => {
+                if (activeSchemeId) {
+                  void loadSchemeEquipment(activeSchemeId, 'all');
+                }
+              }}
+            >
+              {t(`${P}.form.reloadEquipmentFromScheme`)}
+            </Button>
+            <Typography.Text type="secondary" style={{ marginLeft: 12 }}>
+              {t(`${P}.form.planEquipmentSelectedCount`, { count: selectedEquipmentUuids.length })}
+            </Typography.Text>
+          </div>
+        </Col>
+      </Row>
+      <Row gutter={16}>
+        <Col span={12}>
+          <ProFormDatePicker
+            name="planned_start_date"
+            label={t(`${P}.form.plannedStartDate`)}
+            placeholder={t(`${P}.form.selectPlannedStartDate`)}
+            formItemProps={formDateFormItemProps}
+            fieldProps={{ style: { width: '100%' } }}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormDatePicker
+            name="planned_end_date"
+            label={t(`${P}.form.plannedEndDate`)}
+            placeholder={t(`${P}.form.selectPlannedEndDate`)}
+            formItemProps={formDateFormItemProps}
+            fieldProps={{ style: { width: '100%' } }}
+          />
+        </Col>
+      </Row>
+      <Row gutter={16}>
+        <Col span={24}>
+          <DocumentAttachmentsField category="maintenance_plan_attachments" />
+        </Col>
+      </Row>
+    </>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={maintenancePlanFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderMaintenancePlanFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
+
   return (
     <>
       <ListPageTemplate>
@@ -952,198 +1253,6 @@ const MaintenancePlansPage: React.FC = () => {
           onCreate={handleCreate}
         />
       </ListPageTemplate>
-
-      {/* 创建/编辑维护计划 Modal */}
-      <FormModalTemplate
-        title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setCurrentPlan(null);
-          setFormInitialValues(undefined);
-          setSchemeParamPreview(undefined);
-          setSchemeEquipmentPool([]);
-          setSelectedEquipmentUuids([]);
-          setActiveSchemeId(undefined);
-        }}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        loading={submitting}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        formRef={formRef}
-        initialValues={formInitialValues}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={12}>
-            <ProFormText
-              name="plan_name"
-              label={t(`${P}.form.planName`)}
-              placeholder={t(`${P}.form.planNamePlaceholder`)}
-              rules={[{ required: true, message: t(`${P}.form.planNamePlaceholder`) }]}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormSelect
-              name="plan_type"
-              label={t(`${P}.form.planType`)}
-              placeholder={t(`${P}.form.selectPlanType`)}
-              options={[
-                { label: t(`${P}.planType.regular`), value: '定期维护' },
-                { label: t(`${P}.planType.preventive`), value: '预防性维护' },
-                { label: t(`${P}.planType.temporary`), value: '临时维护' },
-              ]}
-              rules={[{ required: true, message: t(`${P}.form.selectPlanType`) }]}
-            />
-          </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col span={12}>
-            <ProFormSelect
-              name="maintenance_scheme_id"
-              label={t(`${P}.form.maintenanceScheme`)}
-              placeholder={t(`${P}.form.selectMaintenanceScheme`)}
-              showSearch
-              rules={[{ required: true, message: t(`${P}.form.selectMaintenanceScheme`) }]}
-              request={async () => {
-                try {
-                  const res = await maintenanceSchemesApi.list({ limit: 1000, is_active: true });
-                  return ((res as any).items ?? []).map(
-                    (s: {
-                      id: number;
-                      code: string;
-                      name: string;
-                      maintenance_type?: string;
-                      cycle_type?: string;
-                      cycle_value?: number;
-                      cycle_unit?: string;
-                    }) => ({
-                      label: `${s.code} - ${s.name}`,
-                      value: s.id,
-                      maintenance_type: s.maintenance_type,
-                      cycle_type: s.cycle_type,
-                      cycle_value: s.cycle_value,
-                      cycle_unit: s.cycle_unit,
-                    }),
-                  );
-                } catch {
-                  return [];
-                }
-              }}
-              fieldProps={{
-                onChange: (val: number, option: any) => {
-                  const parts = [
-                    option?.maintenance_type,
-                    option?.cycle_type,
-                    option?.cycle_value != null
-                      ? `${option.cycle_value}${option.cycle_unit ?? ''}`
-                      : undefined,
-                  ].filter(Boolean);
-                  setSchemeParamPreview(parts.length ? parts.join(' / ') : undefined);
-                  setActiveSchemeId(val);
-                  void loadSchemeEquipment(val, 'all');
-                },
-              }}
-              extra={
-                schemeParamPreview
-                  ? t(`${P}.form.paramsFromScheme`, { params: schemeParamPreview })
-                  : t(`${P}.form.paramsFromSchemeHint`)
-              }
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormSelect
-              name="status"
-              label={t('common.status')}
-              placeholder={t(`${P}.form.selectStatus`)}
-              options={[
-                { label: t(`${P}.status.draft`), value: '草稿' },
-                { label: t(`${P}.status.published`), value: '已发布' },
-                { label: t(`${P}.status.running`), value: '执行中' },
-                { label: t(`${P}.status.completed`), value: '已完成' },
-                { label: t(`${P}.status.cancelled`), value: '已取消' },
-              ]}
-              rules={[{ required: true, message: t(`${P}.form.selectStatus`) }]}
-            />
-          </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col span={24}>
-            <Typography.Text strong>{t(`${P}.form.planEquipmentScope`)}</Typography.Text>
-            <Typography.Paragraph type="secondary" style={{ marginBottom: 8, marginTop: 4 }}>
-              {t(`${P}.form.planEquipmentScopeHint`)}
-            </Typography.Paragraph>
-            {!activeSchemeId ? (
-              <Typography.Text type="secondary">{t(`${P}.form.selectSchemeForEquipment`)}</Typography.Text>
-            ) : null}
-            {activeSchemeId && schemeEquipmentLoading ? <Spin /> : null}
-            {activeSchemeId && !schemeEquipmentLoading && schemeEquipmentPool.length === 0 ? (
-              <Typography.Text type="secondary">{t(`${P}.form.planEquipmentEmpty`)}</Typography.Text>
-            ) : null}
-            {activeSchemeId && !schemeEquipmentLoading && schemeEquipmentPool.length > 0 ? (
-              <Checkbox.Group
-                style={{ width: '100%' }}
-                value={selectedEquipmentUuids}
-                onChange={(vals) => setSelectedEquipmentUuids(vals as string[])}
-              >
-                <Row gutter={[8, 8]}>
-                  {schemeEquipmentPool.map((item) => {
-                    const uuid = item.uuid;
-                    if (!uuid) return null;
-                    const label = item.code ? `${item.code} ${item.name ?? ''}`.trim() : String(item.name ?? uuid);
-                    return (
-                      <Col span={12} key={uuid}>
-                        <Checkbox value={uuid}>{label}</Checkbox>
-                      </Col>
-                    );
-                  })}
-                </Row>
-              </Checkbox.Group>
-            ) : null}
-            <div style={{ marginTop: 8 }}>
-              <Button
-                size="small"
-                disabled={!activeSchemeId}
-                onClick={() => {
-                  if (activeSchemeId) {
-                    void loadSchemeEquipment(activeSchemeId, 'all');
-                  }
-                }}
-              >
-                {t(`${P}.form.reloadEquipmentFromScheme`)}
-              </Button>
-              <Typography.Text type="secondary" style={{ marginLeft: 12 }}>
-                {t(`${P}.form.planEquipmentSelectedCount`, { count: selectedEquipmentUuids.length })}
-              </Typography.Text>
-            </div>
-          </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="planned_start_date"
-              label={t(`${P}.form.plannedStartDate`)}
-              placeholder={t(`${P}.form.selectPlannedStartDate`)}
-              formItemProps={formDateFormItemProps}
-              fieldProps={{ style: { width: '100%' } }}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="planned_end_date"
-              label={t(`${P}.form.plannedEndDate`)}
-              placeholder={t(`${P}.form.selectPlannedEndDate`)}
-              formItemProps={formDateFormItemProps}
-              fieldProps={{ style: { width: '100%' } }}
-            />
-          </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col span={24}>
-            <DocumentAttachmentsField category="maintenance_plan_attachments" />
-          </Col>
-        </Row>
-      </FormModalTemplate>
 
       {/* 执行维护保养 Modal */}
       <FormModalTemplate

@@ -549,12 +549,13 @@ export const CustomerFollowUpFormModal: React.FC<CustomerFollowUpFormModalProps>
         width={MODAL_CONFIG.LARGE_WIDTH}
         zIndex={zIndex}
       >
-        <Row gutter={[24, 0]}>
-          <Col xs={24} lg={16}>
-            <Row gutter={[24, 0]}>
+        <Row gutter={[24, 0]} className="customer-follow-up-form-split" align="top">
+          <Col xs={24} lg={16} className="customer-follow-up-form-main">
+            <div className="customer-follow-up-form-main-inner">
               <Form.Item name="opportunity_id" hidden>
                 <Input />
               </Form.Item>
+            <Row gutter={[24, 0]} className="customer-follow-up-form-grid">
               <Col xs={24} md={12}>
                 <Form.Item
                   name="customer_id"
@@ -666,21 +667,29 @@ export const CustomerFollowUpFormModal: React.FC<CustomerFollowUpFormModalProps>
                 </Form.Item>
               </Col>
             </Row>
-            {showCountryOnFollowUp ? (
-              <Form.Item name="country_code" label={t('app.ind-foreign-trade.field.country')}>
-                <Input maxLength={50} allowClear />
-              </Form.Item>
-            ) : (
-              <Form.Item name="region_text" label={t('app.kuaizhizao.customerPool.region')}>
-                <Input maxLength={100} allowClear />
-              </Form.Item>
-            )}
-            <Form.Item
-              name="intent_material_name"
-              label={t('app.kuaizhizao.customerPool.intentMaterial')}
-            >
-              <Input maxLength={200} allowClear />
-            </Form.Item>
+            <Row gutter={[24, 0]} className="customer-follow-up-form-grid">
+              {showCountryOnFollowUp ? (
+                <Col xs={24} md={12}>
+                  <Form.Item name="country_code" label={t('app.ind-foreign-trade.field.country')}>
+                    <Input maxLength={50} allowClear />
+                  </Form.Item>
+                </Col>
+              ) : (
+                <Col xs={24} md={12}>
+                  <Form.Item name="region_text" label={t('app.kuaizhizao.customerPool.region')}>
+                    <Input maxLength={100} allowClear />
+                  </Form.Item>
+                </Col>
+              )}
+              <Col xs={24} md={12}>
+                <Form.Item
+                  name="intent_material_name"
+                  label={t('app.kuaizhizao.customerFollowUp.fieldIntentProduct')}
+                >
+                  <Input maxLength={200} allowClear />
+                </Form.Item>
+              </Col>
+            </Row>
             <Form.Item
               name="project_description"
               label={t('app.kuaizhizao.customerPool.projectDescription')}
@@ -694,18 +703,11 @@ export const CustomerFollowUpFormModal: React.FC<CustomerFollowUpFormModalProps>
             >
               <Input.TextArea
                 ref={contentInputRef}
-                rows={8}
+                rows={6}
                 showCount
                 maxLength={2000}
                 placeholder={t('app.kuaizhizao.customerFollowUp.contentPlaceholder')}
                 style={{ resize: 'vertical' }}
-              />
-            </Form.Item>
-            <Form.Item label={t('app.kuaizhizao.customerFollowUp.fieldAttachments')}>
-              <CustomerFollowUpAttachments
-                uuids={attachmentUuids}
-                editable
-                onChange={setAttachmentUuids}
               />
             </Form.Item>
             <CustomFieldsFormSection
@@ -741,75 +743,91 @@ export const CustomerFollowUpFormModal: React.FC<CustomerFollowUpFormModalProps>
                 )}
               </Form.Item>
             ) : null}
-          </Col>
-          <Col xs={24} lg={8}>
-            <div style={{ marginBottom: 8, fontWeight: 600 }}>
-              {t('app.kuaizhizao.customerFollowUp.linkedDocTimelineTitle')}
             </div>
-            <div
-              style={{
-                border: `1px solid ${token.colorBorderSecondary}`,
-                borderRadius: token.borderRadius,
-                padding: 12,
-                minHeight: 392,
-                maxHeight: 460,
-                overflowY: 'auto',
-                background: token.colorFillAlter,
-              }}
-            >
-              {relatedFollowUpsLoading ? (
-                <div style={{ textAlign: 'center', padding: '40px 0' }}>
-                  <Spin size="small" />
-                </div>
-              ) : relatedFollowUps.length === 0 ? (
-                <Empty
-                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description={t('app.kuaizhizao.customerFollowUp.linkedDocTimelineEmpty')}
-                />
-              ) : (
-                <List
-                  size="small"
-                  dataSource={relatedFollowUps}
-                  renderItem={(item) => {
-                    const activityText =
-                      activityOptions.find((opt) => opt.value === item.activity_type_code)?.label ||
-                      item.activity_type_code;
-                    return (
-                      <List.Item style={{ alignItems: 'flex-start', paddingInline: 0 }}>
-                        <div style={{ width: '100%' }}>
-                          <Space size={6} wrap>
-                            <Tag color="blue">{activityText}</Tag>
-                            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                              {formatDateTime(item.occurred_at, 'YYYY-MM-DD HH:mm')}
-                            </Typography.Text>
-                            {String(item.created_by_name ?? '').trim() ? (
+          </Col>
+          <Col xs={24} lg={8} className="customer-follow-up-form-side">
+            <div className="customer-follow-up-form-side-inner">
+              <div className="customer-follow-up-linked-timeline-section">
+              <div className="customer-follow-up-side-section-title">
+                {t('app.kuaizhizao.customerFollowUp.linkedDocTimelineTitle')}
+              </div>
+              <div
+                className="customer-follow-up-linked-timeline-panel"
+                style={{
+                  borderColor: token.colorBorderSecondary,
+                  borderRadius: token.borderRadius,
+                  background: token.colorFillAlter,
+                }}
+              >
+                {relatedFollowUpsLoading ? (
+                  <div style={{ textAlign: 'center', padding: '24px 0' }}>
+                    <Spin size="small" />
+                  </div>
+                ) : relatedFollowUps.length === 0 ? (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={t('app.kuaizhizao.customerFollowUp.linkedDocTimelineEmpty')}
+                  />
+                ) : (
+                  <List
+                    size="small"
+                    dataSource={relatedFollowUps}
+                    renderItem={(item) => {
+                      const activityText =
+                        activityOptions.find((opt) => opt.value === item.activity_type_code)?.label ||
+                        item.activity_type_code;
+                      return (
+                        <List.Item style={{ alignItems: 'flex-start', paddingInline: 0 }}>
+                          <div style={{ width: '100%' }}>
+                            <Space size={6} wrap>
+                              <Tag color="blue">{activityText}</Tag>
                               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                                {t('app.kuaizhizao.customerFollowUp.followUpPersonLabel')}
-                                {String(item.created_by_name).trim()}
+                                {formatDateTime(item.occurred_at, 'YYYY-MM-DD HH:mm')}
                               </Typography.Text>
-                            ) : null}
-                          </Space>
-                          <div style={{ marginTop: 6, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                            {item.content || '-'}
+                              {String(item.created_by_name ?? '').trim() ? (
+                                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                  {t('app.kuaizhizao.customerFollowUp.followUpPersonLabel')}
+                                  {String(item.created_by_name).trim()}
+                                </Typography.Text>
+                              ) : null}
+                            </Space>
+                            <div style={{ marginTop: 6, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                              {item.content || '-'}
+                            </div>
+                            <Space size={8} style={{ marginTop: 6 }} wrap>
+                              {item.quotation_code ? (
+                                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                  {t('app.kuaizhizao.customerFollowUp.linkedQuotationLabel')}
+                                  {item.quotation_code}
+                                </Typography.Text>
+                              ) : null}
+                              {item.sales_order_code ? (
+                                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                  {t('app.kuaizhizao.customerFollowUp.linkedSalesOrderLabel')}
+                                  {item.sales_order_code}
+                                </Typography.Text>
+                              ) : null}
+                            </Space>
                           </div>
-                          <Space size={8} style={{ marginTop: 6 }} wrap>
-                            {item.quotation_code ? (
-                              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                                {t('app.kuaizhizao.customerFollowUp.linkedQuotationLabel')}{item.quotation_code}
-                              </Typography.Text>
-                            ) : null}
-                            {item.sales_order_code ? (
-                              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                                {t('app.kuaizhizao.customerFollowUp.linkedSalesOrderLabel')}{item.sales_order_code}
-                              </Typography.Text>
-                            ) : null}
-                          </Space>
-                        </div>
-                      </List.Item>
-                    );
-                  }}
+                        </List.Item>
+                      );
+                    }}
+                  />
+                )}
+              </div>
+              </div>
+              <div className="customer-follow-up-attachments-block">
+                <div className="customer-follow-up-side-section-title">
+                  {t('app.kuaizhizao.customerFollowUp.fieldAttachments')}
+                </div>
+                <CustomerFollowUpAttachments
+                  className="customer-follow-up-attachment-dragger"
+                  uuids={attachmentUuids}
+                  editable
+                  uploadPresentation="dragger"
+                  onChange={setAttachmentUuids}
                 />
-              )}
+              </div>
             </div>
           </Col>
         </Row>

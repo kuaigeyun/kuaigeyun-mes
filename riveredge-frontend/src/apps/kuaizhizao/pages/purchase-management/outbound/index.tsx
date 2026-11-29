@@ -10,7 +10,6 @@ const PurchaseOutboundPage: React.FC = () => {
       fixedOutboundType="purchase_return"
       headerTitle={t('app.kuaizhizao.menu.purchase-management.outbound')}
       columnPersistenceId="apps.kuaizhizao.pages.purchase-management.outbound-width-v2"
-      permissionResource="kuaizhizao:purchase-return"
     />
   );
 };

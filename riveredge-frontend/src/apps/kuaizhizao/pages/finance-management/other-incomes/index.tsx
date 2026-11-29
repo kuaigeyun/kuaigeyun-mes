@@ -3,8 +3,13 @@ import MiscVoucherListPage from '../shared/MiscVoucherListPage';
 import { OTHER_INCOME_RESOURCE, otherIncomeService } from '../../../services/finance/other-income';
 import { KUAIZHIZAO_DOC_HOST } from '../../../../../utils/documentFormReferenceLoad';
 
+const OTHER_INCOME_LIST_PATH = '/apps/kuaizhizao/finance-management/other-incomes';
+
 const OtherIncomesPage: React.FC = () => (
   <MiscVoucherListPage
+    listPath={OTHER_INCOME_LIST_PATH}
+    formMenuNewTitleKey="app.kuaizhizao.menu.finance-management.other-incomes.new"
+    formMenuEditTitleKey="app.kuaizhizao.menu.finance-management.other-incomes.edit"
     kind="income"
     auditEntityType="other_income"
     resource={OTHER_INCOME_RESOURCE}

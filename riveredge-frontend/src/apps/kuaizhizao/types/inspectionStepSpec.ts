@@ -237,6 +237,7 @@ export interface InspectionPlanStepItem {
   value_spec?: InspectionStepValueSpec;
   sampling_type: 'full' | 'sampling';
   quality_standard_id?: number;
+  quality_inspection_item_id?: number;
   remarks?: string;
 }
 

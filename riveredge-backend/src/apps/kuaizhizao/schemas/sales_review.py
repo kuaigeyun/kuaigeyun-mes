@@ -114,6 +114,8 @@ class SalesReviewBase(BaseSchema):
     customer_follow_up_id: Optional[int] = None
     salesman_id: Optional[int] = None
     salesman_name: Optional[str] = None
+    department_id: Optional[int] = None
+    department_name: Optional[str] = Field(None, max_length=200)
 
 
 class SalesReviewCreate(SalesReviewBase):
@@ -176,6 +178,8 @@ class SalesReviewUpdate(BaseSchema):
     customer_follow_up_id: Optional[int] = None
     salesman_id: Optional[int] = None
     salesman_name: Optional[str] = None
+    department_id: Optional[int] = None
+    department_name: Optional[str] = None
     items: Optional[List[SalesReviewItemCreate]] = None
     review_dept_plan: Optional[List[SalesReviewDeptPlanItem]] = None
 
@@ -225,6 +229,8 @@ class SalesReviewListItem(BaseSchema):
     total_quantity: Decimal = Decimal("0")
     total_amount: Decimal = Decimal("0")
     salesman_name: Optional[str] = None
+    department_id: Optional[int] = None
+    department_name: Optional[str] = None
     sales_order_code: Optional[str] = None
     created_at: datetime
     updated_at: datetime

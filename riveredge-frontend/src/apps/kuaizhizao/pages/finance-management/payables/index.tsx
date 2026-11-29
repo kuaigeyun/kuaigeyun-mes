@@ -314,6 +314,16 @@ const PayableList: React.FC = () => {
         ];
         return { submitItems, auditItems };
     }, [messageApi, payablePerms, payableAuditEnabled, runPayableAuditBatch, selectedRecordsForBatch, t]);
+
+    const payableToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+        () => [
+            ...payableToolbarAuditMenus.submitItems,
+            { key: 'payable-batch-div', label: '—', disabled: true, onClick: () => {} },
+            ...payableToolbarAuditMenus.auditItems,
+        ],
+        [payableToolbarAuditMenus.auditItems, payableToolbarAuditMenus.submitItems],
+    );
+
     const [mergeModalOpen, setMergeModalOpen] = useState(false);
     const [mergeMode, setMergeMode] = useState<MergeFinanceMode>('merge_payment');
     const [mergeSources, setMergeSources] = useState<MergeFinanceSourceRow[]>([]);
@@ -1494,6 +1504,15 @@ const PayableList: React.FC = () => {
                     >
                         {t('app.kuaicaiwu.mergeFinance.mergePurchaseInvoice')}
                     </Button>,
+                ]}
+                toolBarActionsAfterBatch={[
+                    <UniBatchMenuButton
+                        key="payable-batch-actions"
+                        selectedRowKeys={selectedRowKeys}
+                        menuItems={payableToolbarBatchMenuItems}
+                        buttonText={t('components.uniBatch.batchActions')}
+                        appendAuditDetail={false}
+                    />,
                 ]}
                 showAdvancedSearch={true}
                 showImportButton

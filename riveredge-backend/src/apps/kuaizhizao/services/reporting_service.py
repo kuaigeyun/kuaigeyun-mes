@@ -588,6 +588,7 @@ def _post_action_notices_from_last_inbound(
         return None
     code_by_outcome = {
         "pending_created": ("info", "last_inbound_pending"),
+        "notice_created": ("info", "last_inbound_notice_created"),
         "confirmed": ("success", "last_inbound_confirmed"),
         "confirm_blocked_fqc": ("warning", "last_inbound_fqc_blocked"),
         "failed": ("warning", "last_inbound_failed"),
@@ -1008,7 +1009,7 @@ class ReportingService(AppBaseService[ReportingRecord]):
         """
         业务参数「末道工序自动入库」：
         - direct_inbound：末道每笔已审核报工按合格数量各建一张入库单并确认入库
-        - inbound_notice：同上建待入库单，不自动确认（预留成品检验流程）
+        - inbound_notice：生成生产入库通知（可自动通知仓库建草稿入库单）
         在报工事务提交之后调用，避免与报工嵌套事务冲突。
         """
         from infra.exceptions.exceptions import BusinessLogicError
@@ -1037,7 +1038,17 @@ class ReportingService(AppBaseService[ReportingRecord]):
             if qualified <= 0:
                 return None
 
-            if await self._direct_inbound_receipt_exists_for_reporting(
+            if mode == "inbound_notice":
+                from apps.kuaizhizao.models.production_inbound_notice_item import (
+                    ProductionInboundNoticeItem,
+                )
+
+                if await ProductionInboundNoticeItem.filter(
+                    tenant_id=tenant_id,
+                    work_order_reporting_id=int(reporting_record_id),
+                ).exists():
+                    return None
+            elif await self._direct_inbound_receipt_exists_for_reporting(
                 tenant_id, reporting_record_id
             ):
                 return None
@@ -1081,6 +1092,57 @@ class ReportingService(AppBaseService[ReportingRecord]):
                     )
                     return LastOperationInboundResult(outcome="failed")
                 warehouse_id, warehouse_name = resolved
+
+            if mode == "inbound_notice":
+                from apps.kuaizhizao.services.production_inbound_notice_service import (
+                    ProductionInboundNoticeService,
+                )
+
+                notice_resp = await ProductionInboundNoticeService().create_from_last_operation_report(
+                    tenant_id,
+                    reporting_record_id=reporting_record_id,
+                    created_by=acting_user_id,
+                )
+                if not notice_resp or not notice_resp.id:
+                    return LastOperationInboundResult(outcome="failed")
+                notice_code = notice_resp.notice_code
+                try:
+                    from apps.kuaizhizao.services.document_relation_new_service import (
+                        DocumentRelationNewService,
+                    )
+                    from apps.kuaizhizao.schemas.document_relation import DocumentRelationCreate
+
+                    await DocumentRelationNewService().create_relation(
+                        tenant_id=tenant_id,
+                        relation_data=DocumentRelationCreate(
+                            source_type="reporting_record",
+                            source_id=reporting_record_id,
+                            source_code=record.work_order_code,
+                            source_name=f"{record.operation_name} 报工",
+                            target_type="production_inbound_notice",
+                            target_id=int(notice_resp.id),
+                            target_code=notice_code,
+                            target_name=None,
+                            relation_type="source",
+                            relation_mode="push",
+                            relation_desc="末道工序报工生成生产入库通知",
+                        ),
+                        created_by=acting_user_id,
+                    )
+                except Exception as rel_err:
+                    logger.warning(
+                        "末道工序入库通知：建立报工→生产入库通知关联失败 reporting_record_id=%s err=%s",
+                        reporting_record_id,
+                        rel_err,
+                    )
+                logger.info(
+                    "末道工序入库通知：报工 id=%s 工单 %s 已生成生产入库通知 %s",
+                    reporting_record_id,
+                    wo.code,
+                    notice_code,
+                )
+                return LastOperationInboundResult(outcome="notice_created", receipt_code=notice_code)
+
             receipt = await wh_svc.quick_receipt_from_work_order(
                 tenant_id=tenant_id,
                 work_order_id=record.work_order_id,

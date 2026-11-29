@@ -11,11 +11,12 @@ import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni
 
 import React, { useRef, useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormText,
   ProFormDigit,
   ProFormSelect,
@@ -38,20 +39,23 @@ import {
   theme as AntdTheme,
   Tag,
 } from 'antd';
-import { EyeOutlined, EditOutlined, DeleteOutlined, QrcodeOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, EyeOutlined, EditOutlined, DeleteOutlined, QrcodeOutlined } from '@ant-design/icons';
 import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { UniBatchButton } from '../../../../../components/uni-batch';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { packingBindingBatchPrintAllowed } from '../../../../../hooks/useDocumentCapabilities';
 import {
   ListPageTemplate,
-  FormModalTemplate,
   DetailDrawerTemplate,
-  MODAL_CONFIG,
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
   DRAWER_CONFIG,
   useDetailDrawerDescriptionItems,
   type StatCard,
 } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { SimpleSparkline } from '../../../../../components';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import {
@@ -174,6 +178,11 @@ interface PackingTaskPoolResult {
 }
 
 type PackingBindingSourceType = 'sales_delivery' | 'finished_goods_receipt';
+
+const PACKING_BINDING_LIST_PATH = '/apps/kuaizhizao/production-execution/packing-binding';
+const packingBindingCreatePath = (sourceType: PackingBindingSourceType, sourceId: number) =>
+  `${PACKING_BINDING_LIST_PATH}/new?source_type=${encodeURIComponent(sourceType)}&source_id=${Number(sourceId)}`;
+const packingBindingEditPath = (id: number) => `${PACKING_BINDING_LIST_PATH}/${Number(id)}/edit`;
 
 interface PackingBindingSourceItemOption {
   key: string;
@@ -308,6 +317,16 @@ const PackingBindingPage: React.FC = () => {
   const { token } = AntdTheme.useToken();
   const packingBindingDetailDrawerZIndex = token.zIndexPopupBase;
   const navigate = useNavigate();
+  const location = useLocation();
+  const isCreatePage = location.pathname.endsWith('/packing-binding/new');
+  const editRouteMatch = location.pathname.match(/\/packing-binding\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isFormPage = isCreatePage || isEditPage;
+  const leavePackingBindingFormPage = useLeaveFormTab(PACKING_BINDING_LIST_PATH);
+  const packingFormInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
   const actionRef = useRef<ActionType>(null);
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
@@ -363,10 +382,8 @@ const PackingBindingPage: React.FC = () => {
   );
 
   const [statsVersion, setStatsVersion] = useState(0);
-  const [editModalVisible, setEditModalVisible] = useState(false);
   const formRef = useRef<any>(null);
   const createFormRef = useRef<any>(null);
-  const [createModalVisible, setCreateModalVisible] = useState(false);
   const [createSourceType, setCreateSourceType] = useState<PackingBindingSourceType | null>(null);
   const [createSourceId, setCreateSourceId] = useState<number | null>(null);
   const [createSourceLoading, setCreateSourceLoading] = useState(false);
@@ -387,7 +404,7 @@ const PackingBindingPage: React.FC = () => {
   } = useCustomFields({
     tableName: PACKING_BINDING_CUSTOM_FIELD_TABLE,
     loadWhenOpen: true,
-    open: createModalVisible || editModalVisible,
+    open: isFormPage,
   });
 
   const {
@@ -484,7 +501,6 @@ const PackingBindingPage: React.FC = () => {
   }, [getErrorMessage, messageApi]);
 
   const closeCreateModal = useCallback(() => {
-    setCreateModalVisible(false);
     setCreateSourceType(null);
     setCreateSourceId(null);
     setCreateSourceItems([]);
@@ -492,7 +508,10 @@ const PackingBindingPage: React.FC = () => {
     setCreateLineRemaining(undefined);
     createFormRef.current?.resetFields();
     resetPackingBindingFormFieldValues();
-  }, [resetPackingBindingFormFieldValues]);
+    if (isCreatePage) {
+      leavePackingBindingFormPage();
+    }
+  }, [isCreatePage, leavePackingBindingFormPage, resetPackingBindingFormFieldValues]);
 
   const handleSourceItemChange = useCallback((lineKey: string | undefined) => {
     if (!lineKey) return;
@@ -526,7 +545,10 @@ const PackingBindingPage: React.FC = () => {
       messageApi.error(t('app.kuaizhizao.packingBinding.noCreatePermission'));
       return;
     }
-    setCreateModalVisible(true);
+    if (!isCreatePage) {
+      navigate(packingBindingCreatePath(sourceType, sourceId));
+      return;
+    }
     setCreateSourceType(sourceType);
     setCreateSourceId(sourceId);
     setCreateSourceLoading(true);
@@ -586,7 +608,29 @@ const PackingBindingPage: React.FC = () => {
     } finally {
       setCreateSourceLoading(false);
     }
-  }, [closeCreateModal, getErrorMessage, messageApi, packingBindingPerms.canCreate, packingBindingPerms.canRead, t]);
+  }, [closeCreateModal, getErrorMessage, isCreatePage, messageApi, navigate, packingBindingPerms.canCreate, packingBindingPerms.canRead, t]);
+
+  useEffect(() => {
+    if (!isCreatePage) {
+      packingFormInitRef.current = null;
+      return;
+    }
+    const sourceType = searchParams.get('source_type');
+    const sourceId = Number(searchParams.get('source_id'));
+    if (
+      (sourceType !== 'sales_delivery' && sourceType !== 'finished_goods_receipt')
+      || !Number.isFinite(sourceId)
+      || sourceId <= 0
+    ) {
+      messageApi.warning(t('app.kuaizhizao.packingBinding.invalidSourceParam'));
+      leavePackingBindingFormPage();
+      return;
+    }
+    const initKey = `create-${sourceType}-${sourceId}`;
+    if (packingFormInitRef.current === initKey) return;
+    packingFormInitRef.current = initKey;
+    void openCreateFromSource(sourceType as PackingBindingSourceType, sourceId);
+  }, [isCreatePage, leavePackingBindingFormPage, messageApi, openCreateFromSource, searchParams, t]);
 
   const openScanSessionFromSource = useCallback(
     async (sourceType: PackingBindingSourceType, sourceId: number) => {
@@ -683,12 +727,12 @@ const PackingBindingPage: React.FC = () => {
       && Number.isFinite(sourceId)
       && sourceId > 0
     ) {
-      void openCreateFromSource(sourceTypeRaw, sourceId);
+      navigate(packingBindingCreatePath(sourceTypeRaw, sourceId));
     } else {
       messageApi.warning(t('app.kuaizhizao.packingBinding.invalidSourceParam'));
     }
     setSearchParams({}, { replace: true });
-  }, [messageApi, openCreateFromSource, searchParams, setSearchParams, t]);
+  }, [messageApi, navigate, searchParams, setSearchParams, t]);
 
   const handleCreateSubmit = useCallback(async (values: Record<string, unknown>) => {
     if (!createSourceType || createSourceId == null) {
@@ -896,10 +940,10 @@ const PackingBindingPage: React.FC = () => {
   }, [currentBinding?.box_no, currentBinding?.product_code, currentBinding?.uuid]);
 
 
-  const handleEdit = useCallback(async (record: PackingBinding) => {
+  const loadPackingBindingIntoEditForm = useCallback(async (record: PackingBinding) => {
+    setFormPageLoading(true);
     try {
       setCurrentBindingId(record.id!);
-      setEditModalVisible(true);
       const detail = await packingBindingApi.get(record.id!.toString());
       formRef.current?.resetFields();
       const serialList = Array.isArray(detail.serial_numbers) ? detail.serial_numbers : [];
@@ -923,8 +967,31 @@ const PackingBindingPage: React.FC = () => {
       }
     } catch (error: any) {
       messageApi.error(getErrorMessage(error, 'app.kuaizhizao.packingBinding.fetchDetailFailed'));
+      throw error;
+    } finally {
+      setFormPageLoading(false);
     }
   }, [getErrorMessage, loadPackingBindingFormFieldValues, messageApi]);
+
+  const handleEdit = useCallback(
+    async (record: PackingBinding) => {
+      if (record?.id == null) return;
+      if (!isFormPage) {
+        navigate(packingBindingEditPath(record.id));
+        return;
+      }
+      await loadPackingBindingIntoEditForm(record);
+    },
+    [isFormPage, loadPackingBindingIntoEditForm, navigate],
+  );
+
+  useEffect(() => {
+    if (!isEditPage) return;
+    const initKey = `edit-${editRouteId}`;
+    if (packingFormInitRef.current === initKey) return;
+    packingFormInitRef.current = initKey;
+    void loadPackingBindingIntoEditForm({ id: editRouteId } as PackingBinding);
+  }, [editRouteId, isEditPage, loadPackingBindingIntoEditForm]);
 
   const handleEditSubmit = async (values: any) => {
     try {
@@ -954,14 +1021,17 @@ const PackingBindingPage: React.FC = () => {
       await savePackingBindingCustomFieldValues(currentBindingId, customData);
       messageApi.success(t('app.kuaizhizao.packingBinding.updateSuccess'));
       const oid = currentBindingId;
-      setEditModalVisible(false);
-      setCurrentBindingId(null);
       formRef.current?.resetFields();
       resetPackingBindingFormFieldValues();
       setStatsVersion((v) => v + 1);
       invalidateMenuBadgeCounts();
-
-      actionRef.current?.reload();
+      if (isEditPage) {
+        setCurrentBindingId(null);
+        leavePackingBindingFormPage();
+      } else {
+        setCurrentBindingId(null);
+        actionRef.current?.reload();
+      }
       if (oid != null && currentBinding?.id === oid) {
         try {
           const fresh = await packingBindingApi.get(String(oid));
@@ -1608,78 +1678,46 @@ const PackingBindingPage: React.FC = () => {
     );
   }, [currentBinding, packingBindingDetailCustomFieldValues, packingBindingListCustomFields]);
 
-  return (
-    <>
-      <ListPageTemplate statCards={statCards}>
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 12 }}
-          title={t('app.kuaizhizao.packingBinding.scopeAlert')}
-        />
-        <UniTable<PackingBinding>
-          headerTitle={t('app.kuaizhizao.packingBinding.title')}
-        viewTypes={['table', 'help']}
-          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.packingBinding)}
-          columnPersistenceId="apps.kuaizhizao.pages.production-execution.packing-binding-width-v3"
-          actionRef={actionRef}
-          rowKey="id"
-          columns={columns}
-          showAdvancedSearch={true}
-          skipFuzzyPinyinClientFilter
-          pinnedTabsField="binding_method"
-          pinnedTabsValueEnum={packingBindingMethodValueEnum}
-          request={handleRequest}
-          onTableDataChange={(rows) => {
-            tableRowsRef.current = rows;
-          }}
-        enableRowSelection={true}
-          selectedRowKeys={selectedRowKeys}
-          onRowSelectionChange={setSelectedRowKeys}
-          showDeleteButton={true}
-          deleteButtonText={t('common.delete')}
-          onDelete={handleBatchDelete}
-          deleteConfirmTitle={(count) => t('app.kuaizhizao.packingBinding.confirmBatchDelete', { count })}
-          toolBarActionsAfterCreate={[
-            <Button {...rowActionKind('read')} key="task-pool" onClick={() => void openTaskPool()}>
-              {t('app.kuaizhizao.packingBinding.taskPoolButton')}
-            </Button>,
-          ]}
-          toolBarActionsAfterDelete={[
-            <UniBatchButton
-              key="packing-binding-batch-qrcode"
-              selectedRowKeys={selectedRowKeys}
-              size="medium"
-              icon={<QrcodeOutlined />}
-              disabled={
-                selectedBindingsForBatch.length > 0 &&
-                !packingBindingBatchPrintAllowed(
-                  selectedBindingsForBatch,
-                  packingBindingPerms.canPrint,
-                )
-              }
-              onAction={() => void handleBatchGenerateQRCode()}
-            >
-              {t('app.kuaizhizao.packingBinding.batchGenerateQrcode')}
-            </UniBatchButton>,
-          ]}
-          onRow={(record) => ({
-            onClick: () => void handleDetail(record),
-            style: { cursor: 'pointer' },
-          })}
-        />
-      </ListPageTemplate>
+  useSubmitShortcut(() => {
+    if (isCreatePage) void createFormRef.current?.submit?.();
+    if (isEditPage) void formRef.current?.submit?.();
+  }, isFormPage);
 
-      <FormModalTemplate
-        title={t('app.kuaizhizao.packingBinding.createTitle')}
-        open={createModalVisible}
-        onClose={closeCreateModal}
-        onFinish={handleCreateSubmit}
-        formRef={createFormRef}
-        loading={createSourceLoading}
-        {...MODAL_CONFIG}
-      >
-        <Alert
+  const packingFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leavePackingBindingFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaizhizao.menu.production-execution.packing-binding.new')
+            : t('app.kuaizhizao.menu.production-execution.packing-binding.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leavePackingBindingFormPage}
+        onSaveDraft={() => {
+          if (isCreatePage) void createFormRef.current?.submit?.();
+          if (isEditPage) void formRef.current?.submit?.();
+        }}
+        onPrimarySubmit={() => {
+          if (isCreatePage) void createFormRef.current?.submit?.();
+          if (isEditPage) void formRef.current?.submit?.();
+        }}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+      />
+    </>
+  );
+
+  const packingCreateFormInner = (
+    <>
+<Alert
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
@@ -1778,21 +1816,11 @@ const PackingBindingPage: React.FC = () => {
           fieldProps={{ rows: 3 }}
         />
         <ProFormText name="product_id" hidden />
-      </FormModalTemplate>
+    </>
+  );
 
-      <FormModalTemplate
-        title={t('app.kuaizhizao.packingBinding.editTitle')}
-        open={editModalVisible}
-        onClose={() => {
-          setEditModalVisible(false);
-          setCurrentBindingId(null);
-          formRef.current?.resetFields();
-          resetPackingBindingFormFieldValues();
-        }}
-        onFinish={handleEditSubmit}
-        formRef={formRef}
-        {...MODAL_CONFIG}
-      >
+  const packingEditFormInner = (
+    <>
         <ProFormDigit
           name="packing_quantity"
           label={t('app.kuaizhizao.packingBinding.fieldPackingQty')}
@@ -1840,7 +1868,114 @@ const PackingBindingPage: React.FC = () => {
           fieldProps={{ rows: 3 }}
         />
         <DocumentAttachmentsField category="packing_binding_attachments" />
-      </FormModalTemplate>
+    </>
+  );
+
+  if (isFormPage) {
+    return (
+      <>
+        <DocumentFormPageLayout header={packingFormPageHeader}>
+          <Spin spinning={formPageLoading || createSourceLoading}>
+            <div className="form-modal-content-inner">
+              {isCreatePage ? (
+                <ProForm
+                  formRef={createFormRef}
+                  onFinish={handleCreateSubmit}
+                  onFinishFailed={({ errorFields }) => {
+                    const first = errorFields?.[0];
+                    const errText = first?.errors?.filter(Boolean)[0];
+                    messageApi.error(errText || t('components.layoutTemplates.formModal.checkFormHint'));
+                  }}
+                  scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+                  layout="vertical"
+                  submitter={false}
+                >
+                  {packingCreateFormInner}
+                </ProForm>
+              ) : (
+                <ProForm
+                  formRef={formRef}
+                  onFinish={handleEditSubmit}
+                  onFinishFailed={({ errorFields }) => {
+                    const first = errorFields?.[0];
+                    const errText = first?.errors?.filter(Boolean)[0];
+                    messageApi.error(errText || t('components.layoutTemplates.formModal.checkFormHint'));
+                  }}
+                  scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+                  layout="vertical"
+                  submitter={false}
+                >
+                  {packingEditFormInner}
+                </ProForm>
+              )}
+            </div>
+          </Spin>
+        </DocumentFormPageLayout>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <ListPageTemplate statCards={statCards}>
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={t('app.kuaizhizao.packingBinding.scopeAlert')}
+        />
+        <UniTable<PackingBinding>
+          headerTitle={t('app.kuaizhizao.packingBinding.title')}
+        viewTypes={['table', 'help']}
+          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.packingBinding)}
+          columnPersistenceId="apps.kuaizhizao.pages.production-execution.packing-binding-width-v3"
+          actionRef={actionRef}
+          rowKey="id"
+          columns={columns}
+          showAdvancedSearch={true}
+          skipFuzzyPinyinClientFilter
+          pinnedTabsField="binding_method"
+          pinnedTabsValueEnum={packingBindingMethodValueEnum}
+          request={handleRequest}
+          onTableDataChange={(rows) => {
+            tableRowsRef.current = rows;
+          }}
+        enableRowSelection={true}
+          selectedRowKeys={selectedRowKeys}
+          onRowSelectionChange={setSelectedRowKeys}
+          showDeleteButton={true}
+          deleteButtonText={t('common.delete')}
+          onDelete={handleBatchDelete}
+          deleteConfirmTitle={(count) => t('app.kuaizhizao.packingBinding.confirmBatchDelete', { count })}
+          toolBarActionsAfterCreate={[
+            <Button {...rowActionKind('read')} key="task-pool" onClick={() => void openTaskPool()}>
+              {t('app.kuaizhizao.packingBinding.taskPoolButton')}
+            </Button>,
+          ]}
+          toolBarActionsAfterDelete={[
+            <UniBatchButton
+              key="packing-binding-batch-qrcode"
+              selectedRowKeys={selectedRowKeys}
+              size="medium"
+              icon={<QrcodeOutlined />}
+              disabled={
+                selectedBindingsForBatch.length > 0 &&
+                !packingBindingBatchPrintAllowed(
+                  selectedBindingsForBatch,
+                  packingBindingPerms.canPrint,
+                )
+              }
+              onAction={() => void handleBatchGenerateQRCode()}
+            >
+              {t('app.kuaizhizao.packingBinding.batchGenerateQrcode')}
+            </UniBatchButton>,
+          ]}
+          onRow={(record) => ({
+            onClick: () => void handleDetail(record),
+            style: { cursor: 'pointer' },
+          })}
+        />
+      </ListPageTemplate>
 
       <DetailDrawerTemplate
         title={`${t('app.kuaizhizao.packingBinding.detailTitle')}${currentBinding?.box_no ? ` - ${currentBinding.box_no}` : ''}`}

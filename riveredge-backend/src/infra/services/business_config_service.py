@@ -265,6 +265,8 @@ REGISTRY_PARAM_CONTROL_META: Dict[str, Dict[str, Any]] = {
             },
         ],
     },
+    "parameters.production.require_production_inbound_notice_before_confirm": {"type": "boolean"},
+    "parameters.production.auto_notify_warehouse_on_production_inbound_notice": {"type": "boolean"},
     "parameters.production.output_basis": {
         "type": "select",
         "options": [
@@ -677,6 +679,8 @@ PARAMETER_KEYS = {
     "parameters.work_order.score_enabled",
     "parameters.work_order.score_stale_minutes",
     "parameters.production.output_basis",
+    "parameters.production.require_production_inbound_notice_before_confirm",
+    "parameters.production.auto_notify_warehouse_on_production_inbound_notice",
     "parameters.reporting.quick_reporting",
     "parameters.reporting.parameter_reporting",
     "parameters.reporting.default_reporting_quantity_mode",
@@ -787,6 +791,8 @@ IMPLEMENTED_PARAMETER_KEYS = {
     "parameters.work_order.score_enabled",
     "parameters.work_order.score_stale_minutes",
     "parameters.production.output_basis",
+    "parameters.production.require_production_inbound_notice_before_confirm",
+    "parameters.production.auto_notify_warehouse_on_production_inbound_notice",
     "parameters.reporting.quick_reporting",
     "parameters.reporting.parameter_reporting",
     "parameters.reporting.default_reporting_quantity_mode",
@@ -1127,6 +1133,8 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
     },
     "production": {
         "output_basis": "all_operations",
+        "require_production_inbound_notice_before_confirm": False,
+        "auto_notify_warehouse_on_production_inbound_notice": False,
     },
     "warehouse": {
         "batch_management": True,
@@ -2223,6 +2231,24 @@ class BusinessConfigService:
             config["parameters"]
             .get("procurement", {})
             .get("auto_notify_warehouse_on_receipt_notice", False)
+        )
+
+    async def require_production_inbound_notice_before_confirm(self, tenant_id: int) -> bool:
+        """生产入库前是否须先经生产入库通知（关闭时仍可从工单直拉入库）。"""
+        config = await self.get_business_config(tenant_id)
+        return bool(
+            config["parameters"]
+            .get("production", {})
+            .get("require_production_inbound_notice_before_confirm", False)
+        )
+
+    async def auto_notify_warehouse_on_production_inbound_notice(self, tenant_id: int) -> bool:
+        """生产入库通知审核通过后是否自动通知仓库生成草稿入库单。"""
+        config = await self.get_business_config(tenant_id)
+        return bool(
+            config["parameters"]
+            .get("production", {})
+            .get("auto_notify_warehouse_on_production_inbound_notice", False)
         )
 
     async def auto_confirm_purchase_receipt(self, tenant_id: int) -> bool:

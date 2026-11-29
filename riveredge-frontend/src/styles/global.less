@@ -266,6 +266,115 @@
       padding-inline: calc(var(--ant-control-padding-horizontal) - 1px);
     }
   }
+
+  .customer-follow-up-form-split {
+    align-items: flex-start !important;
+    width: 100%;
+  }
+
+  .customer-follow-up-form-split > .ant-col.customer-follow-up-form-main,
+  .customer-follow-up-form-split > .ant-col.customer-follow-up-form-side {
+    display: block;
+    min-width: 0;
+  }
+
+  .customer-follow-up-form-main-inner,
+  .customer-follow-up-form-side-inner {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .customer-follow-up-linked-timeline-section {
+    width: 100%;
+  }
+
+  /* 双列表单项顶对齐，避免 DictionarySelect 与 Form.Item 行高错位 */
+  .customer-follow-up-form-grid.ant-row > .ant-col {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .customer-follow-up-form-grid.ant-row > .ant-col > .ant-form-item,
+  .customer-follow-up-form-grid.ant-row > .ant-col > .dictionary-select-form-item.ant-form-item {
+    flex: 1 1 auto;
+    width: 100%;
+    margin-bottom: var(--ant-form-item-margin-bottom, 24px);
+  }
+
+  .customer-follow-up-side-section-title {
+    margin-bottom: 8px;
+    font-weight: 600;
+    font-size: var(--ant-font-size, 14px);
+    line-height: var(--ant-line-height, 22px);
+  }
+
+  .customer-follow-up-linked-timeline-panel {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    height: 360px;
+    max-height: 360px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 8px 12px;
+    border: 1px solid var(--ant-color-border-secondary, #d9d9d9);
+
+    > .ant-empty {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      margin: 0;
+      min-height: 0;
+    }
+
+    > .ant-empty .ant-empty-image {
+      height: 40px;
+    }
+
+    > .ant-list {
+      flex: 0 1 auto;
+      width: 100%;
+    }
+  }
+
+  .customer-follow-up-attachments-block {
+    flex: 0 0 auto;
+    margin-top: 12px;
+  }
+
+  .customer-follow-up-attachment-dragger.ant-upload-wrapper .ant-upload-drag {
+    padding: 8px 10px;
+    background: var(--ant-color-fill-alter, rgba(0, 0, 0, 0.02));
+  }
+
+  .customer-follow-up-attachment-dragger.ant-upload-wrapper .ant-upload-drag-icon {
+    margin-bottom: 4px;
+
+    .anticon {
+      font-size: 22px;
+      color: var(--ant-color-primary);
+    }
+  }
+
+  .customer-follow-up-attachment-dragger.ant-upload-wrapper .ant-upload-text {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .customer-follow-up-attachment-dragger.ant-upload-wrapper .ant-upload-hint {
+    margin-top: 2px;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  .customer-follow-up-attachment-dragger.ant-upload-wrapper .ant-upload-list {
+    margin-top: 6px;
+    max-height: 120px;
+    overflow-y: auto;
+  }
 }
 
 /* 固定底栏变体（若使用 .modal-content-scroll）滚动条样式 */
@@ -3366,20 +3475,19 @@ html[data-header-minimal] {
 }
 .dashboard-usage-tips-card > .ant-card-body {
   padding: 0 !important;
-  min-height: 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  min-height: 168px;
+  min-height: 0;
 }
 .dashboard-usage-tips__top {
   position: relative;
-  flex: 3 1 0;
-  min-height: 0;
+  flex: 0 0 auto;
   display: flex;
-  align-items: center;
-  padding: 26px 24px;
+  align-items: stretch;
+  padding: 20px 18px;
   overflow: hidden;
+  min-height: 72px;
   /* 主色掺容器底：深品牌色时不用 --ant-color-primary-bg（会脏灰） */
   background: color-mix(
     in srgb,
@@ -3447,12 +3555,11 @@ html[data-header-minimal] {
   opacity: 0;
 }
 .dashboard-usage-tips-footer {
-  flex: 2 1 0;
-  min-height: 0;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 24px 24px 24px;
+  padding: 16px 18px 18px;
   background: var(--ant-color-bg-container, #fff);
 }
 .dashboard-usage-tips-footer__row {
@@ -3502,15 +3609,38 @@ html[data-header-minimal] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   min-width: 0;
 }
 .dashboard-usage-tips-footer__build-text {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: min(100%, 12em);
   font-size: 12px;
   color: var(--ant-color-text-tertiary, rgba(0, 0, 0, 0.45));
   line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 575px) {
+  .dashboard-usage-tips__top {
+    padding: 16px 14px;
+  }
+  .dashboard-usage-tips-footer {
+    padding: 14px 14px 16px;
+  }
+  .dashboard-usage-tips-footer__build {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .dashboard-usage-tips-footer__build-text {
+    width: 100%;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
 }
 [data-theme='dark'] .dashboard-usage-tips__top {
   /* 与日历区 dashboard-cwc-top--dark 同构：低饱和主色 tint，避免亮橙/亮蓝块 */

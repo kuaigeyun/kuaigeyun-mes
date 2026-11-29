@@ -1,20 +1,34 @@
-import React, { useRef, useState, useMemo, useCallback } from 'react';
+import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
   ProColumns,
+  ProForm,
   ProFormDatePicker,
   ProFormSelect,
   ProFormTextArea,
   ProDescriptionsItemProps,
 } from '@ant-design/pro-components';
-import { App, Button, Modal, Row, Col, Input } from 'antd';
-import { StatusTag } from '../../../../../constants/statusBadges';
+import { App, Button, Col, Input, Modal, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
 import dayjs from 'dayjs';
 import { EQUIPMENT_DATE_FIELD_PROPS } from '../../../utils/equipmentFormFieldProps';
 import { UniTable } from '../../../../../components/uni-table';
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  EQUIPMENT_SCRAP_LIST_PATH,
+  equipmentScrapCreatePath,
+  equipmentScrapEditPath,
+} from './equipmentScrapPaths';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
@@ -58,18 +72,26 @@ interface ScrapApplication {
 
 
 const EquipmentScrapPage: React.FC = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/equipment-scrap\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/equipment-scrap/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveEquipmentScrapFormPage = useLeaveFormTab(EQUIPMENT_SCRAP_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
   const actionRef = useRef<ActionType>(null);
   const formRef = useRef<any>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [isEdit, setIsEdit] = useState(false);
-  const [current, setCurrent] = useState<ScrapApplication | null>(null);
-  const [formInitialValues, setFormInitialValues] = useState<Record<string, unknown> | undefined>(
-    undefined,
-  );
-  const [submitting, setSubmitting] = useState(false);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [equipmentOptions, setEquipmentOptions] = useState<{ label: string; value: number }[]>([]);
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
   const [rejectTarget, setRejectTarget] = useState<ScrapApplication | null>(null);
@@ -85,7 +107,7 @@ const EquipmentScrapPage: React.FC = () => {
     [openDetail],
   );
 
-  const loadEquipmentOptions = async () => {
+  const loadEquipmentOptions = useCallback(async () => {
     const res = await equipmentApi.list({ limit: 1000 });
     setEquipmentOptions(
       (res.items ?? []).map((eq: { id: number; code: string; name: string }) => ({
@@ -93,35 +115,83 @@ const EquipmentScrapPage: React.FC = () => {
         value: eq.id,
       })),
     );
-  };
+  }, []);
 
-  const handleCreate = () => {
-    setIsEdit(false);
-    setCurrent(null);
-    setFormInitialValues({ scrap_date: dayjs() });
-    setModalVisible(true);
-    void loadEquipmentOptions();
-  };
-  useNewShortcut(handleCreate);
+  const handleCreate = useCallback(() => {
+    navigate(equipmentScrapCreatePath());
+  }, [navigate]);
 
-  const handleEdit = async (record: ScrapApplication) => {
-    if (!record.id) return;
-    try {
-      const detail = await scrapApplicationsApi.get(record.id);
-      setIsEdit(true);
-      setCurrent(detail);
-      setFormInitialValues({
-        equipment_id: detail.equipment_id,
-        reason: detail.reason,
-        scrap_date: detail.scrap_date ? dayjs(detail.scrap_date) : dayjs(),
-        remark: detail.remark,
-      });
-      setModalVisible(true);
-      void loadEquipmentOptions();
-    } catch (error: unknown) {
-      messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
+
+  const handleEdit = useCallback(
+    (record: ScrapApplication) => {
+      if (!record.id) return;
+      navigate(equipmentScrapEditPath(record.id));
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
     }
-  };
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({ scrap_date: dayjs() });
+      void (async () => {
+        setFormPageLoading(true);
+        try {
+          await loadEquipmentOptions();
+        } finally {
+          setFormPageLoading(false);
+        }
+      })();
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const scrapDetail = await scrapApplicationsApi.get(editRouteId);
+        await loadEquipmentOptions();
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue({
+          equipment_id: scrapDetail.equipment_id,
+          reason: scrapDetail.reason,
+          scrap_date: scrapDetail.scrap_date ? dayjs(scrapDetail.scrap_date) : dayjs(),
+          remark: scrapDetail.remark,
+        });
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+        leaveEquipmentScrapFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveEquipmentScrapFormPage,
+    loadEquipmentOptions,
+    location.key,
+    messageApi,
+    t,
+  ]);
 
   const executeDelete = async (keys: React.Key[]) => {
     
@@ -140,25 +210,24 @@ const EquipmentScrapPage: React.FC = () => {
       scrap_date: toApiDateString(values.scrap_date),
       remark: values.remark,
     };
-    setSubmitting(true);
+    setFormSubmitting(true);
     try {
-      if (isEdit && current?.id) {
-        await scrapApplicationsApi.update(current.id, payload);
+      if (isEditPage && editRouteId) {
+        await scrapApplicationsApi.update(editRouteId, payload);
         messageApi.success(t('common.updateSuccess'));
       } else {
         await scrapApplicationsApi.create(payload);
         messageApi.success(t('common.createSuccess'));
       }
-      setModalVisible(false);
-      setFormInitialValues(undefined);
       actionRef.current?.reload();
-      if (detailVisible && detail?.id === current?.id && current?.id) {
-        void handleDetail({ id: current.id });
+      if (detailVisible && detail?.id === editRouteId && editRouteId) {
+        void handleDetail({ id: editRouteId });
       }
+      leaveEquipmentScrapFormPage();
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t(`${P}.submitFailed`)));
     } finally {
-      setSubmitting(false);
+      setFormSubmitting(false);
     }
   };
 
@@ -314,7 +383,7 @@ const EquipmentScrapPage: React.FC = () => {
             </Button>
           ) : null,
           perms.canUpdate && record.status === '草稿' ? (
-            <Button key="edit" {...rowActionKind('update')} onClick={() => void handleEdit(record)}>
+            <Button key="edit" {...rowActionKind('update')} onClick={() => handleEdit(record)}>
               {t('common.edit')}
             </Button>
           ) : null,
@@ -360,8 +429,97 @@ const EquipmentScrapPage: React.FC = () => {
         ],
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, perms, approvalStatusValueEnum, handleDetail],
+    [t, perms, approvalStatusValueEnum, handleDetail, handleEdit],
   );
+
+  const equipmentScrapFormPageTitle = isCreatePage ? t(`${P}.createModal`) : t(`${P}.editModal`);
+
+  const equipmentScrapFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveEquipmentScrapFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {equipmentScrapFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveEquipmentScrapFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderScrapFormFields = () => (
+    <Row gutter={16}>
+      <Col span={24}>
+        <ProFormSelect
+          name="equipment_id"
+          label={t(`${P}.form.equipment`)}
+          options={equipmentOptions}
+          rules={[{ required: true }]}
+          showSearch
+          disabled={isEditPage}
+        />
+      </Col>
+      <Col span={24}>
+        <ProFormTextArea
+          name="reason"
+          label={t(`${P}.col.reason`)}
+          rules={[{ required: true }]}
+          fieldProps={{ rows: 3 }}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormDatePicker
+          name="scrap_date"
+          label={t(`${P}.col.scrapDate`)}
+          formItemProps={formDateFormItemProps}
+          fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
+        />
+      </Col>
+      <Col span={24}>
+        <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+      </Col>
+    </Row>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={equipmentScrapFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderScrapFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
@@ -422,55 +580,12 @@ const EquipmentScrapPage: React.FC = () => {
           t,
           Boolean(detail && perms.canUpdate && detail.status === '草稿'),
           () => {
-            if (!detail) return;
+            if (!detail?.id) return;
             closeDetail();
-            void handleEdit(detail);
+            handleEdit(detail);
           },
         )}
       />
-
-      <FormModalTemplate
-        title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
-        open={modalVisible}
-        onClose={() => {
-          setModalVisible(false);
-          setFormInitialValues(undefined);
-        }}
-        onFinish={handleSubmit}
-        isEdit={isEdit}
-        loading={submitting}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-        formRef={formRef}
-        initialValues={formInitialValues}
-        grid={false}
-      >
-        <Row gutter={16}>
-          <Col span={24}>
-            <ProFormSelect
-              name="equipment_id"
-              label={t(`${P}.form.equipment`)}
-              options={equipmentOptions}
-              rules={[{ required: true }]}
-              showSearch
-              disabled={isEdit}
-            />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea name="reason" label={t(`${P}.col.reason`)} rules={[{ required: true }]} fieldProps={{ rows: 3 }} />
-          </Col>
-          <Col span={12}>
-            <ProFormDatePicker
-              name="scrap_date"
-              label={t(`${P}.col.scrapDate`)}
-              formItemProps={formDateFormItemProps}
-              fieldProps={EQUIPMENT_DATE_FIELD_PROPS}
-            />
-          </Col>
-          <Col span={24}>
-            <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
-          </Col>
-        </Row>
-      </FormModalTemplate>
 
       <Modal
         title={t(`${P}.rejectModal`)}

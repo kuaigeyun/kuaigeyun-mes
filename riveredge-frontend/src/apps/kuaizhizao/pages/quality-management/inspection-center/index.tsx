@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { App, Button, Table, Typography, theme } from 'antd';
+import React, { useCallback, useMemo } from 'react';
+import { App, Button, Typography, theme } from 'antd';
 import {
   ThunderboltOutlined,
   CheckCircleOutlined,
@@ -37,13 +37,14 @@ import {
   ModuleChartPanel,
   ModuleTrendLine,
   ModuleFeedList,
+  ModuleQueueList,
   showMasonryCard,
   masonryWeightFromRows,
   resolveMasonryEmptyFallback,
 } from '../../../components/module-center';
 import { MarkerTag, StatusTag } from '../../../../../constants/statusBadges';
 import { normalizeQualityInspectionListResponse } from '../../../utils/qualityInspectionListCore';
-import type { ModuleKpiDef, ModuleShortcutDef } from '../../../components/module-center';
+import type { ModuleKpiDef, ModuleQueueRowMapper, ModuleShortcutDef } from '../../../components/module-center';
 
 dayjs.extend(relativeTime);
 
@@ -342,30 +343,34 @@ const InspectionCenter: React.FC = () => {
     hasTrendData,
   ]);
 
-  const inspectionQueueColumns = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.quality.common.label.inspectionCode'),
-        dataIndex: 'inspection_code',
-        ellipsis: true,
-        render: (text: string) => text || '-',
-      },
-      {
-        title: t('app.kuaizhizao.quality.common.label.materialName'),
-        dataIndex: 'material_name',
-        ellipsis: true,
-        render: (text: string) => text || '-',
-      },
-      {
-        title: t('common.status'),
-        dataIndex: 'status',
-        width: 80,
-        render: (status: string) => (
-          <StatusTag color="processing">{status || t('app.kuaizhizao.quality.common.docStatus.pendingInspection')}</StatusTag>
-        ),
-      },
-    ],
-    [t],
+  const buildInspectionQueueMapper = useCallback(
+    (listPath: string): ModuleQueueRowMapper<{
+      id?: number;
+      inspection_code?: string;
+      material_name?: string;
+      status?: string;
+    }> => ({
+      id: (row) => String(row.id ?? row.inspection_code ?? ''),
+      title: (row) => row.inspection_code || '-',
+      subtitle: (row) => row.material_name || '-',
+      meta: (row) => (
+        <StatusTag color="processing">
+          {row.status || t('app.kuaizhizao.quality.common.docStatus.pendingInspection')}
+        </StatusTag>
+      ),
+      onClick: () => navigate(listPath),
+    }),
+    [navigate, t],
+  );
+
+  const incomingInspectionQueueMapper = useMemo(
+    () => buildInspectionQueueMapper(INSPECTION_LIST_PATH.incoming),
+    [buildInspectionQueueMapper],
+  );
+
+  const processInspectionQueueMapper = useMemo(
+    () => buildInspectionQueueMapper(INSPECTION_LIST_PATH.process),
+    [buildInspectionQueueMapper],
   );
 
   const anomalyFeedItems = useMemo(
@@ -418,7 +423,7 @@ const InspectionCenter: React.FC = () => {
         <ModuleActionMasonry>
           {showMasonryCard(todosLoading, qualityTodos.length > 0, masonryEmptyFallback) ? (
             <ModuleActionPanel layout="masonry" title={t('app.kuaizhizao.quality.inspectionCenter.todoPanel')} loading={todosLoading} masonryWeight={masonryWeightFromRows(qualityTodos.length)}>
-              <ModuleTodoList items={qualityTodos} emptyText={t('app.kuaizhizao.quality.common.empty.noTodos')} />
+              <ModuleTodoList items={qualityTodos} />
             </ModuleActionPanel>
           ) : null}
           {showMasonryCard(incomingPendingLoading, incomingPending.length > 0, masonryEmptyFallback) ? (
@@ -433,14 +438,10 @@ const InspectionCenter: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                size="small"
-                tableLayout="fixed"
-                pagination={false}
-                rowKey={(r) => String(r.id ?? r.inspection_code)}
-                dataSource={incomingPending}
-                columns={inspectionQueueColumns}
-                locale={{ emptyText: t('common.noData') }}
+              <ModuleQueueList
+                rows={incomingPending}
+                mapper={incomingInspectionQueueMapper}
+                emptyText={t('common.noData')}
               />
             </ModuleActionPanel>
           ) : null}
@@ -456,14 +457,10 @@ const InspectionCenter: React.FC = () => {
                 </a>
               }
             >
-              <Table
-                size="small"
-                tableLayout="fixed"
-                pagination={false}
-                rowKey={(r) => String(r.id ?? r.inspection_code)}
-                dataSource={processPending}
-                columns={inspectionQueueColumns}
-                locale={{ emptyText: t('common.noData') }}
+              <ModuleQueueList
+                rows={processPending}
+                mapper={processInspectionQueueMapper}
+                emptyText={t('common.noData')}
               />
             </ModuleActionPanel>
           ) : null}

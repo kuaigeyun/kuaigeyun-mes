@@ -4,7 +4,7 @@
 
 import React, { useRef, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ProFormInstance } from '@ant-design/pro-components';
+import { ProForm, ProFormInstance } from '@ant-design/pro-components';
 import { App } from 'antd';
 import dayjs from 'dayjs';
 import { FormModalTemplate } from '../../../components/layout-templates';
@@ -20,22 +20,36 @@ import { PERFORMANCE_FORM_MODAL_CLASS } from '../utils/performanceFormLayout';
 const CUSTOM_FIELD_TABLE = 'master_data_holidays';
 
 export interface HolidayFormModalProps {
+  /** UniTab：只渲染 ProForm，壳由 DocumentFormPageLayout 提供 */
+  embedded?: boolean;
   open: boolean;
+  formRef?: React.MutableRefObject<ProFormInstance | undefined>;
   onClose: () => void;
   editUuid: string | null;
   onSuccess: (holiday: Holiday) => void;
+  onSubmittingChange?: (loading: boolean) => void;
 }
 
 export const HolidayFormModal: React.FC<HolidayFormModalProps> = ({
+  embedded = false,
   open,
+  formRef: formRefProp,
   onClose,
   editUuid,
   onSuccess,
+  onSubmittingChange,
 }) => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
-  const formRef = useRef<ProFormInstance>();
+  const innerFormRef = useRef<ProFormInstance>();
+  const formRef = formRefProp ?? innerFormRef;
+  const formActive = embedded || open;
   const [formLoading, setFormLoading] = useState(false);
+
+  const setFormLoadingState = (loading: boolean) => {
+    setFormLoading(loading);
+    onSubmittingChange?.(loading);
+  };
 
   const {
     customFields,
@@ -44,12 +58,12 @@ export const HolidayFormModal: React.FC<HolidayFormModalProps> = ({
     extractFormValues,
     saveCustomFieldValues,
     resetFieldValues,
-  } = useCustomFields({ tableName: CUSTOM_FIELD_TABLE, loadWhenOpen: true, open });
+  } = useCustomFields({ tableName: CUSTOM_FIELD_TABLE, loadWhenOpen: true, open: formActive });
 
   const isEdit = Boolean(editUuid);
 
   useEffect(() => {
-    if (!open) return;
+    if (!formActive) return;
     formRef.current?.resetFields();
     formRef.current?.setFieldsValue({ isActive: true });
     resetFieldValues();
@@ -70,11 +84,11 @@ export const HolidayFormModal: React.FC<HolidayFormModalProps> = ({
       .catch((err: any) => {
         messageApi.error(err?.message || t('app.master-data.holidays.getDetailFailed'));
       });
-  }, [open, editUuid]);
+  }, [editUuid, formActive, loadFieldValues, messageApi, resetFieldValues, t]);
 
   const handleSubmit = async (values: any) => {
     try {
-      setFormLoading(true);
+      setFormLoadingState(true);
       const { customData, standardValues } = extractFormValues(values);
       const payload = { ...standardValues };
       if (payload.holidayDate && dayjs.isDayjs(payload.holidayDate)) {
@@ -101,7 +115,7 @@ export const HolidayFormModal: React.FC<HolidayFormModalProps> = ({
     } catch (error: any) {
       messageApi.error(error?.message || (isEdit ? t('common.updateFailed') : t('common.createFailed')));
     } finally {
-      setFormLoading(false);
+      setFormLoadingState(false);
     }
   };
 
@@ -110,6 +124,46 @@ export const HolidayFormModal: React.FC<HolidayFormModalProps> = ({
     formRef.current?.resetFields();
     resetFieldValues();
   };
+
+  const formBody = (
+    <SchemaFormRenderer
+      schema={holidayFormSchema}
+      isEdit={isEdit}
+      modalHalfWidthLayout
+      slots={{
+        customFields: (
+          <CustomFieldsFormSection
+            customFields={customFields}
+            customFieldValues={customFieldValues}
+            gridColumns={2}
+          />
+        ),
+      }}
+    />
+  );
+
+  if (embedded) {
+    return (
+      <ProForm
+        formRef={formRef}
+        layout="vertical"
+        grid={false}
+        submitter={false}
+        initialValues={{ isActive: true }}
+        onFinish={handleSubmit}
+        className={PERFORMANCE_FORM_MODAL_CLASS}
+        loading={formLoading}
+        onFinishFailed={({ errorFields }) => {
+          const first = errorFields?.[0];
+          const errText = first?.errors?.filter(Boolean)[0];
+          messageApi.error(errText || t('components.layoutTemplates.formModal.checkFormHint'));
+        }}
+        scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+      >
+        {formBody}
+      </ProForm>
+    );
+  }
 
   return (
     <FormModalTemplate
@@ -126,16 +180,7 @@ export const HolidayFormModal: React.FC<HolidayFormModalProps> = ({
       layout="vertical"
       grid={false}
     >
-      <SchemaFormRenderer
-        schema={holidayFormSchema}
-        isEdit={isEdit}
-        modalHalfWidthLayout
-        slots={{
-          customFields: (
-            <CustomFieldsFormSection customFields={customFields} customFieldValues={customFieldValues} gridColumns={2} />
-          ),
-        }}
-      />
+      {formBody}
     </FormModalTemplate>
   );
 };

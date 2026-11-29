@@ -1,7 +1,18 @@
-import React, { useRef, useState, useMemo, useCallback } from 'react';
+import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ActionType, ProColumns, ProFormSelect, ProFormText, ProFormDatePicker, ProFormDependency, ProDescriptionsItemProps } from '@ant-design/pro-components';
-import { App, Button, Descriptions, Typography } from 'antd';
+import {
+  ActionType,
+  ProColumns,
+  ProForm,
+  ProFormSelect,
+  ProFormText,
+  ProFormDatePicker,
+  ProFormDependency,
+  ProDescriptionsItemProps,
+} from '@ant-design/pro-components';
+import { App, Button, Descriptions, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import { MarkerTag } from '../../../../../constants/statusBadges';
 import { EQUIPMENT_DATE_FIELD_PROPS } from '../../../utils/equipmentFormFieldProps';
 import { PlusOutlined } from '@ant-design/icons';
@@ -9,13 +20,16 @@ import { UniTable } from '../../../../../components/uni-table';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { NEW_SHORTCUT_HINT } from '../../../../../utils/globalNewShortcut';
 import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
   ListPageTemplate,
-  FormModalTemplate,
   DetailDrawerTemplate,
-  MODAL_CONFIG,
   DRAWER_CONFIG,
   useDetailDrawerDescriptionItems,
 } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
@@ -36,6 +50,11 @@ import {
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { MEASURING_INSTRUMENT_NATURE } from '../measuring-instruments/measuringInstrumentConstants';
+import {
+  EQUIPMENT_CALIBRATION_LIST_PATH,
+  equipmentCalibrationCreatePath,
+} from './equipmentCalibrationPaths';
+import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 
 const RESOURCE = 'kuaizhizao:equipment-calibration';
 const P = 'app.kuaizhizao.equipmentCalibration';
@@ -71,29 +90,69 @@ const CALIBRATION_RESULT_LABEL_KEYS: Record<string, string> = {
 
 const EquipmentCalibrationsPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isCreatePage = location.pathname.endsWith('/equipment-calibrations/new');
+  const isFormPage = isCreatePage;
+  const leaveEquipmentCalibrationFormPage = useLeaveFormTab(EQUIPMENT_CALIBRATION_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
   const actionRef = useRef<ActionType>(null);
+  const formRef = useRef<any>(null);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const { open: drawerVisible, loading: detailLoading, detail, openDetail, closeDetail } =
     useEquipmentDetailDrawer<EquipmentCalibration>();
-  const [modalVisible, setModalVisible] = useState(false);
-  const formRef = useRef<any>(null);
   const [equipmentOptions, setEquipmentOptions] = useState<{ label: string; value: string }[]>([]);
 
-  React.useEffect(() => {
-    equipmentApi.list({ limit: 500, needs_calibration: true }).then((res: any) => {
-      setEquipmentOptions((res.items || []).map((item: any) => ({ label: `${item.code} - ${item.name}`, value: item.uuid })));
-    }).catch(() => {});
+  const loadEquipmentOptions = useCallback(() => {
+    return equipmentApi.list({ limit: 500, needs_calibration: true }).then((res: any) => {
+      setEquipmentOptions(
+        (res.items || []).map((item: any) => ({ label: `${item.code} - ${item.name}`, value: item.uuid })),
+      );
+    });
   }, []);
 
-  const handleCreate = () => {
-    setModalVisible(true);
-    formRef.current?.resetFields();
-    formRef.current?.setFieldsValue({ calibration_date: dayjs(), result: '合格', plan_type: 'internal' });
-  };
+  useEffect(() => {
+    if (!isFormPage) return;
+    setFormPageLoading(true);
+    void loadEquipmentOptions()
+      .catch(() => {})
+      .finally(() => setFormPageLoading(false));
+  }, [isFormPage, loadEquipmentOptions]);
 
-  useNewShortcut(handleCreate);
+  useEffect(() => {
+    if (!isCreatePage) {
+      formPageInitRef.current = null;
+      return;
+    }
+    const initKey = `create-${location.key}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    formRef.current?.resetFields();
+    formRef.current?.setFieldsValue({
+      calibration_date: dayjs(),
+      result: '合格',
+      plan_type: 'internal',
+    });
+  }, [isCreatePage, location.key]);
+
+  const handleCreate = useCallback(() => {
+    navigate(equipmentCalibrationCreatePath());
+  }, [navigate]);
+
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
 
   const handleDetail = useCallback(
     (record: EquipmentCalibration) => {
@@ -104,6 +163,7 @@ const EquipmentCalibrationsPage: React.FC = () => {
   );
 
   const handleSubmit = async (values: any) => {
+    setFormSubmitting(true);
     try {
       await equipmentApi.createCalibrationRecord({
         equipment_uuid: values.equipment_uuid,
@@ -116,11 +176,12 @@ const EquipmentCalibrationsPage: React.FC = () => {
         attachments: normalizeDocumentAttachments(values.attachments),
       });
       messageApi.success(t(`${P}.saveSuccess`));
-      setModalVisible(false);
       actionRef.current?.reload();
-    } catch (e: any) {
-      messageApi.error(e?.message || t('common.saveFailed'));
-      throw e;
+      leaveEquipmentCalibrationFormPage();
+    } catch (e: unknown) {
+      messageApi.error(getApiErrorMessage(e, t('common.saveFailed')));
+    } finally {
+      setFormSubmitting(false);
     }
   };
 
@@ -317,13 +378,108 @@ const EquipmentCalibrationsPage: React.FC = () => {
     [t, perms.canRead, handleDetail],
   );
 
-  if (!perms.canRead) return null;
-
   const timeconfigBasicItems = useDetailDrawerDescriptionItems(
     detailColumns,
     detail,
     'equipment_calibration',
   );
+
+  const equipmentCalibrationFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveEquipmentCalibrationFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {t(`${P}.createModal`)}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveEquipmentCalibrationFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderEquipmentCalibrationFormFields = () => (
+    <>
+      <ProFormSelect
+        name="equipment_uuid"
+        label={t(`${P}.formEquipment`)}
+        options={equipmentOptions}
+        showSearch
+        rules={[{ required: true, message: t(`${P}.formEquipmentPlaceholder`) }]}
+      />
+      <ProFormSelect
+        name="plan_type"
+        label={t(`${P}.formPlanType`)}
+        options={planTypeOptions}
+        rules={[{ required: true, message: t(`${P}.formPlanTypeRequired`) }]}
+      />
+      <ProFormDatePicker
+        name="calibration_date"
+        label={t(`${P}.formCalibrationDate`)}
+        {...EQUIPMENT_DATE_FIELD_PROPS}
+        rules={[{ required: true }]}
+      />
+      <ProFormSelect name="result" label={t(`${P}.formResult`)} options={resultOptions} rules={[{ required: true }]} />
+      <ProFormText name="certificate_no" label={t(`${P}.formCertificateNo`)} />
+      <ProFormDependency name={['plan_type']}>
+        {({ plan_type }) => (
+          <ProFormDatePicker
+            name="expiry_date"
+            label={t(`${P}.formExpiryDate`)}
+            {...EQUIPMENT_DATE_FIELD_PROPS}
+            rules={
+              plan_type === 'external'
+                ? [{ required: true, message: t(`${P}.formExpiryDateRequiredExternal`) }]
+                : undefined
+            }
+          />
+        )}
+      </ProFormDependency>
+      <DocumentAttachmentsField category="equipment_calibration_attachments" />
+      <ProFormText name="remark" label={t('common.remark')} />
+    </>
+  );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={equipmentCalibrationFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderEquipmentCalibrationFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
+
+  if (!perms.canRead) return null;
 
   return (
     <>
@@ -371,51 +527,7 @@ const EquipmentCalibrationsPage: React.FC = () => {
         }
         pagination={{ defaultPageSize: 20 }}
       />
-    </ListPageTemplate>
-
-      <FormModalTemplate
-        title={t(`${P}.createModal`)}
-        open={modalVisible}
-        onClose={() => setModalVisible(false)}
-        onFinish={handleSubmit}
-        isEdit={false}
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-        formRef={formRef}
-        grid={false}
-      >
-        <ProFormSelect
-          name="equipment_uuid"
-          label={t(`${P}.formEquipment`)}
-          options={equipmentOptions}
-          showSearch
-          rules={[{ required: true, message: t(`${P}.formEquipmentPlaceholder`) }]}
-        />
-        <ProFormSelect
-          name="plan_type"
-          label={t(`${P}.formPlanType`)}
-          options={planTypeOptions}
-          rules={[{ required: true, message: t(`${P}.formPlanTypeRequired`) }]}
-        />
-        <ProFormDatePicker name="calibration_date" label={t(`${P}.formCalibrationDate`)} {...EQUIPMENT_DATE_FIELD_PROPS} rules={[{ required: true }]} />
-        <ProFormSelect name="result" label={t(`${P}.formResult`)} options={resultOptions} rules={[{ required: true }]} />
-        <ProFormText name="certificate_no" label={t(`${P}.formCertificateNo`)} />
-        <ProFormDependency name={['plan_type']}>
-          {({ plan_type }) => (
-            <ProFormDatePicker
-              name="expiry_date"
-              label={t(`${P}.formExpiryDate`)}
-              {...EQUIPMENT_DATE_FIELD_PROPS}
-              rules={
-                plan_type === 'external'
-                  ? [{ required: true, message: t(`${P}.formExpiryDateRequiredExternal`) }]
-                  : undefined
-              }
-            />
-          )}
-        </ProFormDependency>
-        <DocumentAttachmentsField category="equipment_calibration_attachments" />
-        <ProFormText name="remark" label={t('common.remark')} />
-      </FormModalTemplate>
+      </ListPageTemplate>
 
       <DetailDrawerTemplate
         title={`${t(`${P}.detailTitle`, { defaultValue: t('common.detail') })}${detail?.equipment_code ? ` - ${detail.equipment_code}` : ''}`}

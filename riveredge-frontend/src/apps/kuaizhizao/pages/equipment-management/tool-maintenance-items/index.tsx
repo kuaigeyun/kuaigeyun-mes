@@ -1,4 +1,5 @@
-import React, { useRef, useState, useMemo, useCallback } from 'react';
+import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useTranslation } from 'react-i18next';
 
@@ -9,6 +10,8 @@ import {
   ProColumns,
 
   ProDescriptionsItemProps,
+
+  ProForm,
 
   ProFormDigit,
 
@@ -22,11 +25,24 @@ import {
 
 } from '@ant-design/pro-components';
 
-import { App, Modal, Row, Col } from 'antd';
+import { App, Button, Col, Row, Space, Spin, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 
 import { UniTable } from '../../../../../components/uni-table';
 
-import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  TOOL_MAINTENANCE_ITEM_LIST_PATH,
+  toolMaintenanceItemCreatePath,
+  toolMaintenanceItemEditPath,
+} from './toolMaintenanceItemPaths';
 import CodeField from '../../../../../components/code-field';
 
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
@@ -116,6 +132,18 @@ interface MaintenanceItem {
 const ToolMaintenanceItemsPage: React.FC = () => {
 
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/tool-maintenance-items\/(\d+)\/edit$/);
+  const editRouteId = editRouteMatch ? Number(editRouteMatch[1]) : null;
+  const isEditPage =
+    editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
+  const isCreatePage = location.pathname.endsWith('/tool-maintenance-items/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveToolMaintenanceItemFormPage = useLeaveFormTab(TOOL_MAINTENANCE_ITEM_LIST_PATH);
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
 
   const { message: messageApi } = App.useApp();
 
@@ -124,10 +152,9 @@ const ToolMaintenanceItemsPage: React.FC = () => {
   const actionRef = useRef<ActionType>(null);
 
   const formRef = useRef<any>(null);
-
-  const [modalVisible, setModalVisible] = useState(false);
-
-  const [isEdit, setIsEdit] = useState(false);
+  useSubmitShortcut(() => {
+    void formRef.current?.submit?.();
+  }, isFormPage);
 
   const [current, setCurrent] = useState<MaintenanceItem | null>(null);
   const [createCodeSessionKey, setCreateCodeSessionKey] = useState(0);
@@ -166,49 +193,69 @@ const ToolMaintenanceItemsPage: React.FC = () => {
 
 
 
-  const handleCreate = () => {
+  const handleCreate = useCallback(() => {
+    navigate(toolMaintenanceItemCreatePath());
+  }, [navigate]);
 
-    setIsEdit(false);
+  useNewShortcut(
+    isFormPage
+      ? undefined
+      : () => {
+          if (perms.canCreate) handleCreate();
+        },
+  );
 
-    setCurrent(null);
+  const handleEdit = useCallback(
+    (record: MaintenanceItem) => {
+      if (!record.id) return;
+      navigate(toolMaintenanceItemEditPath(record.id));
+    },
+    [navigate],
+  );
 
-    setCreateCodeSessionKey((k) => k + 1);
-
-    setModalVisible(true);
-
-    formRef.current?.resetFields();
-
-    formRef.current?.setFieldsValue({ is_active: true, value_type: 'text' });
-
-  };
-
-  useNewShortcut(handleCreate);
-
-
-
-  const handleEdit = async (record: MaintenanceItem) => {
-
-    if (!record.id) return;
-
-    try {
-
-      const loaded = await maintenanceItemsApi.get(record.id);
-
-      setIsEdit(true);
-
-      setCurrent(loaded);
-
-      setModalVisible(true);
-
-      formRef.current?.setFieldsValue(loaded);
-
-    } catch (error: unknown) {
-
-      messageApi.error(error instanceof Error ? error.message : t('common.loadFailed'));
-
+  useEffect(() => {
+    if (!isFormPage) {
+      formPageInitRef.current = null;
+      return;
     }
-
-  };
+    if (isCreatePage) {
+      const initKey = `create-${location.key}`;
+      if (formPageInitRef.current === initKey) return;
+      formPageInitRef.current = initKey;
+      setCurrent(null);
+      setCreateCodeSessionKey((k) => k + 1);
+      formRef.current?.resetFields();
+      formRef.current?.setFieldsValue({ is_active: true, value_type: 'text' });
+      return;
+    }
+    if (!isEditPage || editRouteId == null) return;
+    const initKey = `edit-${editRouteId}`;
+    if (formPageInitRef.current === initKey) return;
+    formPageInitRef.current = initKey;
+    setFormPageLoading(true);
+    void (async () => {
+      try {
+        const loaded = await maintenanceItemsApi.get(editRouteId);
+        setCurrent(loaded);
+        formRef.current?.resetFields();
+        formRef.current?.setFieldsValue(loaded);
+      } catch (error: unknown) {
+        messageApi.error(error instanceof Error ? error.message : t('common.loadFailed'));
+        leaveToolMaintenanceItemFormPage();
+      } finally {
+        setFormPageLoading(false);
+      }
+    })();
+  }, [
+    editRouteId,
+    isCreatePage,
+    isEditPage,
+    isFormPage,
+    leaveToolMaintenanceItemFormPage,
+    location.key,
+    messageApi,
+    t,
+  ]);
 
 
 
@@ -241,32 +288,96 @@ const ToolMaintenanceItemsPage: React.FC = () => {
 
 
   const handleSubmit = async (values: Record<string, unknown>) => {
-
-    if (isEdit && current?.id) {
-
-      await maintenanceItemsApi.update(current.id, values);
-
-      messageApi.success(t('common.updateSuccess'));
-
-    } else {
-
-      await maintenanceItemsApi.create(values);
-
-      messageApi.success(t('common.createSuccess'));
-
+    setFormSubmitting(true);
+    try {
+      if (isEditPage && editRouteId) {
+        await maintenanceItemsApi.update(editRouteId, values);
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await maintenanceItemsApi.create(values);
+        messageApi.success(t('common.createSuccess'));
+      }
+      actionRef.current?.reload();
+      if (detailVisible && detail?.id === editRouteId && editRouteId) {
+        void openDetail(() => maintenanceItemsApi.get(editRouteId));
+      }
+      leaveToolMaintenanceItemFormPage();
+    } finally {
+      setFormSubmitting(false);
     }
-
-    setModalVisible(false);
-
-    actionRef.current?.reload();
-
-    if (detailVisible && detail?.id === current?.id && current?.id) {
-
-      void openDetail(() => maintenanceItemsApi.get(current.id));
-
-    }
-
   };
+
+  const toolMaintenanceItemFormPageTitle = isCreatePage
+    ? t(`${P}.createModal`)
+    : t(`${P}.editModal`);
+
+  const toolMaintenanceItemFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveToolMaintenanceItemFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {toolMaintenanceItemFormPageTitle}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveToolMaintenanceItemFormPage}
+        onSaveDraft={() => void formRef.current?.submit?.()}
+        onPrimarySubmit={() => void formRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
+
+  const renderToolMaintenanceItemFormFields = () => (
+    <Row gutter={16}>
+      <Col span={12}>
+        <CodeField
+          key={
+            isEditPage
+              ? `tool-maint-item-code-edit-${current?.id ?? editRouteId ?? 'none'}`
+              : `tool-maint-item-code-create-${createCodeSessionKey}`
+          }
+          pageCode="kuaizhizao-tool-maintenance-item"
+          name="code"
+          label={t('common.code')}
+          required={false}
+          autoGenerateOnCreate={isCreatePage}
+          showGenerateButton={false}
+          documentId={isEditPage ? current?.id ?? editRouteId : undefined}
+          formRef={formRef}
+          generateSessionKey={createCodeSessionKey}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormText name="name" label={t('common.name')} rules={[{ required: true }]} />
+      </Col>
+      <Col span={12}>
+        <ProFormDigit
+          name="standard_hours"
+          label={t(`${P}.col.standardHours`)}
+          min={0}
+          fieldProps={{ precision: 2, step: 0.01 }}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormSelect name="value_type" label={t(`${P}.col.valueType`)} options={valueTypeOptions} />
+      </Col>
+      <Col span={24}>
+        <ProFormTextArea name="requirement" label={t(`${P}.col.requirement`)} fieldProps={{ rows: 3 }} />
+      </Col>
+      <Col span={24}>
+        <ProFormSwitch name="is_active" label={t('common.enabled')} />
+      </Col>
+    </Row>
+  );
 
 
 
@@ -480,11 +591,37 @@ const ToolMaintenanceItemsPage: React.FC = () => {
 
     ], SALES_DOC_LIST_FIELD_RANK),
 
-    [t, perms, activeStatusValueEnum, handleDetail],
+    [t, perms, activeStatusValueEnum, handleDetail, handleEdit],
 
   );
 
-
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={toolMaintenanceItemFormPageHeader}>
+        <Spin spinning={formPageLoading || formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ProForm
+              formRef={formRef}
+              grid={false}
+              layout="vertical"
+              submitter={false}
+              onFinish={handleSubmit}
+              onFinishFailed={({ errorFields }) => {
+                const first = errorFields?.[0];
+                const errText = first?.errors?.filter(Boolean)[0];
+                messageApi.error(
+                  errText || t('components.layoutTemplates.formModal.checkFormHint'),
+                );
+              }}
+              scrollToFirstError={{ behavior: 'smooth', block: 'center' }}
+            >
+              {renderToolMaintenanceItemFormFields()}
+            </ProForm>
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
 
@@ -593,90 +730,6 @@ const ToolMaintenanceItemsPage: React.FC = () => {
         })}
 
       />
-
-
-
-      <FormModalTemplate
-
-        title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
-
-        open={modalVisible}
-
-        onClose={() => setModalVisible(false)}
-
-        onFinish={handleSubmit}
-
-        isEdit={isEdit}
-
-        width={MODAL_CONFIG.STANDARD_WIDTH}
-
-        formRef={formRef}
-
-        grid={false}
-
-      >
-
-        <Row gutter={16}>
-
-          <Col span={12}>
-
-            <CodeField
-              key={
-                isEdit
-                  ? `tool-maint-item-code-edit-${current?.id ?? 'none'}`
-                  : `tool-maint-item-code-create-${createCodeSessionKey}`
-              }
-              pageCode="kuaizhizao-tool-maintenance-item"
-              name="code"
-              label={t('common.code')}
-              required={false}
-              autoGenerateOnCreate={!isEdit}
-              showGenerateButton={false}
-              documentId={isEdit ? current?.id : undefined}
-              formRef={formRef}
-              generateSessionKey={createCodeSessionKey}
-            />
-
-          </Col>
-
-          <Col span={12}>
-
-            <ProFormText name="name" label={t('common.name')} rules={[{ required: true }]} />
-
-          </Col>
-
-          <Col span={12}>
-
-            <ProFormDigit
-              name="standard_hours"
-              label={t(`${P}.col.standardHours`)}
-              min={0}
-              fieldProps={{ precision: 2, step: 0.01 }}
-            />
-
-          </Col>
-
-          <Col span={12}>
-
-            <ProFormSelect name="value_type" label={t(`${P}.col.valueType`)} options={valueTypeOptions} />
-
-          </Col>
-
-          <Col span={24}>
-
-            <ProFormTextArea name="requirement" label={t(`${P}.col.requirement`)} fieldProps={{ rows: 3 }} />
-
-          </Col>
-
-          <Col span={24}>
-
-            <ProFormSwitch name="is_active" label={t('common.enabled')} />
-
-          </Col>
-
-        </Row>
-
-      </FormModalTemplate>
 
     </>
 

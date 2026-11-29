@@ -584,3 +584,23 @@ export const inspectionPlanApi = {
   getByMaterial: async (materialId: string, params?: any) =>
     apiRequest(`/apps/kuaizhizao/inspection-plans/by-material/${materialId}`, { method: 'GET', params }),
 };
+
+export interface QualityInspectionItemListResult {
+  items: unknown[];
+  total: number;
+}
+
+export const qualityInspectionItemsApi = {
+  list: async (params?: Record<string, unknown>): Promise<QualityInspectionItemListResult> =>
+    apiRequest('/apps/kuaizhizao/quality-inspection-items', { method: 'GET', params }),
+  create: async (data: Record<string, unknown>) =>
+    apiRequest('/apps/kuaizhizao/quality-inspection-items', { method: 'POST', data }),
+  createFromStep: async (data: Record<string, unknown>) =>
+    apiRequest('/apps/kuaizhizao/quality-inspection-items/from-step', { method: 'POST', data }),
+  update: async (id: number, data: Record<string, unknown>) =>
+    apiRequest(`/apps/kuaizhizao/quality-inspection-items/${id}`, { method: 'PUT', data }),
+  delete: async (id: number) =>
+    apiRequest(`/apps/kuaizhizao/quality-inspection-items/${id}`, { method: 'DELETE' }),
+  get: async (id: number) =>
+    apiRequest(`/apps/kuaizhizao/quality-inspection-items/${id}`, { method: 'GET' }),
+};

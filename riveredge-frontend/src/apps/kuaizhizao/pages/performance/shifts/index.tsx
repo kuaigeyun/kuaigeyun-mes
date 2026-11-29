@@ -4,11 +4,21 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActionType, ProColumns, ProDescriptionsItemProps } from '@ant-design/pro-components';
-import { App, Button, Popconfirm, theme as AntdTheme } from 'antd';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { ActionType, ProColumns, ProDescriptionsItemProps, type ProFormInstance } from '@ant-design/pro-components';
+import { App, Button, Popconfirm, Space, Spin, Typography, theme as AntdTheme } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import { UniTable } from '../../../../../components/uni-table';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { ListPageTemplate } from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+  ListPageTemplate,
+} from '../../../../../components/layout-templates';
+import { SHIFT_LIST_PATH, shiftCreatePath, shiftEditPath } from './shiftPaths';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { buildDetailDrawerEditExtra } from '../../equipment-management/shared/equipmentMasterDataDetail';
 import { PerformanceConfigDetailDrawer } from '../shared/performanceConfigDetailDrawer';
@@ -37,13 +47,21 @@ const SHIFT_RESOURCE = 'kuaizhizao:performance-shifts';
 
 const ShiftsPage: React.FC = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editRouteMatch = location.pathname.match(/\/shifts\/([^/]+)\/edit$/);
+  const editRouteUuid = editRouteMatch ? decodeURIComponent(editRouteMatch[1]) : null;
+  const isEditPage = Boolean(editRouteUuid);
+  const isCreatePage = location.pathname.endsWith('/shifts/new');
+  const isFormPage = isCreatePage || isEditPage;
+  const leaveShiftFormPage = useLeaveFormTab(SHIFT_LIST_PATH);
+  const shiftFormRef = useRef<ProFormInstance>();
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { token } = AntdTheme.useToken();
   const detailDrawerZIndex = token.zIndexPopupBase;
   const { message: messageApi } = App.useApp();
   const shiftPerms = useResourcePermissions(SHIFT_RESOURCE);
   const actionRef = useRef<ActionType>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [editUuid, setEditUuid] = useState<string | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [shiftDetail, setShiftDetail] = useState<Shift | null>(null);
@@ -125,6 +143,45 @@ const ShiftsPage: React.FC = () => {
     setShiftDetail(null);
     setDetailError(null);
   };
+
+  const openShiftEdit = (record: Shift) => {
+    if (!record?.uuid) return;
+    navigate(shiftEditPath(record.uuid));
+  };
+
+  const handleFormSuccess = () => {
+    leaveShiftFormPage();
+    actionRef.current?.reload();
+  };
+
+  useSubmitShortcut(() => void shiftFormRef.current?.submit?.(), isFormPage);
+
+  const shiftFormPageHeader = (
+    <>
+      <Space align="center" size={8}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label={t('common.back')}
+          onClick={leaveShiftFormPage}
+        />
+        <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+          {isCreatePage
+            ? t('app.kuaizhizao.menu.performance-management.shifts.new')
+            : t('app.kuaizhizao.menu.performance-management.shifts.edit')}
+        </Typography.Title>
+      </Space>
+      <DocumentFormPageHeaderActions
+        onCancel={leaveShiftFormPage}
+        onSaveDraft={() => void shiftFormRef.current?.submit?.()}
+        onPrimarySubmit={() => void shiftFormRef.current?.submit?.()}
+        isCreatePage={isCreatePage}
+        showSaveDraft={false}
+        showCommitSubmit={false}
+        primaryLoading={formSubmitting}
+      />
+    </>
+  );
 
   const columns: ProColumns<Shift>[] = useMemo(
     () => alignProColumns<Shift>([
@@ -228,10 +285,7 @@ const ShiftsPage: React.FC = () => {
               <Button
                 key="edit"
                 {...rowActionKind('update')}
-                onClick={() => {
-                  setEditUuid(record.uuid);
-                  setModalVisible(true);
-                }}
+                onClick={() => openShiftEdit(record)}
               />,
             );
           }
@@ -239,8 +293,28 @@ const ShiftsPage: React.FC = () => {
         },
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [t, messageApi, shiftPerms],
+    [t, shiftPerms],
   );
+
+  if (isFormPage) {
+    return (
+      <DocumentFormPageLayout header={shiftFormPageHeader}>
+        <Spin spinning={formSubmitting}>
+          <div className="form-modal-content-inner">
+            <ShiftFormModal
+              embedded
+              open
+              formRef={shiftFormRef}
+              editUuid={isCreatePage ? null : editRouteUuid}
+              onSubmittingChange={setFormSubmitting}
+              onClose={leaveShiftFormPage}
+              onSuccess={handleFormSuccess}
+            />
+          </div>
+        </Spin>
+      </DocumentFormPageLayout>
+    );
+  }
 
   return (
     <>
@@ -255,10 +329,7 @@ const ShiftsPage: React.FC = () => {
           columns={columns}
           showCreateButton={shiftPerms.canCreate}
           createButtonText={t('app.kuaizhizao.performance.shifts.createButton')}
-          onCreate={() => {
-            setEditUuid(null);
-            setModalVisible(true);
-          }}
+          onCreate={() => navigate(shiftCreatePath())}
           enableRowSelection={shiftPerms.canDelete}
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
@@ -284,15 +355,6 @@ const ShiftsPage: React.FC = () => {
           }}
           pagination={{ defaultPageSize: 20, showSizeChanger: true }}
         />
-        <ShiftFormModal
-          open={modalVisible}
-          onClose={() => {
-            setModalVisible(false);
-            setEditUuid(null);
-          }}
-          editUuid={editUuid}
-          onSuccess={() => actionRef.current?.reload()}
-        />
       </ListPageTemplate>
 
       <PerformanceConfigDetailDrawer
@@ -310,8 +372,7 @@ const ShiftsPage: React.FC = () => {
         detailColumns={detailColumns}
         extra={buildDetailDrawerEditExtra(t, Boolean(shiftDetail && shiftPerms.canUpdate), () => {
           if (!shiftDetail) return;
-          setEditUuid(shiftDetail.uuid);
-          setModalVisible(true);
+          openShiftEdit(shiftDetail);
         })}
       />
     </>

@@ -1,7 +1,7 @@
 """
 质量巡检服务
 
-无强制来源建单；可选上下文（车间/产线/工位/工序/工单）；方案类型固定 patrol。
+无强制来源建单；可选上下文（车间/产线/工位/工序/工单）；可选用任意启用中的质检方案。
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ class QualityPatrolService(AppBaseService[QualityPatrol]):
         material_id: int,
         explicit_plan_id: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """按 plan_type=patrol 解析方案快照（不走物料分场景闸门）。"""
+        """解析质检方案快照（可走用户指定方案；未指定时按物料/通用方案匹配，不限 plan_type）。"""
         from apps.kuaizhizao.models.inspection_plan import InspectionPlan, InspectionPlanStep
         from apps.kuaizhizao.models.quality_standard import QualityStandard
         from apps.kuaizhizao.services.inspection_step_spec import plan_step_to_snapshot_item
@@ -69,13 +69,10 @@ class QualityPatrolService(AppBaseService[QualityPatrol]):
             ).first()
             if not plan:
                 raise BusinessLogicError("质检方案不存在或未启用")
-            if str(plan.plan_type) != "patrol":
-                raise BusinessLogicError("仅可套用质量巡检类型的质检方案")
         if not plan:
             plan = await InspectionPlan.filter(
                 tenant_id=tenant_id,
                 material_id=material_id,
-                plan_type="patrol",
                 deleted_at__isnull=True,
                 is_active=True,
             ).order_by("-created_at").first()
@@ -83,7 +80,6 @@ class QualityPatrolService(AppBaseService[QualityPatrol]):
             plan = await InspectionPlan.filter(
                 tenant_id=tenant_id,
                 material_id__isnull=True,
-                plan_type="patrol",
                 deleted_at__isnull=True,
                 is_active=True,
             ).order_by("-created_at").first()

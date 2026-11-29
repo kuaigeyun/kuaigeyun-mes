@@ -1124,6 +1124,44 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             total += _q_money(ln.get("statement_amount") or ln.get("remaining_amount") or 0)
         return _q_money(total)
 
+    @staticmethod
+    def _summarize_eligible_partner_reconciliation(opened: Dict[str, Any]) -> Dict[str, Any]:
+        """新建对账单待选表：待对账/已对账笔数与金额（期间内单据口径）。"""
+        open_lines: List[Dict[str, Any]] = opened["lines"]
+        raw_lines: List[Dict[str, Any]] = opened["raw_lines"]
+        kept_docs = {
+            key
+            for ln in open_lines
+            if (
+                key := _line_doc_key(
+                    ln.get("doc_type") or ln.get("doc_type_label"),
+                    ln.get("doc_id"),
+                )
+            )
+        }
+        pending_line_count = sum(
+            1 for ln in open_lines if int(ln.get("tree_level") or 0) == 0
+        )
+        pending_statement_amount = PartnerStatementService._sum_document_statement_amount(open_lines)
+        reconciled_line_count = 0
+        reconciled_statement_amount = Decimal("0")
+        for header in raw_lines:
+            key = _line_doc_key(header.get("doc_type"), header.get("doc_id"))
+            if not key or key in kept_docs:
+                continue
+            reconciled_line_count += 1
+            reconciled_statement_amount += _line_doc_amount(header)
+        for ln in open_lines:
+            if int(ln.get("tree_level") or 0) > 0:
+                continue
+            reconciled_statement_amount += _q_money(ln.get("prior_stated_amount") or 0)
+        return {
+            "pending_line_count": pending_line_count,
+            "pending_statement_amount": float(pending_statement_amount),
+            "reconciled_line_count": reconciled_line_count,
+            "reconciled_statement_amount": float(_q_money(reconciled_statement_amount)),
+        }
+
     def _build_line_amount_override_map(
         self, line_amounts: Optional[List[Dict[str, Any]]]
     ) -> Dict[Tuple[Any, ...], Decimal]:
@@ -1374,11 +1412,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             filtered = opened["lines"]
             if not filtered:
                 continue
-            opening = opened["opening"]
-            debit_total = opened["debit_total"]
-            credit_total = opened["credit_total"]
-            closing = opened["closing"]
-            pending_amount = self._sum_document_statement_amount(filtered)
+            stats = self._summarize_eligible_partner_reconciliation(opened)
             partner = await self._load_partner_snapshot(tenant_id, partner_id, partner_type)
             existing = await self._get_active_period_statement(
                 tenant_id, partner_id, partner_type, stmt_period
@@ -1388,14 +1422,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
                     "partner_id": int(partner_id),
                     "partner_name": str(partner["name"] or "").strip(),
                     "partner_code": str(partner.get("code") or "").strip(),
-                    "pending_line_count": sum(
-                        1 for ln in filtered if int(ln.get("tree_level") or 0) == 0
-                    ),
-                    "opening_balance": float(opening),
-                    "debit_total": float(debit_total),
-                    "credit_total": float(credit_total),
-                    "closing_balance": float(closing),
-                    "pending_statement_amount": float(pending_amount),
+                    **stats,
                     "existing_period_statement_code": (
                         existing.statement_code if existing else None
                     ),

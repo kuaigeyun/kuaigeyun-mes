@@ -66,6 +66,8 @@ export const exchangeRateService = {
     return { items, total };
   },
 
+  get: (id: number) => apiRequest<GlExchangeRate>(`${API}/${id}`, { method: 'GET' }),
+
   create: (data: {
     currency_code: string;
     effective_date: string;

@@ -108,6 +108,27 @@ export type PurchaseReceiptOrderPullLine = {
   warehouse_name?: string | null;
 };
 
+export type ProductionInboundNoticePullLine = {
+  id: number;
+  notice_id: number;
+  notice_code?: string;
+  work_order_id?: number;
+  work_order_code?: string;
+  material_id?: number;
+  material_code?: string;
+  material_name?: string;
+  material_spec?: string | null;
+  unit?: string;
+  notice_quantity?: number;
+  max_push_quantity?: number;
+  suggested_quantity?: number;
+  pushed_quantity?: number;
+  remaining_quantity?: number;
+  receipt_kind?: string;
+  warehouse_id?: number;
+  warehouse_name?: string;
+};
+
 export type PurchaseReceiptNoticePullLine = {
   id: number;
   notice_id: number;
@@ -772,6 +793,34 @@ export const warehouseApi = {
       apiRequest('/apps/kuaizhizao/finished-goods-receipts/work-order-pull-lines', { method: 'GET', params }),
     pullFromWorkOrders: async (selectedItemIds: number[]): Promise<PullCreateResult> =>
       apiRequest('/apps/kuaizhizao/finished-goods-receipts/pull-from-work-orders', {
+        method: 'POST',
+        data: { selected_item_ids: selectedItemIds },
+      }),
+    listProductionInboundNoticePullLines: async (params: {
+      skip?: number;
+      limit?: number;
+      keyword?: string;
+      notice_id?: number;
+      pullable_only?: boolean;
+      receipt_kind?: string;
+    }): Promise<{ data: ProductionInboundNoticePullLine[]; total: number }> =>
+      apiRequest('/apps/kuaizhizao/finished-goods-receipts/production-inbound-notice-pull-lines', {
+        method: 'GET',
+        params,
+      }),
+    pullFromProductionInboundNoticeItems: async (
+      selectedItemIds: number[],
+    ): Promise<{
+      success: boolean;
+      message?: string;
+      notices?: Array<{
+        notice_id?: number;
+        notice_code?: string;
+        finished_goods_receipt_code?: string;
+        semi_finished_goods_receipt_code?: string;
+      }>;
+    }> =>
+      apiRequest('/apps/kuaizhizao/finished-goods-receipts/pull-from-production-inbound-notice-items', {
         method: 'POST',
         data: { selected_item_ids: selectedItemIds },
       }),
