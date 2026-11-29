@@ -3306,6 +3306,10 @@ export default {
     '对账单明细收票已开数量与金额对齐入库占用',
   'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.description':
     '从往来对账单创建采购明细发票时，取单列表已收票金额与已开行数按入库行占用汇总；明细预览可开数量不再随对账预算按金额比例收缩，并展示已开数量列。',
+  'pages.dashboard.updateLog.entries.nas-webdav-upload-size-get-verify-r01.title':
+    '修复 NAS 试传误报远端大小不一致',
+  'pages.dashboard.updateLog.entries.nas-webdav-upload-size-get-verify-r01.description':
+    '铁威马等 NAS WebDAV 的 HEAD 或 PROPFIND 常误报 Content-Length；试传与小于 512KB 的迁移改在 HEAD 不一致时用 GET 全文比对，内容一致即视为成功。',
   'pages.dashboard.updateLog.entries.nas-webdav-trial-upload-auto-r01.title':
     'NAS 连接器改为一键自动生成试传文件',
   'pages.dashboard.updateLog.entries.nas-webdav-trial-upload-auto-r01.description':

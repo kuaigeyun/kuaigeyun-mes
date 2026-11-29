@@ -411,6 +411,55 @@ class NasWebDavStorage(FileStorageBackend):
     async def exists(self, key: str) -> bool:
         return (await self.head_content_length(key)) is not None
 
+    async def verify_uploaded_bytes(self, key: str, expected: bytes) -> int:
+        """
+        上传后校验字节数。铁威马等 NAS 的 HEAD/PROPFIND 常误报 Content-Length，以 GET 全文比对为准。
+        """
+        expected_len = len(expected)
+        head_len = await self.head_content_length(key)
+        if head_len == expected_len:
+            return expected_len
+        try:
+            got = await self.get(key)
+        except (NotFoundError, ValidationError):
+            got = None
+        if got is not None and got == expected:
+            return expected_len
+        if head_len is None:
+            raise ValidationError(
+                f"试传写入后无法读回对象（{self.object_href(key)}）。请核对 Root Path 与读权限。"
+            )
+        raise ValidationError(
+            f"试传后远端大小不一致（本地={expected_len} 远端 HEAD={head_len} key={key}）。"
+            "若 NAS 上文件内容完整，多为 WebDAV 元数据误报，已尝试 GET 校验仍不匹配。"
+        )
+
+    async def verify_uploaded_file_from_disk(self, key: str, local_path: str) -> int:
+        """迁移上传：HEAD 与本地不一致时，对小文件做 GET 全文比对。"""
+        local_size = os.path.getsize(local_path)
+        head_len = await self.head_content_length(key)
+        if head_len == local_size:
+            return local_size
+        _GET_VERIFY_MAX_BYTES = 512 * 1024
+        if local_size > _GET_VERIFY_MAX_BYTES:
+            raise ValidationError(
+                f"上传后对象大小不一致（key={key} 本地={local_size} 远端 HEAD={head_len}）。"
+                "大文件无法在 HEAD 误报时自动 GET 校验，请检查 NAS WebDAV 或分片上传能力。"
+            )
+        with open(local_path, "rb") as fh:
+            expected = fh.read()
+        try:
+            got = await self.get(key)
+        except (NotFoundError, ValidationError):
+            got = None
+        if got is not None and got == expected:
+            return local_size
+        if head_len is None:
+            raise ValidationError(f"上传后对象不存在（key={key}）")
+        raise ValidationError(
+            f"上传后对象大小不一致（key={key} 本地={local_size} 远端 HEAD={head_len}），未删除本地文件"
+        )
+
 
 async def trial_upload_nas_webdav_storage(
     config: Dict[str, Any],
@@ -432,15 +481,7 @@ async def trial_upload_nas_webdav_storage(
     storage = NasWebDavStorage(config)
     ct = (content_type or "").strip() or "application/octet-stream"
     await storage.put(key, body, content_type=ct)
-    remote_size = await storage.head_content_length(key)
-    if remote_size is None:
-        raise ValidationError(
-            f"试传写入后无法读回对象（{storage.object_href(key)}）。请核对 Root Path 与读权限。"
-        )
-    if remote_size != len(body):
-        raise ValidationError(
-            f"试传后远端大小不一致（本地={len(body)} 远端={remote_size} key={key}）"
-        )
+    remote_size = await storage.verify_uploaded_bytes(key, body)
     href = storage.object_href(key)
     return {
         "message": f"试传成功，文件已保留在 NAS（{href}）",

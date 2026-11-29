@@ -818,6 +818,10 @@ class FileService:
         local_size = os.path.getsize(abs_path)
         target_label = FileService._remote_storage_target_label(remote, target_bucket)
         await remote.put_file(dest_key, abs_path, content_type=content_type)
+        from core.services.file.storage.nas_webdav_storage import NasWebDavStorage
+
+        if isinstance(remote, NasWebDavStorage):
+            return await remote.verify_uploaded_file_from_disk(dest_key, abs_path)
         remote_size = await remote.head_content_length(dest_key)
         if remote_size is None:
             raise ValidationError(

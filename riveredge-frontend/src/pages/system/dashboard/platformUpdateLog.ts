@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'nas-webdav-upload-size-get-verify-r01',
+    date: '2026-11-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.nas-webdav-upload-size-get-verify-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nas-webdav-upload-size-get-verify-r01.description',
+  },
+  {
     id: 'nas-webdav-trial-upload-auto-r01',
     date: '2026-11-29',
     type: 'fix',
