@@ -3306,6 +3306,14 @@ export default {
     '对账单明细收票已开数量与金额对齐入库占用',
   'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.description':
     '从往来对账单创建采购明细发票时，取单列表已收票金额与已开行数按入库行占用汇总；明细预览可开数量不再随对账预算按金额比例收缩，并展示已开数量列。',
+  'pages.dashboard.updateLog.entries.nas-webdav-connector-port-field-r01.title':
+    'NAS WebDAV 连接器增加独立端口配置',
+  'pages.dashboard.updateLog.entries.nas-webdav-connector-port-field-r01.description':
+    '铁威马等 NAS 通讯端口可在控制面板自定义；连接器新增 WebDAV 端口字段，与 URL 合并后访问（URL 已含端口时以 URL 为准）。',
+  'pages.dashboard.updateLog.entries.nas-webdav-base-url-port-r01.title':
+    'NAS WebDAV 拦截无端口内网地址与假成功上传',
+  'pages.dashboard.updateLog.entries.nas-webdav-base-url-port-r01.description':
+    '内网 http://IP 未写 5005/5006 端口时多为管理页而非 WebDAV，PUT 可返回短 HTML 仍看似成功；试传与连接测试会校验 URL、拒绝错误页响应，并提示在 Root Path 下查找 _riveredge_trial 文件夹。',
   'pages.dashboard.updateLog.entries.nas-webdav-upload-size-get-verify-r01.title':
     '修复 NAS 试传误报远端大小不一致',
   'pages.dashboard.updateLog.entries.nas-webdav-upload-size-get-verify-r01.description':
@@ -38531,6 +38539,11 @@ export default {
   'pages.system.applicationConnections.dingtalkClientSecretTooltip': '原 AppSecret / SuiteSecret；快捷登录必填',
   'pages.system.applicationConnections.formUsernameLabel': '用户名',
   'pages.system.applicationConnections.formPasswordLabel': '密码',
+  'pages.system.applicationConnections.nasWebdavUrlLabel': 'WebDAV URL',
+  'pages.system.applicationConnections.nasWebdavUrlPlaceholder': 'http://192.168.1.3（不含端口时请在下方填 WebDAV 端口）',
+  'pages.system.applicationConnections.nasWebdavPortLabel': 'WebDAV 端口',
+  'pages.system.applicationConnections.nasWebdavPortExtra':
+    '铁威马等在控制面板查看通讯端口（如 9653）；若 URL 已含端口可留空。',
   'pages.system.applicationConnections.nasVerifySsl': '校验证书（自签证书请关闭）',
   'pages.system.applicationConnections.nasTrialUploadHint':
     '一键试传由服务端自动生成带租户与时间戳的测试文本，按当前表单 WebDAV 配置（可不保存）写入 Root Path 下 _riveredge_trial 多级目录；文件保留在 NAS 供核对，不写入业务文件库。',

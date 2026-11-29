@@ -13,6 +13,7 @@ import {
   ProColumns,
   ProFormText,
   ProFormTextArea,
+  ProFormDigit,
   ProFormSwitch,
   ProFormSelect,
   ProFormDependency,
@@ -546,6 +547,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
     try {
       const values = await formRef.current?.validateFields([
         'base_url',
+        'webdav_port',
         'username',
         'password',
         'root_path',
@@ -1310,7 +1312,22 @@ const ApplicationConnectionsListPage: React.FC = () => {
       case 'nas_webdav':
         return (
           <>
-            <ProFormText name="base_url" label="WebDAV URL" rules={[{ required: true }]} colProps={{ span: 24 }} />
+            <ProFormText
+              name="base_url"
+              label={t('pages.system.applicationConnections.nasWebdavUrlLabel')}
+              rules={[{ required: true }]}
+              colProps={{ span: 24 }}
+              fieldProps={{ placeholder: t('pages.system.applicationConnections.nasWebdavUrlPlaceholder') }}
+            />
+            <ProFormDigit
+              name="webdav_port"
+              label={t('pages.system.applicationConnections.nasWebdavPortLabel')}
+              colProps={{ span: 12 }}
+              min={1}
+              max={65535}
+              fieldProps={{ precision: 0 }}
+              extra={t('pages.system.applicationConnections.nasWebdavPortExtra')}
+            />
             <ProFormText name="username" label={t('pages.system.applicationConnections.formUsernameLabel')} rules={[{ required: true }]} colProps={{ span: 12 }} />
             <ProFormText.Password name="password" label={t('pages.system.applicationConnections.formPasswordLabel')} {...secretProps('password')} colProps={{ span: 12 }} />
             <ProFormText name="root_path" label="Root Path" initialValue="/" colProps={{ span: 12 }} />

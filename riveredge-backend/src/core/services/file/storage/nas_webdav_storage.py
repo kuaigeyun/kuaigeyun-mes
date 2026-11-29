@@ -12,7 +12,7 @@ import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlunparse, urlparse
 
 import httpx
 
@@ -135,6 +135,159 @@ def _coerce_verify_ssl(raw: Any) -> bool:
     return bool(raw)
 
 
+def _is_private_ipv4_host(hostname: str) -> bool:
+    host = (hostname or "").strip().lower()
+    if not host:
+        return False
+    parts = host.split(".")
+    if len(parts) != 4:
+        return False
+    try:
+        octets = [int(p) for p in parts]
+    except ValueError:
+        return False
+    if any(o < 0 or o > 255 for o in octets):
+        return False
+    if octets[0] == 10:
+        return True
+    if octets[0] == 172 and 16 <= octets[1] <= 31:
+        return True
+    if octets[0] == 192 and octets[1] == 168:
+        return True
+    return False
+
+
+def nas_webdav_base_url_port_hint(base_url: str) -> Optional[str]:
+    """
+    内网 http://IP 无端口时多为 NAS 管理页（80）而非 WebDAV，上传常返回短 HTML 仍 HTTP 200。
+    返回提示文案；配置正确时返回 None。
+    """
+    parsed = urlparse(str(base_url or "").strip())
+    if parsed.scheme != "http":
+        return None
+    if parsed.port is not None:
+        return None
+    host = parsed.hostname or ""
+    if not _is_private_ipv4_host(host):
+        return None
+    return (
+        f"WebDAV URL 未指定端口（{base_url}）。请在连接器填写「WebDAV 端口」"
+        f"（铁威马请在控制面板查看通讯端口），或把端口写入 URL，例如 http://{host}:9653/"
+    )
+
+
+def resolve_nas_webdav_base_url(base_url: str, webdav_port: Any = None) -> str:
+    """
+    合并连接器 base_url 与独立 webdav_port。
+    URL 已含端口时以 URL 为准；否则在 hostname 后附加 webdav_port。
+    """
+    base = str(base_url or "").strip().rstrip("/")
+    if not base:
+        return base
+    if not base.startswith("http://") and not base.startswith("https://"):
+        base = f"https://{base}"
+    parsed = urlparse(base)
+    if parsed.port is not None:
+        return base
+    if webdav_port in (None, "", 0, "0"):
+        return base
+    try:
+        port = int(webdav_port)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError("WebDAV 端口须为 1–65535 的整数") from exc
+    if port < 1 or port > 65535:
+        raise ValidationError("WebDAV 端口须为 1–65535 的整数")
+    host = parsed.hostname or ""
+    if not host:
+        return base
+    userinfo = ""
+    if parsed.username:
+        userinfo = parsed.username
+        if parsed.password:
+            userinfo += f":{parsed.password}"
+        userinfo += "@"
+    netloc = f"{userinfo}{host}:{port}"
+    resolved = urlunparse(
+        (parsed.scheme, netloc, parsed.path or "", parsed.params, parsed.query, parsed.fragment)
+    )
+    return resolved.rstrip("/")
+
+
+def validate_nas_webdav_base_url_for_upload(base_url: str) -> None:
+    hint = nas_webdav_base_url_port_hint(base_url)
+    if hint:
+        raise ValidationError(hint)
+
+
+def validate_nas_webdav_config_for_upload(config: Dict[str, Any]) -> None:
+    """试传/探针前校验：先合并 webdav_port 再检查内网 http 无端口。"""
+    effective = resolve_nas_webdav_base_url(
+        str(config.get("base_url") or ""),
+        config.get("webdav_port"),
+    )
+    if not effective:
+        raise ValidationError("NAS WebDAV 配置缺少 WebDAV URL（base_url）")
+    validate_nas_webdav_base_url_for_upload(effective)
+
+
+def _looks_like_non_file_bytes(body: bytes) -> bool:
+    if not body:
+        return False
+    head = body.lstrip()[:256].lower()
+    if head.startswith(b"<!doctype") or head.startswith(b"<html"):
+        return True
+    if b"<d:multistatus" in head or b"<multistatus" in head:
+        return True
+    if head.startswith(b"<?xml") and b"multistatus" in head:
+        return True
+    return False
+
+
+def _put_response_error_snippet(resp: httpx.Response) -> Optional[str]:
+    body = resp.content or b""
+    if not body or len(body) > 8192:
+        return None
+    ct = (resp.headers.get("content-type") or "").lower()
+    if "text/html" in ct or _looks_like_non_file_bytes(body):
+        return body.decode("utf-8", errors="replace").strip()[:240]
+    return None
+
+
+def _format_upload_verify_failure(
+    storage: "NasWebDavStorage",
+    key: str,
+    expected_len: int,
+    head_len: Optional[int],
+    got: Optional[bytes],
+) -> str:
+    href = storage.object_href(key)
+    got_len = len(got) if got is not None else None
+    parts = [
+        f"试传后远端内容与本地不一致（key={key} 本地={expected_len} 远端 HEAD={head_len}",
+    ]
+    if got_len is not None:
+        parts[0] += f" GET={got_len}"
+    else:
+        parts[0] += " GET 失败"
+    parts[0] += "）。"
+    parts.append(f"完整 URL：{href}")
+    if storage.root_path:
+        parts.append(
+            f"请在 NAS 文件管理中进入 Root Path「{storage.root_path}」，查找文件夹 `_riveredge_trial`。"
+        )
+    else:
+        parts.append("请在 WebDAV 根目录下查找文件夹 `_riveredge_trial`。")
+    port_hint = nas_webdav_base_url_port_hint(storage.base_url)
+    if port_hint:
+        parts.append(port_hint)
+    if got is not None and got != b"" and _looks_like_non_file_bytes(got):
+        parts.append("GET 读回的是 HTML/XML 错误页而非所传文本，请修正 WebDAV URL 端口与路径后重试。")
+    elif got is not None and len(got) < expected_len:
+        preview = got[:96].decode("utf-8", errors="replace").replace("\n", " ")
+        parts.append(f"GET 内容片段：{preview}")
+    return " ".join(parts)
+
+
 def build_nas_webdav_relative_key(root_path: str, object_key: str) -> str:
     """root_path + 业务 key → WebDAV 相对路径（无 scheme/host）。"""
     root = _normalize_root_path(root_path)
@@ -176,12 +329,10 @@ class NasWebDavStorage(FileStorageBackend):
     def __init__(self, config: Dict[str, Any], connection_uuid: Optional[str] = None):
         self.config = config
         self.connection_uuid = connection_uuid
-        base = str(config.get("base_url") or "").strip().rstrip("/")
-        if not base:
+        base_raw = str(config.get("base_url") or "").strip()
+        if not base_raw:
             raise ValidationError("NAS WebDAV 配置缺少 WebDAV URL（base_url）")
-        if not base.startswith("http://") and not base.startswith("https://"):
-            base = f"https://{base}"
-        self.base_url = base
+        self.base_url = resolve_nas_webdav_base_url(base_raw, config.get("webdav_port"))
         self.root_path = _normalize_root_path(config.get("root_path"))
         username = str(config.get("username") or "").strip()
         password = str(config.get("password") or "")
@@ -303,6 +454,11 @@ class NasWebDavStorage(FileStorageBackend):
             raise ValidationError(
                 f"WebDAV 上传失败 HTTP {resp.status_code}（{href}）{(resp.text or '')[:200]}"
             )
+        put_err = _put_response_error_snippet(resp)
+        if put_err:
+            raise ValidationError(
+                f"WebDAV PUT 未真正写入文件（{href}），响应体疑似错误页：{put_err}"
+            )
 
     async def put_file(self, key: str, local_path: str, content_type: Optional[str] = None) -> None:
         if not os.path.isfile(local_path):
@@ -326,6 +482,11 @@ class NasWebDavStorage(FileStorageBackend):
         if resp.status_code not in (200, 201, 204):
             raise ValidationError(
                 f"WebDAV 上传失败 HTTP {resp.status_code}（{href}）{(resp.text or '')[:200]}"
+            )
+        put_err = _put_response_error_snippet(resp)
+        if put_err:
+            raise ValidationError(
+                f"WebDAV PUT 未真正写入文件（{href}），响应体疑似错误页：{put_err}"
             )
 
     async def get(self, key: str) -> bytes:
@@ -430,8 +591,7 @@ class NasWebDavStorage(FileStorageBackend):
                 f"试传写入后无法读回对象（{self.object_href(key)}）。请核对 Root Path 与读权限。"
             )
         raise ValidationError(
-            f"试传后远端大小不一致（本地={expected_len} 远端 HEAD={head_len} key={key}）。"
-            "若 NAS 上文件内容完整，多为 WebDAV 元数据误报，已尝试 GET 校验仍不匹配。"
+            _format_upload_verify_failure(self, key, expected_len, head_len, got)
         )
 
     async def verify_uploaded_file_from_disk(self, key: str, local_path: str) -> int:
@@ -477,6 +637,7 @@ async def trial_upload_nas_webdav_storage(
         raise ValidationError("试传文件为空")
     if len(body) > _NAS_WEBDAV_TRIAL_UPLOAD_MAX_BYTES:
         raise ValidationError("试传文件不得超过 20MB")
+    validate_nas_webdav_config_for_upload(config)
     key = build_nas_webdav_trial_upload_key(tenant_id, filename)
     storage = NasWebDavStorage(config)
     ct = (content_type or "").strip() or "application/octet-stream"
@@ -500,6 +661,7 @@ async def probe_nas_webdav_storage(
     """
     连接测试：PROPFIND root + 可选写探针（与文件迁移前置探测一致）。
     """
+    validate_nas_webdav_config_for_upload(config)
     storage = NasWebDavStorage(config)
     root_href = storage.object_href("")
     propfind_url = root_href if root_href.endswith("/") else f"{root_href.rstrip('/')}/"
@@ -519,11 +681,12 @@ async def probe_nas_webdav_storage(
     probe_key = _NAS_WEBDAV_WRITE_PROBE_KEY
     body = b"riveredge-nas-webdav-probe"
     await storage.put(probe_key, body, content_type="text/plain")
-    if not await storage.exists(probe_key):
+    try:
+        await storage.verify_uploaded_bytes(probe_key, body)
+    except ValidationError as exc:
         probe_href = storage.object_href(probe_key)
         raise ValueError(
-            "WebDAV 写探针失败：上传后无法 HEAD 读回"
-            f"（{probe_href}）。请核对 WebDAV URL、Root Path 与账号对该目录的读写权限。"
-        )
+            f"WebDAV 写探针失败：上传后内容与探针不一致（{probe_href}）。{exc}"
+        ) from exc
     await storage.delete(probe_key)
     return {"message": "WebDAV 连接成功（读写探针通过）"}
