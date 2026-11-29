@@ -131,13 +131,15 @@ async def build_purchase_receipt_finance_detail_lines(
     tenant_id: int,
     receipt_id: int,
     occupancy_kind: str,
+    *,
+    skip_detail_invoice_occupancy_sync: bool = False,
 ) -> List[Dict[str, Any]]:
     from apps.kuaizhizao.finance.services.purchase_settlement import (
         resolve_receipt_line_tax_rate_percent,
     )
 
     kind = _kind_for_pull(occupancy_kind)
-    if kind == _KIND_INVOICE:
+    if kind == _KIND_INVOICE and not skip_detail_invoice_occupancy_sync:
         from apps.kuaizhizao.finance.services.purchase_invoice_detail_occupancy import (
             ensure_receipt_detail_invoice_occupancy_qty,
         )
@@ -496,7 +498,12 @@ async def build_slices_from_pull_receipt_line_selections(
     if max_push_by_item is not None:
         max_by_item = {int(k): _q_money(v) for k, v in max_push_by_item.items()}
     else:
-        detail = await build_purchase_receipt_finance_detail_lines(tenant_id, receipt_id, kind)
+        detail = await build_purchase_receipt_finance_detail_lines(
+            tenant_id,
+            receipt_id,
+            kind,
+            skip_detail_invoice_occupancy_sync=True,
+        )
         max_by_item = {
             int(d["purchase_receipt_item_id"]): _q_money(d["max_push_amount"]) for d in detail
         }

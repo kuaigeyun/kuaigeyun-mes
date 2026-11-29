@@ -21,6 +21,7 @@ from apps.kuaizhizao.finance.services.purchase_invoice_detail_post_approve impor
 _MONEY = Decimal("0.01")
 _QTY = Decimal("0.0001")
 _KIND_INVOICE = "invoice"
+_ensure_occ_qty_inflight: set[tuple[int, int]] = set()
 
 
 def _q_money(value) -> Decimal:
@@ -79,10 +80,24 @@ async def ensure_receipt_detail_invoice_occupancy_qty(
     receipt_id: int,
 ) -> None:
     """占用件数落后于明细发票行 quantity 时，按发票明细重建占用（勿在读取预览时用金额反推件数）。"""
+    rid = int(receipt_id)
+    inflight_key = (int(tenant_id), rid)
+    if inflight_key in _ensure_occ_qty_inflight:
+        return
+    _ensure_occ_qty_inflight.add(inflight_key)
+    try:
+        await _ensure_receipt_detail_invoice_occupancy_qty_body(tenant_id, rid)
+    finally:
+        _ensure_occ_qty_inflight.discard(inflight_key)
+
+
+async def _ensure_receipt_detail_invoice_occupancy_qty_body(
+    tenant_id: int,
+    rid: int,
+) -> None:
     from apps.kuaizhizao.finance.config.finance_settlement_contract import SETTLEMENT_MODE_DETAIL
     from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
 
-    rid = int(receipt_id)
     items = await PurchaseReceiptItem.filter(
         tenant_id=tenant_id,
         receipt_id=rid,
