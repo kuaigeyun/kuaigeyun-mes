@@ -22,6 +22,16 @@ from infra.exceptions.exceptions import NotFoundError, ValidationError
 _NAS_WEBDAV_WRITE_PROBE_KEY = "_riveredge_probe/1/2026/11/writable.txt"
 
 
+def build_storage_migrate_preflight_key(tenant_id: int) -> str:
+    """
+    历史文件迁移首批写探针相对 key（不含站点 key_prefix）。
+
+    目录深度与连接测试探针、业务附件路径（租户/年/月）对齐，避免浅路径探针通过而迁移 MKCOL 失败。
+    """
+    tid = int(tenant_id)
+    return f"_riveredge_migrate_probe/{tid}/2026/11/writable.txt"
+
+
 def _normalize_root_path(root_path: Any) -> str:
     text = str(root_path or "").strip().replace("\\", "/")
     if text in ("", "/"):

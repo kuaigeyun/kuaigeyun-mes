@@ -1061,18 +1061,35 @@ class FileService:
         # 首批真实迁移前做写探测，避免「连接测试通过但无写权限 / 桶不一致」仍批跑完
         safe_cursor = max(0, int(cursor or 0))
         if not dry_run and safe_cursor == 0:
-            probe_key = apply_key_prefix(key_prefix, f"_riveredge_migrate_probe/{tenant_id}.txt")
+            if storage_backend_name == "nas_webdav":
+                from core.services.file.storage.nas_webdav_storage import (
+                    build_storage_migrate_preflight_key,
+                )
+
+                probe_key = apply_key_prefix(
+                    key_prefix,
+                    build_storage_migrate_preflight_key(tenant_id),
+                )
+            else:
+                probe_key = apply_key_prefix(
+                    key_prefix,
+                    f"_riveredge_migrate_probe/{tenant_id}.txt",
+                )
             probe_body = b"riveredge-object-storage-migrate-probe"
             await remote.put(probe_key, probe_body, content_type="text/plain")
             if not await remote.exists(probe_key):
                 target_label = FileService._remote_storage_target_label(remote, target_bucket)
-                hint = (
-                    "请核对 WebDAV URL、Root Path 与账号写权限。"
-                    if storage_backend_name == "nas_webdav"
-                    else "请核对 Endpoint、Bucket、密钥与写权限。"
-                )
+                if storage_backend_name == "nas_webdav":
+                    hint = "请核对 WebDAV URL、Root Path 与账号写权限。"
+                    if (key_prefix or "").strip():
+                        hint += (
+                            f" 文件存储 Key 前缀为「{key_prefix.strip()}」，"
+                            "请确认 NAS 上该前缀下可多级建目录并写入。"
+                        )
+                else:
+                    hint = "请核对 Endpoint、Bucket、密钥与写权限。"
                 raise ValidationError(
-                    f"已写入远程存储但无法通过 HEAD 读回（{target_label}）。{hint}"
+                    f"已写入远程存储但无法通过 HEAD 读回（{target_label} key={probe_key}）。{hint}"
                 )
             await remote.delete(probe_key)
 

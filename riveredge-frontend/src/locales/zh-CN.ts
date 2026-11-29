@@ -3306,6 +3306,10 @@ export default {
     '对账单明细收票已开数量与金额对齐入库占用',
   'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.description':
     '从往来对账单创建采购明细发票时，取单列表已收票金额与已开行数按入库行占用汇总；明细预览可开数量不再随对账预算按金额比例收缩，并展示已开数量列。',
+  'pages.dashboard.updateLog.entries.nas-storage-migrate-preflight-probe-depth-r01.title':
+    '修复 NAS 连接测试通过但文件迁移首批失败',
+  'pages.dashboard.updateLog.entries.nas-storage-migrate-preflight-probe-depth-r01.description':
+    '历史文件迁移前置写探针改为与连接器读写探针相同的多级目录，并纳入文件存储 Key 前缀；避免浅路径探针或仅根目录可写时测试通过而迁移 MKCOL 失败。',
   'pages.dashboard.updateLog.entries.finance-pull-preview-source-truth-r01.title':
     '明细收票取单以预览接口为真源',
   'pages.dashboard.updateLog.entries.finance-pull-preview-source-truth-r01.description':
