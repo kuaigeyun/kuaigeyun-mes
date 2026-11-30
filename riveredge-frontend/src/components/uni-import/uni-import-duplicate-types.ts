@@ -76,7 +76,7 @@ export function summarizeImportDuplicates(
   rowKeys: Array<{ rowNo: number; key: string }>,
   existingKeys: Set<string>,
 ): ImportDuplicateSummary {
-  const seenInFile = new Map<string, number>();
+  const seenInFile = new Set<string>();
   let duplicateInFileCount = 0;
   let missingKeyCount = 0;
   let newCount = 0;

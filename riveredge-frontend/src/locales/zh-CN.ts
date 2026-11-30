@@ -411,6 +411,10 @@ export default {
   'ui.placeholder.loading': '加载中...',
   'ui.placeholder.searchMenu': '搜索菜单、功能...',
   'ui.search.menuPinyinLoading': '正在匹配菜单，请稍候',
+  'pages.dashboard.updateLog.entries.uni-import-duplicate-precheck-map-add-r01.title':
+    '修复客商导入预检报错',
+  'pages.dashboard.updateLog.entries.uni-import-duplicate-precheck-map-add-r01.description':
+    '重复键预检里文件内去重误用 Map 的 add 方法导致预检失败；改回 Set 后客户与供应商导入可正常预检。',
   'pages.dashboard.updateLog.entries.other-outbound-reason-type-marker-trim-r01.title':
     '修复其他出库新建原因类型展示报错',
   'pages.dashboard.updateLog.entries.other-outbound-reason-type-marker-trim-r01.description':
