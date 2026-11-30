@@ -22,8 +22,9 @@ from infra.exceptions.exceptions import NotFoundError, ValidationError
 
 _NAS_WEBDAV_TRIAL_UPLOAD_MAX_BYTES = 20 * 1024 * 1024
 
-# 写探针路径须与业务上传一致（直接 PUT，不 MKCOL），与深路径业务附件对齐
+# 写探针路径与业务附件多级目录一致；不对 Root Path 共享名 MKCOL，仅对 key 下父目录 MKCOL
 _NAS_WEBDAV_WRITE_PROBE_KEY = "_riveredge_probe/1/2026/11/writable.txt"
+_MKCOL_COLLECTION_OK = frozenset({201, 204, 405, 409, 207, 200})
 
 
 def build_storage_migrate_preflight_key(tenant_id: int) -> str:
@@ -52,6 +53,14 @@ def build_nas_webdav_auto_trial_payload(tenant_id: int) -> tuple[str, bytes]:
     if not body:
         raise ValidationError("自动试传内容生成失败")
     return filename, body
+
+
+def iter_object_key_parent_dir_keys(object_key: str) -> List[str]:
+    """业务 object key 下各级父目录（不含文件名），用于 Root Path 内逐级 MKCOL。"""
+    parts = _raw_path_segments(str(object_key or "").lstrip("/"))
+    if len(parts) <= 1:
+        return []
+    return ["/".join(parts[:i]) for i in range(1, len(parts))]
 
 
 def build_nas_webdav_trial_upload_key(tenant_id: int, original_filename: str) -> str:
@@ -522,6 +531,21 @@ class NasWebDavStorage(FileStorageBackend):
         )
         return resp.status_code in (200, 207)
 
+    async def _dav_collection_accessible_on_client(
+        self,
+        client: httpx.AsyncClient,
+        href: str,
+    ) -> bool:
+        url = href if href.endswith("/") else f"{href.rstrip('/')}/"
+        resp = await self._request_on_client(
+            client,
+            "PROPFIND",
+            url,
+            headers={"Depth": "0", "Content-Type": "application/xml; charset=utf-8"},
+            content=_PROPFIND_LIST_BODY,
+        )
+        return resp.status_code in (200, 207)
+
     async def _root_path_hint_suffix(self) -> str:
         names = await self._webdav_list_root_collections()
         if not names:
@@ -562,12 +586,45 @@ class NasWebDavStorage(FileStorageBackend):
         msg = f"WebDAV 上传失败 HTTP {resp.status_code}（{href}）{snippet}"
         if resp.status_code in (403, 404, 409):
             msg += (
-                " 铁威马等 NAS 常禁止 MKCOL，已改为直接 PUT。"
-                "请确认 Root Path 可写；若服务端不自动建多级目录，"
-                "请在 NAS 文件管理中预先创建 _riveredge_trial、_riveredge_probe 等父目录。"
+                " 上传前应对父目录执行 WebDAV MKCOL；若未见「创建目录失败」提示，"
+                "多为 PUT 目标路径权限不足或父目录未创建成功。"
             )
             msg += await self._root_path_hint_suffix()
         return msg
+
+    async def _ensure_mkcol_directory_on_client(
+        self,
+        client: httpx.AsyncClient,
+        dir_key: str,
+    ) -> None:
+        """Root Path 内单级目录：已存在则跳过，否则 MKCOL 并校验。"""
+        dir_href = self.object_href(dir_key)
+        dir_url = dir_href if dir_href.endswith("/") else f"{dir_href}/"
+        if await self._dav_collection_accessible_on_client(client, dir_url):
+            return
+        resp = await self._request_on_client(client, "MKCOL", dir_url)
+        if resp.status_code not in _MKCOL_COLLECTION_OK:
+            resp_alt = await self._request_on_client(client, "MKCOL", dir_href.rstrip("/"))
+            if resp_alt.status_code in _MKCOL_COLLECTION_OK:
+                resp = resp_alt
+        if resp.status_code not in _MKCOL_COLLECTION_OK:
+            if await self._dav_collection_accessible_on_client(client, dir_url):
+                return
+            snippet = (resp.text or "")[:160]
+            raise ValidationError(
+                f"WebDAV 创建目录失败 HTTP {resp.status_code}（{dir_url}）。"
+                "请确认账号对 Root Path 内子文件夹有读写权限（与文件管理里 OAfiles 读写一致）。"
+                f"{snippet}"
+            )
+
+    async def _ensure_parent_dir_collections(
+        self,
+        client: httpx.AsyncClient,
+        key: str,
+    ) -> None:
+        """业务 key 各级父目录在 Root Path 内逐级 MKCOL（不对 WebDAV 根共享名 MKCOL）。"""
+        for dir_key in iter_object_key_parent_dir_keys(key):
+            await self._ensure_mkcol_directory_on_client(client, dir_key)
 
     async def put(self, key: str, data: bytes, content_type: Optional[str] = None) -> None:
         await self.ensure_root_path_accessible()
@@ -577,6 +634,7 @@ class NasWebDavStorage(FileStorageBackend):
         if ct:
             headers["Content-Type"] = ct
         async with self._client() as client:
+            await self._ensure_parent_dir_collections(client, key)
             resp = await self._request_on_client(
                 client,
                 "PUT",
@@ -604,6 +662,7 @@ class NasWebDavStorage(FileStorageBackend):
         with open(local_path, "rb") as fh:
             body = fh.read()
         async with self._client() as client:
+            await self._ensure_parent_dir_collections(client, key)
             resp = await self._request_on_client(
                 client,
                 "PUT",

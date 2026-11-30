@@ -311,6 +311,22 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.purchase-receipt-payment-mix-price-trend-r01.description',
   },
   {
+    id: 'nas-webdav-mkcol-under-root-r03',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.nas-webdav-mkcol-under-root-r03.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nas-webdav-mkcol-under-root-r03.description',
+  },
+  {
+    id: 'nas-webdav-root-list-first-r02',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.nas-webdav-root-list-first-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nas-webdav-root-list-first-r02.description',
+  },
+  {
     id: 'nas-webdav-put-only-no-mkcol-r01',
     date: '2026-11-29',
     type: 'fix',

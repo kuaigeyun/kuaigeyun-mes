@@ -3354,6 +3354,14 @@ export default {
     '对账单明细收票已开数量与金额对齐入库占用',
   'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-invoiced-r01.description':
     '从往来对账单创建采购明细发票时，取单列表已收票金额与已开行数按入库行占用汇总；明细预览可开数量不再随对账预算按金额比例收缩，并展示已开数量列。',
+  'pages.dashboard.updateLog.entries.nas-webdav-mkcol-under-root-r03.title':
+    'NAS WebDAV 上传前在 Root Path 内逐级建目录',
+  'pages.dashboard.updateLog.entries.nas-webdav-mkcol-under-root-r03.description':
+    '上传前对业务 key 父目录逐级 WebDAV MKCOL（不对共享根误建）；MKCOL 失败即明确报错而非静默跳过，创建后用 PROPFIND 校验，年月子目录由系统自动创建。',
+  'pages.dashboard.updateLog.entries.nas-webdav-root-list-first-r02.title':
+    '修复铁威马 NAS 试传误报无法访问 Root Path',
+  'pages.dashboard.updateLog.entries.nas-webdav-root-list-first-r02.description':
+    'WebDAV 根已列出共享文件夹（如 OAfiles）时不再依赖子目录 PROPFIND；先试传根列表匹配再放行 PUT，避免仅 Depth:0 失败时一键试传被挡在写文件之前。',
   'pages.dashboard.updateLog.entries.nas-webdav-put-only-no-mkcol-r01.title':
     'NAS WebDAV 上传改为直接 PUT',
   'pages.dashboard.updateLog.entries.nas-webdav-put-only-no-mkcol-r01.description':

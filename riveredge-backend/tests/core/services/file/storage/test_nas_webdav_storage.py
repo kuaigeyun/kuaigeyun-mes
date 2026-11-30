@@ -11,6 +11,7 @@ from core.services.file.storage.nas_webdav_storage import (
     build_nas_webdav_relative_key,
     build_nas_webdav_auto_trial_payload,
     build_nas_webdav_trial_upload_key,
+    iter_object_key_parent_dir_keys,
     build_storage_migrate_preflight_key,
     _parse_propfind_collection_names,
     _root_path_listed_at_webdav_root,
@@ -43,6 +44,17 @@ def test_nas_webdav_trial_upload_key_layout():
     assert key.startswith("_riveredge_trial/2/")
     assert key.endswith("_demo.txt")
     assert len(key.split("/")) >= 5
+
+
+def test_iter_object_key_parent_dir_keys_trial_layout():
+    parents = iter_object_key_parent_dir_keys("_riveredge_trial/1/2026/11/a.txt")
+    assert parents == [
+        "_riveredge_trial",
+        "_riveredge_trial/1",
+        "_riveredge_trial/1/2026",
+        "_riveredge_trial/1/2026/11",
+    ]
+    assert iter_object_key_parent_dir_keys("only-file.txt") == []
 
 
 def test_storage_migrate_preflight_probe_matches_upload_depth():
