@@ -29,7 +29,6 @@ function resolveMaterialUnitPriceTitle(t: TFunction, kind?: PartnerStatementPart
 
 export type PartnerStatementLineColumnOptions = {
   t: TFunction;
-  balanceLabel: string;
   editable?: boolean;
   /** 客户/供应商/外协：物料数量、单价列文案与展开明细一致 */
   partnerKind?: PartnerStatementPartnerKind;
@@ -100,7 +99,6 @@ export function usePartnerStatementLineColumns(
 ): ColumnsType<PartnerStatementLine> {
   const {
     t,
-    balanceLabel,
     editable,
     materialDetailMode,
     partnerKind,
@@ -284,30 +282,8 @@ export function usePartnerStatementLineColumns(
           );
         },
       },
-      {
-        title: t(`${PS}.col.debit`),
-        dataIndex: 'debit',
-        width: 100,
-        align: 'right' as const,
-        render: (v: unknown) => (v ? partnerStatementMoney(v as number) : '—'),
-      },
-      {
-        title: t(`${PS}.col.credit`),
-        dataIndex: 'credit',
-        width: 100,
-        align: 'right' as const,
-        render: (v: unknown) => (v ? partnerStatementMoney(v as number) : '—'),
-      },
-      {
-        title: balanceLabel,
-        dataIndex: 'balance',
-        width: 110,
-        align: 'right' as const,
-        render: (v: unknown) => partnerStatementMoney(v as number),
-      },
     ],
     [
-      balanceLabel,
       editable,
       lineKey,
       materialDetailMode,

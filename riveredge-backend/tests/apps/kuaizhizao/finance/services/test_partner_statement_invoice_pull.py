@@ -420,6 +420,37 @@ def test_resolve_immediate_customer_uses_sales_delivery():
 
 
 @pytest.mark.asyncio
+async def test_covered_source_ids_include_immediate_ledger_receipts(monkeypatch):
+    from types import SimpleNamespace
+
+    from apps.kuaizhizao.finance.services import partner_statement_invoice_pull as mod
+
+    stmt = SimpleNamespace(
+        review_status="已审核",
+        status="Confirmed",
+        ledger_posting_mode="immediate",
+        partner_type="Supplier",
+        transaction_details={
+            "lines": [
+                {"doc_type": "采购入库", "doc_id": 701, "tree_level": 0, "statement_amount": 80},
+            ]
+        },
+    )
+
+    async def _fake_filter(*args, **kwargs):
+        return [stmt]
+
+    monkeypatch.setattr(
+        "apps.kuaizhizao.finance.models.partner_statement.PartnerStatement.filter",
+        _fake_filter,
+    )
+
+    covered = await mod._covered_source_ids_from_statements(1, [1], side="purchase")
+    assert covered == {701}
+    assert await mod.receipts_covered_by_audited_partner_statements(1, [1], [701])
+
+
+@pytest.mark.asyncio
 async def test_batch_statement_pull_list_metrics_does_not_smear_shared_receipt(monkeypatch):
     from types import SimpleNamespace
 

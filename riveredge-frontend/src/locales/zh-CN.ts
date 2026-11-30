@@ -6476,6 +6476,14 @@ export default {
     '明细开票/收票取单明细列与规范对齐',
   'pages.dashboard.updateLog.entries.detail-invoice-pull-line-columns-r01.description':
     '采购明细收票与销售明细开票预览表「开票明细」按标准列序展示：来源单号至副来源数量共 18 列，去掉规格列，可填项仍为发票号码/数量/单价/金额。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-immediate-invoice-pull-cover-r01.title':
+    '修复立即立账对账单无法创建采购明细票',
+  'pages.dashboard.updateLog.entries.partner-statement-immediate-invoice-pull-cover-r01.description':
+    '从往来对账单加载采购明细收票时，立即立账对账单已审核也会放行其引用的采购入库，不再误报须先完成对账单。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-line-summary-outside-r01.title':
+    '对账明细去掉借贷列，表外汇总金额',
+  'pages.dashboard.updateLog.entries.partner-statement-line-summary-outside-r01.description':
+    '对账单详情明细表不再展示借方、贷方与逐行余额；期初、本期对账合计与期末余额改在明细表上方汇总展示。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.partner-statement-immediate-pull-receipt-r01.title':
     '修复立即立账对账单取采购明细票误报无应付行',
   'pages.dashboard.updateLog.entries.partner-statement-immediate-pull-receipt-r01.description':
@@ -30376,6 +30384,7 @@ export default {
   'app.kuaicaiwu.partnerStatement.col.periodRange': '期间',
   'app.kuaicaiwu.partnerStatement.col.debitTotal': '本期借方',
   'app.kuaicaiwu.partnerStatement.col.creditTotal': '本期贷方',
+  'app.kuaicaiwu.partnerStatement.col.periodStatementTotal': '本期对账合计',
   'app.kuaicaiwu.partnerStatement.selectCustomer': '选择客户',
   'app.kuaicaiwu.partnerStatement.selectSupplier': '选择供应商',
   'app.kuaicaiwu.partnerStatement.detail.confirmTitle': '确认对账单',

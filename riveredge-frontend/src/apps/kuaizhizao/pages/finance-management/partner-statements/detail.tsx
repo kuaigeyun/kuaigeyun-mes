@@ -52,6 +52,7 @@ import {
   partnerStatementLinesNeedRealign,
   resolvePartnerStatementTableLines,
   isPartnerStatementMaterialTableLine,
+  sumPartnerStatementPeriodAmount,
 } from '../../../utils/partnerStatementAmountUtils';
 import {
   usePartnerStatementLineColumns,
@@ -345,14 +346,10 @@ const PartnerStatementDetailPage: React.FC = () => {
     credit_total: data?.credit_total,
     closing_balance: data?.closing_balance,
   };
-  const balanceLabel = useMemo(() => {
-    if (data?.transaction_details?.balance_label) {
-      return data.transaction_details.balance_label;
-    }
-    return data?.partner_type === 'Customer'
-      ? t(`${PS}.detail.receivableBalance`)
-      : t(`${PS}.detail.payableBalance`);
-  }, [data, t]);
+  const periodStatementTotal = useMemo(
+    () => sumPartnerStatementPeriodAmount(lines),
+    [lines],
+  );
   const snap = data?.transaction_details?.partner_snapshot || {};
 
   const { openFinanceVoucherDetail } = useFinanceVoucherDetail();
@@ -384,7 +381,6 @@ const PartnerStatementDetailPage: React.FC = () => {
 
   const lineColumns = usePartnerStatementLineColumns({
     t,
-    balanceLabel,
     editable: businessAmountEditable,
     partnerKind,
     materialDetailMode,
@@ -726,10 +722,6 @@ const PartnerStatementDetailPage: React.FC = () => {
               {(snap as any).finance_contact_name} {(snap as any).finance_contact_phone || ''}
             </Descriptions.Item>
           ) : null}
-          <Descriptions.Item label={t(`${PS}.col.openingBalance`)}>{money(summary?.opening_balance)}</Descriptions.Item>
-          <Descriptions.Item label={t(`${PS}.col.closingBalance`)}>{money(summary?.closing_balance)}</Descriptions.Item>
-          <Descriptions.Item label={t(`${PS}.col.debitTotal`)}>{money(summary?.debit_total)}</Descriptions.Item>
-          <Descriptions.Item label={t(`${PS}.col.creditTotal`)}>{money(summary?.credit_total)}</Descriptions.Item>
           {data.dispute_reason ? (
             <Descriptions.Item label={t(`${PS}.detail.disputeReason`)} span={2}>
               {data.dispute_reason}
@@ -774,6 +766,23 @@ const PartnerStatementDetailPage: React.FC = () => {
             style={{ marginBottom: 12 }}
           />
         ) : null}
+
+        <Descriptions
+          bordered
+          size="small"
+          column={3}
+          style={{ marginBottom: 12 }}
+        >
+          <Descriptions.Item label={t(`${PS}.col.openingBalance`)}>
+            {money(summary?.opening_balance)}
+          </Descriptions.Item>
+          <Descriptions.Item label={t(`${PS}.col.periodStatementTotal`)}>
+            {money(periodStatementTotal)}
+          </Descriptions.Item>
+          <Descriptions.Item label={t(`${PS}.col.closingBalance`)}>
+            {money(summary?.closing_balance)}
+          </Descriptions.Item>
+        </Descriptions>
 
         <Table
           size="small"

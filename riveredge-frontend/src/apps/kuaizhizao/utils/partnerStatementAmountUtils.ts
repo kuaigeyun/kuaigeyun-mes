@@ -73,6 +73,14 @@ export function patchLineStatementAmount(
   };
 }
 
+/** 明细行「本次对账金额」合计（表外汇总用） */
+export function sumPartnerStatementPeriodAmount(lines: PartnerStatementLine[]): number {
+  return lines.reduce(
+    (acc, ln) => acc + Number(ln.statement_amount ?? ln.debit ?? ln.credit ?? 0),
+    0,
+  );
+}
+
 export function recalcPartnerStatementLines(
   openingBalance: number,
   lines: PartnerStatementLine[],

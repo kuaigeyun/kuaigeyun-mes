@@ -44,6 +44,23 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'partner-statement-immediate-invoice-pull-cover-r01',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-immediate-invoice-pull-cover-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-immediate-invoice-pull-cover-r01.description',
+  },
+  {
+    id: 'partner-statement-line-summary-outside-r01',
+    date: '2026-11-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-line-summary-outside-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-line-summary-outside-r01.description',
+  },
+  {
     id: 'partner-statement-immediate-pull-receipt-r01',
     date: '2026-11-30',
     type: 'fix',

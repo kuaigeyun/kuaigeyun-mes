@@ -1003,7 +1003,7 @@ async def _covered_source_ids_from_statements(
     *,
     side: InvoicePullSide,
 ) -> Set[int]:
-    """已审核且按发票立账的对账单所引用的源单 id（采购入库/销售出库）。"""
+    """已审核且可开票的往来对账单所引用的业务源单 id（采购入库/委外收货/销售出库）。"""
     if not statement_ids:
         return set()
     from apps.kuaizhizao.finance.models.partner_statement import PartnerStatement
@@ -1021,8 +1021,6 @@ async def _covered_source_ids_from_statements(
         if str(stmt.status or "").strip() not in _PARTNER_STMT_INVOICE_PULL_STATUSES:
             continue
         mode = normalize_ledger_posting_mode(stmt.ledger_posting_mode)
-        if mode != "by_invoice":
-            continue
         snapshot = resolve_statement_invoice_source_ids(
             partner_type=str(stmt.partner_type or ""),
             ledger_posting_mode=mode,
