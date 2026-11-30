@@ -3702,11 +3702,11 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
 
             result = await self.get_production_picking_by_id(tenant_id, picking_id)
 
-        from apps.kuaiconnect.services.document_push.kingdee_im_batch_update_sync import (
-            sync_production_picking_kingdee_after_update,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_production_picking_kingdee_after_update_if_configured,
         )
 
-        await sync_production_picking_kingdee_after_update(
+        await sync_production_picking_kingdee_after_update_if_configured(
             tenant_id, picking_id, acting_user_id=updated_by
         )
         return result
@@ -3790,14 +3790,14 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
 
     async def delete_production_picking(self, tenant_id: int, picking_id: int) -> bool:
         """删除生产领料单（未审核/草稿/已取消可删；审核通过后须先撤销审核）。"""
-        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
-            sync_production_picking_kingdee_after_delete,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_production_picking_kingdee_after_delete_if_configured,
         )
         from apps.kuaizhizao.services.document_action_policy.warehouse_outbound_hub import (
             assert_outbound_hub_delete,
         )
 
-        await sync_production_picking_kingdee_after_delete(
+        await sync_production_picking_kingdee_after_delete_if_configured(
             tenant_id, picking_id, acting_user_id=0
         )
         picking = await ProductionPicking.get_or_none(tenant_id=tenant_id, id=picking_id)
@@ -4228,9 +4228,9 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
         confirmation_data: Optional[OutboundConfirmationRequest] = None,
     ) -> ProductionPickingResponse:
         """确认领料"""
-        from apps.kuaiconnect.services.document_push.kingdee_outbound_avb_precheck_service import (
-            OutboundAvbDemandLine,
-            assert_kingdee_avb_before_outbound_confirm,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            OutboundAvbDemand,
+            assert_kingdee_outbound_avb_if_configured,
         )
 
         await self._assert_can_confirm_picking(tenant_id=tenant_id, user_id=confirmed_by)
@@ -4238,7 +4238,7 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
         picking_items_pre = await ProductionPickingItem.filter(
             tenant_id=tenant_id, picking_id=picking_id
         ).all()
-        avb_lines: List[OutboundAvbDemandLine] = []
+        avb_lines: List[OutboundAvbDemand] = []
         for it in picking_items_pre:
             qty = (
                 it.picked_quantity
@@ -4249,7 +4249,7 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 continue
             wh_id = it.warehouse_id if getattr(it, "warehouse_id", None) else None
             avb_lines.append(
-                OutboundAvbDemandLine(
+                OutboundAvbDemand(
                     material_id=int(it.material_id),
                     material_code=str(it.material_code or ""),
                     material_name=getattr(it, "material_name", None),
@@ -4259,7 +4259,7 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                     quantity=Decimal(str(qty)),
                 )
             )
-        await assert_kingdee_avb_before_outbound_confirm(
+        await assert_kingdee_outbound_avb_if_configured(
             tenant_id, "production_picking", avb_lines
         )
 
@@ -4682,11 +4682,11 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
         updated_by: int,
     ) -> ProductionPickingResponse:
         """撤回生产领料确认（库存回冲并恢复待领料）。"""
-        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
-            sync_production_picking_kingdee_after_withdraw,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_production_picking_kingdee_after_withdraw_if_configured,
         )
 
-        kingdee_withdraw_warning = await sync_production_picking_kingdee_after_withdraw(
+        kingdee_withdraw_warning = await sync_production_picking_kingdee_after_withdraw_if_configured(
             tenant_id,
             picking_id,
             acting_user_id=updated_by,
@@ -7533,11 +7533,11 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
             updated = await FinishedGoodsReceipt.get(tenant_id=tenant_id, id=receipt_id)
             result = FinishedGoodsReceiptResponse.model_validate(updated)
 
-        from apps.kuaiconnect.services.document_push.kingdee_im_batch_update_sync import (
-            sync_finished_goods_receipt_kingdee_after_update,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_finished_goods_receipt_kingdee_after_update_if_configured,
         )
 
-        await sync_finished_goods_receipt_kingdee_after_update(
+        await sync_finished_goods_receipt_kingdee_after_update_if_configured(
             tenant_id, receipt_id, acting_user_id=updated_by
         )
         return result
@@ -7734,11 +7734,11 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
 
             result = await self.get_finished_goods_receipt_by_id(tenant_id, receipt_id)
 
-        from apps.kuaiconnect.services.document_push.kingdee_im_batch_update_sync import (
-            sync_finished_goods_receipt_kingdee_after_update,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_finished_goods_receipt_kingdee_after_update_if_configured,
         )
 
-        await sync_finished_goods_receipt_kingdee_after_update(
+        await sync_finished_goods_receipt_kingdee_after_update_if_configured(
             tenant_id, receipt_id, acting_user_id=updated_by
         )
         return result
@@ -8084,11 +8084,11 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         updated_by: int,
     ) -> FinishedGoodsReceiptWithItemsResponse:
         """撤回已确认的成品入库：冲减即时库存，单据回到待入库。"""
-        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
-            sync_finished_goods_receipt_kingdee_after_withdraw,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_finished_goods_receipt_kingdee_after_withdraw_if_configured,
         )
 
-        kingdee_withdraw_warning = await sync_finished_goods_receipt_kingdee_after_withdraw(
+        kingdee_withdraw_warning = await sync_finished_goods_receipt_kingdee_after_withdraw_if_configured(
             tenant_id,
             receipt_id,
             acting_user_id=updated_by,
@@ -8187,11 +8187,11 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         若存在未删除的装箱绑定则禁止删除。
         """
         deletable_statuses = ("草稿", "draft", "DRAFT", "待入库")
-        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
-            sync_finished_goods_receipt_kingdee_after_delete,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_finished_goods_receipt_kingdee_after_delete_if_configured,
         )
 
-        await sync_finished_goods_receipt_kingdee_after_delete(
+        await sync_finished_goods_receipt_kingdee_after_delete_if_configured(
             tenant_id, receipt_id, acting_user_id=0
         )
         async with reuse_or_begin_transaction():
@@ -10327,11 +10327,11 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
 
             result = await self.get_sales_delivery_by_id(tenant_id, delivery_id)
 
-        from apps.kuaiconnect.services.document_push.kingdee_im_batch_update_sync import (
-            sync_sales_delivery_kingdee_after_update,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_sales_delivery_kingdee_after_update_if_configured,
         )
 
-        await sync_sales_delivery_kingdee_after_update(
+        await sync_sales_delivery_kingdee_after_update_if_configured(
             tenant_id, delivery_id, acting_user_id=updated_by
         )
         return result
@@ -10339,8 +10339,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
     @serialize_stock_document("sales_delivery", "delivery_id")
     async def delete_sales_delivery(self, tenant_id: int, delivery_id: int) -> None:
         """删除销售出库单（软删除：未审核/草稿/已取消可删；审核通过后须先撤销审核）。"""
-        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
-            sync_sales_delivery_kingdee_after_delete,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_sales_delivery_kingdee_after_delete_if_configured,
         )
         from apps.kuaizhizao.models.delivery_notice import DeliveryNotice
         from apps.kuaizhizao.models.sales_return import SalesReturn
@@ -10348,7 +10348,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             assert_outbound_hub_delete,
         )
 
-        await sync_sales_delivery_kingdee_after_delete(
+        await sync_sales_delivery_kingdee_after_delete_if_configured(
             tenant_id, delivery_id, acting_user_id=0
         )
         async with reuse_or_begin_transaction():
@@ -10820,11 +10820,11 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         updated_by: int,
     ) -> SalesDeliveryResponse:
         """撤回销售出库确认（库存回冲并恢复待出库）。"""
-        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
-            sync_sales_delivery_kingdee_after_withdraw,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_sales_delivery_kingdee_after_withdraw_if_configured,
         )
 
-        kingdee_withdraw_warning = await sync_sales_delivery_kingdee_after_withdraw(
+        kingdee_withdraw_warning = await sync_sales_delivery_kingdee_after_withdraw_if_configured(
             tenant_id,
             delivery_id,
             acting_user_id=updated_by,
@@ -12682,13 +12682,13 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         item_batches: Optional[List[SalesDeliveryConfirmItemBatch]] = None,
     ) -> SalesDeliveryResponse:
         """确认出库写路径（已在锁外完成 OQC/授信预校验）。"""
-        from apps.kuaiconnect.services.document_push.kingdee_outbound_avb_precheck_service import (
-            OutboundAvbDemandLine,
-            assert_kingdee_avb_before_outbound_confirm,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            OutboundAvbDemand,
+            assert_kingdee_outbound_avb_if_configured,
         )
 
         delivery_for_avb = await self.get_sales_delivery_by_id(tenant_id, delivery_id)
-        avb_lines: List[OutboundAvbDemandLine] = []
+        avb_lines: List[OutboundAvbDemand] = []
         header_wh = delivery_for_avb.warehouse_id
         for it in delivery_for_avb.items or []:
             qty = it.delivery_quantity or Decimal(0)
@@ -12696,7 +12696,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 continue
             line_wh = getattr(it, "warehouse_id", None) or header_wh
             avb_lines.append(
-                OutboundAvbDemandLine(
+                OutboundAvbDemand(
                     material_id=int(it.material_id),
                     material_code=str(it.material_code or ""),
                     material_name=getattr(it, "material_name", None),
@@ -12706,7 +12706,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     quantity=Decimal(str(qty)),
                 )
             )
-        await assert_kingdee_avb_before_outbound_confirm(
+        await assert_kingdee_outbound_avb_if_configured(
             tenant_id, "sales_delivery", avb_lines
         )
 
@@ -15270,11 +15270,11 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 await PurchaseReceipt.get(tenant_id=tenant_id, id=receipt_id)
             )
 
-        from apps.kuaiconnect.services.document_push.kingdee_im_batch_update_sync import (
-            sync_purchase_receipt_kingdee_after_update,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_purchase_receipt_kingdee_after_update_if_configured,
         )
 
-        await sync_purchase_receipt_kingdee_after_update(
+        await sync_purchase_receipt_kingdee_after_update_if_configured(
             tenant_id, receipt_id, acting_user_id=updated_by
         )
         return result
@@ -16372,11 +16372,11 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         updated_by: int,
     ) -> PurchaseReceiptWithItemsResponse:
         """撤回已确认的采购入库：按明细冲减即时库存，单据回到待入库。"""
-        from apps.kuaiconnect.services.document_push.kingdee_purchase_receipt_revoke_service import (
-            sync_purchase_receipt_kingdee_after_withdraw,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_purchase_receipt_kingdee_after_withdraw_if_configured,
         )
 
-        kingdee_withdraw_warning = await sync_purchase_receipt_kingdee_after_withdraw(
+        kingdee_withdraw_warning = await sync_purchase_receipt_kingdee_after_withdraw_if_configured(
             tenant_id,
             receipt_id,
             acting_user_id=updated_by,
@@ -16492,11 +16492,11 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         撤回确认后残留的入库来源应付单一并清理（有付款/发票则拒绝删除）。
         """
         deletable_statuses = ("草稿", "draft", "DRAFT", "待入库")
-        from apps.kuaiconnect.services.document_push.kingdee_purchase_receipt_revoke_service import (
-            sync_purchase_receipt_kingdee_after_delete,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_purchase_receipt_kingdee_after_delete_if_configured,
         )
 
-        await sync_purchase_receipt_kingdee_after_delete(
+        await sync_purchase_receipt_kingdee_after_delete_if_configured(
             tenant_id,
             receipt_id,
             acting_user_id=0,
@@ -22620,11 +22620,11 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                 await OtherInbound.get(tenant_id=tenant_id, id=inbound_id)
             )
 
-        from apps.kuaiconnect.services.document_push.kingdee_im_batch_update_sync import (
-            sync_other_inbound_kingdee_after_update,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_other_inbound_kingdee_after_update_if_configured,
         )
 
-        await sync_other_inbound_kingdee_after_update(
+        await sync_other_inbound_kingdee_after_update_if_configured(
             tenant_id, inbound_id, acting_user_id=updated_by
         )
         return result
@@ -22632,11 +22632,11 @@ class OtherInboundService(AppBaseService[OtherInbound]):
     @serialize_stock_document("other_inbound", "inbound_id")
     async def delete_other_inbound(self, tenant_id: int, inbound_id: int) -> bool:
         """删除其他入库单"""
-        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
-            sync_other_inbound_kingdee_after_delete,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_other_inbound_kingdee_after_delete_if_configured,
         )
 
-        await sync_other_inbound_kingdee_after_delete(
+        await sync_other_inbound_kingdee_after_delete_if_configured(
             tenant_id, inbound_id, acting_user_id=0
         )
         async with reuse_or_begin_transaction():
@@ -22984,11 +22984,11 @@ class OtherInboundService(AppBaseService[OtherInbound]):
         updated_by: int
     ) -> OtherInboundResponse:
         """撤回确认入库"""
-        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
-            sync_other_inbound_kingdee_after_withdraw,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_other_inbound_kingdee_after_withdraw_if_configured,
         )
 
-        kingdee_withdraw_warning = await sync_other_inbound_kingdee_after_withdraw(
+        kingdee_withdraw_warning = await sync_other_inbound_kingdee_after_withdraw_if_configured(
             tenant_id,
             inbound_id,
             acting_user_id=updated_by,
@@ -23568,25 +23568,25 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
 
             result = OtherOutboundResponse.model_validate(outbound_row)
 
-        from apps.kuaiconnect.services.document_push.kingdee_im_batch_update_sync import (
-            sync_other_outbound_kingdee_after_update,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_other_outbound_kingdee_after_update_if_configured,
         )
 
-        await sync_other_outbound_kingdee_after_update(
+        await sync_other_outbound_kingdee_after_update_if_configured(
             tenant_id, outbound_id, acting_user_id=updated_by
         )
         return result
 
     async def delete_other_outbound(self, tenant_id: int, outbound_id: int) -> bool:
         """删除其他出库单（未审核/待出库未过审/已取消可删；审核通过后须先撤销审核）。"""
-        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
-            sync_other_outbound_kingdee_after_delete,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_other_outbound_kingdee_after_delete_if_configured,
         )
         from apps.kuaizhizao.services.document_action_policy.warehouse_outbound_hub import (
             assert_outbound_hub_delete,
         )
 
-        await sync_other_outbound_kingdee_after_delete(
+        await sync_other_outbound_kingdee_after_delete_if_configured(
             tenant_id, outbound_id, acting_user_id=0
         )
         outbound = await OtherOutbound.get_or_none(tenant_id=tenant_id, id=outbound_id)
@@ -23735,9 +23735,9 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
         confirmation_data: Optional[OutboundConfirmationRequest] = None,
     ) -> OtherOutboundResponse:
         """确认出库"""
-        from apps.kuaiconnect.services.document_push.kingdee_outbound_avb_precheck_service import (
-            OutboundAvbDemandLine,
-            assert_kingdee_avb_before_outbound_confirm,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            OutboundAvbDemand,
+            assert_kingdee_outbound_avb_if_configured,
         )
 
         outbound_pre = await self.get_other_outbound_by_id(tenant_id, outbound_id)
@@ -23748,14 +23748,14 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
         assert_outbound_hub_capability(outbound_pre, "confirm", outbound_type="other_outbound")
         if outbound_pre.status != "待出库":
             raise BusinessLogicError("只有待出库状态的其他出库单才能确认出库")
-        avb_lines: List[OutboundAvbDemandLine] = []
+        avb_lines: List[OutboundAvbDemand] = []
         for it in outbound_pre.items or []:
             qty = it.outbound_quantity or Decimal(0)
             if qty <= 0:
                 continue
             wh = getattr(it, "warehouse_id", None) or outbound_pre.warehouse_id
             avb_lines.append(
-                OutboundAvbDemandLine(
+                OutboundAvbDemand(
                     material_id=int(it.material_id),
                     material_code=str(it.material_code or ""),
                     material_name=getattr(it, "material_name", None),
@@ -23765,7 +23765,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     quantity=Decimal(str(qty)),
                 )
             )
-        await assert_kingdee_avb_before_outbound_confirm(
+        await assert_kingdee_outbound_avb_if_configured(
             tenant_id, "other_outbound", avb_lines
         )
 
@@ -23979,11 +23979,11 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
         updated_by: int,
     ) -> OtherOutboundResponse:
         """撤回确认出库"""
-        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
-            sync_other_outbound_kingdee_after_withdraw,
+        from apps.kuaizhizao.services.kingdee_warehouse_write_hooks import (
+            sync_other_outbound_kingdee_after_withdraw_if_configured,
         )
 
-        kingdee_withdraw_warning = await sync_other_outbound_kingdee_after_withdraw(
+        kingdee_withdraw_warning = await sync_other_outbound_kingdee_after_withdraw_if_configured(
             tenant_id,
             outbound_id,
             acting_user_id=updated_by,

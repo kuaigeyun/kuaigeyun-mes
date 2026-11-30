@@ -411,6 +411,14 @@ export default {
   'ui.placeholder.loading': '加载中...',
   'ui.placeholder.searchMenu': '搜索菜单、功能...',
   'ui.search.menuPinyinLoading': '正在匹配菜单，请稍候',
+  'pages.dashboard.updateLog.entries.purchase-requisition-partial-conversion-status-r01.title':
+    '采购申请部分转单不再误判为全部转单',
+  'pages.dashboard.updateLog.entries.purchase-requisition-partial-conversion-status-r01.description':
+    '头表转单状态与明细「已转单」一致：按下游采购订单占用数量判定，打开详情即按占用回写部分转单/已通过。需更新后端。',
+  'pages.dashboard.updateLog.entries.warehouse-kingdee-hook-without-connector-r01.title':
+    '未配数据互通时仓储保存不再报错',
+  'pages.dashboard.updateLog.entries.warehouse-kingdee-hook-without-connector-r01.description':
+    '未安装快连接或未配置销售出库等出站绑定时，保存、确认、删除出入库单不再强行加载金蝶同步模块，避免报 No module named apps.kuaiconnect。需更新后端。',
   'pages.dashboard.updateLog.entries.purchase-order-detail-zero-tax-display-r01.title':
     '采购订单详情 0% 税率不再显示为横线',
   'pages.dashboard.updateLog.entries.purchase-order-detail-zero-tax-display-r01.description':

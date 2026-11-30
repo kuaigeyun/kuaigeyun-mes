@@ -44,6 +44,23 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-requisition-partial-conversion-status-r01',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-partial-conversion-status-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-partial-conversion-status-r01.description',
+  },
+  {
+    id: 'warehouse-kingdee-hook-without-connector-r01',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-kingdee-hook-without-connector-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-kingdee-hook-without-connector-r01.description',
+  },
+  {
     id: 'purchase-order-detail-zero-tax-display-r01',
     date: '2026-11-30',
     type: 'fix',

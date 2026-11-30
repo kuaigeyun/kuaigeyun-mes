@@ -26,6 +26,42 @@ from infra.exceptions.exceptions import NotFoundError, ValidationError, Business
 from infra.services.business_config_service import BusinessConfigService
 from loguru import logger
 
+_CONVERSION_QTY_EPS = Decimal("0.0000001")
+
+
+def compute_requisition_conversion_status_from_occupancy(
+    current_status: str,
+    line_qty_occ: List[Tuple[Decimal, Decimal]],
+) -> str:
+    """按行量 vs 下游 PO 占用汇总判定头表转单状态（与明细「已转单」列同一真源）。"""
+    has_any = False
+    all_converted = bool(line_qty_occ)
+    for qty, occ in line_qty_occ:
+        if occ > 0:
+            has_any = True
+        if qty <= 0:
+            continue
+        if occ + _CONVERSION_QTY_EPS < qty:
+            all_converted = False
+    if not line_qty_occ:
+        all_converted = False
+
+    current_norm = normalize_status(current_status)
+    if all_converted:
+        return DocumentStatus.FULL_CONVERTED.value
+    if has_any:
+        return DocumentStatus.PARTIAL_CONVERTED.value
+    if current_norm in (
+        DocumentStatus.AUDITED.value,
+        DocumentStatus.APPROVED.value,
+        DocumentStatus.CONFIRMED.value,
+        DocumentStatus.PARTIAL_CONVERTED.value,
+        DocumentStatus.FULL_CONVERTED.value,
+    ):
+        return "已通过"
+    return current_status
+
+
 from apps.kuaizhizao.models import PurchaseRequisition, PurchaseRequisitionItem, PurchaseOrder, PurchaseOrderItem
 from apps.master_data.models import Supplier
 from apps.master_data.models.material import Material
@@ -787,30 +823,8 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         elif cleared_orphan:
             item_resps, _ = await _build_item_resps(all_items, clear_orphan=False)
 
-        # 转单状态判定：以 items.purchase_order_id 与下游 PO 反查的并集为准
-        converted_req_item_ids = {it.id for it in all_items if it.purchase_order_id} | set(po_item_by_source.keys())
-        has_any = len(converted_req_item_ids) > 0
-        all_converted = len(all_items) > 0 and len(converted_req_item_ids) >= len(all_items)
-
-        current_norm = normalize_status(req.status)
-        new_status = req.status
-        if all_converted:
-            new_status = DocumentStatus.FULL_CONVERTED.value
-        elif has_any:
-            new_status = DocumentStatus.PARTIAL_CONVERTED.value
-        elif current_norm in (
-            DocumentStatus.AUDITED.value,
-            DocumentStatus.APPROVED.value,
-            DocumentStatus.CONFIRMED.value,
-            DocumentStatus.PARTIAL_CONVERTED.value,
-            DocumentStatus.FULL_CONVERTED.value,
-        ):
-            # 仅在已通过/转单语义区间回落为已通过，避免覆盖草稿/待审核/驳回
-            new_status = "已通过"
-
-        if req.status != new_status:
-            req.status = new_status
-            await req.save()
+        # 头表转单状态：与明细占用真源一致（禁止仅凭 purchase_order_id 计满单）
+        await self._recalc_conversion_status(tenant_id, req)
 
         req_dict = {k: getattr(req, k) for k in req._meta.fields_map if hasattr(req, k)}
         req_dict.pop("items", None)
@@ -1155,39 +1169,26 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         occupied_map, _ = await self._occupied_purchase_order_qty_by_requisition_item_ids(
             tenant_id, item_ids
         )
-        for sid in po_item_by_source.keys():
-            occupied_map.setdefault(int(sid), Decimal("0"))
 
-        has_any = False
-        all_converted = len(all_items) > 0
+        line_pairs: List[Tuple[Decimal, Decimal]] = []
         for it in all_items:
             iid = int(it.id) if it.id is not None else 0
             qty = Decimal(str(it.quantity or 0))
             occ = occupied_map.get(iid, Decimal("0"))
-            if occ <= 0 and it.purchase_order_id:
-                # 仅有挂链、尚无占用快照时，按行量视为已占用（自愈前瞬时）
-                occ = qty
-            if occ > 0:
-                has_any = True
-            if qty <= 0 or occ + Decimal("0.0000001") < qty:
-                all_converted = False
-        if not all_items:
-            all_converted = False
+            if occ <= 0 and (it.purchase_order_id or it.purchase_order_item_id):
+                await it.update_from_dict(
+                    {
+                        "purchase_order_id": None,
+                        "purchase_order_item_id": None,
+                    }
+                ).save()
+                it.purchase_order_id = None
+                it.purchase_order_item_id = None
+            line_pairs.append((qty, occ))
 
-        current_norm = normalize_status(req.status)
-        new_status = req.status
-        if all_converted:
-            new_status = DocumentStatus.FULL_CONVERTED.value
-        elif has_any:
-            new_status = DocumentStatus.PARTIAL_CONVERTED.value
-        elif current_norm in (
-            DocumentStatus.AUDITED.value,
-            DocumentStatus.APPROVED.value,
-            DocumentStatus.CONFIRMED.value,
-            DocumentStatus.PARTIAL_CONVERTED.value,
-            DocumentStatus.FULL_CONVERTED.value,
-        ):
-            new_status = "已通过"
+        new_status = compute_requisition_conversion_status_from_occupancy(
+            str(req.status or ""), line_pairs
+        )
         if req.status != new_status:
             req.status = new_status
             await req.save()
