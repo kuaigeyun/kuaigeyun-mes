@@ -44,6 +44,21 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'other-outbound-reason-type-marker-trim-r01',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-reason-type-marker-trim-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-reason-type-marker-trim-r01.description',
+  },
+  {
+    id: 'topbar-menu-search-dropdown-stick-r01',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.topbar-menu-search-dropdown-stick-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.topbar-menu-search-dropdown-stick-r01.description',
+  },
+  {
     id: 'purchase-invoice-summary-list-light-r01',
     date: '2026-11-30',
     type: 'improvement',

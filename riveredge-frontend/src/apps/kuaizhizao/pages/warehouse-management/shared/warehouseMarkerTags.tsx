@@ -57,8 +57,11 @@ export function resolveWarehouseReasonTypeTagColor(value: string): string {
   return WAREHOUSE_REASON_TYPE_COLORS[value] ?? 'default';
 }
 
-export function renderWarehouseReasonTypeMarkerTag(label: string, value?: string): React.ReactNode {
-  const raw = (value ?? label ?? '').trim();
+export function renderWarehouseReasonTypeMarkerTag(
+  label: string,
+  value?: string | number | null,
+): React.ReactNode {
+  const raw = String(value ?? label ?? '').trim();
   if (!raw || label === '-') return '-';
   return <MarkerTag color={resolveWarehouseReasonTypeTagColor(raw)}>{label}</MarkerTag>;
 }

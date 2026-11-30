@@ -410,6 +410,14 @@ export default {
   'ui.placeholder.selectTenant': '请选择组织',
   'ui.placeholder.loading': '加载中...',
   'ui.placeholder.searchMenu': '搜索菜单、功能...',
+  'ui.search.menuPinyinLoading': '正在匹配菜单，请稍候',
+  'pages.dashboard.updateLog.entries.other-outbound-reason-type-marker-trim-r01.title':
+    '修复其他出库新建原因类型展示报错',
+  'pages.dashboard.updateLog.entries.other-outbound-reason-type-marker-trim-r01.description':
+    '出库原因字典值为数字时徽章渲染先转字符串再 trim，新建页列表列不再报 trim is not a function。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.topbar-menu-search-dropdown-stick-r01.title': '修复顶栏菜单搜索下拉过早消失',
+  'pages.dashboard.updateLog.entries.topbar-menu-search-dropdown-stick-r01.description':
+    '拼音检索加载前不再因无结果关闭下拉，点选菜单项前保持展开，仅点击空白处收起。需更新 Web 端。',
   'ui.common.unknownTenant': '未知组织',
   'ui.common.frequentlyUsed': '常用',
   'ui.tabs.favoriteToQuickEntry': '收藏',

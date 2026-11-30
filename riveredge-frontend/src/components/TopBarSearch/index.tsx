@@ -156,14 +156,29 @@ const TopBarSearch: React.FC<TopBarSearchProps> = ({
         if (!searchValue.trim()) return hotItems;
         const lowerValue = searchValue.toLowerCase();
 
-        return flatMenuData
+        const matched = flatMenuData
             .filter(item => {
                 const name = item.name.toLowerCase();
                 // Match by name or pinyin (including first letters, when pinyin-pro loaded)
                 return name.includes(lowerValue) || (!!pinyinMatch && !!pinyinMatch(item.name, searchValue));
             })
-            .slice(0, 10) // Limit results
-            .map(item => ({
+            .slice(0, 10);
+
+        if (!matched.length) {
+            return [
+                {
+                    key: '__search_empty__',
+                    disabled: true,
+                    label: (
+                        <span style={{ fontSize: 12, color: '#888' }}>
+                            {pinyinMatch ? t('common.noData') : t('ui.search.menuPinyinLoading')}
+                        </span>
+                    ),
+                },
+            ];
+        }
+
+        return matched.map(item => ({
                 key: item.path,
                 label: (
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -181,13 +196,27 @@ const TopBarSearch: React.FC<TopBarSearchProps> = ({
                     setSearchValue('');
                 }
             }));
-    }, [searchValue, flatMenuData, hotItems, navigate, pinyinMatch]);
+    }, [searchValue, flatMenuData, hotItems, navigate, pinyinMatch, t]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const value = e.target.value;
         setSearchValue(value);
-        setOpen(true); // 有内容显示搜索结果，清空后显示常用列表
+        warmupPinyin();
+        setOpen(true);
     };
+
+    /** 点击菜单项前先阻止输入失焦，避免下拉在 mousedown 前被关掉 */
+    const dropdownRender = useCallback(
+        (menu: React.ReactNode) => (
+            <div
+                className="topbar-search-dropdown-panel"
+                onMouseDown={(e) => e.preventDefault()}
+            >
+                {menu}
+            </div>
+        ),
+        [],
+    );
 
     const resolvedRadius = borderRadius ?? (inputHeight >= 40 ? 8 : 16);
     const inputStyle: React.CSSProperties = {
@@ -229,15 +258,15 @@ const TopBarSearch: React.FC<TopBarSearchProps> = ({
     return (
         <Dropdown
             menu={{ items, style: { width: triggerWidth } }}
-            // 未输入时：避免仅渲染“常用”标题而无可点击项
             open={
-                open && (searchValue.trim()
-                    ? (items?.length || 0) > 0
-                    : (hotItems?.length || 0) > 1)
+                open
+                && (searchValue.trim().length > 0
+                    || (hotItems?.length || 0) > 1)
             }
             onOpenChange={(visible) => {
-                if (!visible) setOpen(false);
+                setOpen(visible);
             }}
+            dropdownRender={dropdownRender}
             styles={{ root: { width: '100%', minWidth: 0 } }}
             destroyOnHidden
         >
