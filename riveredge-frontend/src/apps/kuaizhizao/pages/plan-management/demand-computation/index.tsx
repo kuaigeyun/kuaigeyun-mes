@@ -101,6 +101,7 @@ import {
   type DemandComputationReadinessGap,
   getPushOptions,
   getPushPreview,
+  pushAll,
   getDemandComputationStatistics,
   getMonitorSummariesBatch,
   createComputationFromPullLines,
@@ -192,7 +193,6 @@ import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } f
 import {
   handoffDemandComputationToPurchaseOrderCreate,
   handoffDemandComputationToPurchaseRequisitionCreate,
-  handoffDemandComputationToWorkOrderPull,
 } from '../../../utils/documentFlowHandoff'
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions'
 import { SupplierSelectDropdown } from '../../../../master-data/components/SupplierSelectDropdown'
@@ -872,6 +872,7 @@ const DemandComputationPage: React.FC = () => {
     purchase?: 'requisition' | 'purchase_order'
   }>({})
   const [pushPanelLoading, setPushPanelLoading] = useState(false)
+  const [pushPreviewLoading, setPushPreviewLoading] = useState(false)
   const [pushPanelSubmitting, setPushPanelSubmitting] = useState(false)
   const [pushPreviewLoadError, setPushPreviewLoadError] = useState<string | null>(null)
   const [pushMode, setPushMode] = useState<'draft' | 'confirm'>('draft')
@@ -965,6 +966,7 @@ const DemandComputationPage: React.FC = () => {
       generate_mode?: 'work_order_only'
       push_mode?: 'draft' | 'confirm'
       work_order_granularity?: 'grouped' | 'individual'
+      production_item_ids?: number[]
     } = {}
     if (pushConfig.production) {
       params.production = pushConfig.production
@@ -977,9 +979,12 @@ const DemandComputationPage: React.FC = () => {
     if (pushConfig.purchase) params.purchase = pushConfig.purchase
     // 采购申请 / 采购订单预览与提交都带 push_mode（草稿下推 vs 正式下推）
     if (pushConfig.purchase || pushConfig.production) params.push_mode = pushMode
+    let cancelled = false
+    setPushPreviewLoading(true)
     setPushPreviewLoadError(null)
     getPushPreview(pushPanelRecord.id!, Object.keys(params).length ? params : undefined)
       .then((data) => {
+        if (cancelled) return
         setPushPreviewData(data)
         setPushPreviewLoadError(null)
         if (
@@ -1007,9 +1012,14 @@ const DemandComputationPage: React.FC = () => {
         }
       })
       .catch((e: any) => {
+        if (cancelled) return
         setPushPreviewData(null)
         setPushPreviewLoadError(e?.response?.data?.detail || e?.message || t('app.kuaizhizao.demandComputation.pushPreviewFailed'))
       })
+      .finally(() => {
+        if (!cancelled) setPushPreviewLoading(false)
+      })
+    return () => { cancelled = true }
   }, [
     pushPanelRecord?.id,
     pushPanelLoading,
@@ -2076,9 +2086,12 @@ const DemandComputationPage: React.FC = () => {
     messageApi,
   ])
 
-  /** 下推面板确认：打开下游单据录入页（或工单下推预览），核对后保存，不在此页直建 */
+  /** 工单在当前预览确认创建；采购单据仍打开录入页补全后保存。 */
   const handlePushPanelConfirm = async () => {
-    if (!pushPanelRecord) return
+    if (
+      !pushPanelRecord || pushPanelSubmitting || pushPanelLoading || pushPreviewLoading ||
+      !pushPreviewData || pushPreviewLoadError || pushPreviewData.has_blocking_issues
+    ) return
     const record = pushPanelRecord
     setPushPanelSubmitting(true)
     try {
@@ -2146,33 +2159,25 @@ const DemandComputationPage: React.FC = () => {
         const prodRows = (pushPreviewData?.items || []).filter((row) =>
           isDemandPushPreviewLineSelectable(row, { production: 'work_order' }),
         )
-        if (prodRows.length > 0) {
-          const selected = pushSelectedItemIds.filter((id) =>
-            prodRows.some((row) => Number(row.item_id) === id),
-          )
-          if (!selected.length) {
-            messageApi.warning(t('app.kuaizhizao.workOrder.computationPull.selectLinesFirst'))
-            return
-          }
-          productionItemIds = selected
+        const selected = pushSelectedItemIds.filter((id) =>
+          prodRows.some((row) => Number(row.item_id) === id),
+        )
+        if (!selected.length) {
+          messageApi.warning(t('app.kuaizhizao.workOrder.computationPull.selectLinesFirst'))
+          return
         }
+        productionItemIds = [...new Set(selected)]
       }
 
-      setPushPanelRecord(null)
-      setIncludeSalesOrderAttachments(false)
-
       if (hasProduction && pushConfig.production === 'work_order') {
-        handoffDemandComputationToWorkOrderPull(navigate, record.id!, {
-          selectedItemIds: productionItemIds,
-          pushMode,
-          workOrderGranularity:
-            pushConfig.production === 'work_order' ? workOrderGranularity : undefined,
+        const result = await pushAll(record.id!, {
+          production: 'work_order',
+          production_item_ids: productionItemIds,
+          push_mode: pushMode,
+          work_order_granularity: workOrderGranularity,
         })
-        messageApi.success(
-          t('app.kuaizhizao.demandComputation.pushHandoffWorkOrderOpened', {
-            target: t('app.kuaizhizao.menu.production-execution.work-orders'),
-          }),
-        )
+        if (!result.success) throw new Error(result.message)
+        messageApi.success(t('app.kuaizhizao.demandComputation.pushSuccess'))
       } else if (pushConfig.purchase === 'requisition' && purchaseRequisitionItemIds?.length) {
         await handoffDemandComputationToPurchaseRequisitionCreate(
           navigate,
@@ -2201,6 +2206,8 @@ const DemandComputationPage: React.FC = () => {
         return
       }
 
+      setPushPanelRecord(null)
+      setIncludeSalesOrderAttachments(false)
       invalidateStatistics()
       actionRef.current?.reload()
       if (drawerVisible && currentComputation?.id === record.id) {
@@ -2210,7 +2217,7 @@ const DemandComputationPage: React.FC = () => {
         setComputationTrackingRefreshKey((k) => k + 1)
       }
     } catch (e: any) {
-      messageApi.error(e?.response?.data?.detail || t('app.kuaizhizao.demandComputation.pushFailed'))
+      messageApi.error(getApiErrorMessage(e, t('app.kuaizhizao.demandComputation.pushFailed')))
     } finally {
       setPushPanelSubmitting(false)
     }
@@ -3194,12 +3201,16 @@ const DemandComputationPage: React.FC = () => {
         open={!!pushPanelRecord}
         title={t('app.kuaizhizao.demandComputation.pushPanelTitle', { code: pushPanelRecord?.computation_code || '' })}
         width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
-        okText={t('app.kuaizhizao.demandComputation.confirmPush')}
+        okText={t(pushConfig.production === 'work_order'
+          ? 'app.kuaizhizao.salesOrder.confirmPush'
+          : 'app.kuaizhizao.demandComputation.confirmPush')}
         confirmLoading={pushPanelSubmitting}
         onOk={handlePushPanelConfirm}
         okButtonProps={{
           disabled:
             pushPanelLoading ||
+            pushPreviewLoading ||
+            pushPanelSubmitting ||
             !!pushPreviewLoadError ||
             !!pushPreviewData?.has_blocking_issues ||
             !(pushPreviewData?.items || []).some(
@@ -3221,6 +3232,7 @@ const DemandComputationPage: React.FC = () => {
             })(),
         }}
         onCancel={() => {
+          if (pushPanelSubmitting) return
           setPushPanelRecord(null)
           setPushOptions(null)
           setPushPreviewData(null)

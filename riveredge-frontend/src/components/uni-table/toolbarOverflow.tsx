@@ -90,6 +90,17 @@ function isToolbarMergeMoreTarget(node: React.ReactNode): boolean {
   return false
 }
 
+/** Composite controls own their handlers, permissions and confirmation state. */
+export function toToolbarMenuItem(node: React.ReactNode, key: string) {
+  const item = toMenuItem(node, key)
+  if (item.onClick || !React.isValidElement(node)) return item
+  return {
+    ...item,
+    icon: undefined,
+    label: <div onClick={(event) => event.stopPropagation()}>{node}</div>,
+  }
+}
+
 function mergeOverflowIntoUniBatchMenuButton(
   btn: React.ReactElement,
   overflow: React.ReactNode[],
@@ -98,7 +109,7 @@ function mergeOverflowIntoUniBatchMenuButton(
   const props = btn.props as { menuItems?: UniBatchMenuItem[] }
   const existing = Array.isArray(props.menuItems) ? [...props.menuItems] : []
   const extras: UniBatchMenuItem[] = overflow.map((node, i) => {
-    const menuItem = toMenuItem(node, `${keyPrefix}-merged-${i}`)
+    const menuItem = toToolbarMenuItem(node, `${keyPrefix}-merged-${i}`)
     return {
       key: String(menuItem.key ?? `${keyPrefix}-merged-${i}`),
       label: menuItem.label,
@@ -252,7 +263,7 @@ function assembleToolbarLeftNodes(
     return [...inline.slice(0, mergeIdx), merged, ...inline.slice(mergeIdx + 1)]
   }
 
-  const menuItems = overflow.map((i, idx) => toMenuItem(items[i], `${keyPrefix}-more-${idx}`)) as MenuProps['items']
+  const menuItems = overflow.map((i, idx) => toToolbarMenuItem(items[i], `${keyPrefix}-more-${idx}`)) as MenuProps['items']
   return [
     ...inline,
     <Dropdown
@@ -417,7 +428,7 @@ export function UniTableListToolbarRightActions({
     )
   }
 
-  const menuItems = nodes.map((node, i) => toMenuItem(node, `uni-tb-right-${i}`)) as MenuProps['items']
+  const menuItems = nodes.map((node, i) => toToolbarMenuItem(node, `uni-tb-right-${i}`)) as MenuProps['items']
   return (
     <UniTableDataActionIconOnlyContext.Provider value={true}>
       <Dropdown destroyOnHidden={false} menu={{ items: menuItems }} trigger={['click']}>

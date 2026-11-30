@@ -179,6 +179,7 @@ class WorkOrderGroupService(AppBaseService):
             n
             for n in wo_nodes
             if (demand_item_id, int(n["material_id"])) not in already_pushed_keys
+            and (None, int(n["material_id"])) not in already_pushed_keys
         ]
 
     @staticmethod
@@ -385,7 +386,15 @@ class WorkOrderGroupService(AppBaseService):
         peer_mode: bool,
     ) -> Optional[Dict[str, Any]]:
         demand_item_id = int(tree["demand_item_id"])
-        material_to_wo_id: Dict[int, int] = {}
+        existing_members = await WorkOrder.filter(
+            tenant_id=tenant_id,
+            work_order_group_id=group.id,
+            demand_item_id=demand_item_id,
+            deleted_at__isnull=True,
+        ).all()
+        material_to_wo_id: Dict[int, int] = {
+            int(wo.product_id): int(wo.id) for wo in existing_members
+        }
         work_orders: List[Dict[str, Any]] = []
         outsource_work_orders: List[Dict[str, Any]] = []
         members_added = 0
@@ -432,7 +441,7 @@ class WorkOrderGroupService(AppBaseService):
             supply_mode = node.get("supply_mode") or "stocked"
 
             agg_item = self._synthetic_item(comp_item, qty_dec, demand_item_id=demand_item_id)
-            allow_draft_for_item = allow_draft and mid in failed_validation_material_ids
+            allow_draft_for_item = allow_draft
 
             if st == SOURCE_TYPE_OUTSOURCE:
                 wo_info = await dc_service._create_outsource_work_order_from_item(
