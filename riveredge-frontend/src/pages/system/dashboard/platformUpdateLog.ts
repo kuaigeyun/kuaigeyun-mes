@@ -44,6 +44,15 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'other-outbound-create-user-display-trim-r01',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.other-outbound-create-user-display-trim-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-create-user-display-trim-r01.description',
+  },
+  {
     id: 'partner-statement-immediate-invoice-pull-cover-r01',
     date: '2026-11-30',
     type: 'fix',

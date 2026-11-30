@@ -520,7 +520,7 @@ function OtherOutboundUserPickField({
               val != null && val !== '' && Number.isFinite(Number(val)) ? Number(val) : NaN;
             const picked = Number.isFinite(uid) ? userList.find((u) => Number(u.id) === uid) : undefined;
             if (operatorNumberField) {
-              const emp = picked?.employee_number?.trim();
+              const emp = String(picked?.employee_number ?? '').trim();
               patch[operatorNumberField] = emp || undefined;
             }
             if (departmentOptions?.length && picked?.department?.code) {

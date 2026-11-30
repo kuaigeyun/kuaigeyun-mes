@@ -40,11 +40,13 @@ export function formatUserDisplayLabel(
   options?: { includeDepartment?: boolean },
 ): string {
   const includeDepartment = Boolean(options?.includeDepartment);
-  const name = (item.full_name || '').trim();
-  const login = (item.employee_number || '').trim() || (item.username || '').trim();
+  const name = String(item.full_name ?? '').trim();
+  const login =
+    String(item.employee_number ?? '').trim() || String(item.username ?? '').trim();
   let base = '';
-  if (!includeDepartment && item.label?.trim()) {
-    base = item.label.trim();
+  const labelText = typeof item.label === 'string' ? item.label.trim() : '';
+  if (!includeDepartment && labelText) {
+    base = labelText;
   } else if (name && login) {
     base = `${name} (${login})`;
   } else if (name) {
@@ -56,7 +58,7 @@ export function formatUserDisplayLabel(
   }
   if (!base) return '';
   if (!includeDepartment) return base;
-  const dept = (item.department_name || item.department?.name || '').trim();
+  const dept = String(item.department_name ?? item.department?.name ?? '').trim();
   return dept ? `${base} - ${dept}` : base;
 }
 
@@ -204,6 +206,17 @@ export function displayItemsToUsers(items: UserDisplayItem[]): User[] {
     uuid: u.uuid,
     username: u.username,
     full_name: u.full_name ?? undefined,
+    employee_number:
+      u.employee_number != null && String(u.employee_number).trim()
+        ? String(u.employee_number).trim()
+        : undefined,
+    department: u.department_uuid
+      ? {
+          uuid: u.department_uuid,
+          name: String(u.department_name ?? ''),
+          code: undefined,
+        }
+      : undefined,
     is_active: true,
     is_tenant_admin: false,
     tenant_id: 0,
