@@ -566,9 +566,41 @@ export function resolvePaymentListParams(
 export function partnerStatementSearchColumns(options: {
   statementCodeLabel: string;
   partnerLabel: string;
-  partnerOptions: { label: string; value: number }[];
+  partnerOptions?: { label: string; value: number }[];
+  partnerRequest?: (params: { keyWords?: string }) => Promise<{ label: string; value: number }[]>;
   periodLabel: string;
 }): ProColumns[] {
+  const partnerSelect: ProColumns = options.partnerRequest
+    ? {
+        title: options.partnerLabel,
+        dataIndex: 'partner_id',
+        hideInTable: true,
+        order: 11,
+        valueType: 'select',
+        fieldProps: {
+          showSearch: true,
+          filterOption: false,
+          allowClear: true,
+        },
+        debounceTime: 300,
+        request: async ({ keyWords }) =>
+          options.partnerRequest!({
+            keyWords: typeof keyWords === 'string' ? keyWords : undefined,
+          }),
+      }
+    : {
+        title: options.partnerLabel,
+        dataIndex: 'partner_id',
+        hideInTable: true,
+        order: 11,
+        valueType: 'select',
+        fieldProps: {
+          options: options.partnerOptions ?? [],
+          showSearch: true,
+          optionFilterProp: 'label',
+          allowClear: true,
+        },
+      };
   return [
     {
       title: options.statementCodeLabel,
@@ -577,19 +609,7 @@ export function partnerStatementSearchColumns(options: {
       order: 10,
       fieldProps: { allowClear: true },
     },
-    {
-      title: options.partnerLabel,
-      dataIndex: 'partner_id',
-      hideInTable: true,
-      order: 11,
-      valueType: 'select',
-      fieldProps: {
-        options: options.partnerOptions,
-        showSearch: true,
-        optionFilterProp: 'label',
-        allowClear: true,
-      },
-    },
+    partnerSelect,
     {
       title: options.partnerLabel,
       dataIndex: 'partner_name',

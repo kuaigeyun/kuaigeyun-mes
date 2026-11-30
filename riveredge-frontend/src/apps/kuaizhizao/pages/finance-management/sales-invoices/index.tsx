@@ -121,6 +121,10 @@ import { useResourcePermissions } from '../../../../../hooks/useResourcePermissi
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { SalesInvoicePartnerBankInfoField } from '../shared/SalesInvoicePartnerBankInfoField';
 import { FinanceInvoiceSettlementModeAlert } from '../shared/FinanceInvoiceSettlementModeAlert';
+import {
+  makeFinanceCustomerSelectRequest,
+  resolveFinanceCustomerDisplayName,
+} from '../shared/financePartnerReferenceSearch';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 import {
   PurchaseDepartmentFormField,
@@ -206,8 +210,8 @@ const SalesInvoicesPage: React.FC = () => {
   const { token } = theme.useToken();
   const pullQueryModalZIndex = token.zIndexPopupBase + MODAL_NESTED_ABOVE_PARENT_OFFSET;
   const pullPreviewZIndex = pullQueryModalZIndex + MODAL_NESTED_ABOVE_PARENT_OFFSET;
-  const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const bankAccountsLoadedRef = useRef(false);
   const { message: messageApi } = App.useApp();
 
   const showPullFlowNotice = useCallback(
@@ -280,32 +284,30 @@ const SalesInvoicesPage: React.FC = () => {
   const canConcurrentReceipt =
     pullPreviewKind === 'receivable' && receiptPerms.canCreate && Number(pullPreviewData?.remaining_settle_amount ?? 0) > 0;
 
+  const searchCustomers = useCallback(
+    makeFinanceCustomerSelectRequest(SALES_INVOICE_RESOURCE),
+    [],
+  );
+
   useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await apiRequest<unknown>('/apps/master-data/supply-chain/customers', { params: { limit: 1000, is_active: true } });
-        const list = Array.isArray(res) ? res : (res as any)?.data ?? (res as any)?.items ?? [];
-        setCustomerOptions((Array.isArray(list) ? list : []).map((c: any) => ({
-          label: c.name || c.customer_name || c.code || String(c.id),
-          value: c.id,
-        })));
-      } catch {
-        setCustomerOptions([]);
-      }
-    };
-    load();
+    if (!pullPreviewOpen || bankAccountsLoadedRef.current) return;
+    bankAccountsLoadedRef.current = true;
     bankAccountService
       .list({ limit: 200, is_active: true })
       .then((res) => setBankAccounts(res.data))
       .catch(() => setBankAccounts([]));
-  }, []);
+  }, [pullPreviewOpen]);
 
   const handleCreate = async (values: any) => {
     const invoiceAmount = Number(values.invoice_amount) || 0;
     const taxRate = Number(values.tax_rate) || 13;
+    const customerName = await resolveFinanceCustomerDisplayName(
+      SALES_INVOICE_RESOURCE,
+      Number(values.customer_id),
+    );
     const data = {
       customer_id: values.customer_id,
-      customer_name: customerOptions.find(o => o.value === values.customer_id)?.label || '',
+      customer_name: customerName,
       invoice_number: String(values.invoice_number ?? '').trim(),
       invoice_date: formatDateTime(values.invoice_date || dayjs(), 'YYYY-MM-DD'),
       invoice_type: values.invoice_type || '增值税专用发票',
@@ -1070,7 +1072,7 @@ const SalesInvoicesPage: React.FC = () => {
         partnerLabel: t('app.kuaicaiwu.common.customer'),
         partnerIdField: 'customer_id',
         partnerNameField: 'customer_name',
-        partnerOptions: customerOptions,
+        partnerRequest: searchCustomers,
       }),
       financeInvoiceNumberSearchColumn(t('app.kuaicaiwu.invoice.col.invoiceNumber')),
       {
@@ -1294,7 +1296,7 @@ const SalesInvoicesPage: React.FC = () => {
         },
       },
     ],
-    [t, navigate, reviewStatusEnum, customerOptions, salesInvoicePerms],
+    [t, navigate, reviewStatusEnum, searchCustomers, salesInvoicePerms],
   );
 
 
@@ -2158,7 +2160,8 @@ const SalesInvoicesPage: React.FC = () => {
         <ProFormSelect
           name="customer_id"
           label={t('app.kuaicaiwu.common.customer')}
-          options={customerOptions}
+          request={searchCustomers}
+          debounceTime={300}
           rules={[{ required: true, message: t('app.kuaicaiwu.common.selectCustomer') }]}
           placeholder={t('app.kuaicaiwu.common.selectCustomer')}
           showSearch

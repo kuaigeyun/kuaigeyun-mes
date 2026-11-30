@@ -8,7 +8,11 @@ import { App, Button, Empty, Modal, Form, Row, Col, Input, InputNumber, Table, T
 
 import { PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { apiRequest, formatApiErrorDetail } from '../../../../../services/api';
+import { formatApiErrorDetail } from '../../../../../services/api';
+import {
+  makeFinanceSupplierSelectRequest,
+  resolveFinanceSupplierDisplayName,
+} from '../shared/financePartnerReferenceSearch';
 import {
   purchaseInvoiceService,
   type PurchaseInvoicePullCandidate,
@@ -100,6 +104,7 @@ import {
 } from '../../../components/LedgerAccountFormFields';
 import { bankAccountService, type BankAccount } from '../../../services/finance/bank-account';
 import { purchaseInvoiceCapabilityReasonMessage } from '../../../utils/purchaseInvoiceCapabilityMessages';
+import { collectPurchaseStatementPullSourceIds } from '../../../utils/partnerStatementInvoicePull';
 import { formatDateTime, formatCurrencyAmount, formatAmount } from '../../../../../utils/format';
 import {
   FINANCE_INVOICE_PINNED_REVIEW_FIELD,
@@ -188,8 +193,8 @@ const PurchaseInvoiceList: React.FC = () => {
   const pullPartnerStatementIdsRef = useRef<number[]>([]);
   const pullPartnerStatementCodesRef = useRef<string[]>([]);
   const pullApplicantDepartmentUuidRef = useRef<string | undefined>(undefined);
-  const [supplierOptions, setSupplierOptions] = useState<{ label: string; value: number }[]>([]);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const bankAccountsLoadedRef = useRef(false);
   const { message: messageApi } = App.useApp();
   const { token } = theme.useToken();
   const { t } = useTranslation();
@@ -496,29 +501,19 @@ const PurchaseInvoiceList: React.FC = () => {
     }
   };
 
+  const searchSuppliers = useCallback(
+    makeFinanceSupplierSelectRequest(PURCHASE_INVOICE_RESOURCE),
+    [],
+  );
+
   useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await apiRequest<unknown>('/apps/master-data/supply-chain/suppliers', {
-          params: { limit: 1000, is_active: true },
-        });
-        const list = Array.isArray(res) ? res : (res as any)?.data ?? (res as any)?.items ?? [];
-        setSupplierOptions(
-          (Array.isArray(list) ? list : []).map((s: any) => ({
-            label: s.name || s.supplier_name || s.code || String(s.id),
-            value: s.id,
-          })),
-        );
-      } catch {
-        setSupplierOptions([]);
-      }
-    };
-    load();
+    if (!pullPreviewOpen || bankAccountsLoadedRef.current) return;
+    bankAccountsLoadedRef.current = true;
     bankAccountService
       .list({ limit: 200, is_active: true })
       .then((res) => setBankAccounts(res.data))
       .catch(() => setBankAccounts([]));
-  }, []);
+  }, [pullPreviewOpen]);
 
   const handleRegister = async (values: any) => {
     try {
@@ -547,10 +542,15 @@ const PurchaseInvoiceList: React.FC = () => {
         'tax_inclusive',
       );
 
+      const supplierName = await resolveFinanceSupplierDisplayName(
+        PURCHASE_INVOICE_RESOURCE,
+        Number(values.supplier_id),
+      );
+
       const data: PurchaseInvoiceCreateData = {
         settlement_mode: 'summary',
         supplier_id: values.supplier_id,
-        supplier_name: supplierOptions.find((o) => o.value === values.supplier_id)?.label || '',
+        supplier_name: supplierName,
         invoice_number: values.invoice_number,
         invoice_date: formatDateTime(values.invoice_date || dayjs(), 'YYYY-MM-DD'),
         invoice_type: values.invoice_type || '增值税专用发票',
@@ -934,37 +934,18 @@ const PurchaseInvoiceList: React.FC = () => {
         messageApi.warning(t(`${P}.pull.partnerStatementSameLedgerModeRequired`));
         return;
       }
-      const mode = ledgerModes.values().next().value as 'by_invoice' | 'immediate';
-      if (mode === 'by_invoice') {
-        const receiptIds = Array.from(
-          new Set(
-            selected.flatMap((row) =>
-              (row.receipt_ids || []).map((id) => Number(id)).filter((id) => id > 0),
-            ),
-          ),
-        );
-        const outsourceReceiptIds = Array.from(
-          new Set(
-            selected.flatMap((row) =>
-              (row.outsource_order_receipt_ids || [])
-                .map((id) => Number(id))
-                .filter((id) => id > 0),
-            ),
-          ),
-        );
-        if (!receiptIds.length && !outsourceReceiptIds.length) {
-          messageApi.warning(t('app.kuaicaiwu.partnerStatement.detail.pushSelectInvoiceSource'));
-          return;
-        }
-        const partnerStatementCodes = selected
-          .map((row) => String(row.statement_code || row.doc_code || '').trim())
-          .filter(Boolean);
-        const openOpts = {
-          closeSourceModal: () => pullFromPartnerStatementCloseRef.current?.(),
-          reopenSourceModal: () => pullFromPartnerStatementOpenRef.current?.(),
-          partnerStatementIds: selectedIds,
-          partnerStatementCodes,
-        };
+      const { receiptIds, outsourceReceiptIds, payableIds } =
+        collectPurchaseStatementPullSourceIds(selected);
+      const partnerStatementCodes = selected
+        .map((row) => String(row.statement_code || row.doc_code || '').trim())
+        .filter(Boolean);
+      const openOpts = {
+        closeSourceModal: () => pullFromPartnerStatementCloseRef.current?.(),
+        reopenSourceModal: () => pullFromPartnerStatementOpenRef.current?.(),
+        partnerStatementIds: selectedIds,
+        partnerStatementCodes,
+      };
+      if (receiptIds.length || outsourceReceiptIds.length) {
         if (receiptIds.length && outsourceReceiptIds.length) {
           setPullPreviewKind('purchase_receipt');
           setPullPreviewOpen(false);
@@ -1015,25 +996,16 @@ const PurchaseInvoiceList: React.FC = () => {
         await openPullPreview('purchase_receipt', receiptIds, openOpts);
         return;
       }
-      const payableIds = Array.from(
-        new Set(
-          selected.flatMap((row) =>
-            (row.payable_ids || []).map((id) => Number(id)).filter((id) => id > 0),
-          ),
-        ),
-      );
       if (!payableIds.length) {
-        messageApi.warning(t('app.kuaicaiwu.partnerStatement.detail.pushSelectPayable'));
+        messageApi.warning(
+          purchaseInvoiceCapabilityReasonMessage(
+            'purchase_invoice.pull_from_partner_statement.no_lines',
+            t,
+          ),
+        );
         return;
       }
-      await openPullPreview('payable', payableIds, {
-        closeSourceModal: () => pullFromPartnerStatementCloseRef.current?.(),
-        reopenSourceModal: () => pullFromPartnerStatementOpenRef.current?.(),
-        partnerStatementIds: selectedIds,
-        partnerStatementCodes: selected.map((row) =>
-          String(row.statement_code || row.doc_code || '').trim(),
-        ).filter(Boolean),
-      });
+      await openPullPreview('payable', payableIds, openOpts);
     },
   });
   pullFromPartnerStatementCloseRef.current = pullFromPartnerStatementQuery.closeModal;
@@ -1220,7 +1192,7 @@ const PurchaseInvoiceList: React.FC = () => {
         partnerLabel: t('app.kuaicaiwu.common.supplier'),
         partnerIdField: 'supplier_id',
         partnerNameField: 'supplier_name',
-        partnerOptions: supplierOptions,
+        partnerRequest: searchSuppliers,
       }),
       financeInvoiceNumberSearchColumn(t(`${P}.col.invoiceNumber`)),
       {
@@ -1433,7 +1405,7 @@ const PurchaseInvoiceList: React.FC = () => {
     [
       t,
       navigate,
-      supplierOptions,
+      searchSuppliers,
       reviewStatusEnum,
       purchaseInvoicePerms.canDelete,
       purchaseInvoicePerms.canUpdate,
@@ -2416,7 +2388,8 @@ const PurchaseInvoiceList: React.FC = () => {
         <ProFormSelect
           name="supplier_id"
           label={t('app.kuaicaiwu.common.supplier')}
-          options={supplierOptions}
+          request={searchSuppliers}
+          debounceTime={300}
           rules={[{ required: true, message: t('app.kuaicaiwu.common.selectSupplier') }]}
           placeholder={t('app.kuaicaiwu.common.selectSupplier')}
           showSearch

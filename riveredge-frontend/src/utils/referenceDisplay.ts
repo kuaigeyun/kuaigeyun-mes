@@ -41,9 +41,10 @@ export function canPickReferenceDisplayExplicit(
 }
 
 export function formatReferenceDisplayLabel(item: ReferenceDisplayItem): string {
-  if (item.label?.trim()) return item.label.trim();
-  const code = (item.code || '').trim();
-  const name = (item.name || '').trim();
+  const labelText = typeof item.label === 'string' ? item.label.trim() : '';
+  if (labelText) return labelText;
+  const code = String(item.code ?? '').trim();
+  const name = String(item.name ?? '').trim();
   if (code && name) return `${code} - ${name}`;
   if (name) return name;
   if (code) return code;

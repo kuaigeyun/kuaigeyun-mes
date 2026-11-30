@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-invoice-summary-list-light-r01',
+    date: '2026-11-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-summary-list-light-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-summary-list-light-r01.description',
+  },
+  {
     id: 'other-outbound-create-user-display-trim-r01',
     date: '2026-11-30',
     type: 'fix',

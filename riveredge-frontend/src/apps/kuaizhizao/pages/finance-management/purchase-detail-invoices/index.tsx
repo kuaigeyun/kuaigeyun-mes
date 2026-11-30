@@ -61,10 +61,7 @@ import {
   type UniPullQueryLoadParams,
 } from '../../../../../components/uni-pull-query';
 import type { FinancePullCandidateListParams } from '../../../services/finance/financePullListParams';
-import {
-  referenceDisplayToIdOptions,
-  searchReferenceDisplay,
-} from '../../../../../utils/referenceDisplay';
+import { makeFinanceSupplierSelectRequest } from '../shared/financePartnerReferenceSearch';
 import { getChineseInvoiceLifecycle } from '../../../utils/financeLifecycle';
 import {
   canDeletePurchaseInvoice,
@@ -547,15 +544,10 @@ const PurchaseInvoiceList: React.FC = () => {
     }
   };
 
-  const searchSuppliers = useCallback(async ({ keyWords }: { keyWords?: string }) => {
-    const res = await searchReferenceDisplay({
-      resource: 'master-data:supply-chain:supplier',
-      hostResource: PURCHASE_INVOICE_RESOURCE,
-      keyword: keyWords?.trim() || undefined,
-      pageSize: 20,
-    });
-    return referenceDisplayToIdOptions(res.items);
-  }, []);
+  const searchSuppliers = useCallback(
+    makeFinanceSupplierSelectRequest(PURCHASE_INVOICE_RESOURCE),
+    [],
+  );
 
   const loadPurchaseDetailPullPage = useCallback(
     async <T,>(

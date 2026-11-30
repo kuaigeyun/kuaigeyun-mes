@@ -50,7 +50,10 @@ import {
   recalcPartnerStatementLines,
   resolvePartnerStatementTableLines,
 } from '../../../utils/partnerStatementAmountUtils';
-import { apiRequest } from '../../../../../services/api';
+import {
+  makeFinanceCustomerSelectRequest,
+  makeFinanceSupplierSelectRequest,
+} from '../shared/financePartnerReferenceSearch';
 import { formatDateTime, formatCurrencyAmount, formatBusinessDateOnly } from '../../../../../utils/format';
 import { renderFinanceHierarchyDocType } from '../../../utils/partnerStatementLineDisplay';
 import type { PartnerStatementLine } from '../../../services/finance/partnerStatement';
@@ -135,7 +138,6 @@ const PartnerStatementsPage: React.FC = () => {
   /** 新建时固定默认；立账方式与金额口径在详情中单据内调整 */
   const createAmountBasis: PartnerStatementAmountBasis = 'tax_inclusive';
   const createLedgerMode = 'immediate' as const;
-  const [listPartnerOptions, setListPartnerOptions] = useState<{ label: string; value: number }[]>([]);
   const [eligiblePartnerRows, setEligiblePartnerRows] = useState<
     Array<{
       partner_id: number;
@@ -432,28 +434,6 @@ const PartnerStatementsPage: React.FC = () => {
 
   const partnerType = activeTab;
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const path =
-          partnerType === 'Customer'
-            ? '/apps/master-data/supply-chain/customers'
-            : '/apps/master-data/supply-chain/suppliers';
-        const res = await apiRequest<unknown>(path, { params: { limit: 1000, is_active: true } });
-        const list = Array.isArray(res) ? res : (res as any)?.data ?? (res as any)?.items ?? [];
-        setListPartnerOptions(
-          (Array.isArray(list) ? list : []).map((c: any) => ({
-            label: c.name || c.code || String(c.id),
-            value: c.id,
-          })),
-        );
-      } catch {
-        setListPartnerOptions([]);
-      }
-    };
-    void load();
-  }, [partnerType]);
-
   const clearCreatePartnerSelection = useCallback(() => {
     setCreatePartnerContext(null);
     setCreatePartnerRowKeys([]);
@@ -721,7 +701,10 @@ const PartnerStatementsPage: React.FC = () => {
       ...partnerStatementSearchColumns({
         statementCodeLabel: t(`${PS}.col.code`),
         partnerLabel: type === 'Customer' ? t(`${PS}.col.customerName`) : t(`${PS}.col.supplierName`),
-        listPartnerOptions,
+        partnerRequest:
+          type === 'Customer'
+            ? makeFinanceCustomerSelectRequest(PARTNER_STATEMENT_RESOURCE)
+            : makeFinanceSupplierSelectRequest(PARTNER_STATEMENT_RESOURCE),
         periodLabel: t(`${PS}.col.period`),
       }),
       {
@@ -859,7 +842,6 @@ const PartnerStatementsPage: React.FC = () => {
       t,
       navigate,
       statusEnum,
-      listPartnerOptions,
       statementPerms.canDelete,
       partnerStatementAuditColumn,
     ],

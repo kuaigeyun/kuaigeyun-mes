@@ -6476,6 +6476,10 @@ export default {
     '明细开票/收票取单明细列与规范对齐',
   'pages.dashboard.updateLog.entries.detail-invoice-pull-line-columns-r01.description':
     '采购明细收票与销售明细开票预览表「开票明细」按标准列序展示：来源单号至副来源数量共 18 列，去掉规格列，可填项仍为发票号码/数量/单价/金额。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-summary-list-light-r01.title':
+    '采购汇总发票列表进页减负',
+  'pages.dashboard.updateLog.entries.purchase-invoice-summary-list-light-r01.description':
+    '财务购销发票、往来对账单等列表不再进页预拉上千条客商；高级筛选与表单改关键词远程搜，银行账户在打开拉单预览时再加载。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.other-outbound-create-user-display-trim-r01.title':
     '修复其他出库新建页人员展示报错',
   'pages.dashboard.updateLog.entries.other-outbound-create-user-display-trim-r01.description':
