@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import PageHelpWiki from './PageHelpWiki';
+import { withHelpTranslations } from './withHelpTranslations';
 import { buildWikiFromSections, type HelpFaqDef, type HelpSectionDef } from './buildWikiFromSections';
 
 export type ModuleCenterHelpWikiProps = {
@@ -54,4 +55,4 @@ const ModuleCenterHelpWiki: React.FC<ModuleCenterHelpWikiProps> = ({ moduleKey }
   );
 };
 
-export default ModuleCenterHelpWiki;
+export default withHelpTranslations(ModuleCenterHelpWiki, ({ moduleKey }) => `help.moduleCenter.${moduleKey}`);

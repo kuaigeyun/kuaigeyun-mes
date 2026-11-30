@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import PageHelpWiki from './PageHelpWiki';
+import { withHelpTranslations } from './withHelpTranslations';
 import { buildWikiFromSections } from './buildWikiFromSections';
 import { buildReportHelpFaqs, buildReportHelpSections } from './reportHelpRegistry';
 
@@ -28,4 +29,4 @@ const RichReportHelpView: React.FC = () => {
   );
 };
 
-export default RichReportHelpView;
+export default withHelpTranslations(RichReportHelpView, 'help.report.common');

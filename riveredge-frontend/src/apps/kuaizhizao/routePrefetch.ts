@@ -1,7 +1,9 @@
 /**
  * 快智造：按菜单路径预取页面 chunk（与 index.tsx 中 lazy 同源），hover 菜单时触发，减轻「点击后等白屏」。
- * P5-5：进系统后 idle 预取 Top-5 高频页，缩短冷跳转。
+ * 自动预取仅限当前业务分组内可访问的少量页面。
  */
+
+import { canPrefetchRoutes } from '../../utils/routePrefetchPolicy';
 
 const pageModules = import.meta.glob('./pages/**/*.tsx') as Record<string, () => Promise<unknown>>;
 
@@ -22,70 +24,96 @@ export const KUZHI_TOP_PREFETCH_ROUTES: readonly string[] = [
   '/apps/kuaizhizao/warehouse-management/inventory',
 ];
 
-function runLoader(key: string | undefined): void {
-  if (!key) return;
+const pageLoads = new Map<string, Promise<void>>();
+
+function runLoader(key: string | undefined): Promise<void> {
+  if (!key || !canPrefetchRoutes()) return Promise.resolve();
   const load = pageModules[key];
-  if (load) void load().catch(() => {});
+  if (!load) return Promise.resolve();
+  const pending = pageLoads.get(key);
+  if (pending) return pending;
+  const result = load().then(() => {}, () => { pageLoads.delete(key); });
+  pageLoads.set(key, result);
+  return result;
 }
 
 /**
  * @param fullPath 菜单 path，如 /apps/kuaizhizao/sales-management/sales-orders
  */
-export function prefetchKuaizhizaoRoute(fullPath: string | undefined): void {
-  if (!fullPath?.startsWith('/apps/kuaizhizao')) return;
+export function prefetchKuaizhizaoRoute(fullPath: string | undefined): Promise<void> {
+  if (!fullPath || !/^\/apps\/kuaizhizao(?:\/|$)/.test(fullPath)) return Promise.resolve();
 
   const raw = fullPath.split('?')[0].replace(/\/$/, '');
   const base = '/apps/kuaizhizao';
   const rel = raw === base ? '' : raw.startsWith(`${base}/`) ? raw.slice(base.length + 1) : '';
 
   if (!rel) {
-    runLoader('./pages/dashboard/index.tsx');
-    return;
+    return runLoader('./pages/dashboard/index.tsx');
   }
 
   if (/\/work-orders\/[^/]+\/kiosk$/.test(rel)) {
-    runLoader('./pages/production-execution/work-orders/detail-kiosk.tsx');
-    return;
+    return runLoader('./pages/production-execution/work-orders/detail-kiosk.tsx');
   }
 
   const override = ROUTE_MODULE_OVERRIDES[rel];
   if (override) {
-    runLoader(override);
-    return;
+    return runLoader(override);
   }
 
   const asIndex = `./pages/${rel}/index.tsx`;
   if (pageModules[asIndex]) {
-    runLoader(asIndex);
-    return;
+    return runLoader(asIndex);
   }
 
   const asFile = `./pages/${rel}.tsx`;
   if (pageModules[asFile]) {
-    runLoader(asFile);
-    return;
+    return runLoader(asFile);
   }
+  return Promise.resolve();
 }
 
-let topPrefetchScheduled = false;
+export function selectKuaizhizaoPrefetchRoutes(currentPath: string, allowedPaths: readonly string[]): string[] {
+  const current = currentPath.split('?')[0].replace(/\/$/, '');
+  const match = current.match(/^\/apps\/kuaizhizao(?:\/([^/]+))?(?:\/|$)/);
+  if (!match) return [];
+  const prefix = '/apps/kuaizhizao' + (match[1] ? `/${match[1]}` : '');
+  const allowed = new Set(allowedPaths);
+  return [...new Set([...KUZHI_TOP_PREFETCH_ROUTES, ...allowedPaths])].filter((path) =>
+    path !== current && allowed.has(path) && path.startsWith(prefix + '/'),
+  ).slice(0, 2);
+}
 
-/** 壳就绪后 idle 预取 Top-5（只调度一次） */
-export function schedulePrefetchKuaizhizaoTopRoutes(): void {
-  if (topPrefetchScheduled || typeof window === 'undefined') return;
-  topPrefetchScheduled = true;
-  const run = () => {
-    for (const path of KUZHI_TOP_PREFETCH_ROUTES) {
-      prefetchKuaizhizaoRoute(path);
+/** One import at a time; route/account/menu changes cancel work not yet started. */
+export function schedulePrefetchKuaizhizaoTopRoutes(
+  currentPath: string,
+  allowedPaths: readonly string[],
+): () => void {
+  const paths = selectKuaizhizaoPrefetchRoutes(currentPath, allowedPaths);
+  if (!paths.length || !canPrefetchRoutes()) return () => {};
+  let cancelled = false;
+  let idleId: number | undefined;
+  let timerId: number | undefined;
+  const idleWindow = window as Window & {
+    requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+    cancelIdleCallback?: (handle: number) => void;
+  };
+  const schedule = () => {
+    if (cancelled || !paths.length || !canPrefetchRoutes()) return;
+    const run = async () => {
+      if (cancelled || !canPrefetchRoutes()) return;
+      await prefetchKuaizhizaoRoute(paths.shift());
+      schedule();
+    };
+    if (idleWindow.requestIdleCallback) {
+      idleId = idleWindow.requestIdleCallback(() => { void run(); }, { timeout: 4000 });
+    } else {
+      timerId = window.setTimeout(() => { void run(); }, 1800);
     }
   };
-  const ric = (
-    window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-    }
-  ).requestIdleCallback;
-  if (typeof ric === 'function') {
-    ric(run, { timeout: 4000 });
-  } else {
-    window.setTimeout(run, 1800);
-  }
+  schedule();
+  return () => {
+    cancelled = true;
+    if (idleId !== undefined) idleWindow.cancelIdleCallback?.(idleId);
+    if (timerId !== undefined) window.clearTimeout(timerId);
+  };
 }

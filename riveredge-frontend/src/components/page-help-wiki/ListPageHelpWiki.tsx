@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import PageHelpWiki from './PageHelpWiki';
+import { withHelpTranslations } from './withHelpTranslations';
 import { buildWikiFromSections, type HelpFaqDef, type HelpSectionDef } from './buildWikiFromSections';
 
 export type ListPageHelpWikiProps = {
@@ -48,4 +49,4 @@ const ListPageHelpWiki: React.FC<ListPageHelpWikiProps> = ({ pageKey }) => {
   );
 };
 
-export default ListPageHelpWiki;
+export default withHelpTranslations(ListPageHelpWiki, ({ pageKey }) => `help.listPage.${pageKey}`);

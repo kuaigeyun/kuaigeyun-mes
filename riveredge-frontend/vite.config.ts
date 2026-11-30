@@ -6,6 +6,7 @@ import path from 'node:path'
 import type { ProxyOptions } from 'vite'
 import viteCompression from 'vite-plugin-compression'
 import { visualizer } from 'rollup-plugin-visualizer'
+import { localeChunksPlugin } from './scripts/viteLocaleChunks'
 
 // 主入口配置
 // 统一使用 SaaS 模式
@@ -431,6 +432,7 @@ export default defineConfig({
     } : undefined,
   },
   plugins: [
+    localeChunksPlugin(frontendRoot),
     patchAntdInputNumberPlugin(),
     patchProComponentsDrawerWidthPlugin(),
     fixUniverSafariLookbehindPlugin(),
@@ -438,7 +440,7 @@ export default defineConfig({
     // 在 pre 阶段整文件包成 ESM：提供 module/exports，再 export default。
     {
       name: 'occt-import-js-esm-bridge',
-      enforce: 'pre',
+      enforce: 'pre' as const,
       load(id) {
         const normalizedId = id.replace(/\\/g, '/');
         const marker = '/occt-import-js/dist/occt-import-js.js';

@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import PageHelpWiki from './PageHelpWiki';
+import { withHelpTranslations } from './withHelpTranslations';
 import { buildWikiFromSections, type HelpSectionDef } from './buildWikiFromSections';
 
 const PREFIX = 'help.applicationCenter';
@@ -142,4 +143,4 @@ const ApplicationHelpView: React.FC = () => {
   );
 };
 
-export default ApplicationHelpView;
+export default withHelpTranslations(ApplicationHelpView, PREFIX);

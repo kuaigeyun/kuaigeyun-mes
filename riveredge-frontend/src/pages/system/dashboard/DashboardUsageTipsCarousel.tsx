@@ -2,12 +2,15 @@
  * 工作台右栏：系统使用小提示 + 版本信息（单卡，上提示区下版本区，高度随文案换行）
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { Button, Card } from 'antd';
 import { BulbOutlined, CopyOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import type { TFunction } from 'i18next';
 import { DASHBOARD_SECTION_CARD_CLASS } from './dashboardCardSurface';
-import { DashboardUpdateLogModal } from './DashboardUpdateLogModal';
+import DeferredTranslations from '../../../components/deferred-translations';
+import { lazyWithRetry } from '../../../utils/lazyWithRetry';
+
+const DashboardUpdateLogModal = lazyWithRetry(() => import('./DashboardUpdateLogModal'));
 
 const TIP_COUNT = 12;
 const ROTATE_MS = 10000;
@@ -115,11 +118,17 @@ export function DashboardUsageTipsCarousel({
         </div>
       </div>
 
-      <DashboardUpdateLogModal
-        open={updateLogOpen}
-        onClose={() => setUpdateLogOpen(false)}
-        t={t}
-      />
+      {updateLogOpen && (
+        <Suspense fallback={null}>
+          <DeferredTranslations scope="update-log">
+            <DashboardUpdateLogModal
+              open
+              onClose={() => setUpdateLogOpen(false)}
+              t={t}
+            />
+          </DeferredTranslations>
+        </Suspense>
+      )}
     </Card>
   );
 }

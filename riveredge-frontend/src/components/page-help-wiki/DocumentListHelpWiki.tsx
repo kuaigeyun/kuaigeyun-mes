@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import PageHelpWiki from './PageHelpWiki';
+import { withHelpTranslations } from './withHelpTranslations';
 import {
   buildGuideTreeOptions,
   buildGuideTreeSections,
@@ -40,4 +41,4 @@ const DocumentListHelpWiki: React.FC<DocumentListHelpWikiProps> = ({ docKey }) =
   );
 };
 
-export default DocumentListHelpWiki;
+export default withHelpTranslations(DocumentListHelpWiki, ({ docKey }) => `help.document.${docKey}`);
