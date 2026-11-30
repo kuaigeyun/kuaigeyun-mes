@@ -141,6 +141,7 @@ import {
 } from '../../../components/LedgerAccountFormFields';
 import { bankAccountService, type BankAccount } from '../../../services/finance/bank-account';
 import { purchaseInvoiceCapabilityReasonMessage } from '../../../utils/purchaseInvoiceCapabilityMessages';
+import { collectPurchaseStatementPullSourceIds } from '../../../utils/partnerStatementInvoicePull';
 import { formatDateTime, formatCurrencyAmount, formatAmount, formatQuantity } from '../../../../../utils/format';
 import {
   FINANCE_INVOICE_PINNED_REVIEW_FIELD,
@@ -928,37 +929,18 @@ const PurchaseInvoiceList: React.FC = () => {
         messageApi.warning(t(`${P}.pull.partnerStatementSameLedgerModeRequired`));
         return;
       }
-      const mode = ledgerModes.values().next().value as 'by_invoice' | 'immediate';
-      if (mode === 'by_invoice') {
-        const receiptIds = Array.from(
-          new Set(
-            selected.flatMap((row) =>
-              (row.receipt_ids || []).map((id) => Number(id)).filter((id) => id > 0),
-            ),
-          ),
-        );
-        const outsourceReceiptIds = Array.from(
-          new Set(
-            selected.flatMap((row) =>
-              (row.outsource_order_receipt_ids || [])
-                .map((id) => Number(id))
-                .filter((id) => id > 0),
-            ),
-          ),
-        );
-        if (!receiptIds.length && !outsourceReceiptIds.length) {
-          messageApi.warning(t('app.kuaicaiwu.partnerStatement.detail.pushSelectInvoiceSource'));
-          return;
-        }
-        const partnerStatementCodes = selected
-          .map((row) => String(row.statement_code || row.doc_code || '').trim())
-          .filter(Boolean);
-        const openOpts = {
-          closeSourceModal: () => pullFromPartnerStatementCloseRef.current?.(),
-          reopenSourceModal: () => pullFromPartnerStatementOpenRef.current?.(),
-          partnerStatementIds: selectedIds,
-          partnerStatementCodes,
-        };
+      const { receiptIds, outsourceReceiptIds, payableIds } =
+        collectPurchaseStatementPullSourceIds(selected);
+      const partnerStatementCodes = selected
+        .map((row) => String(row.statement_code || row.doc_code || '').trim())
+        .filter(Boolean);
+      const openOpts = {
+        closeSourceModal: () => pullFromPartnerStatementCloseRef.current?.(),
+        reopenSourceModal: () => pullFromPartnerStatementOpenRef.current?.(),
+        partnerStatementIds: selectedIds,
+        partnerStatementCodes,
+      };
+      if (receiptIds.length || outsourceReceiptIds.length) {
         if (receiptIds.length && outsourceReceiptIds.length) {
           setPullPreviewKind('purchase_receipt');
           setPullPreviewOpen(false);
@@ -1009,25 +991,16 @@ const PurchaseInvoiceList: React.FC = () => {
         await openPullPreview('purchase_receipt', receiptIds, openOpts);
         return;
       }
-      const payableIds = Array.from(
-        new Set(
-          selected.flatMap((row) =>
-            (row.payable_ids || []).map((id) => Number(id)).filter((id) => id > 0),
-          ),
-        ),
-      );
       if (!payableIds.length) {
-        messageApi.warning(t('app.kuaicaiwu.partnerStatement.detail.pushSelectPayable'));
+        messageApi.warning(
+          purchaseInvoiceCapabilityReasonMessage(
+            'purchase_invoice.pull_from_partner_statement.no_lines',
+            t,
+          ),
+        );
         return;
       }
-      await openPullPreview('payable', payableIds, {
-        closeSourceModal: () => pullFromPartnerStatementCloseRef.current?.(),
-        reopenSourceModal: () => pullFromPartnerStatementOpenRef.current?.(),
-        partnerStatementIds: selectedIds,
-        partnerStatementCodes: selected.map((row) =>
-          String(row.statement_code || row.doc_code || '').trim(),
-        ).filter(Boolean),
-      });
+      await openPullPreview('payable', payableIds, openOpts);
     },
   });
   pullFromPartnerStatementCloseRef.current = pullFromPartnerStatementQuery.closeModal;

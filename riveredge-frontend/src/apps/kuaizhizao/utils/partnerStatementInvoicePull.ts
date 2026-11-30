@@ -22,6 +22,34 @@ export function invoiceSourceDocTypeForMode(
 
 const SUPPLIER_BY_INVOICE_DOC_TYPES = ['采购入库', '工序委外收货'] as const;
 
+export function collectPurchaseStatementPullSourceIds(
+  rows: Array<{
+    receipt_ids?: Array<number | string> | null;
+    outsource_order_receipt_ids?: Array<number | string> | null;
+    payable_ids?: Array<number | string> | null;
+  }>,
+): {
+  receiptIds: number[];
+  outsourceReceiptIds: number[];
+  payableIds: number[];
+} {
+  const uniqPositive = (vals: Array<number | string> | null | undefined): number[] =>
+    Array.from(
+      new Set(
+        (vals || [])
+          .map((id) => Number(id))
+          .filter((id) => id > 0),
+      ),
+    );
+  return {
+    receiptIds: uniqPositive(rows.flatMap((row) => row.receipt_ids || [])),
+    outsourceReceiptIds: uniqPositive(
+      rows.flatMap((row) => row.outsource_order_receipt_ids || []),
+    ),
+    payableIds: uniqPositive(rows.flatMap((row) => row.payable_ids || [])),
+  };
+}
+
 export function collectStatementInvoiceLines(
   lines: PartnerStatementLine[],
   partnerType: 'Customer' | 'Supplier' | string,

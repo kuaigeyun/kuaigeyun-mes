@@ -6476,6 +6476,10 @@ export default {
     '明细开票/收票取单明细列与规范对齐',
   'pages.dashboard.updateLog.entries.detail-invoice-pull-line-columns-r01.description':
     '采购明细收票与销售明细开票预览表「开票明细」按标准列序展示：来源单号至副来源数量共 18 列，去掉规格列，可填项仍为发票号码/数量/单价/金额。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-immediate-pull-receipt-r01.title':
+    '修复立即立账对账单取采购明细票误报无应付行',
+  'pages.dashboard.updateLog.entries.partner-statement-immediate-pull-receipt-r01.description':
+    '从往来对账单创建采购明细发票时，对账单已带采购入库则走开单入库明细，不再因立即立账去找应付单而提示没有明细行。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.partner-statement-invoiced-not-shared-receipt-r01.title':
     '修复对账单取单把其它单的已收票记过来',
   'pages.dashboard.updateLog.entries.partner-statement-invoiced-not-shared-receipt-r01.description':
@@ -30081,7 +30085,7 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_payable.partner_statement_source':
     '来源为往来对账单的应付须在往来对账单页面创建采购发票',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_partner_statement.no_lines':
-    '往来对账单中无可用的收票明细行（根据发票立账取采购入库，立即立账取应付单）',
+    '往来对账单中无可用的收票明细行（有采购入库或工序委外收货则取入库或收货，否则取应付单）',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_partner_statement.already_pulled': '往来对账单可开票金额已全部收票，删除未审核发票后可再次加载',
   'app.kuaicaiwu.payable.capability.purchase_invoice.pull_from_payable.not_allowed': '当前状态的应付单不可加载采购发票',
   'app.kuaicaiwu.payable.capability.purchase_invoice.pull_from_payable.purchase_return_offset':

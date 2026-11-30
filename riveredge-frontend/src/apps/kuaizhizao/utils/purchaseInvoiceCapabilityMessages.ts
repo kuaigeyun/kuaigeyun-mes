@@ -19,7 +19,7 @@ export const PURCHASE_INVOICE_CAPABILITY_REASON_MESSAGES: Record<string, string>
   'purchase_invoice.pull_from_payable.no_lines': '应付单无可开票金额',
   'purchase_invoice.pull_from_payable.already_pulled': '应付单可开票金额已全部开票，删除未审核发票后可再次加载',
   'purchase_invoice.pull_from_partner_statement.no_lines':
-    '往来对账单中无可用的收票明细行（根据发票立账取采购入库或工序委外收货，立即立账取应付单）',
+    '往来对账单中无可用的收票明细行（有采购入库或工序委外收货则取入库或收货，否则取应付单）',
   'purchase_invoice.pull_from_partner_statement.already_pulled': '往来对账单可开票金额已全部收票，删除未审核发票后可再次加载',
 };
 
