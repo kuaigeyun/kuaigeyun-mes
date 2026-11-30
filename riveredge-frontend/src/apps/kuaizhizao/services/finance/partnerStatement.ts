@@ -61,7 +61,7 @@ export interface PartnerStatementPreview {
   balance_label: string;
   summary: PartnerStatementSummary;
   lines: PartnerStatementLine[];
-  /** 单据头粒度；列表展示与勾选须用本字段 */
+  /** 单据头汇总，不得单独作为勾选真源 */
   document_lines?: PartnerStatementLine[];
   /** 已对清、不可再纳入的单据（与上方已对账金额中整单部分同源） */
   excluded_document_lines?: PartnerStatementLine[];

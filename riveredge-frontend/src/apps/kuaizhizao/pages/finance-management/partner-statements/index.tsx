@@ -52,7 +52,6 @@ import {
   partnerStatementDocumentRowKey,
   previewLineKey,
   recalcPartnerStatementLines,
-  resolvePartnerStatementTableLines,
 } from '../../../utils/partnerStatementAmountUtils';
 import {
   makeFinanceCustomerSelectRequest,
@@ -142,7 +141,7 @@ const PartnerStatementsPage: React.FC = () => {
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs]>(() => defaultPartnerStatementPeriodRange());
   /** 新建时固定默认；立账方式与金额口径在详情中单据内调整 */
   const createAmountBasis: PartnerStatementAmountBasis = 'tax_inclusive';
-  const createLedgerMode = 'immediate' as const;
+  const createLedgerMode = 'by_invoice' as const;
   const [eligiblePartnerRows, setEligiblePartnerRows] = useState<
     Array<{
       partner_id: number;
@@ -701,15 +700,15 @@ const PartnerStatementsPage: React.FC = () => {
         end_date: periodRange.end.format('YYYY-MM-DD'),
         amount_basis: createAmountBasis,
       });
-      const materialFiltered = filterLinesBySelectedKeys(
-        previewData.lines || [],
-        createPendingDocRowKeys,
+      const previewLines =
+        previewData.lines && previewData.lines.length
+          ? previewData.lines
+          : previewData.document_lines || [];
+      const selectedLines = filterLinesBySelectedKeys(previewLines, createPendingDocRowKeys);
+      const recalc = recalcPartnerStatementLines(
+        previewData.summary.opening_balance,
+        selectedLines,
       );
-      const tableSource = resolvePartnerStatementTableLines(
-        { lines: materialFiltered, document_lines: previewData.document_lines },
-        materialFiltered,
-      );
-      const recalc = recalcPartnerStatementLines(previewData.summary.opening_balance, tableSource);
       if (!recalc.lines.length) {
         messageApi.warning(t(`${PS}.selectLinesRequired`));
         return;

@@ -1529,7 +1529,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         start_date: Optional[date] = None,
         end_date: Optional[date] = None,
         line_amounts: Optional[List[Dict[str, Any]]] = None,
-        ledger_posting_mode: str = "immediate",
+        ledger_posting_mode: str = "by_invoice",
         amount_basis: str = AMOUNT_BASIS_TAX_INCLUSIVE,
     ) -> PartnerStatement:
         if start_date and end_date:
@@ -1569,56 +1569,38 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             raise BusinessLogicError("请至少勾选一行对账明细")
         complete_map = _build_line_reconciliation_complete_map(line_amounts)
         material_mode = _overrides_use_material_granularity(overrides)
+        preview_material_lines = list(preview.get("lines") or [])
+        preview_has_material_ids = any(
+            int(ln.get("source_line_id") or 0) > 0 for ln in preview_material_lines
+        )
+        if line_amounts is not None and preview_has_material_ids and not material_mode:
+            raise BusinessLogicError(
+                "请勾选具体物料明细行后再生成对账单，不能按整张业务单据带入全部行"
+            )
         workflow_lines: List[Dict[str, Any]]
         workflow_material: Optional[List[Dict[str, Any]]] = None
         if material_mode:
-            material_preview = list(preview.get("lines") or [])
             workflow_material = self._apply_statement_line_overrides_to_lines(
-                material_preview, overrides
+                preview_material_lines, overrides
             )
             workflow_material = _apply_reconciliation_complete_flags(
                 workflow_material, complete_map
             )
             if not workflow_material:
-                prior_map, _closed_keys = await self._load_prior_stated_amounts(
-                    tenant_id, partner_id, partner_type
+                raise BusinessLogicError(
+                    "对账明细不能为空：勾选的物料行与本期待对明细不一致，请重新勾选后生成"
                 )
-                doc_overrides = _document_level_override_map(overrides)
-                workflow_lines = self._apply_line_amount_overrides_to_preview_lines(
-                    document_lines, prior_map, doc_overrides
-                )
-                if workflow_lines:
-                    material_mode = False
-                    workflow_lines = _apply_reconciliation_complete_flags(
-                        workflow_lines, complete_map
-                    )
-                    opening = _q_money(summary["opening_balance"])
-                    debit_total, credit_total, closing, workflow_lines = (
-                        self._apply_running_balance(opening, workflow_lines)
-                    )
-                    summary = {
-                        "opening_balance": float(opening),
-                        "debit_total": float(debit_total),
-                        "credit_total": float(credit_total),
-                        "closing_balance": float(closing),
-                    }
-                else:
-                    raise BusinessLogicError(
-                        "对账明细不能为空：本期剩余未对金额与提交行不一致，"
-                        "请确认对账期间后重新选择往来单位再生成"
-                    )
-            else:
-                opening = _q_money(summary["opening_balance"])
-                debit_total, credit_total, closing, workflow_material = (
-                    self._apply_running_balance(opening, workflow_material)
-                )
-                workflow_lines = collapse_material_lines_to_document_lines(workflow_material)
-                summary = {
-                    "opening_balance": float(opening),
-                    "debit_total": float(debit_total),
-                    "credit_total": float(credit_total),
-                    "closing_balance": float(closing),
-                }
+            opening = _q_money(summary["opening_balance"])
+            debit_total, credit_total, closing, workflow_material = (
+                self._apply_running_balance(opening, workflow_material)
+            )
+            workflow_lines = collapse_material_lines_to_document_lines(workflow_material)
+            summary = {
+                "opening_balance": float(opening),
+                "debit_total": float(debit_total),
+                "credit_total": float(credit_total),
+                "closing_balance": float(closing),
+            }
         else:
             workflow_lines = document_lines
             if overrides:
@@ -1649,7 +1631,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             "amount_basis": basis,
         }
 
-        mode = str(ledger_posting_mode or "immediate").strip()
+        mode = str(ledger_posting_mode or "by_invoice").strip()
         if mode not in PARTNER_STATEMENT_LEDGER_MODES:
             raise ValidationError("ledger_posting_mode 须为 immediate 或 by_invoice")
         # 明细已是月结业务源单，或客商默认按月结：允许立即/按发票；否则强制立即立账

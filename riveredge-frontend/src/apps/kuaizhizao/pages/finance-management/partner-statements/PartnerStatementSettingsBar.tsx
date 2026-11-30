@@ -72,8 +72,8 @@ export function PartnerStatementSettingsBar({
             value={ledgerMode}
             onChange={(value) => onLedgerChange(value as 'immediate' | 'by_invoice')}
             options={[
-              { label: t(`${PS}.ledgerPostingMode.immediate`), value: 'immediate' },
               { label: t(`${PS}.ledgerPostingMode.byInvoice`), value: 'by_invoice' },
+              { label: t(`${PS}.ledgerPostingMode.immediate`), value: 'immediate' },
             ]}
           />
         </Space>

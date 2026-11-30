@@ -927,6 +927,18 @@ class PartnerStatementLineResponse(BaseSchema):
     credit: float = 0
     balance: float = 0
     doc_id: Optional[int] = None
+    line_kind: Optional[str] = Field(
+        None, description="material=源单物料行，finance=收付款等财务行"
+    )
+    source_doc_id: Optional[int] = Field(None, description="源单 ID")
+    source_line_id: Optional[int] = Field(
+        None, description="源单明细行 ID；勾选纳入时与 doc_type+doc_id 共同定位"
+    )
+    material_code: Optional[str] = None
+    material_name: Optional[str] = None
+    material_spec: Optional[str] = None
+    unit: Optional[str] = None
+    quantity: Optional[float] = None
     doc_amount: Optional[float] = Field(None, description="单据金额")
     prior_stated_amount: Optional[float] = Field(None, description="已对金额（其它对账单累计）")
     remaining_amount: Optional[float] = Field(None, description="未对金额")
@@ -1059,9 +1071,12 @@ class PartnerStatementPreviewResponse(BaseSchema):
     company_name: str
     balance_label: str
     summary: PartnerStatementSummaryResponse
-    lines: List[PartnerStatementLineResponse]
+    lines: List[PartnerStatementLineResponse] = Field(
+        ...,
+        description="物料明细粒度；新建勾选与生成须用本字段（含 source_line_id）",
+    )
     document_lines: Optional[List[PartnerStatementLineResponse]] = Field(
-        None, description="单据头粒度明细，列表展示与勾选应使用本字段"
+        None, description="单据头粒度汇总，不得单独作为勾选真源"
     )
     excluded_document_lines: Optional[List[PartnerStatementLineResponse]] = Field(
         None,
@@ -1101,7 +1116,7 @@ class PartnerStatementCreate(BaseSchema):
         None, description="勾选纳入的单据及本次对账金额；有值时仅生成列表中的单据"
     )
     ledger_posting_mode: Optional[str] = Field(
-        "immediate", description="立账方式 immediate 或 by_invoice（按对账单立账客商）"
+        "by_invoice", description="立账方式 by_invoice 或 immediate（按对账单立账客商，默认根据发票立账）"
     )
     amount_basis: Optional[str] = Field(
         "tax_inclusive", description="对账金额口径 tax_inclusive 或 tax_exclusive"

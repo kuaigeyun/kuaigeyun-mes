@@ -1,6 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
+from apps.kuaizhizao.finance.schemas.finance import PartnerStatementLineResponse
 from apps.kuaizhizao.finance.services.partner_statement_service import (
     PartnerStatementService,
     _document_level_override_map,
@@ -105,3 +106,24 @@ def test_apply_material_overrides_keeps_only_selected_source_line():
     assert len(rebuilt) == 1
     assert rebuilt[0]["source_line_id"] == 2
     assert float(rebuilt[0]["statement_amount"]) == 480.0
+
+
+def test_preview_line_response_keeps_source_line_and_material():
+    row = PartnerStatementLineResponse.model_validate(
+        {
+            "date": "2026-11-30",
+            "doc_type": "采购入库",
+            "doc_code": "CGSD202611300002",
+            "doc_id": 100,
+            "line_kind": "material",
+            "source_line_id": 22,
+            "material_code": "BCP10002",
+            "material_name": "线束半成品",
+            "statement_amount": 480,
+            "remaining_amount": 480,
+        }
+    )
+    dumped = row.model_dump()
+    assert dumped["source_line_id"] == 22
+    assert dumped["material_code"] == "BCP10002"
+    assert dumped["material_name"] == "线束半成品"
