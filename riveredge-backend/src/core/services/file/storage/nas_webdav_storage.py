@@ -67,8 +67,18 @@ def build_nas_webdav_trial_upload_key(tenant_id: int, original_filename: str) ->
     return f"_riveredge_trial/{tid}/{year}/{month}/{stamp}_{safe_name}"
 
 
+_DAV_INVISIBLE_CHARS = ("\ufeff", "\u200b", "\u200c", "\u200d", "\u2060", "\u00a0")
+
+
+def _sanitize_dav_name(text: Any) -> str:
+    s = str(text or "")
+    for ch in _DAV_INVISIBLE_CHARS:
+        s = s.replace(ch, "")
+    return s.strip()
+
+
 def _normalize_root_path(root_path: Any) -> str:
-    text = str(root_path or "").strip().replace("\\", "/")
+    text = _sanitize_dav_name(str(root_path or "").strip().replace("\\", "/"))
     if text in ("", "/"):
         return ""
     return text.strip("/")
@@ -171,8 +181,29 @@ def _root_path_listed_at_webdav_root(root_path: str, collection_names: List[str]
     want = _normalize_root_path(root_path)
     if not want:
         return True
-    for name in collection_names:
+    head = want.split("/")[0]
+    for raw in collection_names:
+        name = _sanitize_dav_name(raw)
+        if not name:
+            continue
         if name == want or name.lower() == want.lower():
+            return True
+        if name == head or name.lower() == head.lower():
+            return True
+    return False
+
+
+def _root_path_tail_listed_at_webdav_root(root_url: str, collection_names: List[str]) -> bool:
+    """Root Path URL 末段与 WebDAV 根目录列表比对（补 root_path 字段边缘差异）。"""
+    path = unquote(urlparse(str(root_url or "")).path or "").strip("/")
+    if not path:
+        return False
+    tail = _sanitize_dav_name(path.rsplit("/", 1)[-1])
+    if not tail:
+        return False
+    for raw in collection_names:
+        name = _sanitize_dav_name(raw)
+        if name and (name == tail or name.lower() == tail.lower()):
             return True
     return False
 
@@ -503,18 +534,20 @@ class NasWebDavStorage(FileStorageBackend):
 
     async def ensure_root_path_accessible(self) -> None:
         """
-        Root Path 可读判定：优先 PROPFIND Depth:0；
-        铁威马等对子目录 Depth:0 失败时，若根列表含同名目录则放行后续 PUT。
+        Root Path 可读判定：铁威马等先列 WebDAV 根（Depth:1），共享名在列表即放行 PUT；
+        再尝试子目录 PROPFIND Depth:0。
         """
         root_norm = _normalize_root_path(self.root_path)
         if not root_norm:
             return
         href = self.object_href("")
         root_url = href if href.endswith("/") else f"{href.rstrip('/')}/"
-        if await self._dav_collection_accessible(root_url):
-            return
         names = await self._webdav_list_root_collections()
         if _root_path_listed_at_webdav_root(self.root_path, names):
+            return
+        if _root_path_tail_listed_at_webdav_root(root_url, names):
+            return
+        if await self._dav_collection_accessible(root_url):
             return
         msg = f"无法访问 NAS WebDAV Root Path（{root_url}）。请核对共享名大小写与账号 WebDAV 读写权限。"
         if names:
