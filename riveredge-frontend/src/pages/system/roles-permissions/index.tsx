@@ -91,7 +91,7 @@ import {
   filterPermissionCodesByTemplate,
 } from '../../../config/permission-modules';
 import { ThemedSegmented } from '../../../components/themed-segmented';
-import { getMenuTree, type MenuTree } from '../../../services/menu';
+import { getNavigationMenuTree, type MenuTree } from '../../../services/menu';
 import { useTrialRunMode } from '../../../hooks/useTrialRunMode';
 import {
   resolvePresetRoleDescription,
@@ -836,7 +836,7 @@ const RolesPermissionsPage: React.FC = () => {
       menuTreeLoadPromiseRef.current = (async () => {
         try {
           setMenuTreeLoading(true);
-          const trees = await getMenuTree({ is_active: true });
+          const trees = await getNavigationMenuTree();
           setMenuTree(Array.isArray(trees) ? trees : []);
         } catch {
           setMenuTree([]);
@@ -1412,16 +1412,15 @@ const RolesPermissionsPage: React.FC = () => {
       setSelectedFieldIndexes([]);
       setSelectedRole(role);
 
-      // 并行加载三层权限数据（列表项已含角色基础信息，无需再拉详情）
       initializedExpandRef.current = false;
-      const [, roleDataPolicies, roleFieldPolicies] = await Promise.all([
-        loadFunctionGrantsForRole(role.uuid),
+      await loadFunctionGrantsForRole(role.uuid);
+      void loadRoleUsers(role.uuid);
+      const [dataRes, fieldRes] = await Promise.allSettled([
         getRoleDataPolicies(role.uuid),
         getRoleFieldPolicies(role.uuid),
-        loadRoleUsers(role.uuid),
       ]);
-      setDataPolicies(roleDataPolicies);
-      setFieldPolicies(roleFieldPolicies);
+      setDataPolicies(dataRes.status === 'fulfilled' ? dataRes.value : []);
+      setFieldPolicies(fieldRes.status === 'fulfilled' ? fieldRes.value : []);
     } catch (error: any) {
       messageApi.error(error.message || t('pages.system.roles.loadRolePermissionsFailed'));
     } finally {
@@ -1446,8 +1445,12 @@ const RolesPermissionsPage: React.FC = () => {
         const mergedGranted = mergeBaselinePermissionCodes(refreshed.granted_codes || []);
         setGrantedCodes(mergedGranted);
         setPersistedGrantedCodes(mergedGranted);
-        const roleFieldPolicies = await getRoleFieldPolicies(selectedRole.uuid);
-        setFieldPolicies(roleFieldPolicies);
+        try {
+          const roleFieldPolicies = await getRoleFieldPolicies(selectedRole.uuid);
+          setFieldPolicies(roleFieldPolicies);
+        } catch {
+          /* 字段策略刷新失败不阻断功能权限已保存 */
+        }
         messageApi.success(t('pages.system.roles.functionGrantSuccess', { count: refreshed.granted_codes?.length ?? 0, defaultValue: `功能权限保存成功：${refreshed.granted_codes?.length ?? 0} 项` }));
       } else if (permissionLayer === 'data') {
         const payload = buildDataPolicySavePayload({

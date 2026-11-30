@@ -411,6 +411,14 @@ export default {
   'ui.placeholder.loading': '加载中...',
   'ui.placeholder.searchMenu': '搜索菜单、功能...',
   'ui.search.menuPinyinLoading': '正在匹配菜单，请稍候',
+  'pages.dashboard.updateLog.entries.role-matrix-data-field-policy-gate-r01.title':
+    '角色权限页不再误弹权限不足',
+  'pages.dashboard.updateLog.entries.role-matrix-data-field-policy-gate-r01.description':
+    '仅有「角色读取/分配」的组织管理员配置矩阵时，数据与字段策略接口与功能矩阵同源鉴权，不再反复提示权限不足；数据/字段筛选菜单改走导航树。需更新后端与 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-order-list-total-quantity-r02.title':
+    '采购订单列表总数量可正常展示',
+  'pages.dashboard.updateLog.entries.purchase-order-list-total-quantity-r02.description':
+    '列表接口按有效明细汇总总数量并写入响应；列表列与订单金额列同源读取明细或已收/待收数量，头表未同步时不再整列显示为横线。需更新后端与 Web 端。',
   'pages.dashboard.updateLog.entries.purchase-requisition-partial-conversion-status-r01.title':
     '采购申请部分转单不再误判为全部转单',
   'pages.dashboard.updateLog.entries.purchase-requisition-partial-conversion-status-r01.description':

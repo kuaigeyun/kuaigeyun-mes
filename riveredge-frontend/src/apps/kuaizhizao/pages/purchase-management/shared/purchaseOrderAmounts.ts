@@ -218,6 +218,45 @@ export function resolvePurchaseOrderDisplayAmount(order: {
   return resolveDocumentStoredNetGrossAmount(order);
 }
 
+/** 列表总数量：优先接口汇总/头表，缺省时按已加载明细 ordered_quantity 求和（与收货进度同源，非金额反推）。 */
+export function resolvePurchaseOrderListTotalQuantity(order: {
+  total_quantity?: number | null;
+  received_total?: number | null;
+  outstanding_total?: number | null;
+  items?: Array<{ ordered_quantity?: number | null }> | null;
+}): number | undefined {
+  const readHeader = (): number | undefined => {
+    const raw = order.total_quantity;
+    if (raw == null || raw === '') return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : undefined;
+  };
+
+  const header = readHeader();
+  if (header != null && header > 0) return header;
+
+  const items = order.items ?? [];
+  if (items.length > 0) {
+    const sum = items.reduce((acc, it) => {
+      const q = Number(it.ordered_quantity ?? 0);
+      return Number.isFinite(q) ? acc + q : acc;
+    }, 0);
+    if (sum > 0) return sum;
+  }
+
+  const received = Number(order.received_total ?? 0);
+  const outstanding = Number(order.outstanding_total ?? 0);
+  if (
+    Number.isFinite(received) &&
+    Number.isFinite(outstanding) &&
+    (received > 0 || outstanding > 0)
+  ) {
+    return received + outstanding;
+  }
+
+  return header;
+}
+
 /** 详情「含税单价」：只读 display_unit_price；缺字段显示「—」，禁止把未税 unit_price 冒充含税。 */
 export function purchaseOrderDetailUnitPriceIncl(
   row: {

@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'role-matrix-data-field-policy-gate-r01',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.role-matrix-data-field-policy-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.role-matrix-data-field-policy-gate-r01.description',
+  },
+  {
+    id: 'purchase-order-list-total-quantity-r02',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-list-total-quantity-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-list-total-quantity-r02.description',
+  },
+  {
     id: 'purchase-requisition-partial-conversion-status-r01',
     date: '2026-11-30',
     type: 'fix',

@@ -10,7 +10,7 @@ from apps.common.optional_pro import require_pro_orm
 
 import json
 from datetime import datetime, date, time
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Sequence
 from decimal import Decimal
 
 from tortoise.transactions import in_transaction
@@ -75,6 +75,30 @@ PURCHASE_ORDER_SORTABLE_FIELDS = frozenset({
     "created_at",
     "updated_at",
 })
+
+
+def resolve_purchase_order_list_total_quantity(
+    order: Any,
+    ordered_total: Decimal,
+    items: Optional[Sequence[Any]] = None,
+) -> Decimal:
+    """列表总数量：明细 ordered_quantity 汇总（与收货进度同源）；头表未同步时回退明细。"""
+    total = Decimal(str(ordered_total or 0))
+    if total > 0:
+        return total
+    header_qty = getattr(order, "total_quantity", None)
+    if header_qty is not None:
+        header_dec = Decimal(str(header_qty))
+        if header_dec > 0:
+            return header_dec
+    if items:
+        line_sum = sum(
+            (Decimal(str(getattr(it, "ordered_quantity", 0) or 0)) for it in items),
+            Decimal("0"),
+        )
+        if line_sum > 0:
+            return line_sum
+    return total
 
 
 class PurchaseService(AppBaseService[PurchaseOrder]):
@@ -905,12 +929,28 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             _attach_capabilities_to_response,
         )
 
+        totals_by_order = (
+            await self._batch_order_receipt_totals(tenant_id, order_ids)
+            if order_ids
+            else {}
+        )
+
         result: List[PurchaseOrderListResponse] = []
         for order in orders:
             oid = int(order.id)
+            totals = totals_by_order.get(oid, {})
+            ordered_total = Decimal(str(totals.get("ordered_total") or 0))
+            line_items = (
+                option_items_by_order.get(oid, []) if params.include_items else None
+            )
+            list_total_qty = resolve_purchase_order_list_total_quantity(
+                order, ordered_total, line_items
+            )
             order_data = order.__dict__.copy()
             order_data.pop("items", None)
+            order_data["total_quantity"] = list_total_qty
             resp = PurchaseOrderListResponse.model_construct(**order_data)
+            resp.total_quantity = list_total_qty
             resp.items = []
             if params.include_items:
                 resp.items = [
@@ -1160,7 +1200,11 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             if not (params.include_items and order_ids):
                 return by_order, fallback
             all_items = (
-                await PurchaseOrderItem.filter(tenant_id=tenant_id, order_id__in=order_ids)
+                await PurchaseOrderItem.filter(
+                    tenant_id=tenant_id,
+                    order_id__in=order_ids,
+                    deleted_at__isnull=True,
+                )
                 .order_by("order_id", "id")
                 .all()
             )
@@ -1229,8 +1273,16 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 if ordered_total > 0
                 else 0.0
             )
+            line_items = (
+                items_by_order.get(int(order.id), []) if params.include_items else None
+            )
+            list_total_qty = resolve_purchase_order_list_total_quantity(
+                order, ordered_total, line_items
+            )
             order_data = order.__dict__.copy()
             order_data.pop('items', None)
+            # 列表总数量与收货进度同源；显式写入响应字段，避免 model_construct 后仍为 null
+            order_data["total_quantity"] = list_total_qty
             if order.buyer_id and not str(order_data.get("buyer_name") or "").strip():
                 resolved_buyer_name = buyer_name_by_id.get(int(order.buyer_id))
                 if resolved_buyer_name:
@@ -1248,6 +1300,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             order_data['receipt_progress'] = receipt_progress
             order_data['has_arrival_overdue'] = bool(overdue_by_po.get(int(order.id)))
             resp = PurchaseOrderListResponse.model_construct(**order_data)
+            resp.total_quantity = list_total_qty
             resp.items = []
             if params.include_items:
                 for item in items_by_order.get(int(order.id), []):
@@ -1359,6 +1412,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             await PurchaseOrderItem.filter(
                 tenant_id=tenant_id,
                 order_id__in=order_ids,
+                deleted_at__isnull=True,
             )
             .group_by("order_id")
             .annotate(

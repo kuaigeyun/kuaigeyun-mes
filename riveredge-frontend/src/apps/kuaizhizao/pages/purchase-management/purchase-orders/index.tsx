@@ -106,6 +106,7 @@ import {
   purchaseOrderTaxRateToPercent,
   computePurchaseOrderHeaderAmountsForSave,
   resolvePurchaseOrderDisplayAmount,
+  resolvePurchaseOrderListTotalQuantity,
   resolvePurchaseOrderLineAmounts,
   readExplicitPurchaseLineTaxPercent,
 } from '../shared/purchaseOrderAmounts';
@@ -1418,7 +1419,8 @@ const PurchaseOrdersPage: React.FC = () => {
       align: 'right',
       sorter: true,
       hideInSearch: true,
-      render: formatQuantity,
+      render: (_: unknown, record: PurchaseOrder) =>
+        formatQuantity(resolvePurchaseOrderListTotalQuantity(record)),
     },
     ...buildDocumentAuditColumns<PurchaseOrder>(t),
     {
