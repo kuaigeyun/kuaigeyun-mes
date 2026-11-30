@@ -151,6 +151,24 @@ export function resolvePartnerStatementTableLines(
   return raw.map(normalizePartnerStatementDisplayLine);
 }
 
+/** 新建对账单「本期待纳入单据」表行键（按单据头） */
+export function partnerStatementDocumentRowKey(line: PartnerStatementLine): string {
+  const docType = String(line.doc_type || '').trim();
+  const docId =
+    line.doc_id != null
+      ? line.doc_id
+      : (line as { source_doc_id?: number }).source_doc_id ?? line.doc_code ?? '';
+  return `${docType}-${docId}`;
+}
+
+export function filterMaterialLinesByDocumentRowKeys(
+  lines: PartnerStatementLine[],
+  selectedKeys: Key[],
+): PartnerStatementLine[] {
+  const selected = new Set(selectedKeys.map(String));
+  return lines.filter((ln) => selected.has(partnerStatementDocumentRowKey(ln)));
+}
+
 export function previewLineKey(line: PartnerStatementLine, _index?: number): string {
   // 勿用数组下标：Ant Design Table 分页时传入的是页内 index，会导致第 2 页勾选键
   // 与 allPreviewLineKeys（全量下标）不一致，表现为「第二页点不上去」。

@@ -128,7 +128,8 @@ import {
   mergePullReceiptLineSelectionState,
   pullReceiptDetailLineRowKey,
   pullReceiptSelectedIdsAsRowKeys,
-  pullLineAmountsFromPullPreviewCaps,
+  resolvePullInvoiceHeaderInclForStatement,
+  seedPartnerStatementPullLineAmounts,
   reconcilePullReceiptLinesForHeaderAmount,
   resolveDefaultInvoiceLineQty,
   sumPullReceiptLineAmounts,
@@ -1856,11 +1857,15 @@ const SalesInvoicesPage: React.FC = () => {
     let effectiveAmounts = amounts;
     const headerCap = resolveSalesInvoicePullPreviewCap(pullPreviewData);
     const fromStatement = pullPartnerStatementIdsRef.current.length > 0;
+    let sum = 0;
     if (fromStatement) {
-      effectiveAmounts = pullLineAmountsFromPullPreviewCaps(selectedItemIds, lines);
+      const seeded = seedPartnerStatementPullLineAmounts(selectedItemIds, lines, headerCap);
+      effectiveAmounts = seeded.amounts;
+      sum = seeded.lineSum;
       effectiveIds = selectedItemIds.filter((id) => Number(effectiveAmounts[id] ?? 0) > 0);
+    } else {
+      sum = sumPullReceiptLineAmounts(effectiveIds, effectiveAmounts);
     }
-    let sum = sumPullReceiptLineAmounts(effectiveIds, effectiveAmounts);
     if (!fromStatement && headerCap > 0 && headerCap > sum + 0.009) {
       const reconciled = reconcilePullReceiptLinesForHeaderAmount(
         selectedItemIds,
@@ -1879,7 +1884,8 @@ const SalesInvoicesPage: React.FC = () => {
         ? quantities
         : seedPullReceiptLineQuantitiesFromPullPreview(effectiveIds, lines, prev),
     );
-    syncPullReceiptSumToInvoiceForm(sum > 0 ? sum : headerCap);
+    const headerIncl = resolvePullInvoiceHeaderInclForStatement(sum, headerCap, fromStatement);
+    syncPullReceiptSumToInvoiceForm(headerIncl > 0 ? headerIncl : headerCap);
   }, [pullPreviewOpen, pullPreviewKind, pullPreviewData, syncPullReceiptSumToInvoiceForm]);
 
   const pullAmountInputMode = Form.useWatch('amount_input_mode', pullForm) as InvoiceAmountInputMode | undefined;

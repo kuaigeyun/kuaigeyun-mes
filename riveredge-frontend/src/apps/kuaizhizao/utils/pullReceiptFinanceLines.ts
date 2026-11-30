@@ -226,6 +226,45 @@ export function pullLineAmountsFromPullPreviewCaps(
   return amounts;
 }
 
+/**
+ * 对账单首次打开：行占用合计超过对账可开票预算时，按行序在各行 max_push_amount 内分摊预算价税；
+ * 不推件数、不按比例缩行上限字段。
+ */
+export function seedPartnerStatementPullLineAmounts(
+  selectedItemIds: number[],
+  detailLines: PullReceiptFinanceDetailLine[],
+  statementInvoiceBudget: number,
+): { amounts: Record<number, number>; lineSum: number } {
+  const amounts = pullLineAmountsFromPullPreviewCaps(selectedItemIds, detailLines);
+  const activeIds = selectedItemIds.filter((id) => Number(amounts[id] ?? 0) > 0);
+  let lineSum = sumPullReceiptLineAmounts(activeIds, amounts);
+  const cap = Math.round(Number(statementInvoiceBudget) * 100) / 100;
+  if (cap > 0 && lineSum > cap + 0.009) {
+    const allocated = allocatePullReceiptLineAmountsToHeader(activeIds, detailLines, cap);
+    const allocatedIds = activeIds.filter((id) => Number(allocated[id] ?? 0) > 0);
+    lineSum = sumPullReceiptLineAmounts(allocatedIds, allocated);
+    return { amounts: allocated, lineSum };
+  }
+  return { amounts, lineSum };
+}
+
+/** 对账单路径同步表头价税：行合计不得超过 partner_statement_invoice_budget。 */
+export function resolvePullInvoiceHeaderInclForStatement(
+  lineSumIncl: number,
+  statementInvoiceBudget: number,
+  fromPartnerStatement: boolean,
+): number {
+  const cap = Math.round(Number(statementInvoiceBudget) * 100) / 100;
+  const sum = Math.round(Number(lineSumIncl) * 100) / 100;
+  if (sum > 0) {
+    if (fromPartnerStatement && cap > 0 && sum > cap + 0.009) {
+      return cap;
+    }
+    return sum;
+  }
+  return cap > 0 ? cap : 0;
+}
+
 export type PurchaseInvoiceDetailItemPayload = {
   item_name: string;
   spec_model?: string | null;

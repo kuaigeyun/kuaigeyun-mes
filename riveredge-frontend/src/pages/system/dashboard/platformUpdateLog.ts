@@ -44,6 +44,38 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-order-detail-zero-tax-display-r01',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-detail-zero-tax-display-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-detail-zero-tax-display-r01.description',
+  },
+  {
+    id: 'purchase-order-line-zero-tax-reprice-r01',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-line-zero-tax-reprice-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-line-zero-tax-reprice-r01.description',
+  },
+  {
+    id: 'partner-statement-create-doc-select-r01',
+    date: '2026-11-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-create-doc-select-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-create-doc-select-r01.description',
+  },
+  {
+    id: 'partner-statement-detail-invoice-header-cap-r01',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-header-cap-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-header-cap-r01.description',
+  },
+  {
     id: 'uni-import-duplicate-precheck-map-add-r01',
     date: '2026-11-30',
     type: 'fix',

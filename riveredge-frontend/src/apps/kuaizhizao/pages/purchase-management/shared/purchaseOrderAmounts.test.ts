@@ -11,6 +11,8 @@ import {
   resolvePurchaseOrderLineTaxPercent,
   resolvePurchaseReceiptLineTaxPercent,
   resolvePurchaseOrderLineAmounts,
+  readExplicitPurchaseLineTaxPercent,
+  formatPurchaseOrderLineTaxPercentForDisplay,
 } from './purchaseOrderAmounts';
 
 describe('purchaseStoredExclAsFormItemAmount', () => {
@@ -43,6 +45,26 @@ describe('purchaseOrderTaxRateToPercent', () => {
     expect(resolvePurchaseOrderLineTaxPercent({ tax_rate: 0 }, 0.13)).toBe(0);
     expect(resolvePurchaseReceiptLineTaxPercent(0, 13)).toBe(0);
     expect(resolvePurchaseReceiptLineTaxPercent(undefined, 13)).toBe(13);
+  });
+});
+
+describe('readExplicitPurchaseLineTaxPercent', () => {
+  it('treats 0 as explicit and blank as unset', () => {
+    expect(readExplicitPurchaseLineTaxPercent(0)).toBe(0);
+    expect(readExplicitPurchaseLineTaxPercent('0')).toBe(0);
+    expect(readExplicitPurchaseLineTaxPercent(undefined)).toBeUndefined();
+    expect(readExplicitPurchaseLineTaxPercent(null)).toBeUndefined();
+    expect(readExplicitPurchaseLineTaxPercent('')).toBeUndefined();
+    expect(readExplicitPurchaseLineTaxPercent(13)).toBe(13);
+  });
+});
+
+describe('formatPurchaseOrderLineTaxPercentForDisplay', () => {
+  it('shows 0 for explicit zero and em dash only when unset', () => {
+    expect(formatPurchaseOrderLineTaxPercentForDisplay({ tax_rate: 0 }, 0.13)).toBe(0);
+    expect(formatPurchaseOrderLineTaxPercentForDisplay({ tax_rate: 13 }, 0.13)).toBe(13);
+    expect(formatPurchaseOrderLineTaxPercentForDisplay({ tax_rate: null }, 0.13)).toBe(13);
+    expect(formatPurchaseOrderLineTaxPercentForDisplay({ tax_rate: null }, null)).toBe('—');
   });
 });
 

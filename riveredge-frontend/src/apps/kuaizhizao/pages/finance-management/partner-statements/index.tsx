@@ -47,6 +47,8 @@ import {
 import { buildPartnerStatementStatusEnum } from '../../../utils/financeSharedOptions';
 import {
   buildLineAmountPayload,
+  filterMaterialLinesByDocumentRowKeys,
+  partnerStatementDocumentRowKey,
   recalcPartnerStatementLines,
   resolvePartnerStatementTableLines,
 } from '../../../utils/partnerStatementAmountUtils';
@@ -134,6 +136,7 @@ const PartnerStatementsPage: React.FC = () => {
   const [provisionalSummary, setProvisionalSummary] = useState<ProvisionalSummary | null>(null);
   const [partnerId, setPartnerId] = useState<number | null>(null);
   const [createPartnerRowKeys, setCreatePartnerRowKeys] = useState<React.Key[]>([]);
+  const [createPendingDocRowKeys, setCreatePendingDocRowKeys] = useState<React.Key[]>([]);
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs]>(() => defaultPartnerStatementPeriodRange());
   /** 新建时固定默认；立账方式与金额口径在详情中单据内调整 */
   const createAmountBasis: PartnerStatementAmountBasis = 'tax_inclusive';
@@ -437,6 +440,7 @@ const PartnerStatementsPage: React.FC = () => {
   const clearCreatePartnerSelection = useCallback(() => {
     setCreatePartnerContext(null);
     setCreatePartnerRowKeys([]);
+    setCreatePendingDocRowKeys([]);
     setPartnerId(null);
     setProvisionalSummary(null);
   }, []);
@@ -554,15 +558,28 @@ const PartnerStatementsPage: React.FC = () => {
   const createPendingDocumentRows = useMemo(() => {
     const docs = createPartnerContext?.document_lines;
     if (!docs?.length) return [];
-    return docs.map((ln) => {
-      const docId = ln.doc_id ?? (ln as { source_doc_id?: number }).source_doc_id;
-      const docType = String(ln.doc_type || '').trim();
-      return {
-        ...ln,
-        rowKey: `${docType}-${docId ?? ln.doc_code ?? ''}`,
-      };
-    });
+    return docs.map((ln) => ({
+      ...ln,
+      rowKey: partnerStatementDocumentRowKey(ln),
+    }));
   }, [createPartnerContext]);
+
+  useEffect(() => {
+    if (!createPartnerContext || !createPendingDocumentRows.length) {
+      setCreatePendingDocRowKeys([]);
+      return;
+    }
+    setCreatePendingDocRowKeys(createPendingDocumentRows.map((row) => row.rowKey));
+  }, [createPartnerContext, createPendingDocumentRows]);
+
+  const createPendingDocRowSelection = useMemo(
+    () => ({
+      type: 'checkbox' as const,
+      selectedRowKeys: createPendingDocRowKeys,
+      onChange: (keys: React.Key[]) => setCreatePendingDocRowKeys(keys),
+    }),
+    [createPendingDocRowKeys],
+  );
 
   const createPendingDocumentColumns = useMemo(
     () => [
@@ -627,6 +644,10 @@ const PartnerStatementsPage: React.FC = () => {
       messageApi.warning(t(`${PS}.selectPartner`));
       return;
     }
+    if (!createPendingDocRowKeys.length) {
+      messageApi.warning(t(`${PS}.selectPendingDocumentsRequired`));
+      return;
+    }
     setSubmitting(true);
     try {
       const previewData = await partnerStatementService.preview({
@@ -636,9 +657,13 @@ const PartnerStatementsPage: React.FC = () => {
         end_date: periodRange.end.format('YYYY-MM-DD'),
         amount_basis: createAmountBasis,
       });
-      const tableSource = resolvePartnerStatementTableLines(
-        { lines: previewData.lines, document_lines: previewData.document_lines },
+      const materialFiltered = filterMaterialLinesByDocumentRowKeys(
         previewData.lines || [],
+        createPendingDocRowKeys,
+      );
+      const tableSource = resolvePartnerStatementTableLines(
+        { lines: materialFiltered, document_lines: previewData.document_lines },
+        materialFiltered,
       );
       const recalc = recalcPartnerStatementLines(previewData.summary.opening_balance, tableSource);
       if (!recalc.lines.length) {
@@ -1222,6 +1247,7 @@ const PartnerStatementsPage: React.FC = () => {
                 pagination={false}
                 scroll={{ x: 640 }}
                 dataSource={createPendingDocumentRows}
+                rowSelection={createPendingDocRowSelection}
                 columns={createPendingDocumentColumns}
               />
             </DetailDrawerSection>

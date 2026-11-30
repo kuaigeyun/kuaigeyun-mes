@@ -17,6 +17,7 @@ import {
   readDocumentLineQuantityForStoredAmount,
   recalcDocumentStoredLineAmount,
 } from '../../kuaizhizao/utils/documentLineAmounts';
+import { readExplicitPurchaseLineTaxPercent } from '../../kuaizhizao/pages/purchase-management/shared/purchaseOrderAmounts';
 import { getCachedNumericPrecisionPlaces } from '../../../hooks/useNumericPrecision';
 import { quantizeNumericByPlaces } from '../../../services/businessConfig';
 
@@ -1210,6 +1211,8 @@ export async function applyPurchaseDocumentLineMaterialPricing(
      * 只更新价税与伙伴料号，不覆盖行上规格/型号（下推、换供应商重价；物料 stub 常缺 uuid）。
      */
     preserveSpecSnapshot?: boolean;
+    /** 选料/价本重算时允许价本税率盖行税；改数量等回落为保留行上已填（含 0%） */
+    overwriteLineTaxRate?: boolean;
   },
 ): Promise<void> {
   if (!form) return;
@@ -1266,13 +1269,23 @@ export async function applyPurchaseDocumentLineMaterialPricing(
     asOf,
     Number.isFinite(lineQty) && lineQty > 0 ? lineQty : undefined,
   );
-  const lineTaxFallback = Number(items[index]?.tax_rate);
-  const taxRate =
-    (resolvedTax > 0 ? resolvedTax : 0) ||
-    (Number.isFinite(lineTaxFallback) && lineTaxFallback > 0 ? lineTaxFallback : 0) ||
-    (options?.fallbackTaxRate != null && Number(options.fallbackTaxRate) > 0
-      ? Number(options.fallbackTaxRate)
-      : 13);
+  const explicitLineTax = readExplicitPurchaseLineTaxPercent(items[index]?.tax_rate);
+  let taxRate: number;
+  if (!options?.overwriteLineTaxRate && explicitLineTax !== undefined) {
+    taxRate = explicitLineTax;
+  } else if (resolvedTax > 0) {
+    taxRate = resolvedTax;
+  } else if (explicitLineTax !== undefined) {
+    taxRate = explicitLineTax;
+  } else if (
+    options?.fallbackTaxRate != null &&
+    Number.isFinite(Number(options.fallbackTaxRate)) &&
+    Number(options.fallbackTaxRate) >= 0
+  ) {
+    taxRate = Number(options.fallbackTaxRate) > 0 ? Number(options.fallbackTaxRate) : 13;
+  } else {
+    taxRate = 13;
+  }
   const partnerSnapshot = pickPartnerMaterialSnapshotFields(resolved);
   let up = toFormUnitPriceFromExclusive(unitPrice, pt, inflateTaxRate);
   if (options?.preserveUnitPriceWhenUnresolved && !(up > 0)) {

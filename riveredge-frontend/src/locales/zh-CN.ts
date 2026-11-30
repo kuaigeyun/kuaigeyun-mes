@@ -411,6 +411,22 @@ export default {
   'ui.placeholder.loading': '加载中...',
   'ui.placeholder.searchMenu': '搜索菜单、功能...',
   'ui.search.menuPinyinLoading': '正在匹配菜单，请稍候',
+  'pages.dashboard.updateLog.entries.purchase-order-detail-zero-tax-display-r01.title':
+    '采购订单详情 0% 税率不再显示为横线',
+  'pages.dashboard.updateLog.entries.purchase-order-detail-zero-tax-display-r01.description':
+    '详情明细税率列区分「未填」与「显式 0%」：行上 0% 展示为 0，仅行与头均无税率时显示 —。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-order-line-zero-tax-reprice-r01.title':
+    '采购订单行填 0% 税改数量不再跳回默认税率',
+  'pages.dashboard.updateLog.entries.purchase-order-line-zero-tax-reprice-r01.description':
+    '行上显式填写的 0% 税率视为有效值；改数量或重取价本时保留用户税率，不再被供应商默认或 13% 盖写。编辑加载与切换供应商时同样保留 0%。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-create-doc-select-r01.title':
+    '新建对账单可勾选本期待纳入单据',
+  'pages.dashboard.updateLog.entries.partner-statement-create-doc-select-r01.description':
+    '客户/供应商新建往来对账单时，「本期待纳入单据」表支持多选；生成时仅纳入勾选的业务单据，不必先整单生成再在详情里反勾选。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-header-cap-r01.title':
+    '对账单转购销发票表头与行额对齐可开票预算',
+  'pages.dashboard.updateLog.entries.partner-statement-detail-invoice-header-cap-r01.description':
+    '从往来对账单创建采购或销售明细发票时，行占用合计大于对账可开票金额则按行序在各行上限内分摊本期预算，表头价税默认取对账可开票而不再用满行合计盖写。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.uni-import-duplicate-precheck-map-add-r01.title':
     '修复客商导入预检报错',
   'pages.dashboard.updateLog.entries.uni-import-duplicate-precheck-map-add-r01.description':
@@ -30346,7 +30362,9 @@ export default {
   'app.kuaicaiwu.partnerStatement.createEligiblePendingLines': '待对账单据笔数',
   'app.kuaicaiwu.partnerStatement.createPendingDocumentsSection': '本期待纳入单据',
   'app.kuaicaiwu.partnerStatement.createPendingDocumentsHint':
-    '每张业务单据单独一行；上期未对清的尾差与本期间新做的入库等分列展示，不会在待选表合并为一行。',
+    '每张业务单据单独一行，请勾选本次要纳入对账单的单据；未勾选的待对账单据留待下次再对。上期尾差与新单分列展示，不按单合并。',
+  'app.kuaicaiwu.partnerStatement.selectPendingDocumentsRequired':
+    '请至少勾选一张本期待纳入的业务单据',
   'app.kuaicaiwu.partnerStatement.createPendingDocType': '单据类型',
   'app.kuaicaiwu.partnerStatement.createPendingDocCode': '单号',
   'app.kuaicaiwu.partnerStatement.createPendingDocDate': '日期',
@@ -30357,7 +30375,7 @@ export default {
   'app.kuaicaiwu.partnerStatement.createEligibleReconciledAmount': '已对账金额',
   'app.kuaicaiwu.partnerStatement.createEligibleExistingStatement': '本月已有单号',
   'app.kuaicaiwu.partnerStatement.createGenerateDirectHint':
-    '将默认纳入当前全部待对账明细行，生成后可进入详情调整金额与勾选。',
+    '默认全选待纳入单据，可取消勾选后仅对选中单生成；生成后仍可在详情调整本次对账金额。',
   'app.kuaicaiwu.partnerStatement.loadingEligiblePartners': '正在加载有待对账的往来单位…',
   'app.kuaicaiwu.partnerStatement.noEligiblePartnersInPeriod': '所选期间内暂无有待对账明细的往来单位',
   'app.kuaicaiwu.partnerStatement.noEligiblePartnersMatchSearch': '无匹配的待对账往来单位',

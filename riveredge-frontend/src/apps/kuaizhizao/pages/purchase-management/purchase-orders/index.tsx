@@ -107,6 +107,7 @@ import {
   computePurchaseOrderHeaderAmountsForSave,
   resolvePurchaseOrderDisplayAmount,
   resolvePurchaseOrderLineAmounts,
+  readExplicitPurchaseLineTaxPercent,
 } from '../shared/purchaseOrderAmounts';
 import {
   partnerPaymentMethodSelectOptions,
@@ -2898,8 +2899,8 @@ const PurchaseOrdersPage: React.FC = () => {
             : 'tax_exclusive';
       const itemsRaw = (detail.items || []).map((it: any) => {
         const lineTaxPercent =
-          it.tax_rate != null && Number(it.tax_rate) > 0
-            ? purchaseOrderTaxRateToPercent(it.tax_rate)
+          readExplicitPurchaseLineTaxPercent(it.tax_rate ?? it.taxRate) !== undefined
+            ? purchaseOrderTaxRateToPercent(it.tax_rate ?? it.taxRate)
             : headerTaxRatePercent;
         return {
         id: it.id ?? it.itemId,
@@ -3090,8 +3091,9 @@ const PurchaseOrdersPage: React.FC = () => {
             return Number(item.unit_price ?? item.unitPrice) || 0;
           })(),
           tax_rate: (() => {
-            const raw = Number(item.tax_rate ?? item.taxRate);
-            return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_PURCHASE_TAX_RATE_PERCENT;
+            const explicit = readExplicitPurchaseLineTaxPercent(item.tax_rate ?? item.taxRate);
+            if (explicit !== undefined) return explicit;
+            return DEFAULT_PURCHASE_TAX_RATE_PERCENT;
           })(),
           required_date:
             item.required_date != null
@@ -4611,8 +4613,7 @@ const PurchaseOrdersPage: React.FC = () => {
                   );
                   const items = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
                   const nextItems = items.map((it) => {
-                    const current = Number(it?.tax_rate);
-                    if (Number.isFinite(current) && current > 0) return it;
+                    if (readExplicitPurchaseLineTaxPercent(it?.tax_rate) !== undefined) return it;
                     return { ...it, tax_rate: taxRate };
                   });
                   formRef.current?.setFieldsValue({
@@ -4802,8 +4803,7 @@ const PurchaseOrdersPage: React.FC = () => {
                           formRef.current?.getFieldValue('items'),
                         );
                         const next = items.map((it) => {
-                          const current = Number(it?.tax_rate);
-                          if (Number.isFinite(current) && current > 0) return it;
+                          if (readExplicitPurchaseLineTaxPercent(it?.tax_rate) !== undefined) return it;
                           return { ...it, tax_rate: supplierDefaultTax };
                         });
                         formRef.current?.setFieldsValue({ items: next });
@@ -4902,6 +4902,7 @@ const PurchaseOrdersPage: React.FC = () => {
                                     {
                                       asOfField: 'order_date',
                                       unitPriceField: 'unit_price',
+                                      overwriteLineTaxRate: true,
                                       fallbackTaxRate: resolveSupplierDefaultTaxRatePercent(
                                         (supplierList.find(
                                           (x) =>
