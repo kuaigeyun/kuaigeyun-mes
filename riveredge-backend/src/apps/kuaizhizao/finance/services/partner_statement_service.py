@@ -1138,6 +1138,31 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         return _q_money(total)
 
     @staticmethod
+    def _build_excluded_document_lines(
+        raw_lines: List[Dict[str, Any]],
+        kept_docs: Set[Tuple[Any, ...]],
+    ) -> List[Dict[str, Any]]:
+        """已对清、不再纳入本期勾选的单据头行（仅供新建预览展示，与待选汇总已对金额同源）。"""
+        seen: Set[Tuple[Any, ...]] = set()
+        out: List[Dict[str, Any]] = []
+        for header in raw_lines:
+            if int(header.get("tree_level") or 0) > 0:
+                continue
+            key = _line_doc_key(header.get("doc_type"), header.get("doc_id"))
+            if not key or key in kept_docs or key in seen:
+                continue
+            seen.add(key)
+            doc_amount = _line_doc_amount(header)
+            row = _normalize_statement_line_amounts(dict(header))
+            row["prior_stated_amount"] = float(doc_amount)
+            row["remaining_amount"] = 0.0
+            row["statement_amount"] = 0.0
+            row["reconciliation_complete"] = True
+            row["selection_excluded"] = True
+            out.append(row)
+        return out
+
+    @staticmethod
     def _summarize_eligible_partner_reconciliation(opened: Dict[str, Any]) -> Dict[str, Any]:
         """新建对账单待选表：待对账/已对账笔数与金额（期间内单据口径）。"""
         open_lines: List[Dict[str, Any]] = opened["lines"]
@@ -1300,6 +1325,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             for ln in open_lines
             if (key := _line_doc_key(ln.get("doc_type") or ln.get("doc_type_label"), ln.get("doc_id")))
         }
+        excluded_document_lines = self._build_excluded_document_lines(raw_lines, kept_docs)
         excluded_net = Decimal("0")
         excluded_count = 0
         for header in raw_lines:
@@ -1316,6 +1342,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             "raw_lines": raw_lines,
             "lines": open_lines,
             "document_lines": collapse_material_lines_to_document_lines(open_lines),
+            "excluded_document_lines": excluded_document_lines,
             "opening": opening,
             "excluded_count": excluded_count,
             "debit_total": debit_total,
@@ -1384,6 +1411,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             },
             "lines": material_lines,
             "document_lines": lines,
+            "excluded_document_lines": opened.get("excluded_document_lines") or [],
             "partner_snapshot": partner,
             "excluded_from_period": excluded_from_period,
             # 仅提示：同月可有多张对账单；是否可生成看 lines 是否仍有未纳入单据
@@ -1430,12 +1458,20 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             existing = await self._get_active_period_statement(
                 tenant_id, partner_id, partner_type, stmt_period
             )
+            period_statement_count = await PartnerStatement.filter(
+                tenant_id=tenant_id,
+                partner_id=int(partner_id),
+                partner_type=partner_type,
+                statement_period=stmt_period,
+                deleted_at__isnull=True,
+            ).count()
             items.append(
                 {
                     "partner_id": int(partner_id),
                     "partner_name": str(partner["name"] or "").strip(),
                     "partner_code": str(partner.get("code") or "").strip(),
                     **stats,
+                    "period_statement_count": int(period_statement_count),
                     "existing_period_statement_code": (
                         existing.statement_code if existing else None
                     ),

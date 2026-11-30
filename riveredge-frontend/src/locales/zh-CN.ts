@@ -415,6 +415,10 @@ export default {
     '角色权限页不再误弹权限不足',
   'pages.dashboard.updateLog.entries.role-matrix-data-field-policy-gate-r01.description':
     '仅有「角色读取/分配」的组织管理员配置矩阵时，数据与字段策略接口与功能矩阵同源鉴权，不再反复提示权限不足；数据/字段筛选菜单改走导航树。需更新后端与 Web 端。',
+  'pages.dashboard.updateLog.entries.partner-statement-create-excluded-doc-rows-r01.title':
+    '新建对账单展示已对清单据并区分对账单张数',
+  'pages.dashboard.updateLog.entries.partner-statement-create-excluded-doc-rows-r01.description':
+    '待选表已对账金额仍含已对清入库等整单与续对尾差；下方明细追加只读已对清单据行以便与总计核对，并增加「本月对账单张数」列区分 PS 单与业务单据笔数。需重启后端并更新 Web 端。',
   'pages.dashboard.updateLog.entries.purchase-order-list-total-quantity-r02.title':
     '采购订单列表总数量可正常展示',
   'pages.dashboard.updateLog.entries.purchase-order-list-total-quantity-r02.description':
@@ -30386,9 +30390,11 @@ export default {
   'app.kuaicaiwu.partnerStatement.createPendingDocDate': '日期',
   'app.kuaicaiwu.partnerStatement.createPendingPriorStated': '已对账金额',
   'app.kuaicaiwu.partnerStatement.createPendingRemaining': '待对账金额',
-  'app.kuaicaiwu.partnerStatement.createEligibleReconciledLines': '已对账笔数',
+  'app.kuaicaiwu.partnerStatement.createEligibleReconciledLines': '已对账单据笔数',
   'app.kuaicaiwu.partnerStatement.createEligiblePendingAmount': '待对账金额',
   'app.kuaicaiwu.partnerStatement.createEligibleReconciledAmount': '已对账金额',
+  'app.kuaicaiwu.partnerStatement.createEligiblePeriodStatementCount': '本月对账单张数',
+  'app.kuaicaiwu.partnerStatement.createPendingDocFullyReconciledTag': '已对清',
   'app.kuaicaiwu.partnerStatement.createEligibleExistingStatement': '本月已有单号',
   'app.kuaicaiwu.partnerStatement.createGenerateDirectHint':
     '默认全选待纳入单据，可取消勾选后仅对选中单生成；生成后仍可在详情调整本次对账金额。',

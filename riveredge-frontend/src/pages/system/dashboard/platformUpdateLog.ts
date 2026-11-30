@@ -52,6 +52,15 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.role-matrix-data-field-policy-gate-r01.description',
   },
   {
+    id: 'partner-statement-create-excluded-doc-rows-r01',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-create-excluded-doc-rows-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-create-excluded-doc-rows-r01.description',
+  },
+  {
     id: 'purchase-order-list-total-quantity-r02',
     date: '2026-11-30',
     type: 'fix',

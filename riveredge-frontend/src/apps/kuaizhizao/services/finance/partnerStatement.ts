@@ -38,6 +38,8 @@ export interface PartnerStatementLine {
   amount_including_tax?: number | null;
   /** 结束本行对账：未结清部分不再纳入后续对账 */
   reconciliation_complete?: boolean;
+  /** 已对清单据，新建预览仅展示、不可勾选 */
+  selection_excluded?: boolean;
 }
 
 export type PartnerStatementAmountBasis = 'tax_inclusive' | 'tax_exclusive';
@@ -61,6 +63,8 @@ export interface PartnerStatementPreview {
   lines: PartnerStatementLine[];
   /** 单据头粒度；列表展示与勾选须用本字段 */
   document_lines?: PartnerStatementLine[];
+  /** 已对清、不可再纳入的单据（与上方已对账金额中整单部分同源） */
+  excluded_document_lines?: PartnerStatementLine[];
   partner_snapshot?: Record<string, unknown>;
   /** 本期因已纳入其它对账单而排除的行数 */
   excluded_from_period?: number;
@@ -183,6 +187,7 @@ export const partnerStatementService = {
         reconciled_line_count?: number;
         pending_statement_amount?: number;
         reconciled_statement_amount?: number;
+        period_statement_count?: number;
         existing_period_statement_code?: string | null;
       }>;
     }>(

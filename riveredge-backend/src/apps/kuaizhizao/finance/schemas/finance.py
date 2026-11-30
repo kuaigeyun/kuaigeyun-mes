@@ -947,6 +947,10 @@ class PartnerStatementLineResponse(BaseSchema):
         False,
         description="是否结束本行对账（未结清部分不再纳入后续对账）",
     )
+    selection_excluded: bool = Field(
+        False,
+        description="已对清单据，仅预览展示不可勾选",
+    )
 
 
 class PartnerStatementLineAmountInput(BaseSchema):
@@ -1030,6 +1034,9 @@ class PartnerStatementEligiblePartnerItem(BaseSchema):
         0, description="待对账金额合计（未对余额默认拟全额纳入）"
     )
     reconciled_statement_amount: float = Field(0, description="已对账金额合计（含分批已对）")
+    period_statement_count: int = Field(
+        0, description="同月已有往来对账单张数（业务单据笔数另计）"
+    )
     opening_balance: float = Field(0, description="期初余额（遗留字段，列表不再展示）")
     debit_total: float = Field(0, description="本期借方合计（遗留字段，列表不再展示）")
     credit_total: float = Field(0, description="本期贷方合计（遗留字段，列表不再展示）")
@@ -1055,6 +1062,10 @@ class PartnerStatementPreviewResponse(BaseSchema):
     lines: List[PartnerStatementLineResponse]
     document_lines: Optional[List[PartnerStatementLineResponse]] = Field(
         None, description="单据头粒度明细，列表展示与勾选应使用本字段"
+    )
+    excluded_document_lines: Optional[List[PartnerStatementLineResponse]] = Field(
+        None,
+        description="已对清、不可再纳入的单据头行（与待选已对账金额中整单部分同源）",
     )
     partner_snapshot: dict = Field(default_factory=dict)
     excluded_from_period: int = Field(

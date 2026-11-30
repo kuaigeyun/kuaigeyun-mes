@@ -150,6 +150,7 @@ const PartnerStatementsPage: React.FC = () => {
       reconciled_line_count: number;
       pending_statement_amount: number;
       reconciled_statement_amount: number;
+      period_statement_count?: number;
       existing_period_statement_code?: string | null;
     }>
   >([]);
@@ -507,6 +508,7 @@ const PartnerStatementsPage: React.FC = () => {
           reconciled_line_count: Number(row.reconciled_line_count) || 0,
           pending_statement_amount: Number(row.pending_statement_amount) || 0,
           reconciled_statement_amount: Number(row.reconciled_statement_amount) || 0,
+          period_statement_count: Number(row.period_statement_count) || 0,
           existing_period_statement_code: row.existing_period_statement_code ?? null,
         }));
         if (cancelled) return;
@@ -556,9 +558,11 @@ const PartnerStatementsPage: React.FC = () => {
   }, [eligiblePartnerRows, eligiblePartnerKeyword]);
 
   const createPendingDocumentRows = useMemo(() => {
-    const docs = createPartnerContext?.document_lines;
-    if (!docs?.length) return [];
-    return docs.map((ln) => ({
+    const docs = createPartnerContext?.document_lines ?? [];
+    const excluded = createPartnerContext?.excluded_document_lines ?? [];
+    const merged = [...docs, ...excluded];
+    if (!merged.length) return [];
+    return merged.map((ln) => ({
       ...ln,
       rowKey: partnerStatementDocumentRowKey(ln),
     }));
@@ -569,7 +573,11 @@ const PartnerStatementsPage: React.FC = () => {
       setCreatePendingDocRowKeys([]);
       return;
     }
-    setCreatePendingDocRowKeys(createPendingDocumentRows.map((row) => row.rowKey));
+    setCreatePendingDocRowKeys(
+      createPendingDocumentRows
+        .filter((row) => !row.selection_excluded)
+        .map((row) => row.rowKey),
+    );
   }, [createPartnerContext, createPendingDocumentRows]);
 
   const createPendingDocRowSelection = useMemo(
@@ -577,6 +585,9 @@ const PartnerStatementsPage: React.FC = () => {
       type: 'checkbox' as const,
       selectedRowKeys: createPendingDocRowKeys,
       onChange: (keys: React.Key[]) => setCreatePendingDocRowKeys(keys),
+      getCheckboxProps: (record: PartnerStatementLine & { rowKey: string }) => ({
+        disabled: Boolean(record.selection_excluded),
+      }),
     }),
     [createPendingDocRowKeys],
   );
@@ -597,8 +608,17 @@ const PartnerStatementsPage: React.FC = () => {
         key: 'doc_code',
         width: 160,
         ellipsis: true,
-        render: (v: string, record: PartnerStatementLine) =>
-          String(v || record.doc_id || '—').trim() || '—',
+        render: (v: string, record: PartnerStatementLine) => {
+          const code = String(v || record.doc_id || '—').trim() || '—';
+          if (record.selection_excluded) {
+            return (
+              <Typography.Text type="secondary">
+                {code}（{t(`${PS}.createPendingDocFullyReconciledTag`)}）
+              </Typography.Text>
+            );
+          }
+          return code;
+        },
       },
       {
         title: t(`${PS}.createPendingDocDate`),
@@ -919,6 +939,14 @@ const PartnerStatementsPage: React.FC = () => {
         width: 112,
         align: 'right' as const,
         render: (v: number) => formatCurrencyAmount(v ?? 0),
+      },
+      {
+        title: t(`${PS}.createEligiblePeriodStatementCount`),
+        dataIndex: 'period_statement_count',
+        key: 'period_statement_count',
+        width: 96,
+        align: 'right' as const,
+        render: (n: number) => (Number(n) > 0 ? String(n) : '—'),
       },
       {
         title: t(`${PS}.createEligibleExistingStatement`),
