@@ -71,7 +71,7 @@ class PartnerStatement(BaseModel):
         description="对账明细粒度 material_line",
     )
     ledger_posting_mode = fields.CharField(
-        max_length=20, default="immediate", description="立账方式 immediate/by_invoice"
+        max_length=20, default="by_invoice", description="立账方式 by_invoice/immediate"
     )
     ledger_posted_at = fields.DatetimeField(null=True, description="审核立账时间")
     ledger_posted_by = fields.IntField(null=True, description="审核立账操作人")

@@ -47,10 +47,11 @@ import {
 import { buildPartnerStatementStatusEnum } from '../../../utils/financeSharedOptions';
 import {
   buildLineAmountPayload,
-  filterMaterialLinesByDocumentRowKeys,
+  filterLinesBySelectedKeys,
+  isPartnerStatementMaterialTableLine,
   partnerStatementDocumentRowKey,
+  previewLineKey,
   recalcPartnerStatementLines,
-  resolvePartnerStatementTableLines,
 } from '../../../utils/partnerStatementAmountUtils';
 import {
   makeFinanceCustomerSelectRequest,
@@ -140,7 +141,7 @@ const PartnerStatementsPage: React.FC = () => {
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs]>(() => defaultPartnerStatementPeriodRange());
   /** 新建时固定默认；立账方式与金额口径在详情中单据内调整 */
   const createAmountBasis: PartnerStatementAmountBasis = 'tax_inclusive';
-  const createLedgerMode = 'immediate' as const;
+  const createLedgerMode = 'by_invoice' as const;
   const [eligiblePartnerRows, setEligiblePartnerRows] = useState<
     Array<{
       partner_id: number;
@@ -558,14 +559,18 @@ const PartnerStatementsPage: React.FC = () => {
   }, [eligiblePartnerRows, eligiblePartnerKeyword]);
 
   const createPendingDocumentRows = useMemo(() => {
-    const docs = createPartnerContext?.document_lines ?? [];
-    const excluded = createPartnerContext?.excluded_document_lines ?? [];
-    const merged = [...docs, ...excluded];
-    if (!merged.length) return [];
-    return merged.map((ln) => ({
+    const openLines = (createPartnerContext?.lines ?? []).map((ln) => ({
+      ...ln,
+      rowKey: previewLineKey(ln),
+    }));
+    const excluded = (createPartnerContext?.excluded_document_lines ?? []).map((ln) => ({
       ...ln,
       rowKey: partnerStatementDocumentRowKey(ln),
+      selection_excluded: true,
     }));
+    const merged = [...openLines, ...excluded];
+    if (!merged.length) return [];
+    return merged;
   }, [createPartnerContext]);
 
   useEffect(() => {
@@ -629,6 +634,24 @@ const PartnerStatementsPage: React.FC = () => {
           formatBusinessDateOnly(record.date) || '—',
       },
       {
+        title: t(`${PS}.lineDetail.materialCode`),
+        dataIndex: 'material_code',
+        key: 'material_code',
+        width: 120,
+        ellipsis: true,
+        render: (v: string, record: PartnerStatementLine) =>
+          isPartnerStatementMaterialTableLine(record) ? v || '—' : '—',
+      },
+      {
+        title: t(`${PS}.lineDetail.materialName`),
+        dataIndex: 'material_name',
+        key: 'material_name',
+        width: 140,
+        ellipsis: true,
+        render: (v: string, record: PartnerStatementLine) =>
+          isPartnerStatementMaterialTableLine(record) ? v || '—' : '—',
+      },
+      {
         title: t(`${PS}.createPendingPriorStated`),
         key: 'prior_stated_amount',
         width: 112,
@@ -677,15 +700,15 @@ const PartnerStatementsPage: React.FC = () => {
         end_date: periodRange.end.format('YYYY-MM-DD'),
         amount_basis: createAmountBasis,
       });
-      const materialFiltered = filterMaterialLinesByDocumentRowKeys(
-        previewData.lines || [],
-        createPendingDocRowKeys,
+      const previewLines =
+        previewData.lines && previewData.lines.length
+          ? previewData.lines
+          : previewData.document_lines || [];
+      const selectedLines = filterLinesBySelectedKeys(previewLines, createPendingDocRowKeys);
+      const recalc = recalcPartnerStatementLines(
+        previewData.summary.opening_balance,
+        selectedLines,
       );
-      const tableSource = resolvePartnerStatementTableLines(
-        { lines: materialFiltered, document_lines: previewData.document_lines },
-        materialFiltered,
-      );
-      const recalc = recalcPartnerStatementLines(previewData.summary.opening_balance, tableSource);
       if (!recalc.lines.length) {
         messageApi.warning(t(`${PS}.selectLinesRequired`));
         return;
@@ -1273,7 +1296,7 @@ const PartnerStatementsPage: React.FC = () => {
                 size="small"
                 rowKey="rowKey"
                 pagination={false}
-                scroll={{ x: 640 }}
+                scroll={{ x: 920 }}
                 dataSource={createPendingDocumentRows}
                 rowSelection={createPendingDocRowSelection}
                 columns={createPendingDocumentColumns}

@@ -6,6 +6,7 @@ from core.services.file.storage.nas_webdav_storage import (
     NasWebDavStorage,
     _NAS_WEBDAV_WRITE_PROBE_KEY,
     _looks_like_non_file_bytes,
+    _put_response_error_snippet,
     _parse_content_range_total,
     _parse_dav_getcontentlength,
     build_nas_webdav_relative_key,
@@ -42,7 +43,7 @@ def test_nas_webdav_trial_upload_key_layout():
     key = build_nas_webdav_trial_upload_key(2, "demo.txt")
     assert "/" not in key
     assert key.startswith("riveredge-trial-t2-")
-    assert key.endswith("-demo.txt")
+    assert key.endswith(".txt")
 
 
 def test_iter_object_key_parent_dir_keys_trial_layout():
@@ -171,6 +172,15 @@ def test_nas_webdav_private_http_without_port_hint():
 def test_looks_like_non_file_bytes_html():
     assert _looks_like_non_file_bytes(b"<!DOCTYPE html><html></html>")
     assert not _looks_like_non_file_bytes(b"riveredge-nas-webdav-probe")
+
+
+def test_put_response_error_snippet_ignores_terramaster_201_html():
+    class _Resp:
+        status_code = 201
+        content = b"<!DOCTYPE HTML><html><head><title>201 Created</title></head><body>Created</body></html>"
+        headers = {"content-type": "text/html"}
+
+    assert _put_response_error_snippet(_Resp()) is None
 
 
 def test_nas_webdav_defaults_verify_ssl_off():

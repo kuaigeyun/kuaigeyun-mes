@@ -1,10 +1,12 @@
 from datetime import date
 from decimal import Decimal
 
+from apps.kuaizhizao.finance.schemas.finance import PartnerStatementLineResponse
 from apps.kuaizhizao.finance.services.partner_statement_service import (
     PartnerStatementService,
     _document_level_override_map,
     _line_doc_key,
+    _overrides_use_material_granularity,
     _statement_line_sort_key,
 )
 
@@ -63,3 +65,65 @@ def test_apply_doc_overrides_accepts_doc_type_label():
     )
     assert len(rebuilt) == 1
     assert float(rebuilt[0]["statement_amount"]) == 55.0
+
+
+def test_apply_material_overrides_keeps_only_selected_source_line():
+    svc = PartnerStatementService()
+    lines = [
+        {
+            "doc_type": "采购入库",
+            "doc_id": 100,
+            "source_line_id": 1,
+            "doc_amount": 330,
+            "remaining_amount": 330,
+            "debit": 330,
+            "credit": 0,
+            "material_code": "A",
+        },
+        {
+            "doc_type": "采购入库",
+            "doc_id": 100,
+            "source_line_id": 2,
+            "doc_amount": 480,
+            "remaining_amount": 480,
+            "debit": 480,
+            "credit": 0,
+            "material_code": "B",
+        },
+    ]
+    overrides = svc._build_line_amount_override_map(
+        [
+            {
+                "doc_type": "采购入库",
+                "doc_id": 100,
+                "source_line_id": 2,
+                "statement_amount": 480,
+            }
+        ]
+    )
+    assert _overrides_use_material_granularity(overrides)
+    rebuilt = svc._apply_statement_line_overrides_to_lines(lines, overrides)
+    assert len(rebuilt) == 1
+    assert rebuilt[0]["source_line_id"] == 2
+    assert float(rebuilt[0]["statement_amount"]) == 480.0
+
+
+def test_preview_line_response_keeps_source_line_and_material():
+    row = PartnerStatementLineResponse.model_validate(
+        {
+            "date": "2026-11-30",
+            "doc_type": "采购入库",
+            "doc_code": "CGSD202611300002",
+            "doc_id": 100,
+            "line_kind": "material",
+            "source_line_id": 22,
+            "material_code": "BCP10002",
+            "material_name": "线束半成品",
+            "statement_amount": 480,
+            "remaining_amount": 480,
+        }
+    )
+    dumped = row.model_dump()
+    assert dumped["source_line_id"] == 22
+    assert dumped["material_code"] == "BCP10002"
+    assert dumped["material_name"] == "线束半成品"
