@@ -3358,6 +3358,10 @@ export default {
     'NAS WebDAV 上传前在 Root Path 内逐级建目录',
   'pages.dashboard.updateLog.entries.nas-webdav-mkcol-under-root-r03.description':
     '上传前对业务 key 父目录逐级 WebDAV MKCOL（不对共享根误建）；MKCOL 失败即明确报错而非静默跳过，创建后用 PROPFIND 校验，年月子目录由系统自动创建。',
+  'pages.dashboard.updateLog.entries.nas-webdav-flat-object-key-r04.title':
+    '铁威马 NAS WebDAV 改用扁平对象名直写',
+  'pages.dashboard.updateLog.entries.nas-webdav-flat-object-key-r04.description':
+    '共享内 WebDAV MKCOL 常 403 时，试传、附件与图片档位改为租户日期编入文件名、直接 PUT 进 Root Path，不再建年月子目录；迁移本地路径以连字符扁平化。',
   'pages.dashboard.updateLog.entries.nas-webdav-root-list-first-r02.title':
     '修复铁威马 NAS 试传误报无法访问 Root Path',
   'pages.dashboard.updateLog.entries.nas-webdav-root-list-first-r02.description':
@@ -38742,7 +38746,7 @@ export default {
     '与 NAS 文件管理里文件夹名完全一致（大小写敏感，您侧为 /OAfiles 即按此填写）。WebDAV URL 已含该目录时填 /。',
   'pages.system.applicationConnections.nasVerifySsl': '校验证书（自签证书请关闭）',
   'pages.system.applicationConnections.nasTrialUploadHint':
-    '一键试传由服务端自动生成带租户与时间戳的测试文本，按当前表单 WebDAV 配置（可不保存）写入 Root Path 下 _riveredge_trial 多级目录；文件保留在 NAS 供核对，不写入业务文件库。',
+    '一键试传由服务端自动生成带租户与时间戳的测试文本，按当前 WebDAV 配置（可不保存）以扁平文件名直接写入 Root Path（铁威马等禁 WebDAV 建目录时不建子文件夹）；文件保留在 NAS 供核对，不写入业务文件库。',
   'pages.system.applicationConnections.nasTrialUploadAutoButton': '一键试传',
   'pages.system.applicationConnections.nasTrialUploadSelect': '选择试传文件',
   'pages.system.applicationConnections.nasTrialUploadButton': '上传试传',

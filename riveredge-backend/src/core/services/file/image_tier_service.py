@@ -42,8 +42,18 @@ class ImageTierService:
         return f"{TIER_KEY_PREFIX}/{file_uuid}_{size}.bin"
 
     @staticmethod
-    def tier_object_key(file_uuid: str, size: int, key_prefix: str = "") -> str:
-        return apply_key_prefix(key_prefix, ImageTierService.tier_relative_key(file_uuid, size))
+    def tier_object_key(
+        file_uuid: str,
+        size: int,
+        key_prefix: str = "",
+        *,
+        storage_backend: Optional[str] = None,
+    ) -> str:
+        return apply_key_prefix(
+            key_prefix,
+            ImageTierService.tier_relative_key(file_uuid, size),
+            storage_backend=storage_backend,
+        )
 
     @staticmethod
     def parse_local_tier_filename(name: str) -> Optional[Tuple[str, int]]:
@@ -109,7 +119,10 @@ class ImageTierService:
         size: int,
         key_prefix: str = "",
     ) -> Optional[bytes]:
-        key = ImageTierService.tier_object_key(file_uuid, size, key_prefix)
+        backend = getattr(storage, "backend_name", None)
+        key = ImageTierService.tier_object_key(
+            file_uuid, size, key_prefix, storage_backend=backend,
+        )
         if not await storage.exists(key):
             return None
         return await storage.get(key)
@@ -123,7 +136,10 @@ class ImageTierService:
         key_prefix: str = "",
         content_type: Optional[str] = None,
     ) -> None:
-        key = ImageTierService.tier_object_key(file_uuid, size, key_prefix)
+        backend = getattr(storage, "backend_name", None)
+        key = ImageTierService.tier_object_key(
+            file_uuid, size, key_prefix, storage_backend=backend,
+        )
         media = content_type or ImageTierService.tier_content_type(data)
         await storage.put(key, data, content_type=media)
 
@@ -133,8 +149,13 @@ class ImageTierService:
         file_uuid: str,
         key_prefix: str = "",
     ) -> None:
+        backend = getattr(storage, "backend_name", None)
         for size in IMAGE_TIER_SIZES:
-            await storage.delete(ImageTierService.tier_object_key(file_uuid, size, key_prefix))
+            await storage.delete(
+                ImageTierService.tier_object_key(
+                    file_uuid, size, key_prefix, storage_backend=backend,
+                )
+            )
 
     @staticmethod
     async def delete_tiers_for_file(tenant_id: int, file_row: Any) -> None:
@@ -198,9 +219,12 @@ class ImageTierService:
             return {}
 
         target_sizes = sizes or IMAGE_TIER_SIZES
+        backend = getattr(storage, "backend_name", None)
         result: Dict[int, bool] = {}
         for size in target_sizes:
-            key = ImageTierService.tier_object_key(file_uuid, size, key_prefix)
+            key = ImageTierService.tier_object_key(
+                file_uuid, size, key_prefix, storage_backend=backend,
+            )
             if not force and await storage.exists(key):
                 result[size] = False
                 continue

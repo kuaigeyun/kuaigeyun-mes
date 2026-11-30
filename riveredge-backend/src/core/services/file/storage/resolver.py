@@ -31,9 +31,28 @@ DEFAULT_FILE_STORAGE: Dict[str, Any] = {
 }
 
 
-def apply_key_prefix(key_prefix: str, storage_path: str) -> str:
+def apply_key_prefix(
+    key_prefix: str,
+    storage_path: str,
+    *,
+    storage_backend: Optional[str] = None,
+) -> str:
+    """
+    对象 key 前缀拼接。
+
+    NAS WebDAV（铁威马等常禁 MKCOL）：不写子目录，用「-」拼接前缀与路径，并将路径内 / 改为 -。
+    """
     prefix = str(key_prefix or "").strip().strip("/")
     path = str(storage_path or "").lstrip("/")
+    backend = str(storage_backend or "").strip().lower()
+    if backend == "nas_webdav":
+        if prefix and path:
+            combined = f"{prefix}-{path}"
+        elif prefix:
+            combined = prefix
+        else:
+            combined = path
+        return combined.replace("/", "-")
     if not prefix:
         return path
     if path.startswith(f"{prefix}/"):

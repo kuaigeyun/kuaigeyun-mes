@@ -84,23 +84,28 @@ class FileService:
     }
     
     @staticmethod
-    def _get_file_storage_path(tenant_id: int, filename: str) -> str:
+    def _get_file_storage_path(
+        tenant_id: int,
+        filename: str,
+        *,
+        storage_backend: Optional[str] = None,
+    ) -> str:
         """
-        生成文件存储路径
-        
-        路径格式：/uploads/{tenant_id}/{year}/{month}/{filename}
-        
-        Args:
-            tenant_id: 组织ID
-            filename: 文件名（通常是UUID）
-            
-        Returns:
-            str: 文件存储路径（相对路径）
+        生成文件存储路径（相对 object key，不含 uploads 根）。
+
+        本地/COS 等：{tenant_id}/{year}/{month}/{filename}
+        NAS WebDAV：扁平 key（见 build_nas_webdav_upload_object_key）
         """
+        backend = str(storage_backend or "local").strip().lower()
+        if backend == "nas_webdav":
+            from core.services.file.storage.nas_webdav_storage import (
+                build_nas_webdav_upload_object_key,
+            )
+
+            return build_nas_webdav_upload_object_key(tenant_id, filename)
         now = resolve_business_datetime()
         year = now.strftime("%Y")
         month = now.strftime("%m")
-        
         return f"{tenant_id}/{year}/{month}/{filename}"
     
     @staticmethod
@@ -655,9 +660,18 @@ class FileService:
         # 生成存储路径（相对 key）；按租户存储设置写入本地或 COS
         from core.services.file.storage import apply_key_prefix, resolve_storage_for_upload
 
-        storage_path = FileService._get_file_storage_path(tenant_id, storage_filename)
         storage, meta = await resolve_storage_for_upload(tenant_id)
-        object_key = apply_key_prefix(meta.get("key_prefix") or "", storage_path)
+        storage_backend_name = str(meta.get("storage_backend") or "local")
+        storage_path = FileService._get_file_storage_path(
+            tenant_id,
+            storage_filename,
+            storage_backend=storage_backend_name,
+        )
+        object_key = apply_key_prefix(
+            meta.get("key_prefix") or "",
+            storage_path,
+            storage_backend=storage_backend_name,
+        )
         file_type = FileService._get_mime_type(file_extension)
         await storage.put(object_key, file_content, content_type=file_type)
         
@@ -863,12 +877,13 @@ class FileService:
         from core.services.file.storage import apply_key_prefix
 
         storage = remote if remote is not None else cos
+        backend = getattr(storage, "backend_name", None) if storage is not None else None
         moved = 0
         for size in IMAGE_TIER_SIZES:
             rel = ImageTierService.tier_relative_key(file_uuid, size)
             if not await local.exists(rel):
                 continue
-            dest_key = apply_key_prefix(key_prefix, rel)
+            dest_key = apply_key_prefix(key_prefix, rel, storage_backend=backend)
             abs_path = os.path.join(local.upload_dir, rel)
             if dry_run:
                 moved += 1
@@ -1084,6 +1099,7 @@ class FileService:
                     probe_key = apply_key_prefix(
                         key_prefix,
                         build_storage_migrate_preflight_key(tenant_id),
+                        storage_backend="nas_webdav",
                     )
                 else:
                     probe_key = apply_key_prefix(
@@ -1095,12 +1111,9 @@ class FileService:
                 if not await remote.exists(probe_key):
                     target_label = FileService._remote_storage_target_label(remote, target_bucket)
                     if storage_backend_name == "nas_webdav":
-                        hint = "请核对 WebDAV URL、Root Path 与账号写权限。"
+                        hint = "请核对 WebDAV URL、Root Path 与账号写权限（扁平对象名，直接 PUT）。"
                         if (key_prefix or "").strip():
-                            hint += (
-                                f" 文件存储 Key 前缀为「{key_prefix.strip()}」，"
-                                "请确认 NAS 上该前缀下可多级建目录并写入。"
-                            )
+                            hint += f" Key 前缀「{key_prefix.strip()}」会以连字符拼入文件名。"
                     else:
                         hint = "请核对 Endpoint、Bucket、密钥与写权限。"
                     raise ValidationError(
@@ -1130,7 +1143,18 @@ class FileService:
                     })
                     continue
 
-                dest_key = apply_key_prefix(key_prefix, source_key)
+                raw_dest = source_key
+                if storage_backend_name == "nas_webdav":
+                    from core.services.file.storage.nas_webdav_storage import (
+                        build_nas_webdav_migrate_dest_key,
+                    )
+
+                    raw_dest = build_nas_webdav_migrate_dest_key(source_key)
+                dest_key = apply_key_prefix(
+                    key_prefix,
+                    raw_dest,
+                    storage_backend=storage_backend_name,
+                )
                 if dry_run:
                     await FileService._migrate_local_tiers_for_uuid(
                         remote=remote,

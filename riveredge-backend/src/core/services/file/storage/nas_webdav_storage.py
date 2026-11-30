@@ -22,19 +22,33 @@ from infra.exceptions.exceptions import NotFoundError, ValidationError
 
 _NAS_WEBDAV_TRIAL_UPLOAD_MAX_BYTES = 20 * 1024 * 1024
 
-# 写探针路径与业务附件多级目录一致；不对 Root Path 共享名 MKCOL，仅对 key 下父目录 MKCOL
-_NAS_WEBDAV_WRITE_PROBE_KEY = "_riveredge_probe/1/2026/11/writable.txt"
+# 铁威马等 WebDAV 常禁止在共享内 MKCOL；对象 key 扁平化，日期编在文件名段，直接 PUT
+_NAS_WEBDAV_WRITE_PROBE_KEY = "riveredge-probe-writable.txt"
 _MKCOL_COLLECTION_OK = frozenset({201, 204, 405, 409, 207, 200})
 
 
 def build_storage_migrate_preflight_key(tenant_id: int) -> str:
-    """
-    历史文件迁移首批写探针相对 key（不含站点 key_prefix）。
-
-    目录深度与连接测试探针、业务附件路径（租户/年/月）对齐。
-    """
+    """历史文件迁移写探针（扁平 key，不含 key_prefix）。"""
     tid = int(tenant_id)
-    return f"_riveredge_migrate_probe/{tid}/2026/11/writable.txt"
+    return f"riveredge-migrate-probe-t{tid}.txt"
+
+
+def build_nas_webdav_upload_object_key(tenant_id: int, storage_filename: str) -> str:
+    """业务附件 NAS 对象 key：t{租户}-{YYYY}{MM}-{uuid.ext}，不建年月子目录。"""
+    now = resolve_business_datetime()
+    y, m = now.strftime("%Y"), now.strftime("%m")
+    name = Path(str(storage_filename or "").strip()).name
+    if not name or name in (".", ".."):
+        raise ValidationError("存储文件名无效")
+    return f"t{int(tenant_id)}-{y}{m}-{name}"
+
+
+def build_nas_webdav_migrate_dest_key(local_relative_key: str) -> str:
+    """本地相对路径迁 NAS：1/2026/11/uuid.jpg → 1-2026-11-uuid.jpg。"""
+    parts = [p for p in str(local_relative_key or "").replace("\\", "/").split("/") if p]
+    if not parts:
+        raise ValidationError("迁移源路径为空")
+    return "-".join(parts)
 
 
 def build_nas_webdav_auto_trial_payload(tenant_id: int) -> tuple[str, bytes]:
@@ -64,16 +78,14 @@ def iter_object_key_parent_dir_keys(object_key: str) -> List[str]:
 
 
 def build_nas_webdav_trial_upload_key(tenant_id: int, original_filename: str) -> str:
-    """应用连接器试传：与业务附件相同多级目录，写在 Root Path 下 _riveredge_trial 前缀。"""
+    """连接器试传：扁平文件名写在 Root Path 下，不依赖 MKCOL。"""
     safe_name = Path(str(original_filename or "").strip()).name
     if not safe_name or safe_name in (".", ".."):
         raise ValidationError("试传文件名无效")
     now = resolve_business_datetime()
     stamp = now.strftime("%Y%m%d%H%M%S")
-    year = now.strftime("%Y")
-    month = now.strftime("%m")
     tid = int(tenant_id)
-    return f"_riveredge_trial/{tid}/{year}/{month}/{stamp}_{safe_name}"
+    return f"riveredge-trial-t{tid}-{stamp}-{safe_name}"
 
 
 _DAV_INVISIBLE_CHARS = ("\ufeff", "\u200b", "\u200c", "\u200d", "\u2060", "\u00a0")
@@ -613,7 +625,9 @@ class NasWebDavStorage(FileStorageBackend):
             snippet = (resp.text or "")[:160]
             raise ValidationError(
                 f"WebDAV 创建目录失败 HTTP {resp.status_code}（{dir_url}）。"
-                "请确认账号对 Root Path 内子文件夹有读写权限（与文件管理里 OAfiles 读写一致）。"
+                "铁威马等 NAS 常禁止 WebDAV MKCOL（与文件管理 SMB 读写不是同一开关）。"
+                "当前版本对 NAS 附件使用扁平对象名、直接 PUT 进 Root Path，不应再 MKCOL；"
+                "若仍出现本提示请检查对象 key 是否仍含多级路径。"
                 f"{snippet}"
             )
 
