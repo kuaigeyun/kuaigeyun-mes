@@ -227,6 +227,9 @@ const FileStorageSettingsModal: React.FC<FileStorageSettingsModalProps> = ({
         if (!targetBucket && result.target_bucket) {
           targetBucket = result.target_bucket;
         }
+        if (!targetBucket && result.target_endpoint) {
+          targetBucket = result.target_endpoint;
+        }
         totalMigrated += result.migrated;
         totalFailed += result.failed;
         totalSkipped += result.skipped ?? 0;
@@ -266,14 +269,30 @@ const FileStorageSettingsModal: React.FC<FileStorageSettingsModalProps> = ({
             failed: totalFailed,
           }),
         );
+      } else if (totalMigrated === 0 && totalFailed === 0 && totalSkipped > 0) {
+        messageApi.warning(
+          isNasWebdav
+            ? t('pages.system.files.storageMigrateAllSkippedNas', {
+                skipped: totalSkipped,
+                target: targetBucket || '-',
+              })
+            : t('pages.system.files.storageMigrateAllSkipped', {
+                skipped: totalSkipped,
+              }),
+        );
       } else if (totalMigrated === 0 && totalFailed === 0) {
         messageApi.warning(t('pages.system.files.storageMigrateNothing'));
       } else if (totalMigrated === 0 && totalFailed > 0) {
         messageApi.error(
-          t('pages.system.files.storageMigrateAllFailed', {
-            failed: totalFailed,
-            bucket: targetBucket || '-',
-          }),
+          isNasWebdav
+            ? t('pages.system.files.storageMigrateAllFailedNas', {
+                failed: totalFailed,
+                target: targetBucket || '-',
+              })
+            : t('pages.system.files.storageMigrateAllFailed', {
+                failed: totalFailed,
+                bucket: targetBucket || '-',
+              }),
         );
       } else if (totalFailed > 0) {
         messageApi.warning(
@@ -438,9 +457,13 @@ const FileStorageSettingsModal: React.FC<FileStorageSettingsModalProps> = ({
             {migrateProgress.targetBucket ? (
               <div>
                 <Typography.Text type="secondary">
-                  {t('pages.system.files.storageMigrateTargetBucket', {
-                    bucket: migrateProgress.targetBucket,
-                  })}
+                  {connectionOptions.find((c) => c.value === storageLocation)?.type === 'nas_webdav'
+                    ? t('pages.system.files.storageMigrateTargetNas', {
+                        target: migrateProgress.targetBucket,
+                      })
+                    : t('pages.system.files.storageMigrateTargetBucket', {
+                        bucket: migrateProgress.targetBucket,
+                      })}
                 </Typography.Text>
               </div>
             ) : null}

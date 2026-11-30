@@ -26,6 +26,16 @@ _NAS_WEBDAV_TRIAL_UPLOAD_MAX_BYTES = 20 * 1024 * 1024
 _NAS_WEBDAV_WRITE_PROBE_KEY = "riveredge-probe-writable.txt"
 _MKCOL_COLLECTION_OK = frozenset({201, 204, 405, 409, 207, 200})
 
+_TERRAMASTER_WEBDAV_PUT_FORBIDDEN_HINT = (
+    "铁威马 WebDAV 定案：当前 URL 无写权限（与文件管理 SMB 读写不是同一开关）。"
+    "请在应用服务器用 oAmanager 各 PUT 一次，仅采纳 HTTP 201/204 的路径配置连接器："
+    "① /OAfiles/xxx → Root Path /OAfiles；"
+    "② /oAmanager/xxx → Root Path /oAmanager；"
+    "③ /oAmanager/OAfiles/xxx → Root Path /oAmanager/OAfiles。"
+    "三条及官方 WebDAV 端口（如 5005/5006）均 403 时，WebDAV 不可用作文件存储，请改本地盘或对象存储。"
+    "细则见仓库 .cursor/memory/features/terramaster-nas-webdav.md"
+)
+
 
 def build_storage_migrate_preflight_key(tenant_id: int) -> str:
     """历史文件迁移写探针（扁平 key，不含 key_prefix）。"""
@@ -79,13 +89,11 @@ def iter_object_key_parent_dir_keys(object_key: str) -> List[str]:
 
 def build_nas_webdav_trial_upload_key(tenant_id: int, original_filename: str) -> str:
     """连接器试传：扁平文件名写在 Root Path 下，不依赖 MKCOL。"""
-    safe_name = Path(str(original_filename or "").strip()).name
-    if not safe_name or safe_name in (".", ".."):
-        raise ValidationError("试传文件名无效")
+    _ = original_filename
     now = resolve_business_datetime()
     stamp = now.strftime("%Y%m%d%H%M%S")
     tid = int(tenant_id)
-    return f"riveredge-trial-t{tid}-{stamp}-{safe_name}"
+    return f"riveredge-trial-t{tid}-{stamp}.txt"
 
 
 _DAV_INVISIBLE_CHARS = ("\ufeff", "\u200b", "\u200c", "\u200d", "\u2060", "\u00a0")
@@ -356,6 +364,9 @@ def _looks_like_non_file_bytes(body: bytes) -> bool:
 
 
 def _put_response_error_snippet(resp: httpx.Response) -> Optional[str]:
+    # 铁威马等：PUT 成功仍返回 HTML「201 Created」说明页，不能当错误页
+    if resp.status_code in (200, 201, 204):
+        return None
     body = resp.content or b""
     if not body or len(body) > 8192:
         return None
@@ -594,13 +605,13 @@ class NasWebDavStorage(FileStorageBackend):
         raise ValidationError(msg)
 
     async def _format_put_failure(self, resp: httpx.Response, href: str) -> str:
-        snippet = (resp.text or "")[:200]
+        snippet = (resp.text or "")[:120]
         msg = f"WebDAV 上传失败 HTTP {resp.status_code}（{href}）{snippet}"
+        if resp.status_code == 403:
+            msg += f" {_TERRAMASTER_WEBDAV_PUT_FORBIDDEN_HINT}"
+        elif resp.status_code in (404, 409):
+            msg += " 请核对 Root Path 大小写与 WebDAV 端口。"
         if resp.status_code in (403, 404, 409):
-            msg += (
-                " 上传前应对父目录执行 WebDAV MKCOL；若未见「创建目录失败」提示，"
-                "多为 PUT 目标路径权限不足或父目录未创建成功。"
-            )
             msg += await self._root_path_hint_suffix()
         return msg
 

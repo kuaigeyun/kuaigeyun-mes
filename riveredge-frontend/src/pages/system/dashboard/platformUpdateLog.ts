@@ -44,12 +44,29 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'nas-storage-migrate-target-label-r01',
+    date: '2026-11-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.nas-storage-migrate-target-label-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nas-storage-migrate-target-label-r01.description',
+  },
+  {
     id: 'role-matrix-data-field-policy-gate-r01',
     date: '2026-11-30',
     type: 'fix',
     titleKey: 'pages.dashboard.updateLog.entries.role-matrix-data-field-policy-gate-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.role-matrix-data-field-policy-gate-r01.description',
+  },
+  {
+    id: 'partner-statement-create-partial-material-lines-r01',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.partner-statement-create-partial-material-lines-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-create-partial-material-lines-r01.description',
   },
   {
     id: 'partner-statement-create-excluded-doc-rows-r01',
@@ -309,6 +326,14 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-payment-mix-price-trend-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.purchase-receipt-payment-mix-price-trend-r01.description',
+  },
+  {
+    id: 'nas-webdav-put-201-html-r05',
+    date: '2026-11-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.nas-webdav-put-201-html-r05.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nas-webdav-put-201-html-r05.description',
   },
   {
     id: 'nas-webdav-flat-object-key-r04',
