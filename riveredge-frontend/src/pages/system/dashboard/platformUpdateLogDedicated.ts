@@ -9,6 +9,36 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-attendance-fill-effective-hours-col-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-attendance-fill-effective-hours-col-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-attendance-fill-effective-hours-col-r01.description',
+  },
+  {
+    id: 'haoligo-attendance-fill-day-input-width-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-attendance-fill-day-input-width-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-attendance-fill-day-input-width-r01.description',
+  },
+  {
+    id: 'haoligo-attendance-fill-hint-buttons-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-attendance-fill-hint-buttons-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-attendance-fill-hint-buttons-r01.description',
+  },
+  {
     id: 'haoligo-haier-upload-queue-tabs-r01',
     date: '2026-11-26',
     type: 'improvement',

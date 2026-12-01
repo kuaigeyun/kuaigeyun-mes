@@ -9833,8 +9833,21 @@ export default {
     '每个日期格左侧有标签：正班=当天出勤小时（默认已按标准日工时预填）；加班=额外加班（勿把缺勤写这里）；状态=正常/请假/休息。只上半天：改正班小时，或录请假自动扣正班。周末/法定日无正班，只填加班。请假、休息、夜班登记会自动回写；「刷新名单」再同步。已关联请假的正班不可手改。提交后锁定。',
   'app.kuaioa.attendance.fillLegend':
     '日格：正班 / 加班 / 状态 / 夜班(模板开启时) / 登记人。半天请假通过后日格显示「请假扣Nh」且正班变少；左侧「请假天」仅计整天请假。周末法定只填加班。多人维护时请看各格登记人，避免改错他人填的日格。',
+  'app.kuaioa.attendance.fillLegendBtn': '填写说明',
+  'app.kuaioa.attendance.hintBtnScrollLoad': '分批加载说明',
+  'app.kuaioa.attendance.hintBtnFiltered': '已筛选（{{count}}人）',
+  'app.kuaioa.attendance.hintBtnNewHires': '本月新入职（{{count}}人）',
+  'app.kuaioa.attendance.hintBtnLeftBlocked': '离职不可填（{{count}}人）',
+  'app.kuaioa.attendance.hintBtnLeaveOtherMonth': '跨月请假（{{count}}条）',
+  'app.kuaioa.attendance.hintBtnRosterEmpty': '名单为空',
+  'app.kuaioa.attendance.hintBtnNightTemplate': '夜班未开模板（{{count}}条）',
+  'app.kuaioa.attendance.hintLeftBlockedIntro': '已离职员工离职次日起不可填，名单如下。',
+  'app.kuaioa.attendance.hintLeaveOtherMonthIntro':
+    '本考勤单是 {{month}}。下列已通过请假不在本月，不会出现在这张表。请打开对应年月的考勤单。',
   'app.kuaioa.attendance.registrar': '登记人',
   'app.kuaioa.attendance.registrarUnknown': '未记录',
+  'app.kuaioa.attendance.effectiveHoursTotal': '有效时长',
+  'app.kuaioa.attendance.effectiveHoursDetailTitle': '有效时长组成',
   'app.kuaioa.attendance.regularTotal': '正班合计',
   'app.kuaioa.attendance.leaveDaysTotal': '请假天',
   'app.kuaioa.attendance.restDaysTotal': '休息天',
@@ -46349,6 +46362,18 @@ export default {
     '卧式注塑机产出单列表可打开',
   'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-audit-cols-r01.description':
     '补齐卧式注塑机产出单表审计列，修复列表报错 column updated_by_name does not exist。',
+  'pages.dashboard.updateLog.entries.haoligo-attendance-fill-effective-hours-col-r01.title':
+    '月度考勤填报合并有效时长列',
+  'pages.dashboard.updateLog.entries.haoligo-attendance-fill-effective-hours-col-r01.description':
+    '左侧正班与各加班合计等列收成一列有效时长，点击弹出组成明细含请假休息与夜班次数，横向空间让给日期格。',
+  'pages.dashboard.updateLog.entries.haoligo-attendance-fill-day-input-width-r01.title':
+    '月度考勤日格加班框对齐列宽',
+  'pages.dashboard.updateLog.entries.haoligo-attendance-fill-day-input-width-r01.description':
+    '填报表正班与加班数字框与状态下拉同宽，收起步进钮并不再撑出日格列边界。',
+  'pages.dashboard.updateLog.entries.haoligo-attendance-fill-hint-buttons-r01.title':
+    '月度考勤填报提示改为按钮查看',
+  'pages.dashboard.updateLog.entries.haoligo-attendance-fill-hint-buttons-r01.description':
+    '填报页顶部说明、分批加载、筛选、离职不可填、跨月请假等不再整段占位，改为小按钮点开弹窗查看明细，表体区域更高。',
   'pages.dashboard.updateLog.entries.haoligo-attendance-line-roster-r01.title':
     '分产线月度考勤名单匹配',
   'pages.dashboard.updateLog.entries.haoligo-attendance-line-roster-r01.description':
