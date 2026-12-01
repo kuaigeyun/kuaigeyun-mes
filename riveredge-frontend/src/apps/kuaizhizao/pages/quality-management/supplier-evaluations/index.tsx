@@ -258,6 +258,27 @@ const SupplierEvaluationsPage: React.FC = () => {
 
   const { message: messageApi } = App.useApp();
 
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [urlSearchParams] = useSearchParams();
+  const { isFormPage, formKind, isCreatePage, isEditPage, editRouteId } = useMemo(
+    () => parseSupplierEvalFormRoute(location.pathname),
+    [location.pathname],
+  );
+  const leaveSupplierEvalFormPage = useCallback(
+    (kind: SupplierEvalFormKind) => {
+      navigateClosingTab(
+        navigate,
+        supplierEvalListPathWithTab(kind),
+        uniTabKey(location.pathname, location.search),
+      );
+    },
+    [navigate, location.pathname, location.search],
+  );
+  const formPageInitRef = useRef<string | null>(null);
+  const [formPageLoading, setFormPageLoading] = useState(false);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+
   const perms = useResourcePermissions(RESOURCE);
 
   type SupplierAuditPlanGuide = {

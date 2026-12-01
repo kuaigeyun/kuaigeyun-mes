@@ -411,6 +411,18 @@ export default {
   'ui.placeholder.loading': '加载中...',
   'ui.placeholder.searchMenu': '搜索菜单、功能...',
   'ui.search.menuPinyinLoading': '正在匹配菜单，请稍候',
+  'pages.dashboard.updateLog.entries.kuaizhizao-doc-list-detail-table-view-off-r01.title':
+    '销采 11 类单据列表关闭明细表格视图',
+  'pages.dashboard.updateLog.entries.kuaizhizao-doc-list-detail-table-view-off-r01.description':
+    '报价单、合同、订单、预测、发货与退货，以及采购申请、询价、订单、收货通知与退货等列表分段仅保留单据视图与使用说明；批量勾选与工具栏恢复为单据维度操作。刷新 Web 后生效。',
+  'pages.dashboard.updateLog.entries.unitable-column-resize-stable-layout-v2-r01.title':
+    '修复 UniTable 拖宽后列宽多次跳变',
+  'pages.dashboard.updateLog.entries.unitable-column-resize-stable-layout-v2-r01.description':
+    '布局预算同帧读滚动口；绘表列宽以布局引擎为准、拖宽库只注入表头；余量列变宽不再触发库内整表重置。刷新 Web 后生效。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-supplier-eval-form-route-r01.title':
+    '修复快制造供应商评价页无法打开',
+  'pages.dashboard.updateLog.entries.kuaizhizao-supplier-eval-form-route-r01.description':
+    '补全独立表单页路由解析与离开列表逻辑，列表与新建编辑页可正常进入。刷新 Web 后生效。',
   'pages.dashboard.updateLog.entries.kuaiai-settings-agent-switch-inline-r01.title':
     'KU-AI 模型设置智能体开关改横向排列',
   'pages.dashboard.updateLog.entries.kuaiai-settings-agent-switch-inline-r01.description':

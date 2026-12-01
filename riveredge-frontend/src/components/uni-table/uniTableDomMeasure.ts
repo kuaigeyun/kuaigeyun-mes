@@ -86,6 +86,25 @@ export function readStableTableBudgetWidth(root: HTMLElement): number {
   return Math.round(scrollHost.clientWidth)
 }
 
+/** 布局引擎用滚动口预算：state 未就绪时同帧读 DOM 回退，少一帧 0 宽分配 */
+export function resolveUniTableLayoutBudgetWidth(
+  stateWidth: number,
+  root: HTMLElement | null | undefined,
+): number {
+  if (stateWidth > 0) return stateWidth
+  if (!root) return 0
+  let width = readStableTableBudgetWidth(root)
+  if (width <= 0) {
+    const altScroll = root.querySelector('.uni-table-alt-view-scroll') as HTMLElement | null
+    const altBody = root.querySelector(
+      '.uni-table-alt-view-shell > .ant-pro-card > .ant-pro-card-body',
+    ) as HTMLElement | null
+    const fallback = altScroll?.clientWidth ?? altBody?.clientWidth ?? root.clientWidth
+    if (fallback > 0) width = Math.round(fallback)
+  }
+  return width > 0 ? width : 0
+}
+
 /**
  * 测量元素「内容实际占用」宽度。
  * ProTable 工具栏 left/right 常带 flex:1，直接读 scrollWidth 会被撑满，导致永远判定为仅图标。

@@ -119,7 +119,7 @@ import {
   salesForecastComputationPushPercent,
 } from '../shared/pushProgress'
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns'
-import { flattenDocumentDetailRows, resolveDetailTableViewMode } from '../../shared/detailTableFlatRows';
+import { flattenDocumentDetailRows } from '../../shared/detailTableFlatRows';
 const LazyUniImport = lazy(() =>
   import('../../../../../components/uni-import').then((m) => ({ default: m.UniImport })),
 )
@@ -241,22 +241,16 @@ export default function SalesForecastsPage() {
   const forecastDetailDrawerZIndex = token.zIndexPopupBase
   const tableRowsRef = useRef<SalesForecast[]>([]);
 
-  // 与 UniTable viewTypes 同步：table=单据维度；detailTable=明细数据维度
-  const [viewTypeState, setViewTypeState] = useState<'table' | 'detailTable' | 'help'>(() =>
+  const [viewTypeState, setViewTypeState] = useState<'table' | 'help'>(() =>
     readPersistedUniTableViewType(SALES_FORECAST_LIST_PERSISTENCE_ID, 'table', [
       'table',
-      'detailTable',
       'help',
-    ]) as 'table' | 'detailTable' | 'help',
-  )
-  const dataViewMode = resolveDetailTableViewMode(viewTypeState);
-  const dataViewModeRef = useRef(dataViewMode);
-  useEffect(() => {
-    dataViewModeRef.current = dataViewMode;
-  }, [dataViewMode]);
+    ]) as 'table' | 'help',
+  );
+  const dataViewModeRef = useRef<'order' | 'detail'>('order');
 
   /**
-   * 将含有 items 的预测单据拍平为明细行，用于“明细视图”
+   * 将含有 items 的预测单据拍平为明细行（列表仅单据维度展示，保留供导出等路径复用）
    */
   const [currentForecast, setCurrentForecast] = useState<SalesForecast | null>(null)
   const [isEdit, setIsEdit] = useState(false)
@@ -1436,7 +1430,7 @@ export default function SalesForecastsPage() {
     },
   ];
 
-  const detailTableColumns: ProColumns<SalesForecastItemRow>[] = useMemo(
+  const _detailTableColumnsDisabled: ProColumns<SalesForecastItemRow>[] = useMemo(
     () =>
       alignProColumns<SalesForecastItemRow>(
         [
@@ -1782,13 +1776,12 @@ export default function SalesForecastsPage() {
   ]);
 
   const salesForecastToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
-    if (viewTypeState === 'detailTable') return [];
     return [
       ...salesForecastToolbarAuditMenus.submit,
       { key: 'sales-forecast-batch-div', label: '—', disabled: true, onClick: () => {} },
       ...salesForecastToolbarAuditMenus.audit,
     ];
-  }, [salesForecastToolbarAuditMenus.audit, salesForecastToolbarAuditMenus.submit, viewTypeState]);
+  }, [salesForecastToolbarAuditMenus.audit, salesForecastToolbarAuditMenus.submit]);
 
   async function handleCopySelectedSalesForecast() {
     const record = selectedForecastForToolbar;
@@ -2310,15 +2303,13 @@ export default function SalesForecastsPage() {
           columnPersistenceId={SALES_FORECAST_LIST_PERSISTENCE_ID}
           actionRef={actionRef}
           formRef={tableSearchFormRef}
-          rowKey={dataViewMode === 'detail' ? '_rowKey' : 'id'}
+          rowKey="id"
           columns={alignedColumns}
-          detailTableColumns={detailTableColumns}
-          viewTypes={['table', 'detailTable', 'help']}
+          viewTypes={['table', 'help']}
           defaultViewType={viewTypeState === 'help' ? 'table' : viewTypeState}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.salesForecast)}
           onViewTypeChange={(v) => {
-            dataViewModeRef.current = resolveDetailTableViewMode(v as 'table' | 'detailTable' | 'help');
-            setViewTypeState(v as 'table' | 'detailTable' | 'help');
+            setViewTypeState(v as 'table' | 'help');
             setSelectedRowKeys([]);
             setTimeout(() => actionRef.current?.reload(), 0);
           }}
@@ -2399,29 +2390,25 @@ export default function SalesForecastsPage() {
           }}
           showAdvancedSearch={true}
           skipFuzzyPinyinClientFilter
-          enableRowSelection={viewTypeState !== 'detailTable'}
+          enableRowSelection
           toolBarButtonSize="middle"
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={(keys) => setSelectedRowKeys(keys)}
           showCreateButton={false}
-          showDeleteButton={viewTypeState !== 'detailTable'}
+          showDeleteButton
           deleteButtonText={t('common.delete')}
           onDelete={executeDeleteByKeys}
           deleteConfirmTitle={(count) => t('common.confirmBatchDeleteContent', { count })}
           toolBarActionsAfterDelete={[]}
-          toolBarActionsAfterBatch={
-            viewTypeState !== 'detailTable'
-              ? [
-                  <UniBatchMenuButton
-                    key="sales-forecast-batch-actions"
-                    selectedRowKeys={selectedRowKeys}
-                    menuItems={salesForecastToolbarBatchMenuItems}
-                    buttonText={t('components.uniBatch.batchActions')}
-                    appendAuditDetail={false}
-                  />,
-                ]
-              : []
-          }
+          toolBarActionsAfterBatch={[
+            <UniBatchMenuButton
+              key="sales-forecast-batch-actions"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={salesForecastToolbarBatchMenuItems}
+              buttonText={t('components.uniBatch.batchActions')}
+              appendAuditDetail={false}
+            />,
+          ]}
           toolBarRender={() => [
             <UniPullCreateToolbar
               key="create-sales-forecast"
@@ -2440,43 +2427,41 @@ export default function SalesForecastsPage() {
                 },
               ]}
             />,
-            ...(viewTypeState === 'detailTable' ? [] : [
-              <UniPushToolbarButton
-                key={`sales-forecast-push-toolbar-${selectedRowKeys.join('-') || 'none'}`}
-                disabled={selectedRowKeys.length !== 1 || !selectedForecastForToolbar}
-                disabledReason={toolbarPushDisabledReason}
-                sourceDocument={
-                  selectedForecastForToolbar?.id
-                    ? { type: 'sales_forecast', id: Number(selectedForecastForToolbar.id) }
-                    : null
-                }
-                pushTargets={{ 'push-to-computation': 'demand_computation' }}
-                menuItems={buildUniPushMenuItems([
-                  {
-                    key: 'push-to-computation',
-                    label: pushToComputationAction.label,
-                    disabled: !!toolbarPushItemDisabledReason,
-                    title: toolbarPushItemDisabledReason,
-                    onClick: () => {
-                      if (!selectedForecastForToolbar?.id || toolbarPushItemDisabledReason) return;
-                      void handlePushToComputation(selectedForecastForToolbar.id);
-                    },
+            <UniPushToolbarButton
+              key={`sales-forecast-push-toolbar-${selectedRowKeys.join('-') || 'none'}`}
+              disabled={selectedRowKeys.length !== 1 || !selectedForecastForToolbar}
+              disabledReason={toolbarPushDisabledReason}
+              sourceDocument={
+                selectedForecastForToolbar?.id
+                  ? { type: 'sales_forecast', id: Number(selectedForecastForToolbar.id) }
+                  : null
+              }
+              pushTargets={{ 'push-to-computation': 'demand_computation' }}
+              menuItems={buildUniPushMenuItems([
+                {
+                  key: 'push-to-computation',
+                  label: pushToComputationAction.label,
+                  disabled: !!toolbarPushItemDisabledReason,
+                  title: toolbarPushItemDisabledReason,
+                  onClick: () => {
+                    if (!selectedForecastForToolbar?.id || toolbarPushItemDisabledReason) return;
+                    void handlePushToComputation(selectedForecastForToolbar.id);
                   },
-                ])}
-              />,
-              <UniBatchMenuButton
-                key="sales-forecast-submit"
-                selectedRowKeys={selectedRowKeys}
-                menuItems={salesForecastToolbarAuditMenus.submit}
-                buttonText={t('common.submit')}
-              />,
-              <UniBatchMenuButton
-                key="sales-forecast-audit"
-                selectedRowKeys={selectedRowKeys}
-                menuItems={salesForecastToolbarAuditMenus.audit}
-                buttonText={t('components.uniAction.audit')}
-              />,
-            ]),
+                },
+              ])}
+            />,
+            <UniBatchMenuButton
+              key="sales-forecast-submit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={salesForecastToolbarAuditMenus.submit}
+              buttonText={t('common.submit')}
+            />,
+            <UniBatchMenuButton
+              key="sales-forecast-audit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={salesForecastToolbarAuditMenus.audit}
+              buttonText={t('components.uniAction.audit')}
+            />,
           ]}
           rightToolBarActionsBeforeExport={[
             <UniCapabilityBatchButton

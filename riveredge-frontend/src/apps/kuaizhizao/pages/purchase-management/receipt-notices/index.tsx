@@ -148,7 +148,7 @@ import {
   receiptNoticeInboundPushPercent,
 } from '../../sales-management/shared/pushProgress';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
-import { flattenDocumentDetailRows, resolveDetailTableViewMode } from '../../shared/detailTableFlatRows';
+import { flattenDocumentDetailRows } from '../../shared/detailTableFlatRows';
 import {
   KUAIZHIZAO_DOC_HOST,
   loadSupplierFormReferenceList,
@@ -295,18 +295,13 @@ const ReceiptNoticesPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const highlightOpenedRef = useRef(false);
   const tableRowsRef = useRef<ReceiptNotice[]>([]);
-  const [viewTypeState, setViewTypeState] = useState<'table' | 'detailTable' | 'help'>(() =>
+  const [viewTypeState, setViewTypeState] = useState<'table' | 'help'>(() =>
     readPersistedUniTableViewType(RECEIPT_NOTICE_LIST_PERSISTENCE_ID, 'table', [
       'table',
-      'detailTable',
       'help',
-    ]) as 'table' | 'detailTable' | 'help',
+    ]) as 'table' | 'help',
   );
-  const dataViewMode = resolveDetailTableViewMode(viewTypeState);
-  const dataViewModeRef = useRef(dataViewMode);
-  useEffect(() => {
-    dataViewModeRef.current = dataViewMode;
-  }, [dataViewMode]);
+  const dataViewModeRef = useRef<'order' | 'detail'>('order');
   const receiptNoticeLifecycleValueEnum = useMemo(() => buildReceiptNoticeLifecycleValueEnum(t), [t]);
   const [supplierList, setSupplierList] = useState<Array<{ id: number; name?: string; code?: string }>>([]);
 
@@ -499,14 +494,14 @@ const ReceiptNoticesPage: React.FC = () => {
     return { submitItems, auditItems };
   }, [invalidateMenuBadgeCounts, messageApi, receiptNoticePerms, selectedNoticesForBatch, t]);
 
-  const receiptNoticeToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
-    if (viewTypeState === 'detailTable') return [];
-    return [
+  const receiptNoticeToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
       ...receiptNoticeToolbarAuditMenus.submitItems,
       { key: 'receipt-notice-batch-div', label: '—', disabled: true, onClick: () => {} },
       ...receiptNoticeToolbarAuditMenus.auditItems,
-    ];
-  }, [receiptNoticeToolbarAuditMenus.auditItems, receiptNoticeToolbarAuditMenus.submitItems, viewTypeState]);
+    ],
+    [receiptNoticeToolbarAuditMenus.auditItems, receiptNoticeToolbarAuditMenus.submitItems],
+  );
 
   const handleCopySelectedReceiptNotice = useCallback(async () => {
     if (selectedNoticesForBatch.length !== 1 || !selectedNoticesForBatch[0]?.id) {
@@ -1170,7 +1165,8 @@ const ReceiptNoticesPage: React.FC = () => {
     [handleDelete, handleDetail, handleEdit, handleNotify, handleWithdraw, navigate, receiptNoticeLifecycleValueEnum, receiptNoticeSupplierSearchOptions, t, i18n.language],
   );
 
-  const detailTableColumns: ProColumns<ReceiptNoticeItemRow>[] = useMemo(
+  /** 明细表格视图已关闭；列定义保留供后续恢复 */
+  const _detailTableColumnsDisabled: ProColumns<ReceiptNoticeItemRow>[] = useMemo(
     () => [
       {
         title: t('app.kuaizhizao.receiptNotice.colSupplierNotice'),
@@ -2248,17 +2244,15 @@ const ReceiptNoticesPage: React.FC = () => {
           headerTitle={t('app.kuaizhizao.receiptNotice.title')}
           columnPersistenceId={RECEIPT_NOTICE_LIST_PERSISTENCE_ID}
           actionRef={actionRef}
-          rowKey={dataViewMode === 'detail' ? '_rowKey' : 'id'}
+          rowKey="id"
           columns={columns}
-          viewTypes={['table', 'detailTable', 'help']}
+          viewTypes={['table', 'help']}
           defaultViewType={viewTypeState === 'help' ? 'table' : viewTypeState}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.receiptNotice)}
           onViewTypeChange={(v) => {
-            dataViewModeRef.current = resolveDetailTableViewMode(v as 'table' | 'detailTable' | 'help');
-            setViewTypeState(v as 'table' | 'detailTable' | 'help');
+            setViewTypeState(v as 'table' | 'help');
             setTimeout(() => actionRef.current?.reload(), 0);
           }}
-          detailTableColumns={detailTableColumns}
           showAdvancedSearch={true}
           skipFuzzyPinyinClientFilter
           pinnedTabsField={LIST_LIFECYCLE_STAGE_FIELD}
@@ -2316,7 +2310,7 @@ const ReceiptNoticesPage: React.FC = () => {
               buttonText={t('components.uniAction.audit')}
             />,
           ]}
-          enableRowSelection={viewTypeState !== 'detailTable'}
+          enableRowSelection
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           showDeleteButton
@@ -2324,17 +2318,13 @@ const ReceiptNoticesPage: React.FC = () => {
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.receiptNotice.confirmBatchDelete', { count })}
           toolBarActionsAfterBatch={[
-            ...(viewTypeState !== 'detailTable'
-              ? [
-                  <UniBatchMenuButton
-                    key="receipt-notice-batch-actions"
-                    selectedRowKeys={selectedRowKeys}
-                    menuItems={receiptNoticeToolbarBatchMenuItems}
-                    buttonText={t('components.uniBatch.batchActions')}
-                    appendAuditDetail={false}
-                  />,
-                ]
-              : []),
+            <UniBatchMenuButton
+              key="receipt-notice-batch-actions"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={receiptNoticeToolbarBatchMenuItems}
+              buttonText={t('components.uniBatch.batchActions')}
+              appendAuditDetail={false}
+            />,
             <UniCapabilityBatchButton
               key="receipt-notice-notify"
               selectedRowKeys={selectedRowKeys}

@@ -109,7 +109,7 @@ import {
 } from '../../sales-management/shared/documentFieldAlignment';
 import { DocumentPushProgressBar, DOCUMENT_PROGRESS_COLUMN_DEFAULTS, DETAIL_TABLE_PROGRESS_COLUMN_DEFAULTS } from '../../sales-management/shared/DocumentPushProgressBar';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
-import { flattenDocumentDetailRows, resolveDetailTableViewMode } from '../../shared/detailTableFlatRows';
+import { flattenDocumentDetailRows } from '../../shared/detailTableFlatRows';
 import { useNumericPrecision } from '../../../../../hooks/useNumericPrecision';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { isPendingReviewStatus } from '../../../constants/documentStatus';
@@ -281,18 +281,13 @@ const PurchaseInquiriesPage: React.FC = () => {
   const documentFlowSubmitExtrasRef = useRef<Record<string, unknown> | null>(null);
   const handoffFlowConsumedRef = useRef<string | null>(null);
   const tableRowsRef = useRef<PurchaseInquiry[]>([]);
-  const [viewTypeState, setViewTypeState] = useState<'table' | 'detailTable' | 'help'>(() =>
+  const [viewTypeState, setViewTypeState] = useState<'table' | 'help'>(() =>
     readPersistedUniTableViewType(PURCHASE_INQUIRY_LIST_PERSISTENCE_ID, 'table', [
       'table',
-      'detailTable',
       'help',
-    ]) as 'table' | 'detailTable' | 'help',
+    ]) as 'table' | 'help',
   );
-  const dataViewMode = resolveDetailTableViewMode(viewTypeState);
-  const dataViewModeRef = useRef(dataViewMode);
-  useEffect(() => {
-    dataViewModeRef.current = dataViewMode;
-  }, [dataViewMode]);
+  const dataViewModeRef = useRef<'order' | 'detail'>('order');
   const auditEnabled = useAuditRequired('kuaizhizao', 'purchase-inquiry');
   const purchaseInquiryPerms = useResourcePermissions(PURCHASE_INQUIRY_RESOURCE);
   const demandPartyPerms = useResourcePermissions('kuaizhizao:purchase-demand-party');
@@ -470,13 +465,12 @@ const PurchaseInquiriesPage: React.FC = () => {
   ]);
 
   const purchaseInquiryToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
-    if (viewTypeState === 'detailTable') return [];
     return [
       ...purchaseInquiryToolbarAuditMenus.submit,
       { key: 'purchase-inquiry-batch-div', label: '—', disabled: true, onClick: () => {} },
       ...purchaseInquiryToolbarAuditMenus.audit,
     ];
-  }, [purchaseInquiryToolbarAuditMenus.audit, purchaseInquiryToolbarAuditMenus.submit, viewTypeState]);
+  }, [purchaseInquiryToolbarAuditMenus.audit, purchaseInquiryToolbarAuditMenus.submit]);
 
   const [addVendorModalOpen, setAddVendorModalOpen] = useState(false);
   const [selectedSupplierIdsForAdd, setSelectedSupplierIdsForAdd] = useState<number[]>([]);
@@ -1401,7 +1395,7 @@ const PurchaseInquiriesPage: React.FC = () => {
     [message, openCompare, purchaseInquiryAuditColumn, purchaseInquiryLifecycleValueEnum, purchaseInquiryPerms.canUpdate, resolveInquiryPushPercent, t],
   );
 
-  const detailTableColumns: ProColumns<PurchaseInquiryItemRow>[] = useMemo(
+  const _detailTableColumnsDisabled: ProColumns<PurchaseInquiryItemRow>[] = useMemo(
     () =>
       alignProColumns<PurchaseInquiryItemRow>(
         [
@@ -2523,18 +2517,16 @@ const PurchaseInquiriesPage: React.FC = () => {
     <ListPageTemplate>
       <UniTable<PurchaseInquiry>
         actionRef={actionRef}
-        rowKey={dataViewMode === 'detail' ? '_rowKey' : 'id'}
+        rowKey="id"
         columns={columns}
         request={request}
-        viewTypes={['table', 'detailTable', 'help']}
+        viewTypes={['table', 'help']}
         defaultViewType={viewTypeState === 'help' ? 'table' : viewTypeState}
         helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.purchaseInquiry)}
         onViewTypeChange={(v) => {
-          dataViewModeRef.current = resolveDetailTableViewMode(v as 'table' | 'detailTable' | 'help');
-          setViewTypeState(v as 'table' | 'detailTable' | 'help');
+          setViewTypeState(v as 'table' | 'help');
           setTimeout(() => actionRef.current?.reload(), 0);
         }}
-        detailTableColumns={detailTableColumns}
         onTableDataChange={(rows) => {
           if (dataViewModeRef.current === 'order') {
             tableRowsRef.current = rows as PurchaseInquiry[];
@@ -2545,10 +2537,10 @@ const PurchaseInquiriesPage: React.FC = () => {
         pinnedTabsValueEnum={purchaseInquiryLifecycleValueEnum}
         showAdvancedSearch={true}
         skipFuzzyPinyinClientFilter
-        enableRowSelection={viewTypeState !== 'detailTable'}
+        enableRowSelection
         selectedRowKeys={selectedRowKeys}
         onRowSelectionChange={setSelectedRowKeys}
-        showDeleteButton={viewTypeState !== 'detailTable'}
+        showDeleteButton
         onDelete={handleBatchDelete}
         deleteButtonText={t('common.delete')}
         deleteConfirmTitle={(count) => t('app.kuaizhizao.purchaseInquiry.confirmBatchDelete', { count })}
@@ -2561,19 +2553,15 @@ const PurchaseInquiriesPage: React.FC = () => {
               ]
             : []
         }
-        toolBarActionsAfterBatch={
-          viewTypeState !== 'detailTable'
-            ? [
-                <UniBatchMenuButton
-                  key="purchase-inquiry-batch-actions"
-                  selectedRowKeys={selectedRowKeys}
-                  menuItems={purchaseInquiryToolbarBatchMenuItems}
-                  buttonText={t('components.uniBatch.batchActions')}
-                  appendAuditDetail={false}
-                />,
-              ]
-            : []
-        }
+        toolBarActionsAfterBatch={[
+          <UniBatchMenuButton
+            key="purchase-inquiry-batch-actions"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={purchaseInquiryToolbarBatchMenuItems}
+            buttonText={t('components.uniBatch.batchActions')}
+            appendAuditDetail={false}
+          />,
+        ]}
         toolBarRender={() => [
           <UniPullCreateToolbar
             key="create-purchase-inquiry-with-pull"
@@ -2598,32 +2586,30 @@ const PurchaseInquiriesPage: React.FC = () => {
               },
             ]}
           />,
-          ...(viewTypeState === 'detailTable' ? [] : [
-            <UniPushToolbarButton
-              key={`purchase-inquiry-push-${selectedInquiryForToolbar?.id ?? 'none'}`}
-              menuItems={toolbarPushMenuItems}
-              disabled={selectedRowKeys.length !== 1 || !selectedInquiryForToolbar}
-              disabledReason={toolbarPushDisabledReason}
-              sourceDocument={
-                selectedInquiryForToolbar?.id
-                  ? { type: 'purchase_inquiry', id: Number(selectedInquiryForToolbar.id) }
-                  : null
-              }
-              pushTargets={{ 'push-purchase-order': 'purchase_order' }}
-            />,
-            <UniBatchMenuButton
-              key="purchase-inquiry-submit"
-              selectedRowKeys={selectedRowKeys}
-              menuItems={purchaseInquiryToolbarAuditMenus.submit}
-              buttonText={t('common.submit')}
-            />,
-            <UniBatchMenuButton
-              key="purchase-inquiry-audit"
-              selectedRowKeys={selectedRowKeys}
-              menuItems={purchaseInquiryToolbarAuditMenus.audit}
-              buttonText={t('components.uniAction.audit')}
-            />,
-          ]),
+          <UniPushToolbarButton
+            key={`purchase-inquiry-push-${selectedInquiryForToolbar?.id ?? 'none'}`}
+            menuItems={toolbarPushMenuItems}
+            disabled={selectedRowKeys.length !== 1 || !selectedInquiryForToolbar}
+            disabledReason={toolbarPushDisabledReason}
+            sourceDocument={
+              selectedInquiryForToolbar?.id
+                ? { type: 'purchase_inquiry', id: Number(selectedInquiryForToolbar.id) }
+                : null
+            }
+            pushTargets={{ 'push-purchase-order': 'purchase_order' }}
+          />,
+          <UniBatchMenuButton
+            key="purchase-inquiry-submit"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={purchaseInquiryToolbarAuditMenus.submit}
+            buttonText={t('common.submit')}
+          />,
+          <UniBatchMenuButton
+            key="purchase-inquiry-audit"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={purchaseInquiryToolbarAuditMenus.audit}
+            buttonText={t('components.uniAction.audit')}
+          />,
         ]}
       />
       <Modal

@@ -594,18 +594,14 @@ const PurchaseOrdersPage: React.FC = () => {
   const [tableOrders, setTableOrders] = useState<PurchaseOrder[]>([]);
   const purchaseOrderListPersistenceId =
     'apps.kuaizhizao.pages.purchase-management.purchase-orders-width-v7';
-  const [viewTypeState, setViewTypeState] = useState<'table' | 'detailTable' | 'help'>(() =>
+  const [viewTypeState, setViewTypeState] = useState<'table' | 'help'>(() =>
     readPersistedUniTableViewType(purchaseOrderListPersistenceId, 'table', [
       'table',
-      'detailTable',
       'help',
-    ]) as 'table' | 'detailTable' | 'help',
+    ]) as 'table' | 'help',
   );
-  const dataViewMode = viewTypeState === 'table' ? 'order' : 'detail';
-  const dataViewModeRef = useRef(dataViewMode);
-  useEffect(() => {
-    dataViewModeRef.current = dataViewMode;
-  }, [dataViewMode]);
+  const dataViewMode = 'order' as const;
+  const dataViewModeRef = useRef<'order' | 'detail'>('order');
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
 
   const materialUnitImport = useImportMaterialUnitOptions();
@@ -829,14 +825,14 @@ const PurchaseOrdersPage: React.FC = () => {
     t,
   ]);
 
-  const purchaseOrderToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
-    if (viewTypeState === 'detailTable') return [];
-    return [
+  const purchaseOrderToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
       ...purchaseOrderToolbarAuditMenus.submit,
       { key: 'purchase-order-batch-div-submit-audit', label: '—', disabled: true, onClick: () => {} },
       ...purchaseOrderToolbarAuditMenus.audit,
-    ];
-  }, [purchaseOrderToolbarAuditMenus.audit, purchaseOrderToolbarAuditMenus.submit, viewTypeState]);
+    ],
+    [purchaseOrderToolbarAuditMenus.audit, purchaseOrderToolbarAuditMenus.submit],
+  );
 
   const leavePurchaseOrderFormPage = useLeaveFormTab(PURCHASE_ORDER_LIST_PATH);
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
@@ -1502,58 +1498,13 @@ const PurchaseOrdersPage: React.FC = () => {
             </Button>,
           );
         }
-        if (viewTypeState === 'detailTable' && canDelete) {
-          parts.push(
-            <ActionConfirmPopconfirm
-              key="del"
-              title={t('app.kuaizhizao.purchaseOrder.deleteTitle')}
-              description={t('app.kuaizhizao.purchaseOrder.deleteContent', { code: record.order_code })}
-              okType="danger"
-              onConfirm={() => executeDelete(record)}
-            >
-              <Button {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>,
-          );
-        }
-        if (viewTypeState === 'detailTable') {
-          parts.push(
-            <UniWorkflowActions {...rowActionKind('skip')}
-              key="wf"
-              record={record}
-              entityName={t('app.kuaizhizao.purchaseOrder.entityName')}
-              entityType="purchase_order"
-              unifiedAudit
-              resourcePrefix="kuaizhizao:purchase-order"
-              statusField="status"
-              reviewStatusField="review_status"
-              draftStatuses={PO_WORKFLOW_DRAFT_STATUSES}
-              pendingStatuses={PO_WORKFLOW_PENDING_STATUSES}
-              approvedStatuses={PO_WORKFLOW_APPROVED_STATUSES}
-              rejectedStatuses={PO_WORKFLOW_REJECTED_STATUSES}
-              submitActionLabel={t('common.submit')}
-              theme="link"
-              size="small"
-              onSuccess={() => {
-                invalidateStatistics();
-                invalidateMenuBadgeCounts();
-                actionRef.current?.reload();
-                if (detailDrawerVisible && orderDetail?.id === record.id && record.id != null) {
-                  void getPurchaseOrder(record.id).then((d) => {
-                    setOrderDetail(d);
-                    setPoTrackingRefreshKey((k) => k + 1);
-                  });
-                }
-              }}
-            />
-          );
-        }
         return parts;
       },
     },
-  ], SALES_DOC_LIST_FIELD_RANK), [t, purchaseOrderAuditEnabled, lifecycleValueEnum, purchaseOrderAuditColumn, purchaseOrderPaymentSettlementEnum, purchaseOrderCustomFieldColumns, purchaseOrderPerms, purchaseOrderSupplierSearchOptions, detailDrawerVisible, orderDetail?.id, viewTypeState]);
+  ], SALES_DOC_LIST_FIELD_RANK), [t, purchaseOrderAuditEnabled, lifecycleValueEnum, purchaseOrderAuditColumn, purchaseOrderPaymentSettlementEnum, purchaseOrderCustomFieldColumns, purchaseOrderPerms, purchaseOrderSupplierSearchOptions, detailDrawerVisible, orderDetail?.id]);
 
   /** 明细表格列序：GLOBAL_DOC_DETAIL_TABLE_FIELD_RANK（禁止套用 LIST rank） */
-  const detailTableColumns: ProColumns<PurchaseOrderItemRow>[] = useMemo(
+  const _detailTableColumnsDisabled: ProColumns<PurchaseOrderItemRow>[] = useMemo(
     () =>
       alignProColumns<PurchaseOrderItemRow>(
         [
@@ -1735,7 +1686,7 @@ const PurchaseOrdersPage: React.FC = () => {
     [t, purchaseOrderAuditEnabled, lifecycleValueEnum, purchaseOrderSupplierSearchOptions],
   );
 
-  const columns = (dataViewMode === 'detail' ? detailTableColumns : orderColumns) as ProColumns<any>[];
+  const columns = orderColumns as ProColumns<any>[];
 
   const [pushToInvoiceLoading, setPushToInvoiceLoading] = useState(false);
 
@@ -5485,16 +5436,13 @@ const PurchaseOrdersPage: React.FC = () => {
           headerTitle={t('app.kuaizhizao.menu.purchase-management.purchase-orders')}
           formRef={tableSearchFormRef}
           actionRef={actionRef}
-          viewTypes={['table', 'detailTable', 'help']}
+          viewTypes={['table', 'help']}
           defaultViewType={viewTypeState === 'help' ? 'table' : viewTypeState}
           onViewTypeChange={(v) => {
-            const nextMode = v === 'table' ? 'order' : 'detail';
-            dataViewModeRef.current = nextMode;
-            setViewTypeState(v as 'table' | 'detailTable' | 'help');
+            setViewTypeState(v as 'table' | 'help');
             setSelectedRowKeys([]);
             setTimeout(() => actionRef.current?.reload(), 0);
           }}
-          detailTableColumns={detailTableColumns}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.purchaseOrder)}
           options={{
             setting: {
@@ -5507,23 +5455,10 @@ const PurchaseOrdersPage: React.FC = () => {
               ),
             },
           }}
-          rowKey={dataViewMode === 'detail' ? '_rowKey' : 'id'}
+          rowKey="id"
           rowClassName={(record) => {
             if (!highlightDeliveryOverdue) return '';
-            if (dataViewMode === 'order') {
-              return isPurchaseOrderDeliveryOverdue(record as PurchaseOrder, purchaseOrderAuditEnabled)
-                ? 'purchase-order-row-overdue'
-                : '';
-            }
-            const row = record as PurchaseOrderItemRow;
-            return isPurchaseOrderDeliveryOverdue(
-              {
-                delivery_date: row.required_date || row.delivery_date,
-                status: row.status,
-                review_status: row.review_status,
-              } as PurchaseOrder,
-              purchaseOrderAuditEnabled,
-            )
+            return isPurchaseOrderDeliveryOverdue(record as PurchaseOrder, purchaseOrderAuditEnabled)
               ? 'purchase-order-row-overdue'
               : '';
           }}
@@ -5585,8 +5520,7 @@ const PurchaseOrdersPage: React.FC = () => {
                 },
               ]}
             />,
-            ...(viewTypeState === 'detailTable' ? [] : [
-              <UniPushToolbarButton
+            <UniPushToolbarButton
                 key={`purchase-order-push-${selectedOrderForToolbar?.id ?? 'none'}`}
                 menuItems={toolbarPushMenuItems}
                 disabled={selectedRowKeys.length !== 1 || !selectedOrderForToolbar}
@@ -5618,29 +5552,24 @@ const PurchaseOrdersPage: React.FC = () => {
                 menuItems={purchaseOrderToolbarAuditMenus.audit}
                 buttonText={t('components.uniAction.audit')}
               />,
-            ]),
           ]}
-          enableRowSelection={viewTypeState !== 'detailTable'}
+          enableRowSelection
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           onTableDataChange={setTableOrders}
-          showDeleteButton={viewTypeState !== 'detailTable'}
+          showDeleteButton
           deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.purchaseOrder.confirmBatchDelete', { count })}
-          toolBarActionsAfterBatch={
-            viewTypeState !== 'detailTable'
-              ? [
-                  <UniBatchMenuButton
-                    key="purchase-order-batch-actions"
-                    selectedRowKeys={selectedRowKeys}
-                    menuItems={purchaseOrderToolbarBatchMenuItems}
-                    buttonText={t('components.uniBatch.batchActions')}
-                    appendAuditDetail={false}
-                  />,
-                ]
-              : []
-          }
+          toolBarActionsAfterBatch={[
+            <UniBatchMenuButton
+              key="purchase-order-batch-actions"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={purchaseOrderToolbarBatchMenuItems}
+              buttonText={t('components.uniBatch.batchActions')}
+              appendAuditDetail={false}
+            />,
+          ]}
           rightToolBarActionsBeforeExport={[
             <UniCapabilityBatchButton
               key="purchase-order-print"
@@ -5663,7 +5592,7 @@ const PurchaseOrdersPage: React.FC = () => {
               size="medium"
             />,
           ]}
-          showImportButton={viewTypeState !== 'detailTable'}
+          showImportButton
           onImport={handleListImport}
           importHeaders={purchaseOrderImportTemplate.importHeaders}
           importExampleRow={purchaseOrderImportTemplate.importExampleRow}
@@ -5744,13 +5673,9 @@ const PurchaseOrdersPage: React.FC = () => {
               messageApi.error(error?.message || t('common.exportFailed'));
             }
           }}
-          showSyncButton={
-            viewTypeState !== 'detailTable' &&
-            toolbarSyncPush.hubVisible
-          }
+          showSyncButton={toolbarSyncPush.hubVisible}
           onSync={() => undefined}
           syncToolbarExtra={
-            viewTypeState !== 'detailTable' &&
             toolbarSyncPush.hubVisible
               ? () => (
                   <SyncPushHubButton

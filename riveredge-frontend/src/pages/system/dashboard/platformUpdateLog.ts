@@ -44,6 +44,30 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kuaizhizao-doc-list-detail-table-view-off-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-doc-list-detail-table-view-off-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-doc-list-detail-table-view-off-r01.description',
+  },
+  {
+    id: 'unitable-column-resize-stable-layout-v2-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-column-resize-stable-layout-v2-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitable-column-resize-stable-layout-v2-r01.description',
+  },
+  {
+    id: 'kuaizhizao-supplier-eval-form-route-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-supplier-eval-form-route-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-supplier-eval-form-route-r01.description',
+  },
+  {
     id: 'kuaiai-settings-agent-switch-inline-r01',
     date: '2026-12-02',
     type: 'improvement',

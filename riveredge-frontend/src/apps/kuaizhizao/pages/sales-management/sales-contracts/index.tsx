@@ -267,7 +267,7 @@ import { searchUserDisplay, type User } from '../../../../../services/user';
 import { displayItemsToUsers } from '../../../../../utils/userDisplay';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
-import { flattenDocumentDetailRows, resolveDetailTableViewMode } from '../../shared/detailTableFlatRows';
+import { flattenDocumentDetailRows } from '../../shared/detailTableFlatRows';
 import { isAutoGenerateEnabled, getPageRuleCode } from '../../../../../utils/codeRulePage';
 import { testGenerateCode, getCodeRulePageConfig, generateCode } from '../../../../../services/codeRule';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
@@ -452,18 +452,13 @@ const SalesContractsPage: React.FC = () => {
 
   const actionRef = useRef<ActionType>();
   const invalidateMenuBadge = useInvalidateMenuBadgeCounts();
-  const [viewTypeState, setViewTypeState] = useState<'table' | 'detailTable' | 'help'>(() =>
+  const [viewTypeState, setViewTypeState] = useState<'table' | 'help'>(() =>
     readPersistedUniTableViewType(SALES_CONTRACT_LIST_PERSISTENCE_ID, 'table', [
       'table',
-      'detailTable',
       'help',
-    ]) as 'table' | 'detailTable' | 'help',
+    ]) as 'table' | 'help',
   );
-  const dataViewMode = resolveDetailTableViewMode(viewTypeState);
-  const dataViewModeRef = useRef(dataViewMode);
-  useEffect(() => {
-    dataViewModeRef.current = dataViewMode;
-  }, [dataViewMode]);
+  const dataViewModeRef = useRef<'order' | 'detail'>('order');
 
   const formRef = useRef<ProFormInstance>();
   const commitAfterSaveRef = useRef(false);
@@ -2071,13 +2066,12 @@ const SalesContractsPage: React.FC = () => {
   ]);
 
   const salesContractToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
-    if (viewTypeState === 'detailTable') return [];
     return [
       ...salesContractToolbarAuditMenus.submit,
       { key: 'sales-contract-batch-div', label: '—', disabled: true, onClick: () => {} },
       ...salesContractToolbarAuditMenus.audit,
     ];
-  }, [salesContractToolbarAuditMenus.audit, salesContractToolbarAuditMenus.submit, viewTypeState]);
+  }, [salesContractToolbarAuditMenus.audit, salesContractToolbarAuditMenus.submit]);
 
   async function handleCopySelectedSalesContract() {
     const record = selectedContractForPush;
@@ -2133,7 +2127,6 @@ const SalesContractsPage: React.FC = () => {
           },
         ]}
       />,
-      ...(viewTypeState === 'detailTable' ? [] : [
       <UniPushToolbarButton
         key={`sales-contract-push-toolbar-${selectedRowKeys.join('-') || 'none'}`}
         disabled={selectedRowKeys.length !== 1 || !selectedContractForPush}
@@ -2166,7 +2159,6 @@ const SalesContractsPage: React.FC = () => {
         menuItems={salesContractToolbarAuditMenus.audit}
         buttonText={t('components.uniAction.audit')}
       />,
-      ]),
     ],
     [
       contractToolbarPushDisabledReason,
@@ -2178,7 +2170,6 @@ const SalesContractsPage: React.FC = () => {
       selectedContractForPush,
       selectedRowKeys,
       t,
-      viewTypeState,
     ],
   );
 
@@ -2474,18 +2465,22 @@ const SalesContractsPage: React.FC = () => {
               </Button>,
             );
           }
-          if (viewTypeState === 'detailTable' && canDelete) {
+          if (canDelete) {
             parts.push(
-              <ActionConfirmPopconfirm title={t('app.kuaizhizao.salesContract.deleteTitle')} description={t('app.kuaizhizao.salesContract.deleteDraftConfirm', {
-        code: record.contract_code || record.id,
-      })} onConfirm={() => executeDeleteDraft(record)}>
-              <Button {...rowActionKind('delete')} key="del" onClick={(e) => e.stopPropagation()}>
-                {t('common.delete')}
-              </Button>
-            </ActionConfirmPopconfirm>,
+              <ActionConfirmPopconfirm
+                title={t('app.kuaizhizao.salesContract.deleteTitle')}
+                description={t('app.kuaizhizao.salesContract.deleteDraftConfirm', {
+                  code: record.contract_code || record.id,
+                })}
+                onConfirm={() => executeDeleteDraft(record)}
+              >
+                <Button {...rowActionKind('delete')} key="del" onClick={(e) => e.stopPropagation()}>
+                  {t('common.delete')}
+                </Button>
+              </ActionConfirmPopconfirm>,
             );
           }
-          if (viewTypeState === 'detailTable') parts.push(
+          parts.push(
             <UniWorkflowActions
               key="contract-workflow"
               {...rowActionKind('skip')}
@@ -2520,7 +2515,6 @@ const SalesContractsPage: React.FC = () => {
       contractPerms.canPrint,
       contractPerms.canUpdate,
       handleContractWorkflowSuccess,
-      viewTypeState,
     ],
 
   );
@@ -2529,7 +2523,7 @@ const SalesContractsPage: React.FC = () => {
     [columns],
   );
 
-  const detailTableColumns: ProColumns<SalesContractItemRow>[] = useMemo(
+  const _detailTableColumnsDisabled: ProColumns<SalesContractItemRow>[] = useMemo(
     () =>
       alignProColumns<SalesContractItemRow>(
         [
@@ -2896,7 +2890,7 @@ const SalesContractsPage: React.FC = () => {
 
         actionRef={actionRef}
 
-        rowKey={dataViewMode === 'detail' ? '_rowKey' : 'id'}
+        rowKey="id"
 
         permissionResource={SALES_CONTRACT_RESOURCE}
 
@@ -2904,23 +2898,17 @@ const SalesContractsPage: React.FC = () => {
 
         columns={alignedListColumns}
 
-        viewTypes={['table', 'detailTable', 'help']}
+        viewTypes={['table', 'help']}
 
         defaultViewType={viewTypeState === 'help' ? 'table' : viewTypeState}
 
         helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.salesContract)}
 
         onViewTypeChange={(v) => {
-
-          dataViewModeRef.current = resolveDetailTableViewMode(v as 'table' | 'detailTable' | 'help');
-
-          setViewTypeState(v as 'table' | 'detailTable' | 'help');
-
+          setViewTypeState(v as 'table' | 'help');
+          setSelectedRowKeys([]);
           setTimeout(() => actionRef.current?.reload(), 0);
-
         }}
-
-        detailTableColumns={detailTableColumns}
 
         showAdvancedSearch
 
@@ -2930,7 +2918,7 @@ const SalesContractsPage: React.FC = () => {
 
         onRowSelectionChange={setSelectedRowKeys}
 
-        enableRowSelection={viewTypeState !== 'detailTable'}
+        enableRowSelection
 
         headerTitle={t('app.kuaizhizao.salesContract.title')}
 
@@ -2939,24 +2927,20 @@ const SalesContractsPage: React.FC = () => {
         onCreate={handleCreate}
         toolBarRender={() => salesContractToolbarRenderItems}
 
-        showDeleteButton={viewTypeState !== 'detailTable' && contractPerms.canDelete}
+        showDeleteButton={contractPerms.canDelete}
         deleteButtonText={t('common.delete')}
         onDelete={handleBatchDeleteDrafts}
         deleteConfirmTitle={(count) => t('app.kuaizhizao.salesContract.batchDeleteConfirm', { count })}
         toolBarActionsAfterDelete={[]}
-        toolBarActionsAfterBatch={
-          viewTypeState !== 'detailTable'
-            ? [
-                <UniBatchMenuButton
-                  key="sales-contract-batch-actions"
-                  selectedRowKeys={selectedRowKeys}
-                  menuItems={salesContractToolbarBatchMenuItems}
-                  buttonText={t('components.uniBatch.batchActions')}
-                  appendAuditDetail={false}
-                />,
-              ]
-            : []
-        }
+        toolBarActionsAfterBatch={[
+          <UniBatchMenuButton
+            key="sales-contract-batch-actions"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={salesContractToolbarBatchMenuItems}
+            buttonText={t('components.uniBatch.batchActions')}
+            appendAuditDetail={false}
+          />,
+        ]}
         rightToolBarActionsBeforeExport={
           contractPerms.canPrint
             ? [

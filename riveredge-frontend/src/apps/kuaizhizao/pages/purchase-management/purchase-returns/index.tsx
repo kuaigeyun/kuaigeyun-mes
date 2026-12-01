@@ -217,7 +217,7 @@ import {
 import { alignProColumns, alignDescriptionColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import { LinkedDocumentCode } from '../../../../../components/linked-document-code';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
-import { flattenDocumentDetailRows, resolveDetailTableViewMode } from '../../shared/detailTableFlatRows';
+import { flattenDocumentDetailRows } from '../../shared/detailTableFlatRows';
 import {
   KUAIZHIZAO_DOC_HOST,
   loadMaterialFormReferenceList,
@@ -523,18 +523,13 @@ const PurchaseReturnsPage: React.FC = () => {
   );
   const actionRef = useRef<ActionType>(null);
   const tableRowsRef = useRef<PurchaseReturn[]>([]);
-  const [viewTypeState, setViewTypeState] = useState<'table' | 'detailTable' | 'help'>(() =>
+  const [viewTypeState, setViewTypeState] = useState<'table' | 'help'>(() =>
     readPersistedUniTableViewType(PURCHASE_RETURN_LIST_PERSISTENCE_ID, 'table', [
       'table',
-      'detailTable',
       'help',
-    ]) as 'table' | 'detailTable' | 'help',
+    ]) as 'table' | 'help',
   );
-  const dataViewMode = resolveDetailTableViewMode(viewTypeState);
-  const dataViewModeRef = useRef(dataViewMode);
-  useEffect(() => {
-    dataViewModeRef.current = dataViewMode;
-  }, [dataViewMode]);
+  const dataViewModeRef = useRef<'order' | 'detail'>('order');
   const purchaseReturnLifecycleValueEnum = useMemo(() => buildPurchaseReturnLifecycleValueEnum(t), [t]);
   const purchaseReturnAuditEnabled = useAuditRequired('purchase_return', false);
   const purchaseReturnAuditColumn = useMemo(
@@ -816,13 +811,12 @@ const PurchaseReturnsPage: React.FC = () => {
   ]);
 
   const purchaseReturnToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
-    if (viewTypeState === 'detailTable') return [];
     return [
       ...purchaseReturnToolbarAuditMenus.submitItems,
       { key: 'purchase-return-batch-div', label: '—', disabled: true, onClick: () => {} },
       ...purchaseReturnToolbarAuditMenus.auditItems,
     ];
-  }, [purchaseReturnToolbarAuditMenus.auditItems, purchaseReturnToolbarAuditMenus.submitItems, viewTypeState]);
+  }, [purchaseReturnToolbarAuditMenus.auditItems, purchaseReturnToolbarAuditMenus.submitItems]);
 
   const { data: prStats } = useQuery({
     queryKey: ['purchaseReturnStatistics'],
@@ -3100,7 +3094,7 @@ const PurchaseReturnsPage: React.FC = () => {
     [t, i18n.language, prPullLineBatch, prPullLineQty, prPullLineWh, poPullWarehouseOptions],
   );
 
-  const detailTableColumns: ProColumns<PurchaseReturnItemRow>[] = useMemo(
+  const _detailTableColumnsDisabled: ProColumns<PurchaseReturnItemRow>[] = useMemo(
     () => [
       {
         title: t('app.kuaizhizao.purchaseReturn.colSupplierReturnCode'),
@@ -3550,17 +3544,15 @@ const PurchaseReturnsPage: React.FC = () => {
           headerTitle={t('app.kuaizhizao.purchaseReturn.title')}
           columnPersistenceId={PURCHASE_RETURN_LIST_PERSISTENCE_ID}
           actionRef={actionRef}
-          viewTypes={['table', 'detailTable', 'help']}
+          viewTypes={['table', 'help']}
           defaultViewType={viewTypeState === 'help' ? 'table' : viewTypeState}
           onViewTypeChange={(v) => {
-            dataViewModeRef.current = resolveDetailTableViewMode(v as 'table' | 'detailTable' | 'help');
-            setViewTypeState(v as 'table' | 'detailTable' | 'help');
+            setViewTypeState(v as 'table' | 'help');
             setSelectedRowKeys([]);
             setTimeout(() => actionRef.current?.reload(), 0);
           }}
-          detailTableColumns={detailTableColumns}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.purchaseReturn)}
-          rowKey={dataViewMode === 'detail' ? '_rowKey' : 'id'}
+          rowKey="id"
           columns={columns}
           showAdvancedSearch={true}
           skipFuzzyPinyinClientFilter
@@ -3604,22 +3596,18 @@ const PurchaseReturnsPage: React.FC = () => {
                 },
               ]}
             />,
-            ...(viewTypeState === 'detailTable'
-              ? []
-              : [
-                  <UniBatchMenuButton
-                    key="purchase-return-submit"
-                    selectedRowKeys={selectedRowKeys}
-                    menuItems={purchaseReturnToolbarAuditMenus.submitItems}
-                    buttonText={t('common.submit')}
-                  />,
-                  <UniBatchMenuButton
-                    key="purchase-return-audit"
-                    selectedRowKeys={selectedRowKeys}
-                    menuItems={purchaseReturnToolbarAuditMenus.auditItems}
-                    buttonText={t('components.uniAction.audit')}
-                  />,
-                ]),
+            <UniBatchMenuButton
+              key="purchase-return-submit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={purchaseReturnToolbarAuditMenus.submitItems}
+              buttonText={t('common.submit')}
+            />,
+            <UniBatchMenuButton
+              key="purchase-return-audit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={purchaseReturnToolbarAuditMenus.auditItems}
+              buttonText={t('components.uniAction.audit')}
+            />,
           ]}
           request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
             try {
@@ -3698,7 +3686,7 @@ const PurchaseReturnsPage: React.FC = () => {
               };
             }
           }}
-          enableRowSelection={viewTypeState !== 'detailTable'}
+          enableRowSelection
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           onTableDataChange={(rows) => {
@@ -3709,23 +3697,19 @@ const PurchaseReturnsPage: React.FC = () => {
           rowSelectionGetCheckboxProps={(record) => ({
             disabled: !isPurchaseReturnRowSelectable(record),
           })}
-          showDeleteButton={viewTypeState !== 'detailTable'}
+          showDeleteButton
           deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.purchaseReturn.confirmBatchDelete', { count })}
           toolBarActionsAfterDelete={[]}
           toolBarActionsAfterBatch={[
-            ...(viewTypeState !== 'detailTable'
-              ? [
-                  <UniBatchMenuButton
-                    key="purchase-return-batch-actions"
-                    selectedRowKeys={selectedRowKeys}
-                    menuItems={purchaseReturnToolbarBatchMenuItems}
-                    buttonText={t('components.uniBatch.batchActions')}
-                    appendAuditDetail={false}
-                  />,
-                ]
-              : []),
+            <UniBatchMenuButton
+              key="purchase-return-batch-actions"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={purchaseReturnToolbarBatchMenuItems}
+              buttonText={t('components.uniBatch.batchActions')}
+              appendAuditDetail={false}
+            />,
             <UniCapabilityBatchButton
               key="purchase-return-confirm"
               selectedRowKeys={selectedRowKeys}

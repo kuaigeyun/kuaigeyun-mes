@@ -163,7 +163,7 @@ import {
   resolveCardViewGridHostWidth,
 } from './cardViewGrid'
 import { useUniTableLayoutEffects } from './useUniTableLayoutEffects'
-import { syncFixedColumnStickyOffsets } from './uniTableDomMeasure'
+import { resolveUniTableLayoutBudgetWidth, syncFixedColumnStickyOffsets } from './uniTableDomMeasure'
 import {
   buildUniTableFillerColumn,
   getUniTableAuditPhaseCellClassName,
@@ -222,7 +222,7 @@ import {
   uniTableColumnsPreferenceField,
 } from './uniTableColumnPreference'
 import {
-  columnWidthPreferenceSignature,
+  isColumnWidthPreferenceEmpty,
   normalizeColumnWidthMap,
   readAccountColumnWidths,
   uniTableColumnWidthPreferenceField,
@@ -2194,6 +2194,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
     return undefined
   })
 
+  /** 会话内拖宽覆盖；账号/云端宽度在 effectiveUserColumnWidths 首帧同步合并 */
   const [userColumnWidths, setUserColumnWidths] = React.useState<Record<string, number>>({})
   const columnWidthSyncDebounceRef = useRef<NodeJS.Timeout | null>(null)
   const pendingColumnWidthSyncRef = useRef<{
@@ -2259,33 +2260,45 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
   ])
 
   React.useLayoutEffect(() => {
-    if (!tableId) {
-      setUserColumnWidths({})
-      return
-    }
-    setUserColumnWidths(
-      normalizeColumnWidthMap(
-        readAccountColumnWidths(tableId, isDetailTableColumns),
-        effectiveTableColumns as Record<string, unknown>[],
-      ),
-    )
-    // 仅列结构 / 视图 / tableId 变化时灌入本地与账号偏好，禁止 effectiveTableColumns 引用抖动打断拖宽
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- effectiveTableColumns 与 columnStructureSig 同步
+    setUserColumnWidths({})
   }, [tableId, isDetailTableColumns, columnStructureSig])
 
-  React.useEffect(() => {
-    if (!tableId || serverColumnsWidth === undefined) return
-    const stripped = normalizeColumnWidthMap(
-      serverColumnsWidth,
+  const persistedUserColumnWidths = React.useMemo(() => {
+    if (!tableId) return {}
+    const fromAccount = readAccountColumnWidths(tableId, isDetailTableColumns)
+    const merged =
+      serverColumnsWidth != null && !isColumnWidthPreferenceEmpty(serverColumnsWidth)
+        ? { ...fromAccount, ...serverColumnsWidth }
+        : fromAccount
+    return normalizeColumnWidthMap(merged, effectiveTableColumns as Record<string, unknown>[])
+  }, [
+    tableId,
+    isDetailTableColumns,
+    columnStructureSig,
+    serverColumnsWidth,
+    effectiveTableColumns,
+  ])
+
+  const effectiveUserColumnWidths = React.useMemo(() => {
+    if (!Object.keys(userColumnWidths).length) return persistedUserColumnWidths
+    return normalizeColumnWidthMap(
+      { ...persistedUserColumnWidths, ...userColumnWidths },
       effectiveTableColumns as Record<string, unknown>[],
     )
-    setUserColumnWidths((prev) => {
-      const nextSig = columnWidthPreferenceSignature(stripped)
-      const prevSig = columnWidthPreferenceSignature(prev)
-      if (nextSig === prevSig) return prev
-      return stripped
-    })
-  }, [tableId, serverColumnsWidth, effectiveTableColumns, columnsWidthPreferenceField])
+  }, [persistedUserColumnWidths, userColumnWidths, effectiveTableColumns])
+
+  const persistedUserColumnWidthsRef = React.useRef(persistedUserColumnWidths)
+  persistedUserColumnWidthsRef.current = persistedUserColumnWidths
+
+  /** 早于拖宽 hook 的 layoutEffect：首帧尽量量到滚动口，避免 0 宽计划与库内重置叠层 */
+  React.useLayoutEffect(() => {
+    const root = containerRef.current
+    if (!root) return
+    const measured = resolveUniTableLayoutBudgetWidth(0, root)
+    if (measured > 0) {
+      setContainerLayoutWidth((prev) => (prev === measured ? prev : measured))
+    }
+  }, [columnStructureSig, currentViewType, showDelayedLoading])
 
   const scheduleColumnWidthSync = React.useCallback(
     (widths: Record<string, number>) => {
@@ -2317,7 +2330,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
     (columnKey: string, width: number) => {
       setUserColumnWidths((prev) => {
         const next = normalizeColumnWidthMap(
-          { ...prev, [columnKey]: width },
+          { ...persistedUserColumnWidthsRef.current, ...prev, [columnKey]: width },
           effectiveTableColumns as Record<string, unknown>[],
         )
         scheduleColumnWidthSync(next)
@@ -3494,6 +3507,11 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
       .expandable?.expandedRowRender,
   )
 
+  const layoutBudgetWidth = React.useMemo(
+    () => resolveUniTableLayoutBudgetWidth(containerLayoutWidth, containerRef.current),
+    [containerLayoutWidth, columnStructureSig, showDelayedLoading, currentViewType],
+  )
+
   const columnsForLayoutPlan = React.useMemo(() => {
     // 与 ProTable 实际绘制同一套 show：操作列始终显示；其它固定列可隐藏。
     // 宽度预算须与 lock 后 visibleState 一致，否则 scroll.x 不含操作列会画在视口外。
@@ -3506,18 +3524,18 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
       const stateKey = getProColumnStateKey(col, index)
       return visibleState[stateKey]?.show !== false
     })
-    if (!tableId || !Object.keys(userColumnWidths).length) return visible
+    if (!tableId || !Object.keys(effectiveUserColumnWidths).length) return visible
     return applyUserColumnWidthOverrides(
       visible as Record<string, unknown>[],
-      userColumnWidths,
+      effectiveUserColumnWidths,
     )
-  }, [effectiveTableColumns, columnsStateValue, tableId, userColumnWidths])
+  }, [effectiveTableColumns, columnsStateValue, tableId, effectiveUserColumnWidths])
 
   const layoutPlan = React.useMemo(
     () =>
       resolveLayoutPlan({
         columns: columnsForLayoutPlan,
-        containerWidth: containerLayoutWidth,
+        containerWidth: layoutBudgetWidth,
         includeSelection: tableHasRowSelection,
         includeExpandable: tableHasExpandable,
         scrollYEnabled: proTableBodyScrollYEnabled,
@@ -3525,7 +3543,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
       }),
     [
       columnsForLayoutPlan,
-      containerLayoutWidth,
+      layoutBudgetWidth,
       tableHasRowSelection,
       tableHasExpandable,
       proTableBodyScrollYEnabled,

@@ -155,7 +155,7 @@ import { getDataDictionaryByCode, getDictionaryItemList, type DictionaryItem } f
 import { mapSystemDictionaryItemOptions } from '../../../../../utils/systemDictionaryI18n';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import { DocumentPushProgressBar, DOCUMENT_PROGRESS_COLUMN_DEFAULTS, ratioToPushProgressPercent } from '../../sales-management/shared/DocumentPushProgressBar';
-import { flattenDocumentDetailRows, resolveDetailTableViewMode } from '../../shared/detailTableFlatRows';
+import { flattenDocumentDetailRows } from '../../shared/detailTableFlatRows';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import {
   PurchaseRequisitionDetailDrawer,
@@ -544,32 +544,22 @@ const PurchaseRequisitionsPage: React.FC = () => {
   const tableRowsRef = useRef<PurchaseRequisition[]>([]);
   const [headerRows, setHeaderRows] = useState<PurchaseRequisition[]>([]);
   const [detailFlatRows, setDetailFlatRows] = useState<PurchaseRequisitionItemRow[]>([]);
-  const [viewTypeState, setViewTypeState] = useState<'table' | 'detailTable' | 'help'>(() =>
+  const [viewTypeState, setViewTypeState] = useState<'table' | 'help'>(() =>
     readPersistedUniTableViewType(PURCHASE_REQUISITION_LIST_PERSISTENCE_ID, 'table', [
       'table',
-      'detailTable',
       'help',
-    ]) as 'table' | 'detailTable' | 'help',
+    ]) as 'table' | 'help',
   );
-  const dataViewMode = resolveDetailTableViewMode(viewTypeState);
-  const dataViewModeRef = useRef(dataViewMode);
-  useEffect(() => {
-    dataViewModeRef.current = dataViewMode;
-  }, [dataViewMode]);
+  const dataViewModeRef = useRef<'order' | 'detail'>('order');
   const deepLinkHandledRef = useRef<string | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
   const resolveRequisitionIdFromSelectionKey = useCallback(
     (key: React.Key): number | null => {
-      if (dataViewMode === 'order') {
-        const id = Number(key);
-        return Number.isFinite(id) && id > 0 ? id : null;
-      }
-      const row = detailFlatRows.find((item) => String(item._rowKey) === String(key));
-      const id = Number(row?.requisition_id ?? row?._headerId);
+      const id = Number(key);
       return Number.isFinite(id) && id > 0 ? id : null;
     },
-    [dataViewMode, detailFlatRows],
+    [],
   );
 
   const selectedHeaderIds = useMemo(() => {
@@ -726,14 +716,14 @@ const PurchaseRequisitionsPage: React.FC = () => {
     t,
   ]);
 
-  const purchaseRequisitionToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
-    if (viewTypeState === 'detailTable') return [];
-    return [
+  const purchaseRequisitionToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(
+    () => [
       ...purchaseRequisitionToolbarAuditMenus.submit,
       { key: 'purchase-requisition-batch-div', label: '—', disabled: true, onClick: () => {} },
       ...purchaseRequisitionToolbarAuditMenus.audit,
-    ];
-  }, [purchaseRequisitionToolbarAuditMenus.audit, purchaseRequisitionToolbarAuditMenus.submit, viewTypeState]);
+    ],
+    [purchaseRequisitionToolbarAuditMenus.audit, purchaseRequisitionToolbarAuditMenus.submit],
+  );
 
   const leavePurchaseRequisitionFormPage = useLeaveFormTab(PURCHASE_REQUISITION_LIST_PATH);
 
@@ -2762,7 +2752,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
     },
   ], SALES_DOC_LIST_FIELD_RANK), [t, purchaseRequestAuditEnabled, purchaseRequisitionAuditColumn, lifecycleValueEnum, handleDetail, handleEdit, handleDeleteOne, resolveRequisitionPushPercent, detailVisible, currentReq?.id, invalidateMenuBadgeCounts, purchaseRequisitionPerms.canDelete]);
 
-  const detailTableColumns: ProColumns<PurchaseRequisitionItemRow>[] = useMemo(
+  const _detailTableColumnsDisabled: ProColumns<PurchaseRequisitionItemRow>[] = useMemo(
     () =>
       alignProColumns<PurchaseRequisitionItemRow>(
         [
@@ -3524,16 +3514,14 @@ const PurchaseRequisitionsPage: React.FC = () => {
           headerTitle={t('app.kuaizhizao.menu.purchase-management.purchase-requisitions')}
           columnPersistenceId={PURCHASE_REQUISITION_LIST_PERSISTENCE_ID}
           actionRef={actionRef}
-          viewTypes={['table', 'detailTable', 'help']}
+          viewTypes={['table', 'help']}
           defaultViewType={viewTypeState === 'help' ? 'table' : viewTypeState}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.purchaseRequisition)}
           onViewTypeChange={(v) => {
-            dataViewModeRef.current = resolveDetailTableViewMode(v as 'table' | 'detailTable' | 'help');
-            setViewTypeState(v as 'table' | 'detailTable' | 'help');
+            setViewTypeState(v as 'table' | 'help');
             setSelectedRowKeys([]);
             setTimeout(() => actionRef.current?.reload(), 0);
           }}
-          detailTableColumns={detailTableColumns}
           request={async (params: any, sort: any, _filter: any, searchFormValues?: Record<string, any>) => {
             const apiParams = resolvePurchaseRequisitionListApiParams(
               params,
@@ -3628,7 +3616,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           columns={columns}
-          rowKey={dataViewMode === 'detail' ? '_rowKey' : 'id'}
+          rowKey="id"
           enableRowSelection
           showAdvancedSearch={true}
           skipFuzzyPinyinClientFilter
@@ -3705,24 +3693,18 @@ const PurchaseRequisitionsPage: React.FC = () => {
           deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) =>
-            t('app.kuaizhizao.purchaseRequisition.confirmBatchDelete', {
-              count: dataViewMode === 'detail' ? selectedHeaderIds.length || count : count,
-            })
+            t('app.kuaizhizao.purchaseRequisition.confirmBatchDelete', { count })
           }
           toolBarActionsAfterDelete={[]}
-          toolBarActionsAfterBatch={
-            viewTypeState !== 'detailTable'
-              ? [
-                  <UniBatchMenuButton
-                    key="purchase-requisition-batch-actions"
-                    selectedRowKeys={selectedRowKeys}
-                    menuItems={purchaseRequisitionToolbarBatchMenuItems}
-                    buttonText={t('components.uniBatch.batchActions')}
-                    appendAuditDetail={false}
-                  />,
-                ]
-              : []
-          }
+          toolBarActionsAfterBatch={[
+            <UniBatchMenuButton
+              key="purchase-requisition-batch-actions"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={purchaseRequisitionToolbarBatchMenuItems}
+              buttonText={t('components.uniBatch.batchActions')}
+              appendAuditDetail={false}
+            />,
+          ]}
           rightToolBarActionsBeforeExport={[
             <UniCapabilityBatchButton
               key="purchase-requisition-print"
@@ -3750,10 +3732,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
             try {
               let items: PurchaseRequisition[] = [];
               if (type === 'currentPage') {
-                items =
-                  dataViewMode === 'detail'
-                    ? headerRows
-                    : ((pageData as PurchaseRequisition[] | undefined) ?? headerRows);
+                items = (pageData as PurchaseRequisition[] | undefined) ?? headerRows;
               } else if (type === 'selected' && keys?.length) {
                 const idSet = new Set(
                   keys

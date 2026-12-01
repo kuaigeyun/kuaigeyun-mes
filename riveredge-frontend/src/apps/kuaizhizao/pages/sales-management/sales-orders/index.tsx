@@ -930,19 +930,14 @@ const SalesOrdersPage: React.FC = () => {
   };
   // 与 UniTable viewTypes 同步：table=订单维度；其余视图键（明细表格、帮助）走明细数据维度
   const salesOrderListPersistenceId = 'apps.kuaizhizao.pages.sales-management.sales-orders-width-v4';
-  const [viewTypeState, setViewTypeState] = useState<'table' | 'detailTable' | 'help'>(() =>
+  const [viewTypeState, setViewTypeState] = useState<'table' | 'help'>(() =>
     readPersistedUniTableViewType(salesOrderListPersistenceId, 'table', [
       'table',
-      'detailTable',
       'help',
-    ]) as 'table' | 'detailTable' | 'help',
+    ]) as 'table' | 'help',
   );
-  const dataViewMode = viewTypeState === 'table' ? 'order' : 'detail';
-  /** 视图模式 ref：切换时同步更新，确保 reload 时 request 使用正确模式（避免 setState 异步导致返回订单级数据） */
-  const dataViewModeRef = useRef(dataViewMode);
-  useEffect(() => {
-    dataViewModeRef.current = dataViewMode;
-  }, [dataViewMode]);
+  const dataViewMode = 'order' as const;
+  const dataViewModeRef = useRef<'order' | 'detail'>('order');
 
   const [formEditOrder, setFormEditOrder] = useState<SalesOrder | null>(null);
   const [termGroupOptions, setTermGroupOptions] = useState<Array<{ label: string; value: number }>>([]);
@@ -4548,13 +4543,12 @@ const SalesOrdersPage: React.FC = () => {
 
   /** 删除后新增的「批量操作」下拉（与原有提交、审核、更多并列，不替代） */
   const salesOrderToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
-    if (viewTypeState === 'detailTable') return [];
     return [
       ...salesOrderToolbarAuditMenus.submit,
       { key: 'sales-order-batch-div-submit-audit', label: '—', disabled: true, onClick: () => {} },
       ...salesOrderToolbarAuditMenus.audit,
     ];
-  }, [salesOrderToolbarAuditMenus.audit, salesOrderToolbarAuditMenus.submit, viewTypeState]);
+  }, [salesOrderToolbarAuditMenus.audit, salesOrderToolbarAuditMenus.submit]);
 
   async function handleCopySelectedSalesOrder() {
     const record = selectedOrderForToolbar;
@@ -4653,47 +4647,43 @@ const SalesOrdersPage: React.FC = () => {
           },
         ]}
       />,
-      ...(viewTypeState !== 'detailTable'
-        ? [
-            <UniPushToolbarButton
-              key={`push-toolbar-${selectedRowKeys.join('-') || 'none'}`}
-              menuItems={toolbarPushMenuItems}
-              disabled={selectedRowKeys.length !== 1 || !selectedOrderForToolbar}
-              disabledReason={salesOrderToolbarPushDisabledReason}
-              sourceDocument={
-                selectedOrderForToolbar?.id
-                  ? { type: 'sales_order', id: Number(selectedOrderForToolbar.id) }
-                  : null
-              }
-              pushTargets={{
-                computation: 'demand_computation',
-                workorder: 'work_order',
-                'purchase-requisition': 'purchase_requisition',
-                'purchase-order': 'purchase_order',
-                'delivery-project': 'delivery_project',
-                invoice: 'sales_invoice',
-                prepayment: 'receipt',
-                shipment: 'shipment_notice',
-                delivery: 'sales_delivery',
-                'sales-return': 'sales_return',
-                'sales-order-change': 'sales_order_change',
-                'backfill-sales-contract': 'sales_contract',
-              }}
-            />,
-            <UniBatchMenuButton
-              key="sales-order-submit"
-              selectedRowKeys={selectedRowKeys}
-              menuItems={salesOrderToolbarAuditMenus.submit}
-              buttonText={t('common.submit')}
-            />,
-            <UniBatchMenuButton
-              key="sales-order-audit"
-              selectedRowKeys={selectedRowKeys}
-              menuItems={salesOrderToolbarAuditMenus.audit}
-              buttonText={t('components.uniAction.audit')}
-            />,
-          ]
-        : []),
+      <UniPushToolbarButton
+        key={`push-toolbar-${selectedRowKeys.join('-') || 'none'}`}
+        menuItems={toolbarPushMenuItems}
+        disabled={selectedRowKeys.length !== 1 || !selectedOrderForToolbar}
+        disabledReason={salesOrderToolbarPushDisabledReason}
+        sourceDocument={
+          selectedOrderForToolbar?.id
+            ? { type: 'sales_order', id: Number(selectedOrderForToolbar.id) }
+            : null
+        }
+        pushTargets={{
+          computation: 'demand_computation',
+          workorder: 'work_order',
+          'purchase-requisition': 'purchase_requisition',
+          'purchase-order': 'purchase_order',
+          'delivery-project': 'delivery_project',
+          invoice: 'sales_invoice',
+          prepayment: 'receipt',
+          shipment: 'shipment_notice',
+          delivery: 'sales_delivery',
+          'sales-return': 'sales_return',
+          'sales-order-change': 'sales_order_change',
+          'backfill-sales-contract': 'sales_contract',
+        }}
+      />,
+      <UniBatchMenuButton
+        key="sales-order-submit"
+        selectedRowKeys={selectedRowKeys}
+        menuItems={salesOrderToolbarAuditMenus.submit}
+        buttonText={t('common.submit')}
+      />,
+      <UniBatchMenuButton
+        key="sales-order-audit"
+        selectedRowKeys={selectedRowKeys}
+        menuItems={salesOrderToolbarAuditMenus.audit}
+        buttonText={t('components.uniAction.audit')}
+      />,
     ],
     [
       handleCreate,
@@ -4707,7 +4697,6 @@ const SalesOrdersPage: React.FC = () => {
       selectedRowKeys,
       t,
       toolbarPushMenuItems,
-      viewTypeState,
     ],
   );
 
@@ -5295,7 +5284,7 @@ const SalesOrdersPage: React.FC = () => {
     [orderColumns],
   );
 
-  const columns = (dataViewMode === 'detail' ? detailColumns : alignedOrderColumns) as any[];
+  const columns = alignedOrderColumns as any[];
 
   /** 较昨日对比：显示 +x / -x 格式 */
   const renderDOD = (today?: number, yesterday?: number) => {
@@ -6516,15 +6505,12 @@ const SalesOrdersPage: React.FC = () => {
           onTableDataChange={handleTableDataChange}
           formRef={tableSearchFormRef}
           headerTitle={t('app.kuaizhizao.salesOrder.title')}
-          viewTypes={['table', 'detailTable', 'help']}
+          viewTypes={['table', 'help']}
           defaultViewType={viewTypeState === 'help' ? 'table' : viewTypeState}
           onViewTypeChange={(v) => {
-            const nextMode = v === 'table' ? 'order' : 'detail';
-            dataViewModeRef.current = nextMode;
-            setViewTypeState(v as 'table' | 'detailTable' | 'help');
+            setViewTypeState(v as 'table' | 'help');
             setTimeout(() => actionRef.current?.reload(), 0);
           }}
-          detailTableColumns={detailColumns}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.salesOrder)}
           actionRef={actionRef}
           options={{
@@ -6562,13 +6548,10 @@ const SalesOrdersPage: React.FC = () => {
             </Space>
           }
           columns={columns}
-          rowKey={dataViewMode === 'detail' ? '_rowKey' : 'id'}
+          rowKey="id"
           rowClassName={(record) => {
             if (!highlightDeliveryOverdue) return '';
-            if (dataViewMode === 'order') {
-              return isSalesOrderDeliveryOverdue(record as SalesOrder, auditEnabled) ? 'sales-order-row-overdue' : '';
-            }
-            return isSalesOrderLineDeliveryOverdue(record as SalesOrderItemRow, auditEnabled)
+            return isSalesOrderDeliveryOverdue(record as SalesOrder, auditEnabled)
               ? 'sales-order-row-overdue'
               : '';
           }}
@@ -6703,35 +6686,31 @@ const SalesOrdersPage: React.FC = () => {
           }}
           showAdvancedSearch={true}
           skipFuzzyPinyinClientFilter
-          enableRowSelection={viewTypeState !== 'detailTable'}
+          enableRowSelection
           showCreateButton={false}
           createButtonText={t('app.kuaizhizao.salesOrder.create')}
           onCreate={handleCreate}
           toolBarRender={() => salesOrderToolbarRenderItems}
-          showDeleteButton={viewTypeState !== 'detailTable'}
+          showDeleteButton
           deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={t('app.kuaizhizao.salesOrder.confirmDelete')}
           deleteConfirmDescription={(count) => t('app.kuaizhizao.salesOrder.deleteConfirm', { count })}
-          toolBarActionsAfterBatch={
-            viewTypeState !== 'detailTable'
-              ? [
-                  <UniBatchMenuButton
-                    key="sales-order-close-reopen"
-                    selectedRowKeys={selectedRowKeys}
-                    menuItems={salesOrderBatchExtraMenuItems}
-                    buttonText={t('common.more')}
-                  />,
-                  <UniBatchMenuButton
-                    key="sales-order-batch-actions"
-                    selectedRowKeys={selectedRowKeys}
-                    menuItems={salesOrderToolbarBatchMenuItems}
-                    buttonText={t('components.uniBatch.batchActions')}
-                    appendAuditDetail={false}
-                  />,
-                ]
-              : []
-          }
+          toolBarActionsAfterBatch={[
+            <UniBatchMenuButton
+              key="sales-order-close-reopen"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={salesOrderBatchExtraMenuItems}
+              buttonText={t('common.more')}
+            />,
+            <UniBatchMenuButton
+              key="sales-order-batch-actions"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={salesOrderToolbarBatchMenuItems}
+              buttonText={t('components.uniBatch.batchActions')}
+              appendAuditDetail={false}
+            />,
+          ]}
           rightToolBarActionsBeforeExport={[
             <Tooltip
               key="sales-order-batch-print-tip"

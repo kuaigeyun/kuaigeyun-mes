@@ -268,7 +268,7 @@ import {
   SalesCustomerShippingAddressFormField,
 } from '../shared/SalesCustomerContactAddressFormFields';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
-import { flattenDocumentDetailRows, resolveDetailTableViewMode } from '../../shared/detailTableFlatRows';
+import { flattenDocumentDetailRows } from '../../shared/detailTableFlatRows';
 import { resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 
 const QUOTATION_LIST_PATH = '/apps/kuaizhizao/sales-management/quotations';
@@ -774,18 +774,13 @@ const QuotationsPage: React.FC = () => {
     return typeof c === 'string' && c.trim() !== '' ? c.trim() : 'CNY';
   });
   const actionRef = useRef<ActionType>(null);
-  const [viewTypeState, setViewTypeState] = useState<'table' | 'detailTable' | 'help'>(() =>
+  const [viewTypeState, setViewTypeState] = useState<'table' | 'help'>(() =>
     readPersistedUniTableViewType(QUOTATION_LIST_PERSISTENCE_ID, 'table', [
       'table',
-      'detailTable',
       'help',
-    ]) as 'table' | 'detailTable' | 'help',
+    ]) as 'table' | 'help',
   );
-  const dataViewMode = resolveDetailTableViewMode(viewTypeState);
-  const dataViewModeRef = useRef(dataViewMode);
-  useEffect(() => {
-    dataViewModeRef.current = dataViewMode;
-  }, [dataViewMode]);
+  const dataViewModeRef = useRef<'order' | 'detail'>('order');
   const lastQuotationsFlatCacheRef = useRef<Quotation[]>([]);
   const pendingListReloadRef = useRef(false);
   const queryClient = useQueryClient();
@@ -1485,7 +1480,7 @@ const QuotationsPage: React.FC = () => {
   ];
   const alignedListColumns = alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK);
 
-  const detailTableColumns: ProColumns<QuotationItemRow>[] = useMemo(
+  const _detailTableColumnsDisabled: ProColumns<QuotationItemRow>[] = useMemo(
     () =>
       alignProColumns<QuotationItemRow>(
         [
@@ -2624,13 +2619,12 @@ const QuotationsPage: React.FC = () => {
   ]);
 
   const quotationToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
-    if (viewTypeState === 'detailTable') return [];
     return [
       ...quotationToolbarAuditMenus.submit,
       { key: 'quotation-batch-div', label: '—', disabled: true, onClick: () => {} },
       ...quotationToolbarAuditMenus.audit,
     ];
-  }, [quotationToolbarAuditMenus.audit, quotationToolbarAuditMenus.submit, viewTypeState]);
+  }, [quotationToolbarAuditMenus.audit, quotationToolbarAuditMenus.submit]);
 
   const canToolbarBatchDelete = useMemo(
     () => quotationBatchDeleteAllowed(selectedQuotationsForToolbar, quotationPerms.canDelete),
@@ -4393,17 +4387,16 @@ const QuotationsPage: React.FC = () => {
           headerTitle={t('app.kuaizhizao.quotation.title')}
           formRef={tableSearchFormRef}
           actionRef={actionRef}
-          rowKey={dataViewMode === 'detail' ? '_rowKey' : 'id'}
+          rowKey="id"
           columns={alignedListColumns}
-          viewTypes={['table', 'detailTable', 'help']}
+          viewTypes={['table', 'help']}
           defaultViewType={viewTypeState === 'help' ? 'table' : viewTypeState}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.quotation)}
           onViewTypeChange={(v) => {
-            dataViewModeRef.current = resolveDetailTableViewMode(v as 'table' | 'detailTable' | 'help');
-            setViewTypeState(v as 'table' | 'detailTable' | 'help');
+            setViewTypeState(v as 'table' | 'help');
+            setSelectedRowKeys([]);
             setTimeout(() => actionRef.current?.reload(), 0);
           }}
-          detailTableColumns={detailTableColumns}
           onTableDataChange={handleTableDataChange}
           showAdvancedSearch
           skipFuzzyPinyinClientFilter
@@ -4431,9 +4424,9 @@ const QuotationsPage: React.FC = () => {
           }
           toolBarButtonSize="middle"
           showCreateButton={false}
-          enableRowSelection={viewTypeState !== 'detailTable'}
+          enableRowSelection
           rowSelectionGetCheckboxProps={quotationRowSelectionGetCheckboxProps}
-          showDeleteButton={viewTypeState !== 'detailTable'}
+          showDeleteButton
           deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteButtonDisabled={!canToolbarBatchDelete}
@@ -4456,52 +4449,46 @@ const QuotationsPage: React.FC = () => {
                 },
               ]}
             />,
-            ...(viewTypeState === 'detailTable' ? [] : [
-              <UniPushToolbarButton
-                key={`quotation-push-${quotationForToolbarPush?.id ?? 'none'}`}
-                menuItems={toolbarPushMenuItems}
-                disabled={
-                  selectedRowKeys.length !== 1 ||
-                  toolbarDetailQuotationLoading ||
-                  !quotationForToolbarPush
-                }
-                disabledReason={quotationPushDisabledReason}
-                sourceDocument={
-                  quotationForToolbarPush?.id
-                    ? { type: 'quotation', id: Number(quotationForToolbarPush.id) }
-                    : null
-                }
-                pushTargets={{
-                  'sales-order': 'sales_order',
-                  'sales-review': 'sales_contract',
-                }}
-              />,
-              <UniBatchMenuButton
-                key="quotation-submit"
-                selectedRowKeys={selectedRowKeys}
-                menuItems={quotationToolbarAuditMenus.submit}
-                buttonText={t('common.submit')}
-              />,
-              <UniBatchMenuButton
-                key="quotation-audit"
-                selectedRowKeys={selectedRowKeys}
-                menuItems={quotationToolbarAuditMenus.audit}
-                buttonText={t('components.uniAction.audit')}
-              />,
-            ]),
+            <UniPushToolbarButton
+              key={`quotation-push-${quotationForToolbarPush?.id ?? 'none'}`}
+              menuItems={toolbarPushMenuItems}
+              disabled={
+                selectedRowKeys.length !== 1 ||
+                toolbarDetailQuotationLoading ||
+                !quotationForToolbarPush
+              }
+              disabledReason={quotationPushDisabledReason}
+              sourceDocument={
+                quotationForToolbarPush?.id
+                  ? { type: 'quotation', id: Number(quotationForToolbarPush.id) }
+                  : null
+              }
+              pushTargets={{
+                'sales-order': 'sales_order',
+                'sales-review': 'sales_contract',
+              }}
+            />,
+            <UniBatchMenuButton
+              key="quotation-submit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={quotationToolbarAuditMenus.submit}
+              buttonText={t('common.submit')}
+            />,
+            <UniBatchMenuButton
+              key="quotation-audit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={quotationToolbarAuditMenus.audit}
+              buttonText={t('components.uniAction.audit')}
+            />,
           ]}
           toolBarActionsAfterBatch={[
-            ...(viewTypeState !== 'detailTable'
-              ? [
-                  <UniBatchMenuButton
-                    key="quotation-batch-actions"
-                    selectedRowKeys={selectedRowKeys}
-                    menuItems={quotationToolbarBatchMenuItems}
-                    buttonText={t('components.uniBatch.batchActions')}
-                    appendAuditDetail={false}
-                  />,
-                ]
-              : []),
+            <UniBatchMenuButton
+              key="quotation-batch-actions"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={quotationToolbarBatchMenuItems}
+              buttonText={t('components.uniBatch.batchActions')}
+              appendAuditDetail={false}
+            />,
             <UniBatchButton
               key="quotation-confirm-customer"
               selectedRowKeys={selectedRowKeys}
@@ -4771,14 +4758,10 @@ const QuotationsPage: React.FC = () => {
               return { data: [], success: false, total: 0 };
             }
           }}
-          expandable={
-            dataViewMode === 'order'
-              ? {
-                  defaultExpandAllRows: true,
-                  indentSize: 16,
-                }
-              : undefined
-          }
+          expandable={{
+            defaultExpandAllRows: true,
+            indentSize: 16,
+          }}
         />
       </ListPageTemplate>
 

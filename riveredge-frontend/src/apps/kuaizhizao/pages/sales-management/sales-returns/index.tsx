@@ -137,7 +137,7 @@ import { listSalesOrders } from '../../../services/sales-order';
 import { LIST_LIFECYCLE_STAGE_FIELD } from '../../../../../utils/listLifecycleStage';
 import { ListUniLifecycleCell } from '../shared/ListUniLifecycleCell';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
-import { flattenDocumentDetailRows, resolveDetailTableViewMode } from '../../shared/detailTableFlatRows';
+import { flattenDocumentDetailRows } from '../../shared/detailTableFlatRows';
 import {
   DocumentTrackingTimelineBody,
   useDocumentTracking,
@@ -472,18 +472,13 @@ const SalesReturnsPage: React.FC = () => {
   const [importModalVisible, setImportModalVisible] = useState(false);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const tableRowsRef = useRef<SalesReturn[]>([]);
-  const [viewTypeState, setViewTypeState] = useState<'table' | 'detailTable' | 'help'>(() =>
+  const [viewTypeState, setViewTypeState] = useState<'table' | 'help'>(() =>
     readPersistedUniTableViewType(SALES_RETURN_LIST_PERSISTENCE_ID, 'table', [
       'table',
-      'detailTable',
       'help',
-    ]) as 'table' | 'detailTable' | 'help',
+    ]) as 'table' | 'help',
   );
-  const dataViewMode = resolveDetailTableViewMode(viewTypeState);
-  const dataViewModeRef = useRef(dataViewMode);
-  useEffect(() => {
-    dataViewModeRef.current = dataViewMode;
-  }, [dataViewMode]);
+  const dataViewModeRef = useRef<'order' | 'detail'>('order');
   const [customerList, setCustomerList] = useState<any[]>([]);
   const salesReturnLifecycleValueEnum = useMemo(
     () => buildSalesReturnLifecycleValueEnum(t),
@@ -646,13 +641,12 @@ const SalesReturnsPage: React.FC = () => {
   ]);
 
   const salesReturnToolbarBatchMenuItems = useMemo<UniBatchMenuItem[]>(() => {
-    if (viewTypeState === 'detailTable') return [];
     return [
       ...salesReturnToolbarAuditMenus.submitItems,
       { key: 'sales-return-batch-div', label: '—', disabled: true, onClick: () => {} },
       ...salesReturnToolbarAuditMenus.auditItems,
     ];
-  }, [salesReturnToolbarAuditMenus.auditItems, salesReturnToolbarAuditMenus.submitItems, viewTypeState]);
+  }, [salesReturnToolbarAuditMenus.auditItems, salesReturnToolbarAuditMenus.submitItems]);
 
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
   const [productScope, setProductScope] = useState<'make' | 'all'>('make');
@@ -2000,7 +1994,7 @@ const SalesReturnsPage: React.FC = () => {
     );
   }, [returnDetail, t]);
 
-  const detailTableColumns: ProColumns<SalesReturnItemRow>[] = useMemo(
+  const _detailTableColumnsDisabled: ProColumns<SalesReturnItemRow>[] = useMemo(
     () => [
       {
         title: t('app.kuaizhizao.salesReturn.colCustomerReturnCode'),
@@ -2686,17 +2680,15 @@ const SalesReturnsPage: React.FC = () => {
           columnPersistenceId={SALES_RETURN_LIST_PERSISTENCE_ID}
           headerTitle={t('app.kuaizhizao.salesReturn.title')}
           actionRef={actionRef}
-          viewTypes={['table', 'detailTable', 'help']}
+          viewTypes={['table', 'help']}
           defaultViewType={viewTypeState === 'help' ? 'table' : viewTypeState}
           onViewTypeChange={(v) => {
-            dataViewModeRef.current = resolveDetailTableViewMode(v as 'table' | 'detailTable' | 'help');
-            setViewTypeState(v as 'table' | 'detailTable' | 'help');
+            setViewTypeState(v as 'table' | 'help');
             setSelectedRowKeys([]);
             setTimeout(() => actionRef.current?.reload(), 0);
           }}
-          detailTableColumns={detailTableColumns}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.salesReturn)}
-          rowKey={dataViewMode === 'detail' ? '_rowKey' : 'id'}
+          rowKey="id"
           columns={columns}
           onTableDataChange={(rows) => {
             if (dataViewModeRef.current === 'order') {
@@ -2747,22 +2739,18 @@ const SalesReturnsPage: React.FC = () => {
                 },
               ]}
             />,
-            ...(viewTypeState === 'detailTable'
-              ? []
-              : [
-                  <UniBatchMenuButton
-                    key="sales-return-submit"
-                    selectedRowKeys={selectedRowKeys}
-                    menuItems={salesReturnToolbarAuditMenus.submitItems}
-                    buttonText={t('common.submit')}
-                  />,
-                  <UniBatchMenuButton
-                    key="sales-return-audit"
-                    selectedRowKeys={selectedRowKeys}
-                    menuItems={salesReturnToolbarAuditMenus.auditItems}
-                    buttonText={t('components.uniAction.audit')}
-                  />,
-                ]),
+            <UniBatchMenuButton
+              key="sales-return-submit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={salesReturnToolbarAuditMenus.submitItems}
+              buttonText={t('common.submit')}
+            />,
+            <UniBatchMenuButton
+              key="sales-return-audit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={salesReturnToolbarAuditMenus.auditItems}
+              buttonText={t('components.uniAction.audit')}
+            />,
           ]}
           request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
             try {
@@ -2841,27 +2829,23 @@ const SalesReturnsPage: React.FC = () => {
               };
             }
           }}
-          enableRowSelection={viewTypeState !== 'detailTable'}
+          enableRowSelection
           rowSelectionGetCheckboxProps={(record) => ({
             disabled: !isSalesReturnRowSelectable(record),
           })}
-          showDeleteButton={viewTypeState !== 'detailTable'}
+          showDeleteButton
           deleteButtonText={t('common.delete')}
           onDelete={handleDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.salesReturn.confirmBatchDelete', { count })}
           toolBarActionsAfterDelete={[]}
           toolBarActionsAfterBatch={[
-            ...(viewTypeState !== 'detailTable'
-              ? [
-                  <UniBatchMenuButton
-                    key="sales-return-batch-actions"
-                    selectedRowKeys={selectedRowKeys}
-                    menuItems={salesReturnToolbarBatchMenuItems}
-                    buttonText={t('components.uniBatch.batchActions')}
-                    appendAuditDetail={false}
-                  />,
-                ]
-              : []),
+            <UniBatchMenuButton
+              key="sales-return-batch-actions"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={salesReturnToolbarBatchMenuItems}
+              buttonText={t('components.uniBatch.batchActions')}
+              appendAuditDetail={false}
+            />,
             <UniCapabilityBatchButton
               key="sales-return-confirm"
               selectedRowKeys={selectedRowKeys}
