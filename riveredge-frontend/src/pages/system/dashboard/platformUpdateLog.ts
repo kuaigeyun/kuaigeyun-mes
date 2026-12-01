@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'dashboard-todo-balanced-limit-r01',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.dashboard-todo-balanced-limit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.dashboard-todo-balanced-limit-r01.description',
+  },
+  {
     id: 'dashboard-todo-field-mask-party-amount-r01',
     date: '2026-12-01',
     type: 'fix',

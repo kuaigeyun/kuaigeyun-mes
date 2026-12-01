@@ -6664,6 +6664,10 @@ export default {
     '对账单收票不再误报入库已开完',
   'pages.dashboard.updateLog.entries.purchase-invoice-statement-already-pulled-r07.description':
     '从往来对账单创建采购发票时，按入库行占用余量校验；同一批里一张入库开完不会挡住其它仍有余量的入库，发票号码拆单也只校验本张票的入库单。需更新 Web 端并重启后端。',
+  'pages.dashboard.updateLog.entries.dashboard-todo-balanced-limit-r01.title':
+    '修复工作台待办只剩异常一类',
+  'pages.dashboard.updateLog.entries.dashboard-todo-balanced-limit-r01.description':
+    '待办合并后按来源类型轮询截取展示条数，字段脱敏只掩码客商与金额列，不再因全局紧急优先把 100 条上限占满异常；仓储销售等待办与无客商权限时仅隐藏名称不清空整单。需更新后端。',
   'pages.dashboard.updateLog.entries.dashboard-todo-field-mask-party-amount-r01.title':
     '工作台待办客商与金额字段权限',
   'pages.dashboard.updateLog.entries.dashboard-todo-field-mask-party-amount-r01.description':

@@ -40,6 +40,7 @@ from apps.kuaizhizao.services.dashboard_todo_permission import (
     resolve_allowed_todo_prefixes,
 )
 from apps.kuaizhizao.services.dashboard_todo_field_mask import mask_dashboard_todo_items
+from apps.kuaizhizao.services.dashboard_todo_select import select_dashboard_todos_for_limit
 from apps.kuaizhizao.services.exception_service import (
     ACTIVE_EXCEPTION_STATUSES,
     ACTIVE_QUALITY_EXCEPTION_STATUSES,
@@ -286,7 +287,7 @@ def _current_user_id(current_user: User = Depends(get_current_user)) -> int:
 
 @router.get("/todos", response_model=TodoListResponse, summary="List todos")
 @cache_by_kwargs(
-    namespace="dashboard:todos",
+    namespace="dashboard:todos:v2",
     ttl=30,
     include_kwargs=("limit", "module", "approver_user_id"),
 )
@@ -1186,13 +1187,10 @@ async def get_todos(
         if is_todo_id_allowed(item.id, allowed_prefixes)
     ]
 
-    todos.sort(key=lambda x: (
-        {"high": 0, "critical": 0, "medium": 1, "low": 2}.get((x.priority or "medium").lower(), 3),
-        x.created_at
-    ))
-
     if module:
         todos = _filter_todos_by_module(todos, module)
+
+    total = len(todos)
 
     todos = await mask_dashboard_todo_items(
         tenant_id=tenant_id,
@@ -1201,8 +1199,8 @@ async def get_todos(
     )
 
     return TodoListResponse(
-        items=todos[:limit],
-        total=len(todos),
+        items=select_dashboard_todos_for_limit(todos, limit),
+        total=total,
     )
 
 

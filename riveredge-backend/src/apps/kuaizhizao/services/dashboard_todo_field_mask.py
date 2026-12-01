@@ -27,6 +27,7 @@ _MASKABLE_META_COLUMNS = (
     FIELD_KIND_COLUMNS.get(FIELD_KIND_AMOUNT, frozenset())
     | FIELD_KIND_COLUMNS.get(FIELD_KIND_PARTY_NAME, frozenset())
 )
+_PARTY_META_COLUMNS = FIELD_KIND_COLUMNS.get(FIELD_KIND_PARTY_NAME, frozenset())
 
 _APPROVAL_ENTITY_TYPE_TO_RESOURCE: dict[str, str] = {
     "sales_order": "kuaizhizao:sales-order",
@@ -150,6 +151,40 @@ def _extract_mask_payload(meta: dict[str, str]) -> dict[str, Any]:
     return {k: meta[k] for k in meta if k in _MASKABLE_META_COLUMNS}
 
 
+def _merge_masked_meta_into_item(raw: Any, *, todo_id: str, meta: dict[str, str], masked: dict[str, Any]) -> Any:
+    """就地更新 meta/description；失败时返回原对象，不丢弃待办。"""
+    new_meta = dict(meta)
+    touched_party = False
+    for key, value in masked.items():
+        if key not in new_meta:
+            continue
+        if key in _PARTY_META_COLUMNS:
+            touched_party = True
+        text = _str_meta_value(value)
+        if text is None:
+            new_meta.pop(key, None)
+        else:
+            new_meta[key] = text
+
+    updates: dict[str, Any] = {"meta": new_meta or None}
+    rebuilt = _rebuild_description_from_meta(todo_id, new_meta)
+    if rebuilt is not None:
+        updates["description"] = rebuilt
+    elif touched_party:
+        updates["description"] = rebuilt
+
+    if hasattr(raw, "model_copy"):
+        try:
+            return raw.model_copy(update=updates)
+        except Exception:
+            return raw
+    if isinstance(raw, dict):
+        out = dict(raw)
+        out.update(updates)
+        return out
+    return raw
+
+
 async def mask_dashboard_todo_item(
     *,
     tenant_id: int,
@@ -174,28 +209,11 @@ async def mask_dashboard_todo_item(
         resource=resource,
         payload=payload,
     )
-
-    new_meta = dict(meta)
-    changed = False
-    for key, value in masked.items():
-        if key not in new_meta:
-            continue
-        changed = True
-        text = _str_meta_value(value)
-        if text is None:
-            new_meta.pop(key, None)
-        else:
-            new_meta[key] = text
-
-    if not changed:
+    if masked == payload:
         return item
-
     out = dict(item)
-    out["meta"] = new_meta or None
-    rebuilt = _rebuild_description_from_meta(todo_id, new_meta)
-    if rebuilt is not None:
-        out["description"] = rebuilt
-    return out
+    merged = _merge_masked_meta_into_item(out, todo_id=todo_id, meta=meta, masked=masked)
+    return merged if isinstance(merged, dict) else dict(merged)
 
 
 async def mask_dashboard_todo_items(
@@ -249,29 +267,14 @@ async def mask_dashboard_todo_items(
         )
         for (idx, meta, _orig), masked in zip(group, masked_list, strict=True):
             raw = out_rows[idx]
-            if hasattr(raw, "model_dump"):
-                item = raw.model_dump()
-            elif isinstance(raw, dict):
-                item = dict(raw)
-            else:
-                continue
-            todo_id = str(item.get("id") or "")
-            new_meta = dict(meta)
-            for key, value in masked.items():
-                if key not in new_meta:
-                    continue
-                text = _str_meta_value(value)
-                if text is None:
-                    new_meta.pop(key, None)
-                else:
-                    new_meta[key] = text
-            item["meta"] = new_meta or None
-            rebuilt = _rebuild_description_from_meta(todo_id, new_meta)
-            if rebuilt is not None:
-                item["description"] = rebuilt
-            if hasattr(raw, "model_validate"):
-                out_rows[idx] = type(raw).model_validate(item)
-            else:
-                out_rows[idx] = item
+            todo_id = str(
+                getattr(raw, "id", None) or (raw.get("id") if isinstance(raw, dict) else "") or ""
+            )
+            out_rows[idx] = _merge_masked_meta_into_item(
+                raw,
+                todo_id=todo_id,
+                meta=meta,
+                masked=masked,
+            )
 
     return out_rows
