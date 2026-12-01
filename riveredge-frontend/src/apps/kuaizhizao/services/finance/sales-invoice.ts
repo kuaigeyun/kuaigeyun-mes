@@ -171,11 +171,21 @@ export const salesInvoiceService = {
       '/apps/kuaizhizao/sales-invoices/pull-candidates/receivables',
       { method: 'GET', params },
     ),
-  listPartnerStatementPullCandidates: async (params?: FinancePullCandidateListParams) =>
-    apiRequest<{ data: SalesInvoicePullCandidate[]; total: number; success: boolean }>(
+  listPartnerStatementPullCandidates: async (
+    params?: FinancePullCandidateListParams & { ids?: number[] },
+  ) => {
+    const { ids, ...rest } = params ?? {};
+    return apiRequest<{ data: SalesInvoicePullCandidate[]; total: number; success: boolean }>(
       '/apps/kuaizhizao/sales-invoices/pull-candidates/partner-statements',
-      { method: 'GET', params },
-    ),
+      {
+        method: 'GET',
+        params: {
+          ...rest,
+          ...(ids?.length ? { ids: ids.join(',') } : {}),
+        },
+      },
+    );
+  },
   previewPullFromReceivable: async (receivableId: number) =>
     apiRequest<SalesInvoicePullPreview>(
       `/apps/kuaizhizao/sales-invoices/from-receivable/${receivableId}/pull-preview`,

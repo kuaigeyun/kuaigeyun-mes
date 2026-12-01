@@ -306,11 +306,21 @@ export const purchaseInvoiceService = {
       { method: 'GET', params },
     ),
 
-  listPartnerStatementPullCandidates: async (params?: FinancePullCandidateListParams) =>
-    apiRequest<{ data: PurchaseInvoicePullCandidate[]; total: number; success: boolean }>(
+  listPartnerStatementPullCandidates: async (
+    params?: FinancePullCandidateListParams & { ids?: number[] },
+  ) => {
+    const { ids, ...rest } = params ?? {};
+    return apiRequest<{ data: PurchaseInvoicePullCandidate[]; total: number; success: boolean }>(
       `${PURCHASE_INVOICE_API}/pull-candidates/partner-statements`,
-      { method: 'GET', params },
-    ),
+      {
+        method: 'GET',
+        params: {
+          ...rest,
+          ...(ids?.length ? { ids: ids.join(',') } : {}),
+        },
+      },
+    );
+  },
 
   previewPullFromPayable: async (payableId: number) =>
     apiRequest<PurchaseInvoicePullPreview>(

@@ -968,6 +968,17 @@ function PurchaseDetailInvoicePullSuite({ listActionRef }, ref) {
     let createdCount = 0;
     try {
       for (const group of creates) {
+        const groupSourceIds = Array.from(
+          new Set(
+            (group.items ?? [])
+              .map((row) => Number(row.source_doc_id))
+              .filter((id) => Number.isFinite(id) && id > 0),
+          ),
+        );
+        const canScopeToGroupDocs =
+          pullPreviewKind === 'purchase_receipt' || pullPreviewKind === 'outsource_order_receipt';
+        const createSourceIds =
+          canScopeToGroupDocs && groupSourceIds.length ? groupSourceIds : pullPreviewSourceIds;
         await purchaseInvoiceService.create({
           settlement_mode: 'detail',
           purchase_order_id: pullPreviewData.purchase_order_id ?? undefined,
@@ -985,14 +996,14 @@ function PurchaseDetailInvoicePullSuite({ listActionRef }, ref) {
           department_name: departmentPayload.department_name,
           ledger_posting_mode: pullLedgerMode,
           source_type: pullPreviewKind,
-          source_id: pullPreviewSourceIds[0],
+          source_id: createSourceIds[0],
           source_ids:
             (pullPreviewKind === 'payable'
               || pullPreviewKind === 'purchase_receipt'
               || pullPreviewKind === 'purchase_order'
               || pullPreviewKind === 'outsource_order_receipt')
-            && pullPreviewSourceIds.length > 1
-              ? pullPreviewSourceIds
+            && createSourceIds.length > 1
+              ? createSourceIds
               : undefined,
           invoice_number: group.invoiceNumber,
           invoice_date: formatDateTime(values.invoice_date || dayjs(), 'YYYY-MM-DD'),
@@ -1053,7 +1064,8 @@ function PurchaseDetailInvoicePullSuite({ listActionRef }, ref) {
       listActionRef.current?.reload();
       return true;
     } catch (e: unknown) {
-      const reason = resolveApiErrorMessage(e, t('common.createFailed'));
+      const raw = resolveApiErrorMessage(e, t('common.createFailed'));
+      const reason = purchaseInvoiceCapabilityReasonMessage(raw, t) || raw;
       if (createdCount > 0) {
         listActionRef.current?.reload();
         messageApi.error(

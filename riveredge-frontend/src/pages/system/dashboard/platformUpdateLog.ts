@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-invoice-statement-already-pulled-r07',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-statement-already-pulled-r07.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-statement-already-pulled-r07.description',
+  },
+  {
+    id: 'partner-statement-push-invoice-preview-r06',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-push-invoice-preview-r06.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-push-invoice-preview-r06.description',
+  },
+  {
     id: 'finance-invoice-list-pull-isolate-r05',
     date: '2026-12-01',
     type: 'fix',

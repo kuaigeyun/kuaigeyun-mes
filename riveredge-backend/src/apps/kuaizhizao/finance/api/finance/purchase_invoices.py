@@ -730,6 +730,7 @@ async def list_purchase_invoice_partner_statement_pull_candidates(
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     keyword: Optional[str] = Query(None),
+    ids: Optional[str] = Query(None, description="逗号分隔的对账单 id，下推直开预览用"),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:purchase-invoice:read")),
     tenant_id: int = Depends(get_current_tenant),
 ) -> Dict[str, Any]:
@@ -738,6 +739,7 @@ async def list_purchase_invoice_partner_statement_pull_candidates(
         skip=skip,
         limit=limit,
         keyword=keyword,
+        ids=parse_partner_statement_id_csv(ids),
     )
 
 

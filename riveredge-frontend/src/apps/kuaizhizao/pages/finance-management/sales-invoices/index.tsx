@@ -2,7 +2,10 @@
  * 销售发票（汇总）列表页。取单套件懒加载，避免 4 套 UniPullQuery 与预览表单拖垮 UniTable。
  */
 import React, { useRef, useState, useMemo, useCallback, lazy, Suspense } from 'react';
-import type { SalesInvoicePullHandle } from './SalesInvoicePullSuite';
+import type {
+  SalesInvoiceInboundNavState,
+  SalesInvoicePullHandle,
+} from './SalesInvoicePullSuite';
 import { rowActionKind, rowActionFillInvoiceNumber } from '../../../../../components/uni-action';
 import { ActionType, ProColumns, ModalForm, ProFormDatePicker, ProFormText } from '@ant-design/pro-components';
 import { App, Button, Typography } from 'antd';
@@ -115,19 +118,20 @@ const SalesInvoicesPage: React.FC = () => {
     [t],
   );
 
-  const locationState = (location.state ?? null) as {
-    pullReceivableId?: number;
-    openSalesInvoicePullFromPartnerStatement?: boolean;
-    pushPartnerStatementId?: number;
-  } | null;
-  if (
-    !pullSuiteMounted
-    && (
-      locationState?.pushPartnerStatementId
-      || locationState?.openSalesInvoicePullFromPartnerStatement
-      || locationState?.pullReceivableId
-    )
-  ) {
+  const locationState = (location.state ?? null) as SalesInvoiceInboundNavState | null;
+  const inboundNavStateRef = useRef<SalesInvoiceInboundNavState | null>(
+    locationState?.pushPartnerStatementId
+    || locationState?.openSalesInvoicePullFromPartnerStatement
+    || locationState?.pullReceivableId
+      ? {
+          pushPartnerStatementId: locationState.pushPartnerStatementId,
+          pullReceivableId: locationState.pullReceivableId,
+          openSalesInvoicePullFromPartnerStatement:
+            locationState.openSalesInvoicePullFromPartnerStatement,
+        }
+      : null,
+  );
+  if (!pullSuiteMounted && inboundNavStateRef.current) {
     setPullSuiteMounted(true);
   }
 
@@ -756,7 +760,11 @@ const SalesInvoicesPage: React.FC = () => {
     </FinanceInvoiceSettlementModeAlert>
     {pullSuiteMounted ? (
       <Suspense fallback={null}>
-        <LazySalesInvoicePullSuite ref={pullHandleRef} listActionRef={actionRef} />
+        <LazySalesInvoicePullSuite
+          ref={pullHandleRef}
+          listActionRef={actionRef}
+          inboundNavState={inboundNavStateRef.current}
+        />
       </Suspense>
     ) : null}
     {salesInvoiceAuditModal}

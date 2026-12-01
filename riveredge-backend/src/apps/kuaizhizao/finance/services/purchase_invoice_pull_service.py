@@ -112,6 +112,38 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
     _PO_LEGACY_SOURCE_TYPES = frozenset({"purchase_order", "采购订单", "PurchaseOrder"})
     _PR_LEGACY_SOURCE_TYPES = frozenset({"purchase_receipt", "采购入库", "PurchaseReceipt"})
 
+    @staticmethod
+    def _detail_lines_still_pushable(detail_lines: Sequence[Dict[str, Any]]) -> bool:
+        return any(
+            float(row.get("max_push_amount") or 0) > 0
+            or float(row.get("max_push_quantity") or 0) > 0
+            for row in detail_lines
+        )
+
+    @staticmethod
+    def _resolve_batch_pull_capability(
+        blocking_reasons: Sequence[str],
+        *,
+        detail_lines: Sequence[Dict[str, Any]],
+        header_items: Sequence[Dict[str, Any]],
+        already_pulled_reason: str,
+    ) -> tuple[bool, Optional[str]]:
+        """多源合并：一张入库已开完不得挡住仍有占用余量的其它入库。"""
+        hard = [r for r in blocking_reasons if r and not str(r).endswith("already_pulled")]
+        if hard:
+            return False, hard[0]
+        if detail_lines:
+            pushable = PurchaseInvoicePullService._detail_lines_still_pushable(detail_lines)
+        else:
+            pushable = any(float(row.get("max_push_quantity") or 0) > 0 for row in header_items)
+        if not pushable:
+            pulled = next(
+                (r for r in blocking_reasons if str(r).endswith("already_pulled")),
+                already_pulled_reason,
+            )
+            return False, pulled
+        return True, None
+
     def _derive_pull_capability(
         self,
         *,
@@ -122,6 +154,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         already_pulled_reason: str,
         source_type: Optional[str] = None,
         status: Optional[str] = None,
+        detail_lines: Optional[Sequence[Dict[str, Any]]] = None,
     ) -> tuple[bool, Optional[str]]:
         from apps.kuaizhizao.finance.constants.finance_source_types import (
             is_partner_statement_sourced_payable,
@@ -134,6 +167,12 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             return False, "purchase_invoice.pull_from_payable.partner_statement_source"
         if not source_allowed:
             return False, not_allowed_reason
+        if detail_lines is not None:
+            if not detail_lines:
+                return False, no_lines_reason
+            if not self._detail_lines_still_pushable(detail_lines):
+                return False, already_pulled_reason
+            return True, None
         if not preview_items:
             return False, no_lines_reason
         pushable = any(float(row.get("max_push_quantity") or 0) > 0 for row in preview_items)
@@ -904,6 +943,13 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             status in self._PR_ELIGIBLE_STATUSES and settlement_total > 0 and ledger_block is None
         )
         preview_items = await self._build_preview_items_for_purchase_receipt(tenant_id, receipt)
+        from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
+            build_purchase_receipt_finance_detail_lines,
+        )
+
+        detail_lines = await build_purchase_receipt_finance_detail_lines(
+            tenant_id, receipt_id, "invoice"
+        )
         if ledger_block:
             allowed, reason = False, ledger_block
         else:
@@ -913,16 +959,10 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 not_allowed_reason="purchase_invoice.pull_from_purchase_receipt.not_allowed",
                 no_lines_reason="purchase_invoice.pull_from_purchase_receipt.no_lines",
                 already_pulled_reason="purchase_invoice.pull_from_purchase_receipt.already_pulled",
+                detail_lines=detail_lines,
             )
         code = str(receipt.receipt_code or receipt_id)
         pushable = float(preview_items[0]["max_push_quantity"]) if preview_items else 0.0
-        from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
-            build_purchase_receipt_finance_detail_lines,
-        )
-
-        detail_lines = await build_purchase_receipt_finance_detail_lines(
-            tenant_id, receipt_id, "invoice"
-        )
         preview = {
             "target_type": "purchase_invoice",
             "source_type": "purchase_receipt",
@@ -1085,6 +1125,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 pushed=pushed_map.get(rid, Decimal("0")),
                 settlement_gross=receipt_gross,
             )
+            receipt_detail = detail_by_receipt.get(rid, [])
             if ledger_block:
                 allowed, reason = False, ledger_block
             else:
@@ -1094,6 +1135,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                     not_allowed_reason="purchase_invoice.pull_from_purchase_receipt.not_allowed",
                     no_lines_reason="purchase_invoice.pull_from_purchase_receipt.no_lines",
                     already_pulled_reason="purchase_invoice.pull_from_purchase_receipt.already_pulled",
+                    detail_lines=receipt_detail,
                 )
 
             codes.append(str(receipt.receipt_code or rid))
@@ -1101,7 +1143,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 if reason:
                     blocking_reasons.append(reason)
             merged_items.extend(preview_items)
-            for row in detail_by_receipt.get(rid, []):
+            for row in receipt_detail:
                 line = dict(row)
                 line["purchase_receipt_id"] = rid
                 merged_detail_lines.append(line)
@@ -1112,7 +1154,12 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         max_push_total = sum(
             Decimal(str(item.get("max_push_quantity") or 0)) for item in merged_items
         )
-        allowed = not blocking_reasons and max_push_total > 0
+        allowed, batch_reason = self._resolve_batch_pull_capability(
+            blocking_reasons,
+            detail_lines=merged_detail_lines,
+            header_items=merged_items,
+            already_pulled_reason="purchase_invoice.pull_from_purchase_receipt.already_pulled",
+        )
         joined_codes = "、".join(codes)
         preview = {
             "target_type": "purchase_invoice",
@@ -1128,7 +1175,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             "items": merged_items,
             "detail_lines": merged_detail_lines,
             "has_blocking_issues": not allowed,
-            "blocking_reason": blocking_reasons[0] if blocking_reasons else None,
+            "blocking_reason": batch_reason,
             "tip": "价税合计须与所选入库行合计一致；未勾选行时按各入库单可开票余量依次占用。",
             "supplier_id": supplier_id,
             "supplier_name": supplier_name,
@@ -2285,6 +2332,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         skip: int = 0,
         limit: int = 20,
         keyword: Optional[str] = None,
+        ids: Optional[Sequence[int]] = None,
     ) -> Dict[str, Any]:
         """供应商往来对账单 → 采购发票头表取单候选。"""
         from apps.kuaizhizao.finance.models.partner_statement import PartnerStatement
@@ -2303,6 +2351,9 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             status__in=["Confirmed", "Sent", "LedgerPosted"],
             review_status__in=["已审核", "approved", "APPROVED"],
         )
+        id_list = [int(x) for x in (ids or []) if int(x) > 0]
+        if id_list:
+            query = query.filter(id__in=id_list)
         kw = str(keyword or "").strip()
         if kw:
             query = query.filter(
