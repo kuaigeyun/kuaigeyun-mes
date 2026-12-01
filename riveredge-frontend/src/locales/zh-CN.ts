@@ -6664,6 +6664,10 @@ export default {
     '对账单收票不再误报入库已开完',
   'pages.dashboard.updateLog.entries.purchase-invoice-statement-already-pulled-r07.description':
     '从往来对账单创建采购发票时，按入库行占用余量校验；同一批里一张入库开完不会挡住其它仍有余量的入库，发票号码拆单也只校验本张票的入库单。需更新 Web 端并重启后端。',
+  'pages.dashboard.updateLog.entries.dashboard-todo-field-mask-party-amount-r01.title':
+    '工作台待办客商与金额字段权限',
+  'pages.dashboard.updateLog.entries.dashboard-todo-field-mask-party-amount-r01.description':
+    '首页与各模块中心待办在返回前按来源单据资源码对 meta 中客户、供应商及金额列脱敏，副标题与列表字段权限一致；无金额列权限的用户不再在待办副标题看到明文客商名称。需更新后端。',
   'pages.dashboard.updateLog.entries.finance-detail-invoice-list-perf-r08.title':
     '修复明细发票列表勾选卡顿',
   'pages.dashboard.updateLog.entries.finance-detail-invoice-list-perf-r08.description':

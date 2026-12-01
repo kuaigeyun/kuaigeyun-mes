@@ -39,6 +39,7 @@ from apps.kuaizhizao.services.dashboard_todo_permission import (
     is_todo_id_allowed,
     resolve_allowed_todo_prefixes,
 )
+from apps.kuaizhizao.services.dashboard_todo_field_mask import mask_dashboard_todo_items
 from apps.kuaizhizao.services.exception_service import (
     ACTIVE_EXCEPTION_STATUSES,
     ACTIVE_QUALITY_EXCEPTION_STATUSES,
@@ -1192,6 +1193,12 @@ async def get_todos(
 
     if module:
         todos = _filter_todos_by_module(todos, module)
+
+    todos = await mask_dashboard_todo_items(
+        tenant_id=tenant_id,
+        user_id=int(current_user.id),
+        items=todos,
+    )
 
     return TodoListResponse(
         items=todos[:limit],
