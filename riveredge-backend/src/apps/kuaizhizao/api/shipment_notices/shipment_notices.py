@@ -33,6 +33,11 @@ from apps.kuaizhizao.schemas.shipment_notice import (
     ShipmentNoticeListPaginatedResponse,
     ShipmentNoticeWithItemsResponse,
 )
+from apps.kuaizhizao.utils.document_field_mask import (
+    KUAIZHIZAO_SHIPMENT_NOTICE_RESOURCE,
+    mask_kuaizhizao_model,
+    mask_kuaizhizao_page,
+)
 
 shipment_notice_service = ShipmentNoticeService()
 router = APIRouter(prefix="/shipment-notices", tags=["App - Kuaige Zhizao - Shipment Notice"])
@@ -114,7 +119,7 @@ async def list_shipment_notices(
         field = order_by.lstrip("-")
         if field in SHIPMENT_NOTICE_SORTABLE_FIELDS:
             safe_order_by = order_by
-    return await shipment_notice_service.list_shipment_notices(
+    result = await shipment_notice_service.list_shipment_notices(
         tenant_id=tenant_id,
         skip=skip,
         limit=limit,
@@ -133,6 +138,17 @@ async def list_shipment_notices(
         order_by=safe_order_by,
         include_items=include_items,
     )
+    if isinstance(result, dict) and isinstance(result.get("data"), list):
+        masked = await mask_kuaizhizao_page(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_SHIPMENT_NOTICE_RESOURCE,
+            page=result,
+            rows_key="data",
+            row_items_key="items",
+        )
+        return ShipmentNoticeListPaginatedResponse(**masked)
+    return ShipmentNoticeListPaginatedResponse(**result)
 
 
 @router.post(
@@ -181,10 +197,17 @@ async def get_shipment_notice(
 ):
     """获取发货通知单详情（含明细）"""
     try:
-        return await shipment_notice_service.get_shipment_notice_by_id(
+        notice = await shipment_notice_service.get_shipment_notice_by_id(
             tenant_id=tenant_id,
             notice_id=notice_id,
             current_user=current_user,
+        )
+        return await mask_kuaizhizao_model(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_SHIPMENT_NOTICE_RESOURCE,
+            model=notice,
+            items_key="items",
         )
     except NotFoundError as e:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(e))

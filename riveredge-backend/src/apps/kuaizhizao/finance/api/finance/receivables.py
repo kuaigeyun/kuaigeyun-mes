@@ -27,8 +27,21 @@ from core.api.deps.deps import get_current_tenant
 from infra.api.deps.deps import get_current_user
 from infra.models.user import User
 from infra.exceptions.exceptions import NotFoundError, ValidationError, BusinessLogicError
+from core.services.authorization.permission_policy_service import PermissionPolicyService
+from apps.kuaizhizao.utils.document_field_mask import KUAICAIWU_RECEIVABLE_RESOURCE
 
 router = APIRouter(prefix="/receivables", tags=["App - Kuaizhizao Finance - Finance"])
+
+
+async def _mask_receivable_payload(
+    *, tenant_id: int, user_id: int, payload: dict
+) -> dict:
+    return await PermissionPolicyService.apply_field_masks_to_dict(
+        tenant_id=tenant_id,
+        user_id=user_id,
+        resource=KUAICAIWU_RECEIVABLE_RESOURCE,
+        payload=payload,
+    )
 
 receivable_service = ReceivableService()
 receivable_pull_service = ReceivablePullService()
@@ -203,7 +216,14 @@ async def list_receivables(
     enriched = await receivable_pull_service.enrich_push_sales_invoice_capabilities(
         tenant_id, enriched
     )
-    items = [ReceivableResponse.model_validate(row) for row in enriched]
+    payloads = [ReceivableResponse.model_validate(row).model_dump() for row in enriched]
+    masked_payloads = await PermissionPolicyService.apply_field_masks_to_list(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAICAIWU_RECEIVABLE_RESOURCE,
+        payloads=payloads,
+    )
+    items = [ReceivableResponse.model_validate(row) for row in masked_payloads]
     return ReceivableListResponse(
         items=items,
         total=total,
@@ -373,8 +393,9 @@ async def merge_create_sales_invoice(
 @router.get("/{id}", response_model=ReceivableResponse)
 async def get_receivable(
     id: int,
+    current_user: User = Depends(get_current_user),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:receivable:read")),
-    tenant_id: int = Depends(get_current_tenant)
+    tenant_id: int = Depends(get_current_tenant),
 ):
     try:
         receivable = await receivable_service.get_receivable_by_id(tenant_id, id)
@@ -382,7 +403,11 @@ async def get_receivable(
             tenant_id,
             [receivable],
         )
-        return ReceivableResponse.model_validate(enriched[0])
+        payload = ReceivableResponse.model_validate(enriched[0]).model_dump()
+        masked = await _mask_receivable_payload(
+            tenant_id=tenant_id, user_id=current_user.id, payload=payload
+        )
+        return ReceivableResponse.model_validate(masked)
     except NotFoundError as e:
         raise _http_exception_with_trace(404, str(e), "/receivables/{id}", tenant_id)
 

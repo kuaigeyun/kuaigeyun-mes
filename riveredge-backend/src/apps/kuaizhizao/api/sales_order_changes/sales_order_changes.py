@@ -24,6 +24,11 @@ from apps.kuaizhizao.services.sales_order_change_service import (
     SalesOrderChangeService,
     SALES_ORDER_CHANGE_SORTABLE_FIELDS,
 )
+from apps.kuaizhizao.utils.document_field_mask import (
+    KUAIZHIZAO_SALES_ORDER_CHANGE_RESOURCE,
+    mask_kuaizhizao_model,
+    mask_kuaizhizao_page,
+)
 
 router = APIRouter(prefix="/sales-order-change-orders", tags=["App - Kuaige Zhizao - Sales Order Change"])
 service = SalesOrderChangeService()
@@ -96,7 +101,15 @@ async def list_change_orders(
         include_items=include_items,
         current_user=current_user,
     )
-    return SalesOrderChangePagedListResponse(items=items, total=total)
+    masked = await mask_kuaizhizao_page(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_SALES_ORDER_CHANGE_RESOURCE,
+        page={"items": items, "total": total},
+        rows_key="items",
+        row_items_key="items",
+    )
+    return SalesOrderChangePagedListResponse(**masked)
 
 
 @router.get("/by-order/{order_id}", response_model=List[SalesOrderChangeListResponse])
@@ -116,7 +129,14 @@ async def get_change_order(
     current_user: User = Depends(get_current_user),
     _: None = Depends(require_kuaizhizao_module_access("sales-order-change")),
 ):
-    return await service.get_by_id(tenant_id, change_id, current_user=current_user)
+    change = await service.get_by_id(tenant_id, change_id, current_user=current_user)
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_SALES_ORDER_CHANGE_RESOURCE,
+        model=change,
+        items_key="items",
+    )
 
 
 @router.put("/{change_id}", response_model=SalesOrderChangeWithItemsResponse)

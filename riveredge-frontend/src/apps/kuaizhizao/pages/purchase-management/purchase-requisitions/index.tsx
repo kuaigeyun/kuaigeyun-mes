@@ -205,6 +205,8 @@ import DocumentAttachmentsField from '../../../components/DocumentAttachmentsFie
 import { buildDocumentAttachmentsListColumn } from '../../../components/documentAttachmentsListColumn';
 import { countDocumentAttachments } from '../../../utils/documentAttachments';
 import { formatBusinessDateOnly, formatDateTime, formatNumber, formatQuantity, todaySiteDateString, formatCurrencyAmount, formatCurrencyPrice } from '../../../../../utils/format';
+import { KUAIZHIZAO_PURCHASE_REQUISITION_FIELD_RESOURCE as PR_FIELD } from '../../../../../constants/fieldPermissionResources';
+import { renderDocumentAmountDisplay } from '../../../utils/documentFieldDisplay';
 import { computeSimpleDocumentLineTotal } from '../../../utils/documentLineAmounts';
 import { QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
@@ -2677,7 +2679,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
       align: 'right',
       hideInSearch: true,
       render: (_, record) =>
-        record.total_amount != null ? formatCurrencyAmount(record.total_amount) : '-',
+        renderDocumentAmountDisplay(record.total_amount, PR_FIELD, 'total_amount', record.currency_code),
     },
     {
       title: t('app.kuaizhizao.purchaseRequisition.col.applicant'),

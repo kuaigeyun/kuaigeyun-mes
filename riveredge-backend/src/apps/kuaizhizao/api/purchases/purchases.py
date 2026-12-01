@@ -49,6 +49,12 @@ from fastapi.responses import HTMLResponse
 from fastapi import HTTPException, status as http_status
 from loguru import logger
 
+from apps.kuaizhizao.utils.document_field_mask import (
+    KUAIZHIZAO_PURCHASE_ORDER_RESOURCE,
+    mask_kuaizhizao_model,
+    mask_kuaizhizao_page,
+)
+
 
 # 注意：路由前缀为空，因为应用路由注册时会自动添加 /apps/kuaizhizao 前缀
 router = APIRouter(
@@ -247,7 +253,17 @@ async def list_purchase_orders(
         pending_my_review=pending_my_review,
     )
 
-    return await PurchaseService().list_purchase_orders(tenant_id, params, current_user=current_user)
+    result = await PurchaseService().list_purchase_orders(tenant_id, params, current_user=current_user)
+    if isinstance(result, dict) and isinstance(result.get("data"), list):
+        return await mask_kuaizhizao_page(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_PURCHASE_ORDER_RESOURCE,
+            page=result,
+            rows_key="data",
+            row_items_key="items",
+        )
+    return result
 
 
 @router.get("/purchase-orders/statistics", summary="Purchase Orders statistics (KPI cards)")
@@ -755,14 +771,22 @@ async def pull_purchase_order_from_inquiry(
 @router.get("/purchase-orders/{order_id}", response_model=PurchaseOrderResponse, summary="Get purchase order")
 async def get_purchase_order(
     order_id: int = Path(..., description="采购订单ID"),
-    tenant_id: int = Depends(get_current_tenant)
+    current_user: CurrentUser = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
 ):
     """
     根据ID获取采购订单详情
 
     - **order_id**: 采购订单ID
     """
-    return await PurchaseService().get_purchase_order_by_id(tenant_id, order_id)
+    order = await PurchaseService().get_purchase_order_by_id(tenant_id, order_id)
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_PURCHASE_ORDER_RESOURCE,
+        model=order,
+        items_key="items",
+    )
 
 
 @router.get("/purchase-orders/{order_id}/demand-source-chain", summary="Purchase order demand source chain")

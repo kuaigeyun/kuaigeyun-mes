@@ -4003,6 +4003,18 @@ export default {
     '出库入库列表字段脱敏生效',
   'pages.dashboard.updateLog.entries.warehouse-outbound-field-mask-amount-r01.description':
     '仓储出库、入库 Hub 列表与明细金额与客户名称改为走角色字段权限（AmountDisplay / PartyNameDisplay），配置脱敏后不再明文显示。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.shipment-notice-list-field-mask-r01.title':
+    '修复发货通知单列表加载失败',
+  'pages.dashboard.updateLog.entries.shipment-notice-list-field-mask-r01.description':
+    '列表接口在字段脱敏时对字典分页结果误调用 model_dump 导致 500；已改为与采购订单列表一致直接脱敏 dict。需重启后端。',
+  'pages.dashboard.updateLog.entries.main-doc-field-permission-coverage-r02.title':
+    '扩展销售退货变更付款发票等字段权限',
+  'pages.dashboard.updateLog.entries.main-doc-field-permission-coverage-r02.description':
+    '销售退货、采购退货、订单变更、付款申请、订单评审、销项进项发票、付款单、销售预测及销售订单详情客户名等列表与读接口补齐金额与客户供应商脱敏展示。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.main-doc-field-permission-coverage-r01.title':
+    '主要单据字段权限金额与客户供应商覆盖',
+  'pages.dashboard.updateLog.entries.main-doc-field-permission-coverage-r01.description':
+    '采购订单、销售合同、发货通知、采购申请、送货单、订单评审及应收应付收款等读接口挂字段脱敏；对应 PC 列表叠列与金额列接 AmountDisplay、PartyNameDisplay。需重启后端并更新 Web 端。',
   'pages.dashboard.updateLog.entries.sales-invoice-pull-partner-statement-selectedids-r01.title':
     '修复从往来对账单创建销售发票报错',
   'pages.dashboard.updateLog.entries.sales-invoice-pull-partner-statement-selectedids-r01.description':

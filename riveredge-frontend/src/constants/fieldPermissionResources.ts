@@ -14,6 +14,12 @@ export const KUAIZHIZAO_INBOUND_FIELD_RESOURCE = 'kuaizhizao:inbound';
 export const KUAIZHIZAO_SALES_RETURN_FIELD_RESOURCE = 'kuaizhizao:sales-return';
 export const KUAIZHIZAO_PURCHASE_RETURN_FIELD_RESOURCE = 'kuaizhizao:purchase-return';
 export const KUAIZHIZAO_WAREHOUSE_INVENTORY_FIELD_RESOURCE = 'kuaizhizao:warehouse-management-inventory';
+export const KUAIZHIZAO_SALES_ORDER_CHANGE_FIELD_RESOURCE = 'kuaizhizao:sales-order-change';
+export const KUAIZHIZAO_SHIPMENT_NOTICE_FIELD_RESOURCE = 'kuaizhizao:shipment-notice';
+export const KUAIZHIZAO_DELIVERY_NOTICE_FIELD_RESOURCE = 'kuaizhizao:delivery-notice';
+export const KUAIZHIZAO_SALES_REVIEW_FIELD_RESOURCE = 'kuaizhizao:sales-review';
+export const KUAIZHIZAO_PAYMENT_APPLICATION_FIELD_RESOURCE = 'kuaizhizao:payment-application';
+export const KUAIZHIZAO_SALES_FORECAST_FIELD_RESOURCE = 'kuaizhizao:sales-forecast';
 
 /** master-data */
 export const MASTER_DATA_MATERIAL_FIELD_RESOURCE = 'master-data:material';

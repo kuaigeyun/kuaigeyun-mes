@@ -111,6 +111,11 @@ import {
   documentCurrencyTitleVars,
   resolveDocumentCurrencyInputPrefix,
 } from '../../../utils/documentCurrencyDisplay';
+import {
+  resolveDocumentStackedPartyPrimary,
+  renderDocumentAmountDisplay,
+  renderDocumentPartyNameDisplay,
+} from '../../../utils/documentFieldDisplay';
 import dayjs from 'dayjs';
 import { UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
 import { getSalesReturnLifecycle, buildSalesReturnLifecycleValueEnum, resolveSalesReturnListApiParams } from '../../../utils/salesReturnLifecycle';
@@ -830,12 +835,16 @@ const SalesReturnsPage: React.FC = () => {
       fixed: 'left',
       sorter: true,
       fieldProps: { placeholder: t('app.kuaizhizao.salesReturn.colReturnCode') },
-      render: (_, record) => (
-        <UniTableStackedPrimaryCell
-          primary={String(record.customer_name ?? '')}
-          secondary={String(record.return_code ?? '')}
-        />
-      ),
+      render: (_, record) => {
+        const party = resolveDocumentStackedPartyPrimary(SALES_RETURN_RESOURCE, record);
+        return (
+          <UniTableStackedPrimaryCell
+            primary={party?.primary ?? String(record.customer_name ?? '')}
+            primaryContent={party?.primaryContent}
+            secondary={String(record.return_code ?? '')}
+          />
+        );
+      },
     },
     {
       title: t('app.kuaizhizao.salesReturn.customer'),
@@ -947,8 +956,13 @@ const SalesReturnsPage: React.FC = () => {
       align: 'right',
       sorter: true,
       hideInSearch: true,
-      render: (text: any, record: any) =>
-        `${resolveDocumentCurrencyInputPrefix(record?.currency_code)}${formatAmount(text || 0, '0.00')}`,
+      render: (_, record) =>
+        renderDocumentAmountDisplay(
+          record.total_amount,
+          SALES_RETURN_RESOURCE,
+          'total_amount',
+          record.currency_code,
+        ),
     },
     {
       title: t('app.kuaizhizao.salesReturn.returnTime'),
@@ -1915,6 +1929,8 @@ const SalesReturnsPage: React.FC = () => {
       {
         title: t('app.kuaizhizao.salesReturn.customer'),
         dataIndex: 'customer_name',
+        render: (_, record) =>
+          renderDocumentPartyNameDisplay(record.customer_name, SALES_RETURN_RESOURCE, 'customer_name'),
       },
       {
         title: t('app.kuaizhizao.salesReturn.colWarehouse'),
@@ -1943,7 +1959,12 @@ const SalesReturnsPage: React.FC = () => {
         title: t('app.kuaizhizao.salesReturn.totalAmount'),
         dataIndex: 'total_amount',
         render: (_, record) =>
-          `${resolveDocumentCurrencyInputPrefix(record.currency_code)}${formatAmount(record.total_amount, '0.00')}`,
+          renderDocumentAmountDisplay(
+            record.total_amount,
+            SALES_RETURN_RESOURCE,
+            'total_amount',
+            record.currency_code,
+          ),
       },
       {
         title: t('app.kuaizhizao.salesReturn.returnTime'),
@@ -1993,12 +2014,16 @@ const SalesReturnsPage: React.FC = () => {
         fixed: 'left',
         hideInSearch: false,
         fieldProps: { placeholder: t('app.kuaizhizao.salesReturn.colReturnCode') },
-        render: (_, record) => (
-          <UniTableStackedPrimaryCell
-            primary={String(record.customer_name ?? '')}
-            secondary={String(record.return_code ?? '')}
-          />
-        ),
+        render: (_, record) => {
+          const party = resolveDocumentStackedPartyPrimary(SALES_RETURN_RESOURCE, record);
+          return (
+            <UniTableStackedPrimaryCell
+              primary={party?.primary ?? String(record.customer_name ?? '')}
+              primaryContent={party?.primaryContent}
+              secondary={String(record.return_code ?? '')}
+            />
+          );
+        },
       },
       {
         title: t('app.kuaizhizao.salesReturn.colReturnCode'),
@@ -2073,8 +2098,13 @@ const SalesReturnsPage: React.FC = () => {
         resizable: false,
         align: 'right',
         hideInSearch: true,
-        render: (text: unknown, record: any) =>
-          `${resolveDocumentCurrencyInputPrefix(record?.currency_code)}${formatAmount(text || 0, '0.00')}`,
+        render: (_, record) =>
+          renderDocumentAmountDisplay(
+            record.unit_price,
+            SALES_RETURN_RESOURCE,
+            'unit_price',
+            record.currency_code,
+          ),
       },
       {
         title: t('app.kuaizhizao.salesReturn.totalAmount'),
@@ -2085,8 +2115,13 @@ const SalesReturnsPage: React.FC = () => {
         resizable: false,
         align: 'right',
         hideInSearch: true,
-        render: (text: unknown, record: any) =>
-          `${resolveDocumentCurrencyInputPrefix(record?.currency_code)}${formatAmount(text || 0, '0.00')}`,
+        render: (_, record) =>
+          renderDocumentAmountDisplay(
+            record.total_amount,
+            SALES_RETURN_RESOURCE,
+            'total_amount',
+            record.currency_code,
+          ),
       },
       {
         title: t('app.kuaizhizao.salesReturn.batchNumber'),

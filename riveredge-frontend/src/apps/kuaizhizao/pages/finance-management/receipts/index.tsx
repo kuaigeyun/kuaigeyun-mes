@@ -112,6 +112,11 @@ import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../
 import { getStatusDisplay } from '../../../constants/documentStatus';
 import { receiptCapabilityReasonMessage } from '../../../utils/receiptCapabilityMessages';
 import { formatDateTime, formatCurrencyAmount } from '../../../../../utils/format';
+import { KUAICAIWU_RECEIPT_FIELD_RESOURCE as RECEIPT_FIELD } from '../../../../../constants/fieldPermissionResources';
+import {
+  resolveDocumentStackedPartyPrimary,
+  renderDocumentAmountDisplay,
+} from '../../../utils/documentFieldDisplay';
 import {
   FINANCE_DOC_PINNED_STATUS_FIELD,
   financeDocCodePartnerSearchColumns,
@@ -1125,18 +1130,21 @@ const ReceiptsPage: React.FC = () => {
       hideInSearch: true,
       sorter: true,
       ellipsis: false,
-      render: (_, r) => (
-        <UniTableStackedPrimaryCell
-          primary={String(r.customer_name ?? '')}
-          secondary={String(r.receipt_code ?? '')}
-          onSecondaryClick={() => openDetail(r)}
-        />
-      ),
+      render: (_, r) => {
+        const party = resolveDocumentStackedPartyPrimary(RECEIPT_FIELD, r);
+        return (
+          <UniTableStackedPrimaryCell
+            primary={party?.primary ?? ''}
+            primaryContent={party?.primaryContent}
+            secondary={String(r.receipt_code ?? '')}
+            onSecondaryClick={() => openDetail(r)}
+          />
+        );
+      },
     },
     {
       title: t(`${R}.col.totalAmount`),
       dataIndex: 'total_amount',
-      valueType: 'money',
       align: 'right',
       width: 130,
       minWidth: 130,
@@ -1144,6 +1152,7 @@ const ReceiptsPage: React.FC = () => {
       resizable: false,
       hideInSearch: true,
       sorter: true,
+      render: (_, r) => renderDocumentAmountDisplay(r.total_amount, RECEIPT_FIELD, 'total_amount'),
     },
     {
       title: t(`${R}.col.settledAmount`),

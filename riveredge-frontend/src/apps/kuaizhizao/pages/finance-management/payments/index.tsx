@@ -118,7 +118,11 @@ import {
 import { bankAccountService, type BankAccount } from '../../../services/finance/bank-account';
 import { getStatusDisplay } from '../../../constants/documentStatus';
 import { paymentCapabilityReasonMessage } from '../../../utils/paymentCapabilityMessages';
-import { formatDateTime, formatCurrencyAmount, todaySiteDateString } from '../../../../../utils/format';
+import { formatDateTime, todaySiteDateString } from '../../../../../utils/format';
+import {
+  resolveDocumentStackedPartyPrimary,
+  renderDocumentAmountDisplay,
+} from '../../../utils/documentFieldDisplay';
 import {
   FINANCE_DOC_PINNED_STATUS_FIELD,
   financeDocCodePartnerSearchColumns,
@@ -1366,13 +1370,17 @@ const PaymentsPage: React.FC = () => {
       hideInSearch: true,
       sorter: true,
       ellipsis: false,
-      render: (_, r) => (
-        <UniTableStackedPrimaryCell
-          primary={String(r.supplier_name ?? '')}
-          secondary={String(r.payment_code ?? '')}
-          onSecondaryClick={() => openDetail(r)}
-        />
-      ),
+      render: (_, r) => {
+        const party = resolveDocumentStackedPartyPrimary(PAYMENT_RESOURCE, r);
+        return (
+          <UniTableStackedPrimaryCell
+            primary={party?.primary ?? String(r.supplier_name ?? '')}
+            primaryContent={party?.primaryContent}
+            secondary={String(r.payment_code ?? '')}
+            onSecondaryClick={() => openDetail(r)}
+          />
+        );
+      },
     },
     {
       title: t('app.kuaicaiwu.common.supplier'),
@@ -1412,10 +1420,14 @@ const PaymentsPage: React.FC = () => {
           return '—';
         }
         const remaining = record.linked_payable_remaining_amount;
-        const remainingText =
+        const remainingMasked =
           remaining != null && Number.isFinite(Number(remaining))
+            ? renderDocumentAmountDisplay(remaining, PAYMENT_RESOURCE, 'remaining_amount')
+            : null;
+        const remainingText =
+          remainingMasked != null
             ? t(`${P}.col.linkedPayableRemainingLine`, {
-                amount: formatCurrencyAmount(remaining),
+                amount: remainingMasked,
               })
             : undefined;
         return (
@@ -1429,7 +1441,7 @@ const PaymentsPage: React.FC = () => {
             }}
           >
             <span style={{ fontWeight: 500, lineHeight: 1.25, whiteSpace: 'nowrap' }}>
-              {formatCurrencyAmount(total)}
+              {renderDocumentAmountDisplay(total, PAYMENT_RESOURCE, 'total_amount')}
             </span>
             {remainingText ? (
               <Typography.Text
@@ -1456,7 +1468,9 @@ const PaymentsPage: React.FC = () => {
       sorter: true,
       render: (_, record) => {
         const amount = resolvePaymentListDisplayAmounts(record).total_amount;
-        return amount == null ? '—' : formatCurrencyAmount(amount);
+        return amount == null
+          ? '—'
+          : renderDocumentAmountDisplay(amount, PAYMENT_RESOURCE, 'total_amount');
       },
     },
     {
@@ -1472,7 +1486,9 @@ const PaymentsPage: React.FC = () => {
       sorter: true,
       render: (_, record) => {
         const amount = resolvePaymentListDisplayAmounts(record).settled_amount;
-        return amount == null ? '—' : formatCurrencyAmount(amount);
+        return amount == null
+          ? '—'
+          : renderDocumentAmountDisplay(amount, PAYMENT_RESOURCE, 'settled_amount');
       },
     },
     {
@@ -1487,7 +1503,9 @@ const PaymentsPage: React.FC = () => {
       hideInSearch: true,
       render: (_, record) => {
         const amount = resolvePaymentListDisplayAmounts(record).prepayment_deduction_amount;
-        return amount == null ? '—' : formatCurrencyAmount(amount);
+        return amount == null
+          ? '—'
+          : renderDocumentAmountDisplay(amount, PAYMENT_RESOURCE, 'amount');
       },
     },
     {
@@ -1506,7 +1524,7 @@ const PaymentsPage: React.FC = () => {
         const value = amount == null ? 0 : amount;
         return (
           <span style={{ color: value > 0 ? '#1677ff' : 'inherit', fontWeight: 'bold' }}>
-            {formatCurrencyAmount(value)}
+            {renderDocumentAmountDisplay(value, PAYMENT_RESOURCE, 'unsettled_amount')}
           </span>
         );
       },

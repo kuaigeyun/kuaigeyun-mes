@@ -44,6 +44,30 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'shipment-notice-list-field-mask-r01',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notice-list-field-mask-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.shipment-notice-list-field-mask-r01.description',
+  },
+  {
+    id: 'main-doc-field-permission-coverage-r02',
+    date: '2026-12-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.main-doc-field-permission-coverage-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.main-doc-field-permission-coverage-r02.description',
+  },
+  {
+    id: 'main-doc-field-permission-coverage-r01',
+    date: '2026-12-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.main-doc-field-permission-coverage-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.main-doc-field-permission-coverage-r01.description',
+  },
+  {
     id: 'purchase-invoice-statement-already-pulled-r07',
     date: '2026-12-01',
     type: 'fix',

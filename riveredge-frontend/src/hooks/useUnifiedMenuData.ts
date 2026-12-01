@@ -14,7 +14,7 @@
  */
 
 import { createElement, useMemo, useCallback, useEffect } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import type { MenuDataItem } from '@ant-design/pro-components';
 import type { MenuTree } from '../services/menu';
 import { extractAppCodeFromPath, resolveAppMenuGroupDisplayName } from '../utils/menuTranslation';
@@ -26,6 +26,7 @@ import { isInfraSuperAdminUser, hasPlatformAdministrativeAuthority } from '../ut
 import { refetchSessionCurrentUser } from '../utils/sessionCurrentUser';
 import { NAVIGATION_MENU_TREE_QUERY_KEY, useNavigationMenuTreeQuery } from './useNavigationMenuTreeQuery';
 import { useCurrentUser } from './useCurrentUser';
+import { invalidateChangedMenu } from '../utils/navigationMenuInvalidation';
 
 // 向后兼容：历史代码从本模块导入该常量
 export { NAVIGATION_MENU_TREE_QUERY_KEY };
@@ -186,10 +187,7 @@ export function useUnifiedMenuData(
   const filteredApplicationMenus = applicationMenus;
 
   useEffect(() => {
-    if (applicationMenuVersion > 0) {
-      queryClient.invalidateQueries({ queryKey: [NAVIGATION_MENU_TREE_QUERY_KEY] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-menu-tree'] });
-    }
+    invalidateChangedMenu(queryClient, applicationMenuVersion);
   }, [applicationMenuVersion, queryClient]);
 
   const invalidateAndRefetch = useCallback(() => {

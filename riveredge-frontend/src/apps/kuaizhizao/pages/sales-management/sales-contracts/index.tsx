@@ -183,6 +183,7 @@ import { DictionaryLabel } from '../../../../../components/dictionary-label';
 
 import { AmountDisplay } from '../../../../../components/permission';
 import { KUAIZHIZAO_SALES_CONTRACT_FIELD_RESOURCE as SC } from '../../../constants/fieldPermissionResources';
+import { resolveDocumentStackedPartyPrimary } from '../../../utils/documentFieldDisplay';
 import { resolveDocumentCurrencyInputPrefix } from '../../../utils/documentCurrencyDisplay';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
@@ -2311,12 +2312,16 @@ const SalesContractsPage: React.FC = () => {
         fixed: 'left',
         sorter: true,
         fieldProps: { placeholder: t('app.kuaizhizao.salesContract.contractCode') },
-        render: (_, r) => (
-          <UniTableStackedPrimaryCell
-            primary={String(r.customer_name ?? '')}
-            secondary={String(r.contract_code ?? '')}
-          />
-        ),
+        render: (_, r) => {
+          const party = resolveDocumentStackedPartyPrimary(SC, r);
+          return (
+            <UniTableStackedPrimaryCell
+              primary={party?.primary ?? ''}
+              primaryContent={party?.primaryContent}
+              secondary={String(r.contract_code ?? '')}
+            />
+          );
+        },
       },
 
       {
@@ -2536,12 +2541,16 @@ const SalesContractsPage: React.FC = () => {
         fixed: 'left',
         hideInSearch: false,
         fieldProps: { placeholder: t('app.kuaizhizao.salesContract.contractCode') },
-        render: (_, record) => (
-          <UniTableStackedPrimaryCell
-            primary={String(record.customer_name ?? '')}
-            secondary={String(record.contract_code ?? '')}
-          />
-        ),
+        render: (_, record) => {
+          const party = resolveDocumentStackedPartyPrimary(SC, record);
+          return (
+            <UniTableStackedPrimaryCell
+              primary={party?.primary ?? ''}
+              primaryContent={party?.primaryContent}
+              secondary={String(record.contract_code ?? '')}
+            />
+          );
+        },
       },
       {
         title: t('app.kuaizhizao.salesContract.contractCode'),

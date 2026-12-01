@@ -21,6 +21,8 @@ from core.api.deps.deps import get_current_tenant
 from infra.api.deps.deps import get_current_user
 from infra.models.user import User
 from infra.exceptions.exceptions import BusinessLogicError, NotFoundError, ValidationError
+from core.services.authorization.permission_policy_service import PermissionPolicyService
+from apps.kuaizhizao.utils.document_field_mask import KUAICAIWU_PAYMENT_RESOURCE
 
 router = APIRouter(prefix="/payments", tags=["App - Kuaizhizao Finance - Finance"])
 payment_pull_service = PaymentPullService()
@@ -330,8 +332,16 @@ async def list_payments(
     serialized = [_serialize(p) for p in items]
     await enrich_payment_list_linked_payable_totals(tenant_id, serialized)
     audited = await _attach_audit(tenant_id, current_user.id, serialized)
+    payloads = [item.model_dump() for item in audited]
+    masked_payloads = await PermissionPolicyService.apply_field_masks_to_list(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAICAIWU_PAYMENT_RESOURCE,
+        payloads=payloads,
+    )
+    items = [PaymentVoucherResponse.model_validate(row) for row in masked_payloads]
     return PaymentVoucherListResponse(
-        items=audited,
+        items=items,
         total=total, skip=skip, limit=limit
     )
 

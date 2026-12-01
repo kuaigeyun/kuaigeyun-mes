@@ -30,6 +30,11 @@ from apps.kuaizhizao.schemas.payment_application import (
 from apps.kuaizhizao.services.payment_application_service import PaymentApplicationService
 from apps.kuaizhizao.services.payment_application_pull_service import PaymentApplicationPullService
 from apps.kuaizhizao.services.payment_application_push_service import PaymentApplicationPushService
+from apps.kuaizhizao.utils.document_field_mask import (
+    KUAIZHIZAO_PAYMENT_APPLICATION_RESOURCE,
+    mask_kuaizhizao_model,
+    mask_kuaizhizao_page,
+)
 
 router = APIRouter(
     tags=["App - Kuaige Zhizao - Payment Application"],
@@ -83,7 +88,7 @@ async def list_payment_applications(
     current_user: User = Depends(get_current_user),
     _auth: object = Depends(require_permission_codes("kuaizhizao:payment-application:read")),
 ):
-    return await _svc.list_applications(
+    result = await _svc.list_applications(
         tenant_id,
         skip=skip,
         limit=limit,
@@ -98,6 +103,16 @@ async def list_payment_applications(
         payment_settlement=payment_settlement,
         viewer_id=current_user.id,
     )
+    if isinstance(result, dict) and isinstance(result.get("data"), list):
+        return await mask_kuaizhizao_page(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_PAYMENT_APPLICATION_RESOURCE,
+            page=result,
+            rows_key="data",
+            row_items_key="items",
+        )
+    return result
 
 
 @router.get("/payment-applications/pull/payables")
@@ -223,7 +238,14 @@ async def get_payment_application(
     _auth: object = Depends(require_permission_codes("kuaizhizao:payment-application:read")),
 ):
     try:
-        return await _svc.get_by_id(tenant_id, application_id, viewer_id=current_user.id)
+        app = await _svc.get_by_id(tenant_id, application_id, viewer_id=current_user.id)
+        return await mask_kuaizhizao_model(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_PAYMENT_APPLICATION_RESOURCE,
+            model=app,
+            items_key="items",
+        )
     except NotFoundError as e:
         raise _http(404, str(e), f"/payment-applications/{application_id}", tenant_id) from e
 

@@ -33,6 +33,11 @@ from apps.kuaizhizao.services.sales_contract_service import (
     SALES_CONTRACT_SORTABLE_FIELDS,
 )
 from apps.kuaizhizao.services.contract_milestone_billing_service import ContractMilestoneBillingService
+from apps.kuaizhizao.utils.document_field_mask import (
+    KUAIZHIZAO_SALES_CONTRACT_RESOURCE,
+    mask_kuaizhizao_model,
+    mask_kuaizhizao_page,
+)
 
 service = SalesContractService()
 billing_service = ContractMilestoneBillingService()
@@ -86,7 +91,7 @@ async def list_contracts(
         field = order_by.lstrip("-")
         if field in SALES_CONTRACT_SORTABLE_FIELDS:
             safe_order_by = order_by
-    return await service.list_contracts(
+    result = await service.list_contracts(
         tenant_id,
         skip=skip,
         limit=limit,
@@ -102,6 +107,16 @@ async def list_contracts(
         include_items=include_items,
         current_user=current_user,
     )
+    payload = result.model_dump()
+    masked = await mask_kuaizhizao_page(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_SALES_CONTRACT_RESOURCE,
+        page=payload,
+        rows_key="items",
+        row_items_key="items",
+    )
+    return SalesContractListResponse(**masked)
 
 
 @router.get("/alerts", response_model=List[SalesContractAlertItem], summary="Contract alerts")
@@ -160,8 +175,15 @@ async def get_contract(
     current_user: User = Depends(get_current_user),
 ):
     try:
-        return await service.get_contract_by_id(
+        contract = await service.get_contract_by_id(
             tenant_id, contract_id, include_items=include_items, current_user=current_user
+        )
+        return await mask_kuaizhizao_model(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_SALES_CONTRACT_RESOURCE,
+            model=contract,
+            items_key="items",
         )
     except NotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))

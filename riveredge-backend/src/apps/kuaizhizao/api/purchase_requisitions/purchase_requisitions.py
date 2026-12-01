@@ -32,6 +32,11 @@ from apps.kuaizhizao.services.purchase_requisition_service import (
     PURCHASE_REQUISITION_SORTABLE_FIELDS,
 )
 from apps.kuaizhizao.services.purchase_inquiry_service import PurchaseInquiryService
+from apps.kuaizhizao.utils.document_field_mask import (
+    KUAIZHIZAO_PURCHASE_REQUISITION_RESOURCE,
+    mask_kuaizhizao_model,
+    mask_kuaizhizao_page,
+)
 
 router = APIRouter(
     tags=["App - Kuaige Zhizao - Purchase Requisition Management"],
@@ -178,7 +183,7 @@ async def list_requisitions(
         field = order_by.lstrip("-")
         if field in PURCHASE_REQUISITION_SORTABLE_FIELDS:
             safe_order_by = order_by
-    return await PurchaseRequisitionService().list_requisitions(
+    result = await PurchaseRequisitionService().list_requisitions(
         tenant_id=tenant_id,
         skip=skip,
         limit=limit,
@@ -197,6 +202,16 @@ async def list_requisitions(
         viewer_id=current_user.id,
         current_user=current_user,
     )
+    if isinstance(result, dict) and isinstance(result.get("data"), list):
+        return await mask_kuaizhizao_page(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_PURCHASE_REQUISITION_RESOURCE,
+            page=result,
+            rows_key="data",
+            row_items_key="items",
+        )
+    return result
 
 
 @router.get(
@@ -384,11 +399,18 @@ async def get_requisition(
     current_user: User = Depends(get_current_user),
 ):
     """获取采购申请详情"""
-    return await PurchaseRequisitionService().get_requisition_by_id(
+    req = await PurchaseRequisitionService().get_requisition_by_id(
         tenant_id=tenant_id,
         requisition_id=requisition_id,
         viewer_id=current_user.id,
         current_user=current_user,
+    )
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_PURCHASE_REQUISITION_RESOURCE,
+        model=req,
+        items_key="items",
     )
 
 

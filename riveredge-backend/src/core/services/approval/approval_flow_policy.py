@@ -268,16 +268,27 @@ async def final_approver_user_ids_on_node(
     tenant_id: int,
     instance: ApprovalInstance,
     node_id: str,
+    *,
+    tasks: Optional[List[ApprovalTask]] = None,
+    history: Optional[List[ApprovalHistory]] = None,
 ) -> Set[int]:
     """终审节点上实际通过的用户（会签全部通过人；或签为点通过者）。"""
     ids: Set[int] = set()
-    tasks = await ApprovalTask.filter(
-        tenant_id=tenant_id,
-        approval_instance_id=instance.id,
-        node_id=str(node_id),
-        status="approved",
-    ).all()
+    if tasks is None:
+        tasks = await ApprovalTask.filter(
+            tenant_id=tenant_id,
+            approval_instance_id=instance.id,
+            node_id=str(node_id),
+            status="approved",
+        ).all()
     for task in tasks:
+        if (
+            task.tenant_id != tenant_id
+            or task.approval_instance_id != instance.id
+            or task.node_id != str(node_id)
+            or task.status != "approved"
+        ):
+            continue
         if task.approver_id is not None:
             ids.add(int(task.approver_id))
 
@@ -286,11 +297,14 @@ async def final_approver_user_ids_on_node(
 
     from core.services.approval.approval_instance_service import ApprovalInstanceService
 
-    history = await ApprovalHistory.filter(
-        tenant_id=tenant_id,
-        approval_instance_id=instance.id,
-    ).order_by("-action_at", "-id").all()
+    if history is None:
+        history = await ApprovalHistory.filter(
+            tenant_id=tenant_id,
+            approval_instance_id=instance.id,
+        ).order_by("-action_at", "-id").all()
     for h in history:
+        if h.tenant_id != tenant_id or h.approval_instance_id != instance.id:
+            continue
         if ApprovalInstanceService._normalize_execution_action(h.action) != "approve":
             continue
         for candidate in (h.from_node, h.to_node):
@@ -303,6 +317,9 @@ async def final_approver_user_ids_on_node(
 async def resolve_final_approval_context(
     tenant_id: int,
     instance: ApprovalInstance,
+    *,
+    tasks: Optional[List[ApprovalTask]] = None,
+    history: Optional[List[ApprovalHistory]] = None,
 ) -> Tuple[Optional[str], Set[int]]:
     from core.services.approval.approval_instance_service import ApprovalInstanceService
 
@@ -315,13 +332,15 @@ async def resolve_final_approval_context(
 
     graph = normalize_flow_graph(process.nodes or {})
     last_node_id = await ApprovalInstanceService._find_last_completed_approval_node_id(
-        tenant_id, instance
+        tenant_id, instance, tasks=tasks, history=history
     )
     if not last_node_id:
         last_node_id = graph_last_approval_node_id(graph)
     if not last_node_id:
         return None, set()
-    approvers = await final_approver_user_ids_on_node(tenant_id, instance, last_node_id)
+    approvers = await final_approver_user_ids_on_node(
+        tenant_id, instance, last_node_id, tasks=tasks, history=history
+    )
     return last_node_id, approvers
 
 
@@ -449,6 +468,8 @@ async def _subsequent_approval_has_human_pass(
     instance: ApprovalInstance,
     process_nodes: Any,
     from_node_id: str,
+    *,
+    tasks: Optional[List[ApprovalTask]] = None,
 ) -> bool:
     """本节点之后是否已有后续审批节点被人工通过。
 
@@ -476,6 +497,14 @@ async def _subsequent_approval_has_human_pass(
     approval_ids = [nid for nid in approval_ids if nid]
     if not approval_ids:
         return False
+    if tasks is not None:
+        return any(
+            t.tenant_id == tenant_id
+            and t.approval_instance_id == instance.id
+            and t.node_id in approval_ids
+            and t.status == "approved"
+            for t in tasks
+        )
     return await ApprovalTask.filter(
         tenant_id=tenant_id,
         approval_instance_id=instance.id,
@@ -489,6 +518,8 @@ async def viewer_may_recall_own_on_instance(
     instance: ApprovalInstance,
     viewer_id: int,
     process_nodes: Any,
+    *,
+    tasks: Optional[List[ApprovalTask]] = None,
 ) -> bool:
     """本级已通过、且后续审批节点尚无人审过时可撤回本级。
 
@@ -504,27 +535,39 @@ async def viewer_may_recall_own_on_instance(
         nid = str(node.get("id") or "")
         if not nid:
             continue
-        approved_task = await ApprovalTask.filter(
-            tenant_id=tenant_id,
-            approval_instance_id=instance.id,
-            node_id=nid,
-            approver_id=vid,
-            status="approved",
-        ).first()
-        if not approved_task:
-            continue
-        # 本人在该节点仍有待办 → 审批未完成，不能撤本级（勿用 current_node==nid 卡死终审误点）
-        still_pending_mine = await ApprovalTask.filter(
-            tenant_id=tenant_id,
-            approval_instance_id=instance.id,
-            node_id=nid,
-            approver_id=vid,
-            status="pending",
-        ).exists()
+        if tasks is None:
+            approved_task = await ApprovalTask.filter(
+                tenant_id=tenant_id,
+                approval_instance_id=instance.id,
+                node_id=nid,
+                approver_id=vid,
+                status="approved",
+            ).first()
+            if not approved_task:
+                continue
+            still_pending_mine = await ApprovalTask.filter(
+                tenant_id=tenant_id,
+                approval_instance_id=instance.id,
+                node_id=nid,
+                approver_id=vid,
+                status="pending",
+            ).exists()
+        else:
+            my_statuses = {
+                t.status for t in tasks
+                if t.tenant_id == tenant_id
+                and t.approval_instance_id == instance.id
+                and t.node_id == nid
+                and t.approver_id == vid
+            }
+            if "approved" not in my_statuses:
+                continue
+            still_pending_mine = "pending" in my_statuses
+        # 本人在该节点仍有待办时不能撤本级。
         if still_pending_mine:
             continue
         if await _subsequent_approval_has_human_pass(
-            tenant_id, instance, process_nodes, nid
+            tenant_id, instance, process_nodes, nid, tasks=tasks
         ):
             continue
         return True
@@ -547,6 +590,7 @@ async def compute_viewer_flow_withdraw_revoke(
     instance: Optional[ApprovalInstance],
     process_nodes: Any,
     history: Optional[List[ApprovalHistory]] = None,
+    tasks: Optional[List[ApprovalTask]] = None,
     admin_bypass: bool = False,
     admin_revoke_bypass: Optional[bool] = None,
     has_revoke_permission: bool = False,
@@ -593,12 +637,14 @@ async def compute_viewer_flow_withdraw_revoke(
                 out["viewer_can_withdraw_submit"] = True
 
         if await viewer_may_recall_own_on_instance(
-            tenant_id, instance, vid, process_nodes
+            tenant_id, instance, vid, process_nodes, tasks=tasks
         ):
             out["viewer_can_recall_own"] = True
 
     if instance.status == "approved":
-        last_node_id, final_approvers = await resolve_final_approval_context(tenant_id, instance)
+        last_node_id, final_approvers = await resolve_final_approval_context(
+            tenant_id, instance, tasks=tasks, history=history
+        )
         revoke_policy = resolve_revoke_policy_from_graph(graph)
         if last_node_id:
             node = get_node_config(graph, last_node_id)

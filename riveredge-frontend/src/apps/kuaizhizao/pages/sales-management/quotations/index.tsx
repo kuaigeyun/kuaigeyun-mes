@@ -276,6 +276,7 @@ const QUOTATION_TABLE_CACHE_ID = 'apps.kuaizhizao.pages.sales-management.quotati
 const QUOTATION_CREATE_PATH = `${QUOTATION_LIST_PATH}/new`;
 const quotationEditPath = (id: number) => `${QUOTATION_LIST_PATH}/${id}/edit`;
 import { KUAIZHIZAO_QUOTATION_FIELD_RESOURCE as QUOTATION_FIELD_RESOURCE } from '../../../../../constants/fieldPermissionResources';
+import { resolveDocumentStackedPartyPrimary } from '../../../utils/documentFieldDisplay';
 import { fetchAllListItems } from '../../../../../utils/fetchAllListPages';
 import {
   exportQuotationItemsXlsx,
@@ -1222,12 +1223,16 @@ const QuotationsPage: React.FC = () => {
       order: 10,
       sorter: true,
       fieldProps: { placeholder: t('app.kuaizhizao.quotation.colQuotationCode') },
-      render: (_, r) => (
-        <UniTableStackedPrimaryCell
-          primary={String(r.customer_name ?? '')}
-          secondary={String(r.quotation_code ?? '')}
-        />
-      ),
+      render: (_, r) => {
+        const party = resolveDocumentStackedPartyPrimary(QUOTATION_FIELD_RESOURCE, r);
+        return (
+          <UniTableStackedPrimaryCell
+            primary={party?.primary ?? ''}
+            primaryContent={party?.primaryContent}
+            secondary={String(r.quotation_code ?? '')}
+          />
+        );
+      },
     },
     {
       title: t('app.kuaizhizao.quotation.colSeries'),
@@ -1492,12 +1497,16 @@ const QuotationsPage: React.FC = () => {
             fixed: 'left',
             hideInSearch: false,
             fieldProps: { placeholder: t('app.kuaizhizao.quotation.colQuotationCode') },
-            render: (_, record) => (
-              <UniTableStackedPrimaryCell
-                primary={String(record.customer_name ?? '')}
-                secondary={String(record.quotation_code ?? '')}
-              />
-            ),
+            render: (_, record) => {
+              const party = resolveDocumentStackedPartyPrimary(QUOTATION_FIELD_RESOURCE, record);
+              return (
+                <UniTableStackedPrimaryCell
+                  primary={party?.primary ?? ''}
+                  primaryContent={party?.primaryContent}
+                  secondary={String(record.quotation_code ?? '')}
+                />
+              );
+            },
           },
           {
             title: t('app.kuaizhizao.quotation.colQuotationCode'),

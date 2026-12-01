@@ -29,6 +29,8 @@ from core.api.deps.deps import get_current_tenant
 from infra.api.deps.deps import get_current_user
 from infra.models.user import User
 from infra.exceptions.exceptions import NotFoundError, ValidationError, BusinessLogicError
+from core.services.authorization.permission_policy_service import PermissionPolicyService
+from apps.kuaizhizao.utils.document_field_mask import KUAICAIWU_PAYABLE_RESOURCE
 
 router = APIRouter(prefix="/payables", tags=["App - Kuaizhizao Finance - Finance"])
 
@@ -200,7 +202,14 @@ async def list_payables(
         viewer_id=current_user.id,
     )
     enriched = await payable_pull_service.enrich_push_capabilities(tenant_id, payables)
-    items = [PayableResponse.model_validate(row) for row in enriched]
+    payloads = [PayableResponse.model_validate(row).model_dump() for row in enriched]
+    masked_payloads = await PermissionPolicyService.apply_field_masks_to_list(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAICAIWU_PAYABLE_RESOURCE,
+        payloads=payloads,
+    )
+    items = [PayableResponse.model_validate(row) for row in masked_payloads]
     return PayableListResponse(
         items=items,
         total=total,

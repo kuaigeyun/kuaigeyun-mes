@@ -57,6 +57,10 @@ import {
 } from '../../../../../hooks/useDocumentCapabilities';
 import { NEW_SHORTCUT_HINT } from '../../../../../utils/globalNewShortcut';
 import { formatDateTime, formatBusinessDateOnly, todaySiteDateString, formatAmount, formatPrice, formatQuantity } from '../../../../../utils/format';
+import {
+  resolveDocumentStackedPartyPrimary,
+  renderDocumentAmountDisplay,
+} from '../../../utils/documentFieldDisplay';
 import { resolveSalesReviewListApiParams } from '../../../utils/salesReviewListCore';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
@@ -831,12 +835,16 @@ const SalesReviewsPage: React.FC = () => {
             fixed: 'left',
             sorter: true,
             hideInSearch: true,
-            render: (_, row) => (
-              <UniTableStackedPrimaryCell
-                primary={row.customer_name || '—'}
-                secondary={row.review_code || '—'}
-              />
-            ),
+            render: (_, row) => {
+              const party = resolveDocumentStackedPartyPrimary(SALES_REVIEW_RESOURCE, row);
+              return (
+                <UniTableStackedPrimaryCell
+                  primary={party?.primary ?? (row.customer_name || '—')}
+                  primaryContent={party?.primaryContent}
+                  secondary={row.review_code || '—'}
+                />
+              );
+            },
           },
           {
             title: t('app.kuaizhizao.salesReview.colCustomer'),
@@ -894,7 +902,8 @@ const SalesReviewsPage: React.FC = () => {
             uniTableKeepWidth: true,
             resizable: false,
             align: 'right',
-            render: (_, row) => formatAmount(row.total_amount),
+            render: (_, row) =>
+              renderDocumentAmountDisplay(row.total_amount, SALES_REVIEW_RESOURCE, 'total_amount'),
           },
           {
             title: t('common.status'),
@@ -999,14 +1008,16 @@ const SalesReviewsPage: React.FC = () => {
         dataIndex: 'unit_price',
         width: 100,
         align: 'right' as const,
-        render: (v: unknown) => formatPrice(v),
+        render: (_, row) =>
+          renderDocumentAmountDisplay(row.unit_price, SALES_REVIEW_RESOURCE, 'unit_price'),
       },
       {
         title: t('app.kuaizhizao.salesReview.colAmount'),
         dataIndex: 'amount',
         width: 110,
         align: 'right' as const,
-        render: (v: unknown) => formatAmount(v),
+        render: (_, row) =>
+          renderDocumentAmountDisplay(row.amount, SALES_REVIEW_RESOURCE, 'amount'),
       },
     ],
     [t],

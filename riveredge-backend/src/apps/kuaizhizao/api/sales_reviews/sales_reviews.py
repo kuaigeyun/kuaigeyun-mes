@@ -27,6 +27,11 @@ from core.api.deps import get_current_tenant, get_current_user
 from core.api.deps.access import require_read_or_display
 from infra.exceptions.exceptions import BusinessLogicError, NotFoundError, ValidationError
 from infra.models.user import User
+from apps.kuaizhizao.utils.document_field_mask import (
+    KUAIZHIZAO_SALES_REVIEW_RESOURCE,
+    mask_kuaizhizao_model,
+    mask_kuaizhizao_page,
+)
 
 router = APIRouter(
     prefix="/sales-reviews",
@@ -109,7 +114,7 @@ async def list_sales_reviews(
         field = order_by.lstrip("-")
         if field in SALES_REVIEW_SORTABLE_FIELDS:
             safe_order_by = order_by
-    return await _service.list_reviews(
+    result = await _service.list_reviews(
         tenant_id,
         skip=skip,
         limit=limit,
@@ -121,6 +126,16 @@ async def list_sales_reviews(
         include_items=include_items,
         current_user=current_user,
     )
+    payload = result.model_dump()
+    masked = await mask_kuaizhizao_page(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_SALES_REVIEW_RESOURCE,
+        page=payload,
+        rows_key="items",
+        row_items_key="items",
+    )
+    return SalesReviewListEnvelope(**masked)
 
 
 @router.get(
@@ -162,7 +177,14 @@ async def get_sales_review(
     tenant_id: int = Depends(get_current_tenant),
 ):
     try:
-        return await _service.get(tenant_id, review_id, current_user=current_user)
+        review = await _service.get(tenant_id, review_id, current_user=current_user)
+        return await mask_kuaizhizao_model(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_SALES_REVIEW_RESOURCE,
+            model=review,
+            items_key="items",
+        )
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 

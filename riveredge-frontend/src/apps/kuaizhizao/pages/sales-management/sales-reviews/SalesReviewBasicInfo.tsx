@@ -9,7 +9,12 @@ import type { DescriptionsProps } from 'antd';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { DictionaryLabel } from '../../../../../components/dictionary-label';
-import { formatBusinessDateOnly, formatAmount } from '../../../../../utils/format';
+import { formatBusinessDateOnly } from '../../../../../utils/format';
+import { KUAIZHIZAO_SALES_REVIEW_FIELD_RESOURCE as SALES_REVIEW_FIELD } from '../../../../../constants/fieldPermissionResources';
+import {
+  renderDocumentAmountDisplay,
+  renderDocumentPartyNameDisplay,
+} from '../../../utils/documentFieldDisplay';
 import type { SalesReview } from '../../../services/sales-review';
 import {
   formatSalesReviewPaymentCycleDisplay,
@@ -68,7 +73,12 @@ export function buildSalesReviewBasicColumns(
           },
         ]
       : []),
-    { title: t('app.kuaizhizao.salesReview.colCustomer'), dataIndex: 'customer_name', render: (_, row) => dash(row.customer_name) },
+    {
+      title: t('app.kuaizhizao.salesReview.colCustomer'),
+      dataIndex: 'customer_name',
+      render: (_, row) =>
+        renderDocumentPartyNameDisplay(row.customer_name, SALES_REVIEW_FIELD, 'customer_name'),
+    },
     { title: t('app.kuaizhizao.salesReview.colProjectName'), dataIndex: 'project_name', render: (_, row) => dash(row.project_name) },
     { title: t('app.kuaizhizao.salesReview.fieldContact'), dataIndex: 'customer_contact', render: (_, row) => dash(row.customer_contact) },
     { title: t('app.kuaizhizao.salesReview.fieldPhone'), dataIndex: 'customer_phone', render: (_, row) => dash(row.customer_phone) },
@@ -105,7 +115,8 @@ export function buildSalesReviewBasicColumns(
     {
       title: t('app.kuaizhizao.salesReview.colTotalAmount'),
       dataIndex: 'total_amount',
-      render: (_, row) => formatAmount(row.total_amount),
+      render: (_, row) =>
+        renderDocumentAmountDisplay(row.total_amount, SALES_REVIEW_FIELD, 'total_amount'),
     },
     {
       title: t('app.kuaizhizao.salesReview.fieldUrgency'),

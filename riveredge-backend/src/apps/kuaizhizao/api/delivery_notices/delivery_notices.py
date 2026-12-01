@@ -32,6 +32,11 @@ from apps.kuaizhizao.schemas.delivery_notice import (
     DeliveryNoticePushFreightRequest,
     DeliveryNoticePushFreightResponse,
 )
+from apps.kuaizhizao.utils.document_field_mask import (
+    KUAIZHIZAO_DELIVERY_NOTICE_RESOURCE,
+    mask_kuaizhizao_model,
+    mask_kuaizhizao_page,
+)
 
 delivery_notice_service = DeliveryNoticeService()
 router = APIRouter(
@@ -241,7 +246,15 @@ async def list_delivery_notices(
         updated_start_date=updated_start_date,
         updated_end_date=updated_end_date,
     )
-    return {"items": items, "total": total, "skip": skip, "limit": limit}
+    page = {"items": items, "total": total, "skip": skip, "limit": limit}
+    return await mask_kuaizhizao_page(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_DELIVERY_NOTICE_RESOURCE,
+        page=page,
+        rows_key="items",
+        row_items_key="items",
+    )
 
 
 @router.get("/{notice_id}", response_model=DeliveryNoticeWithItemsResponse, summary="Get delivery notice")
@@ -252,9 +265,16 @@ async def get_delivery_notice(
 ):
     """获取送货单详情（含明细）"""
     try:
-        return await delivery_notice_service.get_delivery_notice_by_id(
+        notice = await delivery_notice_service.get_delivery_notice_by_id(
             tenant_id=tenant_id,
             notice_id=notice_id,
+        )
+        return await mask_kuaizhizao_model(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_DELIVERY_NOTICE_RESOURCE,
+            model=notice,
+            items_key="items",
         )
     except NotFoundError as e:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(e))

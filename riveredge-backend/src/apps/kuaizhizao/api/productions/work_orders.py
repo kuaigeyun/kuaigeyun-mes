@@ -24,6 +24,10 @@ from core.api.deps.access import (
 )
 from infra.models.user import User
 from infra.exceptions.exceptions import NotFoundError, BusinessLogicError, ValidationError
+from apps.kuaizhizao.utils.document_field_mask import (
+    KUAIZHIZAO_WORK_ORDER_RESOURCE,
+    mask_kuaizhizao_page,
+)
 
 from apps.kuaizhizao.schemas.work_order_sync import (
     WorkOrderPushBindingOut,
@@ -765,11 +769,18 @@ async def list_work_orders(
             include_downstream_push_progress=include_downstream_push_progress,
             column_filters=column_filters,
         )
-        return {
+        page = {
             "data": result,
             "total": total,
-            "success": True
+            "success": True,
         }
+        return await mask_kuaizhizao_page(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_WORK_ORDER_RESOURCE,
+            page=page,
+            rows_key="data",
+        )
     except Exception as e:
         from loguru import logger
         logger.error(f"获取工单列表失败: {str(e)}")

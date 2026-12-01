@@ -19,6 +19,7 @@ import {
 import { revenueLedgerRecognitionLabel } from '../../../../../../utils/documentLedgerRecognition';
 import { AmountDisplay } from '../../../../../../components/permission';
 import { KUAIZHIZAO_SALES_ORDER_FIELD_RESOURCE as SO } from '../../../../constants/fieldPermissionResources';
+import { renderDocumentPartyNameDisplay } from '../../../../utils/documentFieldDisplay';
 import { MaterialBomIndicator } from '../../../../components/MaterialBomIndicator';
 import { MaterialInventoryIndicator } from '../../../../components/MaterialInventoryIndicator';
 import {
@@ -319,7 +320,12 @@ export const SalesOrderDetailBasicPane: React.FC = () => {
         },
         { title: t('app.kuaizhizao.salesOrder.orderDate'), dataIndex: 'order_date', valueType: 'date' },
         { title: t('app.kuaizhizao.salesOrder.deliveryDate'), dataIndex: 'delivery_date', valueType: 'date' },
-        { title: t('app.kuaizhizao.salesOrder.customerName'), dataIndex: 'customer_name' },
+        {
+          title: t('app.kuaizhizao.salesOrder.customerName'),
+          dataIndex: 'customer_name',
+          render: (_, record) =>
+            renderDocumentPartyNameDisplay(record.customer_name, SO, 'customer_name'),
+        },
         { title: t('app.kuaizhizao.salesOrder.customerOrderNo'), dataIndex: 'customer_order_no' },
         { title: t('app.kuaizhizao.salesOrder.customerContact'), dataIndex: 'customer_contact' },
         { title: t('app.kuaizhizao.salesOrder.customerPhone'), dataIndex: 'customer_phone' },

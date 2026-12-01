@@ -18,9 +18,10 @@ import { useQuery } from '@tanstack/react-query';
 import { getNavigationMenuTree, type MenuTree } from '../services/menu';
 import type { CurrentUser } from '../types/api';
 import { useCurrentUser } from './useCurrentUser';
+import { NAVIGATION_MENU_TREE_QUERY_KEY } from '../utils/navigationMenuInvalidation';
 
 /** 与 clearSessionQueries / 各失效点共用，避免侧栏与工作台菜单缓存不一致 */
-export const NAVIGATION_MENU_TREE_QUERY_KEY = 'navigationMenuTree';
+export { NAVIGATION_MENU_TREE_QUERY_KEY };
 
 /** 规范的导航树 queryKey：按租户缓存；权限变更只重算前端过滤，不重拉树 */
 export function buildNavigationMenuTreeQueryKey(
@@ -55,7 +56,5 @@ export function useNavigationMenuTreeQuery(
     enabled: !!currentUser && enabled,
     ...layoutShellQueryOptions,
     staleTime: 5 * 60 * 1000,
-    // 失效重拉时保留上一棵树，避免侧栏 APP 菜单空档
-    placeholderData: (previousData) => previousData,
   });
 }

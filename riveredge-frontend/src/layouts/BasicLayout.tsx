@@ -1607,28 +1607,6 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
     refetchInterval: documentVisible ? 5 * 60 * 1000 : false,
   });
 
-  // 用户登录后清除菜单缓存（invalidate 会自动触发 refetch，避免重复调用导致竞态）
-  const prevUserIdRef = useRef<number | undefined>();
-  useEffect(() => {
-    const userId = currentUser?.id;
-    const justLoggedIn = userId !== undefined && prevUserIdRef.current === undefined;
-    prevUserIdRef.current = userId;
-    if (!justLoggedIn) return;
-    queryClient.invalidateQueries({ queryKey: ['navigationMenuTree'] });
-    queryClient.invalidateQueries({ queryKey: ['applicationMenus'] });
-  }, [currentUser?.id, queryClient]);
-
-  // 监听租户ID变化，刷新菜单（invalidate 会自动触发 refetch）
-  const prevTenantIdRef = useRef<number | undefined>();
-  useEffect(() => {
-    const tid = currentUser?.tenant_id;
-    if (tid !== undefined && prevTenantIdRef.current !== undefined && prevTenantIdRef.current !== tid) {
-      queryClient.invalidateQueries({ queryKey: ['navigationMenuTree'] });
-      queryClient.invalidateQueries({ queryKey: ['applicationMenus'] });
-    }
-    prevTenantIdRef.current = tid;
-  }, [currentUser?.tenant_id, queryClient]);
-
   // 当前语言代码
   const currentLanguage = i18nInstance.language || 'zh-CN';
   const isEnglishLocale = currentLanguage.startsWith('en');

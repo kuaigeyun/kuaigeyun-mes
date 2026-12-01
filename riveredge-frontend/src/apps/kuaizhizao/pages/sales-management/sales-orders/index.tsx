@@ -251,6 +251,7 @@ import {
 } from '../../../utils/giftLineUi';
 import { AmountDisplay } from '../../../../../components/permission';
 import { KUAIZHIZAO_SALES_ORDER_FIELD_RESOURCE as SO } from '../../../constants/fieldPermissionResources';
+import { resolveDocumentStackedPartyPrimary } from '../../../utils/documentFieldDisplay';
 import { ChartSuspense, LazyArea } from '../../../../../components/common/lazyAntCharts';
 import {
   listSalesOrders,
@@ -4726,13 +4727,17 @@ const SalesOrdersPage: React.FC = () => {
       sorter: true,
       hideInSearch: false,
       fieldProps: { placeholder: t('app.kuaizhizao.salesOrder.orderCode') },
-      render: (_: unknown, record: SalesOrder) => (
-        <UniTableStackedPrimaryCell
-          primary={String(record.customer_name ?? '')}
-          secondary={String(record.order_code ?? '')}
-          primaryExtra={renderExternalSyncPrimaryExtra(record as unknown as Record<string, unknown>)}
-        />
-      ),
+      render: (_: unknown, record: SalesOrder) => {
+        const party = resolveDocumentStackedPartyPrimary(SO, record);
+        return (
+          <UniTableStackedPrimaryCell
+            primary={party?.primary ?? ''}
+            primaryContent={party?.primaryContent}
+            secondary={String(record.order_code ?? '')}
+            primaryExtra={renderExternalSyncPrimaryExtra(record as unknown as Record<string, unknown>)}
+          />
+        );
+      },
     },
     {
       title: t('app.kuaizhizao.salesOrder.customerOrderNo'),
@@ -5031,12 +5036,16 @@ const SalesOrdersPage: React.FC = () => {
       fixed: 'left' as const,
       hideInSearch: false,
       fieldProps: { placeholder: t('app.kuaizhizao.salesOrder.orderCode') },
-      render: (_, record) => (
-        <UniTableStackedPrimaryCell
-          primary={String(record.customer_name ?? '')}
-          secondary={String(record.order_code ?? '')}
-        />
-      ),
+      render: (_, record) => {
+        const party = resolveDocumentStackedPartyPrimary(SO, record);
+        return (
+          <UniTableStackedPrimaryCell
+            primary={party?.primary ?? ''}
+            primaryContent={party?.primaryContent}
+            secondary={String(record.order_code ?? '')}
+          />
+        );
+      },
     },
     {
       title: t('app.kuaizhizao.salesOrder.customerName'),

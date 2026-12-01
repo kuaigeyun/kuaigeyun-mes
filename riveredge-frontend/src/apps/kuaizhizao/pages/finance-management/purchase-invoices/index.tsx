@@ -44,6 +44,10 @@ import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../
 import { buildReviewStatusEnum } from '../../../utils/financeSharedOptions';
 import { formatDateTime } from '../../../../../utils/format';
 import {
+  resolveDocumentStackedPartyPrimary,
+  renderDocumentAmountDisplay,
+} from '../../../utils/documentFieldDisplay';
+import {
   FINANCE_INVOICE_PINNED_REVIEW_FIELD,
   financeDocCodePartnerSearchColumns,
   financeDocCreatedUpdatedColumns,
@@ -363,15 +367,17 @@ const PurchaseInvoiceList: React.FC = () => {
         hideInSearch: true,
         sorter: true,
         ellipsis: false,
-        render: (_, entity) => (
-          <UniTableStackedPrimaryCell
-            primary={String(entity.supplier_name ?? '')}
-            secondary={String(entity.invoice_code ?? '')}
-            onSecondaryClick={() =>
-              navigate(`${LIST_BASE}/${entity.id}`)
-            }
-          />
-        ),
+        render: (_, entity) => {
+          const party = resolveDocumentStackedPartyPrimary(PURCHASE_INVOICE_RESOURCE, entity);
+          return (
+            <UniTableStackedPrimaryCell
+              primary={party?.primary ?? String(entity.supplier_name ?? '')}
+              primaryContent={party?.primaryContent}
+              secondary={String(entity.invoice_code ?? '')}
+              onSecondaryClick={() => navigate(`${LIST_BASE}/${entity.id}`)}
+            />
+          );
+        },
       },
       {
         title: t('app.kuaicaiwu.common.supplier'),
@@ -412,7 +418,6 @@ const PurchaseInvoiceList: React.FC = () => {
       {
         title: t(`${P}.col.exclTax`),
         dataIndex: 'invoice_amount',
-        valueType: 'money',
         align: 'right',
         width: 130,
         minWidth: 130,
@@ -420,11 +425,12 @@ const PurchaseInvoiceList: React.FC = () => {
         resizable: false,
         hideInSearch: true,
         sorter: true,
+        render: (_, r) =>
+          renderDocumentAmountDisplay(r.invoice_amount, PURCHASE_INVOICE_RESOURCE, 'invoice_amount'),
       },
       {
         title: t(`${P}.col.taxAmount`),
         dataIndex: 'tax_amount',
-        valueType: 'money',
         align: 'right',
         width: 110,
         minWidth: 110,
@@ -432,11 +438,12 @@ const PurchaseInvoiceList: React.FC = () => {
         resizable: false,
         hideInSearch: true,
         sorter: true,
+        render: (_, r) =>
+          renderDocumentAmountDisplay(r.tax_amount, PURCHASE_INVOICE_RESOURCE, 'tax_amount'),
       },
       {
         title: t(`${P}.col.discountAmount`),
         dataIndex: 'discount_amount',
-        valueType: 'money',
         align: 'right',
         width: 110,
         minWidth: 110,
@@ -444,11 +451,12 @@ const PurchaseInvoiceList: React.FC = () => {
         resizable: false,
         hideInSearch: true,
         sorter: true,
+        render: (_, r) =>
+          renderDocumentAmountDisplay(r.discount_amount, PURCHASE_INVOICE_RESOURCE, 'discount_amount'),
       },
       {
         title: t(`${P}.form.billingAmount`),
         dataIndex: 'total_amount',
-        valueType: 'money',
         align: 'right',
         width: 130,
         minWidth: 130,
@@ -456,6 +464,8 @@ const PurchaseInvoiceList: React.FC = () => {
         resizable: false,
         hideInSearch: true,
         sorter: true,
+        render: (_, r) =>
+          renderDocumentAmountDisplay(r.total_amount, PURCHASE_INVOICE_RESOURCE, 'total_amount'),
       },
       {
         title: t('app.kuaicaiwu.common.invoiceDate'),

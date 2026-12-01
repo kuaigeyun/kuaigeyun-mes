@@ -185,6 +185,11 @@ import PriceTypeSwitch, { type PriceTypeValue } from '../../../../../components/
 import { setFormPriceType } from '../../../../../utils/priceTypeSwitch';
 import dayjs from 'dayjs';
 import { formatBusinessDateOnly, formatDateTime, formatQuantity, todaySiteDateString, formatCurrencyAmount, formatCurrencyPrice } from '../../../../../utils/format';
+import { KUAIZHIZAO_PURCHASE_ORDER_FIELD_RESOURCE as PO_FIELD } from '../../../../../constants/fieldPermissionResources';
+import {
+  resolveDocumentStackedPartyPrimary,
+  renderDocumentAmountDisplay,
+} from '../../../utils/documentFieldDisplay';
 import { quantizeNumericByPlaces } from '../../../../../services/businessConfig';
 import { QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
 import { extractProTableSort } from '../../../../../utils/tableQueryKey';
@@ -1256,13 +1261,17 @@ const PurchaseOrdersPage: React.FC = () => {
       resizable: false,
       fixed: 'left',
       sorter: true,
-      render: (_, r) => (
-        <UniTableStackedPrimaryCell
-          primary={String(r.supplier_name ?? '')}
-          secondary={String(r.order_code ?? '')}
-          primaryExtra={renderExternalSyncPrimaryExtra(r as unknown as Record<string, unknown>)}
-        />
-      ),
+      render: (_, r) => {
+        const party = resolveDocumentStackedPartyPrimary(PO_FIELD, r);
+        return (
+          <UniTableStackedPrimaryCell
+            primary={party?.primary ?? ''}
+            primaryContent={party?.primaryContent}
+            secondary={String(r.order_code ?? '')}
+            primaryExtra={renderExternalSyncPrimaryExtra(r as unknown as Record<string, unknown>)}
+          />
+        );
+      },
     },
     {
       title: t('app.kuaizhizao.purchaseOrder.col.orderCode'),
@@ -1407,7 +1416,12 @@ const PurchaseOrdersPage: React.FC = () => {
       sorter: true,
       hideInSearch: true,
       render: (_: unknown, record: PurchaseOrder) =>
-        formatCurrencyAmount(resolvePurchaseOrderDisplayAmount(record)),
+        renderDocumentAmountDisplay(
+          resolvePurchaseOrderDisplayAmount(record),
+          PO_FIELD,
+          'total_amount',
+          record.currency_code,
+        ),
     },
     {
       title: t('app.kuaizhizao.purchaseOrder.col.totalQuantity'),
@@ -1551,12 +1565,16 @@ const PurchaseOrdersPage: React.FC = () => {
         fixed: 'left',
         hideInSearch: false,
         fieldProps: { placeholder: t('app.kuaizhizao.purchaseOrder.col.orderCode') },
-        render: (_, record) => (
-          <UniTableStackedPrimaryCell
-            primary={String(record.supplier_name ?? '')}
-            secondary={String(record.order_code ?? '')}
-          />
-        ),
+        render: (_, record) => {
+          const party = resolveDocumentStackedPartyPrimary(PO_FIELD, record);
+          return (
+            <UniTableStackedPrimaryCell
+              primary={party?.primary ?? ''}
+              primaryContent={party?.primaryContent}
+              secondary={String(record.order_code ?? '')}
+            />
+          );
+        },
       },
       {
         title: t('app.kuaizhizao.purchaseOrder.col.supplier'),

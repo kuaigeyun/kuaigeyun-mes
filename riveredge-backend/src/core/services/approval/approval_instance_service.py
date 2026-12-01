@@ -1623,10 +1623,24 @@ class ApprovalInstanceService:
 
         for eid, instance in active_by_entity.items():
             try:
+                tasks = tasks_by_inst.get(int(instance.id), [])
+                viewer_actions = build_flow_viewer_actions(
+                    viewer_id=int(viewer_id),
+                    instance=instance,
+                    tasks=tasks,
+                    nodes_overview=[],
+                )
+                # 这些分支只依赖实际任务和发起人，不读取流程图或候选审批人。
+                if (
+                    viewer_actions["has_my_pending_task"]
+                    or viewer_actions["my_acted"]
+                    or instance.submitter_id == int(viewer_id)
+                ):
+                    out[eid] = viewer_actions
+                    continue
                 process = await ApprovalInstanceService._resolve_process_for_entity_display(
                     tenant_id, entity_type, instance
                 )
-                tasks = tasks_by_inst.get(int(instance.id), [])
                 history: list = []
                 nodes_overview: list = []
                 if process:
@@ -1722,6 +1736,14 @@ class ApprovalInstanceService:
         for h in history_rows:
             history_by_inst.setdefault(int(h.approval_instance_id), []).append(h)
 
+        task_rows = await ApprovalTask.filter(
+            tenant_id=tenant_id,
+            approval_instance_id__in=inst_ids,
+        ).all()
+        tasks_by_inst: Dict[int, list] = {}
+        for task in task_rows:
+            tasks_by_inst.setdefault(int(task.approval_instance_id), []).append(task)
+
         user = await User.get_or_none(id=int(viewer_id))
         admin_bypass = False
         admin_revoke_bypass = False
@@ -1748,6 +1770,7 @@ class ApprovalInstanceService:
                 instance=instance,
                 process_nodes=process.nodes if process else {},
                 history=history_by_inst.get(int(instance.id), []),
+                tasks=tasks_by_inst.get(int(instance.id), []),
                 admin_bypass=admin_bypass,
                 admin_revoke_bypass=admin_revoke_bypass,
                 has_revoke_permission=has_revoke or admin_revoke_bypass,
@@ -2343,8 +2366,11 @@ class ApprovalInstanceService:
     async def _find_last_completed_approval_node_id(
         tenant_id: int,
         instance: ApprovalInstance,
+        *,
+        tasks: Optional[List[ApprovalTask]] = None,
+        history: Optional[List[ApprovalHistory]] = None,
     ) -> Optional[str]:
-        """已通过实例上，时间序最后完成的人工审批节点（终审节点）。"""
+        """终审节点；列表可传本页预取记录，避免逐行查询。"""
         process = instance.process
         if not process:
             await instance.fetch_related("process")
@@ -2365,20 +2391,50 @@ class ApprovalInstanceService:
         if not approval_node_ids:
             return None
 
-        tasks = await ApprovalTask.filter(
-            tenant_id=tenant_id,
-            approval_instance_id=instance.id,
-            status="approved",
-        ).order_by("-action_at", "-id").all()
+        def action_order(row: Any) -> tuple:
+            # 与 PostgreSQL ORDER BY action_at DESC, id DESC 的 NULLS FIRST 一致。
+            return (
+                row.action_at.timestamp() if row.action_at is not None else float("inf"),
+                row.id,
+            )
+
+        if tasks is None:
+            tasks = await ApprovalTask.filter(
+                tenant_id=tenant_id,
+                approval_instance_id=instance.id,
+                status="approved",
+            ).order_by("-action_at", "-id").all()
+        else:
+            tasks = sorted(
+                (
+                    t for t in tasks
+                    if t.tenant_id == tenant_id
+                    and t.approval_instance_id == instance.id
+                    and t.status == "approved"
+                ),
+                key=action_order,
+                reverse=True,
+            )
         for task in tasks:
             nid = str(task.node_id or "").strip()
             if nid in approval_node_ids:
                 return nid
 
-        history = await ApprovalHistory.filter(
-            tenant_id=tenant_id,
-            approval_instance_id=instance.id,
-        ).order_by("-action_at", "-id").all()
+        if history is None:
+            history = await ApprovalHistory.filter(
+                tenant_id=tenant_id,
+                approval_instance_id=instance.id,
+            ).order_by("-action_at", "-id").all()
+        else:
+            history = sorted(
+                (
+                    h for h in history
+                    if h.tenant_id == tenant_id
+                    and h.approval_instance_id == instance.id
+                ),
+                key=action_order,
+                reverse=True,
+            )
         for h in history:
             if ApprovalInstanceService._normalize_execution_action(h.action) != "approve":
                 continue

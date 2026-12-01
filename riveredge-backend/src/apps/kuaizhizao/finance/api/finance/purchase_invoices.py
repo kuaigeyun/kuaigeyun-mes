@@ -39,6 +39,8 @@ from core.utils.timezone_utils import today_site_str
 from infra.api.deps.deps import get_current_user
 from infra.models.user import User
 from infra.exceptions.exceptions import NotFoundError, ValidationError, BusinessLogicError
+from core.services.authorization.permission_policy_service import PermissionPolicyService
+from apps.kuaizhizao.utils.document_field_mask import KUAICAIWU_PURCHASE_INVOICE_RESOURCE
 
 router = APIRouter(prefix="/purchase-invoices", tags=["App - Kuaizhizao Finance - Finance"])
 
@@ -355,8 +357,16 @@ async def list_purchase_invoices(
         tax_period=tax_period,
         viewer_id=current_user.id,
     )
+    payloads = [row.model_dump() if hasattr(row, "model_dump") else dict(row) for row in invoices]
+    masked_payloads = await PermissionPolicyService.apply_field_masks_to_list(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAICAIWU_PURCHASE_INVOICE_RESOURCE,
+        payloads=payloads,
+    )
+    masked_items = [PurchaseInvoiceResponse.model_validate(row) for row in masked_payloads]
     return PurchaseInvoiceListResponse(
-        items=invoices,
+        items=masked_items,
         total=total,
         skip=skip,
         limit=limit

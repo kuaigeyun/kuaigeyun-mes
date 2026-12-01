@@ -18,6 +18,11 @@ from core.api.deps.access import require_permission_codes
 from core.ai.deps import AiAuth, get_ai_auth
 from infra.models.user import User
 from infra.exceptions.exceptions import ValidationError, BusinessLogicError, NotFoundError
+from apps.kuaizhizao.utils.document_field_mask import (
+    KUAIZHIZAO_SALES_FORECAST_RESOURCE,
+    mask_kuaizhizao_model,
+    mask_kuaizhizao_page,
+)
 
 from apps.kuaizhizao.services.work_order_service import WorkOrderService
 from apps.kuaizhizao.services.rework_order_service import ReworkOrderService
@@ -429,8 +434,18 @@ async def list_sales_forecasts(
         pull_target=pull_target,
         current_user=current_user,
     )
+    if isinstance(result, dict) and isinstance(result.get("data"), list):
+        masked = await mask_kuaizhizao_page(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_SALES_FORECAST_RESOURCE,
+            page=result,
+            rows_key="data",
+            row_items_key="items",
+        )
+        return SalesForecastListResult(**masked)
     return SalesForecastListResult(**result)
-    
+
 
 @router.get("/sales-forecasts/statistics", summary="Sales forecast analytics")
 async def get_sales_forecast_statistics(
@@ -458,9 +473,16 @@ async def get_sales_forecast(
     - **forecast_id**: 销售预测ID
     """
     service = SalesForecastService()
-    return await service.get_sales_forecast_by_id(
+    forecast = await service.get_sales_forecast_by_id(
         tenant_id=tenant_id,
-        forecast_id=forecast_id
+        forecast_id=forecast_id,
+    )
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_SALES_FORECAST_RESOURCE,
+        model=forecast,
+        items_key="items",
     )
 
 

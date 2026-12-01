@@ -116,6 +116,12 @@ import {
   resolveKuaizhizaoDocumentAction,
 } from '../../../constants/documentActionRegistry';
 import { formatAmount, formatDateTime, formatNumber } from '../../../../../utils/format';
+import { KUAIZHIZAO_SALES_ORDER_FIELD_RESOURCE as SO_FIELD } from '../../../../../constants/fieldPermissionResources';
+import {
+  resolveDocumentStackedPartyPrimary,
+  renderDocumentAmountDisplay,
+  renderDocumentPartyNameDisplay,
+} from '../../../utils/documentFieldDisplay';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { extractProTableSort } from '../../../../../utils/tableQueryKey';
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
@@ -522,7 +528,8 @@ const SalesOrderChangesPage: React.FC = () => {
         title: t('path.customers'),
         dataIndex: 'customer_name',
         ellipsis: true,
-        render: (value: string) => value || '-',
+        render: (value: string) =>
+          renderDocumentPartyNameDisplay(value, SO_FIELD, 'customer_name'),
       },
       {
         title: t('app.kuaizhizao.salesOrder.orderDate'),
@@ -542,9 +549,7 @@ const SalesOrderChangesPage: React.FC = () => {
         width: 120,
         align: 'right',
         render: (value: number | undefined) =>
-          value != null
-            ? formatAmount(value)
-            : '-',
+          renderDocumentAmountDisplay(value, SO_FIELD, 'total_amount'),
       },
       {
         title: t('common.status'),
@@ -883,9 +888,16 @@ const SalesOrderChangesPage: React.FC = () => {
     if (value == null) return '-';
     const amount = Number(value);
     if (!Number.isFinite(amount)) return '-';
-    const text = `${amount > 0 ? '+' : ''}${formatNumber(amount, 2)}`;
     const color = amount > 0 ? '#52c41a' : amount < 0 ? '#ff4d4f' : undefined;
-    return <span style={{ color }}>{text}</span>;
+    const masked = renderDocumentAmountDisplay(amount, SALES_ORDER_CHANGE_RESOURCE, 'amount');
+    if (amount <= 0) {
+      return <span style={{ color }}>{masked}</span>;
+    }
+    return (
+      <span style={{ color }}>
+        +{masked}
+      </span>
+    );
   }, []);
 
   const detailBasicColumns = useMemo<ProDescriptionsItemProps<SalesOrderChange>[]>(
@@ -903,6 +915,8 @@ const SalesOrderChangesPage: React.FC = () => {
       {
         title: t('app.kuaizhizao.customerFollowUp.colCustomer'),
         dataIndex: 'customer_name',
+        render: (_, record) =>
+          renderDocumentPartyNameDisplay(record.customer_name, SALES_ORDER_CHANGE_RESOURCE, 'customer_name'),
       },
       {
         title: t('app.kuaizhizao.salesOrderChange.colCategory'),
@@ -917,12 +931,22 @@ const SalesOrderChangesPage: React.FC = () => {
       {
         title: t('app.kuaizhizao.salesOrderChange.colBeforeAmount'),
         dataIndex: 'before_total_amount',
-        render: (_, record) => formatNumber(record.before_total_amount, 2),
+        render: (_, record) =>
+          renderDocumentAmountDisplay(
+            record.before_total_amount,
+            SALES_ORDER_CHANGE_RESOURCE,
+            'before_total_amount',
+          ),
       },
       {
         title: t('app.kuaizhizao.salesOrderChange.colAfterAmount'),
         dataIndex: 'after_total_amount',
-        render: (_, record) => formatNumber(record.after_total_amount, 2),
+        render: (_, record) =>
+          renderDocumentAmountDisplay(
+            record.after_total_amount,
+            SALES_ORDER_CHANGE_RESOURCE,
+            'after_total_amount',
+          ),
       },
       {
         title: t('app.kuaizhizao.salesOrderChange.colDeltaAmount'),
@@ -978,12 +1002,16 @@ const SalesOrderChangesPage: React.FC = () => {
       fixed: 'left',
       sorter: true,
       fieldProps: { placeholder: t('app.kuaizhizao.salesOrderChange.colChangeCode') },
-      render: (_, record) => (
-        <UniTableStackedPrimaryCell
-          primary={String(record.customer_name ?? '')}
-          secondary={String(record.change_code ?? '')}
-        />
-      ),
+      render: (_, record) => {
+        const party = resolveDocumentStackedPartyPrimary(SALES_ORDER_CHANGE_RESOURCE, record);
+        return (
+          <UniTableStackedPrimaryCell
+            primary={party?.primary ?? String(record.customer_name ?? '')}
+            primaryContent={party?.primaryContent}
+            secondary={String(record.change_code ?? '')}
+          />
+        );
+      },
     },
     {
       title: t('app.kuaizhizao.customerFollowUp.colCustomer'),

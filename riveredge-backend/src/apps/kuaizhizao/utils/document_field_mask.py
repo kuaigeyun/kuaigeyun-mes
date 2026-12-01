@@ -22,6 +22,20 @@ KUAIZHIZAO_MATERIAL_RETURN_RESOURCE = "kuaizhizao:material-return"
 KUAIZHIZAO_CUSTOMER_MATERIAL_REGISTRATION_RESOURCE = (
     "kuaizhizao:warehouse-management-customer-material-registration"
 )
+KUAIZHIZAO_PURCHASE_ORDER_RESOURCE = "kuaizhizao:purchase-order"
+KUAIZHIZAO_SALES_CONTRACT_RESOURCE = "kuaizhizao:sales-contract"
+KUAIZHIZAO_PURCHASE_REQUISITION_RESOURCE = "kuaizhizao:purchase-requisition"
+KUAIZHIZAO_SHIPMENT_NOTICE_RESOURCE = "kuaizhizao:shipment-notice"
+KUAIZHIZAO_DELIVERY_NOTICE_RESOURCE = "kuaizhizao:delivery-notice"
+KUAIZHIZAO_PAYMENT_APPLICATION_RESOURCE = "kuaizhizao:payment-application"
+KUAIZHIZAO_SALES_REVIEW_RESOURCE = "kuaizhizao:sales-review"
+KUAIZHIZAO_SALES_ORDER_CHANGE_RESOURCE = "kuaizhizao:sales-order-change"
+KUAIZHIZAO_SALES_FORECAST_RESOURCE = "kuaizhizao:sales-forecast"
+KUAIZHIZAO_WORK_ORDER_RESOURCE = "kuaizhizao:work-order"
+KUAICAIWU_RECEIVABLE_RESOURCE = "kuaicaiwu:receivable"
+KUAICAIWU_PAYABLE_RESOURCE = "kuaicaiwu:payable"
+KUAICAIWU_PAYMENT_RESOURCE = "kuaicaiwu:payment"
+KUAICAIWU_PURCHASE_INVOICE_RESOURCE = "kuaicaiwu:purchase-invoice"
 
 
 def _to_payload(obj: Any) -> dict[str, Any]:
@@ -75,6 +89,38 @@ async def mask_kuaizhizao_model(
         items_key=items_key,
     )
     return model.__class__(**masked)
+
+
+async def mask_kuaizhizao_page(
+    *,
+    tenant_id: int,
+    user_id: int,
+    resource: str,
+    page: dict[str, Any],
+    rows_key: str = "data",
+    row_items_key: str = "items",
+) -> dict[str, Any]:
+    """分页/列表响应：`page[rows_key]` 每行含可选明细 `row_items_key`。"""
+    out = dict(page)
+    rows = out.get(rows_key)
+    if not isinstance(rows, list) or not rows:
+        return out
+    masked_rows: list[Any] = []
+    for row in rows:
+        payload = _to_payload(row)
+        masked = await mask_kuaizhizao_dict(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            resource=resource,
+            payload=payload,
+            items_key=row_items_key,
+        )
+        if isinstance(row, BaseModel):
+            masked_rows.append(row.__class__(**masked))
+        else:
+            masked_rows.append(masked)
+    out[rows_key] = masked_rows
+    return out
 
 
 async def mask_kuaizhizao_model_list(

@@ -30,12 +30,22 @@ FIELD_KIND_COLUMNS: dict[str, FrozenSet[str]] = {
             "price",
             "amount_with_tax",
             "amount_without_tax",
+            "total_request_amount",
+            "paid_amount",
+            "remaining_amount",
+            "settled_amount",
+            "unsettled_amount",
+            "before_total_amount",
+            "after_total_amount",
+            "invoice_amount",
+            "discount_amount",
         }
     ),
     FIELD_KIND_PARTY_NAME: frozenset(
         {
             "customer_name",
             "supplier_name",
+            "partner_name",
             "default_supplier_id",
             "default_supplier_name",
         }

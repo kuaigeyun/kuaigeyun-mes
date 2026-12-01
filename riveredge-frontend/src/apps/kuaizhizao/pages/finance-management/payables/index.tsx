@@ -70,6 +70,11 @@ import dayjs from 'dayjs';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { formatDateTime, todaySiteDateString, formatCurrencyAmount, formatAmount } from '../../../../../utils/format';
+import { KUAICAIWU_PAYABLE_FIELD_RESOURCE as AP_FIELD } from '../../../../../constants/fieldPermissionResources';
+import {
+  resolveDocumentStackedPartyPrimary,
+  renderDocumentAmountDisplay,
+} from '../../../utils/documentFieldDisplay';
 import {
   FINANCE_DOC_PINNED_STATUS_FIELD,
   financeDocCodePartnerSearchColumns,
@@ -958,9 +963,12 @@ const PayableList: React.FC = () => {
             hideInSearch: true,
             sorter: true,
             ellipsis: false,
-            render: (_, entity) => (
+            render: (_, entity) => {
+                const party = resolveDocumentStackedPartyPrimary(AP_FIELD, entity);
+                return (
                 <UniTableStackedPrimaryCell
-                    primary={String(entity.supplier_name ?? '')}
+                    primary={party?.primary ?? ''}
+                    primaryContent={party?.primaryContent}
                     secondary={String(entity.payable_code ?? '')}
                     onSecondaryClick={() =>
                         navigate(`/apps/kuaicaiwu/finance-management/payables/${entity.id}`)
@@ -989,7 +997,8 @@ const PayableList: React.FC = () => {
                         })()
                     }
                 />
-            ),
+            );
+            },
         },
         {
             title: t(`${P}.col.supplierName`),
@@ -1023,7 +1032,6 @@ const PayableList: React.FC = () => {
         {
             title: t(`${P}.col.totalAmount`),
             dataIndex: 'total_amount',
-            valueType: 'money',
             align: 'right',
             width: 120,
             minWidth: 120,
@@ -1033,14 +1041,8 @@ const PayableList: React.FC = () => {
             sorter: true,
             render: (_, record) => {
                 const amount = payableDisplayTotalAmount(record);
-                return (
-                    <span style={amount < 0 ? { color: '#cf1322' } : undefined}>
-                        {new Intl.NumberFormat('zh-CN', {
-                            style: 'currency',
-                            currency: 'CNY',
-                        }).format(amount)}
-                    </span>
-                );
+                const node = renderDocumentAmountDisplay(amount, AP_FIELD, 'total_amount');
+                return amount < 0 ? <span style={{ color: '#cf1322' }}>{node}</span> : node;
             },
         },
         {

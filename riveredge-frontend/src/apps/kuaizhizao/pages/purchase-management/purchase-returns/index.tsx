@@ -249,6 +249,11 @@ import {
 } from '../../../components/DocumentAttachmentsReadonly';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { formatBusinessDateOnly, formatDateTime, formatNumber, formatQuantity, formatCurrencyAmount, formatCurrencyPrice } from '../../../../../utils/format';
+import {
+  resolveDocumentStackedPartyPrimary,
+  renderDocumentAmountDisplay,
+  renderDocumentPartyNameDisplay,
+} from '../../../utils/documentFieldDisplay';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { isPendingReviewStatus } from '../../../constants/documentStatus';
 const PURCHASE_RETURN_RESOURCE = 'kuaizhizao:purchase-return';
@@ -2101,7 +2106,16 @@ const PurchaseReturnsPage: React.FC = () => {
           title: t('app.kuaizhizao.purchaseReturn.colPurchaseOrderCode'),
           dataIndex: 'purchase_order_code',
         },
-        { title: t('app.kuaizhizao.purchaseReturn.supplier'), dataIndex: 'supplier_name' },
+        {
+          title: t('app.kuaizhizao.purchaseReturn.supplier'),
+          dataIndex: 'supplier_name',
+          render: (_, entity) =>
+            renderDocumentPartyNameDisplay(
+              entity.supplier_name,
+              PURCHASE_RETURN_RESOURCE,
+              'supplier_name',
+            ),
+        },
         { title: t('app.kuaizhizao.purchaseReturn.colWarehouse'), dataIndex: 'warehouse_name' },
         { title: t('app.kuaizhizao.purchaseReturn.returnReason'), dataIndex: 'return_reason' },
         { title: t('app.kuaizhizao.purchaseReturn.returnType'), dataIndex: 'return_type' },
@@ -2114,7 +2128,8 @@ const PurchaseReturnsPage: React.FC = () => {
         {
           title: t('app.kuaizhizao.purchaseReturn.totalAmount'),
           dataIndex: 'total_amount',
-          render: (text: unknown) => (text != null && text !== '' ? formatCurrencyAmount(text) : '-'),
+          render: (_, entity) =>
+            renderDocumentAmountDisplay(entity.total_amount, PURCHASE_RETURN_RESOURCE, 'total_amount'),
         },
         { title: t('app.kuaizhizao.purchaseReturn.returnTime'), dataIndex: 'return_time', valueType: 'dateTime' },
         { title: t('app.kuaizhizao.purchaseReturn.returner'), dataIndex: 'returner_name' },
@@ -2282,12 +2297,16 @@ const PurchaseReturnsPage: React.FC = () => {
         resizable: false,
         fixed: 'left',
         sorter: true,
-        render: (_, r) => (
-          <UniTableStackedPrimaryCell
-            primary={String(r.supplier_name ?? '')}
-            secondary={String(r.return_code ?? '')}
-          />
-        ),
+        render: (_, r) => {
+          const party = resolveDocumentStackedPartyPrimary(PURCHASE_RETURN_RESOURCE, r);
+          return (
+            <UniTableStackedPrimaryCell
+              primary={party?.primary ?? String(r.supplier_name ?? '')}
+              primaryContent={party?.primaryContent}
+              secondary={String(r.return_code ?? '')}
+            />
+          );
+        },
       },
       { title: t('app.kuaizhizao.purchaseReturn.colReturnCode'), dataIndex: 'return_code', hideInTable: true, hideInSearch: false },
       {
@@ -2392,7 +2411,8 @@ const PurchaseReturnsPage: React.FC = () => {
         align: 'right',
         sorter: true,
         hideInSearch: true,
-        render: (text: any) => (text != null && text !== '' ? formatCurrencyAmount(text) : '-'),
+        render: (_, r) =>
+          renderDocumentAmountDisplay(r.total_amount, PURCHASE_RETURN_RESOURCE, 'total_amount'),
       },
       {
         title: t('app.kuaizhizao.purchaseReturn.returnTime'),
@@ -2678,14 +2698,16 @@ const PurchaseReturnsPage: React.FC = () => {
         dataIndex: 'unit_price',
         width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
         align: 'right' as const,
-        render: (text: number) => formatCurrencyPrice(text),
+        render: (_, row) =>
+          renderDocumentAmountDisplay(row.unit_price, PURCHASE_RETURN_RESOURCE, 'unit_price'),
       },
       {
         title: t('app.kuaizhizao.purchaseReturn.amount'),
         dataIndex: 'total_amount',
         width: DOCUMENT_DETAIL_COL_WIDTH.lineAmount,
         align: 'right' as const,
-        render: (text: number) => formatCurrencyAmount(text),
+        render: (_, row) =>
+          renderDocumentAmountDisplay(row.total_amount, PURCHASE_RETURN_RESOURCE, 'total_amount'),
       },
       {
         title: t('app.kuaizhizao.purchaseReturn.location'),
@@ -3088,12 +3110,16 @@ const PurchaseReturnsPage: React.FC = () => {
         fixed: 'left',
         hideInSearch: false,
         fieldProps: { placeholder: t('app.kuaizhizao.purchaseReturn.colReturnCode') },
-        render: (_, record) => (
-          <UniTableStackedPrimaryCell
-            primary={String(record.supplier_name ?? '')}
-            secondary={String(record.return_code ?? '')}
-          />
-        ),
+        render: (_, record) => {
+          const party = resolveDocumentStackedPartyPrimary(PURCHASE_RETURN_RESOURCE, record);
+          return (
+            <UniTableStackedPrimaryCell
+              primary={party?.primary ?? String(record.supplier_name ?? '')}
+              primaryContent={party?.primaryContent}
+              secondary={String(record.return_code ?? '')}
+            />
+          );
+        },
       },
       {
         title: t('app.kuaizhizao.purchaseReturn.colReturnCode'),
@@ -3145,8 +3171,8 @@ const PurchaseReturnsPage: React.FC = () => {
         width: 100,
         align: 'right',
         hideInSearch: true,
-        render: (text: unknown) =>
-          text != null && text !== '' ? formatCurrencyAmount(text) : '-',
+        render: (_, record) =>
+          renderDocumentAmountDisplay(record.unit_price, PURCHASE_RETURN_RESOURCE, 'unit_price'),
       },
       {
         title: t('app.kuaizhizao.purchaseReturn.amount'),
@@ -3154,8 +3180,8 @@ const PurchaseReturnsPage: React.FC = () => {
         width: 100,
         align: 'right',
         hideInSearch: true,
-        render: (text: unknown) =>
-          text != null && text !== '' ? formatCurrencyAmount(text) : '-',
+        render: (_, record) =>
+          renderDocumentAmountDisplay(record.total_amount, PURCHASE_RETURN_RESOURCE, 'total_amount'),
       },
       {
         title: t('app.kuaizhizao.purchaseReturn.import.batchNumber'),
