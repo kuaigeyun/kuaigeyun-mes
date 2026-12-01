@@ -55,6 +55,8 @@ export type PurchaseInvoicePullPreview = DocumentPushPreview & {
   ledger_posting_mode?: 'immediate' | 'by_invoice' | string;
   /** 应付来源为采购入库时关联的入库单 ID */
   purchase_receipt_id?: number | null;
+  /** 源单建议税率（%），含 0 */
+  tax_rate?: number;
 };
 
 /** 明细采购收票：入库开口行取单 */

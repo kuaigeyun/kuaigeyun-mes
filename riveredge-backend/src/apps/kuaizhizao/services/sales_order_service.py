@@ -10,7 +10,7 @@ Date: 2026-01-19
 
 import asyncio
 from collections import defaultdict
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Sequence
 from datetime import datetime, date
 from decimal import Decimal, ROUND_HALF_UP
 from tortoise.exceptions import IntegrityError
@@ -98,6 +98,24 @@ _SALES_ORDER_PERSIST_EXCLUDE = frozenset({
     "total_quantity",
     "total_amount",
 })
+
+
+def resolve_sales_order_list_total_quantity(
+    order: Any,
+    items: Optional[Sequence[Any]] = None,
+) -> Decimal:
+    """列表总数量：头表 total_quantity 优先；未同步时按明细 order_quantity 汇总。"""
+    header_qty = Decimal(str(getattr(order, "total_quantity", None) or 0))
+    if header_qty > 0:
+        return header_qty
+    if items:
+        line_sum = sum(
+            (Decimal(str(getattr(it, "order_quantity", 0) or 0)) for it in items),
+            Decimal("0"),
+        )
+        if line_sum > 0:
+            return line_sum
+    return header_qty
 
 
 class SalesOrderService:
@@ -1082,6 +1100,7 @@ class SalesOrderService:
         lifecycle_items: Optional[List[Any]] = None,
         has_shipment_notice: bool = False,
         review_submitted: Optional[bool] = None,
+        list_total_quantity: Optional[Decimal] = None,
     ) -> SalesOrderResponse:
         """将 SalesOrder 转为 SalesOrderResponse"""
         from apps.kuaizhizao.services.document_lifecycle_service import get_sales_order_lifecycle
@@ -1121,7 +1140,15 @@ class SalesOrderService:
             "customer_order_no": _normalize_customer_order_no(
                 getattr(order, "customer_order_no", None)
             ),
-            "total_quantity": order.total_quantity if order.total_quantity is not None else Decimal("0"),
+            "total_quantity": (
+                list_total_quantity
+                if list_total_quantity is not None
+                else (
+                    order.total_quantity
+                    if order.total_quantity is not None
+                    else Decimal("0")
+                )
+            ),
             "total_amount": order.total_amount if order.total_amount is not None else Decimal("0"),
             "price_type": getattr(order, "price_type", None) or DEFAULT_SALES_PRICE_TYPE,
             "discount_amount": getattr(order, "discount_amount", None) or Decimal("0"),
@@ -3248,12 +3275,7 @@ class SalesOrderService:
             invoice_progress_val = finance.get("invoice_progress", 0.0)
             invoice_amount_progress_val = finance.get("invoice_amount_progress", 0.0)
             collection_progress_val = finance.get("collection_progress", 0.0)
-            total_qty = Decimal(str(order.total_quantity or 0))
-            if total_qty <= 0 and items:
-                total_qty = sum(
-                    (Decimal(str(getattr(it, "order_quantity", 0) or 0)) for it in items),
-                    Decimal("0"),
-                )
+            total_qty = resolve_sales_order_list_total_quantity(order, items)
             pushed_bucket = pushed_work_orders_by_order.get(order.id) or {
                 "qty": Decimal("0"),
                 "codes": [],
@@ -3302,6 +3324,7 @@ class SalesOrderService:
                         audit_enabled=audit_enabled,
                         lifecycle_items=items,
                         review_submitted=row_review_submitted,
+                        list_total_quantity=total_qty,
                     ),
                     review_submitted=row_review_submitted,
                     has_downstream_documents=downstream_by_order.get(order.id, False),

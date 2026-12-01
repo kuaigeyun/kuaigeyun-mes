@@ -1,12 +1,17 @@
 /**
- * 工作台 KPI 面板：单 Card 整合时间筛选 + 1×6 指标行（含设备概览）
+ * 工作台 KPI 面板：单 Card 整合时间筛选 + 1×4 指标行（工单 / 工序 / 设备 / 质量）
  */
 
 import React, { useMemo } from 'react';
 import { Card, Segmented } from 'antd';
+import { useQuery } from '@tanstack/react-query';
 import type { NavigateFunction } from 'react-router-dom';
 import type { TFunction } from 'i18next';
-import type { StatisticsResponse } from '../../../services/dashboard';
+import {
+  getProcessProgress,
+  type ProcessProgressItem,
+  type StatisticsResponse,
+} from '../../../services/dashboard';
 import { DASHBOARD_SECTION_CARD_CLASS } from './dashboardCardSurface';
 import DashboardKpiRichCard, {
   formatDashboardMetric,
@@ -63,110 +68,111 @@ type KpiItemConfig = {
   mainSuffixKey?: string;
   mainSemantic?: DashboardKpiMainSemantic;
   path: string;
-  getMainValue: (stats: StatisticsResponse | undefined) => React.ReactNode;
-  getMainNumeric: (stats: StatisticsResponse | undefined) => number | null | undefined;
-  getRightTop: (stats: StatisticsResponse | undefined, t: TFunction) => { label: string; value: React.ReactNode };
-  getRightBottom: (stats: StatisticsResponse | undefined, t: TFunction) => { label: string; value: React.ReactNode };
+  getMainValue: (
+    stats: StatisticsResponse | undefined,
+    processItems: ProcessProgressItem[] | undefined,
+  ) => React.ReactNode;
+  getMainNumeric: (
+    stats: StatisticsResponse | undefined,
+    processItems: ProcessProgressItem[] | undefined,
+  ) => number | null | undefined;
+  getRightTop: (
+    stats: StatisticsResponse | undefined,
+    processItems: ProcessProgressItem[] | undefined,
+    tr: TFunction,
+  ) => { label: string; value: React.ReactNode };
+  getRightBottom: (
+    stats: StatisticsResponse | undefined,
+    processItems: ProcessProgressItem[] | undefined,
+    tr: TFunction,
+  ) => { label: string; value: React.ReactNode };
 };
 
-function buildKpiItems(t: TFunction): KpiItemConfig[] {
+function aggregateProcessProgress(items: ProcessProgressItem[] | undefined) {
+  if (!items?.length) {
+    return { processCount: 0, taskCount: 0, avgProgress: 0, qualifiedQuantity: 0 };
+  }
+  let taskCount = 0;
+  let progressSum = 0;
+  let qualifiedQuantity = 0;
+  for (const row of items) {
+    taskCount += row.task_count ?? 0;
+    progressSum += row.current_progress ?? 0;
+    qualifiedQuantity += row.qualified_quantity ?? 0;
+  }
+  return {
+    processCount: items.length,
+    taskCount,
+    avgProgress: progressSum / items.length,
+    qualifiedQuantity,
+  };
+}
+
+function buildKpiItems(_t: TFunction): KpiItemConfig[] {
   return [
     {
-      titleKey: 'pages.dashboard.statWorkOrderTotal',
-      subtitleKey: 'pages.dashboard.kpiSubWorkOrdersInRange',
-      mainSuffixKey: 'pages.dashboard.unitOrder',
-      mainSemantic: 'work_order_total',
-      path: '/apps/kuaizhizao/production-execution/work-orders',
-      getMainValue: (s) => formatDashboardMetric(s?.production?.total),
-      getMainNumeric: (s) => s?.production?.total ?? null,
-      getRightTop: (s, tr) => ({
-        label: tr('pages.dashboard.kpiSideCompleted'),
-        value: `${formatDashboardMetric(s?.production?.completed)}${tr('pages.dashboard.unitOrder')}`,
-      }),
-      getRightBottom: (s, tr) => ({
-        label: tr('pages.dashboard.kpiSideInProgress'),
-        value: `${formatDashboardMetric(s?.production?.in_progress)}${tr('pages.dashboard.unitOrder')}`,
-      }),
-    },
-    {
-      titleKey: 'pages.dashboard.statWorkOrderInProgress',
-      subtitleKey: 'pages.dashboard.kpiSubWorkOrdersExecuting',
+      titleKey: 'pages.dashboard.statWorkOrderBlock',
+      subtitleKey: 'pages.dashboard.kpiSubWorkOrderBlock',
       mainSuffixKey: 'pages.dashboard.unitOrder',
       mainSemantic: 'work_order_wip',
       path: '/apps/kuaizhizao/production-execution/work-orders?status=in_progress',
       getMainValue: (s) => formatDashboardMetric(s?.production?.in_progress),
       getMainNumeric: (s) => s?.production?.in_progress ?? null,
-      getRightTop: (s, tr) => ({
-        label: tr('pages.dashboard.kpiSideCompleted'),
-        value: `${formatDashboardMetric(s?.production?.completed)}${tr('pages.dashboard.unitOrder')}`,
+      getRightTop: (s, _p, tr) => ({
+        label: tr('pages.dashboard.kpiSideTotalOrders'),
+        value: `${formatDashboardMetric(s?.production?.total)}${tr('pages.dashboard.unitOrder')}`,
       }),
-      getRightBottom: (s, tr) => ({
+      getRightBottom: (s, _p, tr) => ({
         label: tr('pages.dashboard.statWorkOrderCompletion'),
         value: `${formatDashboardRate(s?.production?.completion_rate)}%`,
       }),
     },
     {
-      titleKey: 'pages.dashboard.statWorkOrderCompletion',
-      subtitleKey: 'pages.dashboard.kpiSubCompletionByOrders',
-      mainSemantic: 'completion_rate',
-      path: '/apps/kuaizhizao/production-execution/work-orders?status=completed',
-      getMainValue: (s) => formatDashboardRate(s?.production?.completion_rate),
-      getMainNumeric: (s) => s?.production?.completion_rate ?? null,
-      getRightTop: (s, tr) => ({
-        label: tr('pages.dashboard.kpiSideCompletedOrders'),
-        value: `${formatDashboardMetric(s?.production?.completed)}${tr('pages.dashboard.unitOrder')}`,
+      titleKey: 'pages.dashboard.statProcessBlock',
+      subtitleKey: 'pages.dashboard.kpiSubProcessBlock',
+      mainSuffixKey: 'pages.dashboard.kpiSideProcessTaskUnit',
+      mainSemantic: 'process_active',
+      path: '/apps/kuaizhizao/production-execution/work-orders?status=in_progress',
+      getMainValue: (_s, p) => formatDashboardMetric(aggregateProcessProgress(p).taskCount),
+      getMainNumeric: (_s, p) => aggregateProcessProgress(p).taskCount,
+      getRightTop: (_s, p, tr) => ({
+        label: tr('pages.dashboard.kpiSideProcessCount'),
+        value: `${formatDashboardMetric(aggregateProcessProgress(p).processCount)}${tr('pages.dashboard.kpiSideProcessUnit')}`,
       }),
-      getRightBottom: (s, tr) => ({
-        label: tr('pages.dashboard.kpiSideTotalOrders'),
-        value: `${formatDashboardMetric(s?.production?.total)}${tr('pages.dashboard.unitOrder')}`,
-      }),
-    },
-    {
-      titleKey: 'pages.dashboard.statCompletedQuantity',
-      subtitleKey: 'pages.dashboard.kpiSubOutputInRange',
-      mainSuffixKey: 'pages.dashboard.unitPiece',
-      mainSemantic: 'output_quantity',
-      path: '/apps/kuaizhizao/production-execution/work-orders',
-      getMainValue: (s) => formatDashboardMetric(s?.production?.completed_quantity),
-      getMainNumeric: (s) => s?.production?.completed_quantity ?? null,
-      getRightTop: (s, tr) => ({
-        label: tr('pages.dashboard.statCapacityRate'),
-        value: `${formatDashboardRate(s?.production?.capacity_achievement_rate)}%`,
-      }),
-      getRightBottom: (s, tr) => ({
-        label: tr('pages.dashboard.kpiSideClosedWorkOrders'),
-        value: `${formatDashboardMetric(s?.production?.completed)}${tr('pages.dashboard.unitOrder')}`,
+      getRightBottom: (_s, p, tr) => ({
+        label: tr('pages.dashboard.kpiSideProcessAvgProgress'),
+        value: `${formatDashboardRate(aggregateProcessProgress(p).avgProgress)}%`,
       }),
     },
     {
-      titleKey: 'pages.dashboard.statEquipmentSummary',
+      titleKey: 'pages.dashboard.statEquipmentBlock',
       subtitleKey: 'pages.dashboard.kpiSubEquipmentAssets',
       mainSuffixKey: 'pages.dashboard.unitDevice',
       mainSemantic: 'equipment_total',
       path: '/apps/kuaizhizao/equipment-management/dashboard',
       getMainValue: (s) => formatDashboardMetric(s?.equipment?.total_count),
       getMainNumeric: (s) => s?.equipment?.total_count ?? null,
-      getRightTop: (s, tr) => ({
+      getRightTop: (s, _p, tr) => ({
         label: tr('pages.dashboard.kpiSideEquipmentFaulty'),
         value: `${formatDashboardMetric(s?.equipment?.faulty_count)}${tr('pages.dashboard.unitDevice')}`,
       }),
-      getRightBottom: (s, tr) => ({
+      getRightBottom: (s, _p, tr) => ({
         label: tr('pages.dashboard.kpiSideEquipmentAvailability'),
         value: `${formatDashboardRate(s?.equipment?.availability_rate)}%`,
       }),
     },
     {
-      titleKey: 'pages.dashboard.statQualitySummary',
+      titleKey: 'pages.dashboard.statQualityBlock',
       subtitleKey: 'pages.dashboard.kpiSubQualityInRange',
       mainSemantic: 'quality_rate',
       path: '/apps/kuaizhizao/quality-management/inspection-center',
       getMainValue: (s) => formatDashboardRate(s?.quality?.quality_rate),
       getMainNumeric: (s) => s?.quality?.quality_rate ?? null,
-      getRightTop: (s, tr) => ({
+      getRightTop: (s, _p, tr) => ({
         label: tr('pages.dashboard.statQualityOpenSuffix'),
         value: formatDashboardMetric(s?.quality?.open_exceptions),
       }),
-      getRightBottom: (s, tr) => ({
+      getRightBottom: (s, _p, tr) => ({
         label: tr('pages.dashboard.statFirstPassYield'),
         value: `${formatDashboardRate(s?.quality?.first_pass_yield_rate)}%`,
       }),
@@ -196,6 +202,13 @@ export default function DashboardKpiPanel({
   fillHeight = false,
 }: DashboardKpiPanelProps) {
   const kpiItems = useMemo(() => buildKpiItems(t), [t]);
+  const { data: processProgressItems } = useQuery({
+    queryKey: ['dashboard-kpi-process-progress'],
+    queryFn: () => getProcessProgress(false),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  });
 
   const segmentedOptions = TIME_RANGE_OPTIONS.map((key) => ({
     label: t(TIME_RANGE_I18N[key]),
@@ -247,17 +260,17 @@ export default function DashboardKpiPanel({
       <div className="dashboard-kpi-panel-grid">
         {kpiItems.map((item) => (
           <DashboardKpiRichCard
-            key={item.path + item.titleKey}
+            key={item.titleKey}
             embedded
             title={t(item.titleKey)}
-            mainValue={item.getMainValue(statistics)}
+            mainValue={item.getMainValue(statistics, processProgressItems)}
             mainSuffix={item.mainSuffixKey ? t(item.mainSuffixKey) : '%'}
             subtitle={t(item.subtitleKey)}
-            rightTop={item.getRightTop(statistics, t)}
-            rightBottom={item.getRightBottom(statistics, t)}
+            rightTop={item.getRightTop(statistics, processProgressItems, t)}
+            rightBottom={item.getRightBottom(statistics, processProgressItems, t)}
             isDark={isDark}
             mainSemantic={item.mainSemantic}
-            mainNumeric={item.getMainNumeric(statistics)}
+            mainNumeric={item.getMainNumeric(statistics, processProgressItems)}
             onClick={() => navigate(item.path)}
           />
         ))}

@@ -37,10 +37,6 @@ import { useResourcePermissions } from '../../../../../hooks/useResourcePermissi
 
 import { UniTable } from '../../../../../components/uni-table';
 import { UniDetail } from '../../../../../components/uni-detail';
-import {
-  UNI_TABLE_STACKED_AUDIT_COLUMN_DEFAULTS,
-  UniTableStackedPrimaryCell,
-} from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { MarkerTag } from '../../../../../constants/statusBadges';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import { ThemedSegmented } from '../../../../../components/themed-segmented';
@@ -428,23 +424,26 @@ const CustomerPoolPage: React.FC = () => {
         fieldProps: { allowClear: true, placeholder: t('field.customer.name') },
       },
       {
-        title: t('field.customer.nameCode'),
-        key: 'name_code',
+        title: t('field.customer.code'),
         dataIndex: 'code',
-        // RemainderFlex：宽桶 flag；key=name_code（rank 10）与搜索列 dataIndex=code 分离，避免 columnsState 共槽叠头
-        minWidth: 200,
-        uniTablePrimaryFlex: true,
-        uniTableRemainderFlex: true,
+        width: 120,
+        minWidth: 120,
+        uniTableKeepWidth: true,
         resizable: false,
-        ellipsis: false,
+        copyable: true,
+        ellipsis: true,
         sorter: true,
         hideInSearch: true,
-        render: (_, row) => (
-          <UniTableStackedPrimaryCell
-            primary={String(row.name ?? '')}
-            secondary={String(row.code ?? '')}
-          />
-        ),
+      },
+      {
+        title: t('field.customer.name'),
+        dataIndex: 'name',
+        minWidth: 200,
+        uniTableRemainderFlex: true,
+        resizable: false,
+        ellipsis: true,
+        sorter: true,
+        hideInSearch: true,
       },
       {
         title: t('field.customer.contactPerson'),
@@ -461,22 +460,27 @@ const CustomerPoolPage: React.FC = () => {
         fieldProps: { allowClear: true, placeholder: t('field.customer.phone') },
       },
       {
-        title: `${t('field.customer.contactPerson')} / ${t('field.customer.phone')}`,
-        key: 'pool_contact_phone_stacked',
+        title: t('field.customer.contactPerson'),
         dataIndex: 'contact_person',
-        width: 190,
-        minWidth: 190,
+        width: 88,
+        minWidth: 88,
         uniTableKeepWidth: true,
-        uniTablePrimaryFlex: false,
+        resizable: false,
+        ellipsis: true,
+        sorter: true,
+        hideInSearch: true,
+        render: (_, row) => row.contact_person || '—',
+      },
+      {
+        title: t('field.customer.phone'),
+        dataIndex: 'phone',
+        width: 132,
+        minWidth: 132,
+        uniTableKeepWidth: true,
         resizable: false,
         sorter: true,
         hideInSearch: true,
-        render: (_, row) => (
-          <UniTableStackedPrimaryCell
-            primary={String(row.contact_person ?? '')}
-            secondary={String(row.phone ?? '')}
-          />
-        ),
+        render: (_, row) => row.phone || '—',
       },
       {
         title: t('field.customer.salesman'),
@@ -738,22 +742,34 @@ const CustomerPoolPage: React.FC = () => {
         formItemProps: formDateRangeFormItemProps,
       },
       {
-        title: t('common.updatedAt'),
-        dataIndex: 'updated_at',
-        ...UNI_TABLE_STACKED_AUDIT_COLUMN_DEFAULTS,
-        sorter: true,
+        title: t('common.updatedBy'),
+        dataIndex: 'updated_by_name',
+        width: 100,
+        minWidth: 100,
+        uniTableKeepWidth: true,
+        resizable: false,
+        ellipsis: true,
+        hideInSearch: true,
         render: (_, row) => {
           const hasUpdatedAt = Boolean(row.updated_at);
-          const operator = hasUpdatedAt ? String(row.updated_by_name ?? '-') : String(row.created_by_name ?? '-');
-          const timestamp = hasUpdatedAt ? formatCustomerPoolDateTimeCell(row.updated_at) : formatCustomerPoolDateTimeCell(row.created_at);
-          return (
-            <UniTableStackedPrimaryCell
-              primary={operator}
-              secondary={timestamp}
-              secondaryCopyable={false}
-              primaryBold={false}
-            />
-          );
+          const operator = hasUpdatedAt ? row.updated_by_name : row.created_by_name;
+          return normalizeUserDisplayName(operator) || '—';
+        },
+      },
+      {
+        title: t('common.updatedAt'),
+        dataIndex: 'updated_at',
+        width: 132,
+        minWidth: 132,
+        uniTableKeepWidth: true,
+        resizable: false,
+        sorter: true,
+        hideInSearch: true,
+        render: (_, row) => {
+          const hasUpdatedAt = Boolean(row.updated_at);
+          return hasUpdatedAt
+            ? formatCustomerPoolDateTimeCell(row.updated_at)
+            : formatCustomerPoolDateTimeCell(row.created_at);
         },
       },
       {
@@ -1367,7 +1383,7 @@ const CustomerPoolPage: React.FC = () => {
           onCreate={canCreateCustomer ? openCreateCustomer : undefined}
           showAdvancedSearch
           skipFuzzyPinyinClientFilter
-          columnPersistenceId="apps.kuaizhizao.pages.sales-management.customer-pool-crm-v3"
+          columnPersistenceId="apps.kuaizhizao.pages.sales-management.customer-pool-crm-v4"
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('kuaizhizao.customerPool')}
           params={{ scope }}

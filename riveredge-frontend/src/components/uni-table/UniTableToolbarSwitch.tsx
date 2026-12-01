@@ -14,7 +14,7 @@ export function UniTableToolbarSwitch({
   label: React.ReactNode;
 }) {
   return (
-    <Space align="center" size={8} className="uni-table-toolbar-switch">
+    <Space align="center" size={4} className="uni-table-toolbar-switch">
       <Switch size="medium" checked={checked} onChange={onChange} />
       <span className="uni-table-toolbar-plain-label">{label}</span>
     </Space>

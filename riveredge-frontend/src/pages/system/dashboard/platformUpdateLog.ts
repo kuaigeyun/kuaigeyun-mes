@@ -44,6 +44,112 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'customer-pool-list-unstack-columns-r01',
+    date: '2026-12-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.customer-pool-list-unstack-columns-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.customer-pool-list-unstack-columns-r01.description',
+  },
+  {
+    id: 'dashboard-latest-ops-todos-equal-width-r01',
+    date: '2026-12-01',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.dashboard-latest-ops-todos-equal-width-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.dashboard-latest-ops-todos-equal-width-r01.description',
+  },
+  {
+    id: 'uni-batch-partial-eligible-r01',
+    date: '2026-12-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-batch-partial-eligible-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-batch-partial-eligible-r01.description',
+  },
+  {
+    id: 'warehouse-inout-confirm-withdraw-single-button-r01',
+    date: '2026-12-01',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.warehouse-inout-confirm-withdraw-single-button-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-inout-confirm-withdraw-single-button-r01.description',
+  },
+  {
+    id: 'unitable-column-setting-title-order-r01',
+    date: '2026-12-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-column-setting-title-order-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitable-column-setting-title-order-r01.description',
+  },
+  {
+    id: 'unitable-list-pref-switches-in-settings-r01',
+    date: '2026-12-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-list-pref-switches-in-settings-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitable-list-pref-switches-in-settings-r01.description',
+  },
+  {
+    id: 'unitable-toolbar-action-padding-r01',
+    date: '2026-12-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-toolbar-action-padding-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.unitable-toolbar-action-padding-r01.description',
+  },
+  {
+    id: 'sales-order-list-total-qty-r01',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-list-total-qty-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-order-list-total-qty-r01.description',
+  },
+  {
+    id: 'unitable-column-resize-narrow-r01',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-column-resize-narrow-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.unitable-column-resize-narrow-r01.description',
+  },
+  {
+    id: 'unitable-fixed-column-resize-z-r01',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-fixed-column-resize-z-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.unitable-fixed-column-resize-z-r01.description',
+  },
+  {
+    id: 'finance-invoice-pull-tax-rate-r01',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-invoice-pull-tax-rate-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.finance-invoice-pull-tax-rate-r01.description',
+  },
+  {
+    id: 'finance-invoice-settlement-guard-mount-r03',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-invoice-settlement-guard-mount-r03.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.finance-invoice-settlement-guard-mount-r03.description',
+  },
+  {
+    id: 'finance-invoice-settlement-guard-ui-r02',
+    date: '2026-12-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-invoice-settlement-guard-ui-r02.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.finance-invoice-settlement-guard-ui-r02.description',
+  },
+  {
+    id: 'dashboard-kpi-four-blocks-r01',
+    date: '2026-12-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.dashboard-kpi-four-blocks-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.dashboard-kpi-four-blocks-r01.description',
+  },
+  {
     id: 'partner-statement-ledger-by-invoice-default-r01',
     date: '2026-11-30',
     type: 'improvement',

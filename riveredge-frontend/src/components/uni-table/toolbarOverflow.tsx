@@ -20,9 +20,10 @@ import { measureOccupiedWidth } from './uniTableDomMeasure'
 import { UniTableDataActionIconOnlyContext } from './dataActionIconOnlyContext'
 
 /** ProTable 工具栏左簇 / 数据能力 / 设定之间的间距预算（与 useUniTableLayoutEffects 一致） */
-export const TOOLBAR_CLUSTER_GAP = 16
+export const TOOLBAR_CLUSTER_GAP = 8
 
-const TOOLBAR_ITEM_GAP = 8
+/** 功能区相邻按钮间距（与 uni-table.less 工具栏 Space gap 一致） */
+export const TOOLBAR_ITEM_GAP = 4
 /** 为溢出「更多」按钮预留的宽度 */
 const TOOLBAR_MORE_RESERVE = 80
 

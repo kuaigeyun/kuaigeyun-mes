@@ -19,7 +19,7 @@ import {
   readPersistedUniTableViewType,
   type UniTableRequestMeta,
 } from '../../../../../components/uni-table';
-import { UniTableToolbarSwitch } from '../../../../../components/uni-table/UniTableToolbarSwitch';
+import { UniTableColumnSettingSwitch } from '../../../../../components/uni-table/UniTableColumnSettingSwitch';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 import {
@@ -240,6 +240,7 @@ import {
   resolveSalesDocumentStoredLineAmount,
   resolveSalesDocumentStoredTotalAmount,
   resolveSalesOrderDisplayTotalAmount,
+  resolveSalesOrderListTotalQuantity,
   stripExclusiveUnitAnchor,
 } from '../../../utils/documentLineAmounts';
 import { LineUnitPriceWithTrendTrigger } from '../../../components/partner-material-price-trend';
@@ -4883,7 +4884,8 @@ const SalesOrdersPage: React.FC = () => {
       resizable: false,
       align: 'right' as const,
       sorter: true,
-      render: formatQuantity,
+      render: (_: unknown, record: SalesOrder) =>
+        formatQuantity(resolveSalesOrderListTotalQuantity(record)),
     },
     {
       title: t('app.kuaizhizao.salesOrder.totalAmountLabel'),
@@ -4908,7 +4910,7 @@ const SalesOrdersPage: React.FC = () => {
       dataIndex: 'work_order_push_progress',
       ...DOCUMENT_PROGRESS_COLUMN_DEFAULTS,
       render: (_: unknown, record: SalesOrder) => {
-        const totalQty = Number(record.total_quantity ?? 0);
+        const totalQty = Number(resolveSalesOrderListTotalQuantity(record) ?? 0);
         const pushedQty = Number(record.pushed_work_order_quantity ?? 0);
         const pushedPurchase = Number(record.pushed_purchase_quantity ?? 0);
         const purchasePercent = Number(record.purchase_push_progress ?? 0);
@@ -6519,7 +6521,7 @@ const SalesOrdersPage: React.FC = () => {
           options={{
             setting: {
               extra: (
-                <UniTableToolbarSwitch
+                <UniTableColumnSettingSwitch
                   checked={highlightDeliveryOverdue}
                   onChange={setHighlightDeliveryOverdue}
                   label={t('app.kuaizhizao.salesOrder.highlightOverdue')}

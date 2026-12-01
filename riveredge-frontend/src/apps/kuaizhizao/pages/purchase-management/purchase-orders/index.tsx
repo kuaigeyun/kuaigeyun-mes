@@ -53,7 +53,7 @@ import DocumentAttachmentsField from '../../../components/DocumentAttachmentsFie
 import { buildDocumentAttachmentsListColumn } from '../../../components/documentAttachmentsListColumn';
 import { LineUnitPriceWithTrendTrigger } from '../../../components/partner-material-price-trend';
 import { UniTable, readPersistedUniTableViewType, type UniTableRequestMeta} from '../../../../../components/uni-table';
-import { UniTableToolbarSwitch } from '../../../../../components/uni-table/UniTableToolbarSwitch';
+import { UniTableColumnSettingSwitch } from '../../../../../components/uni-table/UniTableColumnSettingSwitch';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import {
   UniTableStackedPrimaryCell,
@@ -5481,7 +5481,7 @@ const PurchaseOrdersPage: React.FC = () => {
           options={{
             setting: {
               extra: (
-                <UniTableToolbarSwitch
+                <UniTableColumnSettingSwitch
                   checked={highlightDeliveryOverdue}
                   onChange={setHighlightDeliveryOverdue}
                   label={t('app.kuaizhizao.purchaseOrder.highlightOverdue')}

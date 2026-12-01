@@ -5,9 +5,14 @@
   flex-direction: column;
   min-height: 0;
   width: 100%;
-  /* 与 BasicLayout / Card 一致，遮罩不溢出工作区圆角 */
-  border-radius: var(--ant-borderRadiusLG, var(--ant-border-radius-lg, 8px));
+  min-height: 280px;
+  border-radius: var(--ant-border-radius-lg, 8px);
   overflow: hidden;
+
+  &--boot,
+  &--mismatch {
+    min-height: min(480px, calc(100vh - 200px));
+  }
 
   &__content {
     flex: 1;
@@ -15,9 +20,9 @@
     flex-direction: column;
     min-height: 0;
     width: 100%;
+    visibility: hidden;
     pointer-events: none;
     user-select: none;
-    opacity: 0.42;
     border-radius: inherit;
   }
 
@@ -28,15 +33,87 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 24px 16px;
+    padding: 24px 20px;
     pointer-events: auto;
     border-radius: inherit;
+    overflow-y: auto;
   }
 
-  &__result {
-    max-width: 520px;
+  &__panel {
+    max-width: 820px;
     width: 100%;
     margin: 0;
-    padding: 24px 28px;
+    padding: 28px 32px 24px;
+    box-sizing: border-box;
+  }
+
+  &__modes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 20px;
+    margin-bottom: 24px;
+  }
+
+  @media (max-width: 719px) {
+    &__modes {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  &__mode-card {
+    border: 1px solid var(--ant-color-border-secondary, rgba(0, 0, 0, 0.06));
+    border-radius: var(--ant-border-radius-lg, 8px);
+    padding: 16px 18px;
+    background: var(--ant-color-fill-quaternary, rgba(0, 0, 0, 0.02));
+    min-height: 0;
+  }
+
+  &__mode-card--active {
+    border-color: var(--ant-color-primary-border, #91caff);
+    background: var(--ant-color-primary-bg, #e6f4ff);
+  }
+
+  &__mode-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  &__mode-title {
+    margin: 0 !important;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  &__mode-label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    color: var(--ant-color-text-tertiary);
+  }
+
+  &__mode-body {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--ant-color-text-secondary);
+  }
+
+  &__scenario-list {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--ant-color-text-secondary);
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: center;
   }
 }

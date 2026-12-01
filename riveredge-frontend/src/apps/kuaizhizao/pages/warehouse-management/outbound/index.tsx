@@ -151,9 +151,10 @@ import { useGlobalStore } from '../../../../../stores';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import {
   UniBatchMenuButton,
-  UniCapabilityBatchButton,
+  UniCapabilityExclusiveBatchButton,
   pickCapability,
   runCapabilityBatchLoop,
+  runDocumentBatchDelete,
   withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
@@ -1795,24 +1796,22 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   };
 
   const handleBatchDelete = async (keys: React.Key[]) => {
-    const rows = keys
-      .map((k) => resolveOutboundRowByKey(k))
-      .filter((r): r is OutboundOrder => !!r && isOutboundDeletable(r));
-    if (rows.length === 0) {
-      messageApi.warning(t('app.kuaizhizao.warehouseCommon.batchDeleteNoneDeletable'));
-      return;
-    }
-    try {
-      for (const row of rows) {
-        await deleteOutboundDocument(row);
-      }
-      messageApi.success(t('app.kuaizhizao.warehouseCommon.deleteSuccess', { count: rows.length }));
-      invalidateMenuBadgeCounts();
-      actionRef.current?.reload();
-    } catch (e: unknown) {
-      const err = e as { message?: string; response?: { data?: { detail?: string } } };
-      messageApi.error(err?.message || err?.response?.data?.detail || t('app.kuaizhizao.warehouseCommon.batchDeleteFailed'));
-    }
+    await runDocumentBatchDelete({
+      keys,
+      resolveRecord: (key) => resolveOutboundRowByKey(key) ?? null,
+      isDeletable: isOutboundDeletable,
+      deleteRecord: deleteOutboundDocument,
+      message: messageApi,
+      t,
+      noneDeletableMessage: t('app.kuaizhizao.warehouseCommon.batchDeleteNoneDeletable'),
+      successMessage: (count) =>
+        t('app.kuaizhizao.warehouseCommon.deleteSuccess', { count }),
+      allFailedMessage: () => t('app.kuaizhizao.warehouseCommon.batchDeleteFailed'),
+      onAnySuccess: () => {
+        invalidateMenuBadgeCounts();
+        actionRef.current?.reload();
+      },
+    });
   };
 
   const handleConfirm = async (record: OutboundOrder) => {
@@ -2708,108 +2707,109 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
                 />,
               ]
             : []),
-          <UniCapabilityBatchButton
-            key="outbound-hub-confirm"
+          <UniCapabilityExclusiveBatchButton
+            key="outbound-hub-confirm-withdraw"
             selectedRowKeys={selectedRowKeys}
             selectedRecords={selectedOutboundForBatch}
-            capabilityKey="confirm"
-            permAllowed={outboundToolbarConfirmPerm}
-            resolveId={resolveOutboundCapabilityRowId}
-            onRunSelected={async (eligibleIds) => {
-              let success = 0;
-              let failed = 0;
-              let lastError: unknown = null;
-              let dismissed = 0;
-              const multi = eligibleIds.length > 1;
-              for (const id of eligibleIds) {
-                const row = selectedOutboundForBatch.find((r) => Number(r.id) === id);
-                if (!row) {
-                  failed += 1;
-                  lastError = new Error(t('app.kuaizhizao.warehouseOutbound.msg.noneConfirmable'));
-                  continue;
-                }
-                try {
-                  await openOutboundConfirmFlow(row, { silentSuccess: multi });
-                  success += 1;
-                } catch (error) {
-                  if (isSalesDeliveryOqcReviewDismissed(error)) {
-                    dismissed += 1;
+            confirmSide={{
+              capabilityKey: 'confirm',
+              permAllowed: outboundToolbarConfirmPerm,
+              resolveId: resolveOutboundCapabilityRowId,
+              onRunSelected: async (eligibleIds) => {
+                let success = 0;
+                let failed = 0;
+                let lastError: unknown = null;
+                let dismissed = 0;
+                const multi = eligibleIds.length > 1;
+                for (const id of eligibleIds) {
+                  const row = selectedOutboundForBatch.find((r) => Number(r.id) === id);
+                  if (!row) {
+                    failed += 1;
+                    lastError = new Error(t('app.kuaizhizao.warehouseOutbound.msg.noneConfirmable'));
                     continue;
                   }
-                  failed += 1;
-                  lastError = error;
+                  try {
+                    await openOutboundConfirmFlow(row, { silentSuccess: multi });
+                    success += 1;
+                  } catch (error) {
+                    if (isSalesDeliveryOqcReviewDismissed(error)) {
+                      dismissed += 1;
+                      continue;
+                    }
+                    failed += 1;
+                    lastError = error;
+                  }
                 }
-              }
-              if (success === 0 && failed === 0 && dismissed > 0) {
-                return;
-              }
-              if (multi) {
-                if (failed === 0 && success > 0) {
-                  messageApi.success(
-                    t('components.uniBatch.capability.success', { count: success }),
-                  );
-                } else if (failed > 0) {
-                  const reason = getApiErrorMessage(lastError, '');
-                  messageApi.warning(
-                    reason
-                      ? t('components.uniBatch.capability.partialWithReason', {
-                          success,
-                          failed,
-                          reason,
-                        })
-                      : t('components.uniBatch.capability.partial', { success, failed }),
-                  );
+                if (success === 0 && failed === 0 && dismissed > 0) {
+                  return;
                 }
-              }
+                if (multi) {
+                  if (failed === 0 && success > 0) {
+                    messageApi.success(
+                      t('components.uniBatch.capability.success', { count: success }),
+                    );
+                  } else if (failed > 0) {
+                    const reason = getApiErrorMessage(lastError, '');
+                    messageApi.warning(
+                      reason
+                        ? t('components.uniBatch.capability.partialWithReason', {
+                            success,
+                            failed,
+                            reason,
+                          })
+                        : t('components.uniBatch.capability.partial', { success, failed }),
+                    );
+                  }
+                }
+              },
+              onSuccess: reloadOutboundListAfterCapability,
+              requireConfirm: true,
+              notAllowedMessage: outboundToolbarConfirmDisabledTitle,
+              disabledTitle: outboundToolbarConfirmDisabledTitle,
+              labels: {
+                single: outboundToolbarConfirmLabel,
+                batch: outboundToolbarConfirmLabel,
+                singleConfirmTitle: outboundToolbarConfirmLabel,
+              },
+              icon: <CheckCircleOutlined />,
+              size: 'medium',
+              color: 'green',
+              variant: 'solid',
             }}
-            onSuccess={reloadOutboundListAfterCapability}
-            requireConfirm
-            notAllowedMessage={outboundToolbarConfirmDisabledTitle}
-            disabledTitle={outboundToolbarConfirmDisabledTitle}
-            labels={{
-              single: outboundToolbarConfirmLabel,
-              batch: outboundToolbarConfirmLabel,
-              singleConfirmTitle: outboundToolbarConfirmLabel,
+            withdrawSide={{
+              capabilityKey: 'withdraw',
+              permAllowed: outboundToolbarWithdrawPerm,
+              resolveId: resolveOutboundCapabilityRowId,
+              onRun: async (id) => {
+                const row = selectedOutboundForBatch.find((r) => Number(r.id) === id);
+                if (!row) {
+                  throw new Error(t('app.kuaizhizao.warehouseOutbound.msg.withdrawFailed'));
+                }
+                await withdrawOutboundDocument(row);
+              },
+              onSuccess: reloadOutboundListAfterCapability,
+              requireConfirm: true,
+              notAllowedMessage: outboundToolbarWithdrawDisabledTitle,
+              disabledTitle: outboundToolbarWithdrawDisabledTitle,
+              labels: {
+                single: outboundToolbarWithdrawLabel,
+                batch: outboundToolbarWithdrawLabel,
+                singleConfirmTitle: outboundToolbarWithdrawLabel,
+              },
+              icon: <RollbackOutlined />,
+              size: 'medium',
+              color: 'orange',
+              variant: 'solid',
             }}
-            icon={<CheckCircleOutlined />}
-            size="medium"
-            color="green"
-            variant="solid"
-          />,
-          <UniCapabilityBatchButton
-            key="outbound-hub-withdraw"
-            selectedRowKeys={selectedRowKeys}
-            selectedRecords={selectedOutboundForBatch}
-            capabilityKey="withdraw"
-            permAllowed={outboundToolbarWithdrawPerm}
-            resolveId={resolveOutboundCapabilityRowId}
-            onRun={async (id) => {
-              const row = selectedOutboundForBatch.find((r) => Number(r.id) === id);
-              if (!row) {
-                throw new Error(t('app.kuaizhizao.warehouseOutbound.msg.withdrawFailed'));
-              }
-              await withdrawOutboundDocument(row);
-            }}
-            onSuccess={reloadOutboundListAfterCapability}
-            requireConfirm
-            notAllowedMessage={outboundToolbarWithdrawDisabledTitle}
-            disabledTitle={outboundToolbarWithdrawDisabledTitle}
-            labels={{
-              single: outboundToolbarWithdrawLabel,
-              batch: outboundToolbarWithdrawLabel,
-              singleConfirmTitle: outboundToolbarWithdrawLabel,
-            }}
-            icon={<RollbackOutlined />}
-            size="medium"
-            color="orange"
-            variant="solid"
-          />,
-          <WarehouseShowAmountSwitch
-            key="outbound-show-amount"
-            checked={showAmount}
-            onChange={setShowAmount}
           />,
         ]}
+        options={{
+          setting: {
+            extra: (
+              <WarehouseShowAmountSwitch checked={showAmount} onChange={setShowAmount} />
+            ),
+          },
+        }}
         showPrintButton={outboundPerms.canPrint}
         printButtonDisabled={!canToolbarPrint}
         printButtonText={t('components.uniAction.print')}

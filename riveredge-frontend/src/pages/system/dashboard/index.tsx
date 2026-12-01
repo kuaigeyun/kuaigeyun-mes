@@ -757,12 +757,13 @@ export default function DashboardPage() {
           }
         `}</style>
 
-        {/* 最新操作（生产播报）：大屏在左，md=10 / 待办 md=14 */}
+        {/* 最新操作（生产播报）与待办事项：大屏起 1:1 等宽并排 */}
         <Col
           xs={24}
           sm={12}
-          md={10}
-          lg={10}
+          md={12}
+          lg={12}
+          xl={12}
           style={{ display: 'flex', minHeight: 0, width: '100%' }}
         >
           <DashboardSectionCard
@@ -837,12 +838,12 @@ export default function DashboardPage() {
           </DashboardSectionCard>
         </Col>
 
-        {/* 待办事项：大屏在右，md=14 */}
         <Col
           xs={24}
           sm={12}
-          md={14}
-          lg={14}
+          md={12}
+          lg={12}
+          xl={12}
           style={{ display: 'flex', minHeight: 0, width: '100%' }}
         >
           <DashboardSectionCard

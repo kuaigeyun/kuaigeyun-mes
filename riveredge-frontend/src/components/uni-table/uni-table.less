@@ -478,9 +478,27 @@
   max-width: 100%;
 }
 
+/* 功能区按钮紧凑：水平内边距与按钮间距约为 antd 默认一半，便于多露主流程钮 */
+@uni-table-toolbar-action-padding-inline: 8px;
+@uni-table-toolbar-action-gap: 4px;
+
 .uni-table-container .ant-pro-table-list-toolbar {
   position: relative;
   z-index: 3;
+
+  .ant-btn:not(.ant-btn-lg):not(.ant-btn-sm):not(.ant-btn-icon-only) {
+    padding-inline: @uni-table-toolbar-action-padding-inline !important;
+  }
+
+  .ant-btn-compact-item:not(.ant-btn-lg):not(.ant-btn-sm):not(.ant-btn-icon-only) {
+    padding-inline: @uni-table-toolbar-action-padding-inline !important;
+  }
+}
+
+.uni-table-container .uni-table-alt-view-toolbar {
+  .ant-btn:not(.ant-btn-lg):not(.ant-btn-sm):not(.ant-btn-icon-only) {
+    padding-inline: @uni-table-toolbar-action-padding-inline !important;
+  }
 }
 
 .uni-table-container.uni-table-has-list-toolbar .ant-pro-table-list-toolbar-container {
@@ -524,17 +542,19 @@
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
+  gap: @uni-table-toolbar-action-gap;
   max-width: none;
 }
 
 .uni-table-list-toolbar-actions.ant-space {
   min-width: 0;
   max-width: 100%;
+  gap: @uni-table-toolbar-action-gap !important;
 }
 
 .uni-table-container .ant-pro-table-list-toolbar-right .ant-space {
   flex-wrap: nowrap !important;
+  gap: @uni-table-toolbar-action-gap !important;
 }
 
 .uni-table-container .ant-pro-table-list-toolbar-right .uni-search-toolbar-right-host {
@@ -546,6 +566,7 @@
 
 .uni-table-container .uni-table-data-actions.ant-space {
   flex-wrap: nowrap !important;
+  gap: @uni-table-toolbar-action-gap !important;
 }
 
 /*
@@ -738,15 +759,19 @@
   }
 }
 
-/* 列展示 Popover */
+/* 列展示 Popover：重置始终贴右；页面偏好开关紧跟斑马纹（extra 注入顺序） */
 .ant-pro-table-column-setting-title {
-  gap: 8px;
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
 }
 
 .ant-pro-table-column-setting-title .uni-table-column-setting-reset.ant-btn-link {
   height: 22px;
   padding: 0;
+  margin-inline-start: auto;
   line-height: 22px;
   font-size: 14px;
   background: transparent !important;
@@ -754,10 +779,28 @@
   box-shadow: none !important;
 }
 
-.ant-pro-table-column-setting-title .uni-table-zebra-stripe-switch {
+.ant-pro-table-column-setting-title .uni-table-zebra-stripe-switch,
+.ant-pro-table-column-setting-title .uni-table-column-setting-pref-switch {
   margin-inline-end: 4px;
   white-space: nowrap;
   line-height: 22px;
+}
+
+.ant-pro-table-column-setting-overlay .uni-table-column-setting-pref-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  padding: 0 4px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--ant-color-border-secondary, rgba(0, 0, 0, 0.06));
+  box-sizing: border-box;
+
+  .uni-table-column-setting-pref-switch {
+    margin-inline-start: 0;
+    line-height: 22px;
+  }
 }
 
 /* 列设置：固定操作区宽度，避免悬停显隐固定按钮时 panel 横向抖动 */
@@ -940,6 +983,28 @@
 /* use-antd-resizable-header：表头拖宽线配色 */
 .uni-table-container {
   --resizable-line-background: var(--ant-color-primary, #1677ff);
+}
+
+/*
+ * 钉列表头拖宽：把手 z-index 须高于 antd sticky 固定层，否则「固定列拖不动」。
+ * 仅命中带 resizable 的 th（data-resizable-col）；系统固定列不设 resizable，不受影响。
+ */
+.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-start,
+.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-end,
+.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-left,
+.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-right,
+.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-left-first,
+.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-right-first {
+  overflow: visible !important;
+}
+
+.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-start .antd-resizable-header__handler,
+.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-end .antd-resizable-header__handler,
+.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-left .antd-resizable-header__handler,
+.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-right .antd-resizable-header__handler,
+.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-left-first .antd-resizable-header__handler,
+.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-right-first .antd-resizable-header__handler {
+  z-index: calc(var(--ant-z-index-table-fixed, 2) + 12);
 }
 
 .uni-table-column-width-resize-help.ant-btn {

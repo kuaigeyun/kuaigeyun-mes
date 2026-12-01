@@ -13,6 +13,18 @@ const toSafeNumber = (value: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
+/** 发票表单税率（%）：0 为有效值，仅 null/undefined/空串/非法数才用 fallback */
+export function resolveInvoiceFormTaxRatePercent(value: unknown, fallback = 13): number {
+  if (value === null || value === undefined || value === '') {
+    return fallback;
+  }
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) {
+    return fallback;
+  }
+  return n;
+}
+
 const toCents = (value: unknown): number => Math.round(toSafeNumber(value) * 100);
 const fromCents = (cents: number): number => cents / 100;
 

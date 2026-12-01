@@ -726,12 +726,12 @@ code {
     .ant-btn:not(.ant-btn-lg):not(.ant-btn-sm) {
       height: 32px !important;
       min-height: 32px !important;
-      padding-inline: 15px !important;
+      padding-inline: 8px !important;
       font-size: 14px !important;
       border-radius: var(--ant-border-radius) !important;
 
       & + .ant-btn {
-        margin-left: 8px;
+        margin-left: 4px;
       }
 
       .anticon {
@@ -4630,10 +4630,10 @@ html[data-header-minimal] {
   container-type: inline-size;
   container-name: dashboard-kpi;
 }
-/* 5 列单行；中等宽度横向滚动；极窄容器改为网格换行 */
+/* 4 列单行；中等宽度横向滚动；极窄容器改为网格换行 */
 .dashboard-kpi-panel-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0;
   background: transparent;
   min-height: 0;
@@ -4641,7 +4641,7 @@ html[data-header-minimal] {
 .dashboard-kpi-panel-grid .dashboard-kpi-cell {
   border-right: 1px solid var(--dashboard-card-border-color);
 }
-.dashboard-kpi-panel-grid .dashboard-kpi-cell:nth-child(6n) {
+.dashboard-kpi-panel-grid .dashboard-kpi-cell:nth-child(4n) {
   border-right: none;
 }
 @media (max-width: 1199px) {

@@ -317,14 +317,6 @@ export function useAuditBatchRunner<T extends { id?: number }>(
       const permAction = DEFAULT_AUDIT_BATCH_PERMISSION_ACTIONS[action];
       const canPerm = permGates.canAction?.(permAction) ?? false;
 
-      if (
-        records.length > 0 &&
-        !defaultAuditBatchAllowed(records, canPerm, capKey, (r) => r)
-      ) {
-        message.warning(t(`${i18nPrefix}.${action}NotAllowed`));
-        return;
-      }
-
       const eligibleIds: number[] = [];
       const eligibleRecords: T[] = [];
       const seen = new Set<number>();
@@ -342,6 +334,15 @@ export function useAuditBatchRunner<T extends { id?: number }>(
       if (eligibleIds.length === 0) {
         message.warning(t(`${i18nPrefix}.${action}NotAllowed`));
         return;
+      }
+
+      const selectedDistinct = new Set(keys.map((k) => String(k))).size;
+      if (eligibleIds.length < selectedDistinct) {
+        message.warning(
+          t(`${i18nPrefix}.skippedIneligible`, {
+            count: selectedDistinct - eligibleIds.length,
+          }),
+        );
       }
 
       // 工具栏「审核」：打开 UniAuditModal hub，与行级审核同一路径

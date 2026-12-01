@@ -56,6 +56,17 @@ async def resolve_sales_invoice_pull_ledger_posting_mode(
     return "immediate"
 
 
+def _sales_invoice_pull_tax_rate_percent(
+    *,
+    detail_lines: Optional[Sequence[Dict[str, Any]]] = None,
+) -> float:
+    """源单税率（%）：优先明细行；0% 有效。"""
+    for row in detail_lines or []:
+        if row.get("tax_rate") is not None:
+            return float(row["tax_rate"])
+    return 13.0
+
+
 class SalesInvoiceService(AppBaseService[Invoice]):
     """销售发票（销项）加载门控服务"""
 
@@ -577,6 +588,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             "sales_order_id": order.id,
             "sales_order_code": code,
             "price_type": normalize_price_type(getattr(order, "price_type", None)),
+            "tax_rate": _sales_invoice_pull_tax_rate_percent(detail_lines=detail_lines),
         }
         preview["ledger_posting_mode"] = await resolve_sales_invoice_pull_ledger_posting_mode(
             tenant_id,
@@ -669,6 +681,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             "sales_order_code": getattr(delivery, "sales_order_code", None),
             "price_type": price_type,
             "max_push_total": pushable,
+            "tax_rate": _sales_invoice_pull_tax_rate_percent(detail_lines=detail_lines),
         }
         if partner_statement_ids:
             from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
@@ -794,6 +807,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             "sales_order_code": sales_order_code,
             "price_type": price_type,
             "max_push_total": float(max_push_total),
+            "tax_rate": _sales_invoice_pull_tax_rate_percent(detail_lines=merged_detail_lines),
         }
         if partner_statement_ids:
             preview["ledger_posting_mode"] = await resolve_sales_invoice_pull_ledger_posting_mode(
@@ -908,6 +922,7 @@ class SalesInvoiceService(AppBaseService[Invoice]):
             "remaining_settle_amount": float(
                 Decimal(str(getattr(receivable, "remaining_amount", 0) or 0))
             ),
+            "tax_rate": _sales_invoice_pull_tax_rate_percent(detail_lines=detail_lines),
         }
         preview["ledger_posting_mode"] = await resolve_sales_invoice_pull_ledger_posting_mode(
             tenant_id,

@@ -33,7 +33,10 @@ import {
 } from '@ant-design/pro-components';
 import { App, Button, Tag, Space, Modal, Table, Form as AntForm, InputNumber, Input, Row, Col, Select, Typography, Descriptions, Spin } from 'antd';
 import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, ThunderboltOutlined, ShoppingOutlined, RollbackOutlined, ArrowLeftOutlined } from '@ant-design/icons';
-import { UniCapabilityBatchButton } from '../../../../../components/uni-batch';
+import {
+  UniCapabilityExclusiveBatchButton,
+  runDocumentBatchDelete,
+} from '../../../../../components/uni-batch';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
@@ -779,23 +782,24 @@ const OtherInboundPage: React.FC = () => {
     isOtherInboundPrintable(selectedOtherInboundForBatch[0]);
 
   const handleBatchDelete = async (keys: React.Key[]) => {
-    const rows = keys
-      .map((k) => listRowsRef.current.get(String(k)))
-      .filter((r): r is OtherInbound => !!r && isOtherInboundDeletable(r));
-    if (rows.length === 0) {
-      messageApi.warning(t('app.kuaizhizao.warehouseCommon.batchDeleteNoneDeletable'));
-      return;
-    }
-    try {
-      for (const row of rows) {
+    await runDocumentBatchDelete({
+      keys,
+      resolveRecord: (key) => listRowsRef.current.get(String(key)) ?? null,
+      isDeletable: isOtherInboundDeletable,
+      deleteRecord: async (row) => {
         await warehouseApi.otherInbound.delete(String(row.id));
-      }
-      messageApi.success(t('app.kuaizhizao.warehouseCommon.deleteSuccess', { count: rows.length }));
-      invalidateMenuBadgeCounts();
-      actionRef.current?.reload();
-    } catch (error: any) {
-      messageApi.error(error.message || t('app.kuaizhizao.warehouseCommon.batchDeleteFailed'));
-    }
+      },
+      message: messageApi,
+      t,
+      noneDeletableMessage: t('app.kuaizhizao.warehouseCommon.batchDeleteNoneDeletable'),
+      successMessage: (count) =>
+        t('app.kuaizhizao.warehouseCommon.deleteSuccess', { count }),
+      allFailedMessage: () => t('app.kuaizhizao.warehouseCommon.batchDeleteFailed'),
+      onAnySuccess: () => {
+        invalidateMenuBadgeCounts();
+        actionRef.current?.reload();
+      },
+    });
   };
 
   const executeWithdraw = async (record: OtherInbound) => {
@@ -1633,55 +1637,54 @@ const OtherInboundPage: React.FC = () => {
           showDeleteButton
           deleteButtonText={t('common.delete')}
           toolBarActionsAfterBatch={[
-            <UniCapabilityBatchButton
-              key="other-inbound-confirm"
+            <UniCapabilityExclusiveBatchButton
+              key="other-inbound-confirm-withdraw"
               selectedRowKeys={selectedRowKeys}
               selectedRecords={selectedOtherInboundCapabilityRows}
-              capabilityKey="confirm"
-              permAllowed={inboundPerms.canAction?.('execute') ?? false}
-              onRun={async (id) => {
-                const row = selectedOtherInboundForBatch.find((r) => Number(r.id) === id);
-                if (!row) {
-                  throw new Error(t('app.kuaizhizao.warehouseInbound.msg.notConfirmable'));
-                }
-                await runInboundHubConfirmFromRecord({
-                  t,
-                  record: { id: row.id, receipt_type: 'other_inbound' },
-                  trackingFlags,
-                });
+              confirmSide={{
+                capabilityKey: 'confirm',
+                permAllowed: inboundPerms.canAction?.('execute') ?? false,
+                onRun: async (id) => {
+                  const row = selectedOtherInboundForBatch.find((r) => Number(r.id) === id);
+                  if (!row) {
+                    throw new Error(t('app.kuaizhizao.warehouseInbound.msg.notConfirmable'));
+                  }
+                  await runInboundHubConfirmFromRecord({
+                    t,
+                    record: { id: row.id, receipt_type: 'other_inbound' },
+                    trackingFlags,
+                  });
+                },
+                onSuccess: reloadOtherInboundAfterCapability,
+                requireConfirm: true,
+                labels: {
+                  single: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
+                  batch: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
+                  singleConfirmTitle: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
+                },
+                icon: <CheckCircleOutlined />,
+                size: 'medium',
+                color: 'green',
+                variant: 'solid',
               }}
-              onSuccess={reloadOtherInboundAfterCapability}
-              requireConfirm
-              labels={{
-                single: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
-                batch: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
-                singleConfirmTitle: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
+              withdrawSide={{
+                capabilityKey: 'withdraw',
+                permAllowed: inboundPerms.canAction?.('revoke') ?? false,
+                onRun: async (id) => {
+                  await warehouseApi.otherInbound.withdraw(String(id));
+                },
+                onSuccess: reloadOtherInboundAfterCapability,
+                requireConfirm: true,
+                labels: {
+                  single: t('app.kuaizhizao.warehouseOtherInbound.action.withdrawInbound'),
+                  batch: t('app.kuaizhizao.warehouseOtherInbound.action.withdrawInbound'),
+                  singleConfirmTitle: t('app.kuaizhizao.warehouseOtherInbound.confirm.withdrawTitle'),
+                },
+                icon: <RollbackOutlined />,
+                size: 'medium',
+                color: 'orange',
+                variant: 'solid',
               }}
-              icon={<CheckCircleOutlined />}
-              size="medium"
-              color="green"
-              variant="solid"
-            />,
-            <UniCapabilityBatchButton
-              key="other-inbound-withdraw"
-              selectedRowKeys={selectedRowKeys}
-              selectedRecords={selectedOtherInboundCapabilityRows}
-              capabilityKey="withdraw"
-              permAllowed={inboundPerms.canAction?.('revoke') ?? false}
-              onRun={async (id) => {
-                await warehouseApi.otherInbound.withdraw(String(id));
-              }}
-              onSuccess={reloadOtherInboundAfterCapability}
-              requireConfirm
-              labels={{
-                single: t('app.kuaizhizao.warehouseOtherInbound.action.withdrawInbound'),
-                batch: t('app.kuaizhizao.warehouseOtherInbound.action.withdrawInbound'),
-                singleConfirmTitle: t('app.kuaizhizao.warehouseOtherInbound.confirm.withdrawTitle'),
-              }}
-              icon={<RollbackOutlined />}
-              size="medium"
-              color="orange"
-              variant="solid"
             />,
           ]}
           rowSelectionGetCheckboxProps={(record) => ({

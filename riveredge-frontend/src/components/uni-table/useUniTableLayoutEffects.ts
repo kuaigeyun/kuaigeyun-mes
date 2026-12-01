@@ -18,12 +18,10 @@ import {
   measureOccupiedWidth,
   readStableTableBudgetWidth,
 } from './uniTableDomMeasure'
+import { TOOLBAR_CLUSTER_GAP } from './toolbarOverflow'
 
 /** 工具栏 DOM 尚未就绪时的回退：整表宽度低于此值则打印/导入/导出/同步仅图标 */
 const DATA_ACTION_ICON_ONLY_MAX_WIDTH = 1280
-
-/** 工具栏左簇 / 数据能力 / 设定图标之间的间距预算 */
-const TOOLBAR_CLUSTER_GAP = 16
 
 /** 右侧数据能力已 icon-only 仍不够时，为收纳下拉预留宽度 */
 const DATA_ACTION_MENU_ONLY_RESERVE = 80

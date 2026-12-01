@@ -703,8 +703,35 @@ export function computeDocumentTotalsWithDiscount(
 }
 
 /** 销售订单明细行数量（表单 required_quantity / 列表 order_quantity） */
-function readSalesOrderLineQuantity(row: Record<string, unknown>): unknown {
+export function readSalesOrderLineQuantity(row: Record<string, unknown>): unknown {
   return row.required_quantity ?? row.order_quantity;
+}
+
+/** 列表总数量：头表优先；未同步时按已加载明细汇总（与采购订单列表同源） */
+export function resolveSalesOrderListTotalQuantity(order: {
+  total_quantity?: number | null;
+  items?: Array<Record<string, unknown>> | null;
+}): number | undefined {
+  const readHeader = (): number | undefined => {
+    const raw = order.total_quantity;
+    if (raw == null || raw === '') return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : undefined;
+  };
+
+  const header = readHeader();
+  if (header != null && header > 0) return header;
+
+  const items = order.items ?? [];
+  if (items.length > 0) {
+    const sum = items.reduce((acc, it) => {
+      const q = Number(readSalesOrderLineQuantity(it) ?? 0);
+      return Number.isFinite(q) ? acc + q : acc;
+    }, 0);
+    if (sum > 0) return sum;
+  }
+
+  return header;
 }
 
 /** 按价类落库/展示的整单金额（不含税单存未税货值，含税单存预计应收） */

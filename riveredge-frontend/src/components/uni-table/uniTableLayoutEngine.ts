@@ -105,7 +105,15 @@ function patchCodeOwnedFixedColumnState(
   }
 }
 
+export const UNI_TABLE_USER_COLUMN_WIDTH_MIN = 48
 export const UNI_TABLE_USER_COLUMN_WIDTH_MAX = 1200
+
+/** 用户拖宽结果钳制：允许窄于布局默认 width/minWidth，但不低于全局最小像素 */
+export function clampUniTableUserColumnWidthPx(userW: number): number {
+  const n = Math.round(userW)
+  if (!Number.isFinite(n)) return UNI_TABLE_USER_COLUMN_WIDTH_MIN
+  return Math.min(UNI_TABLE_USER_COLUMN_WIDTH_MAX, Math.max(UNI_TABLE_USER_COLUMN_WIDTH_MIN, n))
+}
 
 export function parseUniTableColumnWidthValue(width: unknown): number | undefined {
   if (typeof width === 'number' && Number.isFinite(width)) return width
@@ -194,14 +202,7 @@ export function applyUserColumnWidthOverrides(
     const stateKey = getProColumnStateKey(col, index)
     const userW = widthMap[stateKey]
     if (userW == null || !Number.isFinite(userW)) return col
-    const declaredMin =
-      parseUniTableColumnWidthValue(col.minWidth) ??
-      parseUniTableColumnWidthValue(col.width) ??
-      48
-    const clamped = Math.min(
-      UNI_TABLE_USER_COLUMN_WIDTH_MAX,
-      Math.max(declaredMin, Math.round(userW)),
-    )
+    const clamped = clampUniTableUserColumnWidthPx(userW)
     return { ...col, width: clamped, minWidth: clamped }
   })
 }

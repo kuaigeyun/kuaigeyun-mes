@@ -58,6 +58,22 @@ async def resolve_purchase_invoice_pull_ledger_posting_mode(
     return "immediate"
 
 
+def _purchase_invoice_pull_tax_rate_percent(
+    *,
+    header: Any = None,
+    detail_lines: Optional[Sequence[Dict[str, Any]]] = None,
+) -> float:
+    """源单税率（%）：优先明细行，再单据头；0% 有效。"""
+    from apps.kuaizhizao.finance.services.purchase_settlement import normalize_po_tax_rate_to_percent
+
+    for row in detail_lines or []:
+        if row.get("tax_rate") is not None:
+            return float(normalize_po_tax_rate_to_percent(row["tax_rate"]))
+    if header is not None and getattr(header, "tax_rate", None) is not None:
+        return float(normalize_po_tax_rate_to_percent(getattr(header, "tax_rate", None)))
+    return 13.0
+
+
 class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
     """采购发票（进项）加载门控服务"""
 
@@ -766,6 +782,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             "purchase_order_code": code,
             "max_push_total": pushable,
             "ledger_posting_mode": ledger_mode,
+            "tax_rate": _purchase_invoice_pull_tax_rate_percent(header=order, detail_lines=detail_lines),
         }
 
     async def preview_pull_from_purchase_orders(
@@ -786,9 +803,12 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         purchase_order_id: Optional[int] = None
         purchase_order_code: Optional[str] = None
         ledger_mode: Optional[str] = None
+        merged_tax_rate: Optional[float] = None
 
         for oid in ids:
             fragment = await self.preview_pull_from_purchase_order(tenant_id, oid)
+            if merged_tax_rate is None and fragment.get("tax_rate") is not None:
+                merged_tax_rate = float(fragment["tax_rate"])
             if supplier_id is None:
                 supplier_id = int(fragment.get("supplier_id") or 0)
                 supplier_name = str(fragment.get("supplier_name") or "")
@@ -842,6 +862,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             "purchase_order_code": purchase_order_code,
             "max_push_total": float(max_push_total),
             "ledger_posting_mode": ledger_mode or "immediate",
+            "tax_rate": merged_tax_rate if merged_tax_rate is not None else 13.0,
         }
 
     async def preview_pull_from_purchase_receipt(
@@ -927,6 +948,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 partner_statement_ids=partner_statement_ids,
                 receipt=receipt,
             ),
+            "tax_rate": _purchase_invoice_pull_tax_rate_percent(header=receipt, detail_lines=detail_lines),
         }
         if partner_statement_ids:
             from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
@@ -1118,6 +1140,10 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 partner_statement_ids=partner_statement_ids,
                 receipt=first_receipt,
             ),
+            "tax_rate": _purchase_invoice_pull_tax_rate_percent(
+                header=first_receipt,
+                detail_lines=merged_detail_lines,
+            ),
         }
         if partner_statement_ids:
             from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
@@ -1233,6 +1259,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             "purchase_order_id": None,
             "purchase_order_code": None,
             "max_push_total": pushable,
+            "tax_rate": _purchase_invoice_pull_tax_rate_percent(header=order, detail_lines=detail_lines),
         }
         if partner_statement_ids:
             from apps.kuaizhizao.finance.services.partner_statement_invoice_pull import (
@@ -1697,6 +1724,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             "max_push_total": float(max_push_total),
             "payable_id": ids[0],
             "payable_code": codes[0] if codes else None,
+            "tax_rate": _purchase_invoice_pull_tax_rate_percent(detail_lines=merged_detail_lines),
         }
 
     async def preview_pull_from_payable(
@@ -1777,6 +1805,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             "ledger_posting_mode": await resolve_purchase_invoice_pull_ledger_posting_mode(
                 tenant_id, payable=payable
             ),
+            "tax_rate": _purchase_invoice_pull_tax_rate_percent(detail_lines=detail_lines),
         }
 
     async def record_multi_payable_invoice_side_effects(

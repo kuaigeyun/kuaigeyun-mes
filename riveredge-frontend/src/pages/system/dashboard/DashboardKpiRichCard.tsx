@@ -28,7 +28,8 @@ export type DashboardKpiMainSemantic =
   | 'output_quantity'
   | 'inventory_alert'
   | 'equipment_total'
-  | 'quality_rate';
+  | 'quality_rate'
+  | 'process_active';
 
 export function resolveDashboardKpiMainColor(
   semantic: DashboardKpiMainSemantic | undefined,
@@ -50,6 +51,8 @@ export function resolveDashboardKpiMainColor(
       return isDark ? '#93c5fd' : token.colorPrimary;
     case 'work_order_wip':
       return isDark ? '#5eead4' : '#0891b2';
+    case 'process_active':
+      return isDark ? '#a5b4fc' : '#4f46e5';
     case 'completion_rate':
       if (n >= 85) return isDark ? '#86efac' : token.colorSuccess;
       if (n >= 50) return isDark ? '#fcd34d' : token.colorWarning;

@@ -411,10 +411,54 @@ export default {
   'ui.placeholder.loading': '加载中...',
   'ui.placeholder.searchMenu': '搜索菜单、功能...',
   'ui.search.menuPinyinLoading': '正在匹配菜单，请稍候',
+  'pages.dashboard.updateLog.entries.customer-pool-list-unstack-columns-r01.title': '客户池列表取消叠列',
+  'pages.dashboard.updateLog.entries.customer-pool-list-unstack-columns-r01.description':
+    '客户池列表客户编号/名称、联系人/电话、更新人/更新时间改为独立列展示，与主数据客户列表一致。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.dashboard-latest-ops-todos-equal-width-r01.title':
+    '工作台最新操作与待办等宽',
+  'pages.dashboard.updateLog.entries.dashboard-latest-ops-todos-equal-width-r01.description':
+    '系统工作台「最新操作」「待办事项」两列由 10:14 调整为 1:1 等宽并排，列表区域对称。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.uni-batch-partial-eligible-r01.title': '列表批量操作支持部分执行',
+  'pages.dashboard.updateLog.entries.uni-batch-partial-eligible-r01.description':
+    '混选时删除、审核与能力类批量只处理可执行行，不可执行行跳过并提示；单条失败不中断其余项。出入库与工单删除已对齐。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.warehouse-inout-confirm-withdraw-single-button-r01.title':
+    '出入库确认撤回合并为单按钮',
+  'pages.dashboard.updateLog.entries.warehouse-inout-confirm-withdraw-single-button-r01.description':
+    '出库、入库及其它出入库列表工具栏按选中单据状态只显示「确认」或「撤回」一个按钮，少占功能区宽度。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.role-matrix-data-field-policy-gate-r01.title':
     '角色权限页不再误弹权限不足',
   'pages.dashboard.updateLog.entries.role-matrix-data-field-policy-gate-r01.description':
     '仅有「角色读取/分配」的组织管理员配置矩阵时，数据与字段策略接口与功能矩阵同源鉴权，不再反复提示权限不足；数据/字段筛选菜单改走导航树。需更新后端与 Web 端。',
+  'pages.dashboard.updateLog.entries.unitable-column-setting-title-order-r01.title': '表格列设置标题栏顺序',
+  'pages.dashboard.updateLog.entries.unitable-column-setting-title-order-r01.description':
+    '列设置面板内「显示金额」「高亮逾期」等偏好紧跟斑马纹，重置按钮始终在最右侧。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.unitable-list-pref-switches-in-settings-r01.title': '列表偏好开关移入表格设置',
+  'pages.dashboard.updateLog.entries.unitable-list-pref-switches-in-settings-r01.description':
+    '显示金额、高亮逾期等开关类控件统一放入齿轮列设置面板（与斑马纹同区），不再占用左侧工具栏。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.unitable-toolbar-action-padding-r01.title': '列表功能区按钮更紧凑',
+  'pages.dashboard.updateLog.entries.unitable-toolbar-action-padding-r01.description':
+    'UniTable 工具栏左右内边距与按钮间距收紧为约一半，同宽可展示更多新建、下推与数据能力按钮。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.sales-order-list-total-qty-r01.title': '销售订单列表总数量恢复展示',
+  'pages.dashboard.updateLog.entries.sales-order-list-total-qty-r01.description':
+    '与采购订单一致：列表接口按明细 order_quantity 回填 total_quantity 并写入响应；前端总数量列同源解析。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.unitable-column-resize-narrow-r01.title': '列表定宽列可拖窄',
+  'pages.dashboard.updateLog.entries.unitable-column-resize-narrow-r01.description':
+    '表头拖宽不再以布局默认宽为下限，可在约 48px～1200px 间自由收放；窄于默认时表头可能省略显示。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.unitable-fixed-column-resize-z-r01.title': '左钉定宽列可表头拖宽',
+  'pages.dashboard.updateLog.entries.unitable-fixed-column-resize-z-r01.description':
+    '修复钉在左侧的定宽业务列拖宽把手被固定层遮挡的问题；右钉的操作与流程状态等系统列仍不开放拖宽。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.finance-invoice-pull-tax-rate-r01.title': '汇总发票取单带出源单税率',
+  'pages.dashboard.updateLog.entries.finance-invoice-pull-tax-rate-r01.description':
+    '采购发票与销售发票从单据取单时 pull-preview 带回上游税率并写入表单；0% 为有效税率，不再被默认为 13%。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.finance-invoice-settlement-guard-mount-r03.title': '采购发票粒度不一致时不再先载整页',
+  'pages.dashboard.updateLog.entries.finance-invoice-settlement-guard-mount-r03.description':
+    '发票开立粒度守卫在 business_config 未返回前不再误挂载列表与取单逻辑；粒度不一致时不再渲染背后采购发票页，采购发票仅在拉单预览时加载部门树。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.finance-invoice-settlement-guard-ui-r02.title': '发票粒度引导页说明汇总与明细',
+  'pages.dashboard.updateLog.entries.finance-invoice-settlement-guard-ui-r02.description':
+    '采购/销售发票与明细收票页在组织粒度不一致时，工作区不透明遮罩并并列说明汇总发票与明细发票的功能定位与适用场景，高亮当前组织配置，一键跳转正确菜单。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.dashboard-kpi-four-blocks-r01.title': '工作台指标精简为四卡',
+  'pages.dashboard.updateLog.entries.dashboard-kpi-four-blocks-r01.description':
+    '系统工作台 KPI 由六张指标卡收敛为工单执行、在制任务、设备概览、质量概览四卡；在制任务卡汇总工序级任务数与平均进度，下方「在制工序」为分工序明细；宽屏四列布局。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.partner-statement-ledger-by-invoice-default-r01.title':
     '对账单默认根据发票立账',
   'pages.dashboard.updateLog.entries.partner-statement-ledger-by-invoice-default-r01.description':
@@ -2350,7 +2394,7 @@ export default {
   'components.uniTable.viewHelp': '帮助',
   'components.uniTable.columnSetting': '列设置',
   'components.uniTable.columnWidthResizeHint':
-    '规则：标了定宽的业务列表头右缘有拖线可调宽。不能拖：勾选、操作、执行状态、进度条，以及主列余量自动伸缩列。列设置重置会一并清空列宽。',
+    '规则：标了定宽的业务列（含左钉的主标识列）表头右缘有蓝拖线可调宽窄（最窄约 48px）。不能拖：勾选、操作、执行状态、进度条、右钉系统列，以及余量伸缩列。列设置里钉住的分组不可拖拽排序。列设置重置会一并清空列宽。',
   'components.uniTable.columnWidthResizeHintAria': '列宽拖动规则说明',
   'components.uniImport.templateSuffix': '导入模板',
   'components.uniImport.downloadTemplate': '下载模板',
@@ -2513,6 +2557,10 @@ export default {
   'components.uniBatch.audit.partial': '{{action}}完成：成功 {{success}} 条，失败 {{failed}} 条',
   'components.uniBatch.audit.partialWithReason': '{{action}}完成：成功 {{success}} 条，失败 {{failed}} 条（{{reason}}）',
   'components.uniBatch.audit.failed': '{{action}}失败',
+  'components.uniBatch.delete.noneDeletable': '所选记录均不可删除',
+  'components.uniBatch.delete.skippedIneligible': '已跳过 {{count}} 条不可删除的记录，将只处理可删项',
+  'components.uniBatch.audit.skippedIneligible': '已跳过 {{count}} 条不可执行该操作的记录',
+  'components.uniBatch.capability.skippedIneligible': '已跳过 {{count}} 条不可执行该操作的记录',
   'components.uniBatch.capability.notAllowed': '当前选中单据不可执行该操作。',
   'components.uniBatch.capability.success': '操作成功：{{count}} 条',
   'components.uniBatch.capability.partial': '操作完成：成功 {{success}} 条，失败 {{failed}} 条',
@@ -8587,6 +8635,29 @@ export default {
   'app.kuaicaiwu.finance.invoiceSettlementUseSummaryMenuAlert':
     '当前组织发票开立粒度为汇总发票，请使用「{{menu}}」取单与登记；在本页与组织配置不一致。',
   'app.kuaicaiwu.finance.invoiceSettlementGoMenu': '前往 {{menu}}',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.title': '发票开立粒度与当前页面不一致',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.lead':
+    '当前组织在配置中心已设为「{{orgMode}}」。您打开的是「{{pageLabel}}」，与本组织配置不符，请前往对应菜单开票。',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.orgActive': '当前组织',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.menuHint': '对应菜单：{{menu}}',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.scenariosLabel': '适用场景',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.summaryMenuPurchase': '采购发票',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.summaryMenuSales': '销售发票',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.detailMenuPurchase': '采购明细收票',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.detailMenuSales': '销售明细开票',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.summaryPosition':
+    '以表头为主登记发票，从应付/应收或往来对账按整单或汇总口径取单；货物明细为汇总视图，不与每条入库或出库行一一绑定。',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.summaryScene1':
+    '供应商或客户按期间合并开票，发票金额对应多笔业务单据总额。',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.summaryScene2': '财务习惯先应付/应收立账，再按汇总口径匹配增值税票。',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.summaryScene3': '不需要把每一张入库单或出库单行都挂到发票货物行。',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.detailPosition':
+    '发票货物行与源单物料行严格一一对应，按行取单并维护收开票占用（件数与金额分列）；禁止无源单手工登记。',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.detailScene1':
+    '从采购入库、销售出库、往来对账单等按物料明细行勾选开票，对账与占用到行。',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.detailScene2':
+    '同一张增值税票多个号码或分行金额，按行录入发票号码、数量与价税。',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.detailScene3': '需要与入库/出库件数、已开占用台账对齐的精细收票或开票管理。',
   'pages.dashboard.updateLog.entries.sales-delivery-whole-location-stock-r01.title':
     '整仓库位销售出库按仓级扣减',
   'pages.dashboard.updateLog.entries.sales-delivery-whole-location-stock-r01.description':
@@ -41149,6 +41220,16 @@ export default {
   'pages.dashboard.timeLast30Days': '近30天',
   'pages.dashboard.timeAll': '全部',
   'pages.dashboard.timeCustom': '自定义',
+  'pages.dashboard.statWorkOrderBlock': '工单执行',
+  'pages.dashboard.kpiSubWorkOrderBlock': '进行中工单；总数与完成率随上方时间筛选',
+  'pages.dashboard.statProcessBlock': '在制任务',
+  'pages.dashboard.kpiSubProcessBlock': '按工序汇总的在制生产任务（实时，不受时间筛选）',
+  'pages.dashboard.kpiSideProcessCount': '在制工序',
+  'pages.dashboard.kpiSideProcessUnit': '道',
+  'pages.dashboard.kpiSideProcessTaskUnit': '项',
+  'pages.dashboard.kpiSideProcessAvgProgress': '平均进度',
+  'pages.dashboard.statEquipmentBlock': '设备概览',
+  'pages.dashboard.statQualityBlock': '质量概览',
   'pages.dashboard.statWorkOrderTotal': '工单总数',
   'pages.dashboard.statWorkOrderInProgress': '进行中工单',
   'pages.dashboard.statWorkOrderCompletion': '工单完成率',

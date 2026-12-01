@@ -416,13 +416,21 @@ export type {
 } from './auditBatchMenu';
 export {
   UniCapabilityBatchButton,
+  UniCapabilityExclusiveBatchButton,
   runCapabilityBatchLoop,
   runCapabilityBatchBulk,
 } from './capabilityBatchButton';
+export { runDocumentBatchDelete } from './runDocumentBatchDelete';
+export type {
+  RunDocumentBatchDeleteOptions,
+  RunDocumentBatchDeleteResult,
+} from './runDocumentBatchDelete';
 export type {
   BulkCapabilityResult,
   CapabilityBatchLabels,
+  CapabilityExclusiveSide,
   UniCapabilityBatchButtonProps,
+  UniCapabilityExclusiveBatchButtonProps,
 } from './capabilityBatchButton';
 export {
   buildCommitAndSubmitReviewMenuItem,

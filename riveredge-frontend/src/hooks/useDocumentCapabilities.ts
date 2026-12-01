@@ -1171,13 +1171,12 @@ export function workOrderBatchPrintAllowed(
   return batchSomeCapabilityAllowed(records, canPrint, (r) => r.capabilities?.print);
 }
 
-/** 工具栏删除：选中行须全部允许删除（避免混选后部分失败） */
+/** 工具栏删除：存在任一可删行即可点（混选时只删可删项） */
 export function workOrderBatchDeleteAllowed(
   records: { capabilities?: { delete?: ActionCapability } }[],
   canDelete: boolean,
 ): boolean {
-  if (!canDelete || records.length === 0) return false;
-  return records.every((r) => r.capabilities?.delete?.allowed === true);
+  return batchSomeCapabilityAllowed(records, canDelete, (r) => r.capabilities?.delete);
 }
 
 export function workOrderBatchPushProductionPickingAllowed(

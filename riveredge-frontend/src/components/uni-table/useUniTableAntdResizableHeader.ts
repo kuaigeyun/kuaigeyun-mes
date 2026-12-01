@@ -6,8 +6,8 @@ import 'use-antd-resizable-header/dist/style.css'
 import {
   getProColumnStateKey,
   isUniTableUserResizableColumn,
-  parseUniTableColumnWidthValue,
   UNI_TABLE_USER_COLUMN_WIDTH_MAX,
+  UNI_TABLE_USER_COLUMN_WIDTH_MIN,
 } from './uniTableLayoutEngine'
 
 function resolveColumnResizeStateKey(
@@ -27,14 +27,10 @@ export function prepareColumnsForAntdResizableHeader<T extends Record<string, un
     if (!isUniTableUserResizableColumn(col)) {
       return { ...col, resizable: false as const }
     }
-    const minW =
-      parseUniTableColumnWidthValue(col.minWidth) ??
-      parseUniTableColumnWidthValue(col.width) ??
-      48
     return {
       ...col,
       resizable: true as const,
-      minConstraints: minW,
+      minConstraints: UNI_TABLE_USER_COLUMN_WIDTH_MIN,
       maxConstraints: UNI_TABLE_USER_COLUMN_WIDTH_MAX,
       ellipsis: col.ellipsis ?? false,
     }
@@ -55,7 +51,7 @@ export function useUniTableAntdResizableHeader<T extends Record<string, unknown>
 
   const { resizableColumns, components, resetColumns } = useAntdResizableHeader({
     columns: enabled ? (preparedColumns as ResizableColumnsType) : [],
-    minConstraints: 48,
+    minConstraints: UNI_TABLE_USER_COLUMN_WIDTH_MIN,
     maxConstraints: UNI_TABLE_USER_COLUMN_WIDTH_MAX,
     onResizeEnd: (col) => {
       const width = Number(col.width)

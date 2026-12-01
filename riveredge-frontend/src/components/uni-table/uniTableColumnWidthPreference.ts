@@ -4,10 +4,9 @@
 
 import { useUserPreferenceStore } from '../../stores/userPreferenceStore'
 import {
+  clampUniTableUserColumnWidthPx,
   getProColumnStateKey,
   isUniTableUserResizableColumn,
-  parseUniTableColumnWidthValue,
-  UNI_TABLE_USER_COLUMN_WIDTH_MAX,
 } from './uniTableLayoutEngine'
 import {
   listLegacyTablePersistenceIds,
@@ -69,15 +68,7 @@ export function normalizeColumnWidthMap(
     const stateKey = getProColumnStateKey(col, index)
     const userW = map[stateKey]
     if (userW == null || !Number.isFinite(userW)) return
-    const declaredMin =
-      parseUniTableColumnWidthValue(col.minWidth) ??
-      parseUniTableColumnWidthValue(col.width) ??
-      48
-    const clamped = Math.min(
-      UNI_TABLE_USER_COLUMN_WIDTH_MAX,
-      Math.max(declaredMin, Math.round(userW)),
-    )
-    out[stateKey] = clamped
+    out[stateKey] = clampUniTableUserColumnWidthPx(userW)
   })
   return out
 }

@@ -8,7 +8,7 @@ import type { ColumnsType } from 'antd/es/table';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { AmountDisplay, PartyNameDisplay } from '../../../../../components/permission';
-import { UniTableToolbarSwitch } from '../../../../../components/uni-table/UniTableToolbarSwitch';
+import { UniTableColumnSettingSwitch } from '../../../../../components/uni-table/UniTableColumnSettingSwitch';
 import { formatAmount, formatCurrencyAmount, formatCurrencyPrice, formatPrice } from '../../../../../utils/format';
 
 const STORAGE_KEY = 'kuaizhizao.warehouse-hub.showAmount';
@@ -120,7 +120,7 @@ export function WarehouseShowAmountSwitch({
 }) {
   const { t } = useTranslation();
   return (
-    <UniTableToolbarSwitch
+    <UniTableColumnSettingSwitch
       checked={checked}
       onChange={onChange}
       label={t('app.kuaizhizao.warehouseCommon.showAmount')}

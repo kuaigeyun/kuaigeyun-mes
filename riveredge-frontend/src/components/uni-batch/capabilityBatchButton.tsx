@@ -85,6 +85,15 @@ export async function runCapabilityBatchLoop(
     return;
   }
 
+  const selectedDistinct = new Set(keys.map((k) => String(k))).size;
+  if (eligibleIds.length < selectedDistinct) {
+    message.warning(
+      t(`${i18nPrefix}.skippedIneligible`, {
+        count: selectedDistinct - eligibleIds.length,
+      }),
+    );
+  }
+
   let success = 0;
   let failed = 0;
   let cancelled = 0;
@@ -177,6 +186,15 @@ export async function runCapabilityBatchBulk(
   if (eligibleIds.length === 0) {
     message.warning(notAllowedMessage ?? t(`${i18nPrefix}.notAllowed`));
     return;
+  }
+
+  const selectedDistinctBulk = new Set(keys.map((k) => String(k))).size;
+  if (eligibleIds.length < selectedDistinctBulk) {
+    message.warning(
+      t(`${i18nPrefix}.skippedIneligible`, {
+        count: selectedDistinctBulk - eligibleIds.length,
+      }),
+    );
   }
 
   try {
@@ -305,6 +323,14 @@ export function UniCapabilityBatchButton<T extends { id?: number }>({
           message.warning(notAllowedMessage ?? t(`${capabilityI18nPrefix}.notAllowed`));
           return;
         }
+        const selectedDistinctSelected = new Set(keys.map((k) => String(k))).size;
+        if (eligibleIds.length < selectedDistinctSelected) {
+          message.warning(
+            t(`${capabilityI18nPrefix}.skippedIneligible`, {
+              count: selectedDistinctSelected - eligibleIds.length,
+            }),
+          );
+        }
         await onRunSelected(eligibleIds);
         onSuccess?.();
         return;
@@ -385,4 +411,75 @@ export function UniCapabilityBatchButton<T extends { id?: number }>({
     return <Tooltip title={tip}>{button}</Tooltip>;
   }
   return button;
+}
+
+export type CapabilityExclusiveSide<T extends { id?: number }> = Omit<
+  UniCapabilityBatchButtonProps<T>,
+  'selectedRowKeys' | 'selectedRecords'
+>;
+
+export type UniCapabilityExclusiveBatchButtonProps<T extends { id?: number }> = {
+  selectedRowKeys: React.Key[];
+  selectedRecords: T[];
+  confirmSide: CapabilityExclusiveSide<T>;
+  withdrawSide: CapabilityExclusiveSide<T>;
+};
+
+function resolveCapabilityBatchAllowed<T extends { id?: number }>(
+  records: T[],
+  permAllowed: boolean,
+  capabilityKey: string,
+  batchAllowed?: UniCapabilityBatchButtonProps<T>['batchAllowed'],
+): boolean {
+  const fn =
+    batchAllowed ??
+    ((recs: T[], perm: boolean) =>
+      defaultAuditBatchAllowed(recs, perm, capabilityKey, (r) => r));
+  return fn(records, permAllowed);
+}
+
+/** 确认/撤回等互斥能力：按选中行只渲染一个工具栏按钮 */
+export function UniCapabilityExclusiveBatchButton<T extends { id?: number }>({
+  selectedRowKeys,
+  selectedRecords,
+  confirmSide,
+  withdrawSide,
+}: UniCapabilityExclusiveBatchButtonProps<T>) {
+  const count = selectedRowKeys.length;
+  const { activeSide, enabled } = useMemo(() => {
+    const confirmOk = resolveCapabilityBatchAllowed(
+      selectedRecords,
+      confirmSide.permAllowed,
+      confirmSide.capabilityKey,
+      confirmSide.batchAllowed,
+    );
+    const withdrawOk = resolveCapabilityBatchAllowed(
+      selectedRecords,
+      withdrawSide.permAllowed,
+      withdrawSide.capabilityKey,
+      withdrawSide.batchAllowed,
+    );
+    if (confirmSide.singleOnly && count !== 1) {
+      return { activeSide: confirmSide, enabled: false as const };
+    }
+    if (withdrawSide.singleOnly && count !== 1) {
+      return { activeSide: withdrawSide, enabled: false as const };
+    }
+    if (confirmOk) {
+      return { activeSide: confirmSide, enabled: true as const };
+    }
+    if (withdrawOk) {
+      return { activeSide: withdrawSide, enabled: true as const };
+    }
+    return { activeSide: confirmSide, enabled: false as const };
+  }, [confirmSide, count, selectedRecords, withdrawSide]);
+
+  return (
+    <UniCapabilityBatchButton
+      selectedRowKeys={selectedRowKeys}
+      selectedRecords={selectedRecords}
+      {...activeSide}
+      batchAllowed={() => enabled}
+    />
+  );
 }
