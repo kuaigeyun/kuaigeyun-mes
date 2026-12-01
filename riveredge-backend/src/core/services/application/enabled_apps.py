@@ -69,6 +69,21 @@ def manifest_suppress_application_sidebar(app_code: str) -> bool:
     return bool(data and data.get("suppress_application_sidebar") is True)
 
 
+def suppressed_sidebar_application_uuids(
+    installed_apps: list[dict],
+) -> frozenset[str]:
+    """侧栏 navigation-tree 须排除的伴生应用 application_uuid 集合。"""
+    out: set[str] = set()
+    for app in installed_apps:
+        code = str(app.get("code") or "").strip()
+        uuid = app.get("uuid")
+        if not code or not uuid:
+            continue
+        if manifest_suppress_application_sidebar(code):
+            out.add(str(uuid))
+    return frozenset(out)
+
+
 def manifest_is_dedicated_app(app_code: str) -> bool:
     """定制应用（整合层）：requires_apps 为宿主 API/表，不阻塞宿主在应用中心单独停用。"""
     data = read_manifest_data(app_code)

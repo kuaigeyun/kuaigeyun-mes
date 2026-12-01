@@ -1503,9 +1503,18 @@ class MenuService:
             is_active=True,
         )
         visible_app_uuids = {str(a["uuid"]) for a in visible_apps}
+        from core.services.application.enabled_apps import (
+            suppressed_sidebar_application_uuids,
+        )
+
+        suppressed_app_uuids = suppressed_sidebar_application_uuids(visible_apps)
         all_menus = [
             m for m in all_menus
-            if (not m.application_uuid) or (str(m.application_uuid) in visible_app_uuids)
+            if (not m.application_uuid)
+            or (
+                str(m.application_uuid) in visible_app_uuids
+                and str(m.application_uuid) not in suppressed_app_uuids
+            )
         ]
         if cache_key_suffix == NAV_TREE_CACHE_SUFFIX:
             all_menus = MenuService._exclude_taken_over_source_menus(all_menus, visible_apps)
@@ -2155,6 +2164,30 @@ class MenuService:
         await MenuTakeoverService.reapply_industry_pack_after_host_menu_sync(tenant_id, peer_code)
 
     @staticmethod
+    async def suppress_merged_companion_sidebars_for_host(
+        tenant_id: int,
+        host_app_code: str,
+    ) -> int:
+        """宿主 manifest 同步后，关闭并入伴生应用整棵侧栏（如快视觉并入快物联）。"""
+        from core.config.pro_app_catalog import PRO_MERGED_COMPANION_HOST
+        from core.services.application.application_service import ApplicationService
+
+        host = str(host_app_code or "").strip()
+        if not host:
+            return 0
+        total = 0
+        for companion, companion_host in PRO_MERGED_COMPANION_HOST.items():
+            if companion_host != host:
+                continue
+            app = await ApplicationService.get_application_by_code(tenant_id, companion)
+            if not app or not app.get("uuid"):
+                continue
+            total += await MenuService.suppress_application_sidebar_menus(
+                tenant_id=tenant_id,
+                application_uuid=str(app["uuid"]),
+            )
+        return total
+
     @staticmethod
     async def suppress_application_sidebar_menus(
         *,
@@ -2518,6 +2551,12 @@ class MenuService:
                 tenant_id, app_code
             )
             await MenuService._sync_peer_consumer_menus_from_manifest(tenant_id, app_code)
+
+        sync_app_code = str((app or {}).get("code") or "").strip()
+        if sync_app_code:
+            await MenuService.suppress_merged_companion_sidebars_for_host(
+                tenant_id, sync_app_code
+            )
 
         return synced_count
 

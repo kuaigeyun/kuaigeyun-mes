@@ -19,7 +19,7 @@ from loguru import logger
 from core.models.approval_history import ApprovalHistory
 
 from tortoise.exceptions import IntegrityError
-from tortoise.expressions import Q
+from tortoise.expressions import Q, RawSQL
 
 from core.models.approval_instance import ApprovalInstance
 from core.utils.search_utils import apply_keyword_icontains
@@ -1558,6 +1558,14 @@ class ApprovalInstanceService:
         }
 
     @staticmethod
+    def _instances_for_entity_page(tenant_id: int, entity_type: str, ids: set[int]):
+        # Match the live-entity expression index. JSON IDs can be numbers or strings.
+        return ApprovalInstance.filter(tenant_id=tenant_id, deleted_at__isnull=True).annotate(
+            doc_type=RawSQL("(data->>'entity_type')"),
+            doc_id=RawSQL("CAST((data->>'entity_id') AS TEXT)"),
+        ).filter(doc_type=entity_type, doc_id__in=[str(i) for i in sorted(ids)])
+
+    @staticmethod
     async def batch_flow_viewer_actions_for_entities(
         tenant_id: int,
         entity_type: str,
@@ -1575,11 +1583,9 @@ class ApprovalInstanceService:
         if not id_set:
             return out
 
-        instances = await ApprovalInstance.filter(
-            tenant_id=tenant_id,
-            status="pending",
-            deleted_at__isnull=True,
-        ).prefetch_related("process").all()
+        instances = await ApprovalInstanceService._instances_for_entity_page(
+            tenant_id, entity_type, id_set
+        ).filter(status="pending").prefetch_related("process").all()
 
         instances_by_entity: Dict[int, list] = {}
         for inst in instances:
@@ -1654,22 +1660,10 @@ class ApprovalInstanceService:
         id_set = {int(x) for x in entity_ids if x is not None}
         if not id_set:
             return {}
-        instances = await ApprovalInstance.filter(
-            tenant_id=tenant_id,
-            deleted_at__isnull=True,
-        ).all()
-        out: dict[int, bool] = {}
-        for inst in instances:
-            data = inst.data or {}
-            if data.get("entity_type") != entity_type:
-                continue
-            try:
-                eid = int(data.get("entity_id"))
-            except (TypeError, ValueError):
-                continue
-            if eid in id_set:
-                out[eid] = True
-        return out
+        matched = await ApprovalInstanceService._instances_for_entity_page(
+            tenant_id, entity_type, id_set
+        ).distinct().values_list("doc_id", flat=True)
+        return {int(eid): True for eid in matched}
 
     @staticmethod
     async def batch_flow_withdraw_revoke_flags_for_entities(
@@ -1691,11 +1685,9 @@ class ApprovalInstanceService:
         if not id_set:
             return out
 
-        instances = await ApprovalInstance.filter(
-            tenant_id=tenant_id,
-            status__in=["pending", "approved"],
-            deleted_at__isnull=True,
-        ).prefetch_related("process").all()
+        instances = await ApprovalInstanceService._instances_for_entity_page(
+            tenant_id, entity_type, id_set
+        ).filter(status__in=["pending", "approved"]).prefetch_related("process").all()
 
         active_by_entity: Dict[int, ApprovalInstance] = {}
         entity_instances_map: Dict[int, list] = {}
@@ -6713,4 +6705,3 @@ class ApprovalInstanceService:
                 await approval_instance.save(update_fields=["data", "updated_at"])
             except Exception as save_exc:
                 logger.error(f"记录审批完成回调失败留痕时出错: {save_exc}")
-
