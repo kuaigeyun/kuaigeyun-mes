@@ -13,6 +13,11 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from loguru import logger
 
 from apps.kuaizhizao.schemas.defect_record import DefectRecordListResponse, DefectRecordResponse
+from apps.kuaizhizao.utils.document_field_mask import (
+    KUAIZHIZAO_QUALITY_OQC_INSPECTION_RESOURCE,
+    mask_kuaizhizao_model,
+    mask_kuaizhizao_page,
+)
 from apps.kuaizhizao.schemas.quality import (
     QualityInspectionApplyPlanBody,
     QualityInspectionAttachmentsPatch,
@@ -704,7 +709,7 @@ async def list_oqc_inspections(
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
-    return await oqc_service.list(
+    result = await oqc_service.list(
         tenant_id=tenant_id,
         skip=skip,
         limit=limit,
@@ -719,6 +724,15 @@ async def list_oqc_inspections(
         created_end_date=created_end_date,
         viewer_id=current_user.id,
     )
+    if isinstance(result, dict) and isinstance(result.get("data"), list):
+        return await mask_kuaizhizao_page(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_QUALITY_OQC_INSPECTION_RESOURCE,
+            page=result,
+            rows_key="data",
+        )
+    return result
 
 
 @router.post("/oqc-inspections", response_model=OQCInspectionResponse, summary="Create OQC inspection")
@@ -869,7 +883,13 @@ async def get_oqc_inspection(
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ) -> OQCInspectionResponse:
-    return await oqc_service.get_by_id(tenant_id=tenant_id, inspection_id=inspection_id)
+    inspection = await oqc_service.get_by_id(tenant_id=tenant_id, inspection_id=inspection_id)
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_QUALITY_OQC_INSPECTION_RESOURCE,
+        model=inspection,
+    )
 
 
 @router.post("/oqc-inspections/{inspection_id}/conduct", response_model=OQCInspectionResponse, summary="Conduct OQC inspection")

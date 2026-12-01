@@ -22,6 +22,22 @@ import { DocumentPushProgressBar, DOCUMENT_PROGRESS_COLUMN_DEFAULTS } from '../.
 import { renderInlineMarkerTagPreview } from '../../../../../components/inline-marker-tag-preview';
 import { MarkerTag } from '../../../../../constants/statusBadges';
 import { formatQuantity } from '../../../../../utils/format';
+import {
+  resolveDocumentStackedPartyPrimary,
+  renderDocumentPartyNameDisplay,
+} from '../../../utils/documentFieldDisplay';
+
+export type QualityInspectionPartyFieldPermission = {
+  resource: string;
+  fieldName: 'customer_name' | 'supplier_name';
+};
+
+export function renderQualityInspectionPartyField(
+  value: unknown,
+  permission: QualityInspectionPartyFieldPermission,
+): React.ReactNode {
+  return renderDocumentPartyNameDisplay(value, permission.resource, permission.fieldName);
+}
 import { QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
 import {
@@ -168,6 +184,7 @@ export function stackedPrimarySecondaryColumn<T extends object>(
     minWidth?: number;
     /** keep=ContentKeepWidth（默认）；remainder=唯一余量列 */
     widthMode?: 'keep' | 'remainder';
+    partyFieldPermission?: QualityInspectionPartyFieldPermission;
   },
 ): ProColumns<T> {
   const minWidth = options?.minWidth ?? 200;
@@ -191,14 +208,23 @@ export function stackedPrimarySecondaryColumn<T extends object>(
         }),
     resizable: false,
     ellipsis: false,
-    render: (_, record) => (
-      <UniTableStackedPrimaryCell
-        record={record as Record<string, unknown>}
-        secondaryKeys={secondaryKeys}
-        primary={pickRecordText(record as Record<string, unknown>, ...primaryKeys) || '-'}
-        secondary={pickRecordText(record as Record<string, unknown>, ...secondaryKeys) || '-'}
-      />
-    ),
+    render: (_, record) => {
+      const rec = record as Record<string, unknown>;
+      const primaryText = pickRecordText(rec, ...primaryKeys) || '-';
+      const partyPerm = options?.partyFieldPermission;
+      const party = partyPerm
+        ? resolveDocumentStackedPartyPrimary(partyPerm.resource, rec as { customer_name?: string; supplier_name?: string })
+        : null;
+      return (
+        <UniTableStackedPrimaryCell
+          record={rec}
+          secondaryKeys={secondaryKeys}
+          primary={party?.primary ?? primaryText}
+          primaryContent={party?.primaryContent}
+          secondary={pickRecordText(rec, ...secondaryKeys) || '-'}
+        />
+      );
+    },
   };
 }
 
@@ -210,7 +236,11 @@ export function buildQualityInspectionPartnerStackedColumn<T extends object>(
   title: string,
   primaryKeys: string[],
   secondaryKeys: string[],
-  options?: { dataIndex?: string; fixed?: 'left' | 'right' },
+  options?: {
+    dataIndex?: string;
+    fixed?: 'left' | 'right';
+    partyFieldPermission?: QualityInspectionPartyFieldPermission;
+  },
 ): ProColumns<T> {
   return stackedPrimarySecondaryColumn<T>(
     title,

@@ -31,3 +31,15 @@ export const KUAICAIWU_SALES_INVOICE_FIELD_RESOURCE = 'kuaicaiwu:sales-invoice';
 export const KUAICAIWU_PURCHASE_INVOICE_FIELD_RESOURCE = 'kuaicaiwu:purchase-invoice';
 export const KUAICAIWU_RECEIPT_FIELD_RESOURCE = 'kuaicaiwu:receipt';
 export const KUAICAIWU_PAYMENT_FIELD_RESOURCE = 'kuaicaiwu:payment';
+
+/** kuaizhizao 质量检验四单据 */
+export const KUAIZHIZAO_QUALITY_INCOMING_INSPECTION_FIELD_RESOURCE =
+  'kuaizhizao:quality-management-incoming-inspection';
+export const KUAIZHIZAO_QUALITY_PROCESS_INSPECTION_FIELD_RESOURCE =
+  'kuaizhizao:quality-management-process-inspection';
+export const KUAIZHIZAO_QUALITY_FINISHED_GOODS_INSPECTION_FIELD_RESOURCE =
+  'kuaizhizao:quality-management-finished-goods-inspection';
+export const KUAIZHIZAO_QUALITY_OQC_INSPECTION_FIELD_RESOURCE =
+  'kuaizhizao:quality-management-oqc-inspection';
+export const KUAIZHIZAO_QUALITY_OUTSOURCE_INSPECTION_FIELD_RESOURCE =
+  'kuaizhizao:quality-management-outsource-inspection';

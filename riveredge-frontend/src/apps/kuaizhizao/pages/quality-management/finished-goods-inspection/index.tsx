@@ -72,6 +72,7 @@ import {
   buildQualityInspectionListQuantityResultColumns,
   buildQualityInspectionListSearchColumns,
   buildQualityInspectionPartnerStackedColumn,
+  renderQualityInspectionPartyField,
 } from '../components/qualityTableColumns';
 import {
   buildQualityInspectionDetailCodeColumn,
@@ -1123,7 +1124,15 @@ const FinishedGoodsInspectionPage: React.FC = () => {
         title: t('app.kuaizhizao.quality.common.columns.salesOrderCode'),
         dataIndex: 'sales_order_code',
       },
-      { title: t('app.kuaizhizao.quality.common.columns.customer'), dataIndex: 'customer_name' },
+      {
+        title: t('app.kuaizhizao.quality.common.columns.customer'),
+        dataIndex: 'customer_name',
+        render: (_, row) =>
+          renderQualityInspectionPartyField(row.customer_name, {
+            resource: FINISHED_RESOURCE,
+            fieldName: 'customer_name',
+          }),
+      },
       ...buildQualityInspectionDetailQuantityStatusColumns<FinishedGoodsInspection>(t),
       ...buildQualityInspectionDetailPeopleColumns<FinishedGoodsInspection>(t),
       buildQualityInspectionDetailNotesColumn<FinishedGoodsInspection>(t),

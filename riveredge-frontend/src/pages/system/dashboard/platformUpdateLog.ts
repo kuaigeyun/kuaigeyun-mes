@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'work-order-detail-attachment-center-permission-r01',
+    date: '2026-12-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-detail-attachment-center-permission-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-detail-attachment-center-permission-r01.description',
+  },
+  {
+    id: 'quality-inspection-party-field-permission-r01',
+    date: '2026-12-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-inspection-party-field-permission-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-inspection-party-field-permission-r01.description',
+  },
+  {
     id: 'shipment-notice-list-field-mask-r01',
     date: '2026-12-01',
     type: 'fix',

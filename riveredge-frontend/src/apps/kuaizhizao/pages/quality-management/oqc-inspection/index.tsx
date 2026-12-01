@@ -26,6 +26,7 @@ import {
   buildQualityInspectionListSearchColumns,
   buildQualityInspectionPartnerStackedColumn,
   QUALITY_INSPECTION_EXTRA_KEY,
+  renderQualityInspectionPartyField,
 } from '../components/qualityTableColumns';
 import {
   buildQualityInspectionDetailCodeColumn,
@@ -681,7 +682,15 @@ const OQCInspectionPage: React.FC = () => {
         title: t('app.kuaizhizao.quality.oqc.columns.salesOrder'),
         dataIndex: 'sales_order_code',
       },
-      { title: t('app.kuaizhizao.quality.oqc.columns.customer'), dataIndex: 'customer_name' },
+      {
+        title: t('app.kuaizhizao.quality.oqc.columns.customer'),
+        dataIndex: 'customer_name',
+        render: (_, row) =>
+          renderQualityInspectionPartyField(row.customer_name, {
+            resource: OQC_RESOURCE,
+            fieldName: 'customer_name',
+          }),
+      },
       ...buildQualityInspectionDetailQuantityStatusColumns<OQCInspection>(t),
       {
         title: t('app.kuaizhizao.quality.oqc.columns.releaseDecision'),
@@ -709,7 +718,10 @@ const OQCInspectionPage: React.FC = () => {
         t('app.kuaizhizao.quality.oqc.columns.customer'),
         ['customer_name'],
         ['shipment_notice_code', 'shipmentNoticeCode'],
-        { dataIndex: 'customer_name' },
+        {
+          dataIndex: 'customer_name',
+          partyFieldPermission: { resource: OQC_RESOURCE, fieldName: 'customer_name' },
+        },
       ),
       { title: t('app.kuaizhizao.quality.oqc.columns.shipmentNotice'), dataIndex: 'shipment_notice_code', hideInTable: true },
       { title: t('app.kuaizhizao.quality.oqc.columns.customer'), dataIndex: 'customer_name', hideInTable: true, hideInSearch: true },

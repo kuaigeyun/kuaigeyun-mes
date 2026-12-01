@@ -68,6 +68,7 @@ import {
   buildQualityInspectionListQuantityResultColumns,
   buildQualityInspectionListSearchColumns,
   stackedPrimarySecondaryColumn,
+  renderQualityInspectionPartyField,
 } from '../components/qualityTableColumns';
 import {
   buildQualityInspectionDetailCodeColumn,
@@ -1531,7 +1532,15 @@ const IncomingInspectionPage: React.FC = () => {
         title: t('app.kuaizhizao.quality.common.columns.purchaseReceiptCode'),
         dataIndex: 'purchase_receipt_code',
       },
-      { title: t('app.kuaizhizao.quality.common.columns.supplier'), dataIndex: 'supplier_name' },
+      {
+        title: t('app.kuaizhizao.quality.common.columns.supplier'),
+        dataIndex: 'supplier_name',
+        render: (_, row) =>
+          renderQualityInspectionPartyField(row.supplier_name, {
+            resource: INCOMING_RESOURCE,
+            fieldName: 'supplier_name',
+          }),
+      },
       ...buildQualityInspectionDetailQuantityStatusColumns<IncomingInspection>(t),
       ...buildQualityInspectionDetailPeopleColumns<IncomingInspection>(t),
       buildQualityInspectionDetailNotesColumn<IncomingInspection>(t),
@@ -1706,7 +1715,10 @@ const IncomingInspectionPage: React.FC = () => {
       'supplierReceipt',
       ['supplier_name', 'supplierName'],
       ['purchase_receipt_code', 'purchaseReceiptCode'],
-      { dataIndex: 'supplier_name' },
+      {
+        dataIndex: 'supplier_name',
+        partyFieldPermission: { resource: INCOMING_RESOURCE, fieldName: 'supplier_name' },
+      },
     ),
     {
       title: t('app.kuaizhizao.quality.common.columns.purchaseReceiptCode'),

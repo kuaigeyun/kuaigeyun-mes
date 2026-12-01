@@ -36,6 +36,19 @@ KUAICAIWU_RECEIVABLE_RESOURCE = "kuaicaiwu:receivable"
 KUAICAIWU_PAYABLE_RESOURCE = "kuaicaiwu:payable"
 KUAICAIWU_PAYMENT_RESOURCE = "kuaicaiwu:payment"
 KUAICAIWU_PURCHASE_INVOICE_RESOURCE = "kuaicaiwu:purchase-invoice"
+KUAIZHIZAO_QUALITY_INCOMING_INSPECTION_RESOURCE = (
+    "kuaizhizao:quality-management-incoming-inspection"
+)
+KUAIZHIZAO_QUALITY_PROCESS_INSPECTION_RESOURCE = (
+    "kuaizhizao:quality-management-process-inspection"
+)
+KUAIZHIZAO_QUALITY_FINISHED_GOODS_INSPECTION_RESOURCE = (
+    "kuaizhizao:quality-management-finished-goods-inspection"
+)
+KUAIZHIZAO_QUALITY_OQC_INSPECTION_RESOURCE = "kuaizhizao:quality-management-oqc-inspection"
+KUAIZHIZAO_QUALITY_OUTSOURCE_INSPECTION_RESOURCE = (
+    "kuaizhizao:quality-management-outsource-inspection"
+)
 
 
 def _to_payload(obj: Any) -> dict[str, Any]:

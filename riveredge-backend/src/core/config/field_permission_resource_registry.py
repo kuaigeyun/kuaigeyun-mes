@@ -97,6 +97,12 @@ FIELD_PERMISSION_RESOURCE_KINDS: dict[str, FrozenSet[str]] = {
     "kuaizhizao:outsource-settlement": _KINDS_AMOUNT_PARTY,
     "kuaizhizao:work-order": _KINDS_AMOUNT_ONLY,
     "kuaizhizao:rework-order": _KINDS_AMOUNT_ONLY,
+  # kuaizhizao - 质量检验四单据（客户/供应商名称）
+    "kuaizhizao:quality-management-incoming-inspection": _KINDS_PARTY_ONLY,
+    "kuaizhizao:quality-management-process-inspection": _KINDS_PARTY_ONLY,
+    "kuaizhizao:quality-management-finished-goods-inspection": _KINDS_PARTY_ONLY,
+    "kuaizhizao:quality-management-oqc-inspection": _KINDS_PARTY_ONLY,
+    "kuaizhizao:quality-management-outsource-inspection": _KINDS_PARTY_ONLY,
     # kuaizhizao - 仓储 / 物流
     "kuaizhizao:delivery-notice": _KINDS_AMOUNT_PARTY,
     "kuaizhizao:other-inbound": _KINDS_AMOUNT_PARTY,

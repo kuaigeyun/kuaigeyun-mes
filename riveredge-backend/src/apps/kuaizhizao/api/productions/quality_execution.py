@@ -29,6 +29,14 @@ from apps.kuaizhizao.schemas.defect_record import (
     DefectRecordCreateFromInspectionBatch,
     DefectRecordResponse,
 )
+from apps.kuaizhizao.utils.document_field_mask import (
+    KUAIZHIZAO_QUALITY_FINISHED_GOODS_INSPECTION_RESOURCE,
+    KUAIZHIZAO_QUALITY_INCOMING_INSPECTION_RESOURCE,
+    KUAIZHIZAO_QUALITY_OUTSOURCE_INSPECTION_RESOURCE,
+    KUAIZHIZAO_QUALITY_PROCESS_INSPECTION_RESOURCE,
+    mask_kuaizhizao_model,
+    mask_kuaizhizao_page,
+)
 from apps.kuaizhizao.schemas.quality import (
     IncomingInspectionCreate,
     IncomingInspectionResponse,
@@ -429,7 +437,7 @@ async def list_incoming_inspections(
     支持多种筛选条件的高级搜索。
     """
     service = IncomingInspectionService()
-    return await service.list_incoming_inspections(
+    result = await service.list_incoming_inspections(
         tenant_id=tenant_id,
         skip=skip,
         limit=limit,
@@ -447,6 +455,15 @@ async def list_incoming_inspections(
         created_start_date=created_start_date,
         created_end_date=created_end_date,
     )
+    if isinstance(result, dict) and isinstance(result.get("data"), list):
+        return await mask_kuaizhizao_page(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_QUALITY_INCOMING_INSPECTION_RESOURCE,
+            page=result,
+            rows_key="data",
+        )
+    return result
 
 
 @router.get("/incoming-inspections/export", response_class=FileResponse, summary="Export incoming inspections")
@@ -506,9 +523,15 @@ async def get_incoming_inspection(
         inspection_id=inspection_id,
     )
     service = IncomingInspectionService()
-    return await service.get_incoming_inspection_by_id(
+    inspection = await service.get_incoming_inspection_by_id(
         tenant_id=tenant_id,
         inspection_id=inspection_id
+    )
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_QUALITY_INCOMING_INSPECTION_RESOURCE,
+        model=inspection,
     )
 
 
@@ -1297,7 +1320,7 @@ async def list_process_inspections(
 
     支持多种筛选条件的高级搜索。
     """
-    return await ProcessInspectionService().list_process_inspections(
+    result = await ProcessInspectionService().list_process_inspections(
         tenant_id=tenant_id,
         skip=skip,
         limit=limit,
@@ -1313,6 +1336,15 @@ async def list_process_inspections(
         created_start_date=created_start_date,
         created_end_date=created_end_date,
     )
+    if isinstance(result, dict) and isinstance(result.get("data"), list):
+        return await mask_kuaizhizao_page(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_QUALITY_PROCESS_INSPECTION_RESOURCE,
+            page=result,
+            rows_key="data",
+        )
+    return result
 
 
 @router.get("/process-inspections/export", response_class=FileResponse, summary="Export in-process inspections")
@@ -1367,9 +1399,15 @@ async def get_process_inspection(
         current_user=current_user,
         inspection_id=inspection_id,
     )
-    return await ProcessInspectionService().get_process_inspection_by_id(
+    inspection = await ProcessInspectionService().get_process_inspection_by_id(
         tenant_id=tenant_id,
         inspection_id=inspection_id
+    )
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_QUALITY_PROCESS_INSPECTION_RESOURCE,
+        model=inspection,
     )
 
 
@@ -1769,7 +1807,7 @@ async def list_finished_goods_inspections(
     支持多种筛选条件的高级搜索。
     """
     service = FinishedGoodsInspectionService()
-    return await service.list_finished_goods_inspections(
+    result = await service.list_finished_goods_inspections(
         tenant_id=tenant_id,
         skip=skip,
         limit=limit,
@@ -1785,6 +1823,15 @@ async def list_finished_goods_inspections(
         created_start_date=created_start_date,
         created_end_date=created_end_date,
     )
+    if isinstance(result, dict) and isinstance(result.get("data"), list):
+        return await mask_kuaizhizao_page(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_QUALITY_FINISHED_GOODS_INSPECTION_RESOURCE,
+            page=result,
+            rows_key="data",
+        )
+    return result
 
 
 @router.get("/finished-goods-inspections/export", response_class=FileResponse, summary="Export finished goods inspections")
@@ -1838,9 +1885,15 @@ async def get_finished_goods_inspection(
         inspection_id=inspection_id,
     )
     service = FinishedGoodsInspectionService()
-    return await service.get_finished_goods_inspection_by_id(
+    inspection = await service.get_finished_goods_inspection_by_id(
         tenant_id=tenant_id,
         inspection_id=inspection_id
+    )
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_QUALITY_FINISHED_GOODS_INSPECTION_RESOURCE,
+        model=inspection,
     )
 
 
@@ -2435,7 +2488,7 @@ async def list_outsource_inspections(
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
-    return await _outsource_inspection_service.list(
+    result = await _outsource_inspection_service.list(
         tenant_id=tenant_id,
         skip=skip,
         limit=limit,
@@ -2448,6 +2501,15 @@ async def list_outsource_inspections(
         created_end_date=created_end_date,
         viewer_id=current_user.id,
     )
+    if isinstance(result, dict) and isinstance(result.get("data"), list):
+        return await mask_kuaizhizao_page(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            resource=KUAIZHIZAO_QUALITY_OUTSOURCE_INSPECTION_RESOURCE,
+            page=result,
+            rows_key="data",
+        )
+    return result
 
 
 @router.post(
@@ -2515,7 +2577,13 @@ async def get_outsource_inspection(
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ) -> OutsourceInspectionResponse:
-    return await _outsource_inspection_service.get_by_id(tenant_id, inspection_id)
+    inspection = await _outsource_inspection_service.get_by_id(tenant_id, inspection_id)
+    return await mask_kuaizhizao_model(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource=KUAIZHIZAO_QUALITY_OUTSOURCE_INSPECTION_RESOURCE,
+        model=inspection,
+    )
 
 
 @router.put(

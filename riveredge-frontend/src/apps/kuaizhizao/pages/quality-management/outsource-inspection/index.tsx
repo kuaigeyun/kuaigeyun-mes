@@ -33,6 +33,7 @@ import {
   buildQualityInspectionListNotesColumn,
   buildQualityInspectionListQuantityResultColumns,
   buildQualityInspectionPartnerStackedColumn,
+  renderQualityInspectionPartyField,
 } from '../components/qualityTableColumns';
 import {
   buildQualityInspectionDetailCodeColumn,
@@ -395,6 +396,11 @@ const OutsourceInspectionPage: React.FC = () => {
       {
         title: t('app.kuaizhizao.quality.common.supplier', { defaultValue: '供应商' }),
         dataIndex: 'supplier_name',
+        render: (_, row) =>
+          renderQualityInspectionPartyField(row.supplier_name, {
+            resource: RESOURCE,
+            fieldName: 'supplier_name',
+          }),
       },
       ...buildQualityInspectionDetailMaterialColumns<OutsourceInspectionRow>(t),
       ...buildQualityInspectionDetailQuantityStatusColumns<OutsourceInspectionRow>(t),
@@ -412,6 +418,7 @@ const OutsourceInspectionPage: React.FC = () => {
         t('app.kuaizhizao.quality.common.supplier', { defaultValue: '供应商' }),
         ['supplier_name'],
         ['outsource_receipt_code'],
+        { partyFieldPermission: { resource: RESOURCE, fieldName: 'supplier_name' } },
       ),
       buildQualityInspectionListMaterialColumn(t),
       ...buildQualityInspectionListMaterialHiddenColumns(t),

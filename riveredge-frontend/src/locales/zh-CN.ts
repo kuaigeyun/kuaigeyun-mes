@@ -4003,6 +4003,14 @@ export default {
     '出库入库列表字段脱敏生效',
   'pages.dashboard.updateLog.entries.warehouse-outbound-field-mask-amount-r01.description':
     '仓储出库、入库 Hub 列表与明细金额与客户名称改为走角色字段权限（AmountDisplay / PartyNameDisplay），配置脱敏后不再明文显示。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.work-order-detail-attachment-center-permission-r01.title':
+    '工单详情附件中心按权限过滤',
+  'pages.dashboard.updateLog.entries.work-order-detail-attachment-center-permission-r01.description':
+    '工单详情抽屉附件中心聚合接口校验本单工单读权限，全链路分组仅保留当前角色对各关联单据具备读权限的附件，不再展示无权限上游单文件。物料履历与全链路 Tab 行为不变。需重启后端。',
+  'pages.dashboard.updateLog.entries.quality-inspection-party-field-permission-r01.title':
+    '检验单据客户供应商字段权限',
+  'pages.dashboard.updateLog.entries.quality-inspection-party-field-permission-r01.description':
+    '来料/过程/成品/出货/委外检验列表与详情读接口脱敏，叠列与基本信息客户或供应商接 PartyNameDisplay；角色字段权限页可单独配置五类检验单。需重启后端并更新 Web 端。',
   'pages.dashboard.updateLog.entries.shipment-notice-list-field-mask-r01.title':
     '修复发货通知单列表加载失败',
   'pages.dashboard.updateLog.entries.shipment-notice-list-field-mask-r01.description':
