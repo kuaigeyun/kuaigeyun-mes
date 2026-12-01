@@ -21,6 +21,7 @@ module.exports = [
         navigator: "readonly",
         HTMLElement: "readonly",
         HTMLDivElement: "readonly",
+        queueMicrotask: "readonly",
       },
       parserOptions: {
         ecmaFeatures: {

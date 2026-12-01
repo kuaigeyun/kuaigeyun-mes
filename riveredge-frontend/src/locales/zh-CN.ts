@@ -411,6 +411,10 @@ export default {
   'ui.placeholder.loading': '加载中...',
   'ui.placeholder.searchMenu': '搜索菜单、功能...',
   'ui.search.menuPinyinLoading': '正在匹配菜单，请稍候',
+  'pages.dashboard.updateLog.entries.kuaiiot-kuaivision-sidebar-dedup-r01.title':
+    '去除快视觉重复侧栏',
+  'pages.dashboard.updateLog.entries.kuaiiot-kuaivision-sidebar-dedup-r01.description':
+    '快视觉并入快物联后，侧栏不再展示快视觉根菜单；navigation-tree 过滤伴生应用，迁移停用历史菜单行。同步快物联菜单时自动压制快视觉。需重启后端并 migrate；Web 端可选更新。',
   'pages.dashboard.updateLog.entries.customer-pool-list-unstack-columns-r01.title': '客户池列表取消叠列',
   'pages.dashboard.updateLog.entries.customer-pool-list-unstack-columns-r01.description':
     '客户池列表客户编号/名称、联系人/电话、更新人/更新时间改为独立列展示，与主数据客户列表一致。需更新 Web 端。',
@@ -6628,6 +6632,34 @@ export default {
     '修复对账单取单把其它单的已收票记过来',
   'pages.dashboard.updateLog.entries.partner-statement-invoiced-not-shared-receipt-r01.description':
     '从往来对账单创建采购发票时，「已收票」只统计本对账单拉出的发票明细，不再把同一张入库单的占用记到其它对账单上。需重启后端。',
+  'pages.dashboard.updateLog.entries.finance-invoice-list-pull-isolate-r05.title':
+    '发票取单套件不再夹带列表',
+  'pages.dashboard.updateLog.entries.finance-invoice-list-pull-isolate-r05.description':
+    '采购/销售发票汇总与明细的取单模块已去掉克隆的列表、审核批量与死代码，点登记后只加载取单弹窗和预览表单。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.finance-invoice-list-pull-isolate-r04.title':
+    '销售发票列表已与取单状态拆开',
+  'pages.dashboard.updateLog.entries.finance-invoice-list-pull-isolate-r04.description':
+    '销售发票汇总与明细列表不再运行取单 hook 与预览表单监听，勾选、筛选只重绘表格；点登记后才加载取单套件。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.finance-invoice-list-pull-isolate-r03.title':
+    '修复发票列表勾选卡顿',
+  'pages.dashboard.updateLog.entries.finance-invoice-list-pull-isolate-r03.description':
+    '采购/销售发票汇总与明细页将取单弹窗、预览表单从列表树拆出，进页不再挂载四套取单状态；点登记后才加载取单套件。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-payable-menu-r01.title':
+    '采购明细收票支持从应付单创建',
+  'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-payable-menu-r01.description':
+    '采购发票（明细）登记下拉新增「从应付单创建采购发票」，走应付单取单与明细行预览创建；与入库、对账单取单并列。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-summary-pull-statement-menu-r01.title':
+    '采购发票汇总支持从往来对账单创建',
+  'pages.dashboard.updateLog.entries.purchase-invoice-summary-pull-statement-menu-r01.description':
+    '采购发票（汇总）登记下拉新增「从往来对账单创建采购发票」，与采购订单、入库、应付单取单并列；取单与预览逻辑沿用既有实现。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.finance-invoice-perf-root-r02.title':
+    '修复发票列表卡顿的根因',
+  'pages.dashboard.updateLog.entries.finance-invoice-perf-root-r02.description':
+    '销售发票列表改为批量字段脱敏，避免每行重复查策略；采购明细收票将取单与预览拆成独立懒加载子树，进列表不再挂载三套取单状态与 pull-preview 表单。另三张发票汇总/销售明细页仍待同样拆分。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.finance-invoice-pages-boot-perf-r01.title':
+    '修复财务发票页首屏被配置加载堵住',
+  'pages.dashboard.updateLog.entries.finance-invoice-pages-boot-perf-r01.description':
+    '采购/销售发票与明细收票开票页不再等业务配置接口返回才挂载列表；汇总发票取单改为按页向服务端取数，进页不再预拉部门树。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-server-page-r01.title':
     '修复采购明细收票取单打开卡顿',
   'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-server-page-r01.description':

@@ -1,5 +1,7 @@
 /** 多选取单：已选一行后，锁定同往来单位（供应商/客户），其它单位行不可再勾选。 */
 
+import { useCallback, useRef } from 'react';
+
 export type PullQueryPartnerRow = {
   supplierId?: number;
   supplier_id?: number;
@@ -59,4 +61,21 @@ export function composePullRowDisabled<T extends PullQueryPartnerRow>(
   if (options.baseDisabled?.(row)) return true;
   const anchor = resolvePullQueryAnchorPartnerKey(options.selectedRows);
   return isPullRowBlockedByPartnerLock(row, anchor);
+}
+
+/** 取单勾选变化不重建 isRowDisabled，避免整张发票列表随弹窗勾选重绘。 */
+export function useComposePullRowDisabled<T extends PullQueryPartnerRow>(
+  baseDisabled: ((row: T) => boolean) | undefined,
+  selectedRows: T[],
+) {
+  const selectedRowsRef = useRef(selectedRows);
+  selectedRowsRef.current = selectedRows;
+  return useCallback(
+    (record: T) =>
+      composePullRowDisabled(record, {
+        baseDisabled,
+        selectedRows: selectedRowsRef.current,
+      }),
+    [baseDisabled],
+  );
 }

@@ -84,6 +84,7 @@ export type {
 } from './pullOpenLine';
 export {
   composePullRowDisabled,
+  useComposePullRowDisabled,
   isPullRowBlockedByPartnerLock,
   resolvePullQueryAnchorPartnerKey,
   resolvePullQueryPartnerKey,

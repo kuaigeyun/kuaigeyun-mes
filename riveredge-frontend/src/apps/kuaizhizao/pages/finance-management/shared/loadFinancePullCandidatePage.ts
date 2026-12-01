@@ -1,5 +1,6 @@
 import {
   filterByPullScope,
+  isPullableScope,
   paginatePullRows,
   toUniPullQueryHttpParams,
   UNI_PULL_QUERY_MAX_FETCH_LIMIT,
@@ -31,13 +32,17 @@ export async function loadFinancePullCandidatePage<T extends object>(
   scope: string | undefined,
   isSelectable: (row: T) => boolean,
   fetch: (api: FinancePullCandidateHttpParams) => Promise<{ data?: T[]; total?: number }>,
-  options?: { supplierId?: number },
+  options?: { supplierId?: number; serverPaginate?: boolean },
 ): Promise<UniPullQueryLoadResult<T>> {
-  const http = toUniPullQueryHttpParams({
-    ...params,
-    page: 1,
-    pageSize: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
-  });
+  const http = toUniPullQueryHttpParams(
+    options?.serverPaginate
+      ? params
+      : {
+          ...params,
+          page: 1,
+          pageSize: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
+        },
+  );
   const supplierId = options?.supplierId;
   const res = await fetch({
     skip: http.skip,
@@ -50,6 +55,14 @@ export async function loadFinancePullCandidatePage<T extends object>(
   let rows = res.data ?? [];
   if (supplierId != null && supplierId > 0) {
     rows = filterFinancePullRowsBySupplier(rows as FinancePullCandidateRow[], supplierId) as T[];
+  }
+  if (options?.serverPaginate) {
+    const filtered = filterByPullScope(rows, scope, isSelectable);
+    const serverTotal = res.total;
+    if (typeof serverTotal === 'number' && !isPullableScope(scope)) {
+      return { data: filtered, total: serverTotal };
+    }
+    return { data: filtered, total: serverTotal ?? filtered.length };
   }
   const filtered = filterByPullScope(rows, scope, isSelectable);
   return paginatePullRows(filtered, params.page, params.pageSize);

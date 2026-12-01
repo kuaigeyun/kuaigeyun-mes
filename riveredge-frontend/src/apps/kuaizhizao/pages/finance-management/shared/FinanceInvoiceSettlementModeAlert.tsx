@@ -2,7 +2,7 @@
  * 组织「发票开立粒度」与当前列表页（汇总 / 明细）不一致时：整页工作区不透明遮罩 + 模式说明与引导。
  */
 import React, { useMemo } from 'react';
-import { Button, Spin, Tag, Typography, theme } from 'antd';
+import { Button, Tag, Typography, theme } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -55,7 +55,7 @@ export const FinanceInvoiceSettlementModeAlert: React.FC<FinanceInvoiceSettlemen
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { token } = theme.useToken();
-  const { data: businessConfig, isPending } = useQuery({
+  const { data: businessConfig } = useQuery({
     queryKey: ['businessConfig'],
     queryFn: getBusinessConfig,
     staleTime: 60_000,
@@ -64,22 +64,9 @@ export const FinanceInvoiceSettlementModeAlert: React.FC<FinanceInvoiceSettlemen
   const orgMode = orgFinanceInvoiceSettlementMode(businessConfig);
   const paths = LIST_PATHS[kind];
 
-  const mismatch = businessConfig != null ? orgMode !== pageMode : null;
+  const mismatch = businessConfig != null ? orgMode !== pageMode : false;
 
-  if (isPending && businessConfig == null) {
-    return (
-      <div className="finance-invoice-settlement-mode-guard finance-invoice-settlement-mode-guard--boot">
-        <div
-          className="finance-invoice-settlement-mode-guard__overlay"
-          style={{ background: token.colorBgContainer }}
-          aria-busy
-        >
-          <Spin size="large" />
-        </div>
-      </div>
-    );
-  }
-
+  // 配置加载中与列表并行渲染，避免四张发票页首屏被全屏 Spin 堵住（列表/取单无法挂载）。
   if (!mismatch) {
     return <>{children}</>;
   }

@@ -44,6 +44,69 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'finance-invoice-list-pull-isolate-r05',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-invoice-list-pull-isolate-r05.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-invoice-list-pull-isolate-r05.description',
+  },
+  {
+    id: 'finance-invoice-list-pull-isolate-r04',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-invoice-list-pull-isolate-r04.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-invoice-list-pull-isolate-r04.description',
+  },
+  {
+    id: 'finance-invoice-list-pull-isolate-r03',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-invoice-list-pull-isolate-r03.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-invoice-list-pull-isolate-r03.description',
+  },
+  {
+    id: 'purchase-detail-invoice-pull-payable-menu-r01',
+    date: '2026-12-01',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-payable-menu-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-detail-invoice-pull-payable-menu-r01.description',
+  },
+  {
+    id: 'purchase-invoice-summary-pull-statement-menu-r01',
+    date: '2026-12-01',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-summary-pull-statement-menu-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-summary-pull-statement-menu-r01.description',
+  },
+  {
+    id: 'finance-invoice-perf-root-r02',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-invoice-perf-root-r02.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.finance-invoice-perf-root-r02.description',
+  },
+  {
+    id: 'finance-invoice-pages-boot-perf-r01',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-invoice-pages-boot-perf-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-invoice-pages-boot-perf-r01.description',
+  },
+  {
+    id: 'kuaiiot-kuaivision-sidebar-dedup-r01',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiiot-kuaivision-sidebar-dedup-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiiot-kuaivision-sidebar-dedup-r01.description',
+  },
+  {
     id: 'customer-pool-list-unstack-columns-r01',
     date: '2026-12-01',
     type: 'improvement',

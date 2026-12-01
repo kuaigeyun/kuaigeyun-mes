@@ -121,10 +121,10 @@ async def _resolve_sales_invoice_partner_fields(
     }
 
 
-async def _serialize(tenant_id: int, user_id: int, obj: Invoice) -> SalesInvoiceResponse:
-    """将 Invoice 模型转换为 SalesInvoiceResponse"""
+def _sales_invoice_row_payload(obj: Invoice) -> dict:
+    """列表行序列化（同步）；字段脱敏在 list 接口批量处理。"""
     audit = audit_response_fields(obj)
-    payload = SalesInvoiceResponse(
+    return SalesInvoiceResponse(
         id=obj.id,
         tenant_id=obj.tenant_id,
         invoice_code=obj.invoice_code,
@@ -171,11 +171,15 @@ async def _serialize(tenant_id: int, user_id: int, obj: Invoice) -> SalesInvoice
         updated_by=audit.get("updated_by"),
         updated_by_name=audit.get("updated_by_name"),
     ).model_dump()
+
+
+async def _serialize(tenant_id: int, user_id: int, obj: Invoice) -> SalesInvoiceResponse:
+    """单条序列化（详情等）；含字段脱敏。"""
     masked = await PermissionPolicyService.apply_field_masks_to_dict(
         tenant_id=tenant_id,
         user_id=user_id,
         resource="kuaicaiwu:sales-invoice",
-        payload=payload,
+        payload=_sales_invoice_row_payload(obj),
     )
     return SalesInvoiceResponse.model_validate(masked)
 
@@ -455,10 +459,15 @@ async def list_sales_invoices(
 
     total = await query.count()
     items = await query.order_by(order_expr, "-id").offset(skip).limit(limit)
-    serialized = [await _serialize(tenant_id, current_user.id, inv) for inv in items]
     from core.services.approval.audit_record_enricher import enrich_items
 
-    payloads = [item.model_dump() for item in serialized]
+    payloads = [_sales_invoice_row_payload(inv) for inv in items]
+    payloads = await PermissionPolicyService.apply_field_masks_to_list(
+        tenant_id=tenant_id,
+        user_id=current_user.id,
+        resource="kuaicaiwu:sales-invoice",
+        payloads=payloads,
+    )
     payloads = await enrich_items(
         tenant_id, "sales_invoice", payloads, viewer_id=current_user.id
     )
