@@ -36,7 +36,7 @@ function KuaicaiwuFinancePathRedirect() {
   const next =
     location.pathname.replace('/apps/kuaicaiwu/finance-management', '/apps/kuaizhizao/finance-management') +
     location.search;
-  return <Navigate to={next} replace />;
+  return <Navigate to={next} replace state={location.state} />;
 }
 
 /**

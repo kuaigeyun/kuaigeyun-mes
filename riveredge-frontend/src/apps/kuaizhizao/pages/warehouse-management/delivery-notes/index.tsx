@@ -228,6 +228,7 @@ const DeliveryNotesPage: React.FC = () => {
     resetFieldValues: resetDeliveryNoticeFormFieldValues,
   } = useCustomFields({
     tableName: DELIVERY_NOTICE_CUSTOM_FIELD_TABLE,
+    hostResource: KUAIZHIZAO_DELIVERY_NOTICE_FIELD_RESOURCE,
     loadWhenOpen: true,
     open: isFormPage,
   });
@@ -239,7 +240,10 @@ const DeliveryNotesPage: React.FC = () => {
     customFieldValues: deliveryNoticeDetailCustomFieldValues,
     loadFieldValuesForDetail: loadDeliveryNoticeFieldValuesForDetail,
     resetDetailFieldValues: resetDeliveryNoticeDetailFieldValues,
-  } = useCustomFieldsForList<DeliveryNotice>({ tableName: DELIVERY_NOTICE_CUSTOM_FIELD_TABLE });
+  } = useCustomFieldsForList<DeliveryNotice>({
+    tableName: DELIVERY_NOTICE_CUSTOM_FIELD_TABLE,
+    hostResource: KUAIZHIZAO_DELIVERY_NOTICE_FIELD_RESOURCE,
+  });
 
   const deliveryNoticeCustomFieldColumns = generateDeliveryNoticeCustomFieldColumns();
   const pullSourceDeliveryIdRef = useRef<number | undefined>(undefined);

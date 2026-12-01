@@ -245,6 +245,7 @@ const MaterialBorrowsPage: React.FC = () => {
     resetFieldValues: resetMaterialBorrowFormFieldValues,
   } = useCustomFields({
     tableName: MATERIAL_BORROW_CUSTOM_FIELD_TABLE,
+    hostResource: 'kuaizhizao:material-borrow',
     loadWhenOpen: true,
     open: isFormPage,
   });
@@ -256,7 +257,10 @@ const MaterialBorrowsPage: React.FC = () => {
     customFieldValues: materialBorrowDetailCustomFieldValues,
     loadFieldValuesForDetail: loadMaterialBorrowFieldValuesForDetail,
     resetDetailFieldValues: resetMaterialBorrowDetailFieldValues,
-  } = useCustomFieldsForList<MaterialBorrow>({ tableName: MATERIAL_BORROW_CUSTOM_FIELD_TABLE });
+  } = useCustomFieldsForList<MaterialBorrow>({
+    tableName: MATERIAL_BORROW_CUSTOM_FIELD_TABLE,
+    hostResource: 'kuaizhizao:material-borrow',
+  });
 
   const materialBorrowCustomFieldColumns = generateMaterialBorrowCustomFieldColumns();
   const [warehouseList, setWarehouseList] = useState<any[]>([]);

@@ -4464,6 +4464,7 @@
     "kuaizhizao:warehouse-management-stocktaking:execute",
     "kuaizhizao:warehouse-management-stocktaking:push",
     "kuaizhizao:work-order:read",
+    "kuaizhizao:work-order:view-attachments",
     "kuaizhizao:work-order:create",
     "kuaizhizao:work-order:delete",
     "kuaizhizao:work-order:update",

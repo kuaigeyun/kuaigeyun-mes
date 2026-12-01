@@ -42,10 +42,11 @@ class SalesReviewItemUpdate(SalesReviewItemBase):
 
 
 class SalesReviewItemResponse(SalesReviewItemBase):
+    unit_price: Optional[Decimal] = None
     id: int
     sales_review_id: int
     line_no: int
-    amount: Decimal
+    amount: Optional[Decimal] = None
 
 
 class SalesReviewDeptOpinionResponse(BaseSchema):
@@ -194,7 +195,7 @@ class SalesReviewResponse(SalesReviewBase):
     sales_order_id: Optional[int] = None
     sales_order_code: Optional[str] = None
     total_quantity: Decimal = Decimal("0")
-    total_amount: Decimal = Decimal("0")
+    total_amount: Optional[Decimal] = None
     items: List[SalesReviewItemResponse] = Field(default_factory=list)
     review_dept_plan: List[SalesReviewDeptPlanItem] = Field(default_factory=list)
     dept_opinions: List[SalesReviewDeptOpinionResponse] = Field(default_factory=list)
@@ -227,7 +228,7 @@ class SalesReviewListItem(BaseSchema):
     delivery_date: Optional[date] = None
     review_date: Optional[date] = None
     total_quantity: Decimal = Decimal("0")
-    total_amount: Decimal = Decimal("0")
+    total_amount: Optional[Decimal] = None
     salesman_name: Optional[str] = None
     department_id: Optional[int] = None
     department_name: Optional[str] = None

@@ -29,7 +29,7 @@ from apps.kuaizhizao.services.document_line_material_attachment_source_service i
 from infra.exceptions.exceptions import NotFoundError, ValidationError
 from apps.kuaizhizao.utils.document_chain_read_access import (
     filter_attachment_center_groups,
-    require_host_document_read,
+    require_host_attachment_center_access,
 )
 
 router = APIRouter(prefix="/document-relations", tags=["App - Kuaige Zhizao - Document Relations"])
@@ -119,7 +119,7 @@ async def get_document_attachment_center(
     聚合本单与全链路关联单据的 attachments JSON。
     """
     try:
-        await require_host_document_read(current_user, tenant_id, document_type)
+        await require_host_attachment_center_access(current_user, tenant_id, document_type)
         service = DocumentAttachmentCenterService()
         result = await service.get_attachment_center(
             tenant_id=tenant_id,

@@ -2,7 +2,7 @@
  * 销售明细开票列表页（settlement_mode=detail）。
  * 取单套件懒加载：勾选/筛选不得驱动 UniPullQuery 与预览表单重绘。
  */
-import React, { useRef, useState, useMemo, useCallback, lazy, Suspense } from 'react';
+import React, { useRef, useState, useMemo, useCallback, lazy, Suspense, useEffect } from 'react';
 import type { SalesDetailInvoicePullHandle } from './SalesDetailInvoicePullSuite';
 import { rowActionKind, rowActionFillInvoiceNumber } from '../../../../../components/uni-action';
 import { ActionType, ProColumns, ModalForm, ProFormDatePicker, ProFormText } from '@ant-design/pro-components';
@@ -116,12 +116,11 @@ const SalesDetailInvoicesPage: React.FC = () => {
     pullReceivableId?: number;
     openSalesInvoicePullFromPartnerStatement?: boolean;
   } | null;
-  if (
-    !pullSuiteMounted
-    && (locationState?.openSalesInvoicePullFromPartnerStatement || locationState?.pullReceivableId)
-  ) {
-    setPullSuiteMounted(true);
-  }
+  useEffect(() => {
+    if (locationState?.openSalesInvoicePullFromPartnerStatement || locationState?.pullReceivableId) {
+      setPullSuiteMounted(true);
+    }
+  }, [locationState?.openSalesInvoicePullFromPartnerStatement, locationState?.pullReceivableId]);
 
   const salesInvoicePerms = useResourcePermissions(SALES_INVOICE_RESOURCE);
   const salesInvoiceAuditEnabled = useAuditRequired('sales_invoice', false);

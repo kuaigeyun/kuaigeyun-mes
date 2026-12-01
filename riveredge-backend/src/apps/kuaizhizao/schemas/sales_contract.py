@@ -35,6 +35,8 @@ class SalesContractItemCreate(BaseModel):
 
 
 class SalesContractItemResponse(SalesContractItemCreate):
+    unit_price: Optional[Decimal] = None
+    total_amount: Optional[Decimal] = None
     id: int
     uuid: str
     tenant_id: int
@@ -152,10 +154,10 @@ class SalesContractResponse(BaseSchema):
     valid_from: Optional[date] = None
     valid_to: Optional[date] = None
     total_quantity: Decimal
-    total_amount: Decimal
-    discount_amount: Decimal = Decimal("0")
+    total_amount: Optional[Decimal] = None
+    discount_amount: Optional[Decimal] = None
     released_quantity: Decimal
-    released_amount: Decimal
+    released_amount: Optional[Decimal] = None
     released_sales_order_codes: List[str] = Field(
         default_factory=list,
         description="已从合同释放的销售订单编码（列表 hover 用）",

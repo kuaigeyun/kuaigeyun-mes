@@ -4003,6 +4003,14 @@ export default {
     '出库入库列表字段脱敏生效',
   'pages.dashboard.updateLog.entries.warehouse-outbound-field-mask-amount-r01.description':
     '仓储出库、入库 Hub 列表与明细金额与客户名称改为走角色字段权限（AmountDisplay / PartyNameDisplay），配置脱敏后不再明文显示。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.other-inbound-list-field-mask-total-amount-r01.title':
+    '修复仓储入库列表字段脱敏后 500',
+  'pages.dashboard.updateLog.entries.other-inbound-list-field-mask-total-amount-r01.description':
+    '角色隐藏金额或客商后仓储列表/详情脱敏会将金额、客户/供应商名称置空，响应模型统一允许 null，含销售出库 customer_name 等，避免校验 500。需重启后端。',
+  'pages.dashboard.updateLog.entries.work-order-view-attachments-permission-r01.title':
+    '工单管理增加详情附件权限',
+  'pages.dashboard.updateLog.entries.work-order-view-attachments-permission-r01.description':
+    '工单 manifest 新增独立动作「详情附件」（kuaizhizao:work-order:view-attachments），角色矩阵可于查看旁勾选；无此权限不显示工单详情附件中心 Tab。全链路关联单附件仍按各单据查看权限过滤。须同步快制造 manifest 并重启后端。',
   'pages.dashboard.updateLog.entries.work-order-detail-attachment-center-permission-r01.title':
     '工单详情附件中心按权限过滤',
   'pages.dashboard.updateLog.entries.work-order-detail-attachment-center-permission-r01.description':
@@ -6656,6 +6664,14 @@ export default {
     '对账单收票不再误报入库已开完',
   'pages.dashboard.updateLog.entries.purchase-invoice-statement-already-pulled-r07.description':
     '从往来对账单创建采购发票时，按入库行占用余量校验；同一批里一张入库开完不会挡住其它仍有余量的入库，发票号码拆单也只校验本张票的入库单。需更新 Web 端并重启后端。',
+  'pages.dashboard.updateLog.entries.finance-detail-invoice-list-perf-r08.title':
+    '修复明细发票列表勾选卡顿',
+  'pages.dashboard.updateLog.entries.finance-detail-invoice-list-perf-r08.description':
+    '采购/销售明细开票页点登记加载取单套件后，列表勾选与筛选不再牵动整套取单与预览表单重绘；采购明细收票与汇总发票一致，部门树仅在打开填票预览时加载。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.kuaicaiwu-finance-redirect-nav-state-r01.title':
+    '修复对账单下推只进发票列表',
+  'pages.dashboard.updateLog.entries.kuaicaiwu-finance-redirect-nav-state-r01.description':
+    '从往来对账单下推采购或销售发票时，财务旧路径跳转现已保留路由状态，会按所选对账单直接打开填票预览，不再只停在列表。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.partner-statement-push-invoice-preview-r06.title':
     '往来对账下推直接打开填票',
   'pages.dashboard.updateLog.entries.partner-statement-push-invoice-preview-r06.description':
@@ -24232,6 +24248,24 @@ export default {
   'app.kuaizhizao.warehouseInbound.msg.needValidPurchaseLine': '请至少添加一行有效明细（物料与入库数量）',
   'app.kuaizhizao.warehouseInbound.msg.loadListFailed': '获取入库单列表失败',
   'app.kuaizhizao.warehouseInbound.msg.loadListPartialFailed': '部分入库单来源加载失败，列表可能不完整',
+  'app.kuaizhizao.warehouseInbound.msg.loadListPartialFailedWithSources':
+    '部分入库单来源加载失败（{{sources}}），列表可能不完整。可在浏览器控制台查看 [inboundHub] 详细错误',
+  'pages.dashboard.updateLog.entries.other-inbound-reason-type-list-display-r01.title':
+    '修复其他入库列表原因类型显示异常',
+  'pages.dashboard.updateLog.entries.other-inbound-reason-type-list-display-r01.description':
+    '原因类型筛选列与表体列共用 dataIndex 时 ProTable 将单元格值合成 option 对象，列表改为独立筛选字段并从行数据解析字典值，不再出现 [object Object]。',
+  'pages.dashboard.updateLog.entries.delivery-notice-field-mask-custom-field-r01.title':
+    '修复送货单列表 500 与自定义字段 403',
+  'pages.dashboard.updateLog.entries.delivery-notice-field-mask-custom-field-r01.description':
+    '送货单列表脱敏后 customer_name 允许 null；列表/表单拉自定义字段定义时附带宿主 kuaizhizao:delivery-notice。借料单页同步附带 material-borrow 宿主。需重启后端并刷新前端。',
+  'pages.dashboard.updateLog.entries.inbound-hub-custom-field-host-resource-r01.title':
+    '修复入库管理自定义字段定义 403',
+  'pages.dashboard.updateLog.entries.inbound-hub-custom-field-host-resource-r01.description':
+    '入库 Hub 拉采购/成品/半成品/生产退料自定义字段定义时附带宿主 kuaizhizao:inbound，与出库 Hub 一致；仅有仓储入库查看权即可读字段定义，不再误报权限不足。',
+  'pages.dashboard.updateLog.entries.inbound-hub-partial-list-source-r02.title':
+    '修复入库管理聚合列表部分来源加载失败',
+  'pages.dashboard.updateLog.entries.inbound-hub-partial-list-source-r02.description':
+    '入库 Hub 某路列表 API 失败时会提示来源名称；采购入库/销售退货等脱敏后置空的客商名与金额字段允许 null，避免接口 500 导致列表缺块。需重启后端并更新前端。',
   'app.kuaizhizao.warehouseInbound.msg.batchDeleteSuccess': '成功删除 {{count}} 条记录',
   'app.kuaizhizao.warehouseInbound.msg.loadUsersFailed': '加载人员列表失败，请稍后重试',
   'app.kuaizhizao.warehouseInbound.msg.selectReceiverRequired': '请选择入库人',

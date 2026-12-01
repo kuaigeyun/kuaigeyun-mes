@@ -783,7 +783,10 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     customFieldValues: purchaseReceiptDetailCustomFieldValues,
     loadFieldValuesForDetail: loadPurchaseReceiptFieldValuesForDetail,
     resetDetailFieldValues: resetPurchaseReceiptDetailFieldValues,
-  } = useCustomFieldsForList<InboundOrder>({ tableName: PURCHASE_RECEIPT_CUSTOM_FIELD_TABLE });
+  } = useCustomFieldsForList<InboundOrder>({
+    tableName: PURCHASE_RECEIPT_CUSTOM_FIELD_TABLE,
+    hostResource: KUAIZHIZAO_INBOUND_FIELD_RESOURCE,
+  });
 
   const {
     customFields: productionReturnListCustomFields,
@@ -791,7 +794,10 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     customFieldValues: productionReturnDetailCustomFieldValues,
     loadFieldValuesForDetail: loadProductionReturnFieldValuesForDetail,
     resetDetailFieldValues: resetProductionReturnDetailFieldValues,
-  } = useCustomFieldsForList<InboundOrder>({ tableName: PRODUCTION_RETURN_CUSTOM_FIELD_TABLE });
+  } = useCustomFieldsForList<InboundOrder>({
+    tableName: PRODUCTION_RETURN_CUSTOM_FIELD_TABLE,
+    hostResource: KUAIZHIZAO_INBOUND_FIELD_RESOURCE,
+  });
 
   const {
     customFields: finishedGoodsReceiptListCustomFields,
@@ -799,7 +805,10 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     customFieldValues: finishedGoodsReceiptDetailCustomFieldValues,
     loadFieldValuesForDetail: loadFinishedGoodsReceiptFieldValuesForDetail,
     resetDetailFieldValues: resetFinishedGoodsReceiptDetailFieldValues,
-  } = useCustomFieldsForList<InboundOrder>({ tableName: FINISHED_GOODS_RECEIPT_CUSTOM_FIELD_TABLE });
+  } = useCustomFieldsForList<InboundOrder>({
+    tableName: FINISHED_GOODS_RECEIPT_CUSTOM_FIELD_TABLE,
+    hostResource: KUAIZHIZAO_INBOUND_FIELD_RESOURCE,
+  });
 
   const {
     customFields: semiFinishedGoodsReceiptListCustomFields,
@@ -807,7 +816,10 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     customFieldValues: semiFinishedGoodsReceiptDetailCustomFieldValues,
     loadFieldValuesForDetail: loadSemiFinishedGoodsReceiptFieldValuesForDetail,
     resetDetailFieldValues: resetSemiFinishedGoodsReceiptDetailFieldValues,
-  } = useCustomFieldsForList<InboundOrder>({ tableName: SEMI_FINISHED_GOODS_RECEIPT_CUSTOM_FIELD_TABLE });
+  } = useCustomFieldsForList<InboundOrder>({
+    tableName: SEMI_FINISHED_GOODS_RECEIPT_CUSTOM_FIELD_TABLE,
+    hostResource: KUAIZHIZAO_INBOUND_FIELD_RESOURCE,
+  });
 
   const inboundHubCustomFieldColumns = useMemo(
     () =>
@@ -856,6 +868,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
 
   const { saveCustomFieldValues: saveProductionReturnCustomFieldValues } = useCustomFields({
     tableName: PRODUCTION_RETURN_CUSTOM_FIELD_TABLE,
+    hostResource: KUAIZHIZAO_INBOUND_FIELD_RESOURCE,
     loadWhenOpen: false,
     open: false,
   });
@@ -2721,7 +2734,18 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             const filtered = filterInboundHubRowsByDeepLink(result.data, inboundDeepLinkRef.current);
             // 预取失败不打扰用户；展示请求才提示部分来源失败
             if (!result.success && meta?.purpose !== 'prefetch') {
-              messageApi.warning(t('app.kuaizhizao.warehouseInbound.msg.loadListPartialFailed'));
+              const sources = result.failedSources?.length
+                ? result.failedSources
+                    .map((key) => inboundReceiptTypeLabel(t, key))
+                    .join('、')
+                : undefined;
+              messageApi.warning(
+                sources
+                  ? t('app.kuaizhizao.warehouseInbound.msg.loadListPartialFailedWithSources', {
+                      sources,
+                    })
+                  : t('app.kuaizhizao.warehouseInbound.msg.loadListPartialFailed'),
+              );
             }
             return {
               ...result,

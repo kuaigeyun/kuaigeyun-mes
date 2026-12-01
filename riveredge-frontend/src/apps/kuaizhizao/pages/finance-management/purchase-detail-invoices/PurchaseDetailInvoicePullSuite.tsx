@@ -1,7 +1,7 @@
 /**
  * 采购明细收票取单套件：与列表 UniTable 隔离，点登记后才挂载。
  */
-import React, { useRef, useState, useEffect, useMemo, useCallback, forwardRef, useImperativeHandle } from 'react';
+import React, { useRef, useState, useEffect, useMemo, useCallback, forwardRef, useImperativeHandle, memo } from 'react';
 import type { ActionType } from '@ant-design/pro-components';
 import { App, Empty, Modal, Form, Row, Col, Input, Table, theme, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
@@ -156,7 +156,7 @@ export type PurchaseDetailInvoicePullHandle = {
 
 export type PurchaseDetailInvoicePullSuiteProps = { listActionRef: React.RefObject<ActionType | undefined> };
 
-export const PurchaseDetailInvoicePullSuite = forwardRef<PurchaseDetailInvoicePullHandle, PurchaseDetailInvoicePullSuiteProps>(
+const PurchaseDetailInvoicePullSuiteInner = forwardRef<PurchaseDetailInvoicePullHandle, PurchaseDetailInvoicePullSuiteProps>(
 function PurchaseDetailInvoicePullSuite({ listActionRef }, ref) {
   const [pullPreviewOpen, setPullPreviewOpen] = useState(false);
   const [pullPreviewLoading, setPullPreviewLoading] = useState(false);
@@ -227,7 +227,7 @@ function PurchaseDetailInvoicePullSuite({ listActionRef }, ref) {
     options: departmentOptions,
     loading: departmentOptionsLoading,
     resolveName: resolveDepartmentName,
-  } = usePurchaseDepartmentOptions();
+  } = usePurchaseDepartmentOptions(pullPreviewOpen);
   const ledgerPostingModeOptions = useMemo(
     () => [
       {
@@ -2140,3 +2140,5 @@ function PurchaseDetailInvoicePullSuite({ listActionRef }, ref) {
     </>
   );
 });
+
+export const PurchaseDetailInvoicePullSuite = memo(PurchaseDetailInvoicePullSuiteInner);

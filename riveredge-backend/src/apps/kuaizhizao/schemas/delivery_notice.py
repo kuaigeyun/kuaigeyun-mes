@@ -59,12 +59,15 @@ class DeliveryNoticeSign(BaseSchema):
 
 class DeliveryNoticeResponse(DeliveryNoticeBase):
     """送货单响应schema"""
+    customer_name: Optional[str] = Field(
+        None, max_length=200, description="客户名称（字段权限隐藏客商时为 null）",
+    )
     id: int = Field(..., description="通知单ID")
     tenant_id: int = Field(..., description="租户ID")
     sent_at: Optional[datetime] = Field(None, description="发送时间")
     signed_at: Optional[datetime] = Field(None, description="签收时间")
     total_quantity: float = Field(0, description="总数量")
-    total_amount: float = Field(0, description="总金额")
+    total_amount: Optional[float] = Field(None, ge=0, description="总金额（字段权限隐藏时为 null）")
     created_by: Optional[int] = Field(None, description="创建人ID")
     created_by_name: Optional[str] = Field(None, description="创建人姓名")
     updated_by: Optional[int] = Field(None, description="更新人ID")
@@ -115,6 +118,7 @@ class DeliveryNoticeItemUpdate(DeliveryNoticeItemBase):
 
 class DeliveryNoticeItemResponse(DeliveryNoticeItemBase):
     """送货单明细响应schema"""
+    unit_price: Optional[float] = Field(None, ge=0, description="单价（字段权限隐藏时为 null）")
     id: int = Field(..., description="明细ID")
     tenant_id: int = Field(..., description="租户ID")
     notice_id: int = Field(..., description="通知单ID")

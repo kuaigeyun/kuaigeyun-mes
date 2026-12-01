@@ -1,7 +1,7 @@
 /**
  * 采购发票（汇总）取单套件：与列表 UniTable 隔离，点登记后才挂载。
  */
-import React, { useRef, useState, useEffect, useMemo, useCallback, forwardRef, useImperativeHandle } from 'react';
+import React, { useRef, useState, useEffect, useMemo, useCallback, forwardRef, useImperativeHandle, memo } from 'react';
 import { ActionType } from '@ant-design/pro-components';
 import { App, Modal, Form, Row, Col, Input, InputNumber, theme } from 'antd';
 import { useTranslation } from 'react-i18next';
@@ -134,7 +134,7 @@ export type PurchaseInvoicePullSuiteProps = {
   inboundNavState?: PurchaseInvoiceInboundNavState | null;
 };
 
-export const PurchaseInvoicePullSuite = forwardRef<PurchaseInvoicePullHandle, PurchaseInvoicePullSuiteProps>(
+const PurchaseInvoicePullSuiteInner = forwardRef<PurchaseInvoicePullHandle, PurchaseInvoicePullSuiteProps>(
 function PurchaseInvoicePullSuite({ listActionRef, inboundNavState }, ref) {
   const actionRef = listActionRef;
   const [createModalVisible, setCreateModalVisible] = useState(false);
@@ -1942,3 +1942,5 @@ function PurchaseInvoicePullSuite({ listActionRef, inboundNavState }, ref) {
   </>
   );
 });
+
+export const PurchaseInvoicePullSuite = memo(PurchaseInvoicePullSuiteInner);

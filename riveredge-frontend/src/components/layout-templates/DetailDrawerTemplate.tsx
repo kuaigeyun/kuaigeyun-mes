@@ -306,6 +306,9 @@ export const DetailDrawerTemplate = <T extends Record<string, any> = Record<stri
   const hasHistoryTab = historyTab != null && historyTab.children != null && historyTab.children !== false;
 
   const resolvedAttachmentCenter = useMemo(() => {
+    if (attachmentCenter === null) {
+      return null;
+    }
     if (attachmentCenter?.documentId) {
       return attachmentCenter;
     }

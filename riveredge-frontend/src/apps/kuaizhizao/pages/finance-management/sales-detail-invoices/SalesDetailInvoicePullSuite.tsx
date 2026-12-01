@@ -1,7 +1,7 @@
 /**
  * 销售明细开票取单套件：与列表 UniTable 隔离，点登记后才挂载。
  */
-import React, { useRef, useState, useEffect, useMemo, useCallback, forwardRef, useImperativeHandle } from 'react';
+import React, { useRef, useState, useEffect, useMemo, useCallback, forwardRef, useImperativeHandle, memo } from 'react';
 import { ActionType } from '@ant-design/pro-components';
 import { App, Empty, Form, Input, Modal, Table, theme, Typography } from 'antd';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -147,7 +147,7 @@ export type SalesDetailInvoicePullSuiteProps = {
   listActionRef: React.RefObject<ActionType | undefined>;
 };
 
-export const SalesDetailInvoicePullSuite = forwardRef<SalesDetailInvoicePullHandle, SalesDetailInvoicePullSuiteProps>(
+const SalesDetailInvoicePullSuiteInner = forwardRef<SalesDetailInvoicePullHandle, SalesDetailInvoicePullSuiteProps>(
 function SalesDetailInvoicePullSuite({ listActionRef }, ref) {
   const actionRef = listActionRef;
   const navigate = useNavigate();
@@ -1916,3 +1916,5 @@ function SalesDetailInvoicePullSuite({ listActionRef }, ref) {
     </>
   );
 });
+
+export const SalesDetailInvoicePullSuite = memo(SalesDetailInvoicePullSuiteInner);

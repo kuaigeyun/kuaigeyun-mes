@@ -122,7 +122,7 @@ class ShipmentNoticeResponse(ShipmentNoticeBase):
         description="关联销售出库单列表（多仓发货）",
     )
     total_quantity: float = Field(0, description="总数量")
-    total_amount: float = Field(0, description="总金额")
+    total_amount: Optional[float] = Field(None, ge=0, description="总金额（字段权限隐藏时为 null）")
     lifecycle: Optional[dict] = Field(None, description="生命周期（后端计算，供 UniLifecycle/Stepper 展示）")
     capabilities: Optional[ShipmentNoticeCapabilities] = Field(
         None,
@@ -188,6 +188,7 @@ class ShipmentNoticeItemUpdate(ShipmentNoticeItemBase):
 
 class ShipmentNoticeItemResponse(ShipmentNoticeItemBase):
     """发货通知单明细响应schema"""
+    unit_price: Optional[float] = Field(None, ge=0, description="单价（字段权限隐藏时为 null）")
     id: int = Field(..., description="明细ID")
     tenant_id: int = Field(..., description="租户ID")
     notice_id: int = Field(..., description="通知单ID")

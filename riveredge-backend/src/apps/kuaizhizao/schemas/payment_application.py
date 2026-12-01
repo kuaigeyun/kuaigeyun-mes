@@ -69,8 +69,8 @@ class PaymentApplicationPurchaseOrderSource(BaseModel):
 class PaymentApplicationLineResponse(PaymentApplicationLineBase):
     id: int
     line_no: int
-    paid_amount: Decimal = Decimal("0")
-    max_request_amount: Decimal = Decimal("0")
+    paid_amount: Optional[Decimal] = None
+    max_request_amount: Optional[Decimal] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -172,9 +172,9 @@ class PaymentApplicationResponse(UuidStrCoerceMixin, BaseSchema):
     applicant_name: Optional[str] = Field(None, alias="applicantName")
     department_id: Optional[int] = Field(None, alias="departmentId")
     department_name: Optional[str] = Field(None, max_length=200, alias="departmentName")
-    total_request_amount: Decimal = Field(..., alias="totalRequestAmount")
-    paid_amount: Decimal = Field(..., alias="paidAmount")
-    remaining_amount: Decimal = Field(..., alias="remainingAmount")
+    total_request_amount: Optional[Decimal] = Field(None, alias="totalRequestAmount")
+    paid_amount: Optional[Decimal] = Field(None, alias="paidAmount")
+    remaining_amount: Optional[Decimal] = Field(None, alias="remainingAmount")
     status: str
     review_status: str = Field(..., alias="reviewStatus")
     reviewer_id: Optional[int] = Field(None, alias="reviewerId")

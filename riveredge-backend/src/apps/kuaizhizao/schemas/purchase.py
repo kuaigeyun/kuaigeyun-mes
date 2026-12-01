@@ -249,6 +249,10 @@ class PurchaseOrderUpdate(PurchaseOrderBase):
 
 class PurchaseOrderResponse(PurchaseOrderBase):
     """采购订单响应Schema"""
+    total_amount: Optional[Decimal] = Field(None, ge=0, description="订单总金额（字段权限隐藏时为 null）")
+    tax_amount: Optional[Decimal] = Field(None, ge=0, description="税额（字段权限隐藏时为 null）")
+    net_amount: Optional[Decimal] = Field(None, ge=0, description="净金额（字段权限隐藏时为 null）")
+    total_fee_amount: Optional[Decimal] = Field(None, ge=0, description="总费用金额（字段权限隐藏时为 null）")
     id: int = Field(..., description="订单ID")
     tenant_id: int = Field(..., description="租户ID")
     reviewer_id: Optional[int] = Field(None, description="审核人ID")
@@ -366,6 +370,7 @@ class PurchaseOrderItemUpdate(PurchaseOrderItemBase):
 
 class PurchaseOrderItemResponse(PurchaseOrderItemBase):
     """采购订单明细响应Schema"""
+    unit_price: Optional[Decimal] = Field(None, ge=0, description="单价（字段权限隐藏时为 null）")
     # 读侧允许 0：历史/变更残留行不得拖垮列表；写侧单价 ge=0 与 Create/Update 一致
     ordered_quantity: Decimal = Field(..., ge=0, description="采购数量")
     id: int = Field(..., description="明细ID")

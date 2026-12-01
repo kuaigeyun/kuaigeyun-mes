@@ -2,7 +2,7 @@
  * 采购明细收票列表页（settlement_mode=detail，与汇总「采购发票」分菜单）
  * 取单套件懒加载：勾选/筛选不得驱动 UniPullQuery 与预览表单重绘。
  */
-import React, { useRef, useState, useMemo, useCallback, lazy, Suspense } from 'react';
+import React, { useRef, useState, useMemo, useCallback, lazy, Suspense, useEffect } from 'react';
 import type { PurchaseDetailInvoicePullHandle } from './PurchaseDetailInvoicePullSuite';
 import { rowActionKind, rowActionFillInvoiceNumber } from '../../../../../components/uni-action';
 import { ActionType, ProColumns, ModalForm, ProFormDatePicker, ProFormText } from '@ant-design/pro-components';
@@ -95,9 +95,11 @@ const PurchaseInvoiceList: React.FC = () => {
   const locationState = (location.state ?? null) as {
     openPurchaseInvoicePullFromPartnerStatement?: boolean;
   } | null;
-  if (!pullSuiteMounted && locationState?.openPurchaseInvoicePullFromPartnerStatement) {
-    setPullSuiteMounted(true);
-  }
+  useEffect(() => {
+    if (locationState?.openPurchaseInvoicePullFromPartnerStatement) {
+      setPullSuiteMounted(true);
+    }
+  }, [locationState?.openPurchaseInvoicePullFromPartnerStatement]);
 
   const purchaseInvoiceAuditEnabled = useAuditRequired('purchase_invoice', false);
   const purchaseInvoiceAuditColumn = useMemo(

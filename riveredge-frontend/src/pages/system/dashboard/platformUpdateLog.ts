@@ -44,6 +44,69 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'finance-detail-invoice-list-perf-r08',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-detail-invoice-list-perf-r08.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-detail-invoice-list-perf-r08.description',
+  },
+  {
+    id: 'other-inbound-reason-type-list-display-r01',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-inbound-reason-type-list-display-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-inbound-reason-type-list-display-r01.description',
+  },
+  {
+    id: 'delivery-notice-field-mask-custom-field-r01',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.delivery-notice-field-mask-custom-field-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.delivery-notice-field-mask-custom-field-r01.description',
+  },
+  {
+    id: 'inbound-hub-custom-field-host-resource-r01',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inbound-hub-custom-field-host-resource-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inbound-hub-custom-field-host-resource-r01.description',
+  },
+  {
+    id: 'inbound-hub-partial-list-source-r02',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inbound-hub-partial-list-source-r02.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.inbound-hub-partial-list-source-r02.description',
+  },
+  {
+    id: 'other-inbound-list-field-mask-total-amount-r01',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-inbound-list-field-mask-total-amount-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-inbound-list-field-mask-total-amount-r01.description',
+  },
+  {
+    id: 'kuaicaiwu-finance-redirect-nav-state-r01',
+    date: '2026-12-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaicaiwu-finance-redirect-nav-state-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaicaiwu-finance-redirect-nav-state-r01.description',
+  },
+  {
+    id: 'work-order-view-attachments-permission-r01',
+    date: '2026-12-01',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-view-attachments-permission-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-view-attachments-permission-r01.description',
+  },
+  {
     id: 'work-order-detail-attachment-center-permission-r01',
     date: '2026-12-01',
     type: 'improvement',

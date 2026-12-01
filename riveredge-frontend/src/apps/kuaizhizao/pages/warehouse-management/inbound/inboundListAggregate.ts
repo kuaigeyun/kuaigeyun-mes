@@ -70,7 +70,7 @@ export async function fetchInboundHubList(
   params: Record<string, unknown>,
   enrichers: InboundListEnrichers,
   user: CurrentUser | undefined,
-): Promise<{ data: InboundHubOrder[]; total: number; success: boolean }> {
+): Promise<{ data: InboundHubOrder[]; total: number; success: boolean; failedSources?: string[] }> {
   const skip = (((params.current as number) || 1) - 1) * ((params.pageSize as number) || 20);
   const limit = (params.pageSize as number) || 20;
   const typeFilter = params.receipt_type as string | undefined;
@@ -197,21 +197,24 @@ export async function fetchInboundHubList(
       : Promise.resolve(emptyList),
   ]);
 
-  const anySourceFailed = settled.some((s) => s.status === 'rejected');
+  const sourceNames = [
+    'purchase',
+    'finished_goods',
+    'semi_finished_goods',
+    'production_return',
+    'customer_material',
+    'sales_return',
+    'outsource_receipt',
+    'outsource_material_return',
+    'outsource_product_return',
+    'other_inbound',
+    'material_return',
+  ] as const;
+  const failedSources = settled
+    .map((s, i) => (s.status === 'rejected' ? sourceNames[i] : null))
+    .filter((s): s is (typeof sourceNames)[number] => s != null);
+  const anySourceFailed = failedSources.length > 0;
   if (anySourceFailed) {
-    const sourceNames = [
-      'purchase',
-      'finished_goods',
-      'semi_finished_goods',
-      'production_return',
-      'customer_material',
-      'sales_return',
-      'outsource_receipt',
-      'outsource_material_return',
-      'outsource_product_return',
-      'other_inbound',
-      'material_return',
-    ] as const;
     const failed = settled
       .map((s, i) => (s.status === 'rejected' ? { source: sourceNames[i], reason: s.reason } : null))
       .filter(Boolean);
@@ -458,9 +461,9 @@ export async function fetchInboundHubList(
   const total = sourceTotal;
 
   if (typed) {
-    return { data: sorted, success: !anySourceFailed, total };
+    return { data: sorted, success: !anySourceFailed, total, failedSources };
   }
 
   const page = sorted.slice(skip, skip + limit);
-  return { data: page, success: !anySourceFailed, total };
+  return { data: page, success: !anySourceFailed, total, failedSources };
 }

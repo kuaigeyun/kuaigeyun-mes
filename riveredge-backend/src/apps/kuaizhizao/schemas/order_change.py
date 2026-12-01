@@ -95,8 +95,8 @@ class OrderChangeListResponse(BaseSchema):
     change_reason: str
     status: str
     review_status: str
-    before_total_amount: Decimal
-    after_total_amount: Decimal
+    before_total_amount: Optional[Decimal] = None
+    after_total_amount: Optional[Decimal] = None
     delta_amount: Decimal
     applied_at: Optional[datetime] = None
     created_at: Optional[datetime] = None

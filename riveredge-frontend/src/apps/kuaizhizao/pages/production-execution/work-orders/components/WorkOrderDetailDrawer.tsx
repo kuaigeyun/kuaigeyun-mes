@@ -198,6 +198,8 @@ export const WorkOrderDetailDrawer: React.FC<WorkOrderDetailDrawerProps> = ({
 }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const workOrderPerms = useResourcePermissions(WORK_ORDER_RESOURCE);
+  const canViewDetailAttachments = workOrderPerms.canAction?.('view-attachments') ?? false;
 
   const contentReady = Boolean(workOrder);
   const showError = Boolean(error) && !contentReady && !loading;
@@ -555,6 +557,16 @@ export const WorkOrderDetailDrawer: React.FC<WorkOrderDetailDrawerProps> = ({
                 <WarehouseTraceBriefPrimaryActions doc={doc} t={t} navigate={navigate} closeDrawer={onClose} />
               ),
             }
+          : undefined
+      }
+      attachmentCenter={
+        contentReady && effective.id != null
+          ? canViewDetailAttachments
+            ? {
+                documentType: 'work_order',
+                documentId: Number(effective.id),
+              }
+            : null
           : undefined
       }
     />

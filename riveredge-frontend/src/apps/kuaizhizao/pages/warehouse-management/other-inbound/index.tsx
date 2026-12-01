@@ -171,6 +171,24 @@ function normalizeReasonTypeValue(value: string | undefined): string | undefined
   return trimmed;
 }
 
+/** 列表格展示：ProTable 同 dataIndex 的 select 筛选会污染单元格值为 option 对象 */
+function resolveOtherInboundReasonTypeValue(value: unknown): string | undefined {
+  if (value == null || value === '') return undefined;
+  if (typeof value === 'string') {
+    const normalized = normalizeReasonTypeValue(value) || value.trim();
+    return normalized || undefined;
+  }
+  if (typeof value === 'object') {
+    const row = value as Record<string, unknown>;
+    const inner = row.value ?? row.label;
+    if (typeof inner === 'string') {
+      const normalized = normalizeReasonTypeValue(inner) || inner.trim();
+      return normalized || undefined;
+    }
+  }
+  return undefined;
+}
+
 function translateReasonTypeLabel(t: (key: string) => string, value: string | undefined): string {
   if (!value) return '-';
   const key = REASON_TYPE_I18N[value];
@@ -539,11 +557,15 @@ const OtherInboundPage: React.FC = () => {
       },
       {
         title: t('app.kuaizhizao.warehouseOtherInbound.col.reasonType'),
-        dataIndex: 'reason_type',
+        key: 'reason_type_search',
+        dataIndex: 'reasonTypeSearch',
         valueType: 'select',
         fieldProps: { options: reasonTypeOptions, loading: reasonTypeLoading },
         hideInTable: true,
-        search: { order: 30 } as ProColumns['search'],
+        search: {
+          order: 30,
+          transform: (value) => ({ reason_type: value }),
+        } as ProColumns['search'],
       },
       {
         title: t('app.kuaizhizao.warehouseOtherInbound.col.receiptTime'),
@@ -585,12 +607,15 @@ const OtherInboundPage: React.FC = () => {
       },
       {
         title: t('app.kuaizhizao.warehouseOtherInbound.col.reasonType'),
+        key: 'reason_type',
         dataIndex: 'reason_type',
         ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
         sorter: true,
         hideInSearch: true,
-        render: (v) =>
-          renderWarehouseReasonTypeMarkerTag(translateReasonTypeLabel(t, String(v || '')), String(v || '')),
+        render: (_, record) => {
+          const raw = resolveOtherInboundReasonTypeValue(record.reason_type);
+          return renderWarehouseReasonTypeMarkerTag(translateReasonTypeLabel(t, raw), raw);
+        },
       },
       {
         title: t('app.kuaizhizao.common.colLineMaterials'),
@@ -1091,8 +1116,10 @@ const OtherInboundPage: React.FC = () => {
       {
         title: t('app.kuaizhizao.warehouseOtherInbound.col.reasonType'),
         dataIndex: 'reason_type',
-        render: (_, record) =>
-          renderWarehouseReasonTypeMarkerTag(translateReasonTypeLabel(t, record.reason_type), record.reason_type),
+        render: (_, record) => {
+          const raw = resolveOtherInboundReasonTypeValue(record.reason_type);
+          return renderWarehouseReasonTypeMarkerTag(translateReasonTypeLabel(t, raw), raw);
+        },
       },
       { title: t('app.kuaizhizao.warehouseOtherInbound.field.reasonDesc'), dataIndex: 'reason_desc', span: 3 },
       { title: t('app.kuaizhizao.warehouseOtherInbound.col.warehouse'), dataIndex: 'warehouse_name' },
@@ -1750,7 +1777,13 @@ const OtherInboundPage: React.FC = () => {
           }}
           request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
             try {
-              const listParams = resolveWarehouseDocListParams(searchFormValues, sort, {
+              const searchForList = {
+                ...(searchFormValues ?? {}),
+                reason_type:
+                  resolveOtherInboundReasonTypeValue(searchFormValues?.reason_type) ??
+                  resolveOtherInboundReasonTypeValue(searchFormValues?.reasonTypeSearch),
+              };
+              const listParams = resolveWarehouseDocListParams(searchForList, sort, {
                 docDateParamPrefix: 'receipt',
               });
               const response = await warehouseApi.otherInbound.list({
