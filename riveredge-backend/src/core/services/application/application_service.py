@@ -22,7 +22,7 @@ from core.schemas.application import ApplicationCreate, ApplicationUpdate
 from core.config.industry_app_catalog import requires_pro_license_for_app
 from core.config.extension_provider import is_extension_provider_app_code
 from core.config.industry_pack import is_industry_module_app_code, is_industry_pack_shell_code
-from core.config.pro_app_catalog import resolve_application_sort_order
+from core.config.pro_app_catalog import PRO_APP_SORT_ORDER, resolve_application_sort_order
 from core.services.application.application_dedicated_binding_service import ApplicationDedicatedBindingService
 from core.utils.timezone_utils import now_utc
 from infra.models.tenant import Tenant
@@ -2103,18 +2103,28 @@ class ApplicationService:
         app_name = app.get("name")
         if not app.get("is_custom_name"):
             app_name = manifest.get("name", app_name)
+        app_code = str(app.get("code") or "").strip()
         app_sort_order = app.get("sort_order", 0)
-        if not app.get("is_custom_sort"):
+        is_custom_sort: bool | None = None
+        if app_code in PRO_APP_SORT_ORDER:
+            canonical = PRO_APP_SORT_ORDER[app_code]
+            if app.get("is_custom_sort") or int(app.get("sort_order") or 0) != canonical:
+                is_custom_sort = False
+            app_sort_order = canonical
+        elif not app.get("is_custom_sort"):
             app_sort_order = resolve_application_sort_order(
-                app.get("code"),
+                app_code,
                 manifest.get("sort_order", app_sort_order),
             )
-        return ApplicationUpdate(
+        update = ApplicationUpdate(
             name=app_name,
             menu_config=menu_config,
             version=version,
             sort_order=app_sort_order,
         )
+        if is_custom_sort is not None:
+            update.is_custom_sort = is_custom_sort
+        return update
 
     @staticmethod
     async def bind_menu_config_to_disk_manifest(
@@ -2507,9 +2517,16 @@ class ApplicationService:
                     if not existing_app.get('is_custom_name'):
                         app_name = app_data.name
 
-                    # 决定是否更新排序：如果用户自定义了排序，扫描不应覆盖它
+                    # 专业 APP 清单排序为产品固定序；其余尊重 is_custom_sort
                     app_sort_order = existing_app.get('sort_order', 0)
-                    if not existing_app.get('is_custom_sort'):
+                    sort_custom_flag: bool | None = None
+                    if code in PRO_APP_SORT_ORDER:
+                        app_sort_order = PRO_APP_SORT_ORDER[code]
+                        if existing_app.get('is_custom_sort') or int(
+                            existing_app.get('sort_order') or 0,
+                        ) != app_sort_order:
+                            sort_custom_flag = False
+                    elif not existing_app.get('is_custom_sort'):
                         app_sort_order = app_data.sort_order
 
                     update_data = ApplicationUpdate(
@@ -2523,6 +2540,8 @@ class ApplicationService:
                         permission_code=app_data.permission_code,
                         sort_order=app_sort_order,
                     )
+                    if sort_custom_flag is not None:
+                        update_data.is_custom_sort = sort_custom_flag
                     if any(
                         existing_app.get(key) != value
                         for key, value in update_data.model_dump(exclude_unset=True).items()

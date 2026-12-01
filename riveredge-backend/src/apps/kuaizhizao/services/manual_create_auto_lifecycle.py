@@ -36,7 +36,7 @@ MANUAL_CREATE_LIFECYCLE_DOCS: Tuple[Dict[str, str], ...] = (
     {"node_key": "purchase_return", "category": "procurement", "name": "采购退货"},
     {"node_key": "receipt_notice", "category": "procurement", "name": "收货通知"},
     {"node_key": "purchase_receipt", "category": "procurement", "name": "采购入库"},
-    {"node_key": "production_inbound_notice", "category": "production", "name": "生产入库通知"},
+    {"node_key": "production_inbound_notice", "category": "production", "name": "入库通知"},
     {"node_key": "work_order", "category": "production", "name": "生产工单"},
     {"node_key": "rework_order", "category": "production", "name": "返工单"},
     {"node_key": "reporting_record", "category": "production", "name": "报工记录"},

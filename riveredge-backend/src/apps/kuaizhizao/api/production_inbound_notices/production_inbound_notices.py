@@ -1,4 +1,4 @@
-"""生产入库通知单 API"""
+"""入库通知单 API"""
 
 import uuid
 from typing import Any, Dict, Optional
@@ -55,8 +55,8 @@ async def create_notice(
     except (BusinessLogicError, ValidationError) as e:
         raise _http_exception(http_status.HTTP_400_BAD_REQUEST, str(e))
     except Exception as e:
-        logger.exception("创建生产入库通知失败: %s", e)
-        raise _http_exception(http_status.HTTP_500_INTERNAL_SERVER_ERROR, "创建生产入库通知失败")
+        logger.exception("创建入库通知失败: %s", e)
+        raise _http_exception(http_status.HTTP_500_INTERNAL_SERVER_ERROR, "创建入库通知失败")
 
 
 @router.post(

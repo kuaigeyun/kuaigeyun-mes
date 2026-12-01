@@ -157,7 +157,7 @@ DOCUMENT_TYPE_LABEL_ZH: Dict[str, str] = {
     "outsource_product_return": "委外退货单",
     "packing_binding": "装箱绑定",
     "receipt_notice": "收货通知单",
-    "production_inbound_notice": "生产入库通知单",
+    "production_inbound_notice": "入库通知单",
     "sales_return": "销售退货单",
     "receivable": "应收单",
     "payable": "应付单",

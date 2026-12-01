@@ -1,7 +1,7 @@
 {
   "code": "kuaizhizao",
-  "name": "快制造",
-  "version": "1.0.7",
+  "name": "制造运营",
+  "version": "1.0.9",
   "description": "制造业全流程一体化管控与协同平台",
   "icon": "production",
   "author": "RiverEdge Team",
@@ -284,7 +284,7 @@
           {
             "title": "app.kuaizhizao.menu.plan-management.scheduling",
             "path": "/apps/kuaizhizao/plan-management/scheduling",
-            "sort_order": 6,
+            "sort_order": 5,
             "meta": {
               "module": "plan-management-scheduling"
             },
@@ -293,7 +293,7 @@
           {
             "title": "app.kuaizhizao.menu.plan-management.rolling-scheduling",
             "path": "/apps/kuaizhizao/plan-management/rolling-scheduling",
-            "sort_order": 5,
+            "sort_order": 6,
             "meta": {
               "module": "plan-management-rolling-scheduling"
             },

@@ -916,9 +916,9 @@ const IssuesPage: React.FC = () => {
         />
 
         <CustomFieldsFormSection
-          fields={formCustomFields}
-          values={formCustomFieldValues}
-          colProps={{ span: 12 }}
+          customFields={formCustomFields}
+          customFieldValues={formCustomFieldValues}
+          gridColumns={2}
         />
 
         <ProFormTextArea

@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Button, Dropdown, Space, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
 import type { ButtonProps } from 'antd';
-import { DownOutlined, FileSearchOutlined } from '@ant-design/icons';
+import { DownOutlined, FileSearchOutlined, PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 
 export interface UniPullMenuItem {
@@ -55,7 +55,7 @@ export const UniPullCreateToolbar: React.FC<UniPullCreateToolbarProps> = ({
   createLabel,
   onCreate,
   menuItems,
-  createIcon,
+  createIcon = <PlusOutlined />,
   size,
   compactKey = 'uni-pull-create-toolbar',
 }) => {

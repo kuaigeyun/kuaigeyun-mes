@@ -411,6 +411,158 @@ export default {
   'ui.placeholder.loading': '加载中...',
   'ui.placeholder.searchMenu': '搜索菜单、功能...',
   'ui.search.menuPinyinLoading': '正在匹配菜单，请稍候',
+  'pages.dashboard.updateLog.entries.kuaiai-settings-agent-switch-inline-r01.title':
+    'KU-AI 模型设置智能体开关改横向排列',
+  'pages.dashboard.updateLog.entries.kuaiai-settings-agent-switch-inline-r01.description':
+    '智能体开关与名称同一行展示，仍为栅格多列布局。刷新 Web 后生效。',
+  'pages.dashboard.updateLog.entries.kuaiai-knowledge-toolbar-standard-r01.title':
+    'KU-AI 知识语料列表工具栏对齐规范',
+  'pages.dashboard.updateLog.entries.kuaiai-knowledge-toolbar-standard-r01.description':
+    '主按钮「添加 FAQ」配下拉（文本、文件）；出厂 FAQ 为导入位并确认；训练 JSONL 导出挪至右侧导出区；批量重建索引并入批量操作。刷新 Web 后生效。',
+  'pages.dashboard.updateLog.entries.kuaiai-settings-remove-migrate-banner-r01.title':
+    'KU-AI 模型设置去掉 OCR 迁移提示条',
+  'pages.dashboard.updateLog.entries.kuaiai-settings-remove-migrate-banner-r01.description':
+    '模型设置页不再展示 OCR、WorkBuddy 迁移动态说明；对话模型卡片内仍保留打开应用连接器入口。刷新 Web 后生效。',
+  'pages.dashboard.updateLog.entries.kuaiai-settings-migrate-alert-i18n-r01.title':
+    '修复 KU-AI 模型设置页迁移说明未翻译',
+  'pages.dashboard.updateLog.entries.kuaiai-settings-migrate-alert-i18n-r01.description':
+    '模型设置说明改用 app.kuaiai.settings 文案键，不再引用延迟加载的更新日志词条；刷新 Web 后中文提示正常显示。',
+  'pages.dashboard.updateLog.entries.delivery-issue-create-custom-fields-props-r01.title':
+    '修复交付项目新建问题跟踪弹窗报错',
+  'pages.dashboard.updateLog.entries.delivery-issue-create-custom-fields-props-r01.description':
+    '问题跟踪、节点汇报、流程模板新建编辑弹窗中自定义字段区块 props 与组件契约不一致导致无法打开；已与项目列表对齐。刷新 Web 后生效。',
+  'pages.dashboard.updateLog.entries.kuaiiot-dashboard-flat-under-data-acquisition-r01.title':
+    '快物联数采中心取消物联中心分组',
+  'pages.dashboard.updateLog.entries.kuaiiot-dashboard-flat-under-data-acquisition-r01.description':
+    '数据物联 manifest 1.1.4：数据采集下「数采中心」直接展示，移除仅含一项的「物联中心」子分组。运行监测与数据采集配置分组不变。请同步快物联菜单后刷新侧栏。',
+  'pages.dashboard.updateLog.entries.kuaiplm-document-knowledge-center-flat-r01.title':
+    '快研发文档管理下知识中心改为一级菜单',
+  'pages.dashboard.updateLog.entries.kuaiplm-document-knowledge-center-flat-r01.description':
+    '研发管理 manifest 1.0.8：取消「知识中心」二级分组，原知识库菜单提升为文档管理下同级「知识中心」叶子。请在应用中心同步快研发菜单后刷新侧栏。',
+  'pages.dashboard.updateLog.entries.kuaiplm-sample-trial-menu-labels-r01.title':
+    '快研发打样试制分组侧栏菜单文案调整',
+  'pages.dashboard.updateLog.entries.kuaiplm-sample-trial-menu-labels-r01.description':
+    '项目单据下「打样试制」分组内菜单改为打样申请、打样合同、样机制作、样机试流；各列表页原标题仍沿用原业务用语。刷新 Web 后侧栏生效。',
+  'pages.dashboard.updateLog.entries.kuaiai-agents-remove-balloon-submenu-r01.title':
+    'KU-AI 气泡标注不再单独占侧栏菜单',
+  'pages.dashboard.updateLog.entries.kuaiai-agents-remove-balloon-submenu-r01.description':
+    'KU-AI manifest 1.2.3：智能体库改为单页菜单；气泡标注经智能体库 quality 卡片「查看场景」进入图纸标注列表，不再在智能体库下重复挂菜单。',
+  'pages.dashboard.updateLog.entries.kuaiplm-project-docs-sample-trial-flow-group-r01.title':
+    '快研发项目单据新增「样品试流」分组',
+  'pages.dashboard.updateLog.entries.kuaiplm-project-docs-sample-trial-flow-group-r01.description':
+    '研发管理 manifest 1.0.7：样品加工、开模打样、样机制作、试流管理并入项目单据下二级分组「样品试流」；交付物仍在分组外。请同步快研发菜单。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-plan-menu-aps-rolling-swap-r01.title':
+    '计划管理菜单对调可视排产与滚动计划顺序',
+  'pages.dashboard.updateLog.entries.kuaizhizao-plan-menu-aps-rolling-swap-r01.description':
+    '制造运营 manifest 1.0.9：计划管理下可视排产 (APS) 排在滚动计划之上。请在应用中心同步制造运营菜单后刷新侧栏。',
+  'pages.dashboard.updateLog.entries.applications-sync-menu-confirm-copy-r01.title':
+    '应用中心菜单同步确认文案调整',
+  'pages.dashboard.updateLog.entries.applications-sync-menu-confirm-copy-r01.description':
+    '菜单同步确认语由 manifest.json 改为「从服务器」表述，更贴近租户侧操作理解。刷新 Web 后生效。',
+  'pages.dashboard.updateLog.entries.kuaicaiwu-finance-management-submenu-rename-r01.title':
+    '财务管理专业包二级分组改为「往来账款」',
+  'pages.dashboard.updateLog.entries.kuaicaiwu-finance-management-submenu-rename-r01.description':
+    '应用展示名仍为财务管理；其下原与 App 同名的二级分组改为往来账款，涵盖应收应付、收付款、发票与往来核销对账等宿主财务能力，避免侧栏重复。刷新 Web 后生效。',
+  'pages.dashboard.updateLog.entries.kuaiiot-vision-menu-group-rename-r01.title':
+    '快物联机器视觉二级菜单「方案与边缘」改为「视觉配置」',
+  'pages.dashboard.updateLog.entries.kuaiiot-vision-menu-group-rename-r01.description':
+    '与快视觉独立应用分组命名对齐：相机与工位、视觉方案、样本库等配置类菜单归入「视觉配置」。刷新 Web 即生效。',
+  'pages.dashboard.updateLog.entries.kuaioa-form-request-rename-general-approval-r01.title':
+    '轻办公「通用申请单」更名为「通用审批」',
+  'pages.dashboard.updateLog.entries.kuaioa-form-request-rename-general-approval-r01.description':
+    '审批协同侧栏、列表与新建按钮展示名改为通用审批；删除仍被引用的表单模板时提示同步调整。刷新 Web 后生效，侧栏固化旧名时请同步轻办公菜单。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-after-sales-repair-order-rename-r01.title':
+    '售后服务「维修单」更名为「维修工单」',
+  'pages.dashboard.updateLog.entries.kuaizhizao-after-sales-repair-order-rename-r01.description':
+    '侧栏、列表标题、新建编辑与下推提示等售后维修单据中文统一为维修工单，与「售后工单」命名并列；模具工装等设备维修单据名称不变。刷新 Web 后生效。',
+  'pages.dashboard.updateLog.entries.kuaiplm-project-docs-menu-label-trim-r01.title':
+    '快研发项目单据菜单精简样机制作与失效分析名称',
+  'pages.dashboard.updateLog.entries.kuaiplm-project-docs-menu-label-trim-r01.description':
+    '侧栏「样机制作书」改为「样机制作」，「失效分析 (FMEA)」改为「失效分析」；列表与弹窗单据名称未改，刷新 Web 即生效。',
+  'pages.dashboard.updateLog.entries.kuaiplm-process-data-defect-type-menu-rename-r01.title':
+    '快研发工艺管理菜单「不良品类型」改为「不良类型」',
+  'pages.dashboard.updateLog.entries.kuaiplm-process-data-defect-type-menu-rename-r01.description':
+    '研发管理 manifest 1.0.6：工艺管理分组下不良品类型菜单展示为「不良类型」；主数据工艺菜单名称不变。同步快研发菜单后刷新侧栏。',
+  'pages.dashboard.updateLog.entries.kuaiplm-design-data-sop-menu-rename-r01.title':
+    '快研发设计数据菜单 SOP 改为作业指导',
+  'pages.dashboard.updateLog.entries.kuaiplm-design-data-sop-menu-rename-r01.description':
+    '研发管理 manifest 1.0.5：设计数据下原「标准操作 (SOP)」展示为「作业指导 (SOP)」；主数据工艺菜单名称不变。同步快研发菜单后刷新侧栏。',
+  'pages.dashboard.updateLog.entries.kuaiplm-project-docs-menu-lifecycle-order-r01.title':
+    '快研发项目单据菜单按立项到交付流转排序',
+  'pages.dashboard.updateLog.entries.kuaiplm-project-docs-menu-lifecycle-order-r01.description':
+    '研发管理 manifest 1.0.4：项目单据侧栏顺序调整为项目建议、研发需求、设计评审、失效分析、物料评审、BOM协同、样品加工、开模打样、样机制作书、试流管理、交付物。请在应用中心同步快研发菜单后刷新侧栏。',
+  'pages.dashboard.updateLog.entries.kuaiplm-project-docs-hide-firmware-production-file-r01.title':
+    '通用快研发项目单据侧栏去掉产品固件与生产文件',
+  'pages.dashboard.updateLog.entries.kuaiplm-project-docs-hide-firmware-production-file-r01.description':
+    '研发管理 manifest 1.0.3 自「项目单据」分组移除产品固件、生产文件菜单项；权限与页面路由仍保留，定制应用菜单不受影响。请在应用中心同步快研发菜单后刷新侧栏。',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-display-rename-r01.title':
+    '制造执行单据展示名「生产入库通知」改为「入库通知」',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-display-rename-r01.description':
+    '侧栏菜单、列表页标题、新建编辑详情文案、下推与取单用语、配置项及审核节点名称已统一为入库通知；单据 code 与路由不变，刷新 Web 后生效。同步 kuaizhizao manifest 后编码规则与权限矩阵展示名一并更新。',
+  'pages.dashboard.updateLog.entries.pro-apps-display-name-rebrand-r01.title':
+    '专业应用中心展示名统一为管理域用语',
+  'pages.dashboard.updateLog.entries.pro-apps-display-name-rebrand-r01.description':
+    '快研发、快交付、轻财务、轻办公、快物联、快报表、快连接的应用展示名依次改为研发管理、交付项目、财务管理、办公管理、数据物联、自制报表、应用连接；KU-AI 不变。应用 code 与菜单结构不变，刷新 Web 后生效，必要时在应用中心扫描应用。',
+  'pages.dashboard.updateLog.entries.base-apps-display-name-rebrand-r01.title':
+    '基础应用中心展示名调整为运营与数据用语',
+  'pages.dashboard.updateLog.entries.base-apps-display-name-rebrand-r01.description':
+    '应用中心与侧栏分组：快制造改为制造运营、快质量改为质量管理、快设备改为设备管理、主数据改为基础数据。应用 code 不变。刷新 Web 后生效；若卡片仍显示旧名可在应用中心扫描应用更新注册信息。',
+  'pages.dashboard.updateLog.entries.kuaicaiwu-menu-cost-fixed-assets-swap-r01.title':
+    '轻财务侧栏成本管理排在固定资产前',
+  'pages.dashboard.updateLog.entries.kuaicaiwu-menu-cost-fixed-assets-swap-r01.description':
+    '轻财务 manifest 1.0.3 对调成本管理与固定资产一级顺序，侧栏为总账、财务管理、成本管理、固定资产。请在应用中心同步轻财务菜单后刷新。',
+  'pages.dashboard.updateLog.entries.kuaiplm-sidebar-menu-reorg-r01.title':
+    '快研发侧栏按文档、项目、实验与设计工艺分组',
+  'pages.dashboard.updateLog.entries.kuaiplm-sidebar-menu-reorg-r01.description':
+    '快研发 manifest 1.0.1：文档管理含图纸与知识中心；项目管理下收研发项目与项目单据；设计数据仅 BOM、工程变更与 SOP；工艺管理仅不良品、工序、路线与产品工艺。叶子菜单名称未改。请在应用中心同步快研发菜单后刷新侧栏。',
+  'pages.dashboard.updateLog.entries.kuaiai-quality-agent-balloon-rename-r01.title':
+    '智能体库原质量异常分析改为气泡标注',
+  'pages.dashboard.updateLog.entries.kuaiai-quality-agent-balloon-rename-r01.description':
+    '智能体库 quality 卡片更名为气泡标注，场景入口指向图纸气泡标注列表；取消单独 drawing_balloon 卡片，避免重复。需气泡标注读权限与重启后端后目录 API 生效。',
+  'pages.dashboard.updateLog.entries.drawing-balloon-kuaiai-agents-menu-r01.title':
+    '气泡标注迁入 KU-AI 智能体库',
+  'pages.dashboard.updateLog.entries.drawing-balloon-kuaiai-agents-menu-r01.description':
+    '快质量检验业务移除气泡标注入口；KU-AI 智能体库下新增气泡标注（高级 PRO）菜单与智能体卡片，路径与质量权限不变。同步快质量、KU-AI 菜单后生效。',
+  'pages.dashboard.updateLog.entries.kuaiai-menu-ai-governance-rename-r01.title':
+    'KU-AI 侧栏「智能治理」更名为模型配置',
+  'pages.dashboard.updateLog.entries.kuaiai-menu-ai-governance-rename-r01.description':
+    '该分组下为模型设置与知识语料，侧栏分组文案由「智能治理」改为「模型配置」；权限与路由不变。',
+  'pages.dashboard.updateLog.entries.kuaioa-remove-admin-assets-menu-r01.title':
+    '轻办公行政办公下去掉固定资产菜单',
+  'pages.dashboard.updateLog.entries.kuaioa-remove-admin-assets-menu-r01.description':
+    '轻办公 manifest 移除行政办公下固定资产分组及采买申请入口；相关权限码保留。同步轻办公菜单 manifest 1.2.5 后侧栏生效。',
+  'pages.dashboard.updateLog.entries.kuaiqms-basic-data-under-inspection-r01.title':
+    '快质量基础资料归入检验业务',
+  'pages.dashboard.updateLog.entries.kuaiqms-basic-data-under-inspection-r01.description':
+    '快质量侧栏取消基础资料一级分组，将检验项目、检验方案、检验规程挂为检验业务下第一个子分组。同步快质量菜单 manifest 1.0.5 后生效，路径与权限不变。',
+  'pages.dashboard.updateLog.entries.pro-app-center-kuaicaiwu-sort-db-r02.title':
+    '应用中心轻财务轻办公排序写入数据库',
+  'pages.dashboard.updateLog.entries.pro-app-center-kuaicaiwu-sort-db-r02.description':
+    '仅改清单配置不会立刻改卡片顺序；新增迁移更新 core_applications，扫描应用时对专业 APP 强制对齐产品 sort_order 并清除自定义排序锁。',
+  'pages.dashboard.updateLog.entries.pro-app-center-kuaicaiwu-before-kuaioa-r01.title':
+    '应用中心专业 Tab 轻财务排在轻办公前',
+  'pages.dashboard.updateLog.entries.pro-app-center-kuaicaiwu-before-kuaioa-r01.description':
+    '专业版应用展示顺序调整为快研发、快交付、轻财务、轻办公；迁移写库并扫描应用后与侧栏一致。',
+  'pages.dashboard.updateLog.entries.kuaioa-admin-hr-menu-r02.title':
+    '轻办公行政办公下人事菜单改为二级直挂',
+  'pages.dashboard.updateLog.entries.kuaioa-admin-hr-menu-r02.description':
+    '行政办公下取消「人事管理」中间壳层，人事基础、薪酬福利、培训、现场计薪、合规证照五个分组与公告、用章并列展示；固定资产排在人事分组之后。同步轻办公 manifest 1.2.4 后侧栏生效。',
+  'pages.dashboard.updateLog.entries.kuaioa-admin-hr-menu-r01.title':
+    '轻办公侧栏去掉制造协同并恢复人事管理',
+  'pages.dashboard.updateLog.entries.kuaioa-admin-hr-menu-r01.description':
+    '移除制造协同一级分组；人事管理整组归入行政办公下（人事基础、薪酬福利、培训、现场计薪、合规等子菜单不变）。应用中心同步轻办公菜单 manifest 1.2.3 后侧栏生效；制造协同相关权限码仍保留。',
+  'pages.dashboard.updateLog.entries.kuaicaiwu-remove-tax-menu-r01.title':
+    '轻财务侧栏去掉税务管理菜单',
+  'pages.dashboard.updateLog.entries.kuaicaiwu-remove-tax-menu-r01.description':
+    '轻财务 manifest 移除税务管理一级分组及其子菜单入口；权限码仍保留，同步轻财务菜单后侧栏生效。',
+  'pages.dashboard.updateLog.entries.kuaiiot-menu-two-l1-workbench-nested-r01.title':
+    '快物联侧栏收敛为两个一级分组',
+  'pages.dashboard.updateLog.entries.kuaiiot-menu-two-l1-workbench-nested-r01.description':
+    '侧栏仅保留「数据采集」「机器视觉」两个一级菜单；数采中心归入数据采集下的物联中心，不再单独挂视觉中心入口。同步快物联菜单后生效。',
+  'pages.dashboard.updateLog.entries.kuaiiot-menu-three-level-groups-r01.title':
+    '快物联侧栏三级菜单分组',
+  'pages.dashboard.updateLog.entries.kuaiiot-menu-three-level-groups-r01.description':
+    '快物联菜单改为物联中心、数据采集与机器视觉三个一级分组；数采与视觉各含运行与配置二级子组，双中心并列入口。叶子路由与权限不变，需在应用中心同步快物联菜单后生效。',
   'pages.dashboard.updateLog.entries.kuaiiot-kuaivision-sidebar-dedup-r01.title':
     '去除快视觉重复侧栏',
   'pages.dashboard.updateLog.entries.kuaiiot-kuaivision-sidebar-dedup-r01.description':
@@ -1806,9 +1958,9 @@ export default {
 
   // 路径翻译（用于面包屑和标签栏的后备方案）
   'path.apps': '',
-  'path.kuaizhizao': '快制造',
+  'path.kuaizhizao': '制造运营',
   'path.timeconfig': '详情抽屉时间显示',
-  'path.kuaicaiwu': '轻管理会计',
+  'path.kuaicaiwu': '财务管理',
   'path.plan-management': '计划管理',
   'path.demand-management': '计划生产',
   'path.scheduling': '可视排产 (APS)',
@@ -2984,12 +3136,12 @@ export default {
     '销售采购订单恢复批量操作入口',
   'pages.dashboard.updateLog.entries.sales-purchase-order-toolbar-batch-r01.description':
     '销售订单与采购订单在删除后恢复「批量操作」下拉（含提交、审核及销售订单原「更多」项）；采购订单「高亮逾期」迁入表格列设置面板，与销售订单一致。',
-  'pages.dashboard.updateLog.entries.production-inbound-notice-r02.title': '入库 Hub 支持从生产入库通知取单',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-r02.title': '入库 Hub 支持从入库通知取单',
   'pages.dashboard.updateLog.entries.production-inbound-notice-r02.description':
-    '仓储入库 Hub 可从已审核生产入库通知取单并通知仓库生成草稿入库单；开启「须先生产入库通知再确认入库」时隐藏工单直取成品入库入口。',
-  'pages.dashboard.updateLog.entries.production-inbound-notice-r01.title': '生产入库通知',
+    '仓储入库 Hub 可从已审核入库通知取单并通知仓库生成草稿入库单；开启「须先入库通知再确认入库」时隐藏工单直取成品入库入口。',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-r01.title': '入库通知',
   'pages.dashboard.updateLog.entries.production-inbound-notice-r01.description':
-    '新增与收货通知对称的生产入库通知：工单可下推或末道工序自动生成，审核后通知仓库生成草稿成品/半成品入库单；可选强制先通知再入库。',
+    '新增与收货通知对称的入库通知：工单可下推或末道工序自动生成，审核后通知仓库生成草稿成品/半成品入库单；可选强制先通知再入库。',
   'pages.dashboard.updateLog.entries.quality-plans-inspection-items-toolbar-r01.title': '质检方案列表增加质检项管理入口',
   'pages.dashboard.updateLog.entries.quality-plans-inspection-items-toolbar-r01.description':
     '质检方案列表工具栏在删除按钮后提供「质检项管理」，有质检项查看权限时在弹窗内维护质检项库，无需跳转独立菜单。',
@@ -5102,9 +5254,9 @@ export default {
   'tabs.exitFullscreen': '退出全屏',
 
   // 应用名称翻译（统一规范）
-  'app.kuaizhizao.name': '快制造',
+  'app.kuaizhizao.name': '制造运营',
   'app.kuaizhizao.short': '制造',
-  'app.kuaiqms.name': '快质量',
+  'app.kuaiqms.name': '质量管理',
   'app.kuaiqms.short': '质量',
   'app.kuaiqms.homeHint': '请从左侧菜单进入质检、改善与体系业务（页面仍由快制造承载）',
   'app.kuaiqms.menu.group.workbench': '质检中心',
@@ -5113,7 +5265,7 @@ export default {
   'app.kuaiqms.menu.group.improvement': '质量改善',
   'app.kuaiqms.menu.group.qms-system': '质量体系',
   'app.kuaiqms.menu.group.reports': '质量报表',
-  'app.kuaiems.name': '快设备',
+  'app.kuaiems.name': '设备管理',
   'app.kuaiems.short': '设备',
   'app.kuaiems.homeHint': '请从左侧菜单进入设备、模具与工装业务（页面仍由快制造承载）',
   'app.kuaiems.menu.workbench': '运维看板',
@@ -5187,7 +5339,7 @@ export default {
   'app.kuaizhizao.menu.measuring-instruments.calibration-reminders': '校准到期提醒',
   'app.kuaizhizao.menu.reports.measuring-instrument-calibration-alerts': '校准到期预警',
   'app.kuaizhizao.menu.reports.measuring-instrument-calibration-detail': '校准记录明细',
-  'app.kuaipd.name': '快交付',
+  'app.kuaipd.name': '交付项目',
   'app.kuaipd.short': '交付',
   'app.kuaipd.homeHint': '请从左侧菜单进入交付项目、物流与售后（页面仍由快制造承载）',
   'app.kuaivision.name': '快视觉',
@@ -5335,7 +5487,14 @@ export default {
   'app.kuaivision.modal.editAgent': '编辑边缘节点',
   'app.kuaivision.message.tokenRotated': 'Token 已轮换',
   'app.kuaivision.hint.ingestUrl': '入站地址：POST /api/v1/apps/kuaivision/ingest/{{token}}',
-  'app.kuaiiot.name': '快物联',
+  'app.kuaiiot.name': '数据物联',
+  'app.kuaiiot.menu.group.iotWorkbench': '物联中心',
+  'app.kuaiiot.menu.group.dataAcquisition': '数据采集',
+  'app.kuaiiot.menu.group.dataMonitor': '运行监测',
+  'app.kuaiiot.menu.group.dataModeling': '接入建模',
+  'app.kuaiiot.menu.group.machineVision': '机器视觉',
+  'app.kuaiiot.menu.group.visionInspection': '检测复核',
+  'app.kuaiiot.menu.group.visionAssets': '视觉配置',
   'app.kuaiiot.menu.group.monitorOps': '监控运维',
   'app.kuaiiot.menu.group.modelAccess': '模型接入',
   'app.kuaiiot.menu.dashboard': '数采中心',
@@ -5686,8 +5845,9 @@ export default {
   'app.uniDetail.sectionTimeline': '操作记录',
   'app.uniDetail.tabHistory': '历史记录',
   'app.uniDetail.sectionFullChain': '全链路跟踪',
-  'app.kuaicaiwu.name': '轻财务',
-  'app.kuaioa.name': '轻办公',
+  'app.kuaicaiwu.name': '财务管理',
+  'app.kuaioa.name': '办公管理',
+  'app.kuaiconnect.name': '应用连接',
   'app.ind-spoke-wheel.name': '辐条轮毂',
   'app.ind-electronics.name': '电子制造',
   'app.ind-electronics.short': '电子',
@@ -6171,7 +6331,7 @@ export default {
   'app.kuaioa.menu.group.assets': '固定资产',
   'app.kuaioa.menu.group.admin': '行政办公',
   'app.kuaioa.menu.form-templates': '表单模板',
-  'app.kuaioa.menu.form-requests': '通用申请单',
+  'app.kuaioa.menu.form-requests': '通用审批',
   'app.kuaioa.menu.training-plans': '培训计划',
   'app.kuaioa.menu.training-records': '培训记录',
   'app.kuaioa.menu.work-licenses': '上岗证',
@@ -6725,23 +6885,23 @@ export default {
   'pages.dashboard.updateLog.entries.partner-statement-pull-list-cold-import-r01.description':
     '采购明细收票从往来对账单取单时，不再为金额取整整包加载往来对账服务；已有行占用时不再重复汇总已开票关联。从对账单页带入时也不会反复重开弹窗。需重启后端并更新 Web 端。',
   'pages.dashboard.updateLog.entries.production-inbound-notice-form-i18n.title':
-    '修复生产入库通知表单文案键',
+    '修复入库通知表单文案键',
   'pages.dashboard.updateLog.entries.production-inbound-notice-form-i18n.description':
-    '新建与详情明细区不再引用不存在的出库单文案键，明细表头与区块标题已纳入生产入库通知中文文案。',
+    '新建与详情明细区不再引用不存在的出库单文案键，明细表头与区块标题已纳入入库通知中文文案。',
   'pages.dashboard.updateLog.entries.production-inbound-notice-list-three-bucket.title':
-    '生产入库通知列表对齐三桶列宽',
+    '入库通知列表对齐三桶列宽',
   'pages.dashboard.updateLog.entries.production-inbound-notice-list-three-bucket.description':
     '稀疏列表取消产品叠列，产品名称吃余量，其余业务列按 KeepWidth 与全局列序排列，操作列走统一行操作样式。',
   'pages.dashboard.updateLog.entries.production-inbound-notice-audit-columns.title':
-    '修复生产入库通知列表无法加载',
+    '修复入库通知列表无法加载',
   'pages.dashboard.updateLog.entries.production-inbound-notice-audit-columns.description':
     '补齐通知单头表与明细表的创建人、更新人姓名字段，与全站审计列契约一致，避免打开列表时报数据库列不存在。',
   'pages.dashboard.updateLog.entries.production-inbound-notice-document-flow.title':
-    '生产入库通知支持独立新建编辑与详情',
+    '入库通知支持独立新建编辑与详情',
   'pages.dashboard.updateLog.entries.production-inbound-notice-document-flow.description':
     '列表「新建」进入单据表单页，支持选工单、维护通知明细与备注；提供详情抽屉与从工单批量取单，不再跳转工单列表。',
   'pages.dashboard.updateLog.entries.production-inbound-notice-list-standard.title':
-    '生产入库通知列表对齐通知单规范',
+    '入库通知列表对齐通知单规范',
   'pages.dashboard.updateLog.entries.production-inbound-notice-list-standard.description':
     '列表增加生命周期筛旗、功能区新建与多选、提交审核与批量通知仓库；审核状态列与文案已补齐。',
   'pages.dashboard.updateLog.entries.purchase-detail-invoice-list-isolate.title':
@@ -9469,10 +9629,10 @@ export default {
   'app.kuaioa.formTemplate.category': '分类',
   'app.kuaioa.formTemplate.category.general': '通用',
   'app.kuaioa.formTemplate.createButton': '新建表单模板',
-  'app.kuaioa.formRequest.entityName': '通用申请单',
+  'app.kuaioa.formRequest.entityName': '通用审批',
   'app.kuaioa.formRequest.code': '申请单号',
   'app.kuaioa.formRequest.title': '标题',
-  'app.kuaioa.formRequest.createButton': '新建通用申请单',
+  'app.kuaioa.formRequest.createButton': '新建通用审批',
   'app.kuaioa.formRequest.capabilitiesColumn': '上传下发',
   'app.kuaioa.formRequest.capabilities.uploaded': '上传',
   'app.kuaioa.formRequest.capabilities.approved': '批准',
@@ -10219,7 +10379,7 @@ export default {
   'app.kuaicaiwu.common.code': '编号',
   'app.kuaicaiwu.menu.group.finance-receipts': '收款管理',
   'app.kuaicaiwu.menu.group.finance-payments': '付款管理',
-  'app.kuaicaiwu.menu.finance-management': '财务管理',
+  'app.kuaicaiwu.menu.finance-management': '往来账款',
   'app.kuaicaiwu.menu.finance-management.dashboard': '财务中心',
   'app.kuaicaiwu.menu.finance-management.receivables': '应收账款',
   'app.kuaicaiwu.menu.finance-management.payables': '应付账款',
@@ -10790,10 +10950,13 @@ export default {
   'app.kuaicaiwu.menu.gl-management': '总账管理',
   'app.kuaicaiwu.menu.gl-management.chart-of-accounts': '会计科目',
   'app.kuaicaiwu.menu.gl-management.vouchers': '会计凭证',
-  'app.kuaiplm.name': '快研发',
+  'app.kuaiplm.name': '研发管理',
   'app.kuaiplm.menu.dashboard': '研发看板',
+  'app.kuaiplm.menu.group.document-management': '文档管理',
+  'app.kuaiplm.menu.group.project-management': '项目管理',
   'app.kuaiplm.menu.group.project-center': '研发项目',
   'app.kuaiplm.menu.group.project-docs': '项目单据',
+  'app.kuaiplm.menu.group.sample-trial-flow': '打样试制',
   'app.kuaiplm.menu.group.sample-build': '样品打样',
   'app.kuaiplm.menu.rd-deliverables': '交付物',
   'app.kuaiplm.menu.rd-projects': '研发项目',
@@ -10801,12 +10964,12 @@ export default {
   'app.kuaiplm.menu.pending-inbox': '跨项目待办',
   'app.kuaiplm.menu.product-firmwares': '产品固件',
   'app.kuaiplm.menu.production-files': '生产文件',
-  'app.kuaiplm.menu.sample-process': '样品加工',
+  'app.kuaiplm.menu.sample-process': '打样申请',
   'app.kuaiplm.menu.material-reviews': '物料评审',
   'app.kuaiplm.menu.bom-collaborations': 'BOM协同',
   'app.kuaiplm.menu.project-proposals': '项目建议',
-  'app.kuaiplm.menu.mold-sample-orders': '开模打样',
-  'app.kuaiplm.menu.trial-flows': '试流管理',
+  'app.kuaiplm.menu.mold-sample-orders': '打样合同',
+  'app.kuaiplm.menu.trial-flows': '样机试流',
   'app.kuaiplm.menu.group.lab-management': '实验管理',
   'app.kuaiplm.menu.lab-requests': '实验委托',
   'app.kuaiplm.menu.lab-board': '待检看板',
@@ -11082,14 +11245,16 @@ export default {
   'app.kuaiplm.labRequest.messages.overrideSuccess': '人工复核已保存',
   'app.kuaiplm.labRequest.messages.overrideReasonRequired': '人工复核必须填写原因',
   'app.kuaiplm.menu.design-data': '设计数据',
-  'app.kuaiplm.menu.process-data': '工艺数据',
+  'app.kuaiplm.menu.design-data.sop': '作业指导 (SOP)',
+  'app.kuaiplm.menu.process-data': '工艺管理',
+  'app.kuaiplm.menu.process-data.defect-types': '不良类型',
   'app.kuaiplm.menu.change-management': '工程变更 (ECN)',
   'app.kuaiplm.menu.knowledge-center': '知识中心',
-  'app.kuaiplm.menu.knowledge-base': '知识库',
+  'app.kuaiplm.menu.knowledge-base': '知识中心',
   'app.kuaiplm.menu.phase2': '研发协同',
   'app.kuaiplm.menu.phase2.requirements': '研发需求',
   'app.kuaiplm.menu.phase2.design-reviews': '设计评审',
-  'app.kuaiplm.menu.phase2.fmea': '失效分析 (FMEA)',
+  'app.kuaiplm.menu.phase2.fmea': '失效分析',
   'app.kuaiplm.phase2.common.projectFilterHint': '已按研发项目 #{{id}} 筛选',
   'app.kuaiplm.phase2.common.batchActions': '批量操作',
   'app.kuaiplm.phase2.common.priority.high': '高',
@@ -11748,7 +11913,7 @@ export default {
   'app.kuaiplm.ecn.fields.projectPlaceholder': '可选，选择项目或手填项目代号',
   'app.kuaiplm.ecn.fields.changeKind': '更改种类',
   'app.kuaiplm.ecn.fields.entrySource': '发起类型',
-  'app.kuaiplm.menu.prototype-build-sheets': '样机制作书',
+  'app.kuaiplm.menu.prototype-build-sheets': '样机制作',
   'app.kuaiplm.prototypeBuildSheet.title': '样机制作书',
   'app.kuaiplm.prototypeBuildSheet.createButton': '新建样机制作书',
   'app.kuaiplm.prototypeBuildSheet.fields.code': '单号',
@@ -12342,15 +12507,16 @@ export default {
   'app.kuaiplm.knowledgeBase.messages.saveSuccess': '已保存',
   'app.kuaiplm.knowledgeBase.empty.documents': '暂无文档',
   'app.kuaiplm.knowledgeBase.empty.selectDocument': '请选择或创建文档',
-  'app.master-data.name': '主数据',
+  'app.master-data.name': '基础数据',
   'app.system.name': '系统配置',
   'app.kuaiai.name': 'KU-AI',
   'app.kuaiai.noMenuHint': '本应用无侧栏菜单。请使用顶栏右侧 AI 助手图标，或按 F1 打开对话。',
   'app.kuaiai.menu.pulse': '异常感知',
   'app.kuaiai.menu.ai-operations': '智能运营',
-  'app.kuaiai.menu.ai-governance': '智能治理',
+  'app.kuaiai.menu.ai-governance': '模型配置',
   'app.kuaiai.menu.hub': '能力矩阵',
   'app.kuaiai.menu.agents': '智能体库',
+  'app.kuaiai.menu.agents.catalog': '智能体一览',
   'app.kuaiai.menu.insights': '调用分析',
   'app.kuaiai.menu.trust': '信任中心',
   'app.kuaiai.menu.settings': '模型设置',
@@ -12475,9 +12641,9 @@ export default {
   'app.kuaiai.agents.scheduling.name': '排程解读助手',
   'app.kuaiai.agents.scheduling.desc': '解释可视排程 board-scan 结果与改期影响',
   'app.kuaiai.agents.scheduling.prompt': '解释当前排程板上的超载工位',
-  'app.kuaiai.agents.quality.name': '质量异常分析',
-  'app.kuaiai.agents.quality.desc': '汇总待检与超期点检，关联 SOP 知识',
-  'app.kuaiai.agents.quality.prompt': '有哪些检验任务待处理或已超期？',
+  'app.kuaiai.agents.quality.name': '气泡标注',
+  'app.kuaiai.agents.quality.desc': '工程图 OCR 与气泡号标注，支持特性导入首件检验（KU-AI 高级 PRO）',
+  'app.kuaiai.agents.quality.prompt': '打开气泡标注工作台，从图纸提取检验特性',
   'app.kuaiai.agents.inventory.name': '库存洞察助手',
   'app.kuaiai.agents.inventory.desc': '查询缺料与库存余额，支持跨仓检索',
   'app.kuaiai.agents.inventory.prompt': '查询缺料相关的物料即时库存',
@@ -12555,10 +12721,10 @@ export default {
   'app.kuaiai.knowledge.deleteSuccess': '已删除',
   'app.kuaiai.knowledge.deleteConfirm': '确定删除该知识条目？',
   'app.kuaiai.knowledge.reindex': '重新索引',
-  'app.kuaiai.knowledge.addFaq': '添加 FAQ',
+  'app.kuaiai.knowledge.addFaq': '添加语料',
   'app.kuaiai.knowledge.addText': '添加文本',
   'app.kuaiai.knowledge.addFile': '上传文件',
-  'app.kuaiai.knowledge.exportTraining': '导出训练 JSONL',
+  'app.kuaiai.knowledge.exportTraining': '导出训练数据',
   'app.kuaiai.knowledge.exportSuccess': '导出成功',
   'app.kuaiai.knowledge.colTitle': '标题',
   'app.kuaiai.knowledge.colType': '类型',
@@ -12575,7 +12741,8 @@ export default {
   'app.kuaiai.knowledge.selectFile': '选择文件',
   'app.kuaiai.knowledge.fileRequired': '请先上传文件',
   'app.kuaiai.knowledge.uploadFailed': '上传失败',
-  'app.kuaiai.knowledge.seedDefaults': '加载出厂 FAQ',
+  'app.kuaiai.knowledge.seedDefaults': '加载出厂语料',
+  'app.kuaiai.knowledge.seedDefaultsConfirm': '将写入内置出厂语料（已存在则跳过），是否继续？',
   'app.kuaiai.knowledge.seedSuccess': '已写入 {{count}} 条出厂 FAQ',
   'app.kuaiai.knowledge.seedAlready': '出厂 FAQ 已存在，无需重复加载',
   'app.kuaiai.knowledge.seedFailed': '加载出厂 FAQ 失败',
@@ -15500,7 +15667,7 @@ export default {
   'app.kuaizhizao.menu.production-execution.outsource-work-orders': '委外工单',
   'app.kuaizhizao.menu.production-execution.outbound': '生产领料',
   'app.kuaizhizao.menu.production-execution.outbound.production-picking.new': '新建生产领料单',
-  'app.kuaizhizao.menu.production-execution.production-inbound-notices': '生产入库通知',
+  'app.kuaizhizao.menu.production-execution.production-inbound-notices': '入库通知',
   'app.kuaizhizao.menu.production-execution.inbound': '生产入库',
   'app.kuaizhizao.menu.production-execution.inbound.finished-goods.new': '新建成品入库单',
   'app.kuaizhizao.menu.production-execution.inbound.semi-finished-goods.new': '新建半成品入库单',
@@ -15611,7 +15778,7 @@ export default {
   'app.kuaizhizao.menu.after-sales-service.tickets': '售后工单',
   'app.kuaizhizao.menu.after-sales-service.service-assets': '装机档案',
   'app.kuaizhizao.menu.after-sales-service.install-execution': '安装执行',
-  'app.kuaizhizao.menu.after-sales-service.repair-orders': '维修单',
+  'app.kuaizhizao.menu.after-sales-service.repair-orders': '维修工单',
   'app.kuaizhizao.menu.after-sales-service.dispatch-orders': '服务派工',
   'app.kuaizhizao.menu.after-sales-service.spare-part-requisitions': '备件申领',
   'app.kuaizhizao.menu.after-sales-service.service-settlements': '服务结算',
@@ -15648,12 +15815,12 @@ export default {
   'app.kuaizhizao.afterSalesService.serviceAsset.field.warrantyMonths': '保修月数',
   'app.kuaizhizao.afterSalesService.serviceAsset.field.warrantyPolicy': '保修策略',
   'app.kuaizhizao.afterSalesService.serviceAsset.field.warrantyEndAt': '保修截止',
-  'app.kuaizhizao.afterSalesService.repairOrder.detailTitle': '维修单',
-  'app.kuaizhizao.afterSalesService.repairOrder.createTitle': '新建维修单',
-  'app.kuaizhizao.afterSalesService.repairOrder.editTitle': '编辑维修单',
-  'app.kuaizhizao.afterSalesService.repairOrder.closeSuccess': '维修单已关闭',
-  'app.kuaizhizao.afterSalesService.repairOrder.closeConfirmTitle': '关闭维修单',
-  'app.kuaizhizao.afterSalesService.repairOrder.closeConfirmContent': '确认关闭维修单 {{code}}？',
+  'app.kuaizhizao.afterSalesService.repairOrder.detailTitle': '维修工单',
+  'app.kuaizhizao.afterSalesService.repairOrder.createTitle': '新建维修工单',
+  'app.kuaizhizao.afterSalesService.repairOrder.editTitle': '编辑维修工单',
+  'app.kuaizhizao.afterSalesService.repairOrder.closeSuccess': '维修工单已关闭',
+  'app.kuaizhizao.afterSalesService.repairOrder.closeConfirmTitle': '关闭维修工单',
+  'app.kuaizhizao.afterSalesService.repairOrder.closeConfirmContent': '确认关闭维修工单 {{code}}？',
   'app.kuaizhizao.afterSalesService.repairOrder.actionPushDispatch': '下推服务派工',
   'app.kuaizhizao.afterSalesService.repairOrder.actionPushSettlement': '下推服务结算',
   'app.kuaizhizao.afterSalesService.repairOrder.actionPushReturnVisit': '下推客户回访',
@@ -15662,30 +15829,30 @@ export default {
   'app.kuaizhizao.afterSalesService.repairOrder.pushSettlementSuccess': '已生成服务结算 {{code}}',
   'app.kuaizhizao.afterSalesService.repairOrder.pushVisitSuccess': '已生成客户回访 {{code}}',
   'app.kuaizhizao.afterSalesService.repairOrder.pushDispatchConfirm':
-    '确认为维修单 {{code}} 下推服务派工？',
+    '确认为维修工单 {{code}} 下推服务派工？',
   'app.kuaizhizao.afterSalesService.repairOrder.pushSettlementConfirm':
-    '确认为维修单 {{code}} 下推服务结算？',
+    '确认为维修工单 {{code}} 下推服务结算？',
   'app.kuaizhizao.afterSalesService.repairOrder.pushVisitConfirm':
-    '确认为维修单 {{code}} 下推客户回访？',
+    '确认为维修工单 {{code}} 下推客户回访？',
   'app.kuaizhizao.afterSalesService.repairOrder.push.dispatchNoPermission': '无服务派工创建权限',
   'app.kuaizhizao.afterSalesService.repairOrder.push.settlementNoPermission': '无服务结算创建权限',
   'app.kuaizhizao.afterSalesService.repairOrder.push.visitNoPermission': '无客户回访创建权限',
-  'app.kuaizhizao.afterSalesService.repairOrder.capability.repair_order.push.closed': '已关闭的维修单不可下推',
+  'app.kuaizhizao.afterSalesService.repairOrder.capability.repair_order.push.closed': '已关闭的维修工单不可下推',
   'app.kuaizhizao.afterSalesService.repairOrder.capability.repair_order.push_dispatch.not_allowed':
-    '当前维修单状态不可下推服务派工',
+    '当前维修工单状态不可下推服务派工',
   'app.kuaizhizao.afterSalesService.repairOrder.capability.repair_order.push_dispatch.already_exists':
-    '该维修单已存在未取消的服务派工',
+    '该维修工单已存在未取消的服务派工',
   'app.kuaizhizao.afterSalesService.repairOrder.capability.repair_order.push_settlement.not_allowed':
-    '当前维修单状态不可下推服务结算',
+    '当前维修工单状态不可下推服务结算',
   'app.kuaizhizao.afterSalesService.repairOrder.capability.repair_order.push_settlement.not_ready':
     '请先完成派工后再下推服务结算',
   'app.kuaizhizao.afterSalesService.repairOrder.capability.repair_order.push_settlement.already_exists':
-    '该维修单已存在服务结算',
+    '该维修工单已存在服务结算',
   'app.kuaizhizao.afterSalesService.repairOrder.capability.repair_order.push_return_visit.not_allowed':
-    '当前维修单状态不可下推客户回访',
+    '当前维修工单状态不可下推客户回访',
   'app.kuaizhizao.afterSalesService.repairOrder.capability.repair_order.push_return_visit.already_exists':
-    '该维修单已存在客户回访',
-  'app.kuaizhizao.afterSalesService.repairOrder.field.orderCode': '维修单号',
+    '该维修工单已存在客户回访',
+  'app.kuaizhizao.afterSalesService.repairOrder.field.orderCode': '维修工单号',
   'app.kuaizhizao.afterSalesService.repairOrder.field.ticketCode': '售后工单',
   'app.kuaizhizao.afterSalesService.repairOrder.field.assetCode': '装机档案',
   'app.kuaizhizao.afterSalesService.repairOrder.field.customerName': '客户名称',
@@ -15734,7 +15901,7 @@ export default {
   'app.kuaizhizao.afterSalesService.dispatchOrder.field.checkinAt': '到场时间',
   'app.kuaizhizao.afterSalesService.dispatchOrder.field.completionNotes': '完工说明',
   'app.kuaizhizao.afterSalesService.dispatchOrder.sourceType.installExecution': '安装执行单',
-  'app.kuaizhizao.afterSalesService.dispatchOrder.sourceType.repairOrder': '维修单',
+  'app.kuaizhizao.afterSalesService.dispatchOrder.sourceType.repairOrder': '维修工单',
   'app.kuaizhizao.afterSalesService.returnVisit.sourceType.afterSalesTicket': '售后工单',
   'app.kuaizhizao.afterSalesService.common.sourceDocument': '来源单据',
   'app.kuaizhizao.afterSalesService.common.selectSourceDocument': '请选择来源单据',
@@ -15769,7 +15936,7 @@ export default {
   'app.kuaizhizao.afterSalesService.serviceSettlement.detailTitle': '服务结算',
   'app.kuaizhizao.afterSalesService.serviceSettlement.createTitle': '新建服务结算',
   'app.kuaizhizao.afterSalesService.serviceSettlement.editTitle': '编辑服务结算',
-  'app.kuaizhizao.afterSalesService.serviceSettlement.createHint': '请从维修单或安装执行单生成结算单',
+  'app.kuaizhizao.afterSalesService.serviceSettlement.createHint': '请从维修工单或安装执行单生成结算单',
   'app.kuaizhizao.afterSalesService.serviceSettlement.linesRequired': '请至少添加一行结算明细',
   'app.kuaizhizao.afterSalesService.serviceSettlement.addLine': '添加行',
   'app.kuaizhizao.afterSalesService.serviceSettlement.warranty.inside': '保内',
@@ -17180,7 +17347,7 @@ export default {
   'app.kuaizhizao.afterSalesTicket.loadSalesOrdersFailed': '加载销售订单失败',
   'app.kuaizhizao.afterSalesTicket.loadSalesDeliveriesFailed': '加载销售出库单失败',
   'app.kuaizhizao.afterSalesTicket.actionPushSalesReturn': '下推销售退货单',
-  'app.kuaizhizao.afterSalesTicket.actionPushRepairOrder': '下推维修单',
+  'app.kuaizhizao.afterSalesTicket.actionPushRepairOrder': '下推维修工单',
   'app.kuaizhizao.afterSalesTicket.actionPushReturnVisit': '下推客户回访',
   'app.kuaizhizao.afterSalesTicket.pushPreviewTitle': '下推销售退货单',
   'app.kuaizhizao.afterSalesTicket.pushSuccess': '已生成销售退货单',
@@ -20872,7 +21039,7 @@ export default {
   'app.kuaizhizao.timeconfig.group.after_sales_ticket': '售后工单',
   'app.kuaizhizao.timeconfig.group.dispatch_order': '服务派工',
   'app.kuaizhizao.timeconfig.group.install_execution': '安装执行',
-  'app.kuaizhizao.timeconfig.group.repair_order': '维修单',
+  'app.kuaizhizao.timeconfig.group.repair_order': '维修工单',
   'app.kuaizhizao.timeconfig.group.service_asset': '装机档案',
   'app.kuaizhizao.timeconfig.group.spare_part_requisition': '备件申领',
   'app.kuaizhizao.timeconfig.group.demand': '需求管理',
@@ -23654,25 +23821,25 @@ export default {
   'app.kuaizhizao.documentAction.purchase_receipt.pull_from_receipt_notice.source': '收货通知单',
   'app.kuaizhizao.documentAction.purchase_receipt.pull_from_receipt_notice.target': '采购入库单',
   'app.kuaizhizao.documentAction.production_inbound_notice.pull_from_work_order.label':
-    '从工单下推生产入库通知',
+    '从工单下推入库通知',
   'app.kuaizhizao.documentAction.production_inbound_notice.pull_from_work_order.source': '工单',
-  'app.kuaizhizao.documentAction.production_inbound_notice.pull_from_work_order.target': '生产入库通知',
+  'app.kuaizhizao.documentAction.production_inbound_notice.pull_from_work_order.target': '入库通知',
   'app.kuaizhizao.documentAction.finished_goods_receipt.pull_from_production_inbound_notice.label':
-    '从生产入库通知办理成品入库',
+    '从入库通知办理成品入库',
   'app.kuaizhizao.documentAction.finished_goods_receipt.pull_from_production_inbound_notice.source':
-    '生产入库通知',
+    '入库通知',
   'app.kuaizhizao.documentAction.finished_goods_receipt.pull_from_production_inbound_notice.target':
     '成品入库单',
   'app.kuaizhizao.documentAction.semi_finished_goods_receipt.pull_from_production_inbound_notice.label':
-    '从生产入库通知办理半成品入库',
+    '从入库通知办理半成品入库',
   'app.kuaizhizao.documentAction.semi_finished_goods_receipt.pull_from_production_inbound_notice.source':
-    '生产入库通知',
+    '入库通知',
   'app.kuaizhizao.documentAction.semi_finished_goods_receipt.pull_from_production_inbound_notice.target':
     '半成品入库单',
-  'app.kuaizhizao.productionInboundNotice.title': '生产入库通知',
-  'app.kuaizhizao.productionInboundNotice.create': '新建生产入库通知',
-  'app.kuaizhizao.productionInboundNotice.edit': '编辑生产入库通知',
-  'app.kuaizhizao.productionInboundNotice.detailTitle': '生产入库通知详情',
+  'app.kuaizhizao.productionInboundNotice.title': '入库通知',
+  'app.kuaizhizao.productionInboundNotice.create': '新建入库通知',
+  'app.kuaizhizao.productionInboundNotice.edit': '编辑入库通知',
+  'app.kuaizhizao.productionInboundNotice.detailTitle': '入库通知详情',
   'app.kuaizhizao.productionInboundNotice.form.selectWorkOrder': '请选择工单',
   'app.kuaizhizao.productionInboundNotice.form.linesSection': '明细',
   'app.kuaizhizao.productionInboundNotice.form.lineMaterial': '物料',
@@ -23681,8 +23848,8 @@ export default {
   'app.kuaizhizao.productionInboundNotice.form.receiptKindFinished': '成品入库',
   'app.kuaizhizao.productionInboundNotice.form.receiptKindSemi': '半成品入库',
   'app.kuaizhizao.productionInboundNotice.pull.searchPlaceholder': '按工单号、产品名称搜索',
-  'app.kuaizhizao.productionInboundNotice.createFromWorkOrderSuccess': '已从工单生成 {{count}} 张生产入库通知',
-  'app.kuaizhizao.productionInboundNotice.createFromWorkOrderFailed': '从工单生成生产入库通知失败',
+  'app.kuaizhizao.productionInboundNotice.createFromWorkOrderSuccess': '已从工单生成 {{count}} 张入库通知',
+  'app.kuaizhizao.productionInboundNotice.createFromWorkOrderFailed': '从工单生成入库通知失败',
   'app.kuaizhizao.productionInboundNotice.statusPendingInbound': '待入库',
   'app.kuaizhizao.productionInboundNotice.statusNotified': '已通知',
   'app.kuaizhizao.productionInboundNotice.statusReceived': '已入库',
@@ -23691,11 +23858,11 @@ export default {
   'app.kuaizhizao.productionInboundNotice.lifecycleNextInbound': '仓库可按通知办理入库',
   'app.kuaizhizao.productionInboundNotice.columns.plannedInboundDate': '计划入库日期',
   'app.kuaizhizao.productionInboundNotice.columns.notifiedAt': '通知时间',
-  'app.kuaizhizao.productionInboundNotice.confirmBatchDelete': '确认删除选中的 {{count}} 条生产入库通知？',
-  'app.kuaizhizao.productionInboundNotice.batchDeleteSuccess': '已删除 {{count}} 条生产入库通知',
+  'app.kuaizhizao.productionInboundNotice.confirmBatchDelete': '确认删除选中的 {{count}} 条入库通知？',
+  'app.kuaizhizao.productionInboundNotice.batchDeleteSuccess': '已删除 {{count}} 条入库通知',
   'app.kuaizhizao.productionInboundNotice.batchNotifyWarehouse': '批量通知仓库',
   'app.kuaizhizao.productionInboundNotice.batchNotifyNotAllowed': '所选记录不能通知仓库',
-  'app.kuaizhizao.productionInboundNotice.loadListFailed': '加载生产入库通知列表失败',
+  'app.kuaizhizao.productionInboundNotice.loadListFailed': '加载入库通知列表失败',
   'app.kuaizhizao.productionInboundNotice.toolbar.withdrawSubmit': '撤销提交',
   'app.kuaizhizao.productionInboundNotice.toolbar.revoke': '反审核',
   'app.kuaizhizao.productionInboundNotice.columns.noticeCode': '通知单号',
@@ -23708,11 +23875,11 @@ export default {
   'app.kuaizhizao.productionInboundNotice.notify.title': '通知仓库',
   'app.kuaizhizao.productionInboundNotice.notify.confirm': '将按通知明细生成草稿入库单，是否继续？',
   'app.kuaizhizao.productionInboundNotice.notify.success': '已通知仓库',
-  'app.kuaizhizao.productionInboundNotice.entityName': '生产入库通知',
-  'app.kuaizhizao.warehouseInbound.col.productionInboundNoticeCode': '生产入库通知单号',
+  'app.kuaizhizao.productionInboundNotice.entityName': '入库通知',
+  'app.kuaizhizao.warehouseInbound.col.productionInboundNoticeCode': '入库通知单号',
   'app.kuaizhizao.warehouseInbound.pull.productionInboundNotice.ok': '通知仓库并建草稿入库单',
-  'app.kuaizhizao.warehouseInbound.pull.productionInboundNotice.sourceDocPlaceholder': '按生产入库通知单筛选',
-  'app.kuaizhizao.warehouseInbound.pull.productionInboundNotice.loadSourceFailed': '加载生产入库通知单失败',
+  'app.kuaizhizao.warehouseInbound.pull.productionInboundNotice.sourceDocPlaceholder': '按入库通知单筛选',
+  'app.kuaizhizao.warehouseInbound.pull.productionInboundNotice.loadSourceFailed': '加载入库通知单失败',
   'app.kuaizhizao.warehouseInbound.pull.productionInboundNotice.loadFailed': '加载可取明细失败',
   'app.kuaizhizao.warehouseInbound.pull.productionInboundNotice.selectLinesFirst': '请至少选择一条可通知明细',
   'app.kuaizhizao.warehouseInbound.pull.productionInboundNotice.searchPlaceholder':
@@ -35312,7 +35479,7 @@ export default {
   'pages.system.applications.version': '应用版本',
   'pages.system.applications.viewDetail': '查看详情',
   'pages.system.applications.syncMenu': '菜单同步',
-  'pages.system.applications.syncMenuConfirm': '确定要从 manifest.json 同步应用菜单配置吗？',
+  'pages.system.applications.syncMenuConfirm': '确定要从服务器同步应用菜单配置吗？',
   'pages.system.applications.syncMenuLoading': '正在同步该应用菜单，请稍候…',
   'pages.system.applications.syncMenuSuccess': '菜单同步成功',
   'pages.system.applications.dedicatedOrgBinding': '组织绑定',
@@ -35440,24 +35607,24 @@ export default {
   'pages.system.applications.nameLabel': '应用名称',
   'sys.app.kuaizhizao.name': '快制造',
   'sys.app.kuaizhizao.desc': '制造业全流程一体化管控与协同平台',
-  'sys.app.kuaiplm.name': '快研发',
+  'sys.app.kuaiplm.name': '研发管理',
   'sys.app.kuaiplm.desc': '研发项目 / NPI 阶段门、设计变更与知识中心协同平台',
   'sys.app.kuaiqms.name': '快质量',
   'sys.app.kuaiqms.desc': '质检、改善、体系与质量报表（业务能力由快制造提供）',
   'sys.app.kuaiems.name': '快设备',
   'sys.app.kuaiems.desc': '设备、模具、工装台账与运维单据（业务能力由快制造提供）',
-  'sys.app.kuaiconnect.name': '快连接',
+  'sys.app.kuaiconnect.name': '应用连接',
   'sys.app.kuaiconnect.desc': '应用连接器、接口管理、数据源与数据集（专业插件）',
-  'sys.app.kuaipd.name': '快交付',
+  'sys.app.kuaipd.name': '交付项目',
   'sys.app.kuaipd.desc': '交付项目、物流与售后履约（业务能力由快制造提供）',
-  'sys.app.kuaicaiwu.name': '轻财务',
-  'sys.app.kuaioa.name': '轻办公',
+  'sys.app.kuaicaiwu.name': '财务管理',
+  'sys.app.kuaioa.name': '办公管理',
   'sys.app.kuaicaiwu.desc': '聚焦管理会计与经营分析协同平台（不含总账）',
-  'sys.app.kuaireport.name': '快报表',
+  'sys.app.kuaireport.name': '自制报表',
   'sys.app.kuaireport.desc': '多源数据聚合与经营分析决策中心',
   'sys.app.master-data.name': '主数据',
   'sys.app.master-data.desc': '系统的唯一数据源',
-  'sys.app.kuaiiot.name': '快物联',
+  'sys.app.kuaiiot.name': '数据物联',
   'sys.app.kuaiiot.desc': '工业物联网数采、设备接入与视觉检测一体化平台，支持 MQTT/ThingsBoard/JetLinks 接入、MES 设备态写回与视觉入站复核',
   'sys.app.kuaivision.name': '快视觉',
   'sys.app.kuaivision.desc': '工业视觉检测：方案、入站结果、原图留痕与复核',
@@ -36442,15 +36609,15 @@ export default {
   'pages.system.configCenter.param.work_order_last_operation_auto_inbound_mode_desc':
     '末道工序每笔已审核报工按合格数量各建一张待入库单。开启成品检验时须检验合格并在入库管理中确认入库后，库存才会增加；「入库通知」仅建待入库单，「直接入库」将尝试自动确认。',
   'pages.system.configCenter.param.work_order_last_operation_auto_inbound_mode_opt_direct': '直接入库',
-  'pages.system.configCenter.param.work_order_last_operation_auto_inbound_mode_opt_notice': '生产入库通知（审核后可通知仓库办理入库）',
+  'pages.system.configCenter.param.work_order_last_operation_auto_inbound_mode_opt_notice': '入库通知（审核后可通知仓库办理入库）',
   'pages.system.configCenter.param.production_require_production_inbound_notice_before_confirm':
-    '成品入库前须生产入库通知',
+    '成品入库前须入库通知',
   'pages.system.configCenter.param.production_require_production_inbound_notice_before_confirm_desc':
-    '开启后，生产入库 Hub 不可再从工单直拉成品/半成品入库，须从已审核的生产入库通知取单。',
+    '开启后，生产入库 Hub 不可再从工单直拉成品/半成品入库，须从已审核的入库通知取单。',
   'pages.system.configCenter.param.production_auto_notify_warehouse_on_production_inbound_notice':
-    '生产入库通知审核通过后自动通知仓库',
+    '入库通知审核通过后自动通知仓库',
   'pages.system.configCenter.param.production_auto_notify_warehouse_on_production_inbound_notice_desc':
-    '开启后，生产入库通知审核通过（或免审创建）时自动生成草稿成品/半成品入库单。',
+    '开启后，入库通知审核通过（或免审创建）时自动生成草稿成品/半成品入库单。',
   'pages.system.configCenter.param.production_output_basis': '实现产能口径',
   'pages.system.configCenter.param.production_output_basis_desc':
     '看板产能达成与产量统计的合格分子口径。全部工序：历史默认会累加前序报工；末道报工合格 / 末道有效合格（过程检放行后）更贴近产线实现产能。',
@@ -54738,7 +54905,7 @@ export default {
   'pages.infra.platform.loginClientAndroidEnabledTooltip': '关闭后，登录页不再显示移动端 PDA Android 安装包入口',
 
   // 报表与看板应用
-  'app.kuaireport.name': '快报表',
+  'app.kuaireport.name': '自制报表',
   'app.kuaireport.menu.selfMadeReports': '自制报表',
   'app.kuaireport.menu.board-design': '看板设计',
   'app.kuaireport.menu.reports': '报表中心',
@@ -55443,7 +55610,7 @@ export default {
   'components.documentTrackingPanel.docType.after_sales_ticket': '售后工单',
   'components.documentTrackingPanel.docType.install_execution': '安装执行',
   'components.documentTrackingPanel.docType.service_asset': '装机档案',
-  'components.documentTrackingPanel.docType.repair_order': '维修单',
+  'components.documentTrackingPanel.docType.repair_order': '维修工单',
   'components.documentTrackingPanel.docType.service_dispatch': '服务派工',
   'components.documentTrackingPanel.docType.spare_part_requisition': '备件申领',
   'components.documentTrackingPanel.docType.service_settlement': '服务结算',
@@ -55656,11 +55823,11 @@ export default {
   'apps.kuaizhizao.workOrder.quickReport.lastOpDirectInboundWithFqc':
     '末道工序：已开启「直接入库」且组织已启用成品检验。报工审核通过后将生成入库单；须先完成成品检验并在入库管理中确认入库，库存即时查询才会显示数量。',
   'apps.kuaizhizao.workOrder.quickReport.lastOpInboundNotice':
-    '末道工序：已开启「生产入库通知」。报工审核通过后将生成生产入库通知，审核通过并通知仓库后可办理入库。',
+    '末道工序：已开启「入库通知」。报工审核通过后将生成入库通知，审核通过并通知仓库后可办理入库。',
   'apps.kuaizhizao.workOrder.quickReport.lastOpInboundNoticeWithFqc':
-    '末道工序：已开启「生产入库通知」且组织已启用成品检验。须先完成成品检验，再在入库管理中确认入库。',
+    '末道工序：已开启「入库通知」且组织已启用成品检验。须先完成成品检验，再在入库管理中确认入库。',
   'app.kuaizhizao.workReporting.postAction.last_inbound_notice_created':
-    '已生成生产入库通知{{receiptLabel}}。审核通过并通知仓库后可办理入库。',
+    '已生成入库通知{{receiptLabel}}。审核通过并通知仓库后可办理入库。',
   'apps.kuaizhizao.workOrder.quickReport.lastOpNoAutoInbound':
     '末道工序：当前未开启自动入库。完工后请自行在仓储模块办理成品入库。',
   'app.kuaizhizao.workReporting.postAction.last_inbound_pending':
@@ -56336,7 +56503,7 @@ export default {
 
   // --- i18n gap fill (auto) ---
   'app.kuaiai.agents.loadFailed': '加载智能体库失败',
-  'app.kuaiai.knowledge.batchReindexConfirm': '确认批量重建索引？',
+  'app.kuaiai.knowledge.batchReindexConfirm': '确认对选中的 {{count}} 条语料重建索引？',
   'app.kuaiai.knowledge.batchReindexPartial': '部分重建索引完成',
   'app.kuaiai.knowledge.batchReindexSuccess': '批量重建索引成功',
   'app.kuaiai.knowledge.reindexSuccess': '重建索引成功',
@@ -57116,13 +57283,13 @@ export default {
   'app.kuaireport.fullTrace.supplier': '供应商',
   'app.kuaireport.fullTrace.trackingLoadFailed': '履约进度加载失败',
   'app.kuaizhizao.afterSalesService.dispatchOrder.sourceAlreadyDispatched': '已取消',
-  'app.kuaizhizao.afterSalesService.repairOrder.ticketAlreadyHasRepair': '工单已有维修单',
+  'app.kuaizhizao.afterSalesService.repairOrder.ticketAlreadyHasRepair': '工单已有维修工单',
   'app.kuaizhizao.afterSalesService.returnVisit.sourceAlreadyVisited': '来源已回访',
-  'app.kuaizhizao.afterSalesTicket.actionPushRepairOrder': '下推维修单',
+  'app.kuaizhizao.afterSalesTicket.actionPushRepairOrder': '下推维修工单',
   'app.kuaizhizao.afterSalesTicket.colSalesDelivery': '销售发货',
   'app.kuaizhizao.afterSalesTicket.existingTickets': '已有售后工单',
-  'app.kuaizhizao.afterSalesTicket.pushRepairAlreadyExists': '已存在维修单，无法再次下推',
-  'app.kuaizhizao.afterSalesTicket.pushRepairConfirm': '确认为工单 {{code}} 下推维修单？',
+  'app.kuaizhizao.afterSalesTicket.pushRepairAlreadyExists': '已存在维修工单，无法再次下推',
+  'app.kuaizhizao.afterSalesTicket.pushRepairConfirm': '确认为工单 {{code}} 下推维修工单？',
   'app.kuaizhizao.afterSalesTicket.pushRepairFailed': '下推维修失败',
   'app.kuaizhizao.afterSalesTicket.pushRepairSuccess': '下推维修成功',
   'app.kuaizhizao.demandComputation.actionMrpPlanDetail': '计划明细',

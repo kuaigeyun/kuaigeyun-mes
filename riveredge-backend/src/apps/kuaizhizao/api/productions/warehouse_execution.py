@@ -2331,7 +2331,7 @@ async def pull_finished_goods_from_production_inbound_notice_items(
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
-    selected_ids = _parse_selected_item_ids(request, "请至少选择一条生产入库通知明细")
+    selected_ids = _parse_selected_item_ids(request, "请至少选择一条入库通知明细")
     from apps.kuaizhizao.services.production_inbound_notice_service import (
         ProductionInboundNoticeService,
     )

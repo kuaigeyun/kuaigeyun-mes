@@ -1,7 +1,7 @@
 {
-  "name": "主数据",
+  "name": "基础数据",
   "code": "master-data",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "企业主数据唯一真源与基础资料协同平台",
   "icon": "database",
   "author": "RiverEdge Team",

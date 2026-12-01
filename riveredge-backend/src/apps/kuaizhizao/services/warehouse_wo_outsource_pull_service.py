@@ -238,7 +238,7 @@ class WarehouseWoOutsourcePullService:
             tenant_id
         ):
             raise BusinessLogicError(
-                "当前组织要求先下推生产入库通知再办理成品入库，请从生产入库通知取单"
+                "当前组织要求先下推入库通知再办理成品入库，请从入库通知取单"
             )
 
         from apps.kuaizhizao.services.document_action_policy.work_order import (

@@ -11,8 +11,8 @@ import { isProIndustryAppCode } from './industryAppCatalog';
 export const PRO_APP_CODES = [
   'kuaiplm',
   'kuaipd',
-  'kuaioa',
   'kuaicaiwu',
+  'kuaioa',
   'kuaiiot',
   'kuaireport',
   'kuaiconnect',
@@ -40,8 +40,8 @@ export function isSidebarProAppCode(code: string | null | undefined): boolean {
 export const PRO_APP_SORT_ORDER: Record<ProAppCode, number> = {
   kuaiplm: 300,
   kuaipd: 305,
-  kuaioa: 310,
-  kuaicaiwu: 315,
+  kuaicaiwu: 310,
+  kuaioa: 315,
   kuaiiot: 320,
   kuaireport: 325,
   kuaiconnect: 330,

@@ -1,7 +1,7 @@
 {
   "code": "kuaizhizao",
-  "name": "快制造",
-  "version": "1.0.7",
+  "name": "制造运营",
+  "version": "1.0.9",
   "description": "制造业全流程一体化管控与协同平台",
   "icon": "production",
   "author": "RiverEdge Team",
@@ -284,7 +284,7 @@
           {
             "title": "app.kuaizhizao.menu.plan-management.scheduling",
             "path": "/apps/kuaizhizao/plan-management/scheduling",
-            "sort_order": 6,
+            "sort_order": 5,
             "meta": {
               "module": "plan-management-scheduling"
             },
@@ -293,7 +293,7 @@
           {
             "title": "app.kuaizhizao.menu.plan-management.rolling-scheduling",
             "path": "/apps/kuaizhizao/plan-management/rolling-scheduling",
-            "sort_order": 5,
+            "sort_order": 6,
             "meta": {
               "module": "plan-management-rolling-scheduling"
             },
@@ -4717,7 +4717,7 @@
       "node_key": "production_inbound_notice",
       "entity_type": "production_inbound_notice",
       "resource": "kuaizhizao:production-inbound-notice",
-      "name": "生产入库通知审核",
+      "name": "入库通知审核",
       "template": "simple",
       "config_category": "production",
       "config_section": "production_execution"
@@ -5370,10 +5370,10 @@
     },
     {
       "page_code": "kuaizhizao-production-inbound-notice",
-      "page_name": "生产入库通知",
+      "page_name": "入库通知",
       "page_path": "/apps/kuaizhizao/production-execution/production-inbound-notices",
       "code_field": "notice_code",
-      "code_field_label": "生产入库通知单编码",
+      "code_field_label": "入库通知单编码",
       "module": "快制造",
       "module_icon": "tool",
       "auto_generate": true,
@@ -6549,10 +6549,10 @@
     },
     {
       "page_code": "kuaizhizao-production-inbound-notice",
-      "page_name": "生产入库通知",
+      "page_name": "入库通知",
       "page_path": "/apps/kuaizhizao/production-execution/production-inbound-notices",
       "table_name": "apps_kuaizhizao_production_inbound_notices",
-      "table_name_label": "生产入库通知单表",
+      "table_name_label": "入库通知单表",
       "module": "快制造",
       "module_icon": "tool"
     },

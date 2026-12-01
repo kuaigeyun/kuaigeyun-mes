@@ -1,5 +1,5 @@
 """
-生产入库通知单服务
+入库通知单服务
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ async def sync_production_inbound_notice_status_from_receipt(
     semi_finished_goods_receipt_id: Optional[int] = None,
     updated_by: Optional[int] = None,
 ) -> int:
-    """入库确认/撤回后同步生产入库通知单 status。"""
+    """入库确认/撤回后同步入库通知单 status。"""
     from apps.kuaizhizao.models.finished_goods_receipt import FinishedGoodsReceipt
     from apps.kuaizhizao.models.semi_finished_goods_receipt import SemiFinishedGoodsReceipt
 
@@ -141,7 +141,7 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
             tenant_id=tenant_id, id=data.work_order_id, deleted_at__isnull=True
         )
         if not wo:
-            raise BusinessLogicError("工单不存在，无法创建生产入库通知")
+            raise BusinessLogicError("工单不存在，无法创建入库通知")
 
         async with in_transaction():
             code = data.notice_code
@@ -227,7 +227,7 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
             tenant_id=tenant_id, id=notice_id, deleted_at__isnull=True
         )
         if not notice:
-            raise NotFoundError(f"生产入库通知单不存在: {notice_id}")
+            raise NotFoundError(f"入库通知单不存在: {notice_id}")
         if with_items:
             from apps.kuaizhizao.schemas.production_inbound_notice import (
                 ProductionInboundNoticeItemResponse,
@@ -306,7 +306,7 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
             tenant_id=tenant_id, id=notice_id, deleted_at__isnull=True
         )
         if not notice:
-            raise NotFoundError(f"生产入库通知单不存在: {notice_id}")
+            raise NotFoundError(f"入库通知单不存在: {notice_id}")
         return notice
 
     async def create_from_work_order(
@@ -517,7 +517,7 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
 
         notice = await self._get_notice_or_raise(tenant_id, notice_id)
         if not is_submitted_status(notice.review_status):
-            raise BusinessLogicError("请先提交生产入库通知单，再提交审核")
+            raise BusinessLogicError("请先提交入库通知单，再提交审核")
         return await self._enter_notice_review(tenant_id, notice_id, submitted_by, notice)
 
     async def _enter_notice_review(
@@ -562,12 +562,12 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
             entity_type="production_inbound_notice",
             entity_id=notice.id,
             entity_uuid=str(notice.uuid),
-            title=f"生产入库通知审批: {notice.notice_code}",
+            title=f"入库通知审批: {notice.notice_code}",
             content=f"工单: {notice.work_order_code}, 产品: {notice.product_name}",
         )
         if not instance:
             raise BusinessLogicError(
-                "生产入库通知审核已开启但未找到可用的审批流程，请在配置中心检查 production_inbound_notice 审批流程是否已激活"
+                "入库通知审核已开启但未找到可用的审批流程，请在配置中心检查 production_inbound_notice 审批流程是否已激活"
             )
         await ProductionInboundNotice.filter(tenant_id=tenant_id, id=notice_id).update(
             review_status="待审核",
@@ -598,7 +598,7 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
                 entity_type="production_inbound_notice",
                 entity_id=notice_id,
             )
-            assert_manual_approval_action_allowed(gate, doc_label="生产入库通知单", verb="审核")
+            assert_manual_approval_action_allowed(gate, doc_label="入库通知单", verb="审核")
         await ProductionInboundNotice.filter(tenant_id=tenant_id, id=notice_id).update(
             review_status="审核通过",
             updated_by=approver_id,
@@ -733,7 +733,7 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
             tenant_id=tenant_id, id=notice_id, deleted_at__isnull=True
         )
         if not notice:
-            raise NotFoundError(f"生产入库通知单不存在: {notice_id}")
+            raise NotFoundError(f"入库通知单不存在: {notice_id}")
         items = await ProductionInboundNoticeItem.filter(
             tenant_id=tenant_id, notice_id=notice_id
         ).all()
@@ -745,7 +745,7 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
             has_warehouse=bool(notice.warehouse_id) or has_line_wh,
         )
         if not items:
-            raise BusinessLogicError("生产入库通知单无明细，无法通知仓库")
+            raise BusinessLogicError("入库通知单无明细，无法通知仓库")
 
         default_wh_id = notice.warehouse_id
         default_wh_name = notice.warehouse_name
@@ -816,7 +816,7 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
                 )
                 fg_lines.append(FinishedGoodsReceiptItemCreate(**payload))
 
-        trail = f"由生产入库通知 {notice.notice_code} 通知仓库生成（草稿）"
+        trail = f"由入库通知 {notice.notice_code} 通知仓库生成（草稿）"
         notes = trail if not (notice.notes or "").strip() else f"{notice.notes.strip()}；{trail}"
 
         fg_receipt_id = notice.finished_goods_receipt_id
@@ -887,7 +887,7 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
         pullable_only: bool = True,
         receipt_kind: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """开口生产入库通知行（已审核、待通知仓库）。"""
+        """开口入库通知行（已审核、待通知仓库）。"""
         from apps.kuaizhizao.services.document_action_policy.production_inbound_notice import (
             derive_production_inbound_notice_capabilities,
         )
@@ -964,7 +964,7 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
         notified_by: int,
     ) -> Dict[str, Any]:
         if not item_ids:
-            raise ValidationError("请至少选择一条生产入库通知明细")
+            raise ValidationError("请至少选择一条入库通知明细")
         notice_ids = await ProductionInboundNoticeItem.filter(
             tenant_id=tenant_id,
             id__in=[int(i) for i in item_ids],

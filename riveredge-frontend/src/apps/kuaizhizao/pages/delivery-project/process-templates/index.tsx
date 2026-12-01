@@ -602,9 +602,9 @@ const ProcessTemplatesPage: React.FC = () => {
       {formCustomFields.length > 0 ? (
         <Form form={cfForm} layout="vertical" style={{ marginBottom: 16 }}>
           <CustomFieldsFormSection
-            fields={formCustomFields}
-            values={formCustomFieldValues}
-            colProps={{ span: 12 }}
+            customFields={formCustomFields}
+            customFieldValues={formCustomFieldValues}
+            gridColumns={2}
           />
         </Form>
       ) : null}

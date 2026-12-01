@@ -1,7 +1,7 @@
 {
   "code": "kuaiems",
-  "name": "快设备",
-  "version": "1.0.1",
+  "name": "设备管理",
+  "version": "1.0.2",
   "description": "设备运维应用：设备/模具/工装台账、作业单据与报表（业务能力由快制造提供）",
   "icon": "wrench",
   "author": "RiverEdge Team",
