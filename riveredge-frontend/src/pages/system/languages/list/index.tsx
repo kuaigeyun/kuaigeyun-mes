@@ -48,12 +48,7 @@ import {
   pickSearchString,
   pickSearchTriStateBoolean,
 } from '../../../../utils/tableQueryKey';
-import zhCN from '../../../../locales/zh-CN';
-import enUS from '../../../../locales/en-US';
-import zhHant from '../../../../locales/zh-Hant';
-import jaJP from '../../../../locales/ja-JP';
-import viVN from '../../../../locales/vi-VN';
-import loLA from '../../../../locales/lo-LA';
+import { loadFullLanguageBundle } from '../../../../config/i18n';
 import { CODE_FONT_FAMILY } from '../../../../constants/fonts';
 import { downloadRecordsAsXlsx } from '../../../../utils/exportRecordsXlsx';
 import { todaySiteDateString } from '../../../../utils/format';
@@ -281,21 +276,13 @@ const LanguageListPage: React.FC = () => {
    */
   const handleSyncFromLocale = async () => {
     if (!currentLanguageForTranslation) return;
-    const localeMap: Record<string, Record<string, string>> = {
-      'zh-CN': zhCN as Record<string, string>,
-      'en-US': enUS as Record<string, string>,
-      'zh-Hant': zhHant as Record<string, string>,
-      'ja-JP': jaJP as Record<string, string>,
-      'vi-VN': viVN as Record<string, string>,
-      'lo-LA': loLA as Record<string, string>,
-    };
-    const localeContent = localeMap[currentLanguageForTranslation.code];
-    if (!localeContent) {
-      messageApi.warning(t('field.language.noLocaleForCode', { code: currentLanguageForTranslation.code }));
-      return;
-    }
     try {
       setTranslationSaving(true);
+      const localeContent = await loadFullLanguageBundle(currentLanguageForTranslation.code);
+      if (!localeContent) {
+        messageApi.warning(t('field.language.noLocaleForCode', { code: currentLanguageForTranslation.code }));
+        return;
+      }
       await updateTranslations(currentLanguageForTranslation.uuid, {
         translations: localeContent,
       } as TranslationUpdateRequest);

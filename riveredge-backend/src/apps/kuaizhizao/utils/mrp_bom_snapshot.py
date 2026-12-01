@@ -131,7 +131,15 @@ async def build_mrp_bom_snapshot_for_material(
     """
     bom_params = computation_params_to_bom_params(computation.computation_params)
     if not bom_params:
-        return {}
+        bom = await get_bom_by_material_id(
+            tenant_id=tenant_id,
+            material_id=material_id,
+            only_approved=True,
+            use_default=True,
+        )
+        if not bom:
+            return {}
+        return {"bom_id": int(bom.id), "product_bom_version": str(bom.version or "")}
 
     if seed_material_ids is None:
         seed_material_ids = await mrp_seed_material_ids(tenant_id, computation)

@@ -42,7 +42,8 @@ import { syncUiLocaleChrome } from '../constants/fonts';
 
 export { LANGUAGE_MAP };
 
-import zhCN from '../locales/zh-CN';
+import zhCN from 'virtual:ui-locale/zh-CN/core';
+import localeLoaders from 'virtual:ui-locales';
 
 const LOCALE_BUNDLES: Record<string, Record<string, string>> = {
   'zh-CN': zhCN,
@@ -156,24 +157,57 @@ function buildInitResources(languageCode: SupportedUiLanguage): Record<string, {
 async function ensureLanguageLoaded(languageCode: string): Promise<void> {
   if (languageCode === 'zh-CN' || LOCALE_BUNDLES[languageCode]) return;
 
-  const loaders: Record<string, () => Promise<{ default: Record<string, string> }>> = {
-    'en-US': () => import('../locales/en-US'),
-    'zh-Hant': () => import('../locales/zh-Hant'),
-    'ja-JP': () => import('../locales/ja-JP'),
-    'vi-VN': () => import('../locales/vi-VN'),
-    'lo-LA': () => import('../locales/lo-LA'),
-  };
-
-  const load = loaders[languageCode];
+  const load = localeLoaders[`${languageCode}/core`];
   if (!load) {
     throw new Error(`Unsupported UI language (no locale bundle): ${languageCode}`);
   }
 
-  const { default: bundle } = await load();
+  const bundle = await load();
   LOCALE_BUNDLES[languageCode] = bundle;
   if (i18n.isInitialized) {
     i18n.addResourceBundle(languageCode, 'translation', bundle, true, true);
   }
+}
+
+const deferredLoads = new Map<string, Promise<void>>();
+const loadedDeferred = new Set<string>();
+
+function deferredLanguages(language: string): string[] {
+  return [...new Set([FALLBACK_LANGUAGE, resolveRegisteredUiLanguage(language)])];
+}
+
+export function hasDeferredTranslations(scope: string, language = i18n.language): boolean {
+  return deferredLanguages(language).every((code) =>
+    !localeLoaders[`${code}/${scope}`] || loadedDeferred.has(`${code}/${scope}`),
+  );
+}
+
+/** Load the same scope in Chinese too, retaining the existing missing-key fallback. */
+export async function ensureDeferredTranslations(scope: string, language = i18n.language): Promise<void> {
+  await Promise.all(deferredLanguages(language).map(async (code) => {
+    const key = `${code}/${scope}`;
+    const load = localeLoaders[key];
+    if (!load || loadedDeferred.has(key)) return;
+    let pending = deferredLoads.get(key);
+    if (!pending) {
+      pending = load().then((bundle) => {
+        i18n.addResourceBundle(code, 'translation', bundle, true, true);
+        loadedDeferred.add(key);
+      }).finally(() => {
+        deferredLoads.delete(key);
+      });
+      deferredLoads.set(key, pending);
+    }
+    await pending;
+  }));
+}
+
+/** Administrative sync/export still receives the complete, unmerged source dictionary. */
+export async function loadFullLanguageBundle(language: string): Promise<Record<string, string> | null> {
+  if (!localeLoaders[`${language}/core`]) return null;
+  const entries = Object.entries(localeLoaders).filter(([key]) => key.startsWith(`${language}/`));
+  const bundles = await Promise.all(entries.map(([, load]) => load()));
+  return Object.assign({}, ...bundles);
 }
 
 /** 首屏挂载前：确保初始语言包已加载（避免 en-US 异步 chunk 未就绪） */

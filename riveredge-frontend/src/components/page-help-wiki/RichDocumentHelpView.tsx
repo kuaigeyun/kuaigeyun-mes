@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import PageHelpWiki from './PageHelpWiki';
+import { withHelpTranslations } from './withHelpTranslations';
 import type { DocumentListHelpKey } from './documentListHelpRegistry';
 import {
   buildRichDocumentFaqs,
@@ -49,4 +50,4 @@ const RichDocumentHelpView: React.FC<RichDocumentHelpViewProps> = ({ docKey }) =
   );
 };
 
-export default RichDocumentHelpView;
+export default withHelpTranslations(RichDocumentHelpView, ({ docKey }) => `help.document.${docKey}`);

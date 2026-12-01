@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import PageHelpWiki from './PageHelpWiki';
+import { withHelpTranslations } from './withHelpTranslations';
 import {
   buildRichListPageFaqs,
   buildRichListPageSections,
@@ -42,4 +43,4 @@ const RichListPageHelpView: React.FC<RichListPageHelpViewProps> = ({ pageKey }) 
   );
 };
 
-export default RichListPageHelpView;
+export default withHelpTranslations(RichListPageHelpView, ({ pageKey }) => `help.listPage.${pageKey}`);

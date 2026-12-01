@@ -57,6 +57,7 @@ import {
 } from '../utils/themeBorderRadius';
 import { prefetchPlugin } from '../utils/pluginLoader';
 import { prefetchKuaizhizaoRoute, schedulePrefetchKuaizhizaoTopRoutes } from '../apps/kuaizhizao/routePrefetch';
+import { canPrefetchRoutes } from '../utils/routePrefetchPolicy';
 import { prefetchMasterDataRoute } from '../apps/master-data/routePrefetch';
 import { prefetchSystemRoute, prefetchSystemRoutes } from '../routes/systemRoutePrefetch';
 import { isSidebarProAppCode } from '../pages/system/applications/proAppCatalog';
@@ -467,11 +468,6 @@ const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       setCurrentUser(userData);
     }
   }, [userData, setCurrentUser]);
-
-  useEffect(() => {
-    if (!currentUser) return;
-    schedulePrefetchKuaizhizaoTopRoutes();
-  }, [currentUser]);
 
   const publicPaths = ['/login', '/debug/'];
   const isInfraLoginPage = isPlatformAdminLoginPathname(location.pathname);
@@ -1286,6 +1282,20 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
     t,
     collapsed,
   });
+
+  useEffect(() => {
+    if (!currentUser || appMenusLoading) return;
+    const paths: string[] = [];
+    const collect = (items: MenuDataItem[]) => {
+      for (const item of items) {
+        if (item.hideInMenu || item.disabled) continue;
+        if (item.children?.length) collect(item.children);
+        else if (item.path) paths.push(item.path);
+      }
+    };
+    collect(filteredMenuData);
+    return schedulePrefetchKuaizhizaoTopRoutes(location.pathname, paths);
+  }, [currentUser?.id, currentUser?.tenant_id, location.pathname, filteredMenuData, appMenusLoading]);
 
   const splitMenuRoots = useMemo(
     () => buildSplitMenuRoots(breadcrumbMenuData),
@@ -3252,9 +3262,9 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
                 })
               : defaultDom;
           }
-          // 父分组悬停：一次性预取其下全部子项 chunk，展开即可见、点击即渲染
+          // 父分组悬停只预取少量叶子，避免展开菜单拉起整个业务域。
           const collectLeafPaths = (node: any, acc: string[]): string[] => {
-            if (!node) return acc;
+            if (!node || node.hideInMenu || node.disabled) return acc;
             if (Array.isArray(node.children) && node.children.length > 0) {
               for (const child of node.children) collectLeafPaths(child, acc);
             } else if (typeof node.path === 'string') {
@@ -3262,9 +3272,9 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
             }
             return acc;
           };
-          const paths = collectLeafPaths(item, []);
+          const paths = collectLeafPaths(item, []).slice(0, 2);
           const handleEnter = () => {
-            if (paths.length === 0) return;
+            if (paths.length === 0 || !canPrefetchRoutes()) return;
             const systemPaths: string[] = [];
             const pluginCodes = new Set<string>();
             const kuaiPaths: string[] = [];
@@ -3391,6 +3401,7 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
             const path = item.path as string;
 
             const prefetchForPath = () => {
+              if (!canPrefetchRoutes()) return;
               if (path.startsWith('/apps/')) {
                 const appCode = extractAppCodeFromPath(path);
                 if (appCode) prefetchPlugin(appCode);
@@ -3425,6 +3436,7 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
                   e.stopPropagation();
                 }}
                 onMouseEnter={() => {
+                  if (!canPrefetchRoutes()) return;
                   if (path.startsWith('/apps/')) {
                     const appCode = extractAppCodeFromPath(path);
                     if (appCode) prefetchPlugin(appCode);
