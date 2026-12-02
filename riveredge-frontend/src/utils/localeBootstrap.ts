@@ -20,7 +20,7 @@ export const LANGUAGE_MAP: Record<SupportedUiLanguage, string> = {
   'zh-Hant': '繁體中文',
   'en-US': 'English',
   'ja-JP': '日本語',
-  'vi-VN': 'Tiếng Việt',
+  'vi-VN': 'Tiếng\u00a0Việt',
   'lo-LA': 'ພາສາລາວ',
 };
 

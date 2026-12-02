@@ -52,6 +52,12 @@ export function normalizeUsernameKey(username: string): string {
   return username.trim().toLowerCase().replace(/[_-]/g, '');
 }
 
+const SYSTEM_MANAGED_TENANT_USERNAMES = new Set(['guest']);
+
+export function isSystemManagedTenantUsername(username: string): boolean {
+  return SYSTEM_MANAGED_TENANT_USERNAMES.has(username.trim().toLowerCase());
+}
+
 export function isPlatformSuperadminUsername(username: string): boolean {
   const raw = username.trim().toLowerCase();
   return raw === 'infra_admin' || normalizeUsernameKey(username) === 'infraadmin';
@@ -81,4 +87,20 @@ export function validateTenantUsernameInput(username: string): string | null {
     return 'reserved';
   }
   return null;
+}
+
+/** 编辑用户：系统托管账户（guest）未改名时不算占用保留名。 */
+export function validateTenantUsernameInputForUpdate(
+  username: string,
+  currentUsername?: string,
+): string | null {
+  const cleaned = username.trim();
+  if (
+    currentUsername &&
+    cleaned.toLowerCase() === currentUsername.trim().toLowerCase() &&
+    isSystemManagedTenantUsername(cleaned)
+  ) {
+    return null;
+  }
+  return validateTenantUsernameInput(username);
 }

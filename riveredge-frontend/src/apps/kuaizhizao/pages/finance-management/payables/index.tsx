@@ -11,6 +11,7 @@ import type { ProFormInstance } from '@ant-design/pro-components';
 import { PlusOutlined } from '@ant-design/icons';
 import { apiRequest } from '../../../../../services/api';
 import {
+    PAYABLE_LIST_MAX_LIMIT,
     payableService,
     type PayablePullCandidate,
     type PayablePullPreview,
@@ -82,7 +83,6 @@ import {
   parseFinanceAgingUrlFilters,
   PAYABLE_LIST_AMOUNT_SUMMARY_FIELDS,
   resolvePayableListParams,
-  sumNumericFieldsFromRows,
 } from '../../../utils/financeListCore';
 import { buildUniReportSummaryFooter } from '../../../../../components/uni-report/UniReportSummaryFooter';
 import { formatAgingBucket } from '../../../utils/financeUiLabels';
@@ -1321,29 +1321,17 @@ const PayableList: React.FC = () => {
     );
 
     const refreshPayableFilterAmountTotals = useCallback(
-        async (listParams: Record<string, string | number | boolean | undefined>, total: number) => {
+        async (listParams: Record<string, string | number | boolean | undefined>) => {
             const requestId = ++payableAmountTotalsRequestRef.current;
-            if (total <= 0) {
-                setPayableFilterAmountTotals(
-                    sumNumericFieldsFromRows([], [...PAYABLE_LIST_AMOUNT_SUMMARY_FIELDS]),
-                );
-                return;
-            }
             try {
-                const items = await fetchAllListItems((p) =>
-                    payableService.listPayables({
-                        ...listParams,
-                        skip: p.skip,
-                        limit: p.limit,
-                    }),
-                );
+                const summary = await payableService.summarizePayables(listParams);
                 if (requestId !== payableAmountTotalsRequestRef.current) return;
-                setPayableFilterAmountTotals(
-                    sumNumericFieldsFromRows(
-                        items as Record<string, unknown>[],
-                        [...PAYABLE_LIST_AMOUNT_SUMMARY_FIELDS],
-                    ),
-                );
+                // 后端 Decimal 以字符串返回；footer 需要 number，显式转换不依赖隐式 coercion
+                setPayableFilterAmountTotals({
+                    total_amount: Number(summary.total_amount ?? 0),
+                    paid_amount: Number(summary.paid_amount ?? 0),
+                    remaining_amount: Number(summary.remaining_amount ?? 0),
+                });
             } catch {
                 if (requestId !== payableAmountTotalsRequestRef.current) return;
                 setPayableFilterAmountTotals(undefined);
@@ -1385,7 +1373,7 @@ const PayableList: React.FC = () => {
                 columns={alignedPayableColumns}
                 columnPersistenceId="apps.kuaicaiwu.pages.finance-management.payables.list-v8"
                 summary={payableTableSummary}
-                request={async (params, sort, _filter, searchFormValues) => {
+                request={async (params, sort, _filter, searchFormValues, meta) => {
                     const { current, pageSize } = params;
                     const listParams = resolvePayableListParams(searchFormValues, sort, urlAgingFilters);
                     lastListParamsRef.current = listParams;
@@ -1397,7 +1385,10 @@ const PayableList: React.FC = () => {
 
                     try {
                         const res = await payableService.listPayables(apiParams);
-                        void refreshPayableFilterAmountTotals(listParams, res.total ?? 0);
+                        // 预取下一页与首屏同筛选条件，合计不变：只在真正展示时刷新，避免重复请求
+                        if (meta?.purpose !== 'prefetch') {
+                            void refreshPayableFilterAmountTotals(listParams);
+                        }
                         return {
                             data: res.items || [],
                             total: res.total || 0,
@@ -1599,11 +1590,14 @@ const PayableList: React.FC = () => {
                         let items: Payable[] =
                             type === 'currentPage' && pageData?.length
                                 ? pageData
-                                : await fetchAllListItems((p) =>
-                                      payableService.listPayables({
-                                          ...p,
-                                          ...lastListParamsRef.current,
-                                      }),
+                                : await fetchAllListItems(
+                                      (p) =>
+                                          payableService.listPayables({
+                                              ...p,
+                                              ...lastListParamsRef.current,
+                                          }),
+                                      // 列表接口单页上限 200：按上限分批拉取，仍导出筛选结果全集
+                                      { pageSize: PAYABLE_LIST_MAX_LIMIT },
                                   );
                         if (type === 'selected' && keys?.length) {
                             items = items.filter((d: Payable) => d.id != null && keys.includes(d.id));

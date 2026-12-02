@@ -87,6 +87,7 @@ import PrivateVaultUnlockModal from './PrivateVaultUnlockModal';
 import PrivateVaultSettingsModal from './PrivateVaultSettingsModal';
 import { getAntdModal } from '../../../../utils/antdAppApis';
 import { formatDateTimeBySiteSetting } from '../../../../utils/format';
+import { SecureImage } from '../../../../components/secure-image';
 
 /**
  * 判断是否为图片类型（用于图标视图缩略图与预览）
@@ -212,28 +213,34 @@ function isValidUserFolderName(name: string): boolean {
 }
 
 /**
- * 缩略图渲染组件 - 抽离到外部避免 Parent Re-render 时物理销毁重建组件（解决闪烁根本原因）
+ * 缩略图：图片走 SecureImage（antd Image 预览）；非图片显示类型图标
  */
 const FileThumbnail = React.memo(({ file, size }: { file: File; size: number }) => {
-  const [error, setError] = useState(false);
-  const isImage = isImageFile(file);
-  const hasThumb = isImage && file.preview_url && !error;
-
-  if (hasThumb) {
+  if (isImageFile(file)) {
     return (
-      <img
-        src={file.preview_url}
-        alt={file.original_name}
-        loading="lazy"
+      <div
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
         style={{
           width: size,
           height: size,
-          objectFit: 'cover',
-          borderRadius: '4px',
-          backgroundColor: '#f5f5f5',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
         }}
-        onError={() => setError(true)}
-      />
+      >
+        <SecureImage
+          fileUuid={file.uuid}
+          alt={file.original_name}
+          width={size}
+          height={size}
+          thumbSize={size}
+          lazyLoad
+          preview
+          fillParent
+          style={{ borderRadius: 4, backgroundColor: '#f5f5f5' }}
+        />
+      </div>
     );
   }
   return getFileIcon(file.file_type, size * 0.75);
@@ -1231,7 +1238,7 @@ const FileListPage: React.FC = () => {
   ];
 
   /**
-   * 渲染文件列表（图标视图）：图片格式显示缩略图，单击即可预览
+   * 渲染文件列表（图标视图）：图片缩略图点击 antd 预览；单击卡片其余区域为选中
    */
   const renderIconsView = () => {
     const imageThumbSize = 64;
@@ -1423,6 +1430,16 @@ const FileListPage: React.FC = () => {
             onChange: setTreeSearchValue,
             allowClear: true,
           },
+          actions: [
+            <Button
+              key="new-folder"
+              block
+              icon={<PlusOutlined />}
+              onClick={() => setCreateFolderVisible(true)}
+            >
+              {t('pages.system.files.newFolderButton')}
+            </Button>,
+          ],
           tree: {
             treeData: filteredTreeData.length > 0 || !treeSearchValue.trim() ? filteredTreeData : treeData,
             selectedKeys: selectedTreeKeys,
@@ -1501,6 +1518,10 @@ const FileListPage: React.FC = () => {
                     onClick={() => setViewType('details')}
                   />
                 </Tooltip>
+                <div style={{ width: 1, height: 16, backgroundColor: token.colorSplit }} />
+                <Dropdown menu={{ items: fileSettingsMenuItems }} trigger={['click']}>
+                  <Button icon={<SettingOutlined />}>{t('pages.system.files.storageSettingsButton')}</Button>
+                </Dropdown>
               </Space>
             ),
           },
@@ -1534,12 +1555,6 @@ const FileListPage: React.FC = () => {
                   {t('pages.system.files.uploadButton')}
                 </Button>
                 <Button
-                  icon={<PlusOutlined />}
-                  onClick={() => setCreateFolderVisible(true)}
-                >
-                  {t('pages.system.files.newFolderButton')}
-                </Button>
-                <Button
                   danger
                   disabled={selectedRowKeys.length === 0}
                   icon={<DeleteOutlined />}
@@ -1547,9 +1562,6 @@ const FileListPage: React.FC = () => {
                 >
                   {t('common.delete')}
                 </Button>
-                <Dropdown menu={{ items: fileSettingsMenuItems }} trigger={['click']}>
-                  <Button icon={<SettingOutlined />}>{t('pages.system.files.storageSettingsButton')}</Button>
-                </Dropdown>
                 <div style={{ width: 1, height: 16, backgroundColor: token.colorSplit, margin: '0 8px' }} />
                 <Space>
                   <span style={{ color: token.colorTextSecondary, fontSize: 12 }}>{t('pages.system.files.fileTypeLabel')}</span>

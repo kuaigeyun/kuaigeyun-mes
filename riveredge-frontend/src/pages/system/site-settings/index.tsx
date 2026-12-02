@@ -38,7 +38,12 @@ import {
   FileUploadResponse,
   type File as CoreFile,
 } from '../../../services/file';
+import { parseLottieJsonFile } from '../../../utils/loginDecorationLottie';
 import { toRelativeIfLocalhost } from '../../../utils/avatar';
+import {
+  getPlatformSettingsPublic,
+  type PlatformSettings as PublicPlatformSettings,
+} from '../../../services/publicPlatformSettings';
 import { 
   getDataDictionaryByCode, 
   getDictionaryItemList, 
@@ -58,16 +63,28 @@ import {
 import { formatDateTimeBySiteSetting } from '../../../utils/format';
 import { TenantInitDataPanel } from '../config-center/TenantInitDataPanel';
 import {
+  SITE_SETTINGS_SYSTEM_LAYOUT_PILOT,
+  SITE_SETTINGS_SYSTEM_SECTION_IDS,
+} from './siteSettingsSystemLayoutPilot';
+import { SiteSettingsSystemPilotLayout } from './SiteSettingsSystemPilotLayout';
+import { SiteSettingsSystemSection } from './SiteSettingsSystemSection';
+import {
   LoginLeftColumnPreview,
   LoginPageEditorSplitPanel,
   LoginLocaleSettingsFields,
   LoginLogoSettingsBlock,
   LoginDomainSettingsBlock,
-  LoginDecorationSettingsBlock,
+  LoginDecorationKindSettingsBlock,
+  LoginBackgroundLinesSettingsBlock,
   LoginBackgroundSettingsBlock,
   LoginFeatureSwitchesBlock,
 } from '../../../components/login-page-editor';
-import { isLoginVisualLayerEnabled, validateLoginVisualLayers } from '../../../utils/loginVisualLayers';
+import {
+  isLoginVisualLayerEnabled,
+  readLoginVisualLayerFlags,
+  resolveLoginDecorationMode,
+  validateLoginVisualLayers,
+} from '../../../utils/loginVisualLayers';
 import { resolveLoginQuickProviders } from '../../../constants/loginQuickProviders';
 
 /**
@@ -112,8 +129,11 @@ function getInitialValuesFromConfigStore(
     login_content: configs.login_content ?? '',
     login_content_en: configs.login_content_en ?? '',
     login_decoration_image: configs.login_decoration_image ?? '',
+    login_decoration_lottie_json: configs.login_decoration_lottie_json ?? '',
     login_background_image: configs.login_background_image ?? '',
     login_decoration_enabled: configs.login_decoration_enabled !== false,
+    login_decoration_lottie_enabled: configs.login_decoration_lottie_enabled !== false,
+    login_background_lines_enabled: configs.login_background_lines_enabled !== false,
     login_background_enabled: configs.login_background_enabled !== false,
     icp_license: configs.icp_license ?? '',
     icp_license_en: configs.icp_license_en ?? '',
@@ -186,8 +206,11 @@ const SITE_SETTINGS_LOGIN_PAGE_TAB_FIELDS = [
   'login_content',
   'login_content_en',
   'login_decoration_image',
+  'login_decoration_lottie_json',
   'login_background_image',
   'login_decoration_enabled',
+  'login_decoration_lottie_enabled',
+  'login_background_lines_enabled',
   'login_background_enabled',
   'icp_license',
   'icp_license_en',
@@ -247,7 +270,14 @@ const SiteSettingsPage: React.FC = () => {
   const [loginLogoFileList, setLoginLogoFileList] = useState<UploadFile[]>([]);
   const [loginLogoUrl, setLoginLogoUrl] = useState<string | undefined>(undefined);
   const [useCustomLoginLogo, setUseCustomLoginLogo] = useState(false);
+  const [publicPlatformSnapshot, setPublicPlatformSnapshot] = useState<PublicPlatformSettings | null>(
+    null,
+  );
+  const [platformLogoPreviewUrl, setPlatformLogoPreviewUrl] = useState<string | undefined>(
+    undefined,
+  );
   const [decorationFileList, setDecorationFileList] = useState<UploadFile[]>([]);
+  const [decorationLottieFileList, setDecorationLottieFileList] = useState<UploadFile[]>([]);
   const [decorationImageUrl, setDecorationImageUrl] = useState<string | undefined>(undefined);
   const [backgroundFileList, setBackgroundFileList] = useState<UploadFile[]>([]);
   const [backgroundImageUrl, setBackgroundImageUrl] = useState<string | undefined>(undefined);
@@ -290,13 +320,17 @@ const SiteSettingsPage: React.FC = () => {
   const themeColorPrimaryValue = Form.useWatch('theme_config.colorPrimary', form);
   const loginLogoValue = Form.useWatch('login_logo', form);
   const loginDecorationValue = Form.useWatch('login_decoration_image', form);
+  const loginDecorationLottieValue = Form.useWatch('login_decoration_lottie_json', form);
   const loginBackgroundValue = Form.useWatch('login_background_image', form);
   const loginDecorationEnabledValue = Form.useWatch('login_decoration_enabled', form);
+  const loginDecorationLottieEnabledValue = Form.useWatch('login_decoration_lottie_enabled', form);
+  const loginBackgroundLinesEnabledValue = Form.useWatch('login_background_lines_enabled', form);
   const loginBackgroundEnabledValue = Form.useWatch('login_background_enabled', form);
   const hasSiteLogoConfigured = Boolean(String(siteLogoValue ?? '').trim());
   const hasSiteLogoDarkConfigured = Boolean(String(siteLogoDarkValue ?? '').trim());
   const siteLogoPreviewMissing = hasSiteLogoConfigured && !logoUrl;
   const siteLogoDarkPreviewMissing = hasSiteLogoDarkConfigured && !darkLogoUrl;
+  const siteNameValue = Form.useWatch('site_name', form);
   const platformNameValue = Form.useWatch('platform_name', form);
   const platformNameEnValue = Form.useWatch('platform_name_en', form);
   const loginTitleValue = Form.useWatch('login_title', form);
@@ -392,6 +426,21 @@ const SiteSettingsPage: React.FC = () => {
       status: 'done',
       url: logoValue.trim(),
     }]);
+  };
+
+  const syncDecorationLottieFileList = (raw: string | undefined) => {
+    const value = (raw || '').trim();
+    if (!value) {
+      setDecorationLottieFileList([]);
+      return;
+    }
+    setDecorationLottieFileList([
+      {
+        uid: value,
+        name: value.length <= 40 ? value : 'login-decoration.lottie.json',
+        status: 'done',
+      },
+    ]);
   };
 
   const loadDecorationPreview = async (imageValue: string | undefined) => {
@@ -514,6 +563,66 @@ const SiteSettingsPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    void getPlatformSettingsPublic().then((data) => {
+      if (!cancelled) {
+        setPublicPlatformSnapshot(data);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const raw = publicPlatformSnapshot?.platform_logo?.trim();
+    if (!raw) {
+      setPlatformLogoPreviewUrl(undefined);
+      return;
+    }
+    if (!isUUID(raw)) {
+      setPlatformLogoPreviewUrl(toRelativeIfLocalhost(raw));
+      return;
+    }
+    let cancelled = false;
+    void getSiteLogoPreview(raw, { brandingCategory: 'platform-logo' }).then((previewInfo) => {
+      if (cancelled) return;
+      if (previewInfo?.preview_url) {
+        setPlatformLogoPreviewUrl(toRelativeIfLocalhost(previewInfo.preview_url));
+      } else {
+        setPlatformLogoPreviewUrl(undefined);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [publicPlatformSnapshot?.platform_logo]);
+
+  useEffect(() => {
+    const value = String(siteLogoValue || '').trim();
+    if (!value) {
+      setLogoUrl(undefined);
+      setLogoFileList([]);
+      return;
+    }
+    if (!isUUID(value)) {
+      const normalized = toRelativeIfLocalhost(value);
+      setLogoUrl(normalized);
+      setLogoFileList([
+        {
+          uid: value,
+          name: t('pages.system.siteSettings.siteLogo'),
+          status: 'done',
+          url: normalized,
+        },
+      ]);
+      return;
+    }
+    if (value.length !== 36) return;
+    void loadLogoPreview(value);
+  }, [siteLogoValue]);
+
+  useEffect(() => {
     const value = String(loginLogoValue || '').trim();
     if (!value) {
       setLoginLogoUrl(undefined);
@@ -580,6 +689,93 @@ const SiteSettingsPage: React.FC = () => {
   }, [loginBackgroundValue]);
 
   const decorationLayerEnabled = isLoginVisualLayerEnabled(loginDecorationEnabledValue);
+  const decorationLottieLayerEnabled = isLoginVisualLayerEnabled(loginDecorationLottieEnabledValue);
+  const loginDecorationPreviewMode = resolveLoginDecorationMode({
+    decorationEnabled: decorationLayerEnabled,
+    lottieEnabled: decorationLottieLayerEnabled,
+  });
+  const loginLeftDecorationPreviewUrl = useMemo(() => {
+    if (loginDecorationPreviewMode !== 'image') return undefined;
+    if (decorationImageUrl) return decorationImageUrl;
+    const fromFile = decorationFileList[0]?.url;
+    if (typeof fromFile === 'string' && fromFile.trim()) return fromFile;
+    const raw = String(loginDecorationValue || '').trim();
+    if (raw && !isUUID(raw)) return toRelativeIfLocalhost(raw);
+    return undefined;
+  }, [
+    loginDecorationPreviewMode,
+    decorationImageUrl,
+    decorationFileList,
+    loginDecorationValue,
+  ]);
+  const loginLeftDecorationLottieJson = useMemo(() => {
+    if (loginDecorationPreviewMode !== 'lottie') return undefined;
+    const raw = String(loginDecorationLottieValue || '').trim();
+    return raw || undefined;
+  }, [loginDecorationPreviewMode, loginDecorationLottieValue]);
+
+  const loginLeftPreviewPlatformName = useMemo(() => {
+    if (loginPreviewLocale === 'en-US') {
+      const localized = String(platformNameEnValue || '').trim();
+      if (localized) return localized;
+      const platformEn = String(publicPlatformSnapshot?.platform_name_en || '').trim();
+      if (platformEn) return platformEn;
+      return String(
+        publicPlatformSnapshot?.platform_name || platformNameValue || siteNameValue || '',
+      ).trim();
+    }
+    const localized = String(platformNameValue || '').trim();
+    if (localized) return localized;
+    const site = String(siteNameValue || '').trim();
+    if (site) return site;
+    return String(publicPlatformSnapshot?.platform_name || '').trim();
+  }, [
+    loginPreviewLocale,
+    platformNameEnValue,
+    platformNameValue,
+    siteNameValue,
+    publicPlatformSnapshot,
+  ]);
+
+  const loginLeftPreviewLogoUrl = useMemo(() => {
+    const resolveLogoPreviewUrl = (
+      resolvedUrl: string | undefined,
+      fileList: UploadFile[],
+      rawField: string | undefined,
+    ) => {
+      if (resolvedUrl) return resolvedUrl;
+      const fromFile = fileList[0]?.url;
+      if (typeof fromFile === 'string' && fromFile.trim()) return fromFile;
+      const raw = String(rawField || '').trim();
+      if (raw && !isUUID(raw)) return toRelativeIfLocalhost(raw);
+      return undefined;
+    };
+    if (useCustomLoginLogo) {
+      return resolveLogoPreviewUrl(
+        loginLogoUrl,
+        loginLogoFileList,
+        typeof loginLogoValue === 'string' ? loginLogoValue : undefined,
+      );
+    }
+    return (
+      resolveLogoPreviewUrl(
+        logoUrl,
+        logoFileList,
+        typeof siteLogoValue === 'string' ? siteLogoValue : undefined,
+      ) ?? platformLogoPreviewUrl
+    );
+  }, [
+    useCustomLoginLogo,
+    loginLogoUrl,
+    loginLogoFileList,
+    loginLogoValue,
+    logoUrl,
+    logoFileList,
+    siteLogoValue,
+    platformLogoPreviewUrl,
+  ]);
+
+  const backgroundLinesLayerEnabled = isLoginVisualLayerEnabled(loginBackgroundLinesEnabledValue);
   const backgroundLayerEnabled = isLoginVisualLayerEnabled(loginBackgroundEnabledValue);
 
   const warnLoginVisualLayerAtLeastOne = () => {
@@ -820,8 +1016,11 @@ const SiteSettingsPage: React.FC = () => {
         login_content: setting.settings?.login_content || '',
         login_content_en: setting.settings?.login_content_en || '',
         login_decoration_image: setting.settings?.login_decoration_image || '',
+        login_decoration_lottie_json: setting.settings?.login_decoration_lottie_json || '',
         login_background_image: setting.settings?.login_background_image || '',
         login_decoration_enabled: setting.settings?.login_decoration_enabled !== false,
+        login_decoration_lottie_enabled: setting.settings?.login_decoration_lottie_enabled !== false,
+        login_background_lines_enabled: setting.settings?.login_background_lines_enabled !== false,
         login_background_enabled: setting.settings?.login_background_enabled !== false,
         icp_license: setting.settings?.icp_license || '',
         icp_license_en: setting.settings?.icp_license_en || '',
@@ -891,6 +1090,7 @@ const SiteSettingsPage: React.FC = () => {
       await loadDarkLogoPreview(setting.settings?.site_logo_dark || '');
       await loadLoginLogoPreview(setting.settings?.login_logo || '');
       await loadDecorationPreview(setting.settings?.login_decoration_image || '');
+      syncDecorationLottieFileList(setting.settings?.login_decoration_lottie_json || '');
       await loadBackgroundPreview(setting.settings?.login_background_image || '');
     } catch (error: any) {
       messageApi.error(error?.message || t('pages.system.siteSettings.loadFailed'));
@@ -1173,6 +1373,43 @@ const SiteSettingsPage: React.FC = () => {
     setDecorationFileList([]);
   };
 
+  const handleDecorationLottieUpload: UploadProps['beforeUpload'] = async (file) => {
+    const isJson =
+      file.type === 'application/json' || String(file.name || '').toLowerCase().endsWith('.json');
+    if (!isJson) {
+      messageApi.error(t('pages.system.siteSettings.loginDecorationLottieInvalidFile'));
+      return Upload.LIST_IGNORE;
+    }
+    try {
+      await parseLottieJsonFile(file as File);
+    } catch {
+      messageApi.error(t('pages.system.siteSettings.loginDecorationLottieInvalidFile'));
+      return Upload.LIST_IGNORE;
+    }
+    try {
+      const response = await uploadFile(file as File, {
+        category: 'site-logo',
+        description: t('pages.system.siteSettings.loginDecorationLottie'),
+      });
+      if (!response.uuid) {
+        messageApi.error(t('pages.system.siteSettings.uploadFailed'));
+        return Upload.LIST_IGNORE;
+      }
+      form.setFieldsValue({ login_decoration_lottie_json: response.uuid });
+      syncDecorationLottieFileList(response.uuid);
+      messageApi.success(t('pages.system.siteSettings.loginDecorationLottieUploadSuccess'));
+      return Upload.LIST_IGNORE;
+    } catch (error: any) {
+      messageApi.error(error?.message || t('pages.system.siteSettings.loginDecorationLottieUploadFailed'));
+      return Upload.LIST_IGNORE;
+    }
+  };
+
+  const handleClearDecorationLottie = () => {
+    form.setFieldsValue({ login_decoration_lottie_json: '' });
+    setDecorationLottieFileList([]);
+  };
+
   const handleBackgroundUpload: UploadProps['beforeUpload'] = async (file) => {
     try {
       if (!file.type.startsWith('image/')) {
@@ -1242,8 +1479,7 @@ const SiteSettingsPage: React.FC = () => {
         const values = await form.validateFields([...SITE_SETTINGS_LOGIN_PAGE_TAB_FIELDS]);
         try {
           validateLoginVisualLayers(
-            isLoginVisualLayerEnabled(values.login_decoration_enabled),
-            isLoginVisualLayerEnabled(values.login_background_enabled),
+            readLoginVisualLayerFlags((name) => values[name as keyof typeof values]),
           );
         } catch {
           messageApi.error(t('pages.system.siteSettings.loginVisualLayerAtLeastOne'));
@@ -1259,8 +1495,11 @@ const SiteSettingsPage: React.FC = () => {
           login_content: values.login_content,
           login_content_en: values.login_content_en,
           login_decoration_image: values.login_decoration_image,
+          login_decoration_lottie_json: values.login_decoration_lottie_json,
           login_background_image: values.login_background_image,
           login_decoration_enabled: values.login_decoration_enabled,
+          login_decoration_lottie_enabled: values.login_decoration_lottie_enabled,
+          login_background_lines_enabled: values.login_background_lines_enabled,
           login_background_enabled: values.login_background_enabled,
           icp_license: values.icp_license,
           icp_license_en: values.icp_license_en,
@@ -1377,8 +1616,11 @@ const SiteSettingsPage: React.FC = () => {
           login_content: '',
           login_content_en: '',
           login_decoration_image: '',
+          login_decoration_lottie_json: '',
           login_background_image: '',
           login_decoration_enabled: null,
+          login_decoration_lottie_enabled: null,
+          login_background_lines_enabled: null,
           login_background_enabled: null,
           icp_license: '',
           icp_license_en: '',
@@ -1488,7 +1730,10 @@ const SiteSettingsPage: React.FC = () => {
   };
 
   const actionButtons = (
-    <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-start' }}>
+    <div
+      className="site-settings-tab-actions"
+      style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-start' }}
+    >
       <Space>
         <Button
           icon={<ReloadOutlined />}
@@ -1510,6 +1755,7 @@ const SiteSettingsPage: React.FC = () => {
   );
 
   const basicInfoContent = (
+    <div className="site-settings-basic-info-fields">
     <Row gutter={[24, 16]}>
       <Col xs={24} sm={24} md={24} lg={24}>
         <Form.Item
@@ -1527,9 +1773,7 @@ const SiteSettingsPage: React.FC = () => {
                     maxWidth: '200px',
                     maxHeight: '100px',
                     objectFit: 'contain',
-                    border: '1px solid var(--river-border-color)',
-                    borderRadius: '4px',
-                    padding: '8px',
+                    display: 'block',
                   }}
                 />
               </div>
@@ -1629,7 +1873,7 @@ const SiteSettingsPage: React.FC = () => {
           </Space>
         </Form.Item>
       </Col>
-      <Col xs={24} sm={24} md={12} lg={12}>
+      <Col xs={24} sm={12} md={6} lg={6}>
         <Form.Item
           name="site_name"
           className="site-settings-site-name-item"
@@ -1669,22 +1913,22 @@ const SiteSettingsPage: React.FC = () => {
           <Input placeholder={t('pages.system.siteSettings.siteNamePlaceholder')} />
         </Form.Item>
       </Col>
-      <Col xs={24} sm={24} md={12} lg={12}>
+      <Col xs={24} sm={12} md={6} lg={6}>
         <Form.Item name="organization_name" label={t('pages.system.siteSettings.organizationName')}>
           <Input placeholder={t('pages.system.siteSettings.organizationNamePlaceholder')} />
         </Form.Item>
       </Col>
-      <Col xs={24} sm={24} md={12} lg={12}>
+      <Col xs={24} sm={12} md={6} lg={6}>
         <Form.Item name="organization_address" label={t('pages.system.siteSettings.organizationAddress')}>
           <Input placeholder={t('pages.system.siteSettings.organizationAddressPlaceholder')} />
         </Form.Item>
       </Col>
-      <Col xs={24} sm={24} md={12} lg={12}>
+      <Col xs={24} sm={12} md={6} lg={6}>
         <Form.Item name="contact_info" label={t('pages.system.siteSettings.contactInfo')}>
           <Input placeholder={t('pages.system.siteSettings.contactInfoPlaceholder')} />
         </Form.Item>
       </Col>
-      <Col xs={24} sm={24} md={12} lg={12}>
+      <Col xs={24} sm={12} md={6} lg={6}>
         <Form.Item name="default_currency" label={t('pages.system.siteSettings.defaultCurrency')}>
           <Select placeholder={t('pages.system.siteSettings.defaultCurrencyPlaceholder')} loading={loading} allowClear>
             {localizedCurrencyOptions.map((item) => (
@@ -1695,7 +1939,7 @@ const SiteSettingsPage: React.FC = () => {
           </Select>
         </Form.Item>
       </Col>
-      <Col xs={24} sm={24} md={12} lg={12}>
+      <Col xs={24} sm={12} md={6} lg={6}>
         <Form.Item name="date_format" label={t('pages.system.siteSettings.dateFormat')}>
           <Select placeholder={t('pages.system.siteSettings.dateFormatPlaceholder')}>
             <Select.Option value="YYYY-MM-DD">{t('pages.system.siteSettings.dateFormatYMD')}</Select.Option>
@@ -1705,7 +1949,7 @@ const SiteSettingsPage: React.FC = () => {
           </Select>
         </Form.Item>
       </Col>
-      <Col xs={24} sm={24} md={12} lg={12}>
+      <Col xs={24} sm={12} md={6} lg={6}>
         <Form.Item name="default_language" label={t('pages.system.siteSettings.defaultLanguage')}>
           <Select placeholder={t('pages.system.siteSettings.defaultLanguagePlaceholder')} loading={loading} allowClear>
             {languageOptions.map((item) => (
@@ -1716,7 +1960,7 @@ const SiteSettingsPage: React.FC = () => {
           </Select>
         </Form.Item>
       </Col>
-      <Col xs={24} sm={24} md={12} lg={12}>
+      <Col xs={24} sm={12} md={6} lg={6}>
         <Form.Item
           name="timezone"
           label={t('pages.system.siteSettings.timezone')}
@@ -1737,6 +1981,7 @@ const SiteSettingsPage: React.FC = () => {
         </Form.Item>
       </Col>
     </Row>
+    </div>
   );
 
   const basicInfoWithActions = (
@@ -1746,16 +1991,35 @@ const SiteSettingsPage: React.FC = () => {
     </>
   );
 
+  const systemSettingsSectionCol = (sectionId: string) =>
+    SITE_SETTINGS_SYSTEM_LAYOUT_PILOT
+      ? {
+          id: sectionId,
+          className: 'site-settings-system-pilot__section',
+        }
+      : {};
+
+  const systemSettingsAnchorKeys = [
+    { id: SITE_SETTINGS_SYSTEM_SECTION_IDS.function, titleKey: 'pages.system.siteSettings.tabFunction' },
+    { id: SITE_SETTINGS_SYSTEM_SECTION_IDS.security, titleKey: 'pages.system.siteSettings.groupSecurity' },
+    { id: SITE_SETTINGS_SYSTEM_SECTION_IDS.ui, titleKey: 'pages.system.siteSettings.groupUi' },
+    {
+      id: SITE_SETTINGS_SYSTEM_SECTION_IDS.appearance,
+      titleKey: 'pages.system.siteSettings.groupAppearance',
+    },
+    {
+      id: SITE_SETTINGS_SYSTEM_SECTION_IDS.network,
+      titleKey: 'pages.system.siteSettings.groupNetwork',
+    },
+    { id: SITE_SETTINGS_SYSTEM_SECTION_IDS.password, titleKey: 'pages.system.siteSettings.groupPasswordPolicy' },
+  ] as const;
+
   const systemSettingsContent = (
     <Row gutter={[0, 16]}>
-      <Col span={24}>
-        <Card
-          title={t('pages.system.siteSettings.tabFunction')}
-          size="small"
-          className="detail-drawer-section-title-accent"
-        >
+      <Col span={24} {...systemSettingsSectionCol(SITE_SETTINGS_SYSTEM_SECTION_IDS.function)}>
+        <SiteSettingsSystemSection title={t('pages.system.siteSettings.tabFunction')}>
           <Row gutter={[16, 0]}>
-            <Col xs={24} sm={12} md={12} lg={12} xl={12}>
+            <Col xs={24} sm={8} md={8} lg={8} xl={8}>
               <Form.Item
                 name="enable_launch_wizard"
                 label={t('pages.system.siteSettings.enableLaunchWizard')}
@@ -1765,7 +2029,7 @@ const SiteSettingsPage: React.FC = () => {
                 <Switch />
               </Form.Item>
             </Col>
-            <Col xs={24} sm={12} md={12} lg={12} xl={12}>
+            <Col xs={24} sm={8} md={8} lg={8} xl={8}>
               <Form.Item
                 name="enable_system_dashboard"
                 label={t('pages.system.siteSettings.enableSystemDashboard')}
@@ -1776,16 +2040,12 @@ const SiteSettingsPage: React.FC = () => {
               </Form.Item>
             </Col>
           </Row>
-        </Card>
+        </SiteSettingsSystemSection>
       </Col>
-      <Col span={24}>
-        <Card
-          title={t('pages.system.siteSettings.groupSecurity')}
-          size="small"
-          className="detail-drawer-section-title-accent"
-        >
+      <Col span={24} {...systemSettingsSectionCol(SITE_SETTINGS_SYSTEM_SECTION_IDS.security)}>
+        <SiteSettingsSystemSection title={t('pages.system.siteSettings.groupSecurity')}>
           <Row gutter={[16, 0]}>
-            <Col xs={24} sm={12} md={8}>
+            <Col xs={24} sm={8} md={8} lg={8} xl={8}>
               <Form.Item
                 name="security.token_check_interval"
                 label={t('pages.system.configCenter.param.security_token_check_interval')}
@@ -1794,7 +2054,7 @@ const SiteSettingsPage: React.FC = () => {
                 <InputNumber min={10} max={300} style={{ width: '100%' }} />
               </Form.Item>
             </Col>
-            <Col xs={24} sm={12} md={8}>
+            <Col xs={24} sm={8} md={8} lg={8} xl={8}>
               <Form.Item
                 name="security.inactivity_timeout"
                 label={t('pages.system.configCenter.param.security_inactivity_timeout')}
@@ -1803,7 +2063,7 @@ const SiteSettingsPage: React.FC = () => {
                 <InputNumber min={0} style={{ width: '100%' }} />
               </Form.Item>
             </Col>
-            <Col xs={24} sm={12} md={8}>
+            <Col xs={24} sm={8} md={8} lg={8} xl={8}>
               <Form.Item
                 name="security.user_cache_time"
                 label={t('pages.system.configCenter.param.security_user_cache_time')}
@@ -1813,16 +2073,135 @@ const SiteSettingsPage: React.FC = () => {
               </Form.Item>
             </Col>
           </Row>
-        </Card>
+        </SiteSettingsSystemSection>
       </Col>
-      <Col span={24}>
-        <Card
-          title={t('pages.system.siteSettings.groupPasswordPolicy')}
-          size="small"
-          className="detail-drawer-section-title-accent"
-        >
+      <Col span={24} {...systemSettingsSectionCol(SITE_SETTINGS_SYSTEM_SECTION_IDS.ui)}>
+        <SiteSettingsSystemSection title={t('pages.system.siteSettings.groupUi')}>
           <Row gutter={[16, 0]}>
-            <Col span={24}>
+            <Col xs={24} sm={8} md={8} lg={8} xl={8}>
+              <Form.Item
+                name="ui.max_tabs"
+                label={t('pages.system.configCenter.param.ui_max_tabs')}
+                tooltip={t('pages.system.configCenter.param.ui_max_tabs_desc')}
+              >
+                <InputNumber min={5} max={50} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8} md={8} lg={8} xl={8}>
+              <Form.Item
+                name="ui.default_page_size"
+                label={t('pages.system.configCenter.param.ui_default_page_size')}
+                tooltip={t('pages.system.configCenter.param.ui_default_page_size_desc')}
+              >
+                <InputNumber min={5} max={100} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8} md={8} lg={8} xl={8}>
+              <Form.Item
+                name="ui.table_loading_delay"
+                label={t('pages.system.configCenter.param.ui_table_loading_delay')}
+                tooltip={t('pages.system.configCenter.param.ui_table_loading_delay_desc')}
+              >
+                <InputNumber min={0} max={1000} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+          </Row>
+        </SiteSettingsSystemSection>
+      </Col>
+      <Col span={24} {...systemSettingsSectionCol(SITE_SETTINGS_SYSTEM_SECTION_IDS.appearance)}>
+        <SiteSettingsSystemSection title={t('pages.system.siteSettings.groupAppearance')}>
+          <Row gutter={[16, 0]}>
+            <Col xs={24} sm={8} md={8} lg={8} xl={8}>
+              <Form.Item
+                name="theme_config.colorPrimary"
+                label={t('pages.system.configCenter.param.theme_config_colorPrimary')}
+                tooltip={t('pages.system.configCenter.param.theme_config_colorPrimary_desc')}
+                getValueFromEvent={(c: any) => (typeof c?.toHexString === 'function' ? c.toHexString() : c)}
+              >
+                <ColorPicker showText />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8} md={8} lg={8} xl={8}>
+              <Form.Item
+                name="user_location.mode"
+                label={t('pages.system.configCenter.param.user_location')}
+                tooltip={t('pages.system.configCenter.param.user_location_desc')}
+                initialValue="ip"
+              >
+                <Radio.Group
+                  options={[
+                    {
+                      label: t('pages.system.configCenter.param.user_location_mode_ip'),
+                      value: 'ip',
+                    },
+                    {
+                      label: t('pages.system.configCenter.param.user_location_mode_manual'),
+                      value: 'manual',
+                    },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+            <Form.Item noStyle shouldUpdate={(prev, cur) => prev['user_location.mode'] !== cur['user_location.mode']}>
+              {() =>
+                form.getFieldValue('user_location.mode') === 'manual' ? (
+                  <Col xs={24} sm={8} md={8} lg={8} xl={8}>
+                    <Form.Item
+                      name="user_location.region_codes"
+                      label={t('pages.system.configCenter.param.user_location_region')}
+                      tooltip={t('pages.system.configCenter.param.user_location_region_desc')}
+                      rules={[
+                        {
+                          required: true,
+                          type: 'array',
+                          min: 1,
+                          message: t('pages.system.configCenter.param.user_location_region_required'),
+                        },
+                      ]}
+                    >
+                      <Cascader
+                        options={CHINA_ADMIN_REGION_OPTIONS}
+                        placeholder={t('pages.system.configCenter.param.user_location_region_placeholder')}
+                        showSearch
+                        changeOnSelect
+                        style={{ width: '100%' }}
+                      />
+                    </Form.Item>
+                  </Col>
+                ) : null
+              }
+            </Form.Item>
+          </Row>
+        </SiteSettingsSystemSection>
+      </Col>
+      <Col span={24} {...systemSettingsSectionCol(SITE_SETTINGS_SYSTEM_SECTION_IDS.network)}>
+        <SiteSettingsSystemSection title={t('pages.system.siteSettings.groupNetwork')}>
+          <Row gutter={[16, 0]}>
+            <Col xs={24} sm={8} md={8} lg={8} xl={8}>
+              <Form.Item
+                name="network.timeout"
+                label={t('pages.system.configCenter.param.network_timeout')}
+                tooltip={t('pages.system.configCenter.param.network_timeout_desc')}
+              >
+                <InputNumber min={1000} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8} md={8} lg={8} xl={8}>
+              <Form.Item
+                name="system.max_retries"
+                label={t('pages.system.configCenter.param.system_max_retries')}
+                tooltip={t('pages.system.configCenter.param.system_max_retries_desc')}
+              >
+                <InputNumber min={0} max={5} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+          </Row>
+        </SiteSettingsSystemSection>
+      </Col>
+      <Col span={24} {...systemSettingsSectionCol(SITE_SETTINGS_SYSTEM_SECTION_IDS.password)}>
+        <SiteSettingsSystemSection title={t('pages.system.siteSettings.groupPasswordPolicy')}>
+          <Row gutter={[16, 0]}>
+            <Col xs={24} sm={8} md={8} lg={8} xl={8}>
               <Form.Item
                 name="security.password_mode"
                 label={t('pages.system.siteSettings.passwordMode')}
@@ -1836,7 +2215,7 @@ const SiteSettingsPage: React.FC = () => {
                 />
               </Form.Item>
             </Col>
-            <Col xs={24} sm={12} md={8}>
+            <Col xs={24} sm={8} md={8} lg={8} xl={8}>
               <Form.Item
                 name="security.password_min_length"
                 label={t('pages.system.siteSettings.passwordMinLength')}
@@ -1849,7 +2228,7 @@ const SiteSettingsPage: React.FC = () => {
               {({ getFieldValue }) =>
                 getFieldValue('security.password_mode') === 'strengthened' ? (
                   <>
-                    <Col xs={24} sm={12} md={8}>
+                    <Col xs={24} sm={8} md={8} lg={8} xl={8}>
                       <Form.Item
                         name="security.password_min_char_classes"
                         label={t('pages.system.siteSettings.passwordMinCharClasses')}
@@ -1858,7 +2237,7 @@ const SiteSettingsPage: React.FC = () => {
                         <InputNumber min={1} max={4} style={{ width: '100%' }} />
                       </Form.Item>
                     </Col>
-                    <Col xs={24} sm={12} md={8}>
+                    <Col xs={24} sm={8} md={8} lg={8} xl={8}>
                       <Form.Item
                         name="security.password_max_age_days"
                         label={t('pages.system.siteSettings.passwordMaxAgeDays')}
@@ -1867,7 +2246,7 @@ const SiteSettingsPage: React.FC = () => {
                         <InputNumber min={0} max={365} style={{ width: '100%' }} />
                       </Form.Item>
                     </Col>
-                    <Col xs={24} sm={12} md={8}>
+                    <Col xs={24} sm={8} md={8} lg={8} xl={8}>
                       <Form.Item
                         name="security.password_check_personal_weak"
                         label={t('pages.system.siteSettings.passwordCheckPersonalWeak')}
@@ -1897,158 +2276,16 @@ const SiteSettingsPage: React.FC = () => {
               }
             </Form.Item>
           </Row>
-        </Card>
-      </Col>
-      <Col span={24}>
-        <Card
-          title={t('pages.system.siteSettings.groupUi')}
-          size="small"
-          className="detail-drawer-section-title-accent"
-        >
-          <Row gutter={[16, 0]}>
-            <Col xs={24} sm={12} md={8}>
-              <Form.Item
-                name="ui.max_tabs"
-                label={t('pages.system.configCenter.param.ui_max_tabs')}
-                tooltip={t('pages.system.configCenter.param.ui_max_tabs_desc')}
-              >
-                <InputNumber min={5} max={50} style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={12} md={8}>
-              <Form.Item
-                name="ui.default_page_size"
-                label={t('pages.system.configCenter.param.ui_default_page_size')}
-                tooltip={t('pages.system.configCenter.param.ui_default_page_size_desc')}
-              >
-                <InputNumber min={5} max={100} style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={12} md={8}>
-              <Form.Item
-                name="ui.table_loading_delay"
-                label={t('pages.system.configCenter.param.ui_table_loading_delay')}
-                tooltip={t('pages.system.configCenter.param.ui_table_loading_delay_desc')}
-              >
-                <InputNumber min={0} max={1000} style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-          </Row>
-        </Card>
-      </Col>
-      <Col span={24}>
-        <Row gutter={[16, 16]} align="stretch">
-          <Col xs={24} lg={12} style={{ display: 'flex' }}>
-            <Card
-              title={t('pages.system.configCenter.param.theme_config_colorPrimary')}
-              size="small"
-              className="detail-drawer-section-title-accent"
-              style={{ width: '100%', height: '100%' }}
-              styles={{ body: { height: '100%' } }}
-            >
-              <Row gutter={[16, 0]}>
-                <Col xs={24} sm={12}>
-                  <Form.Item
-                    name="theme_config.colorPrimary"
-                    label={t('pages.system.configCenter.param.theme_config_colorPrimary')}
-                    tooltip={t('pages.system.configCenter.param.theme_config_colorPrimary_desc')}
-                    getValueFromEvent={(c: any) => (typeof c?.toHexString === 'function' ? c.toHexString() : c)}
-                    style={{ marginBottom: 0 }}
-                  >
-                    <ColorPicker showText />
-                  </Form.Item>
-                </Col>
-                <Col xs={24} sm={12}>
-                  <Form.Item
-                    name="user_location.mode"
-                    label={t('pages.system.configCenter.param.user_location')}
-                    tooltip={t('pages.system.configCenter.param.user_location_desc')}
-                    style={{ marginBottom: 8 }}
-                    initialValue="ip"
-                  >
-                    <Radio.Group
-                      options={[
-                        {
-                          label: t('pages.system.configCenter.param.user_location_mode_ip'),
-                          value: 'ip',
-                        },
-                        {
-                          label: t('pages.system.configCenter.param.user_location_mode_manual'),
-                          value: 'manual',
-                        },
-                      ]}
-                    />
-                  </Form.Item>
-                  <Form.Item noStyle shouldUpdate={(prev, cur) => prev['user_location.mode'] !== cur['user_location.mode']}>
-                    {() =>
-                      form.getFieldValue('user_location.mode') === 'manual' ? (
-                        <Form.Item
-                          name="user_location.region_codes"
-                          label={t('pages.system.configCenter.param.user_location_region')}
-                          tooltip={t('pages.system.configCenter.param.user_location_region_desc')}
-                          rules={[
-                            {
-                              required: true,
-                              type: 'array',
-                              min: 1,
-                              message: t('pages.system.configCenter.param.user_location_region_required'),
-                            },
-                          ]}
-                          style={{ marginBottom: 0 }}
-                        >
-                          <Cascader
-                            options={CHINA_ADMIN_REGION_OPTIONS}
-                            placeholder={t('pages.system.configCenter.param.user_location_region_placeholder')}
-                            showSearch
-                            changeOnSelect
-                            style={{ width: '100%' }}
-                          />
-                        </Form.Item>
-                      ) : null
-                    }
-                  </Form.Item>
-                </Col>
-              </Row>
-            </Card>
-          </Col>
-          <Col xs={24} lg={12} style={{ display: 'flex' }}>
-            <Card
-              title={t('pages.system.siteSettings.groupNetwork')}
-              size="small"
-              className="detail-drawer-section-title-accent"
-              style={{ width: '100%', height: '100%' }}
-              styles={{ body: { height: '100%' } }}
-            >
-              <Row gutter={[16, 0]}>
-                <Col xs={24} sm={12}>
-                  <Form.Item
-                    name="network.timeout"
-                    label={t('pages.system.configCenter.param.network_timeout')}
-                    tooltip={t('pages.system.configCenter.param.network_timeout_desc')}
-                    style={{ marginBottom: 0 }}
-                  >
-                    <InputNumber min={1000} style={{ width: '100%' }} />
-                  </Form.Item>
-                </Col>
-                <Col xs={24} sm={12}>
-                  <Form.Item
-                    name="system.max_retries"
-                    label={t('pages.system.configCenter.param.system_max_retries')}
-                    tooltip={t('pages.system.configCenter.param.system_max_retries_desc')}
-                    style={{ marginBottom: 0 }}
-                  >
-                    <InputNumber min={0} max={5} style={{ width: '100%' }} />
-                  </Form.Item>
-                </Col>
-              </Row>
-            </Card>
-          </Col>
-        </Row>
+        </SiteSettingsSystemSection>
       </Col>
     </Row>
   );
 
-  const systemSettingsWithActions = (
+  const systemSettingsWithActions = SITE_SETTINGS_SYSTEM_LAYOUT_PILOT ? (
+    <SiteSettingsSystemPilotLayout anchors={systemSettingsAnchorKeys} footer={actionButtons}>
+      {systemSettingsContent}
+    </SiteSettingsSystemPilotLayout>
+  ) : (
     <>
       {systemSettingsContent}
       {actionButtons}
@@ -2088,20 +2325,21 @@ const SiteSettingsPage: React.FC = () => {
                         variant="editor-fill"
                         themeColor={loginThemeColorValue || '#1890ff'}
                         locale={loginPreviewLocale}
-                        platformName={
-                          loginPreviewLocale === 'en-US' ? platformNameEnValue : platformNameValue
-                        }
+                        platformName={loginLeftPreviewPlatformName}
                         loginTitle={
                           loginPreviewLocale === 'en-US' ? loginTitleEnValue : loginTitleValue
                         }
                         loginContent={
                           loginPreviewLocale === 'en-US' ? loginContentEnValue : loginContentValue
                         }
-                        logoUrl={useCustomLoginLogo ? loginLogoUrl : logoUrl}
-                        decorationUrl={decorationLayerEnabled ? decorationImageUrl : undefined}
+                        logoUrl={loginLeftPreviewLogoUrl}
+                        decorationUrl={loginLeftDecorationPreviewUrl}
+                        decorationLottieJson={loginLeftDecorationLottieJson}
                         backgroundUrl={backgroundLayerEnabled ? backgroundImageUrl : undefined}
-                        decorationEnabled={decorationLayerEnabled}
+                        decorationEnabled={loginDecorationPreviewMode === 'image'}
+                        decorationLottieEnabled={loginDecorationPreviewMode === 'lottie'}
                         backgroundEnabled={backgroundLayerEnabled}
+                        backgroundLinesEnabled={backgroundLinesLayerEnabled}
                       />
                     </div>
                   </>
@@ -2126,7 +2364,7 @@ const SiteSettingsPage: React.FC = () => {
                       locale={loginPreviewLocale}
                       variant="site"
                     />
-                    <LoginDecorationSettingsBlock
+                    <LoginDecorationKindSettingsBlock
                       variant="site"
                       onAtLeastOneRequired={warnLoginVisualLayerAtLeastOne}
                       decorationUrl={decorationImageUrl}
@@ -2136,6 +2374,17 @@ const SiteSettingsPage: React.FC = () => {
                       hasDecorationValue={
                         Boolean(decorationImageUrl || String(loginDecorationValue || '').trim())
                       }
+                      onLottieUpload={handleDecorationLottieUpload}
+                      onClearLottie={handleClearDecorationLottie}
+                      hasLottieValue={Boolean(
+                        decorationLottieFileList.length > 0 ||
+                          String(loginDecorationLottieValue || '').trim(),
+                      )}
+                      lottieFileList={decorationLottieFileList}
+                    />
+                    <LoginBackgroundLinesSettingsBlock
+                      variant="site"
+                      onAtLeastOneRequired={warnLoginVisualLayerAtLeastOne}
                     />
                     <LoginBackgroundSettingsBlock
                       variant="site"
@@ -2288,19 +2537,29 @@ const SiteSettingsPage: React.FC = () => {
           )}
         </Space>
       </div>
-      <Table<BranchOrganizationItem>
-        rowKey="id"
-        loading={branchOrgLoading}
-        columns={branchOrgColumns}
-        dataSource={branchOrgList}
-        pagination={{
-          current: branchOrgPage,
-          pageSize: branchOrgPageSize,
-          total: branchOrgTotal,
-          showSizeChanger: true,
-          onChange: (page, pageSize) => loadBranchOrganizations(page, pageSize),
+      <div
+        className="site-settings-branch-org-table"
+        style={{
+          border: `1px solid ${token.colorBorderSecondary}`,
+          borderRadius: token.borderRadiusLG,
+          overflow: 'hidden',
         }}
-      />
+      >
+        <Table<BranchOrganizationItem>
+          rowKey="id"
+          size="small"
+          loading={branchOrgLoading}
+          columns={branchOrgColumns}
+          dataSource={branchOrgList}
+          pagination={{
+            current: branchOrgPage,
+            pageSize: branchOrgPageSize,
+            total: branchOrgTotal,
+            showSizeChanger: true,
+            onChange: (page, pageSize) => loadBranchOrganizations(page, pageSize),
+          }}
+        />
+      </div>
     </Space>
   );
 
@@ -2316,6 +2575,9 @@ const SiteSettingsPage: React.FC = () => {
       style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
       <style>{`
+        .site-settings-basic-info-fields .ant-form-item-label > label {
+          font-weight: 600;
+        }
         .site-settings-site-name-item > .ant-form-item-label > label {
           display: inline-flex !important;
           align-items: center !important;

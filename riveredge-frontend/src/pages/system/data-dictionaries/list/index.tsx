@@ -8,7 +8,7 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { rowActionKind, rowActionLabelKeep } from '../../../../components/uni-action';
+import { rowActionKind, rowActionDictionaryItems, rowActionLabelKeep } from '../../../../components/uni-action';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
@@ -381,7 +381,6 @@ const DataDictionaryListPage: React.FC = () => {
       dataIndex: 'description',
       minWidth: 160,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
       ellipsis: true,
       hideInSearch: true,
@@ -402,6 +401,7 @@ const DataDictionaryListPage: React.FC = () => {
       title: t('common.status'),
       dataIndex: 'is_active',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       valueType: 'select',
       valueEnum: {
         true: { text: t('common.enabled'), status: 'Success' },
@@ -437,7 +437,7 @@ const DataDictionaryListPage: React.FC = () => {
               disabled={record.is_system}
             />,
             <Button
-              {...rowActionKind('skip')}
+              {...rowActionDictionaryItems('skip')}
               {...rowActionLabelKeep()}
               key="items"
               type="link"
@@ -517,7 +517,8 @@ const DataDictionaryListPage: React.FC = () => {
       title: t('common.status'),
       dataIndex: 'is_active',
       key: 'is_active',
-      width: 88,
+      ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       render: (isActive: boolean) =>
         renderSystemActiveTag(t, isActive, 'common.enabled', 'common.disabled'),
     },
@@ -568,7 +569,7 @@ const DataDictionaryListPage: React.FC = () => {
         <UniTable<DataDictionary>
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('system.dataDictionaries')}
-        columnPersistenceId="pages.system.data-dictionaries.list-v3"
+        columnPersistenceId="pages.system.data-dictionaries.list-v4"
         actionRef={actionRef}
         searchParamsRef={searchParamsRef}
         columns={columns}

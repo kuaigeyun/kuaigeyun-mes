@@ -5,6 +5,9 @@ import { Receivable, ReceivableCreateData, ReceivableListParams, ReceiptRecordCr
 
 const RECEIVABLE_API = '/apps/kuaizhizao/receivables';
 
+/** 与后端 `GET /receivables` 的 `limit` 上限（`le=200`）一致；全量分页拉取（导出）须以此为页大小 */
+export const RECEIVABLE_LIST_MAX_LIMIT = 200;
+
 export type ReceivablePullPreview = DocumentPushPreview & {
   source_type?: 'sales_order' | 'sales_delivery';
   source_ids?: number[];
@@ -33,6 +36,14 @@ export type ReceivableListItem = Receivable & {
   capabilities?: { push_receipt?: { allowed?: boolean; reason?: string } };
 };
 
+/** 当前筛选条件下的应收金额合计（后端一条聚合 SQL，与列表同筛选口径） */
+export type ReceivableListSummary = {
+  total: number;
+  total_amount: number | string;
+  received_amount: number | string;
+  remaining_amount: number | string;
+};
+
 export const receivableService = {
   createReceivable: (data: ReceivableCreateData) => {
     return apiRequest<Receivable>(RECEIVABLE_API, {
@@ -47,6 +58,12 @@ export const receivableService = {
       params,
     });
   },
+
+  summarizeReceivables: (params: Omit<ReceivableListParams, 'skip' | 'limit' | 'sort_field' | 'sort_order'>) =>
+    apiRequest<ReceivableListSummary>(`${RECEIVABLE_API}/summary`, {
+      method: 'GET',
+      params,
+    }),
 
   listSalesOrderPullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: ReceivablePullCandidate[]; total: number; success: boolean }>(

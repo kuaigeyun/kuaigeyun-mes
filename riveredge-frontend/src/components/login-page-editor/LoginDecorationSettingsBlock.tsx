@@ -3,10 +3,14 @@ import { Button, Form, Input, Space, Switch, Upload } from 'antd';
 import { DeleteOutlined, UploadOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { UploadFile, UploadProps } from 'antd';
-import { isLoginVisualLayerEnabled } from '../../utils/loginVisualLayers';
+import {
+  guardLoginVisualLayerDisable,
+  isLoginVisualLayerEnabled,
+} from '../../utils/loginVisualLayers';
 
 export type LoginDecorationSettingsBlockProps = {
   variant?: 'site' | 'platform';
+  embedded?: boolean;
   onAtLeastOneRequired?: () => void;
   decorationUrl?: string;
   decorationFileList: UploadFile[];
@@ -17,6 +21,7 @@ export type LoginDecorationSettingsBlockProps = {
 
 const LoginDecorationSettingsBlock: React.FC<LoginDecorationSettingsBlockProps> = ({
   variant = 'site',
+  embedded = false,
   onAtLeastOneRequired,
   decorationUrl,
   decorationFileList,
@@ -44,29 +49,8 @@ const LoginDecorationSettingsBlock: React.FC<LoginDecorationSettingsBlockProps> 
     ? t('pages.system.siteSettings.clearDecorationImage')
     : t('pages.infra.platform.clearDecorationImage');
 
-  return (
-    <div className="login-page-editor-settings-block">
-      <div className="login-page-editor-block-header">
-        <span className="login-page-editor-block-header-title">{label}</span>
-        <Form.Item
-          name="login_decoration_enabled"
-          valuePropName="checked"
-          getValueFromEvent={(checked: boolean) => {
-            const peerOn = isLoginVisualLayerEnabled(form.getFieldValue('login_background_enabled'));
-            if (!checked && !peerOn) {
-              onAtLeastOneRequired?.();
-              return form.getFieldValue('login_decoration_enabled') ?? true;
-            }
-            return checked;
-          }}
-          noStyle
-        >
-          <Switch
-            checkedChildren={t('common.enabled')}
-            unCheckedChildren={t('common.disabled')}
-          />
-        </Form.Item>
-      </div>
+  const fields = (
+    <>
       <Form.Item name="login_decoration_image" extra={sizeHint}>
         <Input placeholder={placeholder} maxLength={isSite ? undefined : 500} disabled={!enabled} />
       </Form.Item>
@@ -108,6 +92,42 @@ const LoginDecorationSettingsBlock: React.FC<LoginDecorationSettingsBlockProps> 
           )}
         </Space>
       </Space>
+    </>
+  );
+
+  if (embedded) {
+    return fields;
+  }
+
+  return (
+    <div className="login-page-editor-settings-block">
+      <div className="login-page-editor-block-header">
+        <span className="login-page-editor-block-header-title">{label}</span>
+        <Form.Item
+          name="login_decoration_enabled"
+          valuePropName="checked"
+          getValueFromEvent={(checked: boolean) => {
+            if (
+              !guardLoginVisualLayerDisable({
+                getFieldValue: (name) => form.getFieldValue(name),
+                field: 'login_decoration_enabled',
+                nextEnabled: checked,
+              })
+            ) {
+              onAtLeastOneRequired?.();
+              return isLoginVisualLayerEnabled(form.getFieldValue('login_decoration_enabled'));
+            }
+            return checked;
+          }}
+          noStyle
+        >
+          <Switch
+            checkedChildren={t('common.enabled')}
+            unCheckedChildren={t('common.disabled')}
+          />
+        </Form.Item>
+      </div>
+      {fields}
     </div>
   );
 };

@@ -1763,6 +1763,7 @@ export default {
   'components.uniAction.addFollowUpFromDocument': 'Follow-up',
   'components.uniAction.resetPassword': 'Reset',
   'components.uniAction.balloonAnnotate': 'Annotate',
+  'components.uniAction.design': 'Design',
   'components.uniAction.testConnection': 'Test connection',
   'goLiveAssistant.title': 'Go Live Assistant',
   'goLiveAssistant.jump': 'Go',

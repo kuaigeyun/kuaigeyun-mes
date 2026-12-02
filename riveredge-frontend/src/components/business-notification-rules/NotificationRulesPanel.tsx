@@ -7,8 +7,8 @@ import { ActionConfirmPopconfirm } from '../action-confirm';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Layout, Modal, Descriptions, Spin, Typography, Divider } from 'antd';
-import type { ActionType, ProColumns, ProFormInstance } from '@ant-design/pro-components';
+import { App, Button, Layout, Typography, Divider } from 'antd';
+import type { ActionType, ProColumns, ProDescriptionsItemProps, ProFormInstance } from '@ant-design/pro-components';
 import { ProFormSelect, ProFormDependency, ProFormCheckbox, ProFormSwitch, ProFormDigit } from '@ant-design/pro-components';
 import { UniTable } from '../uni-table';
 import { FormModalTemplate } from '../layout-templates';
@@ -48,7 +48,9 @@ import {
   normalizeNotificationChannelRefs,
 } from './notificationChannelRefs';
 import { stripMiddleDotSeparator } from './stripMiddleDotSeparator';
-import { getAntdModal } from '../../utils/antdAppApis';
+import { buildDetailDrawerEditExtra } from '../../apps/kuaizhizao/pages/equipment-management/shared/equipmentMasterDataDetail';
+import { SystemMasterDetailDrawer } from '../../pages/system/shared/systemMasterDetailDrawer';
+import { renderSystemActiveTag } from '../../pages/system/utils/systemListPresentation';
 import {
   pickListSearchKeyword,
   pickSearchString,
@@ -163,6 +165,8 @@ export const NotificationRulesPanel: React.FC<NotificationRulesPanelProps> = ({ 
   const [notificationModalMode, setNotificationModalMode] = useState<'create' | 'edit'>('create');
   const [editingNotificationRuleId, setEditingNotificationRuleId] = useState<string | null>(null);
   const [notificationModalInitialValues, setNotificationModalInitialValues] = useState<Record<string, unknown>>({});
+  const [detailDrawerOpen, setDetailDrawerOpen] = useState(false);
+  const [detailRule, setDetailRule] = useState<NotificationRuleTableRow | null>(null);
   const [saving, setSaving] = useState(false);
   const [loadingPresets, setLoadingPresets] = useState(false);
   const [notificationModulesReady, setNotificationModulesReady] = useState(false);
@@ -560,41 +564,51 @@ export const NotificationRulesPanel: React.FC<NotificationRulesPanelProps> = ({ 
     setNotificationModalOpen(true);
   };
 
-  const handleViewNotificationRule = (row: {
-    scene: string;
-    enabled: boolean;
-    document: string;
-    action: string;
-    channels: string;
-    recipients: string;
-    template: string;
-  }) => {
-    getAntdModal().info({
-      title: t('pages.system.configCenter.notification.modal.detailTitle'),
-      width: 720,
-      content: (
-        <Descriptions column={2} size="small">
-          <Descriptions.Item label={t('pages.system.configCenter.notification.detail.scene')}>{row.scene}</Descriptions.Item>
-          <Descriptions.Item label={t('common.status')}>
-            {row.enabled
-              ? t('common.enabled')
-              : t('pages.system.configCenter.notification.status.disabled')}
-          </Descriptions.Item>
-          <Descriptions.Item label={t('pages.system.configCenter.notification.detail.document')}>{row.document}</Descriptions.Item>
-          <Descriptions.Item label={t('pages.system.configCenter.notification.detail.action')}>{row.action}</Descriptions.Item>
-          <Descriptions.Item label={t('pages.system.configCenter.notification.detail.channels')} span={2}>
-            {row.channels}
-          </Descriptions.Item>
-          <Descriptions.Item label={t('pages.system.configCenter.notification.detail.recipients')} span={2}>
-            {row.recipients}
-          </Descriptions.Item>
-          <Descriptions.Item label={t('pages.system.configCenter.notification.detail.template')} span={2}>
-            {row.template}
-          </Descriptions.Item>
-        </Descriptions>
-      ),
-    });
+  const handleViewNotificationRule = (row: NotificationRuleTableRow) => {
+    setDetailRule(row);
+    setDetailDrawerOpen(true);
   };
+
+  const notificationDetailColumns = useMemo<ProDescriptionsItemProps<NotificationRuleTableRow>[]>(
+    () => [
+      {
+        title: t('pages.system.configCenter.notification.detail.scene'),
+        dataIndex: 'scene',
+      },
+      {
+        title: t('common.status'),
+        dataIndex: 'enabled',
+        render: (_, record) =>
+          renderSystemActiveTag(
+            t,
+            record.enabled,
+            'common.enabled',
+            'pages.system.configCenter.notification.status.disabled',
+          ),
+      },
+      {
+        title: t('pages.system.configCenter.notification.detail.document'),
+        dataIndex: 'document',
+      },
+      {
+        title: t('pages.system.configCenter.notification.detail.action'),
+        dataIndex: 'action',
+      },
+      {
+        title: t('pages.system.configCenter.notification.detail.channels'),
+        dataIndex: 'channels',
+      },
+      {
+        title: t('pages.system.configCenter.notification.detail.recipients'),
+        dataIndex: 'recipients',
+      },
+      {
+        title: t('pages.system.configCenter.notification.detail.template'),
+        dataIndex: 'template',
+      },
+    ],
+    [t],
+  );
 
   const deleteNotificationRulesByIds = async (ids: string[]) => {
     const idSet = new Set(ids.map(String).filter(Boolean));
@@ -882,98 +896,137 @@ export const NotificationRulesPanel: React.FC<NotificationRulesPanelProps> = ({ 
     }
   }, [notificationModalOpen, channelOptions, defaultChannelValues]);
 
+  const embedInConfigCenter = !showPageHeader;
+
+  const notificationRulesTable = (
+    <>
+      {businessConfigError ? (
+        <Paragraph type="danger" style={{ marginBottom: 12, flexShrink: 0 }}>
+          {(businessConfigErr as Error)?.message ||
+            t('pages.system.configCenter.notification.loadFailed')}
+        </Paragraph>
+      ) : null}
+      <UniTable
+        columnPersistenceId="notification-rules.config-center-r02"
+        permissionResource="system:config-center"
+        actionRef={notificationTableActionRef}
+        tanstackQuery={{ enabled: false }}
+        rowKey="id"
+        fillViewportBody={embedInConfigCenter}
+        loading={loading || isFetching}
+        pagination={{ pageSize: 20 }}
+        showFuzzySearch
+        showAdvancedSearch
+        skipFuzzyPinyinClientFilter
+        fuzzySearchPlaceholder={t('pages.system.configCenter.notification.searchPlaceholder')}
+        options={false}
+        enableRowSelection
+        showCreateButton={hasDocumentOptions}
+        createButtonText={t('pages.system.configCenter.notification.create')}
+        showDeleteButton
+        onDelete={handleBatchDeleteNotificationRules}
+        deleteButtonText={t('common.batchDelete')}
+        deleteConfirmTitle={t('pages.system.configCenter.notification.modal.batchDeleteTitle')}
+        deleteConfirmDescription={(count) =>
+          t('common.confirmBatchDeleteContent', { count })
+        }
+        toolBarActionsAfterCreate={
+          showPresetButton
+            ? [
+                <Button
+                  {...rowActionKind('import')}
+                  key="load-presets"
+                  loading={loadingPresets}
+                  onClick={() => void handleLoadPresets()}
+                >
+                  {t('pages.system.configCenter.notification.preset.button')}
+                </Button>,
+              ]
+            : []
+        }
+        onCreate={() => {
+          notificationFormRef.current?.resetFields?.();
+          setNotificationModalInitialValues({ channels: defaultChannelValues });
+          setNotificationModalMode('create');
+          setEditingNotificationRuleId(null);
+          setNotificationModalOpen(true);
+        }}
+        columns={notificationTableColumns}
+        request={async (_params, _sort, _filter, searchFormValues) => {
+          const rows = notificationRuleRows as NotificationRuleTableRow[];
+          const filtered = filterNotificationRuleRows(rows, searchFormValues);
+          return {
+            data: filtered,
+            success: true,
+            total: filtered.length,
+          };
+        }}
+      />
+    </>
+  );
+
   return (
     <>
-      <Layout className="config-center-tab-layout" style={{ minHeight: 0, height: '100%', minWidth: 0, background: 'transparent' }}>
-        <Content
+      {embedInConfigCenter ? (
+        <div
+          className="config-center-tab-layout-single-pane"
           style={{
-            padding: showPageHeader ? '14px 0 0 0' : 0,
-            height: '100%',
-            minHeight: 0,
-            overflow: 'hidden',
             display: 'flex',
             flexDirection: 'column',
+            flex: 1,
+            minHeight: 0,
+            height: '100%',
+            minWidth: 0,
           }}
         >
-          <div className="config-center-scrollable-content">
-            {showPageHeader ? (
-              <div style={{ marginBottom: 16 }}>
-                <Text strong style={{ fontSize: 16 }}>
-                  {t('pages.system.configCenter.notification.title')}
-                </Text>
-                <Paragraph type="secondary" style={{ marginTop: 4 }}>
-                  {t('pages.system.configCenter.notification.desc')}
-                  {showPresetButton
-                    ? ` ${t('pages.system.configCenter.notification.preset.hint')}`
-                    : ''}
-                </Paragraph>
-              </div>
-            ) : null}
-            <Spin spinning={loading || isFetching}>
-              {businessConfigError ? (
-                <Paragraph type="danger" style={{ marginBottom: 12 }}>
-                  {(businessConfigErr as Error)?.message ||
-                    t('pages.system.configCenter.notification.loadFailed')}
-                </Paragraph>
-              ) : null}
-              <UniTable
-                columnPersistenceId="notification-rules.config-center-r02"
-                permissionResource="system:config-center"
-                actionRef={notificationTableActionRef}
-                tanstackQuery={{ enabled: false }}
-                rowKey="id"
-                pagination={false}
-                showFuzzySearch
-                showAdvancedSearch
-                skipFuzzyPinyinClientFilter
-                fuzzySearchPlaceholder={t('pages.system.configCenter.notification.searchPlaceholder')}
-                options={false}
-                enableRowSelection
-                showCreateButton={hasDocumentOptions}
-                createButtonText={t('pages.system.configCenter.notification.create')}
-                showDeleteButton
-                onDelete={handleBatchDeleteNotificationRules}
-                deleteButtonText={t('common.batchDelete')}
-                deleteConfirmTitle={t('pages.system.configCenter.notification.modal.batchDeleteTitle')}
-                deleteConfirmDescription={(count) =>
-                  t('common.confirmBatchDeleteContent', { count })
-                }
-                toolBarActionsAfterCreate={
-                  showPresetButton
-                    ? [
-                        <Button
-                          {...rowActionKind('import')}
-                          key="load-presets"
-                          loading={loadingPresets}
-                          onClick={() => void handleLoadPresets()}
-                        >
-                          {t('pages.system.configCenter.notification.preset.button')}
-                        </Button>,
-                      ]
-                    : []
-                }
-                onCreate={() => {
-                  notificationFormRef.current?.resetFields?.();
-                  setNotificationModalInitialValues({ channels: defaultChannelValues });
-                  setNotificationModalMode('create');
-                  setEditingNotificationRuleId(null);
-                  setNotificationModalOpen(true);
-                }}
-                columns={notificationTableColumns}
-                request={async (_params, _sort, _filter, searchFormValues) => {
-                  const rows = notificationRuleRows as NotificationRuleTableRow[];
-                  const filtered = filterNotificationRuleRows(rows, searchFormValues);
-                  return {
-                    data: filtered,
-                    success: true,
-                    total: filtered.length,
-                  };
-                }}
-              />
-            </Spin>
-          </div>
-        </Content>
-      </Layout>
+          {notificationRulesTable}
+        </div>
+      ) : (
+        <Layout
+          className="config-center-tab-layout"
+          style={{ minHeight: 0, height: '100%', minWidth: 0, background: 'transparent' }}
+        >
+          <Content
+            style={{
+              padding: 0,
+              height: '100%',
+              minHeight: 0,
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            <div style={{ marginBottom: 16 }}>
+              <Text strong style={{ fontSize: 16 }}>
+                {t('pages.system.configCenter.notification.title')}
+              </Text>
+              <Paragraph type="secondary" style={{ marginTop: 4 }}>
+                {t('pages.system.configCenter.notification.desc')}
+                {showPresetButton
+                  ? ` ${t('pages.system.configCenter.notification.preset.hint')}`
+                  : ''}
+              </Paragraph>
+            </div>
+            <div className="config-center-scrollable-content">{notificationRulesTable}</div>
+          </Content>
+        </Layout>
+      )}
+
+      <SystemMasterDetailDrawer
+        title={t('pages.system.configCenter.notification.modal.detailTitle')}
+        open={detailDrawerOpen}
+        onClose={() => {
+          setDetailDrawerOpen(false);
+          setDetailRule(null);
+        }}
+        detail={detailRule}
+        detailColumns={notificationDetailColumns}
+        extra={buildDetailDrawerEditExtra(t, Boolean(detailRule), () => {
+          if (!detailRule) return;
+          setDetailDrawerOpen(false);
+          handleEditNotificationRule(detailRule);
+        })}
+      />
 
       <FormModalTemplate
         title={
@@ -995,11 +1048,6 @@ export const NotificationRulesPanel: React.FC<NotificationRulesPanelProps> = ({ 
         initialValues={notificationModalInitialValues}
       >
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 }}>
-          <ProFormSwitch
-            name="rule_enabled"
-            label={t('pages.system.configCenter.notification.form.enabled')}
-            initialValue={true}
-          />
           <ProFormSelect
             name="trigger_document"
             label={t('pages.system.configCenter.notification.form.document')}
@@ -1151,6 +1199,13 @@ export const NotificationRulesPanel: React.FC<NotificationRulesPanelProps> = ({ 
               </ProFormDependency>
             </>
           ) : null}
+          <div style={{ gridColumn: '1 / -1' }}>
+            <ProFormSwitch
+              name="rule_enabled"
+              label={t('pages.system.configCenter.notification.form.enabled')}
+              initialValue={true}
+            />
+          </div>
         </div>
       </FormModalTemplate>
     </>

@@ -13,6 +13,7 @@ import { useNavigate } from 'react-router-dom';
 import { theme } from 'antd';
 
 import { AUDIT_CATEGORIES } from './configTree';
+import { MULTI_TAB_LIST_PAGE_CONTENT_PADDING_PX } from '../../../components/layout-templates/constants';
 import {
   getAuditBindings,
   updateAuditBinding,
@@ -299,11 +300,8 @@ const AuditSettingsPanel: React.FC<AuditSettingsPanelProps> = ({ selectedCatId, 
       <Layout.Sider
         width={200}
         className="config-center-category-sider"
-        style={{ background: token.colorBgContainer, borderRadius: 8, padding: '16px 0' }}
+        style={{ background: token.colorBgContainer }}
       >
-        <div style={{ padding: '0 16px 16px', borderBottom: `1px solid ${token.colorBorder}`, marginBottom: 8 }}>
-          <Text strong>{t('pages.system.configCenter.categoryTitle')}</Text>
-        </div>
         <Menu
           selectedKeys={[selectedCatId]}
           mode="inline"
@@ -317,7 +315,7 @@ const AuditSettingsPanel: React.FC<AuditSettingsPanelProps> = ({ selectedCatId, 
       </Layout.Sider>
       <Layout.Content
         style={{
-          padding: '14px 0 0 24px',
+          padding: `0 ${MULTI_TAB_LIST_PAGE_CONTENT_PADDING_PX}px ${MULTI_TAB_LIST_PAGE_CONTENT_PADDING_PX}px ${MULTI_TAB_LIST_PAGE_CONTENT_PADDING_PX}px`,
           height: '100%',
           minHeight: 0,
           overflow: 'hidden',

@@ -714,7 +714,6 @@ const DataBackupsPage: React.FC = () => {
       ellipsis: true,
       minWidth: 180,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
     },
     {
@@ -964,7 +963,7 @@ const DataBackupsPage: React.FC = () => {
     <>
       <ListPageTemplate statCards={statCards}>
         <UniTable<DataBackup>
-          columnPersistenceId="pages.system.data-backups.list-v4"
+          columnPersistenceId="pages.system.data-backups.list-v5"
           actionRef={actionRef}
           columns={columns}
           request={async (params, sort, _filter, searchFormValues) => {
@@ -1064,8 +1063,15 @@ const DataBackupsPage: React.FC = () => {
           enableRowSelection
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
-          toolBarRender={() => [
+          toolBarActionsAfterDelete={[
             <Space key="worker-status" size="medium">
+              <Button
+                icon={<SyncOutlined spin={workerHealthLoading} />}
+                loading={workerHealthLoading}
+                onClick={() => loadWorkerHealth(false)}
+              >
+                {t('pages.system.dataBackups.workerStatusRefresh')}
+              </Button>
               <Tooltip
                 title={
                   <Space orientation="vertical" size={2}>
@@ -1079,13 +1085,6 @@ const DataBackupsPage: React.FC = () => {
               >
                 <Badge status={workerHealthMeta.badgeStatus} text={`${t('pages.system.dataBackups.workerStatusTitle')}: ${workerHealthMeta.label}`} />
               </Tooltip>
-              <Button
-                icon={<SyncOutlined spin={workerHealthLoading} />}
-                loading={workerHealthLoading}
-                onClick={() => loadWorkerHealth(false)}
-              >
-                {t('pages.system.dataBackups.workerStatusRefresh')}
-              </Button>
               {workerHealth?.status === 'backlog' ? (
                 <Button type="primary" loading={reclaiming} onClick={() => void handleReclaimStalled()}>
                   {t('pages.system.dataBackups.reclaimStalled')}

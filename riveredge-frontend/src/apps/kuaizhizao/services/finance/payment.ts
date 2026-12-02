@@ -2,6 +2,18 @@ import { apiRequest } from '../../../../services/api';
 import type { FinancePullCandidateListParams } from './financePullListParams';
 import type { DocumentPushPreview } from '../../../kuaizhizao/services/purchase-requisition';
 
+/** 与后端 `GET /payments` 的 `limit` 上限（`le=200`）一致；全量分页拉取（导出）须以此为页大小 */
+export const PAYMENT_LIST_MAX_LIMIT = 200;
+
+/** 当前筛选条件下的付款金额合计（后端一条条件聚合 SQL，与列表展示口径一致） */
+export type PaymentListSummary = {
+  total: number;
+  total_amount: number | string;
+  settled_amount: number | string;
+  prepayment_deduction_amount: number | string;
+  unsettled_amount: number | string;
+};
+
 export interface PaymentListParams {
   skip?: number;
   limit?: number;
@@ -264,6 +276,14 @@ export const paymentService = {
       params,
     });
   },
+
+  summarizePayments: (
+    params: Omit<PaymentListParams, 'skip' | 'limit' | 'sort_field' | 'sort_order'>,
+  ) =>
+    apiRequest<PaymentListSummary>(`${PAYMENT_API}/summary`, {
+      method: 'GET',
+      params,
+    }),
 
   getPayment: (id: number) => {
     return apiRequest<PaymentVoucher>(`${PAYMENT_API}/${id}`, {

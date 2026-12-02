@@ -11,7 +11,7 @@
 import React, { ReactNode, useLayoutEffect } from 'react';
 import { Card } from 'antd';
 import ListPageTemplate, { StatCard } from './ListPageTemplate';
-import { MULTI_TAB_PAGE_CONTAINER } from './constants';
+import { MULTI_TAB_LIST_PAGE_CONTENT_PADDING_PX, MULTI_TAB_PAGE_CONTAINER } from './constants';
 import { useMultiTabPageContainerHeight } from './useMultiTabPageContainerHeight';
 import { notifyResizeBus } from '../../hooks/useResizeBus';
 import {
@@ -80,7 +80,7 @@ export const MultiTabListPageTemplate: React.FC<MultiTabListPageTemplateProps> =
     tabs,
     className,
     style,
-    padding = 16,
+    padding = MULTI_TAB_LIST_PAGE_CONTENT_PADDING_PX,
     header,
     tabBarExtraContent,
     preserveMounted = false,
@@ -90,6 +90,7 @@ export const MultiTabListPageTemplate: React.FC<MultiTabListPageTemplateProps> =
     const currentTab = tabs.find(tab => tab.key === activeTabKey);
 
     const tabPanePadding = typeof padding === 'number' ? { padding } : { padding };
+    const headerPaddingInline = typeof padding === 'number' ? padding : MULTI_TAB_LIST_PAGE_CONTENT_PADDING_PX;
 
     /**
      * preserveMounted 时非当前 Tab 为 display:none，UniTable 滚动口 clientWidth=0；
@@ -150,7 +151,10 @@ export const MultiTabListPageTemplate: React.FC<MultiTabListPageTemplateProps> =
                     tabBarExtraContent={tabBarExtraContent}
                     tabProps={{ size: 'middle' }}
                     classNames={{ body: `scrollbar-like-modal ${MULTI_TAB_LIST_PAGE_CARD_BODY_CLASS}` }}
-                    styles={{ body: preserveMounted ? { padding: 0 } : { padding } }}
+                    styles={{
+                      header: { paddingInline: headerPaddingInline },
+                      body: preserveMounted ? { padding: 0 } : { padding },
+                    }}
                 >
                     {bodyInner}
                 </Card>

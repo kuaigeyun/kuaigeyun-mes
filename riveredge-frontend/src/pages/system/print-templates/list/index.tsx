@@ -14,10 +14,10 @@ import { App, Popconfirm, Button, Tag, Modal, Form, Space, Typography, Tooltip, 
 import { alignProColumns, GLOBAL_DOC_LIST_FIELD_RANK } from '../../../../apps/kuaizhizao/pages/sales-management/shared/documentFieldAlignment';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../utils/uniTableLayoutColumns';
 import { renderSystemActiveTag, renderSystemTypeMarker } from '../../utils/systemListPresentation';
-import { DeleteOutlined, EyeOutlined, PrinterOutlined, FileTextOutlined, EditOutlined, HighlightOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EyeOutlined, PrinterOutlined, FileTextOutlined, EditOutlined } from '@ant-design/icons';
 import { UniTable } from '../../../../components/uni-table';
-import { rowActionKind, rowActionLabelKeep } from '../../../../components/uni-action';
-import { FormModalTemplate, ListPageTemplate, MODAL_CONFIG, TwoColumnLayout } from '../../../../components/layout-templates';
+import { rowActionKind, rowActionDesign } from '../../../../components/uni-action';
+import { FormModalTemplate, MODAL_CONFIG, TwoColumnLayout } from '../../../../components/layout-templates';
 import { useResourceCategoryPanel } from '../../shared/useResourceCategoryPanel';
 import { type ResourceCategoryListFilter } from '../../../../services/resourceCategory';
 import { getApiErrorMessage } from '../../../../utils/errorHandler';
@@ -142,8 +142,7 @@ const PrintTemplateListPage: React.FC = () => {
 
   const detailRetryUuidRef = useRef<string | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
-  const [allTemplates, setAllTemplates] = useState<PrintTemplate[]>([]); // 用于统计
-  
+
   // Modal 相关状态（创建/编辑打印模板）
   const [modalVisible, setModalVisible] = useState(false);
   const [isEdit, setIsEdit] = useState(false);
@@ -397,27 +396,6 @@ const PrintTemplateListPage: React.FC = () => {
   };
 
   /**
-   * 计算统计信息
-   */
-  const statCards = useMemo(() => {
-    // 始终返回包含 4 个元素的指标卡配置，避免数据加载前后产生的布局抖动（即指标卡出现导致页面元素下移）
-    const stats = {
-      total: allTemplates.length,
-      active: allTemplates.filter((t) => t.is_active).length,
-      inactive: allTemplates.filter((t) => !t.is_active).length,
-      default: allTemplates.filter((t) => t.is_default).length,
-      totalUsage: allTemplates.reduce((sum, t) => sum + (t.usage_count || 0), 0),
-    };
-
-    return [
-      { title: t('pages.system.printTemplates.statTotal'), value: stats.total, valueStyle: { color: '#1890ff' } },
-      { title: t('pages.system.printTemplates.statActive'), value: stats.active, valueStyle: { color: '#52c41a' } },
-      { title: t('pages.system.printTemplates.statDefault'), value: stats.default, valueStyle: { color: '#faad14' } },
-      { title: t('pages.system.printTemplates.statUsage'), value: stats.totalUsage, valueStyle: { color: '#722ed1' } },
-    ];
-  }, [allTemplates, t]);
-
-  /**
    * 卡片渲染函数
    */
   const renderCard = (template: PrintTemplate) => {
@@ -554,7 +532,6 @@ const PrintTemplateListPage: React.FC = () => {
       dataIndex: 'name',
       minWidth: 180,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
       ellipsis: true,
       render: (_, record) => resolvePresetPrintTemplateName(record, t),
@@ -583,6 +560,7 @@ const PrintTemplateListPage: React.FC = () => {
       title: t('common.enabled'),
       dataIndex: 'is_active',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       valueType: 'select',
       valueEnum: {
         true: { text: t('common.enabled'), status: 'Success' },
@@ -639,14 +617,7 @@ const PrintTemplateListPage: React.FC = () => {
         [
             <Button key="view" {...rowActionKind('read')} onClick={() => handleView(record)} />,
             <Button key="edit" {...rowActionKind('update')} onClick={() => handleEdit(record)} />,
-            <Button
-              key="design"
-              {...rowActionKind('skip')}
-              {...rowActionLabelKeep()}
-              onClick={() => handleOpenDesigner(record)}
-            >
-              {t('pages.system.printTemplates.design')}
-            </Button>,
+            <Button key="design" {...rowActionDesign()} onClick={() => handleOpenDesigner(record)} />,
             <Popconfirm
               key="delete"
               title={t('pages.system.printTemplates.deleteConfirmTitle')}
@@ -726,9 +697,9 @@ const PrintTemplateListPage: React.FC = () => {
         leftPanel={categoryLeftPanel}
         rightPanel={{
           content: (
-      <ListPageTemplate statCards={statCards}>
         <UniTable<PrintTemplate>
-          columnPersistenceId="pages.system.print-templates.list-v3"
+          fillViewportBody
+          columnPersistenceId="pages.system.print-templates.list-v4"
           tanstackQuery={{ queryKeyPrefix: ['pages.system.print-templates.list', selectedCategoryKey] }}
           actionRef={actionRef}
           columns={columns}
@@ -755,16 +726,6 @@ const PrintTemplateListPage: React.FC = () => {
                   { chunkSize: 100 },
                 ),
               ]);
-              
-              // 同时获取所有数据用于统计（如果当前页是第一页）
-              if (current === 1) {
-                try {
-                  const allData = await getPrintTemplateList({ skip: 0, limit: 1000 });
-                  setAllTemplates(allData);
-                } catch {
-                  // 忽略统计数据的错误
-                }
-              }
               
               return {
                 data,
@@ -824,7 +785,6 @@ const PrintTemplateListPage: React.FC = () => {
             renderCard,
           }}
         />
-      </ListPageTemplate>
           ),
         }}
       />

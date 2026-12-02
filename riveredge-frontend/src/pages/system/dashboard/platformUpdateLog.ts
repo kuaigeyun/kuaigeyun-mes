@@ -44,6 +44,392 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'touchscreen-header-chrome-scope-r02',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.touchscreen-header-chrome-scope-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.touchscreen-header-chrome-scope-r02.description',
+  },
+  {
+    id: 'touchscreen-header-sider-chrome-buttons-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.touchscreen-header-sider-chrome-buttons-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.touchscreen-header-sider-chrome-buttons-r01.description',
+  },
+  {
+    id: 'config-center-sidebar-flush-tabs-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.config-center-sidebar-flush-tabs-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.config-center-sidebar-flush-tabs-r01.description',
+  },
+  {
+    id: 'config-center-multi-tab-padding-16-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.config-center-multi-tab-padding-16-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.config-center-multi-tab-padding-16-r01.description',
+  },
+  {
+    id: 'site-settings-system-appearance-network-split-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.site-settings-system-appearance-network-split-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.site-settings-system-appearance-network-split-r01.description',
+  },
+  {
+    id: 'personal-preferences-layout-align-profile-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.personal-preferences-layout-align-profile-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.personal-preferences-layout-align-profile-r01.description',
+  },
+  {
+    id: 'multi-tab-template-padding-align-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.multi-tab-template-padding-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.multi-tab-template-padding-align-r01.description',
+  },
+  {
+    id: 'site-settings-system-sparse-section-title-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.site-settings-system-sparse-section-title-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.site-settings-system-sparse-section-title-r01.description',
+  },
+  {
+    id: 'site-settings-system-layout-pilot-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.site-settings-system-layout-pilot-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.site-settings-system-layout-pilot-r01.description',
+  },
+  {
+    id: 'site-settings-password-policy-order-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.site-settings-password-policy-order-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.site-settings-password-policy-order-r01.description',
+  },
+  {
+    id: 'login-logs-table-container-follow-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.login-logs-table-container-follow-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.login-logs-table-container-follow-r01.description',
+  },
+  {
+    id: 'initial-data-prep-links-cards-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.initial-data-prep-links-cards-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.initial-data-prep-links-cards-r01.description',
+  },
+  {
+    id: 'initial-data-import-bottom-inset-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.initial-data-import-bottom-inset-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.initial-data-import-bottom-inset-r01.description',
+  },
+  {
+    id: 'row-action-visual-profile-read-fix-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.row-action-visual-profile-read-fix-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.row-action-visual-profile-read-fix-r01.description',
+  },
+  {
+    id: 'data-dictionary-items-action-icon-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.data-dictionary-items-action-icon-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.data-dictionary-items-action-icon-r01.description',
+  },
+  {
+    id: 'site-settings-branch-org-table-style-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.site-settings-branch-org-table-style-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.site-settings-branch-org-table-style-r01.description',
+  },
+  {
+    id: 'site-settings-branch-org-table-density-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.site-settings-branch-org-table-density-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.site-settings-branch-org-table-density-r01.description',
+  },
+  {
+    id: 'site-settings-branch-org-table-border-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.site-settings-branch-org-table-border-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.site-settings-branch-org-table-border-r01.description',
+  },
+  {
+    id: 'business-config-unittab-breadcrumb-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.business-config-unittab-breadcrumb-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.business-config-unittab-breadcrumb-r01.description',
+  },
+  {
+    id: 'config-center-notification-detail-drawer-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.config-center-notification-detail-drawer-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.config-center-notification-detail-drawer-r01.description',
+  },
+  {
+    id: 'collab-config-three-list-same-right-panel-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.collab-config-three-list-same-right-panel-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.collab-config-three-list-same-right-panel-r01.description',
+  },
+  {
+    id: 'two-column-list-align-dictionary-viewport-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.two-column-list-align-dictionary-viewport-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.two-column-list-align-dictionary-viewport-r01.description',
+  },
+  {
+    id: 'config-center-notification-viewport-height-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.config-center-notification-viewport-height-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.config-center-notification-viewport-height-r01.description',
+  },
+  {
+    id: 'config-center-scheduled-tasks-delete-r01',
+    date: '2026-12-03',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.config-center-scheduled-tasks-delete-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.config-center-scheduled-tasks-delete-r01.description',
+  },
+  {
+    id: 'config-center-notification-pagination-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.config-center-notification-pagination-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.config-center-notification-pagination-r01.description',
+  },
+  {
+    id: 'config-center-scheduled-tasks-detail-action-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.config-center-scheduled-tasks-detail-action-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.config-center-scheduled-tasks-detail-action-r01.description',
+  },
+  {
+    id: 'config-center-scheduled-tasks-list-layout-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.config-center-scheduled-tasks-list-layout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.config-center-scheduled-tasks-list-layout-r01.description',
+  },
+  {
+    id: 'site-settings-basic-label-bold-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.site-settings-basic-label-bold-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.site-settings-basic-label-bold-r01.description',
+  },
+  {
+    id: 'roles-permissions-empty-role-list-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.roles-permissions-empty-role-list-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.roles-permissions-empty-role-list-r01.description',
+  },
+  {
+    id: 'system-config-list-layout-unstack-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.system-config-list-layout-unstack-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.system-config-list-layout-unstack-r01.description',
+  },
+  {
+    id: 'approval-process-list-viewport-height-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-process-list-viewport-height-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.approval-process-list-viewport-height-r01.description',
+  },
+  {
+    id: 'user-preferences-color-mode-in-scheme-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.user-preferences-color-mode-in-scheme-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.user-preferences-color-mode-in-scheme-r01.description',
+  },
+  {
+    id: 'user-preferences-tabs-persistence-layout-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.user-preferences-tabs-persistence-layout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.user-preferences-tabs-persistence-layout-r01.description',
+  },
+  {
+    id: 'user-preferences-notify-switch-size-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.user-preferences-notify-switch-size-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.user-preferences-notify-switch-size-r01.description',
+  },
+  {
+    id: 'file-manager-settings-header-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.file-manager-settings-header-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.file-manager-settings-header-r01.description',
+  },
+  {
+    id: 'file-manager-new-folder-left-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.file-manager-new-folder-left-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.file-manager-new-folder-left-r01.description',
+  },
+  {
+    id: 'site-settings-basic-four-cols-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.site-settings-basic-four-cols-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.site-settings-basic-four-cols-r01.description',
+  },
+  {
+    id: 'file-manager-image-antd-preview-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.file-manager-image-antd-preview-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.file-manager-image-antd-preview-r01.description',
+  },
+  {
+    id: 'config-audit-section-i18n-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.config-audit-section-i18n-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.config-audit-section-i18n-r01.description',
+  },
+  {
+    id: 'config-automation-manual-submit-docs-visibility-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.config-automation-manual-submit-docs-visibility-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.config-automation-manual-submit-docs-visibility-r01.description',
+  },
+  {
+    id: 'login-left-preview-default-logo-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.login-left-preview-default-logo-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.login-left-preview-default-logo-r01.description',
+  },
+  {
+    id: 'login-left-preview-brand-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.login-left-preview-brand-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.login-left-preview-brand-r01.description',
+  },
+  {
+    id: 'login-left-preview-hero-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.login-left-preview-hero-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.login-left-preview-hero-r01.description',
+  },
+  {
+    id: 'login-language-dropdown-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.login-language-dropdown-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.login-language-dropdown-r01.description',
+  },
+  {
+    id: 'login-decoration-kind-segmented-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.login-decoration-kind-segmented-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.login-decoration-kind-segmented-r01.description',
+  },
+  {
+    id: 'login-decoration-lottie-upload-r01',
+    date: '2026-12-02',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.login-decoration-lottie-upload-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.login-decoration-lottie-upload-r01.description',
+  },
+  {
+    id: 'login-visual-layers-split-r01',
+    date: '2026-12-02',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.login-visual-layers-split-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.login-visual-layers-split-r01.description',
+  },
+  {
+    id: 'login-decoration-aspect-ratio-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.login-decoration-aspect-ratio-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.login-decoration-aspect-ratio-r01.description',
+  },
+  {
+    id: 'user-terms-proprietary-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.user-terms-proprietary-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.user-terms-proprietary-r01.description',
+  },
+  {
+    id: 'login-footer-hide-build-provenance-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.login-footer-hide-build-provenance-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.login-footer-hide-build-provenance-r01.description',
+  },
+  {
+    id: 'guest-user-edit-allow-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.guest-user-edit-allow-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.guest-user-edit-allow-r01.description',
+  },
+  {
     id: 'quotation-push-sales-order-discount-r01',
     date: '2026-12-02',
     type: 'fix',
@@ -56,6 +442,13 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     type: 'feature',
     titleKey: 'pages.dashboard.updateLog.entries.custom-menu-layout-restore-r01.title',
     descriptionKey: 'pages.dashboard.updateLog.entries.custom-menu-layout-restore-r01.description',
+  },
+  {
+    id: 'production-inbound-notice-code-rule-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.production-inbound-notice-code-rule-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.production-inbound-notice-code-rule-r01.description',
   },
   {
     id: 'sales-order-custom-field-five-cols-r01',

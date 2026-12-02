@@ -1760,6 +1760,7 @@ export default {
   'components.uniAction.addFollowUpFromDocument': 'ຕິດຕາມ',
   'components.uniAction.resetPassword': 'ຣີເຊັດ',
   'components.uniAction.balloonAnnotate': 'ໝາຍເຫດ',
+  'components.uniAction.design': 'ອອກແບບ',
   'components.uniAction.testConnection': 'ທົດສອບການເຊື່ອມຕໍ່',
   'goLiveAssistant.title': 'ໄປ Live Assistant',
   'goLiveAssistant.jump': 'ໄປ',

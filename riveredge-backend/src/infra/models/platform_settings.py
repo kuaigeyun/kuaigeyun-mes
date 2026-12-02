@@ -126,6 +126,19 @@ class PlatformSettings(Model):
         default=True,
         description="是否启用登录页装饰图"
     )
+    login_decoration_lottie_enabled = fields.BooleanField(
+        default=True,
+        description="是否启用登录页默认动画装饰（未上传装饰图时）"
+    )
+    login_decoration_lottie_json = fields.CharField(
+        max_length=500,
+        null=True,
+        description="登录页动画装饰 Lottie JSON（URL 或文件 UUID）",
+    )
+    login_background_lines_enabled = fields.BooleanField(
+        default=True,
+        description="是否启用登录页背景装饰线条动画"
+    )
     login_background_enabled = fields.BooleanField(
         default=True,
         description="是否启用登录页背景图"

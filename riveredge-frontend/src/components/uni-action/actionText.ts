@@ -103,6 +103,22 @@ export type RowActionVisualProfile =
   | 'drawing-undo-checkout'
   | 'drawing-import-step-bom'
   | 'packing-binding'
+  | 'language-translations'
+  | 'dictionary-items'
+  | 'design'
+
+/** 设计器行内「设计」（审批流程 / 打印模板）；RBAC 与业务无关，默认 skip */
+export function rowActionDesign(
+  permission: 'skip' | 'update' = 'skip',
+): {
+  [ROW_ACTION_KIND_ATTR]: RowActionPermissionKind
+  [ROW_ACTION_VISUAL_PROFILE_ATTR]: RowActionVisualProfile
+} {
+  return {
+    [ROW_ACTION_KIND_ATTR]: permission,
+    [ROW_ACTION_VISUAL_PROFILE_ATTR]: 'design',
+  }
+}
 
 /** 项目工作台：行内双字「工作台」；RBAC 默认 read */
 export function rowActionOpenWorkbench(
@@ -393,6 +409,32 @@ export function rowActionTestConnection(
   return {
     [ROW_ACTION_KIND_ATTR]: permission,
     [ROW_ACTION_VISUAL_PROFILE_ATTR]: 'test-connection',
+  }
+}
+
+/** 语言管理行内「翻译」：TranslationOutlined */
+export function rowActionLanguageTranslations(
+  permission: 'skip' | 'read' | 'update' = 'skip',
+): {
+  [ROW_ACTION_KIND_ATTR]: RowActionPermissionKind
+  [ROW_ACTION_VISUAL_PROFILE_ATTR]: RowActionVisualProfile
+} {
+  return {
+    [ROW_ACTION_KIND_ATTR]: permission,
+    [ROW_ACTION_VISUAL_PROFILE_ATTR]: 'language-translations',
+  }
+}
+
+/** 数据字典行内「字典项」：UnorderedListOutlined */
+export function rowActionDictionaryItems(
+  permission: 'skip' | 'read' | 'update' = 'skip',
+): {
+  [ROW_ACTION_KIND_ATTR]: RowActionPermissionKind
+  [ROW_ACTION_VISUAL_PROFILE_ATTR]: RowActionVisualProfile
+} {
+  return {
+    [ROW_ACTION_KIND_ATTR]: permission,
+    [ROW_ACTION_VISUAL_PROFILE_ATTR]: 'dictionary-items',
   }
 }
 
@@ -738,7 +780,10 @@ export function readActionVisualProfile(node: React.ReactNode): RowActionVisualP
     raw === 'drawing-checkin' ||
     raw === 'drawing-undo-checkout' ||
     raw === 'drawing-import-step-bom' ||
-    raw === 'packing-binding'
+    raw === 'packing-binding' ||
+    raw === 'language-translations' ||
+    raw === 'dictionary-items' ||
+    raw === 'design'
   ) {
     return raw
   }

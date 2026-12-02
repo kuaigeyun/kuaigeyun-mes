@@ -7,8 +7,6 @@
  * - `layout-templates/constants.ts`（`getListPageTableScrollOffsetPx` 视口扣减）
  */
 
-import { LIST_PAGE_TABLE_SCROLL } from '../layout-templates/constants'
-
 export interface UniTableScrollPolicyInput {
   /** 白名单：页面显式传入 scroll.y 时由页面接管 */
   allowCustomScrollY: boolean
@@ -68,7 +66,6 @@ export function shouldEnableUniTableBodyScrollY(input: UniTableScrollPolicyInput
 
 const VIEWPORT_SCROLL_MEASURE_BOTTOM_GAP_PX = 16
 const VIEWPORT_SCROLL_MIN_AVAILABLE_PX = 80
-const FILL_VIEWPORT_SCROLL_GAP_PX = 8
 /** 分页尚未挂载时的占位（mini 行高 + margin-block 16×2） */
 const FILL_VIEWPORT_PAGINATION_BLOCK_FALLBACK_PX = 56
 
@@ -99,8 +96,18 @@ export function measureFillViewportTableBodyScrollY(root: HTMLElement | null): n
   if (!wrapper) return undefined
 
   let chrome = 0
-  chrome += measureElementHeight(root.querySelector('.pro-table-button-container'))
+  // 搜索行含 margin-block：其 16px 下间距是真实占位，漏算会把分页挤出卡底
+  chrome += measureElementBlockHeight(root.querySelector('.pro-table-button-container'))
   chrome += measureElementHeight(root.querySelector('.ant-pro-table-list-toolbar'))
+
+  const card = root.querySelector('.ant-pro-card') as HTMLElement | null
+  if (card) {
+    // border-box 卡片外框的上下边框不含在 card-body 高度内，须单独计分
+    const cardStyle = getComputedStyle(card)
+    chrome +=
+      (parseFloat(cardStyle.borderTopWidth) || 0) +
+      (parseFloat(cardStyle.borderBottomWidth) || 0)
+  }
 
   const cardBody = root.querySelector('.ant-pro-card-body') as HTMLElement | null
   if (cardBody) {
@@ -110,15 +117,22 @@ export function measureFillViewportTableBodyScrollY(root: HTMLElement | null): n
 
   chrome += measureElementHeight(wrapper.querySelector('.ant-table-header'))
   chrome += measureElementHeight(wrapper.querySelector('.ant-table-summary'))
+  // 表格外框上下边框不含在表头/表体高度内
+  const tableContainer = wrapper.querySelector('.ant-table-container') as HTMLElement | null
+  if (tableContainer) {
+    const tableStyle = getComputedStyle(tableContainer)
+    chrome +=
+      (parseFloat(tableStyle.borderTopWidth) || 0) +
+      (parseFloat(tableStyle.borderBottomWidth) || 0)
+  }
   const pager = root.querySelector('.ant-table-pagination')
   chrome += pager
     ? measureElementBlockHeight(pager)
     : FILL_VIEWPORT_PAGINATION_BLOCK_FALLBACK_PX
 
-  return Math.max(
-    VIEWPORT_SCROLL_MIN_AVAILABLE_PX,
-    Math.floor(total - chrome - FILL_VIEWPORT_SCROLL_GAP_PX - LIST_PAGE_TABLE_SCROLL.RESOLUTION_SLACK_PX),
-  )
+  // 分页自身的 margin-block 已计入 chrome（其下 16px 即规范下边距）。
+  // chrome 各项已量全，向下取整自带亚像素冗余，不再叠加 gap / slack，否则卡底空白超过规范 16px。
+  return Math.max(VIEWPORT_SCROLL_MIN_AVAILABLE_PX, Math.floor(total - chrome))
 }
 
 /**

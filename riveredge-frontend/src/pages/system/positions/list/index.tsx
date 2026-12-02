@@ -14,7 +14,7 @@ import { App, Popconfirm, Button, Space, message, Modal, Table, List } from 'ant
 import { alignProColumns, GLOBAL_DOC_LIST_FIELD_RANK } from '../../../../apps/kuaizhizao/pages/sales-management/shared/documentFieldAlignment';
 import { renderSystemActiveTag } from '../../utils/systemListPresentation';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../utils/uniTableLayoutColumns';
-import { buildDocumentAuditColumns } from '../../../../apps/kuaizhizao/pages/shared/documentAuditColumns';
+import { masterCrudCreatedUpdatedSnakeColumns } from '../../../../apps/master-data/utils/materialListCore';
 import { UniTable } from '../../../../components/uni-table';
 import { ListPageTemplate } from '../../../../components/layout-templates';
 import { getApiErrorMessage } from '../../../../utils/errorHandler';
@@ -273,7 +273,6 @@ const PositionListPage: React.FC = () => {
       dataIndex: 'description',
       minWidth: 140,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
       ellipsis: true,
       hideInSearch: true,
@@ -303,6 +302,7 @@ const PositionListPage: React.FC = () => {
       dataIndex: 'is_active',
       key: 'is_active',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       valueType: 'select',
       valueEnum: {
         true: { text: t('common.enabled'), status: 'Success' },
@@ -311,7 +311,7 @@ const PositionListPage: React.FC = () => {
       render: (_, record) =>
         renderSystemActiveTag(t, record.is_active, 'common.enabled', 'common.disabled'),
     },
-    ...buildDocumentAuditColumns<Position>(t),
+    ...masterCrudCreatedUpdatedSnakeColumns<Position>(t, { stackedAudit: false }),
     {
       title: t('common.actions'),
       key: 'action',
@@ -331,7 +331,7 @@ const PositionListPage: React.FC = () => {
     <>
       <ListPageTemplate>
         <UniTable<Position>
-          columnPersistenceId="pages.system.positions.list-v4"
+          columnPersistenceId="pages.system.positions.list-v5"
           viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('system.positions')}
           actionRef={actionRef}

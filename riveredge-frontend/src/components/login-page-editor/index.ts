@@ -5,6 +5,9 @@ export { default as LoginLocaleSettingsFields } from './LoginLocaleSettingsField
 export { default as LoginLogoSettingsBlock } from './LoginLogoSettingsBlock';
 export { default as LoginDomainSettingsBlock } from './LoginDomainSettingsBlock';
 export { default as LoginDecorationSettingsBlock } from './LoginDecorationSettingsBlock';
+export { default as LoginDecorationLottieSettingsBlock } from './LoginDecorationLottieSettingsBlock';
+export { default as LoginDecorationKindSettingsBlock } from './LoginDecorationKindSettingsBlock';
+export { default as LoginBackgroundLinesSettingsBlock } from './LoginBackgroundLinesSettingsBlock';
 export { default as LoginBackgroundSettingsBlock } from './LoginBackgroundSettingsBlock';
 export { default as LoginFeatureSwitchesBlock } from './LoginFeatureSwitchesBlock';
 export { default as LoginDescriptionContent } from './LoginDescriptionContent';
@@ -15,5 +18,6 @@ export type { LoginLocaleSettingsFieldsProps } from './LoginLocaleSettingsFields
 export type { LoginLogoSettingsBlockProps } from './LoginLogoSettingsBlock';
 export type { LoginDomainSettingsBlockProps } from './LoginDomainSettingsBlock';
 export type { LoginDecorationSettingsBlockProps } from './LoginDecorationSettingsBlock';
+export type { LoginDecorationKindSettingsBlockProps } from './LoginDecorationKindSettingsBlock';
 export type { LoginBackgroundSettingsBlockProps } from './LoginBackgroundSettingsBlock';
 export type { LoginDescriptionContentProps } from './LoginDescriptionContent';

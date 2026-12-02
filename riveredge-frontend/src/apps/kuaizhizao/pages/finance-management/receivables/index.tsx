@@ -11,6 +11,7 @@ import type { ProFormInstance } from '@ant-design/pro-components';
 import { PlusOutlined } from '@ant-design/icons';
 import { apiRequest } from '../../../../../services/api';
 import {
+  RECEIVABLE_LIST_MAX_LIMIT,
   receivableService,
   type ReceivablePullCandidate,
   type ReceivablePullPreview,
@@ -83,7 +84,6 @@ import {
   parseFinanceAgingUrlFilters,
   RECEIVABLE_LIST_AMOUNT_SUMMARY_FIELDS,
   resolveReceivableListParams,
-  sumNumericFieldsFromRows,
 } from '../../../utils/financeListCore';
 import { buildUniReportSummaryFooter } from '../../../../../components/uni-report/UniReportSummaryFooter';
 import { formatAgingBucket, renderRefundExecutionMarker } from '../../../utils/financeUiLabels';
@@ -1270,29 +1270,17 @@ const ReceivableList: React.FC = () => {
     );
 
     const refreshReceivableFilterAmountTotals = useCallback(
-        async (listParams: Record<string, string | number | boolean | undefined>, total: number) => {
+        async (listParams: Record<string, string | number | boolean | undefined>) => {
             const requestId = ++receivableAmountTotalsRequestRef.current;
-            if (total <= 0) {
-                setReceivableFilterAmountTotals(
-                    sumNumericFieldsFromRows([], [...RECEIVABLE_LIST_AMOUNT_SUMMARY_FIELDS]),
-                );
-                return;
-            }
             try {
-                const items = await fetchAllListItems((p) =>
-                    receivableService.listReceivables({
-                        ...listParams,
-                        skip: p.skip,
-                        limit: p.limit,
-                    }),
-                );
+                const summary = await receivableService.summarizeReceivables(listParams);
                 if (requestId !== receivableAmountTotalsRequestRef.current) return;
-                setReceivableFilterAmountTotals(
-                    sumNumericFieldsFromRows(
-                        items as Record<string, unknown>[],
-                        [...RECEIVABLE_LIST_AMOUNT_SUMMARY_FIELDS],
-                    ),
-                );
+                // 后端 Decimal 以字符串返回；footer 需要 number，显式转换不依赖隐式 coercion
+                setReceivableFilterAmountTotals({
+                    total_amount: Number(summary.total_amount ?? 0),
+                    received_amount: Number(summary.received_amount ?? 0),
+                    remaining_amount: Number(summary.remaining_amount ?? 0),
+                });
             } catch {
                 if (requestId !== receivableAmountTotalsRequestRef.current) return;
                 setReceivableFilterAmountTotals(undefined);
@@ -1334,7 +1322,7 @@ const ReceivableList: React.FC = () => {
                 columns={alignedReceivableColumns}
                 columnPersistenceId="apps.kuaicaiwu.pages.finance-management.receivables.list-v9"
                 summary={receivableTableSummary}
-                request={async (params, sort, _filter, searchFormValues) => {
+                request={async (params, sort, _filter, searchFormValues, meta) => {
                     const { current, pageSize } = params;
                     const listParams = resolveReceivableListParams(searchFormValues, sort, urlAgingFilters);
                     lastListParamsRef.current = listParams;
@@ -1346,7 +1334,10 @@ const ReceivableList: React.FC = () => {
 
                     try {
                         const res = await receivableService.listReceivables(apiParams);
-                        void refreshReceivableFilterAmountTotals(listParams, res.total ?? 0);
+                        // 预取下一页与首屏同筛选条件，合计不变：只在真正展示时刷新，避免重复请求
+                        if (meta?.purpose !== 'prefetch') {
+                            void refreshReceivableFilterAmountTotals(listParams);
+                        }
                         return {
                             data: res.items || [],
                             total: res.total || 0,
@@ -1551,11 +1542,14 @@ const ReceivableList: React.FC = () => {
                         let items: Receivable[] =
                             type === 'currentPage' && pageData?.length
                                 ? pageData
-                                : await fetchAllListItems((p) =>
-                                      receivableService.listReceivables({
-                                          ...p,
-                                          ...lastListParamsRef.current,
-                                      }),
+                                : await fetchAllListItems(
+                                      (p) =>
+                                          receivableService.listReceivables({
+                                              ...p,
+                                              ...lastListParamsRef.current,
+                                          }),
+                                      // 列表接口单页上限 200：按上限分批拉取，仍导出筛选结果全集
+                                      { pageSize: RECEIVABLE_LIST_MAX_LIMIT },
                                   );
                         if (type === 'selected' && keys?.length) {
                             items = items.filter((d: Receivable) => d.id != null && keys.includes(d.id));

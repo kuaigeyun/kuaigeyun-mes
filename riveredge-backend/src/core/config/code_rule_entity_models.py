@@ -345,6 +345,10 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
         "apps.kuaizhizao.models.production_daily",
         "ProductionDailyReport",
     ),
+    "PRODUCTION_INBOUND_NOTICE_CODE": (
+        "apps.kuaizhizao.models.production_inbound_notice",
+        "ProductionInboundNotice",
+    ),
     "LABEL_MODEL_CONFIG_CODE": (
         "apps.kuaizhizao.models.label_station",
         "LabelModelConfig",

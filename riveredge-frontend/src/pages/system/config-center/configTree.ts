@@ -923,6 +923,9 @@ export const FLOW_CATEGORIES: ConfigCategory[] = createCategories({
   ],
 });
 
+/** 按单据手动建单自动提交：与全局开关联动，全局开启时配置页不展示本组 */
+export const AUTOMATION_MANUAL_CREATE_DOCS_GROUP_KEY = 'automation.manual_create_docs';
+
 /** 手动建单自动提交：单证开关（与后端 MANUAL_CREATE_LIFECYCLE_DOCS 对齐）；展示顺序按模块分组注释，均归通用配置） */
 const MANUAL_CREATE_AUTO_SUBMIT_DOCS: Array<{ nodeKey: string }> = [
   { nodeKey: 'sales_order' },
@@ -960,7 +963,7 @@ function buildManualCreateDocParam(nodeKey: string): ParamMeta {
     sourcePath: `parameters.automation.manual_create_doc_${nodeKey}`,
     type: 'boolean',
     sectionKey: 'automation.auto_submit',
-    groupKey: 'automation.manual_create_docs',
+    groupKey: AUTOMATION_MANUAL_CREATE_DOCS_GROUP_KEY,
     groupNameKey: 'pages.system.configCenter.paramSection.automation_manual_create_docs',
     groupDescriptionKey: 'pages.system.configCenter.paramSection.automation_manual_create_docs_desc',
   };

@@ -697,24 +697,28 @@ code {
   font-size: 16px !important;
   line-height: 1.6;
 
-  // 2. 按钮触控区域优化：最小高度 48px 符合人机交互规范
-  .ant-btn {
-    height: 48px !important;
-    padding-inline: 20px !important;
-    font-size: 16px !important;
-    border-radius: 8px !important;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+  // 2. 按钮触控区域优化（仅主内容区与浮层；不含 ProLayout 顶栏/侧栏底栏，避免圆钮拉成椭圆）
+  .ant-pro-layout-content,
+  .ant-modal,
+  .ant-drawer-body,
+  .uni-tabs-content,
+  .uni-tabs-content-page-inner {
+    .ant-btn:not(.ant-btn-sm):not(.ant-btn-lg) {
+      height: 48px !important;
+      padding-inline: 20px !important;
+      font-size: 16px !important;
+      border-radius: 8px !important;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
 
-    // 按钮间距
-    & + .ant-btn {
-      margin-left: 12px;
-    }
-    
-    // 按钮内部图标大小调整
-    .anticon {
-      font-size: 18px;
+      & + .ant-btn {
+        margin-left: 12px;
+      }
+
+      .anticon {
+        font-size: 18px;
+      }
     }
   }
 
@@ -768,6 +772,115 @@ code {
     }
   }
 
+  /* 2.2 壳层顶栏：锁正圆 32px，防止 flex 子项被横向撑开 */
+  .ant-pro-layout .ant-pro-layout-header .ant-pro-layout-header-actions,
+  .ant-pro-layout .ant-layout-header .ant-pro-layout-header-actions {
+    align-items: center !important;
+  }
+
+  .ant-pro-layout .ant-pro-layout-header .ant-pro-layout-header-actions .ant-space-item,
+  .ant-pro-layout .ant-layout-header .ant-pro-layout-header-actions .ant-space-item {
+    flex: 0 0 auto !important;
+    align-self: center !important;
+  }
+
+  .ant-pro-layout .ant-pro-layout-header .ant-btn,
+  .ant-pro-layout .ant-layout-header .ant-btn,
+  .ant-pro-layout .ant-pro-layout-header .ant-badge .ant-btn,
+  .ant-pro-layout .ant-layout-header .ant-badge .ant-btn,
+  .ant-pro-layout .ant-pro-layout-header .ai-assistant-lottie-btn-wrapper .ant-btn,
+  .ant-pro-layout .ant-layout-header .ai-assistant-lottie-btn-wrapper .ant-btn {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    max-width: 32px !important;
+    min-height: 32px !important;
+    max-height: 32px !important;
+    padding: 0 !important;
+    padding-inline: 0 !important;
+    border-radius: 50% !important;
+    flex: 0 0 32px !important;
+    font-size: 14px !important;
+
+    & + .ant-btn {
+      margin-left: 0 !important;
+    }
+
+    .anticon,
+    svg {
+      font-size: 16px !important;
+    }
+  }
+
+  .ant-pro-layout .ant-pro-layout-header .tenant-selector-wrapper .ant-select-selector,
+  .ant-pro-layout .ant-layout-header .tenant-selector-wrapper .ant-select-selector,
+  .ant-pro-layout .ant-pro-layout-header .tenant-selector-wrapper > span,
+  .ant-pro-layout .ant-layout-header .tenant-selector-wrapper > span {
+    min-height: 32px !important;
+    height: 32px !important;
+    max-height: 32px !important;
+  }
+
+  .ant-pro-layout .ant-pro-layout-header .tenant-selector-wrapper .ant-select .ant-select-selection-item,
+  .ant-pro-layout .ant-layout-header .tenant-selector-wrapper .ant-select .ant-select-selection-item {
+    line-height: 24px !important;
+  }
+
+  .ant-pro-layout .ant-pro-layout-header .header-search-wrapper .ant-input-affix-wrapper,
+  .ant-pro-layout .ant-layout-header .header-search-wrapper .ant-input-affix-wrapper {
+    min-height: 32px !important;
+    height: 32px !important;
+    max-height: 32px !important;
+  }
+
+  .ant-pro-layout .ant-pro-layout-header .ant-pro-layout-header-actions .ant-dropdown-trigger.ant-space,
+  .ant-pro-layout .ant-layout-header .ant-pro-layout-header-actions .ant-dropdown-trigger.ant-space {
+    height: 32px !important;
+    min-height: 32px !important;
+    max-height: 32px !important;
+    flex: 0 0 auto !important;
+    align-self: center !important;
+  }
+
+  .ant-pro-layout .ant-pro-layout-header .ant-pro-layout-header-actions .ant-avatar,
+  .ant-pro-layout .ant-layout-header .ant-pro-layout-header-actions .ant-avatar {
+    width: 24px !important;
+    height: 24px !important;
+    flex: 0 0 24px !important;
+  }
+
+  .riveredge-sider-footer-bar .ant-btn,
+  .ant-pro-sider-footer .ant-btn {
+    height: 40px !important;
+    min-height: 40px !important;
+    max-height: 40px !important;
+    padding-inline: 12px !important;
+    font-size: 14px !important;
+    border-radius: var(--ant-border-radius, 8px) !important;
+
+    & + .ant-btn {
+      margin-left: 0 !important;
+    }
+
+    .anticon {
+      font-size: 16px !important;
+    }
+  }
+
+  .riveredge-sider-footer-bar .riveredge-footer-collapse-btn,
+  .ant-pro-sider-footer .riveredge-footer-collapse-btn {
+    width: 40px !important;
+    min-width: 40px !important;
+    max-width: 40px !important;
+    padding-inline: 0 !important;
+  }
+
+  .riveredge-sider-footer-bar .riveredge-footer-settings-btn,
+  .ant-pro-sider-footer .riveredge-footer-settings-btn {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
   .uni-table-container .ant-table {
     font-size: 14px !important;
 
@@ -778,23 +891,29 @@ code {
     }
   }
 
-  // 3. 输入组件优化：包括 Select, Input, DatePicker 等
-  .ant-input,
-  .ant-input-number,
-  .ant-select-selector,
-  .ant-picker,
-  .ant-input-affix-wrapper {
-    min-height: 48px !important;
-    font-size: 16px !important;
-    padding-inline: 16px !important;
-    border-radius: 8px !important;
-    display: flex;
-    align-items: center;
-  }
-  
-  .ant-select-selection-item,
-  .ant-select-selection-placeholder {
-    line-height: 46px !important;
+  // 3. 输入组件优化（范围同 §2，勿放大顶栏租户/搜索胶囊）
+  .ant-pro-layout-content,
+  .ant-modal,
+  .ant-drawer-body,
+  .uni-tabs-content,
+  .uni-tabs-content-page-inner {
+    .ant-input,
+    .ant-input-number,
+    .ant-select-selector,
+    .ant-picker,
+    .ant-input-affix-wrapper {
+      min-height: 48px !important;
+      font-size: 16px !important;
+      padding-inline: 16px !important;
+      border-radius: 8px !important;
+      display: flex;
+      align-items: center;
+    }
+
+    .ant-select-selection-item,
+    .ant-select-selection-placeholder {
+      line-height: 46px !important;
+    }
   }
 
   // 4. 表单布局优化
@@ -865,11 +984,17 @@ code {
   // 7. 手机端（小屏）特殊微调
   @media (max-width: 768px) {
     font-size: 14px !important;
-    
-    .ant-btn {
-      height: 44px !important;
-      padding-inline: 16px !important;
-      font-size: 14px !important;
+
+    .ant-pro-layout-content,
+    .ant-modal,
+    .ant-drawer-body,
+    .uni-tabs-content,
+    .uni-tabs-content-page-inner {
+      .ant-btn:not(.ant-btn-sm):not(.ant-btn-lg) {
+        height: 44px !important;
+        padding-inline: 16px !important;
+        font-size: 14px !important;
+      }
     }
 
     .pro-table-button-container,
@@ -900,11 +1025,17 @@ code {
       }
     }
     
-    .ant-input,
-    .ant-select-selector,
-    .ant-picker {
-      min-height: 44px !important;
-      font-size: 14px !important;
+    .ant-pro-layout-content,
+    .ant-modal,
+    .ant-drawer-body,
+    .uni-tabs-content,
+    .uni-tabs-content-page-inner {
+      .ant-input,
+      .ant-select-selector,
+      .ant-picker {
+        min-height: 44px !important;
+        font-size: 14px !important;
+      }
     }
     
     .ant-table {
@@ -2658,18 +2789,49 @@ code {
   background: var(--ant-color-bg-container, #141414) !important;
 }
 
-/* 配置中心：卡片限高后右栏独立滚动，左栏分类不跟着滚走 */
+/* 配置中心：Tab 下内容区顶格；竖线仅沿用 Menu inline 自带分割，不再额外描边 */
 .config-center-page.multi-tab-list-page-container {
   .multi-tab-list-page-card.ant-card > .ant-card-body.multi-tab-list-page-card-body {
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    padding: 0 !important;
+  }
+
+  .config-center-category-sider.ant-layout-sider {
+    border-radius: 0;
+    align-self: stretch;
+    box-sizing: border-box;
+    padding: 0 0 16px 16px;
+  }
+
+  .config-center-category-sider .ant-menu.ant-menu-root.ant-menu-inline {
+    padding-inline: 0;
+    margin-inline: 0;
+    width: 100%;
+  }
+
+  .config-center-category-sider .ant-menu-inline .ant-menu-item,
+  .config-center-category-sider .ant-menu-inline .ant-menu-submenu-title {
+    margin-inline: 0;
+    width: 100%;
+  }
+
+  .config-center-tab-layout-single-pane {
+    box-sizing: border-box;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    padding: 16px;
   }
 
   .config-center-tab-layout.ant-layout {
     flex: 1;
     min-height: 0;
     height: 100%;
+    box-sizing: border-box;
+    /* 表体顶格时左栏背景会压住 Tabs 底部分割线，留出与内容区一致的顶距 */
+    padding-top: 16px;
   }
 
   .config-center-scrollable-content {

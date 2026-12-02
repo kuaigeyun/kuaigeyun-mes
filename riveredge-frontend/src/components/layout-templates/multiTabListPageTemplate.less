@@ -2,7 +2,10 @@
  * MultiTabListPageTemplate 布局契约：
  * - 纵向：Card 表体内部滚动，外层 uni-tabs 不抢滚动
  * - 横向：UniTable 滚动口承担 scroll.x；祖先须 min-width:0，禁止 overflow-x:hidden 裁切右固定操作列
+ * - Tab 栏与内容区水平内边距与 constants.MULTI_TAB_LIST_PAGE_CONTENT_PADDING_PX 一致（默认 16px）
  */
+
+@multi-tab-list-page-padding-inline: 16px;
 
 .multi-tab-list-page-container {
   min-height: 0;
@@ -23,6 +26,11 @@
     flex-shrink: 0;
     margin-bottom: 0;
     border-bottom: none;
+    padding-inline: @multi-tab-list-page-padding-inline;
+  }
+
+  > .ant-card-head .ant-tabs-nav {
+    margin-inline: 0;
   }
 
   > .ant-card-body {

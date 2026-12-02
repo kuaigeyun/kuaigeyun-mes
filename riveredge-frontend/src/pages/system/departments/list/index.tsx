@@ -29,7 +29,7 @@ import { CheckCircleOutlined, StopOutlined } from '@ant-design/icons';
 import { alignProColumns, GLOBAL_DOC_LIST_FIELD_RANK } from '../../../../apps/kuaizhizao/pages/sales-management/shared/documentFieldAlignment';
 import { renderSystemActiveTag, renderSystemTypeMarker } from '../../utils/systemListPresentation';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../utils/uniTableLayoutColumns';
-import { buildDocumentAuditColumns } from '../../../../apps/kuaizhizao/pages/shared/documentAuditColumns';
+import { masterCrudCreatedUpdatedSnakeColumns } from '../../../../apps/master-data/utils/materialListCore';
 import { ListPageTemplate } from '../../../../components/layout-templates';
 import { UniBatchMenuButton } from '../../../../components/uni-batch';
 import { getApiErrorMessage } from '../../../../utils/errorHandler';
@@ -614,7 +614,6 @@ const DepartmentListPage: React.FC = () => {
       dataIndex: 'description',
       minWidth: 140,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
       ellipsis: true,
       hideInSearch: true,
@@ -648,6 +647,7 @@ const DepartmentListPage: React.FC = () => {
       title: t('common.status'),
       dataIndex: 'is_active',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       valueType: 'select',
       valueEnum: {
         true: { text: t('common.enabled'), status: 'Success' },
@@ -656,7 +656,7 @@ const DepartmentListPage: React.FC = () => {
       render: (_, record) =>
         renderSystemActiveTag(t, record.is_active, 'common.enabled', 'common.disabled'),
     },
-    ...buildDocumentAuditColumns<Department>(t),
+    ...masterCrudCreatedUpdatedSnakeColumns<Department>(t, { stackedAudit: false }),
     {
       title: t('common.actions'),
       key: 'action',
@@ -693,7 +693,7 @@ const DepartmentListPage: React.FC = () => {
   return (
     <ListPageTemplate>
       <UniTable<Department>
-        columnPersistenceId="pages.system.departments.list-v8"
+        columnPersistenceId="pages.system.departments.list-v9"
         showAdvancedSearch
         permissionResource="system:department"
         viewTypes={['table', 'help']}
@@ -708,7 +708,7 @@ const DepartmentListPage: React.FC = () => {
         onCreate={() => handleCreate()}
         showDeleteButton
         onDelete={handleBatchDelete}
-        deleteButtonText={t('common.batchDelete')}
+        deleteButtonText={t('common.delete')}
         deleteConfirmTitle={t('field.department.batchDeleteTitle')}
         deleteConfirmDescription={(c) => t('field.department.batchDeleteDescription', { count: c })}
         enableRowSelection
@@ -743,29 +743,35 @@ const DepartmentListPage: React.FC = () => {
             ]}
           />,
         ]}
-        toolBarRender={() => [
-          trialRunMode && (
-          <Button {...rowActionKind('import')}
-            key="loadPreset"
-            loading={loadPresetLoading}
-            onClick={async () => {
-              try {
-                setLoadPresetLoading(true);
-                const list = await getDepartmentPresetPreview();
-                setPresetList(list);
-                setSelectedPresetCodes(list.map((x) => x.code));
-                setPresetModalVisible(true);
-              } catch (e: any) {
-                messageApi.error(e?.message || t('common.operationFailed'));
-              } finally {
-                setLoadPresetLoading(false);
-              }
-            }}
-          >
-            {t('field.department.loadPreset')}
-          </Button>
-          ),
-          <Button {...rowActionKind('skip')}
+        toolBarActionsBeforeCreate={
+          trialRunMode
+            ? [
+                <Button
+                  {...rowActionKind('import')}
+                  key="loadPreset"
+                  loading={loadPresetLoading}
+                  onClick={async () => {
+                    try {
+                      setLoadPresetLoading(true);
+                      const list = await getDepartmentPresetPreview();
+                      setPresetList(list);
+                      setSelectedPresetCodes(list.map((x) => x.code));
+                      setPresetModalVisible(true);
+                    } catch (e: any) {
+                      messageApi.error(e?.message || t('common.operationFailed'));
+                    } finally {
+                      setLoadPresetLoading(false);
+                    }
+                  }}
+                >
+                  {t('field.department.loadPreset')}
+                </Button>,
+              ]
+            : undefined
+        }
+        toolBarActionsAfterBatch={[
+          <Button
+            {...rowActionKind('skip')}
             key="toggleExpand"
             onClick={() => {
               if (expandedRowKeys.length > 0) {
@@ -775,7 +781,9 @@ const DepartmentListPage: React.FC = () => {
               }
             }}
           >
-            {expandedRowKeys.length > 0 ? t('field.department.collapseAll') : t('field.department.expandAll')}
+            {expandedRowKeys.length > 0
+              ? t('field.department.collapseAll')
+              : t('field.department.expandAll')}
           </Button>,
         ]}
         showImportButton={true}

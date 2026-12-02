@@ -1068,7 +1068,6 @@ const ApplicationListPage: React.FC = () => {
       dataIndex: 'description',
       minWidth: 160,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
       ellipsis: true,
       hideInSearch: true,
@@ -1115,6 +1114,7 @@ const ApplicationListPage: React.FC = () => {
       title: t('common.status'),
       dataIndex: 'is_active',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       valueType: 'select',
       valueEnum: {
         true: { text: t('common.enabled'), status: 'Success' },
@@ -1847,7 +1847,7 @@ const ApplicationListPage: React.FC = () => {
     <>
       <ListPageTemplate>
         <UniTable<Application>
-          columnPersistenceId="pages.system.applications.list-v3"
+          columnPersistenceId="pages.system.applications.list-v4"
           tanstackQuery={{ queryKeyPrefix: ['pages.system.applications.list', appCategoryFilter] }}
           key={`application-list-${appCategoryFilter}`}
           headerTitle={t('pages.system.applications.headerTitle')}

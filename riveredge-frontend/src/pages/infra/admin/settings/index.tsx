@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { ProForm, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import { App, Card, Button, Space, Upload, Form, ColorPicker, Row, Col, Input, Switch, Typography } from 'antd';
 import { UploadOutlined, DeleteOutlined, ReloadOutlined } from '@ant-design/icons';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { UploadFile, UploadProps } from 'antd';
 import { ListPageTemplate } from '../../../../components/layout-templates';
@@ -23,6 +23,7 @@ import {
   type PlatformSettingsUpdateRequest,
 } from '../../../../services/platformSettings';
 import { uploadFile, getSiteLogoPreview, invalidateSiteLogoPreviewCache, FileUploadResponse } from '../../../../services/file';
+import { parseLottieJsonFile } from '../../../../utils/loginDecorationLottie';
 import ImageCropper from '../../../../components/image-cropper';
 import { applyFavicon } from '../../../../utils/favicon';
 import { applySearchEngineIndexing } from '../../../../utils/searchEngineIndexing';
@@ -30,11 +31,17 @@ import {
   LoginLeftColumnPreview,
   LoginPageEditorSplitPanel,
   LoginLocaleSettingsFields,
-  LoginDecorationSettingsBlock,
+  LoginDecorationKindSettingsBlock,
+  LoginBackgroundLinesSettingsBlock,
   LoginBackgroundSettingsBlock,
   LoginFeatureSwitchesBlock,
 } from '../../../../components/login-page-editor';
-import { isLoginVisualLayerEnabled, validateLoginVisualLayers } from '../../../../utils/loginVisualLayers';
+import {
+  isLoginVisualLayerEnabled,
+  readLoginVisualLayerFlags,
+  resolveLoginDecorationMode,
+  validateLoginVisualLayers,
+} from '../../../../utils/loginVisualLayers';
 import { resolveLoginQuickProviders } from '../../../../constants/loginQuickProviders';
 
 /**
@@ -64,6 +71,7 @@ export default function PlatformSettingsPage({ mode = 'basic' }: PlatformSetting
   const [faviconCropModalVisible, setFaviconCropModalVisible] = useState(false);
   const [selectedFaviconFile, setSelectedFaviconFile] = useState<File | null>(null);
   const [decorationFileList, setDecorationFileList] = useState<UploadFile[]>([]);
+  const [decorationLottieFileList, setDecorationLottieFileList] = useState<UploadFile[]>([]);
   const [decorationUrl, setDecorationUrl] = useState<string | undefined>(undefined);
   const [backgroundFileList, setBackgroundFileList] = useState<UploadFile[]>([]);
   const [backgroundUrl, setBackgroundUrl] = useState<string | undefined>(undefined);
@@ -78,8 +86,11 @@ export default function PlatformSettingsPage({ mode = 'basic' }: PlatformSetting
   const loginContentEnValue = Form.useWatch('login_content_en', form);
   const themeColorValue = Form.useWatch('theme_color', form);
   const loginDecorationValue = Form.useWatch('login_decoration_image', form);
+  const loginDecorationLottieValue = Form.useWatch('login_decoration_lottie_json', form);
   const loginBackgroundValue = Form.useWatch('login_background_image', form);
   const loginDecorationEnabledValue = Form.useWatch('login_decoration_enabled', form);
+  const loginDecorationLottieEnabledValue = Form.useWatch('login_decoration_lottie_enabled', form);
+  const loginBackgroundLinesEnabledValue = Form.useWatch('login_background_lines_enabled', form);
   const loginBackgroundEnabledValue = Form.useWatch('login_background_enabled', form);
 
   const { data: settings, isLoading } = useQuery({
@@ -90,6 +101,45 @@ export default function PlatformSettingsPage({ mode = 'basic' }: PlatformSetting
   });
 
   const decorationLayerEnabled = isLoginVisualLayerEnabled(loginDecorationEnabledValue);
+  const decorationLottieLayerEnabled = isLoginVisualLayerEnabled(loginDecorationLottieEnabledValue);
+  const loginDecorationPreviewMode = resolveLoginDecorationMode({
+    decorationEnabled: decorationLayerEnabled,
+    lottieEnabled: decorationLottieLayerEnabled,
+  });
+  const loginLeftDecorationPreviewUrl = useMemo(() => {
+    if (loginDecorationPreviewMode !== 'image') return undefined;
+    if (decorationUrl) return decorationUrl;
+    const fromFile = decorationFileList[0]?.url;
+    if (typeof fromFile === 'string' && fromFile.trim()) return fromFile;
+    const raw = String(loginDecorationValue || '').trim();
+    if (raw && !isUUID(raw)) return raw.trim();
+    return undefined;
+  }, [loginDecorationPreviewMode, decorationUrl, decorationFileList, loginDecorationValue]);
+  const loginLeftDecorationLottieJson = useMemo(() => {
+    if (loginDecorationPreviewMode !== 'lottie') return undefined;
+    const raw = String(loginDecorationLottieValue || '').trim();
+    return raw || undefined;
+  }, [loginDecorationPreviewMode, loginDecorationLottieValue]);
+
+  const loginLeftPreviewPlatformName = useMemo(() => {
+    if (loginPreviewLocale === 'en-US') {
+      const localized = String(platformNameEnValue || '').trim();
+      if (localized) return localized;
+      return String(settings?.platform_name_en || platformNameValue || settings?.platform_name || '').trim();
+    }
+    return String(platformNameValue || settings?.platform_name || '').trim();
+  }, [loginPreviewLocale, platformNameEnValue, platformNameValue, settings]);
+
+  const loginLeftPreviewLogoUrl = useMemo(() => {
+    if (logoUrl) return logoUrl;
+    const fromFile = logoFileList[0]?.url;
+    if (typeof fromFile === 'string' && fromFile.trim()) return fromFile;
+    const raw = String(platformLogoValue ?? settings?.platform_logo ?? '').trim();
+    if (raw && !isUUID(raw)) return raw;
+    return undefined;
+  }, [logoUrl, logoFileList, platformLogoValue, settings?.platform_logo]);
+
+  const backgroundLinesLayerEnabled = isLoginVisualLayerEnabled(loginBackgroundLinesEnabledValue);
   const backgroundLayerEnabled = isLoginVisualLayerEnabled(loginBackgroundEnabledValue);
   const hasPlatformLogoConfigured = Boolean(
     String(platformLogoValue ?? settings?.platform_logo ?? '').trim(),
@@ -117,8 +167,11 @@ export default function PlatformSettingsPage({ mode = 'basic' }: PlatformSetting
         login_content: data.login_content,
         login_content_en: data.login_content_en,
         login_decoration_image: data.login_decoration_image,
+        login_decoration_lottie_json: data.login_decoration_lottie_json,
         login_background_image: data.login_background_image,
         login_decoration_enabled: data.login_decoration_enabled ?? true,
+        login_decoration_lottie_enabled: data.login_decoration_lottie_enabled ?? true,
+        login_background_lines_enabled: data.login_background_lines_enabled ?? true,
         login_background_enabled: data.login_background_enabled ?? true,
         icp_license: data.icp_license,
         icp_license_en: data.icp_license_en,
@@ -324,8 +377,11 @@ export default function PlatformSettingsPage({ mode = 'basic' }: PlatformSetting
         login_content: settings.login_content,
         login_content_en: settings.login_content_en,
         login_decoration_image: settings.login_decoration_image,
+        login_decoration_lottie_json: settings.login_decoration_lottie_json,
         login_background_image: settings.login_background_image,
         login_decoration_enabled: settings.login_decoration_enabled !== false,
+        login_decoration_lottie_enabled: settings.login_decoration_lottie_enabled !== false,
+        login_background_lines_enabled: settings.login_background_lines_enabled !== false,
         login_background_enabled: settings.login_background_enabled !== false,
         icp_license: settings.icp_license,
         icp_license_en: settings.icp_license_en,
@@ -350,9 +406,33 @@ export default function PlatformSettingsPage({ mode = 'basic' }: PlatformSetting
       // 加载 Favicon 预览
       loadFaviconPreview(settings.favicon);
       loadDecorationPreview(settings.login_decoration_image);
+      syncDecorationLottieFileList(settings.login_decoration_lottie_json);
       loadBackgroundPreview(settings.login_background_image);
     }
   }, [settings, form]);
+
+  useEffect(() => {
+    const value = String(platformLogoValue || '').trim();
+    if (!value) {
+      setLogoUrl(undefined);
+      setLogoFileList([]);
+      return;
+    }
+    if (!isUUID(value)) {
+      setLogoUrl(value);
+      setLogoFileList([
+        {
+          uid: value,
+          name: t('pages.infra.platform.platformLogo'),
+          status: 'done',
+          url: value,
+        },
+      ]);
+      return;
+    }
+    if (value.length !== 36) return;
+    void loadLogoPreview(value);
+  }, [platformLogoValue]);
 
   /**
    * 处理LOGO文件选择（在剪裁之前）
@@ -588,6 +668,59 @@ export default function PlatformSettingsPage({ mode = 'basic' }: PlatformSetting
     messageApi.success(t('pages.infra.platform.loginDecorationCleared'));
   };
 
+  const syncDecorationLottieFileList = (raw: string | null | undefined) => {
+    const value = (raw || '').trim();
+    if (!value) {
+      setDecorationLottieFileList([]);
+      return;
+    }
+    setDecorationLottieFileList([
+      {
+        uid: value,
+        name: value.length <= 40 ? value : 'login-decoration.lottie.json',
+        status: 'done',
+      },
+    ]);
+  };
+
+  const handleDecorationLottieUpload: UploadProps['beforeUpload'] = async (file) => {
+    const isJson =
+      file.type === 'application/json' || String(file.name || '').toLowerCase().endsWith('.json');
+    if (!isJson) {
+      messageApi.error(t('pages.infra.platform.loginDecorationLottieInvalidFile'));
+      return Upload.LIST_IGNORE;
+    }
+    try {
+      await parseLottieJsonFile(file as File);
+    } catch {
+      messageApi.error(t('pages.infra.platform.loginDecorationLottieInvalidFile'));
+      return Upload.LIST_IGNORE;
+    }
+    try {
+      const response: FileUploadResponse = await uploadFile(file as File, {
+        category: 'platform-logo',
+        description: t('pages.infra.platform.loginDecorationLottie'),
+      });
+      if (!response.uuid) {
+        messageApi.error(t('pages.infra.platform.loginDecorationLottieUploadFailed'));
+        return Upload.LIST_IGNORE;
+      }
+      form.setFieldsValue({ login_decoration_lottie_json: response.uuid });
+      syncDecorationLottieFileList(response.uuid);
+      messageApi.success(t('pages.infra.platform.loginDecorationLottieUploadSuccess'));
+      return Upload.LIST_IGNORE;
+    } catch (error: any) {
+      messageApi.error(error?.message || t('pages.infra.platform.loginDecorationLottieUploadFailed'));
+      return Upload.LIST_IGNORE;
+    }
+  };
+
+  const handleClearDecorationLottie = () => {
+    form.setFieldsValue({ login_decoration_lottie_json: undefined });
+    setDecorationLottieFileList([]);
+    messageApi.success(t('pages.infra.platform.loginDecorationLottieCleared'));
+  };
+
   const handleBackgroundUpload: UploadProps['beforeUpload'] = async (file) => {
     try {
       if (!file.type.startsWith('image/')) {
@@ -626,8 +759,11 @@ export default function PlatformSettingsPage({ mode = 'basic' }: PlatformSetting
         login_content: '',
         login_content_en: '',
         login_decoration_image: '',
+        login_decoration_lottie_json: '',
         login_background_image: '',
         login_decoration_enabled: true,
+        login_decoration_lottie_enabled: true,
+        login_background_lines_enabled: true,
         login_background_enabled: true,
         icp_license: '',
         icp_license_en: '',
@@ -641,6 +777,7 @@ export default function PlatformSettingsPage({ mode = 'basic' }: PlatformSetting
       });
       setDecorationUrl(undefined);
       setDecorationFileList([]);
+      setDecorationLottieFileList([]);
       setBackgroundUrl(undefined);
       setBackgroundFileList([]);
       messageApi.success(t('pages.infra.platform.loginPageResetSuccess'));
@@ -657,10 +794,7 @@ export default function PlatformSettingsPage({ mode = 'basic' }: PlatformSetting
     // 默认登录组织由组织管理维护，保存本页时不得带上以免误改
     const { default_tenant_id: _omitDefaultTenantId, ...payload } = mergedValues;
     try {
-      validateLoginVisualLayers(
-        isLoginVisualLayerEnabled(payload.login_decoration_enabled),
-        isLoginVisualLayerEnabled(payload.login_background_enabled),
-      );
+      validateLoginVisualLayers(readLoginVisualLayerFlags((name) => payload[name]));
     } catch {
       messageApi.error(t('pages.system.siteSettings.loginVisualLayerAtLeastOne'));
       return;
@@ -932,20 +1066,21 @@ export default function PlatformSettingsPage({ mode = 'basic' }: PlatformSetting
                                 variant="editor-fill"
                                 themeColor={themeColorValue || '#1890ff'}
                                 locale={loginPreviewLocale}
-                                platformName={
-                                  loginPreviewLocale === 'en-US' ? platformNameEnValue : platformNameValue
-                                }
+                                platformName={loginLeftPreviewPlatformName}
                                 loginTitle={
                                   loginPreviewLocale === 'en-US' ? loginTitleEnValue : loginTitleValue
                                 }
                                 loginContent={
                                   loginPreviewLocale === 'en-US' ? loginContentEnValue : loginContentValue
                                 }
-                                logoUrl={logoUrl}
-                                decorationUrl={decorationLayerEnabled ? decorationUrl : undefined}
+                                logoUrl={loginLeftPreviewLogoUrl}
+                                decorationUrl={loginLeftDecorationPreviewUrl}
+                                decorationLottieJson={loginLeftDecorationLottieJson}
                                 backgroundUrl={backgroundLayerEnabled ? backgroundUrl : undefined}
-                                decorationEnabled={decorationLayerEnabled}
+                                decorationEnabled={loginDecorationPreviewMode === 'image'}
+                                decorationLottieEnabled={loginDecorationPreviewMode === 'lottie'}
                                 backgroundEnabled={backgroundLayerEnabled}
+                                backgroundLinesEnabled={backgroundLinesLayerEnabled}
                               />
                             </div>
                           </>
@@ -957,7 +1092,7 @@ export default function PlatformSettingsPage({ mode = 'basic' }: PlatformSetting
                               locale={loginPreviewLocale}
                               variant="platform"
                             />
-                            <LoginDecorationSettingsBlock
+                            <LoginDecorationKindSettingsBlock
                               variant="platform"
                               onAtLeastOneRequired={warnLoginVisualLayerAtLeastOne}
                               decorationUrl={decorationUrl}
@@ -967,6 +1102,17 @@ export default function PlatformSettingsPage({ mode = 'basic' }: PlatformSetting
                               hasDecorationValue={
                                 Boolean(decorationUrl || String(loginDecorationValue || '').trim())
                               }
+                              onLottieUpload={handleDecorationLottieUpload}
+                              onClearLottie={handleClearDecorationLottie}
+                              hasLottieValue={Boolean(
+                                decorationLottieFileList.length > 0 ||
+                                  String(loginDecorationLottieValue || '').trim(),
+                              )}
+                              lottieFileList={decorationLottieFileList}
+                            />
+                            <LoginBackgroundLinesSettingsBlock
+                              variant="platform"
+                              onAtLeastOneRequired={warnLoginVisualLayerAtLeastOne}
                             />
                             <LoginBackgroundSettingsBlock
                               variant="platform"

@@ -1109,7 +1109,6 @@ const CustomFieldListPage: React.FC = () => {
       dataIndex: 'label',
       minWidth: 140,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
       ellipsis: true,
       hideInSearch: true,
@@ -1139,6 +1138,7 @@ const CustomFieldListPage: React.FC = () => {
       title: t('common.status'),
       dataIndex: 'is_active',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       valueType: 'select',
       valueEnum: {
         true: { text: t('common.enabled'), status: 'Success' },
@@ -1387,7 +1387,7 @@ const CustomFieldListPage: React.FC = () => {
                   <UniTable<CustomField>
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('system.customFields')}
-                    columnPersistenceId="pages.system.custom-fields.list-v3"
+                    columnPersistenceId="pages.system.custom-fields.list-v4"
                     actionRef={actionRef}
                     params={{ table_name: selectedPage.tableName }}
                     columns={columns}

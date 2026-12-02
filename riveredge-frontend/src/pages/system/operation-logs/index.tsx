@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { ActionType, ProColumns, type ProDescriptionsItemProps } from '@ant-design/pro-components';
 import { App, Button, Modal, Space, Tag, Typography } from 'antd';
 import { alignProColumns, GLOBAL_DOC_LIST_FIELD_RANK } from '../../../apps/kuaizhizao/pages/sales-management/shared/documentFieldAlignment';
+import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../utils/uniTableLayoutColumns';
 import { renderSystemTypeMarker } from '../utils/systemListPresentation';
 import { BarChartOutlined } from '@ant-design/icons';
 import { UniTable } from '../../../components/uni-table';
@@ -250,9 +251,13 @@ const OperationLogsPage: React.FC = () => {
       key: 'created_at',
       valueType: 'dateTimeRange',
       sorter: true,
-      render: (_: any, record: OperationLog) => formatDateTimeBySiteSetting(record.created_at),
-      width: 180,
-      minWidth: 180,
+      ellipsis: true,
+      render: (_: any, record: OperationLog) => {
+        const text = formatDateTimeBySiteSetting(record.created_at);
+        return <span title={text}>{text}</span>;
+      },
+      width: 152,
+      minWidth: 152,
       uniTableKeepWidth: true,
       resizable: false,
       fixed: 'left',
@@ -271,18 +276,15 @@ const OperationLogsPage: React.FC = () => {
         unknown: { text: t('pages.system.operationLogs.typeUnknown') },
       },
       render: (_: any, record: OperationLog) => getOperationTypeTag(record.operation_type),
-      width: 100,
-      minWidth: 100,
-      uniTableKeepWidth: true,
-      resizable: false,
+      ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
     },
     {
       title: t('pages.system.operationLogs.operationModule'),
       dataIndex: 'operation_module',
       key: 'operation_module',
       ellipsis: true,
-      width: 120,
-      minWidth: 120,
+      width: 100,
+      minWidth: 100,
       uniTableKeepWidth: true,
       resizable: false,
       render: (_: React.ReactNode, record: OperationLog) => formatModuleName(record.operation_module),
@@ -292,36 +294,41 @@ const OperationLogsPage: React.FC = () => {
       dataIndex: 'operation_object_type',
       key: 'operation_object_type',
       ellipsis: true,
-      width: 120,
-      minWidth: 120,
+      width: 88,
+      minWidth: 88,
       uniTableKeepWidth: true,
       resizable: false,
       render: (_: React.ReactNode, record: OperationLog) => record.operation_object_type || '-',
-    },
-    {
-      // 操作内容长短不一：唯一 RemainderFlex
-      title: t('pages.system.operationLogs.operationContent'),
-      dataIndex: 'operation_content',
-      key: 'operation_content',
-      ellipsis: true,
-      search: false,
-      minWidth: 180,
-      uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
-      resizable: false,
-      render: (_: React.ReactNode, record: OperationLog) => formatOperationContent(record.operation_content, record.operation_object_type),
     },
     {
       title: t('pages.system.operationLogs.operator'),
       dataIndex: 'user_id',
       key: 'user_id',
       valueType: 'digit',
-      width: 120,
-      minWidth: 120,
+      width: 80,
+      minWidth: 80,
       uniTableKeepWidth: true,
       resizable: false,
       ellipsis: true,
-      render: (_: any, record: OperationLog) => getUserDisplayName(record),
+      render: (_: any, record: OperationLog) => {
+        const name = getUserDisplayName(record);
+        return <span title={name}>{name}</span>;
+      },
+    },
+    {
+      // 操作内容长短不一：唯一 RemainderFlex（须紧挨操作列左侧以吃满余量）
+      title: t('pages.system.operationLogs.operationContent'),
+      dataIndex: 'operation_content',
+      key: 'operation_content',
+      ellipsis: true,
+      search: false,
+      minWidth: 120,
+      uniTableRemainderFlex: true,
+      resizable: false,
+      render: (_: React.ReactNode, record: OperationLog) => {
+        const text = formatOperationContent(record.operation_content, record.operation_object_type);
+        return <span title={text}>{text}</span>;
+      },
     },
     {
       title: t('pages.system.operationLogs.ipAddress'),
@@ -377,7 +384,7 @@ const OperationLogsPage: React.FC = () => {
         <UniTable<OperationLog>
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('system.operationLogs')}
-          columnPersistenceId="pages.system.operation-logs.list-v3"
+          columnPersistenceId="pages.system.operation-logs.list-v7"
           actionRef={actionRef}
           columns={columns}
           request={async (params, sort, _filter, searchFormValues) => {

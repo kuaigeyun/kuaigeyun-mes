@@ -18,6 +18,7 @@ import { getApiErrorMessage } from '../../../../utils/errorHandler';
 import { buildDetailDrawerEditExtra } from '../../../../apps/kuaizhizao/pages/equipment-management/shared/equipmentMasterDataDetail';
 import { SystemMasterDetailDrawer } from '../../shared/systemMasterDetailDrawer';
 import { renderSystemActiveTag } from '../../utils/systemListPresentation';
+import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../utils/uniTableLayoutColumns';
 import { InvitationCodeFormModal } from '../components/InvitationCodeFormModal';
 import {
   getInvitationCodeList,
@@ -238,7 +239,8 @@ const InvitationCodeListPage: React.FC = () => {
     {
       title: t('common.status'),
       dataIndex: 'is_active',
-      width: 100,
+      ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       valueType: 'select',
       valueEnum: {
         true: { text: t('common.enabled'), status: 'Success' },
@@ -293,7 +295,7 @@ const InvitationCodeListPage: React.FC = () => {
         <UniTable<InvitationCode>
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('system.invitationCodes')}
-          columnPersistenceId="pages.system.invitation-codes.list-v2"
+          columnPersistenceId="pages.system.invitation-codes.list-v3"
           actionRef={actionRef}
           columns={columns}
           request={async (params, _sort, _filter, searchFormValues) => {

@@ -6,7 +6,8 @@
  * 右侧：登录表单区
  */
 
-import { Form, Input, App, Typography, Button, Space, Tooltip, ConfigProvider, Modal, AutoComplete, Avatar, Row, Col, Segmented } from 'antd';
+import { Form, Input, App, Typography, Button, Space, Tooltip, ConfigProvider, Modal, AutoComplete, Avatar, Row, Col, Segmented, Dropdown } from 'antd';
+import type { MenuProps } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -14,6 +15,7 @@ import {
   LockOutlined,
   ThunderboltOutlined,
   GlobalOutlined,
+  DownOutlined,
   WindowsFilled,
   AndroidFilled,
   DownloadOutlined,
@@ -56,7 +58,12 @@ import {
 import { isReservedUsername } from '../../utils/reservedUsername';
 import { switchTenant } from '../../services/auth';
 import { setToken, setTenantId, setUserInfo, getTenantId, getToken } from '../../utils/auth';
-import { LANGUAGE_TOOLBAR_SHORT, SUPPORTED_UI_LANGUAGES, normalizeUiLanguage } from '../../utils/localeBootstrap';
+import {
+  LANGUAGE_MAP,
+  LANGUAGE_TOOLBAR_SHORT,
+  SUPPORTED_UI_LANGUAGES,
+  normalizeUiLanguage,
+} from '../../utils/localeBootstrap';
 import { resolvePostLoginNavigatePath } from '../../utils/tenantHomePath';
 import { buildTenantLoginPathForHistoryReplace, resolvePlatformAdminLoginPathFromUrl, resolveTenantDomainFromUrl } from '../../utils/tenantDomainAccess';
 import { captureLoginEntryFromCurrentUrl } from '../../utils/loginEntry';
@@ -80,7 +87,6 @@ import {
   type LoginQuickProviderId,
 } from '../../constants/loginQuickProviders';
 import LoginQuickSocialButtons from './components/LoginQuickSocialButtons';
-import { getBuildProvenance } from '../../services/platformSettings';
 import {
   consumeWecomOAuthState,
   decodeWecomOAuthState,
@@ -118,6 +124,10 @@ import {
   nextSiteLogoUrlAfterImageError,
 } from '../../constants/siteAssets';
 import { prepareBackgroundLottie, prepareLoginDecorationLottie } from '../../utils/lottieTheme';
+import {
+  fetchLoginDecorationLottieJson,
+  prepareLoginDecorationAnimation,
+} from '../../utils/loginDecorationLottie';
 import './index.less';
 
 const { Title, Text } = Typography;
@@ -317,12 +327,6 @@ export default function LoginPage() {
     () => readPlatformSettingsPublicCache(platformSettingsCacheKey) === null,
   );
 
-  const { data: buildProvenance } = useQuery({
-    queryKey: ['buildProvenancePublic'],
-    queryFn: getBuildProvenance,
-    staleTime: 10 * 60 * 1000,
-  });
-
   useEffect(() => {
     let cancelled = false;
     void fetchPlatformSettingsPublic()
@@ -375,6 +379,19 @@ export default function LoginPage() {
   const localizedPlatformName = i18n.language === 'en-US' 
     ? (platformSettings?.platform_name_en || platformSettings?.login_title_en || platformSettings?.platform_name || cachedPlatformName || 'RiverEdge SaaS')
     : (platformSettings?.platform_name || cachedPlatformName || 'RiverEdge SaaS');
+
+  const loginUiLanguage = normalizeUiLanguage(i18n.language) ?? 'zh-CN';
+  const loginLanguageMenuItems = useMemo<MenuProps['items']>(
+    () =>
+      SUPPORTED_UI_LANGUAGES.map((code) => ({
+        key: code,
+        label: LANGUAGE_MAP[code],
+        onClick: () => {
+          void i18n.changeLanguage(code);
+        },
+      })),
+    [i18n],
+  );
 
   const loginGuestEnabled = isLoginPageFeatureExplicitlyEnabled(
     platformSettings,
@@ -491,8 +508,8 @@ export default function LoginPage() {
 
   // 背景 Lottie 源数据（空闲加载）；主题色在下方 useMemo 中注入
   const [lottieSourceBackground, setLottieSourceBackground] = useState<object | null>(null);
-  // 装饰画 Lottie：保持原始配色，不跟随主题
-  const [animationData, setAnimationData] = useState<object | null>(null);
+  const [builtinDecorationLottie, setBuiltinDecorationLottie] = useState<object | null>(null);
+  const [customDecorationLottie, setCustomDecorationLottie] = useState<object | null>(null);
   const [decorationImageUrl, setDecorationImageUrl] = useState<string | null>(null);
   const [backgroundImageUrl, setBackgroundImageUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -508,7 +525,7 @@ export default function LoginPage() {
       ]).then(([background, decoration]) => {
         if (cancelled) return;
         setLottieSourceBackground(background.default);
-        setAnimationData(prepareLoginDecorationLottie(decoration.default));
+        setBuiltinDecorationLottie(decoration.default);
       });
     };
     if ('requestIdleCallback' in window) {
@@ -651,8 +668,48 @@ export default function LoginPage() {
     void loadDecorationImage();
   }, [platformSettings?.login_decoration_image, isLoadingPlatformSettings]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const loadCustomLottie = async () => {
+      if (isLoadingPlatformSettings) return;
+      const raw =
+        typeof platformSettings?.login_decoration_lottie_json === 'string'
+          ? platformSettings.login_decoration_lottie_json.trim()
+          : '';
+      if (!raw) {
+        setCustomDecorationLottie(null);
+        return;
+      }
+      try {
+        const data = await fetchLoginDecorationLottieJson(raw);
+        if (!cancelled) {
+          setCustomDecorationLottie(data);
+        }
+      } catch {
+        if (!cancelled) {
+          setCustomDecorationLottie(null);
+        }
+      }
+    };
+    void loadCustomLottie();
+    return () => {
+      cancelled = true;
+    };
+  }, [platformSettings?.login_decoration_lottie_json, isLoadingPlatformSettings]);
+
+  const decorationAnimationData = useMemo(
+    () => prepareLoginDecorationAnimation(customDecorationLottie, builtinDecorationLottie),
+    [customDecorationLottie, builtinDecorationLottie],
+  );
+
   const loginDecorationEnabled = isLoginVisualLayerEnabled(platformSettings?.login_decoration_enabled);
+  const loginDecorationLottieEnabled = isLoginVisualLayerEnabled(
+    platformSettings?.login_decoration_lottie_enabled,
+  );
   const loginBackgroundEnabled = isLoginVisualLayerEnabled(platformSettings?.login_background_enabled);
+  const loginBackgroundLinesEnabled = isLoginVisualLayerEnabled(
+    platformSettings?.login_background_lines_enabled,
+  );
 
   // 加载登录页背景图
   useEffect(() => {
@@ -2327,26 +2384,27 @@ export default function LoginPage() {
           gap: '12px',
         }}
       >
-        <Tooltip
-          title={t('pages.login.switchLanguage')}
-          placement="bottomLeft"
+        <Dropdown
+          classNames={{ popup: { root: 'login-toolbar-lang-dropdown' } }}
+          menu={{
+            items: loginLanguageMenuItems,
+            selectedKeys: [loginUiLanguage],
+          }}
+          dropdownRender={(menu) => <div className="login-toolbar-lang-dropdown-panel">{menu}</div>}
+          trigger={['click']}
+          placement="bottomRight"
           getPopupContainer={(triggerNode) => triggerNode.parentElement || document.body}
-          styles={{ root: { maxWidth: '200px' } }}
         >
           <Button
             type="default"
-            onClick={() => {
-              const order = SUPPORTED_UI_LANGUAGES;
-              const current = normalizeUiLanguage(i18n.language) ?? order[0];
-              const nextLang = order[(order.indexOf(current) + 1) % order.length];
-              i18n.changeLanguage(nextLang);
-            }}
+            aria-label={t('pages.login.switchLanguage')}
+            className="login-toolbar-lang-trigger"
             style={{
               backgroundColor: '#fff',
               color: themeColor,
               borderColor: themeColor,
               boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)',
-              minWidth: '72px',
+              minWidth: '88px',
               height: '40px',
               display: 'flex',
               alignItems: 'center',
@@ -2358,11 +2416,12 @@ export default function LoginPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <GlobalOutlined style={{ fontSize: '16px' }} />
               <span style={{ fontSize: '14px', lineHeight: 1 }}>
-                {LANGUAGE_TOOLBAR_SHORT[normalizeUiLanguage(i18n.language) ?? 'zh-CN']}
+                {LANGUAGE_TOOLBAR_SHORT[loginUiLanguage]}
               </span>
+              <DownOutlined style={{ fontSize: '10px', opacity: 0.85 }} />
             </div>
           </Button>
-        </Tooltip>
+        </Dropdown>
       </div>
 
       {/* LOGO 和框架名称（手机端显示在顶部） */}
@@ -2418,21 +2477,21 @@ export default function LoginPage() {
             <img src={backgroundImageUrl} alt="" />
           </div>
         ) : null}
-        {loginBackgroundEnabled && backgroundAnimationData && !backgroundImageUrl ? (
-          <>
-            <div className="login-left-bg-lottie" aria-hidden>
-              <Suspense fallback={null}>
-                <LottiePlayer
-                  key="bg-white"
-                  animationData={backgroundAnimationData}
-                  loop
-                  rendererSettings={{ preserveAspectRatio: 'xMidYMax slice' }}
-                />
-              </Suspense>
-            </div>
-          </>
+        {loginBackgroundLinesEnabled && backgroundAnimationData && !backgroundImageUrl ? (
+          <div className="login-left-bg-lottie" aria-hidden>
+            <Suspense fallback={null}>
+              <LottiePlayer
+                key="bg-white"
+                animationData={backgroundAnimationData}
+                loop
+                rendererSettings={{ preserveAspectRatio: 'xMidYMax slice' }}
+              />
+            </Suspense>
+          </div>
         ) : null}
-        {loginBackgroundEnabled ? <div className="login-left-bg-overlay" aria-hidden /> : null}
+        {loginBackgroundEnabled || loginBackgroundLinesEnabled ? (
+          <div className="login-left-bg-overlay" aria-hidden />
+        ) : null}
 
         {/* LOGO 和框架名称放在左上角（桌面端） */}
         <div className="logo-top-left" style={{
@@ -2472,26 +2531,26 @@ export default function LoginPage() {
 
         <div className="login-left-content">
           {/* 装饰画显示在左侧上方（懒加载，未加载时显示占位） */}
-          {loginDecorationEnabled ? (
-          <div className="login-decoration-lottie">
-            {decorationImageUrl ? (
-              <img
-                src={decorationImageUrl}
-                alt={t('pages.system.siteSettings.loginDecorationImage')}
-                className="login-decoration-image"
-              />
-            ) : animationData ? (
-              <Suspense fallback={<div className="login-decoration-lottie-placeholder" />}>
-                <LottiePlayer
-                  animationData={animationData}
-                  loop
-                  style={{ width: '100%', maxWidth: '400px',height: 'auto' }}
+          {loginDecorationEnabled || loginDecorationLottieEnabled ? (
+            <div className="login-decoration-lottie">
+              {decorationImageUrl && loginDecorationEnabled ? (
+                <img
+                  src={decorationImageUrl}
+                  alt={t('pages.system.siteSettings.loginDecorationImage')}
+                  className="login-decoration-image"
                 />
-              </Suspense>
-            ) : (
-              <div className="login-decoration-lottie-placeholder" />
-            )}
-          </div>
+              ) : loginDecorationLottieEnabled && decorationAnimationData ? (
+                <Suspense fallback={<div className="login-decoration-lottie-placeholder" />}>
+                  <LottiePlayer
+                    animationData={decorationAnimationData}
+                    loop
+                    style={{ width: '100%', maxWidth: '400px', height: 'auto' }}
+                  />
+                </Suspense>
+              ) : loginDecorationLottieEnabled || loginDecorationEnabled ? (
+                <div className="login-decoration-lottie-placeholder" />
+              ) : null}
+            </div>
           ) : null}
 
           {/* 框架简介显示在图片下方 */}
@@ -2770,11 +2829,6 @@ export default function LoginPage() {
               >
                 {t('pages.login.privacyTerms')}
               </Button>
-              {buildProvenance && (
-                <Text type="secondary" style={{ fontSize: '11px' }}>
-                  {t('pages.login.provenanceLabel')}: {t(`components.iterationFloatButton.provenanceStatus.${buildProvenance.status}`)}
-                </Text>
-              )}
             </Space>
           </div>
         </div>

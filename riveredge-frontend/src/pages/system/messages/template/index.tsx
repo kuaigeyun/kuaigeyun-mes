@@ -56,6 +56,7 @@ import {
 } from '../../../../utils/tableQueryKey';
 import { todaySiteDateString } from '../../../../utils/format';
 import { buildListPageHelpViewConfig } from '../../../../components/page-help-wiki';
+import { countWithPagedRequests } from '../../../../utils/pagedCount';
 
 /**
  * 消息模板管理列表页面组件
@@ -338,7 +339,6 @@ const MessageTemplateListPage: React.FC = () => {
       dataIndex: 'subject',
       minWidth: 160,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
       ellipsis: true,
       hideInSearch: true,
@@ -358,6 +358,7 @@ const MessageTemplateListPage: React.FC = () => {
       title: t('pages.system.messageConfig.activeStatus'),
       dataIndex: 'is_active',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       valueType: 'select',
       valueEnum: {
         true: { text: t('common.enabled'), status: 'Success' },
@@ -480,9 +481,10 @@ const MessageTemplateListPage: React.FC = () => {
         rightPanel={{
           content: (
         <UniTable<MessageTemplate>
+        fillViewportBody
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('system.messageTemplates')}
-        columnPersistenceId="pages.system.messages.template.list-v4"
+        columnPersistenceId="pages.system.messages.template.list-v5"
         tanstackQuery={{ queryKeyPrefix: ['pages.system.messages.template.list', selectedCategoryKey] }}
         actionRef={actionRef}
         columns={columns}
@@ -510,11 +512,16 @@ const MessageTemplateListPage: React.FC = () => {
           Object.assign(apiParams, categoryListFilterRef.current);
           
           try {
-            const result = await getMessageTemplateList(apiParams);
+            // 接口无 total 字段，按后端上限分批统计总量（否则 total 只是当前页条数，分页只有一页）
+            const { skip, limit, ...filterParams } = apiParams;
+            const [result, total] = await Promise.all([
+              getMessageTemplateList(apiParams),
+              countWithPagedRequests(getMessageTemplateList, filterParams, { chunkSize: 1000 }),
+            ]);
             return {
               data: result,
               success: true,
-              total: result.length,  // 简化实现，实际应该从后端返回总数
+              total,
             };
           } catch (error: any) {
             console.error('获取消息模板列表失败:', error);

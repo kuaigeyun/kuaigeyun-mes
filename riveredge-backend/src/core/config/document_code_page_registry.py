@@ -20,6 +20,7 @@ PAGE_CODE_TO_DOCUMENT_TYPE: Dict[str, str] = {
     "kuaizhizao-delivery-notice": "delivery_notice",
     "kuaizhizao-shipment-notice": "shipment_notice",
     "kuaizhizao-receipt-notice": "receipt_notice",
+    "kuaizhizao-production-inbound-notice": "production_inbound_notice",
     "kuaizhizao-sales-return": "sales_return",
     "kuaizhizao-quotation": "quotation",
     "kuaizhizao-demand-plan": "demand",

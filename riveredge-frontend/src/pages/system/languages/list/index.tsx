@@ -7,7 +7,7 @@
  */
 
 import React, { useMemo, useRef, useState } from 'react';
-import { rowActionKind, rowActionLabelKeep } from '../../../../components/uni-action';
+import { rowActionKind, rowActionLabelKeep, rowActionLanguageTranslations } from '../../../../components/uni-action';
 import { useTranslation } from 'react-i18next';
 import { ActionType, ProColumns, ProFormText, ProFormSwitch, ProFormDigit, ProDescriptionsItemProps } from '@ant-design/pro-components';
 import SafeProFormSelect from '../../../../components/safe-pro-form-select';
@@ -431,7 +431,6 @@ const LanguageListPage: React.FC = () => {
       dataIndex: 'native_name',
       minWidth: 140,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
       ellipsis: true,
       hideInSearch: true,
@@ -475,6 +474,7 @@ const LanguageListPage: React.FC = () => {
       title: t('common.status'),
       dataIndex: 'is_active',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       valueType: 'select',
       valueEnum: {
         true: { text: t('common.enabled'), status: 'Success' },
@@ -502,7 +502,7 @@ const LanguageListPage: React.FC = () => {
       render: (_, record) => [
             <Button {...rowActionKind('read')} key="view" type="link" size="small" onClick={() => handleView(record)} />,
             <Button
-              {...rowActionKind('skip')}
+              {...rowActionLanguageTranslations('skip')}
               {...rowActionLabelKeep()}
               key="translations"
               type="link"
@@ -602,7 +602,7 @@ const LanguageListPage: React.FC = () => {
         <UniTable<Language>
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('system.languages')}
-          columnPersistenceId="pages.system.languages.list-v4"
+          columnPersistenceId="pages.system.languages.list-v5"
           actionRef={actionRef}
           columns={columns}
           request={async (params, _sort, _filter, searchFormValues) => {

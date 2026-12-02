@@ -423,6 +423,9 @@ export const MULTI_TAB_PAGE_CONTAINER = {
   BOTTOM_GAP_PX: 16,
 } as const;
 
+/** MultiTabListPageTemplate：Tab 栏与内容区水平内边距（须一致，默认 16） */
+export const MULTI_TAB_LIST_PAGE_CONTENT_PADDING_PX = 16;
+
 export type ListPageTableScrollLayout = 'list' | 'multiTab' | 'report';
 
 export interface ListPageTableBodyScrollYOptions {

@@ -85,6 +85,9 @@ const VISUAL_PROFILE_LABEL_FALLBACK: Record<RowActionVisualProfile, string> = {
   'drawing-undo-checkout': '撤销签出',
   'drawing-import-step-bom': '导入BOM',
   'packing-binding': '装箱绑定',
+  'language-translations': '翻译',
+  'dictionary-items': '字典项',
+  'design': '设计',
 }
 
 const ROW_ACTION_I18N_KEY: Partial<Record<RowActionPermissionKind, string>> = {
@@ -159,6 +162,9 @@ const VISUAL_PROFILE_I18N_KEY: Record<RowActionVisualProfile, string> = {
   'drawing-undo-checkout': 'components.uniAction.drawingUndoCheckout',
   'drawing-import-step-bom': 'components.uniAction.drawingImportStepBom',
   'packing-binding': 'components.uniAction.packingBinding',
+  'language-translations': 'field.language.translations',
+  'dictionary-items': 'field.dataDictionary.items',
+  'design': 'components.uniAction.design',
 }
 
 /** 行内操作排序（细于 detail/edit/delete 三分法；与 overflow 直出/折叠一致） */
@@ -236,6 +242,10 @@ const VISUAL_PROFILE_SORT_RANK: Record<RowActionVisualProfile, number> = {
   'drawing-loan': 82,
   'drawing-import-step-bom': 301,
   'packing-binding': 72,
+  'language-translations': 16,
+  'dictionary-items': 17,
+  /** 「设计」排在删除之后收尾（审批流程 / 打印模板操作列） */
+  'design': 35,
 }
 
 export function rowActionLabel(kind: RowActionPermissionKind): string {

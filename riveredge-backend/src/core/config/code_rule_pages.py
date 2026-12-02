@@ -62,6 +62,7 @@ PAGE_CODE_TO_FIXED_TEXT_PRESET: Dict[str, str] = {
     "kuaizhizao-logistics-driver": "JSY",       # 驾驶员
     "kuaizhizao-shipment-notice": "FHTZ",       # 发货通知单
     "kuaizhizao-receipt-notice": "SHTZ",        # 收货通知单
+    "kuaizhizao-production-inbound-notice": "PIN",  # 生产入库通知单
     "kuaizhizao-sales-forecast": "XSYC",        # 销售预测
     "kuaizhizao-demand-plan": "XQJH",           # 需求计划（手工计划）
     "kuaizhizao-demand-computation": "MRP",     # 需求计算（MRP）
@@ -900,6 +901,18 @@ CODE_RULE_PAGES: List[CodeRulePageConfig] = [
         "module_icon": "tool",
         "auto_generate": True,
         "rule_code": "RECEIPT_NOTICE_CODE",
+        "allow_manual_edit": True,
+    },
+    {
+        "page_code": "kuaizhizao-production-inbound-notice",
+        "page_name": "入库通知",
+        "page_path": "/apps/kuaizhizao/production-execution/production-inbound-notices",
+        "code_field": "notice_code",
+        "code_field_label": "入库通知单编码",
+        "module": "快格轻制造",
+        "module_icon": "tool",
+        "auto_generate": True,
+        "rule_code": "PRODUCTION_INBOUND_NOTICE_CODE",
         "allow_manual_edit": True,
     },
     {

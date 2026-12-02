@@ -4,6 +4,7 @@ import unittest
 
 from infra.domain.security.reserved_username import (
     assert_tenant_user_username_allowed,
+    assert_tenant_user_username_in_update_request,
     assert_tenant_user_username_mutation_allowed,
     is_platform_superadmin_username,
     is_reserved_username,
@@ -25,9 +26,18 @@ class ReservedUsernameTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             assert_tenant_user_username_allowed("infra_admin", system_bootstrap=True)
 
+    def test_update_request_allows_unchanged_guest(self):
+        self.assertEqual(assert_tenant_user_username_in_update_request("guest"), "guest")
+
     def test_guest_username_immutable_for_tenant_users(self):
         with self.assertRaises(ValueError):
             assert_tenant_user_username_mutation_allowed(current_username="guest", new_username="hacker")
+
+    def test_guest_username_unchanged_mutation_ok(self):
+        self.assertEqual(
+            assert_tenant_user_username_mutation_allowed(current_username="guest", new_username="guest"),
+            "guest",
+        )
 
     def test_regular_user_cannot_rename_to_guest(self):
         with self.assertRaises(ValueError):

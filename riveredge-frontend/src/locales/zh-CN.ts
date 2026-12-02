@@ -197,7 +197,7 @@ export default {
   'menu.system.applications': '应用中心',
   'menu.system.menus': '菜单管理',
   'menu.system.site-settings': '站点设置',
-  'menu.system.config-center': '配置中心',
+  'menu.system.config-center': '业务配置',
   'menu.system.business-config': '业务配置',
   'menu.system.system-parameters': '参数设置',
   'menu.system.data-dictionaries': '数据字典',
@@ -2123,7 +2123,8 @@ export default {
   'path.applications': '应用管理',
   'path.menus': '菜单管理',
   'path.site-settings': '站点设置',
-  'path.config-center': '配置中心', // 兼容
+  'path.config-center': '业务配置',
+  'path.system.config-center': '业务配置',
   'path.business-config': '业务配置',
   'path.data-dictionaries': '数据字典',
   'path.languages': '语言设置',
@@ -2500,6 +2501,7 @@ export default {
   'components.uniAction.addFollowUpFromDocument': '添加跟进',
   'components.uniAction.resetPassword': '重置',
   'components.uniAction.balloonAnnotate': '标注',
+  'components.uniAction.design': '设计',
   'components.uniAction.testConnection': '测试连接',
   'components.uniAction.copyCreate': '复制',
   'components.uniAction.collectReceipt': '收款',
@@ -3456,12 +3458,219 @@ export default {
   'pages.dashboard.updateLog.entries.production-execution-inbound-unitab-r01.title': '生产入库新建编辑改独立 Tab 表单',
   'pages.dashboard.updateLog.entries.production-execution-inbound-unitab-r01.description':
     '成品与半成品入库单新建、编辑进入独立 Tab 页保存；仓储入库 Hub 编辑同源路由，工单取单入库入口不变。',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-code-rule-r01.title': '入库通知编码规则补建',
+  'pages.dashboard.updateLog.entries.production-inbound-notice-code-rule-r01.description':
+    '补齐 PRODUCTION_INBOUND_NOTICE_CODE 登记与存量租户预设规则（PIN+日期+流水），新建入库通知不再提示规则未启用。',
   'pages.dashboard.updateLog.entries.sales-order-custom-field-five-cols-r01.title': '销售订单自定义字段五列对齐',
   'pages.dashboard.updateLog.entries.sales-order-custom-field-five-cols-r01.description':
     '新建编辑销售订单时，基本信息区自定义字段与标准头字段同为 flex 五列（精确五分之一宽）；未满一行时用占位列对齐，不再按四列整行展示。',
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.title': '销售订单收货地址列宽对齐',
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.description':
     '新建编辑销售订单基本信息第三行已按五列排布时，收货地址不再套用双列加宽样式，与联系人、电话列同宽对齐。',
+  'pages.dashboard.updateLog.entries.touchscreen-header-chrome-scope-r02.title':
+    '触屏模式顶栏圆钮恢复正圆',
+  'pages.dashboard.updateLog.entries.touchscreen-header-chrome-scope-r02.description':
+    '触控放大规则仅作用于主内容与弹层，顶栏 32px 圆钮、租户胶囊与头像不再被全站 48px 按钮样式拉扁。',
+  'pages.dashboard.updateLog.entries.touchscreen-header-sider-chrome-buttons-r01.title':
+    '触屏模式顶栏圆钮与侧栏底栏不再异常放大',
+  'pages.dashboard.updateLog.entries.touchscreen-header-sider-chrome-buttons-r01.description':
+    '触屏模式下全站 48px 主按钮规格不再作用于顶栏圆形操作钮与侧栏系统设置、收起钮，保持正圆与合理高度。',
+  'pages.dashboard.updateLog.entries.config-center-sidebar-flush-tabs-r01.title':
+    '业务配置左栏与 Tab 分割线衔接',
+  'pages.dashboard.updateLog.entries.config-center-sidebar-flush-tabs-r01.description':
+    '参数与审核设置左栏顶格贴齐 Tab 底部分割线，去掉圆角与内容区顶缝；右栏与无侧栏 Tab 仍保留 16px 内边距。',
+  'pages.dashboard.updateLog.entries.config-center-multi-tab-padding-16-r01.title':
+    '业务配置多标签页边距统一为 16px',
+  'pages.dashboard.updateLog.entries.config-center-multi-tab-padding-16-r01.description':
+    '业务配置页去掉多标签模板 24px 内边距覆盖，参数与审核设置右栏间距与全站 MultiTab 16px 契约一致。',
+  'pages.dashboard.updateLog.entries.site-settings-system-appearance-network-split-r01.title':
+    '站点系统设置拆分外观与网络',
+  'pages.dashboard.updateLog.entries.site-settings-system-appearance-network-split-r01.description':
+    '系统设置将外观与网络分为独立分区，各区块表单项统一为三栏栅格；右侧导航同步增加网络锚点。',
+  'pages.dashboard.updateLog.entries.personal-preferences-layout-align-profile-r01.title':
+    '偏好设置页对齐个人资料布局',
+  'pages.dashboard.updateLog.entries.personal-preferences-layout-align-profile-r01.description':
+    '个人中心偏好设置去掉外层套卡，改为与个人资料一致的双栏 Card 与表单标签样式，保存按钮与个人资料相同。',
+  'pages.dashboard.updateLog.entries.multi-tab-template-padding-align-r01.title':
+    '多标签页 Tab 与内容区左右对齐',
+  'pages.dashboard.updateLog.entries.multi-tab-template-padding-align-r01.description':
+    'MultiTabListPageTemplate 将 Tab 栏水平内边距与内容区统一为 16px，站点设置等业务配置页左缘对齐。',
+  'pages.dashboard.updateLog.entries.site-settings-system-sparse-section-title-r01.title':
+    '站点设置系统页改用留白小标题',
+  'pages.dashboard.updateLog.entries.site-settings-system-sparse-section-title-r01.description':
+    '系统设置试点去掉分割线分区，改为加粗小标题与段落间距；右侧锚点滚动时高亮当前段。',
+  'pages.dashboard.updateLog.entries.site-settings-system-layout-pilot-r01.title':
+    '站点设置系统页试点主流排版',
+  'pages.dashboard.updateLog.entries.site-settings-system-layout-pilot-r01.description':
+    '系统设置页增加分区锚点导航与底部固定保存区，仅在该 Tab 试点验证；旧版单列排版可通过试点开关单独回退。',
+  'pages.dashboard.updateLog.entries.site-settings-password-policy-order-r01.title':
+    '站点设置登录密码策略移到最后',
+  'pages.dashboard.updateLog.entries.site-settings-password-policy-order-r01.description':
+    '站点设置系统设置页将登录密码策略区块置于底部，与会话、界面与网络配置顺序更清晰。',
+  'pages.dashboard.updateLog.entries.login-logs-table-container-follow-r01.title':
+    '登录日志列表容器跟随表格',
+  'pages.dashboard.updateLog.entries.login-logs-table-container-follow-r01.description':
+    '登录日志表格视图与操作日志、在线用户相同，列表卡片高度跟随表格。地图视图仍按视口填充。',
+  'pages.dashboard.updateLog.entries.initial-data-prep-links-cards-r01.title':
+    '期初导入基础数据区更紧凑',
+  'pages.dashboard.updateLog.entries.initial-data-prep-links-cards-r01.description':
+    '期初数据导入「基础数据」区块收紧留白，物料维护与仓库维护改为可点按的小卡片入口。',
+  'pages.dashboard.updateLog.entries.initial-data-import-bottom-inset-r01.title':
+    '期初数据导入页底补标准留白',
+  'pages.dashboard.updateLog.entries.initial-data-import-bottom-inset-r01.description':
+    '期初数据导入向导主卡片与内容区底部增加 16px 间距，滚动到底时不再贴边。',
+  'pages.dashboard.updateLog.entries.row-action-visual-profile-read-fix-r01.title':
+    '修复翻译与字典项行操作图标不显示',
+  'pages.dashboard.updateLog.entries.row-action-visual-profile-read-fix-r01.description':
+    '行操作视觉配置读取白名单补全「翻译」「字典项」，UniTable 操作列可正常注入图标。',
+  'pages.dashboard.updateLog.entries.data-dictionary-items-action-icon-r01.title':
+    '数据字典字典项操作补上图标',
+  'pages.dashboard.updateLog.entries.data-dictionary-items-action-icon-r01.description':
+    '数据字典列表「字典项」行操作与详情、编辑一致，显示列表图标与标准文案。',
+  'pages.dashboard.updateLog.entries.site-settings-branch-org-table-style-r01.title':
+    '站点设置分支组织表格去掉竖线边框',
+  'pages.dashboard.updateLog.entries.site-settings-branch-org-table-style-r01.description':
+    '分支组织列表保留外框、去掉列竖线：不用 bordered，外层描边与 UniTable 一致，表内仅横线分隔。',
+  'pages.dashboard.updateLog.entries.site-settings-branch-org-table-density-r01.title':
+    '站点设置分支组织表格使用标准行高',
+  'pages.dashboard.updateLog.entries.site-settings-branch-org-table-density-r01.description':
+    '分支组织列表改为紧凑表格密度，表头与表身高度与站内其它设置类表格一致。',
+  'pages.dashboard.updateLog.entries.site-settings-branch-org-table-border-r01.title':
+    '站点设置分支组织列表显示表格边框',
+  'pages.dashboard.updateLog.entries.site-settings-branch-org-table-border-r01.description':
+    '站点设置「分支组织」页签列表开启外边框，空数据时区域边界更清晰。',
+  'pages.dashboard.updateLog.entries.business-config-unittab-breadcrumb-r01.title':
+    '业务配置页签与面包屑名称统一',
+  'pages.dashboard.updateLog.entries.business-config-unittab-breadcrumb-r01.description':
+    '系统设置业务配置路由与侧栏一致，UniTabs 标签与顶部面包屑均显示「业务配置」，不再混用「配置中心」。',
+  'pages.dashboard.updateLog.entries.config-center-notification-detail-drawer-r01.title':
+    '消息提醒详情改为标准抽屉',
+  'pages.dashboard.updateLog.entries.config-center-notification-detail-drawer-r01.description':
+    '配置中心消息提醒行操作详情由弹窗改为与系统配置一致的标准详情抽屉，启用状态用徽章展示，并支持从抽屉进入编辑。',
+  'pages.dashboard.updateLog.entries.collab-config-three-list-same-right-panel-r01.title':
+    '审批流程消息模板打印模板右栏统一',
+  'pages.dashboard.updateLog.entries.collab-config-three-list-same-right-panel-r01.description':
+    '三页右栏均为 TwoColumnLayout 直出 UniTable，去掉打印模板指标卡与外层列表壳，分页与卡片底边距与另外两页一致。',
+  'pages.dashboard.updateLog.entries.two-column-list-align-dictionary-viewport-r01.title':
+    '审批流程等右栏列表对齐数据字典限高',
+  'pages.dashboard.updateLog.entries.two-column-list-align-dictionary-viewport-r01.description':
+    '审批流程、消息模板、打印模板右栏去掉 fillViewportBody，与数据字典、接口管理相同：由 UniTable 自身 scroll.y 限高，分页下缘到卡片内底 16px。',
+  'pages.dashboard.updateLog.entries.config-center-notification-viewport-height-r01.title':
+    '修复配置中心消息提醒表格底部轻微溢出',
+  'pages.dashboard.updateLog.entries.config-center-notification-viewport-height-r01.description':
+    '消息提醒与定时任务列表接入视口限高，表体滚动高度计入分页区，整页不再多出约十余像素滚动条。',
+  'pages.dashboard.updateLog.entries.config-center-notification-pagination-r01.title':
+    '修复配置中心消息提醒列表底部分页不显示',
+  'pages.dashboard.updateLog.entries.config-center-notification-pagination-r01.description':
+    '消息提醒规则列表恢复分页条与总数展示，与定时任务等业务配置列表一致，避免表格下方留白。',
+  'pages.dashboard.updateLog.entries.config-center-scheduled-tasks-detail-action-r01.title':
+    '定时任务列表可查看详情',
+  'pages.dashboard.updateLog.entries.config-center-scheduled-tasks-detail-action-r01.description':
+    '业务配置定时任务操作列增加详情，抽屉只读展示任务代码、周期与最近执行结果。',
+  'pages.dashboard.updateLog.entries.config-center-scheduled-tasks-list-layout-r01.title':
+    '定时任务列表布局规范化',
+  'pages.dashboard.updateLog.entries.config-center-scheduled-tasks-list-layout-r01.description':
+    '业务配置定时任务列表对齐 UniTable 三桶与列序，执行结果右固定，任务名称余量列展开。',
+  'pages.dashboard.updateLog.entries.config-center-scheduled-tasks-delete-r01.title':
+    '业务配置定时任务支持删除',
+  'pages.dashboard.updateLog.entries.config-center-scheduled-tasks-delete-r01.description':
+    '配置中心定时任务 Tab 行操作与工具栏支持删除与批量删除；内置预设任务软删除后可通过「同步内置任务」补回。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.site-settings-basic-label-bold-r01.title':
+    '站点设置基本信息标题加粗',
+  'pages.dashboard.updateLog.entries.site-settings-basic-label-bold-r01.description':
+    '站点设置「基本信息」Tab 内表单字段标题统一加粗，层级更清晰。',
+  'pages.dashboard.updateLog.entries.roles-permissions-empty-role-list-r01.title':
+    '角色权限无角色空状态',
+  'pages.dashboard.updateLog.entries.roles-permissions-empty-role-list-r01.description':
+    '角色权限左侧在暂无角色或搜索无结果时展示空状态，不再出现空白树条。',
+  'pages.dashboard.updateLog.entries.system-config-list-layout-unstack-r01.title':
+    '系统配置列表布局对齐',
+  'pages.dashboard.updateLog.entries.system-config-list-layout-unstack-r01.description':
+    '系统配置下各列表取消误用主列堆叠，启用与状态列固定在右侧；部门岗位账户等审计列改为平铺展示。',
+  'pages.dashboard.updateLog.entries.approval-process-list-viewport-height-r01.title':
+    '审批流程列表右侧高度修复',
+  'pages.dashboard.updateLog.entries.approval-process-list-viewport-height-r01.description':
+    '审批流程管理右栏列表启用视口填高，表体在列内滚动，分页与末行不再被错误限高裁切。',
+  'pages.dashboard.updateLog.entries.user-preferences-color-mode-in-scheme-r01.title':
+    '偏好设置颜色模式并入颜色方案',
+  'pages.dashboard.updateLog.entries.user-preferences-color-mode-in-scheme-r01.description':
+    '个人中心偏好设置将「颜色模式」移入「颜色方案」区块首位，与主题色等配色项同一栅格展示。',
+  'pages.dashboard.updateLog.entries.user-preferences-tabs-persistence-layout-r01.title':
+    '标签栏持久化并入界面区',
+  'pages.dashboard.updateLog.entries.user-preferences-tabs-persistence-layout-r01.description':
+    '偏好设置将「标签栏持久化」从左侧主题卡移至右侧「界面」区，与「侧边栏默认收起」同一行左右并排。',
+  'pages.dashboard.updateLog.entries.user-preferences-notify-switch-size-r01.title':
+    '偏好设置通知开关恢复默认尺寸',
+  'pages.dashboard.updateLog.entries.user-preferences-notify-switch-size-r01.description':
+    '个人中心偏好设置「通知」区块内邮件、短信、站内信、推送四个开关改为默认大小，与下方界面开关一致。',
+  'pages.dashboard.updateLog.entries.file-manager-settings-header-r01.title':
+    '文件管理设置按钮移至顶栏',
+  'pages.dashboard.updateLog.entries.file-manager-settings-header-r01.description':
+    '文件管理「设置」（存储与保密文件）移至顶栏右侧，与排序、视图切换同一行；下方操作栏仅保留全选、上传、删除与类型筛选。',
+  'pages.dashboard.updateLog.entries.file-manager-new-folder-left-r01.title':
+    '文件管理新建文件夹入口左移',
+  'pages.dashboard.updateLog.entries.file-manager-new-folder-left-r01.description':
+    '文件管理「新建文件夹」按钮移至左侧文件夹树搜索框下方，与目录结构同一栏操作；右侧工具栏保留上传与删除等。',
+  'pages.dashboard.updateLog.entries.site-settings-basic-four-cols-r01.title':
+    '站点设置基本信息四列布局',
+  'pages.dashboard.updateLog.entries.site-settings-basic-four-cols-r01.description':
+    '站点设置「基本信息」中站点名称、组织信息、默认币种/语言/时区等字段在大屏下一行展示四列，站点描述仍为通栏。',
+  'pages.dashboard.updateLog.entries.file-manager-image-antd-preview-r01.title':
+    '文件管理图片 antd 预览',
+  'pages.dashboard.updateLog.entries.file-manager-image-antd-preview-r01.description':
+    '文件管理图标视图中，图片缩略图点击后使用 antd Image 预览（含中等清晰度与查看原图），不再仅能双击打开全屏预览框。',
+  'pages.dashboard.updateLog.entries.config-audit-section-i18n-r01.title':
+    '审核设置分区标题补全中文',
+  'pages.dashboard.updateLog.entries.config-audit-section-i18n-r01.description':
+    '配置中心审核设置中生产执行、财务管理、质量管理等模块下新增分区（如生产入库、其他费用、体系文件）已补全中文标题与说明，不再显示英文分区键。',
+  'pages.dashboard.updateLog.entries.config-automation-manual-submit-docs-visibility-r01.title':
+    '业务自动化按单据自动提交分区联动',
+  'pages.dashboard.updateLog.entries.config-automation-manual-submit-docs-visibility-r01.description':
+    '配置中心业务自动化通用配置中，「按单据：手动创建后自动提交」仅在全局开关关闭时展示；开启全局后分区隐藏且全部单据生效。',
+  'pages.dashboard.updateLog.entries.login-left-preview-default-logo-r01.title':
+    '登录页左栏预览使用框架默认 LOGO',
+  'pages.dashboard.updateLog.entries.login-left-preview-default-logo-r01.description':
+    '未上传站点或平台 LOGO 时，登录页设置左侧预览与真实登录页一致，展示框架默认 LOGO（/img/logo.png），不再使用网格占位图标。',
+  'pages.dashboard.updateLog.entries.login-left-preview-brand-r01.title':
+    '登录页左栏预览同步 LOGO 与平台名',
+  'pages.dashboard.updateLog.entries.login-left-preview-brand-r01.description':
+    '站点与平台登录页设置左侧预览会读取平台公开设置与站点 LOGO，实时展示平台名称与 LOGO，不再仅显示占位图标与「平台」文案。',
+  'pages.dashboard.updateLog.entries.login-left-preview-hero-r01.title':
+    '登录页设置左栏预览合一展示',
+  'pages.dashboard.updateLog.entries.login-left-preview-hero-r01.description':
+    '站点与平台登录页配置的左侧预览将 LOGO、平台名与装饰画（或动画占位）合在同一视觉区同步展示，并与分段装饰模式一致。',
+  'pages.dashboard.updateLog.entries.login-language-dropdown-r01.title':
+    '登录页语言切换改为下拉选择',
+  'pages.dashboard.updateLog.entries.login-language-dropdown-r01.description':
+    '登录页右上角语言控件点击后展示全部界面语言列表，可直接选择目标语言，不再循环切换。',
+  'pages.dashboard.updateLog.entries.login-decoration-kind-segmented-r01.title':
+    '登录页装饰画改为分段配置',
+  'pages.dashboard.updateLog.entries.login-decoration-kind-segmented-r01.description':
+    '站点与平台登录页设置中，装饰画与装饰动画合并为「登录页装饰画」区块，通过分段选择切换对应上传与 Lottie 配置。',
+  'pages.dashboard.updateLog.entries.login-decoration-lottie-upload-r01.title':
+    '登录页装饰动画支持上传 Lottie',
+  'pages.dashboard.updateLog.entries.login-decoration-lottie-upload-r01.description':
+    '站点与平台设置的登录页装饰动画可上传或填写 Lottie JSON（URL 或文件 UUID）；无自定义时仍展示默认动画，已上传装饰画时以图片为准。',
+  'pages.dashboard.updateLog.entries.login-visual-layers-split-r01.title':
+    '登录页左栏视觉分层可单独配置',
+  'pages.dashboard.updateLog.entries.login-visual-layers-split-r01.description':
+    '站点与平台设置中可分别开关装饰画、装饰动画、装饰线与背景图；至少保留一项，未上传装饰画时可单独关闭动画。',
+  'pages.dashboard.updateLog.entries.login-decoration-aspect-ratio-r01.title':
+    '登录页装饰画支持非正方形比例',
+  'pages.dashboard.updateLog.entries.login-decoration-aspect-ratio-r01.description':
+    '装饰画仍建议 800×800，上传非 1:1 图片时登录页与站点设置预览按原图宽高比自适应高度，不再强制正方形容器。',
+  'pages.dashboard.updateLog.entries.user-terms-proprietary-r01.title':
+    '用户服务协议改为常规软件表述',
+  'pages.dashboard.updateLog.entries.user-terms-proprietary-r01.description':
+    '登录与用户条款弹窗中的用户服务协议不再引用开源许可与 Apache 条款，统一为授权使用、知识产权与 SaaS 服务约定。',
+  'pages.dashboard.updateLog.entries.login-footer-hide-build-provenance-r01.title':
+    '登录页不再展示构建来源',
+  'pages.dashboard.updateLog.entries.login-footer-hide-build-provenance-r01.description':
+    '登录页底栏仅保留浏览器建议与用户隐私条款入口，不再显示构建来源与 commit 校验文案。',
+  'pages.dashboard.updateLog.entries.guest-user-edit-allow-r01.title':
+    '体验账户 guest 支持编辑保存',
+  'pages.dashboard.updateLog.entries.guest-user-edit-allow-r01.description':
+    '编辑体验用户 guest 时可正常保存姓名、手机号等信息；用户名字段只读且仍禁止改名为其他账户或占用 guest 新建。',
   'pages.dashboard.updateLog.entries.quotation-push-sales-order-discount-r01.title':
     '报价单转销售订单保留整单优惠',
   'pages.dashboard.updateLog.entries.quotation-push-sales-order-discount-r01.description':
@@ -35761,13 +35970,36 @@ export default {
   'pages.system.siteSettings.logoClearSuccess': '站点Logo已清除',
   'pages.system.siteSettings.logoClearFailed': '清除Logo失败',
   'pages.system.siteSettings.logoUploadFailed': 'LOGO上传失败',
-  'pages.system.siteSettings.loginDecorationImage': '登录页装饰图',
-  'pages.system.siteSettings.loginDecorationImagePlaceholder': '请输入装饰图 URL 或文件 UUID',
-  'pages.system.siteSettings.uploadDecorationImage': '上传装饰图',
-  'pages.system.siteSettings.clearDecorationImage': '清除装饰图',
-  'pages.system.siteSettings.loginDecorationRecommendedSize': '建议尺寸：800 x 800 px',
-  'pages.system.siteSettings.loginDecorationUploadSuccess': '登录页装饰图上传成功',
-  'pages.system.siteSettings.loginDecorationUploadFailed': '登录页装饰图上传失败',
+  'pages.system.siteSettings.loginPageDecoration': '登录页装饰画',
+  'pages.system.siteSettings.loginDecorationKindOff': '禁用',
+  'pages.system.siteSettings.loginDecorationKindImage': '装饰画',
+  'pages.system.siteSettings.loginDecorationKindLottie': '装饰动画',
+  'pages.system.siteSettings.loginDecorationKindOffHint':
+    '登录页左栏不展示装饰画或装饰动画，装饰线与背景等其它视觉层不受影响。',
+  'pages.system.siteSettings.loginDecorationImageKindHint':
+    '上传静态图片作为左栏主视觉，建议 800×800，非 1:1 按宽度适配高度。',
+  'pages.system.siteSettings.loginDecorationLottie': '登录页装饰动画',
+  'pages.system.siteSettings.loginDecorationLottieHint':
+    '未配置装饰画时播放动画：有自定义 Lottie 则用自定义，否则用默认机器人。已上传装饰画时以图片为准。',
+  'pages.system.siteSettings.loginDecorationLottiePlaceholder': '请输入 Lottie JSON 的 URL 或文件 UUID',
+  'pages.system.siteSettings.loginDecorationLottieFormatHint':
+    '仅支持 Bodymovin 导出的标准 Lottie JSON 文件（.json）。',
+  'pages.system.siteSettings.uploadDecorationLottie': '上传 Lottie JSON',
+  'pages.system.siteSettings.clearDecorationLottie': '清除 Lottie',
+  'pages.system.siteSettings.loginDecorationLottieInvalidFile': '请上传有效的 Lottie JSON 文件',
+  'pages.system.siteSettings.loginDecorationLottieUploadSuccess': '登录页 Lottie 上传成功',
+  'pages.system.siteSettings.loginDecorationLottieUploadFailed': '登录页 Lottie 上传失败',
+  'pages.system.siteSettings.loginBackgroundLines': '登录页装饰线',
+  'pages.system.siteSettings.loginBackgroundLinesHint':
+    '左栏底部的线条动画。上传背景图后将自动隐藏线条，仅展示背景图。',
+  'pages.system.siteSettings.loginDecorationImage': '登录页装饰画',
+  'pages.system.siteSettings.loginDecorationImagePlaceholder': '请输入装饰画 URL 或文件 UUID',
+  'pages.system.siteSettings.uploadDecorationImage': '上传装饰画',
+  'pages.system.siteSettings.clearDecorationImage': '清除装饰画',
+  'pages.system.siteSettings.loginDecorationRecommendedSize':
+    '建议尺寸：800 x 800 px。非 1:1 图片将按宽度适配、高度随原图比例展示。',
+  'pages.system.siteSettings.loginDecorationUploadSuccess': '登录页装饰画上传成功',
+  'pages.system.siteSettings.loginDecorationUploadFailed': '登录页装饰画上传失败',
   'pages.system.siteSettings.loginLogo': '登录页LOGO',
   'pages.system.siteSettings.loginLogoPlaceholder': '请输入登录页 LOGO URL 或文件 UUID',
   'pages.system.siteSettings.uploadLoginLogo': '上传登录页LOGO',
@@ -35781,10 +36013,11 @@ export default {
   'pages.system.siteSettings.loginPageResetSuccess': '已重置登录页自定义设置，当前跟随平台配置',
   'pages.system.siteSettings.loginPageResetFailed': '重置登录页配置失败',
   'pages.system.siteSettings.loginLeftPreview': '登录页左栏预览',
-  'pages.system.siteSettings.loginLeftPreviewHint': '实时预览登录页左侧品牌展示效果，保存后生效',
+  'pages.system.siteSettings.loginLeftPreviewHint':
+    '左侧预览与登录页左栏一致：LOGO、平台名、装饰画（或装饰动画）与文案同步展示，保存后生效',
   'pages.system.siteSettings.loginEditorVisual': '可视化',
   'pages.system.siteSettings.loginEditorCode': '代码',
-  'pages.system.siteSettings.loginDecorationEnabled': '启用装饰图',
+  'pages.system.siteSettings.loginDecorationEnabled': '启用装饰画',
   'pages.system.siteSettings.loginBackgroundEnabled': '启用背景图',
   'pages.system.siteSettings.loginBackgroundImage': '登录页背景图',
   'pages.system.siteSettings.loginBackgroundImagePlaceholder': '背景图 URL 或文件 UUID',
@@ -35793,7 +36026,8 @@ export default {
   'pages.system.siteSettings.clearBackgroundImage': '清除背景图',
   'pages.system.siteSettings.loginBackgroundUploadSuccess': '背景图上传成功',
   'pages.system.siteSettings.loginBackgroundUploadFailed': '背景图上传失败',
-  'pages.system.siteSettings.loginVisualLayerAtLeastOne': '装饰图与背景至少需开启一项',
+  'pages.system.siteSettings.loginVisualLayerAtLeastOne':
+    '装饰画、装饰动画、装饰线与背景图至少需开启一项',
   'pages.system.siteSettings.uploadFailed': '上传失败',
   'pages.system.siteSettings.siteLogo': '站点 Logo',
   'pages.system.siteSettings.siteLogoTooltip': '可上传新图，或从文件管理「站点 Logo」分类中选取已有图片；未配置时使用默认 Logo（租户隔离）',
@@ -35950,6 +36184,11 @@ export default {
   'pages.system.siteSettings.branchOrgListLoadFailed': '分支组织列表加载失败',
   'pages.system.siteSettings.groupSecurity': '安全与会话',
   'pages.system.siteSettings.groupPasswordPolicy': '登录密码策略',
+  'pages.system.siteSettings.groupAppearanceNetwork': '外观与网络',
+  'pages.system.siteSettings.groupAppearance': '外观',
+  'pages.system.siteSettings.systemPilotIntro':
+    '以下按功能分区配置；宽屏时右侧锚点可跳转，当前段落会高亮对应项，保存与刷新在底部。',
+  'pages.system.siteSettings.systemPilotNavTitle': '本页导航',
   'pages.system.siteSettings.passwordMode': '密码模式',
   'pages.system.siteSettings.passwordModeTooltip': '简易模式仅校验最小长度；加强模式启用字符类别、弱口令检测与更换周期等可配置项',
   'pages.system.siteSettings.passwordModeSimple': '简易密码',
@@ -36384,6 +36623,9 @@ export default {
   'pages.system.configCenter.auditSection.production_reporting': '报工',
   'pages.system.configCenter.auditSection.production_reporting_desc':
     '报工记录审核。',
+  'pages.system.configCenter.auditSection.production_execution': '生产入库',
+  'pages.system.configCenter.auditSection.production_execution_desc':
+    '完工入库通知等生产执行环节审核。',
   'pages.system.configCenter.auditSection.quality_inspection': '检验与评价',
   'pages.system.configCenter.auditSection.quality_inspection_desc':
     '来料、过程、成品、出货检验与供应商评价。',
@@ -36405,6 +36647,15 @@ export default {
   'pages.system.configCenter.auditSection.finance_invoice': '采购发票',
   'pages.system.configCenter.auditSection.finance_invoice_desc':
     '采购发票审核。',
+  'pages.system.configCenter.auditSection.finance_misc': '其他费用',
+  'pages.system.configCenter.auditSection.finance_misc_desc':
+    '其他费用收入、支出及支出申请审核。',
+  'pages.system.configCenter.auditSection.qms_system_document': '体系文件',
+  'pages.system.configCenter.auditSection.qms_system_document_desc':
+    '质量管理体系文件发布审核。',
+  'pages.system.configCenter.auditSection.返工会签节点': '返工会签',
+  'pages.system.configCenter.auditSection.返工会签节点_desc':
+    '返工单流程各会签节点审核。',
   'pages.system.configCenter.param.common_admin_revoke_all_documents': '系统管理员可反审全单据',
   'pages.system.configCenter.param.common_admin_revoke_all_documents_desc':
     '开启后，组织管理员、平台管理员及系统管理员角色可在各单据执行反审核，不受模块「反审」权限与流程终审人限制（仍受单据能力门控与下游约束）。默认关闭。',
@@ -36625,13 +36876,13 @@ export default {
   'pages.system.configCenter.param.automation_push_default_mode_opt_draft': '草稿单据',
   'pages.system.configCenter.param.automation_manual_create_auto_submit': '手动创建后自动提交',
   'pages.system.configCenter.param.automation_manual_create_auto_submit_desc':
-    '全局开关：页面手工新建单据保存后自动提交（有审批流→待审核，无审批流→已确认）。不下推单据；默认关闭。开启审批流时不会自动过审。',
+    '全局开关：页面手工新建单据保存后自动提交（有审批流→待审核，无审批流→已确认）。开启后全部单据生效，下方「按单据」分区不再展示；关闭后可按单据单独开启。下推单据不受本开关影响；默认关闭。开启审批流时不会自动过审。',
   'pages.system.configCenter.paramSection.automation_auto_submit': '自动提交',
   'pages.system.configCenter.paramSection.automation_auto_submit_desc':
     '手工新建保存后是否自动提交；下推是否自动提交仍由上方「下推默认生成方式」控制。有审批流时只提交不过审。',
   'pages.system.configCenter.paramSection.automation_manual_create_docs': '按单据：手动创建后自动提交',
   'pages.system.configCenter.paramSection.automation_manual_create_docs_desc':
-    '全局关闭时，可按单据单独开启。全局开启时全部生效，无需再开单项。仅页面手工新建生效；下推仍由「下推默认生成方式」控制。有审批流则提交为待审核，不会自动过审。',
+    '仅在全局「手动创建后自动提交」关闭时显示。可按单据单独开启；全局开启后本分区隐藏且全部单据生效。仅页面手工新建生效；下推仍由「下推默认生成方式」控制。有审批流则提交为待审核，不会自动过审。',
   'pages.system.configCenter.param.automation_manual_create_doc_sales_order': '销售订单',
   'pages.system.configCenter.param.automation_manual_create_doc_sales_forecast': '销售预测',
   'pages.system.configCenter.param.automation_manual_create_doc_sales_contract': '框架合同',
@@ -41399,6 +41650,8 @@ export default {
   'pages.system.roles.assignFailed': '权限分配失败',
   'pages.system.roles.copySuccess': '已从源角色复制权限，请点击保存以生效',
   'pages.system.roles.copySourceFailed': '获取源角色权限失败',
+  'pages.system.roles.roleListEmpty': '暂无角色，可点击上方「新建角色」',
+  'pages.system.roles.searchRoleEmpty': '未找到匹配的角色，请换个关键词',
   'pages.system.roles.searchRole': '搜索角色或人员',
   'pages.system.roles.searchMemberNewHint': '可搜成员姓名或账号，筛出所属角色',
   'pages.system.roles.createRole': '新建角色',
@@ -54925,11 +55178,34 @@ export default {
   'pages.infra.platform.loginContentPlaceholder': '请输入登录页内容描述（将显示在登录页左侧标题下方）',
   'pages.infra.platform.loginContentEn': '登录页内容 (英文)',
   'pages.infra.platform.loginContentEnPlaceholder': '请输入登录页内容描述的英文版本',
-  'pages.infra.platform.loginDecorationImage': '登录页装饰图',
-  'pages.infra.platform.loginDecorationImagePlaceholder': '请输入装饰图 URL 或文件 UUID',
-  'pages.infra.platform.uploadDecorationImage': '上传装饰图',
-  'pages.infra.platform.clearDecorationImage': '清除装饰图',
-  'pages.infra.platform.loginDecorationEnabled': '启用装饰图',
+  'pages.infra.platform.loginPageDecoration': '登录页装饰画',
+  'pages.infra.platform.loginDecorationKindOff': '禁用',
+  'pages.infra.platform.loginDecorationKindImage': '装饰画',
+  'pages.infra.platform.loginDecorationKindLottie': '装饰动画',
+  'pages.infra.platform.loginDecorationKindOffHint':
+    '登录页左栏不展示装饰画或装饰动画，装饰线与背景等其它视觉层不受影响。',
+  'pages.infra.platform.loginDecorationImageKindHint':
+    '上传静态图片作为左栏主视觉，建议 800×800，非 1:1 按宽度适配高度。',
+  'pages.infra.platform.loginDecorationLottie': '登录页装饰动画',
+  'pages.infra.platform.loginDecorationLottieHint':
+    '未配置装饰画时播放动画：有自定义 Lottie 则用自定义，否则用默认机器人。已上传装饰画时以图片为准。',
+  'pages.infra.platform.loginDecorationLottiePlaceholder': '请输入 Lottie JSON 的 URL 或文件 UUID',
+  'pages.infra.platform.loginDecorationLottieFormatHint':
+    '仅支持 Bodymovin 导出的标准 Lottie JSON 文件（.json）。',
+  'pages.infra.platform.uploadDecorationLottie': '上传 Lottie JSON',
+  'pages.infra.platform.clearDecorationLottie': '清除 Lottie',
+  'pages.infra.platform.loginDecorationLottieInvalidFile': '请上传有效的 Lottie JSON 文件',
+  'pages.infra.platform.loginDecorationLottieUploadSuccess': '登录页 Lottie 上传成功',
+  'pages.infra.platform.loginDecorationLottieUploadFailed': '登录页 Lottie 上传失败',
+  'pages.infra.platform.loginDecorationLottieCleared': '登录页 Lottie 已清除',
+  'pages.infra.platform.loginBackgroundLines': '登录页装饰线',
+  'pages.infra.platform.loginBackgroundLinesHint':
+    '左栏底部的线条动画。上传背景图后将自动隐藏线条，仅展示背景图。',
+  'pages.infra.platform.loginDecorationImage': '登录页装饰画',
+  'pages.infra.platform.loginDecorationImagePlaceholder': '请输入装饰画 URL 或文件 UUID',
+  'pages.infra.platform.uploadDecorationImage': '上传装饰画',
+  'pages.infra.platform.clearDecorationImage': '清除装饰画',
+  'pages.infra.platform.loginDecorationEnabled': '启用装饰画',
   'pages.infra.platform.loginBackgroundEnabled': '启用背景图',
   'pages.infra.platform.loginBackgroundImage': '登录页背景图',
   'pages.infra.platform.loginBackgroundImagePlaceholder': '请输入背景图 URL 或文件 UUID',
@@ -54939,10 +55215,11 @@ export default {
   'pages.infra.platform.loginBackgroundUploadSuccess': '背景图上传成功',
   'pages.infra.platform.loginBackgroundUploadFailed': '背景图上传失败',
   'pages.infra.platform.loginBackgroundCleared': '背景图已清除',
-  'pages.infra.platform.loginDecorationRecommendedSize': '建议尺寸：800 x 800 px',
-  'pages.infra.platform.loginDecorationUploadSuccess': '登录页装饰图上传成功',
-  'pages.infra.platform.loginDecorationUploadFailed': '登录页装饰图上传失败',
-  'pages.infra.platform.loginDecorationCleared': '登录页装饰图已清除',
+  'pages.infra.platform.loginDecorationRecommendedSize':
+    '建议尺寸：800 x 800 px。非 1:1 图片将按宽度适配、高度随原图比例展示。',
+  'pages.infra.platform.loginDecorationUploadSuccess': '登录页装饰画上传成功',
+  'pages.infra.platform.loginDecorationUploadFailed': '登录页装饰画上传失败',
+  'pages.infra.platform.loginDecorationCleared': '登录页装饰画已清除',
   'pages.infra.platform.themeColor': '主题颜色',
   'pages.infra.platform.themeColorTooltip': '设置登录页和平台的默认主题色（默认：#1890ff）',
   'pages.infra.platform.recommendedColors': '推荐颜色',

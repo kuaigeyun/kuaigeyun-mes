@@ -37,6 +37,7 @@ _PLATFORM_FALLBACK_KEYS = {
     "login_content": "login_content",
     "login_content_en": "login_content_en",
     "login_decoration_image": "login_decoration_image",
+    "login_decoration_lottie_json": "login_decoration_lottie_json",
     "login_background_image": "login_background_image",
     "icp_license": "icp_license",
     "icp_license_en": "icp_license_en",
@@ -60,6 +61,8 @@ _PLATFORM_FALLBACK_BOOL_KEYS = {
     "login_client_android_enabled",
     "login_quick_enabled",
     "login_decoration_enabled",
+    "login_decoration_lottie_enabled",
+    "login_background_lines_enabled",
     "login_background_enabled",
 }
 

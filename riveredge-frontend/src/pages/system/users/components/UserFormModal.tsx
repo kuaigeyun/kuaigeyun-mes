@@ -36,7 +36,10 @@ import {
   type UserFormSelectOption,
   type UserFormRoleMeta,
 } from '../userFormReferenceOptions';
-import { validateTenantUsernameInput } from '../../../../utils/reservedUsername';
+import {
+  isSystemManagedTenantUsername,
+  validateTenantUsernameInputForUpdate,
+} from '../../../../utils/reservedUsername';
 import { hasPermission } from '../../../../utils/permission';
 import { useCurrentUser } from '../../../../hooks/useCurrentUser';
 import { DepartmentFormModal } from '../../departments/components/DepartmentFormModal';
@@ -193,6 +196,8 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
   const [roleCreateOpen, setRoleCreateOpen] = useState(false);
 
   const isEdit = Boolean(editUuid);
+  const isSystemManagedUsernameEdit =
+    isEdit && isSystemManagedTenantUsername(String(formInitialValues?.username ?? ''));
   const onRoleDraftChange = useMemo(() => (uuids: string[]) => setRoleUuidsDraft(uuids), []);
   const canCreateDepartment = hasPermission(currentUser, PERM_DEPARTMENT_CREATE);
   const canCreatePosition = hasPermission(currentUser, PERM_POSITION_CREATE);
@@ -588,7 +593,10 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
           { pattern: USERNAME_PATTERN, message: t('field.user.usernamePattern') },
           {
             validator: async (_, value) => {
-              const issue = validateTenantUsernameInput(String(value ?? ''));
+              const issue = validateTenantUsernameInputForUpdate(
+                String(value ?? ''),
+                isEdit ? String(formInitialValues?.username ?? '') : undefined,
+              );
               if (issue === 'platformSuperadminReserved') {
                 throw new Error(t('field.user.errorUsernamePlatformReserved'));
               }
@@ -601,6 +609,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
         placeholder={t('field.user.usernamePlaceholder')}
         fieldProps={{
           autoComplete: 'off',
+          readOnly: isSystemManagedUsernameEdit,
         }}
         colProps={{ span: 12 }}
       />

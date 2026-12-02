@@ -24,6 +24,19 @@ import {
   isRequestCancellation,
   trackInflightApiAbortController,
 } from '../utils/requestCancellation';
+// 站点设置「网络与重试 → 请求超时时间」的运行时真源（weather.ts 同款先例；
+// 仅在请求时才解引用 store，模块级循环引用安全）
+import { useConfigStore } from '../stores/configStore';
+
+/**
+ * 站点设置 network.timeout（毫秒）：调用方未显式传 timeoutMs 时的默认超时。
+ * 该设置此前只写不读、从不生效；这里是它唯一的运行时消费方。
+ */
+function resolveDefaultRequestTimeoutMs(): number | undefined {
+  const configured = useConfigStore.getState().getConfig('network.timeout', undefined) as unknown;
+  const n = typeof configured === 'number' ? configured : Number(configured);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
 
 /**
  * API 基础 URL
@@ -379,6 +392,12 @@ export async function apiRequest<T = any>(
   let response: Response;
   let data: any;
 
+  // 调用方显式 timeoutMs 优先；未指定时回落到站点设置 network.timeout（此前该设置只写不读）
+  const effectiveTimeoutMs =
+    typeof timeoutMs === 'number' && timeoutMs > 0
+      ? timeoutMs
+      : resolveDefaultRequestTimeoutMs();
+
   try {
     // 连接重置/不稳定时自动重试，减少「多刷新几次才能出来」的现象
     // 每次 attempt 新建 AbortController：超时 abort 后信号不可复用
@@ -395,12 +414,12 @@ export async function apiRequest<T = any>(
           }
         }
         let attemptTimeoutId: ReturnType<typeof setTimeout> | undefined;
-        if (typeof timeoutMs === 'number' && timeoutMs > 0) {
+        if (typeof effectiveTimeoutMs === 'number' && effectiveTimeoutMs > 0) {
           attemptTimeoutId = setTimeout(() => {
             attemptController.abort(
-              new DOMException(`请求超时（${timeoutMs}ms）`, 'TimeoutError'),
+              new DOMException(`请求超时（${effectiveTimeoutMs}ms）`, 'TimeoutError'),
             );
-          }, timeoutMs);
+          }, effectiveTimeoutMs);
         }
         try {
           const res = await fetch(requestUrl, {

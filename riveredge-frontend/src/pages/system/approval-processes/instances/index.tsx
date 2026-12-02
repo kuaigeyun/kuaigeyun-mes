@@ -210,7 +210,6 @@ const ApprovalInstanceListPage: React.FC = () => {
       dataIndex: 'title',
       minWidth: 180,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
       ellipsis: true,
     },
@@ -503,7 +502,7 @@ const ApprovalInstanceListPage: React.FC = () => {
         }
       >
         <UniTable<ApprovalInstance>
-          columnPersistenceId="pages.system.approval-processes.instances.list-v3"
+          columnPersistenceId="pages.system.approval-processes.instances.list-v4"
           headerTitle={t('pages.system.approvalInstances.headerTitle')}
           actionRef={actionRef}
           columns={columns}

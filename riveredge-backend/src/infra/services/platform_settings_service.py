@@ -199,8 +199,19 @@ class PlatformSettingsService:
                 login_content=data.login_content,
                 login_content_en=data.login_content_en,
                 login_decoration_image=data.login_decoration_image,
+                login_decoration_lottie_json=data.login_decoration_lottie_json,
                 login_background_image=data.login_background_image,
                 login_decoration_enabled=data.login_decoration_enabled if data.login_decoration_enabled is not None else True,
+                login_decoration_lottie_enabled=(
+                    data.login_decoration_lottie_enabled
+                    if data.login_decoration_lottie_enabled is not None
+                    else True
+                ),
+                login_background_lines_enabled=(
+                    data.login_background_lines_enabled
+                    if data.login_background_lines_enabled is not None
+                    else True
+                ),
                 login_background_enabled=data.login_background_enabled if data.login_background_enabled is not None else True,
                 icp_license=data.icp_license,
                 icp_license_en=data.icp_license_en,
@@ -240,6 +251,8 @@ class PlatformSettingsService:
 
             visual_layer_keys = {
                 "login_decoration_enabled",
+                "login_decoration_lottie_enabled",
+                "login_background_lines_enabled",
                 "login_background_enabled",
                 "login_decoration_image",
                 "login_background_image",
@@ -247,10 +260,15 @@ class PlatformSettingsService:
             if visual_layer_keys & update_data.keys():
                 current = {
                     "login_decoration_enabled": settings.login_decoration_enabled,
+                    "login_decoration_lottie_enabled": getattr(
+                        settings, "login_decoration_lottie_enabled", True
+                    ),
+                    "login_background_lines_enabled": getattr(
+                        settings, "login_background_lines_enabled", True
+                    ),
                     "login_background_enabled": settings.login_background_enabled,
                 }
-                decoration_enabled, background_enabled = resolve_login_visual_layers(update_data, current)
-                validate_login_visual_layers(decoration_enabled, background_enabled)
+                validate_login_visual_layers(*resolve_login_visual_layers(update_data, current))
             for key, value in update_data.items():
                 setattr(settings, key, value)
             settings.updated_at = now_utc()

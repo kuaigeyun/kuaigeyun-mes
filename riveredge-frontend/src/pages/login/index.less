@@ -189,7 +189,7 @@
         display: block;
         width: 100%;
         max-width: 420px;
-        aspect-ratio: 1 / 1;
+        height: auto;
         margin: 0 auto;
         object-fit: contain;
       }
@@ -515,6 +515,37 @@
     &:hover {
       transform: scale(1.05);
     }
+  }
+
+  .login-toolbar-lang-trigger.ant-btn {
+    &:hover,
+    &:focus-visible {
+      transform: none;
+    }
+  }
+}
+
+.login-toolbar-lang-dropdown {
+  width: max-content !important;
+  min-width: unset !important;
+  max-width: calc(100vw - 48px);
+}
+
+.login-toolbar-lang-dropdown-panel {
+  width: max-content;
+  max-width: calc(100vw - 48px);
+
+  .ant-dropdown-menu {
+    width: max-content;
+    min-width: unset;
+    max-width: inherit;
+    box-sizing: border-box;
+  }
+
+  .ant-dropdown-menu-item,
+  .ant-dropdown-menu-title-content,
+  .ant-dropdown-menu-item .ant-dropdown-menu-title-content > * {
+    white-space: nowrap;
   }
 }
 

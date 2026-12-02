@@ -107,9 +107,9 @@ class UserUpdate(BaseModel):
     def validate_username_not_reserved(cls, v: Optional[str]) -> Optional[str]:
         if v is None:
             return v
-        from infra.domain.security.reserved_username import assert_tenant_user_username_allowed
+        from infra.domain.security.reserved_username import assert_tenant_user_username_in_update_request
 
-        return assert_tenant_user_username_allowed(v)
+        return assert_tenant_user_username_in_update_request(v)
 
     @field_validator('phone')
     @classmethod

@@ -330,14 +330,39 @@ function applyUniTableHeaderCellPolicy(columns: any[]): any[] {
   })
 }
 
-function attachUniTableFillerColumn(columns: any[]): any[] {
-  const hasRightFixed = columns.some(
-    (c) => !c.hideInTable && (c.fixed === 'right' || c.fixed === 'end'),
-  )
-  if (!hasRightFixed) return columns
+/**
+ * 余量列被用户拖宽钉住的 key 集合（宽度偏好里存在该列即视为钉住）。
+ * 用于 finalize 之后的二次 filler 挂载：effectiveTableColumns 未经宽度覆写、没有
+ * uniTableUserWidth 标记，必须显式传入钉住集合才能看到同一契约。
+ */
+function collectPinnedRemainderKeys(
+  columns: Record<string, unknown>[],
+  widthMap: Record<string, number> | undefined | null,
+): Set<string> {
+  const keys = new Set<string>()
+  if (!widthMap || typeof widthMap !== 'object' || !Object.keys(widthMap).length) return keys
+  columns.forEach((col, index) => {
+    if (col?.hideInTable || col?.uniTableRemainderFlex !== true) return
+    const key = getProColumnStateKey(col, index)
+    const w = widthMap[key]
+    if (w != null && Number.isFinite(Number(w))) keys.add(key)
+  })
+  return keys
+}
+
+function attachUniTableFillerColumn(columns: any[], pinnedRemainderKeys?: Set<string>): any[] {
+  // 余量列不再依赖「存在右固定列」：任何页面 Σ声明列宽 < 容器时都由 filler 吸收剩余，
+  // 避免 min-width:100% 把表格拉伸、所有列按比例变形（表头错乱）。
+  // 页面列的 fixed 若被历史偏好冲掉，列宽也不会跟着错乱。
   if (columns.some((c) => isUniTableFillerColumn(c))) return columns
-  // 三桶契约：RemainderFlex 与 filler 互斥；有余量列时禁止 filler（否则状态/操作间挤出死列）
-  if (columns.some((c) => c?.uniTableRemainderFlex === true)) return columns
+  // 三桶契约：RemainderFlex 与 filler 互斥；有余量列时禁止 filler（否则状态/操作间挤出死列）。
+  // 例外：余量列被用户拖宽钉住后退出 flex，剩余空间仍由 filler 吸收
+  const remainderBlocked = columns.some((c, i) => {
+    if (c?.uniTableRemainderFlex !== true || c.hideInTable) return false
+    if (pinnedRemainderKeys) return !pinnedRemainderKeys.has(getProColumnStateKey(c, i))
+    return c?.uniTableUserWidth !== true
+  })
+  if (remainderBlocked) return columns
   const opIdx = columns.findIndex((c) => !c.hideInTable && isUniTableOperationColumn(c))
   const insertIdx = opIdx >= 0 ? opIdx : columns.length
   const filler = buildUniTableFillerColumn()
@@ -3512,6 +3537,15 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
     [containerLayoutWidth, columnStructureSig, showDelayedLoading, currentViewType],
   )
 
+  const pinnedRemainderKeys = React.useMemo(
+    () =>
+      collectPinnedRemainderKeys(
+        effectiveTableColumns as Record<string, unknown>[],
+        effectiveUserColumnWidths,
+      ),
+    [effectiveTableColumns, effectiveUserColumnWidths],
+  )
+
   const columnsForLayoutPlan = React.useMemo(() => {
     // 与 ProTable 实际绘制同一套 show：操作列始终显示；其它固定列可隐藏。
     // 宽度预算须与 lock 后 visibleState 一致，否则 scroll.x 不含操作列会画在视口外。
@@ -3524,11 +3558,12 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
       const stateKey = getProColumnStateKey(col, index)
       return visibleState[stateKey]?.show !== false
     })
-    if (!tableId || !Object.keys(effectiveUserColumnWidths).length) return visible
-    return applyUserColumnWidthOverrides(
-      visible as Record<string, unknown>[],
-      effectiveUserColumnWidths,
-    )
+    let withWidths = visible as Record<string, unknown>[]
+    if (tableId && Object.keys(effectiveUserColumnWidths).length) {
+      withWidths = applyUserColumnWidthOverrides(withWidths, effectiveUserColumnWidths)
+    }
+    // 余量列被钉住后退出 flex：Σ声明宽 < 视口的剩余此时才允许 filler 吸收（覆写后重挂）
+    return attachUniTableFillerColumn(withWidths)
   }, [effectiveTableColumns, columnsStateValue, tableId, effectiveUserColumnWidths])
 
   const layoutPlan = React.useMemo(
@@ -3564,16 +3599,23 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
       if (!patch) return col
       return { ...col, width: patch.width, minWidth: patch.minWidth }
     })
+    // 渲染列与布局计划同一 filler 契约：余量列被钉住时布局侧新挂 filler，这里同步补挂
+    const withFiller = attachUniTableFillerColumn(withWidths, pinnedRemainderKeys)
     // 空表 + 固定列：取消 fixed，避免 sticky 分表导致中间表头被吞（半宽双栏空态尤甚）
-    if (!isVisuallyEmptyTable || !hasUniTableFixedColumns(withWidths)) return withWidths
-    return withWidths.map((col: any) => {
+    if (!isVisuallyEmptyTable || !hasUniTableFixedColumns(withFiller)) return withFiller
+    return withFiller.map((col: any) => {
       if (!col || typeof col !== 'object') return col
       const fixed = col.fixed
       if (fixed == null || fixed === false) return col
       const { fixed: _omitFixed, ...rest } = col
       return rest
     })
-  }, [effectiveTableColumns, layoutPlan.columns, isVisuallyEmptyTable])
+  }, [
+    effectiveTableColumns,
+    layoutPlan.columns,
+    isVisuallyEmptyTable,
+    pinnedRemainderKeys,
+  ])
 
   const {
     columns: proTableColumns,

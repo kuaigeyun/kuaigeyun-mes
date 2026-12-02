@@ -113,8 +113,11 @@ _LOGIN_PAGE_SETTING_KEYS = {
     "login_content",
     "login_content_en",
     "login_decoration_image",
+    "login_decoration_lottie_json",
     "login_background_image",
     "login_decoration_enabled",
+    "login_decoration_lottie_enabled",
+    "login_background_lines_enabled",
     "login_background_enabled",
     "icp_license",
     "icp_license_en",
@@ -264,9 +267,9 @@ async def update_settings(
 
         merged_current = await SiteSettingService.get_settings_with_platform_fallback(tenant_id)
         merged_preview = {**merged_current, **settings_payload}
-        decoration_enabled, background_enabled = resolve_login_visual_layers(merged_preview)
+        layers = resolve_login_visual_layers(merged_preview)
         try:
-            validate_login_visual_layers(decoration_enabled, background_enabled)
+            validate_login_visual_layers(*layers)
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 

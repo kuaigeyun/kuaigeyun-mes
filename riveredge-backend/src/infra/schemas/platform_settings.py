@@ -32,6 +32,11 @@ class PlatformSettingsBase(BaseSchema):
     login_decoration_image: Optional[str] = Field(None, max_length=500, description="登录页装饰图（URL或文件UUID）")
     login_background_image: Optional[str] = Field(None, max_length=500, description="登录页左栏背景图（URL或文件UUID）")
     login_decoration_enabled: Optional[bool] = Field(True, description="是否启用登录页装饰图")
+    login_decoration_lottie_enabled: Optional[bool] = Field(True, description="是否启用登录页默认动画装饰")
+    login_decoration_lottie_json: Optional[str] = Field(
+        None, max_length=500, description="登录页动画装饰 Lottie JSON（URL 或文件 UUID）"
+    )
+    login_background_lines_enabled: Optional[bool] = Field(True, description="是否启用登录页背景装饰线条")
     login_background_enabled: Optional[bool] = Field(True, description="是否启用登录页背景图")
     icp_license: Optional[str] = Field(None, max_length=100, description="ICP备案信息")
     icp_license_en: Optional[str] = Field(None, max_length=100, description="ICP备案信息（英文）")
@@ -95,6 +100,11 @@ class PlatformSettingsUpdate(BaseSchema):
     login_decoration_image: Optional[str] = Field(None, max_length=500, description="登录页装饰图（URL或文件UUID）")
     login_background_image: Optional[str] = Field(None, max_length=500, description="登录页左栏背景图（URL或文件UUID）")
     login_decoration_enabled: Optional[bool] = Field(True, description="是否启用登录页装饰图")
+    login_decoration_lottie_enabled: Optional[bool] = Field(True, description="是否启用登录页默认动画装饰")
+    login_decoration_lottie_json: Optional[str] = Field(
+        None, max_length=500, description="登录页动画装饰 Lottie JSON（URL 或文件 UUID）"
+    )
+    login_background_lines_enabled: Optional[bool] = Field(True, description="是否启用登录页背景装饰线条")
     login_background_enabled: Optional[bool] = Field(True, description="是否启用登录页背景图")
     icp_license: Optional[str] = Field(None, max_length=100, description="ICP备案信息")
     icp_license_en: Optional[str] = Field(None, max_length=100, description="ICP备案信息（英文）")

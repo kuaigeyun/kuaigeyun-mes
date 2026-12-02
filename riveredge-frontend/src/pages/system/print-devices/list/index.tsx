@@ -547,7 +547,6 @@ const PrintDeviceListPage: React.FC = () => {
       dataIndex: 'name',
       minWidth: 160,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
       ellipsis: true,
     },
@@ -574,6 +573,7 @@ const PrintDeviceListPage: React.FC = () => {
       title: t('common.enabled'),
       dataIndex: 'is_active',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       valueType: 'select',
       valueEnum: {
         true: { text: t('common.enabled'), status: 'Success' },
@@ -707,7 +707,7 @@ const PrintDeviceListPage: React.FC = () => {
     <>
       <ListPageTemplate statCards={statCards}>
         <UniTable<PrintDevice>
-          columnPersistenceId="pages.system.print-devices.list-v2"
+          columnPersistenceId="pages.system.print-devices.list-v3"
           actionRef={actionRef}
           columns={columns}
           request={async (params, sort, _filter, searchFormValues) => {

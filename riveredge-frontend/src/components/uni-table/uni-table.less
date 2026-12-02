@@ -980,31 +980,62 @@
   line-height: 0 !important;
 }
 
-/* use-antd-resizable-header：表头拖宽线配色 */
-.uni-table-container {
-  --resizable-line-background: var(--ant-color-primary, #1677ff);
-}
-
 /*
- * 钉列表头拖宽：把手 z-index 须高于 antd sticky 固定层，否则「固定列拖不动」。
- * 仅命中带 resizable 的 th（data-resizable-col）；系统固定列不设 resizable，不受影响。
+ * 表头拖宽（自研）：拖拽直接驱动该列 colgroup 宽度，列边缘即拖拽反馈（无独立指示层）。
+ * 把手悬停/拖拽显示主色线；拖拽中全列显示同色线，视觉与旧版一致。
+ * 注意：固定列表头由 antd 设 position: sticky + inline left/right；严禁对固定列覆盖为
+ * position: relative，否则 inline left/right 会把表头整格从正常流里偏移错位。
+ * position: sticky 本身即为绝对定位把手的 containing block。
  */
-.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-start,
-.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-end,
-.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-left,
-.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-right,
-.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-left-first,
-.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-right-first {
-  overflow: visible !important;
+.uni-table-container
+  .ant-table-thead
+  > tr
+  > th.uni-table-resizable-th:not(.ant-table-cell-fix):not(.ant-table-cell-fix-left):not(.ant-table-cell-fix-right):not(.ant-table-cell-fix-start):not(.ant-table-cell-fix-end):not(.ant-table-cell-fix-sticky) {
+  position: relative;
 }
 
-.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-start .antd-resizable-header__handler,
-.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-end .antd-resizable-header__handler,
-.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-left .antd-resizable-header__handler,
-.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-right .antd-resizable-header__handler,
-.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-left-first .antd-resizable-header__handler,
-.uni-table-container .ant-table-thead > tr > th.antd-resizable-header.ant-table-cell-fix-right-first .antd-resizable-header__handler {
+.uni-table-container .ant-table-thead > tr > th.uni-table-resizable-th {
+  overflow: unset;
+}
+
+.uni-table-container .ant-table-thead > tr > th.uni-table-resizable-th .uni-table-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  width: 9px;
+  height: 100%;
+  cursor: col-resize;
   z-index: calc(var(--ant-z-index-table-fixed, 2) + 12);
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  touch-action: none;
+}
+
+.uni-table-container .ant-table-thead > tr > th.uni-table-resizable-th .uni-table-resize-handle::after {
+  content: '';
+  width: 2px;
+  align-self: stretch;
+  background: transparent;
+  transition: background-color 0.15s ease;
+}
+
+.uni-table-container
+  .ant-table-thead
+  > tr
+  > th.uni-table-resizable-th
+  .uni-table-resize-handle:hover::after,
+.uni-table-container
+  .ant-table-thead
+  > tr
+  > th.uni-table-resizable-th.uni-table-resizable-th--dragging
+  .uni-table-resize-handle::after {
+  background: var(--ant-color-primary, #1677ff);
+}
+
+/* 拖拽中：列边缘本身高亮（单一几何，所见即所得） */
+.uni-table-container .ant-table-thead > tr > th.uni-table-resizable-th--dragging {
+  box-shadow: inset -1px 0 0 var(--ant-color-primary, #1677ff);
 }
 
 .uni-table-column-width-resize-help.ant-btn {

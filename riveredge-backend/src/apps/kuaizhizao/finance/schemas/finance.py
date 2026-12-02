@@ -148,6 +148,14 @@ class PayableListResponse(BaseSchema):
     limit: int = Field(..., description="限制数量")
 
 
+class PayableListSummaryResponse(BaseSchema):
+    """应付单列表当前筛选条件下的金额合计（与列表同筛选口径）"""
+    total: int = Field(..., description="当前筛选条件下的单据总数")
+    total_amount: Decimal = Field(Decimal("0"), description="应付总额合计")
+    paid_amount: Decimal = Field(Decimal("0"), description="已付金额合计")
+    remaining_amount: Decimal = Field(Decimal("0"), description="剩余金额合计")
+
+
 # === 采购发票 ===
 
 class PurchaseInvoiceItemCreate(BaseSchema):
@@ -427,6 +435,14 @@ class ReceivableListResponse(BaseSchema):
     limit: int = Field(..., description="限制数量")
 
 
+class ReceivableListSummaryResponse(BaseSchema):
+    """应收单列表当前筛选条件下的金额合计（与列表同筛选口径）"""
+    total: int = Field(..., description="当前筛选条件下的单据总数")
+    total_amount: Decimal = Field(Decimal("0"), description="应收总额合计")
+    received_amount: Decimal = Field(Decimal("0"), description="已收金额合计")
+    remaining_amount: Decimal = Field(Decimal("0"), description="剩余金额合计")
+
+
 # === 付款记录和收款记录 ===
 
 class PaymentRecordBase(BaseSchema):
@@ -642,6 +658,15 @@ class PaymentVoucherListResponse(BaseSchema):
     total: int
     skip: int
     limit: int
+
+
+class PaymentVoucherListSummaryResponse(BaseSchema):
+    """付款单列表当前筛选条件下的金额合计（与列表展示口径一致）"""
+    total: int = Field(..., description="当前筛选条件下的单据总数")
+    total_amount: Decimal = Field(Decimal("0"), description="付款总额合计（不含预付抵扣）")
+    settled_amount: Decimal = Field(Decimal("0"), description="已核销金额合计（不含预付款）")
+    prepayment_deduction_amount: Decimal = Field(Decimal("0"), description="预付抵扣金额合计（仅预付款）")
+    unsettled_amount: Decimal = Field(Decimal("0"), description="待核销金额合计")
 
 
 # === 收款单（独立凭证）===

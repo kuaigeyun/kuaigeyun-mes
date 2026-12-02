@@ -1762,6 +1762,7 @@ export default {
   'components.uniAction.addFollowUpFromDocument': '新增跟進',
   'components.uniAction.resetPassword': '重置',
   'components.uniAction.balloonAnnotate': '標註',
+  'components.uniAction.design': '設計',
   'components.uniAction.testConnection': '測試連線',
   'goLiveAssistant.title': '上線助手',
   'goLiveAssistant.jump': '跳轉',

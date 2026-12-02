@@ -12,6 +12,7 @@ import { App, Form, Card, Button, Space, Layout, Menu, InputNumber, ColorPicker,
 import { SaveOutlined, ReloadOutlined, SettingOutlined, AuditOutlined, ControlOutlined, BellOutlined, ClockCircleOutlined } from '@ant-design/icons';
 import { useSearchParams } from 'react-router-dom';
 import { MultiTabListPageTemplate } from '../../../components/layout-templates';
+import { MULTI_TAB_LIST_PAGE_CONTENT_PADDING_PX } from '../../../components/layout-templates/constants';
 import { NotificationRulesPanel } from '../../../components/business-notification-rules/NotificationRulesPanel';
 import { ScheduledTasksPanel } from '../../../components/scheduled-tasks/ScheduledTasksPanel';
 import {
@@ -25,6 +26,7 @@ import {
   AUDIT_CATEGORIES,
   FLOW_CATEGORIES,
   AUTOMATION_CATEGORIES,
+  AUTOMATION_MANUAL_CREATE_DOCS_GROUP_KEY,
   type ConfigCategory,
   type ParamMeta,
 } from './configTree';
@@ -260,6 +262,10 @@ const ConfigCenterPage: React.FC = () => {
 
   const [form] = Form.useForm();
   const qualityFormValues = Form.useWatch([], form);
+  const automationManualCreateAutoSubmitGlobal = Form.useWatch(
+    'automation.manual_create_auto_submit',
+    form,
+  );
   const [saving, setSaving] = useState(false);
 
   // 为 4 个主 Tab 分别记录选中的侧边栏模块 ID
@@ -599,7 +605,7 @@ const ConfigCenterPage: React.FC = () => {
     categories: ConfigCategory[],
     selectedCatId: string,
     onSelectCat: (id: string) => void,
-    icon: React.ReactNode,
+    tabKind?: 'automation',
   ) => {
     const currentCat = categories.find(c => c.id === selectedCatId) || categories[0];
 
@@ -608,11 +614,8 @@ const ConfigCenterPage: React.FC = () => {
         <Sider
           width={200}
           className="config-center-category-sider"
-          style={{ background: token.colorBgContainer, borderRadius: 8, padding: '16px 0' }}
+          style={{ background: token.colorBgContainer }}
         >
-          <div style={{ padding: '0 16px 16px', borderBottom: `1px solid ${token.colorBorder}`, marginBottom: 8 }}>
-            <Space>{icon}<Text strong>{t('pages.system.configCenter.categoryTitle')}</Text></Space>
-          </div>
           <Menu
             selectedKeys={[selectedCatId]}
             mode="inline"
@@ -621,7 +624,16 @@ const ConfigCenterPage: React.FC = () => {
             onClick={({ key }) => onSelectCat(key)}
           />
         </Sider>
-        <Content style={{ padding: '14px 0 0 24px', height: '100%', minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+        <Content
+          style={{
+            padding: `0 ${MULTI_TAB_LIST_PAGE_CONTENT_PADDING_PX}px ${MULTI_TAB_LIST_PAGE_CONTENT_PADDING_PX}px ${MULTI_TAB_LIST_PAGE_CONTENT_PADDING_PX}px`,
+            height: '100%',
+            minHeight: 0,
+            overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
           <div className="config-center-scrollable-content">
             <div style={{ marginBottom: 16 }}>
               <Text strong style={{ fontSize: 16 }}>{renderText(currentCat.nameKey, currentCat.id)}</Text>
@@ -649,9 +661,22 @@ const ConfigCenterPage: React.FC = () => {
                   >
                     <div style={PARAM_CARD_GRID_STYLE}>
                       {groupParamsForRender(
-                        currentCat.params.filter(
-                          (param) => param.source === 'quality_stage_toggle' || isImplementedParam(param.sourcePath),
-                        ),
+                        currentCat.params.filter((param) => {
+                          if (
+                            param.source !== 'quality_stage_toggle'
+                            && !isImplementedParam(param.sourcePath)
+                          ) {
+                            return false;
+                          }
+                          if (
+                            tabKind === 'automation'
+                            && param.groupKey === AUTOMATION_MANUAL_CREATE_DOCS_GROUP_KEY
+                            && automationManualCreateAutoSubmitGlobal === true
+                          ) {
+                            return false;
+                          }
+                          return true;
+                        }),
                       ).map((block) => {
                         if (block.kind === 'section') {
                           const { sectionKey, sectionNameKey, sectionDescriptionKey } = block;
@@ -763,13 +788,12 @@ const ConfigCenterPage: React.FC = () => {
       activeTabKey={activeMainTab}
       onTabChange={setActiveMainTab}
       tabs={[
-        { key: 'parameters', label: <Space><SettingOutlined />{t('pages.system.configCenter.tabParameters')}</Space>, children: renderTabContent(mergedParameterCategories, selectedParamCat, setSelectedParamCat, <SettingOutlined />) },
+        { key: 'parameters', label: <Space><SettingOutlined />{t('pages.system.configCenter.tabParameters')}</Space>, children: renderTabContent(mergedParameterCategories, selectedParamCat, setSelectedParamCat) },
         { key: 'audit', label: <Space><AuditOutlined />{t('pages.system.configCenter.tabAudit')}</Space>, children: <AuditSettingsPanel selectedCatId={selectedAuditCat} onSelectCat={setSelectedAuditCat} /> },
-        { key: 'automation', label: <Space><ControlOutlined />{t('pages.system.configCenter.tabAutomation')}</Space>, children: renderTabContent(visibleAutomationCategories, selectedAutoCat, setSelectedAutoCat, <ControlOutlined />) },
+        { key: 'automation', label: <Space><ControlOutlined />{t('pages.system.configCenter.tabAutomation')}</Space>, children: renderTabContent(visibleAutomationCategories, selectedAutoCat, setSelectedAutoCat, 'automation') },
         { key: 'notification', label: <Space><BellOutlined />{t('pages.system.configCenter.notification.title')}</Space>, children: renderNotificationTab() },
         { key: 'scheduledTasks', label: <Space><ClockCircleOutlined />{t('pages.system.configCenter.scheduledTasks.title')}</Space>, children: renderScheduledTasksTab() },
       ]}
-      padding={24}
     />
   );
 };

@@ -557,7 +557,6 @@ const RolesPermissionsPage: React.FC = () => {
   const [roleSearchNewHintOpen, setRoleSearchNewHintOpen] = useState(false);
   const roleSearchAnchorRef = useRef<HTMLDivElement>(null);
   const roleSearchNewHintWatchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [roleTreeData, setRoleTreeData] = useState<DataNode[]>([]);
   const [filteredRoleTreeData, setFilteredRoleTreeData] = useState<DataNode[]>([]);
   const [expandedRoleKeys, setExpandedRoleKeys] = useState<React.Key[]>([]);
   const [selectedRoleKeys, setSelectedRoleKeys] = useState<React.Key[]>([]);
@@ -820,7 +819,6 @@ const RolesPermissionsPage: React.FC = () => {
       isLeaf: true,
     }));
 
-    setRoleTreeData(treeNodes);
     setFilteredRoleTreeData(treeNodes);
     if (roleSearchKeyword.trim() && treeNodes.length > 0) {
       setExpandedRoleKeys(treeNodes.map((node) => String(node.key)));
@@ -1920,14 +1918,22 @@ const RolesPermissionsPage: React.FC = () => {
                   {t('pages.system.roles.loadingRoles', { defaultValue: '加载角色中...' })}
                 </div>
               </div>
+            ) : roles.length === 0 ? (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={t('pages.system.roles.roleListEmpty')}
+                style={{ marginTop: 48 }}
+              />
+            ) : filteredRoleTreeData.length === 0 ? (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={t('pages.system.roles.searchRoleEmpty')}
+                style={{ marginTop: 48 }}
+              />
             ) : (
               <Tree
                 className="roles-permissions-tree"
-                treeData={
-                  filteredRoleTreeData.length > 0 || !roleSearchKeyword.trim()
-                    ? filteredRoleTreeData
-                    : roleTreeData
-                }
+                treeData={filteredRoleTreeData}
                 selectedKeys={selectedRoleKeys}
                 expandedKeys={expandedRoleKeys}
                 onSelect={handleRoleTreeSelect}

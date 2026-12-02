@@ -159,7 +159,12 @@ export function useUniTableLayoutEffects(p: UseUniTableLayoutEffectsParams): voi
     return observeLayoutTargets(
       [
         root,
+        // chrome 计分的元素必须全部在观察列表内：工具栏/搜索行/表头挂载或换行变高时
+        // 若不触发重测，scroll.y 会停留旧值，把分页连同其下边距挤出 overflow:hidden 的卡底。
+        root.querySelector('.pro-table-button-container'),
+        root.querySelector('.ant-pro-table-list-toolbar'),
         root.querySelector('.ant-table-wrapper'),
+        root.querySelector('.ant-table-header'),
         root.querySelector('.ant-table-summary'),
         root.querySelector('.ant-table-pagination'),
       ],

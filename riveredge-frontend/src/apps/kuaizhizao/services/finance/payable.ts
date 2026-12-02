@@ -5,6 +5,9 @@ import { Payable, PayableCreateData, PayableListParams, PaymentRecordCreate } fr
 
 const PAYABLE_API = '/apps/kuaizhizao/payables';
 
+/** 与后端 `GET /payables` 的 `limit` 上限（`le=200`）一致；全量分页拉取（导出）须以此为页大小 */
+export const PAYABLE_LIST_MAX_LIMIT = 200;
+
 export type PayablePullReceiptDetailLine = {
   line_no: number;
   purchase_receipt_item_id: number;
@@ -53,6 +56,14 @@ export type PayableListItem = Payable & {
   capabilities?: { push_payment?: { allowed?: boolean; reason?: string } };
 };
 
+/** 当前筛选条件下的应付金额合计（后端一条聚合 SQL，与列表同筛选口径） */
+export type PayableListSummary = {
+  total: number;
+  total_amount: number | string;
+  paid_amount: number | string;
+  remaining_amount: number | string;
+};
+
 export const payableService = {
   createPayable: (data: PayableCreateData) => {
     return apiRequest<Payable>(PAYABLE_API, {
@@ -67,6 +78,12 @@ export const payableService = {
       params,
     });
   },
+
+  summarizePayables: (params: Omit<PayableListParams, 'skip' | 'limit' | 'sort_field' | 'sort_order'>) =>
+    apiRequest<PayableListSummary>(`${PAYABLE_API}/summary`, {
+      method: 'GET',
+      params,
+    }),
 
   listPurchaseOrderPullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: PayablePullCandidate[]; total: number; success: boolean }>(

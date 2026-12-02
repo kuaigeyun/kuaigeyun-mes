@@ -683,7 +683,6 @@ const DataSourceListPage: React.FC = () => {
       dataIndex: 'description',
       minWidth: 140,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
       ellipsis: true,
       hideInSearch: true,
@@ -717,6 +716,7 @@ const DataSourceListPage: React.FC = () => {
       title: t('pages.system.dataSources.columnActive'),
       dataIndex: 'is_active',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       valueType: 'select',
       valueEnum: {
         true: { text: t('common.enabled'), status: 'Success' },
@@ -887,7 +887,7 @@ const DataSourceListPage: React.FC = () => {
     <>
       <ListPageTemplate statCards={statCards}>
         <UniTable<DataSource>
-          columnPersistenceId="pages.system.data-sources.list-v3"
+          columnPersistenceId="pages.system.data-sources.list-v4"
           actionRef={actionRef}
           columns={columns}
           request={async (params, sort, _filter, searchFormValues) => {

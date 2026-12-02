@@ -30,6 +30,9 @@ from apps.kuaizhizao.finance.services.accounting_event_service import Accounting
 
 _MANUAL_FINANCE_SOURCE_TYPES = frozenset({"手工", "manual", "MANUAL", "Manual"})
 _SETTLEMENT_ELIGIBLE_REVIEW = ("已审核",)
+# 列表筛选合计字段（与前端 *_LIST_AMOUNT_SUMMARY_FIELDS 一一对应）
+RECEIVABLE_LIST_SUMMARY_FIELDS = ("total_amount", "received_amount", "remaining_amount")
+PAYABLE_LIST_SUMMARY_FIELDS = ("total_amount", "paid_amount", "remaining_amount")
 
 
 def _skip_finance_source_idempotency(source_type: Optional[str], source_id: Optional[int]) -> bool:
@@ -301,8 +304,8 @@ class PayableService(AppBaseService[Payable]):
 
         return await enrich_record(tenant_id, "payable", resp, viewer_id=viewer_id)
 
-    async def list_payables(self, tenant_id: int, skip: int = 0, limit: int = 20, **filters) -> tuple[List[PayableResponse], int]:
-        """获取应付单列表"""
+    def _build_payables_list_query(self, tenant_id: int, **filters):
+        """应付单列表筛选的唯一真源：列表与筛选合计共用，禁止各自再抄一份条件。"""
         from apps.kuaizhizao.finance.services.finance_list_core import (
             apply_finance_aging_list_filters,
             apply_finance_ar_ap_collection_status_filter,
@@ -339,9 +342,14 @@ class PayableService(AppBaseService[Payable]):
         )
         query = apply_finance_aging_list_filters(
             query,
-            aging_bucket=filters.get('aging_bucket'),
-            overdue_only=bool(filters.get('overdue_only')),
+            aging_bucket=filters.get("aging_bucket"),
+            overdue_only=bool(filters.get("overdue_only")),
         )
+        return query, order_expr
+
+    async def list_payables(self, tenant_id: int, skip: int = 0, limit: int = 20, **filters) -> tuple[List[PayableResponse], int]:
+        """获取应付单列表"""
+        query, order_expr = self._build_payables_list_query(tenant_id, **filters)
 
         total = await query.count()
         payables = await query.offset(skip).limit(limit).order_by(order_expr)
@@ -360,6 +368,20 @@ class PayableService(AppBaseService[Payable]):
         rows = [PayableResponse.model_validate(payable) for payable in payables]
         viewer_id = filters.get("viewer_id")
         return await enrich_items(tenant_id, "payable", rows, viewer_id=viewer_id), total
+
+    async def summarize_payables(self, tenant_id: int, **filters) -> Dict[str, Any]:
+        """当前筛选条件下的应付单总数与金额合计（与列表同筛选口径；一条聚合 SQL，不逐行对账修正）。"""
+        query, _order_expr = self._build_payables_list_query(tenant_id, **filters)
+        totals = await query.aggregate(
+            total_amount=Sum("total_amount"),
+            paid_amount=Sum("paid_amount"),
+            remaining_amount=Sum("remaining_amount"),
+        )
+        # 按固定字段名取值：零行时 Sum 为 None，不得让响应字段集合取决于驱动返回了哪些键
+        return {
+            "total": await query.count(),
+            **{key: Decimal(str(totals.get(key) or 0)) for key in PAYABLE_LIST_SUMMARY_FIELDS},
+        }
 
     @staticmethod
     def _assert_payable_review_editable(payable: Any) -> None:
@@ -1505,8 +1527,8 @@ class ReceivableService(AppBaseService[Receivable]):
 
         return await enrich_record(tenant_id, "receivable", resp, viewer_id=viewer_id)
 
-    async def list_receivables(self, tenant_id: int, skip: int = 0, limit: int = 20, **filters) -> tuple[List[ReceivableResponse], int]:
-        """获取应收单列表"""
+    def _build_receivables_list_query(self, tenant_id: int, **filters):
+        """应收单列表筛选的唯一真源：列表与筛选合计共用，禁止各自再抄一份条件。"""
         from apps.kuaizhizao.finance.services.finance_list_core import (
             apply_finance_aging_list_filters,
             apply_finance_ar_ap_collection_status_filter,
@@ -1541,11 +1563,15 @@ class ReceivableService(AppBaseService[Receivable]):
             sort_field=filters.get('sort_field'),
             sort_order=filters.get('sort_order'),
         )
-        query = apply_finance_aging_list_filters(
+        return apply_finance_aging_list_filters(
             query,
-            aging_bucket=filters.get('aging_bucket'),
-            overdue_only=bool(filters.get('overdue_only')),
-        )
+            aging_bucket=filters.get("aging_bucket"),
+            overdue_only=bool(filters.get("overdue_only")),
+        ), order_expr
+
+    async def list_receivables(self, tenant_id: int, skip: int = 0, limit: int = 20, **filters) -> tuple[List[ReceivableResponse], int]:
+        """获取应收单列表"""
+        query, order_expr = self._build_receivables_list_query(tenant_id, **filters)
 
         total = await query.count()
         receivables = await query.offset(skip).limit(limit).order_by(order_expr)
@@ -1554,6 +1580,20 @@ class ReceivableService(AppBaseService[Receivable]):
         rows = [ReceivableResponse.model_validate(receivable) for receivable in receivables]
         viewer_id = filters.get("viewer_id")
         return await enrich_items(tenant_id, "receivable", rows, viewer_id=viewer_id), total
+
+    async def summarize_receivables(self, tenant_id: int, **filters) -> Dict[str, Any]:
+        """当前筛选条件下的应收单总数与金额合计（与列表同筛选口径；一条聚合 SQL，不逐行 enrichment）。"""
+        query, _order_expr = self._build_receivables_list_query(tenant_id, **filters)
+        totals = await query.aggregate(
+            total_amount=Sum("total_amount"),
+            received_amount=Sum("received_amount"),
+            remaining_amount=Sum("remaining_amount"),
+        )
+        # 按固定字段名取值：零行时 Sum 为 None，不得让响应字段集合取决于驱动返回了哪些键
+        return {
+            "total": await query.count(),
+            **{key: Decimal(str(totals.get(key) or 0)) for key in RECEIVABLE_LIST_SUMMARY_FIELDS},
+        }
 
     async def record_receipt(self, tenant_id: int, receivable_id: int, receipt_data: ReceiptRecordCreate, recorded_by: int) -> ReceivableResponse:
         """登记收款：创建收款单并核销至当前应收单。

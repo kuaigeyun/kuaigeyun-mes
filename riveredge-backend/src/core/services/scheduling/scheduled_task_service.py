@@ -219,11 +219,6 @@ class ScheduledTaskService:
         """
         scheduled_task = await ScheduledTaskService.get_scheduled_task_by_uuid(tenant_id, uuid)
 
-        from core.services.scheduling.scheduled_job_preset_service import is_preset_task
-
-        if is_preset_task(scheduled_task):
-            raise ValidationError("内置定时任务不可删除，请停用任务")
-        
         # TODO: 集成 Inngest 函数注销
         # 如果任务已注册到 Inngest，需要先注销
         # if scheduled_task.inngest_function_id:

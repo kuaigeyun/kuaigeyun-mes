@@ -1739,7 +1739,6 @@ const ApplicationConnectionsListPage: React.FC = () => {
       dataIndex: 'description',
       minWidth: 140,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
       ellipsis: true,
       hideInSearch: true,
@@ -1760,6 +1759,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
       title: t('common.enabled'),
       dataIndex: 'is_active',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       render: (_, record) =>
         renderSystemActiveTag(
           t,
@@ -1914,7 +1914,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
         <UniTable<ApplicationConnection>
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('system.applicationConnections')}
-          columnPersistenceId="pages.system.application-connections.list-v5"
+          columnPersistenceId="pages.system.application-connections.list-v6"
           actionRef={actionRef}
           columns={columns}
           request={async (params, _sort, _filter, searchFormValues) => {

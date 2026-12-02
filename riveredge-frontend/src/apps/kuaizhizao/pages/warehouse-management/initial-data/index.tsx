@@ -21,6 +21,7 @@ import {
   Typography,
 } from 'antd';
 import { ListPageTemplate } from '../../../../../components/layout-templates';
+import { PAGE_SPACING } from '../../../../../components/layout-templates/constants';
 import {
   DownloadOutlined,
   ImportOutlined,
@@ -491,26 +492,44 @@ const InitialDataImportPage: React.FC = () => {
             {t('app.kuaizhizao.initialData.pageIntro')}
           </Paragraph>
 
-          <Card size="small" styles={{ body: { padding: 48 } }}>
-            <Space orientation="vertical" size={0} style={{ width: '100%' }}>
-              <Space size={6} align="center" wrap style={{ marginBottom: 8 }}>
-                <Title level={5} style={{ margin: 0 }}>
+          <Card size="small" styles={{ body: { padding: 16 } }}>
+            <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+              <Space size={6} align="center" wrap>
+                <Title level={5} style={{ margin: 0, fontSize: 15 }}>
                   {t('app.kuaizhizao.initialData.cardPrepTitle')}
                 </Title>
                 <Tooltip title={<span style={{ whiteSpace: 'pre-wrap' }}>{t('app.kuaizhizao.initialData.checklistHintShort')}</span>}>
                   <QuestionCircleOutlined style={{ color: 'var(--ant-color-text-tertiary)' }} />
                 </Tooltip>
               </Space>
-              <Paragraph type="secondary" style={{ marginBottom: 12 }}>
+              <Paragraph type="secondary" style={{ marginBottom: 0, fontSize: 13 }}>
                 {t('app.kuaizhizao.initialData.checklistHint')}
               </Paragraph>
-              <Space wrap size="medium">
-                <Button type="link" icon={<LinkOutlined />} onClick={() => navigate('/apps/master-data/materials')}>
-                  {t('app.kuaizhizao.initialData.linkMaterials')}
-                </Button>
-                <Button type="link" icon={<LinkOutlined />} onClick={() => navigate('/apps/master-data/warehouse/warehouses')}>
-                  {t('app.kuaizhizao.initialData.linkWarehouses')}
-                </Button>
+              <Space wrap size={12}>
+                <Card
+                  size="small"
+                  hoverable
+                  style={{ width: 168, maxWidth: '100%' }}
+                  styles={{ body: { padding: '10px 14px' } }}
+                  onClick={() => navigate('/apps/master-data/materials')}
+                >
+                  <Space size={8} align="center">
+                    <LinkOutlined style={{ color: 'var(--ant-color-primary)' }} />
+                    <Text>{t('app.kuaizhizao.initialData.linkMaterials')}</Text>
+                  </Space>
+                </Card>
+                <Card
+                  size="small"
+                  hoverable
+                  style={{ width: 168, maxWidth: '100%' }}
+                  styles={{ body: { padding: '10px 14px' } }}
+                  onClick={() => navigate('/apps/master-data/warehouse/warehouses')}
+                >
+                  <Space size={8} align="center">
+                    <LinkOutlined style={{ color: 'var(--ant-color-primary)' }} />
+                    <Text>{t('app.kuaizhizao.initialData.linkWarehouses')}</Text>
+                  </Space>
+                </Card>
               </Space>
             </Space>
           </Card>
@@ -691,7 +710,7 @@ const InitialDataImportPage: React.FC = () => {
 
   return (
     <ListPageTemplate>
-      <Card styles={{ body: { padding: 48 } }}>
+      <Card style={{ marginBottom: PAGE_SPACING.CONTENT_BOTTOM }} styles={{ body: { padding: 48 } }}>
         <Steps current={currentStep} items={steps} style={{ marginBottom: 32 }} />
 
         <div style={{ minHeight: 400, marginBottom: 24 }}>{renderStepContent()}</div>

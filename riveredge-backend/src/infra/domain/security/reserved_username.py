@@ -138,9 +138,22 @@ def assert_tenant_user_username_allowed(username: str, *, system_bootstrap: bool
     return cleaned
 
 
+def assert_tenant_user_username_in_update_request(username: str) -> str:
+    """租户 User 更新请求体中的用户名：允许已存在的系统托管账户名（如 guest），改名由 mutation 校验。"""
+    cleaned = (username or "").strip()
+    if not cleaned:
+        raise ValueError("用户名不能为空")
+    if is_system_managed_tenant_username(cleaned):
+        return cleaned
+    return assert_tenant_user_username_allowed(cleaned)
+
+
 def assert_tenant_user_username_mutation_allowed(*, current_username: str, new_username: str) -> str:
     """租户 User 改名校验：禁止改成系统保留名，且系统账户 guest 不可改名。"""
     current = (current_username or "").strip()
+    new_cleaned = (new_username or "").strip()
+    if new_cleaned.lower() == current.lower():
+        return new_cleaned
     new = assert_tenant_user_username_allowed(new_username)
     if is_system_managed_tenant_username(current) and new.lower() != current.lower():
         raise ValueError(system_managed_username_message())

@@ -34,6 +34,17 @@ import dayjs from 'dayjs';
 import { formatDateTimeBySiteSetting, todaySiteDateString } from '../../../utils/format';
 import { downloadRecordsAsXlsx } from '../../../utils/exportRecordsXlsx';
 import { buildListPageHelpViewConfig } from '../../../components/page-help-wiki';
+import { readAccountViewTypeWithMigration } from '../../../components/uni-table/uniTablePreferenceMigration';
+import { useUserPreferenceStore } from '../../../stores/userPreferenceStore';
+
+const LOGIN_LOG_VIEW_TYPES = ['table', 'map', 'help'] as const;
+const LOGIN_LOG_VIEW_PERSISTENCE_ID = 'pages.system.login-logs.list-v8';
+
+function isAllowedLoginLogView(viewType: string, allowed?: readonly string[]): boolean {
+  if (!viewType || viewType === 'help') return false;
+  if (allowed && allowed.length > 0 && !allowed.includes(viewType)) return false;
+  return true;
+}
 
 /**
  * 登录日志页面组件
@@ -50,6 +61,16 @@ const LoginLogsPage: React.FC = () => {
   const [detailError, setDetailError] = useState<string | null>(null);
   const mapQueryRef = useRef<LoginLogMapQuery>({});
   const [mapQueryVersion, setMapQueryVersion] = useState(0);
+  const [activeView, setActiveView] = useState(() =>
+    readAccountViewTypeWithMigration(
+      LOGIN_LOG_VIEW_PERSISTENCE_ID,
+      'table',
+      LOGIN_LOG_VIEW_TYPES,
+      useUserPreferenceStore.getState().getPreference,
+      isAllowedLoginLogView,
+    ),
+  );
+  const fillMapViewport = activeView === 'map';
 
   /**
    * 加载统计信息
@@ -235,7 +256,6 @@ const LoginLogsPage: React.FC = () => {
       search: false,
       minWidth: 180,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
     },
     {
@@ -320,13 +340,14 @@ const LoginLogsPage: React.FC = () => {
 
   return (
     <>
-      <ListPageTemplate statCards={statCards} fillMain>
+      <ListPageTemplate statCards={statCards} fillMain={fillMapViewport}>
         <UniTable<LoginLog>
-        viewTypes={['table', 'map', 'help']}
-        customViews={[loginLogMapView]}
-        fillViewportBody
+          viewTypes={[...LOGIN_LOG_VIEW_TYPES]}
+          customViews={[loginLogMapView]}
+          fillViewportBody={fillMapViewport}
+          onViewTypeChange={setActiveView}
           helpViewConfig={buildListPageHelpViewConfig('system.loginLogs')}
-          columnPersistenceId="pages.system.login-logs.list-v7"
+          columnPersistenceId={LOGIN_LOG_VIEW_PERSISTENCE_ID}
           actionRef={actionRef}
           columns={columns}
           request={async (params, sort, _filter, searchFormValues) => {

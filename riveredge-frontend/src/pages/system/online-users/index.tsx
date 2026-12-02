@@ -338,7 +338,6 @@ const OnlineUsersPage: React.FC = () => {
       search: false,
       minWidth: 160,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
     },
     {
@@ -431,7 +430,7 @@ const OnlineUsersPage: React.FC = () => {
     <>
       <ListPageTemplate statCards={statCards}>
         <UniTable<OnlineUser>
-          columnPersistenceId="pages.system.online-users.list-v2"
+          columnPersistenceId="pages.system.online-users.list-v3"
           actionRef={actionRef}
           columns={columns}
           request={async (params, sort, _filter, searchFormValues) => {

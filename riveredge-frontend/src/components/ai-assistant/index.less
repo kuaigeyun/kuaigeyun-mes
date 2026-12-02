@@ -135,9 +135,10 @@
 
 .ai-qa-modal-bottom-right .ai-qa-panel-container {
   transform-origin: bottom right !important;
-  min-height: 600px;
-  height: min(720px, calc(100vh - 80px));
-  max-height: calc(100vh - 80px);
+  /* 与开始面板同节奏整体收紧： preferred 720-72=648，视口余量 80+72=152，min 同步 600-72=528 */
+  min-height: 528px;
+  height: min(648px, calc(100vh - 152px));
+  max-height: calc(100vh - 152px);
 }
 
 .ai-qa-modal-bottom-right .ai-qa-panel,

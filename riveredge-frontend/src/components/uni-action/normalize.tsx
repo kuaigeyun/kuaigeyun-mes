@@ -48,6 +48,7 @@ import {
   PartitionOutlined,
   DiffOutlined,
   ContainerOutlined,
+  TranslationOutlined,
 } from '@ant-design/icons'
 import type { NormalizeActionContext } from './types'
 import {
@@ -156,6 +157,15 @@ function defaultIconForRowActionWithKind(
   }
   if (readActionVisualProfile(node) === 'test-connection') {
     return <ApiOutlined />
+  }
+  if (readActionVisualProfile(node) === 'language-translations') {
+    return <TranslationOutlined />
+  }
+  if (readActionVisualProfile(node) === 'dictionary-items') {
+    return <UnorderedListOutlined />
+  }
+  if (readActionVisualProfile(node) === 'design') {
+    return <HighlightOutlined />
   }
   if (readActionVisualProfile(node) === 'balloon-annotate') {
     return <HighlightOutlined />

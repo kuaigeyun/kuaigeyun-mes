@@ -38,7 +38,7 @@ import {
   resolvePresetApprovalProcessName,
 } from '../../../../utils/presetEntityI18n';
 import { resolveApprovalProcessListFilter } from '../../../../utils/systemUniTableListFilters';
-import { rowActionKind, rowActionLabelKeep } from '../../../../components/uni-action';
+import { rowActionKind, rowActionDesign } from '../../../../components/uni-action';
 import { downloadRecordsAsXlsx } from '../../../../utils/exportRecordsXlsx';
 import { todaySiteDateString } from '../../../../utils/format';
 import { buildListPageHelpViewConfig } from '../../../../components/page-help-wiki';
@@ -354,7 +354,6 @@ const ApprovalProcessListPage: React.FC = () => {
       dataIndex: 'description',
       minWidth: 160,
       uniTableRemainderFlex: true,
-      uniTablePrimaryFlex: true,
       resizable: false,
       ellipsis: true,
       hideInSearch: true,
@@ -364,6 +363,7 @@ const ApprovalProcessListPage: React.FC = () => {
       title: t('pages.system.approvalProcesses.enableStatus'),
       dataIndex: 'is_active',
       ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      fixed: 'right',
       valueType: 'select',
       valueEnum: {
         true: { text: t('common.enabled'), status: 'Success' },
@@ -390,14 +390,7 @@ const ApprovalProcessListPage: React.FC = () => {
       render: (_, record) => [
             <Button key="view" {...rowActionKind('read')} onClick={() => handleView(record)} />,
             <Button key="edit" {...rowActionKind('update')} onClick={() => handleEdit(record)} />,
-            <Button
-              key="design"
-              {...rowActionKind('skip')}
-              {...rowActionLabelKeep()}
-              onClick={() => handleDesign(record)}
-            >
-              {t('pages.system.approvalProcesses.design')}
-            </Button>,
+            <Button key="design" {...rowActionDesign()} onClick={() => handleDesign(record)} />,
             <Popconfirm
               key="delete"
               title={t('pages.system.approvalProcesses.deleteConfirmTitle')}
@@ -420,9 +413,10 @@ const ApprovalProcessListPage: React.FC = () => {
         rightPanel={{
           content: (
         <UniTable<ApprovalProcess>
+        fillViewportBody
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('system.approvalProcesses')}
-        columnPersistenceId="pages.system.approval-processes.list-v4"
+        columnPersistenceId="pages.system.approval-processes.list-v5"
         tanstackQuery={{ queryKeyPrefix: ['pages.system.approval-processes.list', selectedCategoryKey] }}
         headerTitle={t('pages.system.approvalProcesses.headerTitle')}
         actionRef={actionRef}

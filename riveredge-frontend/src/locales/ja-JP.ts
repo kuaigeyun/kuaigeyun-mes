@@ -1759,6 +1759,7 @@ export default {
   'components.uniAction.addFollowUpFromDocument': 'フォロー',
   'components.uniAction.resetPassword': 'リセット',
   'components.uniAction.balloonAnnotate': '注記',
+  'components.uniAction.design': 'デザイン',
   'components.uniAction.testConnection': 'テスト接続',
   'goLiveAssistant.title': 'ゴーライブアシスタント',
   'goLiveAssistant.jump': '行く',

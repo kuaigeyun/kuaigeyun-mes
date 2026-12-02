@@ -13,8 +13,14 @@ from apps.common.audit_actor import apply_create_audit, apply_update_audit
 from apps.kuaizhizao.finance.schemas.finance import (
     PaymentVoucherCreate, PaymentVoucherUpdate,
     PaymentVoucherResponse, PaymentVoucherListResponse,
+    PaymentVoucherListSummaryResponse,
 )
 from apps.kuaizhizao.finance.models.payment import Payment
+from apps.kuaizhizao.finance.services.payment_list_enrichment import (
+    build_payment_list_query,
+    enrich_payment_list_linked_payable_totals,
+    summarize_payment_list,
+)
 from apps.kuaizhizao.finance.services.payment_pull_service import PaymentPullService
 from core.api.deps.access import require_permission_codes
 from core.api.deps.deps import get_current_tenant
@@ -285,46 +291,27 @@ async def list_payments(
     current_user: User = Depends(get_current_user),
 ):
     """获取付款单列表"""
-    from apps.kuaizhizao.finance.services.finance_list_core import apply_finance_voucher_list_filters
-
-    query = Payment.filter(tenant_id=tenant_id, deleted_at__isnull=True)
-    if settlement_type:
-        query = query.filter(settlement_type=settlement_type)
-    else:
-        query = query.exclude(settlement_type="refund")
-    if status:
-        query = query.filter(status=status)
-    if unsettled_only:
-        query = query.filter(unsettled_amount__gt=0).exclude(status="Cancelled")
-    if supplier_id:
-        query = query.filter(supplier_id=supplier_id)
-    if payment_method:
-        query = query.filter(payment_method=str(payment_method).strip())
-
     doc_date_start = start_date.isoformat() if start_date else None
     doc_date_end = end_date.isoformat() if end_date else None
 
-    query, order_expr = apply_finance_voucher_list_filters(
-        query,
-        doc_code_field="payment_code",
-        partner_name_field="supplier_name",
-        doc_date_field="payment_date",
+    query, order_expr = build_payment_list_query(
+        tenant_id,
+        status=status,
+        supplier_id=supplier_id,
+        unsettled_only=unsettled_only,
+        settlement_type=settlement_type,
+        payment_method=payment_method,
+        doc_date_start=doc_date_start,
+        doc_date_end=doc_date_end,
         keyword=keyword,
         doc_code=payment_code,
         partner_name=supplier_name,
-        doc_date_start=doc_date_start,
-        doc_date_end=doc_date_end,
         created_start_date=created_start_date,
         created_end_date=created_end_date,
         updated_start_date=updated_start_date,
         updated_end_date=updated_end_date,
         sort_field=sort_field,
         sort_order=sort_order,
-        default_sort_col="payment_date",
-    )
-
-    from apps.kuaizhizao.finance.services.payment_list_enrichment import (
-        enrich_payment_list_linked_payable_totals,
     )
 
     total = await query.count()
@@ -344,6 +331,53 @@ async def list_payments(
         items=items,
         total=total, skip=skip, limit=limit
     )
+
+
+@router.get("/summary", response_model=PaymentVoucherListSummaryResponse)
+async def summarize_payments(
+    status: Optional[str] = None,
+    supplier_id: Optional[int] = None,
+    unsettled_only: bool = Query(False),
+    settlement_type: Optional[str] = None,
+    payment_method: Optional[str] = Query(None, description="付款方式筛选"),
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
+    keyword: Optional[str] = Query(None),
+    payment_code: Optional[str] = Query(None),
+    supplier_name: Optional[str] = Query(None),
+    created_start_date: Optional[str] = Query(None),
+    created_end_date: Optional[str] = Query(None),
+    updated_start_date: Optional[str] = Query(None),
+    updated_end_date: Optional[str] = Query(None),
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:payment:read")),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    """付款单列表当前筛选条件下的金额合计。
+
+    与列表接口同一套筛选（``build_payment_list_query``），一条条件聚合 SQL；
+    取代前端为算合计而全量分页拉取付款单。金额口径与前端
+    ``resolvePaymentListDisplayAmounts`` 一致（预付抵扣/预付款的空值列不计入）。
+    """
+    doc_date_start = start_date.isoformat() if start_date else None
+    doc_date_end = end_date.isoformat() if end_date else None
+    summary = await summarize_payment_list(
+        tenant_id,
+        status=status,
+        supplier_id=supplier_id,
+        unsettled_only=unsettled_only,
+        settlement_type=settlement_type,
+        payment_method=payment_method,
+        doc_date_start=doc_date_start,
+        doc_date_end=doc_date_end,
+        keyword=keyword,
+        doc_code=payment_code,
+        partner_name=supplier_name,
+        created_start_date=created_start_date,
+        created_end_date=created_end_date,
+        updated_start_date=updated_start_date,
+        updated_end_date=updated_end_date,
+    )
+    return PaymentVoucherListSummaryResponse(**summary)
 
 
 @router.get(

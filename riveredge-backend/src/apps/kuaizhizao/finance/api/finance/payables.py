@@ -11,6 +11,7 @@ from loguru import logger
 from apps.kuaizhizao.finance.constants.finance_source_types import PAYABLE_SOURCE_PURCHASE_RECEIPT
 from apps.kuaizhizao.finance.schemas.finance import (
     PayableCreate, PayableUpdate, PayableResponse, PayableListResponse,
+    PayableListSummaryResponse,
     PaymentRecordCreate,
     MergePaymentCreate,
     MergePurchaseInvoiceCreate,
@@ -149,7 +150,7 @@ async def create_payable(
 @router.get("", response_model=PayableListResponse)
 async def list_payables(
     skip: int = Query(0, ge=0),
-    limit: int = Query(20, ge=1),
+    limit: int = Query(20, ge=1, le=200),
     status: Optional[str] = None,
     supplier_id: Optional[int] = None,
     pending_settlement: bool = Query(False, description="仅返回待核销应付（remaining_amount > 0）"),
@@ -216,6 +217,56 @@ async def list_payables(
         skip=skip,
         limit=limit
     )
+
+
+@router.get("/summary", response_model=PayableListSummaryResponse)
+async def summarize_payables(
+    status: Optional[str] = None,
+    supplier_id: Optional[int] = None,
+    pending_settlement: bool = Query(False),
+    keyword: Optional[str] = Query(None),
+    payable_code: Optional[str] = Query(None),
+    supplier_name: Optional[str] = Query(None),
+    review_status: Optional[str] = None,
+    business_date_start: Optional[str] = Query(None),
+    business_date_end: Optional[str] = Query(None),
+    due_date_start: Optional[str] = Query(None),
+    due_date_end: Optional[str] = Query(None),
+    created_start_date: Optional[str] = Query(None),
+    created_end_date: Optional[str] = Query(None),
+    updated_start_date: Optional[str] = Query(None),
+    updated_end_date: Optional[str] = Query(None),
+    aging_bucket: Optional[str] = Query(None),
+    overdue_only: bool = Query(False),
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:payable:read")),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    """应付单列表当前筛选条件下的金额合计。
+
+    与列表接口同一套筛选（`_build_payables_list_query`），一条聚合 SQL；
+    取代前端为算合计而全量分页拉取应付单。
+    """
+    summary = await payable_service.summarize_payables(
+        tenant_id,
+        status=status,
+        supplier_id=supplier_id,
+        pending_settlement=pending_settlement,
+        keyword=keyword,
+        payable_code=payable_code,
+        supplier_name=supplier_name,
+        review_status=review_status,
+        business_date_start=business_date_start,
+        business_date_end=business_date_end,
+        due_date_start=due_date_start,
+        due_date_end=due_date_end,
+        created_start_date=created_start_date,
+        created_end_date=created_end_date,
+        updated_start_date=updated_start_date,
+        updated_end_date=updated_end_date,
+        aging_bucket=aging_bucket,
+        overdue_only=overdue_only,
+    )
+    return PayableListSummaryResponse(**summary)
 
 
 @router.get("/statistics")

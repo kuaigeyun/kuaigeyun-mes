@@ -120,11 +120,19 @@ async def get_platform_settings_public(
                         "login_content_en": site_settings.get("login_content_en") or merged.get("login_content_en"),
                         "login_decoration_image": site_settings.get("login_decoration_image")
                         or merged.get("login_decoration_image"),
+                        "login_decoration_lottie_json": site_settings.get("login_decoration_lottie_json")
+                        or merged.get("login_decoration_lottie_json"),
                         "login_background_image": site_settings.get("login_background_image")
                         or merged.get("login_background_image"),
                         "login_decoration_enabled": site_settings.get("login_decoration_enabled")
                         if site_settings.get("login_decoration_enabled") is not None
                         else merged.get("login_decoration_enabled"),
+                        "login_decoration_lottie_enabled": site_settings.get("login_decoration_lottie_enabled")
+                        if site_settings.get("login_decoration_lottie_enabled") is not None
+                        else merged.get("login_decoration_lottie_enabled"),
+                        "login_background_lines_enabled": site_settings.get("login_background_lines_enabled")
+                        if site_settings.get("login_background_lines_enabled") is not None
+                        else merged.get("login_background_lines_enabled"),
                         "login_background_enabled": site_settings.get("login_background_enabled")
                         if site_settings.get("login_background_enabled") is not None
                         else merged.get("login_background_enabled"),

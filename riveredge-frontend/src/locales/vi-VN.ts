@@ -1759,6 +1759,7 @@ export default {
   'components.uniAction.addFollowUpFromDocument': 'Theo dõi',
   'components.uniAction.resetPassword': 'Cài lại',
   'components.uniAction.balloonAnnotate': 'Chú thích',
+  'components.uniAction.design': 'Thiết kế',
   'components.uniAction.testConnection': 'Kiểm tra kết nối',
   'goLiveAssistant.title': 'Trợ lý trực tiếp',
   'goLiveAssistant.jump': 'Đi',

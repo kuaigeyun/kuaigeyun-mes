@@ -1125,13 +1125,13 @@ export function buildThemeLayoutStyles(ctx: BasicLayoutStyleContext): string {
           color: ${startMenuTheme.panelCloseHoverColor} !important;
         }
         .riveredge-system-settings-panel-body {
-          padding: 14px;
+          padding: 12px;
           overflow-y: auto;
           max-height: min(78vh, 760px);
           display: grid;
           grid-template-columns: repeat(var(--riveredge-system-panel-columns, 24), minmax(0, 1fr));
           align-content: start;
-          gap: 12px;
+          gap: 8px;
           background: transparent;
         }
         .riveredge-system-settings-group-wrap {
@@ -1142,9 +1142,9 @@ export function buildThemeLayoutStyles(ctx: BasicLayoutStyleContext): string {
         .riveredge-system-settings-group {
           display: flex;
           flex-direction: column;
-          gap: 10px;
+          gap: 8px;
           border-radius: ${startMenuPanelRadius}px;
-          padding: 12px;
+          padding: 10px;
           background: ${startMenuTheme.panelGroupBg};
           border: 1px solid ${startMenuTheme.panelGroupBorder};
           box-shadow: ${startMenuTheme.panelGroupInsetShadow};
@@ -1166,7 +1166,7 @@ export function buildThemeLayoutStyles(ctx: BasicLayoutStyleContext): string {
         .riveredge-system-settings-grid {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 8px;
+          gap: 6px;
         }
         .riveredge-system-settings-item {
           width: 100%;
@@ -1176,11 +1176,11 @@ export function buildThemeLayoutStyles(ctx: BasicLayoutStyleContext): string {
           flex-direction: column;
           align-items: center;
           justify-content: flex-start;
-          gap: 10px;
+          gap: 8px;
           color: ${startMenuTheme.panelItemColor};
-          padding: 10px 8px;
+          padding: 8px 8px;
           border-radius: ${startMenuBaseRadius}px;
-          min-height: 76px;
+          min-height: 70px;
           height: auto;
           cursor: pointer;
           transition: background 0.2s ease, border-color 0.2s ease;
@@ -2969,6 +2969,54 @@ export function buildThemeLayoutStyles(ctx: BasicLayoutStyleContext): string {
         .ant-pro-layout .ant-pro-sider-menu .ant-menu > .ant-menu-item.menu-group-title-app,
         .ant-pro-layout .ant-pro-sider-menu .ant-menu > .ant-menu-item[class*="menu-group-title-app"]:not(.app-group-placeholder-item) {
           padding-top: 8px !important;
+        }
+
+        /* 触屏模式：触控放大仅限内容区（global.less）；壳层顶栏在此再次锁几何，压过残留全站规则 */
+        html.touchscreen-mode .ant-pro-layout .ant-pro-layout-header .ant-btn,
+        html.touchscreen-mode .ant-pro-layout .ant-layout-header .ant-btn,
+        html.touchscreen-mode .ant-pro-layout .ant-pro-layout-header .ant-badge .ant-btn,
+        html.touchscreen-mode .ant-pro-layout .ant-layout-header .ant-badge .ant-btn,
+        html.touchscreen-mode .ant-pro-layout .ant-pro-layout-header .ai-assistant-lottie-btn-wrapper .ant-btn,
+        html.touchscreen-mode .ant-pro-layout .ant-layout-header .ai-assistant-lottie-btn-wrapper .ant-btn {
+          width: 32px !important;
+          height: 32px !important;
+          min-width: 32px !important;
+          max-width: 32px !important;
+          min-height: 32px !important;
+          max-height: 32px !important;
+          padding: 0 !important;
+          padding-inline: 0 !important;
+          border-radius: 50% !important;
+          flex: 0 0 32px !important;
+          font-size: 14px !important;
+        }
+        html.touchscreen-mode .ant-pro-layout .ant-pro-layout-header .ant-pro-layout-header-actions .ant-space-item,
+        html.touchscreen-mode .ant-pro-layout .ant-layout-header .ant-pro-layout-header-actions .ant-space-item {
+          flex: 0 0 auto !important;
+        }
+        html.touchscreen-mode .ant-pro-layout .ant-pro-layout-header .tenant-selector-wrapper .ant-select-selector,
+        html.touchscreen-mode .ant-pro-layout .ant-layout-header .tenant-selector-wrapper .ant-select-selector,
+        html.touchscreen-mode .ant-pro-layout .ant-pro-layout-header .tenant-selector-wrapper > span,
+        html.touchscreen-mode .ant-pro-layout .ant-layout-header .tenant-selector-wrapper > span {
+          min-height: 32px !important;
+          height: 32px !important;
+          max-height: 32px !important;
+        }
+        html.touchscreen-mode .ant-pro-layout .ant-pro-layout-header .tenant-selector-wrapper .ant-select .ant-select-selection-item,
+        html.touchscreen-mode .ant-pro-layout .ant-layout-header .tenant-selector-wrapper .ant-select .ant-select-selection-item {
+          line-height: 24px !important;
+        }
+        html.touchscreen-mode .ant-pro-layout .ant-pro-layout-header .ant-pro-layout-header-actions .ant-dropdown-trigger.ant-space,
+        html.touchscreen-mode .ant-pro-layout .ant-layout-header .ant-pro-layout-header-actions .ant-dropdown-trigger.ant-space {
+          height: 32px !important;
+          min-height: 32px !important;
+          max-height: 32px !important;
+          flex: 0 0 auto !important;
+        }
+        html.touchscreen-mode .ant-pro-layout .ant-pro-layout-header .header-search-wrapper .ant-input-affix-wrapper,
+        html.touchscreen-mode .ant-pro-layout .ant-layout-header .header-search-wrapper .ant-input-affix-wrapper {
+          min-height: 32px !important;
+          height: 32px !important;
         }
       `;
 }

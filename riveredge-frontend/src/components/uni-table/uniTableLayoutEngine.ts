@@ -170,17 +170,18 @@ function isUniTableLayoutColumn(col: Record<string, unknown>): boolean {
 }
 
 /**
- * 用户表头拖宽资格（唯一规则，与 use-antd-resizable-header 对齐）：
- * - 须 `uniTableKeepWidth: true`（定宽业务列）
- * - 不可拖：操作 / 状态 / 进度 / 余量列 / 主列 flex / filler / 显式 `uniTableUserResizable: false`
- * - 审核状态、叠字日期、堆叠更新人等只要标了 keepWidth 也可拖（不再用布局列整段排除）
+ * 用户表头拖宽资格（唯一规则）：
+ * - 须 `uniTableKeepWidth: true`（定宽业务列）或 `uniTableRemainderFlex: true`（余量列）
+ * - 不可拖：操作 / 状态 / 进度 / 主列 flex / filler / 显式 `uniTableUserResizable: false`
+ * - 余量列拖宽 = 钉住最小宽（applyUserColumnWidthOverrides 标 uniTableUserWidth），
+ *   不再 flex 吃满视口，剩余交给 filler；布局引擎 applyPrimaryFlexWidthPatch 同步跳过
  */
 export function isUniTableUserResizableColumn(col: Record<string, unknown>): boolean {
   if (col.hideInTable === true) return false
   if (col.uniTableUserResizable === false) return false
+  if (col.uniTableRemainderFlex === true) return true
   if (col.uniTableKeepWidth !== true) return false
   if (col.uniTablePrimaryFlex === true) return false
-  if (col.uniTableRemainderFlex === true) return false
   if (isUniTableFillerColumn(col)) return false
   if (isUniTableOperationColumn(col)) return false
   if (isUniTableLifecycleColumn(col)) return false
@@ -203,7 +204,13 @@ export function applyUserColumnWidthOverrides(
     const userW = widthMap[stateKey]
     if (userW == null || !Number.isFinite(userW)) return col
     const clamped = clampUniTableUserColumnWidthPx(userW)
-    return { ...col, width: clamped, minWidth: clamped }
+    return {
+      ...col,
+      width: clamped,
+      minWidth: clamped,
+      // 余量列据此退出 flex 分配（applyPrimaryFlexWidthPatch），剩余空间由 filler 吸收
+      uniTableUserWidth: true,
+    }
   })
 }
 
@@ -325,7 +332,10 @@ function isUniTablePrimaryFlexColumn(col: Record<string, unknown>): boolean {
 
 /** 列表余量列：primary flex 分配时吃掉 applyPrimaryFlexWidthPatch 的全部剩余宽度 */
 function isUniTableRemainderFlexColumn(col: Record<string, unknown>): boolean {
-  return col.uniTableRemainderFlex === true && col.uniTablePrimaryFlex === true
+  // 只看 uniTableRemainderFlex：曾要求同时挂 uniTablePrimaryFlex，而页面侧按契约
+  // 只挂 remainder 单 flag（「有 RemainderFlex 勿再叠 primaryFlex」），判定不一致
+  // 导致余量拉伸静默失效、表格按声明宽渲染后被 min-width:100% 整体拉伸（表头错乱）
+  return col.uniTableRemainderFlex === true
 }
 
 function resolveUniTablePrimaryFlexMaxWidth(col: Record<string, unknown>): number {
@@ -413,8 +423,12 @@ function applyPrimaryFlexWidthPatch(
 
   // RemainderFlex：其它列定宽；余量列 = layoutWidth − 其它列（≥ minWidth）。
   // 够用 → 合计贴视口、无横滚；不够 → 余量=minWidth、合计>视口才横滚。
-  if (hasRemainderFlex) {
-    const col = next[remainderIndex] as Record<string, unknown>
+  // 用户拖定宽度钉住的余量列（uniTableUserWidth）退出 flex，剩余交给 filler 吸收。
+  const remainderCol = hasRemainderFlex
+    ? (next[remainderIndex] as Record<string, unknown> | undefined)
+    : undefined
+  if (remainderCol && remainderCol.uniTableUserWidth !== true) {
+    const col = remainderCol
     const remainderBase = getUniTableColumnScrollContribution(col)
     const minW =
       parseUniTableColumnWidthValue(col.minWidth) ?? UNI_TABLE_PRIMARY_FLEX_DEFAULT_WIDTH

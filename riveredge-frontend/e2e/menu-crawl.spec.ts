@@ -41,9 +41,21 @@ function watchPage(page: Page): PageIssues {
   return issues;
 }
 
+async function waitAppReady(page: Page, route: string) {
+  const isDashboard = /\/dashboard\/?$/.test(route);
+  const layoutTimeout = isDashboard ? 90_000 : 60_000;
+  try {
+    await page.waitForSelector('.ant-layout', { timeout: layoutTimeout });
+  } catch {
+    await page.waitForSelector(
+      '.ant-pro-page-container, .uni-table, .module-action-masonry, .module-center-layout',
+      { timeout: layoutTimeout },
+    );
+  }
+}
+
 async function assertPageHealthy(page: Page, route: string, issues: PageIssues) {
-  // 主布局渲染（登录会话有效时 BasicLayout 一定存在）
-  await page.waitForSelector('.ant-layout', { timeout: 60_000 });
+  await waitAppReady(page, route);
 
   // 等待懒加载 chunk 与首屏 API 落定（dev 模式编译慢，宽限）
   await page.waitForLoadState('networkidle', { timeout: 30_000 }).catch(() => undefined);

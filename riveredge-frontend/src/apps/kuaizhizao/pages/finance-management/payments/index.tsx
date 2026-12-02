@@ -87,6 +87,7 @@ import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidate
 import dayjs from 'dayjs';
 import { getFinanceVoucherLifecycle } from '../../../utils/financeLifecycle';
 import {
+  PAYMENT_LIST_MAX_LIMIT,
   paymentService,
   type PaymentPullCandidate,
   type PaymentPullPreview,
@@ -106,7 +107,6 @@ import {
   isNotePaymentMethod,
   isPrepaymentOffsetPaymentMethod,
   resolvePaymentListDisplayAmounts,
-  sumPaymentListDisplayAmountFields,
 } from '../../../utils/financeSharedOptions';
 import { resolveFinanceVoucherReferenceNote } from '../../../components/LedgerAccountFormFields';
 import { linkAcceptanceNoteAfterVoucherCreate } from '../../../components/AcceptanceBillLinkFields';
@@ -1713,22 +1713,18 @@ const PaymentsPage: React.FC = () => {
   );
 
   const refreshPaymentFilterAmountTotals = useCallback(
-    async (listParams: Record<string, string | number | boolean | undefined>, total: number) => {
+    async (listParams: Record<string, string | number | boolean | undefined>) => {
       const requestId = ++paymentAmountTotalsRequestRef.current;
-      if (total <= 0) {
-        setPaymentFilterAmountTotals(sumPaymentListDisplayAmountFields([]));
-        return;
-      }
       try {
-        const items = await fetchAllListItems((p) =>
-          paymentService.listPayments({
-            ...listParams,
-            skip: p.skip,
-            limit: p.limit,
-          }),
-        );
+        const summary = await paymentService.summarizePayments(listParams);
         if (requestId !== paymentAmountTotalsRequestRef.current) return;
-        setPaymentFilterAmountTotals(sumPaymentListDisplayAmountFields(items));
+        // 后端 Decimal 以字符串返回；footer 需要 number，显式转换不依赖隐式 coercion
+        setPaymentFilterAmountTotals({
+          total_amount: Number(summary.total_amount ?? 0),
+          settled_amount: Number(summary.settled_amount ?? 0),
+          prepayment_deduction_amount: Number(summary.prepayment_deduction_amount ?? 0),
+          unsettled_amount: Number(summary.unsettled_amount ?? 0),
+        });
       } catch {
         if (requestId !== paymentAmountTotalsRequestRef.current) return;
         setPaymentFilterAmountTotals(undefined);
@@ -2093,12 +2089,15 @@ const PaymentsPage: React.FC = () => {
             let items =
               type === 'currentPage'
                 ? (pageData ?? [])
-                : await fetchAllListItems((p) =>
-                    paymentService.listPayments({
-                      ...lastListParamsRef.current,
-                      skip: p.skip,
-                      limit: p.limit,
-                    }),
+                : await fetchAllListItems(
+                    (p) =>
+                      paymentService.listPayments({
+                        ...lastListParamsRef.current,
+                        skip: p.skip,
+                        limit: p.limit,
+                      }),
+                    // 列表接口单页上限 200：按上限分批拉取，仍导出筛选结果全集
+                    { pageSize: PAYMENT_LIST_MAX_LIMIT },
                   );
             if (type === 'currentPage' && pageData?.length) {
               items = pageData;
@@ -2166,7 +2165,7 @@ const PaymentsPage: React.FC = () => {
             ]}
           />,
         ]}
-        request={async (params, sort, _filter, searchFormValues) => {
+        request={async (params, sort, _filter, searchFormValues, meta) => {
           const listParams = resolvePaymentListParams(searchFormValues, sort);
           lastListParamsRef.current = listParams;
           const apiParams: PaymentListParams = {
@@ -2175,7 +2174,10 @@ const PaymentsPage: React.FC = () => {
             ...listParams,
           };
           const res = await paymentService.listPayments(apiParams);
-          void refreshPaymentFilterAmountTotals(listParams, res?.total ?? 0);
+          // 预取下一页与首屏同筛选条件，合计不变：只在真正展示时刷新，避免重复请求
+          if (meta?.purpose !== 'prefetch') {
+            void refreshPaymentFilterAmountTotals(listParams);
+          }
           const items = (res?.items || []).map(withPaymentExecutionCapabilities);
           return {
             data: items,
