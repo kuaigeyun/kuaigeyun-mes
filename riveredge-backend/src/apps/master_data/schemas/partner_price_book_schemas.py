@@ -161,6 +161,12 @@ class PartnerPriceBookResponse(BaseModel):
     material_id: int = Field(..., alias="materialId")
     material_code: Optional[str] = Field(None, alias="materialCode")
     material_name: Optional[str] = Field(None, alias="materialName")
+    material_spec: Optional[str] = Field(
+        None, alias="materialSpec", description="物料规格（主数据快照，只读展示）"
+    )
+    material_model: Optional[str] = Field(
+        None, alias="materialModel", description="物料型号（主数据快照，只读展示）"
+    )
     partner_material_code: Optional[str] = Field(None, alias="partnerMaterialCode")
     partner_material_name: Optional[str] = Field(None, alias="partnerMaterialName")
     unit_price: Optional[Decimal] = Field(None, alias="unitPrice")

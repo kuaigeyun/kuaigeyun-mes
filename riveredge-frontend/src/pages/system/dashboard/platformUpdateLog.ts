@@ -44,6 +44,115 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'quotation-push-sales-order-discount-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.quotation-push-sales-order-discount-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.quotation-push-sales-order-discount-r01.description',
+  },
+  {
+    id: 'custom-menu-layout-restore-r01',
+    date: '2026-12-02',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.custom-menu-layout-restore-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.custom-menu-layout-restore-r01.description',
+  },
+  {
+    id: 'sales-order-custom-field-five-cols-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-custom-field-five-cols-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-order-custom-field-five-cols-r01.description',
+  },
+  {
+    id: 'sales-order-shipping-address-width-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.description',
+  },
+  {
+    id: 'purchase-requisition-push-po-toast-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-push-po-toast-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-requisition-push-po-toast-r01.description',
+  },
+  {
+    id: 'production-picking-null-warehouse-response-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.production-picking-null-warehouse-response-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.production-picking-null-warehouse-response-r01.description',
+  },
+  {
+    id: 'production-picking-list-columns-mask-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.production-picking-list-columns-mask-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.production-picking-list-columns-mask-r01.description',
+  },
+  {
+    id: 'react-hooks-300-im-equipment-perms-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.react-hooks-300-im-equipment-perms-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.react-hooks-300-im-equipment-perms-r01.description',
+  },
+  {
+    id: 'partner-price-book-material-spec-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-price-book-material-spec-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.partner-price-book-material-spec-r01.description',
+  },
+  {
+    id: 'other-outbound-edit-type-assert-after-lines-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-edit-type-assert-after-lines-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-edit-type-assert-after-lines-r01.description',
+  },
+  {
+    id: 'work-order-last-op-inbound-notice-unit-r01',
+    date: '2026-12-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-last-op-inbound-notice-unit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-last-op-inbound-notice-unit-r01.description',
+  },
+  {
+    id: 'sales-order-change-customer-order-no-r01',
+    date: '2026-12-02',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-change-customer-order-no-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-change-customer-order-no-r01.description',
+  },
+  {
+    id: 'topbar-menu-search-clear-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.topbar-menu-search-clear-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.topbar-menu-search-clear-r01.description',
+  },
+  {
+    id: 'detail-invoice-menu-rename-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.detail-invoice-menu-rename-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.detail-invoice-menu-rename-r01.description',
+  },
+  {
+    id: 'login-quick-hide-disabled-providers-r01',
+    date: '2026-12-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.login-quick-hide-disabled-providers-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.login-quick-hide-disabled-providers-r01.description',
+  },
+  {
     id: 'kuaizhizao-doc-list-detail-table-view-off-r01',
     date: '2026-12-02',
     type: 'improvement',

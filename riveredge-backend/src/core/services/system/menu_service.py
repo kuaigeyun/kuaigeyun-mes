@@ -67,8 +67,6 @@ class ManifestMenuSortIndex(TypedDict):
 # 保证 manifest 仍是菜单顺序/结构的唯一真源，而无需每请求重读磁盘并重排。
 _MANIFEST_FINGERPRINT_CACHE: Optional[str] = None
 _CUSTOM_MENU_LAYOUT_KEY = "custom_menu_layout"
-# 产品下线：侧栏不再应用自组映射；管理端不可再保存（manifest 同步 + 菜单管理为准）
-_CUSTOM_MENU_LAYOUT_RETIRED = True
 # 侧栏/工作台导航树缓存段（仅作缓存键，不在读树时写库）。
 NAV_TREE_CACHE_SUFFIX = "nav_v2"
 
@@ -1062,8 +1060,6 @@ class MenuService:
                 )
             else:
                 payload["show_app_names"] = bool(raw_show)
-        if _CUSTOM_MENU_LAYOUT_RETIRED:
-            payload["enabled"] = False
         validated = CustomMenuLayoutResponse.model_validate(payload)
         return validated
 
@@ -1072,10 +1068,6 @@ class MenuService:
         tenant_id: int,
         data: CustomMenuLayoutUpdate,
     ) -> CustomMenuLayoutResponse:
-        if _CUSTOM_MENU_LAYOUT_RETIRED:
-            raise ValidationError(
-                "自组菜单功能已下线，请使用菜单管理与一键同步维护侧栏导航"
-            )
         layout_enabled = bool(data.enabled)
         # 关闭启用：只认用户显式开关，不校验 menu_ref。
         # 一键同步会重建菜单 UUID，若此时仍强校验引用，关闭保存会失败，表现为「关不掉 / 同步后又打开」。

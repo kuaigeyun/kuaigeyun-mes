@@ -368,11 +368,15 @@ class ProductionInboundNoticeService(AppBaseService[ProductionInboundNotice]):
                 raise ValidationError("未指定入库仓库且无法解析默认仓库")
             wh_id, wh_name = resolved
 
+        from apps.kuaizhizao.utils.material_unit_utils import resolve_work_order_product_unit
+
+        material_unit = await resolve_work_order_product_unit(tenant_id, wo)
+
         item = ProductionInboundNoticeItemCreate(
             material_id=int(wo.product_id),
             material_code=str(wo.product_code or ""),
             material_name=str(wo.product_name or ""),
-            material_unit=str(wo.product_unit or "件"),
+            material_unit=material_unit,
             notice_quantity=float(max_qty),
             receipt_kind=kind,
             warehouse_id=int(wh_id) if wh_id else None,

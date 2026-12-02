@@ -1045,6 +1045,31 @@ class SalesReviewService(AppBaseService):
         order_date = to_site_date(resolve_business_datetime())
         delivery_date = row.delivery_date or order_date
 
+        header_discount = Decimal("0")
+        quotation_id = getattr(row, "quotation_id", None)
+        if quotation_id:
+            from apps.kuaizhizao.models.quotation import Quotation
+
+            quotation = await Quotation.get_or_none(
+                tenant_id=tenant_id, id=int(quotation_id), deleted_at__isnull=True
+            )
+            if quotation:
+                header_discount = Decimal(
+                    str(getattr(quotation, "discount_amount", None) or 0)
+                )
+                if header_discount <= Decimal("0"):
+                    from apps.kuaizhizao.models.quotation import QuotationItem
+
+                    q_items = await QuotationItem.filter(
+                        tenant_id=tenant_id, quotation_id=int(quotation.id)
+                    )
+                    goods = sum((it.total_amount or Decimal("0")) for it in q_items)
+                    net = Decimal(str(getattr(quotation, "total_amount", None) or 0))
+                    if goods > net + Decimal("0.004"):
+                        header_discount = (goods - net).quantize(
+                            Decimal("0.01"), rounding=ROUND_HALF_UP
+                        )
+
         so_items = [
             SalesOrderItemCreate(
                 material_id=it.material_id,
@@ -1069,7 +1094,7 @@ class SalesReviewService(AppBaseService):
             customer_contact=row.customer_contact,
             customer_phone=(row.customer_phone or "")[:20] or None,
             total_quantity=row.total_quantity or Decimal("0"),
-            discount_amount=Decimal("0"),
+            discount_amount=header_discount,
             price_type=DEFAULT_SALES_PRICE_TYPE,
             status=DemandStatus.DRAFT,
             review_status=ReviewStatus.PENDING,

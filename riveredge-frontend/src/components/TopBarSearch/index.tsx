@@ -255,6 +255,9 @@ const TopBarSearch: React.FC<TopBarSearchProps> = ({
         </span>
     ) : null;
 
+    /** 有输入时显示 allowClear；无输入时保留快捷键后缀，与列表模糊搜索一致 */
+    const inputSuffix = searchValue.trim() ? null : shortcutKeySuffix;
+
     return (
         <Dropdown
             menu={{ items, style: { width: triggerWidth } }}
@@ -281,8 +284,8 @@ const TopBarSearch: React.FC<TopBarSearchProps> = ({
                         />
                     }
                     placeholder={placeholder ?? t('ui.placeholder.searchMenu')}
-                    suffix={shortcutKeySuffix}
-                    allowClear={!shortcutKey}
+                    suffix={inputSuffix}
+                    allowClear
                     style={inputStyle}
                     value={searchValue}
                     onChange={handleChange}

@@ -26,6 +26,7 @@ import { usePagePermissionResource } from '../../../hooks/usePagePermissionResou
 import { useResourcePermissions } from '../../../hooks/useResourcePermissions';
 import {
   PlusOutlined,
+  AppstoreOutlined,
   LinkOutlined,
   CheckCircleOutlined,
   HomeOutlined,
@@ -35,7 +36,7 @@ import {
   ArrowUpOutlined,
   ArrowDownOutlined,
 } from '@ant-design/icons';
-import { App, Button, Space, Popconfirm, Tooltip, Col, Switch, Typography } from 'antd';
+import { App, Button, Space, Popconfirm, Tooltip, Col, Modal, Spin, Switch, Typography } from 'antd';
 import { alignProColumns, GLOBAL_DOC_LIST_FIELD_RANK } from '../../../apps/kuaizhizao/pages/sales-management/shared/documentFieldAlignment';
 import { renderSystemActiveTag, renderSystemTypeMarker } from '../utils/systemListPresentation';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../utils/uniTableLayoutColumns';
@@ -64,6 +65,10 @@ import {
   clearTenantBackendHome,
   TENANT_BACKEND_HOME_QUERY_KEY,
   EFFECTIVE_HOME_QUERY_KEY,
+  buildMenuCustomLayoutQueryKey,
+  getMenuCustomLayout,
+  updateMenuCustomLayout,
+  getNavigationMenuTree,
 } from '../../../services/menu';
 import { getApplicationList, syncAllManifestsAndMenus, MENU_SYNC_STATUS_QUERY_KEY } from '../../../services/application';
 import { useGlobalStore } from '../../../stores';
@@ -76,6 +81,14 @@ import {
   getMenuDisplayNameOverride,
   isSyncedI18nMenuName,
 } from '../../../utils/menuTranslation';
+import CustomMenuLayoutEditor, {
+  buildCustomLayoutPayload,
+  collectMenuUuidsFromSourceTree,
+  parseCustomLayoutEditorState,
+  pruneStaleMenuRefsFromEditorState,
+  sanitizeCustomLayoutNodes,
+  type CustomLayoutEditorState,
+} from './CustomMenuLayoutEditor';
 import { downloadRecordsAsXlsx } from '../../../utils/exportRecordsXlsx';
 import { renderMenuIconMarker, renderMenuSourceMarker } from './menuMeta';
 import { todaySiteDateString } from '../../../utils/format';
@@ -285,6 +298,7 @@ function buildMenuTreeTableSnapshot(
 
 const trimField = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
+const CUSTOM_LAYOUT_QUERY_KEY = ['menuCustomLayout'] as const;
 
   /**
    * 递归获取所有菜单 UUID（用于一键展开）
@@ -414,8 +428,24 @@ const MenuListPage: React.FC = () => {
   }, []);
   const [showAppMenuNames, setShowAppMenuNames] = useState(true);
   const [showAppMenuNamesSaving, setShowAppMenuNamesSaving] = useState(false);
+  const [customLayoutModalOpen, setCustomLayoutModalOpen] = useState(false);
+  const [customLayoutLoading, setCustomLayoutLoading] = useState(false);
+  const [customLayoutSaving, setCustomLayoutSaving] = useState(false);
+  const [customLayoutEditorState, setCustomLayoutEditorState] = useState<CustomLayoutEditorState>({
+    enabled: false,
+    appGroups: [],
+    menuOverrides: {},
+  });
+  const customLayoutEditorStateRef = useRef(customLayoutEditorState);
+  customLayoutEditorStateRef.current = customLayoutEditorState;
+  const [customLayoutSourceTree, setCustomLayoutSourceTree] = useState<MenuTree[]>([]);
+  const [customLayoutMenuSearch, setCustomLayoutMenuSearch] = useState('');
+  const [customLayoutActiveGroupId, setCustomLayoutActiveGroupId] = useState<string | undefined>(
+    undefined,
+  );
+  const showAppMenuNamesRef = useRef(showAppMenuNames);
+  showAppMenuNamesRef.current = showAppMenuNames;
   const configShowAppMenuNames = useConfigStore((s) => s.configs.show_app_menu_names !== false);
-  const updateSiteConfig = useConfigStore((s) => s.updateConfig);
   const patchShowAppMenuNamesConfig = useCallback((show: boolean) => {
     useConfigStore.setState((s) => ({
       configs: { ...s.configs, show_app_menu_names: show },
@@ -429,6 +459,7 @@ const MenuListPage: React.FC = () => {
   const [detailError, setDetailError] = useState<string | null>(null);
   const detailRetryUuidRef = useRef<string | null>(null);
 
+  /** 菜单元数据变更后刷新导航树（不重刷自组布局，避免侧栏短暂回退 manifest 默认序） */
   const refreshNavigationMenus = useCallback(() => {
     useGlobalStore.getState().incrementApplicationMenuVersion();
     queryClient.invalidateQueries({ queryKey: ['navigationMenuTree'] });
@@ -437,9 +468,122 @@ const MenuListPage: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: [...EFFECTIVE_HOME_QUERY_KEY] });
   }, [queryClient]);
 
+  const refreshCustomMenuLayoutCache = useCallback(
+    (layout?: Awaited<ReturnType<typeof getMenuCustomLayout>>) => {
+      const queryKey = buildMenuCustomLayoutQueryKey(currentUser?.tenant_id);
+      if (layout) {
+        queryClient.setQueryData(queryKey, layout);
+        return;
+      }
+      queryClient.invalidateQueries({ queryKey: [...CUSTOM_LAYOUT_QUERY_KEY] });
+    },
+    [currentUser?.tenant_id, queryClient],
+  );
+
   useEffect(() => {
     setShowAppMenuNames(configShowAppMenuNames);
   }, [configShowAppMenuNames]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getMenuCustomLayout()
+      .then((layout) => {
+        if (cancelled) return;
+        const show = layout.show_app_names !== false;
+        setShowAppMenuNames(show);
+        patchShowAppMenuNamesConfig(show);
+      })
+      .catch(() => {
+        /* 无菜单读权限时沿用 configStore / 默认显示 */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [patchShowAppMenuNamesConfig]);
+
+  const handleOpenCustomLayoutModal = useCallback(async () => {
+    try {
+      setCustomLayoutLoading(true);
+      const [layout, sourceTree] = await Promise.all([
+        getMenuCustomLayout(),
+        getNavigationMenuTree({ fresh: true }),
+      ]);
+      setCustomLayoutSourceTree(sourceTree);
+      const validMenuUuids = collectMenuUuidsFromSourceTree(sourceTree);
+      const parsed = parseCustomLayoutEditorState(layout.nodes || [], t);
+      const { state: prunedState, removedCount } = pruneStaleMenuRefsFromEditorState(
+        { ...parsed, enabled: !!layout.enabled },
+        validMenuUuids,
+      );
+      setCustomLayoutEditorState(prunedState);
+      setCustomLayoutActiveGroupId(prunedState.appGroups[0]?.id);
+      setShowAppMenuNames(layout.show_app_names !== false);
+      setCustomLayoutModalOpen(true);
+      if (removedCount > 0) {
+        messageApi.warning(
+          t('pages.system.menus.customLayoutStaleRefsRemoved', { count: removedCount }),
+        );
+      }
+    } catch (error: any) {
+      messageApi.error(error?.message || t('pages.system.menus.customLayoutLoadFailed'));
+    } finally {
+      setCustomLayoutLoading(false);
+    }
+  }, [messageApi, t]);
+
+  const handleSaveCustomLayout = useCallback(async () => {
+    try {
+      setCustomLayoutSaving(true);
+      const editorState = customLayoutEditorStateRef.current;
+      const showNames = showAppMenuNamesRef.current;
+      const sourceTree = await getNavigationMenuTree({ fresh: true });
+      const validMenuUuids = collectMenuUuidsFromSourceTree(sourceTree);
+      const { state: prunedState, removedCount } = pruneStaleMenuRefsFromEditorState(
+        editorState,
+        validMenuUuids,
+      );
+      const menuLookup = new Map<string, MenuTree>();
+      const walk = (nodes: MenuTree[]) => {
+        nodes.forEach((node) => {
+          menuLookup.set(node.uuid, node);
+          if (node.children?.length) walk(node.children);
+        });
+      };
+      walk(sourceTree);
+      const payload = buildCustomLayoutPayload(prunedState, menuLookup);
+      const requestedEnabled = !!prunedState.enabled;
+      const saved = await updateMenuCustomLayout({
+        ...payload,
+        enabled: requestedEnabled,
+        show_app_names: showNames,
+      });
+      if (!!saved.enabled !== requestedEnabled) {
+        throw new Error(t('pages.system.menus.customLayoutEnabledFlippedByServer'));
+      }
+      setCustomLayoutEditorState({ ...prunedState, enabled: !!saved.enabled });
+      patchShowAppMenuNamesConfig(showNames);
+      if (removedCount > 0) {
+        messageApi.warning(
+          t('pages.system.menus.customLayoutStaleRefsRemoved', { count: removedCount }),
+        );
+      }
+      messageApi.success(t('pages.system.menus.customLayoutSaveSuccess'));
+      setCustomLayoutModalOpen(false);
+      refreshCustomMenuLayoutCache(saved);
+      refreshNavigationMenus();
+      actionRef.current?.reload();
+    } catch (error: any) {
+      messageApi.error(error?.message || t('pages.system.menus.customLayoutSaveFailed'));
+    } finally {
+      setCustomLayoutSaving(false);
+    }
+  }, [
+    messageApi,
+    patchShowAppMenuNamesConfig,
+    refreshCustomMenuLayoutCache,
+    refreshNavigationMenus,
+    t,
+  ]);
 
   const handleToggleShowAppMenuNames = useCallback(
     async (checked: boolean) => {
@@ -447,9 +591,28 @@ const MenuListPage: React.FC = () => {
       setShowAppMenuNames(checked);
       setShowAppMenuNamesSaving(true);
       try {
-        await updateSiteConfig('show_app_menu_names', checked);
+        const [layout, sourceTree] = await Promise.all([
+          getMenuCustomLayout(),
+          getNavigationMenuTree({ fresh: true }),
+        ]);
+        const validMenuUuids = collectMenuUuidsFromSourceTree(sourceTree);
+        const { nodes, removedCount } = sanitizeCustomLayoutNodes(
+          layout.nodes || [],
+          validMenuUuids,
+        );
+        const saved = await updateMenuCustomLayout({
+          enabled: !!layout.enabled,
+          show_app_names: checked,
+          nodes,
+        });
         patchShowAppMenuNamesConfig(checked);
+        refreshCustomMenuLayoutCache(saved);
         refreshNavigationMenus();
+        if (removedCount > 0) {
+          messageApi.warning(
+            t('pages.system.menus.customLayoutStaleRefsRemoved', { count: removedCount }),
+          );
+        }
         messageApi.success(
           checked
             ? t('pages.system.menus.showAppNamesEnabled')
@@ -457,13 +620,19 @@ const MenuListPage: React.FC = () => {
         );
       } catch (error: any) {
         setShowAppMenuNames(previous);
-        patchShowAppMenuNamesConfig(previous);
         messageApi.error(error?.message || t('pages.system.menus.showAppNamesSaveFailed'));
       } finally {
         setShowAppMenuNamesSaving(false);
       }
     },
-    [messageApi, patchShowAppMenuNamesConfig, refreshNavigationMenus, showAppMenuNames, t, updateSiteConfig],
+    [
+      messageApi,
+      patchShowAppMenuNamesConfig,
+      refreshCustomMenuLayoutCache,
+      refreshNavigationMenus,
+      showAppMenuNames,
+      t,
+    ],
   );
 
   const handleMoveMenu = useCallback(
@@ -1138,6 +1307,13 @@ const MenuListPage: React.FC = () => {
               messageApi.success(t('pages.system.menus.exportedCount', { count: items.length }));
             }}
             toolBarRender={() => [
+              <Button
+                key="customLayout"
+                icon={<AppstoreOutlined />}
+                onClick={() => void handleOpenCustomLayoutModal()}
+              >
+                {t('pages.system.menus.customLayoutButton')}
+              </Button>,
               ...(backendHome?.menu_uuid
                 ? [
                     <Popconfirm {...rowActionKind('update')}
@@ -1366,6 +1542,28 @@ const MenuListPage: React.FC = () => {
               if (uuid) void loadDetail(uuid);
             }}
         />
+
+        <Modal
+          title={t('pages.system.menus.customLayoutTitle')}
+          open={customLayoutModalOpen}
+          onCancel={() => setCustomLayoutModalOpen(false)}
+          onOk={() => void handleSaveCustomLayout()}
+          width={1200}
+          confirmLoading={customLayoutSaving}
+          destroyOnHidden
+        >
+          <Spin spinning={customLayoutLoading}>
+            <CustomMenuLayoutEditor
+              sourceTree={customLayoutSourceTree}
+              state={customLayoutEditorState}
+              activeGroupId={customLayoutActiveGroupId}
+              menuSearch={customLayoutMenuSearch}
+              onStateChange={(patch) => setCustomLayoutEditorState((prev) => ({ ...prev, ...patch }))}
+              onActiveGroupIdChange={setCustomLayoutActiveGroupId}
+              onMenuSearchChange={setCustomLayoutMenuSearch}
+            />
+          </Spin>
+        </Modal>
 
     </ListPageTemplate>
   );

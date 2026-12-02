@@ -8,6 +8,7 @@ from apps.kuaizhizao.utils.material_unit_utils import (
     convert_to_base_quantity,
     convert_unit_price_to_base,
     resolve_material_scenario_unit,
+    resolve_work_order_product_unit,
 )
 
 
@@ -52,6 +53,16 @@ def test_build_work_order_unit_fields():
     assert fields["unit_to_base_factor"] == 1.0
     assert fields["display_quantity"] == Decimal("10")
     assert fields["display_completed_quantity"] == Decimal("2")
+
+
+def test_resolve_work_order_product_unit_default_without_product_id():
+    import asyncio
+    from types import SimpleNamespace
+
+    async def _run():
+        return await resolve_work_order_product_unit(1, SimpleNamespace(product_id=None))
+
+    assert asyncio.run(_run()) == "件"
 
 
 def test_purchase_unit_price_to_base_piece():

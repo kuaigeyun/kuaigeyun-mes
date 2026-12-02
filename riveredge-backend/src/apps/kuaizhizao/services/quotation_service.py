@@ -2910,6 +2910,12 @@ class QuotationService:
         full_goods = sum((it.total_amount or Decimal("0")) for it in all_items)
         selected_goods = sum((it.total_amount or Decimal("0")) for it in items)
         q_discount = Decimal(str(getattr(quotation, "discount_amount", None) or 0))
+        if q_discount <= Decimal("0") and full_goods > Decimal("0"):
+            net_header = Decimal(str(getattr(quotation, "total_amount", None) or 0))
+            if net_header < full_goods - Decimal("0.004"):
+                q_discount = (full_goods - net_header).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
         if full_goods > 0 and len(items) < len(all_items):
             discount = (q_discount * selected_goods / full_goods).quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP

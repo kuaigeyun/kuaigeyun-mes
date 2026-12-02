@@ -1398,11 +1398,14 @@ const SalesOrdersPage: React.FC = () => {
         })(),
       }));
       const customerIdRaw = hydrated.customer_id;
+      const discountRaw = hydrated.discount_amount;
       return {
         ...hydrated,
         revenue_recognition:
           (hydrated.revenue_recognition as string | undefined) ?? orgRevenueRecognitionDefault,
         items,
+        discount_amount:
+          discountRaw != null && Number.isFinite(Number(discountRaw)) ? Number(discountRaw) : 0,
         customer_id:
           customerIdRaw != null && Number.isFinite(Number(customerIdRaw))
             ? Number(customerIdRaw)
@@ -1491,6 +1494,10 @@ const SalesOrdersPage: React.FC = () => {
     );
     lastHeaderDeliveryRef.current = coerceFormDate(createFormSeed.delivery_date);
     lastPriceTypeRef.current = normalizeSalesPriceType(createFormSeed.price_type as string | undefined);
+    const flowDiscount = Number(createFormSeed.discount_amount ?? 0);
+    if (flowDiscount > 0) {
+      formRef.current?.setFieldValue('discount_amount', flowDiscount);
+    }
   }, [
     createFormSeed,
     isCreatePage,
@@ -5703,6 +5710,7 @@ const SalesOrdersPage: React.FC = () => {
           </Col>
           <Col flex="1 1 0" style={{ minWidth: 0 }}>
             <SalesCustomerShippingAddressFormField
+              wide
               label={t('app.kuaizhizao.salesOrder.shippingAddress')}
               placeholder={t('app.kuaizhizao.salesOrder.shippingAddressPlaceholder')}
             />
@@ -5713,7 +5721,7 @@ const SalesOrdersPage: React.FC = () => {
           <CustomFieldsFormSection
             customFields={salesOrderFormCustomFields}
             customFieldValues={salesOrderFormCustomFieldValues}
-            gridColumns={4}
+            gridColumns={5}
           />
         </div>
       <ProFormText name="customer_name" hidden />

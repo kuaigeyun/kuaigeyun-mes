@@ -24,6 +24,8 @@ export interface PartnerPriceBook {
   materialId: number;
   materialCode?: string;
   materialName?: string;
+  materialSpec?: string;
+  materialModel?: string;
   partnerMaterialCode?: string;
   partnerMaterialName?: string;
   unitPrice?: number;

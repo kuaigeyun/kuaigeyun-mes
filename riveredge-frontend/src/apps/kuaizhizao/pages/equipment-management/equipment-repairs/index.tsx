@@ -529,13 +529,13 @@ const EquipmentRepairsPage: React.FC = () => {
     [t, perms.canRead, perms.canUpdate, repairStatusValueEnum, navigate],
   );
 
-  if (!perms.canRead) return null;
-
   const timeconfigBasicItems = useDetailDrawerDescriptionItems(
     detailColumns,
     detail,
     'equipment_repair',
   );
+
+  if (!perms.canRead) return null;
 
   return (
     <>

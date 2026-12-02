@@ -63,9 +63,6 @@ const PROVIDERS: ProviderConfig[] = [
   },
 ];
 
-const DISABLED_BG = 'rgba(0, 0, 0, 0.06)';
-const DISABLED_BORDER = 'rgba(0, 0, 0, 0.06)';
-
 export type LoginQuickSocialButtonsProps = {
   socialIcons: Partial<Record<SocialIconKey, string>>;
   providers: Partial<LoginQuickProvidersMap> | null | undefined;
@@ -78,70 +75,67 @@ const LoginQuickSocialButtons: React.FC<LoginQuickSocialButtonsProps> = ({
   providers,
   onSocialLogin,
   t,
-}) => (
-  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-    {PROVIDERS.map((provider) => {
-      const enabled = isLoginQuickProviderEnabled(providers, provider.id);
-      const iconSrc = socialIcons[provider.iconKey];
-      const tooltipTitle = enabled ? t(provider.labelKey) : t('pages.login.quickLoginNotEnabled');
+}) => {
+  const enabledProviders = PROVIDERS.filter((provider) =>
+    isLoginQuickProviderEnabled(providers, provider.id),
+  );
 
-      return (
-        <Tooltip key={provider.id} title={tooltipTitle}>
-          <Button
-            type="default"
-            shape="circle"
-            size="large"
-            disabled={!enabled}
-            onClick={() => {
-              if (enabled) {
-                onSocialLogin(provider.id);
-              }
-            }}
-            className={`social-login-btn ${provider.className}${enabled ? '' : ' social-login-btn--disabled'}`}
-            style={{
-              width: '40px',
-              height: '40px',
-              flexShrink: 0,
-              backgroundColor: enabled ? provider.enabledBg : DISABLED_BG,
-              borderColor: enabled ? provider.enabledBorder : DISABLED_BORDER,
-              borderWidth: '0',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: 0,
-              transition: 'all 0.3s ease',
-            }}
-            onMouseEnter={(e) => {
-              if (!enabled) {
-                return;
-              }
-              e.currentTarget.style.backgroundColor = provider.hoverBg;
-              e.currentTarget.style.borderColor = provider.hoverBorder;
-            }}
-            onMouseLeave={(e) => {
-              if (!enabled) {
-                return;
-              }
-              e.currentTarget.style.backgroundColor = provider.enabledBg;
-              e.currentTarget.style.borderColor = provider.enabledBorder;
-            }}
-          >
-            {iconSrc && (
-              <img
-                src={iconSrc}
-                alt={t(provider.labelKey)}
-                style={{
-                  width: '24px',
-                  height: '24px',
-                  filter: enabled ? 'brightness(0) invert(1)' : 'grayscale(1) opacity(0.45)',
-                }}
-              />
-            )}
-          </Button>
-        </Tooltip>
-      );
-    })}
-  </div>
-);
+  if (enabledProviders.length === 0) {
+    return null;
+  }
+
+  return (
+    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+      {enabledProviders.map((provider) => {
+        const iconSrc = socialIcons[provider.iconKey];
+
+        return (
+          <Tooltip key={provider.id} title={t(provider.labelKey)}>
+            <Button
+              type="default"
+              shape="circle"
+              size="large"
+              onClick={() => onSocialLogin(provider.id)}
+              className={`social-login-btn ${provider.className}`}
+              style={{
+                width: '40px',
+                height: '40px',
+                flexShrink: 0,
+                backgroundColor: provider.enabledBg,
+                borderColor: provider.enabledBorder,
+                borderWidth: '0',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 0,
+                transition: 'all 0.3s ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = provider.hoverBg;
+                e.currentTarget.style.borderColor = provider.hoverBorder;
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = provider.enabledBg;
+                e.currentTarget.style.borderColor = provider.enabledBorder;
+              }}
+            >
+              {iconSrc && (
+                <img
+                  src={iconSrc}
+                  alt={t(provider.labelKey)}
+                  style={{
+                    width: '24px',
+                    height: '24px',
+                    filter: 'brightness(0) invert(1)',
+                  }}
+                />
+              )}
+            </Button>
+          </Tooltip>
+        );
+      })}
+    </div>
+  );
+};
 
 export default LoginQuickSocialButtons;

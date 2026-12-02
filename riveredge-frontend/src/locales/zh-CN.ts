@@ -411,6 +411,22 @@ export default {
   'ui.placeholder.loading': '加载中...',
   'ui.placeholder.searchMenu': '搜索菜单、功能...',
   'ui.search.menuPinyinLoading': '正在匹配菜单，请稍候',
+  'pages.dashboard.updateLog.entries.sales-order-change-customer-order-no-r01.title':
+    '销售变更单支持变更客户订单号',
+  'pages.dashboard.updateLog.entries.sales-order-change-customer-order-no-r01.description':
+    '销售变更单新建与编辑页可填写变更后客户订单号；审核生效后回写销售订单表头，并同步订单明细行客户订单号，与直接改单逻辑一致。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.topbar-menu-search-clear-r01.title':
+    '侧栏菜单搜索支持一键清空',
+  'pages.dashboard.updateLog.entries.topbar-menu-search-clear-r01.description':
+    '侧栏「搜索菜单」在输入关键词后显示清空按钮，行为与列表模糊搜索一致；未输入时仍显示快捷键提示。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.detail-invoice-menu-rename-r01.title':
+    '明细发票菜单改名为采购明细发票与销售明细发票',
+  'pages.dashboard.updateLog.entries.detail-invoice-menu-rename-r01.description':
+    '侧栏、菜单搜索、页头与新建按钮由「采购明细收票」「销售明细开票」改为「采购明细发票」「销售明细发票」。搜索「发票」或拼音 fap 可以找到这两项。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.login-quick-hide-disabled-providers-r01.title':
+    '登录页未开启的快捷登录不再展示',
+  'pages.dashboard.updateLog.entries.login-quick-hide-disabled-providers-r01.description':
+    '平台或站点设置中关闭某快捷登录渠道后，登录页仅展示已开启的 Gitee、企业微信、钉钉、飞书图标，不再以灰色占位；若全部关闭则整块快捷登录区域隐藏。',
   'pages.dashboard.updateLog.entries.kuaizhizao-doc-list-detail-table-view-off-r01.title':
     '销采 11 类单据列表关闭明细表格视图',
   'pages.dashboard.updateLog.entries.kuaizhizao-doc-list-detail-table-view-off-r01.description':
@@ -3440,6 +3456,25 @@ export default {
   'pages.dashboard.updateLog.entries.production-execution-inbound-unitab-r01.title': '生产入库新建编辑改独立 Tab 表单',
   'pages.dashboard.updateLog.entries.production-execution-inbound-unitab-r01.description':
     '成品与半成品入库单新建、编辑进入独立 Tab 页保存；仓储入库 Hub 编辑同源路由，工单取单入库入口不变。',
+  'pages.dashboard.updateLog.entries.sales-order-custom-field-five-cols-r01.title': '销售订单自定义字段五列对齐',
+  'pages.dashboard.updateLog.entries.sales-order-custom-field-five-cols-r01.description':
+    '新建编辑销售订单时，基本信息区自定义字段与标准头字段同为 flex 五列（精确五分之一宽）；未满一行时用占位列对齐，不再按四列整行展示。',
+  'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.title': '销售订单收货地址列宽对齐',
+  'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.description':
+    '新建编辑销售订单基本信息第三行已按五列排布时，收货地址不再套用双列加宽样式，与联系人、电话列同宽对齐。',
+  'pages.dashboard.updateLog.entries.quotation-push-sales-order-discount-r01.title':
+    '报价单转销售订单保留整单优惠',
+  'pages.dashboard.updateLog.entries.quotation-push-sales-order-discount-r01.description':
+    '下推销售订单会携带报价整单优惠金额；新建页自动回填优惠字段，表头总额与打印合同总额按优惠后金额展示（经订单评审下推时同步源报价优惠）。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-push-po-toast-r01.title': '采购申请下推采购订单提示文案修正',
+  'pages.dashboard.updateLog.entries.purchase-requisition-push-po-toast-r01.description':
+    '采购申请下推采购订单成功后，提示改为显示「采购订单」而非未翻译的菜单键。',
+  'pages.dashboard.updateLog.entries.production-picking-null-warehouse-response-r01.title': '生产领料未指定仓库不再报错',
+  'pages.dashboard.updateLog.entries.production-picking-null-warehouse-response-r01.description':
+    '从工单下推生成的领料单明细在确认出库前允许仓库为空；打开详情、编辑或撤销审核时不再出现 int None 类系统错误。',
+  'pages.dashboard.updateLog.entries.production-picking-list-columns-mask-r01.title': '生产领料列表明细与数量列恢复',
+  'pages.dashboard.updateLog.entries.production-picking-list-columns-mask-r01.description':
+    '生产领料列表脱敏重建行时改用列表响应模型，明细、出库数量与出库进度等汇总字段不再被丢弃。',
   'pages.dashboard.updateLog.entries.production-execution-picking-unitab-r01.title': '生产领料新建编辑改独立 Tab 表单',
   'pages.dashboard.updateLog.entries.production-execution-picking-unitab-r01.description':
     '生产领料列表新建与编辑进入独立 Tab 页保存；仓储出库 Hub 编辑生产领料单同样走路由，工单取料开单入口不变。',
@@ -8899,8 +8934,8 @@ export default {
   'app.kuaicaiwu.finance.invoiceSettlementGuard.scenariosLabel': '适用场景',
   'app.kuaicaiwu.finance.invoiceSettlementGuard.summaryMenuPurchase': '采购发票',
   'app.kuaicaiwu.finance.invoiceSettlementGuard.summaryMenuSales': '销售发票',
-  'app.kuaicaiwu.finance.invoiceSettlementGuard.detailMenuPurchase': '采购明细收票',
-  'app.kuaicaiwu.finance.invoiceSettlementGuard.detailMenuSales': '销售明细开票',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.detailMenuPurchase': '采购明细发票',
+  'app.kuaicaiwu.finance.invoiceSettlementGuard.detailMenuSales': '销售明细发票',
   'app.kuaicaiwu.finance.invoiceSettlementGuard.summaryPosition':
     '以表头为主登记发票，从应付/应收或往来对账按整单或汇总口径取单；货物明细为汇总视图，不与每条入库或出库行一一绑定。',
   'app.kuaicaiwu.finance.invoiceSettlementGuard.summaryScene1':
@@ -10409,8 +10444,8 @@ export default {
   'app.kuaicaiwu.menu.finance-management.receivables': '应收账款',
   'app.kuaicaiwu.menu.finance-management.payables': '应付账款',
   'app.kuaicaiwu.menu.finance-management.purchase-invoices': '采购发票',
-  'app.kuaicaiwu.menu.finance-management.purchase-detail-invoices': '采购明细收票',
-  'app.kuaicaiwu.menu.finance-management.sales-detail-invoices': '销售明细开票',
+  'app.kuaicaiwu.menu.finance-management.purchase-detail-invoices': '采购明细发票',
+  'app.kuaicaiwu.menu.finance-management.sales-detail-invoices': '销售明细发票',
   'app.kuaicaiwu.menu.finance-management.receipts': '收款单',
   'app.kuaicaiwu.menu.finance-management.receipt-refunds': '收款退款',
   'app.kuaicaiwu.menu.finance-management.payments': '付款单',
@@ -16375,6 +16410,10 @@ export default {
   'app.kuaizhizao.salesOrderChange.colSourceOrder': '原销售订单',
   'app.kuaizhizao.salesOrderChange.sourceOrderHeaderTitle': '原销售订单',
   'app.kuaizhizao.salesOrderChange.sourceOrderMissing': '未加载到原销售订单',
+  'app.kuaizhizao.salesOrderChange.headerChangeTitle': '表头变更',
+  'app.kuaizhizao.salesOrderChange.headerCustomerOrderNoBefore': '原客户订单号',
+  'app.kuaizhizao.salesOrderChange.headerCustomerOrderNoAfter': '变更后客户订单号',
+  'app.kuaizhizao.salesOrderChange.headerCustomerOrderNoApplied': '客户订单号（变更后）',
   'app.kuaizhizao.salesOrderChange.colVersion': '版本',
   'app.kuaizhizao.salesOrderChange.colCategory': '变更类别',
   'app.kuaizhizao.salesOrderChange.colDeltaAmount': '差额',
@@ -17796,8 +17835,8 @@ export default {
   'app.kuaizhizao.menu.finance-management.payables-management': '应付管理',
   'app.kuaizhizao.menu.finance-management.payables': '应付账款',
   'app.kuaizhizao.menu.finance-management.purchase-invoices': '采购发票',
-  'app.kuaizhizao.menu.finance-management.purchase-detail-invoices': '采购明细收票',
-  'app.kuaizhizao.menu.finance-management.sales-detail-invoices': '销售明细开票',
+  'app.kuaizhizao.menu.finance-management.purchase-detail-invoices': '采购明细发票',
+  'app.kuaizhizao.menu.finance-management.sales-detail-invoices': '销售明细发票',
   'app.kuaizhizao.menu.finance-management.payments': '付款单',
   'app.kuaizhizao.menu.finance-management.exchange-rates.new': '新建汇率',
   'app.kuaizhizao.menu.finance-management.exchange-rates.edit': '编辑汇率',
@@ -30389,8 +30428,8 @@ export default {
   'app.kuaicaiwu.salesInvoice.invoiceType.electronic': '电子发票',
   'app.kuaicaiwu.salesInvoice.invoiceType.receipt': '收据',
   'app.kuaicaiwu.purchaseInvoice.pageTitle': '采购发票',
-  'app.kuaicaiwu.purchaseDetailInvoice.pageTitle': '采购明细收票',
-  'app.kuaicaiwu.purchaseDetailInvoice.createTitle': '新建明细收票',
+  'app.kuaicaiwu.purchaseDetailInvoice.pageTitle': '采购明细发票',
+  'app.kuaicaiwu.purchaseDetailInvoice.createTitle': '新建采购明细发票',
   'app.kuaicaiwu.purchaseDetailInvoice.pull.col.sourceDocCode': '来源单号',
   'app.kuaicaiwu.purchaseDetailInvoice.pull.col.materialCode': '物料号',
   'app.kuaicaiwu.purchaseDetailInvoice.pull.col.materialName': '物料名称',
@@ -30424,8 +30463,8 @@ export default {
   'app.kuaicaiwu.purchaseDetailInvoice.pull.selectAtLeastOneLine': '请至少勾选一行入库明细',
   'app.kuaicaiwu.purchaseDetailInvoice.form.totalInclFromLines': '价税合计（明细发票金额合计减优惠）：{{total}}',
   'app.kuaicaiwu.purchaseDetailInvoice.form.totalInclNonPositive': '优惠金额过大，价税合计须大于零',
-  'app.kuaicaiwu.salesDetailInvoice.pageTitle': '销售明细开票',
-  'app.kuaicaiwu.salesDetailInvoice.createTitle': '新建明细开票',
+  'app.kuaicaiwu.salesDetailInvoice.pageTitle': '销售明细发票',
+  'app.kuaicaiwu.salesDetailInvoice.createTitle': '新建销售明细发票',
   'app.kuaicaiwu.salesDetailInvoice.pull.col.sourceDocCode': '来源单号',
   'app.kuaicaiwu.salesDetailInvoice.pull.col.materialCode': '物料号',
   'app.kuaicaiwu.salesDetailInvoice.pull.col.materialName': '物料名称',
@@ -50557,6 +50596,22 @@ export default {
   'pages.dashboard.updateLog.entries.warehouse-hub-show-amount-toggle.title': '入库出库列表增加显示金额开关',
   'pages.dashboard.updateLog.entries.warehouse-hub-show-amount-toggle.description':
     '入库管理、出库管理（含生产领料）工具栏新增「显示金额」开关，默认关闭；开启后列表展示单据总金额，详情明细展示单价与行金额（有数据时）。',
+  'pages.dashboard.updateLog.entries.react-hooks-300-im-equipment-perms-r01.title':
+    '修复制造运营偶发 React 300 应用加载错误',
+  'pages.dashboard.updateLog.entries.react-hooks-300-im-equipment-perms-r01.description':
+    '在线消息在权限或页面可见性从不可用变为可用时，全部已读回调写在提前返回之后导致 Hooks 数量不一致；设备维修与保养执行页在无读权限时提前返回，未先调用详情抽屉描述项 Hook。刷新后权限稳定故可恢复。已统一将 Hook 调用挪到条件返回之前。',
+  'pages.dashboard.updateLog.entries.partner-price-book-material-spec-r01.title':
+    '客户供应商价格本展示规格型号',
+  'pages.dashboard.updateLog.entries.partner-price-book-material-spec-r01.description':
+    '价格本列表在物料名称后分列展示规格与型号；新建与编辑选料后自动带出主数据规格型号，只读不可改，便于区分同品名物料。',
+  'pages.dashboard.updateLog.entries.other-outbound-edit-type-assert-after-lines-r01.title':
+    '修复其他出库删行后仍报采购类型不符',
+  'pages.dashboard.updateLog.entries.other-outbound-edit-type-assert-after-lines-r01.description':
+    '编辑保存时出库类型与明细一致性校验改为在明细增删改落库之后执行，避免界面已删资产行仍按旧明细拦截保存。',
+  'pages.dashboard.updateLog.entries.work-order-last-op-inbound-notice-unit-r01.title':
+    '修复末道工序报工偶发 product_unit 报错',
+  'pages.dashboard.updateLog.entries.work-order-last-op-inbound-notice-unit-r01.description':
+    '开启末道工序自动入库通知时，生成生产入库通知改为从工单产品物料解析基础单位，不再读取工单模型上不存在的 product_unit 字段，避免报工审核通过后提示 WorkOrder 无属性 product_unit。',
   'pages.dashboard.updateLog.entries.last-operation-inbound-fqc-hints.title': '末道工序入库与成品检验操作提示优化',
   'pages.dashboard.updateLog.entries.last-operation-inbound-fqc-hints.description':
     '末道报工弹窗在开启成品检验时说明须先检验再确认入库；报工审核通过后若仅生成待入库单或因检验未通过未能入账，将明确提示后续步骤；配置中心补充末道自动入库与库存入账关系说明。',

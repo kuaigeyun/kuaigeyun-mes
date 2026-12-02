@@ -3647,6 +3647,7 @@ class DocumentPrintService:
             "delivery_date": to_api_isoformat(order.delivery_date) if order.delivery_date else None,
             "total_quantity": str(order.total_quantity),
             "total_amount": fmt_amount(order.total_amount),
+            "discount_amount": fmt_amount(getattr(order, "discount_amount", None) or 0),
             "status": i18n.document_status(order.status),
             "status_code": order.status,
             "review_status": getattr(order, "review_status", None) or "",

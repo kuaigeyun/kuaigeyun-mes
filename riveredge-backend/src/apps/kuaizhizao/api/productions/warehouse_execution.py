@@ -921,7 +921,7 @@ async def list_production_pickings(
         user_id=current_user.id,
         resource=KUAIZHIZAO_OUTBOUND_RESOURCE,
         models=items,
-        model_class=ProductionPickingResponse,
+        model_class=ProductionPickingListResponse,
     )
     return {"items": masked_items, "total": total, "skip": skip, "limit": limit}
 

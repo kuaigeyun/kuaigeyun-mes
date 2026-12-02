@@ -37,9 +37,13 @@ import { CustomFieldFormulaFormItem } from './CustomFieldFormulaFormItem';
 import { CustomFieldFormLabel } from './CustomFieldFormLabel';
 import {
   CUSTOM_FIELD_FORM_CLASS_NAMES,
+  CUSTOM_FIELD_FLEX_FIVE_ROW_GUTTER,
+  CUSTOM_FIELD_FULL_ROW_COL_SPAN,
+  chunkCustomFieldsForFlexFiveRows,
   customFieldControlLayout,
   customFieldFieldProps,
   inferCustomFieldGridColumns,
+  isCustomFieldFullRowType,
   resolveCustomFieldColSpan,
   type CustomFieldGridColumns,
 } from './customFieldFormLayout';
@@ -339,8 +343,8 @@ export const CustomFieldsFormSection: React.FC<CustomFieldsFormSectionProps> = (
     }
   };
 
-  const fieldCols = sortedFields.map((field) => {
-    const colSpan = resolveCustomFieldColSpan(field.field_type, gridColumns);
+  const fieldCols = sortedFields.map((field, fieldIndex) => {
+    const colSpan = resolveCustomFieldColSpan(field.field_type, gridColumns, fieldIndex);
     return (
       <Col key={field.uuid} span={colSpan} className={CUSTOM_FIELD_FORM_CLASS_NAMES.fieldCol}>
         {renderFieldControl(field, colSpan)}
@@ -351,8 +355,8 @@ export const CustomFieldsFormSection: React.FC<CustomFieldsFormSectionProps> = (
   if (useParentProFormGrid) {
     return (
       <>
-        {sortedFields.map((field) => {
-          const colSpan = resolveCustomFieldColSpan(field.field_type, gridColumns);
+        {sortedFields.map((field, fieldIndex) => {
+          const colSpan = resolveCustomFieldColSpan(field.field_type, gridColumns, fieldIndex);
           return (
             <React.Fragment key={field.uuid}>
               {renderFieldControl(field, colSpan)}
@@ -365,6 +369,68 @@ export const CustomFieldsFormSection: React.FC<CustomFieldsFormSectionProps> = (
 
   if (embedInParentRow) {
     return <>{fieldCols}</>;
+  }
+
+  const useFlexFiveColumns = gridColumns === 5;
+
+  if (useFlexFiveColumns) {
+    const fieldRows = chunkCustomFieldsForFlexFiveRows(sortedFields);
+    const fieldIndexByUuid = new Map(
+      sortedFields.map((field, index) => [field.uuid, index] as const),
+    );
+    return (
+      <>
+        {fieldRows.map((rowFields, rowIdx) => {
+          const fullRowField =
+            rowFields.length === 1 && isCustomFieldFullRowType(rowFields[0].field_type);
+          if (fullRowField) {
+            const field = rowFields[0];
+            const colSpan = CUSTOM_FIELD_FULL_ROW_COL_SPAN;
+            return (
+              <Row
+                key={field.uuid}
+                gutter={CUSTOM_FIELD_FLEX_FIVE_ROW_GUTTER}
+                wrap={false}
+                className={CUSTOM_FIELD_FORM_CLASS_NAMES.sectionRow}
+              >
+                <Col span={24} className={CUSTOM_FIELD_FORM_CLASS_NAMES.fieldCol}>
+                  {renderFieldControl(field, colSpan)}
+                </Col>
+              </Row>
+            );
+          }
+          return (
+            <Row
+              key={`custom-flex-five-${rowIdx}`}
+              gutter={CUSTOM_FIELD_FLEX_FIVE_ROW_GUTTER}
+              wrap={false}
+              className={CUSTOM_FIELD_FORM_CLASS_NAMES.sectionRow}
+            >
+              {rowFields.map((field) => {
+                const colSpan = resolveCustomFieldColSpan(
+                  field.field_type,
+                  gridColumns,
+                  fieldIndexByUuid.get(field.uuid) ?? 0,
+                );
+                return (
+                  <Col
+                    key={field.uuid}
+                    flex="1 1 0"
+                    style={{ minWidth: 0 }}
+                    className={CUSTOM_FIELD_FORM_CLASS_NAMES.fieldCol}
+                  >
+                    {renderFieldControl(field, colSpan)}
+                  </Col>
+                );
+              })}
+              {Array.from({ length: 5 - rowFields.length }, (_, padIdx) => (
+                <Col key={`pad-${rowIdx}-${padIdx}`} flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
+              ))}
+            </Row>
+          );
+        })}
+      </>
+    );
   }
 
   return (

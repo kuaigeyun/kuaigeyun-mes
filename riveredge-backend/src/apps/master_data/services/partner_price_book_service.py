@@ -475,17 +475,21 @@ class PartnerPriceBookService:
             if p:
                 partner_code, partner_name = p.code, p.name
 
-        material_code = material_name = None
+        material_code = material_name = material_spec = material_model = None
         material_id = row.material_id
         if material_cache is not None and material_id in material_cache:
             m = material_cache[material_id]
             material_code, material_name = m.main_code, m.name
+            material_spec = getattr(m, "specification", None)
+            material_model = getattr(m, "model", None)
         else:
             m = await Material.filter(
                 tenant_id=tenant_id, id=material_id, deleted_at__isnull=True
             ).first()
             if m:
                 material_code, material_name = m.main_code, m.name
+                material_spec = m.specification
+                material_model = m.model
 
         alias = await cls._get_partner_alias(tenant_id, row.partner_type, row.partner_id, material_id)
         data = {
@@ -499,6 +503,8 @@ class PartnerPriceBookService:
             "material_id": material_id,
             "material_code": material_code,
             "material_name": material_name,
+            "material_spec": material_spec,
+            "material_model": material_model,
             "partner_material_code": alias.code if alias else None,
             "partner_material_name": alias.name if alias else None,
             "unit_price": row.unit_price,

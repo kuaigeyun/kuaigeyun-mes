@@ -296,12 +296,12 @@ const MaintenanceExecutionsPage: React.FC = () => {
     [t, perms.canRead, executionStatusValueEnum, executionResultValueEnum, navigate],
   );
 
-  if (!perms.canRead) return null;
-
   const timeconfigBasicItems = useDetailDrawerDescriptionItems(
     detailColumns, detail,
     'maintenance_execution',
   );
+
+  if (!perms.canRead) return null;
 
   return (
     <>

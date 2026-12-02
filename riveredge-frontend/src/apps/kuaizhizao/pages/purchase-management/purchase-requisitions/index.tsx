@@ -2281,7 +2281,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
       });
       messageApi.success(
         t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
-          target: t('app.kuaizhizao.purchaseOrder.title'),
+          target: pushToPurchaseOrderAction.targetLabel,
         }),
       );
       resetPushPoPreviewModal();
@@ -2290,7 +2290,15 @@ const PurchaseRequisitionsPage: React.FC = () => {
     } finally {
       setPushPoPreviewConfirming(false);
     }
-  }, [messageApi, navigate, pushPoPreviewData, pushPoTarget, resetPushPoPreviewModal, t]);
+  }, [
+    messageApi,
+    navigate,
+    pushPoPreviewData,
+    pushPoTarget,
+    pushToPurchaseOrderAction.targetLabel,
+    resetPushPoPreviewModal,
+    t,
+  ]);
 
   const openPushInquiryPreview = useCallback(
     async (record: PurchaseRequisition) => {

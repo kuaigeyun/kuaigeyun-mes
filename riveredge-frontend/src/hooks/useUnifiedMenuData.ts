@@ -5,18 +5,23 @@
  * 应用级 APP：GET /core/menus/navigation-tree（顺序由后端 manifest 决定）→ 权限过滤 → 输出。
  * 禁止在此对应用菜单按 sort_order 重排（见 .cursor/rules/no-fallback-patches.mdc）。
  *
- * 菜单显示层级：
- * 1. 菜单管理 / manifest 同步：navigation-tree（任意登录用户可读）
- * 2. 权限管理：filterMenuItemsByPermission，用户无权限则隐藏
- * （自组菜单已下线）
+ * 菜单显示层级（蓝图设置已下线）：
+ * 1. 菜单管理：navigation-tree（任意登录用户可读），未入库或禁用则不返回（= 功能关闭）
+ * 2. 自组菜单：custom-layout（任意登录用户可读；写入须 system.menu:update）
+ * 3. 权限管理：filterMenuItemsByPermission，用户无权限则隐藏
  *
  * 使用场景：BasicLayout（侧边栏、UniTabs、面包屑、页面标题）、Dashboard 快捷入口等
  */
 
 import { createElement, useMemo, useCallback, useEffect } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MenuDataItem } from '@ant-design/pro-components';
-import type { MenuTree } from '../services/menu';
+import {
+  buildMenuCustomLayoutQueryKey,
+  getMenuCustomLayout,
+  type MenuTree,
+  type CustomMenuLayoutNode,
+} from '../services/menu';
 import { extractAppCodeFromPath, resolveAppMenuGroupDisplayName } from '../utils/menuTranslation';
 import { useGlobalStore } from '../stores';
 import { useConfigStore } from '../stores/configStore';
@@ -46,6 +51,131 @@ function collectApplicationRoots(tree: MenuTree[]): MenuTree[] {
   return tree.filter(
     (m) => m.path?.startsWith('/apps/') || treeHasAppPath(m.children ?? []),
   );
+}
+
+function flattenMenuTreeByUuid(nodes: MenuTree[]): Map<string, MenuTree> {
+  const byUuid = new Map<string, MenuTree>();
+  const walk = (items: MenuTree[]) => {
+    items.forEach((item) => {
+      if (item?.uuid) byUuid.set(String(item.uuid), item);
+      if (item.children?.length) walk(item.children);
+    });
+  };
+  walk(nodes);
+  return byUuid;
+}
+
+function cloneSourceMenuNode(
+  source: MenuTree,
+  nodeIdPrefix: string,
+  overrides?: { title?: string; icon?: string },
+): MenuTree {
+  const children = (source.children ?? []).map((child, idx) =>
+    cloneSourceMenuNode(child, `${nodeIdPrefix}-${idx}`),
+  );
+  return {
+    ...source,
+    uuid: `${nodeIdPrefix}-${source.uuid}`,
+    name: (overrides?.title || '').trim() || source.name,
+    icon: (overrides?.icon || '').trim() || source.icon,
+    children,
+  };
+}
+
+/**
+ * 「未分组」是自组编辑器的虚拟桶（叶子尚未归入命名分组），不应作为侧栏一级标题。
+ * 识别：id 含 ungrouped，或历史已落库的各语种标题。
+ */
+const CUSTOM_LAYOUT_UNGROUPED_TITLES = new Set([
+  '未分组',
+  '未群組',
+  'Ungrouped',
+  '未グループ',
+  'Chưa phân nhóm',
+  'pages.system.menus.customLayoutUngrouped',
+]);
+
+function isUngroupedCustomLayoutGroup(node: CustomMenuLayoutNode): boolean {
+  if (node.type !== 'custom_group') return false;
+  const id = String(node.id || '');
+  if (id.includes('ungrouped')) return true;
+  const title = String(node.title || '').trim();
+  return CUSTOM_LAYOUT_UNGROUPED_TITLES.has(title);
+}
+
+function buildMappedMenuTree(
+  nodes: CustomMenuLayoutNode[],
+  sourceByUuid: Map<string, MenuTree>,
+  parentPrefix: string,
+): MenuTree[] {
+  const result: MenuTree[] = [];
+  nodes.forEach((node, index) => {
+    const nodeId = (node.id || '').trim() || `${parentPrefix}-${index}`;
+    // 侧栏展开「未分组」：子项直接挂到父级（APP 下表现为一级菜单）
+    if (isUngroupedCustomLayoutGroup(node)) {
+      result.push(
+        ...buildMappedMenuTree(node.children || [], sourceByUuid, `${parentPrefix}-${nodeId}`),
+      );
+      return;
+    }
+    if (node.type === 'menu_ref') {
+      const menuUuid = String(node.menu_uuid || '');
+      const source = sourceByUuid.get(menuUuid);
+      if (!source) {
+        result.push({
+          uuid: `${parentPrefix}-${nodeId}-missing`,
+          tenant_id: 0,
+          name: node.title?.trim() || menuUuid || 'missing',
+          path: undefined,
+          icon: node.icon,
+          component: undefined,
+          permission_code: undefined,
+          application_uuid: undefined,
+          parent_uuid: undefined,
+          sort_order: index,
+          is_active: true,
+          is_external: false,
+          external_url: undefined,
+          meta: { custom_layout_virtual: true, custom_layout_missing_ref: true },
+          created_at: '',
+          updated_at: '',
+          children: [],
+        });
+        return;
+      }
+      result.push(
+        cloneSourceMenuNode(source, `${parentPrefix}-${nodeId}`, {
+          title: node.title,
+          icon: node.icon,
+        }),
+      );
+      return;
+    }
+
+    result.push({
+      uuid: `${parentPrefix}-${nodeId}`,
+      tenant_id: 0,
+      name: (node.title || '').trim() || (node.type === 'app_group' ? 'APP' : '分组'),
+      path: undefined,
+      icon: (node.icon || '').trim() || undefined,
+      component: undefined,
+      permission_code: undefined,
+      application_uuid: undefined,
+      parent_uuid: undefined,
+      sort_order: index,
+      is_active: true,
+      is_external: false,
+      external_url: undefined,
+      meta: {
+        custom_layout_virtual: true,
+        custom_layout_group_type: node.type,
+      },
+      created_at: '',
+      updated_at: '',
+      children: buildMappedMenuTree(node.children || [], sourceByUuid, `${parentPrefix}-${nodeId}`),
+    });
+  });
+  return result;
 }
 
 /** 上线向导关闭时从侧栏/面包屑隐藏的菜单路径（与站点设置 enable_launch_wizard 联动） */
@@ -178,13 +308,37 @@ export function useUnifiedMenuData(
   }, [currentUser?.id, currentUser?.is_tenant_admin, currentUser?.is_infra_admin, menuPermissionUser?.permissions?.length]);
 
   const { data: fullMenuTree, isLoading, isPending, refetch } = useNavigationMenuTreeQuery();
+  const menuCustomLayoutQueryKey = useMemo(
+    () => buildMenuCustomLayoutQueryKey(currentUser?.tenant_id),
+    [currentUser?.tenant_id],
+  );
+  const { data: menuCustomLayout } = useQuery({
+    queryKey: menuCustomLayoutQueryKey,
+    queryFn: () => getMenuCustomLayout(),
+    enabled: !!currentUser,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    // 菜单重命名等仅刷新导航树时，避免布局 query 短暂空窗回退 manifest 默认序
+    placeholderData: (previousData) => previousData,
+  });
 
   const applicationMenus = useMemo(() => {
     const tree = fullMenuTree ?? [];
     return collectApplicationRoots(tree);
   }, [fullMenuTree]);
 
-  const filteredApplicationMenus = applicationMenus;
+  const mappedApplicationMenus = useMemo(() => {
+    const layoutEnabled = menuCustomLayout?.enabled === true;
+    const layoutNodes = menuCustomLayout?.nodes;
+    if (!layoutEnabled || !Array.isArray(layoutNodes) || layoutNodes.length === 0) {
+      return applicationMenus;
+    }
+    const sourceByUuid = flattenMenuTreeByUuid(applicationMenus);
+    return buildMappedMenuTree(layoutNodes, sourceByUuid, 'custom-layout-root');
+  }, [applicationMenus, menuCustomLayout?.enabled, menuCustomLayout?.nodes]);
+
+  // 蓝图下线后不再做业务配置过滤；菜单可见性完全由 is_active + 权限控制。
+  const filteredApplicationMenus = mappedApplicationMenus;
 
   useEffect(() => {
     invalidateChangedMenu(queryClient, applicationMenuVersion);
@@ -361,6 +515,7 @@ export function useUnifiedMenuData(
     sidebarMenuData,
     breadcrumbMenuData,
     applicationMenus: filteredApplicationMenus ?? [],
+    // 已有导航树即可渲染 APP 菜单；自组布局未到时先按默认序，到了再映射，勿整段卡住
     isLoading: (isPending || isLoading) && !fullMenuTree?.length,
     refetch,
     invalidateAndRefetch,

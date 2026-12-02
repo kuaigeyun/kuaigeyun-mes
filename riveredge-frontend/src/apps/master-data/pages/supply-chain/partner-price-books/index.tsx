@@ -325,6 +325,8 @@ const PartnerPriceBooksPage: React.FC<PartnerPriceBooksPageProps> = ({ partnerTy
       tierPricesEnabled: false,
       priceType: 'tax_inclusive',
       _masterMaterialUuid: undefined,
+      materialSpecification: undefined,
+      materialModel: undefined,
     });
     setAliasPreview({});
     setAliasLocked(false);
@@ -359,6 +361,8 @@ const PartnerPriceBooksPage: React.FC<PartnerPriceBooksPageProps> = ({ partnerTy
       effectiveTo: record.effectiveTo ? dayjs(record.effectiveTo) : undefined,
       remark: record.remark,
       isActive: record.isActive,
+      materialSpecification: record.materialSpec?.trim() || undefined,
+      materialModel: record.materialModel?.trim() || undefined,
     });
     setAliasPreview({
       code: record.partnerMaterialCode,
@@ -377,6 +381,14 @@ const PartnerPriceBooksPage: React.FC<PartnerPriceBooksPageProps> = ({ partnerTy
         if (master?.uuid) {
           form.setFieldValue('_masterMaterialUuid', master.uuid);
         }
+        const spec = String(master?.specification ?? record.materialSpec ?? '').trim();
+        const model = String(master?.model ?? record.materialModel ?? '').trim();
+        if (spec) {
+          form.setFieldValue('materialSpecification', spec);
+        }
+        if (model) {
+          form.setFieldValue('materialModel', model);
+        }
         setMaterialAllowedUnits(getMaterialAllowedUnits(master));
       } catch {
         setMaterialAllowedUnits([]);
@@ -392,7 +404,13 @@ const PartnerPriceBooksPage: React.FC<PartnerPriceBooksPageProps> = ({ partnerTy
     if (!partnerId || !materialId) {
       setAliasPreview({});
       setAliasLocked(false);
-      form.setFieldsValue({ partnerMaterialCode: undefined, partnerMaterialName: undefined, syncPartnerAlias: true });
+      form.setFieldsValue({
+        partnerMaterialCode: undefined,
+        partnerMaterialName: undefined,
+        syncPartnerAlias: true,
+        materialSpecification: undefined,
+        materialModel: undefined,
+      });
       return;
     }
     try {
@@ -576,6 +594,16 @@ const PartnerPriceBooksPage: React.FC<PartnerPriceBooksPageProps> = ({ partnerTy
         key: 'materialCode',
         render: (_, r) => `${r.materialCode ?? ''} - ${r.materialName ?? ''}`.trim() || '—',
       },
+      {
+        title: t('app.kuaizhizao.salesOrder.spec', '规格'),
+        dataIndex: 'materialSpec',
+        render: (_, r) => r.materialSpec?.trim() || '—',
+      },
+      {
+        title: t('app.master-data.materials.model', '型号'),
+        dataIndex: 'materialModel',
+        render: (_, r) => r.materialModel?.trim() || '—',
+      },
       { title: isCustomer ? t('app.master-data.priceBook.customerMaterialCode') : t('app.master-data.priceBook.supplierMaterialCode'), dataIndex: 'partnerMaterialCode' },
       { title: isCustomer ? t('app.master-data.priceBook.customerMaterialName') : t('app.master-data.priceBook.supplierMaterialName'), dataIndex: 'partnerMaterialName' },
       { title: t('app.master-data.priceBook.standardUnitPrice', '标准价'), dataIndex: 'unitPrice' },
@@ -671,6 +699,30 @@ const PartnerPriceBooksPage: React.FC<PartnerPriceBooksPageProps> = ({ partnerTy
         hideInSearch: true,
         sorter: true,
         ellipsis: true,
+      },
+      {
+        title: t('app.kuaizhizao.salesOrder.spec', '规格'),
+        dataIndex: 'materialSpec',
+        key: 'price_book_material_spec',
+        width: 100,
+        minWidth: 88,
+        uniTableKeepWidth: true,
+        resizable: false,
+        hideInSearch: true,
+        ellipsis: true,
+        render: (_, r) => r.materialSpec?.trim() || '—',
+      },
+      {
+        title: t('app.master-data.materials.model', '型号'),
+        dataIndex: 'materialModel',
+        key: 'price_book_material_model',
+        width: 100,
+        minWidth: 88,
+        uniTableKeepWidth: true,
+        resizable: false,
+        hideInSearch: true,
+        ellipsis: true,
+        render: (_, r) => r.materialModel?.trim() || '—',
       },
       {
         title: isCustomer
@@ -851,7 +903,7 @@ const PartnerPriceBooksPage: React.FC<PartnerPriceBooksPageProps> = ({ partnerTy
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           columns={alignProColumns(columns, GLOBAL_DOC_LIST_FIELD_RANK)}
-          columnPersistenceId={`apps.master-data.pages.supply-chain.partner-price-books.${partnerType}.list-v6`}
+          columnPersistenceId={`apps.master-data.pages.supply-chain.partner-price-books.${partnerType}.list-v8`}
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('masterData.partnerPriceBooks')}
           headerTitle={pageTitle}
@@ -1017,10 +1069,10 @@ const PartnerPriceBooksPage: React.FC<PartnerPriceBooksPageProps> = ({ partnerTy
             )}
           </Form.Item>
           <Row gutter={16}>
-            <Col xs={24} sm={aliasLocked ? 24 : 8}>
+            <Col xs={24} sm={8}>
               <UniMaterialSelect
                 name="materialId"
-                label={t('app.master-data.materialForm.mainCode', '内部物料')}
+                label={t('app.master-data.materialForm.mainCode', '物料主编号')}
                 placeholder={t('app.master-data.materialForm.mainCodePlaceholder', '请选择物料')}
                 required
                 fillMapping={{ unit: 'baseUnit' }}
@@ -1030,6 +1082,12 @@ const PartnerPriceBooksPage: React.FC<PartnerPriceBooksPageProps> = ({ partnerTy
                   const patch: Record<string, unknown> = {
                     _masterMaterialUuid: material?.uuid,
                     variantPrices: [],
+                    materialSpecification: material
+                      ? String(material.specification ?? '').trim() || undefined
+                      : undefined,
+                    materialModel: material
+                      ? String(material.model ?? '').trim() || undefined
+                      : undefined,
                   };
                   if (material) {
                     const full = await resolveMaterialForPricing(material);
@@ -1043,40 +1101,19 @@ const PartnerPriceBooksPage: React.FC<PartnerPriceBooksPageProps> = ({ partnerTy
                 }}
               />
             </Col>
-            {!aliasLocked && (
-              <>
-                <Col xs={24} sm={8}>
-                  <Form.Item
-                    name="partnerMaterialCode"
-                    label={
-                      isCustomer
-                        ? t('app.master-data.priceBook.customerMaterialCode')
-                        : t('app.master-data.priceBook.supplierMaterialCode')
-                    }
-                  >
-                    <Input
-                      placeholder={
-                        isCustomer
-                          ? t('app.master-data.priceBook.customerMaterialCodePlaceholder')
-                          : t('app.master-data.priceBook.supplierMaterialCodePlaceholder')
-                      }
-                    />
-                  </Form.Item>
-                </Col>
-                <Col xs={24} sm={8}>
-                  <Form.Item
-                    name="partnerMaterialName"
-                    label={
-                      isCustomer
-                        ? t('app.master-data.priceBook.customerMaterialNameOptional')
-                        : t('app.master-data.priceBook.supplierMaterialNameOptional')
-                    }
-                  >
-                    <Input placeholder={t('app.master-data.priceBook.partnerMaterialNamePlaceholder')} />
-                  </Form.Item>
-                </Col>
-              </>
-            )}
+            <Col xs={24} sm={8}>
+              <Form.Item
+                name="materialSpecification"
+                label={t('app.kuaizhizao.salesOrder.spec', '规格')}
+              >
+                <Input disabled placeholder="—" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item name="materialModel" label={t('app.master-data.materials.model', '型号')}>
+                <Input disabled placeholder="—" />
+              </Form.Item>
+            </Col>
           </Row>
           {aliasLocked ? (
             <Form.Item label={t('app.master-data.materialForm.codeMapping', '编号映射')}>
@@ -1090,21 +1127,51 @@ const PartnerPriceBooksPage: React.FC<PartnerPriceBooksPageProps> = ({ partnerTy
               </div>
             </Form.Item>
           ) : (
-            <>
-              <Form.Item
-                name="syncPartnerAlias"
-                label={t('app.master-data.priceBook.syncPartnerAlias', '同步到物料编号映射')}
-                valuePropName="checked"
-              >
-                <Switch checkedChildren={t('common.yes', '是')} unCheckedChildren={t('common.no', '否')} />
-              </Form.Item>
-              <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: -8 }}>
-                {t(
-                  'app.master-data.priceBook.syncPartnerAliasHint',
-                  '保存价格本时写入物料「编号映射」，仅在该客户/供应商尚无映射时生效',
-                )}
-              </Typography.Paragraph>
-            </>
+            <Row gutter={16} align="bottom">
+              <Col xs={24} sm={8}>
+                <Form.Item
+                  name="partnerMaterialCode"
+                  label={
+                    isCustomer
+                      ? t('app.master-data.priceBook.customerMaterialCode')
+                      : t('app.master-data.priceBook.supplierMaterialCode')
+                  }
+                >
+                  <Input
+                    placeholder={
+                      isCustomer
+                        ? t('app.master-data.priceBook.customerMaterialCodePlaceholder')
+                        : t('app.master-data.priceBook.supplierMaterialCodePlaceholder')
+                    }
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={8}>
+                <Form.Item
+                  name="partnerMaterialName"
+                  label={
+                    isCustomer
+                      ? t('app.master-data.priceBook.customerMaterialNameOptional')
+                      : t('app.master-data.priceBook.supplierMaterialNameOptional')
+                  }
+                >
+                  <Input placeholder={t('app.master-data.priceBook.partnerMaterialNamePlaceholder')} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={8}>
+                <Form.Item
+                  name="syncPartnerAlias"
+                  label={t('app.master-data.priceBook.syncPartnerAlias', '同步到物料编号映射')}
+                  valuePropName="checked"
+                  tooltip={t(
+                    'app.master-data.priceBook.syncPartnerAliasHint',
+                    '保存价格本时写入物料「编号映射」，仅在该客户/供应商尚无映射时生效',
+                  )}
+                >
+                  <Switch checkedChildren={t('common.yes', '是')} unCheckedChildren={t('common.no', '否')} />
+                </Form.Item>
+              </Col>
+            </Row>
           )}
           <div
             style={{
@@ -1121,34 +1188,31 @@ const PartnerPriceBooksPage: React.FC<PartnerPriceBooksPageProps> = ({ partnerTy
               label={t('app.master-data.priceBook.standardUnitPrice', '标准价')}
               tooltip={t('app.master-data.priceBook.standardUnitPriceTypeHint')}
             >
-              <Row gutter={8} align="middle" wrap={false}>
-                <Col flex="auto">
-                  <Form.Item name="unitPrice" noStyle>
-                    <InputNumber min={0.0001} precision={4} style={{ width: '100%' }} />
-                  </Form.Item>
-                </Col>
-                <Col flex="none">
-                  <Form.Item
-                    noStyle
-                    shouldUpdate={(prev, cur) =>
-                      prev.priceType !== cur.priceType ||
-                      prev.unitPrice !== cur.unitPrice ||
-                      prev.taxRate !== cur.taxRate ||
-                      prev.variantPrices !== cur.variantPrices
-                    }
-                  >
-                    {() => {
-                      const priceType = (form.getFieldValue('priceType') ?? 'tax_inclusive') as PriceTypeValue;
-                      return (
-                        <PriceTypeSwitch
-                          checked={priceType === 'tax_inclusive'}
-                          onChange={(checked) => applyPriceBookPriceTypeChange(form, checked)}
-                        />
-                      );
-                    }}
-                  </Form.Item>
-                </Col>
-              </Row>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
+                <Form.Item name="unitPrice" noStyle style={{ flex: '1 1 0', minWidth: 0, marginBottom: 0 }}>
+                  <InputNumber min={0.0001} precision={4} style={{ width: '100%' }} />
+                </Form.Item>
+                <Form.Item
+                  noStyle
+                  shouldUpdate={(prev, cur) =>
+                    prev.priceType !== cur.priceType ||
+                    prev.unitPrice !== cur.unitPrice ||
+                    prev.taxRate !== cur.taxRate ||
+                    prev.variantPrices !== cur.variantPrices
+                  }
+                >
+                  {() => {
+                    const priceType = (form.getFieldValue('priceType') ?? 'tax_inclusive') as PriceTypeValue;
+                    return (
+                      <PriceTypeSwitch
+                        style={{ flexShrink: 0 }}
+                        checked={priceType === 'tax_inclusive'}
+                        onChange={(checked) => applyPriceBookPriceTypeChange(form, checked)}
+                      />
+                    );
+                  }}
+                </Form.Item>
+              </div>
             </Form.Item>
             <Form.Item
               noStyle

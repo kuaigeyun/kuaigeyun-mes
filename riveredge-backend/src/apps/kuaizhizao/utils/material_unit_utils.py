@@ -255,3 +255,23 @@ def build_work_order_unit_fields(material: Any, wo: Any) -> Dict[str, Any]:
         if val is not None:
             out[dst] = val
     return out
+
+
+async def resolve_work_order_product_unit(tenant_id: int, work_order: Any) -> str:
+    """工单产品单位：物料基础单位名称（与 API product_unit 一致；工单 ORM 无 product_unit 字段）。"""
+    default = "件"
+    product_id = getattr(work_order, "product_id", None)
+    if product_id is None:
+        return default
+    from apps.master_data.models.material import Material
+    from apps.master_data.services.sync_association_service import material_snapshot_unit_name
+
+    material = await Material.get_or_none(
+        tenant_id=tenant_id,
+        id=int(product_id),
+        deleted_at__isnull=True,
+    )
+    if not material:
+        return default
+    unit = str(await material_snapshot_unit_name(tenant_id, material) or "").strip()
+    return unit or default

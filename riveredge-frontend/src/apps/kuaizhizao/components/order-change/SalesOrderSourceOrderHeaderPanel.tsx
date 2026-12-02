@@ -58,6 +58,14 @@ export const SalesOrderSourceOrderHeaderPanel: React.FC<SalesOrderSourceOrderHea
             record.delivery_date ? formatDateTime(record.delivery_date, 'YYYY-MM-DD') : '—',
         },
         { title: t('app.kuaizhizao.salesOrder.customerName'), dataIndex: 'customer_name' },
+        {
+          title: t('app.kuaizhizao.salesOrder.customerOrderNo'),
+          dataIndex: 'customer_order_no',
+          render: (_, record) => {
+            const text = String(record.customer_order_no ?? '').trim();
+            return text || '—';
+          },
+        },
         { title: t('app.kuaizhizao.salesOrder.salesman'), dataIndex: 'salesman_name' },
         {
           title: t('common.status'),

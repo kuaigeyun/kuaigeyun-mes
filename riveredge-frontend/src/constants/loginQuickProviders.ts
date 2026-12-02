@@ -91,3 +91,17 @@ export function isLoginQuickProviderEnabled(
 }
 
 
+
+export function hasAnyLoginQuickProviderEnabled(
+
+  providers: Partial<LoginQuickProvidersMap> | null | undefined,
+
+): boolean {
+
+  const resolved = resolveLoginQuickProviders(providers);
+
+  return LOGIN_QUICK_PROVIDER_IDS.some((id) => resolved[id]);
+
+}
+
+

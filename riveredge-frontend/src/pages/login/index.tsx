@@ -74,6 +74,7 @@ import {
   type PlatformSettings,
 } from '../../services/publicPlatformSettings';
 import {
+  hasAnyLoginQuickProviderEnabled,
   isLoginQuickProviderEnabled,
   resolveLoginQuickProviders,
   type LoginQuickProviderId,
@@ -386,6 +387,8 @@ export default function LoginPage() {
     'login_quick_enabled',
   );
   const loginQuickProviders = resolveLoginQuickProviders(platformSettings?.login_quick_providers);
+  const showLoginQuickSection =
+    loginQuickEnabled && hasAnyLoginQuickProviderEnabled(loginQuickProviders);
   const loginClientWinEnabled = isLoginPageFeatureExplicitlyEnabled(
     platformSettings,
     platformSettingsLoadedFromApi,
@@ -2609,7 +2612,7 @@ export default function LoginPage() {
 
           <div className="login-form-footer">
             {/* 社交登录区域 */}
-            {loginQuickEnabled && (
+            {showLoginQuickSection && (
             <div style={{ marginTop: 24, marginBottom: 24 }}>
               <div style={{ 
                 display: 'flex', 

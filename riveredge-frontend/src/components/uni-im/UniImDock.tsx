@@ -1311,10 +1311,6 @@ export default function UniImPanel({
     return peer?.label || peer?.full_name || peer?.username || null;
   }, [directContactUsers, selectedConversation]);
 
-  if (!enabled) {
-    return null;
-  }
-
   const selfLabel =
     currentUser?.full_name || currentUser?.username || t('components.uniIm.self');
   const navAvatarSize = 32;
@@ -1672,6 +1668,10 @@ export default function UniImPanel({
 
   const showPanel = open && !minimized;
   const showFab = open && minimized;
+
+  if (!enabled) {
+    return null;
+  }
 
   return createPortal(
     <div

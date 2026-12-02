@@ -55,6 +55,8 @@ from apps.kuaizhizao.services.kuaizhizao_data_scope import (
 from loguru import logger
 from core.utils.timezone_utils import resolve_business_datetime
 
+SALES_ORDER_CHANGE_HEADER_FIELDS = frozenset({"customer_order_no"})
+
 SALES_ORDER_CHANGE_SORTABLE_FIELDS = frozenset({
     "change_code",
     "source_order_code",
@@ -74,6 +76,22 @@ class SalesOrderChangeService(AppBaseService[SalesOrderChangeOrder]):
     def __init__(self):
         super().__init__(SalesOrderChangeOrder)
         self.business_config_service = BusinessConfigService()
+
+    @staticmethod
+    def _sanitize_header_changes(raw: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        if not raw:
+            return None
+        from apps.kuaizhizao.services.sales_order_service import _normalize_customer_order_no
+
+        cleaned: Dict[str, Any] = {}
+        for key, val in raw.items():
+            if key not in SALES_ORDER_CHANGE_HEADER_FIELDS:
+                raise ValidationError(f"不支持的表头变更字段：{key}")
+            if key == "customer_order_no":
+                cleaned[key] = _normalize_customer_order_no(val)
+            else:
+                cleaned[key] = val
+        return cleaned or None
 
     @staticmethod
     async def _assert_change_visible_if_user(
@@ -377,7 +395,7 @@ class SalesOrderChangeService(AppBaseService[SalesOrderChangeOrder]):
                 before_total_amount=b_amt,
                 after_total_amount=a_amt,
                 delta_amount=a_amt - b_amt,
-                header_changes=data.header_changes,
+                header_changes=self._sanitize_header_changes(data.header_changes),
                 attachments=data.attachments,
                 notes=data.notes,
                 created_by=created_by,
@@ -452,7 +470,8 @@ class SalesOrderChangeService(AppBaseService[SalesOrderChangeOrder]):
 
             doc.change_reason = data.change_reason
             doc.effective_date = data.effective_date
-            doc.header_changes = data.header_changes
+            if "header_changes" in data.model_fields_set:
+                doc.header_changes = self._sanitize_header_changes(data.header_changes)
             doc.attachments = data.attachments
             doc.notes = data.notes
             user_info = await self.get_user_info(updated_by)
@@ -924,9 +943,17 @@ class SalesOrderChangeService(AppBaseService[SalesOrderChangeOrder]):
         old_qty = Decimal(str(order.total_quantity or 0))
         items = await SalesOrderChangeItem.filter(tenant_id=tenant_id, change_order_id=doc.id).all()
 
+        from apps.kuaizhizao.services.sales_order_service import _normalize_customer_order_no
+
         async with in_transaction():
+            header_customer_order_sync = False
             if doc.header_changes:
                 for field, val in doc.header_changes.items():
+                    if field not in SALES_ORDER_CHANGE_HEADER_FIELDS:
+                        continue
+                    if field == "customer_order_no":
+                        val = _normalize_customer_order_no(val)
+                        header_customer_order_sync = True
                     if hasattr(order, field):
                         setattr(order, field, val)
 
@@ -989,6 +1016,10 @@ class SalesOrderChangeService(AppBaseService[SalesOrderChangeOrder]):
             order.updated_by = operator_id
             order.updated_by_name = user_info["name"]
             await order.save()
+            if header_customer_order_sync:
+                await SalesOrderItem.filter(
+                    tenant_id=tenant_id, sales_order_id=order.id
+                ).update(customer_order_no=order.customer_order_no)
 
             contract_id = getattr(order, "contract_id", None)
             if contract_id:

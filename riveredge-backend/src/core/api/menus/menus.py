@@ -163,9 +163,9 @@ async def get_custom_menu_layout(
     tenant_id: int = Depends(get_current_tenant),
 ):
     """
-    已下线的自组菜单布局配置（只读兼容）。
+    自组菜单布局配置。
 
-    任意登录用户可读；`enabled` 恒为 false，侧栏以 navigation-tree 为准。
+    任意登录用户可读；写入须 system:menu:update。启用后侧栏按 custom-layout 映射 navigation-tree。
     """
     return await MenuService.get_custom_menu_layout(tenant_id=tenant_id)
 
@@ -177,7 +177,7 @@ async def update_custom_menu_layout(
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
-    """更新自组菜单布局（已下线，保存将返回 400）。"""
+    """更新自组菜单布局。"""
     try:
         return await MenuService.update_custom_menu_layout(tenant_id=tenant_id, data=data)
     except ValidationError as e:

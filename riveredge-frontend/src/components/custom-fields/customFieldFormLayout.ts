@@ -12,8 +12,17 @@
 
 import type { CustomField } from '../../services/customField';
 
-/** 与 Ant Design 24 栅格对齐：4 栏 → span 6，2 栏 → span 12 */
-export type CustomFieldGridColumns = 1 | 2 | 3 | 4;
+/**
+ * 与父表单栏位对齐：5 栏与销售/工单头表单 flex 五列（精确五分之一）；
+ * 1～4 栏走 Ant Design 24 栅格 span。
+ */
+export type CustomFieldGridColumns = 1 | 2 | 3 | 4 | 5;
+
+/** 与 SALES_FORM_ROW_GUTTER / 头表单 Row 一致 */
+export const CUSTOM_FIELD_FLEX_FIVE_ROW_GUTTER = 16;
+
+/** ProForm grid 模式下 5 栏时的 span（24 不可整除 5，仅 grid 嵌套用） */
+const PRO_FORM_GRID_FIVE_COL_SPANS = [5, 5, 5, 5, 4] as const;
 
 export const CUSTOM_FIELD_FORM_CLASS_NAMES = {
   /** 单个字段 Col */
@@ -28,7 +37,7 @@ export const CUSTOM_FIELD_FORM_CLASS_NAMES = {
   labelTag: 'custom-fields-form-label-tag',
 } as const;
 
-const GRID_COL_SPAN: Record<CustomFieldGridColumns, number> = {
+const GRID_COL_SPAN: Record<Exclude<CustomFieldGridColumns, 5>, number> = {
   1: 24,
   2: 12,
   3: 8,
@@ -50,7 +59,39 @@ export const isCustomFieldFullRowType = (fieldType: CustomField['field_type']) =
 export const resolveCustomFieldColSpan = (
   fieldType: CustomField['field_type'],
   gridColumns: CustomFieldGridColumns,
-) => (isCustomFieldFullRowType(fieldType) ? CUSTOM_FIELD_FULL_ROW_COL_SPAN : GRID_COL_SPAN[gridColumns]);
+  fieldIndex = 0,
+) => {
+  if (isCustomFieldFullRowType(fieldType)) return CUSTOM_FIELD_FULL_ROW_COL_SPAN;
+  if (gridColumns === 5) {
+    return PRO_FORM_GRID_FIVE_COL_SPANS[fieldIndex % PRO_FORM_GRID_FIVE_COL_SPANS.length];
+  }
+  return GRID_COL_SPAN[gridColumns];
+};
+
+/** 将自定义字段切成「每行最多 5 个常规字段」；整行型字段单独成行 */
+export function chunkCustomFieldsForFlexFiveRows(
+  fields: CustomField[],
+): CustomField[][] {
+  const rows: CustomField[][] = [];
+  let current: CustomField[] = [];
+  for (const field of fields) {
+    if (isCustomFieldFullRowType(field.field_type)) {
+      if (current.length) {
+        rows.push(current);
+        current = [];
+      }
+      rows.push([field]);
+      continue;
+    }
+    current.push(field);
+    if (current.length === 5) {
+      rows.push(current);
+      current = [];
+    }
+  }
+  if (current.length) rows.push(current);
+  return rows;
+}
 
 /** 从表单 schema 推断栏位数（24 栅格：colSpan 12 → 2 栏，6 → 4 栏） */
 export function inferCustomFieldGridColumns(
@@ -75,7 +116,7 @@ export function inferCustomFieldGridColumns(
   }
 
   const columns = CUSTOM_FIELD_FULL_ROW_COL_SPAN / dominantSpan;
-  if (columns === 1 || columns === 2 || columns === 3 || columns === 4) {
+  if (columns === 1 || columns === 2 || columns === 3 || columns === 4 || columns === 5) {
     return columns as CustomFieldGridColumns;
   }
   return 2;

@@ -216,6 +216,8 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   /** 客户/供应商价格本：伙伴编码/名称 → 物料编码/名称 → 伙伴料号/品名 */
   price_book_material_code: 15.4,
   price_book_material_name: 15.5,
+  price_book_material_spec: 15.51,
+  price_book_material_model: 15.52,
   partnerMaterialCode: 15.6,
   partnerMaterialName: 15.7,
   /** 订单评审等：项目名称紧跟客户，勿落 75+ 偶发段 */

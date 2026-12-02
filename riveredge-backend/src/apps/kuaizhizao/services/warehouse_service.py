@@ -970,8 +970,8 @@ def _build_production_picking_item_response(item: Any) -> ProductionPickingItemR
         "required_quantity": float(getattr(item, "required_quantity", 0) or 0),
         "picked_quantity": float(getattr(item, "picked_quantity", 0) or 0),
         "remaining_quantity": float(getattr(item, "remaining_quantity", 0) or 0),
-        "warehouse_id": int(getattr(item, "warehouse_id")),
-        "warehouse_name": str(getattr(item, "warehouse_name", "") or ""),
+        "warehouse_id": _optional_positive_int(getattr(item, "warehouse_id", None)),
+        "warehouse_name": (str(getattr(item, "warehouse_name", "") or "").strip() or None),
         "location_id": getattr(item, "location_id", None),
         "location_code": getattr(item, "location_code", None),
         "status": str(getattr(item, "status", "待领料") or "待领料"),
@@ -3372,14 +3372,18 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 tenant_id=tenant_id,
                 warehouse_id=filters["warehouse_id"],
             ).values_list("picking_id", flat=True)
-            query = query.filter(id__in=list({int(x) for x in wh_picking_ids}))
+            query = query.filter(
+                id__in=list({int(x) for x in wh_picking_ids if x is not None})
+            )
         warehouse_name = (filters.get("warehouse_name") or "").strip()
         if warehouse_name:
             wh_picking_ids = await ProductionPickingItem.filter(
                 tenant_id=tenant_id,
                 warehouse_name__icontains=warehouse_name,
             ).values_list("picking_id", flat=True)
-            query = query.filter(id__in=list({int(x) for x in wh_picking_ids}))
+            query = query.filter(
+                id__in=list({int(x) for x in wh_picking_ids if x is not None})
+            )
 
         # 模糊搜索含明细物料（编码/名称/规格），与销退列表同契约；表头字段仍走 keyword_fields
         kw = pick_search_keyword(filters.get("keyword"), filters.get("search"))
@@ -23405,16 +23409,6 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 header_dump["outbound_type"] = normalize_other_outbound_type(
                     header_dump["outbound_type"]
                 )
-                existing_items = await OtherOutboundItem.filter(
-                    tenant_id=tenant_id,
-                    outbound_id=outbound_id,
-                ).all()
-                line_mids = [int(it.material_id) for it in existing_items if int(it.material_id or 0) > 0]
-                await load_and_assert_other_outbound_type_materials(
-                    tenant_id,
-                    header_dump["outbound_type"],
-                    line_mids,
-                )
             if header_dump:
                 from apps.kuaizhizao.utils.kingdee_warehouse_operator_utils import (
                     sync_other_outbound_picker_operator_fields,
@@ -23552,19 +23546,21 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 )
 
             outbound_row = await OtherOutbound.get(tenant_id=tenant_id, id=outbound_id)
-            eff_outbound_type = str(getattr(outbound_row, "outbound_type", None) or "").strip()
-            if eff_outbound_type and "outbound_type" not in header_dump:
-                line_mids = [
-                    int(it.material_id)
-                    for it in await OtherOutboundItem.filter(
-                        tenant_id=tenant_id, outbound_id=outbound_id
-                    ).all()
-                ]
-                await load_and_assert_other_outbound_type_materials(
-                    tenant_id,
-                    normalize_other_outbound_type(eff_outbound_type),
-                    line_mids,
-                )
+            eff_outbound_type = normalize_other_outbound_type(
+                getattr(outbound_row, "outbound_type", None)
+            )
+            line_mids = [
+                int(it.material_id)
+                for it in await OtherOutboundItem.filter(
+                    tenant_id=tenant_id, outbound_id=outbound_id
+                ).all()
+                if int(it.material_id or 0) > 0
+            ]
+            await load_and_assert_other_outbound_type_materials(
+                tenant_id,
+                eff_outbound_type,
+                line_mids,
+            )
 
             result = OtherOutboundResponse.model_validate(outbound_row)
 

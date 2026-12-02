@@ -94,6 +94,12 @@ import {
   type OrderChangeItemsTablePricing,
 } from '../../../components/order-change';
 import { SalesOrderSourceOrderHeaderPanel } from '../../../components/order-change/SalesOrderSourceOrderHeaderPanel';
+import { SalesOrderChangeHeaderEditSection } from '../../../components/order-change/SalesOrderChangeHeaderEditSection';
+import {
+  SALES_ORDER_CHANGE_HEADER_CUSTOMER_ORDER_NO_FIELD,
+  buildSalesOrderChangeHeaderChanges,
+  resolveHeaderCustomerOrderNoAfter,
+} from '../../../utils/salesOrderChangeHeader';
 import { OrderChangeImpactModal } from '../../../components/order-change/OrderChangeImpactModal';
 import { isSourceOrderEligibleForChange } from '../../../utils/orderChangeSourceOrder';
 import { ListUniLifecycleCell } from '../shared/ListUniLifecycleCell';
@@ -288,6 +294,12 @@ const SalesOrderChangesPage: React.FC = () => {
         try {
           const sourceOrder = await getSalesOrder(full.source_order_id, false, false, { view: 'options' });
           setSourceSalesOrder(sourceOrder);
+          editForm.setFieldsValue({
+            [SALES_ORDER_CHANGE_HEADER_CUSTOMER_ORDER_NO_FIELD]: resolveHeaderCustomerOrderNoAfter(
+              sourceOrder,
+              full.header_changes,
+            ),
+          });
           if (sourceOrder.order_date) {
             pricingAsOf = dayjs(sourceOrder.order_date);
           }
@@ -312,6 +324,10 @@ const SalesOrderChangesPage: React.FC = () => {
         change_reason: full.change_reason,
         notes: full.notes,
         attachments: mapAttachmentsToUploadList(full.attachments),
+        [SALES_ORDER_CHANGE_HEADER_CUSTOMER_ORDER_NO_FIELD]: resolveHeaderCustomerOrderNoAfter(
+          null,
+          full.header_changes,
+        ),
       });
       const fieldFormValues = await loadChangeFormFieldValues(full.id!);
       editForm.setFieldsValue(fieldFormValues);
@@ -337,6 +353,11 @@ const SalesOrderChangesPage: React.FC = () => {
       change_reason: standardValues.change_reason,
       notes: standardValues.notes,
       attachments: normalizeDocumentAttachments(standardValues.attachments),
+      header_changes:
+        buildSalesOrderChangeHeaderChanges(
+          sourceSalesOrder,
+          standardValues[SALES_ORDER_CHANGE_HEADER_CUSTOMER_ORDER_NO_FIELD],
+        ) ?? null,
       items: (editItems ?? []).map((item, idx) => ({
         id: item.id,
         line_no: item.line_no ?? idx + 1,
@@ -440,6 +461,7 @@ const SalesOrderChangesPage: React.FC = () => {
       change_reason: reason || t('app.kuaizhizao.salesOrderChange.defaultReason'),
       notes: '',
       attachments: [],
+      [SALES_ORDER_CHANGE_HEADER_CUSTOMER_ORDER_NO_FIELD]: resolveHeaderCustomerOrderNoAfter(order, null),
     });
     setSourceSalesOrder(order);
     setSourceSalesOrderLoading(false);
@@ -843,6 +865,7 @@ const SalesOrderChangesPage: React.FC = () => {
         change_reason: full.change_reason,
         notes: full.notes,
         attachments: full.attachments,
+        header_changes: full.header_changes ?? null,
         items: (full.items ?? []).map((item, idx) => ({
           line_no: item.line_no ?? idx + 1,
           source_item_id: item.source_item_id,
@@ -957,6 +980,16 @@ const SalesOrderChangesPage: React.FC = () => {
         title: t('app.kuaizhizao.salesOrderChange.colAppliedAt'),
         dataIndex: 'applied_at',
         valueType: 'dateTime',
+      },
+      {
+        title: t('app.kuaizhizao.salesOrderChange.headerCustomerOrderNoApplied'),
+        dataIndex: 'header_changes',
+        render: (_, record) => {
+          const val = record.header_changes?.customer_order_no;
+          if (val === undefined || val === null) return '—';
+          const text = String(val).trim();
+          return text || '—';
+        },
       },
       {
         title: t('app.kuaizhizao.salesOrderChange.colChangeReason'),
@@ -1262,6 +1295,7 @@ const SalesOrderChangesPage: React.FC = () => {
                 order={sourceSalesOrder}
                 loading={sourceSalesOrderLoading || formPageLoading}
               />
+              <SalesOrderChangeHeaderEditSection sourceOrder={sourceSalesOrder} />
               <OrderChangeItemsTable
                 items={editItems ?? []}
                 editable
