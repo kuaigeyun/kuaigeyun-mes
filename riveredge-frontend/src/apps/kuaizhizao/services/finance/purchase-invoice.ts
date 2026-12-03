@@ -162,7 +162,17 @@ export const purchaseInvoiceService = {
 
   update: (
     id: number,
-    data: { invoice_number?: string; invoice_date?: string; attachments?: unknown[] },
+    data: {
+      invoice_number?: string;
+      invoice_date?: string;
+      invoice_type?: string;
+      tax_rate?: number;
+      invoice_amount?: number;
+      total_amount?: number;
+      discount_amount?: number;
+      notes?: string;
+      attachments?: unknown[];
+    },
   ) => {
     return apiRequest<PurchaseInvoice>(`${PURCHASE_INVOICE_API}/${id}`, {
       method: 'PUT',

@@ -7,7 +7,7 @@ import type {
   SalesInvoicePullHandle,
 } from './SalesInvoicePullSuite';
 import { rowActionKind, rowActionFillInvoiceNumber } from '../../../../../components/uni-action';
-import { ActionType, ProColumns, ModalForm, ProFormDatePicker, ProFormText } from '@ant-design/pro-components';
+import { ActionType, ProColumns } from '@ant-design/pro-components';
 import { App, Button, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
@@ -34,8 +34,8 @@ import {
 } from '../../../utils/financeSharedOptions';
 import {
   displaySalesInvoiceListCode,
-  canFillSalesInvoiceNumber,
-  faceInvoiceNumberForEdit,
+  canEditSalesInvoice,
+  isSalesInvoiceAudited,
   salesInvoiceReviewRaw,
 } from '../../../utils/salesInvoiceUi';
 import dayjs from 'dayjs';
@@ -45,9 +45,11 @@ import {
   type SalesInvoice,
   type SalesInvoiceListParams,
 } from '../../../services/finance/sales-invoice';
-import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
-import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
-import { formatDateTime } from '../../../../../utils/format';
+import {
+  InvoiceFaceEditModal,
+  type InvoiceFaceEditSubmitMeta,
+  type InvoiceFaceEditSubmitPayload,
+} from '../shared/PurchaseInvoiceFaceEditModal';
 import {
   resolveDocumentStackedPartyPrimary,
   renderDocumentAmountDisplay,
@@ -326,22 +328,18 @@ const SalesInvoicesPage: React.FC = () => {
     setEditVisible(true);
   };
 
-  const handleEditSubmit = async (values: { invoice_number?: string; invoice_date?: unknown; attachments?: unknown }) => {
+  const handleEditSubmit = async (
+    payload: InvoiceFaceEditSubmitPayload,
+    meta: InvoiceFaceEditSubmitMeta,
+  ) => {
     if (!editingRecord) return false;
     setEditSubmitting(true);
     try {
       await apiRequest(`/apps/kuaizhizao/sales-invoices/${editingRecord.id}`, {
         method: 'PUT',
-        data: {
-          invoice_number: String(values.invoice_number ?? '').trim(),
-          invoice_date: formatDateTime(
-            values.invoice_date || editingRecord.invoice_date || dayjs(),
-            'YYYY-MM-DD',
-          ),
-          attachments: normalizeDocumentAttachments(values.attachments),
-        },
+        data: payload,
       });
-      messageApi.success(t(`${P}.editNumberSuccess`));
+      messageApi.success(meta.fullEditable ? t('common.saveSuccess') : t(`${P}.editNumberSuccess`));
       setEditVisible(false);
       setEditingRecord(null);
       actionRef.current?.reload();
@@ -571,9 +569,15 @@ const SalesInvoicesPage: React.FC = () => {
         hideInSearch: true,
         render: (_, record) => {
           const acts: React.ReactNode[] = [];
-          if (canFillSalesInvoiceNumber(record) && salesInvoicePerms.canUpdate) {
+          const fullEdit = canEditSalesInvoice(record);
+          const auditedFill = isSalesInvoiceAudited(record);
+          if ((fullEdit || auditedFill) && salesInvoicePerms.canUpdate) {
             acts.push(
-              <Button key="edit" {...rowActionFillInvoiceNumber('update')} onClick={() => openEditModal(record)} />,
+              <Button
+                key="edit"
+                {...(fullEdit ? rowActionKind('update') : rowActionFillInvoiceNumber('update'))}
+                onClick={() => openEditModal(record)}
+              />,
             );
           }
           acts.push(
@@ -726,43 +730,17 @@ const SalesInvoicesPage: React.FC = () => {
         columns={listColumns}
       />
 
-      <ModalForm
-        title={
-          editingRecord?.invoice_code
-            ? t(`${P}.editNumberTitleWithCode`, { code: displaySalesInvoiceListCode(editingRecord) })
-            : t(`${P}.editNumberTitle`)
-        }
+      <InvoiceFaceEditModal
+        kind="sales"
+        record={editingRecord}
         open={editVisible}
-        onOpenChange={(open) => {
-          if (editSubmitting) return;
-          setEditVisible(open);
-          if (!open) setEditingRecord(null);
+        submitting={editSubmitting}
+        onClose={() => {
+          setEditVisible(false);
+          setEditingRecord(null);
         }}
         onFinish={handleEditSubmit}
-        width={480}
-        modalProps={{ destroyOnHidden: true }}
-        submitter={{ submitButtonProps: { loading: editSubmitting } }}
-        initialValues={{
-          invoice_number: faceInvoiceNumberForEdit(editingRecord?.invoice_number),
-          invoice_date: editingRecord?.invoice_date ? dayjs(editingRecord.invoice_date) : dayjs(),
-          attachments: mapAttachmentsToUploadList((editingRecord as { attachments?: unknown })?.attachments),
-        }}
-      >
-        <ProFormText
-          name="invoice_number"
-          label={t('app.kuaicaiwu.invoice.col.invoiceNumber')}
-          rules={[{ required: true, message: t(`${P}.form.invoiceNumberRequired`) }]}
-          placeholder={t(`${P}.form.invoiceNumberRequired`)}
-        />
-        <ProFormDatePicker
-          name="invoice_date"
-          label={t('app.kuaicaiwu.common.invoiceDate')}
-          tooltip={t('app.kuaicaiwu.common.invoiceDateTip')}
-          rules={[{ required: true, message: t(`${P}.form.selectInvoiceDate`) }]}
-          fieldProps={{ style: { width: '100%' }, format: 'YYYY-MM-DD' }}
-        />
-        <DocumentAttachmentsField category="sales_invoice_attachments" />
-      </ModalForm>
+      />
     </ListPageTemplate>
     </FinanceInvoiceSettlementModeAlert>
     {pullSuiteMounted ? (

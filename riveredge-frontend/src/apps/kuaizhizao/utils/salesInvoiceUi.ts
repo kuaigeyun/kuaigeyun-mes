@@ -46,6 +46,7 @@ export function displaySalesInvoiceListCode(r: SalesInvoiceCodeRow): string {
 }
 
 const SALES_INVOICE_NON_DELETABLE_STATUSES = new Set(['已审核', '已开票', '已作废', '已红冲']);
+const SALES_INVOICE_AUDITED_STATUSES = new Set(['已审核', '已开票']);
 const SALES_INVOICE_FACE_LOCKED_STATUSES = new Set(['已作废', '已红冲']);
 
 const SALES_INVOICE_EDITABLE_REVIEW = new Set(['', '草稿', 'draft', '驳回', 'rejected', '已驳回']);
@@ -56,6 +57,21 @@ export function salesInvoiceReviewRaw(record: { review_status?: string | null })
 
 export function salesInvoiceReviewEditable(record: { review_status?: string | null }): boolean {
   return SALES_INVOICE_EDITABLE_REVIEW.has(salesInvoiceReviewRaw(record));
+}
+
+/** 是否已审核/已开票（仅允许补全发票号码与附件） */
+export function isSalesInvoiceAudited(record: { status?: string | null }): boolean {
+  return SALES_INVOICE_AUDITED_STATUSES.has(String(record.status || '').trim());
+}
+
+/** 是否允许编辑票面全部字段（草稿 / 已驳回 / 反审核回到未审核+草稿） */
+export function canEditSalesInvoice(record: {
+  status?: string | null;
+  review_status?: string | null;
+}): boolean {
+  const st = String(record.status || '').trim();
+  if (SALES_INVOICE_NON_DELETABLE_STATUSES.has(st)) return false;
+  return salesInvoiceReviewEditable(record);
 }
 
 /** 是否允许物理删除（与后端 delete 接口一致：草稿/已驳回，且未终态） */

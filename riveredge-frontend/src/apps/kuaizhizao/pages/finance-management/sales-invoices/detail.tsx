@@ -109,6 +109,7 @@ const TAX_RATE_OPTIONS = [
   { label: '13%', value: 13 },
   { label: '9%', value: 9 },
   { label: '6%', value: 6 },
+  { label: '3%', value: 3 },
   { label: '1%', value: 1 },
   { label: '0%', value: 0 },
 ];
@@ -526,6 +527,13 @@ const SalesInvoiceDetailPage: React.FC = () => {
               label={t(`${P}.col.invoiceType`)}
               options={invoiceTypeOptions}
               rules={[{ required: true }]}
+              fieldProps={{
+                onChange: (next: string) => {
+                  if (next === '增值税普通发票' || next === 'VAT_NORMAL') {
+                    form.setFieldValue('tax_rate', 0);
+                  }
+                },
+              }}
             />
             <ProFormSelect
               name="tax_rate"

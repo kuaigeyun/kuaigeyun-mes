@@ -17,7 +17,16 @@ import {
 } from '../../../../../components/layout-templates';
 import { getChineseInvoiceLifecycle } from '../../../utils/financeLifecycle';
 import { formatChineseInvoiceType } from '../../../utils/financeSharedOptions';
-import { canDeletePurchaseInvoice } from '../../../utils/purchaseInvoiceUi';
+import {
+  canDeletePurchaseInvoice,
+  canEditPurchaseInvoice,
+  canFillPurchaseInvoiceNumber,
+} from '../../../utils/purchaseInvoiceUi';
+import {
+  InvoiceFaceEditModal,
+  type InvoiceFaceEditSubmitMeta,
+  type InvoiceFaceEditSubmitPayload,
+} from '../shared/PurchaseInvoiceFaceEditModal';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { formatApiErrorDetail } from '../../../../../services/api';
 
@@ -58,6 +67,8 @@ const PurchaseInvoiceDetail: React.FC = () => {
   const location = useLocation();
   const [data, setData] = useState<PurchaseInvoice>();
   const [loading, setLoading] = useState(false);
+  const [editVisible, setEditVisible] = useState(false);
+  const [editSubmitting, setEditSubmitting] = useState(false);
   const purchaseInvoicePerms = useResourcePermissions(PURCHASE_INVOICE_RESOURCE);
 
   const pageTitle = useMemo(() => {
@@ -121,9 +132,41 @@ const PurchaseInvoiceDetail: React.FC = () => {
     });
   };
 
+  const handleEditSubmit = async (
+    payload: InvoiceFaceEditSubmitPayload,
+    meta: InvoiceFaceEditSubmitMeta,
+  ) => {
+    if (!id || !data) return false;
+    setEditSubmitting(true);
+    try {
+      await purchaseInvoiceService.update(Number(id), payload);
+      message.success(meta.fullEditable ? t('common.saveSuccess') : t(`${P}.editNumberSuccess`));
+      setEditVisible(false);
+      await loadData();
+      return true;
+    } catch (e: unknown) {
+      const err = e as { response?: { data?: { detail?: unknown } }; message?: string };
+      message.error(
+        formatApiErrorDetail(err?.response?.data?.detail)
+          || err?.message
+          || t('common.saveFailed'),
+      );
+      return false;
+    } finally {
+      setEditSubmitting(false);
+    }
+  };
+
+  const canFullEdit = Boolean(data && canEditPurchaseInvoice(data));
+
   const pageActions = data ? (
     <>
       <Button onClick={() => navigate(-1)}>{t('common.back')}</Button>
+      {canFillPurchaseInvoiceNumber(data) && purchaseInvoicePerms.canUpdate ? (
+        <Button type={canFullEdit ? 'primary' : 'default'} onClick={() => setEditVisible(true)}>
+          {canFullEdit ? t('common.edit') : t(`${P}.editNumberTitle`)}
+        </Button>
+      ) : null}
       <UniWorkflowActions
         record={data}
         apiPrefix="/apps/kuaizhizao/purchase-invoices"
@@ -312,6 +355,15 @@ const PurchaseInvoiceDetail: React.FC = () => {
           ]}
         />
       </DetailDrawerSection>
+
+      <InvoiceFaceEditModal
+        kind="purchase"
+        record={data}
+        open={editVisible}
+        submitting={editSubmitting}
+        onClose={() => setEditVisible(false)}
+        onFinish={handleEditSubmit}
+      />
     </>,
   );
 };
