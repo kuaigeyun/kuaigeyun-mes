@@ -392,7 +392,13 @@ const InventoryAlertPage: React.FC = () => {
           name: values.name,
           alert_type: values.alert_type,
           material_group_id: values.material_group_id,
-          material_group_name: values.material_group_name,
+          // 分组名称只传干净字符串或省略：后端会按 material_group_id 从主数据反查；
+          // 部分旧版本下拉 label 为 ReactNode，对象原样上报会被 pydantic 拒为
+          // material_group_name: Input should be a valid string
+          material_group_name:
+            typeof values.material_group_name === 'string' && values.material_group_name.trim()
+              ? values.material_group_name.trim()
+              : undefined,
           material_ids: values.material_ids?.length ? values.material_ids : undefined,
           material_id:
             values.material_ids?.length === 1 ? values.material_ids[0] : undefined,

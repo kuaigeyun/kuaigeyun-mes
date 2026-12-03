@@ -627,7 +627,15 @@ const UserListPage: React.FC = () => {
             minWidth: 0,
           }}
         >
-          <Typography.Text ellipsis style={{ margin: 0, minWidth: 0 }}>
+          <Typography.Text
+            ellipsis
+            copyable={
+              record.username
+                ? { text: record.username, tooltips: [t('common.copy'), t('common.copySuccess')] }
+                : false
+            }
+            style={{ margin: 0, minWidth: 0 }}
+          >
             {record.username}
           </Typography.Text>
           <UserOauthBindingIcons bindings={record.oauth_bindings} t={t} />
@@ -808,7 +816,7 @@ const UserListPage: React.FC = () => {
    * 详情列定义
    */
   const detailColumns: ProDescriptionsItemProps<User>[] = React.useMemo(() => [
-    { title: t('field.user.username'), dataIndex: 'username' },
+    { title: t('field.user.username'), dataIndex: 'username', copyable: true },
     { title: t('field.user.email'), dataIndex: 'email' },
     { title: t('field.user.fullName'), dataIndex: 'full_name' },
     { title: t('field.user.employeeNumber'), dataIndex: 'employee_number' },
@@ -1176,6 +1184,19 @@ const UserListPage: React.FC = () => {
         })}
         detail={detailData}
         detailColumns={detailColumns}
+        basicColumn={1}
+        basicLead={
+          detailData ? (
+            <div style={{ marginBottom: 12 }}>
+              <SystemUserAvatar
+                avatarUuid={detailData.avatar}
+                fullName={detailData.full_name}
+                username={detailData.username}
+                size={120}
+              />
+            </div>
+          ) : undefined
+        }
         basicExtra={
           detailData ? (
             <QRCodeGenerator

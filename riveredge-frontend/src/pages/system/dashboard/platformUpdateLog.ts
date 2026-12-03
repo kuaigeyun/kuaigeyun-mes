@@ -44,6 +44,27 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'role-permission-clear-select-filled-r01',
+    date: '2026-12-03',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.role-permission-clear-select-filled-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.role-permission-clear-select-filled-r01.description',
+  },
+  {
+    id: 'user-detail-avatar-qr-columns-r01',
+    date: '2026-12-03',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.user-detail-avatar-qr-columns-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.user-detail-avatar-qr-columns-r01.description',
+  },
+  {
+    id: 'role-functional-domain-filled-r01',
+    date: '2026-12-03',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.role-functional-domain-filled-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.role-functional-domain-filled-r01.description',
+  },
+  {
     id: 'purchase-requisition-save-audit-r01',
     date: '2026-12-03',
     type: 'fix',

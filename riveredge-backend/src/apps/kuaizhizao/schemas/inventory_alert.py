@@ -8,8 +8,8 @@ Date: 2025-01-04
 """
 
 from datetime import datetime
-from typing import Optional, List
-from pydantic import BaseModel, Field, ConfigDict
+from typing import Any, Optional, List
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from decimal import Decimal
 
 from apps.kuaizhizao.services.document_action_policy.types import InventoryAlertCapabilities
@@ -30,6 +30,16 @@ class InventoryAlertRuleBase(BaseModel):
     material_code: Optional[str] = Field(None, description="物料编码（可选）")
     material_name: Optional[str] = Field(None, description="物料名称（可选）")
     material_group_id: Optional[int] = Field(None, description="物料分组ID（可选）")
+
+    @field_validator('material_group_name', mode='before')
+    @classmethod
+    def _coerce_material_group_name(cls, v: Any) -> Any:
+        """容忍旧前端把下拉 label 的 ReactNode 序列化成对象/数字上报：非干净字符串一律置空，
+        由服务端按 material_group_id 反查主数据名称。"""
+        if v is None or isinstance(v, str):
+            return v
+        return None
+
     material_group_name: Optional[str] = Field(None, description="物料分组名称（可选）")
     warehouse_id: Optional[int] = Field(None, description="仓库ID（可选）")
     warehouse_name: Optional[str] = Field(None, description="仓库名称（可选）")

@@ -35,6 +35,8 @@ export type ProcessMasterDetailDrawerProps<T extends Record<string, any>> = {
   onRetry?: () => void;
   extra?: React.ReactNode;
   basicExtra?: React.ReactNode;
+  /** 左栏基本信息上方的无标题内容（如头像），不进 Descriptions 字段 */
+  basicLead?: React.ReactNode;
   /** 基本信息之后的独立板块（如图纸文件）；与自定义字段 supplementary 分开 */
   afterBasicTitle?: React.ReactNode;
   afterBasic?: React.ReactNode;
@@ -62,6 +64,7 @@ export function ProcessMasterDetailDrawer<T extends Record<string, any>>({
   onRetry,
   extra,
   basicExtra,
+  basicLead,
   afterBasicTitle,
   afterBasic,
   customFields,
@@ -130,15 +133,18 @@ export function ProcessMasterDetailDrawer<T extends Record<string, any>>({
       }
       basic={
         contentReady && detail ? (
-          <Descriptions
-            column={basicColumn}
-            size="small"
-            items={detailDrawerDescriptionItems(aligned, detail, {
-              showUpdatedAt: basicUpdatedAtEnabled,
-              documentType,
-              timeFieldHidden,
-            })}
-          />
+          <>
+            {basicLead}
+            <Descriptions
+              column={basicColumn}
+              size="small"
+              items={detailDrawerDescriptionItems(aligned, detail, {
+                showUpdatedAt: basicUpdatedAtEnabled,
+                documentType,
+                timeFieldHidden,
+              })}
+            />
+          </>
         ) : showError ? null : (
           <div style={{ minHeight: 80 }} />
         )

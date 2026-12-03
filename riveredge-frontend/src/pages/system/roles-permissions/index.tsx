@@ -84,6 +84,7 @@ import { ActionConfirmPopconfirm } from '../../../components/action-confirm';
 import { useResourcePermissions } from '../../../hooks/useResourcePermissions';
 import { refreshCurrentUserInStore } from '../../../services/auth';
 import { useGlobalStore } from '../../../stores';
+import { MarkerTag } from '../../../constants/statusBadges';
 import { RoleFormModal } from '../roles/components/RoleFormModal';
 import { UserFormModal } from '../users/components/UserFormModal';
 import {
@@ -774,11 +775,11 @@ const RolesPermissionsPage: React.FC = () => {
           </Space>
           {(role.role_type === 'internal' || role.role_type === 'station') &&
             role.functional_domain?.trim() && (
-              <Tag color="blue" className="role-tree-row__domain">
+              <MarkerTag color="blue" className="role-tree-row__domain">
                 {t(ROLE_FUNCTIONAL_DOMAIN_I18N[role.functional_domain] ?? '', {
                   defaultValue: role.functional_domain,
                 })}
-              </Tag>
+              </MarkerTag>
             )}
           <Space size={4} className="role-tree-row__actions" onClick={(e) => e.stopPropagation()}>
             <Tooltip title={t('common.edit')}>

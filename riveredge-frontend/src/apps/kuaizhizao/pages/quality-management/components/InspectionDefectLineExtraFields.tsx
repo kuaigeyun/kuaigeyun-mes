@@ -180,6 +180,22 @@ export function InspectionDefectLineExtraFields({
           onLocationChange={patchLocation}
         />
       ) : null}
+      {disposition === 'rework' ? (
+        <Row gutter={16}>
+          <Col span={12}>
+            <div style={{ marginBottom: 4 }}>
+              {t('app.kuaizhizao.quality.common.form.productLineCode')}
+              <span style={{ color: '#ff4d4f' }}> *</span>
+            </div>
+            <Input
+              value={line.product_line_code}
+              maxLength={50}
+              placeholder={t('app.kuaizhizao.quality.common.placeholder.productLineCode')}
+              onChange={(e) => onChange({ product_line_code: e.target.value })}
+            />
+          </Col>
+        </Row>
+      ) : null}
       {disposition === 'other' ? (
         <Row gutter={16}>
           <Col span={24}>

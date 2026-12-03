@@ -3468,6 +3468,18 @@ export default {
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.title': '销售订单收货地址列宽对齐',
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.description':
     '新建编辑销售订单基本信息第三行已按五列排布时，收货地址不再套用双列加宽样式，与联系人、电话列同宽对齐。',
+  'pages.dashboard.updateLog.entries.role-permission-clear-select-filled-r01.title':
+    '功能权限取消全选改为浅底',
+  'pages.dashboard.updateLog.entries.role-permission-clear-select-filled-r01.description':
+    '角色功能权限树中，已全选节点的取消全选按钮改为 filled 浅底。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.user-detail-avatar-qr-columns-r01.title':
+    '用户详情左头像信息右二维码',
+  'pages.dashboard.updateLog.entries.user-detail-avatar-qr-columns-r01.description':
+    '用户详情改为两列：左列顶部直接显示放大的用户头像，下面是基本信息，右列是员工二维码。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.role-functional-domain-filled-r01.title':
+    '角色职能域徽章改为浅底',
+  'pages.dashboard.updateLog.entries.role-functional-domain-filled-r01.description':
+    '角色列表中的职能域徽章改为 filled 浅底样式。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.purchase-requisition-save-audit-r01.title':
     '采购申请保存并审核不再误报不可提交',
   'pages.dashboard.updateLog.entries.purchase-requisition-save-audit-r01.description':
@@ -37405,7 +37417,10 @@ export default {
   'app.kuaizhizao.quality.common.validation.requiredQuarantineWarehouse': '请选择隔离仓库',
   'app.kuaizhizao.quality.common.validation.requiredScrapWarehouse': '请选择报废入库仓库',
   'app.kuaizhizao.quality.common.validation.requiredAcceptWarehouse': '请选择入库仓库',
+  'app.kuaizhizao.quality.common.validation.requiredProductLine': '返工处置须填写产品线码以生成 FR 单号',
   'app.kuaizhizao.quality.common.validation.requiredOtherRemarks': '处置为其他时必须填写备注',
+  'app.kuaizhizao.quality.common.form.productLineCode': '产品线码',
+  'app.kuaizhizao.quality.common.placeholder.productLineCode': '请输入产品线码（用于生成 FR 单号）',
   'app.kuaizhizao.quality.common.stats.pendingCount': '待检验数量',
   'app.kuaizhizao.quality.common.stats.qualifiedCount': '合格数量',
   'app.kuaizhizao.quality.common.stats.unqualifiedCount': '不合格数量',

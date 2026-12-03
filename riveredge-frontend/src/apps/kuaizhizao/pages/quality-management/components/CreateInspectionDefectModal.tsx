@@ -86,6 +86,9 @@ function validateLine(
   if (line.disposition === 'accept' && !line.stock_warehouse_id) {
     return t('app.kuaizhizao.quality.common.validation.requiredAcceptWarehouse');
   }
+  if (line.disposition === 'rework' && !String(line.product_line_code || '').trim()) {
+    return t('app.kuaizhizao.quality.common.validation.requiredProductLine');
+  }
   if (line.disposition === 'other' && !String(line.remarks || '').trim()) {
     return t('app.kuaizhizao.quality.common.validation.requiredOtherRemarks');
   }
@@ -147,6 +150,7 @@ export function CreateInspectionDefectModal({
             downgrade_warehouse_id: undefined,
             location_id: undefined,
             location_code: undefined,
+            product_line_code: undefined,
             remarks: patch.disposition === 'other' ? next.remarks : '',
           };
         }

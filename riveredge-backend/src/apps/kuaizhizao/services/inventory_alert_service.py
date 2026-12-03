@@ -196,6 +196,21 @@ class InventoryAlertRuleService(AppBaseService[InventoryAlertRule]):
                 )
             )
 
+            # 分组名称以主数据为真源：按 material_group_id 反查（alias/code - name），
+            # 不信任客户端快照（部分前端版本会把 label 对象原样上报导致 pydantic 校验失败）
+            resolved_group_name = rule_data.material_group_name
+            if rule_data.material_group_id:
+                from apps.master_data.models.material import MaterialGroup
+
+                group = await MaterialGroup.get_or_none(
+                    tenant_id=tenant_id,
+                    id=rule_data.material_group_id,
+                    deleted_at__isnull=True,
+                )
+                if group:
+                    prefix = str(getattr(group, "alias", None) or "").strip() or str(group.code or "")
+                    resolved_group_name = f"{prefix} - {group.name}"
+
             # 创建预警规则
             alert_rule = await InventoryAlertRule.create(
                 tenant_id=tenant_id,
@@ -208,7 +223,7 @@ class InventoryAlertRuleService(AppBaseService[InventoryAlertRule]):
                 material_code=resolved_code,
                 material_name=resolved_name,
                 material_group_id=rule_data.material_group_id,
-                material_group_name=rule_data.material_group_name,
+                material_group_name=resolved_group_name,
                 warehouse_id=rule_data.warehouse_id,
                 warehouse_name=rule_data.warehouse_name,
                 threshold_type=threshold_type,

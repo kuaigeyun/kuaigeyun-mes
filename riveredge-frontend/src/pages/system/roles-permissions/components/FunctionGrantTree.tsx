@@ -184,8 +184,8 @@ export const FunctionGrantTree: React.FC<Props> = ({
         const selectAllBtn =
           subtreeCodes.length > 0 ? (
             <Button
-              type={allSelected ? 'primary' : undefined}
-              variant={allSelected ? undefined : 'outlined'}
+              color={allSelected ? 'primary' : 'default'}
+              variant={allSelected ? 'filled' : 'outlined'}
               size="small"
               className="permission-node-select-all"
               onClick={(e) => {

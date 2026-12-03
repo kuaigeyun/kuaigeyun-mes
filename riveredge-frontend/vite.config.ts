@@ -312,7 +312,10 @@ export default defineConfig({
     // 关闭构建末尾对每个 chunk 再算 gzip/brotli 体积（大仓可省数十秒；体积仍可看 visualizer）
     reportCompressedSize: false,
     // 生产环境配置
-    sourcemap: process.env.NODE_ENV === 'production' ? false : true, // 生产环境关闭sourcemap，减小体积
+    // sourcemap 常开：生产偶发渲染崩溃（如 Minified React error #300）需要真实
+    // 组件栈才能定位；.map 只被 DevTools 按需拉取，不影响用户加载性能，
+    // 体积代价由 build.web.sh 预压缩与 dist 上传承担
+    sourcemap: true,
     minify: process.env.NODE_ENV === 'production' ? 'esbuild' : false, // 生产环境使用esbuild压缩，速度更快
     // 刷新关键路径：只预加载主 vendor。默认会把 SystemRoutes 下全部 lazy 依赖
     // （pages-system / Univer / three / charts…）一并 modulepreload，F5 可达 ~40MB。

@@ -106,6 +106,7 @@ class DefectRecord(BaseModel):
 
     # 处理相关信息
     quarantine_location = fields.CharField(max_length=200, null=True, description="隔离位置（当处理方式为隔离时使用）")
+    product_line_code = fields.CharField(max_length=50, null=True, description="产品线码（当处理方式为返工时用于生成 FR 单号）")
     rework_order_id = fields.IntField(null=True, description="返工单ID（当处理方式为返工时关联）")
     scrap_record_id = fields.IntField(null=True, description="报废记录ID（当处理方式为报废时关联）")
     downgrade_material_id = fields.IntField(null=True, description="降级回用目标原料物料ID")
