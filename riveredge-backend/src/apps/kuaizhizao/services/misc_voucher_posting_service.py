@@ -127,10 +127,52 @@ class MiscVoucherPostingService:
         if head.status != "Confirmed":
             raise ValidationError("仅已确认的单据可反确认")
 
-        links = await MiscVoucherFinanceBridge().finance_links_for_income(tenant_id, income_id)
+        bridge = MiscVoucherFinanceBridge()
+        links = await bridge.finance_links_for_income(tenant_id, income_id)
         receipt_id = links.get("receipt_id")
+        receivable = await bridge.get_receivable_for_income(tenant_id, income_id)
+        if not receipt_id and receivable:
+            from apps.kuaizhizao.finance.models.settlement import SettlementRecord
+
+            active_settlements = await SettlementRecord.filter(
+                tenant_id=tenant_id,
+                debit_doc_type="Receivable",
+                debit_doc_id=int(receivable.id),
+                credit_doc_type="Receipt",
+                is_active=True,
+                deleted_at__isnull=True,
+            ).all()
+            receipt_ids = {int(s.credit_doc_id) for s in active_settlements if s.credit_doc_id}
+            if len(receipt_ids) > 1:
+                raise ValidationError("关联应收单存在多笔收款核销，请在收款单页面执行反确认")
+            if len(receipt_ids) == 1:
+                receipt_id = next(iter(receipt_ids))
         if not receipt_id:
             raise ValidationError("未找到关联收款单，无法反确认")
+
+        if receivable:
+            from apps.kuaizhizao.finance.models.settlement import SettlementRecord
+
+            other_receivable_rel = await SettlementRecord.filter(
+                tenant_id=tenant_id,
+                credit_doc_type="Receipt",
+                credit_doc_id=int(receipt_id),
+                debit_doc_type="Receivable",
+                is_active=True,
+                deleted_at__isnull=True,
+            ).exclude(debit_doc_id=int(receivable.id)).first()
+            if other_receivable_rel:
+                raise ValidationError("关联收款单同时核销了其他应收单，请在收款单页面执行反确认")
+            active_for_rec = await SettlementRecord.filter(
+                tenant_id=tenant_id,
+                debit_doc_type="Receivable",
+                debit_doc_id=int(receivable.id),
+                credit_doc_type="Receipt",
+                is_active=True,
+                deleted_at__isnull=True,
+            ).all()
+            if len({int(s.credit_doc_id) for s in active_for_rec if s.credit_doc_id}) > 1:
+                raise ValidationError("关联应收单存在多笔收款核销，请在收款单页面执行反确认")
 
         assert_voucher_correction_allowed = import_pro_attr(
             "apps.kuaizhizao.finance.services.finance_voucher_correction",
@@ -266,10 +308,52 @@ class MiscVoucherPostingService:
         if head.status != "Confirmed":
             raise ValidationError("仅已确认的单据可反确认")
 
-        links = await MiscVoucherFinanceBridge().finance_links_for_expense(tenant_id, expense_id)
+        bridge = MiscVoucherFinanceBridge()
+        links = await bridge.finance_links_for_expense(tenant_id, expense_id)
         payment_id = links.get("payment_id")
+        payable = await bridge.get_payable_for_expense(tenant_id, expense_id)
+        if not payment_id and payable:
+            from apps.kuaizhizao.finance.models.settlement import SettlementRecord
+
+            active_settlements = await SettlementRecord.filter(
+                tenant_id=tenant_id,
+                debit_doc_type="Payable",
+                debit_doc_id=int(payable.id),
+                credit_doc_type="Payment",
+                is_active=True,
+                deleted_at__isnull=True,
+            ).all()
+            payment_ids = {int(s.credit_doc_id) for s in active_settlements if s.credit_doc_id}
+            if len(payment_ids) > 1:
+                raise ValidationError("关联应付单存在多笔付款核销，请在付款单页面执行反确认")
+            if len(payment_ids) == 1:
+                payment_id = next(iter(payment_ids))
         if not payment_id:
             raise ValidationError("未找到关联付款单，无法反确认")
+
+        if payable:
+            from apps.kuaizhizao.finance.models.settlement import SettlementRecord
+
+            other_payable_rel = await SettlementRecord.filter(
+                tenant_id=tenant_id,
+                credit_doc_type="Payment",
+                credit_doc_id=int(payment_id),
+                debit_doc_type="Payable",
+                is_active=True,
+                deleted_at__isnull=True,
+            ).exclude(debit_doc_id=int(payable.id)).first()
+            if other_payable_rel:
+                raise ValidationError("关联付款单同时核销了其他应付单，请在付款单页面执行反确认")
+            active_for_pay = await SettlementRecord.filter(
+                tenant_id=tenant_id,
+                debit_doc_type="Payable",
+                debit_doc_id=int(payable.id),
+                credit_doc_type="Payment",
+                is_active=True,
+                deleted_at__isnull=True,
+            ).all()
+            if len({int(s.credit_doc_id) for s in active_for_pay if s.credit_doc_id}) > 1:
+                raise ValidationError("关联应付单存在多笔付款核销，请在付款单页面执行反确认")
 
         assert_voucher_correction_allowed = import_pro_attr(
             "apps.kuaizhizao.finance.services.finance_voucher_correction",

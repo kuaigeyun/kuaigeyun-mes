@@ -447,6 +447,212 @@ class MiscVoucherFinanceBridge:
             created_by=created_by,
         )
 
+    async def sync_expense_status_from_payable(
+        self,
+        tenant_id: int,
+        payable_id: int,
+        *,
+        payment_id: Optional[int] = None,
+        operator_id: Optional[int] = None,
+        user_name: Optional[str] = None,
+    ) -> None:
+        """应付单结清/反结清时同步源其他费用支出单状态与付款关联。"""
+        from apps.kuaizhizao.finance.models.payment import Payment
+        from apps.kuaizhizao.finance.models.settlement import SettlementRecord
+        from apps.kuaizhizao.finance.services.finance_refund_utils import quantize_money
+
+        payable = await Payable.get_or_none(
+            tenant_id=tenant_id, id=payable_id, deleted_at__isnull=True
+        )
+        if not payable:
+            return
+        if str(payable.source_type or "").strip() != PAYABLE_SOURCE_OTHER_EXPENSE:
+            return
+        if not payable.source_id:
+            return
+
+        head = await OtherExpense.get_or_none(
+            tenant_id=tenant_id, id=int(payable.source_id), deleted_at__isnull=True
+        )
+        if not head or str(head.status or "").strip() == "Cancelled":
+            return
+
+        total = quantize_money(payable.total_amount)
+        paid = quantize_money(payable.paid_amount)
+        remaining = quantize_money(payable.remaining_amount)
+        is_settled = (str(payable.status or "").strip() == "已结清") or (
+            total > Decimal("0.00") and remaining <= Decimal("0.00") and paid > Decimal("0.00")
+        )
+
+        if is_settled:
+            if str(head.status or "").strip() != "Confirmed":
+                patch: Dict[str, Any] = {"status": "Confirmed"}
+                if operator_id is not None:
+                    patch["updated_by"] = int(operator_id)
+                if user_name:
+                    patch["updated_by_name"] = user_name
+                await OtherExpense.filter(tenant_id=tenant_id, id=int(head.id)).update(**patch)
+
+            resolved_payment_id = payment_id
+            if not resolved_payment_id:
+                latest_settlement = (
+                    await SettlementRecord.filter(
+                        tenant_id=tenant_id,
+                        debit_doc_type="Payable",
+                        debit_doc_id=payable_id,
+                        credit_doc_type="Payment",
+                        is_active=True,
+                        deleted_at__isnull=True,
+                    )
+                    .order_by("-id")
+                    .first()
+                )
+                if latest_settlement and latest_settlement.credit_doc_id:
+                    resolved_payment_id = int(latest_settlement.credit_doc_id)
+
+            if resolved_payment_id:
+                payment = await Payment.get_or_none(
+                    tenant_id=tenant_id,
+                    id=int(resolved_payment_id),
+                    deleted_at__isnull=True,
+                )
+                if payment:
+                    actor_id = int(
+                        operator_id
+                        or getattr(head, "updated_by", None)
+                        or getattr(head, "created_by", None)
+                        or 0
+                    )
+                    await self.link_expense_payment(
+                        tenant_id,
+                        int(head.id),
+                        str(head.expense_code),
+                        int(payment.id),
+                        str(payment.payment_code),
+                        actor_id,
+                    )
+            return
+
+        if str(head.status or "").strip() == "Confirmed":
+            patch = {"status": "Draft", "review_status": "已审核"}
+            if operator_id is not None:
+                patch["updated_by"] = int(operator_id)
+            if user_name:
+                patch["updated_by_name"] = user_name
+            await OtherExpense.filter(tenant_id=tenant_id, id=int(head.id)).update(**patch)
+
+        if paid <= Decimal("0.00"):
+            await DocumentRelation.filter(
+                tenant_id=tenant_id,
+                source_type="other_expense",
+                source_id=int(head.id),
+                target_type="payment",
+            ).delete()
+
+    async def sync_income_status_from_receivable(
+        self,
+        tenant_id: int,
+        receivable_id: int,
+        *,
+        receipt_id: Optional[int] = None,
+        operator_id: Optional[int] = None,
+        user_name: Optional[str] = None,
+    ) -> None:
+        """应收单结清/反结清时同步源其他费用收入单状态与收款关联。"""
+        from apps.kuaizhizao.finance.models.receipt import Receipt
+        from apps.kuaizhizao.finance.models.settlement import SettlementRecord
+        from apps.kuaizhizao.finance.services.finance_refund_utils import quantize_money
+
+        receivable = await Receivable.get_or_none(
+            tenant_id=tenant_id, id=receivable_id, deleted_at__isnull=True
+        )
+        if not receivable:
+            return
+        if str(receivable.source_type or "").strip() != RECEIVABLE_SOURCE_OTHER_INCOME:
+            return
+        if not receivable.source_id:
+            return
+
+        head = await OtherIncome.get_or_none(
+            tenant_id=tenant_id, id=int(receivable.source_id), deleted_at__isnull=True
+        )
+        if not head or str(head.status or "").strip() == "Cancelled":
+            return
+
+        total = quantize_money(receivable.total_amount)
+        received = quantize_money(receivable.received_amount)
+        remaining = quantize_money(receivable.remaining_amount)
+        is_settled = (str(receivable.status or "").strip() == "已结清") or (
+            total > Decimal("0.00")
+            and remaining <= Decimal("0.00")
+            and received > Decimal("0.00")
+        )
+
+        if is_settled:
+            if str(head.status or "").strip() != "Confirmed":
+                patch: Dict[str, Any] = {"status": "Confirmed"}
+                if operator_id is not None:
+                    patch["updated_by"] = int(operator_id)
+                if user_name:
+                    patch["updated_by_name"] = user_name
+                await OtherIncome.filter(tenant_id=tenant_id, id=int(head.id)).update(**patch)
+
+            resolved_receipt_id = receipt_id
+            if not resolved_receipt_id:
+                latest_settlement = (
+                    await SettlementRecord.filter(
+                        tenant_id=tenant_id,
+                        debit_doc_type="Receivable",
+                        debit_doc_id=receivable_id,
+                        credit_doc_type="Receipt",
+                        is_active=True,
+                        deleted_at__isnull=True,
+                    )
+                    .order_by("-id")
+                    .first()
+                )
+                if latest_settlement and latest_settlement.credit_doc_id:
+                    resolved_receipt_id = int(latest_settlement.credit_doc_id)
+
+            if resolved_receipt_id:
+                receipt = await Receipt.get_or_none(
+                    tenant_id=tenant_id,
+                    id=int(resolved_receipt_id),
+                    deleted_at__isnull=True,
+                )
+                if receipt:
+                    actor_id = int(
+                        operator_id
+                        or getattr(head, "updated_by", None)
+                        or getattr(head, "created_by", None)
+                        or 0
+                    )
+                    await self.link_income_receipt(
+                        tenant_id,
+                        int(head.id),
+                        str(head.income_code),
+                        int(receipt.id),
+                        str(receipt.receipt_code),
+                        actor_id,
+                    )
+            return
+
+        if str(head.status or "").strip() == "Confirmed":
+            patch = {"status": "Draft", "review_status": "已审核"}
+            if operator_id is not None:
+                patch["updated_by"] = int(operator_id)
+            if user_name:
+                patch["updated_by_name"] = user_name
+            await OtherIncome.filter(tenant_id=tenant_id, id=int(head.id)).update(**patch)
+
+        if received <= Decimal("0.00"):
+            await DocumentRelation.filter(
+                tenant_id=tenant_id,
+                source_type="other_income",
+                source_id=int(head.id),
+                target_type="receipt",
+            ).delete()
+
     @staticmethod
     async def _link_push(
         *,

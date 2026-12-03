@@ -154,6 +154,17 @@ async def _reverse_one_payable_payment_settlement(
     settlement.deleted_at = now_utc()
     await settlement.save()
 
+    from apps.kuaizhizao.services.misc_voucher_finance_bridge import (
+        MiscVoucherFinanceBridge,
+    )
+
+    await MiscVoucherFinanceBridge().sync_expense_status_from_payable(
+        tenant_id,
+        int(payable.id),
+        operator_id=operator_id,
+        user_name=user_name or None,
+    )
+
 
 async def _unwind_prepayment_offset_payment_settlements(
     tenant_id: int,
@@ -344,6 +355,17 @@ async def unwind_voucher_settlements(
             settlement.is_active = False
             settlement.deleted_at = now_utc()
             await settlement.save()
+
+            from apps.kuaizhizao.services.misc_voucher_finance_bridge import (
+                MiscVoucherFinanceBridge,
+            )
+
+            await MiscVoucherFinanceBridge().sync_income_status_from_receivable(
+                tenant_id,
+                int(receivable.id),
+                operator_id=operator_id,
+                user_name=user_name or None,
+            )
 
         total = quantize_money(voucher.total_amount)
         await Receipt.filter(tenant_id=tenant_id, id=voucher_id).update(
