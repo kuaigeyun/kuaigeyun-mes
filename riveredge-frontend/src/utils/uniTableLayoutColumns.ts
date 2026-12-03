@@ -165,6 +165,10 @@ export function buildUniTableFillerColumn(): Record<string, unknown> {
     uniTableFillerColumn: true,
     title: '',
     fixed: 'right',
+    // 'auto'：truthy，绕过 ProTable genProColumnToColumn 对无宽度固定列强塞的
+    // `width: fixed ? 200 : undefined`（否则 filler 恒 200px，右侧固定区出现一条空白列）；
+    // 实际渲染仍是无宽度列，table-layout:fixed 下吸收 min-width:100% 拉伸的剩余空间。
+    width: 'auto',
     hideInSearch: true,
     hideInSetting: true,
     disable: true,

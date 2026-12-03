@@ -742,6 +742,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
   const createFormRef = useRef<any>(null);
   const documentFlowSubmitExtrasRef = useRef<Record<string, unknown> | null>(null);
   const submitAfterSaveRef = useRef(false);
+  const purchaseRequisitionFormBusyRef = useRef(false);
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [editingStatus, setEditingStatus] = useState<string | null>(null);
   /** 上一次表头要求到货日，用于改表头时同步曾跟随表头的明细行（对齐采购订单/销售订单） */
@@ -1883,7 +1884,12 @@ const PurchaseRequisitionsPage: React.FC = () => {
       resolveDepartmentName,
       values.department_name,
     );
+    if (purchaseRequisitionFormBusyRef.current) {
+      return;
+    }
     const shouldSubmit = submitAfterSaveRef.current;
+    submitAfterSaveRef.current = false;
+    purchaseRequisitionFormBusyRef.current = true;
     setFormSubmitting(true);
     try {
       let requisitionId: number | undefined;
@@ -1981,7 +1987,6 @@ const PurchaseRequisitionsPage: React.FC = () => {
       }
 
       if (shouldSubmit && requisitionId) {
-        submitAfterSaveRef.current = false;
         const wasEdit = editingId != null;
         try {
           const { completed } = await runPurchaseRequisitionSaveAndAudit(requisitionId);
@@ -1992,12 +1997,8 @@ const PurchaseRequisitionsPage: React.FC = () => {
             return;
           }
           finalizePurchaseRequisitionForm();
-        } catch (submitErr: unknown) {
-          const submitMessage =
-            submitErr instanceof Error ? submitErr.message : t('common.operationFailed');
-          messageApi.error(
-            t('app.kuaizhizao.purchaseRequisition.submitFailedWithReason', { message: submitMessage }),
-          );
+        } catch {
+          // 保存并审核钩子已提示一次，这里不再重复弹出
           if (!wasEdit) {
             navigate(purchaseRequisitionEditPath(requisitionId), { replace: true });
           }
@@ -2020,6 +2021,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
       );
       throw e;
     } finally {
+      purchaseRequisitionFormBusyRef.current = false;
       setFormSubmitting(false);
     }
   };

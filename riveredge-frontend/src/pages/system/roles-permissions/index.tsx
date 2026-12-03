@@ -768,18 +768,18 @@ const RolesPermissionsPage: React.FC = () => {
             {role.role_type === 'station' && (
               <Tag color="purple">{t('field.role.roleTypeStation', { defaultValue: '触屏专用' })}</Tag>
             )}
-            {(role.role_type === 'internal' || role.role_type === 'station') &&
-              role.functional_domain?.trim() && (
-                <Tag color="blue">
-                  {t(ROLE_FUNCTIONAL_DOMAIN_I18N[role.functional_domain] ?? '', {
-                    defaultValue: role.functional_domain,
-                  })}
-                </Tag>
-              )}
             {role.is_system && <Tag color="default">{t('pages.system.roles.system')}</Tag>}
             {!role.is_active && <Tag color="default">{t('common.disabled')}</Tag>}
             </span>
           </Space>
+          {(role.role_type === 'internal' || role.role_type === 'station') &&
+            role.functional_domain?.trim() && (
+              <Tag color="blue" className="role-tree-row__domain">
+                {t(ROLE_FUNCTIONAL_DOMAIN_I18N[role.functional_domain] ?? '', {
+                  defaultValue: role.functional_domain,
+                })}
+              </Tag>
+            )}
           <Space size={4} className="role-tree-row__actions" onClick={(e) => e.stopPropagation()}>
             <Tooltip title={t('common.edit')}>
               <Button

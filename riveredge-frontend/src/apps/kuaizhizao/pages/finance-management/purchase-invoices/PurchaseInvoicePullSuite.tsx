@@ -317,6 +317,7 @@ function PurchaseInvoicePullSuite({ listActionRef, inboundNavState }, ref) {
     setPullPreviewSourceIds([]);
     setPullPreviewData(null);
     setPullPreviewKind(null);
+    pullFormSyncedPreviewKeyRef.current = null;
     pullForm.resetFields();
   };
 
@@ -1255,13 +1256,21 @@ function PurchaseInvoicePullSuite({ listActionRef, inboundNavState }, ref) {
     void openPullPreview('payable', pullPayableId);
   }, [inboundNavState, location.state, location.pathname, navigate]);
 
+  // 初值只在每次预览会话首次打开时灌入一次：pullFormInitialValues 依赖
+  // departmentOptions/currentUser 等异步数据，加载完成后 useMemo 会产出新对象并触发
+  // 本 effect；若此时再 setFieldsValue，会把用户已改的税率（如 0%）冲回预览默认 13%
+  // （生产缺陷：采购发票下推税率填 0% 提交后变 13%）。
+  const pullFormSyncedPreviewKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (!pullPreviewOpen || pullPreviewLoading || !pullFormInitialValues) return;
+    const previewKey = `${pullPreviewKind ?? ''}:${pullPreviewSourceIds.join(',')}`;
+    if (pullFormSyncedPreviewKeyRef.current === previewKey) return;
+    pullFormSyncedPreviewKeyRef.current = previewKey;
     pullAmountModeRef.current = 'tax_inclusive';
     pullTaxRateRef.current = resolveInvoiceFormTaxRatePercent(pullFormInitialValues.tax_rate);
     pullBroughtAmountRef.current = Number(pullFormInitialValues.invoice_amount) || 0;
     pullForm.setFieldsValue(pullFormInitialValues);
-  }, [pullPreviewOpen, pullPreviewLoading, pullFormInitialValues, pullForm]);
+  }, [pullPreviewOpen, pullPreviewLoading, pullFormInitialValues, pullForm, pullPreviewKind, pullPreviewSourceIds]);
 
   const pullAmountInputMode = Form.useWatch('amount_input_mode', pullForm) as InvoiceAmountInputMode | undefined;
   const pullTaxRateWatch = Form.useWatch('tax_rate', pullForm);

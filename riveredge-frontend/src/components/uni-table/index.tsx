@@ -393,6 +393,20 @@ function applyUniTableHeaderCellPolicy(columns: any[]): any[] {
  * 用于 finalize 之后的二次 filler 挂载：effectiveTableColumns 未经宽度覆写、没有
  * uniTableUserWidth 标记，必须显式传入钉住集合才能看到同一契约。
  */
+/**
+ * 渲染列与布局计划的宽度回填映射键：key ?? dataIndex（数组 join）。
+ * 不可用 index 兜底：布局计划经过 normalizeFixedColumnOrder 重排 + 列显隐过滤，
+ * 下标在两侧不对齐；此前用 `String(col.key ?? '')` 导致「只有 dataIndex 的列」
+ * （如部门管理）拖宽保存成功但刷新后宽度回填落空。
+ */
+function resolveRenderColumnKey(col: unknown): string {
+  if (!col || typeof col !== 'object') return ''
+  const c = col as { key?: unknown; dataIndex?: unknown }
+  const raw = c.key ?? c.dataIndex
+  if (raw == null || raw === '') return ''
+  return Array.isArray(raw) ? raw.join('.') : String(raw)
+}
+
 function collectPinnedRemainderKeys(
   columns: Record<string, unknown>[],
   widthMap: Record<string, number> | undefined | null,
@@ -3646,13 +3660,12 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
   const tableColumnsForRender = React.useMemo(() => {
     const widthByKey = new Map<string, { width?: unknown; minWidth?: unknown }>()
     for (const col of layoutPlan.columns) {
-      const c = col as { key?: unknown; width?: unknown; minWidth?: unknown }
-      const key = String(c.key ?? '')
+      const key = resolveRenderColumnKey(col)
       if (!key) continue
-      widthByKey.set(key, { width: c.width, minWidth: c.minWidth })
+      widthByKey.set(key, { width: (col as any).width, minWidth: (col as any).minWidth })
     }
     const withWidths = effectiveTableColumns.map((col: any) => {
-      const key = String(col.key ?? '')
+      const key = resolveRenderColumnKey(col)
       const patch = key ? widthByKey.get(key) : undefined
       if (!patch) return col
       return { ...col, width: patch.width, minWidth: patch.minWidth }

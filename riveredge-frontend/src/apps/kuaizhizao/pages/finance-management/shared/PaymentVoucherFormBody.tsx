@@ -415,6 +415,28 @@ export function PaymentVoucherFormBody({
             );
           }}
         </ProFormDependency>
+      ) : offsetPrepaymentLineColumns ? (
+        // 下推弹窗（mode=pull）：付款行由来源预览构建，不渲染 pull_lines 表；
+        // 预付抵扣仍须给出「预付款明细」选择区，否则提交被后端「须选择预付款明细」拦下
+        <ProFormDependency name={['payment_method']}>
+          {({ payment_method: method }) =>
+            isPrepaymentOffsetPaymentMethod(method) ? (
+              <>
+                <UniTableDetail
+                  name="offset_prepayment_lines"
+                  title={t(`${P}.pullLines.offsetPrepaymentSectionTitle`)}
+                  required
+                  disabledAdd
+                  headerExtra={offsetPrepaymentHeaderExtra}
+                  columns={offsetPrepaymentLineColumns}
+                />
+                <Typography.Paragraph type="secondary" style={{ marginTop: 4, marginBottom: 8 }}>
+                  {t(`${P}.pullLines.prepaymentOffsetHint`)}
+                </Typography.Paragraph>
+              </>
+            ) : null
+          }
+        </ProFormDependency>
       ) : null}
 
       {hideCounterpartySection ? null : <PaymentCounterpartyFormSection />}

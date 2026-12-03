@@ -578,12 +578,12 @@ const DepartmentListPage: React.FC = () => {
       resizable: false,
       ellipsis: true,
       render: (_, record) => (
-        <Space>
+        <>
           <span style={{ fontWeight: 500 }}>{resolvePresetDepartmentName(record, t)}</span>
           {(record.children_count || 0) > 0 && (
             renderSystemTypeMarker(t('field.department.childrenCount', { count: record.children_count }), 'processing')
           )}
-        </Space>
+        </>
       ),
     },
     {

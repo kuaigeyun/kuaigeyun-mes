@@ -28,6 +28,23 @@ from loguru import logger
 
 _CONVERSION_QTY_EPS = Decimal("0.0000001")
 
+# 提交步骤已经走过：待审核，或免审/审核已落到已通过。再次提交应成功返回，不再报仅草稿可提交。
+_REQUISITION_REVIEW_ENTERED_STATUSES = (
+    DocumentStatus.PENDING_REVIEW.value,
+    DocumentStatus.CONFIRMED.value,
+    DocumentStatus.AUDITED.value,
+    DocumentStatus.APPROVED.value,
+)
+
+
+def _requisition_review_already_entered(status: str) -> bool:
+    raw = str(status or "").strip()
+    if not raw:
+        return False
+    if is_pending_review_status(raw):
+        return True
+    return normalize_status(raw) in _REQUISITION_REVIEW_ENTERED_STATUSES
+
 
 def compute_requisition_conversion_status_from_occupancy(
     current_status: str,
@@ -1453,7 +1470,9 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         )
         if not req:
             raise NotFoundError(f"采购申请不存在: {requisition_id}")
-        if is_submitted_status(str(req.status or "")):
+        status = str(req.status or "")
+        # 已提交，或保存并审核已经进入待审核/已通过：提交步骤完成，交给送审继续或直接结束
+        if is_submitted_status(status) or _requisition_review_already_entered(status):
             return await self.get_requisition_by_id(tenant_id, requisition_id)
         assert_purchase_requisition_capability(req, "submit")
         req.status = DocumentStatus.SUBMITTED.value
@@ -1479,7 +1498,10 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         )
         if not req:
             raise NotFoundError(f"采购申请不存在: {requisition_id}")
-        if not is_submitted_status(str(req.status or "")):
+        status = str(req.status or "")
+        if _requisition_review_already_entered(status):
+            return await self.get_requisition_by_id(tenant_id, requisition_id)
+        if not is_submitted_status(status):
             raise BusinessLogicError("请先提交采购申请，再提交审核")
         return await self._enter_requisition_review(
             tenant_id,

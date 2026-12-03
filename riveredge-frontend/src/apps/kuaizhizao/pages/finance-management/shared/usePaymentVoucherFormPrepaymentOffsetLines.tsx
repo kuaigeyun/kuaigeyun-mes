@@ -23,7 +23,8 @@ import { syncPaymentHeaderFromOffsetPrepaymentLines } from './usePaymentVoucherF
 const P = 'app.kuaicaiwu.payment';
 
 type Props = {
-  formRef: React.RefObject<ProFormInstance | undefined>;
+  /** 兼容 ProFormInstance RefObject 与 antd FormInstance（如下推弹窗的 pullForm） */
+  formRef: { current: ProFormInstance | undefined };
 };
 
 function isPrepaymentPullSelectable(record: PrepaymentPaymentPullCandidate): boolean {

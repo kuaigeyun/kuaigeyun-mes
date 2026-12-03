@@ -3468,6 +3468,21 @@ export default {
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.title': '销售订单收货地址列宽对齐',
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.description':
     '新建编辑销售订单基本信息第三行已按五列排布时，收货地址不再套用双列加宽样式，与联系人、电话列同宽对齐。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-save-audit-r01.title':
+    '采购申请保存并审核不再误报不可提交',
+  'pages.dashboard.updateLog.entries.purchase-requisition-save-audit-r01.description':
+    '采购申请保存并审核时，单据已进入待审核或已通过后再走提交，不再提示仅草稿或已驳回可提交。失败时只提示一次。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.payment-edit-open-r01.title': '付款单编辑可打开',
+  'pages.dashboard.updateLog.entries.payment-edit-open-r01.description':
+    '付款单列表和详情的编辑改为进入编辑页，不再弹出未定义错误。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.role-functional-domain-align-r01.title':
+    '角色职能域徽章右对齐',
+  'pages.dashboard.updateLog.entries.role-functional-domain-align-r01.description':
+    '角色列表中的职能域徽章改到编辑、删除按钮左侧，整列右对齐。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.unitable-toolbar-button-gap-r01.title':
+    '表格功能区按钮间距统一为 8px',
+  'pages.dashboard.updateLog.entries.unitable-toolbar-button-gap-r01.description':
+    '列表功能区左侧操作与右侧导入导出等按钮，相邻按钮间距统一为 8px。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.finished-goods-receipt-document-date-r01.title':
     '成品入库确认保留制单日期',
   'pages.dashboard.updateLog.entries.finished-goods-receipt-document-date-r01.description':

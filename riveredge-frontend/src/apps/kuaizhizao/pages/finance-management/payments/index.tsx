@@ -233,6 +233,9 @@ const PaymentsPage: React.FC = () => {
   const [pullPreviewData, setPullPreviewData] = useState<PaymentPullPreview | null>(null);
   const [pullPreviewSourceIds, setPullPreviewSourceIds] = useState<number[]>([]);
   const [pullForm] = Form.useForm();
+  const pullFormOffsetLines = usePaymentVoucherFormPrepaymentOffsetLines({
+    formRef: { current: pullForm },
+  });
   const pullFromPayableCloseRef = useRef<(() => void) | null>(null);
   const pullFromPayableOpenRef = useRef<(() => void) | null>(null);
   const pullFromPaymentApplicationOpenRef = useRef<(() => void) | null>(null);
@@ -786,11 +789,14 @@ const PaymentsPage: React.FC = () => {
   const handlePullCreateSubmit = async (values: any) => {
     if (!pullPreviewData || !pullPreviewSourceIds.length) return false;
     if (pullPreviewData.has_blocking_issues) return false;
+    const prepayOffset = isPrepaymentOffsetPaymentMethod(values.payment_method);
     try {
       assertBankAccountForPaymentMethod(values.payment_method, values.bank_account_id, t);
     } catch (e: unknown) {
-      messageApi.warning((e as Error).message);
-      return false;
+      if (!prepayOffset) {
+        messageApi.warning((e as Error).message);
+        return false;
+      }
     }
     const maxPush =
       Number(
@@ -832,14 +838,22 @@ const PaymentsPage: React.FC = () => {
         total_amount: totalAmount,
         payment_date: formatDateTime(values.payment_date || dayjs(), 'YYYY-MM-DD'),
         payment_method: values.payment_method || '银行转账',
-        bank_account_id: values.bank_account_id,
-        bank_account: resolveFinanceVoucherReferenceNote(
-          bankAccounts,
-          values.payment_method,
-          values.bank_account_id,
-          values.bank_account,
-        ),
-        settlement_type: values.settlement_type || 'normal',
+        bank_account_id: prepayOffset ? undefined : values.bank_account_id,
+        bank_account: prepayOffset
+          ? undefined
+          : resolveFinanceVoucherReferenceNote(
+              bankAccounts,
+              values.payment_method,
+              values.bank_account_id,
+              values.bank_account,
+            ),
+        settlement_type: prepayOffset ? 'normal' : values.settlement_type || 'normal',
+        ...(prepayOffset
+          ? {
+              offset_prepayment_lines:
+                mapFormOffsetPrepaymentLinesToApi(values.offset_prepayment_lines) ?? [],
+            }
+          : {}),
         notes:
           String(values.notes ?? '').trim() ||
           t('app.kuaicaiwu.common.createdFromSourceNote', {
@@ -994,15 +1008,8 @@ const PaymentsPage: React.FC = () => {
     }
   };
 
-  const openEdit = async (record: PaymentVoucher) => {
-    try {
-      const full = await paymentService.getPayment(record.id);
-      setEditingRecord(full);
-    } catch (e: any) {
-      messageApi.error(
-        e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t('common.loadFailed'),
-      );
-    }
+  const openEdit = (record: PaymentVoucher) => {
+    navigate(paymentEditPath(record.id));
   };
 
   const handleUpdate = async (values: any) => {
@@ -1079,7 +1086,7 @@ const PaymentsPage: React.FC = () => {
         ...advancePayeeFieldsFromForm(values),
       });
       if (commitAfterSaveRef.current) {
-        setEditingRecord(null);
+        leavePaymentFormPage();
         actionRef.current?.reload();
         refreshOpenDetail();
         try {
@@ -1089,7 +1096,7 @@ const PaymentsPage: React.FC = () => {
         }
       } else {
         messageApi.success(t('common.updateSuccess'));
-        setEditingRecord(null);
+        leavePaymentFormPage();
         actionRef.current?.reload();
         refreshOpenDetail();
       }
@@ -2294,10 +2301,14 @@ const PaymentsPage: React.FC = () => {
                   settlementTypeOptions={paymentSettlementTypeOptions}
                   attachmentsRequired={Boolean(pullPreviewData?.require_payment_voucher)}
                   attachmentsRequiredMessage={t(`${P}.requirePaymentVoucherMissing`)}
+                  offsetPrepaymentLineColumns={pullFormOffsetLines.offsetPrepaymentLineColumns}
+                  offsetPrepaymentHeaderExtra={pullFormOffsetLines.renderOffsetPrepaymentHeaderActions()}
                 />
               </ProForm>
         ) : null}
       </Modal>
+
+      {pullFormOffsetLines.renderOffsetPullModals()}
 
       <FinanceVoucherDetailDrawer
         kind="payment"

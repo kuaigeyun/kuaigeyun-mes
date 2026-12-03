@@ -44,6 +44,34 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-requisition-save-audit-r01',
+    date: '2026-12-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-save-audit-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-requisition-save-audit-r01.description',
+  },
+  {
+    id: 'payment-edit-open-r01',
+    date: '2026-12-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-edit-open-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.payment-edit-open-r01.description',
+  },
+  {
+    id: 'role-functional-domain-align-r01',
+    date: '2026-12-03',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.role-functional-domain-align-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.role-functional-domain-align-r01.description',
+  },
+  {
+    id: 'unitable-toolbar-button-gap-r01',
+    date: '2026-12-03',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-toolbar-button-gap-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.unitable-toolbar-button-gap-r01.description',
+  },
+  {
     id: 'finished-goods-receipt-document-date-r01',
     date: '2026-12-03',
     type: 'fix',
