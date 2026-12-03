@@ -5,6 +5,7 @@
 读请求（GET/HEAD/OPTIONS）不写入操作日志，避免浏览列表时每个请求双写数据库。
 """
 
+import random
 import re
 import time
 from typing import Callable, Optional, Tuple
@@ -35,6 +36,10 @@ _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # 同一用户在线活动最短更新间隔（秒）
 _ACTIVITY_DEBOUNCE_SECONDS = 30
 _last_activity_update: dict[Tuple[int, int], float] = {}
+# 节流表键为 (tenant, user)，历史上从不清理会随历史活跃用户总数无界增长；
+# 写入时按小概率惰性清理久未活跃的条目，均摊 O(1)。
+_ACTIVITY_STALE_AFTER = _ACTIVITY_DEBOUNCE_SECONDS * 20
+_ACTIVITY_SWEEP_PROBABILITY = 0.02
 
 _METHOD_TO_OPERATION = {
     "GET": "view",
@@ -139,6 +144,10 @@ class OperationLogMiddleware(BaseHTTPMiddleware):
             return True
         key = (tenant_id, user_id)
         now = time.monotonic()
+        if random.random() < _ACTIVITY_SWEEP_PROBABILITY:
+            for stale_key, last_ts in list(_last_activity_update.items()):
+                if now - last_ts >= _ACTIVITY_STALE_AFTER:
+                    _last_activity_update.pop(stale_key, None)
         last = _last_activity_update.get(key, 0.0)
         if now - last < _ACTIVITY_DEBOUNCE_SECONDS:
             return False

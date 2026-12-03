@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import os
+import random
 import time
 from typing import Any, Awaitable, Callable
 
@@ -19,6 +20,21 @@ _SECTION_TTL_SEC = max(15, int(os.getenv("MENU_BADGE_SECTION_CACHE_TTL", "90")))
 
 _store: dict[tuple[int, int, int, str], tuple[float, SectionFragment]] = {}
 _inflight: dict[tuple[int, int, int, str], asyncio.Future[SectionFragment]] = {}
+# 过期条目无主动清扫会随 活跃用户×版本变更×分区 无界累积（内存泄漏）；
+# 写入时按概率惰性清扫过期条目，均摊 O(1)，语义不变。
+_SWEEP_PROBABILITY = 0.05
+_SWEEP_MAX_SCAN = 512
+
+
+def _sweep_expired(now: float) -> None:
+    removed = 0
+    for key in list(_store.keys()):
+        entry = _store.get(key)
+        if entry is None or now - entry[0] >= _SECTION_TTL_SEC:
+            _store.pop(key, None)
+            removed += 1
+            if removed >= _SWEEP_MAX_SCAN:
+                break
 
 
 def _cache_key(tenant_id: int, user_id: int, permission_version: int, section_key: str) -> tuple[int, int, int, str]:
@@ -50,7 +66,10 @@ async def get_or_compute_section(
     try:
         fragment = await compute()
         payload: SectionFragment = dict(fragment) if fragment else {}
-        _store[ck] = (time.monotonic(), payload)
+        now = time.monotonic()
+        _store[ck] = (now, payload)
+        if random.random() < _SWEEP_PROBABILITY:
+            _sweep_expired(now)
         fut.set_result(payload)
         return copy.deepcopy(payload)
     except Exception as exc:

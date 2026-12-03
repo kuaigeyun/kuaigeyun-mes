@@ -1026,19 +1026,40 @@ class CodeGenerationService:
                 }
                 if model_has_field(model_class, "deleted_at"):
                     filter_kw["deleted_at__isnull"] = True
-            rows = await model_class.filter(**filter_kw).values_list(attr_name, flat=True)
+            # 分批按主键游标扫描：大表（如几万条物料码）全量 values_list 会把
+            # 全部编码字符串一次性拉进内存造成明显峰值；分批解析语义完全一致。
+            batch_size = 2000
+            last_id = 0
             max_seq = None
-            for code in rows:
-                n = CodeGenerationService._parse_counter_suffix_int(
-                    str(code) if code is not None else None,
-                    prefix,
-                    digits=digits,
-                    components=components,
-                )
-                if n is None:
-                    continue
-                if max_seq is None or n > max_seq:
-                    max_seq = n
+            has_pk = model_has_field(model_class, "id")
+            while True:
+                if has_pk:
+                    batch_kw = {**filter_kw, "id__gt": last_id}
+                    rows = await model_class.filter(**batch_kw).order_by("id").limit(batch_size).values_list(
+                        "id", attr_name, flat=False
+                    )
+                else:
+                    rows = await model_class.filter(**filter_kw).values_list(attr_name, flat=True)
+                if not rows:
+                    break
+                for row in rows:
+                    if has_pk:
+                        row_id, code_value = int(row[0]), row[1]
+                        last_id = max(last_id, row_id)
+                    else:
+                        code_value = row
+                    n = CodeGenerationService._parse_counter_suffix_int(
+                        str(code_value) if code_value is not None else None,
+                        prefix,
+                        digits=digits,
+                        components=components,
+                    )
+                    if n is None:
+                        continue
+                    if max_seq is None or n > max_seq:
+                        max_seq = n
+                if not has_pk or len(rows) < batch_size:
+                    break
             return max_seq
         except Exception as e:
             logger.warning(
