@@ -106,15 +106,30 @@ class Cache:
         按照模式删除缓存
 
         Args:
-            pattern: 匹配模式，如 "riveredge:menu:*"
+            pattern: 匹配模式，如 "riveredge:menu:2:list*"（* 结尾表示键前缀）
 
         Returns:
             int: 删除的键数量
+
+        语义：`*` 只允许出现在末尾，表示「该前缀下的全部键」；
+        前缀匹配可走 uidx_core_cache_entries_namespace_key 索引。
+        （旧实现是 key__icontains 子串匹配——会把任何包含该子串的
+        无关键一并误删，且全表扫描。）
         """
         if not cls._connected:
             raise RuntimeError("Cache 未连接，请先调用 connect()")
-        namespace, like_pattern = cls._pattern_to_like(pattern)
-        return await CacheEntry.filter(namespace=namespace, key__icontains=like_pattern).delete()
+        # 注意：必须用 _split_key 保留星号；旧 _pattern_to_like 会先剥掉 '*'，
+        # 使前缀变空串导致删除分支判断错乱
+        namespace, key_pattern = cls._split_key(pattern)
+        key_pattern = key_pattern.strip()
+        if key_pattern.endswith("*"):
+            key_prefix = key_pattern[:-1]
+            if not key_prefix:
+                return await CacheEntry.filter(namespace=namespace).delete()
+            return await CacheEntry.filter(
+                namespace=namespace, key__startswith=key_prefix
+            ).delete()
+        return await CacheEntry.filter(namespace=namespace, key=key_pattern).delete()
 
     @classmethod
     async def exists(cls, key: str) -> bool:
@@ -188,21 +203,22 @@ class Cache:
         namespace, key = Cache._split_key(pattern)
         return namespace, key.replace("*", "")
 
-
-async def check_redis_connection() -> bool:
+async def check_cache_connection() -> bool:
     """
-    检查 Redis 连接状态
-
-    用于健康检查，验证 Redis 是否可连接
+    检查缓存可用性
 
     Returns:
-        bool: True 如果连接正常，False 如果连接失败
+        bool: True 如果缓存就绪，False 如果未初始化
     """
     try:
         return cache._connected
     except Exception as e:
         logger.warning(f"Cache 连接检查失败: {e}")
         return False
+
+
+# 兼容别名（历史命名；系统从未使用真实 Redis，底层为 PostgreSQL 缓存表）
+check_redis_connection = check_cache_connection
 
 
 # 创建全局缓存实例

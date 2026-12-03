@@ -27,7 +27,7 @@ async def create_parameter(
     """
     创建系统参数
     
-    创建新系统参数并保存到数据库，同时写入 Redis 缓存。
+    创建新系统参数并保存到数据库，同时写入缓存。
     
     Args:
         data: 系统参数创建数据
@@ -125,7 +125,7 @@ async def get_parameter_by_key(
     """
     根据键获取系统参数（优先从缓存读取）
     
-    根据参数键获取系统参数，优先从 Redis 缓存读取，提升性能。
+    根据参数键获取系统参数，优先从缓存读取，提升性能。
     
     Args:
         key: 参数键
@@ -161,7 +161,7 @@ async def update_parameter(
     """
     更新系统参数
     
-    更新系统参数并同步更新 Redis 缓存。
+    更新系统参数并同步更新缓存。
     
     Args:
         uuid: 参数UUID
@@ -201,7 +201,7 @@ async def delete_parameter(
     """
     删除系统参数（软删除）
     
-    删除系统参数（软删除），同时清除 Redis 缓存。
+    删除系统参数（软删除），同时清除缓存。
     系统参数不可删除。
     
     Args:
@@ -236,7 +236,7 @@ async def batch_update_parameters(
     """
     批量更新系统参数
     
-    批量更新多个系统参数，同时同步更新 Redis 缓存。
+    批量更新多个系统参数，同时同步更新缓存。
     
     Args:
         updates: 批量更新字典，key 为参数键，value 为参数值

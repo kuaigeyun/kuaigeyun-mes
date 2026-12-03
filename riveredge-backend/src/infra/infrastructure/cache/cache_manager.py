@@ -263,10 +263,14 @@ class CacheManager:
         Returns:
             int: 删除的键数量
         """
-        # 注意：Redis 不支持直接删除命名空间下的所有键
-        # 这里返回0表示不支持此操作
-        logger.warning(f"Redis 不支持直接清空命名空间: {namespace}")
-        return 0
+        try:
+            # 完整键形如 riveredge:{namespace}:{key}；删除该 namespace 下全部键
+            full_prefix = f"{self._make_key(namespace, '')}"
+            return await cache.delete_by_pattern(f"{full_prefix}*")
+        except Exception as e:
+            logger.warning(f"清空命名空间失败: {e}")
+            self.stats.errors += 1
+            return 0
 
     async def get_or_set(
         self,

@@ -783,7 +783,7 @@ class UserService:
         """
         清除在线用户信息
         
-        当用户被禁用或删除时，清除 Redis 中的在线用户信息。
+        当用户被禁用或删除时，清除缓存的在线用户信息。
         
         Args:
             tenant_id: 组织ID

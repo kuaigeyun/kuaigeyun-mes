@@ -1,7 +1,7 @@
 """
 系统参数服务模块
 
-提供系统参数的 CRUD 操作和 Redis 缓存管理。
+提供系统参数的 CRUD 操作和缓存管理。
 """
 
 from typing import List, Optional, Dict, Any
@@ -21,7 +21,7 @@ class SystemParameterService:
     """
     系统参数服务类
     
-    提供系统参数的 CRUD 操作和 Redis 缓存管理。
+    提供系统参数的 CRUD 操作和缓存管理。
     """
     
     @staticmethod
