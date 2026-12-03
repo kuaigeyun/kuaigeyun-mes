@@ -3468,6 +3468,18 @@ export default {
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.title': '销售订单收货地址列宽对齐',
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.description':
     '新建编辑销售订单基本信息第三行已按五列排布时，收货地址不再套用双列加宽样式，与联系人、电话列同宽对齐。',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-document-date-r01.title':
+    '成品入库确认保留制单日期',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-document-date-r01.description':
+    '成品入库单填写的入库日期会保存为制单日期。确认入库不再把该日期改成确认当天。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.work-order-inbound-push-qty-edit-r01.title':
+    '工单下推成品入库可改本次数量',
+  'pages.dashboard.updateLog.entries.work-order-inbound-push-qty-edit-r01.description':
+    '从工单创建成品入库单时，预览中的可下推数量可改为本次入库数，不能超过剩余可下推量，下一步带入录入页。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.outbound-toolbar-audit-modal-r01.title':
+    '出库单工具栏审核打开审核弹窗',
+  'pages.dashboard.updateLog.entries.outbound-toolbar-audit-modal-r01.description':
+    '销售出库、采购退货出库、生产领料的列表「审核」改为打开统一审核弹窗，可在弹窗内通过或驳回。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.material-customer-code-multi-company-r01.title':
     '物料客户编号映射支持多客商品号',
   'pages.dashboard.updateLog.entries.material-customer-code-multi-company-r01.description':

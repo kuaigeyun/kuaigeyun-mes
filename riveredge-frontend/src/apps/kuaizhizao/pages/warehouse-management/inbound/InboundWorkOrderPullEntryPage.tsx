@@ -143,6 +143,7 @@ const InboundWorkOrderPullEntryPage: React.FC = () => {
   const [locationId, setLocationId] = useState<number | undefined>();
   const [locationCode, setLocationCode] = useState('');
   const [receiptTime, setReceiptTime] = useState<Dayjs | null>(null);
+  const receiptTimeTouchedRef = useRef(false);
   const [receiptNotes, setReceiptNotes] = useState('');
   const { bindSnapshot, persistNow, clearDraft, applyDraftOnce } = usePullEntryFormDraft(
     'kuaizhizao:inbound-work-order-pull',
@@ -281,7 +282,9 @@ const InboundWorkOrderPullEntryPage: React.FC = () => {
             });
           }
         });
-        setReceiptTime(receiptFromDraft ?? resolveInboundReceiptDate(undefined));
+        if (!receiptTimeTouchedRef.current) {
+          setReceiptTime(receiptFromDraft ?? resolveInboundReceiptDate(undefined));
+        }
         if (!restoredReceiverFromDraft) {
           receiverHook.restoreReceiver();
         }
@@ -770,7 +773,10 @@ const InboundWorkOrderPullEntryPage: React.FC = () => {
                       <DatePicker
                         style={{ width: '100%' }}
                         value={receiptTime}
-                        onChange={(v) => setReceiptTime(v ? v.startOf('day') : null)}
+                        onChange={(v) => {
+                          receiptTimeTouchedRef.current = true;
+                          setReceiptTime(v ? v.startOf('day') : null);
+                        }}
                       />
                     </Form.Item>
                   </Col>

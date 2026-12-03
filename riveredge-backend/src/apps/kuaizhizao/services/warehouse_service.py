@@ -7968,9 +7968,10 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
             )
 
             # 3. 执行入库确认（更新状态和时间）
-            # 优先确认体/单据 receipt_time；皆空则用确认时刻（对齐其他入库，供批号台账入库日）
-            confirmer_name = await self.get_user_name(confirmed_by)
+            # 制单日期只认单据已保存的 receipt_time。已有日期时忽略确认体，禁止改成确认当天。
+            # 单据未填日期时也不用确认时刻回写表头；批号台账入库日仍可用确认时刻。
             from apps.kuaizhizao.utils.inbound_confirm_helper import (
+                resolve_inbound_confirm_business_time,
                 resolve_inbound_confirm_receiver,
                 resolve_inbound_posting_business_time,
             )
@@ -7980,23 +7981,30 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                 confirmation_data=confirmation_data,
                 get_user_name=self.get_user_name,
             )
-            receipt_time = resolve_inbound_posting_business_time(
-                confirmation_data,
-                existing_time=getattr(receipt, "receipt_time", None),
+            existing_receipt_time = getattr(receipt, "receipt_time", None)
+            document_time = resolve_inbound_confirm_business_time(
+                None if existing_receipt_time is not None else confirmation_data,
+                existing_time=existing_receipt_time,
+            )
+            receipt_time = document_time or resolve_inbound_posting_business_time(None)
+
+            header_update = {
+                "status": "已入库",
+                "receiver_id": receiver_id,
+                "receiver_name": receiver_name,
+                "updated_by": confirmed_by,
+            }
+            if document_time is not None:
+                header_update["receipt_time"] = document_time
+            await FinishedGoodsReceipt.filter(tenant_id=tenant_id, id=receipt_id).update(
+                **header_update
             )
 
-            await FinishedGoodsReceipt.filter(tenant_id=tenant_id, id=receipt_id).update(
-                status='已入库',
-                receiver_id=receiver_id,
-                receiver_name=receiver_name,
-                receipt_time=receipt_time,
-                updated_by=confirmed_by
-            )
-            
-            # 同时更新明细状态
+            item_update = {"status": "已入库"}
+            if document_time is not None:
+                item_update["receipt_time"] = document_time
             await FinishedGoodsReceiptItem.filter(tenant_id=tenant_id, receipt_id=receipt_id).update(
-                status='已入库',
-                receipt_time=receipt_time,
+                **item_update
             )
 
             # 4. 更新库存（增加）

@@ -155,6 +155,7 @@ import {
   pickCapability,
   runCapabilityBatchLoop,
   runDocumentBatchDelete,
+  useAuditBatchRunner,
   withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
@@ -1097,6 +1098,67 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     [parseOutboundRowKey],
   );
 
+  const reloadOutboundToolbarAudit = useCallback(() => {
+    setSelectedRowKeys([]);
+    invalidateMenuBadgeCounts();
+    actionRef.current?.reload();
+  }, [invalidateMenuBadgeCounts]);
+
+  const outboundToolbarAuditEntity = useMemo(() => {
+    if (fixedOutboundType === 'sales_delivery') {
+      return {
+        entityType: 'sales_delivery',
+        entityName: t('app.kuaizhizao.warehouseOutbound.delivery.entityName'),
+      };
+    }
+    if (fixedOutboundType === 'purchase_return') {
+      return {
+        entityType: 'purchase_return',
+        entityName: t('app.kuaizhizao.purchaseReturn.entityName'),
+      };
+    }
+    if (fixedOutboundType === 'production_picking') {
+      return {
+        entityType: 'production_picking',
+        entityName: t('app.kuaizhizao.warehouseOutbound.picking.entityName'),
+      };
+    }
+    return undefined;
+  }, [fixedOutboundType, t]);
+
+  const outboundToolbarAuditHandlers = useMemo(() => {
+    if (fixedOutboundType === 'sales_delivery') {
+      return { approve: (id: number) => warehouseApi.salesDelivery.approve(id) };
+    }
+    if (fixedOutboundType === 'purchase_return') {
+      return { approve: (id: number) => approvePurchaseReturn(id) };
+    }
+    if (fixedOutboundType === 'production_picking') {
+      return { approve: (id: number) => warehouseApi.productionPicking.approve(id) };
+    }
+    return {};
+  }, [fixedOutboundType]);
+
+  const resolveOutboundToolbarAuditId = useCallback(
+    (key: React.Key) => {
+      const parsed = parseOutboundRowKey(key);
+      return parsed?.id && parsed.id > 0 ? parsed.id : null;
+    },
+    [parseOutboundRowKey],
+  );
+
+  const {
+    runAction: runOutboundToolbarAudit,
+    auditModal: outboundToolbarAuditModal,
+  } = useAuditBatchRunner<OutboundOrder>({
+    permGates: fixedOutboundType === 'purchase_return' ? purchaseReturnPerms : outboundPerms,
+    handlers: outboundToolbarAuditHandlers,
+    onBatchComplete: reloadOutboundToolbarAudit,
+    resolveIdFromKey: resolveOutboundToolbarAuditId,
+    selectedRecords: selectedOutboundForBatch,
+    auditEntity: outboundToolbarAuditEntity,
+  });
+
   const salesDeliveryToolbarAuditMenus = useMemo(() => {
     if (fixedOutboundType !== 'sales_delivery') {
       return { submitItems: [] as UniBatchMenuItem[], auditItems: [] as UniBatchMenuItem[] };
@@ -1202,7 +1264,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         key: 'approve',
         label: t('components.uniAction.audit'),
         disabled: hasSelection && !(canApprove && approveRows.length > 0),
-        onClick: (keys) => run(keys, approveRows, 'approve', canApprove, (id) => warehouseApi.salesDelivery.approve(id)),
+        onClick: (keys) => runOutboundToolbarAudit('approve', keys, approveRows, true),
       },
       {
         key: 'withdraw-review',
@@ -1226,6 +1288,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     messageApi,
     outboundPerms,
     resolveOutboundCapabilityRowId,
+    runOutboundToolbarAudit,
     selectedOutboundForBatch,
     t,
   ]);
@@ -1327,7 +1390,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         key: 'approve',
         label: t('components.uniAction.audit'),
         disabled: hasSelection && !(canApprove && approveRows.length > 0),
-        onClick: (keys) => run(keys, approveRows, 'approve', canApprove, (id) => approvePurchaseReturn(id)),
+        onClick: (keys) => runOutboundToolbarAudit('approve', keys, approveRows, true),
       },
       {
         key: 'withdraw-review',
@@ -1351,6 +1414,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     messageApi,
     purchaseReturnPerms,
     resolveOutboundCapabilityRowId,
+    runOutboundToolbarAudit,
     selectedOutboundForBatch,
     t,
   ]);
@@ -1415,8 +1479,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         key: 'approve',
         label: t('components.uniAction.audit'),
         disabled: hasSelection && !(canApprove && approveRows.length > 0),
-        onClick: (keys) =>
-          run(keys, approveRows, 'approve', canApprove, (id) => warehouseApi.productionPicking.approve(id)),
+        onClick: (keys) => runOutboundToolbarAudit('approve', keys, approveRows, true),
       },
       {
         key: 'withdraw-review',
@@ -1452,6 +1515,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     messageApi,
     outboundPerms,
     resolveOutboundCapabilityRowId,
+    runOutboundToolbarAudit,
     selectedOutboundForBatch,
     t,
   ]);
@@ -3001,6 +3065,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
           void handleOqcReviewContinue();
         }}
       />
+      {outboundToolbarAuditModal}
       {PrintModal}
     </ListPageTemplate>
   );

@@ -44,6 +44,30 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'finished-goods-receipt-document-date-r01',
+    date: '2026-12-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finished-goods-receipt-document-date-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finished-goods-receipt-document-date-r01.description',
+  },
+  {
+    id: 'work-order-inbound-push-qty-edit-r01',
+    date: '2026-12-03',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-inbound-push-qty-edit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-inbound-push-qty-edit-r01.description',
+  },
+  {
+    id: 'outbound-toolbar-audit-modal-r01',
+    date: '2026-12-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outbound-toolbar-audit-modal-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-toolbar-audit-modal-r01.description',
+  },
+  {
     id: 'material-customer-code-multi-company-r01',
     date: '2026-12-03',
     type: 'fix',

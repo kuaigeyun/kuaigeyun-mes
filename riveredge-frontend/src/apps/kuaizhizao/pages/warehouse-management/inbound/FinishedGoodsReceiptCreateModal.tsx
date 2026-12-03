@@ -1262,11 +1262,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC = () => {
       total_quantity: totalQty,
       receiver_id: standardValues.receiver_id != null ? Number(standardValues.receiver_id) : undefined,
       receiver_name: String(standardValues.receiver_name ?? '').trim() || undefined,
-      receipt_time:
-        standardValues.receipt_time
-        && typeof (standardValues.receipt_time as { format?: unknown }).format === 'function'
-          ? toApiBusinessDocumentDateTime(standardValues.receipt_time as dayjs.Dayjs)
-          : undefined,
+      receipt_time: toApiBusinessDocumentDateTime(standardValues.receipt_time),
       notes: String(standardValues.notes ?? '').trim() || undefined,
       items: validItems.map((it) => {
         const qty = Number(it.receipt_quantity) || 0;
