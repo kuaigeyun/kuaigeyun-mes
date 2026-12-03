@@ -17230,7 +17230,11 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                     )
                     loc_id, loc_code = await _resolve_line_location_pair(
                         tenant_id,
-                        warehouse_id=getattr(item_data, "warehouse_id", None),
+                        # 工单/订单下推的退货明细不带行级 warehouse_id，须回退表头退货仓；
+                        # 否则解析器因无仓提前返回，库位管理开启时报「须选择库位」且被
+                        # 前端通用文案吞掉（销售订单下推退货单失败）
+                        warehouse_id=getattr(item_data, "warehouse_id", None)
+                        or return_data.warehouse_id,
                         location_id=getattr(item_data, "location_id", None),
                         location_code=getattr(item_data, "location_code", None),
                         material_label=material_name or material_code or "未知物料",

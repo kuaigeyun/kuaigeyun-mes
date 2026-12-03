@@ -64,6 +64,7 @@ import {
 import { salesInvoiceCapabilityReasonMessage } from '../../../utils/salesInvoiceCapabilityMessages';
 import {
   convertInvoiceAmountBetweenModes,
+  resolveInvoiceFormTaxRatePercent,
   moneyExceedsMax,
   recalcEnteredAmountOnTaxRateChange,
   resolveInvoiceAmountsForSubmit,
@@ -719,7 +720,7 @@ function SalesDetailInvoicePullSuite({ listActionRef }, ref) {
       messageApi.warning(t(`${P}.amountRequired`));
       return false;
     }
-    const taxRate = Number(values.tax_rate) || 13;
+    const taxRate = resolveInvoiceFormTaxRatePercent(values.tax_rate);
     const amountMode = (values.amount_input_mode || 'tax_inclusive') as InvoiceAmountInputMode;
     const { invoiceAmountExcl: invoiceAmount, totalIncl: estimatedTotal } = resolveInvoiceAmountsForSubmit(
       enteredAmount,
@@ -1283,7 +1284,7 @@ function SalesDetailInvoicePullSuite({ listActionRef }, ref) {
   useEffect(() => {
     if (!pullPreviewOpen || pullPreviewLoading || !pullFormInitialValues) return;
     pullAmountModeRef.current = 'tax_inclusive';
-    pullTaxRateRef.current = Number(pullFormInitialValues.tax_rate) || 13;
+    pullTaxRateRef.current = resolveInvoiceFormTaxRatePercent(pullFormInitialValues.tax_rate);
     pullForm.setFieldsValue(pullFormInitialValues);
   }, [pullPreviewOpen, pullPreviewLoading, pullFormInitialValues, pullForm]);
 
@@ -1423,7 +1424,7 @@ function SalesDetailInvoicePullSuite({ listActionRef }, ref) {
 
   const pullAmountCounterpartHint = useMemo(() => {
     const entered = Number(pullInvoiceAmountWatch || 0);
-    const taxRate = Number(pullTaxRateWatch) || 13;
+    const taxRate = resolveInvoiceFormTaxRatePercent(pullTaxRateWatch);
     if (!(entered > 0)) return '';
     const mode = (pullAmountInputMode || 'tax_inclusive') as InvoiceAmountInputMode;
     const resolved = resolveInvoiceAmountsForSubmit(entered, taxRate, mode, {
@@ -1446,7 +1447,7 @@ function SalesDetailInvoicePullSuite({ listActionRef }, ref) {
     }
     const entered = Number(pullInvoiceAmountWatch || 0);
     if (!(entered > 0)) return;
-    const taxRate = Number(pullTaxRateWatch) || 13;
+    const taxRate = resolveInvoiceFormTaxRatePercent(pullTaxRateWatch);
     const mode = (pullAmountInputMode || 'tax_inclusive') as InvoiceAmountInputMode;
     const { totalIncl } = resolveInvoiceAmountsForSubmit(entered, taxRate, mode, {
       maxTotalIncl: pullPreviewMaxPush,
@@ -1778,7 +1779,7 @@ function SalesDetailInvoicePullSuite({ listActionRef }, ref) {
                       onChange={(next) => {
                         const nextMode = next as InvoiceAmountInputMode;
                         const prevMode = pullAmountModeRef.current;
-                        const taxRate = Number(pullForm.getFieldValue('tax_rate')) || 13;
+                        const taxRate = resolveInvoiceFormTaxRatePercent(pullForm.getFieldValue('tax_rate'));
                         const current = Number(pullForm.getFieldValue('invoice_amount')) || 0;
                         if (current > 0 && prevMode && prevMode !== nextMode) {
                           pullForm.setFieldValue(

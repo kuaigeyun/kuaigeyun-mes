@@ -608,8 +608,9 @@ const AfterSalesTicketsPage: React.FC = () => {
       setPushOpen(false);
       reloadTable();
       refreshOpenDetail();
-    } catch (e: any) {
-      message.error(e?.message || t('app.kuaizhizao.afterSalesTicket.pushFailed'));
+    } catch (error: unknown) {
+      // 后端真实报错（如库位/批次策略校验）必须透出，禁止只给通用「下推失败」
+      message.error(getApiErrorMessage(error, t('app.kuaizhizao.afterSalesTicket.pushFailed')));
     } finally {
       setPushConfirming(false);
     }

@@ -36,6 +36,7 @@ import {
   resolveLedgerAccountNote,
 } from './LedgerAccountFormFields';
 import { bankAccountService, type BankAccount } from '../services/finance/bank-account';
+import { resolveInvoiceFormTaxRatePercent } from '../utils/invoiceAmountInput';
 import { receivableService, type MergeFinanceVoucherResult } from '../services/finance/receivable';
 import { payableService } from '../services/finance/payable';
 import {
@@ -124,6 +125,14 @@ export const MergeFinanceDocsModal: React.FC<Props> = ({
     [t, mode],
   );
   const invoiceTypeOptions = useMemo(() => getChineseInvoiceTypeOptions(t), [t]);
+
+  // 增值税普通发票 → 税率自动 0%（未选类型/已是 0% 不动作）
+  const invoiceTypeWatch = Form.useWatch('invoice_type', form);
+  useEffect(() => {
+    if (invoiceTypeWatch !== '增值税普通发票') return;
+    if (Number(form.getFieldValue('tax_rate') ?? NaN) === 0) return;
+    form.setFieldsValue({ tax_rate: 0 });
+  }, [form, invoiceTypeWatch]);
 
   const partnerName = sources[0]?.partnerName || '—';
   const meta = MODE_I18N[mode];
@@ -226,7 +235,7 @@ export const MergeFinanceDocsModal: React.FC<Props> = ({
           invoice_date: formatDateTime(values.voucher_date, 'YYYY-MM-DD'),
           invoice_number: values.invoice_number || '',
           invoice_type: values.invoice_type || '增值税专用发票',
-          tax_rate: Number(values.tax_rate) || 13,
+          tax_rate: resolveInvoiceFormTaxRatePercent(values.tax_rate),
           notes: values.notes,
         });
       } else {
@@ -235,7 +244,7 @@ export const MergeFinanceDocsModal: React.FC<Props> = ({
           invoice_date: formatDateTime(values.voucher_date, 'YYYY-MM-DD'),
           invoice_number: values.invoice_number,
           invoice_type: values.invoice_type || '增值税专用发票',
-          tax_rate: Number(values.tax_rate) || 13,
+          tax_rate: resolveInvoiceFormTaxRatePercent(values.tax_rate),
           notes: values.notes,
         });
       }

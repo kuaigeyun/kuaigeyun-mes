@@ -1283,6 +1283,43 @@ function PurchaseInvoicePullSuite({ listActionRef, inboundNavState }, ref) {
   const createTaxRateWatch = Form.useWatch('tax_rate', createForm);
   const createInvoiceAmountWatch = Form.useWatch('invoice_amount', createForm);
   const createDiscountWatch = Form.useWatch('discount_amount', createForm);
+  const pullInvoiceTypeWatch = Form.useWatch('invoice_type', pullForm);
+  const createInvoiceTypeWatch = Form.useWatch('invoice_type', createForm);
+
+  // 增值税普通发票 → 税率自动 0%（含税金额按 0% 重算，与手工改税率同路径）
+  useEffect(() => {
+    if (pullInvoiceTypeWatch !== '增值税普通发票') return;
+    if (Number(pullForm.getFieldValue('tax_rate') ?? NaN) === 0) return;
+    const prevRate = pullTaxRateRef.current;
+    const mode = (pullForm.getFieldValue('amount_input_mode')
+      || 'tax_inclusive') as InvoiceAmountInputMode;
+    const current = Number(pullForm.getFieldValue('invoice_amount')) || 0;
+    pullForm.setFieldValue('tax_rate', 0);
+    if (current > 0) {
+      pullForm.setFieldValue(
+        'invoice_amount',
+        recalcEnteredAmountOnTaxRateChange(current, prevRate, 0, mode),
+      );
+    }
+    pullTaxRateRef.current = 0;
+  }, [pullForm, pullInvoiceTypeWatch]);
+
+  useEffect(() => {
+    if (createInvoiceTypeWatch !== '增值税普通发票') return;
+    if (Number(createForm.getFieldValue('tax_rate') ?? NaN) === 0) return;
+    const prevRate = createTaxRateRef.current;
+    const mode = (createForm.getFieldValue('amount_input_mode')
+      || 'tax_inclusive') as InvoiceAmountInputMode;
+    const current = Number(createForm.getFieldValue('invoice_amount')) || 0;
+    createForm.setFieldValue('tax_rate', 0);
+    if (current > 0) {
+      createForm.setFieldValue(
+        'invoice_amount',
+        recalcEnteredAmountOnTaxRateChange(current, prevRate, 0, mode),
+      );
+    }
+    createTaxRateRef.current = 0;
+  }, [createForm, createInvoiceTypeWatch]);
 
   const createResolvedAmounts = useMemo(() => {
     const entered = Number(createInvoiceAmountWatch || 0);

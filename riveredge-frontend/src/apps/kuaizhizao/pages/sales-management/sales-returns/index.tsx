@@ -323,14 +323,38 @@ const SalesReturnOutboundBatchSelect: React.FC<{
     };
   });
 
+  // 下推生成的退货行：可退额度已被本单占用，来源出库行不再出现在可退批号选项里。
+  // 此时必须用「本行已保存批号 + 来源出库行 id」合成选项原样显示，否则 Select 会把
+  // 裸的出库明细 id（如 812）当批号展示——用户看到的就是这个错误批号。
+  const selectedItemId = Number(deliveryItemId);
+  const selectedItemInOptions =
+    Number.isFinite(selectedItemId) && selectedItemId > 0
+      ? selectOptions.some((o) => o.value === String(selectedItemId))
+      : false;
+  const savedBatch = String(value ?? '').trim();
+  const syntheticOption =
+    selectedItemInOptions || !savedBatch
+      ? null
+      : {
+          label: savedBatch,
+          value:
+            Number.isFinite(selectedItemId) && selectedItemId > 0
+              ? String(selectedItemId)
+              : `saved:${savedBatch}`,
+          row: null,
+        };
+  const finalOptions = syntheticOption ? [syntheticOption, ...selectOptions] : selectOptions;
+
   const selectedValue = (() => {
-    const itemId = Number(deliveryItemId);
-    if (Number.isFinite(itemId) && itemId > 0) {
-      return String(itemId);
+    if (Number.isFinite(selectedItemId) && selectedItemId > 0) {
+      const matchedById = finalOptions.find((o) => o.value === String(selectedItemId));
+      if (matchedById) return String(selectedItemId);
     }
-    if (!value) return undefined;
-    const matched = options.find((row) => String(row.batch_number || '').trim() === String(value).trim());
-    return matched ? String(matched.sales_delivery_item_id) : undefined;
+    if (!savedBatch) return undefined;
+    const matched = finalOptions.find(
+      (o) => String(o.row?.batch_number ?? '').trim() === savedBatch || o.label === savedBatch,
+    );
+    return matched ? matched.value : `saved:${savedBatch}`;
   })();
 
   const disabled = !Number(customerId) || !Number(materialId);
@@ -352,8 +376,14 @@ const SalesReturnOutboundBatchSelect: React.FC<{
             : t('app.kuaizhizao.salesReturn.noOutboundBatchForCustomer')
       }
       value={selectedValue}
-      options={selectOptions}
+      options={finalOptions}
       onChange={(next) => {
+        if (next != null && String(next).startsWith('saved:')) {
+          // 原样保留本行已保存批号（合成选项），不触发清空
+          onChange?.(savedBatch || undefined);
+          onPick?.(null);
+          return;
+        }
         const itemId = Number(next);
         const picked = options.find((row) => Number(row.sales_delivery_item_id) === itemId) || null;
         onChange?.(picked?.batch_number ? String(picked.batch_number) : undefined);
