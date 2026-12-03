@@ -323,17 +323,22 @@ export const CcNodeForm: React.FC = () => {
         label={t('pages.approval.designer.ccTargetType')}
         options={[
           { label: t('pages.approval.designer.approverTypeUser'), value: 'user' },
-          { label: t('pages.approval.designer.approverTypeRole'), value: 'role' },
+          { label: t('pages.approval.designer.ccRoleOption'), value: 'role' },
+          { label: t('pages.approval.designer.ccTargetInitiator'), value: 'initiator' },
         ]}
         initialValue="user"
       />
       <ProFormDependency name={['approverType']}>
         {({ approverType }) => {
+          if (approverType === 'initiator') {
+            // 抄送发起人自己：运行时按制单人/提交人解析，无需配置人员
+            return null;
+          }
           if (approverType === 'user') {
             return (
               <ProFormSelect
                 name="approvers"
-                label={t('pages.approval.designer.selectUser')}
+                label={t('pages.approval.designer.ccSelectUser')}
                 request={async () => {
                   const res = await searchUserDisplay({ page: 1, page_size: 200, is_active: true });
                   return (res.items || []).map((u) => ({
@@ -348,7 +353,7 @@ export const CcNodeForm: React.FC = () => {
           return (
             <ProFormSelect
               name="roles"
-              label={t('pages.approval.designer.selectRole')}
+              label={t('pages.approval.designer.ccSelectRole')}
               request={async () => (await getRoleList({})).items.map((r) => ({ label: r.name, value: r.uuid }))}
               mode="multiple"
             />

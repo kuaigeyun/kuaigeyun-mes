@@ -25,7 +25,12 @@ function formatSummaryValue(value: number, format?: string, precision = 2): stri
   if (format === 'digit' || format === 'number') {
     return value.toLocaleString('zh-CN', { maximumFractionDigits: precision });
   }
-  return String(value);
+  // 默认（列未声明 valueType 的金额类合计）：按 2 位小数本地化，
+  // 避免 String() 直接输出浮点累积误差（如 39461.359999999998）
+  return value.toLocaleString('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 }
 
 function resolveSummaryAlign(col: ProColumns): 'left' | 'right' | 'center' | undefined {
@@ -36,11 +41,14 @@ function resolveSummaryAlign(col: ProColumns): 'left' | 'right' | 'center' | und
 }
 
 function sumPageField(data: Record<string, unknown>[], field: string): number {
-  return data.reduce((acc, row) => {
-    const v = row[field];
-    const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
-    return acc + (Number.isFinite(n) ? n : 0);
-  }, 0);
+  // 以分累加再回元，消除逐行浮点累加误差（0.1+0.2 类）
+  return (
+    data.reduce((accCents, row) => {
+      const v = row[field];
+      const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
+      return accCents + (Number.isFinite(n) ? Math.round(n * 100) : 0);
+    }, 0) / 100
+  );
 }
 
 export type BuildSummaryFooterOptions = {

@@ -4593,6 +4593,12 @@ class ApprovalInstanceService:
         if approver_type in {"form", "form_select", "selected", "initiator_select"}:
             return await _from_selected_snapshot()
 
+        if approver_type == "initiator":
+            # 「抄送发起人自己」：锚定制单人（代提场景即制单人，与 manager/department 同锚点）
+            owner_id = await ApprovalInstanceService._ensure_document_owner_user_id(instance)
+            active = await ApprovalInstanceService._filter_active_user_ids(tenant_id, [owner_id])
+            return active or [owner_id]
+
         if approver_type == "user":
             ids = await ApprovalInstanceService._resolve_approver_ids_from_identifiers(
                 tenant_id, approver_ids_raw or [], by_uuid=None

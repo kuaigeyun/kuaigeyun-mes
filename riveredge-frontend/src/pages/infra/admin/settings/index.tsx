@@ -1110,10 +1110,6 @@ export default function PlatformSettingsPage({ mode = 'basic' }: PlatformSetting
                               )}
                               lottieFileList={decorationLottieFileList}
                             />
-                            <LoginBackgroundLinesSettingsBlock
-                              variant="platform"
-                              onAtLeastOneRequired={warnLoginVisualLayerAtLeastOne}
-                            />
                             <LoginBackgroundSettingsBlock
                               variant="platform"
                               onAtLeastOneRequired={warnLoginVisualLayerAtLeastOne}
@@ -1124,6 +1120,10 @@ export default function PlatformSettingsPage({ mode = 'basic' }: PlatformSetting
                               hasBackgroundValue={
                                 Boolean(backgroundUrl || String(loginBackgroundValue || '').trim())
                               }
+                            />
+                            <LoginBackgroundLinesSettingsBlock
+                              variant="platform"
+                              onAtLeastOneRequired={warnLoginVisualLayerAtLeastOne}
                             />
                             <Form.Item
                               name="theme_color"

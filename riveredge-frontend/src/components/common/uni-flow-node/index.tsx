@@ -79,7 +79,13 @@ const UniFlowNode: React.FC<UniFlowNodeProps> = ({ type, data, selected }) => {
       else if (data.approverType === 'role') parts.push(`角色×${(data.approverIds as string[] | undefined)?.length || 0}`);
       else if (data.approverType === 'user') parts.push(`指定×${(data.approverIds as string[] | undefined)?.length || 0}`);
     }
-    if (type === 'cc') parts.push(`抄送×${(data.approverIds as string[] | undefined)?.length || 0}`);
+    if (type === 'cc') {
+      if (data.approverType === 'initiator') {
+        parts.push('抄送发起人');
+      } else {
+        parts.push(`抄送×${(data.approverIds as string[] | undefined)?.length || 0}`);
+      }
+    }
     if (type === 'condition') {
       const n = (data.conditions as unknown[] | undefined)?.length || 0;
       parts.push(n > 0 ? `${n}条分支` : '条件分支');

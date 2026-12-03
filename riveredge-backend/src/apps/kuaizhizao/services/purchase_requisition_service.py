@@ -598,7 +598,8 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             created_by=created_by,
         )
         source_type = (getattr(data, "document_flow_source_type", None) or "").strip()
-        if not source_type:
+        skip_post_create_lifecycle = bool(getattr(data, "skip_post_create_lifecycle", False))
+        if not source_type and not skip_post_create_lifecycle:
             from apps.kuaizhizao.services.manual_create_auto_lifecycle import (
                 apply_manual_create_auto_submit,
             )

@@ -23317,6 +23317,14 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
             query = query.filter(status=filters["status"])
         if filters.get("reason_type"):
             query = query.filter(reason_type=filters["reason_type"])
+        pick_department = str(filters.get("pick_department_name") or "").strip()
+        if pick_department:
+            from tortoise.expressions import Q
+
+            query = query.filter(
+                Q(pick_department_name__icontains=pick_department)
+                | Q(pick_department_code__icontains=pick_department)
+            )
         if filters.get("warehouse_id"):
             query = query.filter(warehouse_id=filters["warehouse_id"])
         if filters.get("scoped_ids") is not None:

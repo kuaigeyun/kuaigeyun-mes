@@ -20,7 +20,7 @@ OTHER_INBOUND_SORTABLE_FIELDS = frozenset({
 })
 OTHER_OUTBOUND_SORTABLE_FIELDS = frozenset({
     "outbound_code", "warehouse_name", "reason_type", "status", "delivery_time",
-    "deliverer_name", "created_at", "updated_at",
+    "deliverer_name", "pick_department_name", "created_at", "updated_at",
 })
 MATERIAL_BORROW_SORTABLE_FIELDS = frozenset({
     "borrow_code", "warehouse_name", "borrower_name", "status", "borrow_time",
@@ -57,7 +57,14 @@ DELIVERY_NOTICE_SORTABLE_FIELDS = frozenset({
 })
 
 OTHER_INBOUND_KEYWORD_FIELDS = ["inbound_code", "warehouse_name", "reason_desc", "receiver_name"]
-OTHER_OUTBOUND_KEYWORD_FIELDS = ["outbound_code", "warehouse_name", "reason_desc", "deliverer_name"]
+OTHER_OUTBOUND_KEYWORD_FIELDS = [
+    "outbound_code",
+    "warehouse_name",
+    "reason_desc",
+    "deliverer_name",
+    "pick_department_name",
+    "pick_department_code",
+]
 MATERIAL_BORROW_KEYWORD_FIELDS = ["borrow_code", "warehouse_name", "borrower_name", "department"]
 MATERIAL_RETURN_KEYWORD_FIELDS = ["return_code", "borrow_code", "warehouse_name", "returner_name"]
 SALES_DELIVERY_KEYWORD_FIELDS = [

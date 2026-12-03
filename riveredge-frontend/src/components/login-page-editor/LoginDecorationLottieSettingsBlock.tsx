@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, Form, Input, Space, Switch, Upload } from 'antd';
+import { Button, Form, Input, Switch, Upload } from 'antd';
 import { DeleteOutlined, UploadOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { UploadFile, UploadProps } from 'antd';
@@ -56,14 +56,14 @@ const LoginDecorationLottieSettingsBlock: React.FC<LoginDecorationLottieSettings
         <Input placeholder={placeholder} maxLength={isSite ? undefined : 500} disabled={!enabled} />
       </Form.Item>
       <div className="login-page-editor-field-extra">{formatHint}</div>
-      <Space wrap>
+      <div className="login-page-editor-upload-actions">
         {onLottieUpload ? (
           <Upload
             beforeUpload={onLottieUpload}
             fileList={lottieFileList}
             maxCount={1}
             accept=".json,application/json"
-            showUploadList={lottieFileList.length > 0}
+            showUploadList={false}
             disabled={!enabled}
           >
             <Button icon={<UploadOutlined />} disabled={!enabled}>
@@ -76,7 +76,7 @@ const LoginDecorationLottieSettingsBlock: React.FC<LoginDecorationLottieSettings
             {clearText}
           </Button>
         ) : null}
-      </Space>
+      </div>
     </>
   );
 

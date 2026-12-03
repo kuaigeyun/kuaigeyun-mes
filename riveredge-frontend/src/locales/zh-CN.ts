@@ -3468,6 +3468,42 @@ export default {
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.title': '销售订单收货地址列宽对齐',
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.description':
     '新建编辑销售订单基本信息第三行已按五列排布时，收货地址不再套用双列加宽样式，与联系人、电话列同宽对齐。',
+  'pages.dashboard.updateLog.entries.other-outbound-pick-department-column-r01.title':
+    '其他出库列表增加领用部门',
+  'pages.dashboard.updateLog.entries.other-outbound-pick-department-column-r01.description':
+    '其他出库单列表增加领用部门列，可按部门名称或编码筛选，顶部模糊搜索同样命中领用部门。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.payment-application-line-notes-empty-r01.title':
+    '付款申请明细行备注默认留空',
+  'pages.dashboard.updateLog.entries.payment-application-line-notes-empty-r01.description':
+    '付款申请采购明细的行备注不再带入来源单号。未在付款申请行上填写备注时，详情与打印均为空。需重启后端。',
+  'pages.dashboard.updateLog.entries.partner-statement-line-scroll-r01.title':
+    '对账单取消行后仍可滚动',
+  'pages.dashboard.updateLog.entries.partner-statement-line-scroll-r01.description':
+    '新建对账单取消勾选本期待纳入单据中的一行，以及详情明细较多时，弹窗和详情内容区显示滚动条。滚轮不再停在明细表上。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-save-draft-r01.title':
+    '采购申请保存草稿保持草稿',
+  'pages.dashboard.updateLog.entries.purchase-requisition-save-draft-r01.description':
+    '新建采购申请点保存草稿不再触发创建后自动送审，单据保持草稿。保存并审核仍先保存再提交审核。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.login-page-lottie-upload-actions-r01.title':
+    '登录页 Lottie 上传与清除并排',
+  'pages.dashboard.updateLog.entries.login-page-lottie-upload-actions-r01.description':
+    '装饰动画的上传与清除按钮排在一起。文件标识仍显示在上方输入框。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.login-page-background-before-lines-r01.title':
+    '登录页背景图排在装饰线之前',
+  'pages.dashboard.updateLog.entries.login-page-background-before-lines-r01.description':
+    '登录页配置中，背景图排在装饰线上方。站点设置与平台设置顺序一致。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.login-page-feature-switches-layout-r01.title':
+    '登录页开关改为设置列表',
+  'pages.dashboard.updateLog.entries.login-page-feature-switches-layout-r01.description':
+    '登录页配置的多个开关改为一行一项，标题在左、开关在右。快捷登录排在最后，开启后登录方式紧跟在该行下方。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.unitable-no-false-horizontal-scroll-r01.title':
+    '列宽足够时列表不再出现横向滚动条',
+  'pages.dashboard.updateLog.entries.unitable-no-false-horizontal-scroll-r01.description':
+    '列表列宽合计不超过表格可视宽度时，不再画出横向滚动条。列确实超出可视宽度时仍可横向滚动。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.site-settings-branch-org-column-buckets-r01.title':
+    '分支组织列表按列宽分桶',
+  'pages.dashboard.updateLog.entries.site-settings-branch-org-column-buckets-r01.description':
+    '分支组织列表改为标准列表：组织名称占用剩余宽度，域名、套餐、配额、创建时间按内容定宽，状态与操作固定在右侧。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.equipment-ledger-create-reopen-r01.title':
     '设备台账再次新建不再报错',
   'pages.dashboard.updateLog.entries.equipment-ledger-create-reopen-r01.description':
@@ -30773,6 +30809,11 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.createTitle': '手动登记采购发票',
   'app.kuaicaiwu.purchaseInvoice.editNumberTitle': '填写发票号码',
   'app.kuaicaiwu.purchaseInvoice.editNumberTitleWithCode': '填写发票号码（{{code}}）',
+  'app.kuaicaiwu.purchaseInvoice.editTitle': '编辑采购发票',
+  'app.kuaicaiwu.purchaseInvoice.editTitleWithCode': '编辑采购发票（{{code}}）',
+  'app.kuaicaiwu.purchaseInvoice.form.invoiceAmountIncl': '含税金额',
+  'app.kuaicaiwu.purchaseInvoice.form.invoiceAmountExcl': '不含税金额',
+  'app.kuaicaiwu.purchaseInvoice.form.amountFullRequired': '请输入金额',
   'app.kuaicaiwu.purchaseInvoice.editNumberSuccess': '发票号码已保存',
   'app.kuaicaiwu.purchaseInvoice.createSuccess': '采购发票登记成功',
   'app.kuaicaiwu.purchaseInvoice.registerFailed': '登记失败',
@@ -55758,6 +55799,10 @@ export default {
   'pages.approval.designer.timeoutHours': '限时审批（小时）',
   'pages.approval.designer.timeoutHoursTip': '超时后自动催办并记录升级；0 或不填表示不限时',
   'pages.approval.designer.ccTargetType': '抄送对象类型',
+  'pages.approval.designer.ccTargetInitiator': '发起人自己',
+  'pages.approval.designer.ccRoleOption': '指定角色 (该角色下所有用户均被抄送)',
+  'pages.approval.designer.ccSelectRole': '选择抄送角色',
+  'pages.approval.designer.ccSelectUser': '选择抄送用户',
   'pages.approval.designer.addConditionRule': '添加条件',
   'pages.approval.designer.branchName': '分支名称',
   'pages.approval.designer.branchTarget': '流向',

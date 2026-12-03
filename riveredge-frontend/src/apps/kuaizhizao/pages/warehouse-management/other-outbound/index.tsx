@@ -156,6 +156,7 @@ import {
   DOCUMENT_LINE_MATERIALS_COLUMN_WIDTH_FLAGS,
   renderDocumentLineMaterialsPreview,
 } from '../../sales-management/shared/documentLineMaterialsPreview';
+import { pickSearchString } from '../../../../../utils/tableQueryKey';
 import {
   WAREHOUSE_DOC_PINNED_STATUS_FIELD,
   buildOtherOutboundStatusValueEnum,
@@ -1062,6 +1063,21 @@ const OtherOutboundPage: React.FC = () => {
       sorter: true,
       hideInSearch: true,
       render: (_, r) => formatBusinessDateOnly(r.pick_date) || '—',
+    },
+    {
+      title: t('app.kuaizhizao.otherOutbound.field.pickDepartment'),
+      dataIndex: 'pick_department_name',
+      width: 140,
+      minWidth: 140,
+      uniTableKeepWidth: true,
+      resizable: false,
+      ellipsis: true,
+      sorter: true,
+      search: { order: 35 } as ProColumns['search'],
+      render: (_, r) => {
+        const name = String(r.pick_department_name ?? '').trim();
+        return name || '—';
+      },
     },
     {
       title: t('app.kuaizhizao.otherOutbound.col.deliverer'),
@@ -2398,7 +2414,7 @@ const OtherOutboundPage: React.FC = () => {
           headerTitle={t('app.kuaizhizao.otherOutbound.title')}
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.otherOutbound)}
-          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.other-outbound-width-v6"
+          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.other-outbound-width-v7"
           actionRef={actionRef}
           rowKey="id"
           columns={columns}
@@ -2564,10 +2580,12 @@ const OtherOutboundPage: React.FC = () => {
               const listParams = resolveWarehouseDocListParams(searchFormValues, sort, {
                 docDateParamPrefix: 'delivery',
               });
+              const pickDepartmentName = pickSearchString(searchFormValues, 'pick_department_name');
               const response = await warehouseApi.otherOutbound.list({
                 skip: ((params.current || 1) - 1) * (params.pageSize || 20),
                 limit: params.pageSize || 20,
                 ...listParams,
+                ...(pickDepartmentName ? { pick_department_name: pickDepartmentName } : {}),
               });
               const { data: raw, total } = normalizeWarehouseListResponse(response);
               const data = meta?.purpose === 'prefetch'

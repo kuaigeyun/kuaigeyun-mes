@@ -44,6 +44,75 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'other-outbound-pick-department-column-r01',
+    date: '2026-12-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-pick-department-column-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-pick-department-column-r01.description',
+  },
+  {
+    id: 'payment-application-line-notes-empty-r01',
+    date: '2026-12-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-line-notes-empty-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-line-notes-empty-r01.description',
+  },
+  {
+    id: 'partner-statement-line-scroll-r01',
+    date: '2026-12-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-line-scroll-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.partner-statement-line-scroll-r01.description',
+  },
+  {
+    id: 'purchase-requisition-save-draft-r01',
+    date: '2026-12-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-save-draft-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-requisition-save-draft-r01.description',
+  },
+  {
+    id: 'login-page-lottie-upload-actions-r01',
+    date: '2026-12-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.login-page-lottie-upload-actions-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.login-page-lottie-upload-actions-r01.description',
+  },
+  {
+    id: 'login-page-background-before-lines-r01',
+    date: '2026-12-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.login-page-background-before-lines-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.login-page-background-before-lines-r01.description',
+  },
+  {
+    id: 'login-page-feature-switches-layout-r01',
+    date: '2026-12-03',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.login-page-feature-switches-layout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.login-page-feature-switches-layout-r01.description',
+  },
+  {
+    id: 'unitable-no-false-horizontal-scroll-r01',
+    date: '2026-12-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-no-false-horizontal-scroll-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitable-no-false-horizontal-scroll-r01.description',
+  },
+  {
+    id: 'site-settings-branch-org-column-buckets-r01',
+    date: '2026-12-03',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.site-settings-branch-org-column-buckets-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.site-settings-branch-org-column-buckets-r01.description',
+  },
+  {
     id: 'equipment-ledger-create-reopen-r01',
     date: '2026-12-03',
     type: 'fix',

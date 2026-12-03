@@ -1959,6 +1959,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
           if (!(sourceId > 0) && flowSoId > 0) sourceId = flowSoId;
         }
         const created = await createPurchaseRequisition({
+          skipPostCreateLifecycle: true,
           requisition_code: requisitionCode || undefined,
           order_type: String(values.order_type ?? '标准采购').trim() || '标准采购',
           ...(showRequisitionNameField

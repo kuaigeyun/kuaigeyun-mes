@@ -162,6 +162,12 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   plant_name: 10.25,
   forecast_name: 10.3,
   name: 10.4,
+  /** 站点设置分支组织：域名紧跟组织名称 */
+  branch_org_domain: 12.8,
+  /** 站点设置分支组织：套餐（类型段） */
+  branch_org_plan: 21.8,
+  /** 站点设置分支组织：用户配额（数量段） */
+  branch_org_quota: 32.25,
   title: 10.4,
   /** 轻办公员工档案姓名 */
   full_name: 10.45,

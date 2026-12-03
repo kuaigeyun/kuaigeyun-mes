@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, Col, Form, Input, Modal, Row, Space, Switch, Typography } from 'antd';
+import { Button, Form, Input, Modal, Space, Switch, Typography } from 'antd';
 import { SettingOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { LOGIN_QUICK_PROVIDER_IDS, type LoginQuickProviderId } from '../../constants/loginQuickProviders';
@@ -29,44 +29,43 @@ const LoginQuickProvidersSwitchesRow: React.FC<LoginQuickProvidersSwitchesRowPro
       <Typography.Text type="secondary" className="login-page-quick-providers-switches-title">
         {t('pages.infra.platform.loginQuickProvidersTitle')}
       </Typography.Text>
-      <Row gutter={[16, 8]} style={{ marginTop: 8 }}>
+      <div className="login-page-quick-providers-switches-row">
         {LOGIN_QUICK_PROVIDER_IDS.map((providerId) => {
           const isGitee = providerId === 'gitee';
           const label = t(PROVIDER_LABEL_KEYS[providerId]);
           return (
-            <Col xs={24} sm={12} md={{ flex: '1 1 0' }} style={{ minWidth: 0 }} key={providerId}>
-              <Form.Item
-                name={['login_quick_providers', providerId]}
-                label={
-                  isGitee && showGiteeOauthCredentials ? (
-                    <Space size={8} wrap>
-                      <span>{label}</span>
-                      <Button
-                        type="link"
-                        size="small"
-                        icon={<SettingOutlined />}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setGiteeModalOpen(true);
-                        }}
-                        style={{ paddingInline: 0, height: 'auto' }}
-                      >
-                        {t('pages.infra.platform.giteeOauthConfigButton')}
-                      </Button>
-                    </Space>
-                  ) : (
-                    label
-                  )
-                }
-                valuePropName="checked"
-              >
-                <Switch />
-              </Form.Item>
-            </Col>
+            <Form.Item
+              key={providerId}
+              name={['login_quick_providers', providerId]}
+              label={
+                isGitee && showGiteeOauthCredentials ? (
+                  <Space size={8} wrap>
+                    <span>{label}</span>
+                    <Button
+                      type="link"
+                      size="small"
+                      icon={<SettingOutlined />}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setGiteeModalOpen(true);
+                      }}
+                      style={{ paddingInline: 0, height: 'auto' }}
+                    >
+                      {t('pages.infra.platform.giteeOauthConfigButton')}
+                    </Button>
+                  </Space>
+                ) : (
+                  label
+                )
+              }
+              valuePropName="checked"
+            >
+              <Switch />
+            </Form.Item>
           );
         })}
-      </Row>
+      </div>
 
       {showGiteeOauthCredentials ? (
         <Modal

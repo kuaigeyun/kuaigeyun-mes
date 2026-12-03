@@ -1,0 +1,5 @@
+/* 明细表仅横向滚动时，rc-table 会把内容区写成 overflow-y:hidden，滚轮停在表内，外层滚动条又被藏掉。 */
+.partner-statement-pending-lines .ant-table-content,
+.partner-statement-detail-lines .ant-table-content {
+  overflow-y: clip !important;
+}

@@ -948,6 +948,23 @@
   overflow-x: auto;
 }
 
+/*
+ * 列宽合计已贴滚动口时禁止横条。
+ * rc-table 在设置 scroll.x 时把 overflowX:auto 写在 .ant-table-content 的内联样式上，
+ * 普通样式盖不住，所以这里必须 important。贴满视口时边框会多出几像素，否则仍画出横条。
+ * 列确实超出（无 uni-table-x-fit）仍走上面的 auto。
+ */
+.uni-table-container.uni-table-x-fit .ant-table-wrapper .ant-table-body,
+.uni-table-container.uni-table-x-fit .ant-table-wrapper .ant-table-content {
+  overflow-x: hidden !important;
+}
+
+.uni-table-container.uni-table-x-fit .ant-table-wrapper .ant-table-content::-webkit-scrollbar:horizontal,
+.uni-table-container.uni-table-x-fit .ant-table-wrapper .ant-table-body::-webkit-scrollbar:horizontal {
+  height: 0 !important;
+  display: none !important;
+}
+
 /* ===== UniTableDetail：与列表同一 scroll 契约（natural、禁 stable gutter） ===== */
 .uni-table-detail .uni-table-detail-scroll {
   width: 100%;

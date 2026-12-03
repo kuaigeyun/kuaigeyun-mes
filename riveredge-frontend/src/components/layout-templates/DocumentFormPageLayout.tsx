@@ -15,6 +15,8 @@ export interface DocumentFormPageLayoutProps {
   style?: CSSProperties;
   headerStyle?: CSSProperties;
   bodyStyle?: CSSProperties;
+  /** 追加到可滚动内容区，用于本页需要可见滚动条时 */
+  bodyClassName?: string;
 }
 
 /**
@@ -27,6 +29,7 @@ export function DocumentFormPageLayout({
   style,
   headerStyle,
   bodyStyle,
+  bodyClassName,
 }: DocumentFormPageLayoutProps) {
   return (
     <div
@@ -44,7 +47,7 @@ export function DocumentFormPageLayout({
         {header}
       </div>
       <div
-        className="document-form-page-body"
+        className={['document-form-page-body', bodyClassName].filter(Boolean).join(' ')}
         style={{ ...DOCUMENT_FORM_PAGE_BODY_STYLE, ...bodyStyle }}
       >
         <Card

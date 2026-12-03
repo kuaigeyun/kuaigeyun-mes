@@ -7,7 +7,8 @@
 
 import React, { useState, useEffect, useLayoutEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { App, Form, Input, Switch, Button, Upload, Space, Select, Row, Col, InputNumber, Card, ColorPicker, Modal, Table, Tag, Typography, theme, Radio, Cascader } from 'antd';
+import { App, Form, Input, Switch, Button, Upload, Space, Select, Row, Col, InputNumber, Card, ColorPicker, Modal, Typography, theme, Radio, Cascader } from 'antd';
+import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import dayjs from 'dayjs';
 import { SaveOutlined, ReloadOutlined, UploadOutlined, DeleteOutlined, InfoCircleOutlined, SettingOutlined, CloudDownloadOutlined, ApartmentOutlined, GlobalOutlined, FolderOpenOutlined, BgColorsOutlined } from '@ant-design/icons';
 import { DEFAULT_THEME_BORDER_RADIUS } from '../../../utils/themeBorderRadius';
@@ -61,6 +62,15 @@ import {
   mapTimezoneDictionaryOptions,
 } from '../../../utils/systemDictionaryLabels';
 import { formatDateTimeBySiteSetting } from '../../../utils/format';
+import { UniTable } from '../../../components/uni-table';
+import { rowActionKind } from '../../../components/uni-action/actionText';
+import { alignProColumns } from '../../../apps/kuaizhizao/pages/sales-management/shared/documentFieldAlignment';
+import {
+  UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+  UNI_TABLE_SITE_DATETIME_COLUMN_DEFAULTS,
+} from '../../../utils/uniTableLayoutColumns';
+import { MarkerTag } from '../../../constants/statusBadges';
+import { renderSystemStatusTag } from '../utils/systemListPresentation';
 import { TenantInitDataPanel } from '../config-center/TenantInitDataPanel';
 import {
   SITE_SETTINGS_SYSTEM_LAYOUT_PILOT,
@@ -302,11 +312,7 @@ const SiteSettingsPage: React.FC = () => {
     [timezoneOptions, t],
   );
   const [branchOrgCapability, setBranchOrgCapability] = useState<BranchOrganizationCapability | null>(null);
-  const [branchOrgList, setBranchOrgList] = useState<BranchOrganizationItem[]>([]);
-  const [branchOrgTotal, setBranchOrgTotal] = useState(0);
-  const [branchOrgPage, setBranchOrgPage] = useState(1);
-  const [branchOrgPageSize, setBranchOrgPageSize] = useState(10);
-  const [branchOrgLoading, setBranchOrgLoading] = useState(false);
+  const branchOrgActionRef = React.useRef<ActionType>();
   const [branchOrgModalOpen, setBranchOrgModalOpen] = useState(false);
   const [branchOrgModalMode, setBranchOrgModalMode] = useState<'create' | 'edit'>('create');
   const [editingBranchOrg, setEditingBranchOrg] = useState<BranchOrganizationItem | null>(null);
@@ -790,26 +796,6 @@ const SiteSettingsPage: React.FC = () => {
       setBranchOrgCapability(null);
     }
   };
-
-  const loadBranchOrganizations = async (page: number = branchOrgPage, pageSize: number = branchOrgPageSize) => {
-    try {
-      setBranchOrgLoading(true);
-      const result = await getBranchOrganizationList({ page, page_size: pageSize });
-      setBranchOrgList(result.items || []);
-      setBranchOrgTotal(result.total || 0);
-      setBranchOrgPage(result.page || page);
-      setBranchOrgPageSize(result.page_size || pageSize);
-    } catch (error: any) {
-      messageApi.error(error?.message || t('pages.system.siteSettings.branchOrgListLoadFailed'));
-    } finally {
-      setBranchOrgLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (activeTabKey !== 'branch-organizations') return;
-    loadBranchOrganizations(1, branchOrgPageSize);
-  }, [activeTabKey]);
 
   useEffect(() => {
     if (branchOrgCapability?.is_branch_organization && activeTabKey === 'branch-organizations') {
@@ -1663,7 +1649,7 @@ const SiteSettingsPage: React.FC = () => {
       branchOrgForm.resetFields();
       setUseNewBranchAdmin(false);
       await loadBranchOrganizationCapability();
-      await loadBranchOrganizations(1, branchOrgPageSize);
+      branchOrgActionRef.current?.reload();
     } catch (error: any) {
       if (error?.errorFields) return;
       messageApi.error(error?.message || t('pages.system.siteSettings.branchOrgCreateFailed'));
@@ -1706,7 +1692,7 @@ const SiteSettingsPage: React.FC = () => {
       setBranchOrgModalOpen(false);
       setEditingBranchOrg(null);
       branchOrgForm.resetFields();
-      await loadBranchOrganizations(branchOrgPage, branchOrgPageSize);
+      branchOrgActionRef.current?.reload();
     } catch (error: any) {
       if (error?.errorFields) return;
       messageApi.error(error?.message || t('pages.system.siteSettings.branchOrgUpdateFailed'));
@@ -2382,10 +2368,6 @@ const SiteSettingsPage: React.FC = () => {
                       )}
                       lottieFileList={decorationLottieFileList}
                     />
-                    <LoginBackgroundLinesSettingsBlock
-                      variant="site"
-                      onAtLeastOneRequired={warnLoginVisualLayerAtLeastOne}
-                    />
                     <LoginBackgroundSettingsBlock
                       variant="site"
                       onAtLeastOneRequired={warnLoginVisualLayerAtLeastOne}
@@ -2396,6 +2378,10 @@ const SiteSettingsPage: React.FC = () => {
                       hasBackgroundValue={
                         Boolean(backgroundImageUrl || String(loginBackgroundValue || '').trim())
                       }
+                    />
+                    <LoginBackgroundLinesSettingsBlock
+                      variant="site"
+                      onAtLeastOneRequired={warnLoginVisualLayerAtLeastOne}
                     />
                     <Form.Item
                       name="login_theme_color"
@@ -2448,37 +2434,36 @@ const SiteSettingsPage: React.FC = () => {
     </>
   );
 
-  const branchOrgColumns = [
+  const branchOrgColumns: ProColumns<BranchOrganizationItem>[] = alignProColumns([
     {
       title: t('pages.system.siteSettings.branchOrgColumnName'),
       dataIndex: 'name',
       key: 'name',
+      minWidth: 240,
+      uniTableRemainderFlex: true,
+      resizable: false,
+      ellipsis: true,
+      hideInSearch: true,
     },
     {
       title: t('pages.system.siteSettings.branchOrgColumnDomain'),
       dataIndex: 'domain',
-      key: 'domain',
-    },
-    {
-      title: t('common.status'),
-      dataIndex: 'status',
-      key: 'status',
-      render: (value: string) => {
-        const color = value === TenantStatus.ACTIVE ? 'success' : value === TenantStatus.SUSPENDED ? 'error' : 'default';
-        const labelMap: Record<string, string> = {
-          [TenantStatus.ACTIVE]: t('pages.infra.tenant.statusActive'),
-          [TenantStatus.INACTIVE]: t('pages.infra.tenant.statusInactive'),
-          [TenantStatus.EXPIRED]: t('pages.infra.tenant.statusExpired'),
-          [TenantStatus.SUSPENDED]: t('pages.infra.tenant.statusSuspended'),
-        };
-        return <Tag color={color}>{labelMap[value] || value}</Tag>;
-      },
+      key: 'branch_org_domain',
+      width: 168,
+      minWidth: 168,
+      uniTableKeepWidth: true,
+      resizable: false,
+      ellipsis: true,
+      hideInSearch: true,
     },
     {
       title: t('pages.system.siteSettings.branchOrgColumnPlan'),
       dataIndex: 'plan',
-      key: 'plan',
-      render: (value: string) => {
+      key: 'branch_org_plan',
+      ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      hideInSearch: true,
+      render: (_, record) => {
+        const value = record.plan;
         const color =
           value === TenantPlan.ENTERPRISE
             ? 'gold'
@@ -2491,75 +2476,109 @@ const SiteSettingsPage: React.FC = () => {
           [TenantPlan.PROFESSIONAL]: t('pages.infra.tenant.planProfessional'),
           [TenantPlan.ENTERPRISE]: t('pages.infra.tenant.planEnterprise'),
         };
-        return <Tag color={color}>{labelMap[value] || value}</Tag>;
+        return <MarkerTag color={color}>{labelMap[value] || value}</MarkerTag>;
       },
     },
     {
       title: t('pages.system.siteSettings.branchOrgColumnQuota'),
-      key: 'quota',
-      render: (_: unknown, record: BranchOrganizationItem) => `${record.user_count || 0}/${record.max_users}`,
+      key: 'branch_org_quota',
+      width: 120,
+      minWidth: 120,
+      uniTableKeepWidth: true,
+      resizable: false,
+      align: 'center',
+      hideInSearch: true,
+      render: (_, record) => `${record.user_count || 0}/${record.max_users}`,
     },
     {
       title: t('common.createdAt'),
       dataIndex: 'created_at',
       key: 'created_at',
-      render: (value: string) => formatDateTimeBySiteSetting(value),
+      ...UNI_TABLE_SITE_DATETIME_COLUMN_DEFAULTS,
+      render: (_, record) => formatDateTimeBySiteSetting(record.created_at),
+    },
+    {
+      title: t('common.status'),
+      dataIndex: 'status',
+      key: 'lifecycle',
+      fixed: 'right',
+      hideInSearch: true,
+      render: (_, record) => {
+        const value = record.status;
+        const color =
+          value === TenantStatus.ACTIVE
+            ? 'success'
+            : value === TenantStatus.SUSPENDED
+              ? 'error'
+              : 'default';
+        const labelMap: Record<string, string> = {
+          [TenantStatus.ACTIVE]: t('pages.infra.tenant.statusActive'),
+          [TenantStatus.INACTIVE]: t('pages.infra.tenant.statusInactive'),
+          [TenantStatus.EXPIRED]: t('pages.infra.tenant.statusExpired'),
+          [TenantStatus.SUSPENDED]: t('pages.infra.tenant.statusSuspended'),
+        };
+        return renderSystemStatusTag(labelMap[value] || value, color);
+      },
     },
     {
       title: t('common.actions'),
-      key: 'actions',
-      width: 100,
-      render: (_: unknown, record: BranchOrganizationItem) => (
-        <Button type="link" size="small" onClick={() => openEditBranchOrgModal(record)}>
-          {t('common.edit')}
-        </Button>
-      ),
+      key: 'action',
+      fixed: 'right',
+      hideInSearch: true,
+      render: (_, record) => [
+        <Button
+          key="edit"
+          {...rowActionKind('update')}
+          onClick={() => openEditBranchOrgModal(record)}
+        />,
+      ],
     },
-  ];
+  ]);
 
   const branchOrganizationsTabContent = (
     <Space orientation="vertical" style={{ width: '100%' }} size={16}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Space size={12}>
-          <span>{t('pages.system.siteSettings.branchOrgTitle')}</span>
-          <Typography.Text type="secondary">
-            {t('pages.system.siteSettings.branchOrgHint')}
-          </Typography.Text>
-        </Space>
-        <Space>
-          <Button onClick={() => loadBranchOrganizations(branchOrgPage, branchOrgPageSize)} loading={branchOrgLoading}>
-            {t('common.refresh')}
-          </Button>
-          {branchOrgCapability?.can_create_branch_organization && (
-            <Button type="primary" onClick={openCreateBranchOrgModal}>
-              {t('pages.system.siteSettings.branchOrgCreateButton')}
-            </Button>
-          )}
-        </Space>
-      </div>
-      <div
-        className="site-settings-branch-org-table"
-        style={{
-          border: `1px solid ${token.colorBorderSecondary}`,
-          borderRadius: token.borderRadiusLG,
-          overflow: 'hidden',
+      <Space size={12}>
+        <span>{t('pages.system.siteSettings.branchOrgTitle')}</span>
+        <Typography.Text type="secondary">
+          {t('pages.system.siteSettings.branchOrgHint')}
+        </Typography.Text>
+      </Space>
+      <UniTable<BranchOrganizationItem>
+        columnPersistenceId="pages.system.site-settings.branch-organizations"
+        actionRef={branchOrgActionRef}
+        rowKey="id"
+        viewTypes={['table']}
+        showFuzzySearch={false}
+        showAdvancedSearch={false}
+        showImportButton={false}
+        showExportButton={false}
+        columns={branchOrgColumns}
+        request={async (params) => {
+          try {
+            const result = await getBranchOrganizationList({
+              page: params.current,
+              page_size: params.pageSize,
+            });
+            return {
+              data: result.items || [],
+              success: true,
+              total: result.total || 0,
+            };
+          } catch (error: any) {
+            messageApi.error(error?.message || t('pages.system.siteSettings.branchOrgListLoadFailed'));
+            return { data: [], success: false, total: 0 };
+          }
         }}
-      >
-        <Table<BranchOrganizationItem>
-          rowKey="id"
-          size="small"
-          loading={branchOrgLoading}
-          columns={branchOrgColumns}
-          dataSource={branchOrgList}
-          pagination={{
-            current: branchOrgPage,
-            pageSize: branchOrgPageSize,
-            total: branchOrgTotal,
-            showSizeChanger: true,
-            onChange: (page, pageSize) => loadBranchOrganizations(page, pageSize),
-          }}
-        />
-      </div>
+        toolBarActions={
+          branchOrgCapability?.can_create_branch_organization
+            ? [
+                <Button key="create-branch-org" type="primary" onClick={openCreateBranchOrgModal}>
+                  {t('pages.system.siteSettings.branchOrgCreateButton')}
+                </Button>,
+              ]
+            : []
+        }
+      />
     </Space>
   );
 

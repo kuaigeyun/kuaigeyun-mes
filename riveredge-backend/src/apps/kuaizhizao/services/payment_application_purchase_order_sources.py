@@ -24,6 +24,21 @@ def _is_purchase_receipt_source(source_type: Any) -> bool:
     return _normalize_payment_line_source_type(source_type) == "purchase_receipt"
 
 
+def _payment_line_notes_by_purchase_order_item(
+    lines: Sequence[PaymentApplicationLine],
+) -> Dict[int, str]:
+    """行备注只认付款申请行自身。采购订单行备注常写入来源单号，不得带到申请明细。"""
+    out: Dict[int, str] = {}
+    for line in lines:
+        if not _is_purchase_order_source(line.source_type):
+            continue
+        source_line_id = int(getattr(line, "source_line_id", 0) or 0)
+        if source_line_id <= 0:
+            continue
+        out[source_line_id] = str(getattr(line, "notes", None) or "")
+    return out
+
+
 async def load_payment_application_purchase_order_sources(
     tenant_id: int,
     lines: Sequence[PaymentApplicationLine],
@@ -48,6 +63,7 @@ async def load_payment_application_purchase_order_sources(
             po_ids.add(int(order.id))
     if not po_ids:
         return []
+    line_notes_by_item = _payment_line_notes_by_purchase_order_item(lines)
     po_id_list = sorted(po_ids)
     orders = await PurchaseOrder.filter(
         tenant_id=tenant_id, id__in=po_id_list, deleted_at__isnull=True
@@ -89,7 +105,7 @@ async def load_payment_application_purchase_order_sources(
                         "unit": it.unit or "",
                         "unit_price": str(it.unit_price or Decimal("0")),
                         "total_price": str(it.total_price or Decimal("0")),
-                        "notes": str(getattr(it, "notes", None) or ""),
+                        "notes": line_notes_by_item.get(int(it.id), ""),
                     }
                     for it in line_items
                 ],
@@ -171,7 +187,7 @@ async def load_payment_application_print_purchase_order_items(
                             "unit": it.unit or "",
                             "unit_price": str(it.unit_price or Decimal("0")),
                             "total_price": str(it.total_price or Decimal("0")),
-                            "notes": str(getattr(it, "notes", None) or ""),
+                            "notes": "",
                         }
                         for it in items_by_order.get(oid, [])
                     ],

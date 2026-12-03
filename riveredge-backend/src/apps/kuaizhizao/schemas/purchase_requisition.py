@@ -155,6 +155,11 @@ class PurchaseRequisitionCreate(BaseModel):
         None,
         alias="documentFlowSalesOrderId",
     )
+    skip_post_create_lifecycle: bool = Field(
+        False,
+        description="为 true 时不执行创建后自动提交（手工页保存草稿，或保存后再走提交审核）",
+        alias="skipPostCreateLifecycle",
+    )
 
 
 class PurchaseRequisitionUpdate(BaseModel):

@@ -4189,6 +4189,11 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
           embedded ? 'uni-table-embedded' : '',
           requestInFlight ? 'uni-table-request-in-flight' : '',
           layoutPlan.mode === 'scrollY' ? 'uni-table-scroll-y-mode' : 'uni-table-natural-height',
+          layoutBudgetWidth > 0 &&
+          computedTableScrollX > 0 &&
+          computedTableScrollX <= layoutBudgetWidth
+            ? 'uni-table-x-fit'
+            : '',
           isVisuallyEmptyTable ? 'uni-table-empty' : '',
           emptyTableHasFixedColumns ? 'uni-table-empty-has-fixed' : '',
           hasListToolbarActions ? 'uni-table-has-list-toolbar' : '',

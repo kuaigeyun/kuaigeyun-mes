@@ -1431,12 +1431,13 @@ const PaymentsPage: React.FC = () => {
           remaining != null && Number.isFinite(Number(remaining))
             ? renderDocumentAmountDisplay(remaining, PAYMENT_RESOURCE, 'remaining_amount')
             : null;
-        const remainingText =
-          remainingMasked != null
-            ? t(`${P}.col.linkedPayableRemainingLine`, {
-                amount: remainingMasked,
-              })
-            : undefined;
+        // 金额脱敏时 renderDocumentAmountDisplay 返回 React 元素，不能用 t() 插值（会变 [object Object]）
+        const remainingNode: React.ReactNode =
+          remainingMasked == null
+            ? null
+            : typeof remainingMasked === 'string'
+              ? t(`${P}.col.linkedPayableRemainingLine`, { amount: remainingMasked })
+              : (<>{t(`${P}.col.linkedPayableRemainingLine`, { amount: '' })}{remainingMasked}</>);
         return (
           <div
             style={{
@@ -1450,12 +1451,12 @@ const PaymentsPage: React.FC = () => {
             <span style={{ fontWeight: 500, lineHeight: 1.25, whiteSpace: 'nowrap' }}>
               {renderDocumentAmountDisplay(total, PAYMENT_RESOURCE, 'total_amount')}
             </span>
-            {remainingText ? (
+            {remainingNode ? (
               <Typography.Text
                 type="secondary"
                 style={{ fontSize: 12, lineHeight: 1.2, whiteSpace: 'nowrap' }}
               >
-                {remainingText}
+                {remainingNode}
               </Typography.Text>
             ) : null}
           </div>

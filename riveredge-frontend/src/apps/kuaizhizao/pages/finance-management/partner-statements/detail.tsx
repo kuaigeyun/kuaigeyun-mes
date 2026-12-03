@@ -74,6 +74,7 @@ import {
   mapAttachmentsToUploadList,
   normalizeDocumentAttachments,
 } from '../../../utils/documentAttachments';
+import './partner-statement-scroll.less';
 
 const PS = 'app.kuaicaiwu.partnerStatement';
 const PARTNER_STATEMENT_RESOURCE = 'kuaicaiwu:partner-statement';
@@ -658,7 +659,9 @@ const PartnerStatementDetailPage: React.FC = () => {
           .no-print { display: none !important; }
         }
       `}</style>
-      <DocumentFormPageLayout header={pageHeader}>{body}</DocumentFormPageLayout>
+      <DocumentFormPageLayout header={pageHeader} bodyClassName="scrollbar-like-modal">
+        {body}
+      </DocumentFormPageLayout>
     </div>
   );
 
@@ -784,15 +787,17 @@ const PartnerStatementDetailPage: React.FC = () => {
           </Descriptions.Item>
         </Descriptions>
 
-        <Table
-          size="small"
-          rowKey={previewLineKey}
-          pagination={false}
-          dataSource={lines}
-          scroll={{ x: materialDetailMode ? 2000 : 1400 }}
-          columns={lineColumns}
-          expandable={partnerStatementExpandableProps(lineDetailCache, loadLineDetail)}
-        />
+        <div className="partner-statement-detail-lines">
+          <Table
+            size="small"
+            rowKey={previewLineKey}
+            pagination={false}
+            dataSource={lines}
+            scroll={{ x: materialDetailMode ? 2000 : 1400 }}
+            columns={lineColumns}
+            expandable={partnerStatementExpandableProps(lineDetailCache, loadLineDetail)}
+          />
+        </div>
 
         <Typography.Paragraph type="secondary" style={{ marginTop: 16, marginBottom: 0, fontSize: 12 }}>
           {t(`${PS}.detail.footer`)}

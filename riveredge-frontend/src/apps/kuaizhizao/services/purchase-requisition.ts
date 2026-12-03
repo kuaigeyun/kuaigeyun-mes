@@ -129,7 +129,9 @@ export async function getPurchaseRequisitionMaterialWarehouseStock(
   });
 }
 
-export async function createPurchaseRequisition(data: Partial<PurchaseRequisition>): Promise<PurchaseRequisition> {
+export async function createPurchaseRequisition(
+  data: Partial<PurchaseRequisition> & { skipPostCreateLifecycle?: boolean },
+): Promise<PurchaseRequisition> {
   return apiRequest('/apps/kuaizhizao/purchase-requisitions', { method: 'POST', data });
 }
 
