@@ -1842,7 +1842,9 @@ const OtherOutboundPage: React.FC = () => {
             outbound_quantity: qty,
             unit_price: Number(it.unit_price) || 0,
             location_id:
-              it.location_id != null && Number(it.location_id) > 0 ? Number(it.location_id) : undefined,
+              it.location_id != null && Number.isFinite(Number(it.location_id))
+                ? Number(it.location_id)
+                : undefined,
             location_code: String(it.location_code ?? '').trim() || undefined,
             ...pickDocumentLineDualQuantityFields(it),
           };

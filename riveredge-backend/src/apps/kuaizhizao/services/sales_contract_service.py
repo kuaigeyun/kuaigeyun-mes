@@ -637,8 +637,10 @@ class SalesContractService(AppBaseService[SalesContract]):
                 currency_code=data.currency_code or "CNY",
                 status="草稿",
                 review_status=ReviewStatus.PENDING,
-                salesman_id=data.salesman_id,
-                salesman_name=data.salesman_name,
+                # 销售员未指定时回填创建人：数据范围/列表「我的」均按销售员口径过滤，
+                # 销售员为空的单据对创建人不可见（报价单同类事故）
+                salesman_id=data.salesman_id or created_by,
+                salesman_name=data.salesman_name or operator_name,
                 shipping_address=None,
                 shipping_method=None,
                 payment_terms=None,

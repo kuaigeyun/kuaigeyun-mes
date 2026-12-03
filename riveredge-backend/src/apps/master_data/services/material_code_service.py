@@ -292,8 +292,13 @@ class MaterialCodeService:
             logger.info(f"恢复物料 {material_id} 编码别名: {code_type}:{code}")
             return deleted_alias
 
-        # 软删后唯一索引（partial）已释放；仍优先恢复同键软删行，避免历史孤儿
-        deleted_existing = await _deleted_conflict_query().order_by("-id").first()
+        # 软删后唯一索引（partial）已释放；仅恢复「本物料」上的软删行，禁止误绑其它物料的历史映射
+        deleted_existing = (
+            await _deleted_conflict_query()
+            .filter(material_id=material_id)
+            .order_by("-id")
+            .first()
+        )
         if deleted_existing:
             return await _restore_deleted_alias(deleted_existing)
 

@@ -1244,6 +1244,7 @@ export default {
   'components.uniWhDropdown.warehouseWithStockEmpty': '{{warehouse}}（无库存）',
   'components.uniWhDropdown.locationWithStock': '{{location}}（库存 {{qty}}）',
   'components.uniWhDropdown.locationWithStockEmpty': '{{location}}（无库存）',
+  'components.uniWhDropdown.unlocatedWithStock': '未分库位（库存 {{qty}}）',
   'components.uniWhDropdown.loadWarehouseFailed': '加载仓库列表失败，请稍后重试',
   'components.uniIm.markAllRead': '全部已读',
   'components.uniIm.markAllReadSuccess': '当前分类下的未读已全部标记为已读',
@@ -3467,6 +3468,14 @@ export default {
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.title': '销售订单收货地址列宽对齐',
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.description':
     '新建编辑销售订单基本信息第三行已按五列排布时，收货地址不再套用双列加宽样式，与联系人、电话列同宽对齐。',
+  'pages.dashboard.updateLog.entries.material-customer-code-multi-company-r01.title':
+    '物料客户编号映射支持多客商品号',
+  'pages.dashboard.updateLog.entries.material-customer-code-multi-company-r01.description':
+    '同一物料可为不同客户各维护相同客户料号与客户品名；保存失败时将提示是否为「该客户料号已挂在其他物料」导致。修复软删映射误占唯一键后无法在新物料落库的问题。',
+  'pages.dashboard.updateLog.entries.site-settings-login-field-extra-typography-r01.title':
+    '登录页配置说明字号对齐',
+  'pages.dashboard.updateLog.entries.site-settings-login-field-extra-typography-r01.description':
+    '站点设置登录页配置中装饰画、背景图与 Lottie 的「建议尺寸」等说明字，与同级表单项 extra 文案使用同一字号与行高。',
   'pages.dashboard.updateLog.entries.touchscreen-header-chrome-scope-r02.title':
     '触屏模式顶栏圆钮恢复正圆',
   'pages.dashboard.updateLog.entries.touchscreen-header-chrome-scope-r02.description':
@@ -34458,6 +34467,12 @@ export default {
   'app.master-data.codeMapping.internalCodeOptional': '内部编号（可选）',
   'app.master-data.codeMapping.internalCodeTooltip': '如果不填写，将使用物料主编号',
   'app.master-data.codeMapping.editExternal': '编辑外部系统编号映射',
+  'app.master-data.codeMapping.duplicateCustomerMapping':
+    '客户编号映射重复：同一客户不能重复填写相同客户料号，请合并为一条或修改料号',
+  'app.master-data.codeMapping.duplicateSupplierMapping':
+    '供应商编号映射重复：同一供应商不能重复填写相同供应商料号，请合并为一条或修改料号',
+  'app.master-data.codeMapping.partnerCodeOnOtherMaterialHint':
+    '保存失败：其中一条客户或供应商料号已在其他物料上占用（全租户内同一客商品号只能对应一张内部物料）。可先在其他物料的编号映射中删除该映射，或改用不同料号。不同客户之间可共用相同料号字符串。',
 
   // DefaultsTab 默认值设置
   'app.master-data.defaults.finance': '财务默认值',

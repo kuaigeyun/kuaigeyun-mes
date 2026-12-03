@@ -52,9 +52,10 @@ const LoginDecorationLottieSettingsBlock: React.FC<LoginDecorationLottieSettings
 
   const fields = (
     <>
-      <Form.Item name="login_decoration_lottie_json" extra={formatHint}>
+      <Form.Item name="login_decoration_lottie_json" style={{ marginBottom: 0 }}>
         <Input placeholder={placeholder} maxLength={isSite ? undefined : 500} disabled={!enabled} />
       </Form.Item>
+      <div className="login-page-editor-field-extra">{formatHint}</div>
       <Space wrap>
         {onLottieUpload ? (
           <Upload

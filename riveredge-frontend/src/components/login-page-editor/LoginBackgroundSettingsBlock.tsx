@@ -75,9 +75,10 @@ const LoginBackgroundSettingsBlock: React.FC<LoginBackgroundSettingsBlockProps> 
           />
         </Form.Item>
       </div>
-      <Form.Item name="login_background_image" extra={sizeHint}>
+      <Form.Item name="login_background_image" style={{ marginBottom: 0 }}>
         <Input placeholder={placeholder} maxLength={isSite ? undefined : 500} disabled={!enabled} />
       </Form.Item>
+      <div className="login-page-editor-field-extra">{sizeHint}</div>
       <Space orientation="vertical" size={8} style={{ width: '100%' }}>
         {backgroundUrl && (
           <img

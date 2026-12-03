@@ -51,9 +51,10 @@ const LoginDecorationSettingsBlock: React.FC<LoginDecorationSettingsBlockProps> 
 
   const fields = (
     <>
-      <Form.Item name="login_decoration_image" extra={sizeHint}>
+      <Form.Item name="login_decoration_image" style={{ marginBottom: 0 }}>
         <Input placeholder={placeholder} maxLength={isSite ? undefined : 500} disabled={!enabled} />
       </Form.Item>
+      <div className="login-page-editor-field-extra">{sizeHint}</div>
       <Space orientation="vertical" size={8} style={{ width: '100%' }}>
         {decorationUrl && (
           <img

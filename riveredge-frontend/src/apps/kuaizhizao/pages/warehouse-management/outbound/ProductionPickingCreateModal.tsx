@@ -795,7 +795,10 @@ export const ProductionPickingCreateModal: React.FC = () => {
             required_quantity: Number(line.required_quantity) || 1,
             warehouse_id: Number(line.warehouse_id) > 0 ? Number(line.warehouse_id) : undefined,
             warehouse_name: String(line.warehouse_name ?? ''),
-            location_id: Number(line.location_id) > 0 ? Number(line.location_id) : undefined,
+            location_id:
+              line.location_id != null && Number.isFinite(Number(line.location_id))
+                ? Number(line.location_id)
+                : undefined,
             location_code: line.location_code != null ? String(line.location_code) : undefined,
             batch_number: line.batch_number != null ? String(line.batch_number) : undefined,
             batch_allocations:

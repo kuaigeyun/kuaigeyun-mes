@@ -110,6 +110,12 @@
     .login-rich-text-editor-label-text {
       font-weight: 600;
     }
+
+    .ant-form-item-extra {
+      font-size: var(--ant-font-size);
+      line-height: var(--ant-line-height);
+      color: var(--ant-color-text-description, rgba(0, 0, 0, 0.45));
+    }
   }
 
   .login-page-editor-settings-block {
@@ -117,11 +123,16 @@
     border-bottom: none;
   }
 
+  .login-page-editor-block-hint,
+  .login-page-editor-field-extra {
+    margin: 4px 0 8px;
+    font-size: var(--ant-font-size);
+    line-height: var(--ant-line-height);
+    color: var(--ant-color-text-description, rgba(0, 0, 0, 0.45));
+  }
+
   .login-page-editor-block-hint {
     margin: -4px 0 8px;
-    font-size: 12px;
-    color: var(--ant-color-text-tertiary, rgba(0, 0, 0, 0.45));
-    line-height: 1.5;
   }
 
   .login-page-editor-decoration-mode-header {

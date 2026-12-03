@@ -383,7 +383,7 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
       };
       const locId = Number(it.location_id ?? 0);
       locations[rid] = {
-        id: locId > 0 ? locId : undefined,
+        id: it.location_id != null && Number.isFinite(locId) ? locId : undefined,
         code: String(it.location_code ?? '').trim() || undefined,
       };
       const coerced = coerceBatchAllocationsDraft(it.batch_number, qty);
@@ -1035,7 +1035,7 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
             id: rid,
             outbound_quantity: qty,
             unit_price: unitPrice,
-            location_id: loc?.id != null && loc.id > 0 ? loc.id : undefined,
+            location_id: loc?.id != null ? loc.id : undefined,
             location_code: loc?.code?.trim() || undefined,
           };
           if (allocs.length) {
@@ -1144,7 +1144,7 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
             borrow_quantity: qty,
             warehouse_id: warehouseId,
             warehouse_name: String(wh?.name ?? it.warehouse_name ?? detail.warehouse_name ?? ''),
-            location_id: loc?.id != null && loc.id > 0 ? loc.id : undefined,
+            location_id: loc?.id != null ? loc.id : undefined,
             location_code: loc?.code?.trim() || undefined,
           };
           if (allocs.length) {

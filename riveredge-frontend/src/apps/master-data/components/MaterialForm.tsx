@@ -1011,9 +1011,35 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
         messageApi.error(t('app.master-data.codeMapping.selectCustomer'));
         throw new Error(t('app.master-data.codeMapping.selectCustomer'));
       }
+      {
+        const customerMappingKeys = new Set<string>();
+        for (const code of customerCodesSnapshot) {
+          const trimmed = code.code?.trim();
+          if (!trimmed || !(code.customerId > 0)) continue;
+          const key = `${code.customerId}|${trimmed}`;
+          if (customerMappingKeys.has(key)) {
+            messageApi.error(t('app.master-data.codeMapping.duplicateCustomerMapping'));
+            throw new Error(t('app.master-data.codeMapping.duplicateCustomerMapping'));
+          }
+          customerMappingKeys.add(key);
+        }
+      }
       if (supplierCodesSnapshot.some((code) => code.code?.trim() && !(code.supplierId > 0))) {
         messageApi.error(t('app.master-data.codeMapping.selectSupplier'));
         throw new Error(t('app.master-data.codeMapping.selectSupplier'));
+      }
+      {
+        const supplierMappingKeys = new Set<string>();
+        for (const code of supplierCodesSnapshot) {
+          const trimmed = code.code?.trim();
+          if (!trimmed || !(code.supplierId > 0)) continue;
+          const key = `${code.supplierId}|${trimmed}`;
+          if (supplierMappingKeys.has(key)) {
+            messageApi.error(t('app.master-data.codeMapping.duplicateSupplierMapping'));
+            throw new Error(t('app.master-data.codeMapping.duplicateSupplierMapping'));
+          }
+          supplierMappingKeys.add(key);
+        }
       }
       // 处理物料来源数据（兼容处理：同时设置 camelCase 和 snake_case）
       // 受控 Select 可能使 onFinish 的 values 缺 sourceTypes，需合并 getFieldsValue(true)
@@ -1429,6 +1455,7 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
               .filter((code) => code.customerId > 0)
               .map((code) => ({
                 customer_id: code.customerId,
+                customerId: code.customerId,
                 code: code.code,
                 name: code.name,
                 description: code.description,
@@ -1440,6 +1467,7 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
               .filter((code) => code.supplierId > 0)
               .map((code) => ({
                 supplier_id: code.supplierId,
+                supplierId: code.supplierId,
                 code: code.code,
                 name: code.name,
                 description: code.description,
@@ -1544,7 +1572,12 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
 
       return result;
     } catch (error: any) {
-      messageApi.error(error.message || t('app.master-data.materialForm.submitFailed'));
+      const rawMessage = error?.message || error?.detail || '';
+      const conflictHint =
+        typeof rawMessage === 'string' && rawMessage.includes('映射到物料')
+          ? t('app.master-data.codeMapping.partnerCodeOnOtherMaterialHint')
+          : '';
+      messageApi.error(conflictHint || rawMessage || t('app.master-data.materialForm.submitFailed'));
       throw error;
     }
   };

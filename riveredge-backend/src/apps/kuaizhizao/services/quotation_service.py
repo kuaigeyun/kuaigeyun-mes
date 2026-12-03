@@ -719,12 +719,21 @@ class QuotationService:
             # review_status 列 NOT NULL；草稿尚未进入审核流程时用空串表示「未提交审核」
             q_dict["review_status"] = ""
 
-            # 自动带出归属业务员
-            if not q_dict.get("salesman_id") and q_dict.get("customer_id"):
-                customer = await Customer.get_or_none(id=q_dict["customer_id"], deleted_at__isnull=True)
+            # 自动带出归属业务员；客户无归属业务员时回填创建人，
+            # 禁止落库 salesman 为空的报价单（列表「我的」按销售员口径过滤，
+            # 销售员为空的单据对创建人永远不可见——生产事故：王君代建报价单自己看不到）
+            if not q_dict.get("salesman_id"):
+                customer = None
+                if q_dict.get("customer_id"):
+                    customer = await Customer.get_or_none(
+                        id=q_dict["customer_id"], deleted_at__isnull=True
+                    )
                 if customer and customer.salesman_id:
                     q_dict["salesman_id"] = customer.salesman_id
                     q_dict["salesman_name"] = customer.salesman_name
+                else:
+                    q_dict["salesman_id"] = created_by
+                    q_dict["salesman_name"] = operator_name
 
             quotation = await Quotation.create(tenant_id=tenant_id, **q_dict)
             await Quotation.filter(id=quotation.id).update(
@@ -2084,6 +2093,17 @@ class QuotationService:
         from apps.common.base_service import AppBaseService
 
         operator_name = await AppBaseService().get_user_name(created_by)
+        # 复制出的修订版同样禁止销售员为空（口径同 create_quotation）：
+        # 源版本销售员为空且未显式覆盖时回填创建人
+        if "salesman_id" in overrides:
+            revision_salesman_id = overrides["salesman_id"]
+            revision_salesman_name = overrides.get("salesman_name", latest.salesman_name)
+        else:
+            revision_salesman_id = latest.salesman_id
+            revision_salesman_name = latest.salesman_name
+        if not revision_salesman_id:
+            revision_salesman_id = created_by
+            revision_salesman_name = operator_name
 
         async with in_transaction():
             new_row = await Quotation.create(
@@ -2115,8 +2135,8 @@ class QuotationService:
                 reviewer_name=None,
                 review_time=None,
                 review_remarks=None,
-                salesman_id=overrides.get("salesman_id", latest.salesman_id),
-                salesman_name=overrides.get("salesman_name", latest.salesman_name),
+                salesman_id=revision_salesman_id,
+                salesman_name=revision_salesman_name,
                 shipping_address=overrides.get("shipping_address", latest.shipping_address),
                 shipping_method=overrides.get("shipping_method", latest.shipping_method),
                 payment_terms=overrides.get("payment_terms", latest.payment_terms),

@@ -127,6 +127,7 @@ function OtherInboundEditLocationCell({
       hostResource={OTHER_INBOUND_HOST_RESOURCE}
       showStock={mid > 0}
       sortByStock={mid > 0}
+      allowUnlocatedStockOption={false}
       allowClear={false}
       size={DOCUMENT_DETAIL_CONTROL_SIZE}
       getPopupContainer={getPopupContainerInModal}

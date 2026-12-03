@@ -1011,6 +1011,9 @@ def _validate_location_if_required(
     """
     if not location_required:
         return
+    # location_id=0 为前端「未分库位」哨兵：显式无库位出库，仓级 FIFO 扣减，不拦
+    if location_id is not None and int(location_id) == 0:
+        return
     has_id = location_id is not None and int(location_id) > 0
     has_code = bool(str(location_code or "").strip())
     if not has_id and not has_code:
@@ -2426,6 +2429,14 @@ async def _resolve_line_location_into_mapping(
         return
     else:
         lid = None
+    if location_id is not None and int(location_id) == 0 and direction_label != "入库":
+        # 显式「未分库位」（前端哨兵 location_id=0）：出库保持行无库位，
+        # 扣减走仓级 FIFO（含无库位维度台账行）；入库维持自动补库位，避免再造无主库存。
+        # 场景：仓已划分库位但存量库存无库位维度（初始建账/期初未分），出库下拉以
+        # 「未分库位（库存 n）」呈现，不自动补库位导致按错误库位扣减报库存不足。
+        target["location_id"] = 0
+        target["location_code"] = ""
+        return
     resolved_id, resolved_code = await _require_line_location(
         tenant_id,
         wh_id,

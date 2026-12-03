@@ -91,13 +91,13 @@ class InventoryService:
         location_id: Optional[int] = None,
         location_code: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """location_code 空串表示未分库位；唯一键含库位，查找/写入须带上。"""
+        """location_code 空串表示未分库位；唯一键含库位，查找/写入须带上。
+
+        location_id<=0 是前端「未分库位」哨兵（显式无库位出库），不进唯一键。
+        """
         payload: Dict[str, Any] = {"location_code": str(location_code or "").strip()}
-        if location_id is not None:
-            try:
-                payload["location_id"] = int(location_id)
-            except (TypeError, ValueError):
-                pass
+        if location_id is not None and int(location_id) > 0:
+            payload["location_id"] = int(location_id)
         return payload
 
     @staticmethod
@@ -125,13 +125,16 @@ class InventoryService:
         """明细已选库位时扣减须 location_scoped，未选则允许同批号跨库位分摊。
 
         整仓库位为占位符，库存可能在无库位维度台账；不按单库位硬拦，按仓级/FIFO 扣减。
+        location_id<=0 为前端「未分库位」哨兵：显式无库位出库，走仓级 FIFO（含
+        无库位维度台账行），不按单库位硬拦。
         """
         loc_code = str(getattr(item, "location_code", None) or "").strip()
         if loc_code and InventoryService.is_whole_warehouse_location_code(loc_code):
             return False
         if loc_code:
             return True
-        return getattr(item, "location_id", None) is not None
+        loc_id = getattr(item, "location_id", None)
+        return loc_id is not None and int(loc_id) > 0
 
     @staticmethod
     def _apply_location_fields(target: Any, location_id: Optional[int], location_code: Optional[str]) -> None:

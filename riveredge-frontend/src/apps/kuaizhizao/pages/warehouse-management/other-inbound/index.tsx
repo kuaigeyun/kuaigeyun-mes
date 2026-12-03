@@ -304,6 +304,7 @@ function OtherInboundCreateLocationCell({
             hostResource={OTHER_INBOUND_HOST_RESOURCE}
             showStock={materialId > 0}
             sortByStock={materialId > 0}
+            allowUnlocatedStockOption={false}
             allowClear={false}
             size={DOCUMENT_DETAIL_CONTROL_SIZE}
             getPopupContainer={getPopupContainerInModal}

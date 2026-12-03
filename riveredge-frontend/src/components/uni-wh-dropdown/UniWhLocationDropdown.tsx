@@ -42,6 +42,7 @@ export const UniWhLocationDropdown: React.FC<UniWhLocationDropdownProps> = ({
   materialId,
   showStock,
   sortByStock,
+  allowUnlocatedStockOption = true,
   disabled = false,
   size,
   placeholder,
@@ -172,8 +173,27 @@ export const UniWhLocationDropdown: React.FC<UniWhLocationDropdownProps> = ({
         stockQty: qty,
       };
     });
-    if (!sortEnabled || !showQty) return enriched;
-    return [...enriched].sort((a, b) => {
+    // 无库位维度的在库量：多库位仓下任何库位都命中不到，必须以「未分库位」哨兵选项
+    // （location_id=0）显式呈现，否则仓列有库存而出库永远选不到库位（selecting 0 →
+    // 后端按仓级 FIFO 扣减，含无库位台账行）。
+    const unlocatedQty =
+      allowUnlocatedStockOption && showQty ? Number(stockMaps.byCode[''] ?? 0) : 0;
+    const withUnlocated =
+      unlocatedQty > 0
+        ? [
+            {
+              value: 0,
+              code: '',
+              stockQty: unlocatedQty,
+              label: t('components.uniWhDropdown.unlocatedWithStock', {
+                qty: formatQuantity(unlocatedQty),
+              }),
+            },
+            ...enriched,
+          ]
+        : enriched;
+    if (!sortEnabled || !showQty) return withUnlocated;
+    return [...withUnlocated].sort((a, b) => {
       const aq = Number(a.stockQty ?? 0);
       const bq = Number(b.stockQty ?? 0);
       const aHas = aq > 0 ? 1 : 0;
