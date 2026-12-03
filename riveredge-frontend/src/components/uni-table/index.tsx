@@ -253,17 +253,75 @@ function isStatusFieldNoSortColumn(col: unknown): boolean {
 /**
  * 列表列默认 ellipsis：table-layout:fixed + 全局 nowrap 时，未裁剪的单元格会把内容画进邻列。
  * 显式 `ellipsis: false` 保留（叠列 / 关联单号完整展示等）；操作列、余量列、堆叠主列不参与。
+ *
+ * 统一接管为 `{ showTitle: false }`（纯 CSS 裁剪省略），禁止 ProTable genCopyable 产出
+ * 带 tooltip 的 Typography.Text：该形态会在挂载阶段对每个单元格执行 isEleEllipsis JS
+ * 测量（appendChild + 双 getBoundingClientRect 强制整页重排），N 行 × M 列 × 多轮测量
+ * 在打开页面时形成秒级主线程冻结（生产环境采购明细发票实测 ~7s、应付账款 ~4.5s，
+ * 全部 UniTable 取值列页面随数据量线性放大）。
+ * 悬停提示改走原生 title：onCell 注入 dataIndex 原值（valueEnum 映射其 text），
+ * 表头截断提示由 rc-table 对 header 行自动补 title。
  */
+function readUniTableRecordValue(record: any, dataIndex: unknown): unknown {
+  if (record == null || typeof record !== 'object') return undefined
+  if (Array.isArray(dataIndex)) {
+    let cur: any = record
+    for (const key of dataIndex) {
+      if (cur == null || typeof cur !== 'object') return undefined
+      cur = cur[key]
+    }
+    return cur
+  }
+  if (typeof dataIndex !== 'string' || !dataIndex) return undefined
+  const direct = record[dataIndex]
+  if (direct != null) return direct
+  if (!dataIndex.includes('.')) return undefined
+  let cur: any = record
+  for (const key of dataIndex.split('.')) {
+    if (cur == null || typeof cur !== 'object') return undefined
+    cur = cur[key]
+  }
+  return cur
+}
+
+/** onCell 注入原生 title（页面已有 onCell.title 时完全让位） */
+function mergeUniTableColumnTitleOnCell(col: Record<string, any>) {
+  const baseOnCell = typeof col.onCell === 'function' ? col.onCell : undefined
+  return (data: any, index?: number) => {
+    const base = baseOnCell ? baseOnCell(data, index) || {} : {}
+    if (base && base.title != null) return base
+    const raw = readUniTableRecordValue(data, col?.dataIndex)
+    if (raw == null || raw === '') return base
+    let text: unknown = raw
+    const valueEnum = col?.valueEnum
+    const enumMap = typeof valueEnum === 'function' ? valueEnum() : valueEnum
+    if (enumMap && typeof enumMap === 'object') {
+      const entry = (enumMap as Record<string, any>)[String(raw)]
+      const mapped = entry && typeof entry === 'object' ? entry.text : entry
+      if (typeof mapped === 'string' || typeof mapped === 'number') text = mapped
+    }
+    if (typeof text !== 'string' && typeof text !== 'number') return base
+    return { ...base, title: String(text) }
+  }
+}
+
 function applyUniTableEllipsisPolicy(columns: any[]): any[] {
   if (!columns?.length) return columns
   return columns.map((col) => {
     if (col.hideInTable) return col
-    if (col.ellipsis === false || col.ellipsis === true) return col
     if (isUniTableOperationColumn(col)) return col
     if (isUniTableFillerColumn(col)) return col
     if (col.uniTablePrimaryFlex === true) return col
     if (isUniTableAuditStackedColumn(col)) return col
-    return { ...col, ellipsis: true }
+    // 页面显式关掉：完整展示（叠列 / 关联单号等）
+    if (col.ellipsis === false) return col
+    const wantsEllipsis = col.ellipsis != null ? Boolean(col.ellipsis) : true
+    if (!wantsEllipsis) return col
+    return {
+      ...col,
+      ellipsis: { showTitle: false },
+      onCell: mergeUniTableColumnTitleOnCell(col),
+    }
   })
 }
 
