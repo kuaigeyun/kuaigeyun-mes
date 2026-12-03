@@ -44,6 +44,27 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'equipment-ledger-create-reopen-r01',
+    date: '2026-12-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-ledger-create-reopen-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.equipment-ledger-create-reopen-r01.description',
+  },
+  {
+    id: 'inventory-alert-rule-list-r01',
+    date: '2026-12-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-alert-rule-list-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.inventory-alert-rule-list-r01.description',
+  },
+  {
+    id: 'user-detail-fields-two-columns-r01',
+    date: '2026-12-03',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.user-detail-fields-two-columns-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.user-detail-fields-two-columns-r01.description',
+  },
+  {
     id: 'role-permission-clear-select-filled-r01',
     date: '2026-12-03',
     type: 'improvement',

@@ -3468,6 +3468,18 @@ export default {
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.title': '销售订单收货地址列宽对齐',
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.description':
     '新建编辑销售订单基本信息第三行已按五列排布时，收货地址不再套用双列加宽样式，与联系人、电话列同宽对齐。',
+  'pages.dashboard.updateLog.entries.equipment-ledger-create-reopen-r01.title':
+    '设备台账再次新建不再报错',
+  'pages.dashboard.updateLog.entries.equipment-ledger-create-reopen-r01.description':
+    '设备台账第一次新建后返回，再点新建不再出现页面钩子错误。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.inventory-alert-rule-list-r01.title':
+    '库存预警规则保存后可在列表看到',
+  'pages.dashboard.updateLog.entries.inventory-alert-rule-list-r01.description':
+    '新建库存预警规则成功后，规则列表不再因接口参数错误显示为空，规则编号、物料、阈值等字段可以正常看到。需重启后端。',
+  'pages.dashboard.updateLog.entries.user-detail-fields-two-columns-r01.title':
+    '用户详情基本信息改为两列',
+  'pages.dashboard.updateLog.entries.user-detail-fields-two-columns-r01.description':
+    '用户详情基本信息字段改为两列排布，头像仍在左上，员工二维码仍在右侧。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.role-permission-clear-select-filled-r01.title':
     '功能权限取消全选改为浅底',
   'pages.dashboard.updateLog.entries.role-permission-clear-select-filled-r01.description':

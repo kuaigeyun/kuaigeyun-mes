@@ -1404,6 +1404,16 @@ const EquipmentPage: React.FC = () => {
     </>
   );
 
+  const equipmentCardToolbar = useMemo(
+    () =>
+      equipmentPerms.canPrint ? (
+        <Button key="equipment-card-qr" icon={<QrcodeOutlined />} onClick={handleBatchPrintEquipmentCards}>
+          {t('app.kuaizhizao.equipment.printEquipmentCards')}
+        </Button>
+      ) : null,
+    [t, selectedRowKeys, equipmentPerms.canPrint],
+  );
+
   if (isFormPage) {
     return (
       <DocumentFormPageLayout header={equipmentFormPageHeader}>
@@ -1431,16 +1441,6 @@ const EquipmentPage: React.FC = () => {
       </DocumentFormPageLayout>
     );
   }
-
-  const equipmentCardToolbar = useMemo(
-    () =>
-      equipmentPerms.canPrint ? (
-        <Button key="equipment-card-qr" icon={<QrcodeOutlined />} onClick={handleBatchPrintEquipmentCards}>
-          {t('app.kuaizhizao.equipment.printEquipmentCards')}
-        </Button>
-      ) : null,
-    [t, selectedRowKeys, equipmentPerms.canPrint],
-  );
 
   return (
     <>

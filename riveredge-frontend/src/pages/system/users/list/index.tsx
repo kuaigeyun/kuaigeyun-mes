@@ -1184,7 +1184,7 @@ const UserListPage: React.FC = () => {
         })}
         detail={detailData}
         detailColumns={detailColumns}
-        basicColumn={1}
+        basicColumn={2}
         basicLead={
           detailData ? (
             <div style={{ marginBottom: 12 }}>
