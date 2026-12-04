@@ -1066,15 +1066,22 @@ code {
 }
 
 
-/* 两栏左栏：白底叠填充灰。与 constants.ts TWO_COLUMN_LEFT_PANEL_BACKGROUND 同一串 */
-.two-column-layout-left,
-.two-column-layout-left-custom,
-.two-column-layout-left-tree {
+/* 两栏左栏外壳：白底叠填充灰。与 constants.ts TWO_COLUMN_LEFT_PANEL_BACKGROUND 同一串 */
+.two-column-layout-left {
   background: linear-gradient(
       var(--ant-color-fill-secondary, rgba(0, 0, 0, 0.06)),
       var(--ant-color-fill-secondary, rgba(0, 0, 0, 0.06))
     ),
     var(--ant-color-bg-container, #ffffff);
+}
+
+/* 左栏内容区：独立白底容器，和上方按钮区分开 */
+.two-column-layout-left-custom,
+.two-column-layout-left-tree {
+  margin: 8px;
+  border: 1px solid var(--ant-color-border-secondary, rgba(0, 0, 0, 0.06));
+  border-radius: 8px;
+  background: var(--ant-color-bg-container, #ffffff);
 }
 
 /* 两栏布局内容区骨架；UniTable 填高 / scroll / table-layout 唯一控制面见 uni-table.less */

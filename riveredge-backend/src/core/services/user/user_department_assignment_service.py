@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Iterable, List, Optional, Set
+from typing import Dict, Iterable, List, Optional, Set
 
 from core.models.department import Department
 from core.models.user_department_assignment import UserDepartmentAssignment
@@ -146,6 +146,48 @@ class UserDepartmentAssignmentService:
             tenant_id, [int(department_id)]
         )
         return len(ids)
+
+    @staticmethod
+    async def count_users_by_department(
+        tenant_id: int, department_ids: List[int]
+    ) -> Dict[int, int]:
+        """各部门人数一次算齐，口径与 count_users_for_department 相同
+        （任职表或主 FK 归属该部门的有效用户去重）。"""
+        dept_ids = [int(d) for d in department_ids if d is not None and int(d) > 0]
+        members: Dict[int, Set[int]] = {did: set() for did in dept_ids}
+        if not dept_ids:
+            return {did: 0 for did in dept_ids}
+
+        assigned_pairs = await UserDepartmentAssignment.filter(
+            tenant_id=tenant_id,
+            department_id__in=dept_ids,
+        ).values_list("department_id", "user_id")
+        assigned_user_ids = {int(uid) for _, uid in assigned_pairs if uid is not None and int(uid) > 0}
+        live_assigned_ids: Set[int] = set()
+        if assigned_user_ids:
+            live_assigned_ids = {
+                int(uid)
+                for uid in await User.filter(
+                    tenant_id=tenant_id,
+                    id__in=list(assigned_user_ids),
+                    deleted_at__isnull=True,
+                    is_active=True,
+                ).values_list("id", flat=True)
+            }
+        for did, uid in assigned_pairs:
+            if int(uid) in live_assigned_ids:
+                members[int(did)].add(int(uid))
+
+        primary_pairs = await User.filter(
+            tenant_id=tenant_id,
+            department_id__in=dept_ids,
+            deleted_at__isnull=True,
+            is_active=True,
+        ).values_list("id", "department_id")
+        for uid, did in primary_pairs:
+            members[int(did)].add(int(uid))
+
+        return {did: len(members[did]) for did in dept_ids}
 
     @staticmethod
     async def user_has_department_membership(

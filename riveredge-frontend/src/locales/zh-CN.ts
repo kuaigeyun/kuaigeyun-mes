@@ -3468,6 +3468,22 @@ export default {
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.title': '销售订单收货地址列宽对齐',
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.description':
     '新建编辑销售订单基本信息第三行已按五列排布时，收货地址不再套用双列加宽样式，与联系人、电话列同宽对齐。',
+  'pages.dashboard.updateLog.entries.spot-check-fault-after-approval-r01.title':
+    '点检报修单改到审核通过后生成',
+  'pages.dashboard.updateLog.entries.spot-check-fault-after-approval-r01.description':
+    '设备点检有不合格项时，保存只记录异常，审核通过后才生成报修单。驳回、撤回、撤销审核或删除时，尚未派工的报修单会关闭。路线巡检仍在保存时生成。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.spot-check-audit-toolbar-r01.title':
+    '点检单补齐审核按钮',
+  'pages.dashboard.updateLog.entries.spot-check-audit-toolbar-r01.description':
+    '设备点检列表可批量提交、撤回、审核和撤销审核。待执行或已驳回可提交，待审核可审核或撤回，已审核可撤销审核。需重启后端并更新 Web 端。',
+  'pages.dashboard.updateLog.entries.two-column-left-content-card-r01.title':
+    '两栏左栏内容区单独成块',
+  'pages.dashboard.updateLog.entries.two-column-left-content-card-r01.description':
+    '两栏布局左栏的分类树和自定义内容区改为白底圆角容器，和上方按钮分开。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.fund-transfer-print-capability-r01.title':
+    '资金调拨草稿可以打印',
+  'pages.dashboard.updateLog.entries.fund-transfer-print-capability-r01.description':
+    '资金调拨列表补上打印能力。未关闭「未审核可打印」时，草稿单可以打印，不再提示当前选中单据不可执行该操作。需更新 Web 端并重启后端。',
   'pages.dashboard.updateLog.entries.fund-transfer-print-template-r01.title':
     '资金调拨单打印模板',
   'pages.dashboard.updateLog.entries.fund-transfer-print-template-r01.description':
@@ -28035,6 +28051,8 @@ export default {
   'app.kuaizhizao.equipmentOps.spotCheck.col.linkedFault': '关联故障',
   'app.kuaizhizao.equipmentOps.spotCheck.viewFault': '查看故障单',
   'app.kuaizhizao.equipmentOps.spotCheck.faultAutoCreated': '已自动生成故障单',
+  'app.kuaizhizao.equipmentOps.spotCheck.faultAfterApproval':
+    '不合格项将在审核通过后生成报修单',
   'app.kuaizhizao.equipmentOps.spotCheck.action.approve': '通过',
   'app.kuaizhizao.equipmentOps.spotCheck.action.reject': '驳回',
   'app.kuaizhizao.equipmentOps.spotCheck.approveSuccess': '点检单已审核通过',

@@ -832,6 +832,40 @@ async def _dispatch_oqc_inspection(
     _unsupported("oqc_inspection", action)
 
 
+async def _dispatch_equipment_spot_check(
+    action: str,
+    *,
+    tenant_id: int,
+    entity_id: int,
+    user_id: int,
+    reason: Optional[str],
+) -> Any:
+    from infra.models.user import User
+    from apps.kuaizhizao.services.equipment_ops_service import EquipmentOpsService
+
+    user = await User.get_or_none(id=user_id, tenant_id=tenant_id)
+    svc = EquipmentOpsService().spot_check_service
+    if action == "submit":
+        header = await svc.submit_for_review(tenant_id, entity_id, current_user=user)
+    elif action == "withdraw":
+        header = await svc.withdraw_submit(tenant_id, entity_id, current_user=user)
+    elif action == "approve":
+        header = await svc.approve(tenant_id, entity_id, current_user=user)
+    elif action == "reject":
+        header = await svc.reject(
+            tenant_id,
+            entity_id,
+            reject_reason=reason or "审批驳回",
+            current_user=user,
+        )
+    elif action == "revoke":
+        header = await svc.revoke_approval(tenant_id, entity_id, current_user=user)
+    else:
+        _unsupported("equipment_spot_check", action)
+        return None
+    return {"id": header.id, "status": header.status, "document_no": header.document_no}
+
+
 async def _dispatch_quality_patrol(
     action: str,
     *,
@@ -2243,6 +2277,7 @@ HANDLERS: Dict[str, DispatchFn] = {
     "finished_goods_inspection": _dispatch_finished_goods_inspection,
     "oqc_inspection": _dispatch_oqc_inspection,
     "quality_patrol": _dispatch_quality_patrol,
+    "equipment_spot_check": _dispatch_equipment_spot_check,
     "outsource_inspection": _dispatch_outsource_inspection,
     "receivable": _dispatch_receivable,
     "receipt": _dispatch_receipt,

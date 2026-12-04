@@ -432,7 +432,10 @@ export const TwoColumnLayout: React.FC<TwoColumnLayoutProps> = ({
               overflow: 'auto',
               display: 'flex',
               flexDirection: 'column',
-              background: TWO_COLUMN_LEFT_PANEL_BACKGROUND,
+              margin: 8,
+              border: `1px solid ${token.colorBorderSecondary}`,
+              borderRadius: token.borderRadiusLG,
+              background: token.colorBgContainer,
             }}
           >
             {leftContent}
@@ -445,7 +448,10 @@ export const TwoColumnLayout: React.FC<TwoColumnLayoutProps> = ({
               minHeight: 0,
               overflow: 'auto',
               padding: '8px',
-              background: TWO_COLUMN_LEFT_PANEL_BACKGROUND,
+              margin: 8,
+              border: `1px solid ${token.colorBorderSecondary}`,
+              borderRadius: token.borderRadiusLG,
+              background: token.colorBgContainer,
             }}
           >
             {treeProps.loading ? (

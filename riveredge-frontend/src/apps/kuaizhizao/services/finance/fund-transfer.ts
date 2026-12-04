@@ -37,6 +37,9 @@ export type FundTransfer = {
   created_by_name?: string | null;
   updated_by_name?: string | null;
   audit?: Record<string, unknown>;
+  capabilities?: {
+    print?: { allowed?: boolean; reason?: string | null };
+  };
 };
 
 export type FundTransferListParams = {

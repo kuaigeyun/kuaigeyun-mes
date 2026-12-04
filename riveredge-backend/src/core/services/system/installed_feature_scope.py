@@ -329,6 +329,22 @@ def code_rule_disallowed_rule_codes(installed: Set[str]) -> Set[str]:
     return out
 
 
+# 单据类型的归属应用，按判定顺序排列；同一类型落在多个集合时以先命中者为准
+_PRINT_DOC_APP_SETS: Tuple[Tuple[str, FrozenSet[str]], ...] = (
+    ("kuaicaiwu", _PRINT_DOC_KUAICAIWU),
+    ("master-data", _PRINT_DOC_MASTER_DATA),
+    ("kuaizhizao", _PRINT_DOC_KUAIZHIZAO),
+    ("haoligo", _PRINT_DOC_HAOLIGO),
+)
+
+
+def _print_document_type_owner(document_type: str) -> Optional[str]:
+    for app_code, doc_types in _PRINT_DOC_APP_SETS:
+        if document_type in doc_types:
+            return app_code
+    return None
+
+
 def print_template_visible_for_installed_apps(
     config: Optional[dict], installed: Set[str]
 ) -> bool:
@@ -342,15 +358,29 @@ def print_template_visible_for_installed_apps(
     dt = raw.strip()
     if dt in _PRINT_DOC_GLOBAL:
         return True
-    if dt in _PRINT_DOC_KUAICAIWU:
-        return "kuaicaiwu" in installed
-    if dt in _PRINT_DOC_MASTER_DATA:
-        return "master-data" in installed
-    if dt in _PRINT_DOC_KUAIZHIZAO:
-        return "kuaizhizao" in installed
-    if dt in _PRINT_DOC_HAOLIGO:
-        return "haoligo" in installed
-    return True
+    owner = _print_document_type_owner(dt)
+    return owner is None or owner in installed
+
+
+def print_template_list_visibility_q(installed: Set[str]) -> Q:
+    """打印模板列表按归属应用过滤，与 print_template_visible_for_installed_apps 同一判定顺序。
+
+    全局单据类型、未声明归属的类型、无 config 或无 document_type 的模板始终可见。
+    """
+    hidden_document_types = [
+        document_type
+        for app_code, doc_types in _PRINT_DOC_APP_SETS
+        if app_code not in installed
+        for document_type in doc_types
+        if document_type not in _PRINT_DOC_GLOBAL
+        and _print_document_type_owner(document_type) == app_code
+    ]
+    if not hidden_document_types:
+        return Q()
+    hidden = reduce(
+        or_, (Q(config__contains={"document_type": dt}) for dt in hidden_document_types)
+    )
+    return Q(config__isnull=True) | ~hidden
 
 
 def approval_process_code_visible_for_installed_apps(code: str, installed: Set[str]) -> bool:

@@ -39,6 +39,7 @@ import {
 } from './spotCheckPaths';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { UniAuditBatchMenuButton, createUniAuditBatchHandlers } from '../../../../../components/uni-batch';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import {
@@ -147,6 +148,19 @@ interface SpotCheck extends Record<string, unknown> {
   remark?: string;
   updated_at?: string;
   lines?: SpotCheckLine[];
+  capabilities?: {
+    submit?: { allowed?: boolean; reason?: string | null };
+    withdraw_submit?: { allowed?: boolean; reason?: string | null };
+    approve?: { allowed?: boolean; reason?: string | null };
+    reject?: { allowed?: boolean; reason?: string | null };
+    revoke_approval?: { allowed?: boolean; reason?: string | null };
+  };
+  audit?: {
+    allowed_actions?: string[];
+    phase?: string;
+    enabled?: boolean;
+    mode?: string;
+  };
 }
 
 const SpotChecksPage: React.FC = () => {
@@ -168,7 +182,26 @@ const SpotChecksPage: React.FC = () => {
   const perms = useResourcePermissions(RESOURCE);
   const canApprove = perms.canAction?.('approve') ?? false;
   const canReject = perms.canAction?.('reject') ?? false;
+  const canUseSpotCheckAudit =
+    canApprove ||
+    canReject ||
+    (perms.canAction?.('audit') ?? false) ||
+    (perms.canAction?.('submit') ?? false) ||
+    (perms.canAction?.('revoke') ?? false);
   const actionRef = useRef<ActionType>(null);
+  const tableRowsRef = useRef<SpotCheck[]>([]);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const spotCheckAuditHandlers = useMemo(
+    () => createUniAuditBatchHandlers('equipment_spot_check'),
+    [],
+  );
+  const selectedRecordsForAudit = useMemo(
+    () =>
+      selectedRowKeys
+        .map((key) => tableRowsRef.current.find((row) => String(row.id) === String(key)))
+        .filter((row): row is SpotCheck => row != null && row.id != null),
+    [selectedRowKeys],
+  );
   const urlUuidRef = useRef<string | undefined>(undefined);
   const deepLinkOpenedRef = useRef(false);
   const createDeepLinkHandledRef = useRef(false);
@@ -529,8 +562,11 @@ const SpotChecksPage: React.FC = () => {
   const handleApprove = async (record: SpotCheck) => {
     if (!record.id) return;
     try {
-      await spotChecksApi.approve(record.id);
+      const approved = (await spotChecksApi.approve(record.id)) as SpotCheck;
       messageApi.success(t(`${P}.approveSuccess`));
+      if (approved?.fault_report_uuid) {
+        messageApi.info(t(`${P}.faultAutoCreated`));
+      }
       actionRef.current?.reload();
       if (detail?.id === record.id) {
         void handleDetail(record);
@@ -625,11 +661,8 @@ const SpotChecksPage: React.FC = () => {
         saved = (await spotChecksApi.create(payload)) as SpotCheck;
         messageApi.success(t('common.createSuccess'));
       }
-      const abnormal =
-        Boolean(saved?.has_abnormality) ||
-        previewLines.some((l) => l.is_pass === false);
-      if (abnormal || saved?.fault_report_uuid) {
-        messageApi.info(t(`${P}.faultAutoCreated`));
+      if (saved?.has_abnormality && !saved?.fault_report_uuid) {
+        messageApi.info(t(`${P}.faultAfterApproval`));
       }
       actionRef.current?.reload();
       if (detailVisible && detail?.id === editRouteId && editRouteId) {
@@ -1230,6 +1263,9 @@ const SpotChecksPage: React.FC = () => {
           showAdvancedSearch
           pinnedTabsField={EQUIPMENT_OPS_PINNED_STATUS_FIELD}
           skipFuzzyPinyinClientFilter
+          onTableDataChange={(rows) => {
+            tableRowsRef.current = rows;
+          }}
           onRow={(record) => ({
             onClick: () => perms.canRead && handleDetail(record),
             style: { cursor: perms.canRead ? 'pointer' : undefined },
@@ -1276,7 +1312,30 @@ const SpotChecksPage: React.FC = () => {
           deleteConfirmDescription={(count) => t('common.batchDeleteContent', { count: count })}
           
           onDelete={handleDelete}
-          enableRowSelection={perms.canDelete}
+          enableRowSelection={perms.canDelete || canUseSpotCheckAudit}
+          selectedRowKeys={selectedRowKeys}
+          onRowSelectionChange={setSelectedRowKeys}
+          toolBarActionsAfterDelete={
+            canUseSpotCheckAudit
+              ? [
+                  <UniAuditBatchMenuButton<SpotCheck>
+                    key="spot-check-audit"
+                    selectedRowKeys={selectedRowKeys}
+                    selectedRecords={selectedRecordsForAudit}
+                    permGates={perms}
+                    handlers={spotCheckAuditHandlers}
+                    auditEntity={{
+                      entityType: 'equipment_spot_check',
+                      entityName: t(`${P}.title`),
+                    }}
+                    onSuccess={() => {
+                      setSelectedRowKeys([]);
+                      actionRef.current?.reload();
+                    }}
+                  />,
+                ]
+              : []
+          }
         />
       </ListPageTemplate>
 

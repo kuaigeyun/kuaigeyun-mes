@@ -27,6 +27,24 @@ from infra.models.user import User
 _TRANSFER_TYPES = frozenset({"internal", "external_out", "external_in"})
 
 
+def _fund_transfer_print_capability(row: FundTransfer) -> dict[str, Any]:
+    """打印能力：默认可打；关闭「未审核可打印」时草稿单不可打。"""
+    from apps.kuaizhizao.services.document_action_policy.print_unaudited_gate import (
+        apply_allow_print_unaudited_gate,
+        is_document_review_approved_for_print,
+        resolve_allow_print_unaudited_for_attach,
+    )
+    from apps.kuaizhizao.services.document_action_policy.types import ActionCapability
+
+    allow = resolve_allow_print_unaudited_for_attach(row, explicit=None)
+    cap = apply_allow_print_unaudited_gate(
+        ActionCapability(allowed=True),
+        allow_print_unaudited=allow,
+        is_review_approved=is_document_review_approved_for_print(row),
+    )
+    return cap.model_dump()
+
+
 class FundTransferService(AppBaseService[FundTransfer]):
     def __init__(self) -> None:
         super().__init__(FundTransfer)
@@ -335,6 +353,7 @@ class FundTransferService(AppBaseService[FundTransfer]):
             if to_acc:
                 payload["to_account_code"] = to_acc.account_code
                 payload["to_account_name"] = to_acc.account_name
+            payload["capabilities"] = {"print": _fund_transfer_print_capability(row)}
             out.append(payload)
         return out
 

@@ -44,6 +44,38 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'spot-check-fault-after-approval-r01',
+    date: '2026-12-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.spot-check-fault-after-approval-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.spot-check-fault-after-approval-r01.description',
+  },
+  {
+    id: 'spot-check-audit-toolbar-r01',
+    date: '2026-12-04',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.spot-check-audit-toolbar-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.spot-check-audit-toolbar-r01.description',
+  },
+  {
+    id: 'two-column-left-content-card-r01',
+    date: '2026-12-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.two-column-left-content-card-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.two-column-left-content-card-r01.description',
+  },
+  {
+    id: 'fund-transfer-print-capability-r01',
+    date: '2026-12-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.fund-transfer-print-capability-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.fund-transfer-print-capability-r01.description',
+  },
+  {
     id: 'fund-transfer-print-template-r01',
     date: '2026-12-04',
     type: 'feature',

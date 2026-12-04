@@ -4747,6 +4747,15 @@
       "config_section": "quality_inspection"
     },
     {
+      "node_key": "equipment_spot_check",
+      "entity_type": "equipment_spot_check",
+      "resource": "kuaizhizao:equipment-spot-check",
+      "name": "设备点检审核",
+      "template": "simple",
+      "config_category": "equipment",
+      "config_section": "equipment_ops"
+    },
+    {
       "node_key": "rework_order_inventory_verify",
       "entity_type": "rework_order",
       "resource": "kuaizhizao:rework-order",

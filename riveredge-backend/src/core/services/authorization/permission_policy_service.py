@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 from typing import Any, Iterable, Sequence
@@ -44,6 +45,21 @@ from infra.exceptions.exceptions import ValidationError
 from tortoise.transactions import in_transaction
 from tortoise.exceptions import IntegrityError
 from tortoise import connections
+
+# 同一请求内（列表逐行脱敏、多资源合并）复用角色 / 字段别名 / 有效掩码的加载结果；
+# 与 EffectiveAccessService、DataScopeService 的请求级 memo 同一惯例（uvicorn 每请求独立任务上下文）。
+_FIELD_MASK_REQUEST_MEMO: ContextVar[dict[str, Any] | None] = ContextVar(
+    "field_mask_request_memo",
+    default=None,
+)
+
+
+def _request_memo() -> dict[str, Any]:
+    memo = _FIELD_MASK_REQUEST_MEMO.get()
+    if memo is None:
+        memo = {}
+        _FIELD_MASK_REQUEST_MEMO.set(memo)
+    return memo
 
 
 async def _create_policy_row(model, **values):
@@ -157,8 +173,18 @@ class PermissionPolicyService:
         compact = snake.replace("_", "")
         return cls.FIELD_CANONICAL_ALIAS_MAP.get(snake) or cls.FIELD_CANONICAL_ALIAS_MAP.get(compact) or snake
 
+    @staticmethod
+    def invalidate_request_memo() -> None:
+        """字段策略写入后清空本请求的 memo，保证同一请求内后续读取看到新策略。"""
+        _FIELD_MASK_REQUEST_MEMO.set({})
+
     @classmethod
     async def _load_tenant_field_alias_map(cls, tenant_id: int) -> dict[str, str]:
+        memo = _request_memo()
+        cache_key = f"field_alias_map:{int(tenant_id)}"
+        cached = memo.get(cache_key)
+        if cached is not None:
+            return dict(cached)
         rows = await FieldNameAlias.filter(
             tenant_id=tenant_id,
             is_active=True,
@@ -171,6 +197,7 @@ class PermissionPolicyService:
             if src and target:
                 mapping[src] = target
                 mapping[src.replace("_", "")] = target
+        memo[cache_key] = dict(mapping)
         return mapping
 
     @classmethod
@@ -888,6 +915,7 @@ class PermissionPolicyService:
                     continue
                 seen_desired.add(key)
 
+        cls.invalidate_request_memo()
         role = await Role.filter(
             uuid=role_uuid,
             tenant_id=tenant_id,
@@ -1013,13 +1041,20 @@ class PermissionPolicyService:
 
     @classmethod
     async def _collect_user_role_uuids(cls, tenant_id: int, user_id: int) -> list[str]:
+        memo = _request_memo()
+        cache_key = f"user_role_uuids:{int(tenant_id)}:{int(user_id)}"
+        cached = memo.get(cache_key)
+        if cached is not None:
+            return list(cached)
         rows = await UserRole.filter(user_id=user_id).prefetch_related("role")
         out: list[str] = []
         for row in rows:
             role = getattr(row, "role", None)
             if role and role.tenant_id == tenant_id and role.deleted_at is None:
                 out.append(str(role.uuid))
-        return sorted(set(out))
+        result = sorted(set(out))
+        memo[cache_key] = tuple(result)
+        return result
 
     @classmethod
     def _coerce_masked_numeric_zero(cls, value: object) -> object | None:
@@ -1105,7 +1140,31 @@ class PermissionPolicyService:
         当前用户各业务资源下的有效字段掩码（多角色取最严格级别）。
         策略按两大类落库；返回时展开为单据列，便于 AmountDisplay / API 按列名命中。
         形如 {"kuaizhizao:quotation": {"tax_amount": "full", "unit_price": "masked", "customer_name": "full"}}。
+
+        同一请求内按（组织, 用户, 资源）复用加载结果：列表逐行脱敏不再每行重查角色 / 别名 / 策略。
         """
+        memo = _request_memo()
+        memo_key = (
+            f"field_masks:{int(tenant_id)}:{int(user_id)}:"
+            f"{cls._normalize_resource(resource) if resource else '*'}"
+        )
+        cached = memo.get(memo_key)
+        if cached is not None:
+            return {res: dict(cols) for res, cols in cached.items()}
+        masks = await cls._load_user_effective_field_masks(
+            tenant_id=tenant_id, user_id=user_id, resource=resource
+        )
+        memo[memo_key] = {res: dict(cols) for res, cols in masks.items()}
+        return masks
+
+    @classmethod
+    async def _load_user_effective_field_masks(
+        cls,
+        tenant_id: int,
+        user_id: int,
+        *,
+        resource: str | None = None,
+    ) -> dict[str, dict[str, str]]:
         role_uuids = await cls._collect_user_role_uuids(tenant_id=tenant_id, user_id=user_id)
         if not role_uuids:
             return {}

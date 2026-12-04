@@ -37,17 +37,37 @@ from apps.kuaizhizao.schemas.equipment_ops import (
     TransferApplicationListResponse,
     TransferApplicationReject,
 )
-from apps.kuaizhizao.services.equipment_ops_service import EquipmentOpsService
+from apps.kuaizhizao.services.equipment_ops_service import (
+    EquipmentOpsService,
+    spot_check_action_capabilities,
+)
+from core.services.approval.audit_record_enricher import (
+    enrich_items_payload,
+    enrich_record,
+    resolve_viewer_id,
+)
 
 router = APIRouter()
 svc = EquipmentOpsService()
 
 
-async def _spot_check_response(header, lines=None) -> SpotCheckResponse:
+async def _spot_check_response(
+    header,
+    lines=None,
+    *,
+    tenant_id: int,
+    viewer=None,
+) -> SpotCheckResponse:
     resp = SpotCheckResponse.model_validate(header)
     if lines is not None:
         resp.lines = [SpotCheckLineResponse.model_validate(l) for l in lines]
-    return resp
+    resp.capabilities = spot_check_action_capabilities(resp.status)
+    return await enrich_record(
+        tenant_id,
+        "equipment_spot_check",
+        resp,
+        viewer_id=resolve_viewer_id(viewer),
+    )
 
 
 def _route_patrol_response(header, lines=None) -> RoutePatrolResponse:
@@ -92,7 +112,7 @@ async def create_spot_check(
             current_user=current_user,
         )
         lines = await svc.spot_check_service._load_lines(tenant_id, header.id)
-        return await _spot_check_response(header, lines)
+        return await _spot_check_response(header, lines, tenant_id=tenant_id, viewer=current_user)
     except (ValidationError, NotFoundError) as e:
         code = status.HTTP_404_NOT_FOUND if isinstance(e, NotFoundError) else status.HTTP_422_UNPROCESSABLE_ENTITY
         raise HTTPException(status_code=code, detail=str(e))
@@ -114,6 +134,7 @@ async def list_spot_checks(
     uuid: Optional[str] = Query(None, description="点检单 UUID（精确匹配）"),
     scheme_domain: Optional[str] = Query(None, description="方案业务域 equipment/esd"),
     scheme_id: Optional[int] = Query(None, ge=1, description="点检方案 ID"),
+    current_user: User = Depends(soil_get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
     rows, total = await svc.spot_check_service.list(
@@ -133,8 +154,17 @@ async def list_spot_checks(
         scheme_domain=scheme_domain,
         scheme_id=scheme_id,
     )
+    items = [SpotCheckResponse.model_validate(r) for r in rows]
+    for item in items:
+        item.capabilities = spot_check_action_capabilities(item.status)
+    payload = await enrich_items_payload(
+        tenant_id,
+        "equipment_spot_check",
+        {"items": items, "total": total, "skip": skip, "limit": limit},
+        viewer_id=resolve_viewer_id(current_user),
+    )
     return SpotCheckListResponse(
-        items=[SpotCheckResponse.model_validate(r) for r in rows],
+        items=payload["items"],
         total=total,
         skip=skip,
         limit=limit,
@@ -142,11 +172,15 @@ async def list_spot_checks(
 
 
 @router.get("/equipment-spot-checks/{row_id}", response_model=SpotCheckResponse)
-async def get_spot_check(row_id: int, tenant_id: int = Depends(get_current_tenant)):
+async def get_spot_check(
+    row_id: int,
+    current_user: User = Depends(soil_get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
     try:
         header = await svc.spot_check_service.get(tenant_id, row_id)
         lines = await svc.spot_check_service.resolve_display_lines(tenant_id, header)
-        return await _spot_check_response(header, lines)
+        return await _spot_check_response(header, lines, tenant_id=tenant_id, viewer=current_user)
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
@@ -165,7 +199,7 @@ async def update_spot_check(
     try:
         header = await svc.spot_check_service.update(tenant_id, row_id, data, current_user=current_user)
         lines = await svc.spot_check_service._load_lines(tenant_id, header.id)
-        return await _spot_check_response(header, lines)
+        return await _spot_check_response(header, lines, tenant_id=tenant_id, viewer=current_user)
     except (ValidationError, NotFoundError) as e:
         code = status.HTTP_404_NOT_FOUND if isinstance(e, NotFoundError) else status.HTTP_422_UNPROCESSABLE_ENTITY
         raise HTTPException(status_code=code, detail=str(e))
@@ -200,7 +234,7 @@ async def approve_spot_check(
             tenant_id, row_id, current_user=current_user
         )
         lines = await svc.spot_check_service.resolve_display_lines(tenant_id, header)
-        return await _spot_check_response(header, lines)
+        return await _spot_check_response(header, lines, tenant_id=tenant_id, viewer=current_user)
     except (ValidationError, NotFoundError) as e:
         code = status.HTTP_404_NOT_FOUND if isinstance(e, NotFoundError) else status.HTTP_422_UNPROCESSABLE_ENTITY
         raise HTTPException(status_code=code, detail=str(e))
@@ -225,7 +259,7 @@ async def reject_spot_check(
             current_user=current_user,
         )
         lines = await svc.spot_check_service.resolve_display_lines(tenant_id, header)
-        return await _spot_check_response(header, lines)
+        return await _spot_check_response(header, lines, tenant_id=tenant_id, viewer=current_user)
     except (ValidationError, NotFoundError) as e:
         code = status.HTTP_404_NOT_FOUND if isinstance(e, NotFoundError) else status.HTTP_422_UNPROCESSABLE_ENTITY
         raise HTTPException(status_code=code, detail=str(e))

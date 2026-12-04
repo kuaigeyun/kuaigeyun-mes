@@ -1227,7 +1227,9 @@ const FundTransfersPage: React.FC = () => {
             selectedRecords={selectedRecordsForBatch}
             capabilityKey="print"
             permAllowed={Boolean(perms.canPrint)}
-            batchAllowed={(records, perm) => Boolean(perm) && records.length > 0}
+            batchAllowed={(records, perm) =>
+              Boolean(perm) && records.some((record) => record.capabilities?.print?.allowed === true)
+            }
             onRunSelected={(ids) => {
               openPrint({
                 documentType: 'fund_transfer',

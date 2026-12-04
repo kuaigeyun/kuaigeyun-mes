@@ -109,6 +109,7 @@ class FundTransferResponse(BaseSchema):
     created_by_name: Optional[str] = None
     updated_by: Optional[int] = None
     updated_by_name: Optional[str] = None
+    capabilities: Optional[dict] = None
 
 
 class FundTransferListResponse(BaseSchema):

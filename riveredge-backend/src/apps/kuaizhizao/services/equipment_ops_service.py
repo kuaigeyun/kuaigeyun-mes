@@ -399,6 +399,89 @@ async def _create_fault_from_ops(
     )
 
 
+async def _release_spot_check_fault_before_approval(
+    tenant_id: int,
+    header: EquipmentSpotCheck,
+    *,
+    current_user: Optional[User] = None,
+) -> None:
+    """点检单尚未处于已审核时，不能保留未开工的自动报修单。"""
+    fault_uuid = getattr(header, "fault_report_uuid", None)
+    if not fault_uuid:
+        return
+    fault = await EquipmentFault.filter(
+        tenant_id=tenant_id,
+        uuid=str(fault_uuid),
+        deleted_at__isnull=True,
+    ).first()
+    if not fault or fault.status == "已关闭":
+        header.fault_report_uuid = None
+        return
+    if fault.status != "待处理":
+        raise ValidationError(
+            f"关联报修单 {fault.fault_no} 已是「{fault.status}」，请先处理报修单后再变更点检审核"
+        )
+    from apps.kuaizhizao.models.equipment_fault import EquipmentRepair
+
+    repair_exists = await EquipmentRepair.filter(
+        tenant_id=tenant_id,
+        equipment_fault_id=fault.id,
+        deleted_at__isnull=True,
+    ).exists()
+    if repair_exists:
+        raise ValidationError(
+            f"关联报修单 {fault.fault_no} 已有维修单，请先处理维修单后再变更点检审核"
+        )
+    fault.status = "已关闭"
+    apply_update_audit(fault, current_user)
+    await fault.save()
+    from apps.kuaizhizao.services.equipment_fault_reminder_service import (
+        EquipmentFaultReminderService,
+    )
+    from apps.kuaizhizao.services.equipment_fault_service import (
+        sync_equipment_status_from_faults,
+    )
+
+    await EquipmentFaultReminderService.stop_arrival_reminders(
+        tenant_id,
+        fault.id,
+        reason="点检单尚未审核通过，报修单已关闭",
+    )
+    await sync_equipment_status_from_faults(tenant_id, fault.equipment_id)
+    header.fault_report_uuid = None
+
+
+async def _issue_spot_check_fault_after_approval(
+    tenant_id: int,
+    header: EquipmentSpotCheck,
+) -> None:
+    """审核通过后，不合格点检单才生成报修单。"""
+    if not header.has_abnormality:
+        return
+    fault_uuid = getattr(header, "fault_report_uuid", None)
+    if fault_uuid:
+        existing = await EquipmentFault.filter(
+            tenant_id=tenant_id,
+            uuid=str(fault_uuid),
+            deleted_at__isnull=True,
+        ).first()
+        if existing and existing.status in ("待处理", "处理中", "已修复"):
+            return
+        header.fault_report_uuid = None
+    equipment = await _get_equipment_or_raise(tenant_id, header.equipment_id)
+    description = header.abnormality_description or "不合格"
+    fault = await _create_fault_from_ops(
+        tenant_id=tenant_id,
+        equipment=equipment,
+        source_type="spot_check",
+        source_uuid=header.uuid,
+        description=f"点检单 {header.document_no} 不合格项: {description}",
+        reporter_id=header.inspector_id,
+        reporter_name=header.inspector_name,
+    )
+    header.fault_report_uuid = fault.uuid
+
+
 class _MasterCRUDMixin:
     """主数据 CRUD 通用逻辑。"""
 
@@ -922,6 +1005,22 @@ class EquipmentSchemeBindingService:
         await binding.save()
 
 
+def spot_check_action_capabilities(status: Optional[str]) -> dict:
+    """点检单审核按钮门禁。状态本身就是审核态，不另写已提交。"""
+    current = str(status or "").strip()
+
+    def cap(allowed: bool, reason: str) -> dict:
+        return {"allowed": allowed, "reason": None if allowed else reason}
+
+    return {
+        "submit": cap(current in ("待执行", "已驳回"), "仅待执行或已驳回的点检单可提交"),
+        "withdraw_submit": cap(current == "待审核", "仅待审核的点检单可撤回"),
+        "approve": cap(current == "待审核", "仅待审核的点检单可审核"),
+        "reject": cap(current == "待审核", "仅待审核的点检单可驳回"),
+        "revoke_approval": cap(current == "已审核", "仅已审核的点检单可撤销审核"),
+    }
+
+
 class EquipmentSpotCheckService:
     scheme_service = EquipmentInspectionSchemeService()
 
@@ -1221,18 +1320,9 @@ class EquipmentSpotCheckService:
 
             has_abnormality = len(failed_descriptions) > 0
             header.has_abnormality = has_abnormality
-            if has_abnormality:
-                header.abnormality_description = "；".join(failed_descriptions)
-                fault = await _create_fault_from_ops(
-                    tenant_id=tenant_id,
-                    equipment=equipment,
-                    source_type="spot_check",
-                    source_uuid=header.uuid,
-                    description=f"点检单 {header.document_no} 不合格项: {header.abnormality_description}",
-                    reporter_id=header.inspector_id,
-                    reporter_name=header.inspector_name,
-                )
-                header.fault_report_uuid = fault.uuid
+            header.abnormality_description = (
+                "；".join(failed_descriptions) if has_abnormality else None
+            )
             header.status = "待审核"
             await header.save()
 
@@ -1272,6 +1362,7 @@ class EquipmentSpotCheckService:
             header.reviewed_by_name = operator_name_from_user(current_user) or None
             header.reviewed_at = resolve_business_datetime()
             header.reject_reason = None
+            await _issue_spot_check_fault_after_approval(tenant_id, header)
             apply_update_audit(header, current_user)
             await header.save()
             await SpotCheckReminderService.on_spot_check_reviewed(tenant_id, header)
@@ -1297,6 +1388,9 @@ class EquipmentSpotCheckService:
             header = await self._locked_header(tenant_id, row_id)
             if header.status != "待审核":
                 raise ValidationError("仅待审核的点检单可驳回")
+            await _release_spot_check_fault_before_approval(
+                tenant_id, header, current_user=current_user
+            )
             header.status = "已驳回"
             header.reject_reason = reason
             header.reviewed_by = getattr(current_user, "id", None) if current_user else None
@@ -1305,6 +1399,96 @@ class EquipmentSpotCheckService:
             apply_update_audit(header, current_user)
             await header.save()
             await SpotCheckReminderService.on_spot_check_reviewed(tenant_id, header)
+            return header
+
+    async def _scheme_for_header(
+        self, tenant_id: int, header: EquipmentSpotCheck
+    ) -> Optional[EquipmentInspectionScheme]:
+        if not header.scheme_id:
+            return None
+        return await EquipmentInspectionScheme.filter(
+            tenant_id=tenant_id,
+            id=header.scheme_id,
+            deleted_at__isnull=True,
+        ).first()
+
+    async def submit_for_review(
+        self,
+        tenant_id: int,
+        row_id: int,
+        *,
+        current_user: Optional[User] = None,
+    ) -> EquipmentSpotCheck:
+        from apps.kuaizhizao.services.spot_check_reminder_service import (
+            SpotCheckReminderService,
+        )
+
+        async with in_transaction():
+            header = await self._locked_header(tenant_id, row_id)
+            if header.status not in ("待执行", "已驳回"):
+                raise ValidationError("仅待执行或已驳回的点检单可提交")
+            await _release_spot_check_fault_before_approval(
+                tenant_id, header, current_user=current_user
+            )
+            header.status = "待审核"
+            header.reject_reason = None
+            apply_update_audit(header, current_user)
+            await header.save()
+            scheme = await self._scheme_for_header(tenant_id, header)
+            await SpotCheckReminderService.on_spot_check_created(tenant_id, header, scheme)
+            return header
+
+    async def withdraw_submit(
+        self,
+        tenant_id: int,
+        row_id: int,
+        *,
+        current_user: Optional[User] = None,
+    ) -> EquipmentSpotCheck:
+        from apps.kuaizhizao.services.spot_check_reminder_service import (
+            SpotCheckReminderService,
+        )
+
+        async with in_transaction():
+            header = await self._locked_header(tenant_id, row_id)
+            if header.status != "待审核":
+                raise ValidationError("仅待审核的点检单可撤回")
+            await _release_spot_check_fault_before_approval(
+                tenant_id, header, current_user=current_user
+            )
+            header.status = "待执行"
+            apply_update_audit(header, current_user)
+            await header.save()
+            await SpotCheckReminderService.on_spot_check_reviewed(tenant_id, header)
+            return header
+
+    async def revoke_approval(
+        self,
+        tenant_id: int,
+        row_id: int,
+        *,
+        current_user: Optional[User] = None,
+    ) -> EquipmentSpotCheck:
+        from apps.kuaizhizao.services.spot_check_reminder_service import (
+            SpotCheckReminderService,
+        )
+
+        async with in_transaction():
+            header = await self._locked_header(tenant_id, row_id)
+            if header.status != "已审核":
+                raise ValidationError("仅已审核的点检单可撤销审核")
+            await _release_spot_check_fault_before_approval(
+                tenant_id, header, current_user=current_user
+            )
+            header.status = "待审核"
+            header.reviewed_by = None
+            header.reviewed_by_name = None
+            header.reviewed_at = None
+            header.reject_reason = None
+            apply_update_audit(header, current_user)
+            await header.save()
+            scheme = await self._scheme_for_header(tenant_id, header)
+            await SpotCheckReminderService.on_spot_check_created(tenant_id, header, scheme)
             return header
 
     async def get(self, tenant_id: int, row_id: int) -> EquipmentSpotCheck:
@@ -1408,6 +1592,9 @@ class EquipmentSpotCheckService:
             header = await self._locked_header(tenant_id, row_id)
             if header.status not in ("待审核", "已驳回"):
                 raise ValidationError("仅待审核或已驳回的点检单可编辑")
+            await _release_spot_check_fault_before_approval(
+                tenant_id, header, current_user=current_user
+            )
             prev_status = header.status
             update_data = data.model_dump(exclude_unset=True, exclude={"lines"})
             if data.status is not None and data.status != "待审核":
@@ -1515,28 +1702,9 @@ class EquipmentSpotCheckService:
                         )
                 has_abnormality = len(failed_descriptions) > 0
                 header.has_abnormality = has_abnormality
-                if has_abnormality:
-                    header.abnormality_description = "；".join(failed_descriptions)
-                    # 新变异常且尚无关联故障时补建（避免重复）
-                    if not header.fault_report_uuid:
-                        equipment = await _get_equipment_or_raise(
-                            tenant_id, header.equipment_id
-                        )
-                        fault = await _create_fault_from_ops(
-                            tenant_id=tenant_id,
-                            equipment=equipment,
-                            source_type="spot_check",
-                            source_uuid=header.uuid,
-                            description=(
-                                f"点检单 {header.document_no} 不合格项: "
-                                f"{header.abnormality_description}"
-                            ),
-                            reporter_id=header.inspector_id,
-                            reporter_name=header.inspector_name,
-                        )
-                        header.fault_report_uuid = fault.uuid
-                else:
-                    header.abnormality_description = None
+                header.abnormality_description = (
+                    "；".join(failed_descriptions) if has_abnormality else None
+                )
             header.status = "待审核"
             header.reject_reason = None
             header.reviewed_by = None
@@ -1571,11 +1739,13 @@ class EquipmentSpotCheckService:
             return header
 
     async def delete(self, tenant_id: int, row_id: int) -> None:
-        header = await self.get(tenant_id, row_id)
-        if header.status not in ("待审核", "已驳回"):
-            raise ValidationError("仅待审核或已驳回的点检单可删除")
-        header.deleted_at = resolve_business_datetime()
-        await header.save()
+        async with in_transaction():
+            header = await self._locked_header(tenant_id, row_id)
+            if header.status not in ("待审核", "已驳回"):
+                raise ValidationError("仅待审核或已驳回的点检单可删除")
+            await _release_spot_check_fault_before_approval(tenant_id, header)
+            header.deleted_at = resolve_business_datetime()
+            await header.save()
 
 
 class EquipmentRoutePatrolService:

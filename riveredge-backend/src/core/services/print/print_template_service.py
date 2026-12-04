@@ -426,6 +426,9 @@ class PrintTemplateService:
     
     提供打印模板的 CRUD 操作和模板渲染功能。
     """
+
+    # 列表排序：同一时刻创建的行（如同批加载的预置）按 id 定序，保证分页稳定
+    _LIST_ORDERING = ("-created_at", "-id")
     
     @staticmethod
     def build_print_template_response(print_template: PrintTemplate) -> PrintTemplateResponse:
@@ -650,20 +653,97 @@ class PrintTemplateService:
             List[PrintTemplate]: 打印模板列表
         """
         from core.services.system.installed_feature_scope import (
-            print_template_visible_for_installed_apps,
+            print_template_list_visibility_q,
         )
 
+        query = await PrintTemplateService._build_list_query(
+            tenant_id,
+            type=type,
+            is_active=is_active,
+            document_type=document_type,
+            keyword=keyword,
+            category_uuid=category_uuid,
+            no_category=no_category,
+        )
+        if installed_app_codes is not None:
+            query = query.filter(print_template_list_visibility_q(installed_app_codes))
+        return (
+            await query.order_by(*PrintTemplateService._LIST_ORDERING)
+            .offset(skip)
+            .limit(limit)
+            .prefetch_related("category")
+            .all()
+        )
+
+    @staticmethod
+    async def count_print_templates(
+        tenant_id: int,
+        type: Optional[str] = None,
+        is_active: Optional[bool] = None,
+        document_type: Optional[str] = None,
+        keyword: Optional[str] = None,
+        installed_app_codes: Optional[Set[str]] = None,
+        category_uuid: Optional[UUID] = None,
+        no_category: bool = False,
+    ) -> int:
+        """
+        获取打印模板总数
+
+        与 list_print_templates 共用筛选条件，供分页组件取 total，免去逐页拉取全量数据计数。
+
+        Args:
+            tenant_id: 组织ID
+            type: 模板类型筛选
+            is_active: 是否启用筛选
+            document_type: 关联业务单据类型（按 config.document_type 筛选）
+            keyword: 名称/代码/描述模糊搜索
+            installed_app_codes: 已安装应用；传入时按单据归属应用过滤
+            category_uuid: 分类 UUID 筛选
+            no_category: 仅未分类
+
+        Returns:
+            int: 打印模板总数
+        """
+        from core.services.system.installed_feature_scope import (
+            print_template_list_visibility_q,
+        )
+
+        query = await PrintTemplateService._build_list_query(
+            tenant_id,
+            type=type,
+            is_active=is_active,
+            document_type=document_type,
+            keyword=keyword,
+            category_uuid=category_uuid,
+            no_category=no_category,
+        )
+        if installed_app_codes is not None:
+            query = query.filter(print_template_list_visibility_q(installed_app_codes))
+        return await query.count()
+
+    @staticmethod
+    async def _build_list_query(
+        tenant_id: int,
+        *,
+        type: Optional[str] = None,
+        is_active: Optional[bool] = None,
+        document_type: Optional[str] = None,
+        keyword: Optional[str] = None,
+        category_uuid: Optional[UUID] = None,
+        no_category: bool = False,
+    ):
+        """打印模板列表的筛选条件；列表与计数共用，保证 total 与当页数据同一口径。"""
         query = PrintTemplate.filter(
             tenant_id=tenant_id,
             deleted_at__isnull=True
         )
-        
+
         if type:
             query = query.filter(type=type)
-        
+
         if is_active is not None:
             query = query.filter(is_active=is_active)
-        
+
         if document_type:
             query = query.filter(config__contains={"document_type": document_type})
 
@@ -678,26 +758,7 @@ class PrintTemplateService:
                 category_uuid,
             )
             query = query.filter(category_id=category_id)
-
-        if installed_app_codes is None:
-            return await query.order_by("-created_at").offset(skip).limit(limit).prefetch_related("category").all()
-
-        scan_cap = 4000
-        rows = await query.order_by("-created_at").limit(scan_cap).all()
-        filtered = [
-            r
-            for r in rows
-            if print_template_visible_for_installed_apps(r.config, installed_app_codes)
-        ]
-        sliced = filtered[skip : skip + limit]
-        if not sliced:
-            return sliced
-        enriched = await PrintTemplate.filter(
-            tenant_id=tenant_id,
-            id__in=[row.id for row in sliced],
-        ).prefetch_related("category").all()
-        by_id = {row.id: row for row in enriched}
-        return [by_id[row.id] for row in sliced if row.id in by_id]
+        return query
     
     @staticmethod
     async def update_print_template(

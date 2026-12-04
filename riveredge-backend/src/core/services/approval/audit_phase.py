@@ -293,6 +293,24 @@ def derive_audit_phase(
         elif phase == "rejected" and biz_n == "confirmed":
             allowed = ["submit_review"]
 
+    if entity_type == "equipment_spot_check":
+        # 点检单用业务状态表达审核，不另写已提交。关审时仍保留人工审核。
+        if s in ("待执行",) or s in _DRAFT:
+            phase = "draft"
+            allowed = ["submit"]
+        elif raw_status == "待审核":
+            phase = "pending"
+            allowed = ["approve", "reject", "withdraw"]
+        elif raw_status == "已审核":
+            phase = "approved"
+            allowed = ["revoke"]
+        elif s in _REJECTED_STATUS:
+            phase = "rejected"
+            allowed = ["submit"]
+        else:
+            phase = "none"
+            allowed = []
+
     return {
         "entity_type": entity_type,
         "phase": phase,

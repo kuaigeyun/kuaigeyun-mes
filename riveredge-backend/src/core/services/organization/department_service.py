@@ -5,6 +5,7 @@
 """
 
 from typing import List, Optional, Dict, Any
+from collections import Counter
 from uuid import UUID
 from tortoise.exceptions import IntegrityError
 from tortoise.expressions import Q
@@ -257,21 +258,31 @@ class DepartmentService:
         # 转换为带统计信息的字典，并按层级分组
         from infra.models.user import User
         
-        async def enrich_dept(dept):
-            children_count = await Department.filter(
-                tenant_id=tenant_id, parent_id=dept.id, deleted_at__isnull=True
-            ).count()
-            from core.services.user.user_department_assignment_service import (
-                UserDepartmentAssignmentService,
-            )
+        # 统计口径与逐部门计数一致，改为一次性聚合，避免每个节点各发 3~5 条查询
+        from core.services.user.user_department_assignment_service import (
+            UserDepartmentAssignmentService,
+        )
 
-            user_count = await UserDepartmentAssignmentService.count_users_for_department(
-                tenant_id, int(dept.id)
-            )
-            position_count = await Position.filter(
-                tenant_id=tenant_id, department_id=dept.id, deleted_at__isnull=True
-            ).count()
-            
+        dept_ids = [int(dept.id) for dept in filtered_depts]
+        children_counter = Counter(
+            int(dept.parent_id) for dept in all_departments if dept.parent_id is not None
+        )
+        user_counts = await UserDepartmentAssignmentService.count_users_by_department(
+            tenant_id, dept_ids
+        )
+        position_counter = Counter(
+            int(did)
+            for did in await Position.filter(
+                tenant_id=tenant_id,
+                department_id__in=dept_ids,
+                deleted_at__isnull=True,
+            ).values_list("department_id", flat=True)
+        )
+
+        def enrich_dept(dept):
+            children_count = children_counter.get(int(dept.id), 0)
+            user_count = user_counts.get(int(dept.id), 0)
+            position_count = position_counter.get(int(dept.id), 0)
             # 获取父部门的UUID
             parent_uuid = None
             if dept.parent_id:
@@ -303,7 +314,7 @@ class DepartmentService:
         # 构建 ID 到处理后字典的映射
         enriched_items = {}
         for dept in filtered_depts:
-            enriched_items[dept.id] = await enrich_dept(dept)
+            enriched_items[dept.id] = enrich_dept(dept)
             
         root_nodes = []
         for dept_id, item in enriched_items.items():
