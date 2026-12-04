@@ -2,10 +2,10 @@
 # 将 kuaigeyun-dist 当前产物压成单提交并推送（清理历史 build-web 层叠，缓解 Gitee 仓体积）。
 #
 # 用法（Git Bash，在发版机执行）:
-#   ./fast-deploy/scripts/squash_web_dist_history.sh
-#   ./fast-deploy/scripts/squash_web_dist_history.sh /path/to/kuaigeyun-dist
+#   ./fast-deploy/scripts/squash_web_dist_history.sh [dist 仓路径] [分支，默认 GIT_BRANCH]
 #
-# 推送 develop 须 force-with-lease；会先推备份分支 backup/dist-squash-YYYYMMDD-HHMM。
+# dist 仓 develop / prod 两条分支各自独立，压哪条就传哪条；推送须 force-with-lease，
+# 会先推备份分支 backup/dist-squash-YYYYMMDD-HHMM。
 
 set -euo pipefail
 
@@ -24,7 +24,7 @@ if [ ! -d "$git_path/.git" ]; then
   exit 1
 fi
 
-branch="$(read_deploy_env_value WEB_DIST_GIT_BRANCH || echo develop)"
+branch="${2:-${GIT_BRANCH:-develop}}"
 url="$(_read_repo_url_or_default WEB_DIST_REPO_URL "$DEFAULT_WEB_DIST_REPO_URL")"
 token="$(_web_dist_repo_token)"
 
@@ -72,7 +72,7 @@ _git_cmd -C "$git_path" gc --prune=now --aggressive 2>/dev/null || _git_cmd -C "
 new_head="$(_git_cmd -C "$git_path" rev-parse --short HEAD)"
 log_info "推送 ${branch}（--force-with-lease）@ ${new_head}"
 if ! _git_cmd -C "$git_path" push --force-with-lease "$auth_url" "HEAD:refs/heads/${branch}"; then
-  log_error "develop 强制推送失败；远程保留 ${backup_branch}，本地已压平"
+  log_error "${branch} 强制推送失败；远程保留 ${backup_branch}，本地已压平"
   exit 1
 fi
 

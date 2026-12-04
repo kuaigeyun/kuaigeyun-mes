@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # 将主仓工作区 AOCI 正式资产发布到 kuaigeyun-aoci（主仓不再 git 跟踪 aoci.txt 等）。
+# 发布分支 = 当前分支的上游（develop → aoci develop，prod → aoci prod）。
+# 工作区的 AOCI 资产须与当前检出的代码对应：切到另一分支发布前先 ./fast-deploy/deploy.sh install-aoci。
 #
 # 前置：aoci_maintain / aoci_update_entry 已完成；源码已 commit（除 AOCI 文件外工作区干净）。
 # 发版热路径：先 build.web / git push；本脚本可延后执行，不阻塞业务发布。

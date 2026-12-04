@@ -99,12 +99,11 @@ sync_aoci_from_repo() {
     url="$(_read_repo_url_or_default AOCI_REPO_URL "$DEFAULT_AOCI_REPO_URL")"
     path="$(read_deploy_env_value AOCI_REPO_PATH || true)"
     [ -n "$path" ] || path="$(_aoci_default_repo_path)"
-    branch="$(read_deploy_env_value AOCI_GIT_BRANCH || echo develop)"
+    branch="${GIT_BRANCH:-develop}"
     token="$(_aoci_repo_token)"
     _warn_missing_https_token "AOCI 仓" "$url" "$token" "AOCI_GIT_TOKEN"
     set_deploy_env_value AOCI_REPO_URL "$url"
     set_deploy_env_value AOCI_REPO_PATH "$path"
-    set_deploy_env_value AOCI_GIT_BRANCH "$branch"
     sync_sibling_git_repo "kuaigeyun-aoci" "$url" "$path" "$branch" "$token" || return 1
     install_aoci_from_aoci_repo "$path" || return 1
 }
@@ -162,15 +161,18 @@ _ensure_aoci_sibling_repo() {
 }
 
 publish_aoci_to_repo() {
+    # 发布分支 = 源码分支（与 publish_web_dist_to_repo 一致），与发版机 deploy.env 的 GIT_BRANCH 无关：
+    # 发版机本地按 develop 部署时，切到 prod 构建发布仍进 aoci 的 prod 分支。
     local source_branch="$1" source_commit_full="$2" source_commit_short="$3" user_msg="$4"
     load_deploy_env
     local url path branch token repo_root git_path commit_msg f rel
     url="$(_read_repo_url_or_default AOCI_REPO_URL "$DEFAULT_AOCI_REPO_URL")"
     path="$(read_deploy_env_value AOCI_REPO_PATH || true)"
     [ -n "$path" ] || path="$(_aoci_default_repo_path)"
-    branch="$(read_deploy_env_value AOCI_GIT_BRANCH || echo develop)"
+    branch="$(_env_read_trim "$source_branch")"
     token="$(_aoci_repo_token)"
     _warn_missing_https_token "AOCI 仓" "$url" "$token" "AOCI_GIT_TOKEN"
+    [ -n "$branch" ] || { log_error "未指定 AOCI 发布分支（应为源码分支）"; return 1; }
 
     aoci_assert_formal_assets_present "$PROJECT_ROOT" || return 1
 

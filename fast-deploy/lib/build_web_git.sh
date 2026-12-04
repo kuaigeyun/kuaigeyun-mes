@@ -96,7 +96,7 @@ build_web_drop_pure_dist_commits() {
   local sha dropped=0 tip branch
   branch="$(git rev-parse --abbrev-ref HEAD)"
   if [ "$branch" = "HEAD" ]; then
-    echo "错误: 当前处于 detached HEAD，请先 git checkout develop 再构建。" >&2
+    echo "错误: 当前处于 detached HEAD，请先 git checkout develop 或 prod 再构建。" >&2
     return 1
   fi
   tip="$(git rev-parse HEAD)"

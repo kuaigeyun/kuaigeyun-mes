@@ -22,13 +22,13 @@
 
 ## 一次性准备
 
-1. 将私有仓克隆到主仓**同级**目录（路径可改）；**分支一律 `develop`**（与主仓一致）：
+1. 将私有仓克隆到主仓**同级**目录（路径可改）；**分支与主仓一致**（跟随 `deploy.env` 的 `GIT_BRANCH`：开发版 `develop` / 生产版 `prod`）：
 
 ```text
-f:/dev/riveredge           # 主仓 https://gitee.com/kuaigeyun/kuaigeyun  (develop)
-f:/dev/kuaigeyun-pro       # 专业包 https://gitee.com/kuaigeyun/kuaigeyun-pro  (develop)
-f:/dev/kuaigeyun-custom    # 定制包 https://gitee.com/kuaigeyun/kuaigeyun-custom  (develop)
-f:/dev/kuaigeyun-client    # 终端仓 https://gitee.com/kuaigeyun/kuaigeyun-client（不 compose，develop）
+f:/dev/riveredge           # 主仓 https://gitee.com/kuaigeyun/kuaigeyun  (develop 或 prod)
+f:/dev/kuaigeyun-pro       # 专业包 https://gitee.com/kuaigeyun/kuaigeyun-pro  (同主仓分支)
+f:/dev/kuaigeyun-custom    # 定制包 https://gitee.com/kuaigeyun/kuaigeyun-custom  (同主仓分支)
+f:/dev/kuaigeyun-client    # 终端仓 https://gitee.com/kuaigeyun/kuaigeyun-client（不 compose，同主仓分支）
 ```
 
 2. 复制示例配置：

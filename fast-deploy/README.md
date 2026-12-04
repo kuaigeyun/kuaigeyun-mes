@@ -64,6 +64,17 @@ Node.js 22+ · Python 3.12+（系统）/ 3.11（uv 虚拟环境）· uv · npm �
 
 生产向导 / `configure` 会询问：**仅 IP** 或 **域名 + 自动 HTTPS**（写入 `deploy.env` 的 `CADDY_DOMAIN`、`CADDY_ENABLE_LETSENCRYPT`）。
 
+## 版本渠道（开发版 `develop` / 生产版 `prod`）
+
+`deploy.env` 的 **`GIT_BRANCH`** 决定本机装哪一版：`develop` = 开发版（最新功能与修复，默认），`prod` = 生产版（稳定，只接收验证后合入的发布）。主仓、前端产物仓 `kuaigeyun-dist`、`kuaigeyun-aoci`、专业包、定制包、H5 仓**统一跟随同一分支**。
+
+- **选择**：向导「全新安装 / 更新系统」在部署模式之后询问；随时可在 **[2] 修改配置 → 4) 版本渠道** 切换（回车保持当前渠道）
+- **生效**：执行 `update`（向导 [3]）拉取对应分支的代码与前端产物；`status` 与向导首页显示当前渠道
+- **发版**：在哪个分支构建就发到 dist 的同名分支——`prod` 发版为 `git checkout prod` → 合入已验证提交 → `./fast-deploy/build.web.sh` → `./fast-deploy/push.sh`
+- **注意**：develop 上已执行的数据库迁移不会随切回 `prod` 回滚
+
+存量服务器首次切换与完整说明见 [docs/部署指南.md](../docs/部署指南.md#版本渠道开发版-develop--生产版-prod)。
+
 ## 蓝绿部署（可选，`update` 零停机）
 
 **每次 update 时选择**（默认传统 stop-start），无需事先写配置：

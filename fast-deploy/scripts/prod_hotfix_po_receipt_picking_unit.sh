@@ -61,7 +61,7 @@ if [ "$need_dist" = 1 ]; then
   url="$(_read_repo_url_or_default WEB_DIST_REPO_URL "$DEFAULT_WEB_DIST_REPO_URL")"
   path="$(read_deploy_env_value WEB_DIST_REPO_PATH || true)"
   [ -n "$path" ] || path="$(_dist_default_repo_path)"
-  dist_branch="$(read_deploy_env_value WEB_DIST_GIT_BRANCH || echo develop)"
+  dist_branch="${GIT_BRANCH:-develop}"
   token="$(_web_dist_repo_token)"
   sync_sibling_git_repo "kuaigeyun-dist" "$url" "$path" "$dist_branch" "$token" || exit 1
   _git_cmd -C "$path" fetch origin "$dist_branch"

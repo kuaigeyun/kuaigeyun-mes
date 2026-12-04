@@ -2,7 +2,10 @@
 # 构建 riveredge-frontend，发布到 kuaigeyun-dist（仓根即 index.html/assets），主仓不再提交 dist。
 #
 # 流程：fetch 上游 → 落后则 pull --no-rebase → 校验源码已 commit → npm build
-#       → 推送到 sibling ../kuaigeyun-dist（或 deploy.env 配置的 WEB_DIST_REPO_*）
+#       → 推送到 sibling ../kuaigeyun-dist（或 deploy.env 配置的 WEB_DIST_REPO_*）的**上游同名分支**
+#
+# 版本渠道：在 develop 分支构建 → dist 仓 develop（开发版）；在 prod 分支构建 → dist 仓 prod（生产版）。
+# 发布分支取当前分支的上游，与发版机 deploy.env 的 GIT_BRANCH 无关。
 #
 # 生产机 update：git pull 主仓源码 + sync kuaigeyun-dist → riveredge-frontend/dist（见 cmd_ensure_frontend_dist）
 #

@@ -408,6 +408,7 @@ load_deploy_env() {
     CADDY_DATA_DIR="${CADDY_DATA_DIR:-$PROJECT_ROOT/.caddy-data}"
     CADDY_CONFIG_DIR="${CADDY_CONFIG_DIR:-$PROJECT_ROOT/.caddy-config}"
     CADDY_START_TIMEOUT="${CADDY_START_TIMEOUT:-45}"
+    # 版本渠道：develop=开发版 / prod=生产版。主仓与 dist、AOCI、专业、定制、H5 仓统一跟随同一分支
     GIT_BRANCH="${GIT_BRANCH:-develop}"
     GIT_REMOTE="${GIT_REMOTE:-origin}"
     BLUE_GREEN_DEPLOY="${BLUE_GREEN_DEPLOY:-0}"
@@ -2049,6 +2050,62 @@ set_deploy_env_value() {
     _env_file_set "$key" "$val" "$DEPLOY_ENV_FILE"
 }
 
+# ---------- 版本渠道（develop=开发版 / prod=生产版）----------
+# 主仓与 kuaigeyun-dist / kuaigeyun-aoci / 专业 / 定制 / H5 仓统一使用 GIT_BRANCH。
+# 各仓不再单独配置分支：旧 deploy.env 里的 *_GIT_BRANCH 已不再读取，设置渠道时一并清除。
+STALE_REPO_BRANCH_KEYS=(WEB_DIST_GIT_BRANCH AOCI_GIT_BRANCH PRO_GIT_BRANCH CUSTOM_GIT_BRANCH CLIENT_GIT_BRANCH)
+
+# 未传分支时按 deploy.env → 环境变量 → develop 取值（与 load_deploy_env 的生效顺序一致）
+deploy_channel_label() {
+    local branch="${1:-}"
+    if [ -z "$branch" ]; then
+        branch="$(read_deploy_env_value GIT_BRANCH || true)"
+        [ -n "$branch" ] || branch="${GIT_BRANCH:-develop}"
+    fi
+    if [ "$branch" = "prod" ]; then
+        echo "生产版 prod"
+    else
+        echo "开发版 ${branch}"
+    fi
+}
+
+_env_file_unset() {
+    local key=$1 path=$2
+    local prefix="${key}=" tmp dir line
+    [ -f "$path" ] || return 0
+    grep -q "^${prefix}" "$path" 2>/dev/null || return 0
+    dir="$(dirname "$path")"
+    tmp="$(mktemp "${dir}/.env-unset.XXXXXX" 2>/dev/null || mktemp -t env-unset.XXXXXX)"
+    while IFS= read -r line || [ -n "$line" ]; do
+        if [[ "$line" != "${prefix}"* ]]; then
+            printf '%s\n' "$line" >>"$tmp"
+        fi
+    done <"$path"
+    mv "$tmp" "$path"
+}
+
+purge_stale_repo_branch_keys() {
+    local key
+    [ -f "$DEPLOY_ENV_FILE" ] || return 0
+    for key in "${STALE_REPO_BRANCH_KEYS[@]}"; do
+        _env_file_unset "$key" "$DEPLOY_ENV_FILE"
+    done
+}
+
+# 写入版本渠道并立即生效（export）。previous 为切换前的渠道（未知留空）：确有切换时提示后续动作。
+# 发版机 build.web / publish.aoci 不经此函数，它们按源码分支发布。
+set_deploy_channel() {
+    local branch="$1" previous="${2:-}"
+    set_deploy_env_value GIT_BRANCH "$branch"
+    purge_stale_repo_branch_keys
+    export GIT_BRANCH="$branch"
+    log_ok "版本渠道: $(deploy_channel_label "$branch")（主仓、前端产物、AOCI、专业/定制/H5 仓统一跟随）"
+    if [ -n "$previous" ] && [ "$previous" != "$branch" ]; then
+        log_warn "切换渠道后须执行「更新系统」（向导 [3] 或 deploy.sh update），拉取 ${branch} 分支的代码与前端产物"
+        log_warn "注意：develop 上已执行的数据库迁移不会随切回 prod 而回滚"
+    fi
+}
+
 # 由 deploy.sh update / 向导安装·更新写入 riveredge-backend/.env，供工作台版本 API 读取。
 # 须在启动后端前调用，以便新进程加载 PLATFORM_BUILD_TIME / GIT_SHA。
 record_deploy_release_metadata() {
@@ -2929,6 +2986,7 @@ print_configure_summary() {
     admin_user="$(read_env_value PLATFORM_SUPERADMIN_USERNAME || echo infra_admin)"
     echo "  数据库: ${db_user}@${db_host}:${db_port}/${db_name}"
     echo "  超管账号: ${admin_user}"
+    echo "  版本渠道: $(deploy_channel_label)"
     echo "  蓝绿部署: $(blue_green_deploy_status_label)"
     if [ "$DEPLOY_MODE" = "prod" ]; then
         echo "  Caddy 端口: ${PROXY_PORT}"
@@ -3066,11 +3124,33 @@ configure_section_server_ip() {
     load_deploy_env
 }
 
+# 版本渠道：develop=开发版 / prod=生产版。回车保持当前渠道；切换后需「更新系统」才会拉取新分支。
+configure_section_channel() {
+    local current default_choice input
+    echo ""
+    log_info "[版本渠道]"
+    load_deploy_env
+    current="${GIT_BRANCH:-develop}"
+    default_choice=1
+    [ "$current" = "prod" ] && default_choice=2
+    log_info "当前: $(deploy_channel_label "$current")"
+    echo "    1) 开发版 develop — 最新功能与修复"
+    echo "    2) 生产版 prod — 稳定版本，只接收验证后合入的发布"
+    read -rp "选择版本渠道 [1/2，回车保持 ${default_choice}]: " input
+    case "${input:-$default_choice}" in
+        1|develop) input="develop" ;;
+        2|prod) input="prod" ;;
+        *) log_error "无效选择: ${input}"; return 1 ;;
+    esac
+    set_deploy_channel "$input" "$current"
+}
+
 configure_run_all_sections() {
     local skip_reload="${1:-0}"
     CONFIGURE_FORCE_DB_EDIT=1 configure_section_database || return 1
     configure_section_admin || return 1
     configure_section_server_ip || return 1
+    configure_section_channel || return 1
     if [ "$DEPLOY_MODE" = "prod" ]; then
         collect_caddy_proxy_port_config || return 1
         echo ""
@@ -3093,10 +3173,11 @@ configure_menu_loop() {
         echo "    1) 数据库"
         echo "    2) 平台超管账号"
         echo "    3) 服务器 IP"
+        echo "    4) 版本渠道（开发版 develop / 生产版 prod）"
         if [ "$DEPLOY_MODE" = "prod" ]; then
-            echo "    4) Caddy 端口 (PROXY_PORT)"
-            echo "    5) 域名与 HTTPS"
-            echo "    6) 额外反向代理"
+            echo "    5) Caddy 端口 (PROXY_PORT)"
+            echo "    6) 域名与 HTTPS"
+            echo "    7) 额外反向代理"
         fi
         echo "    a) 全部设置（按顺序走完以上各项）"
         echo "    0) 完成并退出"
@@ -3113,6 +3194,9 @@ configure_menu_loop() {
                 configure_section_server_ip || return 1
                 ;;
             4)
+                configure_section_channel || return 1
+                ;;
+            5)
                 if [ "$DEPLOY_MODE" != "prod" ]; then
                     log_warn "仅生产模式可配置 Caddy 端口"
                     continue
@@ -3120,7 +3204,7 @@ configure_menu_loop() {
                 collect_caddy_proxy_port_config || return 1
                 need_caddy_reload=1
                 ;;
-            5)
+            6)
                 if [ "$DEPLOY_MODE" != "prod" ]; then
                     log_warn "仅生产模式可配置域名"
                     continue
@@ -3129,7 +3213,7 @@ configure_menu_loop() {
                 collect_prod_domain_https_config || return 1
                 need_caddy_reload=1
                 ;;
-            6)
+            7)
                 if [ "$DEPLOY_MODE" != "prod" ]; then
                     log_warn "仅生产模式可配置额外反代"
                     continue
@@ -6573,6 +6657,7 @@ cmd_status() {
     load_deploy_env
     local server_ip web_url
     echo "=== RiverEdge ${DEPLOY_MODE} 状态 ==="
+    echo "  版本渠道: $(deploy_channel_label)"
     echo "  低配模式: $(low_spec_mode_status_label)"
     for name in backend frontend worker scheduler caddy; do
         local pidf="$LOGS_DIR/${name}.pid"
@@ -8109,7 +8194,7 @@ sync_extension_git_repos_if_enabled() {
         pro_url="$(_read_repo_url_or_default PRO_REPO_URL "$DEFAULT_PRO_REPO_URL")"
         pro_path="$(read_deploy_env_value PRO_REPO_PATH || true)"
         [ -n "$pro_path" ] || pro_path="$(_pro_default_repo_path)"
-        pro_branch="$(read_deploy_env_value PRO_GIT_BRANCH || echo develop)"
+        pro_branch="${GIT_BRANCH:-develop}"
         pro_token="$(read_deploy_env_value PRO_GIT_TOKEN || true)"
         log_info "专业仓 ${pro_url}"
         _warn_missing_https_token "专业仓" "$pro_url" "$pro_token" "PRO_GIT_TOKEN"
@@ -8120,7 +8205,7 @@ sync_extension_git_repos_if_enabled() {
         custom_url="$(_read_repo_url_or_default CUSTOM_REPO_URL "$DEFAULT_CUSTOM_REPO_URL")"
         custom_path="$(read_deploy_env_value CUSTOM_REPO_PATH || true)"
         [ -n "$custom_path" ] || custom_path="$(_custom_default_repo_path)"
-        custom_branch="$(read_deploy_env_value CUSTOM_GIT_BRANCH || echo develop)"
+        custom_branch="${GIT_BRANCH:-develop}"
         custom_token="$(read_deploy_env_value CUSTOM_GIT_TOKEN || true)"
         [ -n "$custom_token" ] || custom_token="$(read_deploy_env_value PRO_GIT_TOKEN || true)"
         _warn_missing_https_token "定制仓" "$custom_url" "$custom_token" "CUSTOM_GIT_TOKEN"
@@ -8297,12 +8382,11 @@ sync_web_dist_from_repo() {
     url="$(_read_repo_url_or_default WEB_DIST_REPO_URL "$DEFAULT_WEB_DIST_REPO_URL")"
     path="$(read_deploy_env_value WEB_DIST_REPO_PATH || true)"
     [ -n "$path" ] || path="$(_dist_default_repo_path)"
-    branch="$(read_deploy_env_value WEB_DIST_GIT_BRANCH || echo develop)"
+    branch="${GIT_BRANCH:-develop}"
     token="$(_web_dist_repo_token)"
     _warn_missing_https_token "Web dist 仓" "$url" "$token" "WEB_DIST_GIT_TOKEN"
     set_deploy_env_value WEB_DIST_REPO_URL "$url"
     set_deploy_env_value WEB_DIST_REPO_PATH "$path"
-    set_deploy_env_value WEB_DIST_GIT_BRANCH "$branch"
     sync_sibling_git_repo "kuaigeyun-dist" "$url" "$path" "$branch" "$token" || return 1
     install_web_dist_from_dist_repo "$path" || return 1
 }
@@ -8365,7 +8449,9 @@ _tune_sibling_git_perf() {
     _git_cmd -C "$git_path" config status.showUntrackedFiles no 2>/dev/null || true
 }
 
-# 发版机：将 riveredge-frontend/dist 发布到 kuaigeyun-dist 仓根（方案 A）
+# 发版机：将 riveredge-frontend/dist 发布到 kuaigeyun-dist 仓根（方案 A）。
+# 发布分支 = 被构建的源码分支（develop 的产物进 dist develop，prod 的产物进 dist prod），
+# 与发版机 deploy.env 的 GIT_BRANCH 无关：发版机本地按 develop 部署时仍可为 prod 发版。
 publish_web_dist_to_repo() {
     local web_dist_dir="$1" source_branch="$2" source_commit_full="$3" source_commit_short="$4" user_msg="$5"
     load_deploy_env
@@ -8373,9 +8459,10 @@ publish_web_dist_to_repo() {
     url="$(_read_repo_url_or_default WEB_DIST_REPO_URL "$DEFAULT_WEB_DIST_REPO_URL")"
     path="$(read_deploy_env_value WEB_DIST_REPO_PATH || true)"
     [ -n "$path" ] || path="$(_dist_default_repo_path)"
-    branch="$(read_deploy_env_value WEB_DIST_GIT_BRANCH || echo develop)"
+    branch="$(_env_read_trim "$source_branch")"
     token="$(_web_dist_repo_token)"
     _warn_missing_https_token "Web dist 仓" "$url" "$token" "WEB_DIST_GIT_TOKEN"
+    [ -n "$branch" ] || { log_error "未指定 dist 发布分支（应为源码分支）"; return 1; }
     [ -d "$web_dist_dir" ] || { log_error "缺少构建目录 ${web_dist_dir}"; return 1; }
     [ -f "$web_dist_dir/index.html" ] || { log_error "缺少 ${web_dist_dir}/index.html"; return 1; }
     [ -f "$web_dist_dir/login.html" ] || { log_error "缺少 ${web_dist_dir}/login.html"; return 1; }
@@ -8542,7 +8629,7 @@ _sync_sibling_git_repo_fetch() {
         return 1
     fi
     if ! _git_cmd -C "$git_path" rev-parse --verify "origin/${branch}" >/dev/null 2>&1; then
-        log_error "${name}: 远程无分支 ${branch}（已统一使用 develop，勿再配置 main）"
+        log_error "${name}: 远程无分支 ${branch}（主仓与各仓统一用 develop / prod，禁止回落到 main）"
         log_error "同步 ${name} 失败"
         return 1
     fi
@@ -8566,14 +8653,14 @@ _sync_sibling_git_repo_fetch() {
 }
 
 sync_sibling_git_repo() {
-    # 参数: name url path branch token
-    local name="$1" url="$2" path="$3" branch="${4:-develop}" token="${5:-}"
+    # 参数: name url path branch token（branch 缺省跟随版本渠道）
+    local name="$1" url="$2" path="$3" branch="${4:-${GIT_BRANCH:-develop}}" token="${5:-}"
     local auth_url clean_url git_path
     url="$(_env_read_trim "$url")"
     path="$(_env_read_trim "$path")"
     branch="$(_env_read_trim "$branch")"
     token="$(_env_read_trim "$token")"
-    [ -n "$branch" ] || branch="develop"
+    [ -n "$branch" ] || branch="${GIT_BRANCH:-develop}"
     [ -n "$path" ] || { log_error "${name}: 未配置本地路径"; return 1; }
     if [ -z "$url" ]; then
         log_error "${name}: 未配置仓库 URL"
@@ -8604,7 +8691,7 @@ sync_sibling_git_repo() {
             log_info "克隆 ${name}: ${clean_url} → ${path} [git: ${git_path}]（分支 ${branch}）"
         fi
         mkdir -p "$(dirname "$path")"
-        # 主仓 / 专业包 / 定制包 / 终端仓统一默认 develop；禁止回落到 main
+        # 主仓 / 专业包 / 定制包 / 终端仓统一跟随 GIT_BRANCH（develop / prod）；禁止回落到 main
         # 鉴权 URL 只用于本次 clone，禁止 set-url 进 origin（否则 ? / CR 会写进 .git/config）
         if ! _git_cmd clone --branch "$branch" --single-branch "$auth_url" "$git_path"; then
             log_error "克隆 ${name} 失败：请确认私仓存在分支 ${branch}，以及 Token/SSH 权限"
@@ -8925,12 +9012,12 @@ cmd_install_extension_apps() {
     pro_url="$(_read_repo_url_or_default PRO_REPO_URL "$DEFAULT_PRO_REPO_URL")"
     pro_path="$(read_deploy_env_value PRO_REPO_PATH || true)"
     [ -n "$pro_path" ] || pro_path="$(_pro_default_repo_path)"
-    pro_branch="$(read_deploy_env_value PRO_GIT_BRANCH || echo develop)"
+    pro_branch="${GIT_BRANCH:-develop}"
     pro_token="$(read_deploy_env_value PRO_GIT_TOKEN || true)"
     custom_url="$(_read_repo_url_or_default CUSTOM_REPO_URL "$DEFAULT_CUSTOM_REPO_URL")"
     custom_path="$(read_deploy_env_value CUSTOM_REPO_PATH || true)"
     [ -n "$custom_path" ] || custom_path="$(_custom_default_repo_path)"
-    custom_branch="$(read_deploy_env_value CUSTOM_GIT_BRANCH || echo develop)"
+    custom_branch="${GIT_BRANCH:-develop}"
     custom_token="$(read_deploy_env_value CUSTOM_GIT_TOKEN || true)"
     [ -n "$custom_token" ] || custom_token="$pro_token"
 
@@ -8941,7 +9028,6 @@ cmd_install_extension_apps() {
         _warn_missing_https_token "专业仓" "$pro_url" "$pro_token" "PRO_GIT_TOKEN"
         set_deploy_env_value PRO_REPO_URL "$pro_url"
         set_deploy_env_value PRO_REPO_PATH "$pro_path"
-        set_deploy_env_value PRO_GIT_BRANCH "$pro_branch"
         sync_sibling_git_repo "kuaigeyun-pro" "$pro_url" "$pro_path" "$pro_branch" "$pro_token" || return 1
         set_deploy_env_value PRO_ENABLED "1"
     fi
@@ -8950,7 +9036,6 @@ cmd_install_extension_apps() {
         _warn_missing_https_token "定制仓" "$custom_url" "$custom_token" "CUSTOM_GIT_TOKEN"
         set_deploy_env_value CUSTOM_REPO_URL "$custom_url"
         set_deploy_env_value CUSTOM_REPO_PATH "$custom_path"
-        set_deploy_env_value CUSTOM_GIT_BRANCH "$custom_branch"
         sync_sibling_git_repo "kuaigeyun-custom" "$custom_url" "$custom_path" "$custom_branch" "$custom_token" || return 1
         set_deploy_env_value CUSTOM_ENABLED "1"
         # 安装/更新定制包：同步完 registry 后必弹项目选择（交互终端）；禁止静默沿用导致「没法选」
@@ -9016,14 +9101,13 @@ cmd_install_client_repo() {
     url="$(_read_repo_url_or_default CLIENT_REPO_URL "$DEFAULT_CLIENT_REPO_URL")"
     path="$(read_deploy_env_value CLIENT_REPO_PATH || true)"
     [ -n "$path" ] || path="$(_client_default_repo_path)"
-    branch="$(read_deploy_env_value CLIENT_GIT_BRANCH || echo develop)"
+    branch="${GIT_BRANCH:-develop}"
     token="$(read_deploy_env_value CLIENT_GIT_TOKEN || true)"
     [ -n "$token" ] || token="$(read_deploy_env_value PRO_GIT_TOKEN || true)"
 
     _warn_missing_https_token "移动端 H5 仓" "$url" "$token" "CLIENT_GIT_TOKEN"
     set_deploy_env_value CLIENT_REPO_URL "$url"
     set_deploy_env_value CLIENT_REPO_PATH "$path"
-    set_deploy_env_value CLIENT_GIT_BRANCH "$branch"
     sync_sibling_git_repo "kuaigeyun-client" "$url" "$path" "$branch" "$token" || return 1
     set_deploy_env_value CLIENT_ENABLED "1"
     install_mobile_h5_from_client_repo "$path" || return 1
@@ -9154,7 +9238,7 @@ cmd_diag_workbuddy_mcp() {
     fi
     echo ""
     echo "推荐步骤:"
-    echo "  1. cd 项目根 && git pull origin develop"
+    echo "  1. cd 项目根 && git pull origin ${GIT_BRANCH:-develop}"
     echo "  2. 编辑 fast-deploy/config/workbuddy-mcp.env（OPEN_API_* + 租户 ID）"
     echo "  3. ./fast-deploy/deploy.sh prod update"
     echo "  4. 本机: curl -sI http://127.0.0.1:${port}/mcp  公网: curl -sI https://\${CADDY_DOMAIN}/mcp"

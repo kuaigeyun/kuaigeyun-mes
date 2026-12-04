@@ -369,7 +369,8 @@ wizard_show_home_panel() {
 
     wizard_panel_heading "SYSTEM 系统"
     wizard_panel_line "${WIZARD_DIM}Host${WIZARD_RESET}  ${os_label} · ${arch}  ${WIZARD_DIM}Mode${WIZARD_RESET}  ${mode_label} · ${mirror_label}"
-    wizard_panel_line "${WIZARD_DIM}Memory${WIZARD_RESET}  ${WIZARD_HOME_MEM:-—}  ${WIZARD_DIM}Disk${WIZARD_RESET}  ${WIZARD_HOME_DISK:-—}  ${WIZARD_DIM}Git${WIZARD_RESET}  ${WIZARD_HOME_GIT:-—}"
+    wizard_panel_line "${WIZARD_DIM}Channel${WIZARD_RESET}  $(deploy_channel_label)  ${WIZARD_DIM}Memory${WIZARD_RESET}  ${WIZARD_HOME_MEM:-—}  ${WIZARD_DIM}Disk${WIZARD_RESET}  ${WIZARD_HOME_DISK:-—}"
+    wizard_panel_line "${WIZARD_DIM}Git${WIZARD_RESET}  ${WIZARD_HOME_GIT:-—}"
     wizard_panel_line "${WIZARD_DIM}LowSpec${WIZARD_RESET}  $(low_spec_mode_status_label)"
 
     wizard_panel_heading "SERVICES 服务"
@@ -385,7 +386,7 @@ wizard_show_home_panel() {
     wizard_panel_mid
     wizard_panel_section "DEPLOY 部署"
     wizard_panel_menu_item "1" "全新安装" "检测环境与依赖，完成配置后启动"
-    wizard_panel_menu_item "2" "修改配置" "分类挑选或全部设置（库/超管/IP/Caddy/反代）"
+    wizard_panel_menu_item "2" "修改配置" "分类挑选或全部设置（库/超管/IP/版本渠道/Caddy/反代）"
     wizard_panel_menu_item "3" "更新系统" "fetch+reset 拉最新 → 迁移重启（低配固定传统部署）"
     wizard_panel_menu_item "4" "扩展应用" "专业包 / 定制包 / 移动端 H5（私有仓，需凭证）"
     wizard_panel_menu_item "5" "选装依赖" "发票 OCR / PDF 打印 / KU-AI / 敏感词 / LibreOffice"
@@ -973,11 +974,10 @@ wizard_prompt_git_token() {
 
 wizard_configure_pro_repo() {
     load_deploy_env
-    local cur_url cur_path cur_branch cur_token input
+    local cur_url cur_path cur_token input
     cur_url="$(read_deploy_env_value PRO_REPO_URL || echo "${WIZARD_PRO_REPO_GITEE}.git")"
     cur_path="$(read_deploy_env_value PRO_REPO_PATH || true)"
     [ -n "$cur_path" ] || cur_path="$(cd "$PROJECT_ROOT/.." && pwd)/kuaigeyun-pro"
-    cur_branch="$(read_deploy_env_value PRO_GIT_BRANCH || echo develop)"
     cur_token="$(read_deploy_env_value PRO_GIT_TOKEN || true)"
 
     echo ""
@@ -986,28 +986,24 @@ wizard_configure_pro_repo() {
     [ -n "${input:-}" ] && cur_url="$input"
     read -rp "$(echo -e "${WIZARD_DIM}本地路径 [${cur_path}]${WIZARD_RESET} › ")" input || true
     [ -n "${input:-}" ] && cur_path="$input"
-    read -rp "$(echo -e "${WIZARD_DIM}分支 [${cur_branch}，须与私仓 develop 一致]${WIZARD_RESET} › ")" input || true
-    [ -n "${input:-}" ] && cur_branch="$input"
-    [ -n "$cur_branch" ] || cur_branch="develop"
     wizard_prompt_git_token "$cur_token" "专业仓"
     cur_token="$REPLY"
 
     set_deploy_env_value PRO_REPO_URL "$cur_url"
     set_deploy_env_value PRO_REPO_PATH "$cur_path"
-    set_deploy_env_value PRO_GIT_BRANCH "$cur_branch"
     set_deploy_env_value PRO_GIT_TOKEN "$cur_token"
+    purge_stale_repo_branch_keys
     [ -n "$(read_deploy_env_value WORKSPACE_COMPOSE_MODE || true)" ] \
         || set_deploy_env_value WORKSPACE_COMPOSE_MODE "copy"
-    wizard_say_ok "专业仓配置已保存（安装时再标记 PRO_ENABLED=1）"
+    wizard_say_ok "专业仓配置已保存（分支跟随版本渠道 ${GIT_BRANCH:-develop}；安装时再标记 PRO_ENABLED=1）"
 }
 
 wizard_configure_custom_repo() {
     load_deploy_env
-    local cur_url cur_path cur_branch cur_token input
+    local cur_url cur_path cur_token input
     cur_url="$(read_deploy_env_value CUSTOM_REPO_URL || echo "${WIZARD_CUSTOM_REPO_GITEE}.git")"
     cur_path="$(read_deploy_env_value CUSTOM_REPO_PATH || true)"
     [ -n "$cur_path" ] || cur_path="$(cd "$PROJECT_ROOT/.." && pwd)/kuaigeyun-custom"
-    cur_branch="$(read_deploy_env_value CUSTOM_GIT_BRANCH || echo develop)"
     cur_token="$(read_deploy_env_value CUSTOM_GIT_TOKEN || true)"
     [ -n "$cur_token" ] || cur_token="$(read_deploy_env_value PRO_GIT_TOKEN || true)"
 
@@ -1017,16 +1013,13 @@ wizard_configure_custom_repo() {
     [ -n "${input:-}" ] && cur_url="$input"
     read -rp "$(echo -e "${WIZARD_DIM}本地路径 [${cur_path}]${WIZARD_RESET} › ")" input || true
     [ -n "${input:-}" ] && cur_path="$input"
-    read -rp "$(echo -e "${WIZARD_DIM}分支 [${cur_branch}，须与私仓 develop 一致]${WIZARD_RESET} › ")" input || true
-    [ -n "${input:-}" ] && cur_branch="$input"
-    [ -n "$cur_branch" ] || cur_branch="develop"
     wizard_prompt_git_token "$cur_token" "定制仓"
     cur_token="$REPLY"
 
     set_deploy_env_value CUSTOM_REPO_URL "$cur_url"
     set_deploy_env_value CUSTOM_REPO_PATH "$cur_path"
-    set_deploy_env_value CUSTOM_GIT_BRANCH "$cur_branch"
     set_deploy_env_value CUSTOM_GIT_TOKEN "$cur_token"
+    purge_stale_repo_branch_keys
     [ -n "$(read_deploy_env_value WORKSPACE_COMPOSE_MODE || true)" ] \
         || set_deploy_env_value WORKSPACE_COMPOSE_MODE "copy"
 
@@ -1050,16 +1043,15 @@ wizard_configure_custom_repo() {
         fi
     fi
 
-    wizard_say_ok "定制仓配置已保存（安装时再标记 CUSTOM_ENABLED=1；CUSTOM_PROJECTS=${cur_projects:-未设置}）"
+    wizard_say_ok "定制仓配置已保存（分支跟随版本渠道 ${GIT_BRANCH:-develop}；安装时再标记 CUSTOM_ENABLED=1；CUSTOM_PROJECTS=${cur_projects:-未设置}）"
 }
 
 wizard_configure_client_repo() {
     load_deploy_env
-    local cur_url cur_path cur_branch cur_token input
+    local cur_url cur_path cur_token input
     cur_url="$(read_deploy_env_value CLIENT_REPO_URL || echo "${WIZARD_CLIENT_REPO_GITEE}.git")"
     cur_path="$(read_deploy_env_value CLIENT_REPO_PATH || true)"
     [ -n "$cur_path" ] || cur_path="$(cd "$PROJECT_ROOT/.." && pwd)/kuaigeyun-client"
-    cur_branch="$(read_deploy_env_value CLIENT_GIT_BRANCH || echo develop)"
     cur_token="$(read_deploy_env_value CLIENT_GIT_TOKEN || true)"
     [ -n "$cur_token" ] || cur_token="$(read_deploy_env_value PRO_GIT_TOKEN || true)"
 
@@ -1069,17 +1061,14 @@ wizard_configure_client_repo() {
     [ -n "${input:-}" ] && cur_url="$input"
     read -rp "$(echo -e "${WIZARD_DIM}本地路径 [${cur_path}]${WIZARD_RESET} › ")" input || true
     [ -n "${input:-}" ] && cur_path="$input"
-    read -rp "$(echo -e "${WIZARD_DIM}分支 [${cur_branch}，须与私仓 develop 一致]${WIZARD_RESET} › ")" input || true
-    [ -n "${input:-}" ] && cur_branch="$input"
-    [ -n "$cur_branch" ] || cur_branch="develop"
     wizard_prompt_git_token "$cur_token" "H5 仓"
     cur_token="$REPLY"
 
     set_deploy_env_value CLIENT_REPO_URL "$cur_url"
     set_deploy_env_value CLIENT_REPO_PATH "$cur_path"
-    set_deploy_env_value CLIENT_GIT_BRANCH "$cur_branch"
     set_deploy_env_value CLIENT_GIT_TOKEN "$cur_token"
-    wizard_say_ok "H5 仓配置已保存（安装时再标记 CLIENT_ENABLED=1）"
+    purge_stale_repo_branch_keys
+    wizard_say_ok "H5 仓配置已保存（分支跟随版本渠道 ${GIT_BRANCH:-develop}；安装时再标记 CLIENT_ENABLED=1）"
 }
 
 wizard_prompt_choice() {
@@ -1531,6 +1520,47 @@ wizard_ask_mode() {
             wizard_say_ok "已选择: 生产模式（拉取已发布静态前端）"
             ;;
     esac
+}
+
+# 版本渠道：develop=开发版 / prod=生产版（主仓与前端产物、AOCI、专业/定制/H5 仓统一跟随）。
+# 回车保持当前渠道，存量机器不会因直接回车被切换；仅全新安装且 deploy.env 尚未写渠道时，
+# 默认值随部署模式：生产装 prod、开发装 develop。
+wizard_ask_channel() {
+    local fresh="${1:-0}"
+    local env_branch effective previous hint hint_no choice
+    # 须在 load_deploy_env 之前取：它会补默认值 develop
+    env_branch="${GIT_BRANCH:-}"
+    if [ "${WIZARD_CHANNEL_LOCKED:-0}" = "1" ]; then
+        load_deploy_env
+        return 0
+    fi
+    load_deploy_env
+    effective="$(read_deploy_env_value GIT_BRANCH || true)"
+    previous="$effective"
+    if [ -z "$effective" ]; then
+        effective="${env_branch:-develop}"
+        previous="$env_branch"
+    fi
+    hint="$effective"
+    if [ "$fresh" = "1" ] && [ -z "$previous" ]; then
+        if [ "$DEPLOY_MODE" = "prod" ]; then hint="prod"; else hint="develop"; fi
+    fi
+    hint_no=1
+    [ "$hint" = "prod" ] && hint_no=2
+
+    wizard_say "请选择版本渠道（主仓与前端产物、AOCI、专业/定制/H5 仓统一跟随）："
+    echo "    1) 开发版 develop — 最新功能与修复"
+    echo "    2) 生产版 prod — 稳定版本，只接收验证后合入的发布"
+    read -rp "$(echo -e "${WIZARD_CYAN}RiverEdge${WIZARD_RESET} ${WIZARD_DIM}›${WIZARD_RESET} 输入 1 或 2 [默认 ${hint_no}]: ")" choice
+    case "${choice:-$hint}" in
+        1|develop) choice="develop" ;;
+        2|prod) choice="prod" ;;
+        *)
+            wizard_say_warn "无效选项，按默认 ${hint}"
+            choice="$hint"
+            ;;
+    esac
+    set_deploy_channel "$choice" "$previous"
 }
 
 wizard_report_component() {
@@ -2047,7 +2077,7 @@ wizard_show_deploy_failure() {
     case "$step" in
         pull)
             wizard_say "若 fetch 失败，请检查 git remote -v、网络与 Gitee 凭据"
-            wizard_say "分支可在 fast-deploy/config/deploy.env 设置 GIT_BRANCH"
+            wizard_say "分支可在 fast-deploy/config/deploy.env 设置 GIT_BRANCH（develop / prod），或「修改配置 → 版本渠道」切换"
             ;;
         start_prod|start_dev)
             wizard_show_log_tail "$LOGS_DIR/backend.log" 30 "后端日志"
@@ -2079,10 +2109,33 @@ wizard_run_deploy_step() {
     return 1
 }
 
+# 全新安装跑的是克隆下来的代码（默认分支）：所选版本渠道与主仓当前检出的分支不一致时
+# （如克隆后选了 prod），先对齐到 <GIT_REMOTE>/<GIT_BRANCH> 再迁移、启动，避免后端与前端产物分属两条分支。
+wizard_sync_channel_branch() {
+    local log="$1" current
+    if [ ! -d "$PROJECT_ROOT/.git" ] || ! command -v git >/dev/null 2>&1; then
+        wizard_say_warn "主仓不是 Git 仓库（压缩包部署），无法切换版本渠道，按现有代码安装"
+        return 0
+    fi
+    current="$(git -C "$PROJECT_ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "?")"
+    if [ "$current" = "${GIT_BRANCH:-develop}" ]; then
+        return 0
+    fi
+    wizard_say "主仓当前检出 ${current}，切换到版本渠道分支 ${GIT_REMOTE:-origin}/${GIT_BRANCH}"
+    wizard_run_deploy_step pull "同步渠道分支代码（git fetch + reset --hard）" "$log" sync_git_from_origin || return 1
+    # reset 后磁盘脚本已变；必须重新 source，否则仍执行本次启动时装入的旧函数
+    # shellcheck source=/dev/null
+    source "$PROJECT_ROOT/fast-deploy/lib/common.sh"
+    load_deploy_env
+}
+
 wizard_deploy_app() {
     ensure_logs_dir
     local log="$LOGS_DIR/wizard-deploy.log"
     : >"$log"
+
+    load_deploy_env
+    wizard_sync_channel_branch "$log" || return 1
 
     if [ "$DEPLOY_MODE" = "dev" ]; then
         wizard_say "开发模式：迁移并启动后端、Worker 与 Vite 前端..."
@@ -2118,7 +2171,8 @@ wizard_update_app() {
     local log="$LOGS_DIR/wizard-update.log" branch="${GIT_BRANCH:-develop}"
     : >"$log"
 
-    wizard_say "更新分支: ${GIT_REMOTE:-origin}/${branch}"
+    wizard_say "版本渠道: $(deploy_channel_label "$branch")"
+    wizard_say "更新分支: ${GIT_REMOTE:-origin}/${branch}（前端产物、AOCI、专业/定制/H5 仓同步同名分支）"
     wizard_say "拉代码步骤等价于: git fetch ${GIT_REMOTE:-origin} && git reset --hard ${GIT_REMOTE:-origin}/${branch}"
     wizard_say "流程与 ./fast-deploy/deploy.sh update 一致（拉代码后会重新加载脚本，避免用内存旧逻辑）"
     wizard_say "详细日志: ${log}"
@@ -2169,6 +2223,7 @@ wizard_show_summary() {
     wizard_panel_line "${WIZARD_BOLD}COMPLETE${WIZARD_RESET}  ${WIZARD_DIM}·${WIZARD_RESET}  部署完成"
     wizard_panel_mid
     wizard_panel_kv "Mode" "${mode_label}"
+    wizard_panel_kv "Channel" "$(deploy_channel_label)"
     wizard_panel_kv "Web" "${web_url}"
     if [ "$DEPLOY_MODE" = "prod" ]; then
         wizard_panel_kv "CaddyPort" "$(read_deploy_env_value PROXY_PORT || echo "${PROXY_PORT:-8080}")"
@@ -2212,6 +2267,7 @@ cmd_wizard_fresh() {
     wizard_stage 1 "系统识别"
     wizard_detect_system
     wizard_ask_mode
+    wizard_ask_channel 1
 
     wizard_stage 2 "安装规划"
     wizard_plan_preinstall
@@ -2272,6 +2328,8 @@ cmd_wizard_update() {
     wizard_stage 1 "系统识别"
     wizard_detect_system
     wizard_ask_mode
+    # 选完渠道紧接着就是拉取：切换 develop / prod 与更新是一个流程
+    wizard_ask_channel
 
     wizard_stage 2 "更新系统"
     wizard_update_app || exit 1
